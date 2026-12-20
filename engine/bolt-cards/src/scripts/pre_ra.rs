@@ -337,6 +337,28 @@ pub fn script(name: &str) -> Option<Script> {
         "Desolation Twin" => s(&["When you cast this spell, create a 10/10 colorless Eldrazi creature token."], |d, t| {
             on(d, When::CastThisSpell, vec![], vec![Effect::CreateToken { who: Who::You, def: t.eldrazi, n: 1 }]);
         }),
+        // ---- batch 7 ----
+        // As Eclipsed Elf's look (Tyvar is a planeswalker type; `SubtypesAny` reads any subtype).
+        "Harald, King of Skemfar" => s(
+            &["When Harald enters, look at the top five cards of your library. You may reveal an Elf, Warrior, or Tyvar card from among them and put it into your hand. Put the rest on the bottom of your library in a random order."],
+            |d, _| {
+                let look = Effect::LookAtTop {
+                    n: 5,
+                    pick: Pick::SubtypesAny(&["Elf", "Warrior", "Tyvar"]),
+                    chosen_to: LookTo::Hand,
+                    rest_to: LookRest::BottomRandom,
+                };
+                on(d, When::Enters, vec![], vec![look]);
+            },
+        ),
+        // As pg_b's land mode, on entering.
+        "Elvish Rejuvenator" => s(
+            &["When this creature enters, look at the top five cards of your library. You may put a land card from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order."],
+            |d, _| {
+                let look = Effect::LookAtTop { n: 5, pick: Pick::Land, chosen_to: LookTo::BattlefieldTapped, rest_to: LookRest::BottomRandom };
+                on(d, When::Enters, vec![], vec![look]);
+            },
+        ),
         _ => None,
     }
 }
@@ -387,4 +409,6 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Lys Alana Huntmaster",
     "Hornet Nest",
     "Desolation Twin",
+    "Harald, King of Skemfar",
+    "Elvish Rejuvenator",
 ];

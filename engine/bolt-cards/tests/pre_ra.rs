@@ -837,3 +837,62 @@ fn desolation_twin_makes_a_ten_ten_on_cast() {
     assert_eq!((g.power(tok[0]), g.toughness(tok[0])), (10, 10));
     assert_eq!(g.obj(c).zone, Zone::Battlefield);
 }
+
+/// The cards offered as picks at the first decision after casting `card`.
+fn offered_picks(g: &mut Game, card: ObjId) -> Vec<String> {
+    act(g, Action::Cast(card));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(g, Action::PassPriority);
+    }
+    let mut picks: Vec<String> = g
+        .legal_actions()
+        .iter()
+        .filter_map(|a| match a {
+            Action::Pick(c) => Some(g.def_of(*c).name.clone()),
+            _ => None,
+        })
+        .collect();
+    picks.sort();
+    picks
+}
+
+#[test]
+fn harald_may_take_an_elf_or_warrior_from_the_top_five() {
+    let mut g = game2();
+    let h = hand(&mut g, 0, "Harald, King of Skemfar");
+    for name in [
+        "Sol Ring",
+        "Eyeblight Cullers",
+        "Llanowar Elves",
+        "Island",
+        "Grizzly Bears",
+    ] {
+        g.add_card(0, cid(name), Zone::Library);
+    }
+    assert_eq!(offered_picks(&mut g, h), ["Eyeblight Cullers", "Llanowar Elves"]);
+}
+
+#[test]
+fn elvish_rejuvenator_may_put_a_land_from_the_top_five_tapped() {
+    let mut g = game2();
+    let e = hand(&mut g, 0, "Elvish Rejuvenator");
+    let mut forest = None;
+    for name in [
+        "Sol Ring",
+        "Forest",
+        "Llanowar Elves",
+        "Grizzly Bears",
+        "Lightning Bolt",
+    ] {
+        let c = g.add_card(0, cid(name), Zone::Library);
+        if name == "Forest" {
+            forest = Some(c);
+        }
+    }
+    let forest = forest.unwrap();
+    assert_eq!(offered_picks(&mut g, e), ["Forest"]);
+    act(&mut g, Action::Pick(forest));
+    settle(&mut g);
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+    assert!(g.obj(forest).tapped);
+}
