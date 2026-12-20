@@ -268,6 +268,33 @@ fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
 // (pay {X}{R} on attack), Foe-Razer Regent (whenever a creature you control fights), Harbinger of
 // the Hunt (each other creature with flying), Hoard-Smelter Dragon, Hunter's Prowess, Loaming
 // Shaman, Mordant Dragon, Provoke the Trolls, Sarkhan, the Dragonspeaker, Thundermaw Hellkite.
+// Round 4 (afc Dungeons of Death, c16 Entropic Uprising, eoc Counter Intelligence, c16 Open
+// Hostility, c21 Silverquill Statement, dsc Jump Scare!) parks: the dice cards (Arcane Endeavor,
+// Grave Endeavor, Clay Golem, Component Pouch, Revivify), coin flips (Boompile), piles (Whims of
+// the Fates), votes (Magister of Worth), Rooms, manifest and morph (Experimental Lab, Curator
+// Beastie, Growing Dread, Kheru Spellsnatcher, Primordial Mist, Temur War Shaman, They Came from the
+// Pipes, Whisperwood Elemental, Scroll of Fate, Trail of Mystery, Glitch Interpreter, Den Protector,
+// Deathmist Raptor, Thelonite Hermit), Beanstalk Giant and Order // Chaos (the CMD rows lack the
+// other half), undaunted (Curtains' Call, Divergent Transformations), sunburst (Etched Oracle,
+// Pentad Prism, Lux Artillery, Solar Array), Hostage Taker, Extract Brain, Author of Shadows,
+// Cunning Rhetoric, Spelltwine, Vanish into Memory, Rod of Absorption, Immovable Rod, Nihiloor,
+// Phantom Steed, Minimus Containment, Necrotic Sliver (granted to all Slivers), Wand of Orcus,
+// Frenzied Fugue, Gamekeeper, Goblin Spymaster, Grave Upheaval (permanent haste on reanimate),
+// Guiltfeeder, Nath, Parting Thoughts (draw per counters), Volcanic Vision, Blood Tyrant, Aeon
+// Chronicler, Devastation Tide (miracle), Cloud Key, Empowered Autogenerator, Insight Engine (draw
+// per charge counter), Mindless Automaton (remove +1/+1 counters only), Moxite Refinery,
+// Resourceful Defense, Patrolling Peacemaker (crime), Long-Range Sensor, Depthshaker Titan,
+// Threefold Thunderhulk, Wake the Past, Brutal Hordechief, Charging Cinderhorn, Conqueror's
+// Flail, Everlasting Torment, Grab the Reins (entwine), Korozda Guildmage, Lavalanche, Mentor of
+// the Meek (power-at-most enter trigger), Primeval Protector (per opponent creature discount),
+// Stalking Vengeance, Stonehoof Chieftain, Sunforger, Wight of Precinct Six, Wild Beastmaster,
+// Wilderness Elemental, Bold Plagiarist, Boreas Charger, Combat Calligrapher, Deathbringer Liege
+// (other-color scope), Elite Scaleguard (bolster), Fain, Felisa, Gideon, Champion of Justice,
+// Guardian Archon, Incarnation Technique (demonstrate), Infernal Offering, Keen Duelist, Nils,
+// Oreskos Explorer, Scholarship Sponsor, Spectral Searchlight, Study Hall, Teysa, Together
+// Forever, Victory Chimes, Arixmethes, Disorienting Choice, Giggling Skitterspike, Kefnet,
+// Kianne, Multani, Shigeki, Shriekwood Devourer, Skaab Ruinator, Trygon Predator ("that player"
+// in multiplayer), Zimone's Hypothesis.
 #[test]
 fn every_lane_pre_qb_card_is_supported() {
     for &name in bolt_cards::scripts::PRE_QB_SCRIPTED {
@@ -804,7 +831,7 @@ fn aether_gale_returns_six_nonland_permanents() {
     let mut next = v.clone().into_iter();
     run(&mut g, |g: &Game| {
         let l = g.legal_actions();
-        while let Some(x) = next.next() {
+        for x in next.by_ref() {
             if l.contains(&Action::Target(Target::Object(x))) {
                 return Action::Target(Target::Object(x));
             }
