@@ -578,3 +578,112 @@ fn debtors_knell_steals_a_creature_card_each_upkeep() {
     turn_of(&mut g, 5, 0);
     assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1);
 }
+
+#[test]
+fn ronom_unicorn_sacrifices_to_destroy_an_enchantment() {
+    let mut g = game2();
+    let u = put(&mut g, 0, "Ronom Unicorn");
+    let e = put(&mut g, 1, "Search the Premises");
+    act(&mut g, Action::Activate(u, 0));
+    run(&mut g, pick(vec![Target::Object(e)]));
+    assert_eq!(g.obj(u).zone, Zone::Graveyard);
+    assert_eq!(g.obj(e).zone, Zone::Graveyard);
+}
+
+#[test]
+fn obsessive_stitcher_loots_and_sacrifices_to_reanimate() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Obsessive Stitcher");
+    let size = g.players[0].hand.len();
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), size);
+    let mut g = game2();
+    let s = put(&mut g, 0, "Obsessive Stitcher");
+    let dead = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(s, 1));
+    run(&mut g, pick(vec![Target::Object(dead)]));
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1);
+}
+
+#[test]
+fn ravos_pumps_others_and_regrows_a_creature_each_upkeep() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Ravos, Soultender");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(g.power(b), 3);
+    assert_eq!(g.power(r), 2);
+    let dead = graveyard(&mut g, 0, "Grizzly Bears");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.obj(dead).zone, Zone::Hand);
+}
+
+#[test]
+fn spellheart_chimera_counts_instants_and_sorceries() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Spellheart Chimera");
+    assert_eq!(g.power(c), 0);
+    graveyard(&mut g, 0, "Murder");
+    graveyard(&mut g, 0, "Ambition's Cost");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    assert_eq!(g.power(c), 2);
+    assert_eq!(g.toughness(c), 3);
+}
+
+#[test]
+fn esper_panorama_fetches_a_basic_plains_island_or_swamp_tapped() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Esper Panorama");
+    let before = g.permanents(0).count();
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(p).zone, Zone::Graveyard);
+    assert_eq!(g.permanents(0).count(), before);
+    assert_eq!(
+        g.permanents(0).filter(|&x| g.obj(x).tapped).count(),
+        2,
+        "one paid and the basic, tapped"
+    );
+}
+
+#[test]
+fn eternal_dragon_returns_only_during_your_upkeep_and_plainscycles() {
+    let mut g = game2();
+    let d = graveyard(&mut g, 0, "Eternal Dragon");
+    assert!(!g.legal_actions().contains(&Action::Activate(d, 0)), "main phase");
+    g.start_turn(5, 0);
+    advance(&mut g, |g| {
+        g.step == Step::Upkeep && matches!(g.pending, Pending::Priority(0))
+    });
+    act(&mut g, Action::Activate(d, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(d).zone, Zone::Hand);
+}
+
+#[test]
+fn greater_tanuki_channels_for_a_tapped_basic() {
+    let mut g = game2();
+    let lands = g.permanents(0).count();
+    let t = hand(&mut g, 0, "Greater Tanuki");
+    act(&mut g, Action::Activate(t, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(t).zone, Zone::Graveyard);
+    assert_eq!(g.permanents(0).count(), lands + 1);
+    let tapped = g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+    assert_eq!(tapped, 4, "three paid and the basic, tapped");
+}
+
+#[test]
+fn glint_eye_nephilim_draws_per_damage_and_pumps_by_discarding() {
+    let mut g = game2();
+    let n = put(&mut g, 0, "Glint-Eye Nephilim");
+    let junk = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(n, 0, junk));
+    settle(&mut g);
+    assert_eq!(g.obj(junk).zone, Zone::Graveyard);
+    assert_eq!(g.power(n), 3);
+    let size = g.players[0].hand.len();
+    attack(&mut g, n, 1);
+    assert_eq!(g.players[0].hand.len(), size + 3);
+}

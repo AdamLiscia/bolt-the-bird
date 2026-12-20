@@ -262,6 +262,78 @@ pub fn script(name: &str) -> Option<Script> {
             &["At the beginning of your upkeep, put target creature card from a graveyard onto the battlefield under your control."],
             |d, _| on(d, When::Upkeep { your_turn_only: true }, vec![graveyard_cards(true, Controller::Any)], vec![Effect::Reanimate(0)]),
         ),
+        "Ronom Unicorn" => s(&["Sacrifice this creature: Destroy target enchantment."], |d, _| {
+            let n = activated(d, "", false, vec![ENCHANTMENT], vec![Effect::Destroy(0)]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Obsessive Stitcher" => s(
+            &[
+                "{T}: Draw a card, then discard a card.",
+                "{2}{U}{B}, {T}, Sacrifice this creature: Return target creature card from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                activated(d, "", true, vec![], vec![draw(1), discard(1)]);
+                let n = activated(d, "{2}{U}{B}", true, vec![graveyard_cards(true, Controller::You)], vec![Effect::Reanimate(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Ravos, Soultender" => s(
+            &[
+                "Other creatures you control get +1/+1.",
+                "At the beginning of your upkeep, you may return target creature card from your graveyard to your hand.",
+                "Partner",
+            ],
+            |d, _| {
+                static_on(d, Scope::OtherYourCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness) = (1, 1);
+                may(d, When::Upkeep { your_turn_only: true }, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+            },
+        ),
+        // As Enigma Drake (pool-grow r10, lane PA).
+        "Spellheart Chimera" => s(
+            &["Spellheart Chimera's power is equal to the number of instant and sorcery cards in your graveyard."],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.scale) = (1, Some(Scale::LpPaInstantSorceryInYourGraveyard));
+            },
+        ),
+        "Esper Panorama" => s(
+            &["{T}: Add {C}.", "{1}, {T}, Sacrifice this land: Search your library for a basic Plains, Island, or Swamp card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let what = SearchFor::LandTypes { types: [true, true, true, false, false], basic: true };
+                let n = activated(d, "{1}", true, vec![], vec![search(what, SearchTo::Battlefield { tapped: true })]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Eternal Dragon" => s(
+            &["{3}{W}{W}: Return this card from your graveyard to your hand. Activate only during your upkeep.", "Plainscycling {2}"],
+            |d, _| {
+                let n = activated(d, "{3}{W}{W}", false, vec![], vec![Effect::ReturnSelfToHand]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].lpa_only_if = Some(Condition::LpGuYourUpkeep);
+                let plains = SearchFor::LandTypes { types: land_types(&["Plains"]), basic: false };
+                let n = activated(d, "{2}", false, vec![], vec![search(plains, SearchTo::Hand)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        "Greater Tanuki" => s(
+            &["Channel \u{2014} {2}{G}, Discard this card: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                let n = activated(d, "{2}{G}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true })]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        "Glint-Eye Nephilim" => s(
+            &["Whenever this creature deals combat damage to a player, draw that many cards.", "{1}, Discard a card: This creature gets +1/+1 until end of turn."],
+            |d, _| {
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::DrawAmount]);
+                let n = activated(d, "{1}", false, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+                d.activated[n].discard_any_card = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -296,4 +368,12 @@ pub const PRE_QB_SCRIPTED: &[&str] = &[
     "Enthusiastic Mechanaut",
     "Worm Harvest",
     "Debtors' Knell",
+    "Ronom Unicorn",
+    "Obsessive Stitcher",
+    "Ravos, Soultender",
+    "Spellheart Chimera",
+    "Esper Panorama",
+    "Eternal Dragon",
+    "Greater Tanuki",
+    "Glint-Eye Nephilim",
 ];
