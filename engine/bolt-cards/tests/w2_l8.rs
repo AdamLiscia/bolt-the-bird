@@ -201,7 +201,34 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 #[test]
 fn every_lane_w2_l8_card_is_supported() {
-    // Parked (each needs a bolt-core piece or a new token): see the list at the end of this file.
+    // Already supported at f60d79a5: Wall of Denial (keywords only).
+    // Parked (each needs a bolt-core piece or a new token): Multani, Yavimaya's Avatar (no lands +
+    // land cards scale, no return-two-lands cost), Titan of Industry (no choose-two ETB with an
+    // untargeted shield counter), Anowon (no each-player-sacrifices-a-non-Vampire), Mirrorworks
+    // (only Ultron's Robot copy of the entering artifact), Mimic Vat (no imprint-on-death copy),
+    // Faith's Fetters (enchanted_stops_activations stops mana abilities too), Hydroelectric
+    // Specimen (no change-the-target), Kaza (no next-spell discount by Wizards), Blossoming
+    // Bogbeast (no pump by life gained this turn), Find // Finality (Finality's untargeted counter
+    // choice), Calculating Lich (no "that player" for the attacked opponent), Whipflare (no damage
+    // to each nonartifact creature), Aura of Silence (no opponents' artifact/enchantment spell
+    // tax), Momentous Fall (no draw-by-power, gain-by-toughness of the sacrificed creature), Stoic
+    // Farmer (no else branch for the Plains), Arvad (no other-legendary-creatures scope), Lord of
+    // Atlantis (no "other Merfolk", anyone's, scope), Esika (no granted mana ability to legendaries),
+    // Memory Lapse (no counter to library top), Launch Mishap (no creature-or-planeswalker spell
+    // filter), Dire Tactics and Unlicensed Disintegration (no conditional rider in a spell),
+    // Shimmercreep (no drain by colors), Rhonas (no attack/block restriction on power 4), Kresh and
+    // Hamletback Goliath (no counters on self equal to the triggering creature's power), Sly
+    // Instigator (no unblockable until your next turn), Hildibrand Manderville (no cast-as-Adventure
+    // from the graveyard), Wilhelt (no another-Zombie-without-decayed trigger), Kunoros (the
+    // Grafdigger's flag covers libraries too), Harbinger of the Seas (Blood Moon's flag is
+    // Mountains only), Spark Reaper (no creature-or-planeswalker sacrifice cost), Restless Spire (no
+    // your-turn first strike on the animated land), Traxos (an artifact creature spell would
+    // trigger it twice), Hammers of Moradin (no myriad), Dancing from Dark to Dawn (no cast
+    // creature trigger carrying the spell's mana value).
+    // Token parks: Tuktuk the Explorer ("Tuktuk the Returned, a legendary 5/5 colorless Goblin
+    // Golem artifact creature token"), Goblin Kaboomist ("a colorless artifact token named Land
+    // Mine" with "{R}, Sacrifice this token: This token deals 2 damage to target attacking creature
+    // without flying.").
     for name in bolt_cards::scripts::W2_L8_SCRIPTED {
         supported(name);
     }
@@ -536,4 +563,28 @@ fn research_thief_draws_when_an_artifact_creature_connects() {
     advance(&mut g, |g| g.step == Step::Main2);
     assert_eq!(life(&g)[1], 40 - 5);
     assert_eq!(hand_len(&g, 0), n + 1, "the Thief, not the Bears");
+}
+
+#[test]
+fn smitten_swordmaster_curries_favor_per_knight() {
+    let mut g = game2();
+    put(&mut g, 0, "Smitten Swordmaster // Curry Favor");
+    put(&mut g, 0, "Smitten Swordmaster // Curry Favor");
+    let c = hand(&mut g, 0, "Smitten Swordmaster // Curry Favor");
+    act(&mut g, Action::CastOmen(c));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![42, 38], "two Knights");
+    assert_eq!(g.obj(c).zone, Zone::Exile, "on an adventure");
+}
+
+#[test]
+fn laurine_sacrifices_to_goad() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Laurine, the Diversion");
+    let fodder = put(&mut g, 0, "Manalith");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(l, 0, fodder));
+    run(&mut g, pick(vec![Target::Object(theirs)]));
+    assert_eq!(g.obj(fodder).zone, Zone::Graveyard, "an artifact");
+    assert!(g.is_goaded(theirs));
 }

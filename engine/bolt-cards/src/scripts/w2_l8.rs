@@ -3,6 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::LpPbEffect;
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -194,6 +195,26 @@ pub fn script(name: &str) -> Option<Script> {
         "Research Thief" => s(&["Whenever an artifact creature you control deals combat damage to a player, draw a card."], |d, _| {
             on(d, When::YourArtifactCreatureDealsCombatDamageToPlayer, vec![], vec![draw(1)]);
         }),
+        // Curry Favor's drain as Sanctum of Stone Fangs' (pg_p3_church), counting Knights.
+        "Smitten Swordmaster // Curry Favor" => s(
+            &["Omen: You gain X life and each opponent loses X life, where X is the number of Knights you control."],
+            |d, _| {
+                const DRAIN: &Effect = &Effect::LaneLpPb(LpPbEffect::EachOpponentLosesXYouGainX);
+                let knights = Effect::LaneLpPb(LpPbEffect::PerSubtypeYouControl { sub: "Knight", mult: 1, e: DRAIN });
+                omen(d, Ability::new(vec![], vec![knights]));
+                d.adventure = true;
+            },
+        ),
+        // Partner with as Pippin, Warden of Isengard's (you're the target player, a cap listed in
+        // the report); the sacrifice as Dockside Chef's.
+        "Laurine, the Diversion" => s(
+            &["Partner with Kamber, the Plunderer", "{2}, Sacrifice an artifact or creature: Goad target creature."],
+            |d, _| {
+                may(d, When::Enters, vec![], vec![search(SearchFor::Named(&["Kamber, the Plunderer"]), SearchTo::Hand)]);
+                let n = activated(d, "{2}", false, vec![CREATURE], vec![Effect::Goad(0)]);
+                d.activated[n].sacrifice_artifact_or_creature = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -223,4 +244,6 @@ pub const W2_L8_SCRIPTED: &[&str] = &[
     "Weathered Wayfarer",
     "Prismatic Omen",
     "Research Thief",
+    "Smitten Swordmaster // Curry Favor",
+    "Laurine, the Diversion",
 ];
