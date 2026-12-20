@@ -30,6 +30,14 @@ const ENCHANTMENT: Filter = Filter {
     ..Filter::ANY
 };
 
+/// As blc_b's: {T}: Add {C}.
+fn colorless(d: &mut CardDef) {
+    d.mana = Some(ManaSource {
+        colorless: true,
+        ..ManaSource::default()
+    });
+}
+
 /// As week_wa's Vow of Torment: Enchant creature, +2/+2 or +3/+3, a keyword, can't attack you or
 /// your planeswalkers.
 fn vow(d: &mut CardDef, n: i32, keyword: Keywords) {
@@ -584,6 +592,82 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![CREATURE], vec![Effect::DestroyNoRegen(0), Effect::CreateToken { who: Who::ControllerOf(0), def: t.spirit, n: 1 }]);
             },
         ),
+        // ---- lane RE ----
+        "Storm Herd" => s(&["Create X 1/1 white Pegasus creature tokens with flying, where X is your life total."], |d, t| {
+            spell(d, vec![], vec![Effect::CreateTokensPerLife { def: t.grown("pegasus_1_1_white_flying") }]);
+        }),
+        "Penumbra Spider" => s(&["When this creature dies, create a 2/4 black Spider creature token with reach."], |d, t| {
+            on(d, When::Dies, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("spider_2_4_black_reach"), n: 1 }]);
+        }),
+        // As wanted_b's sacrifice-this-land activation.
+        "Gargoyle Castle" => s(
+            &["{T}: Add {C}.", "{5}, {T}, Sacrifice this land: Create a 3/4 colorless Gargoyle artifact creature token with flying."],
+            |d, t| {
+                colorless(d);
+                let def = t.grown("gargoyle_3_4_artifact_flying");
+                let n = activated(d, "{5}", true, vec![], vec![Effect::CreateToken { who: Who::You, def, n: 1 }]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // As Duergar Hedge-Mage.
+        "Gwyllion Hedge-Mage" => s(
+            &[
+                "When this creature enters, if you control two or more Plains, you may create a 1/1 white Kithkin Soldier creature token.",
+                "When this creature enters, if you control two or more Swamps, you may put a -1/-1 counter on target creature.",
+            ],
+            |d, t| {
+                let kithkin = Effect::CreateToken { who: Who::You, def: t.grown("kithkin_soldier_1_1_white"), n: 1 };
+                for (land, targets, e) in [("Plains", vec![], kithkin), ("Swamp", vec![CREATURE], Effect::MinusCounter(0))] {
+                    let mut a = Ability::new(targets, vec![e]);
+                    a.condition = Some(Condition::ControlSubtypeAtLeast(land, 2));
+                    a.optional = true;
+                    d.triggers.push(Trigger { when: When::Enters, ability: a });
+                }
+            },
+        ),
+        "Ambition's Cost" => s(&["You draw three cards and lose 3 life."], |d, _| {
+            spell(d, vec![], vec![draw(3), Effect::LoseLife { who: Who::You, n: 3 }]);
+        }),
+        // As Shivan Dragon.
+        "Furnace Whelp" => s(&["{R}: This creature gets +1/+0 until end of turn."], |d, _| {
+            activated(d, "{R}", false, vec![], vec![Effect::PumpSelf { power: 1, toughness: 0 }]);
+        }),
+        // As Bearer of Glory's team pump.
+        "Selesnya Guildmage" => s(
+            &["{3}{G}: Create a 1/1 green Saproling creature token.", "{3}{W}: Creatures you control get +1/+1 until end of turn."],
+            |d, t| {
+                activated(d, "{3}{G}", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.saproling, n: 1 }]);
+                activated(d, "{3}{W}", false, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 1 }]);
+            },
+        ),
+        // As Akroma's Vengeance, on an artifact that enters tapped.
+        "Nevinyrral's Disk" => s(
+            &["This artifact enters tapped.", "{1}, {T}: Destroy all artifacts, creatures, and enchantments."],
+            |d, _| {
+                d.enters_tapped = true;
+                let e = Effect::DestroyAllMatching { artifacts: true, enchantments: true, creature_mv: (0, u8::MAX) };
+                activated(d, "{1}", true, vec![], vec![e]);
+            },
+        ),
+        // As Bone Shredder's ETB, with Slithermuse's evoke.
+        "Shriekmaw" => s(
+            &["When this creature enters, destroy target nonartifact, nonblack creature.", "Evoke {1}{B}"],
+            |d, _| {
+                let f = Filter { nonartifact: true, not_color: Some(Color::Black as u8), ..CREATURE };
+                on(d, When::Enters, vec![f], vec![Effect::Destroy(0)]);
+                d.alt_cost = Some((ManaCost::parse("{1}{B}").expect("cost"), 0));
+                d.mana_ext.evoke = true;
+                on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
+            },
+        ),
+        // As Scavenging Ooze's exile, creature cards only.
+        "Necrogenesis" => s(
+            &["{2}: Exile target creature card from a graveyard. Create a 1/1 green Saproling creature token."],
+            |d, t| {
+                let e = vec![Effect::Exile(0), Effect::CreateToken { who: Who::You, def: t.saproling, n: 1 }];
+                activated(d, "{2}", false, vec![graveyard_cards(true, Controller::Any)], e);
+            },
+        ),
         _ => None,
     }
 }
@@ -655,4 +739,14 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Attrition",
     "Serendib Sorcerer",
     "Afterlife",
+    "Storm Herd",
+    "Penumbra Spider",
+    "Gargoyle Castle",
+    "Gwyllion Hedge-Mage",
+    "Ambition's Cost",
+    "Furnace Whelp",
+    "Selesnya Guildmage",
+    "Nevinyrral's Disk",
+    "Shriekmaw",
+    "Necrogenesis",
 ];

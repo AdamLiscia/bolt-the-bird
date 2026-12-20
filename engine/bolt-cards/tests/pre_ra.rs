@@ -1187,3 +1187,160 @@ fn afterlife_destroys_and_gives_its_controller_a_spirit() {
     assert_eq!((g.power(sp[0]), g.toughness(sp[0])), (1, 1));
     assert_eq!(g.permanents(0).filter(|&x| g.is_token(x)).count(), 0);
 }
+
+// ---- lane RE ----
+
+#[test]
+fn storm_herd_makes_a_pegasus_per_life() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Storm Herd");
+    cast_with(&mut g, c, first);
+    let p = tokens(&g, 0, "Pegasus");
+    assert_eq!(p.len(), 40);
+    assert_eq!((g.power(p[0]), g.toughness(p[0])), (1, 1));
+    assert!(g.keywords(p[0]).has(Keywords::FLYING));
+}
+
+#[test]
+fn penumbra_spider_leaves_a_two_four_reach_spider() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Penumbra Spider");
+    assert!(g.keywords(s).has(Keywords::REACH));
+    murder(&mut g, s, first);
+    let t = tokens(&g, 0, "Spider");
+    assert_eq!(t.len(), 1);
+    assert_eq!((g.power(t[0]), g.toughness(t[0])), (2, 4));
+    assert!(g.keywords(t[0]).has(Keywords::REACH));
+    assert!(g.def_of(t[0]).colors[2]);
+}
+
+#[test]
+fn gargoyle_castle_sacrifices_for_a_flying_gargoyle() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Gargoyle Castle");
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+    let t = tokens(&g, 0, "Gargoyle");
+    assert_eq!(t.len(), 1);
+    assert_eq!((g.power(t[0]), g.toughness(t[0])), (3, 4));
+    assert!(g.keywords(t[0]).has(Keywords::FLYING));
+    assert!(g.types_of(t[0]).artifact);
+}
+
+#[test]
+fn gwyllion_hedge_mage_makes_a_kithkin_and_shrinks_a_creature() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Gwyllion Hedge-Mage");
+    cast_with(&mut g, c, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(bear))) {
+            return Action::Target(Target::Object(bear));
+        }
+        yes_or_first(g)
+    });
+    assert_eq!(tokens(&g, 0, "Kithkin Soldier").len(), 1);
+    assert_eq!((g.power(bear), g.toughness(bear)), (1, 1));
+    // One Plains and one Swamp: neither.
+    let mut g = game_with(2, 1);
+    let c = hand(&mut g, 0, "Gwyllion Hedge-Mage");
+    cast_with(&mut g, c, yes_or_first);
+    assert!(tokens(&g, 0, "Kithkin Soldier").is_empty());
+}
+
+#[test]
+fn ambitions_cost_draws_three_for_three_life() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Ambition's Cost");
+    let before = g.players[0].hand.len();
+    cast_with(&mut g, c, first);
+    assert_eq!(g.players[0].hand.len(), before + 2);
+    assert_eq!(life(&g)[0], 37);
+}
+
+#[test]
+fn furnace_whelp_firebreathes() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Furnace Whelp");
+    assert!(g.keywords(w).has(Keywords::FLYING));
+    for _ in 0..2 {
+        act(&mut g, Action::Activate(w, 0));
+        settle(&mut g);
+    }
+    assert_eq!((g.power(w), g.toughness(w)), (4, 2));
+}
+
+#[test]
+fn selesnya_guildmage_makes_saprolings_and_pumps_the_team() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Selesnya Guildmage");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Saproling").len(), 1);
+    act(&mut g, Action::Activate(m, 1));
+    settle(&mut g);
+    assert_eq!((g.power(m), g.toughness(m)), (3, 3));
+    assert_eq!(g.power(theirs), 2);
+}
+
+#[test]
+fn nevinyrrals_disk_destroys_artifacts_creatures_and_enchantments() {
+    let mut g = game2();
+    let disk = put(&mut g, 0, "Nevinyrral's Disk");
+    assert!(g.def_of(disk).enters_tapped);
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let pride = put(&mut g, 0, "Pride of the Perfect");
+    let land = put(&mut g, 1, "Creeping Tar Pit");
+    act(&mut g, Action::Activate(disk, 0));
+    settle(&mut g);
+    for x in [disk, ring, bear, pride] {
+        assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    }
+    assert_eq!(g.obj(land).zone, Zone::Battlefield);
+}
+
+#[test]
+fn shriekmaw_destroys_a_nonblack_nonartifact_creature_even_evoked() {
+    for evoke in [false, true] {
+        let mut g = game2();
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let black = put(&mut g, 1, "Fallen Angel");
+        let c = hand(&mut g, 0, "Shriekmaw");
+        act(
+            &mut g,
+            if evoke {
+                Action::CastAlternative(c)
+            } else {
+                Action::Cast(c)
+            },
+        );
+        run(&mut g, |g: &Game| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                assert!(!object_targets(g).contains(&black));
+            }
+            pick(vec![Target::Object(bear)])(g)
+        });
+        assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+        assert_eq!(g.obj(c).zone == Zone::Graveyard, evoke);
+    }
+}
+
+#[test]
+fn necrogenesis_exiles_a_creature_card_for_a_saproling() {
+    let mut g = game2();
+    let n = put(&mut g, 0, "Necrogenesis");
+    let bears = graveyard(&mut g, 1, "Grizzly Bears");
+    let bolt = graveyard(&mut g, 1, "Lightning Bolt");
+    act(&mut g, Action::Activate(n, 0));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!object_targets(g).contains(&bolt));
+        }
+        pick(vec![Target::Object(bears)])(g)
+    });
+    assert_eq!(g.obj(bears).zone, Zone::Exile);
+    assert_eq!(tokens(&g, 0, "Saproling").len(), 1);
+}
