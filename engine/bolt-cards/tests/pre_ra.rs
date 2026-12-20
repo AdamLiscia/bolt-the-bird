@@ -1507,3 +1507,70 @@ fn akroma_angel_of_fury_morphs_and_has_her_abilities_face_up() {
     settle(&mut g);
     assert_eq!(g.power(a), 7);
 }
+
+#[test]
+fn nivix_guildmage_loots_and_copies_your_instant() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Nivix Guildmage");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), before);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    act(&mut g, Action::Activate(m, 1));
+    act(&mut g, Action::Target(obj(bolt)));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], 34);
+}
+
+#[test]
+fn etherium_horn_sorcerer_cascades_and_returns_to_hand() {
+    let mut g = game2();
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let c = hand(&mut g, 0, "Etherium-Horn Sorcerer");
+    act(&mut g, Action::Cast(c));
+    for _ in 0..60 {
+        if g.legal_actions().contains(&Action::Cast(bears)) {
+            act(&mut g, Action::Cast(bears));
+        } else if g.items.is_empty() && g.triggered.is_empty() {
+            break;
+        } else {
+            step(&mut g);
+        }
+    }
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    let s = named(&g, 0, "Etherium-Horn Sorcerer")[0];
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    assert!(named(&g, 0, "Etherium-Horn Sorcerer").is_empty());
+    assert!(g.players[0]
+        .hand
+        .iter()
+        .any(|&x| g.def_of(x).name == "Etherium-Horn Sorcerer"));
+}
+
+#[test]
+fn vorosh_may_pay_for_six_counters_on_combat_damage() {
+    for yes in [true, false] {
+        let mut g = game2();
+        let v = put(&mut g, 0, "Vorosh, the Hunter");
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+            step(&mut g);
+        }
+        act(&mut g, Action::Attack(v));
+        act(&mut g, Action::FinishAttacks);
+        while g.step != Step::Main2 {
+            if matches!(g.pending, Pending::Decide(_)) {
+                let a = if yes { yes_or_first(&g) } else { no_or_first(&g) };
+                act(&mut g, a);
+            } else {
+                step(&mut g);
+            }
+        }
+        assert_eq!(life(&g)[1], 34);
+        assert_eq!(g.power(v), if yes { 12 } else { 6 });
+    }
+}

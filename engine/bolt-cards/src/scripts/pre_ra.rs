@@ -798,6 +798,31 @@ pub fn script(name: &str) -> Option<Script> {
                 d.morph = ManaCost::parse("{3}{R}{R}{R}");
             },
         ),
+        // Week_wb's loot and Lithoform Engine's spell copy.
+        "Nivix Guildmage" => s(
+            &[
+                "{1}{U}{R}: Draw a card, then discard a card.",
+                "{2}{U}{R}: Copy target instant or sorcery spell you control. You may choose new targets for the copy.",
+            ],
+            |d, _| {
+                activated(d, "{1}{U}{R}", false, vec![], vec![draw(1), Effect::Discard { who: Who::You, n: 1 }]);
+                let instant = Filter { spell_instant_or_sorcery: true, controller: Controller::You, ..SPELL };
+                let copy = Effect::CopyTargetSpellYouControl { slot: 0, permanent: false };
+                activated(d, "{2}{U}{R}", false, vec![instant], vec![copy]);
+            },
+        ),
+        // Throes of Chaos's cascade.
+        "Etherium-Horn Sorcerer" => s(&["{1}{U}{R}: Return this creature to its owner's hand.", "Cascade"], |d, _| {
+            activated(d, "{1}{U}{R}", false, vec![], vec![Effect::BounceSelf]);
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+        }),
+        "Vorosh, the Hunter" => s(
+            &["Whenever Vorosh deals combat damage to a player, you may pay {2}{G}. If you do, put six +1/+1 counters on Vorosh."],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{2}{G}").expect("cost"));
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![pay, Effect::CountersSelf { n: 6 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -887,4 +912,7 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Kazandu Tuskcaller",
     "Ezuri, Renegade Leader",
     "Akroma, Angel of Fury",
+    "Nivix Guildmage",
+    "Etherium-Horn Sorcerer",
+    "Vorosh, the Hunter",
 ];
