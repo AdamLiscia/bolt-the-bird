@@ -12,6 +12,15 @@ const GRAVEYARD_INSTANT_OR_SORCERY: Filter = Filter {
     ..graveyard_cards(false, Controller::You)
 };
 
+/// As pre_qa's: any permanent, lands included.
+const PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    any_permanent: true,
+    ..Filter::ANY
+};
+
 /// As week_wa's: an enchantment.
 const ENCHANTMENT: Filter = Filter {
     players: false,
@@ -445,6 +454,63 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCycleThis, vec![], vec![Effect::Mill { who: Who::EachOpponent, n: 4 }]);
             },
         ),
+        // ---- batch 9 ----
+        // Protection as Animar's; "a creature dies" is another one or this one.
+        "Dross Harvester" => s(
+            &["Protection from white", "At the beginning of your end step, you lose 4 life.", "Whenever a creature dies, you gain 2 life."],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                d.statics.last_mut().expect("just added").protection = [true, false, false, false, false];
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::LoseLife { who: Who::You, n: 4 }]);
+                for when in [When::AnotherCreatureDies, When::Dies] {
+                    on(d, when, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]);
+                }
+            },
+        ),
+        "Crosis's Charm" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Return target permanent to its owner's hand.",
+                "\u{2022} Destroy target nonblack creature. It can't be regenerated.",
+                "\u{2022} Destroy target artifact.",
+            ],
+            |d, _| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![PERMANENT], vec![Effect::Bounce(0)]),
+                        Ability::new(vec![Filter { not_color: Some(2), ..CREATURE }], vec![Effect::DestroyNoRegen(0)]),
+                        Ability::new(vec![ARTIFACT], vec![Effect::Destroy(0)]),
+                    ],
+                )
+            },
+        ),
+        "Golgari Guildmage" => s(
+            &[
+                "{4}{B}, Sacrifice a creature: Return target creature card from your graveyard to your hand.",
+                "{4}{G}: Put a +1/+1 counter on target creature.",
+            ],
+            |d, _| {
+                let n = activated(d, "{4}{B}", false, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+                d.activated[n].sacrifice_creature = true;
+                activated(d, "{4}{G}", false, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+            },
+        ),
+        // Two intervening-if, optional ETB triggers (as Oversold Cemetery's).
+        "Duergar Hedge-Mage" => s(
+            &[
+                "When this creature enters, if you control two or more Mountains, you may destroy target artifact.",
+                "When this creature enters, if you control two or more Plains, you may destroy target enchantment.",
+            ],
+            |d, _| {
+                for (land, what) in [("Mountain", ARTIFACT), ("Plains", ENCHANTMENT)] {
+                    let mut a = Ability::new(vec![what], vec![Effect::Destroy(0)]);
+                    a.condition = Some(Condition::ControlSubtypeAtLeast(land, 2));
+                    a.optional = true;
+                    d.triggers.push(Trigger { when: When::Enters, ability: a });
+                }
+            },
+        ),
         _ => None,
     }
 }
@@ -506,4 +572,8 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Akroma's Vengeance",
     "Tergrid's Shadow",
     "Fractured Sanity",
+    "Dross Harvester",
+    "Crosis's Charm",
+    "Golgari Guildmage",
+    "Duergar Hedge-Mage",
 ];

@@ -1013,3 +1013,73 @@ fn fractured_sanity_mills_fourteen_or_four_when_cycled() {
     assert_eq!(g.players[1].library.len(), lib - 18);
     assert_eq!(g.obj(c).zone, Zone::Graveyard);
 }
+
+#[test]
+fn dross_harvester_drains_you_and_gains_on_any_death() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Dross Harvester");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    murder(&mut g, bear, first);
+    assert_eq!(life(&g)[0], 42);
+    murder(&mut g, h, first);
+    assert_eq!(life(&g)[0], 44, "itself too");
+    let mut g = game2();
+    put(&mut g, 0, "Dross Harvester");
+    advance(&mut g, |g| g.step == Step::Cleanup || g.active != 0);
+    assert_eq!(life(&g)[0], 36);
+}
+
+#[test]
+fn crosiss_charm_has_three_modes() {
+    let mut g = game2();
+    let land = put(&mut g, 1, "Creeping Tar Pit");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let ring = put(&mut g, 1, "Sol Ring");
+    for (mode, victim) in [(0, land), (1, bear), (2, ring)] {
+        let c = hand(&mut g, 0, "Crosis's Charm");
+        act(&mut g, Action::CastModal(c, mode));
+        run(&mut g, pick(vec![Target::Object(victim)]));
+        assert_ne!(g.obj(victim).zone, Zone::Battlefield, "mode {mode}");
+    }
+    assert!(g.players[1].hand.contains(&land));
+}
+
+#[test]
+fn golgari_guildmage_regrows_for_a_sacrifice_and_adds_counters() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Golgari Guildmage");
+    let fodder = put(&mut g, 0, "Grizzly Bears");
+    let dead = graveyard(&mut g, 0, "Symbiotic Wurm");
+    act(&mut g, Action::ActivateWith(m, 0, fodder));
+    run(&mut g, pick(vec![Target::Object(dead)]));
+    assert!(g.players[0].hand.contains(&dead));
+    act(&mut g, Action::Activate(m, 1));
+    run(&mut g, pick(vec![Target::Object(m)]));
+    assert_eq!(g.power(m), 3);
+}
+
+#[test]
+fn duergar_hedge_mage_needs_two_mountains_or_two_plains() {
+    // Five of each basic: both triggers.
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let pride = put(&mut g, 1, "Pride of the Perfect");
+    let c = hand(&mut g, 0, "Duergar Hedge-Mage");
+    cast_with(&mut g, c, |g: &Game| {
+        let l = g.legal_actions();
+        for t in [ring, pride] {
+            if l.contains(&Action::Target(Target::Object(t))) {
+                return Action::Target(Target::Object(t));
+            }
+        }
+        yes_or_first(g)
+    });
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!(g.obj(pride).zone, Zone::Graveyard);
+    // One of each: neither.
+    let mut g = game_with(2, 1);
+    let ring = put(&mut g, 1, "Sol Ring");
+    let c = hand(&mut g, 0, "Duergar Hedge-Mage");
+    cast_with(&mut g, c, yes_or_first);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+}
