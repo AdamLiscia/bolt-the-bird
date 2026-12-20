@@ -222,6 +222,29 @@ fn every_lane_w2_l7_card_is_supported() {
     // sneak), Clockwork Servant (no "three mana of the same color spent" condition), Circle of
     // Confinement (no "opponent casts a spell named like the exiled card" trigger), Keeper of
     // Fables (no "one or more non-Human creatures deal combat damage" trigger).
+    // Second shift parks: Murderous Rider (no "when this dies, put it on the bottom of its
+    // owner's library"), Heaven // Earth (no X damage to each creature with flying without the
+    // players), Aethersquall Ancient (no "return all other creatures"), Bygone Bishop (no "cast a
+    // creature spell with mana value 3 or less" trigger), Merry, Warden of Isengard (no
+    // once-each-turn "one or more artifacts enter" trigger), Wartime Protestors (the Ally-enters
+    // trigger doesn't record "that creature"), Skyclave Relic (no tapped token copies of the
+    // source), Sutina (no reflexive "when you do" after returning a land), Lupinflower Village (no
+    // creature-only {W}), Ashes of the Abhorrent (no "can't activate abilities of cards in
+    // graveyards"), Ironheart (improvise only for nonartifact, not noncreature, spells), Omnath,
+    // Locus of the Roil (no resolution-time eight-lands check inside one trigger), Elemental
+    // Spectacle (token "5/5 red and green Elemental creature"; no vivid count), Titania, Nature's
+    // Force (no Forests-only play from graveyard), Deluge of Doom (no -X/-X by card types in your
+    // graveyard), Lorehold Charm (no "each opponent sacrifices a nontoken artifact" mode),
+    // Indulgent Tormentor (no "unless sacrifices a creature or pays 3 life"), Brave the Sands (no
+    // extra block), Lu Xun (no horsemanship), Behind the Scenes (no skulk), Harmonious Archon (no
+    // "non-Archon creatures have base 3/3"), Wingmantle Chaplain (no per-defender count or
+    // defender-enters trigger), General's Enforcer (no indestructible for legendary Humans),
+    // Pursued Whale (token "1/1 red Pirate creature with 'This token can't block' and 'Creatures
+    // you control attack each combat if able'"), Wasitora (token "3/3 black, red, and green Cat
+    // Dragon creature with flying"), Garruk, Apex Predator (no emblem "Whenever a creature attacks
+    // you"), Tamiyo, Upriser Crowned (no monarch damage-stun trigger), Command Bridge (no "sacrifice
+    // unless you tap an untapped permanent"), Garna (no "put there from anywhere this turn"
+    // return), Thraben Charm (no twice-your-creatures damage / exile any number of graveyards).
     for name in bolt_cards::scripts::W2_L7_SCRIPTED {
         supported(name);
     }
@@ -533,4 +556,177 @@ fn sun_spider_flies_on_your_turn_only() {
     assert!(g.keywords(s).has(Keywords::FLYING));
     turn_of(&mut g, 4, 1);
     assert!(!g.keywords(s).has(Keywords::FLYING));
+}
+
+// ---- Second shift ----
+
+/// Seat 0 attacks with `attackers` this turn; no blocks; decisions answered by `f`; stops at the
+/// second main phase.
+fn attack_through(g: &mut Game, attackers: &[ObjId], mut f: impl FnMut(&Game) -> Action) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(0)));
+    for &a in attackers {
+        act(g, Action::Attack(a));
+    }
+    act(g, Action::FinishAttacks);
+    let mut guard = 0;
+    while g.step != Step::Main2 {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn hashep_oasis_sacrifices_a_desert_to_pump_a_creature() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Hashep Oasis");
+    let m = g.def_of(h).mana.unwrap();
+    assert!(m.colorless && m.colors[4] && g.def_of(h).mana_ext.colored_life_cost);
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(h, 0, h));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!(g.obj(h).zone, Zone::Graveyard, "itself, a Desert");
+    assert_eq!((g.power(b), g.toughness(b)), (5, 5));
+}
+
+#[test]
+fn beanstalk_giant_counts_lands_and_its_adventure_ramps() {
+    let mut g = game_with(2, 1);
+    let lands = g.permanents(0).count();
+    let k = hand(&mut g, 0, "Beanstalk Giant // Fertile Footsteps");
+    act(&mut g, Action::CastOmen(k));
+    settle(&mut g);
+    assert_eq!(g.permanents(0).count(), lands + 1, "a basic land");
+    assert_eq!(g.obj(k).zone, Zone::Exile, "on an adventure");
+    let b = put(&mut g, 0, "Beanstalk Giant // Fertile Footsteps");
+    assert_eq!((g.power(b), g.toughness(b)), (6, 6));
+}
+
+#[test]
+fn broodbirth_viper_may_draw_on_combat_damage() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Broodbirth Viper");
+    assert_eq!(g.def_of(v).mana_ext.myriad, 1);
+    let cards = hand_len(&g, 0);
+    attack_through(&mut g, &[v], yes_or_first);
+    assert_eq!(life(&g)[1], 37);
+    assert_eq!(hand_len(&g, 0), cards + 1);
+}
+
+#[test]
+fn sweet_gum_recluse_grows_creatures_that_entered_this_turn() {
+    let mut g = game2();
+    let old = put(&mut g, 0, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Sweet-Gum Recluse");
+    act(&mut g, Action::Cast(s));
+    let mut offered = Vec::new();
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        let t = object_targets(g);
+        if !t.is_empty() && offered.is_empty() {
+            offered = t;
+        }
+        if l.contains(&Action::Target(Target::Object(s))) {
+            Action::Target(Target::Object(s))
+        } else if l.contains(&Action::No) {
+            Action::No
+        } else {
+            l[0]
+        }
+    });
+    assert!(
+        offered.contains(&s) && !offered.contains(&old),
+        "entered this turn only"
+    );
+    assert_eq!(
+        (g.power(s), g.toughness(s)),
+        (3, 6),
+        "itself, a 0/3 that just entered"
+    );
+    assert_eq!(g.power(old), 2);
+}
+
+#[test]
+fn cazur_counters_a_creature_that_connects() {
+    let mut g = game2();
+    put(&mut g, 0, "Cazur, Ruthless Stalker");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attack_through(&mut g, &[b], first);
+    assert_eq!(life(&g)[1], 38);
+    assert_eq!(g.power(b), 3);
+}
+
+#[test]
+fn war_squeak_pumps_hastes_and_stops_a_blocker() {
+    let mut g = game2();
+    let mine = g.add_card(0, cid("Grizzly Bears"), Zone::Battlefield);
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let w = hand(&mut g, 0, "War Squeak");
+    cast_with(
+        &mut g,
+        w,
+        pick(vec![Target::Object(mine), Target::Object(theirs)]),
+    );
+    assert_eq!(g.power(mine), 3);
+    assert!(g.keywords(mine).has(Keywords::HASTE));
+    assert!(g.keywords(theirs).has(Keywords::CANT_BLOCK));
+}
+
+#[test]
+fn chandra_novice_pyromancer_pings_for_two() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Chandra, Novice Pyromancer");
+    cast_with(&mut g, c, first);
+    act(&mut g, Action::Loyalty(c, 2));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g), vec![40, 38]);
+}
+
+#[test]
+fn the_ten_rings_refills_to_ten_at_end_step() {
+    let mut g = game2();
+    put(&mut g, 0, "The Ten Rings");
+    advance(&mut g, |g| g.step == Step::Cleanup || g.turn > 3);
+    assert_eq!(hand_len(&g, 0), 10);
+}
+
+#[test]
+fn growing_ranks_populates_on_upkeep() {
+    let mut g = game2();
+    put(&mut g, 0, "Growing Ranks");
+    let c = hand(&mut g, 0, "Goblin Instigator");
+    cast_with(&mut g, c, first);
+    assert_eq!(tokens(&g, 0, "Goblin").len(), 1);
+    g.start_turn(5, 0);
+    advance(&mut g, |g| {
+        g.step == Step::Main1 && g.items.is_empty() && g.triggered.is_empty()
+    });
+    assert_eq!(tokens(&g, 0, "Goblin").len(), 2);
+}
+
+#[test]
+fn roughshod_duo_pumps_on_the_fourth_mana() {
+    let mut g = game2();
+    put(&mut g, 0, "Roughshod Duo");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Magma Giant");
+    act(&mut g, Action::Cast(m));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!(g.obj(b).zone, Zone::Battlefield, "a 3/3 when the Giant's 2 lands");
+    assert!(g.keywords(b).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn of_herbs_and_stewed_rabbit_counters_and_makes_food() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let h = hand(&mut g, 0, "Of Herbs and Stewed Rabbit");
+    cast_with(&mut g, h, pick(vec![Target::Object(b)]));
+    assert_eq!(g.power(b), 3);
+    assert_eq!(tokens(&g, 0, "Food").len(), 1);
 }

@@ -225,6 +225,127 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![search(SearchFor::AuraOrEquipment, SearchTo::Hand)]);
             },
         ),
+        // Second shift. As Ifnir Deadlands, with Spire of Industry's life-cost colour.
+        "Hashep Oasis" => s(
+            &[
+                "{T}: Add {C}.",
+                "{T}, Pay 1 life: Add {G}.",
+                "{1}{G}{G}, {T}, Sacrifice a Desert: Target creature gets +3/+3 until end of turn. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::of(&[Color::Green]) });
+                d.mana_ext.colored_life_cost = true;
+                let n = activated(d, "{1}{G}{G}", true, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 3, toughness: 3 }]);
+                d.activated[n].sacrifice_subtype = Some("Desert");
+                d.activated[n].sorcery = true;
+            },
+        ),
+        // Mirkwood Pathmaker's power and toughness; the Adventure as Foulmire Knight's (week_wa).
+        "Beanstalk Giant // Fertile Footsteps" => s(
+            &[
+                "Beanstalk Giant's power and toughness are each equal to the number of lands you control.",
+                "Omen: Search your library for a basic land card, put it onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                d.pt_lands = true;
+                omen(d, Ability::new(vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: false })]));
+                d.adventure = true;
+            },
+        ),
+        // Myriad as Goldlust Triad's; the draw as Daring Saboteur's `may`.
+        "Broodbirth Viper" => s(
+            &["Myriad", "Whenever this creature deals combat damage to a player, you may draw a card."],
+            |d, _| {
+                d.mana_ext.myriad = 1;
+                may(d, When::DealsCombatDamageToPlayer, vec![], vec![draw(1)]);
+            },
+        ),
+        // Cascade as Maelstrom Colossus's; "any number of targets" as Morningtide's Light (cap 12).
+        "Sweet-Gum Recluse" => s(
+            &["Cascade", "When this creature enters, put three +1/+1 counters on each of any number of target creatures that entered this turn."],
+            |d, _| {
+                on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+                const UP_TO: u8 = 12;
+                let new = Filter { entered_this_turn: true, ..CREATURE };
+                let effects = (0..UP_TO).map(|k| Effect::Counters { slot: k, n: 3 }).collect();
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![new; UP_TO as usize], effects) });
+            },
+        ),
+        // Partner with as Ukkima's; the counter as Sphere Grid's.
+        "Cazur, Ruthless Stalker" => s(
+            &[
+                "Partner with Ukkima, Stalking Shadow",
+                "Whenever a creature you control deals combat damage to a player, put a +1/+1 counter on that creature.",
+            ],
+            |d, _| {
+                may(d, When::Enters, vec![], vec![search(SearchFor::Named(&["Ukkima, Stalking Shadow"]), SearchTo::Hand)]);
+                let it = Filter { triggering: true, ..YOUR_CREATURE };
+                on(d, When::YourCreatureDealsCombatDamageToPlayerIt, vec![it], vec![Effect::Counters { slot: 0, n: 1 }]);
+            },
+        ),
+        // The Aura as Angelic Gift; "can't block this turn" as Sower of Chaos's.
+        "War Squeak" => s(
+            &[
+                "Enchant creature",
+                "When this Aura enters, target creature an opponent controls can't block this turn.",
+                "Enchanted creature gets +1/+1 and has haste.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                on(d, When::Enters, vec![OPP_CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::CANT_BLOCK }]);
+                attached(d, false, 1, 1, Keywords::HASTE);
+            },
+        ),
+        // The pump as Lathliss's; the mana as Chandra, Flameshaper's.
+        "Chandra, Novice Pyromancer" => s(
+            &[
+                "+1: Elementals you control get +2/+0 until end of turn.",
+                "\u{2212}1: Add {R}{R}.",
+                "\u{2212}2: Chandra deals 2 damage to any target.",
+            ],
+            |d, _| {
+                loyalty(d, 1, Ability::new(vec![], vec![Effect::PumpYourSubtypeEot { sub: "Elemental", power: 2, toughness: 0 }]));
+                loyalty(d, -1, Ability::new(vec![], vec![Effect::AddMana { color: Color::Red, n: 2 }]));
+                loyalty(d, -2, Ability::new(vec![Filter::ANY], vec![damage(2, Recipient::Target(0))]));
+            },
+        ),
+        // Damia's "draw cards equal to the difference" (draws nothing at ten or more).
+        "The Ten Rings" => s(
+            &[
+                "Your maximum hand size is ten.",
+                "At the beginning of your end step, if you have fewer than ten cards in hand, draw cards equal to the difference.",
+            ],
+            |d, _| {
+                d.max_hand_size = 10;
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::DrawUpToHandSize(10)]);
+            },
+        ),
+        "Growing Ranks" => s(&["At the beginning of your upkeep, populate."], |d, _| {
+            on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Populate]);
+        }),
+        // Expend as Teapot Slinger's.
+        "Roughshod Duo" => s(
+            &["Whenever you expend 4, target creature you control gets +1/+1 and gains trample until end of turn."],
+            |d, _| {
+                let grow = vec![Effect::Pump { slot: 0, power: 1, toughness: 1 }, Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE }];
+                on(d, When::Expend(4), vec![YOUR_CREATURE], grow);
+            },
+        ),
+        // The Saga as Roar of Endless Song's; the Halflings as Honden-style tokens per Food.
+        "Of Herbs and Stewed Rabbit" => s(
+            &[
+                "I \u{2014} Put a +1/+1 counter on up to one target creature. Create a Food token.",
+                "II \u{2014} Draw a card. Create a Food token.",
+                "III \u{2014} Create a 1/1 white Halfling creature token for each Food you control.",
+            ],
+            |d, t| {
+                let food = Effect::CreateToken { who: Who::You, def: t.food, n: 1 };
+                chapter(d, 1, up_to(vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }, food]));
+                chapter(d, 2, Ability::new(vec![], vec![draw(1), food]));
+                chapter(d, 3, Ability::new(vec![], vec![Effect::CreateTokensPerYouControl { def: t.halfling, sub: "Food" }]));
+            },
+        ),
         _ => None,
     }
 }
@@ -256,4 +377,15 @@ pub const W2_L7_SCRIPTED: &[&str] = &[
     "Thassa, God of the Sea",
     "Broodstar",
     "Sun-Spider, Nimble Webber",
+    "Hashep Oasis",
+    "Beanstalk Giant // Fertile Footsteps",
+    "Broodbirth Viper",
+    "Sweet-Gum Recluse",
+    "Cazur, Ruthless Stalker",
+    "War Squeak",
+    "Chandra, Novice Pyromancer",
+    "The Ten Rings",
+    "Growing Ranks",
+    "Roughshod Duo",
+    "Of Herbs and Stewed Rabbit",
 ];
