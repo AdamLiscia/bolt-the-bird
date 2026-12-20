@@ -1,0 +1,155 @@
+//! NL Commander precons, lane QB: the unsupported cards of Scions & Spellcraft (fic), Fae Dominion
+//! (woc), Vampiric Bloodlust (c17) and Draconic Destruction (scd), card-only (no engine-core
+//! changes). Card text: assets/CMD_oracle_ext.json. Tests: tests/pre_qb.rs.
+#![allow(unused_imports)]
+
+use super::*;
+
+const ENCHANTMENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    enchantments: true,
+    ..Filter::ANY
+};
+
+/// "This land enters tapped." and "{T}: Add {A} or {B}."
+fn tapland(d: &mut CardDef, a: Color, b: Color) {
+    d.enters_tapped = true;
+    d.mana = Some(ManaSource::of(&[a, b]));
+}
+
+/// Cycling {N}, as Migration Path's.
+fn cycling(d: &mut CardDef, cost: &str) {
+    let n = activated(d, cost, false, vec![], vec![draw(1)]);
+    d.activated[n].from_hand_discard = true;
+}
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // ---- Taplands ----
+        "Cinder Barrens" => s(&["This land enters tapped.", "{T}: Add {B} or {R}."], |d, _| {
+            tapland(d, Color::Black, Color::Red)
+        }),
+        "Urborg Volcano" => s(&["This land enters tapped.", "{T}: Add {B} or {R}."], |d, _| {
+            tapland(d, Color::Black, Color::Red)
+        }),
+        "Forsaken Sanctuary" => s(&["This land enters tapped.", "{T}: Add {W} or {B}."], |d, _| {
+            tapland(d, Color::White, Color::Black)
+        }),
+        "Stone Quarry" => s(&["This land enters tapped.", "{T}: Add {R} or {W}."], |d, _| {
+            tapland(d, Color::Red, Color::White)
+        }),
+        "Shivan Oasis" => s(&["This land enters tapped.", "{T}: Add {R} or {G}."], |d, _| {
+            tapland(d, Color::Red, Color::Green)
+        }),
+        "Timber Gorge" => s(&["This land enters tapped.", "{T}: Add {R} or {G}."], |d, _| {
+            tapland(d, Color::Red, Color::Green)
+        }),
+        "Kabira Crossroads" => s(
+            &[
+                "This land enters tapped.",
+                "When this land enters, you gain 2 life.",
+                "{T}: Add {W}.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::White]));
+                on(
+                    d,
+                    When::Enters,
+                    vec![],
+                    vec![Effect::GainLife { who: Who::You, n: 2 }],
+                );
+            },
+        ),
+        // ---- Simple spells and creatures ----
+        "Ambition's Cost" => s(&["You draw three cards and lose 3 life."], |d, _| {
+            spell(d, vec![], vec![draw(3), Effect::LoseLife { who: Who::You, n: 3 }])
+        }),
+        "Furnace Whelp" => s(&["{R}: This creature gets +1/+0 until end of turn."], |d, _| {
+            activated(
+                d,
+                "{R}",
+                false,
+                vec![],
+                vec![Effect::PumpSelf {
+                    power: 1,
+                    toughness: 0,
+                }],
+            );
+        }),
+        "Lingering Souls" => s(
+            &[
+                "Create two 1/1 white Spirit creature tokens with flying.",
+                "Flashback {1}{B}",
+            ],
+            |d, t| {
+                d.flashback = ManaCost::parse("{1}{B}");
+                spell(
+                    d,
+                    vec![],
+                    vec![Effect::CreateToken {
+                        who: Who::You,
+                        def: t.spirit,
+                        n: 2,
+                    }],
+                )
+            },
+        ),
+        "Sweltering Suns" => s(
+            &["Sweltering Suns deals 3 damage to each creature.", "Cycling {3}"],
+            |d, _| {
+                spell(
+                    d,
+                    vec![],
+                    vec![damage(
+                        3,
+                        Recipient::EachCreature {
+                            without_flying: false,
+                        },
+                    )],
+                );
+                cycling(d, "{3}");
+            },
+        ),
+        "Return to Nature" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Destroy target artifact.",
+                "\u{2022} Destroy target enchantment.",
+                "\u{2022} Exile target card from a graveyard.",
+            ],
+            |d, _| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![ARTIFACT], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![ENCHANTMENT], vec![Effect::Destroy(0)]),
+                        Ability::new(
+                            vec![graveyard_cards(false, Controller::Any)],
+                            vec![Effect::Exile(0)],
+                        ),
+                    ],
+                )
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const PRE_QB_SCRIPTED: &[&str] = &[
+    "Cinder Barrens",
+    "Urborg Volcano",
+    "Forsaken Sanctuary",
+    "Stone Quarry",
+    "Shivan Oasis",
+    "Timber Gorge",
+    "Kabira Crossroads",
+    "Ambition's Cost",
+    "Furnace Whelp",
+    "Lingering Souls",
+    "Sweltering Suns",
+    "Return to Nature",
+];
