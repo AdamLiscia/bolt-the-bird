@@ -417,3 +417,95 @@ fn hallowed_spiritkeeper_leaves_a_spirit_per_creature_card() {
     assert_eq!(sp.len(), 3, "itself and two Bears");
     assert!(g.keywords(sp[0]).has(Keywords::FLYING));
 }
+
+#[test]
+fn sunrise_sovereign_pumps_other_giants() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Sunrise Sovereign");
+    assert_eq!(g.power(a), 5, "other Giants only");
+    let b = put(&mut g, 0, "Sunrise Sovereign");
+    assert_eq!(g.power(a), 7);
+    assert_eq!(g.toughness(b), 7);
+    assert!(g.keywords(a).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn void_beckoner_cycles_for_a_deathtouch_counter() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let v = hand(&mut g, 0, "Void Beckoner");
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Activate(v, 0));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!(hand_len(&g, 0), n, "-1 cycled, +1 drawn");
+    assert!(g.keywords(b).has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn captain_lannery_storm_makes_treasure_and_grows_on_sacrificing_it() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Captain Lannery Storm");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(c));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, first);
+    let t = tokens(&g, 0, "Treasure");
+    assert_eq!(t.len(), 1);
+    assert_eq!(g.power(c), 2);
+    g.manual_mana[0] = true;
+    act(&mut g, Action::TapForMana(t[0], 0));
+    run(&mut g, first);
+    assert_eq!(g.power(c), 3);
+}
+
+#[test]
+fn foundry_street_denizen_grows_when_a_red_creature_enters() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Foundry Street Denizen");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(g.power(d), 1, "not red");
+    let r = hand(&mut g, 0, "Goblin Trashmaster");
+    cast_with(&mut g, r, first);
+    assert_eq!(g.power(d), 3, "+1/+0, and the Trashmaster pumps Goblins");
+}
+
+#[test]
+fn angelfire_ignition_grows_and_flashes_back() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Angelfire Ignition");
+    cast_with(&mut g, c, pick(vec![Target::Object(b)]));
+    assert_eq!(g.power(b), 4);
+    for k in [
+        Keywords::VIGILANCE,
+        Keywords::TRAMPLE,
+        Keywords::LIFELINK,
+        Keywords::INDESTRUCTIBLE,
+        Keywords::HASTE,
+    ] {
+        assert!(g.keywords(b).has(k));
+    }
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    act(&mut g, Action::CastFlashback(c));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!(g.power(b), 6);
+    assert_eq!(g.obj(c).zone, Zone::Exile);
+}
+
+#[test]
+fn weathered_wayfarer_fetches_only_when_behind_on_lands() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Weathered Wayfarer");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(w, 0)),
+        "even on lands"
+    );
+    put(&mut g, 1, "Plains");
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Activate(w, 0));
+    run(&mut g, first);
+    assert_eq!(hand_len(&g, 0), n + 1);
+}

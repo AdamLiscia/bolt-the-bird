@@ -131,6 +131,61 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Dies, vec![], vec![Effect::CreateTokensPerGraveyardCreature { def: t.spirit, tapped: false }]);
             },
         ),
+        "Sunrise Sovereign" => s(&["Other Giant creatures you control get +2/+2 and have trample."], |d, _| {
+            lord(d, "Giant");
+            let st = d.statics.last_mut().expect("the Giant static");
+            st.power = 2;
+            st.toughness = 2;
+            st.keywords = Keywords::TRAMPLE;
+        }),
+        // As Titanoth Rex.
+        "Void Beckoner" => s(
+            &["Cycling {2}{B}", "When you cycle this card, put a deathtouch counter on target creature you control."],
+            |d, _| {
+                let n = activated(d, "{2}{B}", false, vec![], vec![draw(1)]);
+                d.activated[n].from_hand_discard = true;
+                let counter = Effect::KeywordCounter { slot: 0, keywords: Keywords::DEATHTOUCH };
+                on(d, When::YouCycleThis, vec![YOUR_CREATURE], vec![counter]);
+            },
+        ),
+        "Captain Lannery Storm" => s(
+            &[
+                "Whenever Captain Lannery Storm attacks, create a Treasure token.",
+                "Whenever you sacrifice a Treasure, Captain Lannery Storm gets +1/+0 until end of turn.",
+            ],
+            |d, t| {
+                on(d, When::Attacks, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
+                on(d, When::YouSacrificeSubtype("Treasure"), vec![], vec![Effect::PumpSelf { power: 1, toughness: 0 }]);
+            },
+        ),
+        "Foundry Street Denizen" => s(
+            &["Whenever another red creature you control enters, this creature gets +1/+0 until end of turn."],
+            |d, _| {
+                on(d, When::AnotherCreatureYouControlEntersWithColor(Color::Red as usize), vec![], vec![Effect::PumpSelf { power: 1, toughness: 0 }]);
+            },
+        ),
+        "Angelfire Ignition" => s(
+            &[
+                "Put two +1/+1 counters on target creature. It gains vigilance, trample, lifelink, indestructible, and haste until end of turn.",
+                "Flashback {2}{R}{W}",
+            ],
+            |d, _| {
+                d.flashback = ManaCost::parse("{2}{R}{W}");
+                let k = Keywords::VIGILANCE
+                    .with(Keywords::TRAMPLE)
+                    .with(Keywords::LIFELINK)
+                    .with(Keywords::INDESTRUCTIBLE)
+                    .with(Keywords::HASTE);
+                spell(d, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 2 }, Effect::Grant { slot: 0, keywords: k }]);
+            },
+        ),
+        "Weathered Wayfarer" => s(
+            &["{W}, {T}: Search your library for a land card, reveal it, put it into your hand, then shuffle. Activate only if an opponent controls more lands than you."],
+            |d, _| {
+                let n = activated(d, "{W}", true, vec![], vec![search(SearchFor::Land, SearchTo::Hand)]);
+                d.activated[n].lpa_only_if = Some(Condition::OpponentControlsMoreLands);
+            },
+        ),
         _ => None,
     }
 }
@@ -152,4 +207,10 @@ pub const W2_L8_SCRIPTED: &[&str] = &[
     "Confusticate and Bebother",
     "Abandon Attachments",
     "Hallowed Spiritkeeper",
+    "Sunrise Sovereign",
+    "Void Beckoner",
+    "Captain Lannery Storm",
+    "Foundry Street Denizen",
+    "Angelfire Ignition",
+    "Weathered Wayfarer",
 ];
