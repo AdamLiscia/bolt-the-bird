@@ -1801,6 +1801,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "horror_4_4_black",   // "a 4/4 black Horror creature token"
     "golem_3_3_artifact", // "a 3/3 colorless Golem artifact creature token"
     "golem_9_9_artifact", // "a 9/9 colorless Golem artifact creature token"
+    // Precon lane RB (round 6): Selesnya Charm.
+    "knight_2_2_white_vigilance", // "a 2/2 white Knight creature token with vigilance"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2349,6 +2351,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             t.types.artifact = true;
             Some(t)
         }
+        // Selesnya Charm: "a 2/2 white Knight creature token with vigilance".
+        "knight_2_2_white_vigilance" => Some(token(
+            "Knight",
+            "Knight",
+            2,
+            2,
+            Keywords::VIGILANCE,
+            [true, false, false, false, false],
+        )),
         _ => None,
     }
 }

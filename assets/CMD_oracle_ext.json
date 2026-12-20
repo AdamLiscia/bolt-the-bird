@@ -42464,5 +42464,8 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "200"
+ },
+ {
+  "token": "knight_2_2_white_vigilance"
  }
 ]
