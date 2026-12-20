@@ -634,3 +634,95 @@ fn memory_erosion_mills_the_caster_two() {
     assert_eq!(g.players[1].library.len(), before.1 - 2);
     assert_eq!(g.players[0].library.len(), before.0);
 }
+
+#[test]
+fn symbiotic_wurm_leaves_seven_insects() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Symbiotic Wurm");
+    murder(&mut g, w, first);
+    let insects: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+    assert_eq!(insects.len(), 7);
+    assert!(insects.iter().all(|&x| g.power(x) == 1 && g.toughness(x) == 1));
+}
+
+#[test]
+fn elven_ambush_and_promenade_make_an_elf_warrior_per_elf() {
+    for name in ["Elven Ambush", "Elvish Promenade"] {
+        let mut g = game2();
+        put(&mut g, 0, "Llanowar Elves");
+        put(&mut g, 0, "Elvish Mystic");
+        put(&mut g, 0, "Grizzly Bears");
+        put(&mut g, 1, "Llanowar Elves");
+        let c = hand(&mut g, 0, name);
+        cast_with(&mut g, c, first);
+        assert_eq!(g.permanents(0).filter(|&x| g.is_token(x)).count(), 2, "{name}");
+    }
+}
+
+#[test]
+fn imperious_perfect_pumps_elves_and_makes_elf_warriors() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Imperious Perfect");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    assert_eq!(g.power(elf), 2);
+    assert_eq!(g.power(p), 2, "other Elves only");
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    let tok: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+    assert_eq!(tok.len(), 1);
+    assert_eq!(g.power(tok[0]), 2, "the lord pumps the token");
+}
+
+#[test]
+fn eyeblight_cullers_dies_into_three_elf_warriors_and_mills_three() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Eyeblight Cullers");
+    let lib = g.players[0].library.len();
+    murder(&mut g, c, first);
+    assert_eq!(g.permanents(0).filter(|&x| g.is_token(x)).count(), 3);
+    assert_eq!(g.players[0].library.len(), lib - 3);
+}
+
+#[test]
+fn death_mutation_destroys_and_makes_saprolings_by_mana_value() {
+    let mut g = game2();
+    let w = put(&mut g, 1, "Symbiotic Wurm");
+    let c = hand(&mut g, 0, "Death Mutation");
+    cast_with(&mut g, c, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(w))) {
+            Action::Target(Target::Object(w))
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(w).zone, Zone::Graveyard);
+    assert_eq!(g.permanents(0).filter(|&x| g.is_token(x)).count(), 8);
+}
+
+#[test]
+fn twinblade_assassins_draws_only_if_a_creature_died() {
+    for died in [false, true] {
+        let mut g = game2();
+        put(&mut g, 0, "Twinblade Assassins");
+        if died {
+            let b = put(&mut g, 1, "Grizzly Bears");
+            murder(&mut g, b, first);
+        }
+        let n = g.players[0].hand.len();
+        advance(&mut g, |g| g.step == Step::Cleanup || g.active != 0);
+        assert_eq!(g.players[0].hand.len(), n + usize::from(died), "died={died}");
+    }
+}
+
+#[test]
+fn wellwisher_gains_one_per_elf_on_the_battlefield() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Wellwisher");
+    put(&mut g, 0, "Llanowar Elves");
+    put(&mut g, 1, "Llanowar Elves");
+    put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(w, 0));
+    settle(&mut g);
+    assert_eq!(life(&g)[0], 43);
+}

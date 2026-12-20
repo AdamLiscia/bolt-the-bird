@@ -231,6 +231,48 @@ pub fn script(name: &str) -> Option<Script> {
         "Memory Erosion" => s(&["Whenever an opponent casts a spell, that player mills two cards."], |d, _| {
             on(d, When::OpponentCasts, vec![], vec![Effect::Mill { who: Who::ThatPlayer, n: 2 }]);
         }),
+        // ---- batch 4 ----
+        "Symbiotic Wurm" => s(&["When this creature dies, create seven 1/1 green Insect creature tokens."], |d, t| {
+            on(d, When::Dies, vec![], vec![Effect::CreateToken { who: Who::You, def: t.insect_green, n: 7 }]);
+        }),
+        "Elven Ambush" => s(&["Create a 1/1 green Elf Warrior creature token for each Elf you control."], |d, t| {
+            spell(d, vec![], vec![Effect::CreateTokensPerYouControl { def: t.elf_warrior, sub: "Elf" }]);
+        }),
+        "Elvish Promenade" => s(&["Create a 1/1 green Elf Warrior creature token for each Elf you control."], |d, t| {
+            spell(d, vec![], vec![Effect::CreateTokensPerYouControl { def: t.elf_warrior, sub: "Elf" }]);
+        }),
+        "Imperious Perfect" => s(
+            &["Other Elves you control get +1/+1.", "{G}, {T}: Create a 1/1 green Elf Warrior creature token."],
+            |d, t| {
+                lord(d, "Elf");
+                activated(d, "{G}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.elf_warrior, n: 1 }]);
+            },
+        ),
+        "Eyeblight Cullers" => s(
+            &["When this creature dies, create three 1/1 green Elf Warrior creature tokens, then mill three cards."],
+            |d, t| {
+                let e = vec![Effect::CreateToken { who: Who::You, def: t.elf_warrior, n: 3 }, Effect::Mill { who: Who::You, n: 3 }];
+                on(d, When::Dies, vec![], e);
+            },
+        ),
+        // As pg_lp_b's Saproling destroy, for a nonblack creature.
+        "Death Mutation" => s(
+            &["Destroy target nonblack creature. It can't be regenerated. Create X 1/1 green Saproling creature tokens, where X is that creature's mana value."],
+            |d, t| {
+                let destroy = bolt_core::LpBEffect::DestroyNoRegenTokensPerManaValue { slot: 0, def: t.saproling };
+                spell(d, vec![Filter { not_color: Some(2), ..CREATURE }], vec![Effect::LaneLpB(destroy)]);
+            },
+        ),
+        // Intervening if, as pg_d2's morbid end step.
+        "Twinblade Assassins" => s(
+            &["At the beginning of your end step, if a creature died this turn, draw a card."],
+            |d, _| conditional(d, When::EndStep { your_turn_only: true }, Condition::CreatureDiedThisTurn, vec![], vec![draw(1)]),
+        ),
+        // As Glimmerpost's count, every player's Elves.
+        "Wellwisher" => s(&["{T}: You gain 1 life for each Elf on the battlefield."], |d, _| {
+            let gain = Effect::LaneLpPb(bolt_core::LpPbEffect::GainLifePerSubtypeOnBattlefield("Elf"));
+            activated(d, "", true, vec![], vec![gain]);
+        }),
         _ => None,
     }
 }
@@ -265,4 +307,12 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Lumbering Falls",
     "Nemesis of Reason",
     "Memory Erosion",
+    "Symbiotic Wurm",
+    "Elven Ambush",
+    "Elvish Promenade",
+    "Imperious Perfect",
+    "Eyeblight Cullers",
+    "Death Mutation",
+    "Twinblade Assassins",
+    "Wellwisher",
 ];
