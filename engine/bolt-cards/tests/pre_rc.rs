@@ -459,3 +459,125 @@ fn infernal_idol_draws_two_for_two_life() {
     assert_eq!(g.players[0].life, l - 2);
     assert!(named(&g, 0, "Infernal Idol").is_empty());
 }
+
+#[test]
+fn remorseful_cleric_exiles_a_graveyard() {
+    let mut g = game2();
+    let cleric = put(&mut g, 0, "Remorseful Cleric");
+    graveyard(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(cleric, 0));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert!(g.players[1].graveyard.is_empty());
+    assert!(named(&g, 0, "Remorseful Cleric").is_empty());
+}
+
+#[test]
+fn moorland_haunt_makes_a_flying_spirit_from_a_dead_creature() {
+    let mut g = game2();
+    let haunt = put(&mut g, 0, "Moorland Haunt");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(haunt, 0, bears));
+    settle(&mut g);
+    let spirits = tokens(&g, 0, "Spirit");
+    assert_eq!(spirits.len(), 1);
+    assert!(g.keywords(spirits[0]).has(Keywords::FLYING));
+    assert!(g.players[0]
+        .graveyard
+        .iter()
+        .all(|&c| g.def_of(c).name != "Grizzly Bears"));
+}
+
+#[test]
+fn crush_contraband_can_exile_both() {
+    let mut g = game2();
+    let idol = put(&mut g, 1, "Infernal Idol");
+    let graves = put(&mut g, 1, "Open the Graves");
+    let c = hand(&mut g, 0, "Crush Contraband");
+    act(&mut g, Action::CastModal(c, 2)); // the third mode is both
+    run(&mut g, pick(vec![Target::Object(idol), Target::Object(graves)]));
+    assert!(named(&g, 1, "Infernal Idol").is_empty());
+    assert!(named(&g, 1, "Open the Graves").is_empty());
+}
+
+#[test]
+fn overwhelming_instinct_draws_on_three_attackers() {
+    let mut g = game2();
+    put(&mut g, 0, "Overwhelming Instinct");
+    let a: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+    let n = g.players[0].hand.len();
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    for &x in &a {
+        act(&mut g, Action::Attack(x));
+    }
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), n + 1);
+}
+
+#[test]
+fn loyal_guardian_needs_the_commander() {
+    let mut g = game2();
+    let guardian = put(&mut g, 0, "Loyal Guardian");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    assert_eq!(g.power(guardian), 4, "commander still in the command zone");
+    let mut g = game2();
+    let guardian = put(&mut g, 0, "Loyal Guardian");
+    let cmd = put(&mut g, 0, "Bello, Bard of the Brambles");
+    g.commanders[0] = Some(cmd);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    assert_eq!(g.power(guardian), 5);
+}
+
+#[test]
+fn twisted_abomination_swampcycles_and_regenerates() {
+    let mut g = game2();
+    let t = hand(&mut g, 0, "Twisted Abomination");
+    act(&mut g, Action::Activate(t, 1));
+    settle(&mut g);
+    assert!(
+        g.players[0].graveyard.contains(&t),
+        "cycled (the library has no Swamp to find)"
+    );
+    let mut g = game2();
+    let t = put(&mut g, 0, "Twisted Abomination");
+    act(&mut g, Action::Activate(t, 0));
+    settle(&mut g);
+    murder(&mut g, t, first);
+    assert_eq!(named(&g, 0, "Twisted Abomination").len(), 1, "regenerated");
+}
+
+#[test]
+fn moan_and_scatter_make_tokens() {
+    let mut g = game2();
+    let moan = hand(&mut g, 0, "Moan of the Unhallowed");
+    cast_with(&mut g, moan, first);
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 2);
+    let seeds = hand(&mut g, 0, "Scatter the Seeds");
+    cast_with(&mut g, seeds, first);
+    assert_eq!(tokens(&g, 0, "Saproling").len(), 3);
+}
+
+#[test]
+fn warden_of_evos_isle_discounts_fliers() {
+    for (warden, castable) in [(false, false), (true, true)] {
+        let mut g = game_with(2, 0);
+        if warden {
+            put(&mut g, 0, "Warden of Evos Isle");
+        }
+        for _ in 0..2 {
+            put(&mut g, 0, "Island");
+        }
+        let sky = hand(&mut g, 0, "Skyscanner");
+        assert_eq!(
+            g.legal_actions().contains(&Action::Cast(sky)),
+            castable,
+            "warden {warden}"
+        );
+    }
+}

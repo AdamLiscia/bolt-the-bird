@@ -132,6 +132,58 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "{1}{B}{B}", true, vec![], vec![draw(2), Effect::LoseLife { who: Who::You, n: 2 }]);
             d.activated[n].sacrifice_self = true;
         }),
+        "Remorseful Cleric" => s(&["Sacrifice this creature: Exile target player's graveyard."], |d, _| {
+            let n = activated(d, "", false, vec![Filter::PLAYER], vec![Effect::ExileGraveyard { who: Who::TargetPlayer(0) }]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Moorland Haunt" => s(
+            &["{T}: Add {C}.", "{W}{U}, {T}, Exile a creature card from your graveyard: Create a 1/1 white Spirit creature token with flying."],
+            |d, t| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let n = activated(d, "{W}{U}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit, n: 1 }]);
+                d.activated[n].exile_creature_card = true;
+            },
+        ),
+        // "One or both": each mode alone, or both together (CR 700.2), as Overwhelming Surge.
+        "Crush Contraband" => s(
+            &["Choose one or both \u{2014}", "\u{2022} Exile target artifact.", "\u{2022} Exile target enchantment."],
+            |d, _| {
+                let enchantment = Filter { artifacts: false, enchantments: true, ..ARTIFACT };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![ARTIFACT], vec![Effect::Exile(0)]),
+                        Ability::new(vec![enchantment], vec![Effect::Exile(0)]),
+                        Ability::new(vec![ARTIFACT, enchantment], vec![Effect::Exile(0), Effect::Exile(1)]),
+                    ],
+                )
+            },
+        ),
+        "Overwhelming Instinct" => s(&["Whenever you attack with three or more creatures, draw a card."], |d, _| {
+            on(d, When::YouAttackWithAtLeast(3), vec![], vec![draw(1)])
+        }),
+        // Lieutenant as Loyal Subordinate's.
+        "Loyal Guardian" => s(
+            &["Lieutenant \u{2014} At the beginning of combat on your turn, if you control your commander, put a +1/+1 counter on each creature you control."],
+            |d, _| conditional(d, When::BeginCombatYourTurn, Condition::ControlCommander, vec![], vec![Effect::CountersAll { who: Who::You, n: 1 }]),
+        ),
+        "Warden of Evos Isle" => s(&["Creature spells with flying you cast cost {1} less to cast."], |d, _| {
+            d.mana_ext.flying_creature_spell_discount = 1;
+        }),
+        // Swampcycling as Troll of Khazad-dum's.
+        "Twisted Abomination" => s(&["{B}: Regenerate this creature.", "Swampcycling {2}"], |d, _| {
+            activated(d, "{B}", false, vec![], vec![Effect::RegenerateSelf]);
+            let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::Subtype("Swamp"), SearchTo::Hand)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Moan of the Unhallowed" => s(&["Create two 2/2 black Zombie creature tokens.", "Flashback {5}{B}{B}"], |d, t| {
+            d.flashback = ManaCost::parse("{5}{B}{B}");
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.zombie, n: 2 }]);
+        }),
+        "Scatter the Seeds" => s(&["Convoke", "Create three 1/1 green Saproling creature tokens."], |d, t| {
+            d.mana_ext.convoke = true;
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.saproling, n: 3 }]);
+        }),
         _ => None,
     }
 }
@@ -158,4 +210,13 @@ pub const PRE_RC_SCRIPTED: &[&str] = &[
     "Mire Triton",
     "Absorb",
     "Infernal Idol",
+    "Remorseful Cleric",
+    "Moorland Haunt",
+    "Crush Contraband",
+    "Overwhelming Instinct",
+    "Loyal Guardian",
+    "Warden of Evos Isle",
+    "Twisted Abomination",
+    "Moan of the Unhallowed",
+    "Scatter the Seeds",
 ];
