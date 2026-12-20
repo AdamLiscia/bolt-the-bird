@@ -686,3 +686,63 @@ fn kirtars_wrath_destroys_all_and_with_threshold_makes_spirits() {
     assert_eq!(spirits.len(), 2);
     assert!(g.keywords(spirits[0]).has(Keywords::FLYING));
 }
+
+#[test]
+fn sphinx_of_the_steel_wind_has_its_keywords_and_protection() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Sphinx of the Steel Wind");
+    let k = g.keywords(s);
+    for kw in [
+        Keywords::FLYING,
+        Keywords::FIRST_STRIKE,
+        Keywords::VIGILANCE,
+        Keywords::LIFELINK,
+    ] {
+        assert!(k.has(kw));
+    }
+    // Player 1's red removal can't target it.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    assert!(!object_targets(&g).contains(&s));
+}
+
+#[test]
+fn control_magic_steals_a_creature() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Control Magic");
+    cast_with(&mut g, c, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(bears).controller, 0);
+}
+
+#[test]
+fn spoils_of_adventure_gains_three_and_draws_three_cheaper_with_a_party() {
+    let mut g = game_with(2, 1);
+    // Five basic lands: {4}{W}{U} costs six, so it needs a party member.
+    let c = hand(&mut g, 0, "Spoils of Adventure");
+    assert!(!g.legal_actions().contains(&Action::Cast(c)));
+    let mut g = game_with(2, 1);
+    put(&mut g, 0, "Impostor of the Sixth Pride");
+    let size = g.players[0].hand.len();
+    let c = hand(&mut g, 0, "Spoils of Adventure");
+    assert!(g.legal_actions().contains(&Action::Cast(c)));
+    cast_with(&mut g, c, first);
+    assert_eq!(life(&g), vec![43, 40]);
+    assert_eq!(g.players[0].hand.len(), size + 3);
+}
+
+#[test]
+fn phyrexian_plaguelord_shrinks_creatures() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Phyrexian Plaguelord");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(p, 1, mine));
+    run(&mut g, pick(vec![Target::Object(theirs)]));
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard);
+    assert_eq!(g.power(theirs), 1);
+    act(&mut g, Action::Activate(p, 0));
+    run(&mut g, pick(vec![Target::Object(theirs)]));
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.obj(p).zone, Zone::Graveyard);
+}

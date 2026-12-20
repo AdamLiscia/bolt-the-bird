@@ -235,6 +235,39 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(a);
             },
         ),
+        // ---- Batch 3 ----
+        "Sphinx of the Steel Wind" => s(&["Flying, first strike, vigilance, lifelink, protection from red and from green"], |d, _| {
+            d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::FIRST_STRIKE).with(Keywords::VIGILANCE).with(Keywords::LIFELINK);
+            static_on(d, Scope::This, false, Keywords::NONE);
+            d.statics.last_mut().expect("just added").protection = [false, false, false, true, true];
+        }),
+        "Control Magic" => s(&["Enchant creature", "You control enchanted creature."], |d, _| {
+            d.aura = true;
+            d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+            d.controls_enchanted = true;
+        }),
+        "Spoils of Adventure" => s(
+            &[
+                "This spell costs {1} less to cast for each creature in your party.",
+                "You gain 3 life and draw three cards.",
+            ],
+            |d, _| {
+                d.reduction = Some(Reduction::LpPdPerPartyMember);
+                spell(d, vec![], vec![Effect::GainLife { who: Who::You, n: 3 }, draw(3)]);
+            },
+        ),
+        "Phyrexian Plaguelord" => s(
+            &[
+                "{T}, Sacrifice this creature: Target creature gets -4/-4 until end of turn.",
+                "Sacrifice a creature: Target creature gets -1/-1 until end of turn.",
+            ],
+            |d, _| {
+                let n = activated(d, "", true, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -4, toughness: -4 }]);
+                d.activated[n].sacrifice_self = true;
+                let n = activated(d, "", false, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -1, toughness: -1 }]);
+                d.activated[n].sacrifice_creature = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -269,4 +302,8 @@ pub const PRE_RB_SCRIPTED: &[&str] = &[
     "Cloudthresher",
     "Deceiver Exarch",
     "Kirtar's Wrath",
+    "Sphinx of the Steel Wind",
+    "Control Magic",
+    "Spoils of Adventure",
+    "Phyrexian Plaguelord",
 ];
