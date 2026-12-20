@@ -124,6 +124,21 @@ pub fn script(name: &str) -> Option<Script> {
         "Enter the Enigma" => s(&["Target creature can't be blocked this turn.", "Draw a card."], |d, _| {
             spell(d, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }, draw(1)]);
         }),
+        // As Massacre Wurm.
+        "Assault Intercessor" => s(&["Chainsword — Whenever a creature an opponent controls dies, that player loses 2 life."], |d, _| {
+            on(d, When::OpponentCreatureDies, vec![], vec![Effect::LoseLife { who: Who::OpponentThatPlayer, n: 2 }]);
+        }),
+        // The target as Jeskai Revelation's.
+        "Venser, Shaper Savant" => s(&["When Venser enters, return target spell or permanent to its owner's hand."], |d, _| {
+            let spell_or_permanent =
+                Filter { players: false, creatures: false, planeswalkers: false, spells: true, any_permanent: true, ..Filter::ANY };
+            on(d, When::Enters, vec![spell_or_permanent], vec![Effect::BounceSpellOrPermanent(0)]);
+        }),
+        // As Authority of the Consuls plus Archon of Emeria.
+        "Thalia, Heretic Cathar" => s(&["Creatures and nonbasic lands your opponents control enter tapped."], |d, _| {
+            d.opponents_creatures_enter_tapped = true;
+            d.lp_pb.opponents_nonbasics_enter_tapped = true;
+        }),
         _ => None,
     }
 }

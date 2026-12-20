@@ -584,3 +584,33 @@ fn enter_the_enigma_makes_a_creature_unblockable_and_draws() {
     assert!(g.keywords(b).has(Keywords::UNBLOCKABLE));
     assert_eq!(g.players[0].hand.len(), h);
 }
+
+#[test]
+fn assault_intercessor_drains_two_when_an_opponents_creature_dies() {
+    let mut g = game2();
+    put(&mut g, 0, "Assault Intercessor");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    murder(&mut g, b, first);
+    assert_eq!(g.players[1].life, 38);
+}
+
+#[test]
+fn venser_returns_a_permanent_to_hand() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let v = hand(&mut g, 0, "Venser, Shaper Savant");
+    cast_with(&mut g, v, pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Hand);
+}
+
+#[test]
+fn thalia_heretic_cathar_taps_opposing_creatures_and_nonbasics() {
+    let mut g = game2();
+    put(&mut g, 0, "Thalia, Heretic Cathar");
+    turn_of(&mut g, 4, 1);
+    let b = hand(&mut g, 1, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    let land = hand(&mut g, 1, "Holdout Settlement");
+    act(&mut g, Action::PlayLand(land));
+    assert!(g.obj(b).tapped && g.obj(land).tapped);
+}
