@@ -318,6 +318,15 @@ fn every_lane_week_wa_card_is_supported() {
     // Servant, Gogo, Mysterious Mime, Increasing Vengeance, March of Wretched Sorrow, Marshland
     // Bloodcaster, Marvin, Murderous Mimic, Megaton's Fate, Mount Doom, Overmaster, Path of the
     // Pyromancer, Plunge into Darkness, Rowan, Scion of War, Snort, Sorceress's Schemes.
+    // Batch 4 parks (NL 1337, 1338): Murderous Rider (no "put it on the bottom" when it dies),
+    // Smitten Swordmaster (no "X is the number of Knights" drain), Deeproot Waters, Chivalric
+    // Alliance, Xerex Strobe-Knight, Sigiled Sword of Valeron, Aryel, Josu Vess (missing tokens),
+    // Fractured Powerstone, Ichor Elixir, Path of the Enigma, Topography Tracker, Hakbal, Merfolk
+    // Cave-Diver, Nicanzil, Bygone Marvels, Deeproot Historian, Emperor Mihail II, Herald of Secret
+    // Streams, Kopala, Kumena, Llanowar Reborn, Mist Dancer, Singer of Swift Rivers, Svyelun,
+    // Thassa, Thieving Skydiver, Xolatoyac, Zegana, Ruinous Intrusion, Acclaimed Contender, Arvad,
+    // Conjurer's Mantle, Elenda and Azor, Fell the Mighty, Haakon, Herald of Hoofbeats, Knights of
+    // the Black Rose, Liliana's Standard Bearer, Sidar Jabari, Vodalian Wave-Knight.
     for &name in bolt_cards::scripts::WEEK_WA_SCRIPTED {
         supported(name);
     }
@@ -1384,4 +1393,41 @@ fn to_end_of_turn_from_combat(g: &mut Game, yes: bool) {
         };
         act(g, a);
     }
+}
+
+#[test]
+fn foulmire_knight_adventure_draws_and_costs_one_life() {
+    let mut g = game2();
+    let k = hand(&mut g, 0, "Foulmire Knight // Profane Insight");
+    let (before, cards) = (life(&g), lib(&g, 0));
+    act(&mut g, Action::CastOmen(k));
+    settle(&mut g);
+    assert_eq!(life(&g)[0], before[0] - 1);
+    assert_eq!(lib(&g, 0), cards - 1);
+    assert_eq!(g.obj(k).zone, Zone::Exile, "on an adventure");
+}
+
+#[test]
+fn order_of_midnight_cant_block_and_its_adventure_returns_a_creature_card() {
+    let mut g = game2();
+    let dead = graveyard(&mut g, 0, "Grizzly Bears");
+    let o = hand(&mut g, 0, "Order of Midnight // Alter Fate");
+    act(&mut g, Action::CastOmen(o));
+    run(&mut g, pick(vec![Target::Object(dead)]));
+    assert_eq!(g.obj(dead).zone, Zone::Hand);
+    assert_eq!(g.obj(o).zone, Zone::Exile);
+    assert!(g.def_of(o).cant_block);
+}
+
+#[test]
+fn ravenform_exiles_and_gives_its_controller_a_bird() {
+    let mut g = game2();
+    let theirs = put(&mut g, 1, "Serra Angel");
+    let r = cast_at(&mut g, 0, "Ravenform", Target::Object(theirs));
+    assert!(g.def_of(r).mana_ext.foretell.is_some());
+    assert_eq!(g.obj(theirs).zone, Zone::Exile);
+    let birds = tokens(&g, 1, "Bird");
+    assert_eq!(birds.len(), 1);
+    assert!(g.keywords(birds[0]).has(Keywords::FLYING));
+    assert!(tokens(&g, 0, "Bird").is_empty());
 }

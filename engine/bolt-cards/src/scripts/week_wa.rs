@@ -71,6 +71,15 @@ const PERMANENT: Filter = Filter {
     ..Filter::ANY
 };
 
+/// Foretell (CR 702.143), as pg_d1.rs: pay {2} on your turn to exile it from hand (face up here),
+/// then cast it on a later turn for its foretell cost.
+fn foretell(d: &mut CardDef, cost: &str) {
+    d.mana_ext.foretell = ManaCost::parse(cost);
+    let n = activated(d, "{2}", false, vec![], vec![]);
+    d.activated[n].foretell = true;
+    d.activated[n].your_turn_only = true;
+}
+
 fn lose_each(n: i32) -> Effect {
     Effect::LoseLife {
         who: Who::EachOpponent,
@@ -642,6 +651,32 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever this creature deals combat damage to a player, you may draw that many cards."],
             |d, _| may(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::DrawAmount]),
         ),
+        // Adventures (CR 715) as Cruel Somnophage's omen half.
+        "Foulmire Knight // Profane Insight" => s(&["Omen: You draw a card and you lose 1 life."], |d, _| {
+            omen(d, Ability::new(vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]));
+            d.adventure = true;
+        }),
+        // As Gravedigger's cousin in scripts.rs (can't block; a creature card back to hand).
+        "Order of Midnight // Alter Fate" => s(
+            &["This creature can't block.", "Omen: Return target creature card from your graveyard to your hand."],
+            |d, _| {
+                d.cant_block = true;
+                omen(d, Ability::new(vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]));
+                d.adventure = true;
+            },
+        ),
+        // As Resculpt, with Alrund's Epiphany's Bird and foretell.
+        "Ravenform" => s(
+            &[
+                "Exile target artifact or creature. Its controller creates a 1/1 blue Bird creature token with flying.",
+                "Foretell {U}",
+            ],
+            |d, t| {
+                let bird = Effect::CreateToken { who: Who::ControllerOf(0), def: t.bird, n: 1 };
+                spell(d, vec![ARTIFACT_OR_CREATURE], vec![Effect::Exile(0), bird]);
+                foretell(d, "{U}");
+            },
+        ),
         _ => None,
     }
 }
@@ -720,4 +755,7 @@ pub const WEEK_WA_SCRIPTED: &[&str] = &[
     "Surgespanner",
     "Hero of Bladehold",
     "Cold-Eyed Selkie",
+    "Foulmire Knight // Profane Insight",
+    "Order of Midnight // Alter Fate",
+    "Ravenform",
 ];
