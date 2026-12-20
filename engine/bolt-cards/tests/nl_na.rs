@@ -276,3 +276,96 @@ fn quarrel_has_my_creature_deal_its_power_to_theirs() {
     assert!(named(&g, 1, "Grizzly Bears").is_empty());
     assert!(!named(&g, 0, "Owlbear").is_empty());
 }
+/// One step with no choice of ours: pass, no attacks, no blocks, the first legal answer.
+fn step(g: &mut Game) {
+    let a = match g.pending {
+        Pending::Priority(_) => Action::PassPriority,
+        Pending::DeclareAttackers(_) => Action::FinishAttacks,
+        Pending::DeclareBlockers(_) => Action::FinishBlocks,
+        _ => *g
+            .legal_actions()
+            .first()
+            .unwrap_or_else(|| panic!("nothing legal at {:?} {:?} {:?}", g.pending, g.step, g.decision)),
+    };
+    act(g, a);
+}
+
+fn attach(g: &mut Game, gear: ObjId, to: ObjId) {
+    let zcc = g.obj(to).zcc;
+    g.objects[gear.0 as usize].attached_to = Some((to, zcc));
+}
+
+/// Seat 0 attacks seat `q` with `attacker` (no blocks), through combat damage, answering every
+/// choice with the first legal one.
+fn attack(g: &mut Game, attacker: ObjId, q: usize) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    if g.multi_combat {
+        act(g, Action::AttackPlayer(attacker, q));
+    } else {
+        act(g, Action::Attack(attacker));
+    }
+    act(g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        step(g);
+    }
+}
+
+/// The top `n` cards of `p`'s library (top first).
+fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
+    g.players[p].library.iter().rev().take(n).copied().collect()
+}
+
+/// Kills `victim` with player 0's Murder, answering the dies trigger with `f`.
+fn murder(g: &mut Game, victim: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    let m = hand(g, 0, "Murder");
+    act(g, Action::Cast(m));
+    act(g, Action::Target(Target::Object(victim)));
+    run(g, |g: &Game| f(g));
+}
+
+#[test]
+fn sandstone_oracle_draws_up_to_the_chosen_opponents_hand() {
+    let mut g = game2();
+    for _ in 0..5 {
+        hand(&mut g, 1, "Plains");
+    }
+    let o = hand(&mut g, 0, "Sandstone Oracle");
+    cast_with(&mut g, o, first);
+    assert_eq!(g.players[0].hand.len(), g.players[1].hand.len());
+}
+
+#[test]
+fn skyknight_vanguard_brings_an_attacking_soldier() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Skyknight Vanguard");
+    attack(&mut g, k, 1);
+    let soldiers: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+    assert_eq!(soldiers.len(), 1);
+    assert_eq!(g.players[1].life, 38, "the Vanguard and the Soldier both hit");
+}
+
+#[test]
+fn jund_panorama_fetches_a_basic_swamp_mountain_or_forest_tapped() {
+    let mut g = game2();
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    let p = put(&mut g, 0, "Jund Panorama");
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    assert!(named(&g, 0, "Jund Panorama").is_empty());
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+    assert!(g.obj(forest).tapped);
+}
+
+#[test]
+fn greenseeker_discards_to_find_a_basic_land() {
+    let mut g = game2();
+    let gs = put(&mut g, 0, "Greenseeker");
+    let junk = hand(&mut g, 0, "Grizzly Bears");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::ActivateWith(gs, 0, junk));
+    settle(&mut g);
+    assert_eq!(g.obj(junk).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), before, "-1 discarded, +1 basic land");
+}

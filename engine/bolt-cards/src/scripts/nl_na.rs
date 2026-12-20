@@ -3,6 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::LpPaEffect;
 
 const NONLAND_PERMANENT: Filter = Filter {
     controller: Controller::Any,
@@ -28,6 +29,35 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let theirs = Filter { controller: Controller::Opponent, ..CREATURE };
                 spell(d, vec![YOUR_CREATURE, theirs], vec![Effect::Bite { from: 0, to: 1 }]);
+            },
+        ),
+        "Sandstone Oracle" => s(
+            &["When this creature enters, choose an opponent. If that player has more cards in hand than you, draw cards equal to the difference."],
+            |d, _| on(d, When::Enters, vec![], vec![Effect::LaneLpPa(LpPaEffect::DrawUpToOpponentsHand)]),
+        ),
+        "Skyknight Vanguard" => s(
+            &["Whenever this creature attacks, create a 1/1 white Soldier creature token that's tapped and attacking."],
+            |d, t| on(d, When::Attacks, vec![], vec![Effect::CreateTokensTappedAndAttacking { def: t.soldier, n: 1 }]),
+        ),
+        // As Sheltering Landscape (pg_d1), with {1} in the cost.
+        "Jund Panorama" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}, {T}, Sacrifice this land: Search your library for a basic Swamp, Mountain, or Forest card, put it onto the battlefield tapped, then shuffle.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let what = SearchFor::LandTypes { types: land_types(&["Swamp", "Mountain", "Forest"]), basic: true };
+                let n = activated(d, "{1}", true, vec![], vec![search(what, SearchTo::Battlefield { tapped: true })]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // The discard cost as Yawgmoth's (`discard_cost`, activated with `ActivateWith`).
+        "Greenseeker" => s(
+            &["{G}, {T}, Discard a card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle."],
+            |d, _| {
+                let n = activated(d, "{G}", true, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
+                d.activated[n].discard_cost = true;
             },
         ),
         _ => None,
