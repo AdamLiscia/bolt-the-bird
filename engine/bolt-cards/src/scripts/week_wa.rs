@@ -36,6 +36,14 @@ fn prepare(d: &mut CardDef, name: &str, cost: &str, spell: Ability) {
     });
 }
 
+/// "artifacts and/or creatures" (as wanted_core's).
+const ARTIFACT_OR_CREATURE: Filter = Filter {
+    players: false,
+    planeswalkers: false,
+    artifacts: true,
+    ..Filter::ANY
+};
+
 fn lose_each(n: i32) -> Effect {
     Effect::LoseLife {
         who: Who::EachOpponent,
@@ -249,6 +257,55 @@ pub fn script(name: &str) -> Option<Script> {
             let k = Keywords::DEATHTOUCH.with(Keywords::INDESTRUCTIBLE);
             spell(d, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: k }]);
         }),
+        // Up to three targets as pg_d3's; the free cast as Rishkar's Expertise's window.
+        "Baral's Expertise" => s(
+            &[
+                "Return up to three target artifacts and/or creatures to their owners' hands.",
+                "You may cast a spell with mana value 4 or less from your hand without paying its mana cost.",
+            ],
+            |d, _| {
+                let f = ARTIFACT_OR_CREATURE;
+                let effects = vec![
+                    Effect::Bounce(0),
+                    Effect::Bounce(1),
+                    Effect::Bounce(2),
+                    Effect::MayCastFromHandFree { max_mv: 4 },
+                ];
+                d.spell = Some(up_to(vec![f, f, f], effects));
+            },
+        ),
+        // Ral, Storm Conduit's delayed copy (trigger 0 copies the spell in `extra`), with flashback.
+        "Galvanic Iteration" => s(
+            &[
+                "When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.",
+                "Flashback {1}{U}{R}",
+            ],
+            |d, _| {
+                on(d, When::Never, vec![], vec![Effect::CopySpellNewTargets]);
+                spell(d, vec![], vec![Effect::CopyNextInstantOrSorceryThisTurn(0)]);
+                d.flashback = ManaCost::parse("{1}{U}{R}");
+            },
+        ),
+        // As Lavaspur Boots.
+        "Winged Boots" => s(
+            &["Equipped creature has flying and ward {4}.", "Equip {1}"],
+            |d, _| {
+                attached(d, false, 0, 0, Keywords::FLYING);
+                d.enchanted_ward = ManaCost::parse("{4}");
+                equip(d, "{1}");
+            },
+        ),
+        // "Target creature that was dealt damage this turn" as Unsparing Boltcaster's filter (tdm_c).
+        "Mirrodin Avenged" | "You Are Already Dead" => s(
+            &["Destroy target creature that was dealt damage this turn.", "Draw a card."],
+            |d, _| {
+                let hurt = Filter {
+                    was_dealt_damage: true,
+                    ..CREATURE
+                };
+                spell(d, vec![hurt], vec![Effect::Destroy(0), draw(1)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -283,4 +340,9 @@ pub const WEEK_WA_SCRIPTED: &[&str] = &[
     "Renegade Tactics",
     "Crash Through",
     "Offer Immortality",
+    "Baral's Expertise",
+    "Galvanic Iteration",
+    "Winged Boots",
+    "Mirrodin Avenged",
+    "You Are Already Dead",
 ];

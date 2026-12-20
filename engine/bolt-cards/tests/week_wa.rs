@@ -295,7 +295,18 @@ fn every_lane_week_wa_card_is_supported() {
     // Parked (need engine pieces), so not listed: Commissar Severina Raine, Defiling Daemogoth,
     // Essence Pulse, Glass-Cast Heart, Grave Venerations, Kaito, Dancing Shadow, Ob Nixilis of the
     // Black Oath, Relic Vial, Restless Bloodseeker // Bloodsoaked Reveler, Sigarda's Splendor,
-    // Sorin, Grim Nemesis, South Wind Avatar, Unholy Annex // Ritual Chamber.
+    // Sorin, Grim Nemesis, South Wind Avatar, Unholy Annex // Ritual Chamber (lane WB).
+    // Batch 2 parked: Belbe, Corrupted Observer, Creeping Bloodsucker, Devourer of Destiny,
+    // Emergent Woodwurm, Leechridden Swamp, Lodestone Golem, Oblivion Sower, Okiba Reckoner Raid,
+    // Shadowgrange Archfiend, Shepherd of Rot, Thornbow Archer, Thrull Parasite, Ward of Bones,
+    // Wondrous Crucible, Arcane Bombardment, Bloodthirsty Adversary, Crackling Spellslinger, Curse
+    // of the Swine, Deep Analysis, Elemental Eruption, Eris, Finale of Revelation, Forger's Foundry,
+    // Kaza, Leyline Dowser, Lock and Load, Midnight Clock, Octavia, Pteramander, Pyretic Charge,
+    // Radical Idea, Rousing Refrain, Smoldering Stagecoach, Stella Lee, Thunderclap Drake, Volcanic
+    // Torrent, Aphotic Wisps, Blood for the Blood God!, Crimson Wisps, Descent into Avernus,
+    // Glittering Stockpile, Mana Geyser, Mechanized Warfare, Needle Drop, Ob Nixilis, Captive
+    // Kingpin, Obosh, Pestilent Spirit, Risk Factor, Runaway Steam-Kin, Sawblade Scamp, Syphon
+    // Soul, Tor Wauki the Younger.
     for &name in bolt_cards::scripts::WEEK_WA_SCRIPTED {
         supported(name);
     }
@@ -700,4 +711,100 @@ fn crash_through_gives_your_creatures_trample_and_draws() {
     assert!(g.keywords(mine).has(Keywords::TRAMPLE));
     assert!(!g.keywords(theirs).has(Keywords::TRAMPLE));
     assert_eq!(lib(&g, 0), cards - 1);
+}
+
+#[test]
+fn barals_expertise_bounces_up_to_three_and_casts_one_free_spell_of_mv_four_or_less() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let study = put(&mut g, 1, "Rhystic Study");
+    let archive = hand(&mut g, 0, "Hedron Archive"); // mana value 4
+    let lotus = hand(&mut g, 0, "Gilded Lotus"); // mana value 5
+    let b = hand(&mut g, 0, "Baral's Expertise");
+    act(&mut g, Action::Cast(b));
+    assert!(
+        !object_targets(&g).contains(&study),
+        "an enchantment isn't an artifact or creature"
+    );
+    for x in [bears, ring, angel] {
+        act(&mut g, Action::Target(Target::Object(x)));
+    }
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => answer(None, true)(&g), // the Yes to cast one
+        };
+        act(&mut g, a);
+    }
+    for x in [bears, ring, angel] {
+        assert_eq!(g.obj(x).zone, Zone::Hand);
+    }
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::Cast(lotus)), "mana value 5");
+    act(&mut g, Action::Cast(archive));
+    settle(&mut g);
+    assert_eq!(g.obj(archive).zone, Zone::Battlefield);
+}
+
+#[test]
+fn galvanic_iteration_copies_the_next_instant_or_sorcery_and_has_flashback() {
+    let mut g = game2();
+    let gi = hand(&mut g, 0, "Galvanic Iteration");
+    cast_with(&mut g, gi, first);
+    let before = life(&g);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], before[1] - 6, "the Bolt and its copy");
+    // Only the next one.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], before[1] - 9);
+    assert_eq!(g.obj(gi).zone, Zone::Graveyard);
+    assert!(g.legal_actions().contains(&Action::CastFlashback(gi)));
+    act(&mut g, Action::CastFlashback(gi));
+    run(&mut g, first);
+    assert_eq!(g.obj(gi).zone, Zone::Exile, "flashed back, then exiled");
+}
+
+#[test]
+fn winged_boots_give_flying_and_ward_four() {
+    let mut g = game_with(2, 1);
+    let boots = put(&mut g, 0, "Winged Boots");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attach(&mut g, boots, bears);
+    assert!(g.keywords(bears).has(Keywords::FLYING));
+    to_end_of_turn(&mut g, false);
+    turn_of(&mut g, 4, 1);
+    let bolt = hand(&mut g, 1, "Lightning Bolt");
+    cast_with(&mut g, bolt, answer(Some(Target::Object(bears)), false));
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+    assert_eq!(
+        g.obj(bears).zone,
+        Zone::Battlefield,
+        "ward {{4}} unpaid: countered"
+    );
+}
+
+#[test]
+fn mirrodin_avenged_and_you_are_already_dead_destroy_only_a_damaged_creature() {
+    for name in ["Mirrodin Avenged", "You Are Already Dead"] {
+        let mut g = game2();
+        let angel = put(&mut g, 1, "Serra Angel");
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(vec![Target::Object(angel)]));
+        assert_eq!(g.obj(angel).zone, Zone::Battlefield, "3 damage to a 4/4");
+        let c = hand(&mut g, 0, name);
+        let cards = lib(&g, 0);
+        act(&mut g, Action::Cast(c));
+        let offered = object_targets(&g);
+        assert!(offered.contains(&angel), "{name}");
+        assert!(!offered.contains(&bears), "{name}: not dealt damage");
+        act(&mut g, Action::Target(Target::Object(angel)));
+        settle(&mut g);
+        assert_eq!(g.obj(angel).zone, Zone::Graveyard, "{name}");
+        assert_eq!(lib(&g, 0), cards - 1, "{name}");
+    }
 }
