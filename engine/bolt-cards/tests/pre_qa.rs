@@ -866,3 +866,124 @@ fn into_the_roil_draws_only_when_kicked() {
         );
     }
 }
+
+#[test]
+fn earthquake_hits_ground_creatures_and_every_player() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let bird = put(&mut g, 1, "Broodmate Dragon");
+    let e = hand(&mut g, 0, "Earthquake");
+    act(&mut g, Action::CastX(e, 2));
+    settle(&mut g);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bird).zone, Zone::Battlefield, "flying");
+    assert_eq!(life(&g), vec![38, 38]);
+}
+
+#[test]
+fn kolaghan_pumps_on_dragon_attacks_and_dashes() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kolaghan, the Storm's Fury");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(k));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    assert_eq!((g.power(k), g.power(bear)), (5, 3));
+    let mut g = game2();
+    let k = hand(&mut g, 0, "Kolaghan, the Storm's Fury");
+    act(&mut g, Action::CastAlternative(k));
+    settle(&mut g);
+    assert!(g.keywords(k).has(Keywords::HASTE), "dashed");
+}
+
+#[test]
+fn ojutai_freezes_a_nonland_permanent_when_a_dragon_attacks() {
+    let mut g = game2();
+    let o = put(&mut g, 0, "Ojutai, Soul of Winter");
+    let ingot = put(&mut g, 1, "Darksteel Ingot");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(o));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, pick(vec![Target::Object(ingot)]));
+    assert!(g.obj(ingot).tapped);
+}
+
+#[test]
+fn simic_charm_modes() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Simic Charm");
+    act(&mut g, Action::CastModal(c, 2));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).zone, Zone::Hand);
+    let c = hand(&mut g, 0, "Simic Charm");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::CastModal(c, 1));
+    settle(&mut g);
+    assert!(g.keywords(mine).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn phyrexian_ghoul_eats_a_creature() {
+    let mut g = game2();
+    let ghoul = put(&mut g, 0, "Phyrexian Ghoul");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(ghoul, 0, bear));
+    settle(&mut g);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.power(ghoul), 4);
+}
+
+#[test]
+fn yavimaya_elder_draws_and_fetches_two_basics() {
+    let mut g = game2();
+    for _ in 0..2 {
+        g.add_card(0, cid("Forest"), Zone::Library);
+    }
+    let e = put(&mut g, 0, "Yavimaya Elder");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(e, 0));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(e).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), before + 3, "a card and two basics");
+}
+
+#[test]
+fn molimo_counts_lands() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Molimo, Maro-Sorcerer");
+    assert_eq!((g.power(m), g.toughness(m)), (25, 25));
+}
+
+#[test]
+fn sharktocrab_adapts_and_freezes() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Sharktocrab");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(s, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.power(s), 5);
+    assert!(g.obj(bear).tapped);
+}
+
+#[test]
+fn soul_of_new_phyrexia_protects_from_battlefield_and_graveyard() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Soul of New Phyrexia");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    assert!(g.keywords(bear).has(Keywords::INDESTRUCTIBLE));
+    let mut g = game2();
+    let s = graveyard(&mut g, 0, "Soul of New Phyrexia");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(s, 1));
+    settle(&mut g);
+    assert!(g.keywords(bear).has(Keywords::INDESTRUCTIBLE));
+    assert_eq!(g.obj(s).zone, Zone::Exile);
+}

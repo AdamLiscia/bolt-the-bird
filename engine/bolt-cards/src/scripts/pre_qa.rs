@@ -432,6 +432,87 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(a);
             },
         ),
+        "Earthquake" => s(&["Earthquake deals X damage to each creature without flying and each player."], |d, _| {
+            let creatures = Effect::DamageX { to: Recipient::EachCreature { without_flying: true } };
+            spell(d, vec![], vec![creatures, Effect::DamageX { to: Recipient::EachPlayer }]);
+        }),
+        // Dash as week_wa's.
+        "Kolaghan, the Storm's Fury" => s(
+            &["Whenever a Dragon you control attacks, creatures you control get +1/+0 until end of turn.", "Dash {3}{B}{R}"],
+            |d, _| {
+                let pump = Effect::PumpAll { who: Who::You, power: 1, toughness: 0 };
+                on(d, When::SubtypeYouControlAttacks("Dragon"), vec![], vec![pump]);
+                d.alt_cost = Some((ManaCost::parse("{3}{B}{R}").expect("cost"), 0));
+                d.mana_ext.dash = true;
+            },
+        ),
+        "Ojutai, Soul of Winter" => s(
+            &["Whenever a Dragon you control attacks, tap target nonland permanent an opponent controls. That permanent doesn't untap during its controller's next untap step."],
+            |d, _| on(d, When::SubtypeYouControlAttacks("Dragon"), vec![OPP_NONLAND], vec![Effect::TapFreeze(0)]),
+        ),
+        "Simic Charm" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Target creature gets +3/+3 until end of turn.",
+                "\u{2022} Permanents you control gain hexproof until end of turn.",
+                "\u{2022} Return target creature to its owner's hand.",
+            ],
+            |d, _| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![CREATURE], vec![Effect::Pump { slot: 0, power: 3, toughness: 3 }]),
+                        Ability::new(vec![], vec![Effect::GrantAllPermanentsYouControl(Keywords::HEXPROOF)]),
+                        Ability::new(vec![CREATURE], vec![Effect::Bounce(0)]),
+                    ],
+                );
+            },
+        ),
+        // The sacrifice cost as Flesh-Eater Imp.
+        "Phyrexian Ghoul" => s(&["Sacrifice a creature: This creature gets +2/+2 until end of turn."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::PumpSelf { power: 2, toughness: 2 }]);
+            d.activated[n].sacrifice_creature = true;
+        }),
+        "Yavimaya Elder" => s(
+            &[
+                "When this creature dies, you may search your library for up to two basic land cards, reveal them, put them into your hand, then shuffle.",
+                "{2}, Sacrifice this creature: Draw a card.",
+            ],
+            |d, _| {
+                let two = Effect::Search { what: SearchFor::BasicLand, to: SearchTo::Hand, n: 2, kicked_n: None };
+                may(d, When::Dies, vec![], vec![two]);
+                let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Molimo, Maro-Sorcerer" => s(&["Molimo's power and toughness are each equal to the number of lands you control."], |d, _| {
+            static_on(d, Scope::This, false, Keywords::NONE);
+            let st = d.statics.last_mut().expect("just added");
+            (st.power, st.toughness, st.scale) = (1, 1, Some(Scale::PerLandYouControl));
+        }),
+        "Sharktocrab" => s(
+            &[
+                "{2}{G}{U}: Adapt 1.",
+                "Whenever one or more +1/+1 counters are put on this creature, tap target creature an opponent controls. That creature doesn't untap during its controller's next untap step.",
+            ],
+            |d, _| {
+                activated(d, "{2}{G}{U}", false, vec![], vec![Effect::AdaptSelf(1)]);
+                on(d, When::PlusCountersPutOnThis, vec![OPP_CREATURE], vec![Effect::TapFreeze(0)]);
+            },
+        ),
+        "Soul of New Phyrexia" => s(
+            &[
+                "{5}: Permanents you control gain indestructible until end of turn.",
+                "{5}, Exile this card from your graveyard: Permanents you control gain indestructible until end of turn.",
+            ],
+            |d, _| {
+                let all = Effect::GrantAllPermanentsYouControl(Keywords::INDESTRUCTIBLE);
+                activated(d, "{5}", false, vec![], vec![all.clone()]);
+                let n = activated(d, "{5}", false, vec![], vec![all]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].exile_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -484,4 +565,13 @@ pub const PRE_QA_SCRIPTED: &[&str] = &[
     "Peel from Reality",
     "Spatial Contortion",
     "Into the Roil",
+    "Earthquake",
+    "Kolaghan, the Storm's Fury",
+    "Ojutai, Soul of Winter",
+    "Simic Charm",
+    "Phyrexian Ghoul",
+    "Yavimaya Elder",
+    "Molimo, Maro-Sorcerer",
+    "Sharktocrab",
+    "Soul of New Phyrexia",
 ];
