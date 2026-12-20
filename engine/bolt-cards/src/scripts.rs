@@ -1780,6 +1780,14 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Falcon and Redwing.
     "vibranium",             // "a Vibranium token" (an indestructible Powerstone)
     "bird_1_1_white_flying", // "1/1 white Bird creature tokens with flying"
+    // Cards week 12-20, lane WB: lane WA's token parks.
+    "merfolk_1_1_blue_hexproof",         // Deeproot Waters
+    "knight_2_2_white_blue_vigilance",   // Chivalric Alliance, Xerex Strobe-Knight
+    "zombie_knight_2_2_black_menace",    // Josu Vess, Lich Knight
+    "villain_2_1_black_menace",          // Madame Hydra
+    "ape_villain_3_3_red_haste",         // Red Ghost, Intangible Genius
+    "vampire_knight_1_1_black_lifelink", // Call the Bloodline
+    "crab_0_3_blue",                     // Scuttletide
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2116,6 +2124,70 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             d.keywords = Keywords::INDESTRUCTIBLE;
             Some(d)
         }
+        // Deeproot Waters: "a 1/1 blue Merfolk creature token with hexproof".
+        "merfolk_1_1_blue_hexproof" => Some(token(
+            "Merfolk",
+            "Merfolk",
+            1,
+            1,
+            Keywords::HEXPROOF,
+            [false, true, false, false, false],
+        )),
+        // Chivalric Alliance, Xerex Strobe-Knight: "a 2/2 white and blue Knight creature token with
+        // vigilance".
+        "knight_2_2_white_blue_vigilance" => Some(token(
+            "Knight",
+            "Knight",
+            2,
+            2,
+            Keywords::VIGILANCE,
+            [true, true, false, false, false],
+        )),
+        // Josu Vess: "2/2 black Zombie Knight creature tokens with menace".
+        "zombie_knight_2_2_black_menace" => Some(token(
+            "Zombie Knight",
+            "Zombie Knight",
+            2,
+            2,
+            Keywords::MENACE,
+            [false, false, true, false, false],
+        )),
+        // Madame Hydra: "a 2/1 black Villain creature token with menace".
+        "villain_2_1_black_menace" => Some(token(
+            "Villain",
+            "Villain",
+            2,
+            1,
+            Keywords::MENACE,
+            [false, false, true, false, false],
+        )),
+        // Red Ghost: "a 3/3 red Ape Villain creature token with haste".
+        "ape_villain_3_3_red_haste" => Some(token(
+            "Ape Villain",
+            "Ape Villain",
+            3,
+            3,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Call the Bloodline: "a 1/1 black Vampire Knight creature token with lifelink".
+        "vampire_knight_1_1_black_lifelink" => Some(token(
+            "Vampire Knight",
+            "Vampire Knight",
+            1,
+            1,
+            Keywords::LIFELINK,
+            [false, false, true, false, false],
+        )),
+        // Scuttletide: "a 0/3 blue Crab creature token".
+        "crab_0_3_blue" => Some(token(
+            "Crab",
+            "Crab",
+            0,
+            3,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
         // Falcon and Redwing: "1/1 white Bird creature tokens with flying".
         "bird_1_1_white_flying" => Some(token(
             "Bird",

@@ -319,8 +319,8 @@ fn every_lane_week_wa_card_is_supported() {
     // Bloodcaster, Marvin, Murderous Mimic, Megaton's Fate, Mount Doom, Overmaster, Path of the
     // Pyromancer, Plunge into Darkness, Rowan, Scion of War, Snort, Sorceress's Schemes.
     // Batch 4 parks (NL 1337, 1338): Murderous Rider (no "put it on the bottom" when it dies),
-    // Smitten Swordmaster (no "X is the number of Knights" drain), Deeproot Waters, Chivalric
-    // Alliance, Xerex Strobe-Knight, Sigiled Sword of Valeron, Aryel, Josu Vess (missing tokens),
+    // Smitten Swordmaster (no "X is the number of Knights" drain), Sigiled Sword of Valeron,
+    // Aryel (missing tokens; Deeproot Waters, Chivalric Alliance, Xerex and Josu Vess: lane WB),
     // Fractured Powerstone, Ichor Elixir, Path of the Enigma, Topography Tracker, Hakbal, Merfolk
     // Cave-Diver, Nicanzil, Bygone Marvels, Deeproot Historian, Emperor Mihail II, Herald of Secret
     // Streams, Kopala, Kumena, Llanowar Reborn, Mist Dancer, Singer of Swift Rivers, Svyelun,
@@ -341,10 +341,10 @@ fn every_lane_week_wa_card_is_supported() {
     // Ultron, Archnemesis, Baron Strucker, Batroc, Damocles Base, Doctor Doom, Doom's Time Platform,
     // Endless Ranks of HYDRA, Extract Power, Glorious Purpose, Helmut Zemo, Iron Monger, Kang
     // Dynasty, Kang Prime, Killmonger, Klaw, Lady Loki, Lethal Scheme, Living Laser, Loki's Scepter,
-    // Loki, Madame Hydra, Molecule Man, Progenitor's Icon, Puppet Master, Red Ghost, Stilt-Man,
+    // Loki, Molecule Man, Progenitor's Icon, Puppet Master, Stilt-Man,
     // Superior Foes of Spider-Man, Syphon Mind, The Frightful Four, Titan of Littjara, Titania,
     // Tri-Sentinel, Typhoid Mary, Ultron, Villainous Hideout.
-    // Batch 6 parks (NL 496): Call the Bloodline, Scuttletide (missing tokens); Hashaton, Bone Miser
+    // Batch 6 parks (NL 496): Hashaton, Bone Miser
     // (discard-type triggers); Psychatog (exile-two cost), Phantatog (sacrifice-an-enchantment
     // cost), Cryptbreaker (tap-N cost excludes the source), Psychic Frog (player-or-planeswalker
     // combat damage), Putrid Imp (threshold "can't block"), Oblivion Crown (granted pump), Grave

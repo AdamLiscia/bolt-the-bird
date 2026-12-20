@@ -1492,3 +1492,133 @@ fn trading_post_trades_cards_life_creatures_and_artifacts() {
     assert_eq!(g.obj(ring).zone, Zone::Graveyard);
     assert_eq!(g.players[0].hand.len(), before + 1);
 }
+
+// ---- Lane WA's token parks ----
+
+#[test]
+fn deeproot_waters_makes_a_hexproof_merfolk_on_merfolk_spells_only() {
+    let mut g = game2();
+    put(&mut g, 0, "Deeproot Waters");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    assert!(tokens(&g, 0, "Merfolk").is_empty());
+    let looter = hand(&mut g, 0, "Merfolk Looter");
+    cast_with(&mut g, looter, first);
+    let m = tokens(&g, 0, "Merfolk");
+    assert_eq!(m.len(), 1);
+    assert!(g.keywords(m[0]).has(Keywords::HEXPROOF));
+    assert_eq!(g.def_of(m[0]).colors, [false, true, false, false, false]);
+}
+
+#[test]
+fn chivalric_alliance_draws_on_two_attackers_and_makes_knights() {
+    let mut g = game2();
+    let alliance = put(&mut g, 0, "Chivalric Alliance");
+    let fodder = hand(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::ActivateWith(alliance, 0, fodder));
+    settle(&mut g);
+    let k = tokens(&g, 0, "Knight");
+    assert_eq!(k.len(), 1);
+    assert!(g.keywords(k[0]).has(Keywords::VIGILANCE));
+    assert_eq!(g.def_of(k[0]).colors, [true, true, false, false, false]);
+
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let before = g.players[0].hand.len();
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(a));
+    act(&mut g, Action::Attack(b));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        step(&mut g);
+    }
+    assert_eq!(g.players[0].hand.len(), before + 1);
+}
+
+#[test]
+fn xerex_makes_a_knight_only_after_two_spells() {
+    let mut g = game2();
+    let xerex = put(&mut g, 0, "Xerex Strobe-Knight");
+    assert!(!g.legal_actions().contains(&Action::Activate(xerex, 0)));
+    for _ in 0..2 {
+        let m = hand(&mut g, 0, "Memnite");
+        cast_with(&mut g, m, first);
+    }
+    act(&mut g, Action::Activate(xerex, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Knight").len(), 1);
+}
+
+#[test]
+fn josu_vess_makes_eight_menace_zombie_knights_only_when_kicked() {
+    let mut g = game2();
+    let josu = hand(&mut g, 0, "Josu Vess, Lich Knight");
+    cast_with(&mut g, josu, first);
+    assert!(tokens(&g, 0, "Zombie Knight").is_empty());
+
+    let mut g = game2();
+    let josu = hand(&mut g, 0, "Josu Vess, Lich Knight");
+    act(&mut g, Action::CastKicked(josu));
+    settle(&mut g);
+    let z = tokens(&g, 0, "Zombie Knight");
+    assert_eq!(z.len(), 8);
+    assert!(g.keywords(z[0]).has(Keywords::MENACE));
+}
+
+#[test]
+fn madame_hydra_and_red_ghost_make_their_villains() {
+    let mut g = game2();
+    put(&mut g, 0, "Madame Hydra");
+    let ghost = hand(&mut g, 0, "Red Ghost, Intangible Genius");
+    cast_with(&mut g, ghost, first);
+    let v = tokens(&g, 0, "Villain");
+    assert_eq!(v.len(), 1);
+    assert_eq!((g.power(v[0]), g.toughness(v[0])), (2, 1));
+    assert!(g.keywords(v[0]).has(Keywords::MENACE));
+    assert!(g.keywords(ghost).has(Keywords::UNBLOCKABLE));
+    assert!(g.def_of(ghost).ward.is_some());
+
+    let div = hand(&mut g, 0, "Divination");
+    cast_with(&mut g, div, first);
+    let apes = tokens(&g, 0, "Ape Villain");
+    assert_eq!(apes.len(), 1, "the second card drawn this turn");
+    assert!(g.keywords(apes[0]).has(Keywords::HASTE));
+}
+
+#[test]
+fn call_the_bloodline_makes_a_lifelink_vampire_once_each_turn() {
+    let mut g = game2();
+    let call = put(&mut g, 0, "Call the Bloodline");
+    let a = hand(&mut g, 0, "Grizzly Bears");
+    let b = hand(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::ActivateWith(call, 0, a));
+    settle(&mut g);
+    let v = tokens(&g, 0, "Vampire Knight");
+    assert_eq!(v.len(), 1);
+    assert!(g.keywords(v[0]).has(Keywords::LIFELINK));
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(call, 0, b)),
+        "once each turn"
+    );
+}
+
+#[test]
+fn scuttletide_makes_crabs_that_grow_with_delirium() {
+    let mut g = game2();
+    let tide = put(&mut g, 0, "Scuttletide");
+    let fodder = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(tide, 0, fodder));
+    settle(&mut g);
+    let c = tokens(&g, 0, "Crab")[0];
+    assert_eq!(
+        (g.power(c), g.toughness(c)),
+        (0, 3),
+        "creature only in the graveyard"
+    );
+    for name in ["Forest", "Sol Ring", "Lightning Bolt"] {
+        graveyard(&mut g, 0, name);
+    }
+    assert_eq!((g.power(c), g.toughness(c)), (1, 4));
+}

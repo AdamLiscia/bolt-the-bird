@@ -658,6 +658,91 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_artifact = true;
             },
         ),
+        // ---- Lane WA's token parks ----
+        "Deeproot Waters" => s(
+            &["Whenever you cast a Merfolk spell, create a 1/1 blue Merfolk creature token with hexproof."],
+            |d, t| {
+                let merfolk = Effect::CreateToken { who: Who::You, def: t.grown("merfolk_1_1_blue_hexproof"), n: 1 };
+                on(d, When::YouCastSubtype("Merfolk"), vec![], vec![merfolk]);
+            },
+        ),
+        "Chivalric Alliance" => s(
+            &[
+                "Whenever you attack with two or more creatures, draw a card.",
+                "{2}, Discard a card: Create a 2/2 white and blue Knight creature token with vigilance.",
+            ],
+            |d, t| {
+                on(d, When::YouAttackWithAtLeast(2), vec![], vec![draw(1)]);
+                let knight = Effect::CreateToken { who: Who::You, def: t.grown("knight_2_2_white_blue_vigilance"), n: 1 };
+                let n = activated(d, "{2}", false, vec![], vec![knight]);
+                d.activated[n].discard_cost = true;
+            },
+        ),
+        "Xerex Strobe-Knight" => s(
+            &["{T}: Create a 2/2 white and blue Knight creature token with vigilance. Activate only if you've cast two or more spells this turn."],
+            |d, t| {
+                let knight = Effect::CreateToken { who: Who::You, def: t.grown("knight_2_2_white_blue_vigilance"), n: 1 };
+                let n = activated(d, "", true, vec![], vec![knight]);
+                d.activated[n].lpa_only_if = Some(Condition::CastTwoSpellsThisTurn);
+            },
+        ),
+        // As Verix Bladewing's kicked enter.
+        "Josu Vess, Lich Knight" => s(
+            &[
+                "Kicker {5}{B}",
+                "When Josu Vess enters, if he was kicked, create eight 2/2 black Zombie Knight creature tokens with menace.",
+            ],
+            |d, t| {
+                d.kicker = ManaCost::parse("{5}{B}");
+                let knights = Effect::CreateToken { who: Who::You, def: t.grown("zombie_knight_2_2_black_menace"), n: 8 };
+                conditional(d, When::Enters, Condition::Kicked, vec![], vec![knights]);
+            },
+        ),
+        "Madame Hydra" => s(
+            &["Whenever you cast a Villain spell, create a 2/1 black Villain creature token with menace."],
+            |d, t| {
+                let villain = Effect::CreateToken { who: Who::You, def: t.grown("villain_2_1_black_menace"), n: 1 };
+                on(d, When::YouCastSubtype("Villain"), vec![], vec![villain]);
+            },
+        ),
+        "Red Ghost, Intangible Genius" => s(
+            &[
+                "Ward {2}",
+                "Red Ghost can't be blocked.",
+                "Whenever you draw your second card each turn, create a 3/3 red Ape Villain creature token with haste.",
+            ],
+            |d, t| {
+                d.ward = ManaCost::parse("{2}");
+                static_on(d, Scope::This, false, Keywords::UNBLOCKABLE);
+                let ape = Effect::CreateToken { who: Who::You, def: t.grown("ape_villain_3_3_red_haste"), n: 1 };
+                on(d, When::YouDrawSecond, vec![], vec![ape]);
+            },
+        ),
+        "Call the Bloodline" => s(
+            &["{1}, Discard a card: Create a 1/1 black Vampire Knight creature token with lifelink. Activate only once each turn."],
+            |d, t| {
+                let vampire = Effect::CreateToken { who: Who::You, def: t.grown("vampire_knight_1_1_black_lifelink"), n: 1 };
+                let n = activated(d, "{1}", false, vec![], vec![vampire]);
+                d.activated[n].discard_cost = true;
+                d.activated[n].once_each_turn = true;
+            },
+        ),
+        "Scuttletide" => s(
+            &[
+                "{1}, Discard a card: Create a 0/3 blue Crab creature token.",
+                "Delirium \u{2014} Crabs you control get +1/+1 as long as there are four or more card types among cards in your graveyard.",
+            ],
+            |d, t| {
+                let crab = Effect::CreateToken { who: Who::You, def: t.grown("crab_0_3_blue"), n: 1 };
+                let n = activated(d, "{1}", false, vec![], vec![crab]);
+                d.activated[n].discard_cost = true;
+                // "Other" excludes only the source, an enchantment: every Crab you control.
+                static_on(d, Scope::OtherYourSubtype("Crab"), false, Keywords::NONE);
+                let s = d.statics.last_mut().expect("just added");
+                (s.power, s.toughness) = (1, 1);
+                s.condition = Some(StaticCondition::LpPbDelirium);
+            },
+        ),
         _ => None,
     }
 }
@@ -772,4 +857,12 @@ pub const WEEK_WB_SCRIPTED: &[&str] = &[
     "The Great Mound",
     "Vibranium Mining Mech",
     "Trading Post",
+    "Deeproot Waters",
+    "Chivalric Alliance",
+    "Xerex Strobe-Knight",
+    "Josu Vess, Lich Knight",
+    "Madame Hydra",
+    "Red Ghost, Intangible Genius",
+    "Call the Bloodline",
+    "Scuttletide",
 ];
