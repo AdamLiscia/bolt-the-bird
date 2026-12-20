@@ -139,6 +139,24 @@ pub fn script(name: &str) -> Option<Script> {
             d.opponents_creatures_enter_tapped = true;
             d.lp_pb.opponents_nonbasics_enter_tapped = true;
         }),
+        // The mana ability as Skirk Prospector's.
+        "Kykar, Wind's Fury" => s(
+            &["Whenever you cast a noncreature spell, create a 1/1 white Spirit creature token with flying.", "Sacrifice a Spirit: Add {R}."],
+            |d, t| {
+                on(d, When::YouCastNoncreature, vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit, n: 1 }]);
+                let n = activated(d, "", false, vec![], vec![Effect::AddMana { color: Color::Red, n: 1 }]);
+                d.activated[n].sacrifice_subtype = Some("Spirit");
+            },
+        ),
+        // Your creatures only ever deal combat damage to opponents, so as Bident of Thassa.
+        "Coastal Piracy" => s(&["Whenever a creature you control deals combat damage to an opponent, you may draw a card."], |d, _| {
+            may(d, When::YourCreatureDealsCombatDamageToPlayer, vec![], vec![draw(1)]);
+        }),
+        // As Haunted Mire.
+        "Snowfield Sinkhole" => s(&["This land enters tapped."], |d, _| {
+            d.enters_tapped = true;
+            d.mana = Some(ManaSource::of(&[Color::White, Color::Black]));
+        }),
         _ => None,
     }
 }

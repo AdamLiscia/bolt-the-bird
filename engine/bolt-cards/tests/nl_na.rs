@@ -614,3 +614,50 @@ fn thalia_heretic_cathar_taps_opposing_creatures_and_nonbasics() {
     act(&mut g, Action::PlayLand(land));
     assert!(g.obj(b).tapped && g.obj(land).tapped);
 }
+
+#[test]
+fn kykar_makes_spirits_that_sacrifice_for_red() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kykar, Wind's Fury");
+    let sp = hand(&mut g, 0, "Steady Progress");
+    cast_with(&mut g, sp, first);
+    let spirits = tokens(&g, 0, "Spirit");
+    assert_eq!(spirits.len(), 1);
+    let n = g.players[0].pool.len();
+    act(&mut g, Action::ActivateWith(k, 0, spirits[0]));
+    settle(&mut g);
+    assert!(tokens(&g, 0, "Spirit").is_empty());
+    assert_eq!(g.players[0].pool.len(), n + 1);
+}
+
+#[test]
+fn coastal_piracy_may_draw_on_combat_damage() {
+    let mut g = game2();
+    put(&mut g, 0, "Coastal Piracy");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let h = g.players[0].hand.len();
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(b));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        if g.legal_actions().contains(&Action::Yes) {
+            act(&mut g, Action::Yes);
+        } else {
+            step(&mut g);
+        }
+    }
+    assert_eq!(g.players[0].hand.len(), h + 1);
+    assert_eq!(g.players[1].life, 38);
+}
+
+#[test]
+fn snowfield_sinkhole_enters_tapped_for_w_or_b() {
+    let mut g = game2();
+    let l = hand(&mut g, 0, "Snowfield Sinkhole");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    assert!(g.obj(l).tapped);
+    assert!(g.def_of(l).mana.is_some());
+}
