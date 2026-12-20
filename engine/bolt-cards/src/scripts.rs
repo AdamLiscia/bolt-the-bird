@@ -1843,6 +1843,12 @@ pub const GROWN_TOKENS: &[&str] = &[
     "kor_soldier_1_1_white", // "1/1 white Kor Soldier creature tokens"
     // Cards push 2, lane L1: lane L8's token park (Tuktuk the Explorer).
     "tuktuk_the_returned", // "a legendary 5/5 colorless Goblin Golem artifact creature token"
+    // Cards push 2, lane L6: its own token parks.
+    "elemental_5_5_blue_red_flying", // Call the Skybreaker: "a 5/5 blue and red Elemental creature token with flying"
+    "knight_2_2_white_first_strike", // Hunted Dragon: "2/2 white Knight creature tokens with first strike"
+    "construct_4_4_artifact", // Retrofitter Foundry: "a 4/4 colorless Construct artifact creature token"
+    "mouse_1_1_white",        // Three Blind Mice: "a 1/1 white Mouse creature token"
+    "dragon_6_6_black_red_wake", // Wake the Dragon: the 6/6 flying, menace artifact-stealing Dragon
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2618,6 +2624,69 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             t.types.legendary = true;
             Some(t)
         }
+        // Call the Skybreaker: "a 5/5 blue and red Elemental creature token with flying".
+        "elemental_5_5_blue_red_flying" => Some(token(
+            "Elemental",
+            "Elemental",
+            5,
+            5,
+            Keywords::FLYING,
+            [false, true, false, true, false],
+        )),
+        // Hunted Dragon: "2/2 white Knight creature tokens with first strike".
+        "knight_2_2_white_first_strike" => Some(token(
+            "Knight",
+            "Knight",
+            2,
+            2,
+            Keywords::FIRST_STRIKE,
+            [true, false, false, false, false],
+        )),
+        // Retrofitter Foundry: "a 4/4 colorless Construct artifact creature token".
+        "construct_4_4_artifact" => {
+            let mut t = token("Construct", "Construct", 4, 4, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Three Blind Mice: "a 1/1 white Mouse creature token".
+        "mouse_1_1_white" => Some(token(
+            "Mouse",
+            "Mouse",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Wake the Dragon: 'a 6/6 black and red Dragon creature token with flying, menace, and
+        // "Whenever this token deals combat damage to a player, gain control of target artifact
+        // that player controls."' ("That player": the defending player, game/mp_pd.rs.)
+        "dragon_6_6_black_red_wake" => {
+            let mut t = token(
+                "Dragon",
+                "Dragon",
+                6,
+                6,
+                Keywords::FLYING.with(Keywords::MENACE),
+                [false, false, true, true, false],
+            );
+            let theirs = Filter {
+                players: false,
+                creatures: false,
+                planeswalkers: false,
+                artifacts: true,
+                controller: Controller::Opponent,
+                mp_that_player: true,
+                ..Filter::ANY
+            };
+            t.triggers.push(Trigger {
+                when: When::DealsCombatDamageToPlayer,
+                ability: Ability::new(
+                    vec![theirs],
+                    vec![Effect::LaneLpPa(bolt_core::LpPaEffect::GainControl(0))],
+                ),
+            });
+            Some(t)
+        }
         _ => None,
     }
 }
@@ -3171,6 +3240,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pre_rc::script(name))
         .or_else(|| nl_na::script(name))
         .or_else(|| w2_l1::script(name))
+        .or_else(|| w2_l6::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -3448,6 +3518,8 @@ mod nl_na;
 pub use nl_na::NL_NA_SCRIPTED;
 mod w2_l1;
 pub use w2_l1::W2_L1_SCRIPTED;
+mod w2_l6;
+pub use w2_l6::W2_L6_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -7244,6 +7316,7 @@ mod one_script_per_card {
             ("pre_rc", PRE_RC_SCRIPTED),
             ("nl_na", NL_NA_SCRIPTED),
             ("w2_l1", W2_L1_SCRIPTED),
+            ("w2_l6", W2_L6_SCRIPTED),
         ]
     }
 
