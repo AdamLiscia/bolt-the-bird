@@ -538,3 +538,53 @@ fn starship_enterprise_charges_on_landfall_and_stations() {
     g.objects[ship.0 as usize].kind_counters = 16;
     assert!(g.types_of(ship).creature);
 }
+
+#[test]
+fn geordi_is_unblockable_with_a_spacecraft_and_draws_on_combat_damage() {
+    let mut g = game2();
+    let geordi = put(&mut g, 0, "Geordi La Forge, Innovator");
+    assert!(!g.keywords(geordi).has(Keywords::UNBLOCKABLE));
+    put(&mut g, 0, "Starship Enterprise"); // a Spacecraft, not yet a creature
+    assert!(g.keywords(geordi).has(Keywords::UNBLOCKABLE));
+    let size = g.players[0].hand.len();
+    attack(&mut g, geordi, 1);
+    assert_eq!(g.players[0].hand.len(), size + 1);
+    assert_eq!(life(&g)[1], 38);
+}
+
+#[test]
+fn lieutenant_sulu_explores_when_he_becomes_tapped() {
+    let mut g = game2();
+    let sulu = put(&mut g, 0, "Lieutenant Hikaru Sulu");
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    g.players[0].library.retain(|&y| y != bears);
+    g.players[0].library.push(bears); // the top: a nonland, so a counter
+    attack(&mut g, sulu, 1);
+    assert_eq!(g.obj(sulu).counters, 1);
+    act(&mut g, Action::Activate(sulu, 0));
+    run(&mut g, pick(vec![Target::Object(sulu)]));
+    assert!(g.keywords(sulu).has(Keywords::UNBLOCKABLE));
+}
+
+#[test]
+fn balance_of_terror_chapter_one_destroys_an_artifact() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let saga = hand(&mut g, 0, "Balance of Terror");
+    cast_with(&mut g, saga, pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+}
+
+#[test]
+fn uss_prometheus_hits_each_other_opponent_only_at_8_counters() {
+    for (counters, other_hit) in [(8, true), (7, false)] {
+        let mut g = multi(3);
+        let ship = put(&mut g, 0, "U.S.S. Prometheus, Prototype");
+        g.objects[ship.0 as usize].kind_counters = counters;
+        assert!(g.types_of(ship).creature);
+        attack(&mut g, ship, 1);
+        let l = life(&g);
+        assert_eq!(l[1], 34);
+        assert_eq!(l[2], if other_hit { 34 } else { 40 }, "{counters} counters");
+    }
+}

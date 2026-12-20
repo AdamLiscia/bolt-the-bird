@@ -15,6 +15,25 @@ const YOUR_PERMANENT: Filter = Filter {
     ..Filter::ANY
 };
 
+/// A static on the card itself while `condition` holds (pg_p3_dorks's Drover of the Mighty).
+fn static_if(d: &mut CardDef, condition: StaticCondition, keywords: Keywords) {
+    d.statics.push(Static {
+        subtype: None,
+        lose_abilities: false,
+        base_pt: None,
+        protection: [false; 5],
+        scale: None,
+        scope: Scope::This,
+        your_turn_only: false,
+        condition: Some(condition),
+        power: 0,
+        toughness: 0,
+        keywords,
+        set_colors: None,
+        becomes_land: false,
+    });
+}
+
 /// Station (CR 702.184), as Hearthhull's: tap another creature you control, its power in charge
 /// counters, only as a sorcery; an artifact creature at `at`+.
 fn station(d: &mut CardDef, at: u8) {
@@ -231,6 +250,61 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::DrawAmount]);
             },
         ),
+        // Drover of the Mighty's "as long as you control a [subtype]" (printed subtypes: a
+        // Spacecraft is one whether or not it's a creature yet).
+        "Geordi La Forge, Innovator" => s(
+            &[
+                "Geordi La Forge can't be blocked if you control a Spacecraft.",
+                "Whenever Geordi La Forge deals combat damage to a player, draw a card.",
+            ],
+            |d, _| {
+                static_if(d, StaticCondition::LpPbControlSubtype("Spacecraft"), Keywords::UNBLOCKABLE);
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![draw(1)]);
+            },
+        ),
+        // "He explores" as Path of Discovery's "it explores" (the triggering object is Sulu);
+        // the evasion as Manifold Key's.
+        "Lieutenant Hikaru Sulu" => s(
+            &[
+                "Whenever Lieutenant Sulu becomes tapped, he explores.",
+                "{2}{U}: Target creature can't be blocked this turn.",
+            ],
+            |d, _| {
+                let him = Filter { triggering: true, ..CREATURE };
+                on(d, When::BecomesTapped, vec![him], vec![Effect::Explore(0)]);
+                activated(d, "{2}{U}", false, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
+            },
+        ),
+        // Saga chapters as Roar of Endless Song's; the flickers as Chief Kyle's.
+        "Balance of Terror" => s(
+            &[
+                "I — Destroy up to one other target artifact or enchantment.",
+                "II, III — Exile up to one other target permanent you control. Return that card to the battlefield under its owner's control at the beginning of the next end step.",
+            ],
+            |d, _| {
+                let other = Filter { other: true, ..ARTIFACT_OR_ENCHANTMENT };
+                chapter(d, 1, up_to(vec![other], vec![Effect::Destroy(0)]));
+                let mine = Filter { other: true, ..YOUR_PERMANENT };
+                for n in [2, 3] {
+                    chapter(d, n, up_to(vec![mine], vec![Effect::Flicker(0)]));
+                }
+            },
+        ),
+        // 8+: Hydra Omnivore's "that much to each other opponent" (more than two players), only
+        // while it has eight charge counters.
+        "U.S.S. Prometheus, Prototype" => s(
+            &[
+                "Station",
+                "4+ | Flying",
+                "8+ | Multivector Assault Mode — Whenever U.S.S. Prometheus deals combat damage to an opponent, it deals that much damage to each other opponent.",
+            ],
+            |d, _| {
+                station(d, 4);
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                let rest = Effect::LaneMpPd(bolt_core::MpPdEffect::ThatMuchToEachOtherOpponent);
+                conditional(d, When::MpPdDealsCombatDamageToOpponent, Condition::SourceKindCountersAtLeast(8), vec![], vec![rest]);
+            },
+        ),
         _ => None,
     }
 }
@@ -257,4 +331,8 @@ pub const TRC_TA_SCRIPTED: &[&str] = &[
     "U.S.S. Defiant, Tough Little Ship",
     "U.S.S. Enterprise-E, Sovereign",
     "Starship Enterprise",
+    "Geordi La Forge, Innovator",
+    "Lieutenant Hikaru Sulu",
+    "Balance of Terror",
+    "U.S.S. Prometheus, Prototype",
 ];
