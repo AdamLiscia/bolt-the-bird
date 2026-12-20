@@ -99,6 +99,23 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![], vec![knights]);
             },
         ),
+        // Lane L5's token park.
+        "Dragon Fodder" => s(&["Create two 1/1 red Goblin creature tokens."], |d, t| {
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red"), n: 2 }]);
+        }),
+        // Lane L5's token park; storm as Empty the Warrens / Grapeshot.
+        "Hunting Pack" => s(&["Create a 4/4 green Beast creature token.", "Storm"], |d, t| {
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("beast_4_4_green"), n: 1 }]);
+            on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpell { storm: true }]);
+        }),
+        // Lane L7's token park.
+        "Myr Sire" => s(
+            &["When this creature dies, create a 1/1 colorless Phyrexian Myr artifact creature token."],
+            |d, t| {
+                let myr = Effect::CreateToken { who: Who::You, def: t.grown("phyrexian_myr_1_1_artifact"), n: 1 };
+                on(d, When::Dies, vec![], vec![myr]);
+            },
+        ),
         _ => None,
     }
 }
@@ -110,4 +127,7 @@ pub const W2_L1_SCRIPTED: &[&str] = &[
     "Hunted Horror",
     "Rin and Seri, Inseparable",
     "Silverwing Squadron",
+    "Dragon Fodder",
+    "Hunting Pack",
+    "Myr Sire",
 ];

@@ -382,3 +382,42 @@ fn silverwing_squadron_counts_creatures_and_makes_a_knight_per_opponent() {
     assert!(g.keywords(k[0]).has(Keywords::VIGILANCE));
     assert_eq!(g.players[1].life, 40 - 4, "four creatures as damage is dealt");
 }
+
+const RED: [bool; 5] = [false, false, false, true, false];
+
+#[test]
+fn dragon_fodder_makes_two_red_goblins() {
+    let mut g = game2();
+    let f = hand(&mut g, 0, "Dragon Fodder");
+    cast_with(&mut g, f, first);
+    let gob = tokens(&g, 0, "Goblin");
+    assert_eq!(gob.len(), 2);
+    assert_eq!((g.power(gob[0]), g.toughness(gob[0])), (1, 1));
+    assert_eq!(g.def_of(gob[0]).colors, RED);
+}
+
+#[test]
+fn hunting_pack_makes_a_green_beast_per_copy() {
+    let mut g = game_with(2, 8);
+    let fodder = hand(&mut g, 0, "Dragon Fodder");
+    cast_with(&mut g, fodder, first);
+    let h = hand(&mut g, 0, "Hunting Pack");
+    cast_with(&mut g, h, first);
+    let beasts = tokens(&g, 0, "Beast");
+    assert_eq!(beasts.len(), 2, "one spell before it: one storm copy");
+    assert_eq!((g.power(beasts[0]), g.toughness(beasts[0])), (4, 4));
+    assert_eq!(g.def_of(beasts[0]).colors, GREEN);
+}
+
+#[test]
+fn myr_sire_leaves_a_phyrexian_myr() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Myr Sire");
+    murder(&mut g, m, first);
+    let myr = tokens(&g, 0, "Phyrexian Myr");
+    assert_eq!(myr.len(), 1);
+    assert_eq!((g.power(myr[0]), g.toughness(myr[0])), (1, 1));
+    assert_eq!(g.def_of(myr[0]).colors, [false; 5]);
+    assert!(g.def_of(myr[0]).types.artifact && g.def_of(myr[0]).types.creature);
+    assert!(g.def_of(myr[0]).subtypes.iter().any(|s| s == "Phyrexian"));
+}
