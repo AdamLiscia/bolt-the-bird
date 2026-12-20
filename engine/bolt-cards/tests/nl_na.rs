@@ -201,7 +201,16 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 #[test]
 fn every_lane_nl_na_card_is_supported() {
-    // Parked (card-only not possible here): see the lane report.
+    // Parked (each needs a bolt-core piece): Dr. Beverly Crusher (life-gain trigger doubler),
+    // Withering Curse (no spell-level Infusion else), Child of Alara (DestroyAllNonland lets them
+    // regenerate), Overseer of the Damned (no nontoken-opponent-creature-dies trigger), Winged
+    // Words (no "control a creature with flying" reduction), Fervent Charge (no per-attacker
+    // +2/+2), Transit Mage (no artifact mv 4-or-5 search), Hindering Light (no "targets you or a
+    // permanent you control" filter), Little Bear (no counter if the target is a Bear), Spirit of
+    // the Labyrinth (draw limit is opponents-only), Sea Gate Loremaster (no draw per Ally you
+    // control), Ondu Cleric (life per Ally counts every player's), Aegis Angel (no "for as long as
+    // you control this creature" grant), Erratic Portal (no bounce-unless-pays), Cavalry Pegasus
+    // (no grant to attacking Humans only).
     for name in bolt_cards::scripts::NL_NA_SCRIPTED {
         supported(name);
     }
