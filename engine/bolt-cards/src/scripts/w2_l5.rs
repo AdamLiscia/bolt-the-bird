@@ -175,6 +175,23 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        // Crew as Ribskiff's.
+        "Cultivator's Caravan" => s(&["{T}: Add one mana of any color.", "Crew 3"], |d, _| {
+            d.mana = Some(ManaSource::of(&Color::ALL));
+            let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+            d.activated[n].crew = 3;
+        }),
+        // The upkeep as Exalted Flamer of Tzeentch's, the pump on its cast trigger.
+        "Charmbreaker Devils" => s(
+            &[
+                "At the beginning of your upkeep, return an instant or sorcery card at random from your graveyard to your hand.",
+                "Whenever you cast an instant or sorcery spell, this creature gets +4/+0 until end of turn.",
+            ],
+            |d, _| {
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::ReturnRandomInstantOrSorceryFromGraveyard]);
+                on(d, When::YouCastInstantOrSorcery, vec![], vec![Effect::PumpSelf { power: 4, toughness: 0 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -201,4 +218,6 @@ pub const W2_L5_SCRIPTED: &[&str] = &[
     "Aether Hub",
     "Brass Squire",
     "Scene of the Crime",
+    "Cultivator's Caravan",
+    "Charmbreaker Devils",
 ];

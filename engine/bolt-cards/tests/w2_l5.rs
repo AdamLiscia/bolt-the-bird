@@ -522,3 +522,40 @@ fn scene_of_the_crime_taps_a_creature_for_any_color_and_cracks_for_a_card() {
     assert_eq!(g.obj(s).zone, Zone::Graveyard);
     assert_eq!(g.players[0].hand.len(), before + 1);
 }
+
+#[test]
+fn cultivators_caravan_taps_for_any_color_and_crews_for_three() {
+    let g = game2();
+    assert_eq!(
+        g.defs[cid("Cultivator's Caravan")].mana,
+        Some(bolt_core::ManaSource::of(&bolt_core::Color::ALL))
+    );
+    let mut g = game2();
+    let c = put(&mut g, 0, "Cultivator's Caravan");
+    let giant = put(&mut g, 0, "Elfsworn Giant");
+    act(&mut g, Action::ActivateWith(c, 0, giant));
+    run(&mut g, yes_or_first);
+    assert!(g.types_of(c).creature, "crewed");
+    assert!(g.obj(giant).tapped);
+    assert_eq!(g.power(c), 5);
+}
+
+#[test]
+fn charmbreaker_devils_regrows_at_upkeep_and_grows_on_instants() {
+    let mut g = game2();
+    let dev = put(&mut g, 0, "Charmbreaker Devils");
+    let bolt = hand(&mut g, 0, "Burst Lightning");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    cast_with(&mut g, bolt, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.power(dev), 8);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+    turn_of(&mut g, 5, 0);
+    let in_hand = |g: &Game| {
+        g.players[0]
+            .hand
+            .iter()
+            .filter(|&&x| g.def_of(x).name == "Burst Lightning")
+            .count()
+    };
+    assert_eq!(in_hand(&g), 1, "returned at upkeep: {:?}", g.obj(bolt).zone);
+}
