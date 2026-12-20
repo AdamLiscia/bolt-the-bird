@@ -431,6 +431,44 @@ pub fn script(name: &str) -> Option<Script> {
             activated(d, "{1}{U}{R}", false, vec![], vec![Effect::BounceSelf]);
             on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
         }),
+        "Hunted Lammasu" => s(&["When this creature enters, target opponent creates a 4/4 black Horror creature token."], |d, t| {
+            let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+            let horror = Effect::CreateToken { who: Who::TargetPlayer(0), def: t.grown("horror_4_4_black"), n: 1 };
+            on(d, When::Enters, vec![opp], vec![horror]);
+        }),
+        "Golem Foundry" => s(
+            &[
+                "Whenever you cast an artifact spell, you may put a charge counter on this artifact.",
+                "Remove three charge counters from this artifact: Create a 3/3 colorless Golem artifact creature token.",
+            ],
+            |d, t| {
+                may(d, When::YouCastArtifact, vec![], vec![Effect::KindCounterSelf(1)]);
+                let golem = Effect::CreateToken { who: Who::You, def: t.grown("golem_3_3_artifact"), n: 1 };
+                let n = activated(d, "", false, vec![], vec![golem]);
+                d.activated[n].remove_kind_counters = 3;
+            },
+        ),
+        "Titan Forge" => s(
+            &[
+                "{3}, {T}: Put a charge counter on this artifact.",
+                "{T}, Remove three charge counters from this artifact: Create a 9/9 colorless Golem artifact creature token.",
+            ],
+            |d, t| {
+                activated(d, "{3}", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                let golem = Effect::CreateToken { who: Who::You, def: t.grown("golem_9_9_artifact"), n: 1 };
+                let n = activated(d, "", true, vec![], vec![golem]);
+                d.activated[n].remove_kind_counters = 3;
+            },
+        ),
+        // Charge counters as Inspirit's (`KindCountersOn`).
+        "Coretapper" => s(
+            &["{T}: Put a charge counter on target artifact.", "Sacrifice this creature: Put two charge counters on target artifact."],
+            |d, _| {
+                activated(d, "", true, vec![ARTIFACT], vec![Effect::LaneLpPb(bolt_core::LpPbEffect::G9(bolt_core::G9Effect::KindCountersOn(0, 1)))]);
+                let n = activated(d, "", false, vec![ARTIFACT], vec![Effect::LaneLpPb(bolt_core::LpPbEffect::G9(bolt_core::G9Effect::KindCountersOn(0, 2)))]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -486,4 +524,8 @@ pub const PRE_QB_SCRIPTED: &[&str] = &[
     "Abzan Charm",
     "Shriekmaw",
     "Etherium-Horn Sorcerer",
+    "Hunted Lammasu",
+    "Golem Foundry",
+    "Titan Forge",
+    "Coretapper",
 ];

@@ -889,3 +889,62 @@ fn etherium_horn_sorcerer_bounces_itself() {
     settle(&mut g);
     assert_eq!(g.obj(e).zone, Zone::Hand);
 }
+
+#[test]
+fn hunted_lammasu_gives_an_opponent_a_horror() {
+    let mut g = game2();
+    let l = hand(&mut g, 0, "Hunted Lammasu");
+    cast_with(&mut g, l, first);
+    let h = tokens(&g, 1, "Horror");
+    assert_eq!(h.len(), 1);
+    assert_eq!((g.power(h[0]), g.toughness(h[0])), (4, 4));
+    assert!(tokens(&g, 0, "Horror").is_empty());
+}
+
+#[test]
+fn golem_foundry_charges_on_artifact_spells_and_makes_a_golem() {
+    let mut g = game_with(2, 8);
+    let f = put(&mut g, 0, "Golem Foundry");
+    for _ in 0..3 {
+        let c = hand(&mut g, 0, "Coretapper");
+        cast_with(&mut g, c, yes_or_first);
+    }
+    assert_eq!(g.obj(f).kind_counters, 3);
+    act(&mut g, Action::Activate(f, 0));
+    settle(&mut g);
+    let golem = tokens(&g, 0, "Golem");
+    assert_eq!(golem.len(), 1);
+    assert_eq!(g.power(golem[0]), 3);
+    assert!(g.def_of(golem[0]).types.artifact);
+}
+
+#[test]
+fn titan_forge_makes_a_nine_nine_golem() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Titan Forge");
+    g.objects[f.0 as usize].kind_counters = 3;
+    act(&mut g, Action::Activate(f, 1));
+    settle(&mut g);
+    let golem = tokens(&g, 0, "Golem");
+    assert_eq!(golem.len(), 1);
+    assert_eq!(g.power(golem[0]), 9);
+    assert_eq!(g.obj(f).kind_counters, 0);
+    g.objects[f.0 as usize].tapped = false;
+    act(&mut g, Action::Activate(f, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(f).kind_counters, 1);
+}
+
+#[test]
+fn coretapper_charges_an_artifact() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Coretapper");
+    let f = put(&mut g, 0, "Titan Forge");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Object(f)]));
+    assert_eq!(g.obj(f).kind_counters, 1);
+    act(&mut g, Action::Activate(c, 1));
+    run(&mut g, pick(vec![Target::Object(f)]));
+    assert_eq!(g.obj(f).kind_counters, 3);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
