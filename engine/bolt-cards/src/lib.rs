@@ -1270,6 +1270,7 @@ mod tests {
             scripts::WANTED_C_SCRIPTED,
             scripts::WANTED_D_SCRIPTED,
             scripts::WANTED_CORE_SCRIPTED,
+            scripts::WEEK_WB_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
