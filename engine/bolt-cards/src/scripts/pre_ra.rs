@@ -30,6 +30,25 @@ const ENCHANTMENT: Filter = Filter {
     ..Filter::ANY
 };
 
+/// As pre_pa's: "[Scope] get +P/+T", optionally scaled.
+fn anthem(d: &mut CardDef, scope: Scope, p: i32, t: i32, scale: Option<Scale>) {
+    d.statics.push(Static {
+        subtype: None,
+        lose_abilities: false,
+        base_pt: None,
+        protection: [false; 5],
+        scale,
+        scope,
+        your_turn_only: false,
+        condition: None,
+        power: p,
+        toughness: t,
+        keywords: Keywords::NONE,
+        set_colors: None,
+        becomes_land: false,
+    });
+}
+
 /// As blc_b's: {T}: Add {C}.
 fn colorless(d: &mut CardDef) {
     d.mana = Some(ManaSource {
@@ -716,6 +735,41 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        // As Dungrove Elder's count, with Hazoret's Monument-style source-power damage to a flier.
+        "Jagged-Scar Archers" => s(
+            &[
+                "Jagged-Scar Archers's power and toughness are each equal to the number of Elves you control.",
+                "{T}: This creature deals damage equal to its power to target creature with flying.",
+            ],
+            |d, _| {
+                anthem(d, Scope::This, 1, 1, Some(Scale::PerYouControlSubtype("Elf")));
+                let flier = Filter { creature_needs_flying: true, ..CREATURE };
+                activated(d, "", true, vec![flier], vec![Effect::DamageEqualSourcePower(0)]);
+            },
+        ),
+        // As Guul Draz Assassin's level bands, with Generous Gift's 3/3 Elephant (cap: the shared
+        // `elephant_3` token has no color set, as for Generous Gift).
+        "Kazandu Tuskcaller" => s(
+            &[
+                "Level up {1}{G}",
+                "LEVEL 2-5",
+                "1/1",
+                "{T}: Create a 3/3 green Elephant creature token.",
+                "LEVEL 6+",
+                "1/1",
+                "{T}: Create two 3/3 green Elephant creature tokens.",
+            ],
+            |d, t| {
+                let n = activated(d, "{1}{G}", false, vec![], vec![Effect::KindCounterSelf(1)]);
+                d.activated[n].sorcery = true; // "Level up only as a sorcery."
+                d.mana_ext.level_pt = [(2, 1, 1), (6, 1, 1)];
+                let n = activated(d, "", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.elephant_3, n: 1 }]);
+                d.activated[n].min_kind_counters = 2;
+                d.activated[n].lp_v.max_kind_counters = 5;
+                let n = activated(d, "", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.elephant_3, n: 2 }]);
+                d.activated[n].min_kind_counters = 6;
+            },
+        ),
         _ => None,
     }
 }
@@ -801,4 +855,6 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Spike Feeder",
     "Creeperhulk",
     "Skemfar Elderhall",
+    "Jagged-Scar Archers",
+    "Kazandu Tuskcaller",
 ];

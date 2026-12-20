@@ -1420,3 +1420,49 @@ fn skemfar_elderhall_shrinks_up_to_one_and_makes_two_elves() {
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 2);
 }
+
+#[test]
+fn jagged_scar_archers_counts_elves_and_shoots_a_flier() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Jagged-Scar Archers");
+    put(&mut g, 0, "Elvish Rejuvenator");
+    assert_eq!((g.power(a), g.toughness(a)), (2, 2));
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Fallen Angel");
+    act(&mut g, Action::Activate(a, 0));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!object_targets(g).contains(&bear));
+        }
+        pick(vec![Target::Object(angel)])(g)
+    });
+    assert_eq!(g.obj(angel).damage, 2);
+}
+
+#[test]
+fn kazandu_tuskcaller_makes_elephants_by_level() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kazandu Tuskcaller");
+    assert!(!g.legal_actions().contains(&Action::Activate(k, 1)), "level 0");
+    for _ in 0..2 {
+        act(&mut g, Action::Activate(k, 0));
+        settle(&mut g);
+    }
+    assert!(!g.legal_actions().contains(&Action::Activate(k, 2)));
+    act(&mut g, Action::Activate(k, 1));
+    settle(&mut g);
+    let e = tokens(&g, 0, "Elephant");
+    assert_eq!(e.len(), 1);
+    assert_eq!((g.power(e[0]), g.toughness(e[0])), (3, 3));
+    // The shared `elephant_3` token (Generous Gift's) carries no color yet: a listed cap.
+    let mut g = game_with(2, 7);
+    let k = put(&mut g, 0, "Kazandu Tuskcaller");
+    for _ in 0..6 {
+        act(&mut g, Action::Activate(k, 0));
+        settle(&mut g);
+    }
+    assert!(!g.legal_actions().contains(&Action::Activate(k, 1)));
+    act(&mut g, Action::Activate(k, 2));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Elephant").len(), 2);
+}
