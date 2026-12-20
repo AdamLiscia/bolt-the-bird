@@ -639,6 +639,25 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].crew = 2;
             },
         ),
+        "Trading Post" => s(
+            &[
+                "{1}, {T}, Discard a card: You gain 4 life.",
+                "{1}, {T}, Pay 1 life: Create a 0/1 white Goat creature token.",
+                "{1}, {T}, Sacrifice a creature: Return target artifact card from your graveyard to your hand.",
+                "{1}, {T}, Sacrifice an artifact: Draw a card.",
+            ],
+            |d, t| {
+                let n = activated(d, "{1}", true, vec![], vec![Effect::GainLife { who: Who::You, n: 4 }]);
+                d.activated[n].discard_cost = true;
+                let n = activated(d, "{1}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.goat, n: 1 }]);
+                d.activated[n].life = 1;
+                let artifact_card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+                let n = activated(d, "{1}", true, vec![artifact_card], vec![Effect::Bounce(0)]);
+                d.activated[n].sacrifice_creature = true;
+                let n = activated(d, "{1}", true, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_artifact = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -752,4 +771,5 @@ pub const WEEK_WB_SCRIPTED: &[&str] = &[
     "Falcon and Redwing",
     "The Great Mound",
     "Vibranium Mining Mech",
+    "Trading Post",
 ];

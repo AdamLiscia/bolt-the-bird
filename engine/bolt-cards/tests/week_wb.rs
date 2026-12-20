@@ -252,6 +252,10 @@ fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
 // references, Fractal-with-counters makers (Deekah, Fractal Harness, Oversimplify, Primo, Zimone),
 // prepare cards, Elusive Otter (Grove's Bounty targets; the engine's distribution doesn't) and the
 // rest listed in the lane report.
+// Wakanda Forever (NL 1333) and Avengers Assemble (NL 1630): the monarch and commander cards,
+// Hero-only mana and costs, toughness-4 removal (Destroy Evil, Valorous Stance), fixed-N
+// monstrosity (Fleecemane Lion), artifact-MV-4 cast triggers (Zuri, T'Challa) and the rest listed in
+// the lane report.
 #[test]
 fn every_lane_week_wb_card_is_supported() {
     for &name in bolt_cards::scripts::WEEK_WB_SCRIPTED {
@@ -1454,4 +1458,37 @@ fn the_great_mound_and_the_mining_mech_make_tapped_indestructible_vibranium() {
     act(&mut g, Action::Activate(mech, 0));
     settle(&mut g);
     assert_eq!(g.power(mech), 7);
+}
+
+#[test]
+fn trading_post_trades_cards_life_creatures_and_artifacts() {
+    let fresh = |g: &mut Game, post: ObjId| g.objects[post.0 as usize].tapped = false;
+    let mut g = game2();
+    let post = put(&mut g, 0, "Trading Post");
+    let fodder = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(post, 0, fodder));
+    settle(&mut g);
+    assert_eq!(g.obj(fodder).zone, Zone::Graveyard);
+    assert_eq!(life(&g)[0], 44);
+
+    fresh(&mut g, post);
+    act(&mut g, Action::Activate(post, 1));
+    settle(&mut g);
+    assert_eq!(life(&g)[0], 43);
+    let goat = tokens(&g, 0, "Goat");
+    assert_eq!(goat.len(), 1);
+
+    fresh(&mut g, post);
+    let relic = graveyard(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::ActivateWith(post, 2, goat[0]));
+    run(&mut g, pick(vec![Target::Object(relic)]));
+    assert_eq!(g.obj(relic).zone, Zone::Hand);
+
+    fresh(&mut g, post);
+    let ring = put(&mut g, 0, "Sol Ring");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::ActivateWith(post, 3, ring));
+    settle(&mut g);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), before + 1);
 }
