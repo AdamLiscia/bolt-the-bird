@@ -863,3 +863,22 @@ fn marchesas_decree_four_players_taxes_the_attackers_controller() {
     assert_eq!(after[2], before[2] - 1);
     assert_eq!((after[1], after[3]), (before[1], before[3]));
 }
+
+#[test]
+fn never_destroys_then_return_exiles_a_card_for_a_zombie() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Never // Return");
+    assert!(
+        !g.legal_actions().contains(&Action::CastOmen(c)),
+        "Return only from the graveyard"
+    );
+    cast_with(&mut g, c, pick(vec![Target::Object(bears)]));
+    assert!(named(&g, 1, "Grizzly Bears").is_empty());
+    let dead = g.players[1].graveyard[0];
+    act(&mut g, Action::CastOmen(c));
+    run(&mut g, pick(vec![Target::Object(dead)]));
+    assert!(g.players[1].graveyard.is_empty());
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 1);
+    assert!(!g.players[0].graveyard.contains(&c), "exiled");
+}

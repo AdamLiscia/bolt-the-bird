@@ -342,6 +342,20 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpNCreatureAttacksYou, vec![], vec![Effect::LoseLife { who: Who::OpponentThatPlayer, n: 1 }]);
             },
         ),
+        // Aftermath as Claim // Fame's (week_wa).
+        "Never // Return" => s(
+            &[
+                "Destroy target creature or planeswalker.",
+                "Split: Aftermath",
+                "Split: Exile target card from a graveyard. Create a 2/2 black Zombie creature token.",
+            ],
+            |d, t| {
+                spell(d, vec![CREATURE_OR_PLANESWALKER], vec![Effect::Destroy(0)]);
+                let zombie = Effect::CreateToken { who: Who::You, def: t.zombie, n: 1 };
+                omen(d, Ability::new(vec![graveyard_cards(false, Controller::Any)], vec![Effect::Exile(0), zombie]));
+                d.aftermath = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -395,4 +409,5 @@ pub const PRE_RC_SCRIPTED: &[&str] = &[
     "Liliana's Reaver",
     "Consumed by Greed",
     "Marchesa's Decree",
+    "Never // Return",
 ];
