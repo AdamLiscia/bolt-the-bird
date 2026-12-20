@@ -573,3 +573,18 @@ fn conquerors_pledge_makes_six_kor_soldiers_or_twelve_kicked() {
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Kor Soldier").len(), 12);
 }
+
+#[test]
+fn tuktuk_the_explorer_returns_as_a_five_five_golem() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Tuktuk the Explorer");
+    murder(&mut g, t, first);
+    let r = named(&g, 0, "Tuktuk the Returned");
+    assert_eq!(r.len(), 1);
+    assert!(g.is_token(r[0]));
+    assert_eq!((g.power(r[0]), g.toughness(r[0])), (5, 5));
+    let d = g.def_of(r[0]);
+    assert!(d.types.legendary && d.types.artifact && d.types.creature);
+    assert_eq!(d.colors, [false; 5]);
+    assert!(d.subtypes.iter().any(|s| s == "Goblin") && d.subtypes.iter().any(|s| s == "Golem"));
+}

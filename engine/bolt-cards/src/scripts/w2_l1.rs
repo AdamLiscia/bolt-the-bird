@@ -243,6 +243,14 @@ pub fn script(name: &str) -> Option<Script> {
                 d.kicked_spell = Some(Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: kor, n: 12 }]));
             },
         ),
+        // Lane L8's token park.
+        "Tuktuk the Explorer" => s(
+            &["When Tuktuk the Explorer dies, create Tuktuk the Returned, a legendary 5/5 colorless Goblin Golem artifact creature token."],
+            |d, t| {
+                let tuktuk = Effect::CreateToken { who: Who::You, def: t.grown("tuktuk_the_returned"), n: 1 };
+                on(d, When::Dies, vec![], vec![tuktuk]);
+            },
+        ),
         _ => None,
     }
 }
@@ -266,4 +274,5 @@ pub const W2_L1_SCRIPTED: &[&str] = &[
     "Dwarven Mine",
     "Bovine Intervention",
     "Conqueror's Pledge",
+    "Tuktuk the Explorer",
 ];
