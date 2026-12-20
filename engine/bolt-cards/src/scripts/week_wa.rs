@@ -306,6 +306,18 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![hurt], vec![Effect::Destroy(0), draw(1)]);
             },
         ),
+        // Oil counters as its kind counters (`Object::kind_counters`, as lane pd's oil).
+        "Sawblade Scamp" => s(
+            &[
+                "Whenever you cast a noncreature spell, put an oil counter on this creature.",
+                "{T}, Remove an oil counter from this creature: It deals 1 damage to each opponent.",
+            ],
+            |d, _| {
+                on(d, When::YouCastNoncreature, vec![], vec![Effect::KindCounterSelf(1)]);
+                let n = activated(d, "", true, vec![], vec![damage(1, Recipient::EachOpponent)]);
+                d.activated[n].remove_kind_counters = 1;
+            },
+        ),
         _ => None,
     }
 }
@@ -345,4 +357,5 @@ pub const WEEK_WA_SCRIPTED: &[&str] = &[
     "Winged Boots",
     "Mirrodin Avenged",
     "You Are Already Dead",
+    "Sawblade Scamp",
 ];

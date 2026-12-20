@@ -305,8 +305,8 @@ fn every_lane_week_wa_card_is_supported() {
     // Radical Idea, Rousing Refrain, Smoldering Stagecoach, Stella Lee, Thunderclap Drake, Volcanic
     // Torrent, Aphotic Wisps, Blood for the Blood God!, Crimson Wisps, Descent into Avernus,
     // Glittering Stockpile, Mana Geyser, Mechanized Warfare, Needle Drop, Ob Nixilis, Captive
-    // Kingpin, Obosh, Pestilent Spirit, Risk Factor, Runaway Steam-Kin, Sawblade Scamp, Syphon
-    // Soul, Tor Wauki the Younger.
+    // Kingpin, Obosh, Pestilent Spirit, Risk Factor, Runaway Steam-Kin, Syphon Soul,
+    // Tor Wauki the Younger.
     for &name in bolt_cards::scripts::WEEK_WA_SCRIPTED {
         supported(name);
     }
@@ -806,5 +806,30 @@ fn mirrodin_avenged_and_you_are_already_dead_destroy_only_a_damaged_creature() {
         settle(&mut g);
         assert_eq!(g.obj(angel).zone, Zone::Graveyard, "{name}");
         assert_eq!(lib(&g, 0), cards - 1, "{name}");
+    }
+}
+
+#[test]
+fn sawblade_scamp_oils_up_on_noncreature_spells_and_pings_each_opponent() {
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Sawblade Scamp");
+    assert!(g.keywords(s).has(Keywords::HASTE));
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(s, 0)),
+        "no oil counter yet"
+    );
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Expedite"); // a noncreature spell
+    cast_with(&mut g, c, pick(vec![Target::Object(bears)]));
+    let hill = hand(&mut g, 0, "Grizzly Bears"); // a creature spell: no counter
+    cast_with(&mut g, hill, first);
+    assert_eq!(g.obj(s).kind_counters, 1);
+    let before = life(&g);
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(s).kind_counters, 0);
+    assert_eq!(life(&g)[0], before[0]);
+    for q in 1..4 {
+        assert_eq!(life(&g)[q], before[q] - 1, "seat {q}");
     }
 }
