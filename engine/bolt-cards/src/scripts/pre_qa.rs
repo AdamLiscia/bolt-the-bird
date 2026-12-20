@@ -4,6 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::LpAEffect;
 use bolt_core::LpPbEffect;
 
 const PERMANENT: Filter = Filter {
@@ -40,6 +41,23 @@ fn colorless(d: &mut CardDef) {
         colorless: true,
         ..ManaSource::default()
     });
+}
+
+/// Karoo lands, as lane A's Karoo: enters tapped, bounce an untapped `sub` or sacrifice it, {T}: {C}
+/// plus `c`.
+fn karoo(d: &mut CardDef, sub: &'static str, c: Color) {
+    d.enters_tapped = true;
+    on(
+        d,
+        When::Enters,
+        vec![],
+        vec![Effect::LaneLpA(LpAEffect::ReturnUntappedSubtypeOrSacrifice(sub))],
+    );
+    let colorless = ManaSource {
+        colorless: true,
+        ..ManaSource::default()
+    };
+    d.paid_mana = Some((ManaCost::default(), [colorless, ManaSource::of(&[c])]));
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -331,6 +349,89 @@ pub fn script(name: &str) -> Option<Script> {
         "Suspicious Bookcase" => s(&["{3}, {T}: Target creature can't be blocked this turn."], |d, _| {
             activated(d, "{3}", true, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
         }),
+        // ---- Round 3: more ----
+        "Coral Atoll" => s(
+            &[
+                "This land enters tapped.",
+                "When this land enters, sacrifice it unless you return an untapped Island you control to its owner's hand.",
+                "{T}: Add {C}{U}.",
+            ],
+            |d, _| karoo(d, "Island", Color::Blue),
+        ),
+        "Jungle Basin" => s(
+            &[
+                "This land enters tapped.",
+                "When this land enters, sacrifice it unless you return an untapped Forest you control to its owner's hand.",
+                "{T}: Add {C}{G}.",
+            ],
+            |d, _| karoo(d, "Forest", Color::Green),
+        ),
+        "Sporemound" => s(&["Landfall \u{2014} Whenever a land you control enters, create a 1/1 green Saproling creature token."], |d, t| {
+            on(d, When::LandYouControlEnters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.saproling, n: 1 }]);
+        }),
+        "Seer's Sundial" => s(&["Landfall \u{2014} Whenever a land you control enters, you may pay {2}. If you do, draw a card."], |d, _| {
+            on(d, When::LandYouControlEnters, vec![], vec![Effect::MayPay(ManaCost::parse("{2}").expect("cost")), draw(1)]);
+        }),
+        // Quest counters are its own kind, as Khalni Heart Expedition.
+        "Ior Ruin Expedition" => s(
+            &[
+                "Landfall \u{2014} Whenever a land you control enters, you may put a quest counter on this enchantment.",
+                "Remove three quest counters from this enchantment and sacrifice it: Draw two cards.",
+            ],
+            |d, _| {
+                may(d, When::LandYouControlEnters, vec![], vec![Effect::KindCounterSelf(1)]);
+                let n = activated(d, "", false, vec![], vec![draw(2)]);
+                d.activated[n].remove_kind_counters = 3;
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // "That player": the entering permanent's controller (`StackItem::about`, game/seats.rs).
+        "Blood Seeker" => s(&["Whenever a creature an opponent controls enters, you may have that player lose 1 life."], |d, _| {
+            may(d, When::CreatureOpponentControlsEnters, vec![], vec![Effect::LoseLife { who: Who::OpponentThatPlayer, n: 1 }]);
+        }),
+        "Nightshade Harvester" => s(
+            &["Whenever a land an opponent controls enters, that player loses 1 life. Put a +1/+1 counter on this creature."],
+            |d, _| {
+                let lose = Effect::LoseLife { who: Who::OpponentThatPlayer, n: 1 };
+                on(d, When::LandOpponentControlsEnters, vec![], vec![lose, Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        // Ascend and the blessing gate as Arch of Orazca.
+        "Orazca Relic" => s(
+            &[
+                "Ascend",
+                "{T}: Add {C}.",
+                "{T}, Sacrifice this artifact: You gain 3 life and draw a card. Activate only if you have the city's blessing.",
+            ],
+            |d, _| {
+                d.ascend = true;
+                colorless(d);
+                let n = activated(d, "", true, vec![], vec![Effect::GainLife { who: Who::You, n: 3 }, draw(1)]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].lpa_only_if = Some(Condition::YouHaveCitysBlessing);
+            },
+        ),
+        "Hex" => s(&["Destroy six target creatures."], |d, _| {
+            spell(d, vec![CREATURE; 6], (0..6).map(Effect::Destroy).collect());
+        }),
+        "Peel from Reality" => s(
+            &["Return target creature you control and target creature you don't control to their owners' hands."],
+            |d, _| spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]),
+        ),
+        "Spatial Contortion" => s(&["Target creature gets +3/-3 until end of turn."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 3, toughness: -3 }]);
+        }),
+        // The kicked-only draw as an intervening "if" on the spell (`StopUnlessCondition`).
+        "Into the Roil" => s(
+            &["Kicker {1}{U}", "Return target nonland permanent to its owner's hand. If this spell was kicked, draw a card."],
+            |d, _| {
+                d.kicker = ManaCost::parse("{1}{U}");
+                let nonland = Filter { controller: Controller::Any, ..OPP_NONLAND };
+                let mut a = Ability::new(vec![nonland], vec![Effect::Bounce(0), Effect::StopUnlessCondition, draw(1)]);
+                a.condition = Some(Condition::Kicked);
+                d.spell = Some(a);
+            },
+        ),
         _ => None,
     }
 }
@@ -371,4 +472,16 @@ pub const PRE_QA_SCRIPTED: &[&str] = &[
     "Graveshifter",
     "Master Splicer",
     "Suspicious Bookcase",
+    "Coral Atoll",
+    "Jungle Basin",
+    "Sporemound",
+    "Seer's Sundial",
+    "Ior Ruin Expedition",
+    "Blood Seeker",
+    "Nightshade Harvester",
+    "Orazca Relic",
+    "Hex",
+    "Peel from Reality",
+    "Spatial Contortion",
+    "Into the Roil",
 ];

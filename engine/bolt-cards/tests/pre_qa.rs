@@ -712,3 +712,157 @@ fn suspicious_bookcase_makes_a_creature_unblockable() {
     run(&mut g, pick(vec![Target::Object(bear)]));
     assert!(g.keywords(bear).has(Keywords::UNBLOCKABLE));
 }
+
+#[test]
+fn coral_atoll_bounces_an_island_and_makes_two() {
+    let mut g = game2();
+    let island = named(&g, 0, "Island")[0];
+    let a = hand(&mut g, 0, "Coral Atoll");
+    act(&mut g, Action::PlayLand(a));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(island)) {
+            Action::Pick(island)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(island).zone, Zone::Hand);
+    assert_eq!(g.obj(a).zone, Zone::Battlefield);
+    assert!(g.def_of(a).paid_mana.is_some());
+    let j = hand(&mut g, 0, "Jungle Basin");
+    assert!(g.def_of(j).enters_tapped);
+}
+
+#[test]
+fn sporemound_and_sundial_trigger_on_landfall() {
+    let mut g = game2();
+    put(&mut g, 0, "Sporemound");
+    put(&mut g, 0, "Seer's Sundial");
+    let before = g.players[0].hand.len();
+    let f = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(f));
+    run(&mut g, yes_or_first);
+    assert_eq!(tokens(&g, 0, "Saproling").len(), 1);
+    assert_eq!(g.players[0].hand.len(), before + 1, "paid {{2}}, drew one");
+}
+
+#[test]
+fn ior_ruin_expedition_cashes_in_three_quest_counters() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Ior Ruin Expedition");
+    let f = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(f));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(e).kind_counters, 1);
+    assert!(!g.legal_actions().contains(&Action::Activate(e, 0)));
+    g.objects[e.0 as usize].kind_counters = 3;
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(e, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), before + 2);
+    assert_eq!(g.obj(e).zone, Zone::Graveyard);
+}
+
+#[test]
+fn blood_seeker_and_harvester_punish_the_entering_player() {
+    let mut g = multi(3);
+    put(&mut g, 0, "Blood Seeker");
+    let h = put(&mut g, 0, "Nightshade Harvester");
+    turn_of(&mut g, 4, 2);
+    let bear = hand(&mut g, 2, "Grizzly Bears");
+    cast_with(&mut g, bear, yes_or_first);
+    let land = hand(&mut g, 2, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    run(&mut g, yes_or_first);
+    assert_eq!(life(&g), vec![40, 40, 38]);
+    assert_eq!(g.power(h), 3);
+}
+
+#[test]
+fn orazca_relic_needs_the_citys_blessing() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Orazca Relic");
+    assert!(g.def_of(r).ascend);
+    g.city_blessing[0] = false;
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(r, 0)),
+        "no blessing"
+    );
+    g.city_blessing[0] = true;
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(r, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), before + 1);
+    assert_eq!(g.players[0].life, 43);
+    assert_eq!(g.obj(r).zone, Zone::Graveyard);
+}
+
+#[test]
+fn hex_destroys_six() {
+    let mut g = game2();
+    let bears: Vec<ObjId> = (0..6).map(|_| put(&mut g, 1, "Grizzly Bears")).collect();
+    let h = hand(&mut g, 0, "Hex");
+    let mut left = bears.clone();
+    cast_with(&mut g, h, move |g: &Game| {
+        let l = g.legal_actions();
+        if let Some(i) = left
+            .iter()
+            .position(|&b| l.contains(&Action::Target(Target::Object(b))))
+        {
+            Action::Target(Target::Object(left.remove(i)))
+        } else {
+            l[0]
+        }
+    });
+    assert!(bears.iter().all(|&b| g.obj(b).zone == Zone::Graveyard));
+}
+
+#[test]
+fn peel_from_reality_bounces_one_of_each() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let p = hand(&mut g, 0, "Peel from Reality");
+    cast_with(
+        &mut g,
+        p,
+        pick(vec![Target::Object(mine), Target::Object(theirs)]),
+    );
+    assert_eq!((g.obj(mine).zone, g.obj(theirs).zone), (Zone::Hand, Zone::Hand));
+}
+
+#[test]
+fn spatial_contortion_kills_a_three_toughness() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    put(&mut g, 0, "Unstable Obelisk"); // {C}
+    let s = hand(&mut g, 0, "Spatial Contortion");
+    cast_with(&mut g, s, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+}
+
+#[test]
+fn into_the_roil_draws_only_when_kicked() {
+    for kicked in [false, true] {
+        let mut g = game2();
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let r = hand(&mut g, 0, "Into the Roil");
+        let before = g.players[0].hand.len();
+        act(
+            &mut g,
+            if kicked {
+                Action::CastKicked(r)
+            } else {
+                Action::Cast(r)
+            },
+        );
+        run(&mut g, pick(vec![Target::Object(bear)]));
+        assert_eq!(g.obj(bear).zone, Zone::Hand);
+        assert_eq!(
+            g.players[0].hand.len(),
+            before - 1 + kicked as usize,
+            "kicked: {kicked}"
+        );
+    }
+}
