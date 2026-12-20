@@ -478,6 +478,20 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpPcYouCastHistoric, vec![], vec![Effect::CountersSelf { n: 1 }]);
             },
         ),
+        "Hero's Blade" => s(
+            &[
+                "Equipped creature gets +3/+2.",
+                "Whenever a legendary creature you control enters, you may attach this Equipment to it.",
+                "Equip {4}",
+            ],
+            |d, _| {
+                attached(d, false, 3, 2, Keywords::NONE);
+                // The entering creature as the trigger's target: only a legendary one is legal.
+                let it = Filter { triggering: true, legendary_only: true, ..CREATURE };
+                may(d, When::AnotherCreatureYouControlEnters, vec![it], vec![Effect::Attach { slot: 0 }]);
+                equip(d, "{4}");
+            },
+        ),
         _ => None,
     }
 }
@@ -532,4 +546,5 @@ pub const PRE_RB_SCRIPTED: &[&str] = &[
     "Disciple of Griselbrand",
     "Pristine Talisman",
     "Elena, Turk Recruit",
+    "Hero's Blade",
 ];

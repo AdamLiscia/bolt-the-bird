@@ -1044,3 +1044,16 @@ fn elena_returns_a_non_assassin_historic_card_and_grows_on_historic_spells() {
     cast_with(&mut g, ring, first);
     assert_eq!(g.obj(e).counters, 1);
 }
+
+#[test]
+fn heros_blade_jumps_onto_an_entering_legendary_creature() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Hero's Blade");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, yes_or_first);
+    assert_eq!(g.obj(b).attached_to, None, "not legendary");
+    let k = hand(&mut g, 0, "Kongming, \"Sleeping Dragon\"");
+    cast_with(&mut g, k, yes_or_first);
+    assert_eq!(g.obj(b).attached_to.map(|a| a.0), Some(k));
+    assert_eq!((g.power(k), g.toughness(k)), (5, 4));
+}
