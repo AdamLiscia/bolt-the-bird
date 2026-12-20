@@ -855,3 +855,67 @@ fn bant_panorama_fetches_a_basic_tapped() {
     assert_eq!(g.obj(forest).zone, Zone::Battlefield);
     assert!(g.obj(forest).tapped);
 }
+
+#[test]
+fn wretched_confluence_mixes_its_modes() {
+    let mut g = game2();
+    let gy = graveyard(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let size = g.players[1].hand.len();
+    let c = hand(&mut g, 0, "Wretched Confluence");
+    // Mode 4: one of each, in order.
+    act(&mut g, Action::CastModal(c, 4));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        for t in [
+            Action::Target(Target::Player(1)),
+            Action::Target(Target::Object(theirs)),
+            Action::Target(Target::Object(gy)),
+        ] {
+            if l.contains(&t) {
+                return t;
+            }
+        }
+        l[0]
+    });
+    assert_eq!(life(&g), vec![40, 39]);
+    assert_eq!(g.players[1].hand.len(), size + 1);
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(g.obj(gy).zone, Zone::Hand);
+}
+
+#[test]
+fn wretched_confluence_may_choose_one_mode_three_times() {
+    let mut g = game2();
+    let size = g.players[0].hand.len();
+    let c = hand(&mut g, 0, "Wretched Confluence");
+    act(&mut g, Action::CastModal(c, 0));
+    run(&mut g, |g: &Game| {
+        let t = Action::Target(Target::Player(0));
+        if g.legal_actions().contains(&t) {
+            t
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(life(&g), vec![37, 40]);
+    assert_eq!(g.players[0].hand.len(), size + 3);
+}
+
+#[test]
+fn saltcrusted_steppe_stores_and_spends_counters_as_green_and_white() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Saltcrusted Steppe");
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(s).kind_counters, 1);
+    g.objects[s.0 as usize].kind_counters = 3;
+    g.players[0].pool.clear();
+    // Ability 4: X = 2, one {G} and one {W}.
+    act(&mut g, Action::Activate(s, 4));
+    settle(&mut g);
+    assert_eq!(g.obj(s).kind_counters, 1);
+    let pool = &g.players[0].pool;
+    assert_eq!(pool.iter().filter(|m| m.colors[4]).count(), 1);
+    assert_eq!(pool.iter().filter(|m| m.colors[0]).count(), 1);
+}

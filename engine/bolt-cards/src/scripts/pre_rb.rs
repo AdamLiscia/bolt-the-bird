@@ -332,6 +332,78 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        // ---- Batch 5 ----
+        "Wretched Confluence" => s(
+            &[
+                "Choose three. You may choose the same mode more than once.",
+                "\u{2022} Target player draws a card and loses 1 life.",
+                "\u{2022} Target creature gets -2/-2 until end of turn.",
+                "\u{2022} Return target creature card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                // Every multiset of three modes is one mode (10), as Rootcast Apprenticeship. A mode
+                // chosen twice has two separate "target" words, so both may name the same object:
+                // neighbouring slots alternate `other` (a no-op for a spell's targets), which keeps
+                // `Game::same_word_slots` from joining them into one word.
+                let part = |i: usize, slot: u8| -> (Filter, Vec<Effect>) {
+                    let other = slot % 2 == 1;
+                    match i {
+                        0 => (
+                            Filter { other, ..Filter::PLAYER },
+                            vec![
+                                Effect::Draw { who: Who::TargetPlayer(slot), n: 1 },
+                                Effect::LoseLife { who: Who::TargetPlayer(slot), n: 1 },
+                            ],
+                        ),
+                        1 => (Filter { other, ..CREATURE }, vec![Effect::Pump { slot, power: -2, toughness: -2 }]),
+                        _ => (Filter { other, ..graveyard_cards(true, Controller::You) }, vec![Effect::Bounce(slot)]),
+                    }
+                };
+                let mut sets = Vec::new();
+                for a in 0..3 {
+                    for b in a..3 {
+                        for c in b..3 {
+                            let mut targets = Vec::new();
+                            let mut effects = Vec::new();
+                            for (k, i) in [a, b, c].into_iter().enumerate() {
+                                let (f, e) = part(i, k as u8);
+                                targets.push(f);
+                                effects.extend(e);
+                            }
+                            sets.push(Ability::new(targets, effects));
+                        }
+                    }
+                }
+                modes(d, sets);
+            },
+        ),
+        "Saltcrusted Steppe" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}, {T}: Put a storage counter on this land.",
+                "{1}, Remove X storage counters from this land: Add X mana in any combination of {G} and/or {W}.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                // Storage counters are the land's own kind (`kind_counters`), as Crucible of the
+                // Spirit Dragon.
+                activated(d, "{1}", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                // X from 1 to 6 (a cap), one ability per X and split, as Orcish Lumberjack.
+                for x in 1..=6u8 {
+                    for greens in (0..=x).rev() {
+                        let mut effects = Vec::new();
+                        if greens > 0 {
+                            effects.push(Effect::AddMana { color: Color::Green, n: greens });
+                        }
+                        if greens < x {
+                            effects.push(Effect::AddMana { color: Color::White, n: x - greens });
+                        }
+                        let n = activated(d, "{1}", false, vec![], effects);
+                        d.activated[n].remove_kind_counters = x as i32;
+                    }
+                }
+            },
+        ),
         _ => None,
     }
 }
@@ -377,4 +449,6 @@ pub const PRE_RB_SCRIPTED: &[&str] = &[
     "Viridian Emissary",
     "Mask of Memory",
     "Bant Panorama",
+    "Wretched Confluence",
+    "Saltcrusted Steppe",
 ];
