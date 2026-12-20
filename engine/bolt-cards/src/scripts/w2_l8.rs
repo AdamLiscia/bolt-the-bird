@@ -215,6 +215,18 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_artifact_or_creature = true;
             },
         ),
+        "Nath of the Gilt-Leaf" => s(
+            &[
+                "At the beginning of your upkeep, you may have target opponent discard a card at random.",
+                "Whenever an opponent discards a card, you may create a 1/1 green Elf Warrior creature token.",
+            ],
+            |d, t| {
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let random = Effect::DiscardAtRandom { who: Who::TargetPlayer(0), n: 1 };
+                may(d, When::Upkeep { your_turn_only: true }, vec![opponent], vec![random]);
+                may(d, When::OpponentDiscards, vec![], vec![Effect::CreateToken { who: Who::You, def: t.elf_warrior, n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -246,4 +258,5 @@ pub const W2_L8_SCRIPTED: &[&str] = &[
     "Research Thief",
     "Smitten Swordmaster // Curry Favor",
     "Laurine, the Diversion",
+    "Nath of the Gilt-Leaf",
 ];

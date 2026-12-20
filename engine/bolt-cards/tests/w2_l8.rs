@@ -588,3 +588,15 @@ fn laurine_sacrifices_to_goad() {
     assert_eq!(g.obj(fodder).zone, Zone::Graveyard, "an artifact");
     assert!(g.is_goaded(theirs));
 }
+
+#[test]
+fn nath_makes_an_opponent_discard_at_random_and_makes_elves() {
+    let mut g = game2();
+    put(&mut g, 0, "Nath of the Gilt-Leaf");
+    hand(&mut g, 1, "Grizzly Bears");
+    let n = hand_len(&g, 1);
+    g.start_turn(5, 0);
+    advance(&mut g, |g| g.step == Step::Main1);
+    assert_eq!(hand_len(&g, 1), n - 1, "one at random");
+    assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 1);
+}
