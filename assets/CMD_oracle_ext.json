@@ -18694,5 +18694,14 @@
    "type_line": "Enchantment \u2014 Room",
    "oracle_text": "When you unlock this door, create a 6/6 black Demon creature token with flying.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
   }
+ },
+ {
+  "token": "elemental_5_5_red_green"
+ },
+ {
+  "token": "golem_3_3_enchantment_artifact"
+ },
+ {
+  "token": "karox_bladewing"
  }
 ]
