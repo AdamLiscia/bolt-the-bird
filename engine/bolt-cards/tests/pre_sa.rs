@@ -400,3 +400,195 @@ fn dominus_of_fealty_borrows_a_permanent_on_upkeep() {
     assert!(!g.obj(angel).tapped);
     assert!(g.keywords(angel).has(Keywords::HASTE));
 }
+
+#[test]
+fn beetleback_chief_makes_two_goblins() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Beetleback Chief");
+    cast_with(&mut g, c, first);
+    assert_eq!(tokens(&g, 0, "Goblin").len(), 2);
+}
+
+#[test]
+fn shadow_summoning_makes_two_tapped_spirits() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Shadow Summoning");
+    cast_with(&mut g, c, first);
+    let s = tokens(&g, 0, "Spirit");
+    assert_eq!(s.len(), 2);
+    assert!(s
+        .iter()
+        .all(|&x| g.obj(x).tapped && g.keywords(x).has(Keywords::FLYING)));
+}
+
+#[test]
+fn vitu_ghazi_makes_a_saproling() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Vitu-Ghazi, the City-Tree");
+    let n = g.def_of(v).activated.len() - 1;
+    act(&mut g, Action::Activate(v, n));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Saproling").len(), 1);
+}
+
+#[test]
+fn dispellers_capsule_destroys_an_artifact() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Dispeller's Capsule");
+    let ring = put(&mut g, 1, "Sol Ring");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn sanctum_gargoyle_returns_an_artifact_card() {
+    let mut g = game2();
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    let c = hand(&mut g, 0, "Sanctum Gargoyle");
+    cast_with(&mut g, c, yes_or_first);
+    assert_eq!(g.obj(ring).zone, Zone::Hand);
+}
+
+#[test]
+fn quicksmith_genius_loots_when_an_artifact_enters() {
+    let mut g = game2();
+    put(&mut g, 0, "Quicksmith Genius");
+    hand(&mut g, 0, "Plains");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    let h = g.players[0].hand.len();
+    cast_with(&mut g, ring, yes_or_first);
+    assert_eq!(
+        g.players[0].hand.len(),
+        h - 1,
+        "cast one, discarded one, drew one"
+    );
+    assert_eq!(g.players[0].graveyard.len(), 1);
+}
+
+#[test]
+fn raging_regisaur_pings_on_attack() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Raging Regisaur");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let mut picked = false;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(r));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        let l = g.legal_actions();
+        if !picked && l.contains(&Action::Target(Target::Player(1))) {
+            picked = true;
+            act(&mut g, Action::Target(Target::Player(1)));
+        } else {
+            step(&mut g);
+        }
+    }
+    assert!(picked);
+    assert_eq!(life(&g)[1], 40 - 1 - 4, "the ping and the hit (no blocks)");
+    let _ = bear;
+}
+
+#[test]
+fn majestic_heliopterus_gives_another_dinosaur_flying() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Majestic Heliopterus");
+    let other = put(&mut g, 0, "Raging Regisaur");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(h));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, pick(vec![Target::Object(other)]));
+    assert!(g.keywords(other).has(Keywords::FLYING));
+}
+
+#[test]
+fn mindwrack_harpy_mills_each_player_three() {
+    let mut g = game2();
+    put(&mut g, 0, "Mindwrack Harpy");
+    while g.step != Step::Main2 {
+        step(&mut g);
+    }
+    assert_eq!(
+        (g.players[0].graveyard.len(), g.players[1].graveyard.len()),
+        (3, 3)
+    );
+}
+
+#[test]
+fn the_campuses_and_titans_grave_enter_tapped_and_dig() {
+    for name in ["Witherbloom Campus", "Lorehold Campus", "Titan's Grave"] {
+        let mut g = game2();
+        let l = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(l));
+        assert!(g.obj(l).tapped, "{name}");
+        g.objects[l.0 as usize].tapped = false;
+        let n = g.def_of(l).activated.len() - 1;
+        act(&mut g, Action::Activate(l, n));
+        settle(&mut g);
+        assert!(g.obj(l).tapped, "{name}");
+    }
+}
+
+#[test]
+fn naya_panorama_fetches_a_tapped_basic() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Naya Panorama");
+    for _ in 0..3 {
+        g.add_card(0, cid("Forest"), Zone::Library);
+    }
+    let before = g.permanents(0).count();
+    let n = g.def_of(p).activated.len() - 1;
+    act(&mut g, Action::Activate(p, n));
+    settle(&mut g);
+    assert_eq!(g.obj(p).zone, Zone::Graveyard);
+    assert_eq!(g.permanents(0).count(), before, "one land for another");
+}
+
+#[test]
+fn font_of_fertility_fetches_a_basic() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Font of Fertility");
+    let before = g.permanents(0).count();
+    act(&mut g, Action::Activate(f, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(f).zone, Zone::Graveyard);
+    assert_eq!(g.permanents(0).count(), before);
+}
+
+#[test]
+fn omen_of_the_hunt_may_fetch_then_scries() {
+    let mut g = game2();
+    let o = hand(&mut g, 0, "Omen of the Hunt");
+    let before = g.permanents(0).count();
+    cast_with(&mut g, o, yes_or_first);
+    assert_eq!(g.permanents(0).count(), before + 2, "the Omen and a land");
+    act(&mut g, Action::Activate(o, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(o).zone, Zone::Graveyard);
+}
+
+#[test]
+fn omen_of_the_sun_makes_two_soldiers_and_gains_two() {
+    let mut g = game2();
+    let o = hand(&mut g, 0, "Omen of the Sun");
+    cast_with(&mut g, o, first);
+    assert_eq!(tokens(&g, 0, "Human Soldier").len(), 2);
+    assert_eq!(life(&g)[0], 42);
+}
+
+#[test]
+fn cast_out_exiles_until_it_leaves() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let c = hand(&mut g, 0, "Cast Out");
+    cast_with(&mut g, c, pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    let d = hand(&mut g, 0, "Disenchant");
+    cast_with(&mut g, d, pick(vec![Target::Object(c)]));
+    assert_eq!(named(&g, 1, "Sol Ring").len(), 1);
+}

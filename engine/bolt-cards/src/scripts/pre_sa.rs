@@ -14,6 +14,18 @@ const PERMANENT: Filter = Filter {
     ..Filter::ANY
 };
 
+/// A tapped dual land, as week_wb's.
+fn tapped_dual(d: &mut CardDef, a: Color, b: Color) {
+    d.enters_tapped = true;
+    d.mana = Some(ManaSource::of(&[a, b]));
+}
+
+/// Cycling, as pg_c's.
+fn cycling(d: &mut CardDef, cost: &str) {
+    let n = activated(d, cost, false, vec![], vec![draw(1)]);
+    d.activated[n].from_hand_discard = true;
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -87,6 +99,123 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, When::Upkeep { your_turn_only: true }, vec![PERMANENT], effects);
             },
         ),
+        // ---- Mardu Surge (tdc) ----
+        "Beetleback Chief" => s(&["When this creature enters, create two 1/1 red Goblin creature tokens."], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.goblin, n: 2 }]);
+        }),
+        "Shadow Summoning" => s(&["Create two tapped 1/1 white Spirit creature tokens with flying."], |d, t| {
+            spell(d, vec![], vec![Effect::CreateTokensTapped { def: t.spirit, n: 2 }]);
+        }),
+        // ---- Virtue and Valor (woc) ----
+        "Vitu-Ghazi, the City-Tree" => s(
+            &["{T}: Add {C}.", "{2}{G}{W}, {T}: Create a 1/1 green Saproling creature token."],
+            |d, t| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                activated(d, "{2}{G}{W}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.saproling, n: 1 }]);
+            },
+        ),
+        // ---- Lorehold Legacies (c21) ----
+        // As Cathar Commando, with a tap.
+        "Dispeller's Capsule" => s(
+            &["{2}{W}, {T}, Sacrifice this artifact: Destroy target artifact or enchantment."],
+            |d, _| {
+                let n = activated(d, "{2}{W}", true, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // Buried Ruin's return, optional.
+        "Sanctum Gargoyle" => s(
+            &["When this creature enters, you may return target artifact card from your graveyard to your hand."],
+            |d, _| {
+                let artifact_card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+                may(d, When::Enters, vec![artifact_card], vec![Effect::Bounce(0)]);
+            },
+        ),
+        // Ashling's optional loot.
+        "Quicksmith Genius" => s(
+            &["Whenever an artifact you control enters, you may discard a card. If you do, draw a card."],
+            |d, _| on(d, When::ArtifactYouControlEnters, vec![], vec![Effect::MayDiscardToDraw]),
+        ),
+        // ---- Veloci-Ramp-Tor (lcc) ----
+        "Raging Regisaur" => s(&["Whenever this creature attacks, it deals 1 damage to any target."], |d, _| {
+            on(d, When::Attacks, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
+        }),
+        "Majestic Heliopterus" => s(
+            &["Whenever this creature attacks, another target Dinosaur you control gains flying until end of turn."],
+            |d, _| {
+                let dino = Filter { subtype: Some("Dinosaur"), other: true, controller: Controller::You, ..CREATURE };
+                on(d, When::Attacks, vec![dino], vec![Effect::Grant { slot: 0, keywords: Keywords::FLYING }]);
+            },
+        ),
+        // ---- Enduring Enchantments (cmm) ----
+        // You first, then each opponent.
+        "Mindwrack Harpy" => s(&["At the beginning of combat on your turn, each player mills three cards."], |d, _| {
+            on(d, When::BeginCombatYourTurn, vec![], vec![Effect::Mill { who: Who::You, n: 3 }, Effect::Mill { who: Who::EachOpponent, n: 3 }]);
+        }),
+        // ---- Campuses (as Quandrix Campus) and other lands ----
+        "Witherbloom Campus" => s(&["This land enters tapped.", "{T}: Add {B} or {G}.", "{4}, {T}: Scry 1."], |d, _| {
+            tapped_dual(d, Color::Black, Color::Green);
+            activated(d, "{4}", true, vec![], vec![Effect::Scry { n: 1 }]);
+        }),
+        "Lorehold Campus" => s(&["This land enters tapped.", "{T}: Add {R} or {W}.", "{4}, {T}: Scry 1."], |d, _| {
+            tapped_dual(d, Color::Red, Color::White);
+            activated(d, "{4}", true, vec![], vec![Effect::Scry { n: 1 }]);
+        }),
+        "Titan's Grave" => s(&["This land enters tapped.", "{T}: Add {B} or {G}.", "{2}{B}{G}, {T}: Surveil 1."], |d, _| {
+            tapped_dual(d, Color::Black, Color::Green);
+            activated(d, "{2}{B}{G}", true, vec![], vec![Effect::Surveil { n: 1 }]);
+        }),
+        // A landscape's fetch with a {1} cost (types W U B R G).
+        "Naya Panorama" => s(
+            &["{T}: Add {C}.", "{1}, {T}, Sacrifice this land: Search your library for a basic Mountain, Forest, or Plains card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let what = SearchFor::LandTypes { types: [true, false, false, true, true], basic: true };
+                let n = activated(d, "{1}", true, vec![], vec![search(what, SearchTo::Battlefield { tapped: true })]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // ---- Enduring Enchantments (cmm) ----
+        "Font of Fertility" => s(
+            &["{1}{G}, Sacrifice this enchantment: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                let n = activated(d, "{1}{G}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true })]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Omen of the Hunt" => s(
+            &[
+                "When this enchantment enters, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+                "{2}{G}, Sacrifice this enchantment: Scry 2.",
+            ],
+            |d, _| {
+                may(d, When::Enters, vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true })]);
+                let n = activated(d, "{2}{G}", false, vec![], vec![Effect::Scry { n: 2 }]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Omen of the Sun" => s(
+            &[
+                "When this enchantment enters, create two 1/1 white Human Soldier creature tokens and you gain 2 life.",
+                "{2}{W}, Sacrifice this enchantment: Scry 2.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.human_soldier, n: 2 }, Effect::GainLife { who: Who::You, n: 2 }]);
+                let n = activated(d, "{2}{W}", false, vec![], vec![Effect::Scry { n: 2 }]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // As pg_b's exile-until-leaves on an opponent's nonland permanent.
+        "Cast Out" => s(
+            &[
+                "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.",
+                "Cycling {W}",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![OPP_NONLAND], vec![Effect::ExileUntilSourceLeaves(0)]);
+                cycling(d, "{W}");
+            },
+        ),
         _ => None,
     }
 }
@@ -101,4 +230,21 @@ pub const PRE_SA_SCRIPTED: &[&str] = &[
     "Breath of Darigaaz",
     "Brion Stoutarm",
     "Dominus of Fealty",
+    "Beetleback Chief",
+    "Shadow Summoning",
+    "Vitu-Ghazi, the City-Tree",
+    "Dispeller's Capsule",
+    "Sanctum Gargoyle",
+    "Quicksmith Genius",
+    "Raging Regisaur",
+    "Majestic Heliopterus",
+    "Mindwrack Harpy",
+    "Witherbloom Campus",
+    "Lorehold Campus",
+    "Titan's Grave",
+    "Naya Panorama",
+    "Font of Fertility",
+    "Omen of the Hunt",
+    "Omen of the Sun",
+    "Cast Out",
 ];
