@@ -5,7 +5,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPaEffect;
+use bolt_core::{LpOEffect, LpPaEffect};
 
 /// Extort (CR 702.101), as lane V's: "Whenever you cast a spell, you may pay {W/B}. If you do,
 /// each opponent loses 1 life and you gain that much life."
@@ -43,6 +43,15 @@ const ARTIFACT_OR_CREATURE: Filter = Filter {
     artifacts: true,
     ..Filter::ANY
 };
+
+/// Lane O's Vows: "Enchant creature", "Enchanted creature gets +2/+2, has [keyword], and can't
+/// attack you or planeswalkers you control."
+fn vow(d: &mut CardDef, keyword: Keywords) {
+    d.aura = true;
+    d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+    attached(d, false, 2, 2, keyword);
+    d.lp_o.enchanted_cant_attack_you = true;
+}
 
 fn lose_each(n: i32) -> Effect {
     Effect::LoseLife {
@@ -318,6 +327,80 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].remove_kind_counters = 1;
             },
         ),
+        // ---- Batch 3: Eerie Augments (NL 451), Rakcity (NL 466) ----
+        // As Lofty Dreams.
+        "Angelic Gift" => s(
+            &["Enchant creature", "When this Aura enters, draw a card.", "Enchanted creature has flying."],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                on(d, When::Enters, vec![], vec![draw(1)]);
+                attached(d, false, 0, 0, Keywords::FLYING);
+            },
+        ),
+        // Curse of Opulence's recipe; its token effect takes any token (here the 2/2 black Zombie).
+        "Curse of Disturbance" => s(
+            &[
+                "Enchant player",
+                "Whenever enchanted player is attacked, create a 2/2 black Zombie creature token. Each opponent attacking that player does the same.",
+            ],
+            |d, t| {
+                d.aura = true;
+                spell(d, vec![Filter::PLAYER], vec![]);
+                let zombie = Effect::LaneLpO(LpOEffect::GoldForYouAndAttackingOpponent { def: t.zombie });
+                on(d, When::LpOEnchantedPlayerAttacked, vec![], vec![zombie]);
+            },
+        ),
+        // Necrogen Communion's return, on any creature.
+        "Minion's Return" => s(
+            &[
+                "Enchant creature",
+                "When enchanted creature dies, return that card to the battlefield under your control.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                d.lp_pa.ghostform_trigger = Some(d.triggers.len());
+                d.lp_pa.ghostform_dies_only = true;
+                on(d, When::Never, vec![], vec![Effect::LaneLpPa(LpPaEffect::ReturnExtraUnderYourControl)]);
+            },
+        ),
+        // Lane O's Vows.
+        "Vow of Malice" => s(
+            &["Enchant creature", "Enchanted creature gets +2/+2, has intimidate, and can't attack you or planeswalkers you control."],
+            |d, _| vow(d, Keywords::INTIMIDATE),
+        ),
+        "Vow of Torment" => s(
+            &["Enchant creature", "Enchanted creature gets +2/+2, has menace, and can't attack you or planeswalkers you control."],
+            |d, _| vow(d, Keywords::MENACE),
+        ),
+        // As Squirrel Nest's granted ability, with Griselbrand's life cost.
+        "Underworld Connections" => s(
+            &["Enchant land", "Enchanted land has \"{T}, Pay 1 life: Draw a card.\""],
+            |d, _| {
+                d.aura = true;
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                d.spell = Some(Ability::new(vec![land], vec![]));
+                let n = activated(d, "", false, vec![], vec![draw(1)]);
+                d.activated[n].granted_to_attached = true;
+                d.activated[n].tap_attached = true;
+                d.activated[n].life = 1;
+            },
+        ),
+        // Angelic Destiny's return to hand; Great Unclean One's Plaguebearer (a grown token).
+        "Nurgle's Rot" => s(
+            &[
+                "Enchant creature an opponent controls",
+                "When enchanted creature dies, return this card to its owner's hand and you create a 1/3 black Demon creature token named Plaguebearer of Nurgle.",
+            ],
+            |d, t| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![OPP_CREATURE], vec![]));
+                let controller = Filter { triggering: true, ..Filter::ANY };
+                let plaguebearer = Effect::CreateToken { who: Who::You, def: t.grown("plaguebearer_of_nurgle"), n: 1 };
+                on(d, When::EnchantedCreatureDies, vec![controller], vec![Effect::ReturnSelfToHand, plaguebearer]);
+            },
+        ),
         _ => None,
     }
 }
@@ -358,4 +441,12 @@ pub const WEEK_WA_SCRIPTED: &[&str] = &[
     "Mirrodin Avenged",
     "You Are Already Dead",
     "Sawblade Scamp",
+    // Batch 3: Eerie Augments (NL 451), Rakcity (NL 466).
+    "Angelic Gift",
+    "Curse of Disturbance",
+    "Minion's Return",
+    "Vow of Malice",
+    "Vow of Torment",
+    "Underworld Connections",
+    "Nurgle's Rot",
 ];

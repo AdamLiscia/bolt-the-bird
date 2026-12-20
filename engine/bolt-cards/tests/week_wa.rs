@@ -833,3 +833,116 @@ fn sawblade_scamp_oils_up_on_noncreature_spells_and_pings_each_opponent() {
         assert_eq!(life(&g)[q], before[q] - 1, "seat {q}");
     }
 }
+
+// ---- Batch 3: Eerie Augments (NL 451), Rakcity (NL 466) ----
+
+/// Seat `p` casts `name` from hand at `target` and resolves it.
+fn cast_at(g: &mut Game, p: usize, name: &str, target: Target) -> ObjId {
+    let c = hand(g, p, name);
+    cast_with(g, c, answer(Some(target), true));
+    c
+}
+
+#[test]
+fn angelic_gift_draws_and_gives_flying() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let cards = lib(&g, 0);
+    let gift = cast_at(&mut g, 0, "Angelic Gift", Target::Object(bears));
+    assert_eq!(g.obj(gift).zone, Zone::Battlefield);
+    assert!(g.keywords(bears).has(Keywords::FLYING));
+    assert_eq!(lib(&g, 0), cards - 1);
+}
+
+#[test]
+fn curse_of_disturbance_makes_a_zombie_when_its_player_is_attacked() {
+    let mut g = multi(4);
+    let curse = cast_at(&mut g, 0, "Curse of Disturbance", Target::Player(1));
+    assert_eq!(g.obj(curse).enchanted_player, Some(1));
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, bears, 1);
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 1);
+    for q in 1..4 {
+        assert!(tokens(&g, q, "Zombie").is_empty(), "seat {q} didn't attack");
+    }
+    // Attacking another player: nothing.
+    let mut g = multi(4);
+    cast_at(&mut g, 0, "Curse of Disturbance", Target::Player(1));
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, bears, 2);
+    assert!(tokens(&g, 0, "Zombie").is_empty());
+}
+
+#[test]
+fn minions_return_brings_the_dead_creature_back_under_your_control() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    cast_at(&mut g, 0, "Minion's Return", Target::Object(bears));
+    cast_at(&mut g, 0, "Murder", Target::Object(bears));
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield, "returned");
+    assert_eq!(g.obj(bears).controller, 0, "under your control");
+}
+
+#[test]
+fn vows_pump_grant_and_stop_attacks_on_you() {
+    for (name, k) in [
+        ("Vow of Malice", Keywords::INTIMIDATE),
+        ("Vow of Torment", Keywords::MENACE),
+    ] {
+        let mut g = game2();
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        cast_at(&mut g, 0, name, Target::Object(bears));
+        assert_eq!((g.power(bears), g.toughness(bears)), (4, 4), "{name}");
+        assert!(g.keywords(bears).has(k), "{name}");
+        turn_of(&mut g, 4, 1);
+        let mut guard = 0;
+        while g.step != Step::Main2 {
+            guard += 1;
+            assert!(guard < 200, "{name}: stuck at {:?}", g.pending);
+            if matches!(g.pending, Pending::DeclareAttackers(_)) {
+                assert!(
+                    !g.legal_actions().contains(&Action::Attack(bears)),
+                    "{name}: can't attack you"
+                );
+            }
+            step(&mut g);
+        }
+        assert_eq!(life(&g)[0], 40, "{name}: never attacked");
+    }
+}
+
+#[test]
+fn underworld_connections_lets_the_land_tap_and_pay_a_life_to_draw() {
+    let mut g = game2();
+    let swamp = put(&mut g, 0, "Swamp");
+    let c = cast_at(&mut g, 0, "Underworld Connections", Target::Object(swamp));
+    let (before, cards) = (life(&g), lib(&g, 0));
+    let draw = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Activate(x, _) if *x == c))
+        .expect("the granted ability");
+    act(&mut g, draw);
+    settle(&mut g);
+    assert_eq!(life(&g)[0], before[0] - 1);
+    assert_eq!(lib(&g, 0), cards - 1);
+    assert!(g.obj(swamp).tapped, "the land taps");
+    assert!(!g.legal_actions().contains(&draw), "tapped: once");
+}
+
+#[test]
+fn nurgles_rot_returns_to_hand_and_makes_a_plaguebearer_when_the_creature_dies() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let r = hand(&mut g, 0, "Nurgle's Rot");
+    act(&mut g, Action::Cast(r));
+    assert!(!object_targets(&g).contains(&mine), "an opponent's creature");
+    act(&mut g, Action::Target(Target::Object(bears)));
+    settle(&mut g);
+    cast_at(&mut g, 0, "Murder", Target::Object(bears));
+    assert_eq!(g.obj(r).zone, Zone::Hand);
+    let p = tokens(&g, 0, "Plaguebearer of Nurgle");
+    assert_eq!(p.len(), 1);
+    assert_eq!((g.power(p[0]), g.toughness(p[0])), (1, 3));
+}
