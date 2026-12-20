@@ -731,3 +731,14 @@ fn bruse_tarl_gives_double_strike_and_lifelink_on_enter_and_attack() {
     );
     assert_eq!(g.players[0].life, 40 + 2 * p, "lifelink");
 }
+
+#[test]
+fn polluted_bonds_drains_the_player_whose_land_entered() {
+    let mut g = multi(3);
+    put(&mut g, 0, "Polluted Bonds");
+    turn_of(&mut g, 4, 2);
+    let land = hand(&mut g, 2, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![42, 40, 38]);
+}

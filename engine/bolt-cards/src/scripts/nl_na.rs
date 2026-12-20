@@ -200,6 +200,14 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![YOUR_CREATURE], grant);
             },
         ),
+        "Polluted Bonds" => s(&["Whenever a land an opponent controls enters, that player loses 2 life and you gain 2 life."], |d, _| {
+            on(
+                d,
+                When::LandOpponentControlsEnters,
+                vec![],
+                vec![Effect::LoseLife { who: Who::ThatPlayer, n: 2 }, Effect::GainLife { who: Who::You, n: 2 }],
+            );
+        }),
         _ => None,
     }
 }
