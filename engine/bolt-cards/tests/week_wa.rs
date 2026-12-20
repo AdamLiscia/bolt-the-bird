@@ -344,6 +344,18 @@ fn every_lane_week_wa_card_is_supported() {
     // Loki, Madame Hydra, Molecule Man, Progenitor's Icon, Puppet Master, Red Ghost, Stilt-Man,
     // Superior Foes of Spider-Man, Syphon Mind, The Frightful Four, Titan of Littjara, Titania,
     // Tri-Sentinel, Typhoid Mary, Ultron, Villainous Hideout.
+    // Batch 6 parks (NL 496): Call the Bloodline, Scuttletide (missing tokens); Hashaton, Bone Miser
+    // (discard-type triggers); Psychatog (exile-two cost), Phantatog (sacrifice-an-enchantment
+    // cost), Cryptbreaker (tap-N cost excludes the source), Psychic Frog (player-or-planeswalker
+    // combat damage), Putrid Imp (threshold "can't block"), Oblivion Crown (granted pump), Grave
+    // Researcher ("then if" after surveil), Sphinx of the Final Word, Blazing Archon, Exquisite
+    // Archangel, Trickster Mage, Angelic Arbiter, Aquamoeba, Astral Dragon, Chancellor of the Annex,
+    // Chancellor of the Spires, Chamber of Manipulation, Charm Peddler, Dread Defiler, Eldrazi
+    // Displacer, Fleeting Spirit, Gleaming Overseer, Great Whale, Grozoth, Guardian of New Benalia,
+    // Highcliff Felidar, Immobilizing Ink, Jace Reawakened, Kaito Shizuki, Kitsa, Luminate
+    // Primordial, Metamorphosis Fanatic, Mister Negative, Oona's Prowler, Platinum Emperion, Pulse of
+    // the Grid, Rhet-Tomb Mystic, Shadowgrange Archfiend, Spawnsire of Ulamog, Sphinx of the Second
+    // Sun, Tainted Indulgence, Trained Pronghorn. Not in the pool: Key to the City.
     for &name in bolt_cards::scripts::WEEK_WA_SCRIPTED {
         supported(name);
     }
@@ -1753,4 +1765,114 @@ fn tombstone_returns_a_villain_card() {
     run(&mut g, pick(vec![Target::Object(prowler)]));
     assert_eq!(g.obj(prowler).zone, Zone::Hand);
     assert_eq!(g.def_of(t).lp_f.spell_discount_subtypes, &["Villain"]);
+}
+
+// ---- Batch 6: Hashaton (NL 496) ----
+
+#[test]
+fn discard_outlets_grant_or_pump_until_end_of_turn() {
+    let mut g = game2();
+    let dragoon = put(&mut g, 0, "Olivia's Dragoon");
+    let hound = put(&mut g, 0, "Patrol Hound");
+    let tribe = put(&mut g, 0, "Tireless Tribe");
+    let cabal = put(&mut g, 0, "Cabal Initiate");
+    let blade = put(&mut g, 0, "Seasoned Hallowblade");
+    for (src, kw) in [
+        (dragoon, Keywords::FLYING),
+        (hound, Keywords::FIRST_STRIKE),
+        (cabal, Keywords::LIFELINK),
+        (blade, Keywords::INDESTRUCTIBLE),
+    ] {
+        let c = hand(&mut g, 0, "Grizzly Bears");
+        assert!(
+            !g.legal_actions().contains(&Action::Activate(src, 0)),
+            "needs a card"
+        );
+        act(&mut g, Action::ActivateWith(src, 0, c));
+        settle(&mut g);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        assert!(g.keywords(src).has(kw));
+    }
+    assert!(g.obj(blade).tapped, "Hallowblade taps itself");
+    let c = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(tribe, 0, c));
+    settle(&mut g);
+    assert_eq!(g.toughness(tribe), 5);
+    advance(&mut g, |g| g.active == 1);
+    assert!(!g.keywords(dragoon).has(Keywords::FLYING), "until end of turn");
+    assert_eq!(g.toughness(tribe), 1);
+}
+
+#[test]
+fn cabal_initiate_has_threshold() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Cabal Initiate");
+    for _ in 0..7 {
+        graveyard(&mut g, 0, "Grizzly Bears");
+    }
+    assert_eq!((g.power(c), g.toughness(c)), (3, 3));
+}
+
+#[test]
+fn mental_discipline_and_compulsion_draw() {
+    let mut g = game2();
+    let md = put(&mut g, 0, "Mental Discipline");
+    let comp = put(&mut g, 0, "Compulsion");
+    for _ in 0..6 {
+        put(&mut g, 0, "Island");
+    }
+    let cards = lib(&g, 0);
+    let c = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(md, 0, c));
+    settle(&mut g);
+    let c = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(comp, 0, c));
+    settle(&mut g);
+    act(&mut g, Action::Activate(comp, 1));
+    settle(&mut g);
+    assert_eq!(lib(&g, 0), cards - 3);
+    assert_eq!(g.obj(comp).zone, Zone::Graveyard);
+}
+
+#[test]
+fn faithful_mending_gains_draws_and_discards_with_flashback() {
+    let mut g = game2();
+    let (before, cards) = (life(&g)[0], lib(&g, 0));
+    let m = hand(&mut g, 0, "Faithful Mending");
+    let hand_n = g.players[0].hand.len();
+    cast_with(&mut g, m, first);
+    assert_eq!(life(&g)[0], before + 2);
+    assert_eq!(lib(&g, 0), cards - 2);
+    assert_eq!(g.players[0].hand.len(), hand_n - 1 + 2 - 2);
+    assert!(g.def_of(m).flashback.is_some());
+}
+
+#[test]
+fn the_underworld_cookbook_makes_food_and_returns_a_creature_card() {
+    let mut g = game2();
+    let book = put(&mut g, 0, "The Underworld Cookbook");
+    let c = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(book, 0, c));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Food").len(), 1);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    g.objects[book.0 as usize].tapped = false;
+    for _ in 0..4 {
+        put(&mut g, 0, "Swamp");
+    }
+    act(&mut g, Action::Activate(book, 1));
+    run(&mut g, pick(vec![Target::Object(c)]));
+    assert_eq!(g.obj(c).zone, Zone::Hand);
+    assert_eq!(g.obj(book).zone, Zone::Graveyard);
+}
+
+#[test]
+fn the_walls_of_ba_sing_se_make_other_permanents_indestructible() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "The Walls of Ba Sing Se");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 0, "Sol Ring");
+    assert!(g.keywords(bears).has(Keywords::INDESTRUCTIBLE));
+    assert!(g.keywords(ring).has(Keywords::INDESTRUCTIBLE));
+    assert!(!g.keywords(w).has(Keywords::INDESTRUCTIBLE), "other permanents");
 }

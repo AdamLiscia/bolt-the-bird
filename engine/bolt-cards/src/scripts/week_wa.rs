@@ -98,6 +98,12 @@ fn vivid(d: &mut CardDef, c: Color) {
     d.gr_pd.charge_free_color = Some(c as u8);
 }
 
+/// An activated ability with "Discard a card" in its cost (as Monster Manual's), untargeted.
+fn discard_self(d: &mut CardDef, cost: &str, tap: bool, effects: Vec<Effect>) {
+    let n = activated(d, cost, tap, vec![], effects);
+    d.activated[n].discard_any_card = true;
+}
+
 fn lose_each(n: i32) -> Effect {
     Effect::LoseLife {
         who: Who::EachOpponent,
@@ -894,6 +900,67 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_f.spell_discount_subtypes = &["Villain"];
             },
         ),
+        // ---- Batch 6: Hashaton (NL 496) ----
+        // "Discard a card" costs as Monster Manual's.
+        "Olivia's Dragoon" => s(&["Discard a card: This creature gains flying until end of turn."], |d, _| {
+            discard_self(d, "", false, vec![Effect::GrantSelf { keywords: Keywords::FLYING }]);
+        }),
+        "Patrol Hound" => s(&["Discard a card: This creature gains first strike until end of turn."], |d, _| {
+            discard_self(d, "", false, vec![Effect::GrantSelf { keywords: Keywords::FIRST_STRIKE }]);
+        }),
+        "Tireless Tribe" => s(&["Discard a card: This creature gets +0/+4 until end of turn."], |d, _| {
+            discard_self(d, "", false, vec![Effect::PumpSelf { power: 0, toughness: 4 }]);
+        }),
+        "Cabal Initiate" => s(
+            &[
+                "Discard a card: This creature gains lifelink until end of turn.",
+                "Threshold — This creature gets +1/+2 as long as there are seven or more cards in your graveyard.",
+            ],
+            |d, _| {
+                discard_self(d, "", false, vec![Effect::GrantSelf { keywords: Keywords::LIFELINK }]);
+                threshold(d, 1, 2, Keywords::NONE);
+            },
+        ),
+        "Seasoned Hallowblade" => s(
+            &["Discard a card: Tap this creature. It gains indestructible until end of turn."],
+            |d, _| {
+                discard_self(d, "", false, vec![Effect::TapSelf, Effect::GrantSelf { keywords: Keywords::INDESTRUCTIBLE }]);
+            },
+        ),
+        "Mental Discipline" => s(&["{1}{U}, Discard a card: Draw a card."], |d, _| {
+            discard_self(d, "{1}{U}", false, vec![draw(1)]);
+        }),
+        "Compulsion" => s(
+            &["{1}{U}, Discard a card: Draw a card.", "{1}{U}, Sacrifice this enchantment: Draw a card."],
+            |d, _| {
+                discard_self(d, "{1}{U}", false, vec![draw(1)]);
+                let n = activated(d, "{1}{U}", false, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Faithful Mending" => s(
+            &["You gain 2 life, draw two cards, then discard two cards.", "Flashback {1}{W}{U}"],
+            |d, _| {
+                let effects = vec![Effect::GainLife { who: Who::You, n: 2 }, draw(2), Effect::Discard { who: Who::You, n: 2 }];
+                spell(d, vec![], effects);
+                d.flashback = ManaCost::parse("{1}{W}{U}");
+            },
+        ),
+        "The Underworld Cookbook" => s(
+            &[
+                "{T}, Discard a card: Create a Food token.",
+                "{4}, {T}, Sacrifice this artifact: Return target creature card from your graveyard to your hand.",
+            ],
+            |d, t| {
+                discard_self(d, "", true, vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
+                let n = activated(d, "{4}", true, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // As Avacyn, Angel of Hope.
+        "The Walls of Ba Sing Se" => s(&["Other permanents you control have indestructible."], |d, _| {
+            static_on(d, Scope::OtherYourPermanents, false, Keywords::INDESTRUCTIBLE)
+        }),
         _ => None,
     }
 }
@@ -996,4 +1063,15 @@ pub const WEEK_WA_SCRIPTED: &[&str] = &[
     "Kang, Temporal Tyrant",
     "Prowler, Clawed Thief",
     "Tombstone, Career Criminal",
+    // Batch 6: Hashaton (NL 496).
+    "Olivia's Dragoon",
+    "Patrol Hound",
+    "Tireless Tribe",
+    "Cabal Initiate",
+    "Seasoned Hallowblade",
+    "Mental Discipline",
+    "Compulsion",
+    "Faithful Mending",
+    "The Underworld Cookbook",
+    "The Walls of Ba Sing Se",
 ];
