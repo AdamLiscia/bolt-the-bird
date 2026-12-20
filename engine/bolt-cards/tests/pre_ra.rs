@@ -533,3 +533,104 @@ fn pride_of_the_perfect_gives_elves_two_power() {
     assert_eq!((g.power(elf), g.toughness(elf)), (3, 1));
     assert_eq!(g.power(bear), 2);
 }
+
+#[test]
+fn dark_hatchling_destroys_a_nonblack_creature() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let black = put(&mut g, 1, "Dark Hatchling");
+    let c = hand(&mut g, 0, "Dark Hatchling");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!object_targets(g).contains(&black));
+        }
+        pick(vec![Target::Object(bear)])(g)
+    });
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+}
+
+#[test]
+fn fallen_angel_sacrifices_for_two_one() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Fallen Angel");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(a, 0, bear));
+    settle(&mut g);
+    assert_eq!((g.power(a), g.toughness(a)), (5, 4));
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+}
+
+#[test]
+fn molten_slagheap_stores_and_releases_black_or_red() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Molten Slagheap");
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert!(g.obj(l).tapped);
+    let d = g.def_of(l);
+    assert_eq!(d.activated.len(), 11);
+    assert_eq!(d.activated[2].remove_kind_counters, 2);
+    assert!(d.activated[1]
+        .ability
+        .effects
+        .iter()
+        .all(|e| *e == bolt_core::Effect::AddManaEither(bolt_core::Color::Black, bolt_core::Color::Red)));
+}
+
+#[test]
+fn mind_flayer_steals_a_creature_while_you_control_it() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Mind Flayer");
+    cast_with(&mut g, c, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).controller, 0);
+    murder(&mut g, c, first);
+    assert_eq!(g.obj(bear).controller, 1, "back when the Flayer leaves");
+}
+
+#[test]
+fn lhurgoyf_counts_creature_cards_in_all_graveyards() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Lhurgoyf");
+    assert_eq!((g.power(l), g.toughness(l)), (0, 1));
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 1, "Grizzly Bears");
+    graveyard(&mut g, 1, "Lightning Bolt");
+    assert_eq!((g.power(l), g.toughness(l)), (2, 3));
+}
+
+#[test]
+fn lumbering_falls_becomes_a_hexproof_three_three() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Lumbering Falls");
+    assert!(g.def_of(l).enters_tapped);
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert!(g.types_of(l).creature && g.types_of(l).land);
+    assert_eq!((g.power(l), g.toughness(l)), (3, 3));
+    assert!(g.keywords(l).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn nemesis_of_reason_mills_the_defending_player_ten() {
+    let mut g = multi(3);
+    let n = put(&mut g, 0, "Nemesis of Reason");
+    let before: Vec<usize> = (0..3).map(|p| g.players[p].library.len()).collect();
+    attack(&mut g, n, 2);
+    assert_eq!(g.players[2].library.len(), before[2] - 10);
+    assert_eq!(g.players[1].library.len(), before[1]);
+    assert_eq!(g.players[0].library.len(), before[0]);
+}
+
+#[test]
+fn memory_erosion_mills_the_caster_two() {
+    let mut g = game2();
+    put(&mut g, 0, "Memory Erosion");
+    turn_of(&mut g, 4, 1);
+    let before = (g.players[0].library.len(), g.players[1].library.len());
+    let b = hand(&mut g, 1, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(g.players[1].library.len(), before.1 - 2);
+    assert_eq!(g.players[0].library.len(), before.0);
+}

@@ -38,6 +38,13 @@ fn sac_land(d: &mut CardDef, color: Color) {
     d.activated[n].sacrifice_self = true;
 }
 
+/// As pg_lp_n's: a scaled static.
+fn scaled(d: &mut CardDef, scope: Scope, power: i32, toughness: i32, scale: Scale) {
+    static_on(d, scope, false, Keywords::NONE);
+    let s = d.statics.last_mut().expect("just added");
+    (s.power, s.toughness, s.scale) = (power, toughness, Some(scale));
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -154,6 +161,76 @@ pub fn script(name: &str) -> Option<Script> {
             let st = d.statics.last_mut().expect("just added");
             (st.power, st.toughness) = (2, 0);
         }),
+        // ---- batch 3 ----
+        // As Snuff Out's destroy, on entering.
+        "Dark Hatchling" => s(
+            &["When this creature enters, destroy target nonblack creature. It can't be regenerated."],
+            |d, _| on(d, When::Enters, vec![Filter { not_color: Some(2), ..CREATURE }], vec![Effect::DestroyNoRegen(0)]),
+        ),
+        // As Phyrexian Ghoul, for +2/+1.
+        "Fallen Angel" => s(&["Sacrifice a creature: This creature gets +2/+1 until end of turn."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::PumpSelf { power: 2, toughness: 1 }]);
+            d.activated[n].sacrifice_creature = true;
+        }),
+        // As pre_qa's storage land (X capped at 10, as there), for {B} and/or {R}.
+        "Molten Slagheap" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}, {T}: Put a storage counter on this land.",
+                "{1}, Remove X storage counters from this land: Add X mana in any combination of {B} and/or {R}.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                activated(d, "{1}", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                for x in 1..=10usize {
+                    let n = activated(d, "{1}", false, vec![], vec![Effect::AddManaEither(Color::Black, Color::Red); x]);
+                    d.activated[n].remove_kind_counters = x as i32;
+                }
+            },
+        ),
+        // As pg_c's landfall steal, on entering and not optional.
+        "Mind Flayer" => s(
+            &["Dominate Monster \u{2014} When this creature enters, gain control of target creature for as long as you control this creature."],
+            |d, _| on(d, When::Enters, vec![CREATURE], vec![Effect::GainControlWhileSource(0)]),
+        ),
+        // As Mortivore, with Barrowgoyf's "*/1+*" base toughness.
+        "Lhurgoyf" => s(
+            &["Lhurgoyf's power is equal to the number of creature cards in all graveyards and its toughness is equal to that number plus 1."],
+            |d, _| {
+                d.toughness = 1; // "*/1+*" (the loader reads "1+*" as 0)
+                scaled(d, Scope::This, 1, 1, Scale::LpNCreatureCardsInAllGraveyards);
+            },
+        ),
+        // As pg_lp_o's manland.
+        "Lumbering Falls" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {G} or {U}.",
+                "{2}{G}{U}: Until end of turn, this land becomes a 3/3 green and blue Elemental creature with hexproof. It's still a land.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Green, Color::Blue]));
+                let animate = Effect::BecomeCreatureUntilEotWith {
+                    power: 3,
+                    toughness: 3,
+                    subtypes: &["Elemental"],
+                    keywords: Keywords::HEXPROOF,
+                    colors: Some([false, true, false, false, true]),
+                    artifact: false,
+                    all_creature_types: false,
+                };
+                activated(d, "{2}{G}{U}", false, vec![], vec![animate]);
+            },
+        ),
+        // `Who::DefendingPlayer` mills (game.rs players_for).
+        "Nemesis of Reason" => s(&["Whenever this creature attacks, defending player mills ten cards."], |d, _| {
+            on(d, When::Attacks, vec![], vec![Effect::Mill { who: Who::DefendingPlayer, n: 10 }]);
+        }),
+        // `Who::ThatPlayer`: the opponent who cast it.
+        "Memory Erosion" => s(&["Whenever an opponent casts a spell, that player mills two cards."], |d, _| {
+            on(d, When::OpponentCasts, vec![], vec![Effect::Mill { who: Who::ThatPlayer, n: 2 }]);
+        }),
         _ => None,
     }
 }
@@ -180,4 +257,12 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Unnerve",
     "Grixis Panorama",
     "Pride of the Perfect",
+    "Dark Hatchling",
+    "Fallen Angel",
+    "Molten Slagheap",
+    "Mind Flayer",
+    "Lhurgoyf",
+    "Lumbering Falls",
+    "Nemesis of Reason",
+    "Memory Erosion",
 ];
