@@ -163,6 +163,37 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Upkeep { your_turn_only: true }, vec![], vec![slivers]);
             },
         ),
+        // Lane L2's token park; the Goblins as Jacked Rabbit's CreateTokensPower, after the counter.
+        "Krenko, Tin Street Kingpin" => s(
+            &["Whenever Krenko attacks, put a +1/+1 counter on it, then create a number of 1/1 red Goblin creature tokens equal to Krenko's power."],
+            |d, t| {
+                let goblins = Effect::CreateTokensPower { def: t.grown("goblin_1_1_red") };
+                on(d, When::Attacks, vec![], vec![Effect::CountersSelf { n: 1 }, goblins]);
+            },
+        ),
+        // Lane L2's token park; entwine as Rude Awakening's (pg_b).
+        "Goblin War Party" => s(
+            &[
+                "Choose one —",
+                "• Create three 1/1 red Goblin creature tokens.",
+                "• Creatures you control get +1/+1 and gain haste until end of turn.",
+                "Entwine {2}{R}",
+            ],
+            |d, t| {
+                let goblins = Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red"), n: 3 };
+                let pump = Effect::PumpAll { who: Who::You, power: 1, toughness: 1 };
+                let haste = Effect::GrantAll { who: Who::You, keywords: Keywords::HASTE };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![goblins]),
+                        Ability::new(vec![], vec![pump, haste]),
+                        Ability::new(vec![], vec![goblins, pump, haste]), // entwined
+                    ],
+                );
+                d.entwine = ManaCost::parse("{2}{R}");
+            },
+        ),
         _ => None,
     }
 }
@@ -180,4 +211,6 @@ pub const W2_L1_SCRIPTED: &[&str] = &[
     "Pentavus",
     "Regal Caracal",
     "Thrumming Hivepool",
+    "Krenko, Tin Street Kingpin",
+    "Goblin War Party",
 ];

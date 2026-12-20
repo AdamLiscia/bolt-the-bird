@@ -473,3 +473,27 @@ fn thrumming_hivepool_makes_two_slivers_each_upkeep_with_double_strike_and_haste
     assert_eq!(g.def_of(sl[0]).colors, [false; 5]);
     assert!(g.keywords(sl[0]).has(Keywords::DOUBLE_STRIKE) && g.keywords(sl[0]).has(Keywords::HASTE));
 }
+
+#[test]
+fn krenko_tin_street_kingpin_grows_then_makes_red_goblins_by_power() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Krenko, Tin Street Kingpin");
+    attack(&mut g, k, 1);
+    assert_eq!(g.obj(k).counters, 1);
+    let gob = tokens(&g, 0, "Goblin");
+    assert_eq!(gob.len(), 2, "power 2 after the counter");
+    assert_eq!(g.def_of(gob[0]).colors, RED);
+}
+
+#[test]
+fn goblin_war_party_entwined_makes_goblins_then_pumps_and_hastes_them() {
+    let mut g = game2();
+    let w = hand(&mut g, 0, "Goblin War Party");
+    act(&mut g, Action::CastModal(w, 2)); // entwined
+    settle(&mut g);
+    let gob = tokens(&g, 0, "Goblin");
+    assert_eq!(gob.len(), 3);
+    assert_eq!(g.def_of(gob[0]).colors, RED);
+    assert_eq!((g.power(gob[0]), g.toughness(gob[0])), (2, 2));
+    assert!(g.keywords(gob[0]).has(Keywords::HASTE));
+}
