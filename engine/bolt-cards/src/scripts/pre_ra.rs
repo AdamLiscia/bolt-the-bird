@@ -780,6 +780,24 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{2}{G}{G}{G}", false, vec![], vec![Effect::LaneLpB(pump)]);
             },
         ),
+        // Koma's uncounterability, Auriok Champion's protection static, Shivan Dragon's pump and
+        // Grim Haruspex's morph.
+        "Akroma, Angel of Fury" => s(
+            &[
+                "This spell can't be countered.",
+                "Flying, trample, protection from white and from blue",
+                "{R}: Akroma gets +1/+0 until end of turn.",
+                "Morph {3}{R}{R}{R}",
+            ],
+            |d, _| {
+                d.uncounterable = true;
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::TRAMPLE);
+                static_on(d, Scope::This, false, Keywords::NONE);
+                d.statics.last_mut().expect("just added").protection = [true, true, false, false, false];
+                activated(d, "{R}", false, vec![], vec![Effect::PumpSelf { power: 1, toughness: 0 }]);
+                d.morph = ManaCost::parse("{3}{R}{R}{R}");
+            },
+        ),
         _ => None,
     }
 }
@@ -868,4 +886,5 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Jagged-Scar Archers",
     "Kazandu Tuskcaller",
     "Ezuri, Renegade Leader",
+    "Akroma, Angel of Fury",
 ];

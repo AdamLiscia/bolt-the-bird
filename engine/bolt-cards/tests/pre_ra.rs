@@ -1489,3 +1489,21 @@ fn ezuri_regenerates_another_elf_and_pumps_elves() {
     assert!(g.keywords(e).has(Keywords::TRAMPLE));
     assert_eq!(g.power(bear), 2);
 }
+
+#[test]
+fn akroma_angel_of_fury_morphs_and_has_her_abilities_face_up() {
+    let mut g = game_with(2, 7);
+    let a = hand(&mut g, 0, "Akroma, Angel of Fury");
+    assert!(g.def_of(a).uncounterable);
+    act(&mut g, Action::CastAlternative(a));
+    settle(&mut g);
+    assert!(g.obj(a).face_down);
+    assert_eq!((g.power(a), g.toughness(a)), (2, 2));
+    act(&mut g, Action::Activate(a, 0));
+    assert!(!g.obj(a).face_down);
+    assert!(g.keywords(a).has(Keywords::FLYING) && g.keywords(a).has(Keywords::TRAMPLE));
+    assert_eq!(g.protection(a), [true, true, false, false, false]);
+    act(&mut g, Action::Activate(a, 0));
+    settle(&mut g);
+    assert_eq!(g.power(a), 7);
+}
