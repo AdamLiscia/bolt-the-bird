@@ -581,3 +581,58 @@ fn warden_of_evos_isle_discounts_fliers() {
         );
     }
 }
+
+#[test]
+fn cemetery_reaper_pumps_zombies_and_turns_a_dead_creature_into_one() {
+    let mut g = game2();
+    let reaper = put(&mut g, 0, "Cemetery Reaper");
+    let servant = put(&mut g, 0, "Wayward Servant");
+    assert_eq!(g.power(servant), 3);
+    assert_eq!(g.power(reaper), 2, "other Zombies only");
+    let card = graveyard(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(reaper, 0));
+    run(&mut g, pick(vec![Target::Object(card)]));
+    assert!(g.players[1].graveyard.is_empty());
+    let z = tokens(&g, 0, "Zombie");
+    assert_eq!(z.len(), 1);
+    assert_eq!(g.power(z[0]), 3);
+}
+
+#[test]
+fn devouring_light_exiles_an_attacker() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let light = hand(&mut g, 0, "Devouring Light");
+    turn_of(&mut g, 4, 1);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    cast_with(&mut g, light, pick(vec![Target::Object(bears)]));
+    assert!(named(&g, 1, "Grizzly Bears").is_empty());
+}
+
+#[test]
+fn conclave_tribunal_exiles_until_it_leaves() {
+    let mut g = game2();
+    let idol = put(&mut g, 1, "Infernal Idol");
+    let t = hand(&mut g, 0, "Conclave Tribunal");
+    cast_with(&mut g, t, pick(vec![Target::Object(idol)]));
+    assert!(named(&g, 1, "Infernal Idol").is_empty());
+}
+
+#[test]
+fn rootborn_defenses_populates_then_grants_indestructible() {
+    let mut g = game2();
+    let moan = hand(&mut g, 0, "Moan of the Unhallowed");
+    cast_with(&mut g, moan, first);
+    let r = hand(&mut g, 0, "Rootborn Defenses");
+    cast_with(&mut g, r, first);
+    let z = tokens(&g, 0, "Zombie");
+    assert_eq!(z.len(), 3);
+    assert!(z.iter().all(|&x| g.keywords(x).has(Keywords::INDESTRUCTIBLE)));
+}

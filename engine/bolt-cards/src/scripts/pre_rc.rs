@@ -184,6 +184,34 @@ pub fn script(name: &str) -> Option<Script> {
             d.mana_ext.convoke = true;
             spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.saproling, n: 3 }]);
         }),
+        "Cemetery Reaper" => s(
+            &["Other Zombie creatures you control get +1/+1.", "{2}{B}, {T}: Exile target creature card from a graveyard. Create a 2/2 black Zombie creature token."],
+            |d, t| {
+                lord(d, "Zombie");
+                let card = graveyard_cards(true, Controller::Any);
+                let zombie = Effect::CreateToken { who: Who::You, def: t.zombie, n: 1 };
+                activated(d, "{2}{B}", true, vec![card], vec![Effect::Exile(0), zombie]);
+            },
+        ),
+        "Devouring Light" => s(&["Convoke", "Exile target attacking or blocking creature."], |d, _| {
+            d.mana_ext.convoke = true;
+            spell(d, vec![Filter { lpo_attacking_or_blocking: true, ..CREATURE }], vec![Effect::Exile(0)]);
+        }),
+        // Banishing Light's exile, as Grasp of Fate's.
+        "Conclave Tribunal" => s(
+            &["Convoke", "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield."],
+            |d, _| {
+                d.mana_ext.convoke = true;
+                on(d, When::Enters, vec![OPP_NONLAND], vec![Effect::ExileUntilSourceLeaves(0)]);
+            },
+        ),
+        "Rootborn Defenses" => s(
+            &["Populate. Creatures you control gain indestructible until end of turn."],
+            |d, _| {
+                let indestructible = Effect::GrantAll { who: Who::You, keywords: Keywords::INDESTRUCTIBLE };
+                spell(d, vec![], vec![Effect::Populate, indestructible]);
+            },
+        ),
         _ => None,
     }
 }
@@ -219,4 +247,8 @@ pub const PRE_RC_SCRIPTED: &[&str] = &[
     "Twisted Abomination",
     "Moan of the Unhallowed",
     "Scatter the Seeds",
+    "Cemetery Reaper",
+    "Devouring Light",
+    "Conclave Tribunal",
+    "Rootborn Defenses",
 ];
