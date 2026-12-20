@@ -1591,3 +1591,23 @@ fn acorn_catapult_gives_the_damaged_player_or_controller_a_squirrel() {
     assert_eq!(tokens(&g, 1, "Squirrel").len(), 2);
     assert!(tokens(&g, 0, "Squirrel").is_empty());
 }
+
+#[test]
+fn squallmonger_pings_fliers_and_players_for_any_activator() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Squallmonger");
+    let angel = put(&mut g, 0, "Fallen Angel");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(1));
+    let a = *g
+        .legal_actions()
+        .iter()
+        .find(|a| matches!(a, Action::Activate(x, 0) if *x == m))
+        .expect("seat 1 may activate");
+    act(&mut g, a);
+    settle(&mut g);
+    assert_eq!(life(&g), vec![39, 39]);
+    assert_eq!(g.obj(angel).damage, 1);
+    assert_eq!(g.obj(bear).damage, 0);
+}

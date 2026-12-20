@@ -832,6 +832,14 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{1}", true, vec![Filter::ANY], e);
             },
         ),
+        // Squall Line's recipient, at 1, with Excavation's "any player may activate".
+        "Squallmonger" => s(
+            &["{2}: This creature deals 1 damage to each creature with flying and each player. Any player may activate this ability."],
+            |d, _| {
+                activated(d, "{2}", false, vec![], vec![damage(1, Recipient::FliersAndEachPlayer)]);
+                d.lp_pb.g13_any_player_activates = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -925,4 +933,5 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Etherium-Horn Sorcerer",
     "Vorosh, the Hunter",
     "Acorn Catapult",
+    "Squallmonger",
 ];
