@@ -636,3 +636,99 @@ fn rootborn_defenses_populates_then_grants_indestructible() {
     assert_eq!(z.len(), 3);
     assert!(z.iter().all(|&x| g.keywords(x).has(Keywords::INDESTRUCTIBLE)));
 }
+
+#[test]
+fn valor_in_akros_pumps_on_each_creature_entering() {
+    let mut g = game2();
+    put(&mut g, 0, "Valor in Akros");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Moan of the Unhallowed");
+    cast_with(&mut g, m, first);
+    assert_eq!(g.power(bears), 4, "two creatures entered");
+}
+
+#[test]
+fn accursed_duneyard_regenerates_a_zombie() {
+    let mut g = game2();
+    let yard = put(&mut g, 0, "Accursed Duneyard");
+    let servant = put(&mut g, 0, "Wayward Servant");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(yard, 0));
+    assert!(!object_targets(&g).contains(&bears), "not a listed type");
+    run(&mut g, pick(vec![Target::Object(servant)]));
+    murder(&mut g, servant, first);
+    assert_eq!(named(&g, 0, "Wayward Servant").len(), 1, "regenerated");
+}
+
+#[test]
+fn plague_belcher_shrinks_your_creature_and_drains_on_zombie_deaths() {
+    let mut g = game2();
+    let servant = put(&mut g, 0, "Wayward Servant");
+    let b = hand(&mut g, 0, "Plague Belcher");
+    cast_with(&mut g, b, pick(vec![Target::Object(servant)]));
+    let belcher = named(&g, 0, "Plague Belcher")[0];
+    assert_eq!(g.power(belcher), 5);
+    let before = life(&g);
+    let other = put(&mut g, 0, "Champion of the Perished");
+    murder(&mut g, other, first);
+    assert_eq!(life(&g)[1], before[1] - 1);
+    let before = life(&g);
+    murder(&mut g, belcher, first);
+    assert_eq!(life(&g)[1], before[1], "not for itself");
+}
+
+#[test]
+fn archon_of_redemption_gains_the_flier_power() {
+    let mut g = game2();
+    put(&mut g, 0, "Archon of Redemption");
+    let l = g.players[0].life;
+    let sky = hand(&mut g, 0, "Skyscanner");
+    cast_with(&mut g, sky, yes_or_first);
+    assert_eq!(g.players[0].life, l + 1);
+    let l = g.players[0].life;
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, yes_or_first);
+    assert_eq!(g.players[0].life, l, "no flying");
+}
+
+#[test]
+fn binding_mummy_taps_when_a_zombie_enters() {
+    let mut g = game2();
+    put(&mut g, 0, "Binding Mummy");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Champion of the Perished");
+    cast_with(&mut g, c, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(theirs))) {
+            Action::Target(Target::Object(theirs))
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert!(g.obj(theirs).tapped);
+}
+
+#[test]
+fn eternal_taskmaster_enters_tapped_and_pays_to_regrow() {
+    let mut g = game2();
+    let t = hand(&mut g, 0, "Eternal Taskmaster");
+    cast_with(&mut g, t, first);
+    assert!(g.obj(t).tapped);
+    let mut g = game2();
+    let t = put(&mut g, 0, "Eternal Taskmaster");
+    let card = graveyard(&mut g, 0, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(t));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(card))) {
+            Action::Target(Target::Object(card))
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert!(g.players[0].hand.contains(&card));
+}

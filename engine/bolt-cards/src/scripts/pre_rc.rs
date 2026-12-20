@@ -4,6 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::LpPaEffect;
 
 /// A static "+P/+T and keywords" for `scope`, as pg_lp_u's anthem.
 fn anthem(d: &mut CardDef, scope: Scope, power: i32, toughness: i32, keywords: Keywords) {
@@ -212,6 +213,60 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![Effect::Populate, indestructible]);
             },
         ),
+        // An enchantment: "a creature you control" is always another.
+        "Valor in Akros" => s(
+            &["Whenever a creature you control enters, creatures you control get +1/+1 until end of turn."],
+            |d, _| on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 1 }]),
+        ),
+        "Accursed Duneyard" => s(
+            &["{T}: Add {C}.", "{2}, {T}: Regenerate target Shade, Skeleton, Specter, Spirit, Vampire, Wraith, or Zombie."],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let kinds = &["Shade", "Skeleton", "Specter", "Spirit", "Vampire", "Wraith", "Zombie"];
+                let target = Filter { subtypes_any: kinds, ..CREATURE };
+                activated(d, "{2}", true, vec![target], vec![Effect::Regenerate(0)]);
+            },
+        ),
+        // "Another Zombie you control dies" as Tegwyll's (The Great Goblin's lane PB trigger).
+        "Plague Belcher" => s(
+            &[
+                "When this creature enters, put two -1/-1 counters on target creature you control.",
+                "Whenever another Zombie you control dies, each opponent loses 1 life.",
+            ],
+            |d, _| {
+                let yours = Filter { controller: Controller::You, ..CREATURE };
+                on(d, When::Enters, vec![yours], vec![Effect::LaneLpPa(LpPaEffect::MinusCounters { slot: 0, n: 2 })]);
+                d.lp_pb.another_dies_subtypes = Some(&["Zombie"]);
+                on(d, When::LpPbAnotherSubtypeDies, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }]);
+            },
+        ),
+        // It has flying: "this or another creature you control with flying" is any such creature.
+        "Archon of Redemption" => s(
+            &["Whenever this creature or another creature you control with flying enters, you may gain life equal to that creature's power."],
+            |d, _| {
+                let it = Filter { triggering: true, ..CREATURE };
+                may(d, When::CreatureWithFlyingYouControlEnters, vec![it], vec![Effect::GainLifeSlotPower(0)]);
+            },
+        ),
+        "Binding Mummy" => s(
+            &["Whenever another Zombie you control enters, you may tap target artifact or creature."],
+            |d, _| {
+                let target = Filter { creatures: true, ..ARTIFACT };
+                may(d, When::AnotherYouControlEntersWithSubtype("Zombie"), vec![target], vec![Effect::Tap(0)]);
+            },
+        ),
+        "Eternal Taskmaster" => s(
+            &[
+                "This creature enters tapped.",
+                "Whenever this creature attacks, you may pay {2}{B}. If you do, return target creature card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                let card = graveyard_cards(true, Controller::You);
+                let pay = Effect::MayPay(ManaCost::parse("{2}{B}").expect("cost"));
+                on(d, When::Attacks, vec![card], vec![pay, Effect::Bounce(0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -251,4 +306,10 @@ pub const PRE_RC_SCRIPTED: &[&str] = &[
     "Devouring Light",
     "Conclave Tribunal",
     "Rootborn Defenses",
+    "Valor in Akros",
+    "Accursed Duneyard",
+    "Plague Belcher",
+    "Archon of Redemption",
+    "Binding Mummy",
+    "Eternal Taskmaster",
 ];
