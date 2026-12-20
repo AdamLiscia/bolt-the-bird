@@ -600,3 +600,16 @@ fn nath_makes_an_opponent_discard_at_random_and_makes_elves() {
     assert_eq!(hand_len(&g, 1), n - 1, "one at random");
     assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 1);
 }
+
+#[test]
+fn conjurers_bauble_tucks_a_card_and_draws() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Conjurer's Bauble");
+    let x = graveyard(&mut g, 0, "Grizzly Bears");
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Activate(b, 0));
+    run(&mut g, pick(vec![Target::Object(x)]));
+    assert_eq!(g.obj(x).zone, Zone::Library);
+    assert_eq!(hand_len(&g, 0), n + 1);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+}

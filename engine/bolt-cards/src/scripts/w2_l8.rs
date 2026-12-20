@@ -227,6 +227,16 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, When::OpponentDiscards, vec![], vec![Effect::CreateToken { who: Who::You, def: t.elf_warrior, n: 1 }]);
             },
         ),
+        // The tuck as Jade-Cast Sentinel's, up to one target.
+        "Conjurer's Bauble" => s(
+            &["{T}, Sacrifice this artifact: Put up to one target card from your graveyard on the bottom of your library. Draw a card."],
+            |d, _| {
+                let card = graveyard_cards(false, Controller::You);
+                let n = activated(d, "", true, vec![card], vec![Effect::ToLibrary(0, false), draw(1)]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].ability.min_targets = Some(0);
+            },
+        ),
         _ => None,
     }
 }
@@ -259,4 +269,5 @@ pub const W2_L8_SCRIPTED: &[&str] = &[
     "Smitten Swordmaster // Curry Favor",
     "Laurine, the Diversion",
     "Nath of the Gilt-Leaf",
+    "Conjurer's Bauble",
 ];
