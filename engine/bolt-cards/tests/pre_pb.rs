@@ -435,3 +435,115 @@ fn nettlecyst_makes_a_germ_that_grows_with_artifacts_and_enchantments() {
     let germ = g.obj(n).attached_to.expect("attached").0;
     assert_eq!(g.power(germ), 2, "Nettlecyst + Search the Premises");
 }
+
+#[test]
+fn nadir_kraken_pays_one_per_draw_for_a_counter_and_a_tentacle() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Nadir Kraken");
+    let sailor = put(&mut g, 0, "Spectral Sailor");
+    act(&mut g, Action::Activate(sailor, 0));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.power(k), 3);
+    assert_eq!(tokens(&g, 0, "Tentacle").len(), 1);
+    let mut g = game2();
+    let k = put(&mut g, 0, "Nadir Kraken");
+    let sailor = put(&mut g, 0, "Spectral Sailor");
+    act(&mut g, Action::Activate(sailor, 0));
+    run(&mut g, no_or_first);
+    assert_eq!(g.power(k), 2, "declined");
+    assert!(tokens(&g, 0, "Tentacle").is_empty());
+}
+
+#[test]
+fn detective_of_the_month_makes_detectives_unblockable_only_with_the_blessing() {
+    let mut g = game_with(2, 0);
+    for _ in 0..4 {
+        put(&mut g, 0, "Island");
+    }
+    let d = put(&mut g, 0, "Detective of the Month");
+    second_draw(&mut g);
+    let tok = tokens(&g, 0, "Detective");
+    assert_eq!(tok.len(), 1, "the second draw");
+    assert!(!g.keywords(d).has(Keywords::UNBLOCKABLE), "no blessing yet");
+    for _ in 0..8 {
+        put(&mut g, 0, "Plains");
+    }
+    turn_of(&mut g, 5, 0);
+    assert!(g.city_blessing[0]);
+    assert!(g.keywords(d).has(Keywords::UNBLOCKABLE));
+    assert!(g.keywords(tok[0]).has(Keywords::UNBLOCKABLE));
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    assert!(!g.keywords(bear).has(Keywords::UNBLOCKABLE), "not a Detective");
+}
+
+#[test]
+fn radiant_destiny_pumps_the_chosen_type_and_adds_vigilance_with_the_blessing() {
+    let mut g = game_with(2, 0);
+    let rd = put(&mut g, 0, "Radiant Destiny");
+    g.objects[rd.0 as usize].chosen_type = Some("Bear".to_string());
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let other = put(&mut g, 0, "Memnite");
+    assert_eq!(g.power(bear), 3);
+    assert_eq!(g.power(other), 1, "not the chosen type");
+    assert!(!g.keywords(bear).has(Keywords::VIGILANCE));
+    for _ in 0..8 {
+        put(&mut g, 0, "Plains");
+    }
+    turn_of(&mut g, 5, 0);
+    assert!(g.keywords(bear).has(Keywords::VIGILANCE));
+}
+
+#[test]
+fn ancestral_vision_suspends_for_u_and_draws_three_later() {
+    let mut g = game2();
+    for _ in 0..5 {
+        g.add_card(0, cid("Island"), Zone::Library);
+    }
+    let v = hand(&mut g, 0, "Ancestral Vision");
+    assert!(!g.legal_actions().contains(&Action::Cast(v)), "no mana cost");
+    act(&mut g, Action::Activate(v, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(v).zone, Zone::Exile);
+    assert_eq!(g.obj(v).time_counters, 4);
+    g.objects[v.0 as usize].time_counters = 1;
+    let hand_before = g.players[0].hand.len();
+    g.start_turn(5, 0);
+    let mut guard = 0;
+    while !(g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(0)) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => pick(vec![Target::Player(0)])(&g),
+        };
+        let a = if g.legal_actions().contains(&Action::Cast(v)) {
+            Action::Cast(v)
+        } else if g.legal_actions().contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            a
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(
+        (
+            g.obj(v).zone,
+            g.obj(v).time_counters,
+            g.players[0].hand.len(),
+            g.players[1].hand.len()
+        ),
+        (Zone::Graveyard, 0, hand_before + 4, 7),
+        "the draw step's card and three"
+    );
+    assert_eq!(g.obj(v).zone, Zone::Graveyard, "cast after the last counter");
+}
+
+#[test]
+fn caldera_pyremaw_grows_then_burns_an_opponent_for_its_power() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Caldera Pyremaw");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+    assert_eq!(g.power(c), 4);
+    assert_eq!(life(&g)[1], 40 - 4 - 3);
+}

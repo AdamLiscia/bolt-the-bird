@@ -6,6 +6,8 @@
 use super::*;
 use bolt_core::Suppression;
 
+const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
+
 /// Prowess (CR 702.108): +1/+1 until end of turn whenever you cast a noncreature spell.
 fn prowess(d: &mut CardDef) {
     on(
@@ -148,6 +150,71 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{2}");
             },
         ),
+        // ---- Deep Clue Sea, Stalwart Unity, Jeskai Striker (batch 2) ----
+        // "You may pay {1}. If you do": `MayPay` gates the rest.
+        "Nadir Kraken" => s(
+            &["Whenever you draw a card, you may pay {1}. If you do, put a +1/+1 counter on this creature and create a 1/1 blue Tentacle creature token."],
+            |d, t| {
+                let pay = Effect::MayPay(ManaCost::parse("{1}").expect("cost"));
+                let tentacle = Effect::CreateToken { who: Who::You, def: t.grown("tentacle_1_1_blue"), n: 1 };
+                on(d, When::YouDraw, vec![], vec![pay, Effect::CountersSelf { n: 1 }, tentacle]);
+            },
+        ),
+        // The blessing statics as Sporemound-style lords: other Detectives, and this one.
+        "Detective of the Month" => s(
+            &[
+                "Ascend",
+                "As long as you have the city's blessing, Detectives you control can't be blocked.",
+                "Whenever you draw your second card each turn, create a 2/2 white and blue Detective creature token.",
+            ],
+            |d, t| {
+                d.ascend = true;
+                for scope in [Scope::This, Scope::OtherYourSubtype("Detective")] {
+                    lord(d, "Detective");
+                    let st = d.statics.last_mut().expect("just added");
+                    (st.power, st.toughness) = (0, 0);
+                    st.scope = scope;
+                    st.keywords = Keywords::UNBLOCKABLE;
+                    st.condition = Some(StaticCondition::CitysBlessing);
+                }
+                let det = Effect::CreateToken { who: Who::You, def: t.grown("detective_2_2_white_blue"), n: 1 };
+                on(d, When::YouDrawSecond, vec![], vec![det]);
+            },
+        ),
+        "Radiant Destiny" => s(
+            &[
+                "Ascend",
+                "As this enchantment enters, choose a creature type.",
+                "Creatures you control of the chosen type get +1/+1. As long as you have the city's blessing, they also have vigilance.",
+            ],
+            |d, _| {
+                d.ascend = true;
+                d.choose_creature_type = true;
+                for (p, kw, cond) in [(1, Keywords::NONE, None), (0, Keywords::VIGILANCE, Some(StaticCondition::CitysBlessing))] {
+                    lord(d, "");
+                    let st = d.statics.last_mut().expect("just added");
+                    (st.power, st.toughness) = (p, p);
+                    st.scope = Scope::YourCreaturesOfChosenType;
+                    st.keywords = kw;
+                    st.condition = cond;
+                }
+            },
+        ),
+        // Suspend as Wheel of Fate's.
+        "Ancestral Vision" => s(&["Suspend 4\u{2014}{U}", "Target player draws three cards."], |d, _| {
+            d.zones.no_mana_cost = true;
+            spell(d, vec![Filter::PLAYER], vec![Effect::Draw { who: Who::TargetPlayer(0), n: 3 }]);
+            let n = activated(d, "{U}", false, vec![], vec![Effect::SuspendSource(4)]);
+            d.activated[n].plot = true;
+            d.activated[n].sorcery = true;
+        }),
+        // The counter first, then its (new) power as damage (lane PA's player-or-object damage).
+        "Caldera Pyremaw" => s(
+            &["Whenever you cast an instant or sorcery spell, put a +1/+1 counter on this creature. Then this creature deals damage equal to its power to target opponent."],
+            |d, _| {
+                on(d, When::YouCastInstantOrSorcery, vec![OPPONENT], vec![Effect::CountersSelf { n: 1 }, Effect::LaneLpPa(bolt_core::LpPaEffect::DamageSourcePowerAnyTarget(0))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -167,4 +234,9 @@ pub const PRE_PB_SCRIPTED: &[&str] = &[
     "Sylvan Reclamation",
     "Elsha, Threefold Master",
     "Nettlecyst",
+    "Nadir Kraken",
+    "Detective of the Month",
+    "Radiant Destiny",
+    "Ancestral Vision",
+    "Caldera Pyremaw",
 ];
