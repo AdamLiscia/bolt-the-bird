@@ -1,0 +1,113 @@
+//! Cards push 2, lane L1: the cards that waited only for a grown token (the lane that grows
+//! tokens), card-only (no engine-core changes). Card text: assets/CMD_oracle(_ext).json. Tests:
+//! tests/w2_l1.rs.
+#![allow(unused_imports)]
+
+use super::*;
+use bolt_core::{LpPaEffect, LpPbEffect};
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // As Finale of Devastation's "If X is 10 or more" (pg_d3): the Soldiers, then a stop unless
+        // X >= 10, then the Angels (Valkyrie Harbinger's 4/4 white flying, vigilance).
+        "Finale of Glory" => s(
+            &["Create X 2/2 white Soldier creature tokens with vigilance. If X is 10 or more, also create X 4/4 white Angel creature tokens with flying and vigilance."],
+            |d, t| {
+                let mut a = Ability::new(
+                    vec![],
+                    vec![
+                        Effect::CreateTokensX { def: t.grown("soldier_2_2_white_vigilance") },
+                        Effect::StopUnlessCondition,
+                        Effect::CreateTokensX { def: t.angel_4_vigilance },
+                    ],
+                );
+                a.condition = Some(Condition::XAtLeast(10));
+                d.spell = Some(a);
+            },
+        ),
+        // The leaves-the-battlefield half as Ilharg, the Raze-Boar's (pg_b).
+        "God-Eternal Oketra" => s(
+            &[
+                "Whenever you cast a creature spell, create a 4/4 black Zombie Warrior creature token with vigilance.",
+                "When God-Eternal Oketra dies or is put into exile from the battlefield, you may put it into its owner's library third from the top.",
+            ],
+            |d, t| {
+                let zombie = Effect::CreateToken { who: Who::You, def: t.grown("zombie_warrior_4_4_black_vigilance"), n: 1 };
+                on(d, When::YouCastCreature, vec![], vec![zombie]);
+                let mut a = Ability::new(vec![], vec![Effect::SourceThirdFromTop]).optional();
+                a.condition = Some(Condition::SourceInGraveyardOrExile);
+                d.triggers.push(Trigger { when: When::LeavesBattlefield, ability: a });
+            },
+        ),
+        "Maja, Bretagard Protector" => s(
+            &[
+                "Other creatures you control get +1/+1.",
+                "Landfall — Whenever a land you control enters, create a 1/1 white Human Warrior creature token.",
+            ],
+            |d, t| {
+                static_on(d, Scope::OtherYourCreatures, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 1;
+                st.toughness = 1;
+                let warrior = Effect::CreateToken { who: Who::You, def: t.grown("human_warrior_1_1_white"), n: 1 };
+                on(d, When::LandYouControlEnters, vec![], vec![warrior]);
+            },
+        ),
+        // As Hunted Lammasu (pre_qb).
+        "Hunted Horror" => s(
+            &["When this creature enters, target opponent creates two 3/3 green Centaur creature tokens with protection from black."],
+            |d, t| {
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let centaurs = Effect::CreateToken { who: Who::TargetPlayer(0), def: t.grown("centaur_3_3_green_pro_black"), n: 2 };
+                on(d, When::Enters, vec![opp], vec![centaurs]);
+            },
+        ),
+        "Rin and Seri, Inseparable" => s(
+            &[
+                "Whenever you cast a Dog spell, create a 1/1 green Cat creature token.",
+                "Whenever you cast a Cat spell, create a 1/1 white Dog creature token.",
+                "{R}{G}{W}, {T}: Rin and Seri deals damage to any target equal to the number of Dogs you control. You gain life equal to the number of Cats you control.",
+            ],
+            |d, t| {
+                let cat = Effect::CreateToken { who: Who::You, def: t.grown("cat_1_1_green"), n: 1 };
+                on(d, When::YouCastSubtype("Dog"), vec![], vec![cat]);
+                on(d, When::YouCastSubtype("Cat"), vec![], vec![Effect::CreateToken { who: Who::You, def: t.dog_white, n: 1 }]);
+                let damage = Effect::LaneLpPa(LpPaEffect::DamageSlotPerSubtypeYouControl { slot: 0, sub: "Dog" });
+                let gain = Effect::LaneLpPb(LpPbEffect::PerSubtypeYouControl {
+                    sub: "Cat",
+                    mult: 1,
+                    e: &Effect::GainLife { who: Who::You, n: 0 },
+                });
+                activated(d, "{R}{G}{W}", true, vec![Filter::ANY], vec![damage, gain]);
+            },
+        ),
+        // The P/T as Moon-Vigil Adherents' scale (pg_d3) on a */* base; the Knights one per opponent
+        // as Darksteel Splicer's Golems (pg_p3_ycomb).
+        "Silverwing Squadron" => s(
+            &[
+                "Silverwing Squadron's power and toughness are each equal to the number of creatures you control.",
+                "Whenever this creature attacks, create a number of 2/2 white Knight creature tokens with vigilance equal to the number of opponents you have.",
+            ],
+            |d, t| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 1;
+                st.toughness = 1;
+                st.scale = Some(Scale::PerCreatureYouControl);
+                let knights = Effect::LaneLpPa(LpPaEffect::CreateTokenPerOpponent(t.grown("knight_2_2_white_vigilance")));
+                on(d, When::Attacks, vec![], vec![knights]);
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const W2_L1_SCRIPTED: &[&str] = &[
+    "Finale of Glory",
+    "God-Eternal Oketra",
+    "Maja, Bretagard Protector",
+    "Hunted Horror",
+    "Rin and Seri, Inseparable",
+    "Silverwing Squadron",
+];

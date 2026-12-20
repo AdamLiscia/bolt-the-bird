@@ -287,14 +287,13 @@ fn opponent_attacks(g: &mut Game, attacker: ObjId, walker: Option<ObjId>, f: imp
 // (nontoken-only), Kalitas, Lord of the Accursed, Lord of the Undead (anyone's Zombies, others),
 // Necrotic Hex (each player sacrifices six at once), Noxious Ghoul, Razorlash Transmogrant,
 // Soulless One, Syphon Flesh, Undead Butler (reflexive target), Vengeful Dead, Citywide Bust,
-// Holdout Settlement (two mana abilities), Karametra's Favor (granted mana ability), Maja (Human
-// Warrior token), Mentor of the Meek, Voice of Many, Commence the Endgame, Corpse Augur, Crowded
+// Holdout Settlement (two mana abilities), Karametra's Favor (granted mana ability), Mentor of the Meek, Voice of Many, Commence the Endgame, Corpse Augur, Crowded
 // Crypt, Eternal Skylord (Zombie-token scope), Forgotten Creation (skulk), Gate to the Afterlife,
-// Gempalm Polluter, God-Eternal Oketra (Zombie Warrior token), God-Pharaoh's Gift, Hashaton,
+// Gempalm Polluter, God-Pharaoh's Gift, Hashaton,
 // Liliana Death's Majesty (reanimate as black), Lost Monarch of Ifnir, Murderous Rider (dies to
 // library bottom), On Wings of Gold, Priest of the Crossing, Prophet of the Scarab, Renewed
 // Solidarity, Rot Hulk, Vizier of Many Faces and Angel of Sanctions (embalm), Wizened Mentor,
-// Zombie Master.
+// Zombie Master. (Maja and God-Eternal Oketra: scripted in w2_l1, cards push 2.)
 #[test]
 fn every_lane_pre_rc_card_is_supported() {
     for &name in bolt_cards::scripts::PRE_RC_SCRIPTED {
