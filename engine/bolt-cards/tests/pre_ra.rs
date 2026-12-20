@@ -726,3 +726,55 @@ fn wellwisher_gains_one_per_elf_on_the_battlefield() {
     settle(&mut g);
     assert_eq!(life(&g)[0], 43);
 }
+
+#[test]
+fn oni_of_wild_places_returns_a_red_creature_each_upkeep() {
+    let mut g = game2();
+    let o = put(&mut g, 0, "Oni of Wild Places");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    assert!(g.keywords(o).has(Keywords::HASTE));
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield, "not red");
+    assert!(g.players[0].hand.contains(&o), "the only red creature");
+}
+
+#[test]
+fn creeping_tar_pit_becomes_an_unblockable_three_two() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Creeping Tar Pit");
+    assert!(g.def_of(l).enters_tapped);
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert!(g.types_of(l).creature && g.types_of(l).land);
+    assert_eq!((g.power(l), g.toughness(l)), (3, 2));
+    assert!(g.keywords(l).has(Keywords::UNBLOCKABLE));
+}
+
+#[test]
+fn quandrix_cultivator_may_fetch_a_forest_or_island_untapped() {
+    let mut g = game2();
+    let mountain = g.add_card(0, cid("Mountain"), Zone::Library);
+    let island = g.add_card(0, cid("Island"), Zone::Library);
+    let c = hand(&mut g, 0, "Quandrix Cultivator");
+    cast_with(&mut g, c, |g: &Game| {
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::Pick(mountain)));
+        if l.contains(&Action::Pick(island)) {
+            Action::Pick(island)
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(island).zone, Zone::Battlefield);
+    assert!(!g.obj(island).tapped);
+}
+
+#[test]
+fn spawnwrithe_copies_itself_on_combat_damage() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Spawnwrithe");
+    attack(&mut g, s, 1);
+    assert_eq!(life(&g)[1], 38);
+    let copies = tokens(&g, 0, "Spawnwrithe");
+    assert_eq!(copies.len(), 1);
+}

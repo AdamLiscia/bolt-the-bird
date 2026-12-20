@@ -273,6 +273,49 @@ pub fn script(name: &str) -> Option<Script> {
             let gain = Effect::LaneLpPb(bolt_core::LpPbEffect::GainLifePerSubtypeOnBattlefield("Elf"));
             activated(d, "", true, vec![], vec![gain]);
         }),
+        // ---- batch 5 ----
+        // As pg_b's blue bounce, for red (WUBRG index 3).
+        "Oni of Wild Places" => s(
+            &["At the beginning of your upkeep, return a red creature you control to its owner's hand."],
+            |d, _| on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::ReturnCreatureOfColorYouControl(3)]),
+        ),
+        // As Lumbering Falls; "can't be blocked this turn" lasts as long as the animation.
+        "Creeping Tar Pit" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {U} or {B}.",
+                "{1}{U}{B}: Until end of turn, this land becomes a 3/2 blue and black Elemental creature. It's still a land. It can't be blocked this turn.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Blue, Color::Black]));
+                let animate = Effect::BecomeCreatureUntilEotWith {
+                    power: 3,
+                    toughness: 2,
+                    subtypes: &["Elemental"],
+                    keywords: Keywords::UNBLOCKABLE,
+                    colors: Some([false, true, true, false, false]),
+                    artifact: false,
+                    all_creature_types: false,
+                };
+                activated(d, "{1}{U}{B}", false, vec![], vec![animate]);
+            },
+        ),
+        "Quandrix Cultivator" => s(
+            &["When this creature enters, you may search your library for a basic Forest or Island card, put it onto the battlefield, then shuffle."],
+            |d, _| {
+                let what = SearchFor::LandTypes { types: [false, true, false, false, true], basic: true };
+                may(d, When::Enters, vec![], vec![search(what, SearchTo::Battlefield { tapped: false })]);
+            },
+        ),
+        // As Giant Space Amoeba's copy of itself.
+        "Spawnwrithe" => s(
+            &["Whenever this creature deals combat damage to a player, create a token that's a copy of this creature."],
+            |d, _| {
+                let copy = Effect::CopyToken { slot: None, haste_and_sacrifice: false, extra_subtype: None };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![copy]);
+            },
+        ),
         _ => None,
     }
 }
@@ -315,4 +358,8 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Death Mutation",
     "Twinblade Assassins",
     "Wellwisher",
+    "Oni of Wild Places",
+    "Creeping Tar Pit",
+    "Quandrix Cultivator",
+    "Spawnwrithe",
 ];
