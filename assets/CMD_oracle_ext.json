@@ -23935,5 +23935,11 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "72"
+ },
+ {
+  "token": "vibranium"
+ },
+ {
+  "token": "bird_1_1_white_flying"
  }
 ]
