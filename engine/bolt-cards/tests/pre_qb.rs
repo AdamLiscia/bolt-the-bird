@@ -435,3 +435,28 @@ fn sages_nouliths_makes_a_cleric_hero_and_untaps_an_attacker() {
     assert!(g.obj(a).tapped);
     assert!(!g.obj(b).tapped, "untapped by the Nouliths");
 }
+
+#[test]
+fn thancred_waters_guards_another_legend_and_toughens_on_noncreature_spells() {
+    let mut g = game2();
+    let legend = put(&mut g, 0, "Morska, Undersea Sleuth");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let t = hand(&mut g, 0, "Thancred Waters");
+    act(&mut g, Action::Cast(t));
+    let mut offered = Vec::new();
+    run(&mut g, |g: &Game| {
+        let o = object_targets(g);
+        if !o.is_empty() {
+            offered = o;
+        }
+        pick(vec![Target::Object(legend)])(g)
+    });
+    assert!(offered.contains(&legend));
+    assert!(!offered.contains(&bear), "not legendary");
+    assert!(!offered.contains(&t), "another");
+    assert!(g.keywords(legend).has(Keywords::INDESTRUCTIBLE));
+    assert!(!g.keywords(t).has(Keywords::INDESTRUCTIBLE));
+    let a = hand(&mut g, 0, "Ambition's Cost");
+    cast_with(&mut g, a, first);
+    assert!(g.keywords(t).has(Keywords::INDESTRUCTIBLE));
+}

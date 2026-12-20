@@ -200,6 +200,28 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{3}");
             },
         ),
+        // Royal Guard as Kyodai's (pool-grow r5).
+        "Thancred Waters" => s(
+            &[
+                "Royal Guard \u{2014} When Thancred Waters enters, another target legendary permanent you control gains indestructible for as long as you control Thancred Waters.",
+                "Whenever you cast a noncreature spell, Thancred Waters gains indestructible until end of turn.",
+            ],
+            |d, _| {
+                let legend = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    other: true,
+                    legendary_only: true,
+                    controller: Controller::You,
+                    ..Filter::ANY
+                };
+                let guard = Effect::LaneLpPb(bolt_core::LpPbEffect::G5(bolt_core::G5Effect::IndestructibleWhileYouControlSource(0)));
+                on(d, When::Enters, vec![legend], vec![guard]);
+                on(d, When::YouCastNoncreature, vec![], vec![Effect::GrantSelf { keywords: Keywords::INDESTRUCTIBLE }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -223,4 +245,5 @@ pub const PRE_QB_SCRIPTED: &[&str] = &[
     "Runehorn Hellkite",
     "Unleash Fury",
     "Sage's Nouliths",
+    "Thancred Waters",
 ];
