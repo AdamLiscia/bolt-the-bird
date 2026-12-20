@@ -746,3 +746,112 @@ fn phyrexian_plaguelord_shrinks_creatures() {
     assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
     assert_eq!(g.obj(p).zone, Zone::Graveyard);
 }
+
+#[test]
+fn altars_reap_sacrifices_a_creature_to_draw_two() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Altar's Reap");
+    let size = g.players[0].hand.len();
+    assert!(
+        !g.legal_actions().contains(&Action::Cast(c)),
+        "the sacrifice is required"
+    );
+    act(&mut g, Action::CastWith(c, bears));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), size + 1);
+}
+
+#[test]
+fn dromars_charm_gains_counters_or_shrinks() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Dromar's Charm");
+    act(&mut g, Action::CastModal(c, 0));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![45, 40]);
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Dromar's Charm");
+    act(&mut g, Action::CastModal(c, 2));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    // Counter our own Lightning Bolt with the second mode.
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(1)));
+    let c = hand(&mut g, 0, "Dromar's Charm");
+    act(&mut g, Action::CastModal(c, 1));
+    run(&mut g, pick(vec![Target::Object(bolt)]));
+    assert_eq!(life(&g), vec![45, 40]);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+}
+
+#[test]
+fn skyward_eye_prophets_puts_a_land_onto_the_battlefield_else_in_hand() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Skyward Eye Prophets");
+    let top = top_cards(&g, 0, 1)[0];
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(top).zone, Zone::Battlefield, "a Plains");
+    g.objects[p.0 as usize].tapped = false;
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Hand);
+}
+
+#[test]
+fn aerie_mystics_gives_your_creatures_shroud() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Aerie Mystics");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    assert!(g.keywords(bears).has(Keywords::SHROUD));
+    assert!(g.keywords(m).has(Keywords::SHROUD));
+    assert!(!g.keywords(theirs).has(Keywords::SHROUD));
+}
+
+#[test]
+fn viridian_emissary_fetches_a_tapped_basic_when_it_dies() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Viridian Emissary");
+    let before: Vec<ObjId> = g.permanents(0).collect();
+    murder(&mut g, e, yes_or_first);
+    let new: Vec<ObjId> = g.permanents(0).filter(|x| !before.contains(x)).collect();
+    assert_eq!(new.len(), 1);
+    assert!(g.def_of(new[0]).types.land && g.obj(new[0]).tapped);
+}
+
+#[test]
+fn mask_of_memory_draws_two_and_discards_one() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Mask of Memory");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attach(&mut g, m, bears);
+    let size = g.players[0].hand.len();
+    attack_yes(&mut g, bears, 1);
+    assert_eq!(life(&g), vec![40, 38]);
+    assert_eq!(g.players[0].hand.len(), size + 1);
+}
+
+#[test]
+fn bant_panorama_fetches_a_basic_tapped() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Bant Panorama");
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    act(&mut g, Action::Activate(p, 0));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(forest)) {
+            Action::Pick(forest)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(p).zone, Zone::Graveyard);
+    assert_eq!(g.obj(forest).zone, Zone::Battlefield);
+    assert!(g.obj(forest).tapped);
+}

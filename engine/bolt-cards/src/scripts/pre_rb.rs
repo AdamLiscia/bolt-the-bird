@@ -268,6 +268,70 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_creature = true;
             },
         ),
+        // ---- Batch 4 ----
+        "Altar's Reap" => s(
+            &["As an additional cost to cast this spell, sacrifice a creature.", "Draw two cards."],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::SacrificeCreature);
+                spell(d, vec![], vec![draw(2)]);
+            },
+        ),
+        "Dromar's Charm" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} You gain 5 life.",
+                "\u{2022} Counter target spell.",
+                "\u{2022} Target creature gets -2/-2 until end of turn.",
+            ],
+            |d, _| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![Effect::GainLife { who: Who::You, n: 5 }]),
+                        Ability::new(vec![SPELL], vec![Effect::Counter(0)]),
+                        Ability::new(vec![CREATURE], vec![Effect::Pump { slot: 0, power: -2, toughness: -2 }]),
+                    ],
+                )
+            },
+        ),
+        "Skyward Eye Prophets" => s(
+            &["{T}: Reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, put it into your hand."],
+            |d, _| {
+                activated(d, "", true, vec![], vec![Effect::RevealTopLandToBattlefieldElseHand]);
+            },
+        ),
+        "Aerie Mystics" => s(
+            &["{1}{G}{U}: Creatures you control gain shroud until end of turn."],
+            |d, _| {
+                activated(d, "{1}{G}{U}", false, vec![], vec![Effect::GrantAll { who: Who::You, keywords: Keywords::SHROUD }]);
+            },
+        ),
+        "Viridian Emissary" => s(
+            &["When this creature dies, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| on(d, When::Dies, vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true })]),
+        ),
+        "Mask of Memory" => s(
+            &[
+                "Whenever equipped creature deals combat damage to a player, you may draw two cards. If you do, discard a card.",
+                "Equip {1}",
+            ],
+            |d, _| {
+                may(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![draw(2), Effect::Discard { who: Who::You, n: 1 }]);
+                equip(d, "{1}");
+            },
+        ),
+        "Bant Panorama" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}, {T}, Sacrifice this land: Search your library for a basic Forest, Plains, or Island card, put it onto the battlefield tapped, then shuffle.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let what = SearchFor::LandTypes { types: [true, true, false, false, true], basic: true };
+                let n = activated(d, "{1}", true, vec![], vec![search(what, SearchTo::Battlefield { tapped: true })]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -306,4 +370,11 @@ pub const PRE_RB_SCRIPTED: &[&str] = &[
     "Control Magic",
     "Spoils of Adventure",
     "Phyrexian Plaguelord",
+    "Altar's Reap",
+    "Dromar's Charm",
+    "Skyward Eye Prophets",
+    "Aerie Mystics",
+    "Viridian Emissary",
+    "Mask of Memory",
+    "Bant Panorama",
 ];
