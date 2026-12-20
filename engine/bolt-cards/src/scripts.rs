@@ -1776,6 +1776,10 @@ pub const GROWN_TOKENS: &[&str] = &[
     "dragon_elemental_4_4_red_flying_prowess", // "a 4/4 red Dragon Elemental creature token with flying and prowess"
     // Cards week 12-20, lane WB: Urza's Factory.
     "assembly_worker_2_2_artifact", // "a 2/2 colorless Assembly-Worker artifact creature token"
+    // Cards week 12-20, lane WB: the Vibranium makers (The Great Mound, Vibranium Mining Mech);
+    // Falcon and Redwing.
+    "vibranium",             // "a Vibranium token" (an indestructible Powerstone)
+    "bird_1_1_white_flying", // "1/1 white Bird creature tokens with flying"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2100,6 +2104,27 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             [false, false, false, true, true],
         )),
         // Hammer of Purphoros: "a 3/3 colorless Golem enchantment artifact creature token".
+        // "It's an artifact with indestructible and "{T}: Add {C}. This mana can't be spent to cast a
+        // nonartifact spell."" (The Great Mound): the Powerstone's mana.
+        "vibranium" => {
+            let mut d = artifact_token("Vibranium");
+            d.mana = Some(ManaSource {
+                colorless: true,
+                ..ManaSource::default()
+            });
+            d.zones.mana_not_for_nonartifact_spells = true;
+            d.keywords = Keywords::INDESTRUCTIBLE;
+            Some(d)
+        }
+        // Falcon and Redwing: "1/1 white Bird creature tokens with flying".
+        "bird_1_1_white_flying" => Some(token(
+            "Bird",
+            "Bird",
+            1,
+            1,
+            Keywords::FLYING,
+            [true, false, false, false, false],
+        )),
         // Urza's Factory: "a 2/2 colorless Assembly-Worker artifact creature token".
         "assembly_worker_2_2_artifact" => {
             let mut t = token(

@@ -579,6 +579,66 @@ pub fn script(name: &str) -> Option<Script> {
         "Entrancing Melody" => s(&["Gain control of target creature with mana value X."], |d, _| {
             spell(d, vec![Filter { mana_value_is_x: true, ..CREATURE }], vec![Effect::LaneLpPa(LpPaEffect::GainControl(0))])
         }),
+        // ---- Wakanda Forever (NL 1333) and Avengers Assemble (NL 1630) ----
+        "Rip Apart" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Rip Apart deals 3 damage to target creature or planeswalker.",
+                "\u{2022} Destroy target artifact or enchantment.",
+            ],
+            |d, _| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![CREATURE_OR_PLANESWALKER], vec![damage(3, Recipient::Target(0))]),
+                        Ability::new(vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]),
+                    ],
+                )
+            },
+        ),
+        "Panther Robot" => s(&["Affinity for artifacts"], |d, _| d.reduction = Some(Reduction::PerArtifactYouControl)),
+        "Professor Hulk" => s(&["Whenever Professor Hulk deals combat damage to a player, draw that many cards."], |d, _| {
+            on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::DrawAmount])
+        }),
+        "Mind's Eye" => s(&["Whenever an opponent draws a card, you may pay {1}. If you do, draw a card."], |d, _| {
+            let one = ManaCost::parse("{1}").expect("a mana cost");
+            on(d, When::OpponentDraws, vec![], vec![Effect::MayPay(one), draw(1)]);
+        }),
+        "Black Widow, Agile Avenger" => s(
+            &["Whenever an opponent draws their second card each turn, put a +1/+1 counter on Black Widow and you draw a card."],
+            |d, _| on(d, When::OpponentDrawsSecond, vec![], vec![Effect::CountersSelf { n: 1 }, draw(1)]),
+        ),
+        "Jarvis, Earth's Mightiest Butler" => s(&["Whenever you cast a Hero spell, draw a card."], |d, _| {
+            on(d, When::YouCastSubtype("Hero"), vec![], vec![draw(1)])
+        }),
+        "Falcon and Redwing" => s(
+            &["Whenever Falcon and Redwing deal combat damage to a player, create that many 1/1 white Bird creature tokens with flying, then put a +1/+1 counter on Falcon and Redwing."],
+            |d, t| {
+                let birds = Effect::CreateTokensAmount { def: t.grown("bird_1_1_white_flying") };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![birds, Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "The Great Mound" => s(&["{T}: Add {C}.", "{3}, {T}: Create a tapped Vibranium token.", "{6}, {T}: Draw a card."], |d, t| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            let vibranium = Effect::LaneLpPa(LpPaEffect::TokenTapped(t.grown("vibranium")));
+            activated(d, "{3}", true, vec![], vec![vibranium]);
+            activated(d, "{6}", true, vec![], vec![draw(1)]);
+        }),
+        "Vibranium Mining Mech" => s(
+            &[
+                "Whenever this Vehicle enters or attacks, create a tapped Vibranium token.",
+                "{2}: This Vehicle gets +1/+0 until end of turn.",
+                "Crew 2",
+            ],
+            |d, t| {
+                for when in [When::Enters, When::Attacks] {
+                    on(d, when, vec![], vec![Effect::LaneLpPa(LpPaEffect::TokenTapped(t.grown("vibranium")))]);
+                }
+                activated(d, "{2}", false, vec![], vec![Effect::PumpSelf { power: 1, toughness: 0 }]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 2;
+            },
+        ),
         _ => None,
     }
 }
@@ -683,4 +743,13 @@ pub const WEEK_WB_SCRIPTED: &[&str] = &[
     "Decisive Denial",
     "Quandrix Charm",
     "Entrancing Melody",
+    "Rip Apart",
+    "Panther Robot",
+    "Professor Hulk",
+    "Mind's Eye",
+    "Black Widow, Agile Avenger",
+    "Jarvis, Earth's Mightiest Butler",
+    "Falcon and Redwing",
+    "The Great Mound",
+    "Vibranium Mining Mech",
 ];

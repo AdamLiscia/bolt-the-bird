@@ -1316,3 +1316,142 @@ fn entrancing_melody_steals_a_creature_with_mana_value_x() {
     assert!(offered.contains(&bears) && !offered.contains(&angel));
     assert!(g.permanents(0).any(|x| x == bears));
 }
+
+// ---- Wakanda Forever (NL 1333) and Avengers Assemble (NL 1630) ----
+
+/// Seat 0 attacks seat 1 with `attacker` (no blocks) through combat damage, saying yes to every
+/// "you may".
+fn attack_saying_yes(g: &mut Game, attacker: ObjId) {
+    let mut guard = 0;
+    let mut declared = false;
+    while g.step != Step::Main2 {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) if !declared => {
+                declared = true;
+                Action::Attack(attacker)
+            }
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => yes_or_first(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn rip_apart_burns_a_creature_or_destroys_an_artifact() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let ra = hand(&mut g, 0, "Rip Apart");
+    act(&mut g, Action::CastModal(ra, 0));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let ra = hand(&mut g, 0, "Rip Apart");
+    act(&mut g, Action::CastModal(ra, 1));
+    run(&mut g, pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+}
+
+#[test]
+fn panther_robot_costs_one_less_per_artifact() {
+    let mut g = game_with(2, 1);
+    for _ in 0..5 {
+        put(&mut g, 0, "Memnite");
+    }
+    let robot = hand(&mut g, 0, "Panther Robot");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(robot)),
+        "{{10}} minus five, five lands"
+    );
+}
+
+#[test]
+fn professor_hulk_draws_that_many_and_falcon_makes_that_many_birds() {
+    let mut g = game2();
+    let hulk = put(&mut g, 0, "Professor Hulk");
+    let before = g.players[0].hand.len();
+    attack_saying_yes(&mut g, hulk);
+    assert_eq!(g.players[0].hand.len(), before + 6);
+
+    let mut g = game2();
+    let falcon = put(&mut g, 0, "Falcon and Redwing");
+    attack_saying_yes(&mut g, falcon);
+    let birds = tokens(&g, 0, "Bird");
+    assert_eq!(birds.len(), 1);
+    assert_eq!(g.def_of(birds[0]).colors, [true, false, false, false, false]);
+    assert!(g.keywords(birds[0]).has(Keywords::FLYING));
+    assert_eq!(g.obj(falcon).counters, 1);
+}
+
+#[test]
+fn minds_eye_pays_one_to_draw_and_black_widow_grows_on_their_second_draw() {
+    let mut g = game2();
+    put(&mut g, 0, "Mind's Eye");
+    let widow = put(&mut g, 0, "Black Widow, Agile Avenger");
+    let before = g.players[0].hand.len();
+    g.start_turn(4, 1);
+    let mut guard = 0;
+    while !(g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(1)) {
+        guard += 1;
+        assert!(guard < 2000);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => yes_or_first(&g),
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(
+        g.players[0].hand.len(),
+        before + 1,
+        "Mind's Eye on their draw step"
+    );
+    let div = hand(&mut g, 1, "Divination");
+    act(&mut g, Action::Cast(div));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(widow).counters, 1);
+    assert_eq!(
+        g.players[0].hand.len(),
+        before + 1 + 2 + 1,
+        "two more Eyes and the Widow's card"
+    );
+}
+
+#[test]
+fn jarvis_draws_on_hero_spells() {
+    let mut g = game2();
+    put(&mut g, 0, "Jarvis, Earth's Mightiest Butler");
+    let hero = hand(&mut g, 0, "Iron Man, Armored Avenger");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    let before = g.players[0].hand.len();
+    cast_with(&mut g, bears, first);
+    assert_eq!(g.players[0].hand.len(), before - 1);
+    cast_with(&mut g, hero, first);
+    assert_eq!(g.players[0].hand.len(), before - 2 + 1);
+}
+
+#[test]
+fn the_great_mound_and_the_mining_mech_make_tapped_indestructible_vibranium() {
+    let mut g = game2();
+    let mound = put(&mut g, 0, "The Great Mound");
+    act(&mut g, Action::Activate(mound, 0));
+    settle(&mut g);
+    let v = tokens(&g, 0, "Vibranium");
+    assert_eq!(v.len(), 1);
+    assert!(g.obj(v[0]).tapped);
+    assert!(g.keywords(v[0]).has(Keywords::INDESTRUCTIBLE));
+    assert!(g.types_of(v[0]).artifact);
+
+    let mut g = game2();
+    let mech = hand(&mut g, 0, "Vibranium Mining Mech");
+    cast_with(&mut g, mech, first);
+    assert_eq!(tokens(&g, 0, "Vibranium").len(), 1, "on enter");
+    act(&mut g, Action::Activate(mech, 0));
+    settle(&mut g);
+    assert_eq!(g.power(mech), 7);
+}
