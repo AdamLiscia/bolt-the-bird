@@ -919,3 +919,46 @@ fn saltcrusted_steppe_stores_and_spends_counters_as_green_and_white() {
     assert_eq!(pool.iter().filter(|m| m.colors[4]).count(), 1);
     assert_eq!(pool.iter().filter(|m| m.colors[0]).count(), 1);
 }
+
+#[test]
+fn mistmeadow_witch_flickers_a_creature_until_the_end_step() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Mistmeadow Witch");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(w, 0));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert!(named(&g, 1, "Grizzly Bears").is_empty());
+    advance(&mut g, |g| {
+        g.step == Step::End && g.items.is_empty() && !named(g, 1, "Grizzly Bears").is_empty()
+    });
+    assert_eq!(named(&g, 1, "Grizzly Bears").len(), 1);
+}
+
+#[test]
+fn roon_flickers_another_creature() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Roon of the Hidden Realm");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(r, 0));
+    assert!(!object_targets(&g).contains(&r), "another");
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert!(named(&g, 0, "Grizzly Bears").is_empty());
+    assert!(g.obj(r).tapped);
+    advance(&mut g, |g| {
+        g.step == Step::End && g.items.is_empty() && !named(g, 0, "Grizzly Bears").is_empty()
+    });
+    assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1);
+}
+
+#[test]
+fn serra_avatar_is_as_big_as_your_life_and_shuffles_back() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Serra Avatar");
+    assert_eq!((g.power(a), g.toughness(a)), (40, 40));
+    g.players[0].life = 12;
+    assert_eq!(g.power(a), 12);
+    let lib = g.players[0].library.len();
+    murder(&mut g, a, first);
+    assert_eq!(g.obj(a).zone, Zone::Library);
+    assert_eq!(g.players[0].library.len(), lib + 1);
+}

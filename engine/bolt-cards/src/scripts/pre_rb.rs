@@ -404,6 +404,29 @@ pub fn script(name: &str) -> Option<Script> {
                 }
             },
         ),
+        // ---- Batch 6 ----
+        "Mistmeadow Witch" => s(
+            &["{2}{W}{U}: Exile target creature. Return that card to the battlefield under its owner's control at the beginning of the next end step."],
+            |d, _| {
+                activated(d, "{2}{W}{U}", false, vec![CREATURE], vec![Effect::Flicker(0)]);
+            },
+        ),
+        "Roon of the Hidden Realm" => s(
+            &["{2}, {T}: Exile another target creature. Return that card to the battlefield under its owner's control at the beginning of the next end step."],
+            |d, _| {
+                activated(d, "{2}", true, vec![Filter { other: true, ..CREATURE }], vec![Effect::Flicker(0)]);
+            },
+        ),
+        "Serra Avatar" => s(
+            &[
+                "Serra Avatar's power and toughness are each equal to your life total.",
+                "When Serra Avatar is put into a graveyard from anywhere, shuffle it into its owner's library.",
+            ],
+            |d, _| {
+                d.lp_q.pt_controller_life = true;
+                on(d, When::PutIntoGraveyardFromAnywhere, vec![], vec![Effect::ShuffleSourceFromGraveyardIntoLibrary]);
+            },
+        ),
         _ => None,
     }
 }
@@ -451,4 +474,7 @@ pub const PRE_RB_SCRIPTED: &[&str] = &[
     "Bant Panorama",
     "Wretched Confluence",
     "Saltcrusted Steppe",
+    "Mistmeadow Witch",
+    "Roon of the Hidden Realm",
+    "Serra Avatar",
 ];
