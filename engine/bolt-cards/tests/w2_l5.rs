@@ -216,6 +216,13 @@ fn every_lane_w2_l5_card_is_supported() {
     // Null Elemental Blast: no "multicolored permanent" target filter.
     // Mavren Fein, Dusk Apostle: no "one or more nontoken <subtype> you control attack" trigger.
     // Elvish Champion: no scope for other Elves of every player with +1/+1 and forestwalk.
+    // Glint-Sleeve Siphoner: no "you may pay {E}{E}" in a trigger.
+    // Syr Elenora, the Discerning: no power-only hand-size P/T (pt_hand_size sets both).
+    // Desolation Giant: no "destroy all other creatures you control".
+    // Riveteers Charm: no "exile the top three, play them until your next end step".
+    // Tanglespan Lookout: no "an Aura you control enters" trigger (only the cast-Aura one).
+    // Hobgoblin Bandit Lord: no count of Goblins that entered under your control this turn.
+    // Mabel, Heir to Cragflame: needs the "Cragflame" legendary Equipment token.
     for name in bolt_cards::scripts::W2_L5_SCRIPTED {
         supported(name);
     }
@@ -480,4 +487,38 @@ fn aether_hub_gets_energy_and_spends_it_for_any_color() {
     assert_eq!(g.players[0].energy, 0);
     assert_eq!(g.players[0].pool.len(), n + 1);
     assert!(!g.legal_actions().contains(&Action::Activate(hub, 0)));
+}
+
+#[test]
+fn brass_squire_attaches_equipment_to_a_creature() {
+    let mut g = game2();
+    let sq = put(&mut g, 0, "Brass Squire");
+    let boots = put(&mut g, 0, "Swiftfoot Boots");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(sq, 0));
+    run(&mut g, pick(vec![Target::Object(boots), Target::Object(bear)]));
+    assert_eq!(g.obj(boots).attached_to.map(|(x, _)| x), Some(bear));
+    assert!(g.obj(sq).tapped);
+}
+
+#[test]
+fn scene_of_the_crime_taps_a_creature_for_any_color_and_cracks_for_a_card() {
+    let g = game2();
+    assert!(g.defs[cid("Scene of the Crime")].enters_tapped);
+    let mut g = game2();
+    let s = put(&mut g, 0, "Scene of the Crime");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let n = g.players[0].pool.len();
+    act(&mut g, Action::ActivateWith(s, 0, bear));
+    settle(&mut g);
+    assert!(g.obj(bear).tapped && g.obj(s).tapped);
+    assert_eq!(g.players[0].pool.len(), n + 1);
+
+    let mut g = game2();
+    let s = put(&mut g, 0, "Scene of the Crime");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(s, 1));
+    settle(&mut g);
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), before + 1);
 }

@@ -144,6 +144,37 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].lppa_energy = 1;
             },
         ),
+        // Sigarda's Aid's attach (lane S), with Cloud's Equipment filter (pg_lp_f).
+        "Brass Squire" => s(&["{T}: Attach target Equipment you control to target creature you control."], |d, _| {
+            let equipment = Filter {
+                players: false,
+                creatures: false,
+                planeswalkers: false,
+                artifacts: true,
+                subtype: Some("Equipment"),
+                controller: Controller::You,
+                ..Filter::ANY
+            };
+            let attach = Effect::LaneLpS(bolt_core::LpSEffect::AttachSlotTo { what: 0, to: 1 });
+            activated(d, "", true, vec![equipment, YOUR_CREATURE], vec![attach]);
+        }),
+        // As Holdout Settlement (nl_na), entering tapped, with Fiery Islet's sacrifice-draw minus {T}.
+        "Scene of the Crime" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {C}.",
+                "{T}, Tap an untapped creature you control: Add one mana of any color.",
+                "{2}, Sacrifice this land: Draw a card.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let n = activated(d, "", true, vec![], vec![Effect::AddManaAnyColor]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -168,4 +199,6 @@ pub const W2_L5_SCRIPTED: &[&str] = &[
     "Aerial Responder",
     "Goblin War Strike",
     "Aether Hub",
+    "Brass Squire",
+    "Scene of the Crime",
 ];
