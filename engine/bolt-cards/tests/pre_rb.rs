@@ -527,3 +527,162 @@ fn golgari_charm_destroys_an_enchantment() {
     run(&mut g, pick(vec![Target::Object(e)]));
     assert_eq!(g.obj(e).zone, Zone::Graveyard);
 }
+
+/// Seat 0 attacks seat `q` with `attacker` (no blocks) through combat damage, saying yes to every
+/// optional choice (myriad copies).
+fn attack_yes(g: &mut Game, attacker: ObjId, q: usize) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    if g.multi_combat {
+        act(g, Action::AttackPlayer(attacker, q));
+    } else {
+        act(g, Action::Attack(attacker));
+    }
+    act(g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => yes_or_first(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn caller_of_the_pack_myriad_hits_the_other_opponents() {
+    let mut g = multi(3);
+    let c = put(&mut g, 0, "Caller of the Pack");
+    attack_yes(&mut g, c, 1);
+    assert_eq!(life(&g), vec![40, 32, 32]);
+}
+
+#[test]
+fn banshee_of_the_dread_choir_makes_the_player_it_hits_discard() {
+    let mut g = multi(3);
+    let b = put(&mut g, 0, "Banshee of the Dread Choir");
+    let hands: Vec<usize> = (0..3).map(|p| g.players[p].hand.len()).collect();
+    attack_yes(&mut g, b, 1);
+    assert_eq!(life(&g), vec![40, 36, 36]);
+    assert_eq!(g.players[1].hand.len(), hands[1] - 1);
+    assert_eq!(
+        g.players[2].hand.len(),
+        hands[2] - 1,
+        "the myriad copy's own trigger"
+    );
+}
+
+#[test]
+fn banshee_alone_makes_only_the_hit_player_discard() {
+    let mut g = multi(3);
+    let b = put(&mut g, 0, "Banshee of the Dread Choir");
+    let hands: Vec<usize> = (0..3).map(|p| g.players[p].hand.len()).collect();
+    attack(&mut g, b, 1);
+    let lives = life(&g);
+    assert_eq!(lives[1], 36);
+    assert_eq!(g.players[1].hand.len(), hands[1] - 1);
+    if lives[2] == 40 {
+        assert_eq!(g.players[2].hand.len(), hands[2]);
+    }
+}
+
+#[test]
+fn lotleth_troll_grows_from_discarded_creatures_and_regenerates() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Lotleth Troll");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(t, 0, bears));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(g.power(t), 3);
+    act(&mut g, Action::Activate(t, 1));
+    settle(&mut g);
+    murder(&mut g, t, first);
+    assert_eq!(g.obj(t).zone, Zone::Battlefield, "regenerated");
+}
+
+#[test]
+fn stonecloaker_returns_a_creature_and_exiles_a_graveyard_card() {
+    let mut g = game2();
+    let gy = graveyard(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Stonecloaker");
+    cast_with(&mut g, c, pick(vec![Target::Object(gy)]));
+    assert_eq!(g.obj(gy).zone, Zone::Exile);
+    assert_eq!(g.obj(c).zone, Zone::Hand, "its only creature returns itself");
+}
+
+#[test]
+fn raven_familiar_takes_one_of_three_and_has_echo() {
+    let mut g = game2();
+    let size = g.players[0].hand.len();
+    let lib = g.players[0].library.len();
+    let c = hand(&mut g, 0, "Raven Familiar");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.players[0].hand.len(), size + 1);
+    assert_eq!(g.players[0].library.len(), lib - 1);
+    assert_eq!(g.def_of(c).triggers.len(), 2, "echo and the look");
+}
+
+#[test]
+fn cloudthresher_hits_fliers_and_each_player() {
+    let mut g = game_with(2, 8);
+    let f = put(&mut g, 1, "Thornwind Faeries");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Cloudthresher");
+    cast_with(&mut g, c, first);
+    assert_eq!(life(&g), vec![38, 38]);
+    assert_eq!(g.obj(f).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+}
+
+#[test]
+fn cloudthresher_evoked_is_sacrificed() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Cloudthresher");
+    act(&mut g, Action::CastAlternative(c));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![38, 38]);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn deceiver_exarch_taps_an_opponents_permanent() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let c = hand(&mut g, 0, "Deceiver Exarch");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        let t = Action::Target(Target::Object(ring));
+        if l.contains(&t) {
+            t
+        } else if l.contains(&Action::Mode(1)) {
+            Action::Mode(1)
+        } else {
+            l[0]
+        }
+    });
+    assert!(g.obj(ring).tapped);
+}
+
+#[test]
+fn kirtars_wrath_destroys_all_and_with_threshold_makes_spirits() {
+    let mut g = game_with(2, 8);
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Kirtar's Wrath");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    assert!(tokens(&g, 0, "Spirit").is_empty());
+    for _ in 0..7 {
+        graveyard(&mut g, 0, "Grizzly Bears");
+    }
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Kirtar's Wrath");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    let spirits = tokens(&g, 0, "Spirit");
+    assert_eq!(spirits.len(), 2);
+    assert!(g.keywords(spirits[0]).has(Keywords::FLYING));
+}

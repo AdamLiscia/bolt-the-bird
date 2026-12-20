@@ -151,6 +151,90 @@ pub fn script(name: &str) -> Option<Script> {
                 )
             },
         ),
+        // ---- Batch 2 ----
+        "Caller of the Pack" => s(&["Myriad"], |d, _| d.mana_ext.myriad = 1),
+        "Banshee of the Dread Choir" => s(
+            &["Myriad", "Whenever this creature deals combat damage to a player, that player discards a card."],
+            |d, _| {
+                d.mana_ext.myriad = 1;
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::Discard { who: Who::EachOpponent, n: 1 }]);
+                d.mp_pb.that_player = true; // more than two players: the player it hit
+            },
+        ),
+        "Lotleth Troll" => s(
+            &["Discard a creature card: Put a +1/+1 counter on this creature.", "{B}: Regenerate this creature."],
+            |d, _| {
+                let n = activated(d, "", false, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                d.activated[n].discard_creature_card = true;
+                activated(d, "{B}", false, vec![], vec![Effect::RegenerateSelf]);
+            },
+        ),
+        "Stonecloaker" => s(
+            &[
+                "When this creature enters, return a creature you control to its owner's hand.",
+                "When this creature enters, exile target card from a graveyard.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::ReturnCreatureYouControl]);
+                on(d, When::Enters, vec![graveyard_cards(false, Controller::Any)], vec![Effect::Exile(0)]);
+            },
+        ),
+        "Raven Familiar" => s(
+            &[
+                "Echo {2}{U}",
+                "When this creature enters, look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.",
+            ],
+            |d, _| {
+                let echo = ManaCost::parse("{2}{U}").expect("cost");
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Echo(echo)]);
+                let look = Effect::LookAtTop { n: 3, pick: Pick::Any, chosen_to: LookTo::Hand, rest_to: LookRest::BottomAnyOrderTakeOne };
+                on(d, When::Enters, vec![], vec![look]);
+            },
+        ),
+        "Cloudthresher" => s(
+            &[
+                "When this creature enters, it deals 2 damage to each creature with flying and each player.",
+                "Evoke {2}{G}{G}",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![damage(2, Recipient::FliersAndEachPlayer)]);
+                d.alt_cost = Some((ManaCost::parse("{2}{G}{G}").expect("cost"), 0));
+                d.mana_ext.evoke = true;
+                on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
+            },
+        ),
+        "Deceiver Exarch" => s(
+            &[
+                "When this creature enters, choose one \u{2014}",
+                "\u{2022} Untap target permanent you control.",
+                "\u{2022} Tap target permanent an opponent controls.",
+            ],
+            |d, _| {
+                let yours = Filter { controller: Controller::You, ..PERMANENT };
+                let theirs = Filter { controller: Controller::Opponent, ..PERMANENT };
+                on_modal(
+                    d,
+                    When::Enters,
+                    None,
+                    vec![
+                        Ability::new(vec![yours], vec![Effect::UntapTarget(0)]),
+                        Ability::new(vec![theirs], vec![Effect::Tap(0)]),
+                    ],
+                );
+            },
+        ),
+        "Kirtar's Wrath" => s(
+            &[
+                "Destroy all creatures. They can't be regenerated.",
+                "Threshold \u{2014} If there are seven or more cards in your graveyard, instead destroy all creatures, then create two 1/1 white Spirit creature tokens with flying. Creatures destroyed this way can't be regenerated.",
+            ],
+            |d, t| {
+                let spirits = Effect::CreateToken { who: Who::You, def: t.spirit, n: 2 };
+                let mut a = Ability::new(vec![], vec![Effect::DestroyAllCreaturesNoRegen, Effect::StopUnlessCondition, spirits]);
+                a.condition = Some(Condition::Threshold);
+                d.spell = Some(a);
+            },
+        ),
         _ => None,
     }
 }
@@ -177,4 +261,12 @@ pub const PRE_RB_SCRIPTED: &[&str] = &[
     "Barter in Blood",
     "Death Grasp",
     "Golgari Charm",
+    "Caller of the Pack",
+    "Banshee of the Dread Choir",
+    "Lotleth Troll",
+    "Stonecloaker",
+    "Raven Familiar",
+    "Cloudthresher",
+    "Deceiver Exarch",
+    "Kirtar's Wrath",
 ];
