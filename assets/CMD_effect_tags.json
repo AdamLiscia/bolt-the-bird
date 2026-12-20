@@ -32404,7 +32404,7 @@
 },
 {
 "name": "Nightmare Unmaking",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -32414,7 +32414,7 @@
 },
 {
 "name": "Nymris, Oona's Trickster",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -32424,28 +32424,30 @@
 },
 {
 "name": "Oona, Queen of the Fae",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Orcish Siegemaster",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Picklock Prankster // Free the Fae",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Quickling",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Rampaging War Mammoth",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Reckless Spite",
@@ -32469,23 +32471,25 @@
 },
 {
 "name": "Saruman, the White Hand",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Sauron, Lord of the Rings",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Shadow Puppeteers",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Shelob, Dread Weaver",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Spellscorn Coven // Take It Back",
@@ -32494,12 +32498,12 @@
 },
 {
 "name": "Subjugate the Hobbits",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Summons of Saruman",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -32509,8 +32513,11 @@
 },
 {
 "name": "Tegwyll's Scouring",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Tegwyll, Duke of Splendor",
@@ -32521,32 +32528,38 @@
 },
 {
 "name": "The Balrog of Moria",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal",
+"draw",
+"ramp"
+]
 },
 {
 "name": "The Mouth of Sauron",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Theoretical Duplication",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Thrilling Encore",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Too Greedily, Too Deep",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage"
+]
 },
 {
 "name": "Treason of Isengard",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -32558,13 +32571,17 @@
 },
 {
 "name": "Voracious Fell Beast",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Wake the Dragon",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage"
+]
 },
 {
 "name": "Faerie",
@@ -32588,7 +32605,7 @@
 },
 {
 "name": "Archfiend of Depravity",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -32601,93 +32618,115 @@
 },
 {
 "name": "Banishment",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal",
+"targets_opponents"
+]
 },
 {
 "name": "Banon, the Returners' Leader",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Basri's Lieutenant",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Celes, Rune Knight",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Circle of Confinement",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal",
+"targets_opponents"
+]
 },
 {
 "name": "Clockwork Dragon",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Clockwork Servant",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Cloud Key",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Coin of Fate",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Combustible Gearhulk",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage",
+"draw"
+]
 },
 {
 "name": "Cyan, Vengeful Samurai",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Defenders of Humanity",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Dimensional Breach",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Edgar, Master Machinist",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Espers to Magicite",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Exclusion Ritual",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Faith's Fetters",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Flayer of the Hatebound",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage"
+]
 },
 {
 "name": "For the Emperor!",
@@ -32696,12 +32735,14 @@
 },
 {
 "name": "Gau, Feral Youth",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage"
+]
 },
 {
 "name": "General Leo Cristophe",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -32711,8 +32752,10 @@
 },
 {
 "name": "Grasp of Fate",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal"
+]
 },
 {
 "name": "Idyllic Grange",
@@ -32723,12 +32766,12 @@
 },
 {
 "name": "Ingenious Smith",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Interceptor, Shadow's Hound",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -32741,7 +32784,7 @@
 },
 {
 "name": "Kefka, Dancing Mad",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -32774,67 +32817,80 @@
 },
 {
 "name": "Launch the Fleet",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Lavabrink Venturer",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Lembas",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Locke, Treasure Hunter",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Mace of the Valiant",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Mentor of the Meek",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Mirrorworks",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Mobilized District",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Mog, Moogle Warrior",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Myojin of Blooming Dawn",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Nevermore",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Palace Jailer",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal",
+"targets_opponents"
+]
 },
 {
 "name": "Phoenix Down",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -32864,33 +32920,43 @@
 },
 {
 "name": "Ravnica at War",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Rejoin the Fight",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Ruin Grinder",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw",
+"ramp"
+]
 },
 {
 "name": "Rune of Sustenance",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Runed Halo",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Sabin, Master Monk",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Sacred Peaks",
@@ -32899,27 +32965,37 @@
 },
 {
 "name": "Sceptre of Eternal Glory",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Scholar of New Horizons",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Setzer, Wandering Gambler",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage",
+"ramp"
+]
 },
 {
 "name": "Shadow, Mysterious Assassin",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage",
+"draw"
+]
 },
 {
 "name": "Siegfried, Famed Swordsman",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -32946,28 +33022,32 @@
 },
 {
 "name": "Stitch Together",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Stoic Farmer",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Stonecoil Serpent",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Strago and Relm",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Summon: Esper Valigarmanda",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Terra, Herald of Hope",
@@ -32976,12 +33056,14 @@
 },
 {
 "name": "The Falcon, Airship Restored",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage"
+]
 },
 {
 "name": "The Warring Triad",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -32993,18 +33075,23 @@
 },
 {
 "name": "Tragic Arrogance",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Umaro, Raging Yeti",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage",
+"draw"
+]
 },
 {
 "name": "Untaidake, the Cloud Keeper",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Urza's Factory",
@@ -33018,23 +33105,30 @@
 },
 {
 "name": "Altered Ego",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Benevolent Hydra",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"targets_yours"
+]
 },
 {
 "name": "Brass Infiniscope",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw",
+"ramp"
+]
 },
 {
 "name": "Commander's Insight",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Decisive Denial",
@@ -33049,17 +33143,19 @@
 },
 {
 "name": "Deekah, Fractal Theorist",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Elementalist's Palette",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Elusive Otter // Grove's Bounty",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -33079,62 +33175,74 @@
 },
 {
 "name": "Expansion Algorithm",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Fractal Harness",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Guardian Augmenter",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Ingenious Prodigy",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Kinetic Ooze",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw"
+]
 },
 {
 "name": "Lattice Library",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Mana Bloom",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"ramp"
+]
 },
 {
 "name": "Nev, the Practical Dean",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Nexus Mentality",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"draw",
+"targets_yours"
+]
 },
 {
 "name": "Open the Way",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
 "name": "Oversimplify",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"removal",
+"wipe"
+]
 },
 {
 "name": "Owlin Spiralmancer",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -33154,12 +33262,14 @@
 },
 {
 "name": "Primo, the Unbounded",
-"source": "script",
-"tags": []
+"source": "text",
+"tags": [
+"damage"
+]
 },
 {
 "name": "Quandrix Apprentice",
-"source": "script",
+"source": "text",
 "tags": []
 },
 {
@@ -33704,6 +33814,788 @@
 },
 {
 "name": "Crab",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ambassador K'Ehleyr",
+"source": "script",
+"tags": []
+},
+{
+"name": "B'Elanna Torres, Scrapper",
+"source": "script",
+"tags": []
+},
+{
+"name": "Beverly Crusher, Ship's Doctor",
+"source": "script",
+"tags": []
+},
+{
+"name": "Captain Janeway, Endgame",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Chief Miles O'Brien",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Chronomantic Escape",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cmdr. Troi, Outgoing Empath",
+"source": "script",
+"tags": []
+},
+{
+"name": "Commander William Riker",
+"source": "script",
+"tags": [
+"draw",
+"targets_opponents"
+]
+},
+{
+"name": "Data, Exploring Humanity",
+"source": "script",
+"tags": []
+},
+{
+"name": "Dr. Pulaski, Cynical Clinician",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ensign Harry Kim, Operations",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ezri Dax, Newly Joined",
+"source": "script",
+"tags": []
+},
+{
+"name": "Fractured Identity",
+"source": "script",
+"tags": []
+},
+{
+"name": "Geordi La Forge, Innovator",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Guinan, Ancient Advisor",
+"source": "script",
+"tags": []
+},
+{
+"name": "Julian Bashir, Frontier Doctor",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Kes, Evolving Telepath",
+"source": "script",
+"tags": []
+},
+{
+"name": "Malfunctioning Holodeck",
+"source": "script",
+"tags": [
+"removal",
+"targets_opponents"
+]
+},
+{
+"name": "On the Shoulders of Giants",
+"source": "script",
+"tags": []
+},
+{
+"name": "Reg Barclay, Fidgety Fantasist",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ro Laren, Double Agent",
+"source": "script",
+"tags": [
+"damage",
+"draw"
+]
+},
+{
+"name": "Rom and Leeta, Unlikely Pair",
+"source": "script",
+"tags": []
+},
+{
+"name": "Seven of Nine, Tertiary Adjunct",
+"source": "script",
+"tags": []
+},
+{
+"name": "Spot, Felis catus",
+"source": "script",
+"tags": []
+},
+{
+"name": "Stonespeaker Crystal",
+"source": "script",
+"tags": [
+"draw",
+"ramp"
+]
+},
+{
+"name": "Temporal Tribulation",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Tom Paris, Risk-Taker",
+"source": "script",
+"tags": []
+},
+{
+"name": "Tuvok, Chief Tactical Officer",
+"source": "script",
+"tags": []
+},
+{
+"name": "U.S.S. Defiant, Tough Little Ship",
+"source": "script",
+"tags": []
+},
+{
+"name": "U.S.S. Enterprise-C, Time-Tossed",
+"source": "script",
+"tags": []
+},
+{
+"name": "U.S.S. Enterprise-E, Sovereign",
+"source": "script",
+"tags": [
+"removal",
+"wipe"
+]
+},
+{
+"name": "U.S.S. Prometheus, Prototype",
+"source": "script",
+"tags": []
+},
+{
+"name": "U.S.S. Stargazer, Here and There",
+"source": "script",
+"tags": []
+},
+{
+"name": "Unification",
+"source": "script",
+"tags": []
+},
+{
+"name": "Vic Fontaine, One Night Only",
+"source": "script",
+"tags": []
+},
+{
+"name": "Worf, Son of Mogh",
+"source": "script",
+"tags": []
+},
+{
+"name": "Alexander, Ship's Fool",
+"source": "script",
+"tags": []
+},
+{
+"name": "Blood-Sport Champion",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cha'DIch Investigator",
+"source": "script",
+"tags": []
+},
+{
+"name": "Chancellor Gorkon",
+"source": "script",
+"tags": [
+"removal"
+]
+},
+{
+"name": "Concerted Effort",
+"source": "script",
+"tags": []
+},
+{
+"name": "Curzon Dax, Bound by Blood",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ferocious Colonist",
+"source": "script",
+"tags": []
+},
+{
+"name": "Gagh Slinger",
+"source": "script",
+"tags": [
+"damage"
+]
+},
+{
+"name": "Galvanizing Tenor",
+"source": "script",
+"tags": []
+},
+{
+"name": "Glory to the Empire!",
+"source": "script",
+"tags": []
+},
+{
+"name": "Gnarling Targ",
+"source": "script",
+"tags": []
+},
+{
+"name": "Grilka, Widowed Warrior",
+"source": "script",
+"tags": []
+},
+{
+"name": "I.K.S. Negh'Var, Imperial Flagship",
+"source": "script",
+"tags": []
+},
+{
+"name": "Imperial Hullbreachers",
+"source": "script",
+"tags": []
+},
+{
+"name": "Indelicate Healer",
+"source": "script",
+"tags": []
+},
+{
+"name": "K't'inga-Class Battle Cruiser",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "K'Vort-Class Raider",
+"source": "script",
+"tags": []
+},
+{
+"name": "Kang, Suspicious Captain",
+"source": "script",
+"tags": []
+},
+{
+"name": "Koloth, Tribble Hunter",
+"source": "script",
+"tags": []
+},
+{
+"name": "Kor, Cause of Vengeance",
+"source": "script",
+"tags": []
+},
+{
+"name": "Korok, Liberated Rage",
+"source": "script",
+"tags": []
+},
+{
+"name": "Kurn, Son of Mogh",
+"source": "script",
+"tags": []
+},
+{
+"name": "Martok, Hero of the Empire",
+"source": "script",
+"tags": []
+},
+{
+"name": "Merciful Mandate",
+"source": "script",
+"tags": []
+},
+{
+"name": "Own the Day",
+"source": "script",
+"tags": []
+},
+{
+"name": "Pest Control",
+"source": "script",
+"tags": []
+},
+{
+"name": "Qo'noS Quartermaster",
+"source": "script",
+"tags": []
+},
+{
+"name": "Right of Vengeance",
+"source": "script",
+"tags": []
+},
+{
+"name": "Rite of Ascension",
+"source": "script",
+"tags": []
+},
+{
+"name": "Rite of Oblivion",
+"source": "script",
+"tags": []
+},
+{
+"name": "Sins of the Father",
+"source": "script",
+"tags": []
+},
+{
+"name": "The Beacon of Kahless",
+"source": "script",
+"tags": []
+},
+{
+"name": "The Promise of Kahless",
+"source": "script",
+"tags": []
+},
+{
+"name": "The Sword of Kahless",
+"source": "script",
+"tags": []
+},
+{
+"name": "Voq, Torchbearer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Amanda Grayson, Logic's Link",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Balance of Terror",
+"source": "script",
+"tags": [
+"removal",
+"targets_yours"
+]
+},
+{
+"name": "Captain Kirk, Boldly Going",
+"source": "script",
+"tags": []
+},
+{
+"name": "Chief Kyle, Transporter Tech",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Chief Montgomery Scott",
+"source": "script",
+"tags": []
+},
+{
+"name": "Christine Chapel, Combat Medic",
+"source": "script",
+"tags": []
+},
+{
+"name": "Cold-Blooded Crew",
+"source": "script",
+"tags": [
+"ramp"
+]
+},
+{
+"name": "Colossal Clone Master",
+"source": "script",
+"tags": []
+},
+{
+"name": "Command Chair",
+"source": "script",
+"tags": []
+},
+{
+"name": "Fleet Captain Christopher Pike",
+"source": "script",
+"tags": []
+},
+{
+"name": "Giant Space Amoeba",
+"source": "script",
+"tags": [
+"targets_opponents"
+]
+},
+{
+"name": "Janice Rand, Essential Aide",
+"source": "script",
+"tags": []
+},
+{
+"name": "Jefferies Tube",
+"source": "script",
+"tags": [
+"draw",
+"ramp",
+"targets_yours"
+]
+},
+{
+"name": "Lieutenant Hikaru Sulu",
+"source": "script",
+"tags": []
+},
+{
+"name": "Lieutenant Nyota Uhura",
+"source": "script",
+"tags": []
+},
+{
+"name": "Lt. Arex, Ever-Adapting",
+"source": "script",
+"tags": []
+},
+{
+"name": "M'Ress, Crew Coordinator",
+"source": "script",
+"tags": []
+},
+{
+"name": "McCoy, Not a Bricklayer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Pavel Chekov, First Posting",
+"source": "script",
+"tags": []
+},
+{
+"name": "Planet Killer",
+"source": "script",
+"tags": []
+},
+{
+"name": "S.S. Botany Bay",
+"source": "script",
+"tags": []
+},
+{
+"name": "Sam Kirk, Xenoanthropologist",
+"source": "script",
+"tags": []
+},
+{
+"name": "Shore Leave Planet",
+"source": "script",
+"tags": []
+},
+{
+"name": "Shuttlecraft Galileo",
+"source": "script",
+"tags": []
+},
+{
+"name": "Starfleet Communicator",
+"source": "script",
+"tags": []
+},
+{
+"name": "Starship Enterprise",
+"source": "script",
+"tags": [
+"draw"
+]
+},
+{
+"name": "Syndicate Liquidators",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "T'Pring, Never Parted",
+"source": "script",
+"tags": []
+},
+{
+"name": "The Guardian of Forever",
+"source": "script",
+"tags": []
+},
+{
+"name": "Tribble Cluster",
+"source": "script",
+"tags": []
+},
+{
+"name": "U.S.S. Defiant, Mirror Migrant",
+"source": "script",
+"tags": []
+},
+{
+"name": "U.S.S. Farragut, Bold Explorer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Ambulatory Reactor",
+"source": "script",
+"tags": []
+},
+{
+"name": "Assimilate the Wounded",
+"source": "script",
+"tags": []
+},
+{
+"name": "Assimilation Assessor",
+"source": "script",
+"tags": []
+},
+{
+"name": "Battle of Wolf 359",
+"source": "script",
+"tags": []
+},
+{
+"name": "Borg Incursion",
+"source": "script",
+"tags": []
+},
+{
+"name": "Class-4 Tactical Cube",
+"source": "script",
+"tags": []
+},
+{
+"name": "Co-Option Adjutant",
+"source": "script",
+"tags": []
+},
+{
+"name": "Collective Override",
+"source": "script",
+"tags": []
+},
+{
+"name": "Command Subadjunct",
+"source": "script",
+"tags": []
+},
+{
+"name": "Conquest Mission",
+"source": "script",
+"tags": []
+},
+{
+"name": "Darksteel Plate",
+"source": "script",
+"tags": [
+"targets_yours"
+]
+},
+{
+"name": "Deliver from Chaos",
+"source": "script",
+"tags": []
+},
+{
+"name": "Extraction Integrant",
+"source": "script",
+"tags": []
+},
+{
+"name": "Gift of Perfection",
+"source": "script",
+"tags": []
+},
+{
+"name": "Hive Mind Coprocessor",
+"source": "script",
+"tags": []
+},
+{
+"name": "Hugh, First of Many",
+"source": "script",
+"tags": []
+},
+{
+"name": "Join the Collective",
+"source": "script",
+"tags": []
+},
+{
+"name": "Jurati, Cordial Queen",
+"source": "script",
+"tags": []
+},
+{
+"name": "Locutus of Borg",
+"source": "script",
+"tags": []
+},
+{
+"name": "Locutus, the One Who Speaks",
+"source": "script",
+"tags": [
+"damage"
+]
+},
+{
+"name": "Maturation Chamber",
+"source": "script",
+"tags": []
+},
+{
+"name": "One, Borg Evolved",
+"source": "script",
+"tags": []
+},
+{
+"name": "Optimization Annex",
+"source": "script",
+"tags": []
+},
+{
+"name": "Queen's Diamond",
+"source": "script",
+"tags": []
+},
+{
+"name": "Reclamation Specialist",
+"source": "script",
+"tags": []
+},
+{
+"name": "Reconnaissance Partition",
+"source": "script",
+"tags": [
+"draw",
+"ramp"
+]
+},
+{
+"name": "Stratagem Emulator",
+"source": "script",
+"tags": []
+},
+{
+"name": "Supplementation Node",
+"source": "script",
+"tags": []
+},
+{
+"name": "Tempered Steel",
+"source": "script",
+"tags": []
+},
+{
+"name": "The Best of Both Worlds",
+"source": "script",
+"tags": []
+},
+{
+"name": "Thirst for Knowledge",
+"source": "script",
+"tags": []
+},
+{
+"name": "Transwarp Hub",
+"source": "script",
+"tags": []
+},
+{
+"name": "Type-03 Borg Vessel",
+"source": "script",
+"tags": []
+},
+{
+"name": "Võx, Child of the Collective",
+"source": "script",
+"tags": []
+},
+{
+"name": "Jean-Luc Picard, Luminary",
+"source": "script",
+"tags": []
+},
+{
+"name": "Worf, Defiant Commander",
+"source": "script",
+"tags": []
+},
+{
+"name": "Commander Spock",
+"source": "script",
+"tags": []
+},
+{
+"name": "The Borg Queen",
+"source": "script",
+"tags": []
+},
+{
+"name": "Klingon Warrior",
+"source": "script",
+"tags": []
+},
+{
+"name": "Borg",
+"source": "script",
+"tags": []
+},
+{
+"name": "Officer",
+"source": "script",
+"tags": []
+},
+{
+"name": "Tribble",
 "source": "script",
 "tags": []
 }
