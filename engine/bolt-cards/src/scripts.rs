@@ -1771,6 +1771,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     "elemental_5_5_red_green", // "a 5/5 red and green Elemental creature token"
     "golem_3_3_enchantment_artifact", // "a 3/3 colorless Golem enchantment artifact creature token"
     "karox_bladewing",         // "Karox Bladewing, a legendary 4/4 red Dragon creature token with flying"
+    // Cards week 12-20, lane WB: Faerie Formation; Elemental Eruption.
+    "faerie_1_1_blue_flying", // "a 1/1 blue Faerie creature token with flying"
+    "dragon_elemental_4_4_red_flying_prowess", // "a 4/4 red Dragon Elemental creature token with flying and prowess"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2113,6 +2116,37 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             );
             t.types.legendary = true;
             Some(t)
+        }
+        // Faerie Formation: "a 1/1 blue Faerie creature token with flying".
+        "faerie_1_1_blue_flying" => Some(token(
+            "Faerie",
+            "Faerie",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, true, false, false, false],
+        )),
+        // Elemental Eruption: "a 4/4 red Dragon Elemental creature token with flying and prowess"
+        // (prowess as the Otter's).
+        "dragon_elemental_4_4_red_flying_prowess" => {
+            let mut d = token(
+                "Dragon Elemental",
+                "Dragon Elemental",
+                4,
+                4,
+                Keywords::FLYING,
+                [false, false, false, true, false],
+            );
+            on(
+                &mut d,
+                When::YouCastNoncreature,
+                vec![],
+                vec![Effect::PumpSelf {
+                    power: 1,
+                    toughness: 1,
+                }],
+            );
+            Some(d)
         }
         _ => None,
     }

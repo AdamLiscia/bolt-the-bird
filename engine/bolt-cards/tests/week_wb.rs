@@ -849,3 +849,37 @@ fn tegwyll_pumps_other_faeries_and_draws_when_one_dies() {
     );
     assert_eq!(life(&g)[0], l - 1);
 }
+
+#[test]
+fn faerie_formation_makes_a_blue_faerie_flier_and_draws() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Faerie Formation");
+    let h = g.players[0].hand.len();
+    act(&mut g, Action::Activate(f, 0));
+    settle(&mut g);
+    let faeries = tokens(&g, 0, "Faerie");
+    assert_eq!(faeries.len(), 1);
+    let t = faeries[0];
+    assert_eq!(g.def_of(t).colors, [false, true, false, false, false], "blue");
+    assert!(g.keywords(t).has(Keywords::FLYING));
+    assert_eq!((g.power(t), g.toughness(t)), (1, 1));
+    assert_eq!(g.players[0].hand.len(), h + 1);
+}
+
+#[test]
+fn elemental_eruption_storms_dragon_elementals_with_prowess() {
+    let mut g = game2();
+    let opt = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, opt, first);
+    let e = hand(&mut g, 0, "Elemental Eruption");
+    cast_with(&mut g, e, first);
+    let made = tokens(&g, 0, "Dragon Elemental");
+    assert_eq!(made.len(), 2, "the original and one storm copy");
+    let d = made[0];
+    assert_eq!(g.def_of(d).colors, [false, false, false, true, false]);
+    assert!(g.keywords(d).has(Keywords::FLYING));
+    assert_eq!((g.power(d), g.toughness(d)), (4, 4));
+    let opt = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, opt, first);
+    assert_eq!((g.power(d), g.toughness(d)), (5, 5), "prowess");
+}

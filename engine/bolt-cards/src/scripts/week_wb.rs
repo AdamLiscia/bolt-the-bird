@@ -315,6 +315,19 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpPbAnotherSubtypeDies, vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]);
             },
         ),
+        "Faerie Formation" => s(&["{3}{U}: Create a 1/1 blue Faerie creature token with flying. Draw a card."], |d, t| {
+            let faerie = Effect::CreateToken { who: Who::You, def: t.grown("faerie_1_1_blue_flying"), n: 1 };
+            activated(d, "{3}{U}", false, vec![], vec![faerie, draw(1)]);
+        }),
+        // Lane WA's: storm as Grapeshot's (copies of a spell with no targets).
+        "Elemental Eruption" => s(
+            &["Create a 4/4 red Dragon Elemental creature token with flying and prowess.", "Storm"],
+            |d, t| {
+                let def = t.grown("dragon_elemental_4_4_red_flying_prowess");
+                spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def, n: 1 }]);
+                on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpell { storm: true }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -369,4 +382,6 @@ pub const WEEK_WB_SCRIPTED: &[&str] = &[
     "Spellscorn Coven // Take It Back",
     "Tainted Isle",
     "Tegwyll, Duke of Splendor",
+    "Faerie Formation",
+    "Elemental Eruption",
 ];
