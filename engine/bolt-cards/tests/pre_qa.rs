@@ -1,0 +1,352 @@
+//! NL Commander precons, lane QA. Scripts in src/scripts/pre_qa.rs. Helpers copied from
+//! tests/pre_pb.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    g.start_turn(turn, q);
+    advance(g, |g| {
+        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+/// One step with no choice of ours: pass, no attacks, no blocks, the first legal answer.
+fn step(g: &mut Game) {
+    let a = match g.pending {
+        Pending::Priority(_) => Action::PassPriority,
+        Pending::DeclareAttackers(_) => Action::FinishAttacks,
+        Pending::DeclareBlockers(_) => Action::FinishBlocks,
+        _ => *g
+            .legal_actions()
+            .first()
+            .unwrap_or_else(|| panic!("nothing legal at {:?} {:?} {:?}", g.pending, g.step, g.decision)),
+    };
+    act(g, a);
+}
+
+fn attach(g: &mut Game, gear: ObjId, to: ObjId) {
+    let zcc = g.obj(to).zcc;
+    g.objects[gear.0 as usize].attached_to = Some((to, zcc));
+}
+
+/// Seat 0 attacks seat `q` with `attacker` (no blocks), through combat damage, answering every
+/// choice with the first legal one.
+fn attack(g: &mut Game, attacker: ObjId, q: usize) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    if g.multi_combat {
+        act(g, Action::AttackPlayer(attacker, q));
+    } else {
+        act(g, Action::Attack(attacker));
+    }
+    act(g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        step(g);
+    }
+}
+
+/// The top `n` cards of `p`'s library (top first).
+fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
+    g.players[p].library.iter().rev().take(n).copied().collect()
+}
+
+/// Kills `victim` with player 0's Murder, answering the dies trigger with `f`.
+fn murder(g: &mut Game, victim: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    let m = hand(g, 0, "Murder");
+    act(g, Action::Cast(m));
+    act(g, Action::Target(Target::Object(victim)));
+    run(g, |g: &Game| f(g));
+}
+
+/// A second draw this turn (the draw step was the first), as tests/trc_ta.rs.
+fn second_draw(g: &mut Game) {
+    let sailor = put(g, 0, "Spectral Sailor");
+    act(g, Action::Activate(sailor, 0));
+    settle(g);
+}
+
+// Parked (need bolt-core pieces; see the lane report).
+#[test]
+fn every_lane_pre_qa_card_is_supported() {
+    for &name in bolt_cards::scripts::PRE_QA_SCRIPTED {
+        supported(name);
+    }
+}
+
+#[test]
+fn darksteel_ingot_is_indestructible_and_taps_for_any_color() {
+    let d = &set("CMD").unwrap().defs[cid("Darksteel Ingot")];
+    assert!(d.keywords.has(Keywords::INDESTRUCTIBLE));
+    assert_eq!(d.mana.as_ref().map(|m| m.colors), Some([true; 5]));
+}
+
+#[test]
+fn outlast_grants_flying_and_trample_to_creatures_with_counters() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Abzan Falconer");
+    let t = put(&mut g, 0, "Tuskguard Captain");
+    assert!(!g.keywords(f).has(Keywords::FLYING));
+    act(&mut g, Action::Activate(f, 0));
+    settle(&mut g);
+    assert!(g.obj(f).tapped);
+    assert_eq!(g.power(f), 3);
+    assert!(g.keywords(f).has(Keywords::FLYING));
+    assert!(g.keywords(f).has(Keywords::TRAMPLE), "Tuskguard's static");
+    assert!(!g.keywords(t).has(Keywords::FLYING));
+}
+
+#[test]
+fn blight_mamba_has_infect_and_regenerates() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Blight Mamba");
+    assert!(g.def_of(m).infect);
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    murder(&mut g, m, first);
+    assert_eq!(named(&g, 0, "Blight Mamba"), vec![m], "regenerated");
+    assert!(g.obj(m).tapped);
+}
+
+#[test]
+fn ichorclaw_myr_gets_two_when_blocked() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Ichorclaw Myr");
+    put(&mut g, 1, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(m));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        step(&mut g);
+    }
+    let bear = named(&g, 1, "Grizzly Bears")[0];
+    act(
+        &mut g,
+        Action::Block {
+            blocker: bear,
+            attacker: m,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    settle(&mut g);
+    assert_eq!(g.power(m), 3);
+}
+
+#[test]
+fn venomous_brutalizer_may_pay_to_proliferate() {
+    let mut g = game2();
+    g.players[1].poison = 2;
+    let b = hand(&mut g, 0, "Venomous Brutalizer");
+    let mut answers = vec![Action::Yes, Action::Mode(1), Action::Yes].into_iter();
+    cast_with(&mut g, b, move |g: &Game| {
+        let l = g.legal_actions();
+        answers.next().filter(|a| l.contains(a)).unwrap_or(l[0])
+    });
+    assert_eq!(g.players[1].poison, 3);
+    assert_eq!(g.def_of(b).toxic, 3);
+    let mut g = game2();
+    g.players[1].poison = 2;
+    let b = hand(&mut g, 0, "Venomous Brutalizer");
+    cast_with(&mut g, b, no_or_first);
+    assert_eq!(g.players[1].poison, 2, "not paid");
+}
+
+#[test]
+fn caress_of_phyrexia_hits_the_target_player() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Caress of Phyrexia");
+    let before = g.players[1].hand.len();
+    cast_with(&mut g, c, pick(vec![Target::Player(1)]));
+    assert_eq!(g.players[1].hand.len(), before + 3);
+    assert_eq!(g.players[1].life, 37);
+    assert_eq!(g.players[1].poison, 3);
+}
