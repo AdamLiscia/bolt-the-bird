@@ -251,7 +251,16 @@ fn every_lane_w2_l2_card_is_supported() {
     // Galvanizer (no untap-each-other-subtype), Improvised Arsenal and Bloodforged Battle-Axe (no
     // token copy of the source), Obsessive Skinner (no delirium trigger condition), Fists of Flame
     // (no pump per card drawn), Dauntless Dismantler (no destroy-all by mana value X), Vines of
-    // Vastwood (no opponents-can't-target grant). Not yet triaged: the rest of w2_l2.json.
+    // Vastwood (no opponents-can't-target grant). Second shift: Overgrowth (enchanted-land extra
+    // mana is one mana; no {G}{G}), Baru, Wurmspeaker (needs wurm_4_4_green; no reduction by
+    // greatest Wurm power), Coralhelm Commander (no level-gated static keyword or lord), Shatter
+    // the Sky (no per-player "controls power 4+" draw), Moldgraf Millipede (no counters per
+    // creature card in graveyard), Picklock Prankster (no "instant, sorcery, or Faerie from among
+    // milled cards to hand"), Surrak, the Hunt Caller and Gimli's Reckless Might (Formidable is an
+    // activation restriction only; no trigger condition), Thranduil's Company (no extra land drop
+    // conditioned on another Elf), Whiskerquill Scribe (no Valiant trigger), Blight Pile (no life
+    // loss per defender creature), Aerith Gainsborough (no dies: counters on each legendary per
+    // its own counters). Not yet triaged: the rest of w2_l2.json.
     for name in bolt_cards::scripts::W2_L2_SCRIPTED {
         supported(name);
     }
@@ -650,4 +659,21 @@ fn nephalia_smuggler_blinks_another_creature() {
     assert_eq!(back.len(), 1);
     assert!(g.obj(back[0]).zcc != zcc || back[0] != bear, "a new object");
     assert!(!g.obj(back[0]).tapped);
+}
+
+#[test]
+fn urzas_bauble_draws_at_the_next_upkeep() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Urza's Bauble");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(b, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), before, "not yet");
+    turn_of(&mut g, 4, 1);
+    assert_eq!(
+        g.players[0].hand.len(),
+        before + 1,
+        "drawn at the next turn's upkeep"
+    );
 }

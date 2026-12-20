@@ -287,6 +287,16 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{3}{U}", true, vec![another], vec![Effect::BlinkSlot(0)]);
             },
         ),
+        // Looking at a hand card is information only (as Gitaxian Probe); the delayed draw as
+        // Arcane Denial's (no spell in slot 1, so only you draw).
+        "Urza's Bauble" => s(
+            &["{T}, Sacrifice this artifact: Look at a card at random in target player's hand. You draw a card at the beginning of the next turn's upkeep."],
+            |d, _| {
+                let draw_later = Effect::NextUpkeepDraws { slot: 1, theirs: 0, yours: 1 };
+                let n = activated(d, "", true, vec![Filter::PLAYER], vec![draw_later]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -325,4 +335,5 @@ pub const W2_L2_SCRIPTED: &[&str] = &[
     "Markov Baron",
     "Ingenuity Engine",
     "Nephalia Smuggler",
+    "Urza's Bauble",
 ];
