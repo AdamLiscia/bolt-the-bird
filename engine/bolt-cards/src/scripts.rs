@@ -1836,6 +1836,11 @@ pub const GROWN_TOKENS: &[&str] = &[
     "sliver_1_1_colorless",          // Thrumming Hivepool: "two 1/1 colorless Sliver creature tokens"
     // Cards push 2, lane L1: lane L5's token park (Mabel, Heir to Cragflame).
     "cragflame", // "Cragflame, a legendary colorless Equipment artifact token"
+    // Cards push 2, lane L1: lanes L2 and L3's token parks (Dwarven Mine, Bovine Intervention,
+    // Conqueror's Pledge).
+    "dwarf_1_1_red",         // "a 1/1 red Dwarf creature token"
+    "ox_2_2_white",          // "a 2/2 white Ox creature token"
+    "kor_soldier_1_1_white", // "1/1 white Kor Soldier creature tokens"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2572,6 +2577,30 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             equip(&mut d, "{2}");
             Some(d)
         }
+        "dwarf_1_1_red" => Some(token(
+            "Dwarf",
+            "Dwarf",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        "ox_2_2_white" => Some(token(
+            "Ox",
+            "Ox",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        "kor_soldier_1_1_white" => Some(token(
+            "Kor Soldier",
+            "Kor Soldier",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
         _ => None,
     }
 }
