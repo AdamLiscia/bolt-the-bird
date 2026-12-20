@@ -368,6 +368,47 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{3}");
             },
         ),
+        // As Flare of Malice, with blue.
+        "Flare of Denial" => s(
+            &["You may sacrifice a nontoken blue creature rather than pay this spell's mana cost.", "Counter target spell."],
+            |d, _| {
+                d.mana_ext.alt_sacrifice_nontoken_color = Some(1);
+                spell(d, vec![SPELL], vec![Effect::Counter(0)]);
+            },
+        ),
+        // "When you do" as Faebloom Trick's reflexive trigger.
+        "Shire Shirriff" => s(
+            &["When this creature enters, you may sacrifice a token. When you do, exile target creature an opponent controls until this creature leaves the battlefield."],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::MaySacrificeToken, Effect::Reflexive(1)]);
+                on(d, When::Never, vec![OPP_CREATURE], vec![Effect::ExileUntilSourceLeaves(0)]);
+            },
+        ),
+        "Qasali Slingers" => s(
+            &["Whenever this creature or another Cat you control enters, you may destroy target artifact or enchantment."],
+            |d, _| {
+                may(d, When::Enters, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+                may(d, When::AnotherYouControlEntersWithSubtype("Cat"), vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+            },
+        ),
+        // The bite as Quarrel, after the pump.
+        "Rabid Gnaw" => s(
+            &["Target creature you control gets +1/+0 until end of turn. Then it deals damage equal to its power to target creature you don't control."],
+            |d, _| {
+                let theirs = Filter { controller: Controller::Opponent, ..CREATURE };
+                spell(d, vec![YOUR_CREATURE, theirs], vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }, Effect::Bite { from: 0, to: 1 }]);
+            },
+        ),
+        // Morph as Grim Haruspex; the retarget as Misdirection's `ChangeTargets` (which also finds an
+        // ability on the stack, `Game::targeted_item`).
+        "Willbender" => s(
+            &["Morph {1}{U}", "When this creature is turned face up, change the target of target spell or ability with a single target."],
+            |d, _| {
+                d.morph = ManaCost::parse("{1}{U}");
+                let item = Filter { abilities: true, single_target: true, ..SPELL };
+                on(d, When::TurnedFaceUp, vec![item], vec![Effect::ChangeTargets(0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -410,4 +451,9 @@ pub const W2_L3_SCRIPTED: &[&str] = &[
     "Word of Seizing",
     "Solar Transformer",
     "Mace of the Valiant",
+    "Flare of Denial",
+    "Shire Shirriff",
+    "Qasali Slingers",
+    "Rabid Gnaw",
+    "Willbender",
 ];

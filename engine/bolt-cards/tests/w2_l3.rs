@@ -199,7 +199,51 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 #[test]
 fn every_lane_w2_l3_card_is_supported() {
-    // Parked: (see the report; listed at the end of this file as they're triaged).
+    // Parked (each needs a bolt-core piece or a new token):
+    // Legion Warboss (no "that token attacks this combat if able"), Goblin Ringleader (no "all
+    // Goblin cards among the top four to hand"), Field of Ruin (no "each player searches for a
+    // basic land"), Odric (no keyword-sharing combat trigger), Wild Ricochet (no change targets
+    // then copy), Hope of Ghirapur (no "can't cast noncreature spells" on the damaged player),
+    // Blacksmith's Talent (new token: colorless Equipment artifact named Sword, +1/+1, equip {2}),
+    // Stella Lee (no exile-until-next-turn on the second spell), Giant Inheritance (no granted
+    // Monster Role attack trigger), Deadbridge Chant (no random graveyard card), Blast-Furnace
+    // Hellkite (no artifact offering), Everquill Phoenix / Sawtusk Demolisher / Gemrazer (no
+    // mutate), Mikaeus, the Lunarch (no +1/+1 counter on each other creature you control), Godo
+    // (no untap-all-Samurai extra combat), Eldritch Immunity (no single-target protection from
+    // each color), Icon of Ancestry (no look-at-top for the chosen type), Renewed Solidarity,
+    // Ravener (no "attacks target opponent this turn if able"), Defenders of Humanity (new token:
+    // 2/2 white Astartes Warrior with vigilance), Ghouls' Night Out, Out of Time, Theoretical
+    // Duplication, Phabine (no parley), Padeem, Ral Zarek (no coin-flip extra turns), Sword of
+    // Hours (no d12), Teysa (no self protection from creatures), Kari Zev (new token: Ragavan,
+    // legendary 2/1 red Monkey), Saheeli's Artistry (no "copy, except an artifact"), Hanna (no
+    // artifact-or-enchantment graveyard card filter), Death's Presence (no X = the dead
+    // creature's power), Volcanic Offering (no opponent-chosen targets), Day of the Dragons,
+    // Triskelavus (new token: 1/1 colorless Triskelavite artifact flier, "Sacrifice: 1 damage to
+    // any target"), Sapseep Forest (no two-green-permanents activation gate), Suffer the Past,
+    // Descend upon the Sinful (no spell-level delirium), Dogged Detective, Cliffside Rescuer
+    // (no protection from opponents), Bovine Intervention (new token: 2/2 white Ox), Thundercloud
+    // Shaman, Borderland Behemoth (no "for each other Giant" scale), Victory's Herald (no grant
+    // to all attacking creatures), Korok, Ainok Survivalist (no megamorph), Aetherworks Marvel, Era of Innovation, Spawning Grounds (new
+    // token: 5/5 green Beast with trample), Grimoire of the Dead, Karn Liberated, Powerbalance,
+    // Oviya, Vampire Socialite (no conditional extra counter on entering Vampires), Obosh,
+    // Conqueror's Pledge (new token: 1/1 white Kor Soldier), Curator's Ward, Enter the Avatar
+    // State (no target gains a subtype), Gaea's Blessing, Isolation Cell (no opponent-casts-
+    // creature trigger), Strict Proctor, Dragon's Smile, Selfless Samurai, Curse of Echoes,
+    // Walking Archive, Beorn, Phelia, Lena, Goblin Recruiter, Mass Appeal (no draw per Human),
+    // Cheering Fanatic, Forensic Gadgeteer, Mishra's Bauble, Untaidake (no legendary-only mana),
+    // Generator Servant, Mine Collapse (no sacrifice-a-Mountain alt cost), Devastating
+    // Onslaught, Plunder the Trollshaws (no "two instead if cast from a graveyard"), Mirkwood
+    // Nurturer (no "if you do" counter), Galion, Archghoul, Acererak, Graduation Day,
+    // Brambleguard Captain (no +X/+0 by source power), Feather, Empyrial Plate (no per-card-in-
+    // your-hand scale), Emet-Selch, Nymris, Svyelun (no Merfolk ward grant), Haakon, Gorma,
+    // Graaz, Aeon Chronicler, Itzquinth ("another target" reflexive bite unverified), Keskit,
+    // Lion Sash, Anikthea, Spiked Corridor (new token: 1/1 red Devil, "dies: 1 damage to any
+    // target"), Krark, Goblin Archaeologist, Sarevok's Tome, Green Slime, Carrion Grub (no
+    // greatest power in your graveyard), Voracious Fell Beast (no each-opponent sacrifice with a
+    // Food per creature), Mitotic Slime (new token: 2/2 green Ooze with its dies trigger),
+    // Splinterfright (no creature-cards-in-your-graveyard P/T), Drown in the Loch (no MV <=
+    // controller's graveyard size), Gwaihir (new token: 3/3 white Bird flier with its attack
+    // trigger); the rest of the list not reached.
     for name in bolt_cards::scripts::W2_L3_SCRIPTED {
         supported(name);
     }
@@ -677,4 +721,94 @@ fn mace_of_the_valiant_charges_on_creatures_entering() {
     let b2 = hand(&mut g, 0, "Grizzly Bears");
     cast_with(&mut g, b2, first);
     assert_eq!((g.power(bear), g.toughness(bear)), (3, 3));
+}
+
+#[test]
+fn flare_of_denial_sacrifices_a_blue_creature_to_counter() {
+    let mut g = game2();
+    let harper = put(&mut g, 0, "Elvenking's Harper");
+    let kc = hand(&mut g, 0, "Krenko's Command");
+    act(&mut g, Action::Cast(kc));
+    let flare = hand(&mut g, 0, "Flare of Denial");
+    act(&mut g, Action::CastWith(flare, harper));
+    run(&mut g, pick(vec![Target::Object(kc)]));
+    assert_eq!(g.obj(harper).zone, Zone::Graveyard, "sacrificed for the cost");
+    assert_eq!(g.obj(kc).zone, Zone::Graveyard);
+    assert!(tokens(&g, 0, "Goblin").is_empty(), "countered");
+}
+
+#[test]
+fn shire_shirriff_sacrifices_a_token_to_exile_until_it_leaves() {
+    let mut g = game2();
+    let kc = hand(&mut g, 0, "Krenko's Command");
+    cast_with(&mut g, kc, first);
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Shire Shirriff");
+    cast_with(&mut g, s, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            Action::Yes
+        } else if l.contains(&Action::Target(Target::Object(bear))) {
+            Action::Target(Target::Object(bear))
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(tokens(&g, 0, "Goblin").len(), 1, "one token sacrificed");
+    assert_eq!(g.obj(bear).zone, Zone::Exile);
+}
+
+#[test]
+fn qasali_slingers_may_destroy_on_itself_or_a_cat_entering() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let q = hand(&mut g, 0, "Qasali Slingers");
+    cast_with(&mut g, q, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            Action::Yes
+        } else if l.contains(&Action::Target(Target::Object(ring))) {
+            Action::Target(Target::Object(ring))
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!(g.defs[cid("Qasali Slingers")].triggers.len(), 2);
+}
+
+#[test]
+fn rabid_gnaw_pumps_then_bites() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Qasali Slingers"); // 3/5
+    let r = hand(&mut g, 0, "Rabid Gnaw");
+    let mut answers = vec![Target::Object(bear), Target::Object(theirs)].into_iter();
+    cast_with(&mut g, r, move |g: &Game| {
+        let l = g.legal_actions();
+        answers
+            .next()
+            .map(Action::Target)
+            .filter(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(g.power(bear), 3);
+    assert_eq!(g.obj(theirs).damage, 3);
+}
+
+#[test]
+fn willbender_turned_face_up_redirects_a_spell() {
+    let mut g = game2();
+    let wb = hand(&mut g, 0, "Willbender");
+    act(&mut g, Action::CastAlternative(wb)); // face down for {3}
+    run(&mut g, first);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(m));
+    act(&mut g, Action::Target(Target::Object(theirs)));
+    act(&mut g, Action::Activate(wb, 0)); // turn it face up for {1}{U}
+    run(&mut g, pick(vec![Target::Object(m), Target::Object(mine)]));
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard, "redirected");
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
 }
