@@ -19935,5 +19935,11 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "74"
+ },
+ {
+  "token": "faerie_1_1_blue_flying"
+ },
+ {
+  "token": "dragon_elemental_4_4_red_flying_prowess"
  }
 ]
