@@ -258,6 +258,25 @@ fn second_draw(g: &mut Game) {
 // Deep Analysis, Eris, Finale of Revelation, Forger's Foundry, Glass-Cast Heart, Kaza, Leyline
 // Dowser, Lock and Load, Mana Geyser, Midnight Clock, Octavia, Pteramander, Pyretic Charge, Radical
 // Idea, Rousing Refrain, Smoldering Stagecoach, Stella Lee, Thunderclap Drake, Volcanic Torrent.
+// Lane PB parks: Shiko and Narset (copy only if the spell targets), Clavileño (granted dies
+// trigger + type change), Order of Sacred Dusk and Merchant of Truth (granted exalted), Empyrial
+// Plate (no per-card-in-your-hand scale), Rubblehulk (bloodrush), Seeds of Renewal (undaunted),
+// Sidar Kondo (flanking), Follow the Bodies (gravestorm), Manaform Hellkite (mana spent, not mana
+// value; end-step exile), Oathsworn Vampire (gy cast if you gained life), Dusk Legion Sergeant
+// (granted persist), Crossway Troublemakers (attacking-Vampires scope), Mavren Fein (nontoken-only
+// attack trigger), Carmen (a player sacrificing Carmen itself; mv <= power reanimation), Redemption
+// Choir (coven trigger condition), March of the Canonized (devotion condition), Sorin, Lord of
+// Innistrad (+1/+0 emblem; -6 steal), Bloodtracker (draw per +1/+1 counter on leaving), Killer
+// Service (pay and sacrifice a token as one cost), Aligned Heart (tokens per rally counter),
+// Adaptive Training Post (charge-counter cap), Master of Dark Rites and Voldaren Estate (Vampire/
+// Cleric/Demon mana restriction; Blood cost per Vampire), Treacherous Terrain (damage per that
+// player's lands), Realm Seekers (counters per cards in all hands), Compulsive Research (discard
+// unless a land), Oblation, Olivia's Wrath, Wave of Reckoning, Reverse the Sands, Timothar, Promise
+// of Aclazotz, Akroan Horse, Assault Suit, Entrapment Maneuver, Prismatic Geoscope, Oath of Druids,
+// Gwafa Hazid, Esix, Innocuous Researcher, Serene Sleuth (goad count), Tezzeret, Betrayer of Flesh,
+// Tangletrove Kelp, Armed with Proof, Disorder in the Court, Aerial Extortionist, Sophia, Lier,
+// Will of the Jeskai, Velomachus Lorehold, Voracious Bibliophile, Transcendent Dragon, Transforming
+// Flourish, Sublime Epiphany, Baral and Kari Zev, Tempest Technique, Magma Opus.
 #[test]
 fn every_lane_pre_pb_card_is_supported() {
     for &name in bolt_cards::scripts::PRE_PB_SCRIPTED {
