@@ -1284,6 +1284,7 @@ mod tests {
             scripts::PRE_RA_SCRIPTED,
             scripts::PRE_RC_SCRIPTED,
             scripts::NL_NA_SCRIPTED,
+            scripts::W2_L3_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
