@@ -1722,7 +1722,7 @@ impl Tokens {
 }
 
 /// How many tokens pool-grow can add (`Tokens::grown`).
-pub const MAX_GROWN_TOKENS: usize = 64;
+pub const MAX_GROWN_TOKENS: usize = 128;
 
 /// Tokens grown into a pool after its existing tokens (pool-grow), by key, append-only. A set lists
 /// one with a `{"token": "<key>"}` row in `assets/{SET}_oracle_ext.json`, which gives it the next
@@ -1814,6 +1814,12 @@ pub const GROWN_TOKENS: &[&str] = &[
     "spider_2_4_black_reach",       // Penumbra Spider
     "gargoyle_3_4_artifact_flying", // Gargoyle Castle
     "kithkin_soldier_1_1_white",    // Gwyllion Hedge-Mage
+    // Cards push 2, lane L6: its own token parks.
+    "elemental_5_5_blue_red_flying", // Call the Skybreaker: "a 5/5 blue and red Elemental creature token with flying"
+    "knight_2_2_white_first_strike", // Hunted Dragon: "2/2 white Knight creature tokens with first strike"
+    "construct_4_4_artifact", // Retrofitter Foundry: "a 4/4 colorless Construct artifact creature token"
+    "mouse_1_1_white",        // Three Blind Mice: "a 1/1 white Mouse creature token"
+    "dragon_6_6_black_red_wake", // Wake the Dragon: the 6/6 flying, menace artifact-stealing Dragon
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2434,6 +2440,69 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [true, false, false, false, false],
         )),
+        // Call the Skybreaker: "a 5/5 blue and red Elemental creature token with flying".
+        "elemental_5_5_blue_red_flying" => Some(token(
+            "Elemental",
+            "Elemental",
+            5,
+            5,
+            Keywords::FLYING,
+            [false, true, false, true, false],
+        )),
+        // Hunted Dragon: "2/2 white Knight creature tokens with first strike".
+        "knight_2_2_white_first_strike" => Some(token(
+            "Knight",
+            "Knight",
+            2,
+            2,
+            Keywords::FIRST_STRIKE,
+            [true, false, false, false, false],
+        )),
+        // Retrofitter Foundry: "a 4/4 colorless Construct artifact creature token".
+        "construct_4_4_artifact" => {
+            let mut t = token("Construct", "Construct", 4, 4, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Three Blind Mice: "a 1/1 white Mouse creature token".
+        "mouse_1_1_white" => Some(token(
+            "Mouse",
+            "Mouse",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Wake the Dragon: 'a 6/6 black and red Dragon creature token with flying, menace, and
+        // "Whenever this token deals combat damage to a player, gain control of target artifact
+        // that player controls."' ("That player": the defending player, game/mp_pd.rs.)
+        "dragon_6_6_black_red_wake" => {
+            let mut t = token(
+                "Dragon",
+                "Dragon",
+                6,
+                6,
+                Keywords::FLYING.with(Keywords::MENACE),
+                [false, false, true, true, false],
+            );
+            let theirs = Filter {
+                players: false,
+                creatures: false,
+                planeswalkers: false,
+                artifacts: true,
+                controller: Controller::Opponent,
+                mp_that_player: true,
+                ..Filter::ANY
+            };
+            t.triggers.push(Trigger {
+                when: When::DealsCombatDamageToPlayer,
+                ability: Ability::new(
+                    vec![theirs],
+                    vec![Effect::LaneLpPa(bolt_core::LpPaEffect::GainControl(0))],
+                ),
+            });
+            Some(t)
+        }
         _ => None,
     }
 }

@@ -77198,5 +77198,20 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "39"
+ },
+ {
+  "token": "elemental_5_5_blue_red_flying"
+ },
+ {
+  "token": "knight_2_2_white_first_strike"
+ },
+ {
+  "token": "construct_4_4_artifact"
+ },
+ {
+  "token": "mouse_1_1_white"
+ },
+ {
+  "token": "dragon_6_6_black_red_wake"
  }
 ]
