@@ -1841,6 +1841,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "dwarf_1_1_red",         // "a 1/1 red Dwarf creature token"
     "ox_2_2_white",          // "a 2/2 white Ox creature token"
     "kor_soldier_1_1_white", // "1/1 white Kor Soldier creature tokens"
+    // Cards push 2, lane L1: lane L8's token park (Tuktuk the Explorer).
+    "tuktuk_the_returned", // "a legendary 5/5 colorless Goblin Golem artifact creature token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2601,6 +2603,21 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [true, false, false, false, false],
         )),
+        // Tuktuk the Explorer: "Tuktuk the Returned, a legendary 5/5 colorless Goblin Golem artifact
+        // creature token".
+        "tuktuk_the_returned" => {
+            let mut t = token(
+                "Tuktuk the Returned",
+                "Goblin Golem",
+                5,
+                5,
+                Keywords::NONE,
+                [false; 5],
+            );
+            t.types.artifact = true;
+            t.types.legendary = true;
+            Some(t)
+        }
         _ => None,
     }
 }
