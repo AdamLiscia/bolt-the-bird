@@ -1797,6 +1797,12 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Precon lane PB (Deep Clue Sea).
     "tentacle_1_1_blue",        // Nadir Kraken
     "detective_2_2_white_blue", // Detective of the Month
+    // Precon lane RD: lane SA's token parks.
+    "dinosaur_3_3_green_trample",     // Regisaur Alpha, Thundering Spineback
+    "fungus_beast_4_4_green_trample", // Trudge Garden
+    "golem_3_3_artifact_flying",      // Triplicate Titan
+    "golem_3_3_artifact_vigilance",   // Triplicate Titan
+    "golem_3_3_artifact_trample",     // Triplicate Titan
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2324,6 +2330,36 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [true, true, false, false, false],
         )),
+        // Regisaur Alpha, Thundering Spineback: "a 3/3 green Dinosaur creature token with trample".
+        "dinosaur_3_3_green_trample" => Some(token(
+            "Dinosaur",
+            "Dinosaur",
+            3,
+            3,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // Trudge Garden: "a 4/4 green Fungus Beast creature token with trample".
+        "fungus_beast_4_4_green_trample" => Some(token(
+            "Fungus Beast",
+            "Fungus Beast",
+            4,
+            4,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // Triplicate Titan: "a 3/3 colorless Golem artifact creature token with flying" (and with
+        // vigilance, and with trample).
+        "golem_3_3_artifact_flying" | "golem_3_3_artifact_vigilance" | "golem_3_3_artifact_trample" => {
+            let k = match key {
+                "golem_3_3_artifact_flying" => Keywords::FLYING,
+                "golem_3_3_artifact_vigilance" => Keywords::VIGILANCE,
+                _ => Keywords::TRAMPLE,
+            };
+            let mut t = token("Golem", "Golem", 3, 3, k, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
         _ => None,
     }
 }

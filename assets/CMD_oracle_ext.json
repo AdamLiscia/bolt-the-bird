@@ -38931,5 +38931,20 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "419"
+ },
+ {
+  "token": "dinosaur_3_3_green_trample"
+ },
+ {
+  "token": "fungus_beast_4_4_green_trample"
+ },
+ {
+  "token": "golem_3_3_artifact_flying"
+ },
+ {
+  "token": "golem_3_3_artifact_vigilance"
+ },
+ {
+  "token": "golem_3_3_artifact_trample"
  }
 ]
