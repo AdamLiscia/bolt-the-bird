@@ -554,6 +554,18 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "", false, vec![ARTIFACT], vec![Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE }]);
             d.activated[n].sacrifice_artifact = true;
         }),
+        "Decree of Savagery" => s(
+            &[
+                "Put four +1/+1 counters on each creature you control.",
+                "Cycling {4}{G}{G}",
+                "When you cycle this card, you may put four +1/+1 counters on target creature.",
+            ],
+            |d, _| {
+                spell(d, vec![], vec![Effect::CountersAll { who: Who::You, n: 4 }]);
+                cycling(d, "{4}{G}{G}");
+                may(d, When::YouCycleThis, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 4 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -632,4 +644,5 @@ pub const PRE_SB_SCRIPTED: &[&str] = &[
     "Treebeard, Gracious Host",
     "Corsairs of Umbar",
     "Slobad, Goblin Tinkerer",
+    "Decree of Savagery",
 ];

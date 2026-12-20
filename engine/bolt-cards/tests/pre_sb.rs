@@ -260,6 +260,21 @@ fn second_draw(g: &mut Game) {
 // player other than you; attacking creature dies), Frodo (Ring-bearer + tempt-count condition),
 // Disa (Lhurgoyf to graveyard trigger; Tarmogoyf token), Neyali (play while you attacked with a
 // token), Felothar (all your creatures assign damage by toughness).
+// Subjective Reality: Adarkar Valkyrie (delayed dies trigger can't name the card), Terminus (all
+// creatures to the bottom), Telling Time / Dream Cache / Portent / Treasure Hunt (no matching
+// library-arrangement effect), Duskmantle Seer, Djinn of Wishes and Yennett (reveal-and-cast-free),
+// Loyal Unicorn (prevent combat damage to your creatures), Geode Golem (free commander cast), Yuriko
+// (commander ninjutsu), Silent-Blade Oni (cast from their hand), Varina (draw/discard/gain "that
+// many"), Cloudform / Lightform / Jeskai Infiltrator (manifest), Magus of the Balance, Skull Storm
+// (commander-cast count copies), Conundrum Sphinx / Predict (naming a card), Isolated Watchtower,
+// Aethermage's Touch, Aminatou's Augury.
+// Other decks (each a missing effect, trigger, condition, cost or token): Merry (once-each-turn
+// artifacts-enter trigger), Sam (Food ability discount), Mentor of the Meek (power <= 2 enters),
+// Skola Grovedancer (per-card land-to-graveyard trigger), Abundant Countryside (one restricted mana
+// ability beside a free one), Goblin Cratermaker (colorless filter), Chameleon Colossus (+X/+X by
+// power), Liliana, Death's Majesty (reanimate as a Zombie), Encore cards (Belonging, Jubilation,
+// Lamentation, Broodmate Tyrant, Rakshasa Debaser), dice cards (afc), and the rest listed in the
+// lane report.
 #[test]
 fn every_lane_pre_sb_card_is_supported() {
     for &name in bolt_cards::scripts::PRE_SB_SCRIPTED {
@@ -1211,4 +1226,25 @@ fn slobad_makes_an_artifact_indestructible_for_another() {
     run(&mut g, pick(vec![Target::Object(lantern)]));
     assert_eq!(g.obj(ball).zone, Zone::Graveyard);
     assert!(g.keywords(lantern).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn decree_of_savagery_counters_the_team_or_one_creature_when_cycled() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let d = hand(&mut g, 0, "Decree of Savagery");
+    cast_with(&mut g, d, first);
+    assert_eq!(g.power(b), 6);
+    let d2 = hand(&mut g, 0, "Decree of Savagery");
+    act(&mut g, Action::Activate(d2, 0));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(b))) {
+            Action::Target(Target::Object(b))
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(d2).zone, Zone::Graveyard);
+    assert_eq!(g.power(b), 10);
 }
