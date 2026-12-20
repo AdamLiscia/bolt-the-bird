@@ -258,6 +258,11 @@ fn every_lane_w2_l1_card_is_supported() {
     // another Human entered the battlefield under your control this turn" condition), Death by
     // Dragons (no "each player other than target player" creates), Spawning Kraken (no subtype-list
     // combat-damage trigger), Aryel, Knight of Windgrace (no "tap X untapped Knights" cost).
+    // Other lanes' token parks left parked here: Rampart Architect (no "a creature you control
+    // with defender dies" trigger), Decree of Justice (no "you may pay {X}" on the cycle trigger),
+    // Firja's Retribution (no chapter granting Angels a "{T}: destroy" ability), Brimaz (no token
+    // "blocking that creature"), Edgar, Charmed Groom (no return transformed), Reef Worm (nested
+    // token death triggers). Call the Skybreaker is lane L6's (it grew that token itself).
     for name in bolt_cards::scripts::W2_L1_SCRIPTED {
         supported(name);
     }
@@ -516,4 +521,55 @@ fn mabel_makes_cragflame_which_equips_for_two() {
     );
     let k = g.keywords(bears);
     assert!(k.has(Keywords::VIGILANCE) && k.has(Keywords::TRAMPLE) && k.has(Keywords::HASTE));
+}
+
+#[test]
+fn dwarven_mine_makes_a_dwarf_only_when_it_enters_untapped() {
+    // Five Mountains each (game2): untapped, so a Dwarf.
+    let mut g = game2();
+    g.players[0].lands_played = 0;
+    let m = hand(&mut g, 0, "Dwarven Mine");
+    act(&mut g, Action::PlayLand(m));
+    settle(&mut g);
+    assert!(!g.obj(m).tapped);
+    let d = tokens(&g, 0, "Dwarf");
+    assert_eq!(d.len(), 1);
+    assert_eq!(g.def_of(d[0]).colors, RED);
+    // No other Mountains: tapped, no Dwarf.
+    let mut g = game_with(2, 0);
+    g.players[0].lands_played = 0;
+    let m = hand(&mut g, 0, "Dwarven Mine");
+    act(&mut g, Action::PlayLand(m));
+    settle(&mut g);
+    assert!(g.obj(m).tapped);
+    assert!(tokens(&g, 0, "Dwarf").is_empty());
+}
+
+#[test]
+fn bovine_intervention_gives_the_controller_a_white_ox() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let b = hand(&mut g, 0, "Bovine Intervention");
+    cast_with(&mut g, b, pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    let ox = tokens(&g, 1, "Ox");
+    assert_eq!(ox.len(), 1);
+    assert_eq!(g.def_of(ox[0]).colors, WHITE);
+    assert_eq!((g.power(ox[0]), g.toughness(ox[0])), (2, 2));
+}
+
+#[test]
+fn conquerors_pledge_makes_six_kor_soldiers_or_twelve_kicked() {
+    let mut g = game_with(2, 8);
+    let c = hand(&mut g, 0, "Conqueror's Pledge");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    let k = tokens(&g, 0, "Kor Soldier");
+    assert_eq!(k.len(), 6);
+    assert_eq!(g.def_of(k[0]).colors, WHITE);
+    let mut g = game_with(2, 8);
+    let c = hand(&mut g, 0, "Conqueror's Pledge");
+    act(&mut g, Action::CastKicked(c));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Kor Soldier").len(), 12);
 }

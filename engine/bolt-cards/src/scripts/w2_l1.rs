@@ -208,6 +208,41 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("cragflame"), n: 1 }]);
             },
         ),
+        // Lane L2's token park; as Witch's Cottage (pg_d1).
+        "Dwarven Mine" => s(
+            &[
+                "This land enters tapped unless you control three or more other Mountains.",
+                "When this land enters untapped, create a 1/1 red Dwarf creature token.",
+            ],
+            |d, t| {
+                d.mana = Some(ManaSource::of(&[Color::Red]));
+                d.mana_ext.enters_tapped_unless_other_subtype = Some(("Mountain", 3));
+                let dwarf = Effect::CreateToken { who: Who::You, def: t.grown("dwarf_1_1_red"), n: 1 };
+                on(d, When::EntersUntapped, vec![], vec![dwarf]);
+            },
+        ),
+        // Lane L3's token park; Putrefy's target, Beast Within's "its controller creates".
+        "Bovine Intervention" => s(
+            &["Destroy target artifact or creature. Its controller creates a 2/2 white Ox creature token."],
+            |d, t| {
+                let f = Filter { artifacts: true, ..CREATURE };
+                let ox = Effect::CreateToken { who: Who::ControllerOf(0), def: t.grown("ox_2_2_white"), n: 1 };
+                spell(d, vec![f], vec![Effect::Destroy(0), ox]);
+            },
+        ),
+        // Lane L3's token park; kicker as Rite of Replication's (pg_c).
+        "Conqueror's Pledge" => s(
+            &[
+                "Kicker {6}",
+                "Create six 1/1 white Kor Soldier creature tokens. If this spell was kicked, create twelve of those tokens instead.",
+            ],
+            |d, t| {
+                let kor = t.grown("kor_soldier_1_1_white");
+                d.kicker = ManaCost::parse("{6}");
+                spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: kor, n: 6 }]);
+                d.kicked_spell = Some(Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: kor, n: 12 }]));
+            },
+        ),
         _ => None,
     }
 }
@@ -228,4 +263,7 @@ pub const W2_L1_SCRIPTED: &[&str] = &[
     "Krenko, Tin Street Kingpin",
     "Goblin War Party",
     "Mabel, Heir to Cragflame",
+    "Dwarven Mine",
+    "Bovine Intervention",
+    "Conqueror's Pledge",
 ];
