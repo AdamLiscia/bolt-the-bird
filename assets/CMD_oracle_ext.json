@@ -39414,5 +39414,3055 @@
  },
  {
   "token": "golem_9_9_artifact"
+ },
+ {
+  "name": "Aerith, Last Ancient",
+  "mana_cost": "{2}{G}{W}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Cleric Druid",
+  "oracle_text": "Lifelink\nRaise \u2014 At the beginning of your end step, if you gained life this turn, return target creature card from your graveyard to your hand. If you gained 7 or more life this turn, return that card to the battlefield instead.",
+  "power": "3",
+  "toughness": "5",
+  "keywords": [
+   "Lifelink",
+   "Raise"
+  ],
+  "colors": [
+   "G",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "76"
+ },
+ {
+  "name": "Armory Automaton",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Artifact Creature \u2014 Construct",
+  "oracle_text": "Whenever this creature enters or attacks, you may attach any number of target Equipment to it. (Control of the Equipment doesn't change.)",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "51"
+ },
+ {
+  "name": "Avalanche of Sector 7",
+  "mana_cost": "{2}{R}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Human Rebel",
+  "oracle_text": "Menace\nAvalanche of Sector 7's power is equal to the number of artifacts your opponents control.\nWhenever an opponent activates an ability of an artifact they control, Avalanche of Sector 7 deals 1 damage to that player.",
+  "power": "*",
+  "toughness": "3",
+  "keywords": [
+   "Menace"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "53"
+ },
+ {
+  "name": "Barret Wallace",
+  "mana_cost": "{3}{R}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Rebel",
+  "oracle_text": "Reach\nWhenever Barret Wallace attacks, it deals damage equal to the number of equipped creatures you control to defending player.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Reach"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "129"
+ },
+ {
+  "name": "Barret, Avalanche Leader",
+  "mana_cost": "{2}{R}{G}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Rebel",
+  "oracle_text": "Reach\nAvalanche! \u2014 Whenever an Equipment you control enters, create a 2/2 red Rebel creature token.\nAt the beginning of combat on your turn, attach up to one target Equipment you control to target Rebel you control.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Reach",
+   "Avalanche!"
+  ],
+  "colors": [
+   "G",
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "79"
+ },
+ {
+  "name": "Behemoth Sledge",
+  "mana_cost": "{1}{G}{W}",
+  "cmc": 3.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "Equipped creature gets +2/+2 and has trample and lifelink.\nEquip {3}",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [
+   "G",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "180"
+ },
+ {
+  "name": "Cait Sith, Fortune Teller",
+  "mana_cost": "{3}{R}",
+  "cmc": 4.0,
+  "type_line": "Legendary Artifact Creature \u2014 Cat Moogle",
+  "oracle_text": "Lucky Slots \u2014 At the beginning of combat on your turn, scry 1, then exile the top card of your library. You may play that card this turn. When you exile a card this way, target creature you control gets +X/+0 until end of turn, where X is that card's mana value.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Lucky Slots",
+   "Scry"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "54"
+ },
+ {
+  "name": "Champion's Helm",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "Equipped creature gets +2/+2.\nAs long as equipped creature is legendary, it has hexproof. (It can't be the target of spells or abilities your opponents control.)\nEquip {1}",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "375"
+ },
+ {
+  "name": "Cloud's Limit Break",
+  "mana_cost": "{1}{W}",
+  "cmc": 2.0,
+  "type_line": "Instant",
+  "oracle_text": "Tiered (Choose one additional cost.)\n\u2022 Cross-Slash \u2014 {0} \u2014 Destroy target tapped creature.\n\u2022 Blade Beam \u2014 {1} \u2014 Destroy any number of target tapped creatures with different controllers.\n\u2022 Omnislash \u2014 {3}{W} \u2014 Destroy all tapped creatures.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Omnislash",
+   "Blade Beam",
+   "Tiered",
+   "Cross-Slash"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "14"
+ },
+ {
+  "name": "Colossus Hammer",
+  "mana_cost": "{1}",
+  "cmc": 1.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "Equipped creature gets +10/+10 and loses flying.\nEquip {8} ({8}: Attach to target creature you control. Equip only as a sorcery.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "202"
+ },
+ {
+  "name": "Conformer Shuriken",
+  "mana_cost": "{2}",
+  "cmc": 2.0,
+  "type_line": "Legendary Artifact \u2014 Equipment",
+  "oracle_text": "Equipped creature has \"Whenever this creature attacks, tap target creature defending player controls. If that creature has greater power than this creature, put a number of +1/+1 counters on this creature equal to the difference.\"\nEquip {2}",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "98"
+ },
+ {
+  "name": "Elena, Turk Recruit",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Human Assassin",
+  "oracle_text": "When Elena enters, return target non-Assassin historic card from your graveyard to your hand. (Artifacts, legendaries, and Sagas are historic.)\nWhenever you cast a historic spell, put a +1/+1 counter on Elena.",
+  "power": "1",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "18"
+ },
+ {
+  "name": "Explorer's Scope",
+  "mana_cost": "{1}",
+  "cmc": 1.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "Whenever equipped creature attacks, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "380"
+ },
+ {
+  "name": "Furious Rise",
+  "mana_cost": "{2}{R}",
+  "cmc": 3.0,
+  "type_line": "Enchantment",
+  "oracle_text": "At the beginning of your end step, if you control a creature with power 4 or greater, exile the top card of your library. You may play that card until you exile another card with this enchantment.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "R"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "225"
+ },
+ {
+  "name": "Heidegger, Shinra Executive",
+  "mana_cost": "{3}{W}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Soldier",
+  "oracle_text": "At the beginning of combat on your turn, target creature you control gets +X/+0 until end of turn, where X is the number of Soldiers you control.\nAt the beginning of your end step, create a number of 1/1 white Soldier creature tokens equal to the number of opponents who control more creatures than you.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "21"
+ },
+ {
+  "name": "Helitrooper",
+  "mana_cost": "{1}{W}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Human Soldier",
+  "oracle_text": "Flying\nWhenever this creature attacks, another target attacking creature gains flying until end of turn.\nEquip abilities you activate that target this creature cost {2} less to activate.",
+  "power": "1",
+  "toughness": "2",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "22"
+ },
+ {
+  "name": "Hero's Heirloom",
+  "mana_cost": "{2}",
+  "cmc": 2.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "Equipped creature gets +2/+1.\nAs long as equipped creature is legendary, it has trample and haste.\nEquip {2}",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "231"
+ },
+ {
+  "name": "Mask of Memory",
+  "mana_cost": "{2}",
+  "cmc": 2.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "Whenever equipped creature deals combat damage to a player, you may draw two cards. If you do, discard a card.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "324"
+ },
+ {
+  "name": "Professor Hojo",
+  "mana_cost": "{1}{G}",
+  "cmc": 2.0,
+  "type_line": "Legendary Creature \u2014 Human Scientist",
+  "oracle_text": "The first activated ability you activate during your turn that targets a creature you control costs {2} less to activate.\nWhenever one or more creatures you control become the target of an activated ability, draw a card. This ability triggers only once each turn.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "69"
+ },
+ {
+  "name": "SOLDIER Military Program",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Enchantment",
+  "oracle_text": "At the beginning of combat on your turn, choose one. If you control a commander, you may choose both instead.\n\u2022 Create a 1/1 white Soldier creature token.\n\u2022 Put a +1/+1 counter on each of up to two Soldiers you control.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "25"
+ },
+ {
+  "name": "Sephiroth, Fallen Hero",
+  "mana_cost": "{3}{R}{W}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Human Avatar Soldier",
+  "oracle_text": "Jenova Cells \u2014 Whenever Sephiroth attacks, you may put a cell counter on target creature. Until end of turn, each modified creature you control has base power and toughness 7/5. (Equipment, Auras you control, and counters are modifications.)\nThe Reunion \u2014 {3}, Sacrifice a modified creature: Return this card from your graveyard to the battlefield tapped.",
+  "power": "7",
+  "toughness": "5",
+  "keywords": [
+   "Jenova Cells",
+   "The Reunion"
+  ],
+  "colors": [
+   "R",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "92"
+ },
+ {
+  "name": "Summon: Kujata",
+  "mana_cost": "{5}{R}",
+  "cmc": 6.0,
+  "type_line": "Enchantment Creature \u2014 Saga Ox",
+  "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u2014 Lightning \u2014 This creature deals 3 damage to each of up to two target creatures.\nII \u2014 Ice \u2014 Up to three target creatures can't block this turn.\nIII \u2014 Fire \u2014 Discard a card, then draw two cards. When you discard a card this way, this creature deals damage equal to that card's mana value to each opponent.\nTrample, haste",
+  "power": "7",
+  "toughness": "5",
+  "keywords": [
+   "Haste",
+   "Trample"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "saga",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "61"
+ },
+ {
+  "name": "Summoning Materia",
+  "mana_cost": "{2}{G}",
+  "cmc": 3.0,
+  "type_line": "Artifact \u2014 Equipment",
+  "oracle_text": "You may look at the top card of your library any time.\nAs long as this Equipment is attached to a creature, you may cast creature spells from the top of your library.\nEquipped creature gets +2/+2 and has vigilance and \"{T}: Add {G}.\"\nEquip {2}",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "G"
+  ],
+  "collector_number": "72"
+ },
+ {
+  "name": "Ultimate Magic: Holy",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Instant",
+  "oracle_text": "Permanents you control gain indestructible until end of turn. If this spell was cast from exile, prevent all damage that would be dealt to you this turn.\nForetell {2}{W} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Foretell"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "32"
+ },
+ {
+  "name": "Ultimate Magic: Meteor",
+  "mana_cost": "{5}{R}",
+  "cmc": 6.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Ultimate Magic: Meteor deals 7 damage to each creature. If this spell was cast from exile, for each opponent, choose an artifact or land that player controls. Destroy the chosen permanents.\nForetell {5}{R} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Foretell"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "62"
+ },
+ {
+  "name": "Vincent, Vengeful Atoner",
+  "mana_cost": "{2}{R}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Assassin",
+  "oracle_text": "Menace\nWhenever one or more creatures you control deal combat damage to a player, put a +1/+1 counter on Vincent.\nChaos \u2014 Whenever Vincent deals combat damage to an opponent, it deals that much damage to each other opponent if Vincent's power is 7 or greater.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Chaos",
+   "Menace"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "64"
+ },
+ {
+  "name": "Wrecking Ball Arm",
+  "mana_cost": "{2}",
+  "cmc": 2.0,
+  "type_line": "Legendary Artifact \u2014 Equipment",
+  "oracle_text": "Equipped creature has base power and toughness 7/7 and can't be blocked by creatures with power 2 or less.\nEquip legendary creature {3}\nEquip {7}",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Equip"
+  ],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "100"
+ },
+ {
+  "name": "Zack Fair",
+  "mana_cost": "{W}",
+  "cmc": 1.0,
+  "type_line": "Legendary Creature \u2014 Human Soldier",
+  "oracle_text": "Zack Fair enters with a +1/+1 counter on it.\n{1}, Sacrifice Zack Fair: Target creature you control gains indestructible until end of turn. Put Zack Fair's counters on that creature and attach an Equipment that was attached to Zack Fair to that creature.",
+  "power": "0",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "45"
+ },
+ {
+  "name": "Amoeboid Changeling",
+  "mana_cost": "{1}{U}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\n{T}: Target creature gains all creature types until end of turn.\n{T}: Target creature loses all creature types until end of turn.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "51"
+ },
+ {
+  "name": "Arcane Adaptation",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Enchantment",
+  "oracle_text": "As this enchantment enters, choose a creature type.\nCreatures you control are the chosen type in addition to their other types. The same is true for creature spells you control and creature cards you own that aren't on the battlefield.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "46"
+ },
+ {
+  "name": "Brenard, Ginger Sculptor",
+  "mana_cost": "{1}{G}{W}{U}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Artificer",
+  "oracle_text": "Each creature you control that's a Food or a Golem gets +2/+2 and has trample.\nWhenever another nontoken creature you control dies, you may exile it. If you do, create a token that's a copy of that creature, except it's a 1/1 Food Golem artifact creature in addition to its other types and it has \"{2}, {T}, Sacrifice this token: You gain 3 life.\"",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Food"
+  ],
+  "colors": [
+   "G",
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "WOC-27"
+ },
+ {
+  "name": "Bruse Tarl, Roving Rancher",
+  "mana_cost": "{2}{R}{W}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Warrior",
+  "oracle_text": "Oxen you control have double strike.\nWhenever Bruse Tarl enters or attacks, exile the top card of your library. If it's a land card, create a 2/2 white Ox creature token. Otherwise, you may cast it until the end of your next turn.",
+  "power": "4",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "R",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "198"
+ },
+ {
+  "name": "Chameleon Colossus",
+  "mana_cost": "{2}{G}{G}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\nProtection from black\n{2}{G}{G}: This creature gets +X/+X until end of turn, where X is its power.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Protection",
+   "Changeling"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "153"
+ },
+ {
+  "name": "Cloudshredder Sliver",
+  "mana_cost": "{R}{W}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Sliver",
+  "oracle_text": "Sliver creatures you control have flying and haste.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "R",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "919"
+ },
+ {
+  "name": "Double Down",
+  "mana_cost": "{3}{U}",
+  "cmc": 4.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever you cast an outlaw spell, copy that spell. (Assassins, Mercenaries, Pirates, Rogues, and Warlocks are outlaws. Copies of permanent spells become tokens.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "44"
+ },
+ {
+  "name": "Feline Sovereign",
+  "mana_cost": "{2}{G}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Cat",
+  "oracle_text": "Other Cats you control get +1/+1 and have protection from Dogs.\nWhenever one or more Cats you control deal combat damage to a player, destroy up to one target artifact or enchantment that player controls.",
+  "power": "2",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "180"
+ },
+ {
+  "name": "Fire-Belly Changeling",
+  "mana_cost": "{1}{R}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\n{R}: This creature gets +1/+0 until end of turn. Activate no more than twice each turn.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "R"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "51"
+ },
+ {
+  "name": "Graveshifter",
+  "mana_cost": "{3}{B}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\nWhen this creature enters, you may return target creature card from your graveyard to your hand.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "104"
+ },
+ {
+  "name": "Guardian Gladewalker",
+  "mana_cost": "{1}{G}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\nWhen this creature enters, put a +1/+1 counter on target creature.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "174"
+ },
+ {
+  "name": "Harper Recruiter",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Human Warrior",
+  "oracle_text": "Flying\nWhenever this creature attacks, look at the top four cards of your library. You may reveal a Cleric card, a Rogue card, a Warrior card, and/or a Wizard card from among them and put those cards into your hand. Put the rest on the bottom of your library in a random order.",
+  "power": "3",
+  "toughness": "1",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "659"
+ },
+ {
+  "name": "Impostor of the Sixth Pride",
+  "mana_cost": "{1}{W}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)",
+  "power": "3",
+  "toughness": "1",
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "14"
+ },
+ {
+  "name": "Kinsbaile Cavalier",
+  "mana_cost": "{3}{W}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Kithkin Knight",
+  "oracle_text": "Knight creatures you control have double strike.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "17"
+ },
+ {
+  "name": "Kirri, Talented Sprout",
+  "mana_cost": "{1}{R}{G}{W}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Plant Druid",
+  "oracle_text": "Other Plants and Treefolk you control get +2/+0.\nAt the beginning of each of your postcombat main phases, return target Plant, Treefolk, or land card from your graveyard to your hand.",
+  "power": "0",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "G",
+   "R",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "7"
+ },
+ {
+  "name": "Moritte of the Frost",
+  "mana_cost": "{2}{G}{U}{U}",
+  "cmc": 5.0,
+  "type_line": "Legendary Snow Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\nYou may have Moritte enter as a copy of a permanent you control, except it's legendary and snow in addition to its other types and, if it's a creature, it enters with two additional +1/+1 counters on it and has changeling.",
+  "power": "0",
+  "toughness": "0",
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "223"
+ },
+ {
+  "name": "Mothdust Changeling",
+  "mana_cost": "{U}",
+  "cmc": 1.0,
+  "type_line": "Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\nTap an untapped creature you control: This creature gains flying until end of turn.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "53"
+ },
+ {
+  "name": "Nameless Inversion",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Kindred Instant \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\nTarget creature gets +3/-3 and loses all creature types until end of turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "113"
+ },
+ {
+  "name": "Realmbreaker, the Invasion Tree",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Legendary Artifact",
+  "oracle_text": "{2}, {T}: Target opponent mills three cards. Put a land card from their graveyard onto the battlefield tapped under your control. It gains \"If this land would leave the battlefield, exile it instead of putting it anywhere else.\"\n{10}, {T}, Sacrifice Realmbreaker: Search your library for any number of Praetor cards, put them onto the battlefield, then shuffle.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Mill"
+  ],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "263"
+ },
+ {
+  "name": "Rin and Seri, Inseparable",
+  "mana_cost": "{1}{R}{G}{W}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Dog Cat",
+  "oracle_text": "Whenever you cast a Dog spell, create a 1/1 green Cat creature token.\nWhenever you cast a Cat spell, create a 1/1 white Dog creature token.\n{R}{G}{W}, {T}: Rin and Seri deals damage to any target equal to the number of Dogs you control. You gain life equal to the number of Cats you control.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "G",
+   "R",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "278"
+ },
+ {
+  "name": "Risen Reef",
+  "mana_cost": "{1}{G}{U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Elemental",
+  "oracle_text": "Whenever this creature or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "132"
+ },
+ {
+  "name": "Rukarumel, Biologist",
+  "mana_cost": "{W}{U}{B}{R}{G}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Human Wizard",
+  "oracle_text": "As Rukarumel enters, choose a creature type.\nSlivers you control and nontoken creatures you control are the chosen type in addition to their other creature types. The same is true for creature spells you control and creature cards you own that aren't on the battlefield.\n{3}, {T}: Create a 1/1 colorless Sliver creature token.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "711"
+ },
+ {
+  "name": "Shapesharer",
+  "mana_cost": "{1}{U}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\n{2}{U}: Target Shapeshifter becomes a copy of target creature until your next turn.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "85"
+ },
+ {
+  "name": "Shields of Velis Vel",
+  "mana_cost": "{W}",
+  "cmc": 1.0,
+  "type_line": "Kindred Instant \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\nCreatures target player controls get +0/+1 and gain all creature types until end of turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "39"
+ },
+ {
+  "name": "Skeletal Changeling",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\n{1}{B}: Regenerate this creature.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Regenerate",
+   "Changeling"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "140"
+ },
+ {
+  "name": "Spoils of Adventure",
+  "mana_cost": "{4}{W}{U}",
+  "cmc": 6.0,
+  "type_line": "Instant",
+  "oracle_text": "This spell costs {1} less to cast for each creature in your party. (Your party consists of up to one each of Cleric, Rogue, Warrior, and Wizard.)\nYou gain 3 life and draw three cards.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "237"
+ },
+ {
+  "name": "Stick Together",
+  "mana_cost": "{3}{W}{W}",
+  "cmc": 5.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Each player chooses a party from among creatures they control, then sacrifices the rest. (To choose a party, choose up to one each of Cleric, Rogue, Warrior, and Wizard.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "661"
+ },
+ {
+  "name": "Tazri, Beacon of Unity",
+  "mana_cost": "{4}{W}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Human Warrior",
+  "oracle_text": "This spell costs {1} less to cast for each creature in your party.\n{2/U}{2/B}{2/R}{2/G}: Look at the top six cards of your library. You may reveal up to two Cleric, Rogue, Warrior, Wizard, and/or Ally cards from among them and put them into your hand. Put the rest on the bottom of your library in a random order.",
+  "power": "4",
+  "toughness": "6",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "44"
+ },
+ {
+  "name": "The Bears of Littjara",
+  "mana_cost": "{1}{G}{U}",
+  "cmc": 3.0,
+  "type_line": "Enchantment \u2014 Saga",
+  "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u2014 Create a 2/2 blue Shapeshifter creature token with changeling.\nII \u2014 Any number of target Shapeshifter creatures you control have base power and toughness 4/4.\nIII \u2014 Choose up to one target creature or planeswalker. Each creature with power 4 or greater you control deals damage equal to its power to that permanent.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "saga",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "205"
+ },
+ {
+  "name": "Universal Automaton",
+  "mana_cost": "{1}",
+  "cmc": 1.0,
+  "type_line": "Artifact Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "235"
+ },
+ {
+  "name": "Unsettled Mariner",
+  "mana_cost": "{W}{U}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Shapeshifter",
+  "oracle_text": "Changeling (This card is every creature type.)\nWhenever you or a permanent you control becomes the target of a spell or ability an opponent controls, counter that spell or ability unless its controller pays {1}.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "Changeling"
+  ],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "216"
+ },
+ {
+  "name": "Act of Authority",
+  "mana_cost": "{1}{W}{W}",
+  "cmc": 3.0,
+  "type_line": "Enchantment",
+  "oracle_text": "When this enchantment enters, you may exile target artifact or enchantment.\nAt the beginning of your upkeep, you may exile target artifact or enchantment. If you do, its controller gains control of this enchantment.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "1"
+ },
+ {
+  "name": "Augury Adept",
+  "mana_cost": "{1}{W/U}{W/U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Kithkin Wizard",
+  "oracle_text": "Whenever this creature deals combat damage to a player, reveal the top card of your library and put that card into your hand. You gain life equal to its mana value.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "227"
+ },
+ {
+  "name": "Azorius Herald",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Spirit",
+  "oracle_text": "This creature can't be blocked.\nWhen this creature enters, you gain 4 life.\nWhen this creature enters, sacrifice it unless {U} was spent to cast it.",
+  "power": "2",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "6"
+ },
+ {
+  "name": "Cradle of Vitality",
+  "mana_cost": "{3}{W}",
+  "cmc": 4.0,
+  "type_line": "Enchantment",
+  "oracle_text": "Whenever you gain life, you may pay {1}{W}. If you do, put a +1/+1 counter on target creature for each 1 life you gained.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "98"
+ },
+ {
+  "name": "Curse of Inertia",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Enchantment \u2014 Aura Curse",
+  "oracle_text": "Enchant player\nWhenever a player attacks enchanted player with one or more creatures, that attacking player may tap or untap target permanent of their choice.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Enchant"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "35"
+ },
+ {
+  "name": "Curse of Shallow Graves",
+  "mana_cost": "{2}{B}",
+  "cmc": 3.0,
+  "type_line": "Enchantment \u2014 Aura Curse",
+  "oracle_text": "Enchant player\nWhenever a player attacks enchanted player with one or more creatures, that attacking player may create a tapped 2/2 black Zombie creature token.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Enchant"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "71"
+ },
+ {
+  "name": "Death Grasp",
+  "mana_cost": "{X}{W}{B}",
+  "cmc": 2.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Death Grasp deals X damage to any target. You gain X life.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "215"
+ },
+ {
+  "name": "Disciple of Griselbrand",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Human Cleric",
+  "oracle_text": "{1}, Sacrifice a creature: You gain life equal to the sacrificed creature's toughness.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "74"
+ },
+ {
+  "name": "Diviner Spirit",
+  "mana_cost": "{4}{U}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Spirit",
+  "oracle_text": "Whenever this creature deals combat damage to a player, you and that player each draw that many cards.",
+  "power": "2",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "37"
+ },
+ {
+  "name": "Dromar's Charm",
+  "mana_cost": "{W}{U}{B}",
+  "cmc": 3.0,
+  "type_line": "Instant",
+  "oracle_text": "Choose one \u2014\n\u2022 You gain 5 life.\n\u2022 Counter target spell.\n\u2022 Target creature gets -2/-2 until end of turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B",
+   "U",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "187"
+ },
+ {
+  "name": "Famine",
+  "mana_cost": "{3}{B}{B}",
+  "cmc": 5.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Famine deals 3 damage to each creature and each player.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "120"
+ },
+ {
+  "name": "Hooded Horror",
+  "mana_cost": "{4}{B}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Horror",
+  "oracle_text": "This creature can't be blocked as long as defending player controls the most creatures or is tied for the most.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "80"
+ },
+ {
+  "name": "Kongming, \"Sleeping Dragon\"",
+  "mana_cost": "{2}{W}{W}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Advisor",
+  "oracle_text": "Other creatures you control get +1/+1.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "20"
+ },
+ {
+  "name": "Lim-D\u00fbl's Vault",
+  "mana_cost": "{U}{B}",
+  "cmc": 2.0,
+  "type_line": "Instant",
+  "oracle_text": "Look at the top five cards of your library. As many times as you choose, you may pay 1 life, put those cards on the bottom of your library in any order, then look at the top five cards of your library. Then shuffle and put the last cards you looked at this way on top in any order.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B",
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "197"
+ },
+ {
+  "name": "Marrow Bats",
+  "mana_cost": "{4}{B}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Bat Skeleton",
+  "oracle_text": "Flying\nPay 4 life: Regenerate this creature.",
+  "power": "4",
+  "toughness": "1",
+  "keywords": [
+   "Flying",
+   "Regenerate"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "82"
+ },
+ {
+  "name": "Nevinyrral's Disk",
+  "mana_cost": "{4}",
+  "cmc": 4.0,
+  "type_line": "Artifact",
+  "oracle_text": "This artifact enters tapped.\n{1}, {T}: Destroy all artifacts, creatures, and enchantments.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "965"
+ },
+ {
+  "name": "Obelisk of Esper",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Artifact",
+  "oracle_text": "{T}: Add {W}, {U}, or {B}.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "B",
+   "U",
+   "W"
+  ],
+  "collector_number": "250"
+ },
+ {
+  "name": "Phyrexian Gargantua",
+  "mana_cost": "{4}{B}{B}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Phyrexian Horror",
+  "oracle_text": "When this creature enters, you draw two cards and you lose 2 life.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "178"
+ },
+ {
+  "name": "Pristine Talisman",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Artifact",
+  "oracle_text": "{T}: Add {C}. You gain 1 life.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C"
+  ],
+  "collector_number": "258"
+ },
+ {
+  "name": "Raven Familiar",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Bird",
+  "oracle_text": "Flying\nEcho {2}{U} (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)\nWhen this creature enters, look at the top three cards of your library. Put one of them into your hand and the rest on the bottom of your library in any order.",
+  "power": "1",
+  "toughness": "2",
+  "keywords": [
+   "Echo",
+   "Flying"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "55"
+ },
+ {
+  "name": "Razor Hippogriff",
+  "mana_cost": "{3}{W}{W}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Hippogriff",
+  "oracle_text": "Flying\nWhen this creature enters, return target artifact card from your graveyard to your hand. You gain life equal to that card's mana value.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "19"
+ },
+ {
+  "name": "Serene Master",
+  "mana_cost": "{1}{W}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Human Monk",
+  "oracle_text": "Whenever this creature blocks, exchange its power and the power of target creature it's blocking until end of combat.",
+  "power": "0",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "20"
+ },
+ {
+  "name": "Serra Avatar",
+  "mana_cost": "{4}{W}{W}{W}",
+  "cmc": 7.0,
+  "type_line": "Creature \u2014 Avatar",
+  "oracle_text": "Serra Avatar's power and toughness are each equal to your life total.\nWhen Serra Avatar is put into a graveyard from anywhere, shuffle it into its owner's library.",
+  "power": "*",
+  "toughness": "*",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "26"
+ },
+ {
+  "name": "Sphinx of the Steel Wind",
+  "mana_cost": "{5}{W}{U}{B}",
+  "cmc": 8.0,
+  "type_line": "Artifact Creature \u2014 Sphinx",
+  "oracle_text": "Flying, first strike, vigilance, lifelink, protection from red and from green",
+  "power": "6",
+  "toughness": "6",
+  "keywords": [
+   "Flying",
+   "Lifelink",
+   "Vigilance",
+   "First strike",
+   "Protection"
+  ],
+  "colors": [
+   "B",
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "207"
+ },
+ {
+  "name": "Spinal Embrace",
+  "mana_cost": "{3}{U}{U}{B}",
+  "cmc": 6.0,
+  "type_line": "Instant",
+  "oracle_text": "Cast this spell only during combat.\nUntap target creature you don't control and gain control of it. It gains haste until end of turn. At the beginning of the next end step, sacrifice it. If you do, you gain life equal to its toughness.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B",
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "201"
+ },
+ {
+  "name": "Springjack Pasture",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{4}, {T}: Create a 0/1 white Goat creature token.\n{T}, Sacrifice X Goats: Add X mana of any one color. You gain X life.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "B",
+   "C",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "collector_number": "326"
+ },
+ {
+  "name": "Stormscape Battlemage",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Metathran Wizard",
+  "oracle_text": "Kicker {W} and/or {2}{B} (You may pay an additional {W} and/or {2}{B} as you cast this spell.)\nWhen this creature enters, if it was kicked with its {W} kicker, you gain 3 life.\nWhen this creature enters, if it was kicked with its {2}{B} kicker, destroy target nonblack creature. That creature can't be regenerated.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "Kicker"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "58"
+ },
+ {
+  "name": "Sun Droplet",
+  "mana_cost": "{2}",
+  "cmc": 2.0,
+  "type_line": "Artifact",
+  "oracle_text": "Whenever you're dealt damage, put that many charge counters on this artifact.\nAt the beginning of each upkeep, you may remove a charge counter from this artifact. If you do, you gain 1 life.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "268"
+ },
+ {
+  "name": "Survival Cache",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Sorcery",
+  "oracle_text": "You gain 2 life. Then if you have more life than an opponent, draw a card.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Rebound"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "34"
+ },
+ {
+  "name": "Sydri, Galvanic Genius",
+  "mana_cost": "{W}{U}{B}",
+  "cmc": 3.0,
+  "type_line": "Legendary Creature \u2014 Human Artificer",
+  "oracle_text": "{U}: Target noncreature artifact becomes an artifact creature with power and toughness each equal to its mana value until end of turn.\n{W}{B}: Target artifact creature gains deathtouch and lifelink until end of turn.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "B",
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "224"
+ },
+ {
+  "name": "Tempt with Immortality",
+  "mana_cost": "{4}{B}",
+  "cmc": 5.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Tempting offer \u2014 Return a creature card from your graveyard to the battlefield. Each opponent may return a creature card from their graveyard to the battlefield. For each opponent who does, return a creature card from your graveyard to the battlefield.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Tempting offer"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "95"
+ },
+ {
+  "name": "Thopter Foundry",
+  "mana_cost": "{W/B}{U}",
+  "cmc": 2.0,
+  "type_line": "Artifact",
+  "oracle_text": "{1}, Sacrifice a nontoken artifact: Create a 1/1 blue Thopter artifact creature token with flying. You gain 1 life.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B",
+   "U",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "222"
+ },
+ {
+  "name": "Tidal Force",
+  "mana_cost": "{5}{U}{U}{U}",
+  "cmc": 8.0,
+  "type_line": "Creature \u2014 Elemental",
+  "oracle_text": "At the beginning of each upkeep, you may tap or untap target permanent.",
+  "power": "7",
+  "toughness": "7",
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "62"
+ },
+ {
+  "name": "Aerie Mystics",
+  "mana_cost": "{4}{W}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Bird Wizard",
+  "oracle_text": "Flying\n{1}{G}{U}: Creatures you control gain shroud until end of turn. (They can't be the targets of spells or abilities.)",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "1"
+ },
+ {
+  "name": "Aethermage's Touch",
+  "mana_cost": "{2}{W}{U}",
+  "cmc": 4.0,
+  "type_line": "Instant",
+  "oracle_text": "Reveal the top four cards of your library. You may put a creature card from among them onto the battlefield. It gains \"At the beginning of your end step, return this creature to its owner's hand.\" Then put the rest of the cards revealed this way on the bottom of your library in any order.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "167"
+ },
+ {
+  "name": "Borrowing 100,000 Arrows",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Draw a card for each tapped creature target opponent controls.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "45"
+ },
+ {
+  "name": "Control Magic",
+  "mana_cost": "{2}{U}{U}",
+  "cmc": 4.0,
+  "type_line": "Enchantment \u2014 Aura",
+  "oracle_text": "Enchant creature\nYou control enchanted creature.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Enchant"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "34"
+ },
+ {
+  "name": "Curse of Predation",
+  "mana_cost": "{2}{G}",
+  "cmc": 3.0,
+  "type_line": "Enchantment \u2014 Aura Curse",
+  "oracle_text": "Enchant player\nWhenever a creature attacks enchanted player, put a +1/+1 counter on it.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Enchant"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "159"
+ },
+ {
+  "name": "Deceiver Exarch",
+  "mana_cost": "{2}{U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Phyrexian Cleric",
+  "oracle_text": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, choose one \u2014\n\u2022 Untap target permanent you control.\n\u2022 Tap target permanent an opponent controls.",
+  "power": "1",
+  "toughness": "4",
+  "keywords": [
+   "Flash"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "36"
+ },
+ {
+  "name": "Djinn of Infinite Deceits",
+  "mana_cost": "{4}{U}{U}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Djinn",
+  "oracle_text": "Flying\n{T}: Exchange control of two target nonlegendary creatures. You can't activate this ability during combat.",
+  "power": "2",
+  "toughness": "7",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "38"
+ },
+ {
+  "name": "Dungeon Geists",
+  "mana_cost": "{2}{U}{U}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Spirit",
+  "oracle_text": "Flying\nWhen this creature enters, tap target creature an opponent controls. That creature doesn't untap during its controller's untap step for as long as you control this creature.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "57"
+ },
+ {
+  "name": "Hada Spy Patrol",
+  "mana_cost": "{1}{U}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Human Rogue",
+  "oracle_text": "Level up {2}{U} ({2}{U}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 1-2\n2/2\nThis creature can't be blocked.\nLEVEL 3+\n3/3\nShroud (This creature can't be the target of spells or abilities.)\nThis creature can't be blocked.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Shroud",
+   "Level Up"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "leveler",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "40"
+ },
+ {
+  "name": "Kazandu Tuskcaller",
+  "mana_cost": "{1}{G}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Human Shaman",
+  "oracle_text": "Level up {1}{G} ({1}{G}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 2-5\n1/1\n{T}: Create a 3/3 green Elephant creature token.\nLEVEL 6+\n1/1\n{T}: Create two 3/3 green Elephant creature tokens.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Level Up"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "leveler",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "196"
+ },
+ {
+  "name": "Kirtar's Wrath",
+  "mana_cost": "{4}{W}{W}",
+  "cmc": 6.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Destroy all creatures. They can't be regenerated.\nThreshold \u2014 If there are seven or more cards in your graveyard, instead destroy all creatures, then create two 1/1 white Spirit creature tokens with flying. Creatures destroyed this way can't be regenerated.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Threshold"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "35"
+ },
+ {
+  "name": "Leafdrake Roost",
+  "mana_cost": "{3}{G}{U}",
+  "cmc": 5.0,
+  "type_line": "Enchantment \u2014 Aura",
+  "oracle_text": "Enchant land\nEnchanted land has \"{G}{U}, {T}: Create a 2/2 green and blue Drake creature token with flying.\"",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Enchant"
+  ],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "182"
+ },
+ {
+  "name": "Leonin Bladetrap",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Artifact",
+  "oracle_text": "Flash (You may cast this spell any time you could cast an instant.)\n{2}, Sacrifice this artifact: It deals 2 damage to each attacking creature without flying.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Flash"
+  ],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "219"
+ },
+ {
+  "name": "Lu Xun, Scholar General",
+  "mana_cost": "{2}{U}{U}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Soldier",
+  "oracle_text": "Horsemanship (This creature can't be blocked except by creatures with horsemanship.)\nWhenever Lu Xun deals damage to an opponent, you may draw a card.",
+  "power": "1",
+  "toughness": "3",
+  "keywords": [
+   "Horsemanship"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "41"
+ },
+ {
+  "name": "Mistmeadow Witch",
+  "mana_cost": "{1}{W/U}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Kithkin Wizard",
+  "oracle_text": "{2}{W}{U}: Exile target creature. Return that card to the battlefield under its owner's control at the beginning of the next end step.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "U",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "256"
+ },
+ {
+  "name": "Murkfiend Liege",
+  "mana_cost": "{2}{G/U}{G/U}{G/U}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Horror",
+  "oracle_text": "Other green creatures you control get +1/+1.\nOther blue creatures you control get +1/+1.\nUntap all green and/or blue creatures you control during each other player's untap step.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "259"
+ },
+ {
+  "name": "Phantom Nantuko",
+  "mana_cost": "{2}{G}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Insect Spirit",
+  "oracle_text": "Trample\nThis creature enters with two +1/+1 counters on it.\nIf damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from this creature.\n{T}: Put a +1/+1 counter on this creature.",
+  "power": "0",
+  "toughness": "0",
+  "keywords": [
+   "Trample"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "133"
+ },
+ {
+  "name": "Pilgrim's Eye",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Artifact Creature \u2014 Thopter",
+  "oracle_text": "Flying\nWhen this creature enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "402"
+ },
+ {
+  "name": "Restore",
+  "mana_cost": "{1}{G}",
+  "cmc": 2.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Put target land card from a graveyard onto the battlefield under your control.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "141"
+ },
+ {
+  "name": "Roon of the Hidden Realm",
+  "mana_cost": "{2}{G}{W}{U}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Rhino Soldier",
+  "oracle_text": "Vigilance, trample\n{2}, {T}: Exile another target creature. Return that card to the battlefield under its owner's control at the beginning of the next end step.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Vigilance",
+   "Trample"
+  ],
+  "colors": [
+   "G",
+   "U",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "270"
+ },
+ {
+  "name": "Rubinia Soulsinger",
+  "mana_cost": "{2}{G}{W}{U}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Faerie",
+  "oracle_text": "You may choose not to untap Rubinia Soulsinger during your untap step.\n{T}: Gain control of target creature for as long as you control Rubinia Soulsinger and Rubinia Soulsinger remains tapped.",
+  "power": "2",
+  "toughness": "3",
+  "keywords": [],
+  "colors": [
+   "G",
+   "U",
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "191"
+ },
+ {
+  "name": "Saltcrusted Steppe",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "{T}: Add {C}.\n{1}, {T}: Put a storage counter on this land.\n{1}, Remove X storage counters from this land: Add X mana in any combination of {G} and/or {W}.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "C",
+   "G",
+   "W"
+  ],
+  "collector_number": "283"
+ },
+ {
+  "name": "Selesnya Charm",
+  "mana_cost": "{G}{W}",
+  "cmc": 2.0,
+  "type_line": "Instant",
+  "oracle_text": "Choose one \u2014\n\u2022 Target creature gets +2/+2 and gains trample until end of turn.\n\u2022 Exile target creature with power 5 or greater.\n\u2022 Create a 2/2 white Knight creature token with vigilance.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "192"
+ },
+ {
+  "name": "Skyward Eye Prophets",
+  "mana_cost": "{3}{G}{W}{U}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Human Wizard",
+  "oracle_text": "Vigilance\n{T}: Reveal the top card of your library. If it's a land card, put it onto the battlefield. Otherwise, put it into your hand.",
+  "power": "3",
+  "toughness": "3",
+  "keywords": [
+   "Vigilance"
+  ],
+  "colors": [
+   "G",
+   "U",
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "193"
+ },
+ {
+  "name": "Stonecloaker",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Gargoyle",
+  "oracle_text": "Flash\nFlying\nWhen this creature enters, return a creature you control to its owner's hand.\nWhen this creature enters, exile target card from a graveyard.",
+  "power": "3",
+  "toughness": "2",
+  "keywords": [
+   "Flying",
+   "Flash"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "45"
+ },
+ {
+  "name": "Surveyor's Scope",
+  "mana_cost": "{2}",
+  "cmc": 2.0,
+  "type_line": "Artifact",
+  "oracle_text": "{T}, Exile this artifact: Search your library for up to X basic land cards, where X is the number of players who control at least two more lands than you. Put those cards onto the battlefield, then shuffle.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "232"
+ },
+ {
+  "name": "Tempt with Glory",
+  "mana_cost": "{5}{W}",
+  "cmc": 6.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Tempting offer \u2014 Put a +1/+1 counter on each creature you control. Each opponent may put a +1/+1 counter on each creature they control. For each opponent who does, put a +1/+1 counter on each creature you control.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Tempting offer"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "26"
+ },
+ {
+  "name": "Thornwind Faeries",
+  "mana_cost": "{1}{U}{U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Faerie",
+  "oracle_text": "Flying\n{T}: This creature deals 1 damage to any target.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "U"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "42"
+ },
+ {
+  "name": "Thunderstaff",
+  "mana_cost": "{3}",
+  "cmc": 3.0,
+  "type_line": "Artifact",
+  "oracle_text": "As long as this artifact is untapped, if a creature would deal combat damage to you, prevent 1 of that damage.\n{2}, {T}: Attacking creatures get +1/+0 until end of turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "237"
+ },
+ {
+  "name": "Unexpectedly Absent",
+  "mana_cost": "{X}{W}{W}",
+  "cmc": 2.0,
+  "type_line": "Instant",
+  "oracle_text": "Put target nonland permanent into its owner's library just beneath the top X cards of that library.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "106"
+ },
+ {
+  "name": "Wash Out",
+  "mana_cost": "{3}{U}",
+  "cmc": 4.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Return all permanents of the color of your choice to their owners' hands.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "U"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "67"
+ },
+ {
+  "name": "Winged Coatl",
+  "mana_cost": "{1}{G}{U}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Snake",
+  "oracle_text": "Flash (You may cast this spell any time you could cast an instant.)\nFlying\nDeathtouch (Any amount of damage this deals to a creature is enough to destroy it.)",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Deathtouch",
+   "Flying",
+   "Flash"
+  ],
+  "colors": [
+   "G",
+   "U"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "295"
+ },
+ {
+  "name": "Altar's Reap",
+  "mana_cost": "{1}{B}",
+  "cmc": 2.0,
+  "type_line": "Instant",
+  "oracle_text": "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "45"
+ },
+ {
+  "name": "Banshee of the Dread Choir",
+  "mana_cost": "{3}{B}{B}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Spirit",
+  "oracle_text": "Myriad (Whenever this creature attacks, for each opponent other than defending player, you may create a token copy that's tapped and attacking that player or a planeswalker they control. Exile the tokens at end of combat.)\nWhenever this creature deals combat damage to a player, that player discards a card.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Myriad"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "47"
+ },
+ {
+  "name": "Barter in Blood",
+  "mana_cost": "{2}{B}{B}",
+  "cmc": 4.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Each player sacrifices two creatures of their choice.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "202"
+ },
+ {
+  "name": "Blood Bairn",
+  "mana_cost": "{2}{B}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Vampire",
+  "oracle_text": "Sacrifice another creature: This creature gets +2/+2 until end of turn.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "49"
+ },
+ {
+  "name": "Bloodspore Thrinax",
+  "mana_cost": "{2}{G}{G}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Lizard",
+  "oracle_text": "Devour 1 (As this creature enters, you may sacrifice any number of creatures. It enters with that many +1/+1 counters on it.)\nEach other creature you control enters with an additional X +1/+1 counters on it, where X is the number of +1/+1 counters on this creature.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [
+   "Devour"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "276"
+ },
+ {
+  "name": "Caller of the Pack",
+  "mana_cost": "{5}{G}{G}",
+  "cmc": 7.0,
+  "type_line": "Creature \u2014 Beast",
+  "oracle_text": "Trample\nMyriad (Whenever this creature attacks, for each opponent other than defending player, you may create a token copy that's tapped and attacking that player or a planeswalker they control. Exile the tokens at end of combat.)",
+  "power": "8",
+  "toughness": "6",
+  "keywords": [
+   "Trample",
+   "Myriad"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "94"
+ },
+ {
+  "name": "Champion of Stray Souls",
+  "mana_cost": "{4}{B}{B}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Skeleton Warrior",
+  "oracle_text": "{3}{B}{B}, {T}, Sacrifice X other creatures: Return X target creature cards from your graveyard to the battlefield.\n{5}{B}{B}: Put this card from your graveyard on top of your library.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "109"
+ },
+ {
+  "name": "Cloudthresher",
+  "mana_cost": "{2}{G}{G}{G}{G}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Elemental",
+  "oracle_text": "Flash\nReach\nWhen this creature enters, it deals 2 damage to each creature with flying and each player.\nEvoke {2}{G}{G} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)",
+  "power": "7",
+  "toughness": "7",
+  "keywords": [
+   "Reach",
+   "Evoke",
+   "Flash"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "96"
+ },
+ {
+  "name": "Corpse Augur",
+  "mana_cost": "{3}{B}",
+  "cmc": 4.0,
+  "type_line": "Creature \u2014 Zombie Wizard",
+  "oracle_text": "When this creature dies, you draw X cards and you lose X life, where X is the number of creature cards in target player's graveyard.",
+  "power": "4",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "145"
+ },
+ {
+  "name": "Diabolic Servitude",
+  "mana_cost": "{3}{B}",
+  "cmc": 4.0,
+  "type_line": "Enchantment",
+  "oracle_text": "When this enchantment enters, return target creature card from your graveyard to the battlefield.\nWhen the creature put onto the battlefield with this enchantment dies, exile it and return this enchantment to its owner's hand.\nWhen this enchantment leaves the battlefield, exile the creature put onto the battlefield with this enchantment.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "53"
+ },
+ {
+  "name": "Dread Summons",
+  "mana_cost": "{X}{B}{B}",
+  "cmc": 2.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Each player mills X cards. For each creature card put into a graveyard this way, you create a tapped 2/2 black Zombie creature token. (To mill a card, a player puts the top card of their library into their graveyard.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Mill"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "604"
+ },
+ {
+  "name": "Eater of Hope",
+  "mana_cost": "{5}{B}{B}",
+  "cmc": 7.0,
+  "type_line": "Creature \u2014 Demon",
+  "oracle_text": "Flying\n{B}, Sacrifice another creature: Regenerate this creature.\n{2}{B}, Sacrifice two other creatures: Destroy target creature.",
+  "power": "6",
+  "toughness": "4",
+  "keywords": [
+   "Flying",
+   "Regenerate"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "115"
+ },
+ {
+  "name": "Extractor Demon",
+  "mana_cost": "{4}{B}{B}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Demon",
+  "oracle_text": "Flying\nWhenever another creature leaves the battlefield, you may have target player mill two cards.\nUnearth {2}{B} ({2}{B}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [
+   "Flying",
+   "Unearth",
+   "Mill"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "62"
+ },
+ {
+  "name": "Golgari Charm",
+  "mana_cost": "{B}{G}",
+  "cmc": 2.0,
+  "type_line": "Instant",
+  "oracle_text": "Choose one \u2014\n\u2022 All creatures get -1/-1 until end of turn.\n\u2022 Destroy target enchantment.\n\u2022 Regenerate each creature you control.",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Regenerate"
+  ],
+  "colors": [
+   "B",
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "201"
+ },
+ {
+  "name": "Great Oak Guardian",
+  "mana_cost": "{5}{G}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Treefolk",
+  "oracle_text": "Flash (You may cast this spell any time you could cast an instant.)\nReach\nWhen this creature enters, creatures target player controls get +2/+2 until end of turn. Untap them.",
+  "power": "4",
+  "toughness": "5",
+  "keywords": [
+   "Reach",
+   "Flash"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "170"
+ },
+ {
+  "name": "Indrik Stomphowler",
+  "mana_cost": "{4}{G}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Beast",
+  "oracle_text": "When this creature enters, destroy target artifact or enchantment.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "297"
+ },
+ {
+  "name": "Kessig Cagebreakers",
+  "mana_cost": "{4}{G}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Human Rogue",
+  "oracle_text": "Whenever this creature attacks, create a 2/2 green Wolf creature token that's tapped and attacking for each creature card in your graveyard.",
+  "power": "3",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "142"
+ },
+ {
+  "name": "Lotleth Troll",
+  "mana_cost": "{B}{G}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Zombie Troll",
+  "oracle_text": "Trample\nDiscard a creature card: Put a +1/+1 counter on this creature.\n{B}: Regenerate this creature.",
+  "power": "2",
+  "toughness": "1",
+  "keywords": [
+   "Regenerate",
+   "Trample"
+  ],
+  "colors": [
+   "B",
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "245"
+ },
+ {
+  "name": "Mulch",
+  "mana_cost": "{1}{G}",
+  "cmc": 2.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "189"
+ },
+ {
+  "name": "Phyrexian Plaguelord",
+  "mana_cost": "{3}{B}{B}",
+  "cmc": 5.0,
+  "type_line": "Creature \u2014 Phyrexian Carrier",
+  "oracle_text": "{T}, Sacrifice this creature: Target creature gets -4/-4 until end of turn.\nSacrifice a creature: Target creature gets -1/-1 until end of turn.",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "61"
+ },
+ {
+  "name": "Phyrexian Rager",
+  "mana_cost": "{2}{B}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Phyrexian Horror",
+  "oracle_text": "When this creature enters, you draw a card and you lose 1 life.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "265"
+ },
+ {
+  "name": "Rise from the Grave",
+  "mana_cost": "{4}{B}",
+  "cmc": 5.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Put target creature card from a graveyard onto the battlefield under your control. That creature is a black Zombie in addition to its other colors and types.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "53"
+ },
+ {
+  "name": "Scourge of Nel Toth",
+  "mana_cost": "{5}{B}{B}",
+  "cmc": 7.0,
+  "type_line": "Creature \u2014 Zombie Dragon",
+  "oracle_text": "Flying\nYou may cast this creature from your graveyard by paying {B}{B} and sacrificing two creatures rather than paying its mana cost.",
+  "power": "6",
+  "toughness": "6",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "274"
+ },
+ {
+  "name": "Sever the Bloodline",
+  "mana_cost": "{3}{B}",
+  "cmc": 4.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Exile target creature and all other creatures with the same name as that creature.\nFlashback {5}{B}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Flashback"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "130"
+ },
+ {
+  "name": "Skullwinder",
+  "mana_cost": "{2}{G}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Snake",
+  "oracle_text": "Deathtouch\nWhen this creature enters, return target card from your graveyard to your hand, then choose an opponent. That player returns a card from their graveyard to their hand.",
+  "power": "1",
+  "toughness": "3",
+  "keywords": [
+   "Deathtouch"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "207"
+ },
+ {
+  "name": "Spider Spawning",
+  "mana_cost": "{4}{G}",
+  "cmc": 5.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Create a 1/2 green Spider creature token with reach for each creature card in your graveyard.\nFlashback {6}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Flashback"
+  ],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "216"
+ },
+ {
+  "name": "Thief of Blood",
+  "mana_cost": "{4}{B}{B}",
+  "cmc": 6.0,
+  "type_line": "Creature \u2014 Vampire",
+  "oracle_text": "Flying\nAs this creature enters, remove all counters from all permanents. This creature enters with a +1/+1 counter on it for each counter removed this way.",
+  "power": "1",
+  "toughness": "1",
+  "keywords": [
+   "Flying"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "71"
+ },
+ {
+  "name": "Tribute to the Wild",
+  "mana_cost": "{1}{G}",
+  "cmc": 2.0,
+  "type_line": "Instant",
+  "oracle_text": "Each opponent sacrifices an artifact or enchantment of their choice.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "193"
+ },
+ {
+  "name": "Verdant Force",
+  "mana_cost": "{5}{G}{G}{G}",
+  "cmc": 8.0,
+  "type_line": "Creature \u2014 Elemental",
+  "oracle_text": "At the beginning of each upkeep, create a 1/1 green Saproling creature token.",
+  "power": "7",
+  "toughness": "7",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "187"
+ },
+ {
+  "name": "Viridian Emissary",
+  "mana_cost": "{1}{G}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Phyrexian Elf Scout",
+  "oracle_text": "When this creature dies, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+  "power": "2",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "162"
+ },
+ {
+  "name": "Viridian Zealot",
+  "mana_cost": "{G}{G}",
+  "cmc": 2.0,
+  "type_line": "Creature \u2014 Elf Warrior",
+  "oracle_text": "{1}{G}, Sacrifice this creature: Destroy target artifact or enchantment.",
+  "power": "2",
+  "toughness": "1",
+  "keywords": [],
+  "colors": [
+   "G"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "163"
+ },
+ {
+  "name": "Vivid Marsh",
+  "mana_cost": "",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped with two charge counters on it.\n{T}: Add {B}.\n{T}, Remove a charge counter from this land: Add one mana of any color.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": [
+   "B",
+   "G",
+   "R",
+   "U",
+   "W"
+  ],
+  "collector_number": "292"
+ },
+ {
+  "name": "Wretched Confluence",
+  "mana_cost": "{3}{B}{B}",
+  "cmc": 5.0,
+  "type_line": "Instant",
+  "oracle_text": "Choose three. You may choose the same mode more than once.\n\u2022 Target player draws a card and loses 1 life.\n\u2022 Target creature gets -2/-2 until end of turn.\n\u2022 Return target creature card from your graveyard to your hand.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "200"
  }
 ]
