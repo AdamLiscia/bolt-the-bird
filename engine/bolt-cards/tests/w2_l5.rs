@@ -210,18 +210,15 @@ fn tapped_lands(g: &Game, p: usize) -> usize {
 
 #[test]
 fn every_lane_w2_l5_card_is_supported() {
-    // Parked: see the end of this comment block as the lane grows.
+    // Parked (each needs a bolt-core piece or a new token):
+    // Dragon Fodder: needs a "1/1 red Goblin creature token" (the shared Goblin token is colourless).
+    // Hunting Pack: needs a "4/4 green Beast creature token" (the shared 4/4 Beast is colourless).
+    // Null Elemental Blast: no "multicolored permanent" target filter.
+    // Mavren Fein, Dusk Apostle: no "one or more nontoken <subtype> you control attack" trigger.
+    // Elvish Champion: no scope for other Elves of every player with +1/+1 and forestwalk.
     for name in bolt_cards::scripts::W2_L5_SCRIPTED {
         supported(name);
     }
-}
-
-#[test]
-fn dragon_fodder_makes_two_goblins() {
-    let mut g = game2();
-    let c = hand(&mut g, 0, "Dragon Fodder");
-    cast_with(&mut g, c, first);
-    assert_eq!(tokens(&g, 0, "Goblin").len(), 2);
 }
 
 #[test]
@@ -343,4 +340,144 @@ fn sage_of_mysteries_mills_target_player_on_constellation() {
     let a = hand(&mut g, 0, "Anthem of Champions");
     cast_with(&mut g, a, pick(vec![Target::Player(1)]));
     assert_eq!(g.players[1].library.len(), lib - 2);
+}
+
+#[test]
+fn mizzium_mortars_hits_one_or_overloads_all_of_theirs() {
+    let mut g = game2();
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Mizzium Mortars");
+    cast_with(&mut g, m, pick(vec![Target::Object(theirs)]));
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Courser of Kruphix");
+    let m = hand(&mut g, 0, "Mizzium Mortars");
+    act(&mut g, Action::CastAlternative(m));
+    settle(&mut g);
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+}
+
+#[test]
+fn honor_worn_shaku_untaps_by_tapping_a_legendary_permanent() {
+    let mut g = game2();
+    let shaku = put(&mut g, 0, "Honor-Worn Shaku");
+    g.objects[shaku.0 as usize].tapped = true;
+    let krenko = put(&mut g, 0, "Krenko, Mob Boss");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let l = g.legal_actions();
+    assert!(
+        !l.contains(&Action::ActivateWith(shaku, 0, ring)),
+        "Sol Ring isn't legendary"
+    );
+    act(&mut g, Action::ActivateWith(shaku, 0, krenko));
+    settle(&mut g);
+    assert!(g.obj(krenko).tapped);
+    assert!(!g.obj(shaku).tapped);
+    assert!(!g.obj(ring).tapped);
+}
+
+#[test]
+fn bloodmark_mentor_gives_red_creatures_first_strike() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Bloodmark Mentor");
+    let red = put(&mut g, 0, "Shock Brigade");
+    let green = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Shock Brigade");
+    assert!(g.keywords(m).has(Keywords::FIRST_STRIKE));
+    assert!(g.keywords(red).has(Keywords::FIRST_STRIKE));
+    assert!(!g.keywords(green).has(Keywords::FIRST_STRIKE));
+    assert!(!g.keywords(theirs).has(Keywords::FIRST_STRIKE));
+}
+
+#[test]
+fn krark_clan_stoker_sacrifices_an_artifact_for_two_red() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Krark-Clan Stoker");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let n = g.players[0].pool.len();
+    act(&mut g, Action::ActivateWith(k, 0, ring));
+    settle(&mut g);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert!(g.obj(k).tapped);
+    assert_eq!(g.players[0].pool.len(), n + 2);
+}
+
+#[test]
+fn codex_shredder_mills_and_regrows() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Codex Shredder");
+    let lib = g.players[1].library.len();
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(g.players[1].library.len(), lib - 1);
+
+    let mut g = game2();
+    let c = put(&mut g, 0, "Codex Shredder");
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(c, 1));
+    run(&mut g, pick_obj(bear));
+    assert_eq!(g.obj(bear).zone, Zone::Hand);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn defiant_strike_pumps_and_draws() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let d = hand(&mut g, 0, "Defiant Strike");
+    let before = g.players[0].hand.len();
+    cast_with(&mut g, d, pick_obj(bear));
+    assert_eq!((g.power(bear), g.toughness(bear)), (3, 2));
+    assert_eq!(g.players[0].hand.len(), before); // -1 cast, +1 draw
+}
+
+#[test]
+fn memory_guardian_costs_one_less_per_artifact() {
+    let mut g = game2();
+    for _ in 0..3 {
+        let r = put(&mut g, 0, "Sol Ring");
+        g.objects[r.0 as usize].tapped = true;
+    }
+    let m = hand(&mut g, 0, "Memory Guardian");
+    cast_with(&mut g, m, first);
+    assert_eq!(g.obj(m).zone, Zone::Battlefield);
+    assert_eq!(tapped_lands(&g, 0), 2, "{{4}}{{U}} less three");
+}
+
+#[test]
+fn aerial_responder_is_its_keywords() {
+    let g = game2();
+    let k = g.defs[cid("Aerial Responder")].keywords;
+    assert!(k.has(Keywords::FLYING) && k.has(Keywords::VIGILANCE) && k.has(Keywords::LIFELINK));
+}
+
+#[test]
+fn goblin_war_strike_deals_one_per_goblin() {
+    let mut g = game2();
+    put(&mut g, 0, "Shock Brigade");
+    put(&mut g, 0, "Goblin Warchief");
+    let w = hand(&mut g, 0, "Goblin War Strike");
+    let before = life(&g)[1];
+    cast_with(&mut g, w, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], before - 2);
+}
+
+#[test]
+fn aether_hub_gets_energy_and_spends_it_for_any_color() {
+    let mut g = game2();
+    let hub = hand(&mut g, 0, "Aether Hub");
+    act(&mut g, Action::PlayLand(hub));
+    settle(&mut g);
+    assert_eq!(g.players[0].energy, 1);
+    let n = g.players[0].pool.len();
+    act(&mut g, Action::Activate(hub, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].energy, 0);
+    assert_eq!(g.players[0].pool.len(), n + 1);
+    assert!(!g.legal_actions().contains(&Action::Activate(hub, 0)));
 }

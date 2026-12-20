@@ -7,10 +7,6 @@ use super::*;
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
-        // As Goblin Surprise's token mode.
-        "Dragon Fodder" => s(&["Create two 1/1 red Goblin creature tokens."], |d, t| {
-            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.goblin, n: 2 }]);
-        }),
         // As Thornglint Bridge.
         "Highland Lake" => s(&["This land enters tapped.", "{T}: Add {U} or {R}."], |d, _| {
             d.enters_tapped = true;
@@ -80,12 +76,79 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::EnchantmentYouControlEnters, vec![Filter::PLAYER], vec![Effect::Mill { who: Who::TargetPlayer(0), n: 2 }]);
             },
         ),
+        // As Damn's overload, with Smash to Dust's sweep ("you don't control" = opponents').
+        "Mizzium Mortars" => s(
+            &["Mizzium Mortars deals 4 damage to target creature you don't control.", "Overload {3}{R}{R}{R}"],
+            |d, _| {
+                let theirs = CREATURE.controlled_by(Controller::Opponent);
+                spell(d, vec![theirs], vec![damage(4, Recipient::Target(0))]);
+                d.alt_cost = Some((ManaCost::parse("{3}{R}{R}{R}").expect("cost"), 0));
+                let sweep = Effect::DamageEachOpponentAndTheirs { amount: 4, player: false, planeswalkers: false };
+                d.overload_spell = Some(Ability::new(vec![], vec![sweep]));
+            },
+        ),
+        // The untap as Basalt Monolith's, paid as Relic of Legends' tap cost (any legendary permanent).
+        "Honor-Worn Shaku" => s(&["{T}: Add {C}.", "Tap an untapped legendary permanent you control: Untap this artifact."], |d, _| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            let n = activated(d, "", false, vec![], vec![Effect::UntapSelf]);
+            d.activated[n].tap_named_permanent = Some(Filter {
+                players: false,
+                creatures: false,
+                planeswalkers: false,
+                any_permanent: true,
+                legendary_only: true,
+                controller: Controller::You,
+                ..Filter::ANY
+            });
+        }),
+        // As Fervent Champion's red-creature scope (pg_grow_r4_pa; 3 = red).
+        "Bloodmark Mentor" => s(&["Red creatures you control have first strike."], |d, _| {
+            static_on(d, Scope::LpPaYourCreaturesOfColor(3), false, Keywords::FIRST_STRIKE);
+        }),
+        // As Krark-Clan Ironworks, with {T}.
+        "Krark-Clan Stoker" => s(&["{T}, Sacrifice an artifact: Add {R}{R}."], |d, _| {
+            let n = activated(d, "", true, vec![], vec![Effect::AddMana { color: Color::Red, n: 2 }]);
+            d.activated[n].sacrifice_artifact = true;
+        }),
+        // The return as Regrowth's.
+        "Codex Shredder" => s(
+            &[
+                "{T}: Target player mills a card.",
+                "{5}, {T}, Sacrifice this artifact: Return target card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                activated(d, "", true, vec![Filter::PLAYER], vec![Effect::Mill { who: Who::TargetPlayer(0), n: 1 }]);
+                let n = activated(d, "{5}", true, vec![graveyard_cards(false, Controller::You)], vec![Effect::Bounce(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Defiant Strike" => s(&["Target creature gets +1/+0 until end of turn.", "Draw a card."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }, draw(1)]);
+        }),
+        // As Thought Monitor (flying from the keyword).
+        "Memory Guardian" => s(&["Affinity for artifacts"], |d, _| d.reduction = Some(Reduction::PerArtifactYouControl)),
+        // Keywords only (flying, vigilance, lifelink).
+        "Aerial Responder" => s(&[], |_, _| {}),
+        // As Rolling Hamsphere's damage, at a player or planeswalker.
+        "Goblin War Strike" => s(&["Goblin War Strike deals damage to target player or planeswalker equal to the number of Goblins you control."], |d, _| {
+            let player_or_pw = Filter { creatures: false, ..Filter::ANY };
+            spell(d, vec![player_or_pw], vec![Effect::DamagePerYouControlSubtype { subtype: "Goblin", slot: 0 }]);
+        }),
+        // The energy as Aether Hub's kin (pg_grow_r12_pd); "Pay {E}" as Demon of Dark Schemes' cost.
+        "Aether Hub" => s(
+            &["When this land enters, you get {E} .", "{T}: Add {C}.", "{T}, Pay {E}: Add one mana of any color."],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Energy(1)]);
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let n = activated(d, "", true, vec![], vec![Effect::AddManaAnyColor]);
+                d.activated[n].lppa_energy = 1;
+            },
+        ),
         _ => None,
     }
 }
 
 pub const W2_L5_SCRIPTED: &[&str] = &[
-    "Dragon Fodder",
     "Highland Lake",
     "Whitemane Lion",
     "Stinkdrinker Daredevil",
@@ -95,4 +158,14 @@ pub const W2_L5_SCRIPTED: &[&str] = &[
     "Valley Rannet",
     "Moon-Blessed Cleric",
     "Sage of Mysteries",
+    "Mizzium Mortars",
+    "Honor-Worn Shaku",
+    "Bloodmark Mentor",
+    "Krark-Clan Stoker",
+    "Codex Shredder",
+    "Defiant Strike",
+    "Memory Guardian",
+    "Aerial Responder",
+    "Goblin War Strike",
+    "Aether Hub",
 ];
