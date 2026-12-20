@@ -279,6 +279,14 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_artifact = true;
             },
         ),
+        // The blink as Teleportation Circle's.
+        "Nephalia Smuggler" => s(
+            &["{3}{U}, {T}: Exile another target creature you control, then return that card to the battlefield under your control."],
+            |d, _| {
+                let another = Filter { other: true, ..YOUR_CREATURE };
+                activated(d, "{3}{U}", true, vec![another], vec![Effect::BlinkSlot(0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -316,4 +324,5 @@ pub const W2_L2_SCRIPTED: &[&str] = &[
     "Whirler Virtuoso",
     "Markov Baron",
     "Ingenuity Engine",
+    "Nephalia Smuggler",
 ];

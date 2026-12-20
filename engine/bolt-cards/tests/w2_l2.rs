@@ -635,3 +635,19 @@ fn ingenuity_engine_sacrifices_an_artifact_to_bounce_one() {
     assert_eq!(g.obj(fodder).zone, Zone::Graveyard);
     assert_eq!(g.obj(keep).zone, Zone::Hand);
 }
+
+#[test]
+fn nephalia_smuggler_blinks_another_creature() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Nephalia Smuggler");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    g.objects[bear.0 as usize].tapped = true;
+    let zcc = g.obj(bear).zcc;
+    act(&mut g, Action::Activate(s, 0));
+    assert!(!object_targets(&g).contains(&s), "another");
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    let back = named(&g, 0, "Grizzly Bears");
+    assert_eq!(back.len(), 1);
+    assert!(g.obj(back[0]).zcc != zcc || back[0] != bear, "a new object");
+    assert!(!g.obj(back[0]).tapped);
+}
