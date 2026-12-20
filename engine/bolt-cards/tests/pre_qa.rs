@@ -641,3 +641,74 @@ fn throes_of_chaos_cascades() {
     assert_eq!(g.obj(mine).zone, Zone::Battlefield, "cascaded into");
     assert_eq!(g.obj(t).zone, Zone::Graveyard);
 }
+
+#[test]
+fn broodmate_dragon_brings_a_dragon() {
+    let mut g = game2();
+    let b = hand(&mut g, 0, "Broodmate Dragon");
+    cast_with(&mut g, b, first);
+    assert_eq!(tokens(&g, 0, "Dragon").len(), 1);
+}
+
+#[test]
+fn rager_and_gargantuas_draw_and_lose() {
+    for (name, n) in [
+        ("Phyrexian Rager", 1),
+        ("Phyrexian Gargantua", 2),
+        ("First-Sphere Gargantua", 1),
+    ] {
+        let mut g = game2();
+        let c = hand(&mut g, 0, name);
+        let before = g.players[0].hand.len();
+        cast_with(&mut g, c, first);
+        assert_eq!(g.players[0].hand.len(), before - 1 + n, "{name}");
+        assert_eq!(g.players[0].life, 40 - n as i32, "{name}");
+    }
+}
+
+#[test]
+fn first_sphere_gargantua_unearths() {
+    let mut g = game2();
+    let c = graveyard(&mut g, 0, "First-Sphere Gargantua");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].life, 39, "its enter trigger");
+}
+
+#[test]
+fn graveshifter_may_return_a_creature_card() {
+    let mut g = game2();
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Graveshifter");
+    cast_with(&mut g, c, |g: &Game| {
+        let l = g.legal_actions();
+        [Action::Target(Target::Object(bear)), Action::Yes]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(g.obj(bear).zone, Zone::Hand);
+    assert!(g.def_of(c).changeling);
+}
+
+#[test]
+fn master_splicer_makes_a_four_four_golem() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Master Splicer");
+    cast_with(&mut g, c, first);
+    let golem = tokens(&g, 0, "Phyrexian Golem");
+    assert_eq!(golem.len(), 1);
+    assert_eq!((g.power(golem[0]), g.toughness(golem[0])), (4, 4));
+    assert_eq!(g.power(c), 1);
+}
+
+#[test]
+fn suspicious_bookcase_makes_a_creature_unblockable() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Suspicious Bookcase");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(b, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert!(g.keywords(bear).has(Keywords::UNBLOCKABLE));
+}

@@ -296,6 +296,41 @@ pub fn script(name: &str) -> Option<Script> {
             on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
             spell(d, vec![CREATURE], vec![damage(4, Recipient::Target(0))]);
         }),
+        // ---- Round 3: creatures ----
+        "Broodmate Dragon" => s(&["When this creature enters, create a 4/4 red Dragon creature token with flying."], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.dragon, n: 1 }]);
+        }),
+        "Phyrexian Rager" => s(&["When this creature enters, you draw a card and you lose 1 life."], |d, _| {
+            on(d, When::Enters, vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]);
+        }),
+        "Phyrexian Gargantua" => s(&["When this creature enters, you draw two cards and you lose 2 life."], |d, _| {
+            on(d, When::Enters, vec![], vec![draw(2), Effect::LoseLife { who: Who::You, n: 2 }]);
+        }),
+        // Unearth as Perennial Behemoth.
+        "First-Sphere Gargantua" => s(&["When this creature enters, you draw a card and you lose 1 life.", "Unearth {2}{B}"], |d, _| {
+            on(d, When::Enters, vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]);
+            let n = activated(d, "{2}{B}", false, vec![], vec![Effect::Unearth]);
+            d.activated[n].from_graveyard = true;
+            d.activated[n].sorcery = true;
+        }),
+        "Graveshifter" => s(
+            &["Changeling", "When this creature enters, you may return target creature card from your graveyard to your hand."],
+            |d, _| {
+                d.changeling = true;
+                may(d, When::Enters, vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+            },
+        ),
+        "Master Splicer" => s(
+            &["When this creature enters, create a 3/3 colorless Phyrexian Golem artifact creature token.", "Golems you control get +1/+1."],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.golem, n: 1 }]);
+                // Master Splicer is no Golem, so "other" changes nothing.
+                lord(d, "Golem");
+            },
+        ),
+        "Suspicious Bookcase" => s(&["{3}, {T}: Target creature can't be blocked this turn."], |d, _| {
+            activated(d, "{3}", true, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
+        }),
         _ => None,
     }
 }
@@ -329,4 +364,11 @@ pub const PRE_QA_SCRIPTED: &[&str] = &[
     "Rain of Thorns",
     "Throes of Chaos",
     "Bituminous Blast",
+    "Broodmate Dragon",
+    "Phyrexian Rager",
+    "Phyrexian Gargantua",
+    "First-Sphere Gargantua",
+    "Graveshifter",
+    "Master Splicer",
+    "Suspicious Bookcase",
 ];
