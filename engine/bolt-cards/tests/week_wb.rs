@@ -239,7 +239,10 @@ fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
 }
 
 // Parked (need bolt-core pieces; see the lane report): every other card of Temur Roar, Magda,
-// World Shaper and Jurassic Park on the 12-20 list.
+// World Shaper and Jurassic Park on the 12-20 list (Formless Genesis and Unholy Annex too), and of
+// Sultai Arisen (NL 1323/1611) and Scions and spellcraft (NL 1319): Millikin, Syphon Mind, Wonder,
+// Lethal Scheme, Tasigur, Necropolis Fiend, Lord of the Forsaken, Teval's Judgment, Restoration
+// Magic, Will of the Sultai, Noxious Gearhulk, Crawling Sensation, Murderous Rider and the rest.
 #[test]
 fn every_lane_week_wb_card_is_supported() {
     for &name in bolt_cards::scripts::WEEK_WB_SCRIPTED {
@@ -381,4 +384,253 @@ fn verix_bladewing_makes_karox_only_when_kicked() {
     assert!(g.keywords(k).has(Keywords::FLYING));
     assert_eq!((g.power(k), g.toughness(k)), (4, 4));
     assert_eq!(g.def_of(k).colors, [false, false, false, true, false]);
+}
+
+// ---- Batch 2: Scions and spellcraft (NL 1319), Sultai Arisen (NL 1323 / 1611) ----
+
+#[test]
+fn desolate_mire_pays_one_for_white_and_black() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Desolate Mire");
+    let (cost, out) = g.def_of(m).paid_mana.expect("a paid mana ability");
+    assert_eq!(cost, bolt_core::ManaCost::parse("{1}").unwrap());
+    assert_eq!(
+        out,
+        [
+            bolt_core::ManaSource::of(&[bolt_core::Color::White]),
+            bolt_core::ManaSource::of(&[bolt_core::Color::Black])
+        ]
+    );
+}
+
+#[test]
+fn the_typed_tapped_duals_enter_tapped_and_tap_for_either_color() {
+    use bolt_core::Color::*;
+    for (name, a, b) in [
+        ("Sunlit Marsh", White, Black),
+        ("Contaminated Aquifer", Blue, Black),
+        ("Idyllic Beachfront", White, Blue),
+    ] {
+        let mut g = game2();
+        let land = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(land));
+        settle(&mut g);
+        assert!(g.obj(land).tapped, "{name} enters tapped");
+        assert_eq!(
+            g.def_of(land).mana,
+            Some(bolt_core::ManaSource::of(&[a, b])),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn final_judgment_exiles_every_creature() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let fj = hand(&mut g, 0, "Final Judgment");
+    cast_with(&mut g, fj, first);
+    assert_eq!(g.obj(mine).zone, Zone::Exile);
+    assert_eq!(g.obj(theirs).zone, Zone::Exile);
+    assert_eq!(g.obj(ring).zone, Zone::Battlefield);
+}
+
+#[test]
+fn alisaie_fetches_alphinaud_and_discounts_the_second_spell() {
+    let mut g = game2();
+    let alph = g.add_card(0, cid("Alphinaud Leveilleur"), Zone::Library);
+    let a = hand(&mut g, 0, "Alisaie Leveilleur");
+    cast_with(&mut g, a, yes_or_first);
+    assert_eq!(g.obj(alph).zone, Zone::Hand, "partner with: Alphinaud to hand");
+    assert_eq!(g.def_of(a).second_spell_discount, 2);
+}
+
+#[test]
+fn alphinaud_fetches_alisaie_and_draws_on_the_second_spell() {
+    let mut g = game2();
+    let alis = g.add_card(0, cid("Alisaie Leveilleur"), Zone::Library);
+    let a = hand(&mut g, 0, "Alphinaud Leveilleur");
+    cast_with(&mut g, a, yes_or_first);
+    assert_eq!(g.obj(alis).zone, Zone::Hand);
+    let h = g.players[0].hand.len();
+    let opt = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, opt, first); // the second spell this turn: Opt draws 1, Eukrasia 1
+    assert_eq!(g.players[0].hand.len(), h + 2);
+}
+
+#[test]
+fn hraesvelgr_has_ward_and_makes_a_creature_unblockable_on_enter_and_noncreature_casts() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let h = hand(&mut g, 0, "Hraesvelgr of the First Brood");
+    cast_with(&mut g, h, pick(vec![Target::Object(bear)]));
+    assert!(g.def_of(h).ward.is_some());
+    assert!(g.keywords(h).has(Keywords::FLYING) && g.keywords(h).has(Keywords::VIGILANCE));
+    assert_eq!(g.power(bear), 3);
+    assert!(g.keywords(bear).has(Keywords::UNBLOCKABLE));
+    let opt = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, opt, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.power(bear), 4, "a noncreature spell: +1/+0 again");
+}
+
+#[test]
+fn mesmeric_glare_counters_a_spell_with_mana_value_3_or_less_only() {
+    let mut g = game2();
+    let big = hand(&mut g, 0, "Thunderbreak Regent");
+    act(&mut g, Action::Cast(big));
+    let sprite = hand(&mut g, 0, "Hypnotic Sprite // Mesmeric Glare");
+    assert!(
+        !g.legal_actions().contains(&Action::CastOmen(sprite)),
+        "no spell of mana value 3 or less to target"
+    );
+    let mut g = game2();
+    let div = hand(&mut g, 0, "Divination");
+    act(&mut g, Action::Cast(div));
+    let sprite = hand(&mut g, 0, "Hypnotic Sprite // Mesmeric Glare");
+    act(&mut g, Action::CastOmen(sprite));
+    run(&mut g, pick(vec![Target::Object(div)]));
+    assert_eq!(g.obj(div).zone, Zone::Graveyard, "countered");
+    assert_eq!(g.obj(sprite).zone, Zone::Exile, "on an adventure");
+}
+
+#[test]
+fn white_auracite_exiles_until_it_leaves_and_taps_for_white() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let wa = hand(&mut g, 0, "White Auracite");
+    cast_with(&mut g, wa, pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    assert_eq!(
+        g.def_of(wa).mana,
+        Some(bolt_core::ManaSource::of(&[bolt_core::Color::White]))
+    );
+}
+
+#[test]
+fn demolition_field_destroys_an_opponents_nonbasic_and_both_may_fetch_a_basic() {
+    let mut g = game2();
+    let field = put(&mut g, 0, "Demolition Field");
+    let grave = put(&mut g, 1, "Watery Grave");
+    let basic = named(&g, 1, "Island")[0];
+    for p in 0..2 {
+        for _ in 0..3 {
+            g.add_card(p, cid("Swamp"), Zone::Library);
+        }
+    }
+    act(&mut g, Action::Activate(field, 0));
+    assert!(!object_targets(&g).contains(&basic), "nonbasic only");
+    let lands = |g: &Game, p: usize| g.permanents(p).filter(|&x| g.types_of(x).land).count();
+    let (l0, l1) = (lands(&g, 0), lands(&g, 1));
+    act(&mut g, Action::Target(Target::Object(grave)));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(grave).zone, Zone::Graveyard);
+    assert_eq!(g.obj(field).zone, Zone::Graveyard);
+    assert_eq!(lands(&g, 1), l1, "their land replaced by a basic");
+    assert_eq!(lands(&g, 0), l0, "the Field sacrificed, a basic fetched");
+}
+
+#[test]
+fn stitchers_supplier_mills_three_on_enter_and_on_death() {
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Stitcher's Supplier");
+    let gy = g.players[0].graveyard.len();
+    cast_with(&mut g, s, first);
+    assert_eq!(g.players[0].graveyard.len(), gy + 3);
+    murder(&mut g, s, first);
+    // Murder, the Supplier and three more milled.
+    assert_eq!(g.players[0].graveyard.len(), gy + 3 + 2 + 3);
+}
+
+#[test]
+fn hedron_crab_mills_the_target_player_three_on_landfall() {
+    let mut g = game2();
+    put(&mut g, 0, "Hedron Crab");
+    let land = hand(&mut g, 0, "Swamp");
+    let gy = g.players[1].graveyard.len();
+    act(&mut g, Action::PlayLand(land));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(g.players[1].graveyard.len(), gy + 3);
+}
+
+#[test]
+fn memorial_to_folly_returns_a_creature_card() {
+    let mut g = game2();
+    let m = hand(&mut g, 0, "Memorial to Folly");
+    act(&mut g, Action::PlayLand(m));
+    settle(&mut g);
+    assert!(g.obj(m).tapped);
+    g.objects[m.0 as usize].tapped = false;
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(m, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).zone, Zone::Hand);
+    assert_eq!(g.obj(m).zone, Zone::Graveyard);
+}
+
+#[test]
+fn nyx_weaver_mills_two_each_upkeep_and_exiles_itself_to_regrow_any_card() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Nyx Weaver");
+    let gy = g.players[0].graveyard.len();
+    turn_of(&mut g, 5, 0);
+    assert_eq!(g.players[0].graveyard.len(), gy + 2);
+    let opt = graveyard(&mut g, 0, "Opt");
+    act(&mut g, Action::Activate(w, 0));
+    run(&mut g, pick(vec![Target::Object(opt)]));
+    assert_eq!(g.obj(opt).zone, Zone::Hand);
+    assert_eq!(g.obj(w).zone, Zone::Exile);
+}
+
+#[test]
+fn floral_evoker_grows_on_landfall_and_discards_a_creature_to_return_a_land_tapped() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Floral Evoker");
+    let land = hand(&mut g, 0, "Swamp");
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g);
+    assert_eq!(g.power(f), 3);
+    let dead = graveyard(&mut g, 0, "Watery Grave");
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    assert!(g.legal_actions().contains(&Action::ActivateWith(f, 0, bear)));
+    act(&mut g, Action::ActivateWith(f, 0, bear));
+    run(&mut g, pick(vec![Target::Object(dead)]));
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.obj(dead).zone, Zone::Battlefield);
+    assert!(g.obj(dead).tapped);
+}
+
+#[test]
+fn grapple_with_the_past_mills_three_then_may_return_a_creature_or_land() {
+    let mut g = game2();
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    let opt = graveyard(&mut g, 0, "Opt");
+    let gr = hand(&mut g, 0, "Grapple with the Past");
+    let gy = g.players[0].graveyard.len();
+    act(&mut g, Action::Cast(gr));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::Pick(opt)), "not an instant");
+        if l.contains(&Action::Pick(bear)) {
+            Action::Pick(bear)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(bear).zone, Zone::Hand);
+    assert_eq!(
+        g.players[0].graveyard.len(),
+        gy + 3 - 1 + 1,
+        "three milled, the Bears out, Grapple in"
+    );
+}
+
+#[test]
+fn grapple_with_the_past_may_return_nothing() {
+    let mut g = game2();
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    let gr = hand(&mut g, 0, "Grapple with the Past");
+    cast_with(&mut g, gr, no_or_first);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
 }
