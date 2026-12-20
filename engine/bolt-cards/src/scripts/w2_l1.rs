@@ -116,6 +116,53 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Dies, vec![], vec![myr]);
             },
         ),
+        // Lane L7's token park; the counters as Ghave and Spike Feeder, the Pentavite sacrifice as
+        // Quina's "Sacrifice a Frog".
+        "Pentavus" => s(
+            &[
+                "This creature enters with five +1/+1 counters on it.",
+                "{1}, Remove a +1/+1 counter from this creature: Create a 1/1 colorless Pentavite artifact creature token with flying.",
+                "{1}, Sacrifice a Pentavite: Put a +1/+1 counter on this creature.",
+            ],
+            |d, t| {
+                d.enters_counters = Some((5, Condition::Always));
+                let pentavite = Effect::CreateToken { who: Who::You, def: t.grown("pentavite_1_1_artifact_flying"), n: 1 };
+                let n = activated(d, "{1}", false, vec![], vec![pentavite]);
+                d.activated[n].remove_plus_counters = 1;
+                let n = activated(d, "{1}", false, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                d.activated[n].sacrifice_subtype = Some("Pentavite");
+            },
+        ),
+        // Lane L7's token park.
+        "Regal Caracal" => s(
+            &[
+                "Other Cats you control get +1/+1 and have lifelink.",
+                "When this creature enters, create two 1/1 white Cat creature tokens with lifelink.",
+            ],
+            |d, t| {
+                static_on(d, Scope::OtherYourSubtype("Cat"), false, Keywords::LIFELINK);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 1;
+                st.toughness = 1;
+                let cats = Effect::CreateToken { who: Who::You, def: t.grown("cat_1_1_white_lifelink"), n: 2 };
+                on(d, When::Enters, vec![], vec![cats]);
+            },
+        ),
+        // Lane L7's token park; affinity as Amanda Grayson's (trc_ta).
+        "Thrumming Hivepool" => s(
+            &[
+                "Affinity for Slivers",
+                "Slivers you control have double strike and haste.",
+                "At the beginning of your upkeep, create two 1/1 colorless Sliver creature tokens.",
+            ],
+            |d, t| {
+                d.reduction = Some(Reduction::PerYouControl("Sliver"));
+                // The Hivepool is no Sliver: "Slivers you control" are the others.
+                static_on(d, Scope::OtherYourSubtype("Sliver"), false, Keywords::DOUBLE_STRIKE.with(Keywords::HASTE));
+                let slivers = Effect::CreateToken { who: Who::You, def: t.grown("sliver_1_1_colorless"), n: 2 };
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![slivers]);
+            },
+        ),
         _ => None,
     }
 }
@@ -130,4 +177,7 @@ pub const W2_L1_SCRIPTED: &[&str] = &[
     "Dragon Fodder",
     "Hunting Pack",
     "Myr Sire",
+    "Pentavus",
+    "Regal Caracal",
+    "Thrumming Hivepool",
 ];

@@ -421,3 +421,55 @@ fn myr_sire_leaves_a_phyrexian_myr() {
     assert!(g.def_of(myr[0]).types.artifact && g.def_of(myr[0]).types.creature);
     assert!(g.def_of(myr[0]).subtypes.iter().any(|s| s == "Phyrexian"));
 }
+
+#[test]
+fn pentavus_trades_counters_for_pentavites_and_back() {
+    let mut g = game2();
+    let p = hand(&mut g, 0, "Pentavus");
+    cast_with(&mut g, p, first);
+    assert_eq!(g.obj(p).counters, 5);
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    let pv = tokens(&g, 0, "Pentavite");
+    assert_eq!(pv.len(), 1);
+    assert_eq!(g.obj(p).counters, 4);
+    assert!(g.def_of(pv[0]).types.artifact && g.keywords(pv[0]).has(Keywords::FLYING));
+    assert_eq!(g.def_of(pv[0]).colors, [false; 5]);
+    act(&mut g, Action::ActivateWith(p, 1, pv[0]));
+    settle(&mut g);
+    assert!(
+        tokens(&g, 0, "Pentavite").is_empty(),
+        "the Pentavite was sacrificed"
+    );
+    assert_eq!(g.obj(p).counters, 5);
+}
+
+#[test]
+fn regal_caracal_makes_two_lifelink_cats_and_pumps_other_cats() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Regal Caracal");
+    cast_with(&mut g, c, first);
+    let cats = tokens(&g, 0, "Cat");
+    assert_eq!(cats.len(), 2);
+    assert_eq!(g.def_of(cats[0]).colors, WHITE);
+    assert_eq!((g.power(cats[0]), g.toughness(cats[0])), (2, 2));
+    assert!(g.keywords(cats[0]).has(Keywords::LIFELINK));
+    let caracal = named(&g, 0, "Regal Caracal")[0];
+    assert_eq!(
+        (g.power(caracal), g.toughness(caracal)),
+        (3, 3),
+        "other Cats only"
+    );
+}
+
+#[test]
+fn thrumming_hivepool_makes_two_slivers_each_upkeep_with_double_strike_and_haste() {
+    let mut g = game2();
+    put(&mut g, 0, "Thrumming Hivepool");
+    turn_of(&mut g, 5, 0);
+    let sl = tokens(&g, 0, "Sliver");
+    assert_eq!(sl.len(), 2);
+    assert_eq!((g.power(sl[0]), g.toughness(sl[0])), (1, 1));
+    assert_eq!(g.def_of(sl[0]).colors, [false; 5]);
+    assert!(g.keywords(sl[0]).has(Keywords::DOUBLE_STRIKE) && g.keywords(sl[0]).has(Keywords::HASTE));
+}
