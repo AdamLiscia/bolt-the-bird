@@ -1722,7 +1722,7 @@ impl Tokens {
 }
 
 /// How many tokens pool-grow can add (`Tokens::grown`).
-pub const MAX_GROWN_TOKENS: usize = 64;
+pub const MAX_GROWN_TOKENS: usize = 128;
 
 /// Tokens grown into a pool after its existing tokens (pool-grow), by key, append-only. A set lists
 /// one with a `{"token": "<key>"}` row in `assets/{SET}_oracle_ext.json`, which gives it the next
@@ -1814,6 +1814,19 @@ pub const GROWN_TOKENS: &[&str] = &[
     "spider_2_4_black_reach",       // Penumbra Spider
     "gargoyle_3_4_artifact_flying", // Gargoyle Castle
     "kithkin_soldier_1_1_white",    // Gwyllion Hedge-Mage
+    // Cards push 2, lane L1: the colour fixes (White Sun's Zenith, Hordeling Outburst, Kazandu
+    // Tuskcaller, Acorn Catapult).
+    "cat_2_2_white",      // "2/2 white Cat creature tokens"
+    "goblin_1_1_red",     // "1/1 red Goblin creature tokens"
+    "elephant_3_3_green", // "a 3/3 green Elephant creature token"
+    "squirrel_1_1_green", // "a 1/1 green Squirrel creature token"
+    // Cards push 2, lane L1: token parks (Finale of Glory, God-Eternal Oketra, Maja, Hunted Horror,
+    // Rin and Seri).
+    "soldier_2_2_white_vigilance", // "2/2 white Soldier creature tokens with vigilance"
+    "zombie_warrior_4_4_black_vigilance", // "a 4/4 black Zombie Warrior creature token with vigilance"
+    "human_warrior_1_1_white",     // "a 1/1 white Human Warrior creature token"
+    "centaur_3_3_green_pro_black", // "3/3 green Centaur creature tokens with protection from black"
+    "cat_1_1_green",               // "a 1/1 green Cat creature token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2433,6 +2446,84 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::NONE,
             [true, false, false, false, false],
+        )),
+        "cat_2_2_white" => Some(token(
+            "Cat",
+            "Cat",
+            2,
+            2,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        "goblin_1_1_red" => Some(token(
+            "Goblin",
+            "Goblin",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        "elephant_3_3_green" => Some(token(
+            "Elephant",
+            "Elephant",
+            3,
+            3,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        "squirrel_1_1_green" => Some(token(
+            "Squirrel",
+            "Squirrel",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        "soldier_2_2_white_vigilance" => Some(token(
+            "Soldier",
+            "Soldier",
+            2,
+            2,
+            Keywords::VIGILANCE,
+            [true, false, false, false, false],
+        )),
+        "zombie_warrior_4_4_black_vigilance" => Some(token(
+            "Zombie Warrior",
+            "Zombie Warrior",
+            4,
+            4,
+            Keywords::VIGILANCE,
+            [false, false, true, false, false],
+        )),
+        "human_warrior_1_1_white" => Some(token(
+            "Human Warrior",
+            "Human Warrior",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        "centaur_3_3_green_pro_black" => {
+            // Protection from black: a static on itself, as Karmic Guide's.
+            let mut d = token(
+                "Centaur",
+                "Centaur",
+                3,
+                3,
+                Keywords::NONE,
+                [false, false, false, false, true],
+            );
+            static_on(&mut d, Scope::This, false, Keywords::NONE);
+            d.statics.last_mut().expect("just added").protection = [false, false, true, false, false];
+            Some(d)
+        }
+        "cat_1_1_green" => Some(token(
+            "Cat",
+            "Cat",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, false, true],
         )),
         _ => None,
     }

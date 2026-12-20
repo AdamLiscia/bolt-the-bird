@@ -77198,5 +77198,32 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "39"
+ },
+ {
+  "token": "cat_2_2_white"
+ },
+ {
+  "token": "goblin_1_1_red"
+ },
+ {
+  "token": "elephant_3_3_green"
+ },
+ {
+  "token": "squirrel_1_1_green"
+ },
+ {
+  "token": "soldier_2_2_white_vigilance"
+ },
+ {
+  "token": "zombie_warrior_4_4_black_vigilance"
+ },
+ {
+  "token": "human_warrior_1_1_white"
+ },
+ {
+  "token": "centaur_3_3_green_pro_black"
+ },
+ {
+  "token": "cat_1_1_green"
  }
 ]
