@@ -219,7 +219,9 @@ fn every_lane_w2_l7_card_is_supported() {
     // Hivepool (token "1/1 colorless Sliver creature"), Pentavus (token "1/1 colorless Pentavite
     // artifact creature with flying"), Regal Caracal (token "1/1 white Cat creature with
     // lifelink"), Kemba, Kha Regent (no token per Equipment attached), Leonardo, Cutting Edge (no
-    // sneak).
+    // sneak), Clockwork Servant (no "three mana of the same color spent" condition), Circle of
+    // Confinement (no "opponent casts a spell named like the exiled card" trigger), Keeper of
+    // Fables (no "one or more non-Human creatures deal combat damage" trigger).
     for name in bolt_cards::scripts::W2_L7_SCRIPTED {
         supported(name);
     }
@@ -504,4 +506,31 @@ fn thassa_isnt_a_creature_without_devotion_and_makes_creatures_unblockable() {
     act(&mut g, Action::Activate(t, 0));
     run(&mut g, pick(vec![Target::Object(b)]));
     assert!(g.keywords(b).has(Keywords::UNBLOCKABLE));
+}
+
+#[test]
+fn broodstar_counts_artifacts_and_has_affinity() {
+    let mut g = game_with(2, 0);
+    for _ in 0..6 {
+        put(&mut g, 0, "Ornithopter");
+    }
+    for _ in 0..4 {
+        put(&mut g, 0, "Island");
+    }
+    let h = hand(&mut g, 0, "Broodstar");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(h)),
+        "{{8}}{{U}}{{U}} less six, from four Islands"
+    );
+    let b = put(&mut g, 0, "Broodstar");
+    assert_eq!((g.power(b), g.toughness(b)), (6, 6));
+}
+
+#[test]
+fn sun_spider_flies_on_your_turn_only() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Sun-Spider, Nimble Webber");
+    assert!(g.keywords(s).has(Keywords::FLYING));
+    turn_of(&mut g, 4, 1);
+    assert!(!g.keywords(s).has(Keywords::FLYING));
 }

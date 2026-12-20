@@ -204,6 +204,27 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{1}{U}", false, vec![YOUR_CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
             },
         ),
+        // As Master of Etherium's power and toughness, with Emry's affinity.
+        "Broodstar" => s(
+            &["Affinity for artifacts", "Broodstar's power and toughness are each equal to the number of artifacts you control."],
+            |d, _| {
+                d.reduction = Some(Reduction::PerArtifactYouControl);
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let s = d.statics.last_mut().expect("just added");
+                (s.power, s.toughness, s.scale) = (1, 1, Some(Scale::PerArtifactYouControl));
+            },
+        ),
+        // Flying on your turn as Cid's.
+        "Sun-Spider, Nimble Webber" => s(
+            &[
+                "During your turn, Sun-Spider has flying.",
+                "When Sun-Spider enters, search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle.",
+            ],
+            |d, _| {
+                static_on(d, Scope::This, true, Keywords::FLYING);
+                on(d, When::Enters, vec![], vec![search(SearchFor::AuraOrEquipment, SearchTo::Hand)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -233,4 +254,6 @@ pub const W2_L7_SCRIPTED: &[&str] = &[
     "Daring Saboteur",
     "Jareth, Leonine Titan",
     "Thassa, God of the Sea",
+    "Broodstar",
+    "Sun-Spider, Nimble Webber",
 ];
