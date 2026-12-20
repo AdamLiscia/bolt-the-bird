@@ -763,3 +763,31 @@ fn trostani_discordant_makes_soldiers_and_pumps_the_others() {
     let trostani = named(&g, 0, "Trostani Discordant")[0];
     assert_eq!(g.power(trostani), 1, "others only");
 }
+
+#[test]
+fn timeless_dragon_cycles_and_eternalizes() {
+    let mut g = game2();
+    let d = hand(&mut g, 0, "Timeless Dragon");
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Activate(d, 0));
+    settle(&mut g);
+    assert!(g.players[0].graveyard.contains(&d));
+    assert_eq!(g.players[0].hand.len(), n, "a Plains for the cycled card");
+    act(&mut g, Action::Activate(d, 1));
+    settle(&mut g);
+    let token = tokens(&g, 0, "Timeless Dragon");
+    assert_eq!(token.len(), 1);
+    assert_eq!(g.power(token[0]), 4);
+    assert!(g.keywords(token[0]).has(Keywords::FLYING));
+}
+
+#[test]
+fn lazotep_chancellor_amasses_on_discard() {
+    let mut g = game2();
+    put(&mut g, 0, "Lazotep Chancellor");
+    let t = put(&mut g, 0, "Temmet, Naktamun's Will");
+    attack(&mut g, t, 1); // Temmet loots: one discard
+    let army = tokens(&g, 0, "Zombie Army");
+    assert_eq!(army.len(), 1);
+    assert_eq!(g.power(army[0]), 2 + 1, "two counters, plus Temmet's draw pump");
+}

@@ -288,6 +288,20 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::EndStep { your_turn_only: true }, vec![], vec![Effect::CreaturesToOwners]);
             },
         ),
+        // Plainscycling as Troll of Khazad-dum's Swampcycling; Eternalize as pg_b's and pg_t7's.
+        "Timeless Dragon" => s(&["Plainscycling {2}", "Eternalize {2}{W}{W}"], |d, _| {
+            let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::Subtype("Plains"), SearchTo::Hand)]);
+            d.activated[n].from_hand_discard = true;
+            renew(d, "{2}{W}{W}", vec![], vec![Effect::EternalizeSelf]);
+        }),
+        "Lazotep Chancellor" => s(
+            &["Whenever you discard a card, you may pay {1}. If you do, amass Zombies 2."],
+            |d, t| {
+                let pay = Effect::MayPay(ManaCost::parse("{1}").expect("cost"));
+                let amass = Effect::Amass { subtype: "Zombie", n: 2, def: t.grown("zombie_army") };
+                on(d, When::YouDiscard, vec![], vec![pay, amass]);
+            },
+        ),
         _ => None,
     }
 }
@@ -335,4 +349,6 @@ pub const PRE_RC_SCRIPTED: &[&str] = &[
     "Eternal Taskmaster",
     "Undead Warchief",
     "Trostani Discordant",
+    "Timeless Dragon",
+    "Lazotep Chancellor",
 ];
