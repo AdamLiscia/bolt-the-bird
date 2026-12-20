@@ -1827,6 +1827,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     "human_warrior_1_1_white",     // "a 1/1 white Human Warrior creature token"
     "centaur_3_3_green_pro_black", // "3/3 green Centaur creature tokens with protection from black"
     "cat_1_1_green",               // "a 1/1 green Cat creature token"
+    // Cards push 2, lane L1: other lanes' token parks (Hunting Pack, Myr Sire).
+    "beast_4_4_green",            // "a 4/4 green Beast creature token"
+    "phyrexian_myr_1_1_artifact", // "a 1/1 colorless Phyrexian Myr artifact creature token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2525,6 +2528,19 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [false, false, false, false, true],
         )),
+        "beast_4_4_green" => Some(token(
+            "Beast",
+            "Beast",
+            4,
+            4,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        "phyrexian_myr_1_1_artifact" => {
+            let mut t = token("Phyrexian Myr", "Phyrexian Myr", 1, 1, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
         _ => None,
     }
 }
