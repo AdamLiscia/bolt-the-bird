@@ -215,6 +215,42 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        // Charge counters as the card's own kind (`ZonesExt::enters_with_kind_counters`); the cost
+        // removes any counter (`remove_counters_self`, as Glen Elendra Guardian's). The mode is chosen
+        // as it's activated (CR 700.2): one ability per mode, each with the whole cost.
+        "Reconnaissance Partition" => s(
+            &[
+                "This creature enters with two charge counters on it.",
+                "{T}, Remove a counter from this creature: Choose one \u{2014}",
+                "\u{2022} Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+                "\u{2022} Draw a card.",
+            ],
+            |d, _| {
+                d.zones.enters_with_kind_counters = 2;
+                let land = search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true });
+                for effect in [land, draw(1)] {
+                    let n = activated(d, "", true, vec![], vec![effect]);
+                    d.activated[n].remove_counters_self = 1;
+                }
+            },
+        ),
+        // Hedron Archive's {C}{C}; "any number of target players": one optional slot per seat.
+        "Stonespeaker Crystal" => s(
+            &[
+                "{T}: Add {C}{C}.",
+                "{2}, {T}, Sacrifice this artifact: Exile any number of target players' graveyards. Draw a card.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                d.mana_amount = 2;
+                let seats = bolt_core::game::MAX_SEATS as u8;
+                let mut fx: Vec<Effect> = (0..seats).map(|i| Effect::ExileGraveyard { who: Who::TargetPlayer(i) }).collect();
+                fx.push(draw(1));
+                let n = activated(d, "{2}", true, vec![Filter::PLAYER; seats as usize], fx);
+                d.activated[n].ability.min_targets = Some(0);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         // ---- Lane TA's token parks (Federation Fleet, Landing Party) ----
         "Worf, Son of Mogh" => s(
             &[
@@ -306,4 +342,6 @@ pub const TRC_TB_SCRIPTED: &[&str] = &[
     "Type-03 Borg Vessel",
     "Maturation Chamber",
     "Shuttlecraft Galileo",
+    "Reconnaissance Partition",
+    "Stonespeaker Crystal",
 ];

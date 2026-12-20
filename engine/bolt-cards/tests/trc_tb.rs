@@ -247,8 +247,7 @@ fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
 // Assimilation Assessor, Gift of Perfection, The Best of Both Worlds), the granted combat-damage
 // triggers (Co-Option Adjutant, Hive Mind Coprocessor, Locutus of Borg, Supplementation Node,
 // Extraction Integrant), Ambulatory Reactor, Battle of Wolf 359, Borg Incursion, Collective
-// Override, Conquest Mission, Deliver from Chaos, Hugh, Join the Collective, Jurati, One, Optimization Annex, Queen's Diamond, Reclamation Specialist, Reconnaissance
-// Partition, Seven of Nine, Shore Leave Planet, Stonespeaker Crystal, Thirst for Knowledge,
+// Override, Conquest Mission, Deliver from Chaos, Hugh, Join the Collective, Jurati, One, Optimization Annex, Queen's Diamond, Reclamation Specialist, Seven of Nine, Shore Leave Planet, Thirst for Knowledge,
 // Transwarp Hub, Võx. Lane TA's token parks: U.S.S. Stargazer.
 #[test]
 fn every_lane_trc_tb_card_is_supported() {
@@ -582,4 +581,52 @@ fn shuttlecraft_galileo_makes_officers_on_landfall_and_gives_attackers_flying() 
     act(&mut g, Action::FinishAttacks);
     run(&mut g, pick(vec![Target::Object(m)]));
     assert!(g.keywords(m).has(Keywords::FLYING));
+}
+
+#[test]
+fn reconnaissance_partition_spends_its_two_counters_on_a_land_or_a_card() {
+    let mut g = game2();
+    let r = hand(&mut g, 0, "Reconnaissance Partition");
+    cast_with(&mut g, r, first);
+    assert_eq!(g.obj(r).kind_counters, 2);
+    g.objects[r.0 as usize].since_turn = 0;
+    let lands = g.permanents(0).filter(|&x| g.types_of(x).land).count();
+    act(&mut g, Action::Activate(r, 0));
+    settle(&mut g);
+    assert_eq!(g.permanents(0).filter(|&x| g.types_of(x).land).count(), lands + 1);
+    assert_eq!(g.obj(r).kind_counters, 1);
+    g.objects[r.0 as usize].tapped = false;
+    let hand_before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(r, 1));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand_before + 1);
+    g.objects[r.0 as usize].tapped = false;
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(r, 0)),
+        "no counters left"
+    );
+}
+
+#[test]
+fn stonespeaker_crystal_exiles_the_chosen_graveyards_and_draws() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Stonespeaker Crystal");
+    let theirs = graveyard(&mut g, 1, "Memnite");
+    let mine = graveyard(&mut g, 0, "Memnite");
+    let hand_before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Player(1))) {
+            Action::Target(Target::Player(1))
+        } else if let Some(&a) = l.iter().find(|a| !matches!(a, Action::Target(Target::Player(0)))) {
+            a
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert_eq!(g.obj(theirs).zone, Zone::Exile);
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard, "not chosen");
+    assert_eq!(g.players[0].hand.len(), hand_before + 1);
 }
