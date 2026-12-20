@@ -1803,6 +1803,12 @@ pub const GROWN_TOKENS: &[&str] = &[
     "golem_3_3_artifact_flying",      // Triplicate Titan
     "golem_3_3_artifact_vigilance",   // Triplicate Titan
     "golem_3_3_artifact_trample",     // Triplicate Titan
+    // Precon lane QB (round 4): Hunted Lammasu, Golem Foundry, Titan Forge.
+    "horror_4_4_black",   // "a 4/4 black Horror creature token"
+    "golem_3_3_artifact", // "a 3/3 colorless Golem artifact creature token"
+    "golem_9_9_artifact", // "a 9/9 colorless Golem artifact creature token"
+    // Precon lane RB (round 6): Selesnya Charm.
+    "knight_2_2_white_vigilance", // "a 2/2 white Knight creature token with vigilance"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2360,6 +2366,36 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             t.types.artifact = true;
             Some(t)
         }
+        // Hunted Lammasu: "a 4/4 black Horror creature token".
+        "horror_4_4_black" => Some(token(
+            "Horror",
+            "Horror",
+            4,
+            4,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Golem Foundry: "a 3/3 colorless Golem artifact creature token".
+        "golem_3_3_artifact" => {
+            let mut t = token("Golem", "Golem", 3, 3, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Titan Forge: "a 9/9 colorless Golem artifact creature token".
+        "golem_9_9_artifact" => {
+            let mut t = token("Golem", "Golem", 9, 9, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Selesnya Charm: "a 2/2 white Knight creature token with vigilance".
+        "knight_2_2_white_vigilance" => Some(token(
+            "Knight",
+            "Knight",
+            2,
+            2,
+            Keywords::VIGILANCE,
+            [true, false, false, false, false],
+        )),
         _ => None,
     }
 }
@@ -2905,6 +2941,8 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| pre_pa::script(name))
         .or_else(|| pre_pb::script(name))
         .or_else(|| pre_sa::script(name))
+        .or_else(|| pre_qb::script(name))
+        .or_else(|| pre_rb::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -3166,6 +3204,10 @@ mod pre_pb;
 pub use pre_pb::PRE_PB_SCRIPTED;
 mod pre_sa;
 pub use pre_sa::PRE_SA_SCRIPTED;
+mod pre_qb;
+pub use pre_qb::PRE_QB_SCRIPTED;
+mod pre_rb;
+pub use pre_rb::PRE_RB_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6954,6 +6996,8 @@ mod one_script_per_card {
             ("pre_pa", PRE_PA_SCRIPTED),
             ("pre_pb", PRE_PB_SCRIPTED),
             ("pre_sa", PRE_SA_SCRIPTED),
+            ("pre_qb", PRE_QB_SCRIPTED),
+            ("pre_rb", PRE_RB_SCRIPTED),
         ]
     }
 
