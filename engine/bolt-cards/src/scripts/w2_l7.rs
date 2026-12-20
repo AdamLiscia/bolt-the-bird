@@ -346,6 +346,15 @@ pub fn script(name: &str) -> Option<Script> {
                 chapter(d, 3, Ability::new(vec![], vec![Effect::CreateTokensPerYouControl { def: t.halfling, sub: "Food" }]));
             },
         ),
+        // "That creature" as the Dragon trigger of pg_d3 (`AnotherYouControlEntersWithAnySubtype`).
+        "Wartime Protestors" => s(
+            &["Whenever another Ally you control enters, put a +1/+1 counter on that creature and it gains haste until end of turn."],
+            |d, _| {
+                let it = Filter { triggering: true, ..YOUR_CREATURE };
+                let grow = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Grant { slot: 0, keywords: Keywords::HASTE }];
+                on(d, When::AnotherYouControlEntersWithAnySubtype(&["Ally"]), vec![it], grow);
+            },
+        ),
         _ => None,
     }
 }
@@ -388,4 +397,5 @@ pub const W2_L7_SCRIPTED: &[&str] = &[
     "Growing Ranks",
     "Roughshod Duo",
     "Of Herbs and Stewed Rabbit",
+    "Wartime Protestors",
 ];

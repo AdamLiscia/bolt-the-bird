@@ -226,8 +226,7 @@ fn every_lane_w2_l7_card_is_supported() {
     // owner's library"), Heaven // Earth (no X damage to each creature with flying without the
     // players), Aethersquall Ancient (no "return all other creatures"), Bygone Bishop (no "cast a
     // creature spell with mana value 3 or less" trigger), Merry, Warden of Isengard (no
-    // once-each-turn "one or more artifacts enter" trigger), Wartime Protestors (the Ally-enters
-    // trigger doesn't record "that creature"), Skyclave Relic (no tapped token copies of the
+    // once-each-turn "one or more artifacts enter" trigger), Skyclave Relic (no tapped token copies of the
     // source), Sutina (no reflexive "when you do" after returning a land), Lupinflower Village (no
     // creature-only {W}), Ashes of the Abhorrent (no "can't activate abilities of cards in
     // graveyards"), Ironheart (improvise only for nonartifact, not noncreature, spells), Omnath,
@@ -244,7 +243,8 @@ fn every_lane_w2_l7_card_is_supported() {
     // Dragon creature with flying"), Garruk, Apex Predator (no emblem "Whenever a creature attacks
     // you"), Tamiyo, Upriser Crowned (no monarch damage-stun trigger), Command Bridge (no "sacrifice
     // unless you tap an untapped permanent"), Garna (no "put there from anywhere this turn"
-    // return), Thraben Charm (no twice-your-creatures damage / exile any number of graveyards).
+    // return), Thraben Charm (no twice-your-creatures damage / exile any number of graveyards),
+    // Pyrogoyf (DamageEqualSourcePower dealt nothing to a player target in its test).
     for name in bolt_cards::scripts::W2_L7_SCRIPTED {
         supported(name);
     }
@@ -729,4 +729,14 @@ fn of_herbs_and_stewed_rabbit_counters_and_makes_food() {
     cast_with(&mut g, h, pick(vec![Target::Object(b)]));
     assert_eq!(g.power(b), 3);
     assert_eq!(tokens(&g, 0, "Food").len(), 1);
+}
+
+#[test]
+fn wartime_protestors_counters_and_hastes_an_entering_ally() {
+    let mut g = game2();
+    put(&mut g, 0, "Wartime Protestors");
+    let a = hand(&mut g, 0, "Zulaport Cutthroat");
+    cast_with(&mut g, a, first);
+    assert_eq!(g.power(a), 2);
+    assert!(g.keywords(a).has(Keywords::HASTE));
 }
