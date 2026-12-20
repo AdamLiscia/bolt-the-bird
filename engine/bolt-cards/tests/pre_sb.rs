@@ -450,3 +450,173 @@ fn high_priest_of_penance_may_destroy_a_nonland_permanent_when_dealt_damage() {
     });
     assert_eq!(g.obj(angel).zone, Zone::Graveyard);
 }
+
+#[test]
+fn serra_avatar_is_as_big_as_your_life_and_shuffles_back() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Serra Avatar");
+    assert_eq!((g.power(a), g.toughness(a)), (40, 40));
+    g.players[0].life = 12;
+    assert_eq!(g.power(a), 12);
+    murder(&mut g, a, first);
+    assert_eq!(g.obj(a).zone, Zone::Library);
+}
+
+#[test]
+fn natural_reclamation_cascades_and_destroys_an_enchantment() {
+    let mut g = game2();
+    let e = put(&mut g, 1, "Search the Premises");
+    let n = hand(&mut g, 0, "Natural Reclamation");
+    let lib = g.players[0].library.len();
+    cast_with(&mut g, n, pick(vec![Target::Object(e)]));
+    assert_eq!(g.obj(e).zone, Zone::Graveyard);
+    assert_eq!(
+        g.players[0].library.len(),
+        lib,
+        "cascade misses on a library of Plains, all back"
+    );
+}
+
+#[test]
+fn the_new_lands_enter_tapped() {
+    let mut g = game2();
+    for name in [
+        "Darkmoss Bridge",
+        "Drossforge Bridge",
+        "Highland Forest",
+        "Prismari Campus",
+    ] {
+        let l = play(&mut g, name);
+        assert!(g.obj(l).tapped, "{name}");
+    }
+    let bridge = named(&g, 0, "Darkmoss Bridge")[0];
+    assert!(g.keywords(bridge).has(Keywords::INDESTRUCTIBLE));
+    let campus = named(&g, 0, "Prismari Campus")[0];
+    g.objects[campus.0 as usize].tapped = false;
+    act(&mut g, Action::Activate(campus, 0));
+    settle(&mut g);
+    assert!(g.obj(campus).tapped);
+}
+
+#[test]
+fn prophetic_prism_carven_caryatid_draw_on_entering() {
+    let mut g = game2();
+    for name in ["Prophetic Prism", "Carven Caryatid"] {
+        let before = g.players[0].hand.len();
+        let c = hand(&mut g, 0, name);
+        cast_with(&mut g, c, first);
+        assert_eq!(
+            (g.obj(c).zone, g.players[0].hand.len()),
+            (Zone::Battlefield, before + 1),
+            "{name}: added, cast, drew one"
+        );
+    }
+    let prism = named(&g, 0, "Prophetic Prism")[0];
+    assert!(g.def_of(prism).paid_mana.is_some());
+}
+
+#[test]
+fn jaddi_offshoot_gains_one_per_land() {
+    let mut g = game2();
+    put(&mut g, 0, "Jaddi Offshoot");
+    play(&mut g, "Forest");
+    assert_eq!(life(&g)[0], 41);
+}
+
+#[test]
+fn shivan_hellkite_pings() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Shivan Hellkite");
+    act(&mut g, Action::Activate(h, 0));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], 39);
+}
+
+#[test]
+fn token_makers_and_token_anthems() {
+    let mut g = game2();
+    put(&mut g, 0, "Phantom General");
+    put(&mut g, 0, "Intangible Virtue");
+    let h = hand(&mut g, 0, "Hordeling Outburst");
+    cast_with(&mut g, h, first);
+    let m = hand(&mut g, 0, "Midnight Haunting");
+    cast_with(&mut g, m, first);
+    let goblins = tokens(&g, 0, "Goblin");
+    let spirits = tokens(&g, 0, "Spirit");
+    assert_eq!((goblins.len(), spirits.len()), (3, 2));
+    assert_eq!((g.power(goblins[0]), g.toughness(goblins[0])), (3, 3));
+    assert!(g.keywords(spirits[0]).has(Keywords::FLYING) && g.keywords(spirits[0]).has(Keywords::VIGILANCE));
+}
+
+#[test]
+fn nyx_fleece_ram_gains_on_your_upkeep() {
+    let mut g = game2();
+    put(&mut g, 0, "Nyx-Fleece Ram");
+    turn_of(&mut g, 5, 0);
+    assert_eq!(life(&g)[0], 41);
+}
+
+#[test]
+fn breath_of_malfegor_hits_each_opponent() {
+    let mut g = multi(3);
+    let b = hand(&mut g, 0, "Breath of Malfegor");
+    cast_with(&mut g, b, first);
+    assert_eq!(life(&g), vec![40, 35, 35]);
+}
+
+#[test]
+fn magmatic_force_shoots_on_every_upkeep() {
+    let mut g = game2();
+    put(&mut g, 0, "Magmatic Force");
+    g.start_turn(4, 1);
+    advance(&mut g, |g| {
+        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(1)
+    });
+    assert_eq!(
+        life(&g).iter().sum::<i32>(),
+        77,
+        "three damage on the opponent's upkeep"
+    );
+}
+
+#[test]
+fn thunder_dragon_burns_creatures_without_flying() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let t = hand(&mut g, 0, "Thunder Dragon");
+    cast_with(&mut g, t, first);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+}
+
+#[test]
+fn sprite_dragon_grows_on_noncreature_spells() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Sprite Dragon");
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, b, pick(vec![Target::Player(1)]));
+    assert_eq!(g.power(s), 2);
+}
+
+#[test]
+fn executioners_capsule_kills_a_nonblack_creature() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Executioner's Capsule");
+    let angel = put(&mut g, 1, "Serra Angel");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Object(angel)]));
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn servo_schematic_makes_a_servo_coming_and_going() {
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Servo Schematic");
+    cast_with(&mut g, s, first);
+    assert_eq!(tokens(&g, 0, "Servo").len(), 1);
+    let shatter = hand(&mut g, 0, "Naturalize");
+    cast_with(&mut g, shatter, pick(vec![Target::Object(s)]));
+    assert_eq!(tokens(&g, 0, "Servo").len(), 2);
+}

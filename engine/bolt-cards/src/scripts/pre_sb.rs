@@ -163,6 +163,95 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever this creature is dealt damage, you may destroy target nonland permanent."],
             |d, _| may(d, When::DealtDamage, vec![NONLAND_PERMANENT], vec![Effect::Destroy(0)]),
         ),
+        // ---- Subjective Reality (c18), batch 2 ----
+        "Serra Avatar" => s(
+            &[
+                "Serra Avatar's power and toughness are each equal to your life total.",
+                "When Serra Avatar is put into a graveyard from anywhere, shuffle it into its owner's library.",
+            ],
+            |d, _| {
+                // The CDA as Ajani Goldmane's Avatar token; the shuffle as Worldspine Wurm.
+                d.lp_q.pt_controller_life = true;
+                on(d, When::PutIntoGraveyardFromAnywhere, vec![], vec![Effect::ShuffleSourceFromGraveyardIntoLibrary]);
+            },
+        ),
+        // ---- Other lane-SB decks (their commanders need core) ----
+        "Natural Reclamation" => s(&["Cascade", "Destroy target artifact or enchantment."], |d, _| {
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+            spell(d, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+        }),
+        // Indestructible comes from the pool's keywords.
+        "Darkmoss Bridge" => s(&["This land enters tapped.", "{T}: Add {B} or {G}."], |d, _| {
+            tapland(d, &[Color::Black, Color::Green])
+        }),
+        "Drossforge Bridge" => s(&["This land enters tapped.", "{T}: Add {B} or {R}."], |d, _| {
+            tapland(d, &[Color::Black, Color::Red])
+        }),
+        // The mana line is reminder text on a Snow Mountain Forest, as Sulfurous Mire.
+        "Highland Forest" => s(&["This land enters tapped."], |d, _| tapland(d, &[Color::Red, Color::Green])),
+        "Prismari Campus" => s(&["This land enters tapped.", "{T}: Add {U} or {R}.", "{4}, {T}: Scry 1."], |d, _| {
+            tapland(d, &[Color::Blue, Color::Red]);
+            activated(d, "{4}", true, vec![], vec![Effect::Scry { n: 1 }]);
+        }),
+        "Prophetic Prism" => s(&["When this artifact enters, draw a card.", "{1}, {T}: Add one mana of any color."], |d, _| {
+            on(d, When::Enters, vec![], vec![draw(1)]);
+            // A paid mana ability making one mana, as The Mycosynth Gardens'.
+            let any = ManaSource::of(&Color::ALL);
+            d.paid_mana = Some((ManaCost::parse("{1}").expect("a mana cost"), [any, ManaSource::default()]));
+        }),
+        "Carven Caryatid" => s(&["When this creature enters, draw a card."], |d, _| {
+            on(d, When::Enters, vec![], vec![draw(1)]);
+        }),
+        "Jaddi Offshoot" => s(&["Landfall — Whenever a land you control enters, you gain 1 life."], |d, _| {
+            on(d, When::LandYouControlEnters, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+        }),
+        "Shivan Hellkite" => s(&["{1}{R}: This creature deals 1 damage to any target."], |d, _| {
+            activated(d, "{1}{R}", false, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
+        }),
+        "Hordeling Outburst" => s(&["Create three 1/1 red Goblin creature tokens."], |d, t| {
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.goblin, n: 3 }]);
+        }),
+        "Midnight Haunting" => s(&["Create two 1/1 white Spirit creature tokens with flying."], |d, t| {
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit, n: 2 }]);
+        }),
+        "Phantom General" => s(&["Creature tokens you control get +1/+1."], |d, _| {
+            static_on(d, Scope::YourCreatureTokens, false, Keywords::NONE);
+            let st = d.statics.last_mut().expect("the static");
+            (st.power, st.toughness) = (1, 1);
+        }),
+        "Intangible Virtue" => s(&["Creature tokens you control get +1/+1 and have vigilance."], |d, _| {
+            static_on(d, Scope::YourCreatureTokens, false, Keywords::VIGILANCE);
+            let st = d.statics.last_mut().expect("the static");
+            (st.power, st.toughness) = (1, 1);
+        }),
+        "Nyx-Fleece Ram" => s(&["At the beginning of your upkeep, you gain 1 life."], |d, _| {
+            on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+        }),
+        "Breath of Malfegor" => s(&["Breath of Malfegor deals 5 damage to each opponent."], |d, _| {
+            spell(d, vec![], vec![damage(5, Recipient::EachOpponent)]);
+        }),
+        "Magmatic Force" => s(&["At the beginning of each upkeep, this creature deals 3 damage to any target."], |d, _| {
+            on(d, When::Upkeep { your_turn_only: false }, vec![Filter::ANY], vec![damage(3, Recipient::Target(0))]);
+        }),
+        "Thunder Dragon" => s(&["When this creature enters, it deals 3 damage to each creature without flying."], |d, _| {
+            on(d, When::Enters, vec![], vec![damage(3, Recipient::EachCreature { without_flying: true })]);
+        }),
+        "Sprite Dragon" => s(&["Whenever you cast a noncreature spell, put a +1/+1 counter on this creature."], |d, _| {
+            on(d, When::YouCastNoncreature, vec![], vec![Effect::CountersSelf { n: 1 }]);
+        }),
+        "Executioner's Capsule" => s(&["{1}{B}, {T}, Sacrifice this artifact: Destroy target nonblack creature."], |d, _| {
+            let nonblack = Filter { not_color: Some(2), ..CREATURE };
+            let n = activated(d, "{1}{B}", true, vec![nonblack], vec![Effect::Destroy(0)]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        "Servo Schematic" => s(
+            &["When this artifact enters or is put into a graveyard from the battlefield, create a 1/1 colorless Servo artifact creature token."],
+            |d, t| {
+                let servo = Effect::CreateToken { who: Who::You, def: t.servo, n: 1 };
+                on(d, When::Enters, vec![], vec![servo]);
+                on(d, When::ThisPutIntoGraveyardFromBattlefield, vec![], vec![servo]);
+            },
+        ),
         _ => None,
     }
 }
@@ -182,4 +271,25 @@ pub const PRE_SB_SCRIPTED: &[&str] = &[
     "Enigma Sphinx",
     "Banishing Stroke",
     "High Priest of Penance",
+    "Serra Avatar",
+    "Natural Reclamation",
+    "Darkmoss Bridge",
+    "Drossforge Bridge",
+    "Highland Forest",
+    "Prismari Campus",
+    "Prophetic Prism",
+    "Carven Caryatid",
+    "Jaddi Offshoot",
+    "Shivan Hellkite",
+    "Hordeling Outburst",
+    "Midnight Haunting",
+    "Phantom General",
+    "Intangible Virtue",
+    "Nyx-Fleece Ram",
+    "Breath of Malfegor",
+    "Magmatic Force",
+    "Thunder Dragon",
+    "Sprite Dragon",
+    "Executioner's Capsule",
+    "Servo Schematic",
 ];
