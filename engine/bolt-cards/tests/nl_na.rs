@@ -787,3 +787,31 @@ fn mother_bear_exiles_from_the_graveyard_for_two_bears() {
     assert_eq!(g.obj(m).zone, Zone::Exile);
     assert_eq!(tokens(&g, 0, "Bear").len(), 2);
 }
+
+#[test]
+fn primaris_eliminator_destroys_or_shrinks_a_players_creatures() {
+    let mut g = multi(3);
+    let b1 = put(&mut g, 1, "Grizzly Bears");
+    let b2 = put(&mut g, 2, "Grizzly Bears");
+    let p = hand(&mut g, 0, "Primaris Eliminator");
+    act(&mut g, Action::Cast(p));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    common::resolve_all(&mut g, &[Action::Mode(1), Action::Target(Target::Player(2))]);
+    assert_eq!(
+        g.obj(b2).zone,
+        Zone::Graveyard,
+        "-2/-2 to the target player's creatures"
+    );
+    assert_eq!(g.obj(b1).zone, Zone::Battlefield);
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let p = hand(&mut g, 0, "Primaris Eliminator");
+    act(&mut g, Action::Cast(p));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    common::resolve_all(&mut g, &[Action::Mode(0), Action::Target(Target::Object(b))]);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard, "destroy");
+}

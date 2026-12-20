@@ -221,6 +221,25 @@ pub fn script(name: &str) -> Option<Script> {
             &["{3}{G}{G}, Exile this card from your graveyard: Create two 2/2 green Bear creature tokens. Activate only as a sorcery."],
             |d, t| renew(d, "{3}{G}{G}", vec![], vec![Effect::CreateToken { who: Who::You, def: t.bear, n: 2 }]),
         ),
+        // Modal enter trigger as Aether Channeler's.
+        "Primaris Eliminator" => s(
+            &[
+                "When this creature enters, choose one —",
+                "• Executioner Round — Destroy target creature.",
+                "• Hyperfrag Round — Creatures target player controls get -2/-2 until end of turn.",
+            ],
+            |d, _| {
+                on_modal(
+                    d,
+                    When::Enters,
+                    None,
+                    vec![
+                        Ability::new(vec![CREATURE], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![Filter::PLAYER], vec![Effect::PumpAll { who: Who::TargetPlayer(0), power: -2, toughness: -2 }]),
+                    ],
+                );
+            },
+        ),
         _ => None,
     }
 }
