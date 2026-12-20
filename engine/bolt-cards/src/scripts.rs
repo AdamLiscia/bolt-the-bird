@@ -1834,6 +1834,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "pentavite_1_1_artifact_flying", // "a 1/1 colorless Pentavite artifact creature token with flying"
     "cat_1_1_white_lifelink",        // "1/1 white Cat creature tokens with lifelink"
     "sliver_1_1_colorless",          // Thrumming Hivepool: "two 1/1 colorless Sliver creature tokens"
+    // Cards push 2, lane L1: lane L5's token park (Mabel, Heir to Cragflame).
+    "cragflame", // "Cragflame, a legendary colorless Equipment artifact token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2559,6 +2561,17 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             [true, false, false, false, false],
         )),
         "sliver_1_1_colorless" => Some(token("Sliver", "Sliver", 1, 1, Keywords::NONE, [false; 5])),
+        // Mabel, Heir to Cragflame: "Cragflame, a legendary colorless Equipment artifact token with
+        // 'Equipped creature gets +1/+1 and has vigilance, trample, and haste' and equip {2}".
+        "cragflame" => {
+            let mut d = artifact_token("Cragflame");
+            d.subtypes = vec!["Equipment".to_string()];
+            d.types.legendary = true;
+            let kw = Keywords::VIGILANCE.with(Keywords::TRAMPLE).with(Keywords::HASTE);
+            attached(&mut d, false, 1, 1, kw);
+            equip(&mut d, "{2}");
+            Some(d)
+        }
         _ => None,
     }
 }
