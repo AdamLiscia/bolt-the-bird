@@ -26,6 +26,14 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Dies, vec![], vec![goblin]);
             },
         ),
+        // Formidable as Shaman of Forgotten Ways (pg_lp_j); regenerate as Troll Ascetic.
+        "Dragon-Scarred Bear" => s(
+            &["Formidable \u{2014} {1}{G}: Regenerate this creature. Activate only if creatures you control have total power 8 or greater."],
+            |d, _| {
+                let n = activated(d, "{1}{G}", false, vec![], vec![Effect::RegenerateSelf]);
+                d.activated[n].lpj_min_total_power = 8;
+            },
+        ),
         "Goblin Motivator" => s(&["{T}: Target creature gains haste until end of turn."], |d, _| {
             activated(d, "", true, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::HASTE }]);
         }),
@@ -310,4 +318,5 @@ pub const W2_L4_SCRIPTED: &[&str] = &[
     "Stromkirk Occultist",
     "Sewer-veillance Cam",
     "Slice and Dice",
+    "Dragon-Scarred Bear",
 ];

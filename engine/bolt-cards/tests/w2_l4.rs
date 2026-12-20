@@ -656,3 +656,22 @@ fn slice_and_dice_sweeps_for_four_or_cycles_for_one() {
     cast_with(&mut g, s, first);
     assert_eq!(g.obj(b).zone, Zone::Graveyard);
 }
+
+#[test]
+fn dragon_scarred_bear_regenerates_only_with_total_power_eight() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Dragon-Scarred Bear");
+    let regen = Action::Activate(bear, 0);
+    assert!(!g.legal_actions().contains(&regen), "total power 3");
+    for _ in 0..3 {
+        put(&mut g, 0, "Grizzly Bears");
+    }
+    assert!(
+        g.legal_actions().contains(&regen),
+        "total power 3 + 2 + 2 + 2 = 9"
+    );
+    act(&mut g, regen);
+    settle(&mut g);
+    murder(&mut g, bear, first);
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield, "regenerated");
+}
