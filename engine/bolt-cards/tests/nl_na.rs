@@ -369,3 +369,61 @@ fn greenseeker_discards_to_find_a_basic_land() {
     assert_eq!(g.obj(junk).zone, Zone::Graveyard);
     assert_eq!(g.players[0].hand.len(), before, "-1 discarded, +1 basic land");
 }
+
+#[test]
+fn demon_of_loathing_makes_the_damaged_player_sacrifice() {
+    let mut g = multi(3);
+    let d = put(&mut g, 0, "Demon of Loathing");
+    let b1 = put(&mut g, 1, "Grizzly Bears");
+    let b2 = put(&mut g, 2, "Grizzly Bears");
+    attack(&mut g, d, 2);
+    assert_eq!(g.players[2].life, 33);
+    assert_eq!(g.obj(b2).zone, Zone::Graveyard, "the damaged player sacrifices");
+    assert_eq!(g.obj(b1).zone, Zone::Battlefield);
+}
+
+#[test]
+fn copper_host_crusher_is_a_hexproof_trampler() {
+    let g = game2();
+    let k = g.defs[cid("Copper Host Crusher")].keywords;
+    assert!(k.has(Keywords::HEXPROOF) && k.has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn tocatli_honor_guard_stops_enter_triggers() {
+    let mut g = game2();
+    put(&mut g, 1, "Tocatli Honor Guard");
+    let o = hand(&mut g, 0, "Owlbear");
+    let before = g.players[0].hand.len();
+    cast_with(&mut g, o, first);
+    assert_eq!(g.players[0].hand.len(), before - 1, "no Keen Senses draw");
+}
+
+#[test]
+fn blade_historian_gives_attackers_double_strike() {
+    let mut g = game2();
+    put(&mut g, 0, "Blade Historian");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, b, 1);
+    assert_eq!(g.players[1].life, 36);
+}
+
+#[test]
+fn friendly_teddy_has_each_player_draw_when_it_dies() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Friendly Teddy");
+    let (h0, h1) = (g.players[0].hand.len(), g.players[1].hand.len());
+    murder(&mut g, t, first);
+    assert_eq!(g.players[0].hand.len(), h0 + 1);
+    assert_eq!(g.players[1].hand.len(), h1 + 1);
+}
+
+#[test]
+fn long_bodied_grey_dog_brings_a_tapped_treasure() {
+    let mut g = game2();
+    let d = hand(&mut g, 0, "Long-Bodied Grey Dog");
+    cast_with(&mut g, d, first);
+    let t = tokens(&g, 0, "Treasure");
+    assert_eq!(t.len(), 1);
+    assert!(g.obj(t[0]).tapped);
+}

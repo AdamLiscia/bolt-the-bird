@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPaEffect;
+use bolt_core::{LpPaEffect, Suppression};
 
 const NONLAND_PERMANENT: Filter = Filter {
     controller: Controller::Any,
@@ -60,6 +60,29 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].discard_cost = true;
             },
         ),
+        // "That player" is the damaged one (`Who::DefendingPlayer` in a combat damage trigger).
+        "Demon of Loathing" => s(
+            &["Whenever this creature deals combat damage to a player, that player sacrifices a creature of their choice."],
+            |d, _| {
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::SacrificeCreatures { who: Who::DefendingPlayer, n: 1 }]);
+            },
+        ),
+        // Keywords only (trample, hexproof).
+        "Copper Host Crusher" => s(&[], |_, _| {}),
+        // As Torpor Orb.
+        "Tocatli Honor Guard" => s(&["Creatures entering don't cause abilities to trigger."], |d, _| {
+            d.suppresses_triggers = Some(Suppression::CreaturesEntering);
+        }),
+        // As Berserkers' Onslaught.
+        "Blade Historian" => s(&["Attacking creatures you control have double strike."], |d, _| {
+            static_on(d, Scope::YourAttackingCreatures, false, Keywords::DOUBLE_STRIKE)
+        }),
+        "Friendly Teddy" => s(&["When this creature dies, each player draws a card."], |d, _| {
+            on(d, When::Dies, vec![], vec![draw(1), Effect::Draw { who: Who::EachOpponent, n: 1 }]);
+        }),
+        "Long-Bodied Grey Dog" => s(&["When this creature enters, create a tapped Treasure token."], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateTokensTapped { def: t.treasure, n: 1 }]);
+        }),
         _ => None,
     }
 }
