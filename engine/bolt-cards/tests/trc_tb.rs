@@ -241,18 +241,15 @@ fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
 // Parked (need bolt-core pieces; see the lane report). Klingon Fury: the Battlefront cards (The
 // Beacon of Kahless, Galvanizing Tenor, Korok, Kurn, Martok, Own the Day, Rite of Ascension),
 // Glory to the Empire!, Alexander, Ambassador K'Ehleyr, Concerted Effort, Curzon Dax, Gnarling
-// Targ, Grilka, I.K.S. Negh'Var, Imperial Hullbreachers, K't'inga-Class Battle Cruiser,
-// K'Vort-Class Raider, Kang, Koloth, Kor, Merciful Mandate, Pest Control, Qo'noS Quartermaster,
+// Targ, Grilka, I.K.S. Negh'Var, Imperial Hullbreachers, Kang, Koloth, Kor, Merciful Mandate, Pest Control, Qo'noS Quartermaster,
 // Right of Vengeance, Rite of Oblivion, Sins of the Father, The Promise of Kahless, The Sword of
 // Kahless, Valorous Stance, Voq. We Are the Borg: the assimilate cards (Assimilate the Wounded,
 // Assimilation Assessor, Gift of Perfection, The Best of Both Worlds), the granted combat-damage
 // triggers (Co-Option Adjutant, Hive Mind Coprocessor, Locutus of Borg, Supplementation Node,
 // Extraction Integrant), Ambulatory Reactor, Battle of Wolf 359, Borg Incursion, Collective
-// Override, Conquest Mission, Deliver from Chaos, Hugh, Join the Collective, Jurati, Maturation
-// Chamber, One, Optimization Annex, Queen's Diamond, Reclamation Specialist, Reconnaissance
+// Override, Conquest Mission, Deliver from Chaos, Hugh, Join the Collective, Jurati, One, Optimization Annex, Queen's Diamond, Reclamation Specialist, Reconnaissance
 // Partition, Seven of Nine, Shore Leave Planet, Stonespeaker Crystal, Thirst for Knowledge,
-// Transwarp Hub, Type-03 Borg Vessel, Võx. Lane TA's token parks: Shuttlecraft Galileo, U.S.S.
-// Stargazer.
+// Transwarp Hub, Võx. Lane TA's token parks: U.S.S. Stargazer.
 #[test]
 fn every_lane_trc_tb_card_is_supported() {
     for &name in bolt_cards::scripts::TRC_TB_SCRIPTED {
@@ -486,4 +483,103 @@ fn murder(g: &mut Game, victim: ObjId, mut f: impl FnMut(&Game) -> Action) {
     act(g, Action::Cast(m));
     act(g, Action::Target(Target::Object(victim)));
     run(g, |g: &Game| f(g));
+}
+
+#[test]
+fn kvort_class_raider_gives_hexproof_during_your_turn_only() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "K'Vort-Class Raider");
+    let m = put(&mut g, 0, "Memnite");
+    let theirs = put(&mut g, 1, "Memnite");
+    assert!(
+        g.keywords(r).has(Keywords::HEXPROOF),
+        "the Spacecraft, creature or not"
+    );
+    assert!(g.keywords(m).has(Keywords::HEXPROOF));
+    assert!(!g.keywords(theirs).has(Keywords::HEXPROOF));
+    assert!(!g.types_of(r).creature);
+    g.objects[r.0 as usize].kind_counters = 4;
+    assert!(g.types_of(r).creature);
+    assert!(g.keywords(r).has(Keywords::HASTE) && g.keywords(r).has(Keywords::MENACE));
+    turn_of(&mut g, 4, 1);
+    assert!(
+        !g.keywords(m).has(Keywords::HEXPROOF),
+        "not on an opponent's turn"
+    );
+    assert!(!g.keywords(r).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn ktinga_class_battle_cruiser_gives_a_klingon_or_warrior_flying_on_enter() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Gagh Slinger");
+    let m = put(&mut g, 0, "Memnite");
+    let c = hand(&mut g, 0, "K't'inga-Class Battle Cruiser");
+    act(&mut g, Action::Cast(c));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let offered = object_targets(&g);
+    assert!(
+        offered.contains(&k) && !offered.contains(&m),
+        "Klingons and Warriors only"
+    );
+    run(&mut g, pick(vec![Target::Object(k)]));
+    assert!(g.keywords(k).has(Keywords::FLYING));
+    assert!(!g.keywords(m).has(Keywords::FLYING));
+}
+
+#[test]
+fn type03_borg_vessel_discounts_artifacts_and_makes_borg_on_casts_from_seven_counters() {
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Plains");
+    put(&mut g, 0, "Plains");
+    let v = put(&mut g, 0, "Type-03 Borg Vessel");
+    let plate = hand(&mut g, 0, "Darksteel Plate");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(plate)),
+        "{{3}} costs {{2}}"
+    );
+    cast_with(&mut g, plate, first);
+    assert!(tokens(&g, 0, "Borg").is_empty(), "under 7 counters");
+    g.objects[v.0 as usize].kind_counters = 7;
+    let m = hand(&mut g, 0, "Memnite");
+    cast_with(&mut g, m, first);
+    assert_eq!(tokens(&g, 0, "Borg").len(), 1);
+}
+
+#[test]
+fn maturation_chamber_counts_artifact_casts_and_makes_that_many_borg() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Maturation Chamber");
+    for _ in 0..2 {
+        let m = hand(&mut g, 0, "Memnite");
+        cast_with(&mut g, m, first);
+    }
+    let f = hand(&mut g, 0, "Mycosynth Fiend");
+    cast_with(&mut g, f, first);
+    assert_eq!(g.obj(c).kind_counters, 2, "artifact spells only");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Borg").len(), 2);
+}
+
+#[test]
+fn shuttlecraft_galileo_makes_officers_on_landfall_and_gives_attackers_flying() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Shuttlecraft Galileo");
+    let land = hand(&mut g, 0, "Mountain");
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Officer").len(), 1);
+    g.objects[s.0 as usize].kind_counters = 6;
+    let m = put(&mut g, 0, "Memnite");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(s));
+    act(&mut g, Action::Attack(m));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, pick(vec![Target::Object(m)]));
+    assert!(g.keywords(m).has(Keywords::FLYING));
 }

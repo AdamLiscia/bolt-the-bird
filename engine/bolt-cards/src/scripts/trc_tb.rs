@@ -4,7 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPbEffect;
+use bolt_core::{LpJEffect, LpPbEffect};
 
 const KLINGON_OR_WARRIOR: &[&str] = &["Klingon", "Warrior"];
 
@@ -97,6 +97,43 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::AnotherYouControlEntersWithAnySubtype(KLINGON_OR_WARRIOR), vec![], grant());
             },
         ),
+        // Hexproof during your turn as Duelist of Deep Faith's first strike: on the Spacecraft
+        // itself (a creature or not) and on creatures you control.
+        "K'Vort-Class Raider" => s(
+            &[
+                "During your turn, this Spacecraft and creatures you control have hexproof.",
+                "Station",
+                "4+ | Flying, menace, haste",
+            ],
+            |d, _| {
+                static_on(d, Scope::This, true, Keywords::HEXPROOF);
+                static_on(d, Scope::YourCreatures, true, Keywords::HEXPROOF);
+                station(d, 4);
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::MENACE).with(Keywords::HASTE);
+            },
+        ),
+        // "One or two targets": two slots, at least one filled.
+        "K't'inga-Class Battle Cruiser" => s(
+            &[
+                "Whenever this Spacecraft enters or attacks, one or two target Klingons and/or Warriors you control gain flying until end of turn.",
+                "Station",
+                "4+ | Flying",
+            ],
+            |d, _| {
+                let kw = Filter { subtypes_any: KLINGON_OR_WARRIOR, ..YOUR_CREATURE };
+                for when in [When::Enters, When::Attacks] {
+                    let fx = vec![
+                        Effect::Grant { slot: 0, keywords: Keywords::FLYING },
+                        Effect::Grant { slot: 1, keywords: Keywords::FLYING },
+                    ];
+                    let mut a = Ability::new(vec![kw; 2], fx);
+                    a.min_targets = Some(1);
+                    d.triggers.push(Trigger { when, ability: a });
+                }
+                station(d, 4);
+                d.keywords = d.keywords.with(Keywords::FLYING);
+            },
+        ),
         // ---- We Are the Borg ----
         "Tempered Steel" => s(&["Artifact creatures you control get +2/+2."], |d, _| {
             anthem(d, Scope::YourArtifactCreatures, 2, 2, None);
@@ -145,6 +182,39 @@ pub fn script(name: &str) -> Option<Script> {
                 anthem(d, Scope::YourArtifactCreatures, 1, 1, Some(StaticCondition::KindCountersAtLeast(7)));
             },
         ),
+        // The discount as Etherium Sculptor's; the cast trigger is printed in the 7+ box, as Uthros
+        // Research Craft's 3+ trigger.
+        "Type-03 Borg Vessel" => s(
+            &[
+                "Artifact spells you cast cost {1} less to cast.",
+                "Station",
+                "7+ | Flying",
+                "Whenever you cast a spell, create a 1/1 colorless Borg artifact creature token.",
+            ],
+            |d, t| {
+                d.lp_gu.artifact_spell_discount = 1;
+                station(d, 7);
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                let borg = Effect::CreateToken { who: Who::You, def: t.grown("borg_1_1_artifact"), n: 1 };
+                let mut a = Ability::new(vec![], vec![borg]);
+                a.condition = Some(Condition::SourceKindCountersAtLeast(7));
+                d.triggers.push(Trigger { when: When::YouCast, ability: a });
+            },
+        ),
+        // Charge counters are its own kind (`Object::kind_counters`), as Assemble the Legion's muster
+        // counters.
+        "Maturation Chamber" => s(
+            &[
+                "Whenever you cast an artifact spell, put a charge counter on this artifact.",
+                "{4}, {T}: Create a 1/1 colorless Borg artifact creature token for each charge counter on this artifact. Activate only as a sorcery.",
+            ],
+            |d, t| {
+                on(d, When::YouCastArtifact, vec![], vec![Effect::KindCounterSelf(1)]);
+                let borg = Effect::LaneLpJ(LpJEffect::CreateTokensPerKindCounter { def: t.grown("borg_1_1_artifact") });
+                let n = activated(d, "{4}", true, vec![], vec![borg]);
+                d.activated[n].sorcery = true;
+            },
+        ),
         // ---- Lane TA's token parks (Federation Fleet, Landing Party) ----
         "Worf, Son of Mogh" => s(
             &[
@@ -190,6 +260,26 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].tap_named_includes_source = true;
             },
         ),
+        // The attack trigger is printed in the 6+ box; "up to seven" as seven optional slots.
+        "Shuttlecraft Galileo" => s(
+            &[
+                "Landfall \u{2014} Whenever a land you control enters, create a 1/1 red Officer creature token.",
+                "Station",
+                "6+ | Flying",
+                "Whenever Shuttlecraft Galileo attacks, up to seven target attacking creatures gain flying until end of turn.",
+            ],
+            |d, t| {
+                let tok = Effect::CreateToken { who: Who::You, def: t.grown("officer_1_1_red"), n: 1 };
+                on(d, When::LandYouControlEnters, vec![], vec![tok]);
+                station(d, 6);
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                let attacker = Filter { attacking: true, ..CREATURE };
+                let fx = (0..7).map(|i| Effect::Grant { slot: i, keywords: Keywords::FLYING }).collect();
+                let mut a = up_to(vec![attacker; 7], fx);
+                a.condition = Some(Condition::SourceKindCountersAtLeast(6));
+                d.triggers.push(Trigger { when: When::Attacks, ability: a });
+            },
+        ),
         _ => None,
     }
 }
@@ -211,4 +301,9 @@ pub const TRC_TB_SCRIPTED: &[&str] = &[
     "M'Ress, Crew Coordinator",
     "Tribble Cluster",
     "Captain Janeway, Endgame",
+    "K'Vort-Class Raider",
+    "K't'inga-Class Battle Cruiser",
+    "Type-03 Borg Vessel",
+    "Maturation Chamber",
+    "Shuttlecraft Galileo",
 ];
