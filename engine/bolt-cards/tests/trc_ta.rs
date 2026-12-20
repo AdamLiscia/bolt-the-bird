@@ -377,3 +377,164 @@ fn cold_blooded_crew_counters_on_entry_and_landcycles() {
     assert_eq!(g.obj(crew2).zone, Zone::Graveyard);
     assert_eq!(g.players[0].hand.len(), size);
 }
+
+#[test]
+fn data_discovers_4_on_the_second_draw() {
+    let mut g = game2();
+    put(&mut g, 0, "Data, Exploring Humanity");
+    let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+    let plains = g.add_card(0, cid("Plains"), Zone::Library); // the Sailor's draw
+    for x in [bears, plains] {
+        g.players[0].library.retain(|&y| y != x);
+        g.players[0].library.push(x); // the top
+    }
+    second_draw(&mut g);
+    assert_eq!(g.obj(plains).zone, Zone::Hand);
+    assert_eq!(g.pending, Pending::FreeCast(0), "discover 4 offers the Bears");
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+}
+
+#[test]
+fn vic_fontaine_pumps_and_gives_lifelink_on_the_second_draw() {
+    let mut g = game2();
+    put(&mut g, 0, "Vic Fontaine, One Night Only");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let sailor = put(&mut g, 0, "Spectral Sailor");
+    act(&mut g, Action::Activate(sailor, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.power(bear), 4);
+    assert!(g.keywords(bear).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn amanda_grayson_landfall_puts_two_counters_on_your_creature() {
+    let mut g = game2();
+    put(&mut g, 0, "Amanda Grayson, Logic's Link");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).counters, 2);
+}
+
+#[test]
+fn chief_kyle_flickers_another_creature_until_the_end_step() {
+    let mut g = game2();
+    put(&mut g, 0, "Chief Kyle, Transporter Tech");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).zone, Zone::Exile);
+    advance(&mut g, |g| {
+        g.permanents(0).any(|x| g.def_of(x).name == "Grizzly Bears")
+    });
+}
+
+#[test]
+fn temporal_tribulation_flickers_two_of_your_permanents() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let tt = hand(&mut g, 0, "Temporal Tribulation");
+    cast_with(&mut g, tt, pick(vec![Target::Object(bear), Target::Object(ring)]));
+    assert_eq!(g.obj(bear).zone, Zone::Exile);
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    assert!(g.def_of(tt).flashback.is_some());
+    advance(&mut g, |g| {
+        named(g, 0, "Grizzly Bears").len() == 1 && named(g, 0, "Sol Ring").len() == 1
+    });
+}
+
+#[test]
+fn malfunctioning_holodeck_exiles_an_opponents_nonland_permanent() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let h = hand(&mut g, 0, "Malfunctioning Holodeck");
+    cast_with(&mut g, h, pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Exile);
+    assert!(g.def_of(h).ward.is_some());
+}
+
+#[test]
+fn commander_riker_draws_two_for_you_and_the_target_opponent() {
+    let mut g = game2();
+    let riker = put(&mut g, 0, "Commander William Riker");
+    let before = [g.players[0].hand.len(), g.players[1].hand.len()];
+    act(&mut g, Action::Activate(riker, 0));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(g.players[0].hand.len(), before[0] + 2);
+    assert_eq!(g.players[1].hand.len(), before[1] + 2);
+}
+
+#[test]
+fn fleet_captain_pike_taps_and_untaps_two_other_creatures() {
+    let mut g = game2();
+    let pike = put(&mut g, 0, "Fleet Captain Christopher Pike");
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Savannah Lions");
+    act(&mut g, Action::Activate(pike, 1));
+    run(&mut g, pick(vec![Target::Object(a), Target::Object(b)]));
+    assert!(g.obj(a).tapped && g.obj(b).tapped);
+    g.objects[pike.0 as usize].tapped = false;
+    act(&mut g, Action::Activate(pike, 0));
+    run(&mut g, pick(vec![Target::Object(a), Target::Object(b)]));
+    assert!(!g.obj(a).tapped && !g.obj(b).tapped);
+}
+
+#[test]
+fn giant_space_amoeba_shrinks_a_defender_and_copies_itself_on_attack() {
+    let mut g = game2();
+    let amoeba = put(&mut g, 0, "Giant Space Amoeba");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(amoeba));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.power(bear), -1);
+    assert_eq!(tokens(&g, 0, "Giant Space Amoeba").len(), 1);
+}
+
+#[test]
+fn uss_defiant_tough_little_ship_destroys_an_artifact_and_stations_at_5() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let ship = hand(&mut g, 0, "U.S.S. Defiant, Tough Little Ship");
+    cast_with(&mut g, ship, pick(vec![Target::Object(ring)]));
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert!(!g.types_of(ship).creature);
+    g.objects[ship.0 as usize].kind_counters = 5;
+    assert!(g.types_of(ship).creature && g.keywords(ship).has(Keywords::HEXPROOF));
+}
+
+#[test]
+fn uss_enterprise_e_destroys_all_tapped_creatures() {
+    let mut g = game2();
+    let tapped = put(&mut g, 1, "Grizzly Bears");
+    g.objects[tapped.0 as usize].tapped = true;
+    let untapped = put(&mut g, 1, "Savannah Lions");
+    let ship = hand(&mut g, 0, "U.S.S. Enterprise-E, Sovereign");
+    cast_with(&mut g, ship, first);
+    assert_eq!(g.obj(tapped).zone, Zone::Graveyard);
+    assert_eq!(g.obj(untapped).zone, Zone::Battlefield);
+}
+
+#[test]
+fn starship_enterprise_charges_on_landfall_and_stations() {
+    let mut g = game2();
+    let ship = put(&mut g, 0, "Starship Enterprise");
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g);
+    assert_eq!(g.obj(ship).kind_counters, 4);
+    let crab = put(&mut g, 0, "Fortress Crab");
+    act(&mut g, Action::ActivateWith(ship, 0, crab));
+    settle(&mut g);
+    assert_eq!(g.obj(ship).kind_counters, 4 + g.power(crab));
+    g.objects[ship.0 as usize].kind_counters = 16;
+    assert!(g.types_of(ship).creature);
+}

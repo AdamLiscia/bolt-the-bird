@@ -4,6 +4,26 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::LpPbEffect;
+
+const YOUR_PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    any_permanent: true,
+    controller: Controller::You,
+    ..Filter::ANY
+};
+
+/// Station (CR 702.184), as Hearthhull's: tap another creature you control, its power in charge
+/// counters, only as a sorcery; an artifact creature at `at`+.
+fn station(d: &mut CardDef, at: u8) {
+    let n = activated(d, "", false, vec![], vec![Effect::KindCountersSelfAmount]);
+    d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+    d.activated[n].sorcery = true;
+    d.activated[n].amount_from_victim_power = true;
+    d.station_creature_at = at;
+}
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -83,6 +103,134 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].from_hand_discard = true;
             },
         ),
+        "Data, Exploring Humanity" => s(
+            &["Seek out — Whenever you draw your second card each turn, discover 4."],
+            |d, _| on(d, When::YouDrawSecond, vec![], vec![Effect::Discover(4)]),
+        ),
+        // "One or two targets": two slots, at least one filled.
+        "Vic Fontaine, One Night Only" => s(
+            &["Seek out — Whenever you draw your second card each turn, one or two target creatures each get +2/+0 and gain lifelink until end of turn."],
+            |d, _| {
+                let mut effects = vec![];
+                for slot in 0..2 {
+                    effects.push(Effect::Pump { slot, power: 2, toughness: 0 });
+                    effects.push(Effect::Grant { slot, keywords: Keywords::LIFELINK });
+                }
+                let mut a = Ability::new(vec![CREATURE; 2], effects);
+                a.min_targets = Some(1);
+                d.triggers.push(Trigger { when: When::YouDrawSecond, ability: a });
+            },
+        ),
+        // Claws Out's affinity.
+        "Amanda Grayson, Logic's Link" => s(
+            &[
+                "Affinity for Vulcans",
+                "Landfall — Whenever a land you control enters, put two +1/+1 counters on target creature you control.",
+            ],
+            |d, _| {
+                d.reduction = Some(Reduction::PerYouControl("Vulcan"));
+                on(d, When::LandYouControlEnters, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 2 }]);
+            },
+        ),
+        // The flicker as Ephemerate-style `Flicker` (back at the beginning of the next end step).
+        "Chief Kyle, Transporter Tech" => s(
+            &["Landfall — Whenever a land you control enters, exile up to one other target creature you control. Return that card to the battlefield under its owner's control at the beginning of the next end step."],
+            |d, _| {
+                let another = Filter { other: true, ..YOUR_CREATURE };
+                d.triggers.push(Trigger { when: When::LandYouControlEnters, ability: up_to(vec![another], vec![Effect::Flicker(0)]) });
+            },
+        ),
+        "Temporal Tribulation" => s(
+            &[
+                "Exile two target permanents you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.",
+                "Flashback {5}{U}",
+            ],
+            |d, _| {
+                d.flashback = ManaCost::parse("{5}{U}");
+                spell(d, vec![YOUR_PERMANENT; 2], vec![Effect::Flicker(0), Effect::Flicker(1)]);
+            },
+        ),
+        // Week WB's exile-until-this-leaves; Ward {2} as pg_b's.
+        "Malfunctioning Holodeck" => s(
+            &[
+                "Ward {2}",
+                "When this artifact enters, exile target nonland permanent an opponent controls until this artifact leaves the battlefield.",
+            ],
+            |d, _| {
+                d.ward = ManaCost::parse("{2}");
+                on(d, When::Enters, vec![OPP_NONLAND], vec![Effect::ExileUntilSourceLeaves(0)]);
+            },
+        ),
+        // Loran's "You and target opponent each draw", two cards.
+        "Commander William Riker" => s(
+            &["{1}, {T}: You and target opponent each draw two cards."],
+            |d, _| {
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                activated(d, "{1}", true, vec![opp], vec![draw(2), Effect::Draw { who: Who::TargetPlayer(0), n: 2 }]);
+            },
+        ),
+        "Fleet Captain Christopher Pike" => s(
+            &[
+                "Yes — {1}, {T}: Untap two other target creatures.",
+                "No — {2}, {T}: Tap two other target creatures.",
+            ],
+            |d, _| {
+                let other = Filter { other: true, ..CREATURE };
+                activated(d, "{1}", true, vec![other; 2], vec![Effect::UntapTarget(0), Effect::UntapTarget(1)]);
+                activated(d, "{2}", true, vec![other; 2], vec![Effect::Tap(0), Effect::Tap(1)]);
+            },
+        ),
+        // The defending player's creature as The Tarrasque's; the copy is `CopyToken` of the source.
+        "Giant Space Amoeba" => s(
+            &["Whenever this creature attacks, target creature defending player controls gets -3/-0 until end of turn, then create a token that's a copy of this creature."],
+            |d, _| {
+                let theirs = Filter { mp_that_player: true, ..OPP_CREATURE };
+                let copy = Effect::CopyToken { slot: None, haste_and_sacrifice: false, extra_subtype: None };
+                on(d, When::Attacks, vec![theirs], vec![Effect::Pump { slot: 0, power: -3, toughness: 0 }, copy]);
+            },
+        ),
+        // ---- Spacecraft (station as Hearthhull's; the N+ keywords are printed and matter only
+        // while it's a creature) ----
+        "U.S.S. Defiant, Tough Little Ship" => s(
+            &[
+                "When U.S.S. Defiant enters, destroy up to one target artifact or enchantment.",
+                "Station",
+                "5+ | Flying, hexproof",
+            ],
+            |d, _| {
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]) });
+                station(d, 5);
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::HEXPROOF);
+            },
+        ),
+        // Sunblast Angel's sweep.
+        "U.S.S. Enterprise-E, Sovereign" => s(
+            &[
+                "When U.S.S. Enterprise-E enters, destroy all tapped creatures.",
+                "Station",
+                "8+ | Flying, vigilance",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::LaneLpPb(LpPbEffect::GrowDestroyAllTappedCreatures)]);
+                station(d, 8);
+                d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::VIGILANCE);
+            },
+        ),
+        // Otherworld Atlas's charge counters on itself; "draw that many" as Cold-Eyed Selkie's.
+        "Starship Enterprise" => s(
+            &[
+                "Landfall — Whenever a land you control enters, put four charge counters on Starship Enterprise.",
+                "Station",
+                "16+ | Flying",
+                "Whenever Starship Enterprise deals combat damage to a player, draw that many cards.",
+            ],
+            |d, _| {
+                on(d, When::LandYouControlEnters, vec![], vec![Effect::KindCounterSelf(4)]);
+                station(d, 16);
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::DrawAmount]);
+            },
+        ),
         _ => None,
     }
 }
@@ -97,4 +245,16 @@ pub const TRC_TA_SCRIPTED: &[&str] = &[
     "Julian Bashir, Frontier Doctor",
     "Syndicate Liquidators",
     "Cold-Blooded Crew",
+    "Data, Exploring Humanity",
+    "Vic Fontaine, One Night Only",
+    "Amanda Grayson, Logic's Link",
+    "Chief Kyle, Transporter Tech",
+    "Temporal Tribulation",
+    "Malfunctioning Holodeck",
+    "Commander William Riker",
+    "Fleet Captain Christopher Pike",
+    "Giant Space Amoeba",
+    "U.S.S. Defiant, Tough Little Ship",
+    "U.S.S. Enterprise-E, Sovereign",
+    "Starship Enterprise",
 ];
