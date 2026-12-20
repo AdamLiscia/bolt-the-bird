@@ -469,6 +469,24 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        "Dungeon Map" => s(&["{T}: Add {C}.", "{3}, {T}: Venture into the dungeon. Activate only as a sorcery."], |d, _| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            let n = activated(d, "{3}", true, vec![], vec![Effect::Subsystem(bolt_core::SubsystemEffect::Venture)]);
+            d.activated[n].sorcery = true;
+        }),
+        // Cycling discards the card, so `YouDiscard` covers both (another card: this one is on
+        // the battlefield).
+        "Curator of Mysteries" => s(&["Whenever you cycle or discard another card, scry 1.", "Cycling {U}"], |d, _| {
+            on(d, When::YouDiscard, vec![], vec![Effect::Scry { n: 1 }]);
+            cycling(d, "{U}");
+        }),
+        "Thorough Investigation" => s(
+            &["Whenever you attack, investigate.", "Whenever you sacrifice a Clue, venture into the dungeon."],
+            |d, t| {
+                on(d, When::YouAttack, vec![], vec![Effect::Investigate { def: t.clue, n: 1 }]);
+                on(d, When::YouSacrificeSubtype("Clue"), vec![], vec![Effect::Subsystem(bolt_core::SubsystemEffect::Venture)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -528,4 +546,7 @@ pub const PRE_QB_SCRIPTED: &[&str] = &[
     "Golem Foundry",
     "Titan Forge",
     "Coretapper",
+    "Dungeon Map",
+    "Curator of Mysteries",
+    "Thorough Investigation",
 ];

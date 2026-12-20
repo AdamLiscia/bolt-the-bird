@@ -948,3 +948,45 @@ fn coretapper_charges_an_artifact() {
     assert_eq!(g.obj(f).kind_counters, 3);
     assert_eq!(g.obj(c).zone, Zone::Graveyard);
 }
+
+#[test]
+fn dungeon_map_ventures_at_sorcery_speed() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Dungeon Map");
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    assert!(g.venture[0].is_some());
+    assert!(g.obj(m).tapped);
+}
+
+#[test]
+fn curator_of_mysteries_scries_on_a_discard_and_cycles() {
+    let mut g = game2();
+    put(&mut g, 0, "Curator of Mysteries");
+    let c = hand(&mut g, 0, "Curator of Mysteries");
+    let size = g.players[0].hand.len();
+    act(&mut g, Action::Activate(c, 0));
+    let mut decided = false;
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::Decide(_)) {
+            decided = true;
+        }
+        first(g)
+    });
+    assert!(decided, "scry 1");
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), size);
+}
+
+#[test]
+fn thorough_investigation_investigates_on_attack_and_ventures_on_a_clue() {
+    let mut g = game2();
+    put(&mut g, 0, "Thorough Investigation");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, b, 1);
+    let clue = tokens(&g, 0, "Clue");
+    assert_eq!(clue.len(), 1);
+    act(&mut g, Action::Activate(clue[0], 0));
+    settle(&mut g);
+    assert!(g.venture[0].is_some());
+}
