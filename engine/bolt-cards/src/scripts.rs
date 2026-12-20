@@ -2866,6 +2866,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| week_wb::script(name))
         .or_else(|| trc_ta::script(name))
         .or_else(|| trc_tb::script(name))
+        .or_else(|| pre_pb::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -3121,6 +3122,8 @@ mod trc_ta;
 pub use trc_ta::TRC_TA_SCRIPTED;
 mod trc_tb;
 pub use trc_tb::TRC_TB_SCRIPTED;
+mod pre_pb;
+pub use pre_pb::PRE_PB_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -6906,6 +6909,7 @@ mod one_script_per_card {
             ("week_wb", WEEK_WB_SCRIPTED),
             ("trc_ta", TRC_TA_SCRIPTED),
             ("trc_tb", TRC_TB_SCRIPTED),
+            ("pre_pb", PRE_PB_SCRIPTED),
         ]
     }
 
