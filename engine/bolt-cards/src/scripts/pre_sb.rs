@@ -252,6 +252,107 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::ThisPutIntoGraveyardFromBattlefield, vec![], vec![servo]);
             },
         ),
+        // ---- Batch 3 ----
+        "Stensia Bloodhall" => s(&["{T}: Add {C}.", "{3}{B}{R}, {T}: This land deals 2 damage to target player or planeswalker."], |d, _| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            let player_or_pw = Filter { creatures: false, ..Filter::ANY };
+            activated(d, "{3}{B}{R}", true, vec![player_or_pw], vec![damage(2, Recipient::Target(0))]);
+        }),
+        "Shire Terrace" => s(
+            &["{T}: Add {C}.", "{1}, {T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let n = activated(d, "{1}", true, vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true })]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "The Gaffer" => s(&["At the beginning of each end step, if you gained 3 or more life this turn, draw a card."], |d, _| {
+            let gained = Condition::LpALifeGainedThisTurnAtLeast(3);
+            conditional(d, When::EndStep { your_turn_only: false }, gained, vec![], vec![draw(1)]);
+        }),
+        "Butterbur, Bree Innkeeper" => s(&["At the beginning of your end step, if you don't control a Food, create a Food token."], |d, t| {
+            let food = Effect::CreateToken { who: Who::You, def: t.food, n: 1 };
+            conditional(d, When::EndStep { your_turn_only: true }, Condition::ControlNoSubtype("Food"), vec![], vec![food]);
+        }),
+        "Deathreap Ritual" => s(&["Morbid — At the beginning of each end step, if a creature died this turn, you may draw a card."], |d, _| {
+            let mut a = Ability::new(vec![], vec![draw(1)]).optional();
+            a.condition = Some(Condition::CreatureDiedThisTurn);
+            d.triggers.push(Trigger { when: When::EndStep { your_turn_only: false }, ability: a });
+        }),
+        "Bloodgift Demon" => s(&["At the beginning of your upkeep, target player draws a card and loses 1 life."], |d, _| {
+            let effects = vec![
+                Effect::Draw { who: Who::TargetPlayer(0), n: 1 },
+                Effect::LoseLife { who: Who::TargetPlayer(0), n: 1 },
+            ];
+            on(d, When::Upkeep { your_turn_only: true }, vec![Filter::PLAYER], effects);
+        }),
+        // A white Bird from the shared 1/1 flying Bird slot, as blc_b's.
+        "Emeria Angel" => s(&["Landfall — Whenever a land you control enters, you may create a 1/1 white Bird creature token with flying."], |d, t| {
+            may(d, When::LandYouControlEnters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.bird, n: 1 }]);
+        }),
+        "Ingot Chewer" => s(&["When this creature enters, destroy target artifact.", "Evoke {R}"], |d, _| {
+            on(d, When::Enters, vec![ARTIFACT], vec![Effect::Destroy(0)]);
+            evoke(d, "{R}");
+        }),
+        "Goldnight Commander" => s(
+            &["Whenever another creature you control enters, creatures you control get +1/+1 until end of turn."],
+            |d, _| on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 1 }]),
+        ),
+        "Generous Ent" => s(&["When this creature enters, create a Food token.", "Forestcycling {1}"], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
+            // Landcycling (CR 702.29e), as Elvish Aberration.
+            let forest = SearchFor::LandTypes {
+                types: land_types(&["Forest"]),
+                basic: false,
+            };
+            let n = activated(d, "{1}", false, vec![], vec![search(forest, SearchTo::Hand)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Arboreal Grazer" => s(&["When this creature enters, you may put a land card from your hand onto the battlefield tapped."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::MayPutLandFromHandTapped]);
+        }),
+        "Tower Defense" => s(&["Creatures you control get +0/+5 and gain reach until end of turn."], |d, _| {
+            let pump = Effect::PumpAll { who: Who::You, power: 0, toughness: 5 };
+            spell(d, vec![], vec![pump, Effect::GrantAll { who: Who::You, keywords: Keywords::REACH }]);
+        }),
+        "Hornet Nest" => s(
+            &["Whenever this creature is dealt damage, create that many 1/1 green Insect creature tokens with flying and deathtouch."],
+            |d, t| on(d, When::DealtDamage, vec![], vec![Effect::CreateTokensAmount { def: t.insect_deathtouch }]),
+        ),
+        "Greenwarden of Murasa" => s(
+            &[
+                "When this creature enters, you may return target card from your graveyard to your hand.",
+                "When this creature dies, you may exile it. If you do, return target card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                let card = graveyard_cards(false, Controller::You);
+                may(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
+                may(d, When::Dies, vec![card], vec![Effect::ExileSourceFromGraveyardOrStop, Effect::Bounce(0)]);
+            },
+        ),
+        "Mycosynth Wellspring" => s(
+            &["When this artifact enters or is put into a graveyard from the battlefield, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle."],
+            |d, _| {
+                // Searching may find nothing, which covers "you may" (as pg_d1's).
+                let find = search(SearchFor::BasicLand, SearchTo::Hand);
+                on(d, When::Enters, vec![], vec![find]);
+                on(d, When::ThisPutIntoGraveyardFromBattlefield, vec![], vec![find]);
+            },
+        ),
+        "Wall of Blossoms" => s(&["When this creature enters, draw a card."], |d, _| {
+            on(d, When::Enters, vec![], vec![draw(1)]);
+        }),
+        "Rile" => s(
+            &["Rile deals 1 damage to target creature you control. That creature gains trample until end of turn.", "Draw a card."],
+            |d, _| {
+                let effects = vec![
+                    damage(1, Recipient::Target(0)),
+                    Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE },
+                    draw(1),
+                ];
+                spell(d, vec![YOUR_CREATURE], effects);
+            },
+        ),
         _ => None,
     }
 }
@@ -292,4 +393,21 @@ pub const PRE_SB_SCRIPTED: &[&str] = &[
     "Sprite Dragon",
     "Executioner's Capsule",
     "Servo Schematic",
+    "Stensia Bloodhall",
+    "Shire Terrace",
+    "The Gaffer",
+    "Butterbur, Bree Innkeeper",
+    "Deathreap Ritual",
+    "Bloodgift Demon",
+    "Emeria Angel",
+    "Ingot Chewer",
+    "Goldnight Commander",
+    "Generous Ent",
+    "Arboreal Grazer",
+    "Tower Defense",
+    "Hornet Nest",
+    "Greenwarden of Murasa",
+    "Mycosynth Wellspring",
+    "Wall of Blossoms",
+    "Rile",
 ];

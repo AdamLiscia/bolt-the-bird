@@ -620,3 +620,242 @@ fn servo_schematic_makes_a_servo_coming_and_going() {
     cast_with(&mut g, shatter, pick(vec![Target::Object(s)]));
     assert_eq!(tokens(&g, 0, "Servo").len(), 2);
 }
+
+/// Passes to the next end step's triggers resolving, answering with `f`, until seat `q`'s turn
+/// `turn` reaches its first main phase.
+fn through_end_step(g: &mut Game, f: fn(&Game) -> Action) {
+    while g.step != Step::End {
+        step(g);
+    }
+    while g.step == Step::End || !g.items.is_empty() || !g.triggered.is_empty() {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+        if g.step == Step::Cleanup {
+            break;
+        }
+    }
+}
+
+#[test]
+fn stensia_bloodhall_burns_a_player_for_two() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Stensia Bloodhall");
+    act(&mut g, Action::Activate(l, 0));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], 38);
+}
+
+#[test]
+fn shire_terrace_fetches_a_basic_tapped() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Shire Terrace");
+    let lands = g.permanents(0).count();
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+    assert_eq!(g.permanents(0).count(), lands, "one land for another");
+}
+
+#[test]
+fn the_gaffer_draws_at_end_step_only_after_three_life() {
+    let mut g = game2();
+    put(&mut g, 0, "The Gaffer");
+    let hand0 = g.players[0].hand.len();
+    through_end_step(&mut g, first);
+    assert_eq!(g.players[0].hand.len(), hand0, "no life gained");
+    turn_of(&mut g, 5, 0);
+    let hand0 = g.players[0].hand.len();
+    put(&mut g, 0, "Jaddi Offshoot");
+    for _ in 0..3 {
+        play(&mut g, "Forest");
+    }
+    through_end_step(&mut g, first);
+    assert_eq!(g.players[0].hand.len(), hand0 + 1);
+}
+
+#[test]
+fn butterbur_makes_a_food_only_without_one() {
+    let mut g = game2();
+    put(&mut g, 0, "Butterbur, Bree Innkeeper");
+    through_end_step(&mut g, first);
+    assert_eq!(tokens(&g, 0, "Food").len(), 1);
+    turn_of(&mut g, 5, 0);
+    through_end_step(&mut g, first);
+    assert_eq!(tokens(&g, 0, "Food").len(), 1, "already had one");
+}
+
+#[test]
+fn deathreap_ritual_may_draw_after_a_death() {
+    let mut g = game2();
+    put(&mut g, 0, "Deathreap Ritual");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    murder(&mut g, bears, first);
+    let hand0 = g.players[0].hand.len();
+    through_end_step(&mut g, yes_or_first);
+    assert_eq!(g.players[0].hand.len(), hand0 + 1);
+}
+
+#[test]
+fn bloodgift_demon_makes_a_player_draw_and_lose_one() {
+    let mut g = game2();
+    put(&mut g, 0, "Bloodgift Demon");
+    let hand1 = g.players[1].hand.len();
+    g.start_turn(5, 0);
+    let mut guard = 0;
+    while !(g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(0)) {
+        guard += 1;
+        assert!(guard < 500);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => pick(vec![Target::Player(1)])(&g),
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(life(&g)[1], 39);
+    assert_eq!(g.players[1].hand.len(), hand1 + 1);
+}
+
+#[test]
+fn emeria_angel_may_make_a_bird_on_landfall() {
+    let mut g = game2();
+    put(&mut g, 0, "Emeria Angel");
+    g.players[0].lands_played = 0;
+    let f = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(f));
+    run(&mut g, yes_or_first);
+    assert_eq!(tokens(&g, 0, "Bird").len(), 1);
+}
+
+#[test]
+fn ingot_chewer_destroys_an_artifact_even_evoked() {
+    let mut g = game2();
+    let ball = put(&mut g, 1, "Crystal Ball");
+    let c = hand(&mut g, 0, "Ingot Chewer");
+    act(&mut g, Action::CastAlternative(c));
+    run(&mut g, pick(vec![Target::Object(ball)]));
+    assert_eq!(g.obj(ball).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard, "evoked");
+}
+
+#[test]
+fn goldnight_commander_pumps_the_team_per_arrival() {
+    let mut g = game2();
+    let gc = put(&mut g, 0, "Goldnight Commander");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(g.power(gc), 3);
+    assert_eq!(g.power(b), 3);
+}
+
+#[test]
+fn generous_ent_makes_food_or_forestcycles() {
+    let mut g = game2();
+    let e = hand(&mut g, 0, "Generous Ent");
+    cast_with(&mut g, e, first);
+    assert_eq!(tokens(&g, 0, "Food").len(), 1);
+    let e2 = hand(&mut g, 0, "Generous Ent");
+    act(&mut g, Action::Activate(e2, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(e2).zone, Zone::Graveyard, "cycled");
+}
+
+#[test]
+fn arboreal_grazer_puts_a_land_from_hand_tapped() {
+    let mut g = game2();
+    let f = hand(&mut g, 0, "Forest");
+    let a = hand(&mut g, 0, "Arboreal Grazer");
+    cast_with(&mut g, a, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(f)) {
+            Action::Pick(f)
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(f).zone, Zone::Battlefield);
+    assert!(g.obj(f).tapped);
+}
+
+#[test]
+fn tower_defense_gives_toughness_and_reach() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let t = hand(&mut g, 0, "Tower Defense");
+    cast_with(&mut g, t, first);
+    assert_eq!(g.toughness(b), 7);
+    assert!(g.keywords(b).has(Keywords::REACH));
+}
+
+#[test]
+fn hornet_nest_makes_an_insect_per_damage() {
+    let mut g = game2();
+    let n = put(&mut g, 0, "Hornet Nest");
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, b, pick(vec![Target::Object(n)]));
+    let insects = tokens(&g, 0, "Insect");
+    assert_eq!(insects.len(), 3);
+    assert!(g.keywords(insects[0]).has(Keywords::DEATHTOUCH));
+}
+
+#[test]
+fn greenwarden_returns_a_card_on_entering_and_dying() {
+    let mut g = game2();
+    let gy = graveyard(&mut g, 0, "Lightning Bolt");
+    let gy2 = graveyard(&mut g, 0, "Shock");
+    let w = hand(&mut g, 0, "Greenwarden of Murasa");
+    cast_with(&mut g, w, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(gy))) {
+            Action::Target(Target::Object(gy))
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(gy).zone, Zone::Hand);
+    murder(&mut g, w, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(gy2))) {
+            Action::Target(Target::Object(gy2))
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(gy2).zone, Zone::Hand);
+    assert_eq!(g.obj(w).zone, Zone::Exile);
+}
+
+#[test]
+fn mycosynth_wellspring_finds_a_basic_coming_and_going() {
+    let mut g = game2();
+    let hand0 = g.players[0].hand.len();
+    let w = hand(&mut g, 0, "Mycosynth Wellspring");
+    cast_with(&mut g, w, yes_or_first);
+    assert_eq!(g.players[0].hand.len(), hand0 + 1, "a Plains");
+    let n = hand(&mut g, 0, "Naturalize");
+    cast_with(&mut g, n, pick(vec![Target::Object(w)]));
+    assert_eq!(g.players[0].hand.len(), hand0 + 2);
+}
+
+#[test]
+fn wall_of_blossoms_draws() {
+    let mut g = game2();
+    let hand0 = g.players[0].hand.len();
+    let w = hand(&mut g, 0, "Wall of Blossoms");
+    cast_with(&mut g, w, first);
+    assert_eq!(g.players[0].hand.len(), hand0 + 1);
+}
+
+#[test]
+fn rile_pings_your_creature_grants_trample_and_draws() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Serra Angel");
+    let hand0 = g.players[0].hand.len();
+    let r = hand(&mut g, 0, "Rile");
+    cast_with(&mut g, r, pick(vec![Target::Object(a)]));
+    assert_eq!(g.obj(a).damage, 1);
+    assert!(g.keywords(a).has(Keywords::TRAMPLE));
+    assert_eq!(g.players[0].hand.len(), hand0 + 1);
+}
