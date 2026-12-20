@@ -3242,6 +3242,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w2_l1::script(name))
         .or_else(|| w2_l6::script(name))
         .or_else(|| w2_l2::script(name))
+        .or_else(|| w2_l3::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -3523,6 +3524,8 @@ mod w2_l6;
 pub use w2_l6::W2_L6_SCRIPTED;
 mod w2_l2;
 pub use w2_l2::W2_L2_SCRIPTED;
+mod w2_l3;
+pub use w2_l3::W2_L3_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -7321,6 +7324,7 @@ mod one_script_per_card {
             ("w2_l1", W2_L1_SCRIPTED),
             ("w2_l6", W2_L6_SCRIPTED),
             ("w2_l2", W2_L2_SCRIPTED),
+            ("w2_l3", W2_L3_SCRIPTED),
         ]
     }
 
