@@ -588,3 +588,25 @@ fn uss_prometheus_hits_each_other_opponent_only_at_8_counters() {
         assert_eq!(l[2], if other_hit { 34 } else { 40 }, "{counters} counters");
     }
 }
+
+#[test]
+fn jefferies_tube_charges_an_artifact_and_draws_into_a_tapped_land() {
+    let mut g = game2();
+    let tube = put(&mut g, 0, "Jefferies Tube");
+    let ship = put(&mut g, 0, "Starship Enterprise");
+    act(&mut g, Action::Activate(tube, 0));
+    run(&mut g, pick(vec![Target::Object(ship)]));
+    assert_eq!(g.obj(ship).kind_counters, 2);
+    g.objects[tube.0 as usize].tapped = false;
+    let forest = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::Activate(tube, 2));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(forest)) {
+            Action::Pick(forest)
+        } else {
+            l[0]
+        }
+    });
+    assert!(g.obj(forest).zone == Zone::Battlefield && g.obj(forest).tapped);
+}

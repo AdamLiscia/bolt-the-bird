@@ -4,7 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPbEffect;
+use bolt_core::{LpPaEffect, LpPbEffect};
 
 const YOUR_PERMANENT: Filter = Filter {
     players: false,
@@ -305,6 +305,20 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::MpPdDealsCombatDamageToOpponent, Condition::SourceKindCountersAtLeast(8), vec![], vec![rest]);
             },
         ),
+        // Filigree Vector's charge counter, twice; Manifold Key's evasion; the draw as Explore's
+        // land drop, tapped.
+        "Jefferies Tube" => s(
+            &[
+                "{2}, {T}: Put two charge counters on target artifact.",
+                "{3}, {T}: Target creature you control can't be blocked this turn.",
+                "{4}, {T}: Draw a card. You may put a land card from your hand onto the battlefield tapped.",
+            ],
+            |d, _| {
+                activated(d, "{2}", true, vec![ARTIFACT], vec![Effect::LaneLpPa(LpPaEffect::ChargeCounter(0)), Effect::LaneLpPa(LpPaEffect::ChargeCounter(0))]);
+                activated(d, "{3}", true, vec![YOUR_CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
+                activated(d, "{4}", true, vec![], vec![draw(1), Effect::MayPutLandFromHandTapped]);
+            },
+        ),
         _ => None,
     }
 }
@@ -335,4 +349,5 @@ pub const TRC_TA_SCRIPTED: &[&str] = &[
     "Lieutenant Hikaru Sulu",
     "Balance of Terror",
     "U.S.S. Prometheus, Prototype",
+    "Jefferies Tube",
 ];
