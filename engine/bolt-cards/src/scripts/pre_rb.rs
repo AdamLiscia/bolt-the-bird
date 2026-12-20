@@ -427,6 +427,41 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::PutIntoGraveyardFromAnywhere, vec![], vec![Effect::ShuffleSourceFromGraveyardIntoLibrary]);
             },
         ),
+        // ---- Batch 7 ----
+        "Selesnya Charm" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Target creature gets +2/+2 and gains trample until end of turn.",
+                "\u{2022} Exile target creature with power 5 or greater.",
+                "\u{2022} Create a 2/2 white Knight creature token with vigilance.",
+            ],
+            |d, t| {
+                let big = Filter { creature_min_power: Some(5), ..CREATURE };
+                let knight = Effect::CreateToken { who: Who::You, def: t.grown("knight_2_2_white_vigilance"), n: 1 };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(
+                            vec![CREATURE],
+                            vec![
+                                Effect::Pump { slot: 0, power: 2, toughness: 2 },
+                                Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE },
+                            ],
+                        ),
+                        Ability::new(vec![big], vec![Effect::Exile(0)]),
+                        Ability::new(vec![], vec![knight]),
+                    ],
+                )
+            },
+        ),
+        "Disciple of Griselbrand" => s(
+            &["{1}, Sacrifice a creature: You gain life equal to the sacrificed creature's toughness."],
+            |d, _| {
+                let n = activated(d, "{1}", false, vec![], vec![Effect::GainLifeAmount]);
+                d.activated[n].sacrifice_creature = true;
+                d.activated[n].amount_from_victim_toughness = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -477,4 +512,6 @@ pub const PRE_RB_SCRIPTED: &[&str] = &[
     "Mistmeadow Witch",
     "Roon of the Hidden Realm",
     "Serra Avatar",
+    "Selesnya Charm",
+    "Disciple of Griselbrand",
 ];

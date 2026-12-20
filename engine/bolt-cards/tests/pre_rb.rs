@@ -962,3 +962,45 @@ fn serra_avatar_is_as_big_as_your_life_and_shuffles_back() {
     assert_eq!(g.obj(a).zone, Zone::Library);
     assert_eq!(g.players[0].library.len(), lib + 1);
 }
+
+#[test]
+fn selesnya_charm_pumps_exiles_big_or_makes_a_knight() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Selesnya Charm");
+    act(&mut g, Action::CastModal(c, 0));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.power(bears), 4);
+    assert!(g.keywords(bears).has(Keywords::TRAMPLE));
+    let force = put(&mut g, 1, "Verdant Force");
+    let c = hand(&mut g, 0, "Selesnya Charm");
+    act(&mut g, Action::CastModal(c, 1));
+    let offered = object_targets(&g);
+    assert!(
+        offered.contains(&force) && !offered.contains(&bears),
+        "power 5 or greater only (bears is 4/4)"
+    );
+    run(&mut g, pick(vec![Target::Object(force)]));
+    assert_eq!(g.obj(force).zone, Zone::Exile);
+    let c = hand(&mut g, 0, "Selesnya Charm");
+    act(&mut g, Action::CastModal(c, 2));
+    settle(&mut g);
+    let knights = tokens(&g, 0, "Knight");
+    assert_eq!(knights.len(), 1);
+    assert_eq!((g.power(knights[0]), g.toughness(knights[0])), (2, 2));
+    assert!(g.keywords(knights[0]).has(Keywords::VIGILANCE));
+    assert_eq!(g.def_of(knights[0]).colors, [true, false, false, false, false]);
+}
+
+#[test]
+fn disciple_of_griselbrand_gains_the_sacrificed_toughness() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Disciple of Griselbrand");
+    let force = put(&mut g, 0, "Verdant Force");
+    act(&mut g, Action::ActivateWith(d, 0, force));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![47, 40]);
+    act(&mut g, Action::ActivateWith(d, 0, d));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![48, 40], "itself too");
+}
