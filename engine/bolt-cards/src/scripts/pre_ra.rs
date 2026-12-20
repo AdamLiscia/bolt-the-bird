@@ -770,6 +770,16 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].min_kind_counters = 6;
             },
         ),
+        // As Swarmyard's subtype regeneration and Circle of Power's subtype pump.
+        "Ezuri, Renegade Leader" => s(
+            &["{G}: Regenerate another target Elf.", "{2}{G}{G}{G}: Elf creatures you control get +3/+3 and gain trample until end of turn."],
+            |d, _| {
+                let elf = Filter { subtype: Some("Elf"), other: true, ..CREATURE };
+                activated(d, "{G}", false, vec![elf], vec![Effect::Regenerate(0)]);
+                let pump = bolt_core::LpBEffect::PumpSubtypeGrant { sub: "Elf", power: 3, toughness: 3, keywords: Keywords::TRAMPLE };
+                activated(d, "{2}{G}{G}{G}", false, vec![], vec![Effect::LaneLpB(pump)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -857,4 +867,5 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Skemfar Elderhall",
     "Jagged-Scar Archers",
     "Kazandu Tuskcaller",
+    "Ezuri, Renegade Leader",
 ];

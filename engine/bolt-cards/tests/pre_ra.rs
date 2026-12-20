@@ -1466,3 +1466,26 @@ fn kazandu_tuskcaller_makes_elephants_by_level() {
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Elephant").len(), 2);
 }
+
+#[test]
+fn ezuri_regenerates_another_elf_and_pumps_elves() {
+    let mut g = game_with(2, 6);
+    let e = put(&mut g, 0, "Ezuri, Renegade Leader");
+    let elf = put(&mut g, 0, "Elvish Rejuvenator");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(e, 0));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            let t = object_targets(g);
+            assert!(!t.contains(&e) && !t.contains(&bear), "{t:?}");
+        }
+        pick(vec![Target::Object(elf)])(g)
+    });
+    murder(&mut g, elf, first);
+    assert_eq!(g.obj(elf).zone, Zone::Battlefield);
+    act(&mut g, Action::Activate(e, 1));
+    settle(&mut g);
+    assert_eq!(g.power(e), 5);
+    assert!(g.keywords(e).has(Keywords::TRAMPLE));
+    assert_eq!(g.power(bear), 2);
+}
