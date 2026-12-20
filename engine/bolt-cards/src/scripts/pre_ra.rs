@@ -856,6 +856,18 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].from_graveyard = true;
             },
         ),
+        // Morningtide's Light's exile-until-end-step, on an attacker an opponent controls.
+        "Mystifying Maze" => s(
+            &[
+                "{T}: Add {C}.",
+                "{4}, {T}: Exile target attacking creature an opponent controls. At the beginning of the next end step, return it to the battlefield tapped under its owner's control.",
+            ],
+            |d, _| {
+                colorless(d);
+                let attacker = Filter { attacking: true, ..Filter::CREATURE.controlled_by(Controller::Opponent) };
+                activated(d, "{4}", true, vec![attacker], vec![Effect::ExileSlotReturnTappedAtEnd(0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -951,4 +963,5 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Acorn Catapult",
     "Squallmonger",
     "Crown of Skemfar",
+    "Mystifying Maze",
 ];

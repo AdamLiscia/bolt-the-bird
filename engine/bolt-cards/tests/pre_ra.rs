@@ -1662,3 +1662,27 @@ fn crown_of_skemfar_grows_per_elf_and_returns_from_the_graveyard() {
     settle(&mut g);
     assert!(g.players[0].hand.contains(&c));
 }
+
+#[test]
+fn mystifying_maze_exiles_an_attacker_until_the_end_step() {
+    let mut g = game2();
+    turn_of(&mut g, 4, 1);
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let maze = put(&mut g, 0, "Mystifying Maze");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(bear));
+    act(&mut g, Action::FinishAttacks);
+    while g.pending != Pending::Priority(0) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Activate(maze, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).zone, Zone::Exile);
+    assert_eq!(life(&g)[0], 40);
+    advance(&mut g, |g| g.step == Step::Cleanup || g.turn > 4);
+    let back = named(&g, 1, "Grizzly Bears");
+    assert_eq!(back.len(), 1);
+    assert!(g.obj(back[0]).tapped);
+}
