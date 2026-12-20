@@ -208,6 +208,14 @@ pub fn script(name: &str) -> Option<Script> {
                 vec![Effect::LoseLife { who: Who::ThatPlayer, n: 2 }, Effect::GainLife { who: Who::You, n: 2 }],
             );
         }),
+        "Primeval Herald" => s(
+            &["Whenever this creature enters or attacks, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| {
+                let find = search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true });
+                may(d, When::Enters, vec![], vec![find]);
+                may(d, When::Attacks, vec![], vec![find]);
+            },
+        ),
         _ => None,
     }
 }

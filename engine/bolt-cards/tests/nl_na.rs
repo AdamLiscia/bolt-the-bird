@@ -742,3 +742,29 @@ fn polluted_bonds_drains_the_player_whose_land_entered() {
     settle(&mut g);
     assert_eq!(life(&g), vec![42, 40, 38]);
 }
+
+#[test]
+fn primeval_herald_fetches_a_basic_tapped_on_enter_and_attack() {
+    let mut g = game2();
+    let lands = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).name == "Plains").count();
+    let n = lands(&g);
+    let h = hand(&mut g, 0, "Primeval Herald");
+    cast_with(&mut g, h, yes_or_first);
+    assert_eq!(lands(&g), n + 1, "on entering");
+    let mut g = game2();
+    let n = lands(&g);
+    let h = put(&mut g, 0, "Primeval Herald");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(h));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        if g.legal_actions().contains(&Action::Yes) {
+            act(&mut g, Action::Yes);
+        } else {
+            step(&mut g);
+        }
+    }
+    assert_eq!(lands(&g), n + 1, "on attacking");
+}
