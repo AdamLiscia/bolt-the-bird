@@ -243,6 +243,11 @@ fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
 // Sultai Arisen (NL 1323/1611) and Scions and spellcraft (NL 1319): Millikin, Syphon Mind, Wonder,
 // Lethal Scheme, Tasigur, Necropolis Fiend, Lord of the Forsaken, Teval's Judgment, Restoration
 // Magic, Will of the Sultai, Noxious Gearhulk, Crawling Sensation, Murderous Rider and the rest.
+// Terra (NL 428) and Triggers (NL 640): the graveyard-casting cards (Banon, Edgar, Kefka, Locke,
+// Strago and Relm, Esper Valigarmanda, Sabin), opponent-chooses cards (Archfiend of Depravity, Coin of
+// Fate, Rejoin the Fight, Tragic Arrogance, Combustible Gearhulk), card naming (Nevermore, Runed
+// Halo, Exclusion Ritual), protection from multicolored (Basri's Lieutenant, Stonecoil Serpent) and
+// the rest listed in the lane report.
 #[test]
 fn every_lane_week_wb_card_is_supported() {
     for &name in bolt_cards::scripts::WEEK_WB_SCRIPTED {
@@ -1189,4 +1194,20 @@ fn urzas_factory_makes_a_2_2_assembly_worker_artifact() {
     assert_eq!(w.len(), 1);
     assert!(g.types_of(w[0]).artifact && g.types_of(w[0]).creature);
     assert_eq!((g.power(w[0]), g.toughness(w[0])), (2, 2));
+}
+
+#[test]
+fn priest_of_fell_rites_pays_three_and_sacrifices_to_reanimate_then_unearths() {
+    let mut g = game2();
+    let priest = put(&mut g, 0, "Priest of Fell Rites");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(priest, 0));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.obj(priest).zone, Zone::Graveyard);
+    assert_eq!(life(&g)[0], 37);
+    act(&mut g, Action::Activate(priest, 1));
+    settle(&mut g);
+    assert_eq!(g.obj(priest).zone, Zone::Battlefield);
+    assert!(g.keywords(priest).has(Keywords::HASTE));
 }

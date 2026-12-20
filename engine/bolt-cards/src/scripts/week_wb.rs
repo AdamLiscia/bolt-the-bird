@@ -495,6 +495,22 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{7}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: worker, n: 1 }]);
             },
         ),
+        // Unearth as Perennial Behemoth's.
+        "Priest of Fell Rites" => s(
+            &[
+                "{T}, Pay 3 life, Sacrifice this creature: Return target creature card from your graveyard to the battlefield. Activate only as a sorcery.",
+                "Unearth {3}{W}{B}",
+            ],
+            |d, _| {
+                let n = activated(d, "", true, vec![graveyard_cards(true, Controller::You)], vec![Effect::Reanimate(0)]);
+                d.activated[n].life = 3;
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].sorcery = true;
+                let n = activated(d, "{3}{W}{B}", false, vec![], vec![Effect::Unearth]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -589,4 +605,5 @@ pub const WEEK_WB_SCRIPTED: &[&str] = &[
     "Idyllic Grange",
     "Animal Sanctuary",
     "Urza's Factory",
+    "Priest of Fell Rites",
 ];
