@@ -1071,3 +1071,122 @@ fn angel_of_invention_fabricates_two_and_pumps_the_others() {
         }
     }
 }
+
+/// Passes to seat 0's first main phase of `turn`, answering every "you may" with yes.
+fn turn_saying_yes(g: &mut Game, turn: u32) {
+    g.start_turn(turn, 0);
+    let mut guard = 0;
+    while !(g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(0)) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => yes_or_first(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn terra_mills_two_flies_and_pays_two_to_return_a_small_creature_tapped() {
+    let mut g = game2();
+    let terra = put(&mut g, 0, "Terra, Herald of Hope");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let big = graveyard(&mut g, 0, "Colossal Dreadmaw");
+    let gy = g.players[0].graveyard.len();
+    let mut offered = vec![];
+    let mut guard = 0;
+    while g.step != Step::Main2 {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => {
+                assert!(g.keywords(terra).has(Keywords::FLYING), "Trance");
+                assert_eq!(g.players[0].graveyard.len(), gy + 2, "milled two");
+                act(&mut g, Action::Attack(terra));
+                Action::FinishAttacks
+            }
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::ChooseTarget(_) => {
+                offered = object_targets(&g);
+                Action::Target(Target::Object(bears))
+            }
+            _ => yes_or_first(&g),
+        };
+        act(&mut g, a);
+    }
+    assert!(
+        offered.contains(&bears) && !offered.contains(&big),
+        "power 3 or less"
+    );
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert!(g.obj(bears).tapped);
+    assert_eq!(life(&g)[1], 37);
+}
+
+#[test]
+fn key_to_the_city_discards_for_unblockable_and_draws_when_it_untaps() {
+    let mut g = game2();
+    let key = put(&mut g, 0, "Key to the City");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let fodder = hand(&mut g, 0, "Llanowar Elves");
+    act(&mut g, Action::ActivateWith(key, 0, fodder));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(fodder).zone, Zone::Graveyard);
+    assert!(g.keywords(bears).has(Keywords::UNBLOCKABLE));
+    assert!(g.obj(key).tapped);
+    let before = g.players[0].hand.len();
+    turn_saying_yes(&mut g, 5);
+    assert!(!g.obj(key).tapped);
+    assert_eq!(
+        g.players[0].hand.len(),
+        before + 2,
+        "the draw step's card and the Key's"
+    );
+}
+
+#[test]
+fn idyllic_grange_enters_untapped_with_three_other_plains_and_puts_a_counter() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let grange = hand(&mut g, 0, "Idyllic Grange");
+    act(&mut g, Action::PlayLand(grange));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert!(!g.obj(grange).tapped);
+    assert_eq!(g.obj(bears).counters, 1);
+
+    let mut g = game_with(2, 0);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let grange = hand(&mut g, 0, "Idyllic Grange");
+    act(&mut g, Action::PlayLand(grange));
+    settle(&mut g);
+    assert!(g.obj(grange).tapped);
+    assert_eq!(g.obj(bears).counters, 0);
+}
+
+#[test]
+fn animal_sanctuary_counters_only_the_listed_animals() {
+    let mut g = game2();
+    let sanctuary = put(&mut g, 0, "Animal Sanctuary");
+    let cat = put(&mut g, 0, "Ajani's Pridemate");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(sanctuary, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&cat) && !offered.contains(&bears));
+    act(&mut g, Action::Target(Target::Object(cat)));
+    settle(&mut g);
+    assert_eq!(g.obj(cat).counters, 1);
+}
+
+#[test]
+fn urzas_factory_makes_a_2_2_assembly_worker_artifact() {
+    let mut g = game2();
+    let factory = put(&mut g, 0, "Urza's Factory");
+    act(&mut g, Action::Activate(factory, 0));
+    settle(&mut g);
+    let w = tokens(&g, 0, "Assembly-Worker");
+    assert_eq!(w.len(), 1);
+    assert!(g.types_of(w[0]).artifact && g.types_of(w[0]).creature);
+    assert_eq!((g.power(w[0]), g.toughness(w[0])), (2, 2));
+}

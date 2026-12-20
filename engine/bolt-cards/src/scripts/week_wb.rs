@@ -438,6 +438,63 @@ pub fn script(name: &str) -> Option<Script> {
             let s = d.statics.last_mut().expect("just added");
             (s.power, s.toughness) = (1, 1);
         }),
+        // Trigger 2 is the reflexive "when you do", as the Go-Shintai.
+        "Terra, Herald of Hope" => s(
+            &[
+                "Trance \u{2014} At the beginning of combat on your turn, mill two cards. Terra gains flying until end of turn.",
+                "Whenever Terra deals combat damage to a player, you may pay {2}. When you do, return target creature card with power 3 or less from your graveyard to the battlefield tapped.",
+            ],
+            |d, _| {
+                let trance = vec![Effect::Mill { who: Who::You, n: 2 }, Effect::GrantSelf { keywords: Keywords::FLYING }];
+                on(d, When::BeginCombatYourTurn, vec![], trance);
+                let two = ManaCost::parse("{2}").expect("a mana cost");
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::MayPay(two), Effect::Reflexive(2)]);
+                let small = Filter { creature_max_power: Some(3), ..graveyard_cards(true, Controller::You) };
+                on(d, When::Never, vec![small], vec![Effect::ReanimateTapped(0)]);
+            },
+        ),
+        // As Ghostly Pilferer's untap trigger and discard cost.
+        "Key to the City" => s(
+            &[
+                "{T}, Discard a card: Up to one target creature can't be blocked this turn.",
+                "Whenever this artifact becomes untapped, you may pay {2}. If you do, draw a card.",
+            ],
+            |d, _| {
+                let n = activated(d, "", true, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
+                d.activated[n].discard_cost = true;
+                d.activated[n].ability.min_targets = Some(0); // "up to one"
+                let two = ManaCost::parse("{2}").expect("a mana cost");
+                on(d, When::BecomesUntapped, vec![], vec![Effect::MayPay(two), draw(1)]);
+            },
+        ),
+        // As Mystic Sanctuary.
+        "Idyllic Grange" => s(
+            &[
+                "This land enters tapped unless you control three or more other Plains.",
+                "When this land enters untapped, put a +1/+1 counter on target creature you control.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&[Color::White]));
+                d.mana_ext.enters_tapped_unless_other_subtype = Some(("Plains", 3));
+                on(d, When::EntersUntapped, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+            },
+        ),
+        "Animal Sanctuary" => s(
+            &["{T}: Add {C}.", "{2}, {T}: Put a +1/+1 counter on target Bird, Cat, Dog, Goat, Ox, or Snake."],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let animal = Filter { subtypes_any: &["Bird", "Cat", "Dog", "Goat", "Ox", "Snake"], ..CREATURE };
+                activated(d, "{2}", true, vec![animal], vec![Effect::Counters { slot: 0, n: 1 }]);
+            },
+        ),
+        "Urza's Factory" => s(
+            &["{T}: Add {C}.", "{7}, {T}: Create a 2/2 colorless Assembly-Worker artifact creature token."],
+            |d, t| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let worker = t.grown("assembly_worker_2_2_artifact");
+                activated(d, "{7}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: worker, n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -527,4 +584,9 @@ pub const WEEK_WB_SCRIPTED: &[&str] = &[
     "Space Marine Scout",
     "Knight Paladin",
     "Angel of Invention",
+    "Terra, Herald of Hope",
+    "Key to the City",
+    "Idyllic Grange",
+    "Animal Sanctuary",
+    "Urza's Factory",
 ];

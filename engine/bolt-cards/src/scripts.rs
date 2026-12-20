@@ -1774,6 +1774,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Cards week 12-20, lane WB: Faerie Formation; Elemental Eruption.
     "faerie_1_1_blue_flying", // "a 1/1 blue Faerie creature token with flying"
     "dragon_elemental_4_4_red_flying_prowess", // "a 4/4 red Dragon Elemental creature token with flying and prowess"
+    // Cards week 12-20, lane WB: Urza's Factory.
+    "assembly_worker_2_2_artifact", // "a 2/2 colorless Assembly-Worker artifact creature token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2098,6 +2100,19 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             [false, false, false, true, true],
         )),
         // Hammer of Purphoros: "a 3/3 colorless Golem enchantment artifact creature token".
+        // Urza's Factory: "a 2/2 colorless Assembly-Worker artifact creature token".
+        "assembly_worker_2_2_artifact" => {
+            let mut t = token(
+                "Assembly-Worker",
+                "Assembly-Worker",
+                2,
+                2,
+                Keywords::NONE,
+                [false; 5],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
         "golem_3_3_enchantment_artifact" => {
             let mut t = token("Golem", "Golem", 3, 3, Keywords::NONE, [false; 5]);
             t.types.enchantment = true;
