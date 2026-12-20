@@ -316,6 +316,27 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![copy]);
             },
         ),
+        // ---- batch 6 ----
+        // The victim is the player's (`ActivateWith`), as Phyrexian Ghoul's.
+        "Elvish Skysweeper" => s(&["{4}{G}, Sacrifice a creature: Destroy target creature with flying."], |d, _| {
+            let flier = Filter { creature_needs_flying: true, ..CREATURE };
+            let n = activated(d, "{4}{G}", false, vec![flier], vec![Effect::Destroy(0)]);
+            d.activated[n].sacrifice_creature = true;
+        }),
+        // An Elf spell (Kindred Elf spells too), as pg_grow_r10_pa's Spirit/Arcane casts.
+        "Lys Alana Huntmaster" => s(
+            &["Whenever you cast an Elf spell, you may create a 1/1 green Elf Warrior creature token."],
+            |d, t| may(d, When::YouCastSubtype("Elf"), vec![], vec![Effect::CreateToken { who: Who::You, def: t.elf_warrior, n: 1 }]),
+        ),
+        // As Illusory Ambusher's "that many", with Hornet Queen's token.
+        "Hornet Nest" => s(
+            &["Whenever this creature is dealt damage, create that many 1/1 green Insect creature tokens with flying and deathtouch."],
+            |d, t| on(d, When::DealtDamage, vec![], vec![Effect::CreateTokensAmount { def: t.insect_deathtouch }]),
+        ),
+        // As the cast triggers of pg_b, with Idol of Oblivion's 10/10 Eldrazi.
+        "Desolation Twin" => s(&["When you cast this spell, create a 10/10 colorless Eldrazi creature token."], |d, t| {
+            on(d, When::CastThisSpell, vec![], vec![Effect::CreateToken { who: Who::You, def: t.eldrazi, n: 1 }]);
+        }),
         _ => None,
     }
 }
@@ -362,4 +383,8 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Creeping Tar Pit",
     "Quandrix Cultivator",
     "Spawnwrithe",
+    "Elvish Skysweeper",
+    "Lys Alana Huntmaster",
+    "Hornet Nest",
+    "Desolation Twin",
 ];

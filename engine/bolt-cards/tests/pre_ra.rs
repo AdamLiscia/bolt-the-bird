@@ -778,3 +778,62 @@ fn spawnwrithe_copies_itself_on_combat_damage() {
     let copies = tokens(&g, 0, "Spawnwrithe");
     assert_eq!(copies.len(), 1);
 }
+
+#[test]
+fn elvish_skysweeper_destroys_only_a_flier() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Elvish Skysweeper");
+    let fodder = put(&mut g, 0, "Grizzly Bears");
+    let bird = put(&mut g, 1, "Fallen Angel");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(s, 0, fodder));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!object_targets(g).contains(&bear));
+        }
+        pick(vec![Target::Object(bird)])(g)
+    });
+    assert_eq!(g.obj(bird).zone, Zone::Graveyard);
+    assert_eq!(g.obj(fodder).zone, Zone::Graveyard);
+}
+
+#[test]
+fn lys_alana_huntmaster_may_make_an_elf_warrior_per_elf_spell() {
+    for yes in [true, false] {
+        let mut g = game2();
+        put(&mut g, 0, "Lys Alana Huntmaster");
+        let elf = hand(&mut g, 0, "Llanowar Elves");
+        cast_with(&mut g, elf, if yes { yes_or_first } else { no_or_first });
+        let bear = hand(&mut g, 0, "Grizzly Bears");
+        cast_with(&mut g, bear, yes_or_first);
+        assert_eq!(
+            g.permanents(0).filter(|&x| g.is_token(x)).count(),
+            usize::from(yes)
+        );
+    }
+}
+
+#[test]
+fn hornet_nest_makes_an_insect_per_damage() {
+    let mut g = game2();
+    let n = put(&mut g, 0, "Hornet Nest");
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    run(&mut g, pick(vec![Target::Object(n)]));
+    let ins: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+    assert_eq!(ins.len(), 3);
+    assert!(ins
+        .iter()
+        .all(|&x| g.keywords(x).has(Keywords::FLYING) && g.keywords(x).has(Keywords::DEATHTOUCH)));
+}
+
+#[test]
+fn desolation_twin_makes_a_ten_ten_on_cast() {
+    let mut g = game_with(2, 3);
+    let c = hand(&mut g, 0, "Desolation Twin");
+    cast_with(&mut g, c, first);
+    let tok: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+    assert_eq!(tok.len(), 1);
+    assert_eq!((g.power(tok[0]), g.toughness(tok[0])), (10, 10));
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+}
