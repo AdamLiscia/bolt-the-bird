@@ -266,6 +266,8 @@ fn every_lane_w2_l4_card_is_supported() {
     // discount), Kazuul's Toll Collector (no "attach target Equipment to the source" effect), Nettle
     // Guard (no Valiant trigger), Fall of the Hammer (no target filter for "another" than slot 0's
     // object; slot 1 offers the same creature).
+    // Glimmer Lens (no "equipped creature and at least one other creature attack" trigger), Might
+    // of the Meek (no "+1/+0 if you control a Mouse" conditional pump recipe).
     for name in bolt_cards::scripts::W2_L4_SCRIPTED {
         supported(name);
     }
