@@ -350,3 +350,112 @@ fn ghoulcaller_gisa_makes_zombies_equal_to_the_sacrificed_power() {
     assert!(g.obj(gisa).tapped);
     assert_eq!(tokens(&g, 0, "Zombie").len(), 2);
 }
+
+// ---- the four decks' missing cards ----
+
+#[test]
+fn anthems_pump_the_right_creatures() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let isperia = put(&mut g, 0, "Isperia, Supreme Judge");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    put(&mut g, 0, "Collective Blessing");
+    assert_eq!((g.power(bears), g.toughness(bears)), (5, 5));
+    put(&mut g, 0, "Dictate of Heliod");
+    assert_eq!(g.power(bears), 7);
+    put(&mut g, 0, "Favorable Winds");
+    assert_eq!(g.power(bears), 7, "no flying");
+    assert_eq!(g.power(isperia), 6 + 5 + 1);
+    let wyvern = put(&mut g, 0, "Thunderclap Wyvern");
+    assert_eq!(g.power(isperia), 6 + 5 + 2);
+    assert_eq!(g.power(wyvern), 2 + 5 + 1, "not its own bonus");
+    assert_eq!(g.power(theirs), 2);
+    put(&mut g, 0, "True Conviction");
+    let k = g.keywords(bears);
+    assert!(k.has(Keywords::DOUBLE_STRIKE) && k.has(Keywords::LIFELINK));
+    assert!(!g.keywords(theirs).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn lilianas_mastery_champion_and_wayward_servant() {
+    let mut g = game2();
+    let champ = put(&mut g, 0, "Champion of the Perished");
+    let servant = put(&mut g, 0, "Wayward Servant");
+    let m = hand(&mut g, 0, "Liliana's Mastery");
+    let before = life(&g);
+    cast_with(&mut g, m, first);
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 2);
+    assert_eq!(g.power(tokens(&g, 0, "Zombie")[0]), 3, "Zombies +1/+1");
+    assert_eq!(g.power(champ), 1 + 2 + 1, "two counters and the anthem");
+    assert_eq!(g.power(servant), 3);
+    assert_eq!(life(&g), vec![before[0] + 2, before[1] - 2]);
+}
+
+#[test]
+fn skyscanner_draws_and_jade_mage_makes_saprolings() {
+    let mut g = game2();
+    let sky = hand(&mut g, 0, "Skyscanner");
+    let n = g.players[0].hand.len();
+    cast_with(&mut g, sky, first);
+    assert_eq!(g.players[0].hand.len(), n - 1 + 1);
+    let mage = put(&mut g, 0, "Jade Mage");
+    act(&mut g, Action::Activate(mage, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Saproling").len(), 1);
+}
+
+#[test]
+fn tapped_duals_enter_tapped() {
+    for name in ["Elfhame Palace", "Tranquil Expanse", "Coastal Tower"] {
+        let mut g = game2();
+        let land = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(land));
+        settle(&mut g);
+        assert!(g.obj(land).tapped, "{name}");
+    }
+}
+
+#[test]
+fn open_the_graves_replaces_a_dead_nontoken_creature() {
+    let mut g = game2();
+    put(&mut g, 0, "Open the Graves");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    murder(&mut g, bears, first);
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 1);
+}
+
+#[test]
+fn mire_triton_mills_two_and_gains_two() {
+    let mut g = game2();
+    let t = hand(&mut g, 0, "Mire Triton");
+    let (gy, l) = (g.players[0].graveyard.len(), g.players[0].life);
+    cast_with(&mut g, t, first);
+    assert_eq!(g.players[0].graveyard.len(), gy + 2);
+    assert_eq!(g.players[0].life, l + 2);
+}
+
+#[test]
+fn absorb_counters_and_gains_three() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(m));
+    act(&mut g, Action::Target(Target::Object(bears)));
+    let a = hand(&mut g, 0, "Absorb");
+    let l = g.players[0].life;
+    cast_with(&mut g, a, first);
+    assert_eq!(named(&g, 1, "Grizzly Bears").len(), 1, "Murder was countered");
+    assert_eq!(g.players[0].life, l + 3);
+}
+
+#[test]
+fn infernal_idol_draws_two_for_two_life() {
+    let mut g = game2();
+    let idol = put(&mut g, 0, "Infernal Idol");
+    let (n, l) = (g.players[0].hand.len(), g.players[0].life);
+    act(&mut g, Action::Activate(idol, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), n + 2);
+    assert_eq!(g.players[0].life, l - 2);
+    assert!(named(&g, 0, "Infernal Idol").is_empty());
+}
