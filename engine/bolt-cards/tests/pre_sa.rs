@@ -253,11 +253,12 @@ fn second_draw(g: &mut Game) {
     settle(g);
 }
 
-// Parked (need bolt-core pieces; see the lane report). Commanders: Hakbal (each Merfolk explores;
+// Parked (need bolt-core pieces; see the lane report). Lane RD grew the token parks' tokens and
+// scripted Regisaur Alpha, Thundering Spineback, Release the Dogs, Trudge Garden, Triplicate Titan. Commanders: Hakbal (each Merfolk explores;
 // land from hand else draw), Sidar Jabari (eminence on an attack trigger), Kitt Kanto (tap two on
 // each player's turn, reflexive goad), Dina (once-a-turn creature-sacrifice trigger; X = sacrificed
 // power gain and counters), Zurgo Stormrender (token-leaves branch on "was attacking"), Ellivere
-// (no Virtuous Role token), Osgir (two token copies of an exiled artifact card), Pantlaza (discover
+// (no Virtuous Role token: an Aura token with a static, out of lane RD's scope), Osgir (two token copies of an exiled artifact card), Pantlaza (discover
 // the entering Dinosaur's toughness once a turn), Anikthea (3/3 Zombie copy of a graveyard
 // enchantment). Political Puppets: Arbiter of Knollridge (life becomes the highest), Azorius
 // Guildmage (no activated-only ability target), Champion's Helm (hexproof while legendary),
@@ -280,13 +281,13 @@ fn second_draw(g: &mut Game) {
 // Cabaretti Confluence, Crash the Party, False Floor, Indulge // Excess, Life of the Party, Phabine,
 // Rumor Gatherer, Scepter of Celebration, Seize the Spotlight, Sizzling Soloist, Sylvan Offering,
 // Vivien's Stampede, Zurzoth; Blight Mound and Feral Appetite (attacking-Pest scope), Blossoming
-// Bogbeast, Creakwood Liege (no Worm token), Eccentric Pestfinder (prepared), Gorma, Gyome, Immoral
+// Bogbeast, Creakwood Liege (no "other [color] creatures you control" lord scope; lane RD), Eccentric Pestfinder (prepared), Gorma, Gyome, Immoral
 // Bargain and Eliminate the Competition (sacrifice X as a cost), Merchant of Venom, Mortality Spear
 // (gained-life cost reduction), Ominous Harvest (gravestorm), Pest Rescuer, Ribtruss Roaster,
-// Smothering Abomination (creature-only sacrifice trigger), Trudge Garden (no 4/4 Fungus Beast
-// token), Witherbloom Command; Bone Devourer, Commander's Insignia, Divine Visitation, Gix, Infantry
-// Shield, Ironwill Forger, Legion Loyalty, Mindblade Render, Neriv, Redoubled Stormsinger, Release
-// the Dogs (no 1/1 white Dog token), Tempt with Vengeance (no 1/1 red haste Elemental token),
+// Smothering Abomination (creature-only sacrifice trigger), Witherbloom Command; Bone Devourer, Commander's Insignia, Divine Visitation, Gix, Infantry
+// Shield, Ironwill Forger, Legion Loyalty, Mindblade Render, Neriv, Redoubled Stormsinger,
+// Tempt with Vengeance (lane RD: no X-count token effect for each accepting opponent; tempt_expand
+// only rewrites a fixed-count CreateToken),
 // Tocasia's Welcome (mana-value enter trigger), Within Range (per-defender life loss); Aura Gnarlid,
 // Careful Cultivation, Celestial Archon and Eidolon of Countless Battles (bestow statics), Giant
 // Inheritance, Gylwain and Syr Armont (no Royal/Sorcerer/Monster Role tokens), Knickknack Ouphe,
@@ -294,11 +295,11 @@ fn second_draw(g: &mut Game) {
 // Snake Umbra and Verdant Embrace (granted triggers), Songbirds' Blessing, Spectral Steel, Tanglespan
 // Lookout (Aura-enters trigger), Timber Paladin, Warbriar Blessing (enchanted creature fights);
 // Battlemage's Bracers, Bosh (sacrificed artifact's mana value), Daretti, Excavation Technique
-// (demonstrate), Reconstruct History, Ruin Grinder, Triplicate Titan (keyworded Golem tokens);
+// (demonstrate), Reconstruct History, Ruin Grinder;
 // Bellowing Aegisaur (counters on each other creature), Bronzebeak Foragers, Deathgorge Scavenger,
 // Earthshaker Dreadmaw (draw per other Dinosaur), From the Rubble, Itzquinth, Marauding Raptor,
 // Otepec Huntmaster, Rampaging Brontodon (pump per land), Raging Swordtooth (each other creature),
-// Regisaur Alpha and Thundering Spineback (no 3/3 trample Dinosaur token), Savage Stomp, Scion of
+// Savage Stomp, Scion of
 // Calamity, Shifting Ceratops (keyword choice), Sunfrill Imitator, Temple Altisaur, Wayta, Wrathful
 // Raptors; Battle at the Helvault, Battle for Bretagard, Boon of the Spirit Realm, Cacophony
 // Unleashed, Calix, Demon of Fate's Design, Extinguish All Hope (nonenchantment wrath), Love Song of
@@ -762,4 +763,81 @@ fn kumena_taps_merfolk_for_its_abilities() {
     activate_tapping(&mut g, k, 2);
     assert_eq!(g.obj(k).counters, 1);
     assert_eq!(g.obj(m[0]).counters, 1);
+}
+
+// ---- Lane RD: lane SA's token parks ----
+
+#[test]
+fn regisaur_alpha_makes_a_trample_dinosaur_with_haste() {
+    let mut g = game2();
+    let r = hand(&mut g, 0, "Regisaur Alpha");
+    cast_with(&mut g, r, first);
+    let alpha = named(&g, 0, "Regisaur Alpha")[0];
+    let d = tokens(&g, 0, "Dinosaur");
+    assert_eq!(d.len(), 1);
+    assert_eq!((g.power(d[0]), g.toughness(d[0])), (3, 3));
+    assert!(g.keywords(d[0]).has(Keywords::TRAMPLE));
+    assert!(
+        g.keywords(d[0]).has(Keywords::HASTE),
+        "other Dinosaurs have haste"
+    );
+    assert!(!g.keywords(alpha).has(Keywords::HASTE), "other");
+    assert_eq!(g.colors_of(d[0]), [false, false, false, false, true]);
+}
+
+#[test]
+fn thundering_spineback_makes_dinosaurs_and_pumps_the_others() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Thundering Spineback");
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    let d = tokens(&g, 0, "Dinosaur");
+    assert_eq!(d.len(), 1);
+    assert_eq!((g.power(d[0]), g.toughness(d[0])), (4, 4), "3/3 plus the lord");
+    assert!(g.keywords(d[0]).has(Keywords::TRAMPLE));
+    assert_eq!(g.power(s), 5, "other Dinosaurs");
+}
+
+#[test]
+fn release_the_dogs_makes_four_white_dogs() {
+    let mut g = game2();
+    let r = hand(&mut g, 0, "Release the Dogs");
+    cast_with(&mut g, r, first);
+    let d = tokens(&g, 0, "Dog");
+    assert_eq!(d.len(), 4);
+    assert_eq!((g.power(d[0]), g.toughness(d[0])), (1, 1));
+    assert_eq!(g.colors_of(d[0]), [true, false, false, false, false]);
+}
+
+#[test]
+fn trudge_garden_pays_two_for_a_fungus_beast_on_life_gain() {
+    let mut g = game_with(2, 10);
+    put(&mut g, 0, "Trudge Garden");
+    let o = hand(&mut g, 0, "Omen of the Sun");
+    cast_with(&mut g, o, yes_or_first);
+    let b = tokens(&g, 0, "Fungus Beast");
+    assert_eq!(b.len(), 1);
+    assert_eq!((g.power(b[0]), g.toughness(b[0])), (4, 4));
+    assert!(g.keywords(b[0]).has(Keywords::TRAMPLE));
+    // Declined: no token.
+    let o = hand(&mut g, 0, "Omen of the Sun");
+    cast_with(&mut g, o, no_or_first);
+    assert_eq!(tokens(&g, 0, "Fungus Beast").len(), 1);
+}
+
+#[test]
+fn triplicate_titan_leaves_three_keyworded_golems() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Triplicate Titan");
+    murder(&mut g, t, first);
+    let golems = tokens(&g, 0, "Golem");
+    assert_eq!(golems.len(), 3);
+    for &x in &golems {
+        assert_eq!((g.power(x), g.toughness(x)), (3, 3));
+        assert!(g.types_of(x).artifact);
+        assert_eq!(g.colors_of(x), [false; 5]);
+    }
+    for k in [Keywords::FLYING, Keywords::VIGILANCE, Keywords::TRAMPLE] {
+        assert_eq!(golems.iter().filter(|&&x| g.keywords(x).has(k)).count(), 1);
+    }
 }

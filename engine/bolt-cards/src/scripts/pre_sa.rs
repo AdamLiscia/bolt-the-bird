@@ -316,6 +316,49 @@ pub fn script(name: &str) -> Option<Script> {
                 }
             },
         ),
+        // ---- Lane RD: lane SA's token parks ----
+        "Regisaur Alpha" => s(
+            &[
+                "Other Dinosaurs you control have haste.",
+                "When this creature enters, create a 3/3 green Dinosaur creature token with trample.",
+            ],
+            |d, t| {
+                static_on(d, Scope::OtherYourSubtype("Dinosaur"), false, Keywords::HASTE);
+                let dino = t.grown("dinosaur_3_3_green_trample");
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: dino, n: 1 }]);
+            },
+        ),
+        "Thundering Spineback" => s(
+            &[
+                "Other Dinosaurs you control get +1/+1.",
+                "{5}{G}: Create a 3/3 green Dinosaur creature token with trample.",
+            ],
+            |d, t| {
+                lord(d, "Dinosaur");
+                let dino = t.grown("dinosaur_3_3_green_trample");
+                activated(d, "{5}{G}", false, vec![], vec![Effect::CreateToken { who: Who::You, def: dino, n: 1 }]);
+            },
+        ),
+        "Release the Dogs" => s(&["Create four 1/1 white Dog creature tokens."], |d, t| {
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.dog_white, n: 4 }]);
+        }),
+        // As Dawn of Hope.
+        "Trudge Garden" => s(
+            &["Whenever you gain life, you may pay {2}. If you do, create a 4/4 green Fungus Beast creature token with trample."],
+            |d, t| {
+                let beast = t.grown("fungus_beast_4_4_green_trample");
+                let pay = Effect::MayPay(ManaCost::parse("{2}").expect("cost"));
+                on(d, When::YouGainLife, vec![], vec![pay, Effect::CreateToken { who: Who::You, def: beast, n: 1 }]);
+            },
+        ),
+        "Triplicate Titan" => s(
+            &["When this creature dies, create a 3/3 colorless Golem artifact creature token with flying, a 3/3 colorless Golem artifact creature token with vigilance, and a 3/3 colorless Golem artifact creature token with trample."],
+            |d, t| {
+                let golems = ["golem_3_3_artifact_flying", "golem_3_3_artifact_vigilance", "golem_3_3_artifact_trample"]
+                    .map(|k| Effect::CreateToken { who: Who::You, def: t.grown(k), n: 1 });
+                on(d, When::Dies, vec![], golems.to_vec());
+            },
+        ),
         _ => None,
     }
 }
@@ -355,4 +398,9 @@ pub const PRE_SA_SCRIPTED: &[&str] = &[
     "Pia Nalaar",
     "Ranging Raptors",
     "Kumena, Tyrant of Orazca",
+    "Regisaur Alpha",
+    "Thundering Spineback",
+    "Release the Dogs",
+    "Trudge Garden",
+    "Triplicate Titan",
 ];
