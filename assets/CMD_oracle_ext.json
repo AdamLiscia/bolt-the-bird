@@ -39405,5 +39405,14 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "208"
+ },
+ {
+  "token": "horror_4_4_black"
+ },
+ {
+  "token": "golem_3_3_artifact"
+ },
+ {
+  "token": "golem_9_9_artifact"
  }
 ]

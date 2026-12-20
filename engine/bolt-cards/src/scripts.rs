@@ -1797,6 +1797,10 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Precon lane PB (Deep Clue Sea).
     "tentacle_1_1_blue",        // Nadir Kraken
     "detective_2_2_white_blue", // Detective of the Month
+    // Precon lane QB (round 4): Hunted Lammasu, Golem Foundry, Titan Forge.
+    "horror_4_4_black",   // "a 4/4 black Horror creature token"
+    "golem_3_3_artifact", // "a 3/3 colorless Golem artifact creature token"
+    "golem_9_9_artifact", // "a 9/9 colorless Golem artifact creature token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2324,6 +2328,27 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [true, true, false, false, false],
         )),
+        // Hunted Lammasu: "a 4/4 black Horror creature token".
+        "horror_4_4_black" => Some(token(
+            "Horror",
+            "Horror",
+            4,
+            4,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Golem Foundry: "a 3/3 colorless Golem artifact creature token".
+        "golem_3_3_artifact" => {
+            let mut t = token("Golem", "Golem", 3, 3, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Titan Forge: "a 9/9 colorless Golem artifact creature token".
+        "golem_9_9_artifact" => {
+            let mut t = token("Golem", "Golem", 9, 9, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
         _ => None,
     }
 }
