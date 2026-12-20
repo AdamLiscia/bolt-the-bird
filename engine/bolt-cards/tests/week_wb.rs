@@ -417,6 +417,7 @@ fn the_typed_tapped_duals_enter_tapped_and_tap_for_either_color() {
         ("Idyllic Beachfront", White, Blue),
         ("Geothermal Bog", Black, Red),
         ("Sacred Peaks", Red, White),
+        ("Tangled Islet", Green, Blue),
     ] {
         let mut g = game2();
         let land = hand(&mut g, 0, name);
@@ -1210,4 +1211,104 @@ fn priest_of_fell_rites_pays_three_and_sacrifices_to_reanimate_then_unearths() {
     settle(&mut g);
     assert_eq!(g.obj(priest).zone, Zone::Battlefield);
     assert!(g.keywords(priest).has(Keywords::HASTE));
+}
+
+// ---- Algebra (NL 471) and Quandrix Unlimited (NL 1317) ----
+
+#[test]
+fn turbulent_wilderness_enters_tapped_unless_opponents_have_eight_lands() {
+    for (k, tapped) in [(5, false), (1, true)] {
+        let mut g = game_with(2, k);
+        let land = hand(&mut g, 0, "Turbulent Wilderness");
+        act(&mut g, Action::PlayLand(land));
+        settle(&mut g);
+        assert_eq!(g.obj(land).tapped, tapped, "{k} of each basic");
+    }
+}
+
+#[test]
+fn paradox_gardens_and_quandrix_campus_enter_tapped_and_filter() {
+    for name in ["Paradox Gardens", "Quandrix Campus"] {
+        let mut g = game2();
+        let land = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(land));
+        settle(&mut g);
+        assert!(g.obj(land).tapped, "{name}");
+        g.objects[land.0 as usize].tapped = false;
+        let top = top_cards(&g, 0, 1)[0];
+        act(&mut g, Action::Activate(land, 0));
+        settle(&mut g);
+        assert!(g.obj(land).tapped);
+        assert!(
+            matches!(g.obj(top).zone, Zone::Library | Zone::Graveyard),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn eureka_moment_draws_two_and_may_put_a_land() {
+    let mut g = game2();
+    hand(&mut g, 0, "Forest");
+    let em = hand(&mut g, 0, "Eureka Moment");
+    let lands = |g: &Game| g.permanents(0).filter(|&x| g.types_of(x).land).count();
+    let (before, l) = (g.players[0].hand.len(), lands(&g));
+    let mut asked = false;
+    cast_with(&mut g, em, |g| {
+        asked |= matches!(g.decision, Some(Decision::LandFromHand));
+        let l = g.legal_actions();
+        *l.iter().find(|&&a| a != Action::No).unwrap_or(&l[0])
+    });
+    assert!(asked, "asked for a land");
+    assert_eq!(lands(&g), l + 1);
+    assert_eq!(g.players[0].hand.len(), before - 1 + 2 - 1);
+}
+
+#[test]
+fn primal_might_pumps_x_then_fights() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let pm = hand(&mut g, 0, "Primal Might");
+    act(&mut g, Action::CastX(pm, 3));
+    run(&mut g, pick(vec![Target::Object(bears), Target::Object(angel)]));
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(g.power(bears), 5);
+}
+
+#[test]
+fn decisive_denial_fights_and_quandrix_charm_sets_5_5() {
+    let mut g = game2();
+    let big = put(&mut g, 0, "Colossal Dreadmaw");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let dd = hand(&mut g, 0, "Decisive Denial");
+    act(&mut g, Action::CastModal(dd, 0));
+    run(&mut g, pick(vec![Target::Object(big), Target::Object(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let qc = hand(&mut g, 0, "Quandrix Charm");
+    act(&mut g, Action::CastModal(qc, 2));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!((g.power(bears), g.toughness(bears)), (5, 5));
+}
+
+#[test]
+fn entrancing_melody_steals_a_creature_with_mana_value_x() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let em = hand(&mut g, 0, "Entrancing Melody");
+    act(&mut g, Action::CastX(em, 2));
+    let mut offered = vec![];
+    run(&mut g, |g| {
+        if offered.is_empty() {
+            offered = object_targets(g);
+        }
+        pick(vec![Target::Object(bears)])(g)
+    });
+    assert!(offered.contains(&bears) && !offered.contains(&angel));
+    assert!(g.permanents(0).any(|x| x == bears));
 }

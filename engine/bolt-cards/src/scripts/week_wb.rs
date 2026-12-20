@@ -511,6 +511,74 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        // ---- Algebra (NL 471) and Quandrix Unlimited (NL 1317) ----
+        "Tangled Islet" => s(&["This land enters tapped."], |d, _| tapped_dual(d, Color::Green, Color::Blue)),
+        // As the other Turbulent lands.
+        "Turbulent Wilderness" => s(&["This land enters tapped unless your opponents control eight or more lands."], |d, _| {
+            d.gr_pc.enters_tapped_unless_opponents_lands = 8;
+            d.mana = Some(ManaSource::of(&[Color::Green, Color::Blue]));
+        }),
+        "Paradox Gardens" => s(
+            &["This land enters tapped.", "{T}: Add {G} or {U}.", "{2}{G}{U}, {T}: Surveil 1."],
+            |d, _| {
+                tapped_dual(d, Color::Green, Color::Blue);
+                activated(d, "{2}{G}{U}", true, vec![], vec![Effect::Surveil { n: 1 }]);
+            },
+        ),
+        "Quandrix Campus" => s(&["This land enters tapped.", "{T}: Add {G} or {U}.", "{4}, {T}: Scry 1."], |d, _| {
+            tapped_dual(d, Color::Green, Color::Blue);
+            activated(d, "{4}", true, vec![], vec![Effect::Scry { n: 1 }]);
+        }),
+        "Eureka Moment" => s(&["Draw two cards. You may put a land card from your hand onto the battlefield."], |d, _| {
+            spell(d, vec![], vec![draw(2), Effect::MayPutLandFromHand])
+        }),
+        "Primal Might" => s(
+            &["Target creature you control gets +X/+X until end of turn. Then it fights up to one target creature you don't control."],
+            |d, _| {
+                let pump = Effect::PumpXXAndGrant { slot: 0, keywords: Keywords::NONE };
+                spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![pump, Effect::FightBetween { a: 0, b: 1 }]);
+                d.spell.as_mut().expect("just set").min_targets = Some(1); // "up to one" (CR 115.1)
+            },
+        ),
+        "Decisive Denial" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Target creature you control fights target creature you don't control.",
+                "\u{2022} Counter target noncreature spell unless its controller pays {3}.",
+            ],
+            |d, _| {
+                let noncreature = Filter { spell_creature: Some(false), ..SPELL };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::FightBetween { a: 0, b: 1 }]),
+                        Ability::new(vec![noncreature], vec![Effect::CounterUnlessPays(0, 3, 3)]),
+                    ],
+                )
+            },
+        ),
+        "Quandrix Charm" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Counter target spell unless its controller pays {2}.",
+                "\u{2022} Destroy target enchantment.",
+                "\u{2022} Target creature has base power and toughness 5/5 until end of turn.",
+            ],
+            |d, _| {
+                let enchantment = Filter { players: false, creatures: false, planeswalkers: false, enchantments: true, ..Filter::ANY };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![SPELL], vec![Effect::CounterUnlessPays(0, 2, 2)]),
+                        Ability::new(vec![enchantment], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![CREATURE], vec![Effect::BasePtEot { slot: 0, power: 5, toughness: 5 }]),
+                    ],
+                )
+            },
+        ),
+        "Entrancing Melody" => s(&["Gain control of target creature with mana value X."], |d, _| {
+            spell(d, vec![Filter { mana_value_is_x: true, ..CREATURE }], vec![Effect::LaneLpPa(LpPaEffect::GainControl(0))])
+        }),
         _ => None,
     }
 }
@@ -606,4 +674,13 @@ pub const WEEK_WB_SCRIPTED: &[&str] = &[
     "Animal Sanctuary",
     "Urza's Factory",
     "Priest of Fell Rites",
+    "Tangled Islet",
+    "Turbulent Wilderness",
+    "Paradox Gardens",
+    "Quandrix Campus",
+    "Eureka Moment",
+    "Primal Might",
+    "Decisive Denial",
+    "Quandrix Charm",
+    "Entrancing Melody",
 ];
