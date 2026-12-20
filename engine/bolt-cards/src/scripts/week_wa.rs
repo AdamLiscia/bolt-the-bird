@@ -62,6 +62,15 @@ fn sac_land(d: &mut CardDef, color: Color) {
     d.activated[n].sacrifice_self = true;
 }
 
+/// "target permanent": any permanent, lands included (as pg_d3.rs).
+const PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    any_permanent: true,
+    ..Filter::ANY
+};
+
 fn lose_each(n: i32) -> Effect {
     Effect::LoseLife {
         who: Who::EachOpponent,
@@ -530,6 +539,109 @@ pub fn script(name: &str) -> Option<Script> {
                 d.aftermath = true;
             },
         ),
+        // ---- Batch 4: Explorers of the Deep (NL 1337), Cavalry Charge (NL 1338) ----
+        // As Corpsejack Menace.
+        "Branching Evolution" => s(
+            &["If one or more +1/+1 counters would be put on a creature you control, twice that many +1/+1 counters are put on that creature instead."],
+            |d, _| d.doubles_plus_counters_on_your_creatures = true,
+        ),
+        "Merfolk Mistbinder" => s(&["Other Merfolk you control get +1/+1."], |d, _| lord(d, "Merfolk")),
+        // The tap ability as Sower of Chaos's grant ("can't be blocked this turn").
+        "Merfolk Sovereign" => s(
+            &["Other Merfolk creatures you control get +1/+1.", "{T}: Target Merfolk creature can't be blocked this turn."],
+            |d, _| {
+                lord(d, "Merfolk");
+                let merfolk = Filter { subtype: Some("Merfolk"), ..CREATURE };
+                activated(d, "", true, vec![merfolk], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
+            },
+        ),
+        "Master of the Pearl Trident" => s(
+            &["Other Merfolk creatures you control get +1/+1 and have islandwalk."],
+            |d, _| {
+                lord(d, "Merfolk");
+                d.statics.last_mut().expect("the Merfolk static").keywords = Keywords::ISLANDWALK;
+            },
+        ),
+        // Pestermite's tap-or-untap.
+        "Merrow Reejerey" => s(
+            &["Other Merfolk creatures you control get +1/+1.", "Whenever you cast a Merfolk spell, you may tap or untap target permanent."],
+            |d, _| {
+                lord(d, "Merfolk");
+                may(d, When::YouCastSubtype("Merfolk"), vec![PERMANENT], vec![Effect::TapOrUntap(0)]);
+            },
+        ),
+        "Knight Exemplar" => s(
+            &["Other Knight creatures you control get +1/+1 and have indestructible."],
+            |d, _| {
+                lord(d, "Knight");
+                d.statics.last_mut().expect("the Knight static").keywords = Keywords::INDESTRUCTIBLE;
+            },
+        ),
+        "Corpse Knight" => s(&["Whenever another creature you control enters, each opponent loses 1 life."], |d, _| {
+            on(d, When::AnotherCreatureYouControlEnters, vec![], vec![lose_each(1)]);
+        }),
+        "Worthy Knight" => s(&["Whenever you cast a Knight spell, create a 1/1 white Human creature token."], |d, t| {
+            on(d, When::YouCastSubtype("Knight"), vec![], vec![Effect::CreateToken { who: Who::You, def: t.human, n: 1 }]);
+        }),
+        // As Skyclave Pick-Axe.
+        "Maul of the Skyclaves" => s(
+            &[
+                "When this Equipment enters, attach it to target creature you control.",
+                "Equipped creature gets +2/+2 and has flying and first strike.",
+                "Equip {2}{W}{W}",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::Attach { slot: 0 }]);
+                attached(d, false, 2, 2, Keywords::FLYING.with(Keywords::FIRST_STRIKE));
+                equip(d, "{2}{W}{W}");
+            },
+        ),
+        // As Thriving Heath.
+        "Thriving Moor" => s(
+            &["This land enters tapped. As it enters, choose a color other than black.", "{T}: Add {B} or one mana of the chosen color."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.choose_color = true;
+                d.thriving_color = Some(Color::Black);
+            },
+        ),
+        // Psychosis Crawler's P/T.
+        "Tishana, Voice of Thunder" => s(
+            &[
+                "Tishana's power and toughness are each equal to the number of cards in your hand.",
+                "You have no maximum hand size.",
+                "When Tishana enters, draw a card for each creature you control.",
+            ],
+            |d, _| {
+                d.pt_hand_size = true;
+                d.no_max_hand_size = true;
+                on(d, When::Enters, vec![], vec![Effect::DrawPerCreatureYouControl]);
+            },
+        ),
+        // Lane P's per-creature "Whenever a [subtype] you control deals combat damage to a player".
+        "Seafloor Oracle" => s(&["Whenever a Merfolk you control deals combat damage to a player, draw a card."], |d, _| {
+            on(d, When::LpPYourSubtypeDealsCombatDamageToPlayer("Merfolk"), vec![], vec![draw(1)]);
+        }),
+        "Surgespanner" => s(
+            &["Whenever this creature becomes tapped, you may pay {1}{U}. If you do, return target permanent to its owner's hand."],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{1}{U}").expect("cost"));
+                on(d, When::BecomesTapped, vec![PERMANENT], vec![pay, Effect::Bounce(0)]);
+            },
+        ),
+        // Battle cry as Ria Ivor's; Adeline's tapped-and-attacking tokens.
+        "Hero of Bladehold" => s(
+            &["Battle cry", "Whenever this creature attacks, create two 1/1 white Soldier creature tokens that are tapped and attacking."],
+            |d, t| {
+                on(d, When::Attacks, vec![], vec![Effect::LaneLpPa(LpPaEffect::BattleCry)]);
+                on(d, When::Attacks, vec![], vec![Effect::CreateTokensTappedAndAttacking { def: t.soldier, n: 2 }]);
+            },
+        ),
+        // "Draw that many": the combat damage as the trigger's amount (as Old Gnawbone's).
+        "Cold-Eyed Selkie" => s(
+            &["Whenever this creature deals combat damage to a player, you may draw that many cards."],
+            |d, _| may(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::DrawAmount]),
+        ),
         _ => None,
     }
 }
@@ -592,4 +704,20 @@ pub const WEEK_WA_SCRIPTED: &[&str] = &[
     "Ifnir Deadlands",
     "Street Wraith",
     "Claim // Fame",
+    // Batch 4: Explorers of the Deep (NL 1337), Cavalry Charge (NL 1338).
+    "Branching Evolution",
+    "Merfolk Mistbinder",
+    "Merfolk Sovereign",
+    "Master of the Pearl Trident",
+    "Merrow Reejerey",
+    "Knight Exemplar",
+    "Corpse Knight",
+    "Worthy Knight",
+    "Maul of the Skyclaves",
+    "Thriving Moor",
+    "Tishana, Voice of Thunder",
+    "Seafloor Oracle",
+    "Surgespanner",
+    "Hero of Bladehold",
+    "Cold-Eyed Selkie",
 ];

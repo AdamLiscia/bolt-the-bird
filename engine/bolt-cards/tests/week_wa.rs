@@ -1170,3 +1170,218 @@ fn claim_returns_a_cheap_creature_and_fame_is_cast_from_the_graveyard() {
     assert!(g.keywords(bears).has(Keywords::HASTE));
     assert_eq!(g.obj(c).zone, Zone::Exile, "aftermath: then exile it");
 }
+
+// ---- Batch 4: Explorers of the Deep (NL 1337), Cavalry Charge (NL 1338) ----
+
+#[test]
+fn branching_evolution_doubles_counters_on_your_creatures() {
+    for evolution in [false, true] {
+        let mut g = game2();
+        if evolution {
+            put(&mut g, 0, "Branching Evolution");
+        }
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        cast_at(
+            &mut g,
+            0,
+            "Revitalizing Repast // Old-Growth Grove",
+            Target::Object(bears),
+        );
+        let want = if evolution { 4 } else { 3 };
+        assert_eq!(g.power(bears), want, "evolution {evolution}");
+    }
+}
+
+#[test]
+fn merfolk_lords_pump_other_merfolk_and_grant_what_they_say() {
+    let mut g = game2();
+    let mist = put(&mut g, 0, "Merfolk Mistbinder");
+    let sov = put(&mut g, 0, "Merfolk Sovereign");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(g.power(mist), 3, "Sovereign's +1/+1");
+    assert_eq!(g.power(sov), 3, "Mistbinder's +1/+1");
+    assert_eq!(g.power(bears), 2, "not a Merfolk");
+    let pearl = put(&mut g, 0, "Master of the Pearl Trident");
+    assert_eq!(g.power(mist), 4);
+    assert!(g.keywords(mist).has(Keywords::ISLANDWALK));
+    assert!(!g.keywords(pearl).has(Keywords::ISLANDWALK), "other Merfolk");
+    // Merfolk Sovereign: a Merfolk creature can't be blocked.
+    act(&mut g, Action::Activate(sov, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&mist) && !offered.contains(&bears));
+    act(&mut g, Action::Target(Target::Object(mist)));
+    settle(&mut g);
+    assert!(g.keywords(mist).has(Keywords::UNBLOCKABLE));
+}
+
+#[test]
+fn merrow_reejerey_taps_or_untaps_when_you_cast_a_merfolk_spell() {
+    let mut g = game2();
+    put(&mut g, 0, "Merrow Reejerey");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Merfolk Mistbinder");
+    cast_with(&mut g, m, answer(Some(Target::Object(theirs)), true));
+    assert!(g.obj(theirs).tapped);
+    let b = hand(&mut g, 0, "Grizzly Bears"); // not a Merfolk
+    let n = g.items.len();
+    act(&mut g, Action::Cast(b));
+    assert_eq!(g.items.len(), n + 1, "no trigger for a non-Merfolk");
+    settle(&mut g);
+}
+
+#[test]
+fn knight_exemplar_pumps_other_knights_and_makes_them_indestructible() {
+    let mut g = game2();
+    let ex = put(&mut g, 0, "Knight Exemplar");
+    let corpse = put(&mut g, 0, "Corpse Knight");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!((g.power(corpse), g.toughness(corpse)), (3, 3));
+    assert!(g.keywords(corpse).has(Keywords::INDESTRUCTIBLE));
+    assert!(!g.keywords(ex).has(Keywords::INDESTRUCTIBLE), "other Knights");
+    assert_eq!(g.power(bears), 2);
+}
+
+#[test]
+fn corpse_knight_drains_on_another_creature_and_worthy_knight_makes_humans_for_knights() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Corpse Knight");
+    put(&mut g, 0, "Worthy Knight");
+    let before = life(&g);
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    for q in 1..4 {
+        assert_eq!(life(&g)[q], before[q] - 1, "seat {q}");
+    }
+    assert!(tokens(&g, 0, "Human").is_empty(), "not a Knight spell");
+    let k = hand(&mut g, 0, "Corpse Knight");
+    cast_with(&mut g, k, first);
+    let humans = tokens(&g, 0, "Human");
+    assert_eq!(humans.len(), 1);
+    assert_eq!((g.power(humans[0]), g.toughness(humans[0])), (1, 1));
+    // The Knight and the Human each entered: two more each.
+    for q in 1..4 {
+        assert_eq!(life(&g)[q], before[q] - 3, "seat {q}");
+    }
+}
+
+#[test]
+fn maul_of_the_skyclaves_attaches_on_entering() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    cast_at(&mut g, 0, "Maul of the Skyclaves", Target::Object(bears));
+    assert_eq!((g.power(bears), g.toughness(bears)), (4, 4));
+    assert!(g
+        .keywords(bears)
+        .has(Keywords::FLYING.with(Keywords::FIRST_STRIKE)));
+}
+
+#[test]
+fn thriving_moor_enters_tapped_and_makes_black() {
+    let mut g = game2();
+    let l = hand(&mut g, 0, "Thriving Moor");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    assert!(g.obj(l).tapped);
+    assert_eq!(g.def_of(l).thriving_color, Some(bolt_core::Color::Black));
+}
+
+#[test]
+fn tishana_draws_per_creature_and_is_as_big_as_your_hand() {
+    let mut g = game2();
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    let t = hand(&mut g, 0, "Tishana, Voice of Thunder");
+    let cards = lib(&g, 0);
+    cast_with(&mut g, t, first);
+    assert_eq!(lib(&g, 0), cards - 3, "two Bears and Tishana");
+    let n = g.players[0].hand.len() as i32;
+    assert_eq!((g.power(t), g.toughness(t)), (n, n));
+    assert!(g.def_of(t).no_max_hand_size);
+}
+
+#[test]
+fn seafloor_oracle_draws_when_a_merfolk_connects() {
+    for (name, draws) in [("Merfolk Mistbinder", 1), ("Grizzly Bears", 0)] {
+        let mut g = game2();
+        put(&mut g, 0, "Seafloor Oracle");
+        let c = put(&mut g, 0, name);
+        let cards = lib(&g, 0);
+        attack(&mut g, c, 1);
+        assert_eq!(lib(&g, 0), cards - draws, "{name}");
+    }
+}
+
+#[test]
+fn surgespanner_may_pay_to_bounce_when_it_becomes_tapped() {
+    for yes in [true, false] {
+        let mut g = game2();
+        let s = put(&mut g, 0, "Surgespanner");
+        let theirs = put(&mut g, 1, "Serra Angel");
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+            step(&mut g);
+        }
+        act(&mut g, Action::Attack(s));
+        act(&mut g, Action::FinishAttacks);
+        let mut f = answer(Some(Target::Object(theirs)), yes);
+        while g.step != Step::Main2 {
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                _ => f(&g),
+            };
+            act(&mut g, a);
+        }
+        let zone = if yes { Zone::Hand } else { Zone::Battlefield };
+        assert_eq!(g.obj(theirs).zone, zone, "paid {yes}");
+    }
+}
+
+#[test]
+fn hero_of_bladehold_makes_two_attacking_soldiers() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Hero of Bladehold");
+    let before = life(&g);
+    attack(&mut g, h, 1);
+    let soldiers = tokens(&g, 0, "Soldier");
+    assert_eq!(soldiers.len(), 2);
+    for s in &soldiers {
+        assert!(g.obj(*s).tapped);
+    }
+    let lost = before[1] - life(&g)[1];
+    assert!(
+        lost == 5 || lost == 7,
+        "3 from the Hero, 1 or 2 from each Soldier (battle cry's order): {lost}"
+    );
+}
+
+#[test]
+fn cold_eyed_selkie_may_draw_as_many_as_its_combat_damage() {
+    for yes in [true, false] {
+        let mut g = game2();
+        let s = put(&mut g, 0, "Cold-Eyed Selkie");
+        assert!(g.keywords(s).has(Keywords::ISLANDWALK));
+        cast_at(&mut g, 0, "Reckless Charge", Target::Object(s)); // 4 power
+        let cards = lib(&g, 0);
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+            step(&mut g);
+        }
+        act(&mut g, Action::Attack(s));
+        act(&mut g, Action::FinishAttacks);
+        to_end_of_turn_from_combat(&mut g, yes);
+        let drew = if yes { 4 } else { 0 };
+        assert_eq!(lib(&g, 0), cards - drew, "yes {yes}");
+    }
+}
+
+/// From declared attacks to the second main phase, answering `Yes`/`No` with `yes`.
+fn to_end_of_turn_from_combat(g: &mut Game, yes: bool) {
+    let mut f = answer(None, yes);
+    while g.step != Step::Main2 {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
