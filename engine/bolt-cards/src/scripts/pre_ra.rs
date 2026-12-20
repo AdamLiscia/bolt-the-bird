@@ -733,10 +733,10 @@ pub fn script(name: &str) -> Option<Script> {
                 let n = activated(d, "{1}{G}", false, vec![], vec![Effect::KindCounterSelf(1)]);
                 d.activated[n].sorcery = true; // "Level up only as a sorcery."
                 d.mana_ext.level_pt = [(2, 1, 1), (6, 1, 1)];
-                let n = activated(d, "", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.elephant_3, n: 1 }]);
+                let n = activated(d, "", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("elephant_3_3_green"), n: 1 }]);
                 d.activated[n].min_kind_counters = 2;
                 d.activated[n].lp_v.max_kind_counters = 5;
-                let n = activated(d, "", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.elephant_3, n: 2 }]);
+                let n = activated(d, "", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("elephant_3_3_green"), n: 2 }]);
                 d.activated[n].min_kind_counters = 6;
             },
         ),
@@ -794,7 +794,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Acorn Catapult" => s(
             &["{1}, {T}: This artifact deals 1 damage to any target. That permanent's controller or that player creates a 1/1 green Squirrel creature token."],
             |d, t| {
-                let e = vec![damage(1, Recipient::Target(0)), Effect::CreateToken { who: Who::ControllerOf(0), def: t.squirrel, n: 1 }];
+                let e = vec![damage(1, Recipient::Target(0)), Effect::CreateToken { who: Who::ControllerOf(0), def: t.grown("squirrel_1_1_green"), n: 1 }];
                 activated(d, "{1}", true, vec![Filter::ANY], e);
             },
         ),

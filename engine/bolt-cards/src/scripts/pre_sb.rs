@@ -223,7 +223,7 @@ pub fn script(name: &str) -> Option<Script> {
             activated(d, "{1}{R}", false, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
         }),
         "Hordeling Outburst" => s(&["Create three 1/1 red Goblin creature tokens."], |d, t| {
-            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.goblin, n: 3 }]);
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red"), n: 3 }]);
         }),
         "Midnight Haunting" => s(&["Create two 1/1 white Spirit creature tokens with flying."], |d, t| {
             spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit, n: 2 }]);
@@ -302,7 +302,7 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         // A white Bird from the shared 1/1 flying Bird slot, as blc_b's.
         "Emeria Angel" => s(&["Landfall — Whenever a land you control enters, you may create a 1/1 white Bird creature token with flying."], |d, t| {
-            may(d, When::LandYouControlEnters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.bird, n: 1 }]);
+            may(d, When::LandYouControlEnters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("bird_1_1_white_flying"), n: 1 }]);
         }),
         "Ingot Chewer" => s(&["When this creature enters, destroy target artifact.", "Evoke {R}"], |d, _| {
             on(d, When::Enters, vec![ARTIFACT], vec![Effect::Destroy(0)]);
@@ -379,7 +379,7 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         // The 2/2 Cat slot (as Jetmir's), as the Zenith cycle's shuffle.
         "White Sun's Zenith" => s(&["Create X 2/2 white Cat creature tokens. Shuffle White Sun's Zenith into its owner's library."], |d, t| {
-            spell(d, vec![], vec![Effect::CreateTokensX { def: t.cat_2 }]);
+            spell(d, vec![], vec![Effect::CreateTokensX { def: t.grown("cat_2_2_white") }]);
             d.shuffle_on_resolve = true;
         }),
         "Herald of Anguish" => s(

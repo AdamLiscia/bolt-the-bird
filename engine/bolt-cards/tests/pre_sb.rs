@@ -560,6 +560,11 @@ fn token_makers_and_token_anthems() {
     let spirits = tokens(&g, 0, "Spirit");
     assert_eq!((goblins.len(), spirits.len()), (3, 2));
     assert_eq!((g.power(goblins[0]), g.toughness(goblins[0])), (3, 3));
+    assert_eq!(
+        g.def_of(goblins[0]).colors,
+        [false, false, false, true, false],
+        "red Goblins"
+    );
     assert!(g.keywords(spirits[0]).has(Keywords::FLYING) && g.keywords(spirits[0]).has(Keywords::VIGILANCE));
 }
 
@@ -741,7 +746,11 @@ fn emeria_angel_may_make_a_bird_on_landfall() {
     let f = hand(&mut g, 0, "Forest");
     act(&mut g, Action::PlayLand(f));
     run(&mut g, yes_or_first);
-    assert_eq!(tokens(&g, 0, "Bird").len(), 1);
+    let birds = tokens(&g, 0, "Bird");
+    assert_eq!(birds.len(), 1);
+    // "a 1/1 white Bird creature token with flying".
+    assert_eq!(g.def_of(birds[0]).colors, [true, false, false, false, false]);
+    assert!(g.keywords(birds[0]).has(Keywords::FLYING));
 }
 
 #[test]
@@ -944,6 +953,11 @@ fn white_suns_zenith_makes_x_cats_and_shuffles_back() {
     let cats = tokens(&g, 0, "Cat");
     assert_eq!(cats.len(), 3);
     assert_eq!((g.power(cats[0]), g.toughness(cats[0])), (2, 2));
+    assert_eq!(
+        g.def_of(cats[0]).colors,
+        [true, false, false, false, false],
+        "white Cats"
+    );
     assert_eq!(g.obj(z).zone, Zone::Library);
 }
 
