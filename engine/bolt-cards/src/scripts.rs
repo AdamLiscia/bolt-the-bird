@@ -1830,6 +1830,10 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Cards push 2, lane L1: other lanes' token parks (Hunting Pack, Myr Sire).
     "beast_4_4_green",            // "a 4/4 green Beast creature token"
     "phyrexian_myr_1_1_artifact", // "a 1/1 colorless Phyrexian Myr artifact creature token"
+    // Cards push 2, lane L1: lane L7's token parks (Pentavus, Regal Caracal).
+    "pentavite_1_1_artifact_flying", // "a 1/1 colorless Pentavite artifact creature token with flying"
+    "cat_1_1_white_lifelink",        // "1/1 white Cat creature tokens with lifelink"
+    "sliver_1_1_colorless",          // Thrumming Hivepool: "two 1/1 colorless Sliver creature tokens"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2541,6 +2545,20 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             t.types.artifact = true;
             Some(t)
         }
+        "pentavite_1_1_artifact_flying" => {
+            let mut t = token("Pentavite", "Pentavite", 1, 1, Keywords::FLYING, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        "cat_1_1_white_lifelink" => Some(token(
+            "Cat",
+            "Cat",
+            1,
+            1,
+            Keywords::LIFELINK,
+            [true, false, false, false, false],
+        )),
+        "sliver_1_1_colorless" => Some(token("Sliver", "Sliver", 1, 1, Keywords::NONE, [false; 5])),
         _ => None,
     }
 }

@@ -77231,5 +77231,14 @@
  },
  {
   "token": "phyrexian_myr_1_1_artifact"
+ },
+ {
+  "token": "pentavite_1_1_artifact_flying"
+ },
+ {
+  "token": "cat_1_1_white_lifelink"
+ },
+ {
+  "token": "sliver_1_1_colorless"
  }
 ]
