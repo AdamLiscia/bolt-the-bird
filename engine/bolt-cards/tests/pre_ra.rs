@@ -296,7 +296,14 @@ fn second_draw(g: &mut Game) {
 // "if it's 1/1" enters trigger), Footbottom Feast (any number of creature cards onto your library),
 // Ruthless Winnower (each upkeep, that player sacrifices a non-Elf), Prowess of the Fair (a
 // nontoken-Elf-to-your-graveyard trigger), Spawning Kraken (a subtype-list combat-damage trigger
-// and a 9/9 Kraken token).
+// and a 9/9 Kraken token), Extractor Demon (a trigger on any other creature leaving), Magus of the
+// Abyss (each upkeep, that player's chosen nonartifact creature), Desecrator Hag (return the
+// greatest-power creature card), Syphon Flesh (a token per creature sacrificed), Abomination of
+// Llanowar (a count of Elf cards in your graveyard), Cultivator of Blades (other attackers get +X/+X
+// by its power), Brawn (a static from your graveyard), Clone Legion (copy each creature a target
+// player controls), Deekah, Fractal Theorist (a Fractal with counters equal to the spell's mana
+// value; a creature-token target), Mana-Charged Dragon (join forces mana; only the draw exists),
+// Wrexial (cast from the damaged player's graveyard).
 // Lane RE caps (existing recipes copied): Kazandu Tuskcaller and Acorn Catapult use the shared
 // `elephant_3` and `squirrel` tokens, which carry no color (as for Generous Gift and Chatterstorm).
 
