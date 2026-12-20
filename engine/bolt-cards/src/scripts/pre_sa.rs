@@ -289,6 +289,33 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_artifact = true;
             },
         ),
+        // Enrage as the trigger's "is dealt damage"; the fetch optional.
+        "Ranging Raptors" => s(
+            &["Enrage \u{2014} Whenever this creature is dealt damage, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle."],
+            |d, _| may(d, When::DealtDamage, vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true })]),
+        ),
+        // ---- Explorers of the Deep (lcc) ----
+        // The tap costs as Whirler Rogue's; only the first excludes Kumena itself.
+        "Kumena, Tyrant of Orazca" => s(
+            &[
+                "Tap another untapped Merfolk you control: Kumena can't be blocked this turn.",
+                "Tap three untapped Merfolk you control: Draw a card.",
+                "Tap five untapped Merfolk you control: Put a +1/+1 counter on each Merfolk you control.",
+            ],
+            |d, _| {
+                let merfolk = Filter { subtype: Some("Merfolk"), ..YOUR_CREATURE };
+                for (count, effect, includes_source) in [
+                    (1, Effect::GrantSelf { keywords: Keywords::UNBLOCKABLE }, false),
+                    (3, draw(1), true),
+                    (5, Effect::CountersOnYourSubtype("Merfolk"), true),
+                ] {
+                    let n = activated(d, "", false, vec![], vec![effect]);
+                    d.activated[n].tap_named_permanent = Some(merfolk);
+                    d.activated[n].tap_named_count = count;
+                    d.activated[n].tap_named_includes_source = includes_source;
+                }
+            },
+        ),
         _ => None,
     }
 }
@@ -326,4 +353,6 @@ pub const PRE_SA_SCRIPTED: &[&str] = &[
     "Cabaretti Charm",
     "March of the Multitudes",
     "Pia Nalaar",
+    "Ranging Raptors",
+    "Kumena, Tyrant of Orazca",
 ];

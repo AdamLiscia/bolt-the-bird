@@ -271,7 +271,40 @@ fn second_draw(g: &mut Game) {
 // lands), Prison Term (moving the Aura on an opponent's creature entering), Punishing Fire (opponent
 // gains life graveyard trigger), Ruhan (random opponent, must attack), Spell Crumple (counter to
 // library bottom), Spurnmage Advocate (two cards from an opponent's graveyard), Trade Secrets
-// (repeat loop chosen by the opponent).
+// (repeat loop chosen by the opponent). Other decks (their commanders are parked): Coralhelm
+// Commander (level-up flying and lord), Kopala and Syr Elenora (target tax), Merfolk Cave-Diver and
+// Nicanzil (explore triggers), Svyelun (conditional indestructible, ward grant), Thassa (devotion),
+// Xolatoyac (flood counters), Zegana ("another creature with a +1/+1 counter" condition), Arvad (no
+// legendary scope), Aryel (tap X Knights), Haakon (graveyard-only casting), Knights of the Black Rose
+// (monarch-change trigger), Murderous Rider and Smitten Swordmaster (adventure), Bess, Camaraderie,
+// Cabaretti Confluence, Crash the Party, False Floor, Indulge // Excess, Life of the Party, Phabine,
+// Rumor Gatherer, Scepter of Celebration, Seize the Spotlight, Sizzling Soloist, Sylvan Offering,
+// Vivien's Stampede, Zurzoth; Blight Mound and Feral Appetite (attacking-Pest scope), Blossoming
+// Bogbeast, Creakwood Liege (no Worm token), Eccentric Pestfinder (prepared), Gorma, Gyome, Immoral
+// Bargain and Eliminate the Competition (sacrifice X as a cost), Merchant of Venom, Mortality Spear
+// (gained-life cost reduction), Ominous Harvest (gravestorm), Pest Rescuer, Ribtruss Roaster,
+// Smothering Abomination (creature-only sacrifice trigger), Trudge Garden (no 4/4 Fungus Beast
+// token), Witherbloom Command; Bone Devourer, Commander's Insignia, Divine Visitation, Gix, Infantry
+// Shield, Ironwill Forger, Legion Loyalty, Mindblade Render, Neriv, Redoubled Stormsinger, Release
+// the Dogs (no 1/1 white Dog token), Tempt with Vengeance (no 1/1 red haste Elemental token),
+// Tocasia's Welcome (mana-value enter trigger), Within Range (per-defender life loss); Aura Gnarlid,
+// Careful Cultivation, Celestial Archon and Eidolon of Countless Battles (bestow statics), Giant
+// Inheritance, Gylwain and Syr Armont (no Royal/Sorcerer/Monster Role tokens), Knickknack Ouphe,
+// Liberated Livestock, Ox Drover, Pollenbright Wings (enchanted combat-damage amount trigger), Siona,
+// Snake Umbra and Verdant Embrace (granted triggers), Songbirds' Blessing, Spectral Steel, Tanglespan
+// Lookout (Aura-enters trigger), Timber Paladin, Warbriar Blessing (enchanted creature fights);
+// Battlemage's Bracers, Bosh (sacrificed artifact's mana value), Daretti, Excavation Technique
+// (demonstrate), Reconstruct History, Ruin Grinder, Triplicate Titan (keyworded Golem tokens);
+// Bellowing Aegisaur (counters on each other creature), Bronzebeak Foragers, Deathgorge Scavenger,
+// Earthshaker Dreadmaw (draw per other Dinosaur), From the Rubble, Itzquinth, Marauding Raptor,
+// Otepec Huntmaster, Rampaging Brontodon (pump per land), Raging Swordtooth (each other creature),
+// Regisaur Alpha and Thundering Spineback (no 3/3 trample Dinosaur token), Savage Stomp, Scion of
+// Calamity, Shifting Ceratops (keyword choice), Sunfrill Imitator, Temple Altisaur, Wayta, Wrathful
+// Raptors; Battle at the Helvault, Battle for Bretagard, Boon of the Spirit Realm, Cacophony
+// Unleashed, Calix, Demon of Fate's Design, Extinguish All Hope (nonenchantment wrath), Love Song of
+// Night and Day, Narci, Nessian Wanderer, Nyxborn Behemoth, Starfield of Nyx, The Binding of the
+// Titans, The Eldest Reborn (opponents sacrifice creature-or-planeswalker without the discard), The
+// Mending of Dominaria.
 #[test]
 fn every_lane_pre_sa_card_is_supported() {
     for &name in bolt_cards::scripts::PRE_SA_SCRIPTED {
@@ -677,4 +710,56 @@ fn pia_nalaar_makes_a_thopter_and_stops_a_blocker() {
     run(&mut g, pick(vec![Target::Object(bear)]));
     assert!(g.keywords(bear).has(Keywords::CANT_BLOCK));
     assert!(tokens(&g, 0, "Thopter").is_empty());
+}
+
+#[test]
+fn ranging_raptors_fetches_when_dealt_damage() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Ranging Raptors");
+    let before = g.permanents(0).count();
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(r))) {
+            Action::Target(Target::Object(r))
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(r).zone, Zone::Graveyard, "3 damage to a 2/3");
+    assert_eq!(g.permanents(0).count(), before, "a basic land in its place");
+}
+
+/// Activates `id`'s ability `n`, tapping the first offered permanents.
+fn activate_tapping(g: &mut Game, id: ObjId, n: usize) {
+    let a = *g
+        .legal_actions()
+        .iter()
+        .find(|a| matches!(a, Action::ActivateWith(x, m, _) if *x == id && *m == n))
+        .expect("activatable");
+    act(g, a);
+    settle(g);
+}
+
+#[test]
+fn kumena_taps_merfolk_for_its_abilities() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kumena, Tyrant of Orazca");
+    let m: Vec<ObjId> = (0..4).map(|_| put(&mut g, 0, "Merfolk Mistbinder")).collect();
+    activate_tapping(&mut g, k, 0);
+    assert!(g.keywords(k).has(Keywords::UNBLOCKABLE));
+    assert!(!g.obj(k).tapped, "another Merfolk");
+    let h = g.players[0].hand.len();
+    activate_tapping(&mut g, k, 1);
+    assert_eq!(g.players[0].hand.len(), h + 1);
+    assert_eq!(
+        m.iter().filter(|&&x| g.obj(x).tapped).count() + g.obj(k).tapped as usize,
+        4
+    );
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kumena, Tyrant of Orazca");
+    let m: Vec<ObjId> = (0..4).map(|_| put(&mut g, 0, "Merfolk Mistbinder")).collect();
+    activate_tapping(&mut g, k, 2);
+    assert_eq!(g.obj(k).counters, 1);
+    assert_eq!(g.obj(m[0]).counters, 1);
 }
