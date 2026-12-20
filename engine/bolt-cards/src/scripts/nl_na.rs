@@ -157,6 +157,19 @@ pub fn script(name: &str) -> Option<Script> {
             d.enters_tapped = true;
             d.mana = Some(ManaSource::of(&[Color::White, Color::Black]));
         }),
+        // Choose a Background is a deck-building rule (`commander_deck_problems_for`), as pg_d4's.
+        "Wilson, Refined Grizzly" => s(&["This spell can't be countered.", "Ward {2}", "Choose a Background"], |d, _| {
+            d.uncounterable = true;
+            d.ward = ManaCost::parse("{2}");
+        }),
+        // The target as Titania, Protector of Argoth's.
+        "Erinis, Gloom Stalker" => s(
+            &["Whenever Erinis attacks, return target land card from your graveyard to the battlefield.", "Choose a Background"],
+            |d, _| {
+                let land = Filter { land_cards: true, ..graveyard_cards(false, Controller::You) };
+                on(d, When::Attacks, vec![land], vec![Effect::Reanimate(0)]);
+            },
+        ),
         _ => None,
     }
 }

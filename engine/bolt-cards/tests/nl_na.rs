@@ -661,3 +661,20 @@ fn snowfield_sinkhole_enters_tapped_for_w_or_b() {
     assert!(g.obj(l).tapped);
     assert!(g.def_of(l).mana.is_some());
 }
+
+#[test]
+fn wilson_is_uncounterable_with_ward_two() {
+    let g = game2();
+    let d = &g.defs[cid("Wilson, Refined Grizzly")];
+    assert!(d.uncounterable && d.ward.is_some());
+    assert!(d.keywords.has(Keywords::TRAMPLE) && d.keywords.has(Keywords::REACH));
+}
+
+#[test]
+fn erinis_returns_a_land_from_the_graveyard_on_attack() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Erinis, Gloom Stalker");
+    let land = graveyard(&mut g, 0, "Forest");
+    attack(&mut g, e, 1);
+    assert_eq!(g.obj(land).zone, Zone::Battlefield);
+}
