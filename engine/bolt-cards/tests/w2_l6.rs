@@ -670,4 +670,186 @@ fn gaeas_gift_counters_and_protects() {
     assert!(k.has(Keywords::HEXPROOF) && k.has(Keywords::INDESTRUCTIBLE));
 }
 
+#[test]
+fn squee_returns_from_the_graveyard_at_your_upkeep() {
+    let mut g = game2();
+    let sq = graveyard(&mut g, 0, "Squee, Goblin Nabob");
+    g.start_turn(5, 0);
+    advance(&mut g, |g| {
+        g.obj(sq).zone != Zone::Graveyard || g.step == Step::Main1
+    });
+    assert_eq!(g.obj(sq).zone, Zone::Hand);
+}
+
+#[test]
+fn necrogoyf_counts_creature_cards_and_makes_each_player_discard() {
+    let mut g = game2();
+    let n = put(&mut g, 0, "Necrogoyf");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 1, "Llanowar Elves");
+    graveyard(&mut g, 1, "Sol Ring");
+    assert_eq!((g.power(n), g.toughness(n)), (2, 4));
+    hand(&mut g, 1, "Plains");
+    let h = g.players[1].hand.len();
+    g.start_turn(4, 1);
+    advance(&mut g, |g| g.step == Step::Main1);
+    assert_eq!(g.players[1].hand.len(), h, "-1 discard, +1 draw");
+    assert!(g.defs[cid("Necrogoyf")].mana_ext.madness.is_some());
+}
+
+#[test]
+fn general_kreat_makes_an_attacking_goblin_and_pings_on_entries() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "General Kreat, the Boltbringer");
+    let before = life(&g)[1];
+    attack_with(&mut g, &[k]);
+    let goblins = tokens(&g, 0, "Goblin");
+    assert_eq!(goblins.len(), 1);
+    // 2 (Kreat) + 1 (the Goblin) + 1 (the Goblin entering).
+    assert_eq!(life(&g)[1], before - 4);
+}
+
+#[test]
+fn sonic_screwdriver_untaps_scries_and_makes_unblockable() {
+    let mut g = game2();
+    let sc = put(&mut g, 0, "Sonic Screwdriver");
+    let ring = put(&mut g, 0, "Sol Ring");
+    g.objects[ring.0 as usize].tapped = true;
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(sc, 0));
+    run(&mut g, pick(vec![Target::Object(ring)]));
+    assert!(!g.obj(ring).tapped);
+    g.objects[sc.0 as usize].tapped = false;
+    act(&mut g, Action::Activate(sc, 2));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert!(g.keywords(b).has(Keywords::UNBLOCKABLE));
+}
+
+#[test]
+fn south_pole_voyager_gains_and_draws_on_the_second_ally() {
+    let mut g = game2();
+    let v = hand(&mut g, 0, "South Pole Voyager");
+    let ally = hand(&mut g, 0, "South Pole Voyager");
+    let l0 = life(&g)[0];
+    cast_with(&mut g, v, first);
+    assert_eq!(life(&g)[0], l0 + 1);
+    let h = g.players[0].hand.len();
+    cast_with(&mut g, ally, first);
+    // The first Voyager's second resolution draws; the second's own first doesn't.
+    assert_eq!(life(&g)[0], l0 + 3);
+    assert_eq!(g.players[0].hand.len(), h - 1 + 1);
+}
+
+#[test]
+fn triumphant_adventurer_has_first_strike_on_your_turn_and_ventures() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Triumphant Adventurer");
+    assert!(g.keywords(t).has(Keywords::FIRST_STRIKE));
+    attack_with(&mut g, &[t]);
+    assert!(g.venture[0].is_some());
+    g.start_turn(4, 1);
+    assert!(!g.keywords(t).has(Keywords::FIRST_STRIKE));
+}
+
+#[test]
+fn cut_your_losses_mills_half_and_casualty_copies() {
+    let mut g = game2();
+    for _ in 0..10 {
+        g.add_card(1, cid("Plains"), Zone::Library);
+    }
+    let l = lib(&g, 1);
+    let c = hand(&mut g, 0, "Cut Your Losses");
+    cast_with(&mut g, c, pick(vec![Target::Player(1)]));
+    assert_eq!(lib(&g, 1), l - l / 2);
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let tiny = put(&mut g, 0, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Cut Your Losses");
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::CastWith(c, tiny)), "power 2 or greater");
+    let l = lib(&g, 1);
+    act(&mut g, Action::CastWith(c, bears));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Player(1))) {
+            Action::Target(Target::Player(1))
+        } else {
+            no_or_first(g)
+        }
+    });
+    let once = l - l / 2;
+    assert_eq!(lib(&g, 1), once - once / 2, "the copy mills half again");
+}
+
+#[test]
+fn sledge_class_seedship_stations_to_a_flier_that_puts_in_creatures() {
+    let mut g = game2();
+    let sh = put(&mut g, 0, "Sledge-Class Seedship");
+    assert!(!g.types_of(sh).creature);
+    g.objects[sh.0 as usize].kind_counters = 7;
+    assert!(g.types_of(sh).creature);
+    assert!(g.keywords(sh).has(Keywords::FLYING));
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(sh));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(b)) {
+            act(&mut g, Action::Pick(b));
+        } else if l.contains(&Action::Yes) {
+            act(&mut g, Action::Yes);
+        } else {
+            step(&mut g);
+        }
+    }
+    assert_eq!(g.obj(b).zone, Zone::Battlefield);
+}
+
 // Parked (each needs a bolt-core piece or a new token):
+// Together Forever (support + delayed return-on-death), Daretti Scrap Savant (discard-up-to-N
+// then draw that many; artifact emblem), Hour of Revelation (cost reduction by nonland permanent
+// count), Bosh (damage = sacrificed artifact's mana value), Increasing Devotion (no "five, or ten
+// if cast from a graveyard"), Call the Skybreaker (token: 5/5 blue and red Elemental with flying),
+// Surge to Victory, Zombie Apocalypse (mass Zombie reanimate + destroy all Humans), Spirit of the
+// Labyrinth (draw limit is opponents-only), Sidar Kondo (flanking), Xolatoyac (flood counters),
+// Omnath Locus of the Void (unspent mana), Wildfire Devils, Kalemne's
+// Captain (fixed Monstrosity N + exile all artifacts and enchantments), Master Warcraft, Access
+// Denied (X Thopters = countered spell's mana value), Ancient Cellarspawn, Leadership Vacuum (no
+// commanders-to-command-zone effect), Lathiel (distribute counters), Multiclass Baldric, Den of
+// the Bugbear (enters tapped IF two or more other lands; manland with attack token), Galactus,
+// Tempt with Reflections, Ravenous Rotbelly, Esix, Timothar, Loaming Shaman (any number of target
+// cards), Audacious Reshapers, Hungry Lynx (token: 1/1 black Rat with deathtouch; protection from
+// Rats), Grist, Workshop Elders, Reign of the Pit (token: X/X black Demon with flying), Battle
+// Screech (flashback by tapping three white creatures), Commander's Insight, Replicating Ring
+// (token: Replicated Ring), Melek, Riders of Gavony, Silkguard, Avacyn's Judgment, Twinning
+// Staff, Svogthos (animated P/T from graveyard count), Deadwood Treefolk (vanishing), Siege
+// Behemoth, Druidic Satchel, Broadside Bombardiers (boast), Cleansing Beam (radiance), Hunted
+// Dragon (token: 2/2 white Knight with first strike), Curse of the Nightly Hunt, Retrofitter
+// Foundry (token: 4/4 colorless Construct artifact creature), Wing Shards (no "sacrifices an
+// attacking creature"), Turntimber Sower (sacrifice-three-creatures cost: the engine picks two),
+// Lightning Runner, Psychic Paper, Green Sun's Twilight, Solitary Confinement (shroud for you,
+// sacrifice-unless-discard), Muraganda Raceway (speed), Agent of Treachery (permanent control
+// change; "permanents you don't own"), Mikey & Leo (only "a counter is put", not "you put"),
+// Daxos (toughness = devotion), Rug of Smothering, Clive, Skitterbeam Battalion (prototype),
+// Tori D'Avenant, Chaotic Transformation, Gate to the Aether, Druid's Familiar (paired +2/+2),
+// Vastlands Scavenger (prepared), Alexios, Flowering of the White Tree (legendary +2/+1 and ward
+// grant), Day of Destiny (legendary anthem is power-only), Shroofus Sproutsire, Arcbound Ravager
+// (modular), Banishment, Clockwork Dragon, Soulbright Flamekin (third resolution), Norin, Sword
+// of Wealth and Power, Scout the City, Thranduil, Selfless Safewright, Old Fat Spider Can't See
+// Me, Waterlogged Teachings (no "instant or a card with flash" search), Raid Bombardment
+// (power-2-or-less attacker trigger), Whiskervale Forerunner (valiant), Dewdrop Cure, Virtue of
+// Loyalty (token: 2/2 white Knight with vigilance), Three Blind Mice (token: 1/1 white Mouse),
+// Armix, Tasigur, Shiko and Narset, Promise of Aclazotz, Kopala, Bess, Infantry Shield, Gylwain
+// (Roles), Tamiyo's Logbook (activation discount per artifact), Orator of Ojutai, Wrathful
+// Raptors, Skyhunter Strike Force (lieutenant melee grant), Fiend of the Shadows, Cacophony
+// Unleashed, Okaun / Krark's Thumb / Stitch in Time (coin flips), Faldorn, Bonecrusher Giant (no
+// "that spell's controller" recipient), Polluted Cistern, Demolisher Spawn (no delirium trigger
+// condition), Nissa Leyline Tamer, Memnarch (draw per artifact), Jhoira, Wake the Dragon (token:
+// 6/6 black and red Dragon with flying, menace and its control trigger), Grima, Summons of
+// Saruman, Barbarian Class, Oni-Cult Anvil, Stuffy Doll, Dissipation Field, Mass of Mysteries,
+// Subterfuge, Horde of Notions, Curator Beastie, Landroval, Bilbo, Infested Thrinax, Otharri,
+// Reunion of the House, Tip the Scales, Betor, Tayam, Soulflayer, Perrie, Mezzio Mugger, Grime
+// Gorger. Winged Coatl needs no script (keywords only; already supported).

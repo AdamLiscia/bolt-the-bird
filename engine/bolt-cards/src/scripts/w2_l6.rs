@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpAEffect, LpPaEffect, LpPbEffect};
+use bolt_core::{LpAEffect, LpNEffect, LpPaEffect, LpPbEffect, SubsystemEffect};
 
 const LAND: Filter = Filter {
     players: false,
@@ -271,6 +271,91 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }, Effect::Grant { slot: 0, keywords: k }]);
             },
         ),
+        // Arden Angel's upkeep-in-graveyard trigger; the card back to hand.
+        "Squee, Goblin Nabob" => s(
+            &["At the beginning of your upkeep, you may return this card from your graveyard to your hand."],
+            |d, _| may(d, When::LpAYourUpkeepInGraveyard, vec![], vec![Effect::ReturnSelfToHand]),
+        ),
+        // Lhurgoyf's power; Seizan's each-upkeep "that player"; pg_d1's madness.
+        "Necrogoyf" => s(
+            &[
+                "Necrogoyf's power is equal to the number of creature cards in all graveyards.",
+                "At the beginning of each player's upkeep, that player discards a card.",
+                "Madness {1}{B}{B}",
+            ],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness, st.scale) = (1, 0, Some(Scale::LpNCreatureCardsInAllGraveyards));
+                on(d, When::Upkeep { your_turn_only: false }, vec![], vec![Effect::Discard { who: Who::ActivePlayer, n: 1 }]);
+                d.mana_ext.madness = Some(ManaCost::parse("{1}{B}{B}").expect("cost"));
+                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+            },
+        ),
+        // Hermes's "attack with one or more [subtype]"; Skyknight Vanguard's attacking token.
+        "General Kreat, the Boltbringer" => s(
+            &[
+                "Whenever one or more Goblins you control attack, create a 1/1 red Goblin creature token that's tapped and attacking.",
+                "Whenever another creature you control enters, General Kreat deals 1 damage to each opponent.",
+            ],
+            |d, t| {
+                on(d, When::YouAttackWithSubtype("Goblin"), vec![], vec![Effect::CreateTokensTappedAndAttacking { def: t.goblin, n: 1 }]);
+                on(d, When::AnotherCreatureYouControlEnters, vec![], vec![damage(1, Recipient::EachOpponent)]);
+            },
+        ),
+        // Manifold Key's two abilities, plus mana and a scry.
+        "Sonic Screwdriver" => s(
+            &[
+                "{T}: Add one mana of any color.",
+                "{1}, {T}: Untap another target artifact.",
+                "{2}, {T}: Scry 1.",
+                "{3}, {T}: Target creature can't be blocked this turn.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                let artifact = Filter { players: false, creatures: false, planeswalkers: false, artifacts: true, other: true, ..Filter::ANY };
+                activated(d, "{1}", true, vec![artifact], vec![Effect::UntapTarget(0)]);
+                activated(d, "{2}", true, vec![], vec![Effect::Scry { n: 1 }]);
+                activated(d, "{3}", true, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
+            },
+        ),
+        // Tannuk's second-resolution draw (counted per source, so both triggers share it).
+        "South Pole Voyager" => s(
+            &["Whenever this creature or another Ally you control enters, you gain 1 life. If this is the second time this ability has resolved this turn, draw a card."],
+            |d, _| {
+                for when in [When::Enters, When::AnotherYouControlEntersWithSubtype("Ally")] {
+                    on(d, when, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }, Effect::DrawIfSecondResolutionThisTurn(1)]);
+                }
+            },
+        ),
+        // Radiant Solar's venture; first strike on your turn only.
+        "Triumphant Adventurer" => s(
+            &["During your turn, this creature has first strike.", "Whenever this creature attacks, venture into the dungeon."],
+            |d, _| {
+                static_on(d, Scope::This, true, Keywords::FIRST_STRIKE);
+                on(d, When::Attacks, vec![], vec![Effect::Subsystem(SubsystemEffect::Venture)]);
+            },
+        ),
+        // Make Disappear's casualty; Traumatize's mill.
+        "Cut Your Losses" => s(&["Casualty 2", "Target player mills half their library, rounded down."], |d, _| {
+            d.extra_cost = Some(ExtraCost::Casualty(2));
+            on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpellIfCasualty]);
+            let mill = Effect::LaneLpN(LpNEffect::MillHalfLibrary { who: Who::TargetPlayer(0), round_up: false });
+            spell(d, vec![Filter::PLAYER], vec![mill]);
+        }),
+        // Station as Class-4 Tactical Cube (trc_tb); Ilharg-style put from hand, untapped.
+        "Sledge-Class Seedship" => s(
+            &["Station", "7+ | Flying", "Whenever this Spacecraft attacks, you may put a creature card from your hand onto the battlefield."],
+            |d, _| {
+                let n = activated(d, "", false, vec![], vec![Effect::KindCountersSelfAmount]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[n].sorcery = true;
+                d.activated[n].amount_from_victim_power = true;
+                d.station_creature_at = 7;
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                on(d, When::Attacks, vec![], vec![Effect::MayPutCreatureFromHand]);
+            },
+        ),
         _ => None,
     }
 }
@@ -304,4 +389,12 @@ pub const W2_L6_SCRIPTED: &[&str] = &[
     "Lazotep Plating",
     "Goblin Wardriver",
     "Gaea's Gift",
+    "Squee, Goblin Nabob",
+    "Necrogoyf",
+    "General Kreat, the Boltbringer",
+    "Sonic Screwdriver",
+    "South Pole Voyager",
+    "Triumphant Adventurer",
+    "Cut Your Losses",
+    "Sledge-Class Seedship",
 ];
