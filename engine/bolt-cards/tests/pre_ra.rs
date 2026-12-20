@@ -303,7 +303,10 @@ fn second_draw(g: &mut Game) {
 // by its power), Brawn (a static from your graveyard), Clone Legion (copy each creature a target
 // player controls), Deekah, Fractal Theorist (a Fractal with counters equal to the spell's mana
 // value; a creature-token target), Mana-Charged Dragon (join forces mana; only the draw exists),
-// Wrexial (cast from the damaged player's graveyard).
+// Wrexial (cast from the damaged player's graveyard), Svogthos (an animated land with a P/T count),
+// Novijen (counters on each creature that entered this turn; only the green version exists),
+// Harbinger of the Tides (flash for {2} more), Fertilid (a target player searches for a basic
+// land), Roots of Wisdom (a land-or-Elf return, else draw).
 // Lane RE caps (existing recipes copied): Kazandu Tuskcaller and Acorn Catapult use the shared
 // `elephant_3` and `squirrel` tokens, which carry no color (as for Generous Gift and Chatterstorm).
 
