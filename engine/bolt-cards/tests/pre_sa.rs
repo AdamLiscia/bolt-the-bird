@@ -592,3 +592,89 @@ fn cast_out_exiles_until_it_leaves() {
     cast_with(&mut g, d, pick(vec![Target::Object(c)]));
     assert_eq!(named(&g, 1, "Sol Ring").len(), 1);
 }
+
+#[test]
+fn herald_of_secret_streams_makes_countered_creatures_unblockable() {
+    let mut g = game2();
+    put(&mut g, 0, "Herald of Secret Streams");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    assert!(!g.keywords(bear).has(Keywords::UNBLOCKABLE));
+    g.objects[bear.0 as usize].counters = 1;
+    assert!(g.keywords(bear).has(Keywords::UNBLOCKABLE));
+}
+
+#[test]
+fn teachers_pest_gains_on_attack_and_returns_tapped() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Teacher's Pest");
+    attack(&mut g, p, 1);
+    assert_eq!(life(&g)[0], 41);
+    let mut g = game2();
+    let p = graveyard(&mut g, 0, "Teacher's Pest");
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(p).zone, Zone::Battlefield);
+    assert!(g.obj(p).tapped);
+}
+
+#[test]
+fn prosperous_partnership_makes_citizens_and_treasure() {
+    let mut g = game2();
+    let pp = hand(&mut g, 0, "Prosperous Partnership");
+    cast_with(&mut g, pp, first);
+    assert_eq!(tokens(&g, 0, "Citizen").len(), 2);
+    put(&mut g, 0, "Grizzly Bears");
+    let pp = named(&g, 0, "Prosperous Partnership")[0];
+    let l = g.legal_actions();
+    let a = *l
+        .iter()
+        .find(|a| matches!(a, Action::Activate(x, 0) | Action::ActivateWith(x, 0, _) if *x == pp))
+        .expect("activatable");
+    act(&mut g, a);
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+}
+
+#[test]
+fn cabaretti_charm_burns_for_each_creature_you_control() {
+    let mut g = game2();
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Cabaretti Charm");
+    act(&mut g, Action::CastModal(c, 0));
+    run(&mut g, pick(vec![Target::Object(angel)]));
+    assert_eq!(g.obj(angel).damage, 2);
+    let c = hand(&mut g, 0, "Cabaretti Charm");
+    act(&mut g, Action::CastModal(c, 2));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Citizen").len(), 2);
+}
+
+#[test]
+fn march_of_the_multitudes_makes_x_lifelink_soldiers() {
+    let mut g = game2();
+    let m = hand(&mut g, 0, "March of the Multitudes");
+    act(&mut g, Action::CastX(m, 3));
+    settle(&mut g);
+    let s = tokens(&g, 0, "Soldier");
+    assert_eq!(s.len(), 3);
+    assert!(g.keywords(s[0]).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn pia_nalaar_makes_a_thopter_and_stops_a_blocker() {
+    let mut g = game2();
+    let p = hand(&mut g, 0, "Pia Nalaar");
+    cast_with(&mut g, p, first);
+    let thopter = tokens(&g, 0, "Thopter")[0];
+    let pia = named(&g, 0, "Pia Nalaar")[0];
+    act(&mut g, Action::Activate(pia, 0));
+    run(&mut g, pick(vec![Target::Object(thopter)]));
+    assert_eq!(g.power(thopter), 2);
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(pia, 1, thopter));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert!(g.keywords(bear).has(Keywords::CANT_BLOCK));
+    assert!(tokens(&g, 0, "Thopter").is_empty());
+}

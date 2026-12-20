@@ -216,6 +216,79 @@ pub fn script(name: &str) -> Option<Script> {
                 cycling(d, "{W}");
             },
         ),
+        // ---- Explorers of the Deep (lcc) ----
+        "Herald of Secret Streams" => s(&["Creatures you control with +1/+1 counters on them can't be blocked."], |d, _| {
+            static_on(d, Scope::YourCreaturesWithCounters, false, Keywords::UNBLOCKABLE);
+        }),
+        // ---- Witherbloom Pestilence (soc) ----
+        // The return as Reassembling Skeleton's.
+        "Teacher's Pest" => s(
+            &["Whenever this creature attacks, you gain 1 life.", "{B}{G}: Return this card from your graveyard to the battlefield tapped."],
+            |d, _| {
+                on(d, When::Attacks, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
+                let n = activated(d, "{B}{G}", false, vec![], vec![Effect::ReturnSelfTapped]);
+                d.activated[n].from_graveyard = true;
+            },
+        ),
+        // ---- Cabaretti Cacophony (ncc) ----
+        // The tap cost as Whirler Rogue's (the enchantment isn't a creature, so not among them).
+        "Prosperous Partnership" => s(
+            &[
+                "When this enchantment enters, create two 1/1 green and white Citizen creature tokens.",
+                "Tap three untapped creatures you control: Create a Treasure token.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.citizen, n: 2 }]);
+                let n = activated(d, "", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[n].tap_named_count = 3;
+            },
+        ),
+        // Coordinated Maneuver's first mode; Frontline Rush's tokens.
+        "Cabaretti Charm" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} Cabaretti Charm deals damage equal to the number of creatures you control to target creature or planeswalker.",
+                "\u{2022} Creatures you control get +1/+1 and gain trample until end of turn.",
+                "\u{2022} Create two 1/1 green and white Citizen creature tokens.",
+            ],
+            |d, t| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![CREATURE_OR_PLANESWALKER], vec![Effect::DamagePerCreatures(0)]),
+                        Ability::new(
+                            vec![],
+                            vec![
+                                Effect::PumpAll { who: Who::You, power: 1, toughness: 1 },
+                                Effect::GrantAll { who: Who::You, keywords: Keywords::TRAMPLE },
+                            ],
+                        ),
+                        Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: t.citizen, n: 2 }]),
+                    ],
+                )
+            },
+        ),
+        "March of the Multitudes" => s(&["Convoke", "Create X 1/1 white Soldier creature tokens with lifelink."], |d, t| {
+            d.mana_ext.convoke = true;
+            spell(d, vec![], vec![Effect::CreateTokensX { def: t.soldier_lifelink }]);
+        }),
+        // ---- Lorehold Legacies (c21) ----
+        // "Sacrifice an artifact" as Goblin Engineer's cost (`ActivateWith`).
+        "Pia Nalaar" => s(
+            &[
+                "When Pia Nalaar enters, create a 1/1 colorless Thopter artifact creature token with flying.",
+                "{1}{R}: Target artifact creature gets +1/+0 until end of turn.",
+                "{1}, Sacrifice an artifact: Target creature can't block this turn.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.thopter, n: 1 }]);
+                let artifact_creature = Filter { artifact_cards: true, ..CREATURE };
+                activated(d, "{1}{R}", false, vec![artifact_creature], vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }]);
+                let n = activated(d, "{1}", false, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::CANT_BLOCK }]);
+                d.activated[n].sacrifice_artifact = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -247,4 +320,10 @@ pub const PRE_SA_SCRIPTED: &[&str] = &[
     "Omen of the Hunt",
     "Omen of the Sun",
     "Cast Out",
+    "Herald of Secret Streams",
+    "Teacher's Pest",
+    "Prosperous Partnership",
+    "Cabaretti Charm",
+    "March of the Multitudes",
+    "Pia Nalaar",
 ];
