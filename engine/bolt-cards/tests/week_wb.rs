@@ -634,3 +634,218 @@ fn grapple_with_the_past_may_return_nothing() {
     cast_with(&mut g, gr, no_or_first);
     assert_eq!(g.obj(bear).zone, Zone::Graveyard);
 }
+
+// ---- Batch 3: Sauron (NL 1330), Fae Dominion (NL 1340) ----
+
+#[test]
+fn boon_of_the_wish_giver_draws_four_or_cycles_for_one() {
+    let mut g = game2();
+    let b = hand(&mut g, 0, "Boon of the Wish-Giver");
+    let h = g.players[0].hand.len();
+    cast_with(&mut g, b, first);
+    assert_eq!(g.players[0].hand.len(), h - 1 + 4);
+    let b2 = hand(&mut g, 0, "Boon of the Wish-Giver");
+    let h = g.players[0].hand.len();
+    act(&mut g, Action::Activate(b2, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(b2).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), h - 1 + 1);
+}
+
+#[test]
+fn desolate_lighthouse_loots() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Desolate Lighthouse");
+    let h = g.players[0].hand.len();
+    let gy = g.players[0].graveyard.len();
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert!(g.obj(l).tapped);
+    assert_eq!(g.players[0].hand.len(), h);
+    assert_eq!(g.players[0].graveyard.len(), gy + 1);
+}
+
+#[test]
+fn revenge_of_ravens_drains_one_per_creature_attacking_you() {
+    let mut g = game2();
+    put(&mut g, 0, "Revenge of Ravens");
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Llanowar Elves");
+    turn_of(&mut g, 4, 1);
+    let before = life(&g);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(a));
+    act(&mut g, Action::Attack(b));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        step(&mut g);
+    }
+    assert_eq!(life(&g)[1], before[1] - 2);
+    assert_eq!(life(&g)[0], before[0] + 2 - 3, "gained 2, took 3 combat damage");
+}
+
+#[test]
+fn troll_of_khazad_dum_needs_three_blockers_and_swampcycles() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Troll of Khazad-d\u{fb}m");
+    assert_eq!(g.def_of(t).mana_ext.min_blockers, 3);
+    let swamp = g.add_card(0, cid("Swamp"), Zone::Library);
+    let t2 = hand(&mut g, 0, "Troll of Khazad-d\u{fb}m");
+    act(&mut g, Action::Activate(t2, 0));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(swamp)) {
+            Action::Pick(swamp)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(t2).zone, Zone::Graveyard);
+    assert_eq!(g.obj(swamp).zone, Zone::Hand);
+}
+
+#[test]
+fn distant_melody_draws_per_permanent_of_the_chosen_type() {
+    let mut g = game2();
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Distant Melody");
+    let h = g.players[0].hand.len();
+    act(&mut g, Action::Cast(m));
+    run(&mut g, |g: &Game| match g.decision.clone() {
+        Some(bolt_core::Decision::ChooseCreatureType { options, .. }) => {
+            let i = options.iter().position(|o| o == "Bear").expect("Bear offered");
+            Action::Mode(i as u8)
+        }
+        _ => first(g),
+    });
+    assert_eq!(g.players[0].hand.len(), h - 1 + 2);
+}
+
+#[test]
+fn faerie_seer_scries_two_and_nightveil_sprite_surveils_on_attack() {
+    let mut g = game2();
+    let s = hand(&mut g, 0, "Faerie Seer");
+    act(&mut g, Action::Cast(s));
+    let mut asked = false;
+    run(&mut g, |g: &Game| {
+        if matches!(g.decision, Some(bolt_core::Decision::Scry { .. })) {
+            asked = true;
+        }
+        first(g)
+    });
+    assert!(asked, "scry 2");
+    let sprite = put(&mut g, 0, "Nightveil Sprite");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(sprite));
+    act(&mut g, Action::FinishAttacks);
+    let mut surveilled = false;
+    while g.step != Step::Main2 {
+        if matches!(g.decision, Some(bolt_core::Decision::Surveil { .. })) {
+            surveilled = true;
+        }
+        step(&mut g);
+    }
+    assert!(surveilled, "surveil 1 on attack");
+}
+
+#[test]
+fn obyra_drains_each_opponent_when_another_faerie_enters() {
+    let mut g = game_n(3);
+    put(&mut g, 0, "Obyra, Dreaming Duelist");
+    let before = life(&g);
+    let s = hand(&mut g, 0, "Nightveil Sprite");
+    cast_with(&mut g, s, first);
+    let after = life(&g);
+    assert_eq!((after[1], after[2]), (before[1] - 1, before[2] - 1));
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(life(&g), after, "not a Faerie");
+}
+
+#[test]
+fn repulse_bounces_and_draws() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let r = hand(&mut g, 0, "Repulse");
+    let h = g.players[0].hand.len();
+    cast_with(&mut g, r, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).zone, Zone::Hand);
+    assert_eq!(g.players[0].hand.len(), h - 1 + 1);
+}
+
+#[test]
+fn reckless_spite_destroys_two_nonblack_creatures_and_costs_five_life() {
+    let mut g = game2();
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Llanowar Elves");
+    let black = put(&mut g, 1, "Stitcher's Supplier");
+    let r = hand(&mut g, 0, "Reckless Spite");
+    act(&mut g, Action::Cast(r));
+    assert!(!object_targets(&g).contains(&black), "nonblack only");
+    act(&mut g, Action::Target(Target::Object(a)));
+    act(&mut g, Action::Target(Target::Object(b)));
+    let before = life(&g)[0];
+    settle(&mut g);
+    assert_eq!(g.obj(a).zone, Zone::Graveyard);
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    assert_eq!(life(&g)[0], before - 5);
+}
+
+#[test]
+fn spellscorn_coven_makes_opponents_discard_and_take_it_back_returns_a_spell() {
+    let mut g = game2();
+    hand(&mut g, 1, "Opt");
+    let c = hand(&mut g, 0, "Spellscorn Coven // Take It Back");
+    let h1 = g.players[1].hand.len();
+    cast_with(&mut g, c, first);
+    assert_eq!(g.players[1].hand.len(), h1 - 1);
+    let mut g = game2();
+    let div = hand(&mut g, 0, "Divination");
+    act(&mut g, Action::Cast(div));
+    let c = hand(&mut g, 0, "Spellscorn Coven // Take It Back");
+    act(&mut g, Action::CastOmen(c));
+    run(&mut g, pick(vec![Target::Object(div)]));
+    assert_eq!(g.obj(div).zone, Zone::Hand);
+    assert_eq!(g.obj(c).zone, Zone::Exile);
+}
+
+#[test]
+fn tainted_isle_taps_for_blue_or_black_only_with_a_swamp() {
+    let g = game2();
+    let d = &g.defs[cid("Tainted Isle")];
+    assert_eq!(d.colored_mana_only_if_you_control, Some("Swamp"));
+    let m = d.mana.expect("mana");
+    assert!(m.colorless);
+    assert_eq!(
+        m,
+        bolt_core::ManaSource {
+            colorless: true,
+            ..bolt_core::ManaSource::of(&[bolt_core::Color::Blue, bolt_core::Color::Black])
+        }
+    );
+}
+
+#[test]
+fn tegwyll_pumps_other_faeries_and_draws_when_one_dies() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Tegwyll, Duke of Splendor");
+    let s = put(&mut g, 0, "Nightveil Sprite");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!((g.power(s), g.toughness(s)), (2, 3));
+    assert_eq!(g.power(bear), 2);
+    assert_eq!(g.power(t), 2, "other Faeries only");
+    let h = g.players[0].hand.len();
+    let l = life(&g)[0];
+    murder(&mut g, s, first);
+    assert_eq!(
+        g.players[0].hand.len(),
+        h + 1,
+        "Murder added and cast, one card drawn"
+    );
+    assert_eq!(life(&g)[0], l - 1);
+}

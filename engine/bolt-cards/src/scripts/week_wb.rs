@@ -233,6 +233,88 @@ pub fn script(name: &str) -> Option<Script> {
                 )
             },
         ),
+        // ---- Sauron (NL 1330) ----
+        "Boon of the Wish-Giver" => s(&["Draw four cards.", "Cycling {1}"], |d, _| {
+            spell(d, vec![], vec![draw(4)]);
+            let n = activated(d, "{1}", false, vec![], vec![draw(1)]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Desolate Lighthouse" => s(&["{T}: Add {C}.", "{1}{U}{R}, {T}: Draw a card, then discard a card."], |d, _| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            activated(d, "{1}{U}{R}", true, vec![], vec![draw(1), Effect::Discard { who: Who::You, n: 1 }]);
+        }),
+        // As Riddlekeeper: one trigger per attacking creature; its controller is the active player.
+        "Revenge of Ravens" => s(
+            &["Whenever a creature attacks you or a planeswalker you control, that creature's controller loses 1 life and you gain 1 life."],
+            |d, _| {
+                let drain = vec![Effect::LoseLife { who: Who::ActivePlayer, n: 1 }, Effect::GainLife { who: Who::You, n: 1 }];
+                on(d, When::LpNCreatureAttacksYou, vec![], drain);
+            },
+        ),
+        // Pathrazer of Ulamog's three-blocker rule; Swampcycling as the typecyclers.
+        "Troll of Khazad-d\u{fb}m" => s(
+            &["This creature can't be blocked except by three or more creatures.", "Swampcycling {1}"],
+            |d, _| {
+                d.mana_ext.min_blockers = 3;
+                let n = activated(d, "{1}", false, vec![], vec![search(SearchFor::Subtype("Swamp"), SearchTo::Hand)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        // ---- Fae Dominion (NL 1340) ----
+        // As Harmonized Crescendo (without convoke).
+        "Distant Melody" => s(
+            &["Choose a creature type. Draw a card for each permanent you control of that type."],
+            |d, _| {
+                d.lp_pa.draw_per_chosen_type = true;
+                spell(d, vec![], vec![Effect::LaneLpPa(LpPaEffect::ChooseTypeDrawPerPermanent)]);
+            },
+        ),
+        "Faerie Seer" => s(&["When this creature enters, scry 2."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::Scry { n: 2 }])
+        }),
+        "Nightveil Sprite" => s(&["Whenever this creature attacks, surveil 1."], |d, _| {
+            on(d, When::Attacks, vec![], vec![Effect::Surveil { n: 1 }])
+        }),
+        "Obyra, Dreaming Duelist" => s(&["Whenever another Faerie you control enters, each opponent loses 1 life."], |d, _| {
+            on(d, When::AnotherYouControlEntersWithSubtype("Faerie"), vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }])
+        }),
+        "Repulse" => s(&["Return target creature to its owner's hand.", "Draw a card."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Bounce(0), draw(1)])
+        }),
+        "Reckless Spite" => s(&["Destroy two target nonblack creatures. You lose 5 life."], |d, _| {
+            let nonblack = Filter { not_color: Some(2), ..CREATURE };
+            spell(
+                d,
+                vec![nonblack, nonblack],
+                vec![Effect::Destroy(0), Effect::Destroy(1), Effect::LoseLife { who: Who::You, n: 5 }],
+            )
+        }),
+        // Burglar Rat's enters; Reprieve's spell bounce as the Adventure.
+        "Spellscorn Coven // Take It Back" => s(
+            &["When this creature enters, each opponent discards a card.", "Omen: Return target spell to its owner's hand."],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Discard { who: Who::EachOpponent, n: 1 }]);
+                omen(d, Ability::new(vec![SPELL], vec![Effect::BounceSpellOrPermanent(0)]));
+                d.adventure = true;
+            },
+        ),
+        // As Tainted Field.
+        "Tainted Isle" => s(&["{T}: Add {C}.", "{T}: Add {U} or {B}. Activate only if you control a Swamp."], |d, _| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::of(&[Color::Blue, Color::Black]) });
+            d.colored_mana_only_if_you_control = Some("Swamp");
+        }),
+        // A Faerie lord; The Great Goblin's "another [subtype] you control dies".
+        "Tegwyll, Duke of Splendor" => s(
+            &[
+                "Other Faeries you control get +1/+1.",
+                "Whenever another Faerie you control dies, you draw a card and you lose 1 life.",
+            ],
+            |d, _| {
+                lord(d, "Faerie");
+                d.lp_pb.another_dies_subtypes = Some(&["Faerie"]);
+                on(d, When::LpPbAnotherSubtypeDies, vec![], vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -274,4 +356,17 @@ pub const WEEK_WB_SCRIPTED: &[&str] = &[
     "Nyx Weaver",
     "Floral Evoker",
     "Grapple with the Past",
+    "Boon of the Wish-Giver",
+    "Desolate Lighthouse",
+    "Revenge of Ravens",
+    "Troll of Khazad-d\u{fb}m",
+    "Distant Melody",
+    "Faerie Seer",
+    "Nightveil Sprite",
+    "Obyra, Dreaming Duelist",
+    "Repulse",
+    "Reckless Spite",
+    "Spellscorn Coven // Take It Back",
+    "Tainted Isle",
+    "Tegwyll, Duke of Splendor",
 ];
