@@ -1108,3 +1108,50 @@ fn silumgars_command_bounces_and_shrinks() {
     assert!(g.players[1].hand.contains(&land));
     assert_eq!(g.power(bear), 4);
 }
+
+#[test]
+fn bestial_menace_makes_a_snake_a_wolf_and_an_elephant() {
+    let mut g = game2();
+    let b = hand(&mut g, 0, "Bestial Menace");
+    cast_with(&mut g, b, first);
+    let mut pts: Vec<(i32, i32)> = g
+        .permanents(0)
+        .filter(|&x| g.is_token(x))
+        .map(|x| (g.power(x), g.toughness(x)))
+        .collect();
+    pts.sort();
+    assert_eq!(pts, vec![(1, 1), (2, 2), (3, 3)]);
+}
+
+#[test]
+fn attrition_sacrifices_to_destroy_a_nonblack_creature() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Attrition");
+    let fodder = put(&mut g, 0, "Grizzly Bears");
+    let black = put(&mut g, 1, "Dark Hatchling");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(a, 0, fodder));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!object_targets(g).contains(&black));
+        }
+        pick(vec![Target::Object(bear)])(g)
+    });
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.obj(fodder).zone, Zone::Graveyard);
+}
+
+#[test]
+fn serendib_sorcerer_makes_another_creature_zero_two() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Serendib Sorcerer");
+    let w = put(&mut g, 1, "Symbiotic Wurm");
+    act(&mut g, Action::Activate(s, 0));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!object_targets(g).contains(&s));
+        }
+        pick(vec![Target::Object(w)])(g)
+    });
+    assert_eq!((g.power(w), g.toughness(w)), (0, 2));
+}

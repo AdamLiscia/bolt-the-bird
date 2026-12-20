@@ -555,6 +555,27 @@ pub fn script(name: &str) -> Option<Script> {
                 modes(d, pairs);
             },
         ),
+        // ---- batch 11 ----
+        "Bestial Menace" => s(
+            &["Create a 1/1 green Snake creature token, a 2/2 green Wolf creature token, and a 3/3 green Elephant creature token."],
+            |d, t| {
+                let make = |def| Effect::CreateToken { who: Who::You, def, n: 1 };
+                spell(d, vec![], vec![make(t.snake_green), make(t.wolf_green), make(t.elephant_3)]);
+            },
+        ),
+        // The victim is the player's (`ActivateWith`).
+        "Attrition" => s(&["{B}, Sacrifice a creature: Destroy target nonblack creature."], |d, _| {
+            let n = activated(d, "{B}", false, vec![Filter { not_color: Some(2), ..CREATURE }], vec![Effect::Destroy(0)]);
+            d.activated[n].sacrifice_creature = true;
+        }),
+        // As week_wb's 5/5 mode, for 0/2 and another creature.
+        "Serendib Sorcerer" => s(
+            &["{T}: Target creature other than this creature has base power and toughness 0/2 until end of turn."],
+            |d, _| {
+                let other = Filter { other: true, ..CREATURE };
+                activated(d, "", true, vec![other], vec![Effect::BasePtEot { slot: 0, power: 0, toughness: 2 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -622,4 +643,7 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Duergar Hedge-Mage",
     "Vela the Night-Clad",
     "Silumgar's Command",
+    "Bestial Menace",
+    "Attrition",
+    "Serendib Sorcerer",
 ];
