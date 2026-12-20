@@ -356,6 +356,14 @@ pub fn script(name: &str) -> Option<Script> {
                 d.aftermath = true;
             },
         ),
+        // The fliers as Henrika's "creatures you control with flying" pump.
+        "Rally of Wings" => s(
+            &["Untap all creatures you control. Creatures you control with flying get +2/+2 until end of turn."],
+            |d, _| {
+                let pump = Effect::PumpYoursWithAnyKeyword { keywords: Keywords::FLYING, power: 2, toughness: 2 };
+                spell(d, vec![], vec![Effect::UntapCreaturesYouControl, pump]);
+            },
+        ),
         _ => None,
     }
 }
@@ -410,4 +418,5 @@ pub const PRE_RC_SCRIPTED: &[&str] = &[
     "Consumed by Greed",
     "Marchesa's Decree",
     "Never // Return",
+    "Rally of Wings",
 ];

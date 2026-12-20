@@ -882,3 +882,16 @@ fn never_destroys_then_return_exiles_a_card_for_a_zombie() {
     assert_eq!(tokens(&g, 0, "Zombie").len(), 1);
     assert!(!g.players[0].graveyard.contains(&c), "exiled");
 }
+
+#[test]
+fn rally_of_wings_untaps_and_pumps_fliers() {
+    let mut g = game2();
+    let isperia = put(&mut g, 0, "Isperia, Supreme Judge");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    g.objects[bears.0 as usize].tapped = true;
+    let r = hand(&mut g, 0, "Rally of Wings");
+    cast_with(&mut g, r, first);
+    assert!(!g.obj(bears).tapped);
+    assert_eq!(g.power(isperia), 8);
+    assert_eq!(g.power(bears), 2);
+}
