@@ -896,3 +896,120 @@ fn elvish_rejuvenator_may_put_a_land_from_the_top_five_tapped() {
     assert_eq!(g.obj(forest).zone, Zone::Battlefield);
     assert!(g.obj(forest).tapped);
 }
+
+#[test]
+fn arcanis_draws_three_and_returns_to_hand() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Arcanis the Omnipotent");
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Activate(a, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), n + 3);
+    act(&mut g, Action::Activate(a, 1));
+    settle(&mut g);
+    assert!(g.players[0].hand.contains(&a));
+}
+
+#[test]
+fn orzhov_guildmage_gains_a_target_and_drains_everyone() {
+    let mut g = game_n(3);
+    let o = put(&mut g, 0, "Orzhov Guildmage");
+    act(&mut g, Action::Activate(o, 0));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), vec![40, 40, 41]);
+    act(&mut g, Action::Activate(o, 1));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![39, 39, 40]);
+}
+
+#[test]
+fn boros_guildmage_grants_haste_and_first_strike() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Boros Guildmage");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(m, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    act(&mut g, Action::Activate(m, 1));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert!(g.keywords(bear).has(Keywords::HASTE));
+    assert!(g.keywords(bear).has(Keywords::FIRST_STRIKE));
+}
+
+#[test]
+fn predator_flagship_grants_flying_then_shoots_fliers() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Predator, Flagship");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(p, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert!(g.keywords(bear).has(Keywords::FLYING));
+    act(&mut g, Action::Activate(p, 1));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+}
+
+#[test]
+fn fists_of_ironwood_makes_two_saprolings_and_grants_trample() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let f = hand(&mut g, 0, "Fists of Ironwood");
+    cast_with(&mut g, f, pick(vec![Target::Object(bear)]));
+    assert!(g.keywords(bear).has(Keywords::TRAMPLE));
+    assert_eq!(g.permanents(0).filter(|&x| g.is_token(x)).count(), 2);
+}
+
+#[test]
+fn evincars_justice_hits_each_creature_and_player() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let wurm = put(&mut g, 0, "Symbiotic Wurm");
+    let e = hand(&mut g, 0, "Evincar's Justice");
+    cast_with(&mut g, e, no_or_first);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.obj(wurm).zone, Zone::Battlefield);
+    assert_eq!(life(&g), vec![38, 38]);
+    assert_eq!(g.def_of(e).kicker.map(|c| c.mana_value()), Some(3));
+}
+
+#[test]
+fn akromas_vengeance_destroys_artifacts_creatures_and_enchantments() {
+    let mut g = game2();
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let pride = put(&mut g, 0, "Pride of the Perfect");
+    let land = put(&mut g, 1, "Creeping Tar Pit");
+    let a = hand(&mut g, 0, "Akroma's Vengeance");
+    cast_with(&mut g, a, first);
+    for x in [ring, bear, pride] {
+        assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    }
+    assert_eq!(g.obj(land).zone, Zone::Battlefield);
+}
+
+#[test]
+fn tergrids_shadow_makes_each_player_sacrifice_two() {
+    let mut g = game2();
+    for p in 0..2 {
+        for _ in 0..3 {
+            put(&mut g, p, "Grizzly Bears");
+        }
+    }
+    let t = hand(&mut g, 0, "Tergrid's Shadow");
+    cast_with(&mut g, t, first);
+    assert_eq!(named(&g, 0, "Grizzly Bears").len(), 1);
+    assert_eq!(named(&g, 1, "Grizzly Bears").len(), 1);
+}
+
+#[test]
+fn fractured_sanity_mills_fourteen_or_four_when_cycled() {
+    let mut g = game2();
+    let lib = g.players[1].library.len();
+    let f = hand(&mut g, 0, "Fractured Sanity");
+    cast_with(&mut g, f, first);
+    assert_eq!(g.players[1].library.len(), lib - 14);
+    let c = hand(&mut g, 0, "Fractured Sanity");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(g.players[1].library.len(), lib - 18);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}

@@ -45,6 +45,20 @@ fn scaled(d: &mut CardDef, scope: Scope, power: i32, toughness: i32, scale: Scal
     (s.power, s.toughness, s.scale) = (power, toughness, Some(scale));
 }
 
+/// "Cycling {cost}", as pg_p3_lands's.
+fn cycling(d: &mut CardDef, cost: &str) {
+    let n = activated(d, cost, false, vec![], vec![draw(1)]);
+    d.activated[n].from_hand_discard = true;
+}
+
+/// "Foretell {cost}", as pg_d2's.
+fn foretell(d: &mut CardDef, cost: &str) {
+    d.mana_ext.foretell = ManaCost::parse(cost);
+    let n = activated(d, "{2}", false, vec![], vec![]);
+    d.activated[n].foretell = true;
+    d.activated[n].your_turn_only = true;
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -359,6 +373,78 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![look]);
             },
         ),
+        // ---- batch 8 ----
+        // The bounce as Peregrine Drake's.
+        "Arcanis the Omnipotent" => s(
+            &["{T}: Draw three cards.", "{2}{U}{U}: Return Arcanis to its owner's hand."],
+            |d, _| {
+                activated(d, "", true, vec![], vec![draw(3)]);
+                activated(d, "{2}{U}{U}", false, vec![], vec![Effect::BounceSelf]);
+            },
+        ),
+        // Each player's loss at once: you and each opponent.
+        "Orzhov Guildmage" => s(&["{2}{W}: Target player gains 1 life.", "{2}{B}: Each player loses 1 life."], |d, _| {
+            activated(d, "{2}{W}", false, vec![Filter::PLAYER], vec![Effect::GainLife { who: Who::TargetPlayer(0), n: 1 }]);
+            let loss = vec![Effect::LoseLife { who: Who::You, n: 1 }, Effect::LoseLife { who: Who::EachOpponent, n: 1 }];
+            activated(d, "{2}{B}", false, vec![], loss);
+        }),
+        // As Hanweir Battlements' grant.
+        "Boros Guildmage" => s(
+            &["{1}{R}: Target creature gains haste until end of turn.", "{1}{W}: Target creature gains first strike until end of turn."],
+            |d, _| {
+                activated(d, "{1}{R}", false, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::HASTE }]);
+                activated(d, "{1}{W}", false, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::FIRST_STRIKE }]);
+            },
+        ),
+        "Predator, Flagship" => s(
+            &["{2}: Target creature gains flying until end of turn.", "{5}, {T}: Destroy target creature with flying."],
+            |d, _| {
+                activated(d, "{2}", false, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::FLYING }]);
+                let flier = Filter { creature_needs_flying: true, ..CREATURE };
+                activated(d, "{5}", true, vec![flier], vec![Effect::Destroy(0)]);
+            },
+        ),
+        // As Vow's aura, with Cartouche's ETB token.
+        "Fists of Ironwood" => s(
+            &["Enchant creature", "When this Aura enters, create two 1/1 green Saproling creature tokens.", "Enchanted creature has trample."],
+            |d, t| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                attached(d, false, 0, 0, Keywords::TRAMPLE);
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.saproling, n: 2 }]);
+            },
+        ),
+        // Buyback as Fanning the Flames; the damage as Plague Spitter's.
+        "Evincar's Justice" => s(
+            &["Buyback {3}", "Evincar's Justice deals 2 damage to each creature and each player."],
+            |d, _| {
+                d.kicker = ManaCost::parse("{3}");
+                d.zones.buyback_mana = true;
+                spell(d, vec![], vec![damage(2, Recipient::EachCreature { without_flying: false }), damage(2, Recipient::EachPlayer)]);
+            },
+        ),
+        // Austere Command's sweep with every creature mana value.
+        "Akroma's Vengeance" => s(&["Destroy all artifacts, creatures, and enchantments.", "Cycling {3}"], |d, _| {
+            spell(d, vec![], vec![Effect::DestroyAllMatching { artifacts: true, enchantments: true, creature_mv: (0, u8::MAX) }]);
+            cycling(d, "{3}");
+        }),
+        // Liliana, Dreadhorde General's -4 (APNAP), with foretell.
+        "Tergrid's Shadow" => s(&["Each player sacrifices two creatures.", "Foretell {2}{B}{B}"], |d, _| {
+            let sac = vec![
+                Effect::SacrificeCreatures { who: Who::ActivePlayer, n: 2 },
+                Effect::SacrificeCreatures { who: Who::NonActivePlayers, n: 2 },
+            ];
+            spell(d, vec![], sac);
+            foretell(d, "{2}{B}{B}");
+        }),
+        "Fractured Sanity" => s(
+            &["Each opponent mills fourteen cards.", "Cycling {1}{U}", "When you cycle this card, each opponent mills four cards."],
+            |d, _| {
+                spell(d, vec![], vec![Effect::Mill { who: Who::EachOpponent, n: 14 }]);
+                cycling(d, "{1}{U}");
+                on(d, When::YouCycleThis, vec![], vec![Effect::Mill { who: Who::EachOpponent, n: 4 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -411,4 +497,13 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Desolation Twin",
     "Harald, King of Skemfar",
     "Elvish Rejuvenator",
+    "Arcanis the Omnipotent",
+    "Orzhov Guildmage",
+    "Boros Guildmage",
+    "Predator, Flagship",
+    "Fists of Ironwood",
+    "Evincar's Justice",
+    "Akroma's Vengeance",
+    "Tergrid's Shadow",
+    "Fractured Sanity",
 ];
