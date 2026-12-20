@@ -406,6 +406,40 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_artifact = true;
             },
         ),
+        // ---- Batch 5 ----
+        "Pristine Talisman" => s(&["{T}: Add {C}. You gain 1 life."], |d, _| {
+            // As The Great Henge's mana ability with life.
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            d.mana_tap_life = 1;
+        }),
+        "Mask of Memory" => s(
+            &["Whenever equipped creature deals combat damage to a player, you may draw two cards. If you do, discard a card.", "Equip {1}"],
+            |d, _| {
+                attached(d, false, 0, 0, Keywords::NONE);
+                equip(d, "{1}");
+                may(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![draw(2), Effect::Discard { who: Who::You, n: 1 }]);
+            },
+        ),
+        // As Urban Utopia (the same three lines).
+        "Abundant Growth" => s(
+            &["Enchant land", "When this Aura enters, draw a card.", "Enchanted land has \"{T}: Add one mana of any color.\""],
+            |d, _| {
+                d.aura = true;
+                let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+                d.spell = Some(Ability::new(vec![land], vec![]));
+                on(d, When::Enters, vec![], vec![draw(1)]);
+                d.gr_pd.enchanted_land_any_color = true;
+            },
+        ),
+        "Prava of the Steel Legion" => s(
+            &["During your turn, creature tokens you control get +1/+4.", "{3}{W}: Create a 1/1 white Soldier creature token.", "Partner"],
+            |d, t| {
+                static_on(d, Scope::YourCreatureTokens, true, Keywords::NONE);
+                let st = d.statics.last_mut().expect("the static");
+                (st.power, st.toughness) = (1, 4);
+                activated(d, "{3}{W}", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.soldier, n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -469,4 +503,8 @@ pub const PRE_SB_SCRIPTED: &[&str] = &[
     "Eagles of the North",
     "White Sun's Zenith",
     "Herald of Anguish",
+    "Pristine Talisman",
+    "Mask of Memory",
+    "Abundant Growth",
+    "Prava of the Steel Legion",
 ];

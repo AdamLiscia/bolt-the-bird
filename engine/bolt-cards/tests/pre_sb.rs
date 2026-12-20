@@ -946,3 +946,62 @@ fn herald_of_anguish_makes_opponents_discard_and_shrinks_for_an_artifact() {
     through_end_step(&mut g, first);
     assert_eq!(g.players[1].hand.len(), hand1 - 1);
 }
+
+#[test]
+fn pristine_talisman_taps_for_colorless_and_a_life() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Pristine Talisman");
+    assert_eq!(g.def_of(t).mana_tap_life, 1);
+    assert!(g.def_of(t).mana.as_ref().is_some_and(|m| m.colorless));
+}
+
+#[test]
+fn mask_of_memory_may_loot_two_on_combat_damage() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Mask of Memory");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attach(&mut g, m, b);
+    let before = g.players[0].hand.len();
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(b));
+    act(&mut g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => yes_or_first(&g),
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.players[0].hand.len(), before + 1, "two drawn, one discarded");
+}
+
+#[test]
+fn abundant_growth_draws_and_fixes_a_land() {
+    let mut g = game2();
+    let land = g.permanents(0).find(|&x| g.types_of(x).land).unwrap();
+    let before = g.players[0].hand.len();
+    let a = hand(&mut g, 0, "Abundant Growth");
+    cast_with(&mut g, a, pick(vec![Target::Object(land)]));
+    assert_eq!(g.obj(a).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].hand.len(), before + 1);
+}
+
+#[test]
+fn prava_pumps_tokens_on_your_turn_and_makes_soldiers() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Prava of the Steel Legion");
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    let s = tokens(&g, 0, "Soldier");
+    assert_eq!(s.len(), 1);
+    assert_eq!((g.power(s[0]), g.toughness(s[0])), (2, 5));
+    g.start_turn(4, 1);
+    assert_eq!(
+        (g.power(s[0]), g.toughness(s[0])),
+        (1, 1),
+        "not on the opponent's turn"
+    );
+}
