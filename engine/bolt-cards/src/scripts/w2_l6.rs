@@ -356,6 +356,95 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![], vec![Effect::MayPutCreatureFromHand]);
             },
         ),
+        // Second shift (grown tokens). Resculpt's token maker; Waves of Aggression's retrace.
+        "Call the Skybreaker" => s(&["Create a 5/5 blue and red Elemental creature token with flying.", "Retrace"], |d, t| {
+            let elemental = Effect::CreateToken { who: Who::You, def: t.grown("elemental_5_5_blue_red_flying"), n: 1 };
+            spell(d, vec![], vec![elemental]);
+            d.mana_ext.retrace = true;
+        }),
+        // Hunted Lammasu's gift, three Knights.
+        "Hunted Dragon" => s(
+            &["When this creature enters, target opponent creates three 2/2 white Knight creature tokens with first strike."],
+            |d, t| {
+                let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let knights = Effect::CreateToken { who: Who::TargetPlayer(0), def: t.grown("knight_2_2_white_first_strike"), n: 3 };
+                on(d, When::Enters, vec![opp], vec![knights]);
+            },
+        ),
+        // Basalt Monolith's untap; Pashalik Mons's subtype sacrifice, with {T}.
+        "Retrofitter Foundry" => s(
+            &[
+                "{3}: Untap this artifact.",
+                "{2}, {T}: Create a 1/1 colorless Servo artifact creature token.",
+                "{1}, {T}, Sacrifice a Servo: Create a 1/1 colorless Thopter artifact creature token with flying.",
+                "{T}, Sacrifice a Thopter: Create a 4/4 colorless Construct artifact creature token.",
+            ],
+            |d, t| {
+                activated(d, "{3}", false, vec![], vec![Effect::UntapSelf]);
+                activated(d, "{2}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.servo, n: 1 }]);
+                let n = activated(d, "{1}", true, vec![], vec![Effect::CreateToken { who: Who::You, def: t.thopter, n: 1 }]);
+                d.activated[n].sacrifice_subtype = Some("Servo");
+                let construct = Effect::CreateToken { who: Who::You, def: t.grown("construct_4_4_artifact"), n: 1 };
+                let n = activated(d, "", true, vec![], vec![construct]);
+                d.activated[n].sacrifice_subtype = Some("Thopter");
+            },
+        ),
+        // Archangel of Thune's counters and Jeskai Ascendancy's untap at your end step; the
+        // Adventure as Foulmire Knight's, with Selesnya Charm's Knight.
+        "Virtue of Loyalty // Ardenvale Fealty" => s(
+            &[
+                "At the beginning of your end step, put a +1/+1 counter on each creature you control. Untap those creatures.",
+                "Omen: Create a 2/2 white Knight creature token with vigilance.",
+            ],
+            |d, t| {
+                let counters = Effect::CountersAll { who: Who::You, n: 1 };
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![counters, Effect::UntapCreaturesYouControl]);
+                let knight = Effect::CreateToken { who: Who::You, def: t.grown("knight_2_2_white_vigilance"), n: 1 };
+                omen(d, Ability::new(vec![], vec![knight]));
+                d.adventure = true;
+            },
+        ),
+        // A Saga as Roar of Endless Song; Caretaker's Talent's token copy; Ajani Goldmane's team
+        // vigilance with Jeskai Ascendancy's pump.
+        "Three Blind Mice" => s(
+            &[
+                "I \u{2014} Create a 1/1 white Mouse creature token.",
+                "II, III \u{2014} Create a token that's a copy of target token you control.",
+                "IV \u{2014} Creatures you control get +1/+1 and gain vigilance until end of turn.",
+            ],
+            |d, t| {
+                let mouse = Effect::CreateToken { who: Who::You, def: t.grown("mouse_1_1_white"), n: 1 };
+                chapter(d, 1, Ability::new(vec![], vec![mouse]));
+                let token = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    any_permanent: true,
+                    tokens_only: true,
+                    ..Filter::ANY
+                }
+                .controlled_by(Controller::You);
+                for n in [2, 3] {
+                    let copy = Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false };
+                    chapter(d, n, Ability::new(vec![token], vec![copy]));
+                }
+                let pump = Effect::PumpAll { who: Who::You, power: 1, toughness: 1 };
+                let vigilance = Effect::GrantAll { who: Who::You, keywords: Keywords::VIGILANCE };
+                chapter(d, 4, Ability::new(vec![], vec![pump, vigilance]));
+            },
+        ),
+        // The Dragon carries its own trigger (grown token); flashback as Faithless Looting's.
+        "Wake the Dragon" => s(
+            &[
+                "Create a 6/6 black and red Dragon creature token with flying, menace, and \"Whenever this token deals combat damage to a player, gain control of target artifact that player controls.\"",
+                "Flashback {6}{B}{R}",
+            ],
+            |d, t| {
+                let dragon = Effect::CreateToken { who: Who::You, def: t.grown("dragon_6_6_black_red_wake"), n: 1 };
+                spell(d, vec![], vec![dragon]);
+                d.flashback = ManaCost::parse("{6}{B}{R}");
+            },
+        ),
         _ => None,
     }
 }
@@ -397,4 +486,10 @@ pub const W2_L6_SCRIPTED: &[&str] = &[
     "Triumphant Adventurer",
     "Cut Your Losses",
     "Sledge-Class Seedship",
+    "Call the Skybreaker",
+    "Hunted Dragon",
+    "Retrofitter Foundry",
+    "Virtue of Loyalty // Ardenvale Fealty",
+    "Three Blind Mice",
+    "Wake the Dragon",
 ];
