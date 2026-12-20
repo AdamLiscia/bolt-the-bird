@@ -668,6 +668,54 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{2}", false, vec![graveyard_cards(true, Controller::Any)], e);
             },
         ),
+        // As pg_lp_v's counter per subtype, on Additive Evolution's grown Fractal.
+        "Biomathematician" => s(
+            &["When this creature enters, create a 0/0 green and blue Fractal creature token. Put a +1/+1 counter on each Fractal you control."],
+            |d, t| {
+                let e = vec![Effect::CreateToken { who: Who::You, def: t.grown("fractal"), n: 1 }, Effect::CountersOnYourSubtype("Fractal")];
+                on(d, When::Enters, vec![], e);
+            },
+        ),
+        // As Host of the Hereafter's counters and Deathsprout's removal cost.
+        "Spike Feeder" => s(
+            &[
+                "This creature enters with two +1/+1 counters on it.",
+                "{2}, Remove a +1/+1 counter from this creature: Put a +1/+1 counter on target creature.",
+                "Remove a +1/+1 counter from this creature: You gain 2 life.",
+            ],
+            |d, _| {
+                d.enters_counters = Some((2, Condition::Always));
+                let n = activated(d, "{2}", false, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                d.activated[n].remove_plus_counters = 1;
+                let n = activated(d, "", false, vec![], vec![Effect::GainLife { who: Who::You, n: 2 }]);
+                d.activated[n].remove_plus_counters = 1;
+            },
+        ),
+        // As Serendib Sorcerer's base P/T, on a creature you control, plus trample.
+        "Creeperhulk" => s(
+            &["{1}{G}: Until end of turn, target creature you control has base power and toughness 5/5 and gains trample."],
+            |d, _| {
+                let e = vec![Effect::BasePtEot { slot: 0, power: 5, toughness: 5 }, Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE }];
+                activated(d, "{1}{G}", false, vec![YOUR_CREATURE], e);
+            },
+        ),
+        "Skemfar Elderhall" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {G}.",
+                "{2}{B}{B}{G}, {T}, Sacrifice this land: Up to one target creature you don't control gets -2/-2 until end of turn. Create two 1/1 green Elf Warrior creature tokens. Activate only as a sorcery.",
+            ],
+            |d, t| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                let theirs = Filter::CREATURE.controlled_by(Controller::Opponent);
+                let e = vec![Effect::Pump { slot: 0, power: -2, toughness: -2 }, Effect::CreateToken { who: Who::You, def: t.elf_warrior, n: 2 }];
+                let n = activated(d, "{2}{B}{B}{G}", true, vec![theirs], e);
+                d.activated[n].ability.min_targets = Some(0);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -749,4 +797,8 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Nevinyrral's Disk",
     "Shriekmaw",
     "Necrogenesis",
+    "Biomathematician",
+    "Spike Feeder",
+    "Creeperhulk",
+    "Skemfar Elderhall",
 ];

@@ -1344,3 +1344,79 @@ fn necrogenesis_exiles_a_creature_card_for_a_saproling() {
     assert_eq!(g.obj(bears).zone, Zone::Exile);
     assert_eq!(tokens(&g, 0, "Saproling").len(), 1);
 }
+
+#[test]
+fn biomathematician_makes_and_grows_fractals() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Biomathematician");
+    cast_with(&mut g, c, first);
+    let f = tokens(&g, 0, "Fractal");
+    assert_eq!(f.len(), 1);
+    assert_eq!((g.power(f[0]), g.toughness(f[0])), (1, 1));
+    let c = hand(&mut g, 0, "Biomathematician");
+    cast_with(&mut g, c, first);
+    let f = tokens(&g, 0, "Fractal");
+    assert_eq!(f.len(), 2);
+    let mut p: Vec<i32> = f.iter().map(|&x| g.power(x)).collect();
+    p.sort();
+    assert_eq!(p, vec![1, 2]);
+}
+
+#[test]
+fn spike_feeder_moves_counters_and_gains_life() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Spike Feeder");
+    cast_with(&mut g, c, first);
+    let s = named(&g, 0, "Spike Feeder")[0];
+    assert_eq!(g.power(s), 2);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(s, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!((g.power(s), g.power(bear)), (1, 3));
+    act(&mut g, Action::Activate(s, 1));
+    settle(&mut g);
+    assert_eq!(life(&g)[0], 42);
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+}
+
+#[test]
+fn creeperhulk_makes_your_creature_a_five_five_trampler() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Creeperhulk");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(h, 0));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!object_targets(g).contains(&theirs));
+        }
+        pick(vec![Target::Object(bear)])(g)
+    });
+    assert_eq!((g.power(bear), g.toughness(bear)), (5, 5));
+    assert!(g.keywords(bear).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn skemfar_elderhall_shrinks_up_to_one_and_makes_two_elves() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Skemfar Elderhall");
+    assert!(g.def_of(l).enters_tapped);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(l, 0));
+    run(&mut g, |g: &Game| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!object_targets(g).contains(&mine));
+        }
+        pick(vec![Target::Object(theirs)])(g)
+    });
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+    assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 2);
+    // No creature to target: still two Elves.
+    let mut g = game2();
+    let l = put(&mut g, 0, "Skemfar Elderhall");
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 2);
+}
