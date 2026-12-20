@@ -1083,3 +1083,28 @@ fn duergar_hedge_mage_needs_two_mountains_or_two_plains() {
     cast_with(&mut g, c, yes_or_first);
     assert_eq!(g.obj(ring).zone, Zone::Battlefield);
 }
+
+#[test]
+fn vela_grants_intimidate_and_drains_when_your_creatures_leave() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Vela the Night-Clad");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    assert!(g.keywords(bear).has(Keywords::INTIMIDATE));
+    murder(&mut g, bear, first);
+    assert_eq!(life(&g)[1], 39);
+    murder(&mut g, v, first);
+    assert_eq!(life(&g)[1], 38, "Vela herself");
+}
+
+#[test]
+fn silumgars_command_bounces_and_shrinks() {
+    let mut g = game2();
+    let land = put(&mut g, 1, "Creeping Tar Pit");
+    let bear = put(&mut g, 1, "Symbiotic Wurm");
+    let c = hand(&mut g, 0, "Silumgar's Command");
+    assert_eq!(g.def_of(c).modes.len(), 6);
+    act(&mut g, Action::CastModal(c, 3)); // modes 2 and 3: bounce, -3/-3
+    run(&mut g, pick(vec![Target::Object(land), Target::Object(bear)]));
+    assert!(g.players[1].hand.contains(&land));
+    assert_eq!(g.power(bear), 4);
+}

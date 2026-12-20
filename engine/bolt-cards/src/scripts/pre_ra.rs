@@ -511,6 +511,50 @@ pub fn script(name: &str) -> Option<Script> {
                 }
             },
         ),
+        // ---- batch 10 ----
+        // Intimidate is a keyword line.
+        "Vela the Night-Clad" => s(
+            &[
+                "Other creatures you control have intimidate.",
+                "Whenever Vela or another creature you control leaves the battlefield, each opponent loses 1 life.",
+            ],
+            |d, _| {
+                static_on(d, Scope::OtherYourCreatures, false, Keywords::INTIMIDATE);
+                // The "another" trigger doesn't see Vela herself; her own leaving is `LeavesBattlefield`.
+                for when in [When::CreatureYouControlLeavesBattlefield, When::LeavesBattlefield] {
+                    on(d, when, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }]);
+                }
+            },
+        ),
+        // Each pair of modes is one mode, as Kolaghan's Command.
+        "Silumgar's Command" => s(
+            &[
+                "Choose two \u{2014}",
+                "\u{2022} Counter target noncreature spell.",
+                "\u{2022} Return target permanent to its owner's hand.",
+                "\u{2022} Target creature gets -3/-3 until end of turn.",
+                "\u{2022} Destroy target planeswalker.",
+            ],
+            |d, _| {
+                let part = |i: usize, slot: u8| -> (Filter, Effect) {
+                    match i {
+                        0 => (Filter { spell_creature: Some(false), ..SPELL }, Effect::Counter(slot)),
+                        1 => (PERMANENT, Effect::Bounce(slot)),
+                        2 => (CREATURE, Effect::Pump { slot, power: -3, toughness: -3 }),
+                        _ => (Filter { players: false, creatures: false, planeswalkers: true, ..Filter::ANY }, Effect::Destroy(slot)),
+                    }
+                };
+                let mut pairs = Vec::new();
+                for a in 0..4 {
+                    for b in a + 1..4 {
+                        let (f1, e1) = part(a, 0);
+                        let (f2, e2) = part(b, 1);
+                        pairs.push(Ability::new(vec![f1, f2], vec![e1, e2]));
+                    }
+                }
+                modes(d, pairs);
+            },
+        ),
         _ => None,
     }
 }
@@ -576,4 +620,6 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Crosis's Charm",
     "Golgari Guildmage",
     "Duergar Hedge-Mage",
+    "Vela the Night-Clad",
+    "Silumgar's Command",
 ];
