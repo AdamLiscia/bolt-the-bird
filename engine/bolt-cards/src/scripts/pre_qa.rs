@@ -11,6 +11,28 @@ fn outlast(d: &mut CardDef, cost: &str) {
     d.activated[n].sorcery = true;
 }
 
+/// Vivid lands, as week_wa's: enters tapped with two charge counters; {T}: its color; {T}, remove a
+/// charge counter: any color.
+fn vivid(d: &mut CardDef, c: Color) {
+    d.enters_tapped = true;
+    d.zones.enters_with_kind_counters = 2;
+    d.mana = Some(ManaSource::of(&Color::ALL));
+    d.mana_ext.colored_removes_kind_counter = true;
+    d.gr_pd.charge_free_color = Some(c as u8);
+}
+
+fn tapped_dual(d: &mut CardDef, a: Color, b: Color) {
+    d.enters_tapped = true;
+    d.mana = Some(ManaSource::of(&[a, b]));
+}
+
+fn colorless(d: &mut CardDef) {
+    d.mana = Some(ManaSource {
+        colorless: true,
+        ..ManaSource::default()
+    });
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -156,6 +178,55 @@ pub fn script(name: &str) -> Option<Script> {
                 }
             },
         ),
+        // ---- Round 3: lands ----
+        "Vivid Crag" => s(
+            &[
+                "This land enters tapped with two charge counters on it.",
+                "{T}: Add {R}.",
+                "{T}, Remove a charge counter from this land: Add one mana of any color.",
+            ],
+            |d, _| vivid(d, Color::Red),
+        ),
+        "Vivid Marsh" => s(
+            &[
+                "This land enters tapped with two charge counters on it.",
+                "{T}: Add {B}.",
+                "{T}, Remove a charge counter from this land: Add one mana of any color.",
+            ],
+            |d, _| vivid(d, Color::Black),
+        ),
+        "Silverquill Campus" => s(&["This land enters tapped.", "{T}: Add {W} or {B}.", "{4}, {T}: Scry 1."], |d, _| {
+            tapped_dual(d, Color::White, Color::Black);
+            activated(d, "{4}", true, vec![], vec![Effect::Scry { n: 1 }]);
+        }),
+        "Woodland Stream" => s(&["This land enters tapped.", "{T}: Add {G} or {U}."], |d, _| {
+            tapped_dual(d, Color::Green, Color::Blue);
+        }),
+        "Memorial to Genius" => s(
+            &["This land enters tapped.", "{T}: Add {U}.", "{4}{U}, {T}, Sacrifice this land: Draw two cards."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Blue]));
+                let n = activated(d, "{4}{U}", true, vec![], vec![draw(2)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Mortuary Mire" => s(
+            &[
+                "This land enters tapped.",
+                "When this land enters, you may put target creature card from your graveyard on top of your library.",
+                "{T}: Add {B}.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Black]));
+                may(d, When::Enters, vec![graveyard_cards(true, Controller::You)], vec![Effect::ToLibrary(0, true)]);
+            },
+        ),
+        "Shivan Gorge" => s(&["{T}: Add {C}.", "{2}{R}, {T}: Shivan Gorge deals 1 damage to each opponent."], |d, _| {
+            colorless(d);
+            activated(d, "{2}{R}", true, vec![], vec![damage(1, Recipient::EachOpponent)]);
+        }),
         _ => None,
     }
 }
@@ -174,4 +245,11 @@ pub const PRE_QA_SCRIPTED: &[&str] = &[
     "Festercreep",
     "Solidarity of Heroes",
     "Dreadship Reef",
+    "Vivid Crag",
+    "Vivid Marsh",
+    "Silverquill Campus",
+    "Woodland Stream",
+    "Memorial to Genius",
+    "Mortuary Mire",
+    "Shivan Gorge",
 ];

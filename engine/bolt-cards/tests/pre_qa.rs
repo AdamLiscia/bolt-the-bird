@@ -447,3 +447,79 @@ fn dreadship_reef_stores_and_releases_blue_or_black() {
         .take(2)
         .all(|m| m.colors == [false, true, true, false, false]));
 }
+
+// ---- Round 3 ----
+
+#[test]
+fn vivid_crag_and_marsh_enter_tapped_with_their_free_color() {
+    for (name, c) in [
+        ("Vivid Crag", bolt_core::Color::Red),
+        ("Vivid Marsh", bolt_core::Color::Black),
+    ] {
+        let mut g = game2();
+        let l = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(l));
+        settle(&mut g);
+        assert!(g.obj(l).tapped);
+        assert_eq!(g.obj(l).kind_counters, 2, "{name}");
+        assert_eq!(g.def_of(l).gr_pd.charge_free_color, Some(c as u8));
+    }
+}
+
+#[test]
+fn campus_and_stream_enter_tapped_and_campus_scries() {
+    for (name, colors) in [
+        ("Silverquill Campus", [true, false, true, false, false]),
+        ("Woodland Stream", [false, true, false, false, true]),
+    ] {
+        let mut g = game2();
+        let l = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(l));
+        settle(&mut g);
+        assert!(g.obj(l).tapped, "{name}");
+        assert_eq!(g.def_of(l).mana.as_ref().unwrap().colors, colors, "{name}");
+    }
+    assert_eq!(
+        set("CMD").unwrap().defs[cid("Silverquill Campus")]
+            .activated
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn memorial_to_genius_sacrifices_to_draw_two() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Memorial to Genius");
+    let before = g.players[0].hand.len();
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), before + 2);
+    assert_eq!(g.obj(m).zone, Zone::Graveyard);
+}
+
+#[test]
+fn mortuary_mire_tops_a_creature_card() {
+    let mut g = game2();
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    let l = hand(&mut g, 0, "Mortuary Mire");
+    act(&mut g, Action::PlayLand(l));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        [Action::Target(Target::Object(bear)), Action::Yes]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert!(g.obj(l).tapped);
+    assert_eq!(*g.players[0].library.last().unwrap(), bear, "on top");
+}
+
+#[test]
+fn shivan_gorge_pings_each_opponent() {
+    let mut g = multi(3);
+    let s = put(&mut g, 0, "Shivan Gorge");
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 39, 39]);
+}
