@@ -253,7 +253,25 @@ fn second_draw(g: &mut Game) {
     settle(g);
 }
 
-// Lane RA parks: see the lane report (none yet).
+// Lane RA parks (what bolt-core lacks): Titania's Chosen (a trigger on any player's green spell),
+// Razorjaw Oni (a static scope for every black creature), Reiver Demon (destroy all nonartifact,
+// nonblack creatures, no regeneration), Grim Flowering (draw per creature card in your graveyard),
+// Congregate (target player gains per creature on the battlefield), Timberwatch Elf (+X/+X per Elf
+// on the battlefield; only "you control" exists), Righteous Cause (any creature attacks), Avatar of
+// Woe (cost reduction for ten creature cards in all graveyards), Whirlwind (destroy all fliers),
+// Silklash Spider (X damage to each flier), Voice of All (protection from its own chosen color),
+// Masked Admirers (a graveyard trigger on casting a creature spell), Fresh Meat (creatures put
+// into your graveyard this turn; only "died this turn" exists), Wolfbriar Elemental, Lightkeeper of
+// Emeria and Joraga Warcaller (per-kick effects for multikicker), Hunting Triad (reinforce),
+// Poison the Cup (an "if foretold" condition), Shared Trauma and Alliance of Arms (join forces
+// mill / tokens; only the draw exists), Sulfurous Blast (cast-in-main-phase condition), Corpse
+// Augur (X counts creature cards only; the existing effect counts every card), Polymorphist's Jest
+// (the existing recipe doesn't make them blue Frogs), Tribute to the Wild (each opponent
+// sacrifices an artifact or enchantment). The engine would choose: Nullmage Shepherd, Voice of the
+// Woods and Selesnya Evangel (`tap_untapped` taps the first N untapped creatures for the player).
+// New tokens needed: Storm Herd (1/1 white Pegasus with flying; `pegasus` is 2/2), Penumbra Spider
+// (2/4 black Spider with reach), Gargoyle Castle (3/4 colorless Gargoyle artifact with flying),
+// Gwyllion Hedge-Mage (1/1 white Kithkin Soldier; `kithkin` is green and white).
 
 #[test]
 fn every_lane_pre_ra_card_is_supported() {
@@ -1154,4 +1172,18 @@ fn serendib_sorcerer_makes_another_creature_zero_two() {
         pick(vec![Target::Object(w)])(g)
     });
     assert_eq!((g.power(w), g.toughness(w)), (0, 2));
+}
+
+#[test]
+fn afterlife_destroys_and_gives_its_controller_a_spirit() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let a = hand(&mut g, 0, "Afterlife");
+    cast_with(&mut g, a, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    let sp: Vec<ObjId> = g.permanents(1).filter(|&x| g.is_token(x)).collect();
+    assert_eq!(sp.len(), 1);
+    assert!(g.keywords(sp[0]).has(Keywords::FLYING));
+    assert_eq!((g.power(sp[0]), g.toughness(sp[0])), (1, 1));
+    assert_eq!(g.permanents(0).filter(|&x| g.is_token(x)).count(), 0);
 }

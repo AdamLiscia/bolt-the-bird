@@ -576,6 +576,14 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![other], vec![Effect::BasePtEot { slot: 0, power: 0, toughness: 2 }]);
             },
         ),
+        // ---- batch 12 ----
+        // As Rapid Hybridization, with the Spirit token.
+        "Afterlife" => s(
+            &["Destroy target creature. It can't be regenerated. Its controller creates a 1/1 white Spirit creature token with flying."],
+            |d, t| {
+                spell(d, vec![CREATURE], vec![Effect::DestroyNoRegen(0), Effect::CreateToken { who: Who::ControllerOf(0), def: t.spirit, n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -646,4 +654,5 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Bestial Menace",
     "Attrition",
     "Serendib Sorcerer",
+    "Afterlife",
 ];
