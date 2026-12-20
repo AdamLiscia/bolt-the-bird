@@ -1788,6 +1788,12 @@ pub const GROWN_TOKENS: &[&str] = &[
     "ape_villain_3_3_red_haste",         // Red Ghost, Intangible Genius
     "vampire_knight_1_1_black_lifelink", // Call the Bloodline
     "crab_0_3_blue",                     // Scuttletide
+    // Star Trek lane TB (trc): Klingon Fury, We Are the Borg.
+    "klingon_warrior_2_1_red_haste", // Cha'DIch Investigator
+    "borg_1_1_artifact",             // Stratagem Emulator
+    // Lane TA's token parks (Federation Fleet, Landing Party).
+    "officer_1_1_red", // Captain Janeway, M'Ress, Shuttlecraft Galileo, Worf, Son of Mogh
+    "tribble_1_1_white_cant_block", // Tribble Cluster
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2179,6 +2185,43 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::LIFELINK,
             [false, false, true, false, false],
         )),
+        // Cha'DIch Investigator: "a 2/1 red Klingon Warrior creature token with haste".
+        "klingon_warrior_2_1_red_haste" => Some(token(
+            "Klingon Warrior",
+            "Klingon Warrior",
+            2,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // We Are the Borg: "a 1/1 colorless Borg artifact creature token".
+        "borg_1_1_artifact" => {
+            let mut t = token("Borg", "Borg", 1, 1, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Captain Janeway, M'Ress, Shuttlecraft Galileo, Worf: "a 1/1 red Officer creature token".
+        "officer_1_1_red" => Some(token(
+            "Officer",
+            "Officer",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Tribble Cluster: "1/1 white Tribble creature tokens with \"This token can't block.\"".
+        "tribble_1_1_white_cant_block" => {
+            let mut t = token(
+                "Tribble",
+                "Tribble",
+                1,
+                1,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            t.cant_block = true;
+            Some(t)
+        }
         // Scuttletide: "a 0/3 blue Crab creature token".
         "crab_0_3_blue" => Some(token(
             "Crab",

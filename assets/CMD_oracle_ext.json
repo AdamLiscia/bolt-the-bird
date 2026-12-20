@@ -32092,5 +32092,17 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "54"
+ },
+ {
+  "token": "klingon_warrior_2_1_red_haste"
+ },
+ {
+  "token": "borg_1_1_artifact"
+ },
+ {
+  "token": "officer_1_1_red"
+ },
+ {
+  "token": "tribble_1_1_white_cant_block"
  }
 ]
