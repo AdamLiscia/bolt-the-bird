@@ -1,0 +1,236 @@
+//! Cards push 2, lane L7: missing cards of NL precons and league decks, card-only (no
+//! engine-core changes). Card text: assets/CMD_oracle_ext.json. Tests: tests/w2_l7.rs.
+#![allow(unused_imports)]
+
+use super::*;
+use bolt_core::LpPcEffect;
+
+fn cycling(d: &mut CardDef, cost: &str) {
+    let n = activated(d, cost, false, vec![], vec![draw(1)]);
+    d.activated[n].from_hand_discard = true;
+}
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // As Beetleback Chief's Goblin.
+        "Goblin Instigator" => s(&["When this creature enters, create a 1/1 red Goblin creature token."], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.goblin, n: 1 }]);
+        }),
+        // As Fanatical Firebrand, without the tap.
+        "Mogg Fanatic" => s(&["Sacrifice this creature: It deals 1 damage to any target."], |d, _| {
+            let n = activated(d, "", false, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        // As Windswept Heath without the life, entering tapped.
+        "Grasslands" => s(
+            &[
+                "This land enters tapped.",
+                "{T}, Sacrifice this land: Search your library for a Forest or Plains card, put it onto the battlefield, then shuffle.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                let what = SearchFor::LandTypes { types: land_types(&["Forest", "Plains"]), basic: false };
+                let n = activated(d, "", true, vec![], vec![search(what, SearchTo::Battlefield { tapped: false })]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // The cycle trigger as Decree of Pain's; searching may find nothing, which covers "you may".
+        "Krosan Tusker" => s(
+            &[
+                "Cycling {2}{G}",
+                "When you cycle this card, you may search your library for a basic land card, reveal that card, put it into your hand, then shuffle.",
+            ],
+            |d, _| {
+                cycling(d, "{2}{G}");
+                on(d, When::YouCycleThis, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
+            },
+        ),
+        // The lord as Cemetery Reaper's; the trigger as Plague Belcher's, at a target opponent.
+        "Diregraf Captain" => s(
+            &[
+                "Other Zombie creatures you control get +1/+1.",
+                "Whenever another Zombie you control dies, target opponent loses 1 life.",
+            ],
+            |d, _| {
+                lord(d, "Zombie");
+                d.lp_pb.another_dies_subtypes = Some(&["Zombie"]);
+                on(d, When::LpPbAnotherSubtypeDies, vec![Filter::PLAYER.controlled_by(Controller::Opponent)], vec![Effect::LoseLife { who: Who::TargetPlayer(0), n: 1 }]);
+            },
+        ),
+        // As The Mycosynth Gardens' two mana abilities.
+        "Prismatic Lens" => s(&["{T}: Add {C}.", "{1}, {T}: Add one mana of any color."], |d, _| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            let any = ManaSource::of(&Color::ALL);
+            d.paid_mana = Some((ManaCost::parse("{1}").expect("a mana cost"), [any, ManaSource::default()]));
+        }),
+        // As Evincar's Justice.
+        "Magma Giant" => s(&["When this creature enters, it deals 2 damage to each creature and each player."], |d, _| {
+            on(
+                d,
+                When::Enters,
+                vec![],
+                vec![damage(2, Recipient::EachCreature { without_flying: false }), damage(2, Recipient::EachPlayer)],
+            );
+        }),
+        "Hammerfist Giant" => s(
+            &["{T}: This creature deals 4 damage to each creature without flying and each player."],
+            |d, _| {
+                activated(
+                    d,
+                    "",
+                    true,
+                    vec![],
+                    vec![damage(4, Recipient::EachCreature { without_flying: true }), damage(4, Recipient::EachPlayer)],
+                );
+            },
+        ),
+        // As Snuff Out's kill, then a draw.
+        "Annihilate" => s(&["Destroy target nonblack creature. It can't be regenerated.", "Draw a card."], |d, _| {
+            spell(d, vec![Filter { not_color: Some(2), ..CREATURE }], vec![Effect::DestroyNoRegen(0), draw(1)]);
+        }),
+        // As Iroas's menace.
+        "Goblin War Drums" => s(&["Creatures you control have menace."], |d, _| {
+            static_on(d, Scope::YourCreatures, false, Keywords::MENACE);
+        }),
+        "Changeling Outcast" => s(&["Changeling", "This creature can't block and can't be blocked."], |d, _| {
+            d.changeling = true;
+            static_on(d, Scope::This, false, Keywords::CANT_BLOCK.with(Keywords::UNBLOCKABLE));
+        }),
+        "Torch Courier" => s(&["Sacrifice this creature: Another target creature gains haste until end of turn."], |d, _| {
+            let another = Filter { other: true, ..CREATURE };
+            let n = activated(d, "", false, vec![another], vec![Effect::Grant { slot: 0, keywords: Keywords::HASTE }]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        // Affinity as Emry's, counting Islands.
+        "Spire Golem" => s(&["Affinity for Islands"], |d, _| {
+            d.reduction = Some(Reduction::PerYouControl("Island"));
+        }),
+        "Baloth Woodcrasher" => s(
+            &["Landfall — Whenever a land you control enters, this creature gets +4/+4 and gains trample until end of turn."],
+            |d, _| {
+                on(
+                    d,
+                    When::LandYouControlEnters,
+                    vec![],
+                    vec![Effect::PumpSelf { power: 4, toughness: 4 }, Effect::GrantSelf { keywords: Keywords::TRAMPLE }],
+                );
+            },
+        ),
+        // Buyback as Evincar's Justice; storm as Chatterstorm's.
+        "Haze of Rage" => s(&["Buyback {2}", "Creatures you control get +1/+0 until end of turn.", "Storm"], |d, _| {
+            d.kicker = ManaCost::parse("{2}");
+            d.zones.buyback_mana = true;
+            spell(d, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 0 }]);
+            on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpell { storm: true }]);
+        }),
+        // Rebound as World at War's.
+        "Distortion Strike" => s(
+            &["Target creature gets +1/+0 until end of turn and can't be blocked this turn.", "Rebound"],
+            |d, _| {
+                spell(
+                    d,
+                    vec![CREATURE],
+                    vec![Effect::Pump { slot: 0, power: 1, toughness: 0 }, Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }, Effect::Rebound],
+                );
+            },
+        ),
+        // As Ashaya's power and toughness.
+        "Mirkwood Pathmaker" => s(
+            &["Mirkwood Pathmaker's power and toughness are each equal to the number of lands you control."],
+            |d, _| d.pt_lands = true,
+        ),
+        "Guardian of the Halls" => s(&["{5}{G}{G}: Put three +1/+1 counters on this creature."], |d, _| {
+            activated(d, "{5}{G}{G}", false, vec![], vec![Effect::CountersSelf { n: 3 }]);
+        }),
+        // The modal trigger as Primaris Eliminator's (nl_na).
+        "Shambling Ghast" => s(
+            &[
+                "When this creature dies, choose one \u{2014}",
+                "\u{2022} Target creature an opponent controls gets -1/-1 until end of turn.",
+                "\u{2022} Create a Treasure token.",
+            ],
+            |d, t| {
+                on_modal(
+                    d,
+                    When::Dies,
+                    None,
+                    vec![
+                        Ability::new(vec![OPP_CREATURE], vec![Effect::Pump { slot: 0, power: -1, toughness: -1 }]),
+                        Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]),
+                    ],
+                );
+            },
+        ),
+        // As Composite Golem's sacrifice for mana, with {1}{R} in the cost.
+        "Vessel of Volatility" => s(&["{1}{R}, Sacrifice this enchantment: Add {R}{R}{R}{R}."], |d, _| {
+            let n = activated(d, "{1}{R}", false, vec![], vec![Effect::AddMana { color: Color::Red, n: 4 }]);
+            d.activated[n].sacrifice_self = true;
+        }),
+        // The tap-all as pg_p3_misc's third mode (LpPc).
+        "Dawnglare Invoker" => s(&["{8}: Tap all creatures target player controls."], |d, _| {
+            let tap = Effect::LaneLpPc(LpPcEffect::TapAllCreaturesTargetPlayerControls(0));
+            activated(d, "{8}", false, vec![Filter::PLAYER], vec![tap]);
+        }),
+        // The loot as pg_grow_r9_pb's (`may` draw, then discard).
+        "Daring Saboteur" => s(
+            &[
+                "{2}{U}: This creature can't be blocked this turn.",
+                "Whenever this creature deals combat damage to a player, you may draw a card. If you do, discard a card.",
+            ],
+            |d, _| {
+                activated(d, "{2}{U}", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::UNBLOCKABLE }]);
+                may(d, When::DealsCombatDamageToPlayer, vec![], vec![draw(1), Effect::Discard { who: Who::You, n: 1 }]);
+            },
+        ),
+        // The protection as Mother of Runes' self-version (pg_d3, `None` = this creature).
+        "Jareth, Leonine Titan" => s(
+            &["Whenever Jareth blocks, it gets +7/+7 until end of turn.", "{W}: Jareth gains protection from the color of your choice until end of turn."],
+            |d, _| {
+                on(d, When::Blocks, vec![], vec![Effect::PumpSelf { power: 7, toughness: 7 }]);
+                activated(d, "{W}", false, vec![], vec![Effect::ProtectionChosenColorEot(None)]);
+            },
+        ),
+        // Devotion as Iroas's (W, U, B, R, G).
+        "Thassa, God of the Sea" => s(
+            &[
+                "As long as your devotion to blue is less than five, Thassa isn't a creature.",
+                "At the beginning of your upkeep, scry 1.",
+                "{1}{U}: Target creature you control can't be blocked this turn.",
+            ],
+            |d, _| {
+                d.creature_unless_devotion = Some(([false, true, false, false, false], 5));
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Scry { n: 1 }]);
+                activated(d, "{1}{U}", false, vec![YOUR_CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const W2_L7_SCRIPTED: &[&str] = &[
+    "Goblin Instigator",
+    "Mogg Fanatic",
+    "Grasslands",
+    "Krosan Tusker",
+    "Diregraf Captain",
+    "Prismatic Lens",
+    "Magma Giant",
+    "Hammerfist Giant",
+    "Annihilate",
+    "Goblin War Drums",
+    "Changeling Outcast",
+    "Torch Courier",
+    "Spire Golem",
+    "Baloth Woodcrasher",
+    "Haze of Rage",
+    "Distortion Strike",
+    "Mirkwood Pathmaker",
+    "Guardian of the Halls",
+    "Shambling Ghast",
+    "Vessel of Volatility",
+    "Dawnglare Invoker",
+    "Daring Saboteur",
+    "Jareth, Leonine Titan",
+    "Thassa, God of the Sea",
+];
