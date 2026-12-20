@@ -238,7 +238,17 @@ fn top_cards(g: &Game, p: usize, n: usize) -> Vec<ObjId> {
     g.players[p].library.iter().rev().take(n).copied().collect()
 }
 
-// Parked (need bolt-core pieces; see the lane report): none yet.
+// Parked (need bolt-core pieces; see the lane report). Commanders: Jean-Luc Picard, Luminary
+// (another-historic-MV-3+-enters trigger), Commander Spock and Christine Chapel, Colossal Clone
+// Master, Lt. Arex, Lieutenant Nyota Uhura, Chief Montgomery Scott (differently named lands), Worf,
+// Defiant Commander (Battlefront; Klingon Warrior token), The Borg Queen (assimilate). Token cards
+// left to lane TB: Captain Janeway, M'Ress, Shuttlecraft Galileo, Worf, Son of Mogh (Officer),
+// Tribble Cluster (Tribble), U.S.S. Stargazer (Spacecraft Illusion). The rest: Sam Kirk, Spot,
+// McCoy, Kes, Planet Killer, Command Chair, On the Shoulders of Giants, Fractured Identity,
+// Chronomantic Escape, U.S.S. Enterprise-C, U.S.S. Defiant (Mirror Migrant), The Guardian of
+// Forever, Janice Rand, Guinan, Ensign Harry Kim, B'Elanna Torres, Unification, Ezri Dax, Reg
+// Barclay, Cmdr. Troi, Pavel Chekov, Tuvok, Captain Kirk, T'Pring, Starfleet Communicator,
+// S.S. Botany Bay, U.S.S. Farragut.
 #[test]
 fn every_lane_trc_ta_card_is_supported() {
     for &name in bolt_cards::scripts::TRC_TA_SCRIPTED {
