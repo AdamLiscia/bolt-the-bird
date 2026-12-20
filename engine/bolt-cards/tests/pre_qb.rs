@@ -859,3 +859,33 @@ fn abzan_charm_exiles_big_draws_or_distributes() {
     assert_eq!(g.players[0].hand.len(), size + 2);
     assert_eq!(life(&g)[0], 38);
 }
+
+#[test]
+fn shriekmaw_kills_a_nonblack_nonartifact_creature_even_when_evoked() {
+    let mut g = game2();
+    let black = put(&mut g, 1, "Dusk Legion Zealot");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Shriekmaw");
+    act(&mut g, Action::CastAlternative(s));
+    let mut offered = Vec::new();
+    run(&mut g, |g: &Game| {
+        let o = object_targets(g);
+        if !o.is_empty() {
+            offered = o;
+        }
+        pick(vec![Target::Object(bear)])(g)
+    });
+    assert!(!offered.contains(&black), "nonblack");
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert_eq!(g.obj(s).zone, Zone::Graveyard, "evoked: sacrificed");
+    assert!(g.def_of(s).keywords.has(Keywords::FEAR));
+}
+
+#[test]
+fn etherium_horn_sorcerer_bounces_itself() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Etherium-Horn Sorcerer");
+    act(&mut g, Action::Activate(e, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(e).zone, Zone::Hand);
+}

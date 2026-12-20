@@ -419,6 +419,18 @@ pub fn script(name: &str) -> Option<Script> {
                 )
             },
         ),
+        // Evoke as Wavesifter's.
+        "Shriekmaw" => s(&["When this creature enters, destroy target nonartifact, nonblack creature.", "Evoke {1}{B}"], |d, _| {
+            let f = Filter { nonartifact: true, not_color: Some(Color::Black as u8), ..CREATURE };
+            on(d, When::Enters, vec![f], vec![Effect::Destroy(0)]);
+            d.alt_cost = Some((ManaCost::parse("{1}{B}").expect("cost"), 0));
+            d.mana_ext.evoke = true;
+            on(d, When::Enters, vec![], vec![Effect::SacrificeIfEvoked]);
+        }),
+        "Etherium-Horn Sorcerer" => s(&["{1}{U}{R}: Return this creature to its owner's hand.", "Cascade"], |d, _| {
+            activated(d, "{1}{U}{R}", false, vec![], vec![Effect::BounceSelf]);
+            on(d, When::CastThisSpell, vec![], vec![Effect::Cascade]);
+        }),
         _ => None,
     }
 }
@@ -472,4 +484,6 @@ pub const PRE_QB_SCRIPTED: &[&str] = &[
     "Aether Gale",
     "Soul-Guide Lantern",
     "Abzan Charm",
+    "Shriekmaw",
+    "Etherium-Horn Sorcerer",
 ];
