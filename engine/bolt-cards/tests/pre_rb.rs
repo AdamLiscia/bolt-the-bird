@@ -275,7 +275,53 @@ fn target_or_yes(x: ObjId) -> impl FnMut(&Game) -> Action {
     }
 }
 
-// Parked: see the lane report.
+// Parked (need bolt-core pieces). Lane RB parks, by what's missing:
+// - A choice the engine would make or give the wrong player: Curse of Inertia, Curse of Shallow
+//   Graves (the attacking player chooses), Eater of Hope (engine picks the second sacrifice),
+//   Skullwinder (the opponent returns a card of their choice), Mothdust Changeling (the
+//   tap-a-creature cost can't tap itself), Lim-Dûl's Vault, Arcane Adaptation, Raise the Palisade,
+//   Rukarumel, Wash Out (choose a type/color then a mass effect), Stick Together (parties).
+// - Self-inclusive subtype lords: Kinsbaile Cavalier, Cloudshredder Sliver; Feline Sovereign
+//   (protection from a subtype); Rin and Seri (Dog/Cat spell triggers, two new tokens).
+// - Equipment conditions: Champion's Helm, Hero's Heirloom (equipped creature is legendary),
+//   Colossus Hammer (static loses flying), Wrecking Ball Arm (power-2-or-less block limit),
+//   Explorer's Scope, Risen Reef (top card: land may enter tapped, else stays/hand), Conformer
+//   Shuriken, Summoning Materia, Armory Automaton (any number of Equipment), Helitrooper (equip
+//   discount), Barret Wallace (damage per equipped creature), Barret, Avalanche Leader, Zack Fair.
+// - Counting and scaling effects: Siegfried, General Leo (counters per count), Thief of Blood
+//   (remove all counters from all permanents), Bloodspore Thrinax (others enter with X extra),
+//   Borrowing 100,000 Arrows (tapped creatures), Hooded Horror, Survival Cache (more life than an
+//   opponent), Razor Hippogriff and Augury Adept (gain the card's mana value), Diviner Spirit
+//   (both draw the damage), Sun Droplet (counters per damage), Cradle of Vitality (pay then
+//   counters per life), Springjack Pasture (sacrifice X Goats), Champion of Stray Souls
+//   (sacrifice X, return X), Dread Summons (tokens per milled creature), Kessig Cagebreakers
+//   (Wolves tapped and attacking), Heidegger (per opponent with more creatures).
+// - Durations and control: Dungeon Geists (doesn't untap while you control it), Rubinia
+//   (control while it stays tapped, may skip untap), Palace Jailer (until an opponent becomes
+//   the monarch), Djinn of Infinite Deceits (not during combat), Act of Authority (control
+//   passes), Spinal Embrace, Diabolic Servitude, Unexpectedly Absent (beneath the top X), Sever
+//   the Bloodline (exile by name), Aethermage's Touch (granted end-step bounce), Phantom Nantuko
+//   (prevent then remove a counter), Leonin Bladetrap and Thunderstaff (attacking non-fliers /
+//   prevent 1 combat damage), Great Oak Guardian (untap target player's creatures).
+// - Cost and casting rules: Azorius Herald (no "unless {U} was spent"), Stormscape Battlemage
+//   (two kickers), Tempt with Glory, Tempt with Immortality (tempting offer), Thopter Foundry
+//   (sacrifice a nontoken artifact), Scourge of Nel Toth, Sabin (cast from graveyard), Banon,
+//   Edgar, Kefka, Locke, Furious Rise, Cait Sith, Bruse Tarl (cast from exile/graveyard windows),
+//   Cyan (creature cards leaving the graveyard), Ultimate Magic: Holy and Meteor (cast-from-exile
+//   condition), Cloud's Limit Break (tiered: targets with different controllers), SOLDIER
+//   Military Program (both modes with a commander), Ruin Grinder (each player may wheel;
+//   mountaincycling), Phoenix Down (a modal activated ability), Hada Spy Patrol (level-gated
+//   keyword line), Lu Xun (horsemanship), Surveyor's Scope, Leafdrake Roost, Sydri.
+// - Other: Aerith (Raise: hand or battlefield by life gained), Avalanche of Sector 7, Vincent,
+//   Sephiroth, Professor Hojo, Bastion Protector (commander creatures), Summon: Kujata, Summon:
+//   Esper Valigarmanda, Celes, Coin of Fate, Espers to Magicite, Flayer of the Hatebound (enters
+//   from your graveyard), Gau, Interceptor, Mog, Setzer, Shadow, The Falcon, The Warring Triad,
+//   Umaro (random mode), Amoeboid Changeling, Brenard, Chameleon Colossus (+X/+X by its own power),
+//   Double Down, Fire-Belly Changeling (twice each turn), Harper Recruiter and Tazri (up to one of
+//   each/two party cards), Kirri, Moritte, Nameless Inversion and Shields of Velis Vel (gain/lose
+//   creature types), Realmbreaker, Shapesharer, Sophia, The Bears of Littjara, Unsettled Mariner,
+//   Serene Master (exchange powers), Curse of Predation (a trigger per creature attacking the
+//   enchanted player). Kept parked from lane QB: Conqueror's Flail.
 #[test]
 fn every_lane_pre_rb_card_is_supported() {
     for &name in bolt_cards::scripts::PRE_RB_SCRIPTED {
