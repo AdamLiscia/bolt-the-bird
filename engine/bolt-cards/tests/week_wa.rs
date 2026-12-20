@@ -491,3 +491,213 @@ fn niv_mizzet_ghost_counsel_drains_one_and_may_pay_the_gained_life_to_draw() {
         assert_eq!(lib(&g, 0), cards - paid as usize);
     }
 }
+
+// ---- Batch 2: Belbe (NL 1085), Chain Lightning (NL 1316), Tor Wauki (NL 182) ----
+
+/// Seat 0 attacks seat 1 with `attacker` in a four-player game; returns each seat's life change.
+fn attack_life_change(name: &str) -> Vec<i32> {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, name);
+    let before = life(&g);
+    attack(&mut g, c, 1);
+    life(&g).iter().zip(&before).map(|(a, b)| a - b).collect()
+}
+
+#[test]
+fn pulse_tracker_vicious_conquistador_and_mardu_shadowspear_drain_each_opponent_on_attack() {
+    for name in ["Pulse Tracker", "Vicious Conquistador", "Mardu Shadowspear"] {
+        assert_eq!(
+            attack_life_change(name),
+            vec![0, -2, -1, -1],
+            "{name}: each opponent loses 1, the defender also takes combat damage"
+        );
+    }
+}
+
+#[test]
+fn mardu_shadowspear_dashes_with_haste_and_returns_at_end() {
+    let mut g = game2();
+    let m = hand(&mut g, 0, "Mardu Shadowspear");
+    act(&mut g, Action::CastAlternative(m)); // dash {1}{B}
+    settle(&mut g);
+    assert!(g.keywords(m).has(Keywords::HASTE), "dashed: haste");
+    let before = life(&g);
+    attack(&mut g, m, 1);
+    assert_eq!(life(&g)[1], before[1] - 2);
+    to_end_of_turn(&mut g, false);
+    assert_eq!(g.obj(m).zone, Zone::Hand, "returned at the next end step");
+}
+
+#[test]
+fn night_market_lookout_drains_when_it_becomes_tapped() {
+    let mut g = multi(4);
+    let n = put(&mut g, 0, "Night Market Lookout");
+    let before = life(&g);
+    attack(&mut g, n, 1);
+    assert_eq!(life(&g)[0], before[0] + 1, "1, not 1 per opponent");
+    assert_eq!(life(&g)[2], before[2] - 1);
+    assert_eq!(life(&g)[1], before[1] - 2, "drain, then 1 combat damage");
+}
+
+#[test]
+fn dreg_recycler_and_lampad_sacrifice_the_players_pick_to_drain() {
+    // Dreg Recycler: an artifact or a creature, the player's pick.
+    let mut g = multi(4);
+    let r = put(&mut g, 0, "Dreg Recycler");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::ActivateWith(r, 0, ring)), "an artifact");
+    assert!(legal.contains(&Action::ActivateWith(r, 0, bears)), "a creature");
+    let before = life(&g);
+    act(&mut g, Action::ActivateWith(r, 0, ring));
+    settle(&mut g);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert_eq!(life(&g)[0], before[0] + 1);
+    for q in 1..4 {
+        assert_eq!(life(&g)[q], before[q] - 1);
+    }
+    // Lampad: a creature, not an artifact.
+    let mut g = game2();
+    let l = put(&mut g, 0, "Lampad of Death's Vigil");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let legal = g.legal_actions();
+    assert!(
+        !legal.contains(&Action::ActivateWith(l, 0, ring)),
+        "not an artifact"
+    );
+    assert!(legal.contains(&Action::ActivateWith(l, 0, bears)));
+    let before = life(&g);
+    act(&mut g, Action::ActivateWith(l, 0, bears));
+    settle(&mut g);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(life(&g), vec![before[0] + 1, before[1] - 1]);
+}
+
+#[test]
+fn god_pharaohs_statue_taxes_opponents_and_drains_at_your_end_step() {
+    for statue in [false, true] {
+        let mut g = game_with(2, 1); // five lands each
+        if statue {
+            put(&mut g, 0, "God-Pharaoh's Statue");
+        }
+        let before = life(&g);
+        to_end_of_turn(&mut g, false);
+        assert_eq!(life(&g)[1], before[1] - i32::from(statue));
+        turn_of(&mut g, 4, 1);
+        let dynamo = hand(&mut g, 1, "Thran Dynamo"); // {4}: four, or six with the tax
+        assert_eq!(
+            g.legal_actions().contains(&Action::Cast(dynamo)),
+            !statue,
+            "statue {statue}"
+        );
+    }
+}
+
+#[test]
+fn loyal_subordinate_drains_three_at_combat_only_with_your_commander() {
+    for commander in [false, true] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Loyal Subordinate");
+        if commander {
+            let c = put(&mut g, 0, "Bello, Bard of the Brambles");
+            g.commanders[0] = Some(c);
+        }
+        let before = life(&g);
+        advance(&mut g, |g| {
+            g.step == Step::DeclareAttackers || g.step == Step::Main2
+        });
+        let lost = if commander { 3 } else { 0 };
+        for q in 1..4 {
+            assert_eq!(life(&g)[q], before[q] - lost, "commander {commander}");
+        }
+    }
+}
+
+#[test]
+fn staff_of_nin_pings_any_target_and_draws_each_upkeep() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Staff of Nin");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let before = life(&g);
+    act(&mut g, Action::Activate(s, 0));
+    let legal = g.legal_actions();
+    assert!(legal.contains(&Action::Target(Target::Object(bears))));
+    act(&mut g, Action::Target(Target::Player(1)));
+    settle(&mut g);
+    assert_eq!(life(&g)[1], before[1] - 1);
+    let cards = lib(&g, 0);
+    to_end_of_turn(&mut g, false);
+    turn_of(&mut g, 4, 1);
+    turn_of(&mut g, 5, 0);
+    assert_eq!(lib(&g, 0), cards - 2, "the upkeep draw and the draw step");
+}
+
+#[test]
+fn ulamogs_crusher_annihilates_two_and_must_attack() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Ulamog's Crusher");
+    assert!(g.def_of(c).must_attack);
+    let n = g.permanents(1).count();
+    let before = life(&g);
+    attack(&mut g, c, 1);
+    assert_eq!(g.permanents(1).count(), n - 2, "defending player sacrificed two");
+    assert_eq!(life(&g)[1], before[1] - 8);
+}
+
+#[test]
+fn drossclaw_makes_a_germ_and_drains_when_the_equipped_creature_attacks() {
+    let mut g = game2();
+    let d = hand(&mut g, 0, "Drossclaw");
+    cast_with(&mut g, d, first);
+    let germs = tokens(&g, 0, "Phyrexian Germ");
+    assert_eq!(germs.len(), 1);
+    assert_eq!((g.power(germs[0]), g.toughness(germs[0])), (1, 1), "0/0 plus 1/1");
+    let mut g = multi(4);
+    let d = put(&mut g, 0, "Drossclaw");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    attach(&mut g, d, bears);
+    assert_eq!(g.power(bears), 3);
+    let before = life(&g);
+    attack(&mut g, bears, 1);
+    assert_eq!(life(&g)[1], before[1] - 1 - 3);
+    assert_eq!(life(&g)[2], before[2] - 1);
+    assert_eq!(life(&g)[3], before[3] - 1);
+}
+
+#[test]
+fn bladebrand_expedite_renegade_tactics_and_offer_immortality_grant_and_draw() {
+    for (name, k, draws) in [
+        ("Bladebrand", Keywords::DEATHTOUCH, 1),
+        ("Expedite", Keywords::HASTE, 1),
+        ("Renegade Tactics", Keywords::CANT_BLOCK, 1),
+        (
+            "Offer Immortality",
+            Keywords::DEATHTOUCH.with(Keywords::INDESTRUCTIBLE),
+            0,
+        ),
+    ] {
+        let mut g = game2();
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        let c = hand(&mut g, 0, name);
+        let cards = lib(&g, 0);
+        cast_with(&mut g, c, pick(vec![Target::Object(bears)]));
+        assert!(g.keywords(bears).has(k), "{name}");
+        assert_eq!(lib(&g, 0), cards - draws, "{name}");
+    }
+}
+
+#[test]
+fn crash_through_gives_your_creatures_trample_and_draws() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Crash Through");
+    let cards = lib(&g, 0);
+    cast_with(&mut g, c, first);
+    assert!(g.keywords(mine).has(Keywords::TRAMPLE));
+    assert!(!g.keywords(theirs).has(Keywords::TRAMPLE));
+    assert_eq!(lib(&g, 0), cards - 1);
+}

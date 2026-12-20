@@ -36,6 +36,13 @@ fn prepare(d: &mut CardDef, name: &str, cost: &str, spell: Ability) {
     });
 }
 
+fn lose_each(n: i32) -> Effect {
+    Effect::LoseLife {
+        who: Who::EachOpponent,
+        n,
+    }
+}
+
 fn drain(n: i32) -> [Effect; 2] {
     [
         Effect::LoseLife {
@@ -147,6 +154,101 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![], drain(1).to_vec());
             },
         ),
+        // ---- Batch 2: Belbe (NL 1085), Chain Lightning (NL 1316), Tor Wauki (NL 182) ----
+        "Pulse Tracker" | "Vicious Conquistador" => s(&["Whenever this creature attacks, each opponent loses 1 life."], |d, _| {
+            on(d, When::Attacks, vec![], vec![lose_each(1)]);
+        }),
+        // Dash as lane d1's: the dash cost as the alternative cost.
+        "Mardu Shadowspear" => s(
+            &["Whenever this creature attacks, each opponent loses 1 life.", "Dash {1}{B}"],
+            |d, _| {
+                on(d, When::Attacks, vec![], vec![lose_each(1)]);
+                d.alt_cost = Some((ManaCost::parse("{1}{B}").expect("cost"), 0));
+                d.mana_ext.dash = true;
+            },
+        ),
+        "Night Market Lookout" => s(
+            &["Whenever this creature becomes tapped, each opponent loses 1 life and you gain 1 life."],
+            |d, _| on(d, When::BecomesTapped, vec![], drain(1).to_vec()),
+        ),
+        // Ravenous Squirrel's "Sacrifice an artifact or creature" cost.
+        "Dreg Recycler" => s(
+            &["{T}, Sacrifice an artifact or creature: Each opponent loses 1 life and you gain 1 life."],
+            |d, _| {
+                let n = activated(d, "", true, vec![], drain(1).to_vec());
+                d.activated[n].sacrifice_artifact_or_creature = true;
+            },
+        ),
+        "Lampad of Death's Vigil" => s(
+            &["{1}, Sacrifice a creature: Each opponent loses 1 life and you gain 1 life."],
+            |d, _| {
+                let n = activated(d, "{1}", false, vec![], drain(1).to_vec());
+                d.activated[n].sacrifice_creature = true;
+            },
+        ),
+        // As Grand Arbiter Augustin IV's tax, and an end-step drain.
+        "God-Pharaoh's Statue" => s(
+            &[
+                "Spells your opponents cast cost {2} more to cast.",
+                "At the beginning of your end step, each opponent loses 1 life.",
+            ],
+            |d, _| {
+                d.gr_pd.opponents_spells_cost_more = 2;
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![lose_each(1)]);
+            },
+        ),
+        // Lieutenant as Loyal Drake's.
+        "Loyal Subordinate" => s(
+            &["Lieutenant \u{2014} At the beginning of combat on your turn, if you control your commander, each opponent loses 3 life."],
+            |d, _| conditional(d, When::BeginCombatYourTurn, Condition::ControlCommander, vec![], vec![lose_each(3)]),
+        ),
+        "Staff of Nin" => s(
+            &["At the beginning of your upkeep, draw a card.", "{T}: This artifact deals 1 damage to any target."],
+            |d, _| {
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![draw(1)]);
+                activated(d, "", true, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
+            },
+        ),
+        // Annihilator as Pathrazer of Ulamog's; "attacks each combat if able" as Toski's.
+        "Ulamog's Crusher" => s(&["Annihilator 2", "This creature attacks each combat if able."], |d, _| {
+            d.mp_pc.role = bolt_core::MpPcRole::ThatPlayer; // multiplayer: game/mp_pc.rs
+            on(d, When::Attacks, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 2 }]);
+            d.must_attack = true;
+        }),
+        // Living weapon as Kaldra Compleat's.
+        "Drossclaw" => s(
+            &[
+                "Living weapon",
+                "Equipped creature gets +1/+1.",
+                "Whenever equipped creature attacks, each opponent loses 1 life.",
+                "Equip {2}",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.germ, n: 1 }, Effect::AttachToCreated]);
+                attached(d, false, 1, 1, Keywords::NONE);
+                on(d, When::EquippedAttacks, vec![], vec![lose_each(1)]);
+                equip(d, "{2}");
+            },
+        ),
+        "Bladebrand" => s(&["Target creature gains deathtouch until end of turn.", "Draw a card."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::DEATHTOUCH }, draw(1)]);
+        }),
+        "Expedite" => s(&["Target creature gains haste until end of turn.", "Draw a card."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::HASTE }, draw(1)]);
+        }),
+        // Sower of Chaos's "can't block this turn".
+        "Renegade Tactics" => s(&["Target creature can't block this turn.", "Draw a card."], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::CANT_BLOCK }, draw(1)]);
+        }),
+        // Overrun's trample half.
+        "Crash Through" => s(&["Creatures you control gain trample until end of turn.", "Draw a card."], |d, _| {
+            spell(d, vec![], vec![Effect::GrantAll { who: Who::You, keywords: Keywords::TRAMPLE }, draw(1)]);
+        }),
+        // Heartfire Immolator's grant, on any creature.
+        "Offer Immortality" => s(&["Target creature gains deathtouch and indestructible until end of turn."], |d, _| {
+            let k = Keywords::DEATHTOUCH.with(Keywords::INDESTRUCTIBLE);
+            spell(d, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: k }]);
+        }),
         _ => None,
     }
 }
@@ -164,4 +266,21 @@ pub const WEEK_WA_SCRIPTED: &[&str] = &[
     "Leech Collector // Bloodletting",
     "Scheming Silvertongue // Sign in Blood",
     "Niv-Mizzet, Ghost Counsel",
+    // Batch 2: Belbe (NL 1085), Chain Lightning (NL 1316), Tor Wauki (NL 182).
+    "Pulse Tracker",
+    "Vicious Conquistador",
+    "Mardu Shadowspear",
+    "Night Market Lookout",
+    "Dreg Recycler",
+    "Lampad of Death's Vigil",
+    "God-Pharaoh's Statue",
+    "Loyal Subordinate",
+    "Staff of Nin",
+    "Ulamog's Crusher",
+    "Drossclaw",
+    "Bladebrand",
+    "Expedite",
+    "Renegade Tactics",
+    "Crash Through",
+    "Offer Immortality",
 ];
