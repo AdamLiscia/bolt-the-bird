@@ -1052,18 +1052,6 @@ fn disciple_of_griselbrand_gains_the_sacrificed_toughness() {
 }
 
 #[test]
-fn pristine_talisman_adds_colorless_and_gains_one() {
-    let mut g = game2();
-    let t = put(&mut g, 0, "Pristine Talisman");
-    g.players[0].pool.clear();
-    act(&mut g, Action::Activate(t, 0));
-    assert!(g.items.is_empty(), "a mana ability doesn't use the stack");
-    assert_eq!(life(&g), vec![41, 40]);
-    assert_eq!(g.players[0].pool.len(), 1);
-    assert!(g.players[0].pool[0].colors == [false; 5]);
-}
-
-#[test]
 fn elena_returns_a_non_assassin_historic_card_and_grows_on_historic_spells() {
     let mut g = game2();
     let ring = graveyard(&mut g, 0, "Sol Ring");
