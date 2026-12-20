@@ -334,6 +334,43 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].discard_any_card = true;
             },
         ),
+        "Evacuation" => s(&["Return all creatures to their owners' hands."], |d, _| {
+            spell(d, vec![], vec![Effect::BounceAllCreatures { tokens: true }, Effect::BounceAllCreatures { tokens: false }])
+        }),
+        // Charge counters are the Cannon's own kind (as Hoofprints of the Stag's).
+        "Lux Cannon" => s(
+            &["{T}: Put a charge counter on this artifact.", "{T}, Remove three charge counters from this artifact: Destroy target permanent."],
+            |d, _| {
+                activated(d, "", true, vec![], vec![Effect::KindCounterSelf(1)]);
+                let permanent = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
+                let n = activated(d, "", true, vec![permanent], vec![Effect::Destroy(0)]);
+                d.activated[n].remove_kind_counters = 3;
+            },
+        ),
+        "Selesnya Guildmage" => s(
+            &["{3}{G}: Create a 1/1 green Saproling creature token.", "{3}{W}: Creatures you control get +1/+1 until end of turn."],
+            |d, t| {
+                activated(d, "{3}{G}", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.saproling, n: 1 }]);
+                activated(d, "{3}{W}", false, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 1 }]);
+            },
+        ),
+        "Necrogenesis" => s(
+            &["{2}: Exile target creature card from a graveyard. Create a 1/1 green Saproling creature token."],
+            |d, t| {
+                let card = graveyard_cards(true, Controller::Any);
+                activated(d, "{2}", false, vec![card], vec![Effect::Exile(0), Effect::CreateToken { who: Who::You, def: t.saproling, n: 1 }]);
+            },
+        ),
+        "Murder of Crows" => s(&["Whenever another creature dies, you may draw a card. If you do, discard a card."], |d, _| {
+            may(d, When::AnotherCreatureDies, vec![], vec![draw(1), discard(1)])
+        }),
+        "Ankle Shanker" => s(
+            &["Whenever this creature attacks, creatures you control gain first strike and deathtouch until end of turn."],
+            |d, _| {
+                let k = Keywords::FIRST_STRIKE.with(Keywords::DEATHTOUCH);
+                on(d, When::Attacks, vec![], vec![Effect::GrantAll { who: Who::You, keywords: k }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -376,4 +413,10 @@ pub const PRE_QB_SCRIPTED: &[&str] = &[
     "Eternal Dragon",
     "Greater Tanuki",
     "Glint-Eye Nephilim",
+    "Evacuation",
+    "Lux Cannon",
+    "Selesnya Guildmage",
+    "Necrogenesis",
+    "Murder of Crows",
+    "Ankle Shanker",
 ];

@@ -687,3 +687,81 @@ fn glint_eye_nephilim_draws_per_damage_and_pumps_by_discarding() {
     attack(&mut g, n, 1);
     assert_eq!(g.players[0].hand.len(), size + 3);
 }
+
+#[test]
+fn evacuation_returns_all_creatures() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let e = hand(&mut g, 0, "Evacuation");
+    cast_with(&mut g, e, first);
+    assert_eq!(g.obj(a).zone, Zone::Hand);
+    assert_eq!(g.obj(b).zone, Zone::Hand);
+}
+
+#[test]
+fn lux_cannon_charges_then_destroys_a_permanent() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Lux Cannon");
+    let e = put(&mut g, 1, "Search the Premises");
+    for _ in 0..3 {
+        g.objects[c.0 as usize].tapped = false;
+        act(&mut g, Action::Activate(c, 0));
+        settle(&mut g);
+    }
+    assert_eq!(g.obj(c).kind_counters, 3);
+    g.objects[c.0 as usize].tapped = false;
+    act(&mut g, Action::Activate(c, 1));
+    run(&mut g, pick(vec![Target::Object(e)]));
+    assert_eq!(g.obj(e).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).kind_counters, 0);
+}
+
+#[test]
+fn selesnya_guildmage_makes_saprolings_and_pumps() {
+    let mut g = game_with(2, 8);
+    let m = put(&mut g, 0, "Selesnya Guildmage");
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Saproling").len(), 1);
+    act(&mut g, Action::Activate(m, 1));
+    settle(&mut g);
+    assert_eq!(g.power(m), 3);
+}
+
+#[test]
+fn necrogenesis_exiles_a_creature_card_for_a_saproling() {
+    let mut g = game2();
+    let n = put(&mut g, 0, "Necrogenesis");
+    let dead = graveyard(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(n, 0));
+    run(&mut g, pick(vec![Target::Object(dead)]));
+    assert_eq!(g.obj(dead).zone, Zone::Exile);
+    assert_eq!(tokens(&g, 0, "Saproling").len(), 1);
+}
+
+#[test]
+fn murder_of_crows_loots_when_another_creature_dies() {
+    let mut g = game2();
+    put(&mut g, 0, "Murder of Crows");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let size = g.players[0].hand.len();
+    murder(&mut g, b, yes_or_first);
+    assert_eq!(g.players[0].hand.len(), size, "drew one, discarded one");
+    assert!(g.players[0].graveyard.len() >= 2, "Murder and the discard");
+}
+
+#[test]
+fn ankle_shanker_gives_the_team_first_strike_and_deathtouch() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Ankle Shanker");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(s));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    let k = g.keywords(b);
+    assert!(k.has(Keywords::FIRST_STRIKE) && k.has(Keywords::DEATHTOUCH));
+}
