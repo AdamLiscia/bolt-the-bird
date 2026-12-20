@@ -1,0 +1,180 @@
+//! NL Commander precons, lane RB: the unsupported cards of Eternal Bargain (c13), Evasive Maneuvers
+//! (c13), Plunder the Graves (c15), Limit Break (fic), Revival Trance (fic) and Everyone's Invited!
+//! (sld), card-only (no engine-core changes). Card text: assets/CMD_oracle_ext.json. Tests:
+//! tests/pre_rb.rs.
+#![allow(unused_imports)]
+
+use super::*;
+use bolt_core::LpPaEffect;
+
+const ENCHANTMENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    enchantments: true,
+    ..Filter::ANY
+};
+
+const PERMANENT: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    any_permanent: true,
+    ..Filter::ANY
+};
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        // ---- Changelings ----
+        "Impostor of the Sixth Pride" => s(&["Changeling"], |d, _| d.changeling = true),
+        "Universal Automaton" => s(&["Changeling"], |d, _| d.changeling = true),
+        "Skeletal Changeling" => s(&["Changeling", "{1}{B}: Regenerate this creature."], |d, _| {
+            d.changeling = true;
+            activated(d, "{1}{B}", false, vec![], vec![Effect::RegenerateSelf]);
+        }),
+        "Guardian Gladewalker" => s(
+            &[
+                "Changeling",
+                "When this creature enters, put a +1/+1 counter on target creature.",
+            ],
+            |d, _| {
+                d.changeling = true;
+                on(d, When::Enters, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+            },
+        ),
+        // ---- Creatures ----
+        "Kongming, \"Sleeping Dragon\"" => s(&["Other creatures you control get +1/+1."], |d, _| {
+            static_on(d, Scope::OtherYourCreatures, false, Keywords::NONE);
+            let st = d.statics.last_mut().expect("just added");
+            (st.power, st.toughness) = (1, 1);
+        }),
+        "Pilgrim's Eye" => s(
+            &["When this creature enters, you may search your library for a basic land card, reveal it, put it into your hand, then shuffle."],
+            |d, _| on(d, When::Enters, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]),
+        ),
+        "Thornwind Faeries" => s(&["{T}: This creature deals 1 damage to any target."], |d, _| {
+            activated(d, "", true, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
+        }),
+        "Verdant Force" => s(
+            &["At the beginning of each upkeep, create a 1/1 green Saproling creature token."],
+            |d, t| {
+                let e = Effect::CreateToken { who: Who::You, def: t.saproling, n: 1 };
+                on(d, When::Upkeep { your_turn_only: false }, vec![], vec![e]);
+            },
+        ),
+        "Tidal Force" => s(
+            &["At the beginning of each upkeep, you may tap or untap target permanent."],
+            |d, _| may(d, When::Upkeep { your_turn_only: false }, vec![PERMANENT], vec![Effect::TapOrUntap(0)]),
+        ),
+        "Indrik Stomphowler" => s(
+            &["When this creature enters, destroy target artifact or enchantment."],
+            |d, _| on(d, When::Enters, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]),
+        ),
+        "Viridian Zealot" => s(
+            &["{1}{G}, Sacrifice this creature: Destroy target artifact or enchantment."],
+            |d, _| {
+                let n = activated(d, "{1}{G}", false, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Blood Bairn" => s(&["Sacrifice another creature: This creature gets +2/+2 until end of turn."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::PumpSelf { power: 2, toughness: 2 }]);
+            d.activated[n].sacrifice_other_creature = true;
+        }),
+        "Marrow Bats" => s(&["Pay 4 life: Regenerate this creature."], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::RegenerateSelf]);
+            d.activated[n].life = 4;
+        }),
+        // ---- Artifacts ----
+        "Obelisk of Esper" => s(&["{T}: Add {W}, {U}, or {B}."], |d, _| {
+            d.mana = Some(ManaSource::of(&[Color::White, Color::Blue, Color::Black]));
+        }),
+        "Behemoth Sledge" => s(
+            &["Equipped creature gets +2/+2 and has trample and lifelink.", "Equip {3}"],
+            |d, _| {
+                attached(d, false, 2, 2, Keywords::TRAMPLE.with(Keywords::LIFELINK));
+                equip(d, "{3}");
+            },
+        ),
+        // ---- Spells ----
+        "Mulch" => s(
+            &["Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard."],
+            |d, _| spell(d, vec![], vec![Effect::RevealTopLandsToHandRestGraveyard(4)]),
+        ),
+        "Spider Spawning" => s(
+            &[
+                "Create a 1/2 green Spider creature token with reach for each creature card in your graveyard.",
+                "Flashback {6}{B}",
+            ],
+            |d, t| {
+                d.flashback = ManaCost::parse("{6}{B}");
+                spell(d, vec![], vec![Effect::CreateTokensPerGraveyardCreature { def: t.spider, tapped: false }]);
+            },
+        ),
+        "Barter in Blood" => s(&["Each player sacrifices two creatures of their choice."], |d, _| {
+            // APNAP (CR 101.4): the active player chooses first.
+            let effects = vec![
+                Effect::SacrificeCreatures { who: Who::ActivePlayer, n: 2 },
+                Effect::SacrificeCreatures { who: Who::NonActivePlayers, n: 2 },
+            ];
+            spell(d, vec![], effects);
+        }),
+        "Death Grasp" => s(&["Death Grasp deals X damage to any target. You gain X life."], |d, _| {
+            let effects = vec![
+                Effect::DamageX { to: Recipient::Target(0) },
+                Effect::LaneLpPa(LpPaEffect::GainLifeX),
+            ];
+            spell(d, vec![Filter::ANY], effects);
+        }),
+        "Golgari Charm" => s(
+            &[
+                "Choose one \u{2014}",
+                "\u{2022} All creatures get -1/-1 until end of turn.",
+                "\u{2022} Destroy target enchantment.",
+                "\u{2022} Regenerate each creature you control.",
+            ],
+            |d, _| {
+                modes(
+                    d,
+                    vec![
+                        Ability::new(
+                            vec![],
+                            vec![
+                                Effect::PumpAll { who: Who::You, power: -1, toughness: -1 },
+                                Effect::PumpAll { who: Who::EachOpponent, power: -1, toughness: -1 },
+                            ],
+                        ),
+                        Ability::new(vec![ENCHANTMENT], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![], vec![Effect::RegenerateEachCreatureYouControl]),
+                    ],
+                )
+            },
+        ),
+        _ => None,
+    }
+}
+
+/// The cards this lane scripted.
+pub const PRE_RB_SCRIPTED: &[&str] = &[
+    "Impostor of the Sixth Pride",
+    "Universal Automaton",
+    "Skeletal Changeling",
+    "Guardian Gladewalker",
+    "Kongming, \"Sleeping Dragon\"",
+    "Pilgrim's Eye",
+    "Thornwind Faeries",
+    "Verdant Force",
+    "Tidal Force",
+    "Indrik Stomphowler",
+    "Viridian Zealot",
+    "Blood Bairn",
+    "Marrow Bats",
+    "Obelisk of Esper",
+    "Behemoth Sledge",
+    "Mulch",
+    "Spider Spawning",
+    "Barter in Blood",
+    "Death Grasp",
+    "Golgari Charm",
+];
