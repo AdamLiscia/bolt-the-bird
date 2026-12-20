@@ -291,3 +291,94 @@ fn grinning_ignus_returns_itself_for_ccr_only_as_a_sorcery() {
     assert!(!g.items.is_empty());
     assert!(!g.legal_actions().contains(&Action::Activate(ignus2, 0)));
 }
+
+/// Kills `victim` with player 0's Murder, answering the dies trigger with `f`.
+fn murder(g: &mut Game, victim: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    let m = hand(g, 0, "Murder");
+    act(g, Action::Cast(m));
+    act(g, Action::Target(Target::Object(victim)));
+    run(g, |g: &Game| f(g));
+}
+
+#[test]
+fn hammer_of_purphoros_gives_haste_and_sacrifices_the_players_land_for_a_golem() {
+    let mut g = game2();
+    let hammer = put(&mut g, 0, "Hammer of Purphoros");
+    let fresh = g.add_card(0, cid("Mycosynth Fiend"), Zone::Battlefield);
+    assert!(
+        g.keywords(fresh).has(Keywords::HASTE),
+        "creatures you control have haste"
+    );
+    let theirs = put(&mut g, 1, "Mycosynth Fiend");
+    assert!(!g.keywords(theirs).has(Keywords::HASTE));
+    let forest = named(&g, 0, "Forest")[0];
+    let island = named(&g, 0, "Island")[0];
+    let legal = g.legal_actions();
+    assert!(
+        legal.contains(&Action::ActivateWith(hammer, 0, forest))
+            && legal.contains(&Action::ActivateWith(hammer, 0, island))
+    );
+    act(&mut g, Action::ActivateWith(hammer, 0, island));
+    settle(&mut g);
+    assert_eq!(g.obj(island).zone, Zone::Graveyard);
+    assert!(g.obj(hammer).tapped);
+    let golems = tokens(&g, 0, "Golem");
+    assert_eq!(golems.len(), 1);
+    let ty = g.types_of(golems[0]);
+    assert!(ty.creature && ty.artifact && ty.enchantment);
+    assert_eq!((g.power(golems[0]), g.toughness(golems[0])), (3, 3));
+    assert!(g.keywords(golems[0]).has(Keywords::HASTE));
+}
+
+#[test]
+fn omnath_makes_a_5_5_on_landfall_and_burns_when_an_elemental_dies() {
+    let mut g = game2();
+    put(&mut g, 0, "Omnath, Locus of Rage");
+    let land = hand(&mut g, 0, "Mountain");
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g);
+    let elementals = tokens(&g, 0, "Elemental");
+    assert_eq!(elementals.len(), 1);
+    let e = elementals[0];
+    assert_eq!((g.power(e), g.toughness(e)), (5, 5));
+    assert_eq!(
+        g.def_of(e).colors,
+        [false, false, false, true, true],
+        "red and green"
+    );
+    let before = life(&g);
+    murder(&mut g, e, pick(vec![Target::Player(1)]));
+    assert_eq!(
+        life(&g)[1],
+        before[1] - 3,
+        "another Elemental died: 3 to the chosen target"
+    );
+}
+
+#[test]
+fn omnath_itself_dying_deals_3_to_any_target() {
+    let mut g = game2();
+    let omnath = put(&mut g, 0, "Omnath, Locus of Rage");
+    let fiend = put(&mut g, 1, "Thunderbreak Regent");
+    murder(&mut g, omnath, pick(vec![Target::Object(fiend)]));
+    assert_eq!(g.obj(fiend).damage, 3);
+}
+
+#[test]
+fn verix_bladewing_makes_karox_only_when_kicked() {
+    let mut g = game2();
+    let v = hand(&mut g, 0, "Verix Bladewing");
+    cast_with(&mut g, v, first);
+    assert!(named(&g, 0, "Karox Bladewing").is_empty(), "not kicked: no Karox");
+    let mut g = game2();
+    let v = hand(&mut g, 0, "Verix Bladewing");
+    act(&mut g, Action::CastKicked(v));
+    run(&mut g, first);
+    let karox = named(&g, 0, "Karox Bladewing");
+    assert_eq!(karox.len(), 1);
+    let k = karox[0];
+    assert!(g.is_token(k) && g.types_of(k).legendary);
+    assert!(g.keywords(k).has(Keywords::FLYING));
+    assert_eq!((g.power(k), g.toughness(k)), (4, 4));
+    assert_eq!(g.def_of(k).colors, [false, false, false, true, false]);
+}

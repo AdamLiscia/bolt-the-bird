@@ -1767,6 +1767,10 @@ pub const GROWN_TOKENS: &[&str] = &[
     // 12-14 wanted batch (f3): Phyrexian Rebirth, Wurmquake.
     "horror_x_artifact_colorless", // "an X/X colorless Phyrexian Horror artifact creature token"
     "wurm_x_green_trample_toxic1", // "an X/X green Phyrexian Wurm creature token with trample and toxic 1"
+    // Cards week 12-20, lane WB: Omnath, Locus of Rage; Hammer of Purphoros; Verix Bladewing.
+    "elemental_5_5_red_green", // "a 5/5 red and green Elemental creature token"
+    "golem_3_3_enchantment_artifact", // "a 3/3 colorless Golem enchantment artifact creature token"
+    "karox_bladewing",         // "Karox Bladewing, a legendary 4/4 red Dragon creature token with flying"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2079,6 +2083,35 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             t.loyalty = Some(0);
             loyalty(&mut t, -1, Ability::new(vec![], vec![Effect::Surveil { n: 1 }]));
             loyalty(&mut t, -3, Ability::new(vec![], vec![draw(1)]));
+            Some(t)
+        }
+        // Omnath, Locus of Rage's landfall token.
+        "elemental_5_5_red_green" => Some(token(
+            "Elemental",
+            "Elemental",
+            5,
+            5,
+            Keywords::NONE,
+            [false, false, false, true, true],
+        )),
+        // Hammer of Purphoros: "a 3/3 colorless Golem enchantment artifact creature token".
+        "golem_3_3_enchantment_artifact" => {
+            let mut t = token("Golem", "Golem", 3, 3, Keywords::NONE, [false; 5]);
+            t.types.enchantment = true;
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Verix Bladewing: "Karox Bladewing, a legendary 4/4 red Dragon creature token with flying".
+        "karox_bladewing" => {
+            let mut t = token(
+                "Karox Bladewing",
+                "Dragon",
+                4,
+                4,
+                Keywords::FLYING,
+                [false, false, false, true, false],
+            );
+            t.types.legendary = true;
             Some(t)
         }
         _ => None,
