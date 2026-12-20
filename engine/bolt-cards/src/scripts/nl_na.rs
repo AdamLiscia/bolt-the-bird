@@ -184,6 +184,22 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, When::SubtypeYouControlEnters("Ally"), vec![], vec![fly]);
             },
         ),
+        // "Théoden or another Human you control": he is a Human himself.
+        "Théoden, King of Rohan" => s(
+            &["Whenever Théoden or another Human you control enters, target creature gains double strike until end of turn."],
+            |d, _| {
+                on(d, When::SubtypeYouControlEnters("Human"), vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::DOUBLE_STRIKE }]);
+            },
+        ),
+        // "Partner" is deck building only (CR 702.124).
+        "Bruse Tarl, Boorish Herder" => s(
+            &["Whenever Bruse Tarl enters or attacks, target creature you control gains double strike and lifelink until end of turn.", "Partner"],
+            |d, _| {
+                let grant = vec![Effect::Grant { slot: 0, keywords: Keywords::DOUBLE_STRIKE.with(Keywords::LIFELINK) }];
+                on(d, When::Enters, vec![YOUR_CREATURE], grant.clone());
+                on(d, When::Attacks, vec![YOUR_CREATURE], grant);
+            },
+        ),
         _ => None,
     }
 }

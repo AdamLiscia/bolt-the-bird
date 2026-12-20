@@ -698,3 +698,36 @@ fn seascape_aerialist_may_give_allies_flying() {
     assert!(g.keywords(scout).has(Keywords::FLYING) && g.keywords(a).has(Keywords::FLYING));
     assert!(!g.keywords(b).has(Keywords::FLYING), "Allies only");
 }
+
+#[test]
+fn theoden_gives_double_strike_when_a_human_enters() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let t = hand(&mut g, 0, "Théoden, King of Rohan");
+    cast_with(&mut g, t, pick(vec![Target::Object(b)]));
+    assert!(g.keywords(b).has(Keywords::DOUBLE_STRIKE));
+    let thief = hand(&mut g, 0, "Audacious Thief"); // a Human
+    let o = named(&g, 0, "Théoden, King of Rohan")[0];
+    cast_with(&mut g, thief, pick(vec![Target::Object(o)]));
+    assert!(g.keywords(o).has(Keywords::DOUBLE_STRIKE));
+}
+
+#[test]
+fn bruse_tarl_gives_double_strike_and_lifelink_on_enter_and_attack() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let t = hand(&mut g, 0, "Bruse Tarl, Boorish Herder");
+    cast_with(&mut g, t, pick(vec![Target::Object(b)]));
+    assert!(g.keywords(b).has(Keywords::DOUBLE_STRIKE) && g.keywords(b).has(Keywords::LIFELINK));
+
+    let mut g = game2();
+    let bruse = put(&mut g, 0, "Bruse Tarl, Boorish Herder");
+    attack(&mut g, bruse, 1);
+    let p = g.power(bruse);
+    assert_eq!(
+        g.players[1].life,
+        40 - 2 * p,
+        "double strike on the attack trigger"
+    );
+    assert_eq!(g.players[0].life, 40 + 2 * p, "lifelink");
+}
