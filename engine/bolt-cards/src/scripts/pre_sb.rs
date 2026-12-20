@@ -489,6 +489,24 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_subtype = Some("Goblin");
             },
         ),
+        // ---- Batch 7 ----
+        "Entreat the Dead" => s(&["Return X target creature cards from your graveyard to the battlefield.", "Miracle {X}{B}{B}"], |d, _| {
+            // "X target": a slot per possible target, exactly X of them filled (as Magus of the
+            // Candelabra); the miracle as Entreat the Angels'.
+            let mut a = Ability::new(vec![graveyard_cards(true, Controller::You); 20], (0..20).map(Effect::Reanimate).collect());
+            a.min_targets = Some(0);
+            a.targets_exactly_x = true;
+            d.spell = Some(a);
+            miracle(d, "{X}{B}{B}");
+        }),
+        "Treason of Isengard" => s(
+            &["Put up to one target instant or sorcery card from your graveyard on top of your library.", "Amass Orcs 2."],
+            |d, t| {
+                let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::You) };
+                let amass = Effect::Amass { subtype: "Orc", n: 2, def: t.orc_army };
+                d.spell = Some(up_to(vec![card], vec![Effect::ToLibrary(0, true), amass]));
+            },
+        ),
         _ => None,
     }
 }
@@ -560,4 +578,6 @@ pub const PRE_SB_SCRIPTED: &[&str] = &[
     "Grim Flayer",
     "Skyship Stalker",
     "Siege-Gang Lieutenant",
+    "Entreat the Dead",
+    "Treason of Isengard",
 ];

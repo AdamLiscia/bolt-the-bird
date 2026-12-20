@@ -1082,3 +1082,43 @@ fn siege_gang_lieutenant_makes_hasty_goblins_with_your_commander_and_flings_them
     run(&mut g, pick(vec![Target::Player(1)]));
     assert_eq!(life(&g)[1], 39);
 }
+
+#[test]
+fn entreat_the_dead_returns_exactly_x_creature_cards() {
+    let mut g = game2();
+    let a = graveyard(&mut g, 0, "Serra Angel");
+    let b = graveyard(&mut g, 0, "Grizzly Bears");
+    let c = graveyard(&mut g, 0, "Night Incarnate");
+    let e = hand(&mut g, 0, "Entreat the Dead");
+    act(&mut g, Action::CastX(e, 2));
+    let mut picked = vec![];
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        for x in [a, b] {
+            if !picked.contains(&x) && l.contains(&Action::Target(Target::Object(x))) {
+                picked.push(x);
+                return Action::Target(Target::Object(x));
+            }
+        }
+        l[0]
+    });
+    assert_eq!(
+        (g.obj(a).zone, g.obj(b).zone, g.obj(c).zone),
+        (Zone::Battlefield, Zone::Battlefield, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn treason_of_isengard_stacks_a_spell_and_amasses_two() {
+    let mut g = game2();
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    let t = hand(&mut g, 0, "Treason of Isengard");
+    cast_with(&mut g, t, pick(vec![Target::Object(bolt)]));
+    assert_eq!(top_cards(&g, 0, 1), vec![bolt]);
+    let army: Vec<ObjId> = g
+        .permanents(0)
+        .filter(|&x| g.is_token(x) && g.types_of(x).creature)
+        .collect();
+    assert_eq!(army.len(), 1);
+    assert_eq!(g.power(army[0]), 2);
+}
