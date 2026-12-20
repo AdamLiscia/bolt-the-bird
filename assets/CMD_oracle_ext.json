@@ -29369,5 +29369,26 @@
  },
  {
   "token": "bird_1_1_white_flying"
+ },
+ {
+  "token": "merfolk_1_1_blue_hexproof"
+ },
+ {
+  "token": "knight_2_2_white_blue_vigilance"
+ },
+ {
+  "token": "zombie_knight_2_2_black_menace"
+ },
+ {
+  "token": "villain_2_1_black_menace"
+ },
+ {
+  "token": "ape_villain_3_3_red_haste"
+ },
+ {
+  "token": "vampire_knight_1_1_black_lifelink"
+ },
+ {
+  "token": "crab_0_3_blue"
  }
 ]
