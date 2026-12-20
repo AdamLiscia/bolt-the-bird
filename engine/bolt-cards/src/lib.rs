@@ -1273,6 +1273,7 @@ mod tests {
             scripts::WEEK_WA_SCRIPTED,
             scripts::WEEK_WB_SCRIPTED,
             scripts::TRC_TA_SCRIPTED,
+            scripts::TRC_TB_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
