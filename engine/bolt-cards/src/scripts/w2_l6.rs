@@ -110,7 +110,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 loyalty(d, 1, Ability::new(vec![LAND, LAND], vec![Effect::UntapTarget(0), Effect::UntapTarget(1)]));
-                loyalty(d, -1, Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: t.beast_3, n: 1 }]));
+                loyalty(d, -1, Ability::new(vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("beast_3_3_green"), n: 1 }]));
                 let overrun = vec![
                     Effect::PumpAll { who: Who::You, power: 3, toughness: 3 },
                     Effect::GrantAll { who: Who::You, keywords: Keywords::TRAMPLE },
@@ -230,7 +230,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 on(d, When::ThisOrAnotherYouControlDiesWithSubtype("Goblin"), vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
-                let n = activated(d, "{3}{R}", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.goblin, n: 2 }]);
+                let n = activated(d, "{3}{R}", false, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red"), n: 2 }]);
                 d.activated[n].sacrifice_subtype = Some("Goblin");
             },
         ),
@@ -299,7 +299,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever another creature you control enters, General Kreat deals 1 damage to each opponent.",
             ],
             |d, t| {
-                on(d, When::YouAttackWithSubtype("Goblin"), vec![], vec![Effect::CreateTokensTappedAndAttacking { def: t.goblin, n: 1 }]);
+                on(d, When::YouAttackWithSubtype("Goblin"), vec![], vec![Effect::CreateTokensTappedAndAttacking { def: t.grown("goblin_1_1_red"), n: 1 }]);
                 on(d, When::AnotherCreatureYouControlEnters, vec![], vec![damage(1, Recipient::EachOpponent)]);
             },
         ),

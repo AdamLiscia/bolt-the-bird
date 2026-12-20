@@ -234,20 +234,6 @@ fn every_lane_w2_l8_card_is_supported() {
     }
 }
 
-#[test]
-#[ignore]
-fn list_support() {
-    let names: Vec<String> = serde_json::from_str(
-        &std::fs::read_to_string(std::env::var("HOME").unwrap() + "/bolt-handoff/w2_l8.json").unwrap(),
-    )
-    .unwrap();
-    let t = set("CMD").unwrap();
-    for n in names {
-        let ok = t.index_of(&n).map(|i| t.supported[i]);
-        println!("SUP {n}: {ok:?}");
-    }
-}
-
 fn hand_len(g: &Game, p: usize) -> usize {
     g.players[p].hand.len()
 }

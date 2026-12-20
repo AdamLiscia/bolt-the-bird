@@ -15,7 +15,7 @@ pub fn script(name: &str) -> Option<Script> {
     match name {
         // As Beetleback Chief's Goblin.
         "Goblin Instigator" => s(&["When this creature enters, create a 1/1 red Goblin creature token."], |d, t| {
-            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.goblin, n: 1 }]);
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red"), n: 1 }]);
         }),
         // As Fanatical Firebrand, without the tap.
         "Mogg Fanatic" => s(&["Sacrifice this creature: It deals 1 damage to any target."], |d, _| {

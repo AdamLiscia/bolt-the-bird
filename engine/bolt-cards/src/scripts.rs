@@ -1849,6 +1849,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "construct_4_4_artifact", // Retrofitter Foundry: "a 4/4 colorless Construct artifact creature token"
     "mouse_1_1_white",        // Three Blind Mice: "a 1/1 white Mouse creature token"
     "dragon_6_6_black_red_wake", // Wake the Dragon: the 6/6 flying, menace artifact-stealing Dragon
+    // Cards push 2 merge: Thragtusk and Garruk Wildspeaker ("a 3/3 green Beast creature token").
+    "beast_3_3_green",
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2687,6 +2689,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             });
             Some(t)
         }
+        // Thragtusk, Garruk Wildspeaker: "a 3/3 green Beast creature token".
+        "beast_3_3_green" => Some(token(
+            "Beast",
+            "Beast",
+            3,
+            3,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
         _ => None,
     }
 }

@@ -21,7 +21,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 let echo = ManaCost::parse("{1}{R}").expect("cost");
                 on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::Echo(echo)]);
-                let goblin = Effect::CreateToken { who: Who::You, def: t.goblin, n: 1 };
+                let goblin = Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red"), n: 1 };
                 on(d, When::Enters, vec![], vec![goblin]);
                 on(d, When::Dies, vec![], vec![goblin]);
             },

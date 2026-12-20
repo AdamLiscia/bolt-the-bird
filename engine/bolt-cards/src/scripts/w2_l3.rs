@@ -27,11 +27,11 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         // The shared 1/1 Goblin token, as Goblin Surprise.
         "Krenko's Command" => s(&["Create two 1/1 red Goblin creature tokens."], |d, t| {
-            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.goblin, n: 2 }]);
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red"), n: 2 }]);
         }),
         // Storm as Grapeshot.
         "Empty the Warrens" => s(&["Create two 1/1 red Goblin creature tokens.", "Storm"], |d, t| {
-            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.goblin, n: 2 }]);
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red"), n: 2 }]);
             on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpell { storm: true }]);
         }),
         "Slice in Twain" => s(&["Destroy target artifact or enchantment.", "Draw a card."], |d, _| {
@@ -63,7 +63,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["When this creature enters, you gain 5 life.", "When this creature leaves the battlefield, create a 3/3 green Beast creature token."],
             |d, t| {
                 on(d, When::Enters, vec![], vec![Effect::GainLife { who: Who::You, n: 5 }]);
-                on(d, When::LeavesBattlefield, vec![], vec![Effect::CreateToken { who: Who::You, def: t.beast_3, n: 1 }]);
+                on(d, When::LeavesBattlefield, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("beast_3_3_green"), n: 1 }]);
             },
         ),
         "Meditation Pools" => s(

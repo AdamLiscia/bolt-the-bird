@@ -30,7 +30,7 @@ pub fn script(name: &str) -> Option<Script> {
             d.activated[n].sacrifice_self = true;
         }),
         "Goblin Rally" => s(&["Create four 1/1 red Goblin creature tokens."], |d, t| {
-            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.goblin, n: 4 }]);
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("goblin_1_1_red"), n: 4 }]);
         }),
         // As Starstorm.
         "Savage Twister" => s(&["Savage Twister deals X damage to each creature."], |d, _| {
