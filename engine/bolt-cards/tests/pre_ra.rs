@@ -269,9 +269,36 @@ fn second_draw(g: &mut Game) {
 // (the existing recipe doesn't make them blue Frogs), Tribute to the Wild (each opponent
 // sacrifices an artifact or enchantment). The engine would choose: Nullmage Shepherd, Voice of the
 // Woods and Selesnya Evangel (`tap_untapped` taps the first N untapped creatures for the player).
-// New tokens needed: Storm Herd (1/1 white Pegasus with flying; `pegasus` is 2/2), Penumbra Spider
-// (2/4 black Spider with reach), Gargoyle Castle (3/4 colorless Gargoyle artifact with flying),
-// Gwyllion Hedge-Mage (1/1 white Kithkin Soldier; `kithkin` is green and white).
+// (Lane RE grew their four tokens and scripted Storm Herd, Penumbra Spider, Gargoyle Castle and
+// Gwyllion Hedge-Mage.)
+// Lane RE parks (what bolt-core lacks): Dauthi Horror ("can't be blocked by white creatures"),
+// Mercurial Chemister (damage equal to the discarded card's mana value), Arashi, the Sky Asunder
+// and Tornado Elemental (X / 6 damage to each creature with flying only; Tornado also assigns as
+// though unblocked), Dread Cacodemon (destroy all creatures your opponents control, then tap your
+// other creatures), Hunted Horror (a 3/3 green Centaur token with protection from black), Elderfang
+// Venom (a scope for attacking Elves you control), Miara, Thorn of the Glade (pay {1} and 1 life as
+// one cost), Eyeblight Massacre (non-Elf -2/-2; only the X version exists), Shaman of the Pack
+// (target opponent loses life per Elf you control), Rhys the Exiled (life per Elf you control; a
+// sacrifice-an-Elf cost), Immaculate Magistrate (counters per Elf you control), Lys Alana Scarblade
+// (discard-an-Elf cost; -X/-X per Elf), Stitch Together (threshold changes the destination),
+// Golden Ratio (draw per different power), Voice of Many (draw per opponent with fewer
+// creatures), Sylvan Messenger (every Elf among the top four to hand), Kaseto, Orochi Archmage
+// (can't-be-blocked grant plus a Snake-only pump), Slipstream Eel (attack only if the defender
+// controls an Island), Basandra, Battle Seraph (no spells during combat for every player; "attacks
+// this turn if able"), Dragon Whelp (sacrifice after four activations this turn), Haunted Fengraf
+// (a random creature card from your graveyard), Drove of Elves (P/T per green permanent),
+// Praetor's Counsel (whole graveyard to hand; no maximum hand size), Cobra Trap (its trap
+// condition), Orim's Thunder (kicked damage equal to the destroyed permanent's mana value), Vish
+// Kal (counters equal to the sacrificed creature's power; -1/-1 per counter removed), Grazilaxx
+// ("becomes blocked" bounce), Port of Karfell (mill, then a creature card from your graveyard onto
+// the battlefield tapped), Forgotten Creation (discard your hand, then draw that many), Guardian
+// Augmenter (a commander-creature scope), Wren's Run Packmaster (champion), Sigil Captain (an
+// "if it's 1/1" enters trigger), Footbottom Feast (any number of creature cards onto your library),
+// Ruthless Winnower (each upkeep, that player sacrifices a non-Elf), Prowess of the Fair (a
+// nontoken-Elf-to-your-graveyard trigger), Spawning Kraken (a subtype-list combat-damage trigger
+// and a 9/9 Kraken token).
+// Lane RE caps (existing recipes copied): Kazandu Tuskcaller and Acorn Catapult use the shared
+// `elephant_3` and `squirrel` tokens, which carry no color (as for Generous Gift and Chatterstorm).
 
 #[test]
 fn every_lane_pre_ra_card_is_supported() {
@@ -1610,4 +1637,21 @@ fn squallmonger_pings_fliers_and_players_for_any_activator() {
     assert_eq!(life(&g), vec![39, 39]);
     assert_eq!(g.obj(angel).damage, 1);
     assert_eq!(g.obj(bear).damage, 0);
+}
+
+#[test]
+fn crown_of_skemfar_grows_per_elf_and_returns_from_the_graveyard() {
+    let mut g = game2();
+    put(&mut g, 0, "Elvish Rejuvenator");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Crown of Skemfar");
+    cast_with(&mut g, c, pick(vec![Target::Object(bear)]));
+    assert_eq!((g.power(bear), g.toughness(bear)), (3, 3));
+    assert!(g.keywords(bear).has(Keywords::REACH));
+    put(&mut g, 0, "Elvish Rejuvenator");
+    assert_eq!(g.power(bear), 4);
+    let c = graveyard(&mut g, 0, "Crown of Skemfar");
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert!(g.players[0].hand.contains(&c));
 }

@@ -840,6 +840,22 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_pb.g13_any_player_activates = true;
             },
         ),
+        // Blanchwood Armor's scaled aura (per Elf), a reach grant, and pg_d1's graveyard return.
+        "Crown of Skemfar" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature gets +1/+1 for each Elf you control and has reach.",
+                "{2}{G}: Return this card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                anthem(d, Scope::Attached, 1, 1, Some(Scale::PerYouControlSubtype("Elf")));
+                attached(d, false, 0, 0, Keywords::REACH);
+                let n = activated(d, "{2}{G}", false, vec![], vec![Effect::ReturnSelfToHand]);
+                d.activated[n].from_graveyard = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -934,4 +950,5 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Vorosh, the Hunter",
     "Acorn Catapult",
     "Squallmonger",
+    "Crown of Skemfar",
 ];
