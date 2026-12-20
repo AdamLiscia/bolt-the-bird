@@ -183,6 +183,23 @@ pub fn script(name: &str) -> Option<Script> {
         "Unleash Fury" => s(&["Double the power of target creature until end of turn."], |d, _| {
             spell(d, vec![CREATURE], vec![Effect::DoublePower(0)])
         }),
+        // ---- Scions & Spellcraft ----
+        // As Black Mage's Rod (lane B): the granted attack trigger kept on the Equipment.
+        "Sage's Nouliths" => s(
+            &[
+                "Job select",
+                "Equipped creature gets +1/+0, has \"Whenever this creature attacks, untap target attacking creature,\" and is a Cleric in addition to its other types.",
+                "Hagneia \u{2014} Equip {3}",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::LaneLpB(bolt_core::LpBEffect::CreateTokenAttachSource(t.hero))]);
+                attached(d, false, 1, 0, Keywords::NONE);
+                let attacking = Filter { attacking: true, ..CREATURE };
+                on(d, When::EquippedAttacks, vec![attacking], vec![Effect::UntapTarget(0)]);
+                d.lp_b.equipped_subtype = Some("Cleric");
+                equip(d, "{3}");
+            },
+        ),
         _ => None,
     }
 }
@@ -205,4 +222,5 @@ pub const PRE_QB_SCRIPTED: &[&str] = &[
     "Rakish Heir",
     "Runehorn Hellkite",
     "Unleash Fury",
+    "Sage's Nouliths",
 ];

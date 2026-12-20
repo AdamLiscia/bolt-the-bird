@@ -411,3 +411,27 @@ fn unleash_fury_doubles_power() {
     assert_eq!(g.power(b), 4);
     assert_eq!(g.toughness(b), 2);
 }
+
+#[test]
+fn sages_nouliths_makes_a_cleric_hero_and_untaps_an_attacker() {
+    let mut g = game2();
+    let n = hand(&mut g, 0, "Sage's Nouliths");
+    cast_with(&mut g, n, first);
+    let hero = tokens(&g, 0, "Hero");
+    assert_eq!(hero.len(), 1);
+    assert_eq!(g.obj(n).attached_to.map(|a| a.0), Some(hero[0]));
+    assert_eq!(g.power(hero[0]), 2);
+    assert!(g.has_subtype(hero[0], "Cleric"));
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attach(&mut g, n, a);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(a));
+    act(&mut g, Action::Attack(b));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert!(g.obj(a).tapped);
+    assert!(!g.obj(b).tapped, "untapped by the Nouliths");
+}
