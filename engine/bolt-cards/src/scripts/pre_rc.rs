@@ -302,6 +302,19 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouDiscard, vec![], vec![pay, amass]);
             },
         ),
+        // As Volrath's Stronghold, for Zombie cards (Kindred ones included).
+        "Unholy Grotto" => s(&["{T}: Add {C}.", "{B}, {T}: Put target Zombie card from your graveyard on top of your library."], |d, _| {
+            d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+            let zombie = Filter { subtype: Some("Zombie"), ..graveyard_cards(false, Controller::You) };
+            activated(d, "{B}", true, vec![zombie], vec![Effect::ToLibrary(0, true)]);
+        }),
+        "Liliana's Reaver" => s(
+            &["Whenever this creature deals combat damage to a player, that player discards a card and you create a tapped 2/2 black Zombie creature token."],
+            |d, t| {
+                let discard = Effect::Discard { who: Who::OpponentThatPlayer, n: 1 };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![discard, Effect::LaneLpPa(LpPaEffect::TokenTapped(t.zombie))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -351,4 +364,6 @@ pub const PRE_RC_SCRIPTED: &[&str] = &[
     "Trostani Discordant",
     "Timeless Dragon",
     "Lazotep Chancellor",
+    "Unholy Grotto",
+    "Liliana's Reaver",
 ];

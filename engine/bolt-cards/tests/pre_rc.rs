@@ -791,3 +791,29 @@ fn lazotep_chancellor_amasses_on_discard() {
     assert_eq!(army.len(), 1);
     assert_eq!(g.power(army[0]), 2 + 1, "two counters, plus Temmet's draw pump");
 }
+
+#[test]
+fn unholy_grotto_stacks_a_zombie_card_on_top() {
+    let mut g = game2();
+    let grotto = put(&mut g, 0, "Unholy Grotto");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let servant = graveyard(&mut g, 0, "Wayward Servant");
+    act(&mut g, Action::Activate(grotto, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&servant) && !offered.contains(&bears));
+    run(&mut g, pick(vec![Target::Object(servant)]));
+    assert_eq!(top_cards(&g, 0, 1), vec![servant]);
+}
+
+#[test]
+fn lilianas_reaver_makes_them_discard_and_a_tapped_zombie() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Liliana's Reaver");
+    hand(&mut g, 1, "Grizzly Bears");
+    let n = g.players[1].hand.len();
+    attack(&mut g, r, 1);
+    assert_eq!(g.players[1].hand.len(), n - 1);
+    let z = tokens(&g, 0, "Zombie");
+    assert_eq!(z.len(), 1);
+    assert!(g.obj(z[0]).tapped);
+}
