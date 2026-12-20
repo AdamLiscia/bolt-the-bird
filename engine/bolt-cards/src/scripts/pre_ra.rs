@@ -823,6 +823,15 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![pay, Effect::CountersSelf { n: 6 }]);
             },
         ),
+        // Afterlife's "its controller creates" (`Who::ControllerOf` names a targeted player too),
+        // with Chatterstorm's Squirrel (cap: the shared `squirrel` token has no color set).
+        "Acorn Catapult" => s(
+            &["{1}, {T}: This artifact deals 1 damage to any target. That permanent's controller or that player creates a 1/1 green Squirrel creature token."],
+            |d, t| {
+                let e = vec![damage(1, Recipient::Target(0)), Effect::CreateToken { who: Who::ControllerOf(0), def: t.squirrel, n: 1 }];
+                activated(d, "{1}", true, vec![Filter::ANY], e);
+            },
+        ),
         _ => None,
     }
 }
@@ -915,4 +924,5 @@ pub const PRE_RA_SCRIPTED: &[&str] = &[
     "Nivix Guildmage",
     "Etherium-Horn Sorcerer",
     "Vorosh, the Hunter",
+    "Acorn Catapult",
 ];

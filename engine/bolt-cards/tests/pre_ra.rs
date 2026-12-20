@@ -1574,3 +1574,20 @@ fn vorosh_may_pay_for_six_counters_on_combat_damage() {
         assert_eq!(g.power(v), if yes { 12 } else { 6 });
     }
 }
+
+#[test]
+fn acorn_catapult_gives_the_damaged_player_or_controller_a_squirrel() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Acorn Catapult");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], 39);
+    assert_eq!(tokens(&g, 1, "Squirrel").len(), 1);
+    g.objects[c.0 as usize].tapped = false;
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(bear).damage, 1);
+    assert_eq!(tokens(&g, 1, "Squirrel").len(), 2);
+    assert!(tokens(&g, 0, "Squirrel").is_empty());
+}
