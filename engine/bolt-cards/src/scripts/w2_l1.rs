@@ -194,6 +194,20 @@ pub fn script(name: &str) -> Option<Script> {
                 d.entwine = ManaCost::parse("{2}{R}");
             },
         ),
+        // Lane L5's token park.
+        "Mabel, Heir to Cragflame" => s(
+            &[
+                "Other Mice you control get +1/+1.",
+                "When Mabel enters, create Cragflame, a legendary colorless Equipment artifact token with \"Equipped creature gets +1/+1 and has vigilance, trample, and haste\" and equip {2}.",
+            ],
+            |d, t| {
+                static_on(d, Scope::OtherYourSubtype("Mouse"), false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                st.power = 1;
+                st.toughness = 1;
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("cragflame"), n: 1 }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -213,4 +227,5 @@ pub const W2_L1_SCRIPTED: &[&str] = &[
     "Thrumming Hivepool",
     "Krenko, Tin Street Kingpin",
     "Goblin War Party",
+    "Mabel, Heir to Cragflame",
 ];

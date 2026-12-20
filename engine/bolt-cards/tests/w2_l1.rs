@@ -497,3 +497,23 @@ fn goblin_war_party_entwined_makes_goblins_then_pumps_and_hastes_them() {
     assert_eq!((g.power(gob[0]), g.toughness(gob[0])), (2, 2));
     assert!(g.keywords(gob[0]).has(Keywords::HASTE));
 }
+
+#[test]
+fn mabel_makes_cragflame_which_equips_for_two() {
+    let mut g = game2();
+    let m = hand(&mut g, 0, "Mabel, Heir to Cragflame");
+    cast_with(&mut g, m, first);
+    let c = named(&g, 0, "Cragflame");
+    assert_eq!(c.len(), 1);
+    assert!(g.is_token(c[0]) && g.def_of(c[0]).types.legendary && g.def_of(c[0]).types.artifact);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(c[0], 0));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(
+        (g.power(bears), g.toughness(bears)),
+        (3, 3),
+        "a Bear is no Mouse: Cragflame only"
+    );
+    let k = g.keywords(bears);
+    assert!(k.has(Keywords::VIGILANCE) && k.has(Keywords::TRAMPLE) && k.has(Keywords::HASTE));
+}
