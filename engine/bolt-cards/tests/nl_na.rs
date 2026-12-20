@@ -678,3 +678,23 @@ fn erinis_returns_a_land_from_the_graveyard_on_attack() {
     attack(&mut g, e, 1);
     assert_eq!(g.obj(land).zone, Zone::Battlefield);
 }
+
+#[test]
+fn lantern_scout_gives_your_creatures_lifelink_on_rally() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let l = hand(&mut g, 0, "Lantern Scout");
+    cast_with(&mut g, l, first);
+    assert!(g.keywords(b).has(Keywords::LIFELINK));
+}
+
+#[test]
+fn seascape_aerialist_may_give_allies_flying() {
+    let mut g = game2();
+    let scout = put(&mut g, 0, "Lantern Scout");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let a = hand(&mut g, 0, "Seascape Aerialist");
+    cast_with(&mut g, a, yes_or_first);
+    assert!(g.keywords(scout).has(Keywords::FLYING) && g.keywords(a).has(Keywords::FLYING));
+    assert!(!g.keywords(b).has(Keywords::FLYING), "Allies only");
+}

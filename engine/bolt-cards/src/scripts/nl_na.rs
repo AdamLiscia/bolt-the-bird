@@ -170,6 +170,20 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![land], vec![Effect::Reanimate(0)]);
             },
         ),
+        // "This creature or another Ally you control": it is an Ally itself.
+        "Lantern Scout" => s(
+            &["Rally — Whenever this creature or another Ally you control enters, creatures you control gain lifelink until end of turn."],
+            |d, _| {
+                on(d, When::SubtypeYouControlEnters("Ally"), vec![], vec![Effect::GrantAll { who: Who::You, keywords: Keywords::LIFELINK }]);
+            },
+        ),
+        "Seascape Aerialist" => s(
+            &["Whenever this creature or another Ally you control enters, you may have Ally creatures you control gain flying until end of turn."],
+            |d, _| {
+                let fly = Effect::GrantSubtypeYouControlEot { sub: "Ally", keywords: Keywords::FLYING };
+                may(d, When::SubtypeYouControlEnters("Ally"), vec![], vec![fly]);
+            },
+        ),
         _ => None,
     }
 }
