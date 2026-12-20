@@ -32092,5 +32092,94 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "54"
+ },
+ {
+  "name": "Jean-Luc Picard, Luminary",
+  "mana_cost": "{1}{U}{R}{W}",
+  "cmc": 4.0,
+  "type_line": "Legendary Creature \u2014 Human Officer",
+  "oracle_text": "Whenever another historic permanent you control with mana value 3 or greater enters, draw a card. (Artifacts, legendaries, and Sagas are historic.)\nSeek out \u2014 Whenever you draw your second card each turn, put a +1/+1 counter on up to one other target creature and two charge counters on up to one target Spacecraft.",
+  "power": "2",
+  "toughness": "4",
+  "keywords": [
+   "Seek",
+   "Seek out"
+  ],
+  "colors": [
+   "R",
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "14"
+ },
+ {
+  "name": "Worf, Defiant Commander",
+  "mana_cost": "{2}{R}{W}{B}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Klingon Warrior Officer",
+  "oracle_text": "When Worf enters, create a 2/1 red Klingon Warrior creature token with haste.\nBattlefront \u2014 Whenever you attack, exile the top X cards of your library, where X is the number of opponents you attacked this turn. Until the end of your next turn, you may play those cards.",
+  "power": "3",
+  "toughness": "4",
+  "keywords": [
+   "Battlefront"
+  ],
+  "colors": [
+   "B",
+   "R",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "4"
+ },
+ {
+  "name": "Commander Spock",
+  "mana_cost": "{2}{G}{W}{U}",
+  "cmc": 5.0,
+  "type_line": "Legendary Creature \u2014 Vulcan Human Scientist",
+  "oracle_text": "Strange new worlds \u2014 Whenever Commander Spock enters or attacks, reveal the top card of your library. You may cast that card without paying its mana cost if that spell's mana value is equal to or less than the number of differently named lands you control. If it's a land card, you may put it onto the battlefield tapped. If that card is still on top of your library, draw a card.",
+  "power": "3",
+  "toughness": "5",
+  "keywords": [
+   "Strange new worlds"
+  ],
+  "colors": [
+   "G",
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "2"
+ },
+ {
+  "name": "The Borg Queen",
+  "mana_cost": "{4}{W}{U}{B}",
+  "cmc": 7.0,
+  "type_line": "Legendary Artifact Creature \u2014 Borg Noble",
+  "oracle_text": "Artifact creatures you control get +2/+2.\nWhenever The Borg Queen enters or attacks, target opponent exiles cards from the top of their library until they exile a creature card. Assimilate that card. They put the rest on the bottom in a random order. (To assimilate a card, put it onto the battlefield under your control with a +1/+1 counter. It's a Borg artifact creature and loses all other creature types.)",
+  "power": "4",
+  "toughness": "4",
+  "keywords": [
+   "Assimilate"
+  ],
+  "colors": [
+   "B",
+   "U",
+   "W"
+  ],
+  "rarity": "mythic",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "1"
  }
 ]

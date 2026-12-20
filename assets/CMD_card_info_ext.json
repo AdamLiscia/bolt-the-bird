@@ -12915,5 +12915,38 @@
    "Artifact",
    "Creature"
   ]
+ },
+ {
+  "name": "Jean-Luc Picard, Luminary",
+  "color": "WUR",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Worf, Defiant Commander",
+  "color": "WBR",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Commander Spock",
+  "color": "WUG",
+  "rarity": "mythic",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "The Borg Queen",
+  "color": "WUB",
+  "rarity": "mythic",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
  }
 ]
