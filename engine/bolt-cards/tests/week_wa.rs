@@ -326,7 +326,11 @@ fn every_lane_week_wa_card_is_supported() {
     // Streams, Kopala, Kumena, Llanowar Reborn, Mist Dancer, Singer of Swift Rivers, Svyelun,
     // Thassa, Thieving Skydiver, Xolatoyac, Zegana, Ruinous Intrusion, Acclaimed Contender, Arvad,
     // Conjurer's Mantle, Elenda and Azor, Fell the Mighty, Haakon, Herald of Hoofbeats, Knights of
-    // the Black Rose, Liliana's Standard Bearer, Sidar Jabari, Vodalian Wave-Knight.
+    // the Black Rose, Liliana's Standard Bearer, Sidar Jabari, Vodalian Wave-Knight, Coralhelm
+    // Commander (no level-gated keywords or lord), Locthwain Lancer (no nontoken-Knight-dies
+    // trigger), Knights' Charge (no return-all-Knights), Quandrix Command (no shuffle-three mode),
+    // Knight of the Last Breath (no sacrifice-another-nontoken cost), Silverwing Squadron (missing
+    // Knight token), Syr Elenora (no power-only hand-size P/T).
     for &name in bolt_cards::scripts::WEEK_WA_SCRIPTED {
         supported(name);
     }
@@ -1430,4 +1434,120 @@ fn ravenform_exiles_and_gives_its_controller_a_bird() {
     assert_eq!(birds.len(), 1);
     assert!(g.keywords(birds[0]).has(Keywords::FLYING));
     assert!(tokens(&g, 0, "Bird").is_empty());
+}
+
+#[test]
+fn deeproot_elite_counters_a_merfolk_when_another_merfolk_enters() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Deeproot Elite");
+    let m = hand(&mut g, 0, "Merfolk Mistbinder");
+    cast_with(&mut g, m, answer(Some(Target::Object(e)), true));
+    assert_eq!(g.obj(e).counters, 1);
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, answer(Some(Target::Object(e)), true));
+    assert_eq!(g.obj(e).counters, 1, "not a Merfolk");
+}
+
+#[test]
+fn merfolk_skydiver_counters_on_entering_and_proliferates() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let s = cast_at(&mut g, 0, "Merfolk Skydiver", Target::Object(bears));
+    assert_eq!(g.obj(bears).counters, 1);
+    for name in ["Forest", "Island", "Forest", "Island", "Forest"] {
+        put(&mut g, 0, name);
+    }
+    act(&mut g, Action::Activate(s, 0));
+    while !matches!(g.pending, Pending::Decide(0)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Pick(bears));
+    act(&mut g, Action::Yes);
+    settle(&mut g);
+    assert_eq!(g.obj(bears).counters, 2);
+}
+
+#[test]
+fn benthic_biomancer_adapts_and_loots() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Benthic Biomancer");
+    put(&mut g, 0, "Island");
+    put(&mut g, 0, "Island");
+    let (cards, hand_n) = (lib(&g, 0), g.players[0].hand.len());
+    act(&mut g, Action::Activate(b, 0));
+    run(&mut g, first);
+    assert_eq!(g.obj(b).counters, 1);
+    assert_eq!(lib(&g, 0), cards - 1, "drew");
+    assert_eq!(g.players[0].hand.len(), hand_n, "and discarded");
+}
+
+#[test]
+fn valiant_knight_pumps_and_gives_knights_double_strike() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Valiant Knight");
+    let k = put(&mut g, 0, "Corpse Knight");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert_eq!(g.power(k), 3);
+    assert_eq!(g.power(v), 3, "other Knights");
+    for _ in 0..5 {
+        put(&mut g, 0, "Plains");
+    }
+    act(&mut g, Action::Activate(v, 0));
+    settle(&mut g);
+    assert!(g.keywords(v).has(Keywords::DOUBLE_STRIKE));
+    assert!(g.keywords(k).has(Keywords::DOUBLE_STRIKE));
+    assert!(!g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
+}
+
+#[test]
+fn exsanguinator_cavalry_grows_the_knight_that_connected_and_makes_blood() {
+    let mut g = game2();
+    put(&mut g, 0, "Exsanguinator Cavalry");
+    let k = put(&mut g, 0, "Corpse Knight");
+    attack(&mut g, k, 1);
+    assert_eq!(g.obj(k).counters, 1);
+    assert_eq!(tokens(&g, 0, "Blood").len(), 1);
+}
+
+#[test]
+fn wintermoor_commander_counts_knights_and_shields_another_on_attack() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Wintermoor Commander");
+    assert_eq!((g.power(w), g.toughness(w)), (2, 1));
+    let k = put(&mut g, 0, "Corpse Knight");
+    assert_eq!(g.toughness(w), 2);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(w));
+    act(&mut g, Action::FinishAttacks);
+    let offered = object_targets(&g);
+    assert!(offered.contains(&k) && !offered.contains(&w), "another Knight");
+    act(&mut g, Action::Target(Target::Object(k)));
+    settle(&mut g);
+    assert!(g.keywords(k).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn tributary_instructor_draws_when_a_countered_creature_dies() {
+    for counter in [true, false] {
+        let mut g = game2();
+        put(&mut g, 0, "Tributary Instructor");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        if counter {
+            cast_at(&mut g, 0, "Merfolk Skydiver", Target::Object(bears));
+            assert_eq!(g.obj(bears).counters, 1);
+        }
+        let cards = lib(&g, 0);
+        last_kiss(&mut g, bears, true);
+        settle(&mut g);
+        let want = if counter { 1 } else { 0 };
+        // Last Kiss at a 3/3 bear: kill it with a second one.
+        if g.obj(bears).zone == Zone::Battlefield {
+            last_kiss(&mut g, bears, true);
+            settle(&mut g);
+        }
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+        assert_eq!(lib(&g, 0), cards - want, "counter {counter}");
+    }
 }

@@ -5,7 +5,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpOEffect, LpPaEffect};
+use bolt_core::{LpOEffect, LpPaEffect, LpVEffect};
 
 /// Extort (CR 702.101), as lane V's: "Whenever you cast a spell, you may pay {W/B}. If you do,
 /// each opponent loses 1 life and you gain that much life."
@@ -677,6 +677,75 @@ pub fn script(name: &str) -> Option<Script> {
                 foretell(d, "{U}");
             },
         ),
+        "Deeproot Elite" => s(
+            &["Whenever another Merfolk you control enters, put a +1/+1 counter on target Merfolk you control."],
+            |d, _| {
+                let merfolk = Filter { subtype: Some("Merfolk"), ..YOUR_CREATURE };
+                on(d, When::AnotherYouControlEntersWithSubtype("Merfolk"), vec![merfolk], vec![Effect::Counters { slot: 0, n: 1 }]);
+            },
+        ),
+        "Merfolk Skydiver" => s(
+            &[
+                "When this creature enters, put a +1/+1 counter on target creature you control.",
+                "{3}{G}{U}: Proliferate.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                activated(d, "{3}{G}{U}", false, vec![], vec![Effect::Proliferate]);
+            },
+        ),
+        // Adapt as Scurry Oak's; the counters trigger as Herd Baloth's.
+        "Benthic Biomancer" => s(
+            &[
+                "{1}{U}: Adapt 1.",
+                "Whenever one or more +1/+1 counters are put on this creature, draw a card, then discard a card.",
+            ],
+            |d, _| {
+                activated(d, "{1}{U}", false, vec![], vec![Effect::AdaptSelf(1)]);
+                on(d, When::PlusCountersPutOnThis, vec![], vec![draw(1), Effect::Discard { who: Who::You, n: 1 }]);
+            },
+        ),
+        // Jirina's subtype grant.
+        "Valiant Knight" => s(
+            &["Other Knights you control get +1/+1.", "{3}{W}{W}: Knights you control gain double strike until end of turn."],
+            |d, _| {
+                lord(d, "Knight");
+                let grant = Effect::GrantSubtypeYouControlEot { sub: "Knight", keywords: Keywords::DOUBLE_STRIKE };
+                activated(d, "{3}{W}{W}", false, vec![], vec![grant]);
+            },
+        ),
+        // Stensia Masquerade's per-creature trigger, with the counter on that creature.
+        "Exsanguinator Cavalry" => s(
+            &["Whenever a Knight you control deals combat damage to a player, put a +1/+1 counter on that creature and create a Blood token."],
+            |d, t| {
+                let when = When::LpVYourSubtypeDealsCombatDamageToPlayerIt("Knight");
+                let blood = Effect::CreateToken { who: Who::You, def: t.blood, n: 1 };
+                on(d, when, vec![], vec![Effect::LaneLpV(LpVEffect::CounterOnExtra), blood]);
+            },
+        ),
+        "Wintermoor Commander" => s(
+            &[
+                "Wintermoor Commander's toughness is equal to the number of Knights you control.",
+                "Whenever this creature attacks, another target Knight you control gains indestructible until end of turn.",
+            ],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness, st.scale) = (0, 1, Some(Scale::PerYouControlSubtype("Knight")));
+                let knight = Filter { subtype: Some("Knight"), other: true, ..YOUR_CREATURE };
+                on(d, When::Attacks, vec![knight], vec![Effect::Grant { slot: 0, keywords: Keywords::INDESTRUCTIBLE }]);
+            },
+        ),
+        // Mentor as Danny Pink's; the death trigger as Marchesa's.
+        "Tributary Instructor" => s(
+            &["Mentor", "Whenever a creature you control with a +1/+1 counter on it dies, draw a card."],
+            |d, _| {
+                let lesser = Filter { attacking: true, power_less_than_source: true, ..CREATURE };
+                on(d, When::Attacks, vec![lesser], vec![Effect::Counters { slot: 0, n: 1 }]);
+                d.lp_pa.counter_creature_dies_trigger = Some(d.triggers.len());
+                on(d, When::Never, vec![], vec![draw(1)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -758,4 +827,11 @@ pub const WEEK_WA_SCRIPTED: &[&str] = &[
     "Foulmire Knight // Profane Insight",
     "Order of Midnight // Alter Fate",
     "Ravenform",
+    "Deeproot Elite",
+    "Merfolk Skydiver",
+    "Benthic Biomancer",
+    "Valiant Knight",
+    "Exsanguinator Cavalry",
+    "Wintermoor Commander",
+    "Tributary Instructor",
 ];
