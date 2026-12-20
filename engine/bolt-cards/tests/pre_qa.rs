@@ -350,3 +350,83 @@ fn caress_of_phyrexia_hits_the_target_player() {
     assert_eq!(g.players[1].life, 37);
     assert_eq!(g.players[1].poison, 3);
 }
+
+#[test]
+fn vulturous_zombie_grows_when_a_card_hits_an_opponents_graveyard() {
+    let mut g = game2();
+    let z = put(&mut g, 0, "Vulturous Zombie");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    murder(&mut g, bear, first);
+    assert_eq!(g.power(z), 4, "the Bears; Murder went to our graveyard");
+}
+
+#[test]
+fn ikra_gains_life_equal_to_the_hitters_toughness() {
+    let mut g = game2();
+    put(&mut g, 0, "Ikra Shidiqi, the Usurper");
+    let bear = put(&mut g, 0, "Colossal Dreadmaw");
+    attack(&mut g, bear, 1);
+    assert_eq!(life(&g), vec![46, 34]);
+}
+
+#[test]
+fn spitting_image_copies_and_retraces() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Spitting Image");
+    cast_with(&mut g, s, pick(vec![Target::Object(bear)]));
+    assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
+    assert_eq!(g.obj(s).zone, Zone::Graveyard);
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::CastWith(s, land));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!(g.obj(land).zone, Zone::Graveyard, "discarded");
+    assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 2);
+}
+
+#[test]
+fn festercreep_shrinks_every_other_creature() {
+    let mut g = game2();
+    let f = hand(&mut g, 0, "Festercreep");
+    cast_with(&mut g, f, first);
+    assert_eq!(g.power(f), 1);
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let mine = put(&mut g, 0, "Colossal Dreadmaw");
+    act(&mut g, Action::Activate(f, 0));
+    settle(&mut g);
+    assert_eq!((g.power(f), g.power(bear), g.power(mine)), (0, 1, 5));
+}
+
+#[test]
+fn solidarity_of_heroes_doubles_counters_with_strive() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Colossal Dreadmaw");
+    g.objects[a.0 as usize].counters = 2;
+    g.objects[b.0 as usize].counters = 1;
+    let s = hand(&mut g, 0, "Solidarity of Heroes");
+    act(&mut g, Action::CastModal(s, 1));
+    run(&mut g, pick(vec![Target::Object(a), Target::Object(b)]));
+    assert_eq!((g.power(a), g.power(b)), (6, 8));
+}
+
+#[test]
+fn dreadship_reef_stores_and_releases_blue_or_black() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Dreadship Reef");
+    act(&mut g, Action::Activate(r, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(r).kind_counters, 1);
+    g.objects[r.0 as usize].kind_counters = 3;
+    let pool = g.players[0].pool.len();
+    act(&mut g, Action::Activate(r, 2)); // X = 2
+    settle(&mut g);
+    assert_eq!(g.obj(r).kind_counters, 1);
+    assert_eq!(g.players[0].pool.len(), pool + 2);
+    assert!(g.players[0]
+        .pool
+        .iter()
+        .rev()
+        .take(2)
+        .all(|m| m.colors == [false, true, true, false, false]));
+}
