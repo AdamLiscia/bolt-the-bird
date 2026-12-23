@@ -443,3 +443,235 @@ fn a_creature_that_died_under_maskwood_nexus_was_a_horror() {
         }
     }
 }
+
+/// Seat 0's Oko makes `x` a 3/3 Elk: "It loses all abilities and becomes a green Elk creature with base
+/// power and toughness 3/3."
+fn elk(g: &mut Game, x: ObjId) {
+    let oko = put(g, 0, "Oko, Thief of Crowns");
+    g.objects[oko.0 as usize].loyalty = 4;
+    act(g, Action::Loyalty(oko, 1));
+    run(g, pick(vec![Target::Object(x)]));
+    assert!(g.types_of(x).creature && g.has_subtype(x, "Elk"));
+}
+
+/// `x` is an Elk and has no other subtype.
+fn only_elk(g: &Game, x: ObjId, what: &str) {
+    assert!(g.has_subtype(x, "Elk"), "{what}");
+    let others = OTHER_SUBTYPES.split_whitespace();
+    for t in others.chain(["Goblin", "Elf", "Bear", "Shapeshifter", "Raccoon", "Elemental"]) {
+        assert!(!g.has_subtype(x, t), "{what}: {t} (CR 205.1a)");
+    }
+}
+
+#[test]
+fn an_elk_of_okos_loses_the_subtypes_of_its_other_card_types() {
+    for n in [2, 4] {
+        for name in [
+            "Strength Bobblehead",
+            "Smuggler's Copter",
+            "Borg Scout Sphere",
+            "Changeling Outcast",
+            "Llanowar Elves",
+        ] {
+            let mut g = multi(n);
+            let x = put(&mut g, n - 1, name);
+            elk(&mut g, x);
+            let t = g.types_of(x);
+            assert!(!t.artifact && !t.enchantment && !t.land, "{name}");
+            only_elk(&g, x, name);
+        }
+    }
+}
+
+/// CR 205.4b: "Changing an object's card types or subtypes won't change its supertypes."
+#[test]
+fn an_elk_of_okos_keeps_its_supertypes() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, n - 1, "Bello, Bard of the Brambles");
+        elk(&mut g, x);
+        assert!(g.types_of(x).legendary);
+        only_elk(&g, x, "a legendary creature");
+    }
+}
+
+/// A land that's a creature loses its land types with the card type, and stays basic; the lands beside
+/// it change nothing.
+#[test]
+fn a_land_made_an_elk_has_no_land_type_and_stays_basic() {
+    for n in [2, 4] {
+        for name in ["Forest", "Planar Nexus"] {
+            let mut g = multi(n);
+            let x = put(&mut g, 0, name);
+            // "It's an Elemental creature. It's still a land."
+            g.objects[x.0 as usize].eot_creature = Some((u32::MAX, 0, 0, "Elemental", Keywords::NONE));
+            assert!(g.types_of(x).creature && g.types_of(x).land && g.has_subtype(x, "Elemental"));
+            let land_type = if name == "Forest" { "Forest" } else { "Gate" };
+            assert!(g.has_subtype(x, land_type));
+            elk(&mut g, x);
+            assert!(!g.types_of(x).land);
+            assert_eq!(g.types_of(x).basic, name == "Forest", "CR 205.4b");
+            put(&mut g, 0, "Urborg, Tomb of Yawgmoth");
+            only_elk(&g, x, name);
+            assert!(g.mana_sources(0).iter().all(|s| s.0 != x), "{name} makes no mana");
+        }
+    }
+}
+
+/// Coat of Arms counts the type Oko gave, and not the one he took.
+#[test]
+fn an_elk_of_okos_shares_only_elk_for_coat_of_arms() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let ring = put(&mut g, n - 1, "Sol Ring");
+        put(&mut g, 0, "Changeling Outcast");
+        elk(&mut g, ring);
+        put(&mut g, 0, "Coat of Arms");
+        assert_eq!(g.power(ring), 4, "an Elk, as the changeling is");
+
+        let mut g = multi(n);
+        let elf = put(&mut g, n - 1, "Llanowar Elves");
+        let other = put(&mut g, 0, "Llanowar Elves");
+        elk(&mut g, elf);
+        put(&mut g, 0, "Coat of Arms");
+        assert_eq!((g.power(elf), g.power(other)), (3, 1), "no Elf any more");
+    }
+}
+
+/// Noggle the Mind: "Enchanted creature loses all abilities and is a colorless Noggle with base power and
+/// toughness 1/1." Only its creature types go: a Vehicle stays one (CR 205.1b).
+#[test]
+fn a_noggled_vehicle_is_a_noggle_and_still_a_vehicle() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let two = copters(&mut g);
+        put(&mut g, 0, "Maskwood Nexus");
+        assert!(g.has_subtype(two[0], "Goblin"));
+        let aura = hand(&mut g, 0, "Noggle the Mind");
+        cast_with(&mut g, aura, pick(vec![Target::Object(two[0])]));
+        assert!(g.types_of(two[0]).artifact && g.types_of(two[0]).creature);
+        for (t, has) in [
+            ("Noggle", true),
+            ("Vehicle", true),
+            ("Goblin", false),
+            ("Food", false),
+        ] {
+            assert_eq!(g.has_subtype(two[0], t), has, "{t}");
+        }
+        assert!(g.has_subtype(two[1], "Goblin"), "the other one isn't enchanted");
+    }
+}
+
+/// March of the World Ooze: "Creatures you control have base power and toughness 6/6 and are Oozes in
+/// addition to their other types."
+#[test]
+fn kindred_dominance_offers_the_type_march_of_the_world_ooze_gives() {
+    for n in [2, 4] {
+        for name in ["Kindred Dominance", "Kindred Judgment"] {
+            let mut g = multi(n);
+            let lions = put(&mut g, 0, "Savannah Lions");
+            put(&mut g, n - 1, "March of the World Ooze");
+            let bears = put(&mut g, n - 1, "Grizzly Bears");
+            let c = hand(&mut g, 0, name);
+            let mut seen: Vec<String> = Vec::new();
+            cast_with(&mut g, c, |g| {
+                let Some(k) = g.lppb.g13.pick.as_ref() else {
+                    return first(g);
+                };
+                seen = k.options.clone();
+                let ooze = seen
+                    .iter()
+                    .position(|t| t == "Ooze")
+                    .expect("the Bear is an Ooze");
+                Action::Mode(ooze as u8)
+            });
+            assert_eq!(seen, ["Bear", "Cat", "Ooze", ""], "{name}, {n} seats");
+            assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+            assert_eq!(g.obj(lions).zone, Zone::Graveyard);
+        }
+    }
+}
+
+/// Types given by Auras: Angelic Destiny ("is an Angel in addition to its other types") and Witness
+/// Protection ("is a green and white Citizen creature").
+#[test]
+fn kindred_dominance_offers_the_types_auras_give() {
+    for n in [2, 4] {
+        for (aura, want) in [
+            ("Angelic Destiny", vec!["Angel", "Bear", ""]),
+            ("Witness Protection", vec!["Citizen", ""]),
+        ] {
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let a = hand(&mut g, 0, aura);
+            cast_with(&mut g, a, pick(vec![Target::Object(bears)]));
+            let c = hand(&mut g, 0, "Kindred Dominance");
+            let mut seen: Vec<String> = Vec::new();
+            cast_with(&mut g, c, |g| {
+                let Some(k) = g.lppb.g13.pick.as_ref() else {
+                    return first(g);
+                };
+                seen = k.options.clone();
+                Action::Mode(0)
+            });
+            assert_eq!(seen, want, "{aura}, {n} seats");
+            assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+        }
+    }
+}
+
+#[test]
+fn a_given_type_is_shared_for_winnowing_and_basalt_ravager() {
+    for n in [2, 4] {
+        for march in [false, true] {
+            let mut g = multi(n);
+            let two = ["Grizzly Bears", "Savannah Lions"].map(|name| put(&mut g, 0, name));
+            if march {
+                put(&mut g, 0, "March of the World Ooze");
+            }
+            let c = hand(&mut g, 0, "Basalt Ravager");
+            cast_with(&mut g, c, pick(vec![Target::Player(n - 1)]));
+            let x = if march { 3 } else { 1 };
+            assert_eq!(life(&g)[n - 1], 40 - x, "{n} seats, March: {march}");
+
+            let c = hand(&mut g, 0, "Winnowing");
+            cast_with(&mut g, c, |g| {
+                let a = Action::Pick(two[0]);
+                if g.legal_actions().contains(&a) {
+                    a
+                } else {
+                    first(g)
+                }
+            });
+            assert_eq!(g.obj(two[0]).zone, Zone::Battlefield);
+            let other = if march { Zone::Battlefield } else { Zone::Graveyard };
+            assert_eq!(g.obj(two[1]).zone, other, "{n} seats, March: {march}");
+        }
+    }
+}
+
+/// What the dead creature was counts, not what its card is in its owner's graveyard: seat 0 controlled
+/// it, and only its owner has a Maskwood Nexus.
+#[test]
+fn a_stolen_creature_was_no_horror_by_its_owners_maskwood_nexus() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, n - 1, "Maskwood Nexus");
+        let x = put(&mut g, n - 1, "Fire Elemental");
+        for name in ["Control Magic", "Endless Evil"] {
+            let aura = hand(&mut g, 0, name);
+            cast_with(&mut g, aura, pick(vec![Target::Object(x)]));
+            assert_eq!(g.obj(aura).zone, Zone::Battlefield, "{name}");
+        }
+        assert_eq!(g.obj(x).controller, 0);
+        assert!(!g.has_subtype(x, "Horror"));
+        g.objects[x.0 as usize].damage = 50;
+        act(&mut g, Action::PassPriority);
+        settle(&mut g);
+        assert_eq!(g.obj(x).zone, Zone::Graveyard);
+        assert!(g.has_subtype(x, "Horror"), "the card is one there");
+        assert_eq!(named(&g, 0, "Endless Evil").len(), 0);
+        let there = g.players[0].graveyard.iter();
+        assert_eq!(there.filter(|&&c| g.def_of(c).name == "Endless Evil").count(), 1);
+    }
+}
