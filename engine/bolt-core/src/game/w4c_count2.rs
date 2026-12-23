@@ -2,7 +2,7 @@
 //!
 //! - [`W4cCount2Count`]: more numbers, each usable wherever a [`W3cACount`] is
 //!   ([`W4cCount2Count::count`]).
-//! - [`W4cCount2Ext::enters_x`]: "when this enters" abilities whose X is the X it was cast with, or
+//! - (for now, see the end of the file) [`W4cCount2Ext::enters_x`]: "when this enters" abilities whose X is the X it was cast with, or
 //!   the times it was kicked (CR 107.3m). The number is fixed as the ability triggers, so it's still
 //!   right once the permanent has left.
 //! - [`W4cCount2Effect`]: a required sacrifice whose creature is counted afterwards, discards counted
@@ -117,19 +117,10 @@ impl W4cCount2Effect {
     }
 }
 
-/// What X is in a permanent's "when this enters" abilities.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum W4cCount2EntersX {
-    /// The X it was cast with; 0 if it wasn't cast.
-    Cast,
-    /// The times it was kicked.
-    TimesKicked,
-}
-
 /// This lane's pieces of a [`CardDef`] (`CardDef::subsystems`'s `w4c_count2`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct W4cCount2Ext {
-    pub enters_x: Option<W4cCount2EntersX>,
+    pub enters_x: Option<W4cCount2EntersX>, // [enters-x]
     /// It has a [`W4cCount2Effect::SacrificeCreature`]: sacrifices are noted.
     pub counts_sacrificed: bool,
 }
@@ -148,11 +139,11 @@ pub struct W4cCount2Picks {
 /// This lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cCount2State {
-    /// Some object has been a card with `enters_x` (never cleared; `Game::note_def_gates`).
+    /// [enters-x] Some object has been a card with `enters_x` (never cleared).
     pub enters: bool,
-    /// Some object has been a card with `counts_sacrificed`.
+    /// Some object has been a card with `counts_sacrificed` (never cleared; `Game::note_def_gates`).
     pub sacrifices: bool,
-    /// Permanents whose [`Condition::W4cCount2XAtLeast`] ability triggered.
+    /// [enters-x] Permanents whose [`Condition::W4cCount2XAtLeast`] ability triggered.
     pub met: Vec<ObjId>,
     /// The last creature sacrificed: its power and toughness.
     pub sacrificed: Option<(i32, i32)>,
@@ -171,7 +162,7 @@ impl Game {
             .chain(d.back.as_deref())
             .filter_map(|d| d.subsystems.w4c_count2.as_deref())
         {
-            self.w4c_count2.enters |= e.enters_x.is_some();
+            self.w4c_count2.enters |= e.enters_x.is_some(); // [enters-x]
             self.w4c_count2.sacrifices |= e.counts_sacrificed;
         }
     }
@@ -287,54 +278,6 @@ impl Game {
     fn w4c_count2_n(&self, c: W3cACount, item: &StackItem, legal: &[bool]) -> i32 {
         self.w4c_count2_w3ca_count(c, item.controller, item.source, Some((item, legal)), None)
             .max(0)
-    }
-
-    // ---- X of "when this enters" ----
-
-    /// `id` just entered and its "when this enters" abilities triggered: gives them their X. An
-    /// ability that needs a greater X didn't trigger (CR 603.4).
-    pub(super) fn w4c_count2_entered(&mut self, id: ObjId) {
-        let kind = self
-            .def_of(id)
-            .subsystems
-            .w4c_count2
-            .as_ref()
-            .and_then(|e| e.enters_x);
-        let x = match kind {
-            None => return,
-            Some(W4cCount2EntersX::Cast) => self.obj(id).x,
-            Some(W4cCount2EntersX::TimesKicked) => self.times_kicked(id),
-        };
-        self.w4c_count2.met.retain(|&m| m != id);
-        let mut at = self.triggered.len();
-        while at > 0 && self.triggered[at - 1].source == id {
-            at -= 1;
-            let StackKind::Trigger(n) = self.triggered[at].kind else {
-                continue;
-            };
-            let Some(t) = self.def_of(id).triggers.get(n) else {
-                continue;
-            };
-            if t.when != When::Enters {
-                continue;
-            }
-            match t.ability.condition {
-                Some(Condition::W4cCount2XAtLeast(least)) if x < least => {
-                    self.triggered.remove(at);
-                }
-                Some(Condition::W4cCount2XAtLeast(_)) => {
-                    self.triggered[at].x = x;
-                    self.w4c_count2.met.push(id);
-                }
-                _ => self.triggered[at].x = x,
-            }
-        }
-    }
-
-    /// `Condition::W4cCount2XAtLeast`: it was checked as the permanent entered, and X never changes.
-    /// A permanent that entered as a copy wasn't cast with an X.
-    pub(super) fn w4c_count2_x_at_least(&self, source: ObjId, n: u8) -> bool {
-        self.w4c_count2.met.contains(&source) || self.obj(source).x >= n
     }
 
     // ---- Sacrifices ----
@@ -556,5 +499,70 @@ impl Game {
             .iter()
             .map(|&c| (c, self.obj(c).zcc))
             .collect();
+    }
+}
+
+// ---- [enters-x] X of "when this enters" ----
+//
+// For Zoanthrope and Bloodhusk Ritualist only, until the bugs lane's general fix (CR 107.3m) is in the
+// base. To take it out: delete from here to the end of the file and everything `grep -rn enters-x`
+// finds (the hook and the condition's arm in game.rs, `Condition::W4cCount2XAtLeast` in effect.rs,
+// three fields and a line above, and, in scripts/w4_c_count2.rs, `enters_x` with its two calls).
+// Zoanthrope's condition is then `Condition::XAtLeast(5)`. Its effects already read the ability's own X.
+
+/// What X is in a permanent's "when this enters" abilities.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCount2EntersX {
+    /// The X it was cast with; 0 if it wasn't cast.
+    Cast,
+    /// The times it was kicked.
+    TimesKicked,
+}
+
+impl Game {
+    /// `id` just entered and its "when this enters" abilities triggered: gives them their X. An
+    /// ability that needs a greater X didn't trigger (CR 603.4).
+    pub(super) fn w4c_count2_entered(&mut self, id: ObjId) {
+        let kind = self
+            .def_of(id)
+            .subsystems
+            .w4c_count2
+            .as_ref()
+            .and_then(|e| e.enters_x);
+        let x = match kind {
+            None => return,
+            Some(W4cCount2EntersX::Cast) => self.obj(id).x,
+            Some(W4cCount2EntersX::TimesKicked) => self.times_kicked(id),
+        };
+        self.w4c_count2.met.retain(|&m| m != id);
+        let mut at = self.triggered.len();
+        while at > 0 && self.triggered[at - 1].source == id {
+            at -= 1;
+            let StackKind::Trigger(n) = self.triggered[at].kind else {
+                continue;
+            };
+            let Some(t) = self.def_of(id).triggers.get(n) else {
+                continue;
+            };
+            if t.when != When::Enters {
+                continue;
+            }
+            match t.ability.condition {
+                Some(Condition::W4cCount2XAtLeast(least)) if x < least => {
+                    self.triggered.remove(at);
+                }
+                Some(Condition::W4cCount2XAtLeast(_)) => {
+                    self.triggered[at].x = x;
+                    self.w4c_count2.met.push(id);
+                }
+                _ => self.triggered[at].x = x,
+            }
+        }
+    }
+
+    /// `Condition::W4cCount2XAtLeast`: it was checked as the permanent entered, and X never changes.
+    /// A permanent that entered as a copy wasn't cast with an X.
+    pub(super) fn w4c_count2_x_at_least(&self, source: ObjId, n: u8) -> bool {
+        self.w4c_count2.met.contains(&source) || self.obj(source).x >= n
     }
 }

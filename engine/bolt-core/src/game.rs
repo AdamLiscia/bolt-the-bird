@@ -10456,7 +10456,7 @@ impl Game {
             }
         }
         if self.w4c_count2.enters && enters {
-            self.w4c_count2_entered(id); // the X of its enters abilities (game/w4c_count2.rs)
+            self.w4c_count2_entered(id); // [enters-x] (game/w4c_count2.rs)
         }
         if from == Zone::Battlefield && to != Zone::Battlefield {
             self.obj_mut(id).suspend_haste = false;
@@ -39681,7 +39681,7 @@ impl Game {
             }
             Some(Condition::HandSizeExactly(n)) => self.players[controller].hand.len() == *n as usize,
             Some(Condition::XAtLeast(n)) => self.obj(source).x >= *n,
-            Some(Condition::W4cCount2XAtLeast(n)) => self.w4c_count2_x_at_least(source, *n),
+            Some(Condition::W4cCount2XAtLeast(n)) => self.w4c_count2_x_at_least(source, *n), // [enters-x]
             Some(Condition::FirstCombatOfTurn) => self.combats_this_turn <= 1,
             Some(Condition::NotExertedThisTurn) => self.obj(source).exerted_turn != Some(self.turn),
             Some(Condition::ControlArtifactsAtLeast(n)) => {

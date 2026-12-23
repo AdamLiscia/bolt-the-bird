@@ -22,6 +22,20 @@ use bolt_core::LpBEffect;
 // `Effect::LaneW4cSunburst(W4cSunburstEffect::DamageEachCreaturePerColor)`. Its test must show that the player is asked
 // when fewer colors are possible
 // Cataclysmic Prospecting: `counts_desert_mana: true`, then a tapped Treasure for each of `desert`
+// The next three: the bugs lane's general fix for X in a permanent's own "when this enters" ability (CR 107.3m).
+// Kinetic Ooze (needs X, in a filter and in counts): and lane targets (`skippable`, as Betor), and "the rest only if":
+//   d.enters_with_x_counters = true;
+//   slot 0: Filter { mana_value_at_most_x: true, ..ARTIFACT_OR_ENCHANTMENT }, skippable; slots 1 on: Filter { other: true,
+//   ..CREATURE }, skippable; min_targets Some(0)
+//   vec![Effect::Destroy(0), run(C::XAtLeast(5).count(), Do::Draw(W::You)), then only if X is 10 or more:
+//   Effect::DoubleCounters(1), Effect::DoubleCounters(2), ...]
+// The Goose Mother (needs X, in a count): and lane p1 ("you may sacrifice a Food"):
+//   d.enters_with_x_counters = true;
+//   on(d, When::Enters, vec![], vec![run(N::HalfUp(&N::X), Do::Tokens { who: W::You, def: t.food })]);
+//   on(d, When::Attacks, vec![], vec![<lane p1's "you may sacrifice a Food. If you do">, draw(1)]);
+// Lightkeeper of Emeria (needs the kicks, in a count):
+//   d.mana_ext.multikicker = ManaCost::parse("{W}");
+//   on(d, When::Enters, vec![], vec![run(N::Times(2, &N::X), Do::GainLife(W::You))]); // with X the kicks
 // Parked:
 // Impact Resonance: [needs:ruling] no official ruling says whether a source's damage to one recipient is added up over
 // the turn or X is the largest single hit
@@ -46,6 +60,7 @@ fn counts_sacrificed(d: &mut CardDef) {
     );
 }
 
+/// [enters-x] Until the general fix (see the end of game/w4c_count2.rs).
 fn enters_x(d: &mut CardDef, x: W4cCount2EntersX) {
     ext(
         d,
@@ -190,11 +205,11 @@ pub fn script(name: &str) -> Option<Script> {
                 "Warp Blast — When this creature enters, it deals X damage to any target.",
             ],
             |d, _| {
-                enters_x(d, W4cCount2EntersX::Cast);
+                enters_x(d, W4cCount2EntersX::Cast); // [enters-x] needs X
                 d.enters_with_x_counters = true;
                 // The count again: a creature that became a copy of this wasn't cast with an X.
                 let one = run(C::XAtLeast(5).count(), Do::Draw(W::You));
-                conditional(d, When::Enters, Condition::W4cCount2XAtLeast(5), vec![], vec![one]);
+                conditional(d, When::Enters, Condition::W4cCount2XAtLeast(5), vec![], vec![one]); // [enters-x]
                 d.ward = ManaCost::parse("{2}");
                 on(d, When::Enters, vec![Filter::ANY], vec![E::Damage(0, N::X).effect()]);
             },
@@ -203,7 +218,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Multikicker {B}", "When this creature enters, target opponent discards a card for each time it was kicked."],
             |d, _| {
                 d.mana_ext.multikicker = ManaCost::parse("{B}");
-                enters_x(d, W4cCount2EntersX::TimesKicked);
+                enters_x(d, W4cCount2EntersX::TimesKicked); // [enters-x] needs the kicks
                 on(d, When::Enters, vec![OPPONENT], vec![run(N::X, Do::Discard(W::Slot(0)))]);
             },
         ),

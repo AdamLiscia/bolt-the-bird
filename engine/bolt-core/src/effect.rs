@@ -5564,7 +5564,7 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
-    /// Lane count2: the source entered with this X or more, for its "when this enters" ability
+    /// [enters-x] Lane count2: the source entered with this X or more, for its "when this enters" ability
     /// (ravenous; game/w4c_count2.rs).
     W4cCount2XAtLeast(u8),
 }
