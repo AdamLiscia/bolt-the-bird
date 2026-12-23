@@ -210,17 +210,6 @@ fn every_lane_w4_c_batch_card_is_supported() {
     }
 }
 
-/// Answers for `run`-like loops: a target of `want` if one is offered, else Yes, else the first.
-fn yes_and(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
-    move |g: &Game| {
-        let l = g.legal_actions();
-        want.iter()
-            .map(|&t| Action::Target(t))
-            .find(|a| l.contains(a))
-            .unwrap_or_else(|| yes_or_first(g))
-    }
-}
-
 /// The active player attacks: each creature at its player. Leaves the game at the next choice.
 fn declare(g: &mut Game, attacks: &[(ObjId, usize)]) {
     advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
@@ -625,4 +614,139 @@ fn blitzball_needs_a_legendary_creatures_damage() {
     assert_eq!(g.obj(ball).zone, Zone::Graveyard);
     settle(&mut g);
     assert_eq!(hands(&g)[0], before + 2);
+}
+
+// ---- Each hook of the lane in the engine leaves existing cards as they were ----
+
+/// Plays `play` in an `n`-seat game twice: with this lane's gate shut, as in any game without its
+/// cards, and open, as when one is somewhere in the game. The events, what's on offer, life totals,
+/// hands and battlefield must be the same; returns the game for the test's own numbers.
+fn same_either_way(n: usize, play: impl Fn(&mut Game)) -> Game {
+    let game = |open: bool| {
+        let mut g = multi(n);
+        g.w4cbatch.on = open;
+        play(&mut g);
+        assert_eq!(g.w4cbatch.on, open, "none of the lane's cards is in the game");
+        g
+    };
+    let (shut, open) = (game(false), game(true));
+    assert_eq!(shut.events, open.events);
+    assert_eq!(shut.legal_actions(), open.legal_actions());
+    assert_eq!((life(&shut), hands(&shut)), (life(&open), hands(&open)));
+    assert_eq!(shut.battlefield, open.battlefield);
+    shut
+}
+
+#[test]
+fn hook_note_def_only_the_lanes_cards_open_the_gate() {
+    let mut g = multi(4);
+    for name in [
+        "Coastal Piracy",
+        "Adeline, Resplendent Cathar",
+        "Guttersnipe",
+        "Merfolk Looter",
+        "Broodcaller Scourge",
+        "Sol Ring",
+    ] {
+        put(&mut g, 0, name);
+        assert!(!g.w4cbatch.on && g.w4cbatch.tracked.is_empty(), "{name}");
+    }
+    for &name in bolt_cards::scripts::W4_C_BATCH_SCRIPTED {
+        let mut g = g.clone();
+        graveyard(&mut g, 3, name);
+        assert!(g.w4cbatch.on, "{name}");
+        assert_eq!(
+            g.w4cbatch.tracked.len(),
+            usize::from(name == "Blitzball"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn hook_attackers_declared_adeline_is_unchanged() {
+    for n in [2, 4] {
+        let g = same_either_way(n, |g| {
+            let adeline = put(g, 0, "Adeline, Resplendent Cathar");
+            attack(g, &[(adeline, n - 1)], first);
+        });
+        assert_eq!(tokens(&g, 0, "Human").len(), n - 1, "one for each opponent");
+    }
+}
+
+#[test]
+fn hooks_around_combat_damage_coastal_piracy_is_unchanged() {
+    // The hook before the damage reads counters, the one after it reads the damage events: a creature
+    // with a +1/+1 counter, one that dies to its blocker, and two players hit.
+    for n in [2, 4] {
+        let g = same_either_way(n, |g| {
+            put(g, 0, "Coastal Piracy");
+            let grown = put(g, 0, "Grizzly Bears");
+            g.objects[grown.0 as usize].counters = 1;
+            let (far, last) = if n == 2 { (1, 1) } else { (2, 3) };
+            let bear = put(g, 0, "Grizzly Bears");
+            let blocked = put(g, 0, "Grizzly Bears");
+            let wall = put(g, last, "Ordinary Bear");
+            declare(g, &[(grown, far), (bear, last), (blocked, last)]);
+            advance(g, |g| {
+                g.legal_actions().contains(&Action::Block {
+                    blocker: wall,
+                    attacker: blocked,
+                })
+            });
+            act(
+                g,
+                Action::Block {
+                    blocker: wall,
+                    attacker: blocked,
+                },
+            );
+            to_main2(g, yes_or_first);
+            assert_eq!(g.obj(blocked).zone, Zone::Graveyard);
+        });
+        let want = if n == 2 {
+            vec![40, 35]
+        } else {
+            vec![40, 40, 37, 38]
+        };
+        assert_eq!(life(&g), want);
+        assert_eq!(
+            hands(&g)[0],
+            hands(&multi(n))[0] + 2,
+            "a card for each creature that hit"
+        );
+    }
+}
+
+#[test]
+fn hook_noncombat_damage_guttersnipe_is_unchanged() {
+    for n in [2, 4] {
+        let g = same_either_way(n, |g| {
+            put(g, 0, "Guttersnipe");
+            let shock = hand(g, 0, "Shock");
+            cast_with(g, shock, pick(vec![Target::Player(n - 1)]));
+        });
+        let mut want = vec![38; n];
+        want[0] = 40;
+        want[n - 1] = 36;
+        assert_eq!(life(&g), want);
+    }
+}
+
+#[test]
+fn hooks_on_activating_and_resolving_merfolk_looter_is_unchanged() {
+    for n in [2, 4] {
+        let g = same_either_way(n, |g| {
+            let looter = put(g, 0, "Merfolk Looter");
+            assert!(g.legal_actions().contains(&Action::Activate(looter, 0)));
+            act(g, Action::Activate(looter, 0));
+            settle(g);
+            assert!(
+                !g.legal_actions().contains(&Action::Activate(looter, 0)),
+                "tapped"
+            );
+        });
+        assert_eq!(hands(&g)[0], hands(&multi(n))[0], "draws one, discards one");
+        assert_eq!(g.players[0].graveyard.len(), 1);
+    }
 }
