@@ -607,7 +607,7 @@ impl Game {
                     if self.def_of(top).types.land {
                         self.move_to(top, Zone::Battlefield);
                         if self.obj(top).zone == Zone::Battlefield {
-                            self.obj_mut(top).tapped = true;
+                            self.w4bugs16_put_tapped(top);
                         }
                     } else {
                         self.draws_with_dredge(vec![(p, 1)], false);

@@ -717,9 +717,9 @@ impl Game {
                 if let Some(c) = self.lppa.found.take() {
                     self.move_to(c, Zone::Battlefield);
                     if self.obj(c).zone == Zone::Battlefield {
+                        self.w4bugs16_put_tapped(c);
                         let zcc = self.obj(c).zcc;
                         let o = self.obj_mut(c);
-                        o.tapped = true;
                         o.type_changes.push(TypeChange {
                             zcc,
                             turn: u32::MAX,
@@ -1175,7 +1175,7 @@ impl Game {
     fn lppd_verdant_put(&mut self, c: ObjId, q: PlayerId) {
         self.move_to_under(c, q);
         if self.obj(c).zone == Zone::Battlefield {
-            self.obj_mut(c).tapped = true;
+            self.w4bugs16_put_tapped(c);
         }
     }
 

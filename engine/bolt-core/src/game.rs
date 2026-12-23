@@ -9862,11 +9862,7 @@ impl Game {
                 self.obj_mut(id).tapped = true;
             }
             // Horizon Explorer: "Lands you control enter untapped."
-            let untapped = def.types.land
-                && self
-                    .permanents(controller_now)
-                    .any(|x| self.def_of(x).mana_ext.your_lands_enter_untapped && !self.lost_abilities(x))
-                || self.lppb_gates_enter_untapped(id, controller_now); // Gond Gate (game/lp_pb.rs)
+            let untapped = self.w4bugs16_enters_untapped(id); // Gond Gate too
             if untapped {
                 self.obj_mut(id).tapped = false;
             }
@@ -25739,7 +25735,7 @@ impl Game {
                         }
                         LookTo::BattlefieldTapped => {
                             self.move_to(c, Zone::Battlefield);
-                            self.obj_mut(c).tapped = true;
+                            self.w4bugs16_put_tapped(c);
                         }
                         LookTo::PlayFromExileThisTurn => {
                             self.obj_mut(c).playable = Some((p, self.turn));
@@ -25906,7 +25902,7 @@ impl Game {
                 cards.retain(|&k| k != c);
                 self.move_to(c, Zone::Battlefield);
                 if let Some((put, up_to)) = self.lppa.expand_sphere {
-                    self.obj_mut(c).tapped = true; // Expand the Sphere: "onto the battlefield tapped"
+                    self.w4bugs16_put_tapped(c); // Expand the Sphere: "onto the battlefield tapped"
                     self.lppa.expand_sphere = Some((put + 1, up_to));
                 }
                 let left = if left == u8::MAX { left } else { left - 1 };
@@ -26148,7 +26144,7 @@ impl Game {
             }
             (Decision::GitrogLandPick { left }, Action::Pick(l)) => {
                 self.move_to(l, Zone::Battlefield);
-                self.obj_mut(l).tapped = true;
+                self.w4bugs16_put_tapped(l);
                 if left > 1 && !self.hand_lands(p).is_empty() {
                     self.ask(p, Decision::GitrogLandPick { left: left - 1 });
                 }
@@ -26229,7 +26225,7 @@ impl Game {
                     SearchTo::TappedIfLandElseHand => {
                         if self.def_of(c).types.land {
                             self.move_to(c, Zone::Battlefield);
-                            self.obj_mut(c).tapped = true;
+                            self.w4bugs16_put_tapped(c);
                         } else {
                             self.move_to(c, Zone::Hand);
                         }
@@ -26246,7 +26242,7 @@ impl Game {
                     SearchTo::Battlefield { tapped } => {
                         self.move_to(c, Zone::Battlefield);
                         if tapped {
-                            self.obj_mut(c).tapped = true; // else as it entered: a Triome enters tapped
+                            self.w4bugs16_put_tapped(c); // else as it entered: a Triome enters tapped
                         }
                     }
                     SearchTo::Top | SearchTo::TopOrTappedIfYouControl(_) => {}
@@ -26263,8 +26259,8 @@ impl Game {
                     SearchTo::BattlefieldTappedUnder(q) => {
                         self.move_to_under(c, q as PlayerId);
                         let turn = self.turn;
+                        self.w4bugs16_put_tapped(c);
                         let o = self.obj_mut(c);
-                        o.tapped = true;
                         if o.zone == Zone::Battlefield {
                             o.since_turn = turn;
                         }
@@ -26273,7 +26269,7 @@ impl Game {
                     SearchTo::BattlefieldTappedUntapIfLands(n) => {
                         self.move_to(c, Zone::Battlefield);
                         if self.obj(c).zone == Zone::Battlefield {
-                            self.obj_mut(c).tapped = true;
+                            self.w4bugs16_put_tapped(c);
                             let lands = self.permanents(p).filter(|&x| self.types_of(x).land).count();
                             if lands >= n as usize {
                                 self.obj_mut(c).tapped = false;
@@ -26500,7 +26496,7 @@ impl Game {
             (Decision::PickOneOf { to_hand, .. }, Action::Pick(c)) => {
                 self.move_to(c, if to_hand { Zone::Hand } else { Zone::Battlefield });
                 if std::mem::take(&mut self.lppa.pick_one_tapped) && self.obj(c).zone == Zone::Battlefield {
-                    self.obj_mut(c).tapped = true; // Black Sun's Twilight (game/lp_pa.rs)
+                    self.w4bugs16_put_tapped(c); // Black Sun's Twilight (game/lp_pa.rs)
                 }
             }
             (Decision::MayCreatureFromHand, Action::Pick(c)) => {
@@ -26643,7 +26639,7 @@ impl Game {
             (Decision::ReturnAnotherForIndestructible { .. }, Action::No) => {}
             (Decision::LandTappedDrawRepeat, Action::Pick(c)) => {
                 self.move_to(c, Zone::Battlefield);
-                self.obj_mut(c).tapped = true;
+                self.w4bugs16_put_tapped(c);
                 self.draw(p);
                 if self.players[p].hand.iter().any(|&x| self.def_of(x).types.land) {
                     self.ask(p, Decision::LandTappedDrawRepeat);
@@ -26652,7 +26648,7 @@ impl Game {
             (Decision::LandTappedDrawRepeat, Action::No) => {}
             (Decision::BasicFromHandTapped, Action::Pick(c)) => {
                 self.move_to(c, Zone::Battlefield);
-                self.obj_mut(c).tapped = true;
+                self.w4bugs16_put_tapped(c);
             }
             (Decision::BasicFromHandTapped, Action::No) => {}
             (Decision::SneakAttack, Action::Pick(c)) => {
@@ -26710,7 +26706,7 @@ impl Game {
             (Decision::LandsFromHand, choice) => {
                 if let Action::Pick(land) = choice {
                     self.move_to(land, Zone::Battlefield);
-                    self.obj_mut(land).tapped = true;
+                    self.w4bugs16_put_tapped(land);
                     if self.players[p].hand.iter().any(|&x| self.def_of(x).types.land) {
                         self.ask(p, Decision::LandsFromHand);
                     }
@@ -27013,12 +27009,12 @@ impl Game {
             (Decision::PickVoidCard, _) => {}
             (Decision::LandFromHandTapped, Action::Pick(c)) => {
                 self.move_to(c, Zone::Battlefield);
-                self.obj_mut(c).tapped = true;
+                self.w4bugs16_put_tapped(c);
             }
             (Decision::LandFromHandTapped, _) => {}
             (Decision::LandOrCreatureFromHandTapped { .. }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Battlefield);
-                self.obj_mut(c).tapped = true;
+                self.w4bugs16_put_tapped(c);
             }
             (Decision::LandOrCreatureFromHandTapped { .. }, _) => {}
             (Decision::ManifestDread { cards }, Action::Pick(c)) => {
@@ -27072,7 +27068,7 @@ impl Game {
                 let tapped = self.grpc.hand_mv_cap.take().is_some(); // Anticausal Vestige (game/gr_pc6.rs)
                 self.move_to(c, Zone::Battlefield);
                 if tapped && self.obj(c).zone == Zone::Battlefield {
-                    self.obj_mut(c).tapped = true;
+                    self.w4bugs16_put_tapped(c);
                 }
                 let more = self.players[p]
                     .hand
@@ -27229,7 +27225,7 @@ impl Game {
             (Decision::ReturnAnotherPermanentCard { .. }, _) => {}
             (Decision::BasicsTappedUpTo { left, next }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Battlefield);
-                self.obj_mut(c).tapped = true;
+                self.w4bugs16_put_tapped(c);
                 if left > 1 && !self.library_matches(p, SearchFor::BasicLand).is_empty() {
                     self.ask(p, Decision::BasicsTappedUpTo { left: left - 1, next });
                 } else {
@@ -30465,7 +30461,7 @@ impl Game {
                     .collect();
                 for c in lands {
                     self.move_to(c, Zone::Battlefield);
-                    self.obj_mut(c).tapped = true;
+                    self.w4bugs16_put_tapped(c);
                 }
             }
             Effect::InsectOrCopyWithSixLands { def } => {
@@ -30635,7 +30631,7 @@ impl Game {
                     .collect();
                 for c in lands {
                     self.move_to(c, Zone::Battlefield);
-                    self.obj_mut(c).tapped = true;
+                    self.w4bugs16_put_tapped(c);
                 }
             }
             Effect::Energy(n) => {
@@ -34829,7 +34825,7 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     if self.obj(id).zone == Zone::Graveyard {
                         self.move_to(id, Zone::Battlefield);
-                        self.obj_mut(id).tapped = true;
+                        self.w4bugs16_put_tapped(id);
                     }
                 }
             }

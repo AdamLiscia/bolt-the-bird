@@ -938,7 +938,7 @@ impl Game {
                     if self.obj(c).zone != Zone::Library {
                     } else if battlefield {
                         self.move_to(c, Zone::Battlefield);
-                        self.obj_mut(c).tapped = true;
+                        self.w4bugs16_put_tapped(c);
                     } else {
                         self.move_to(c, Zone::Hand);
                     }

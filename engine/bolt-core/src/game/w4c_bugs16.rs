@@ -71,6 +71,24 @@ impl Game {
         }
     }
 
+    /// "Lands you control enter untapped" (Horizon Explorer, Spelunking), and Gond Gate's Gates.
+    pub(super) fn w4bugs16_enters_untapped(&self, id: ObjId) -> bool {
+        let p = self.obj(id).controller;
+        self.def_of(id).types.land
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).mana_ext.your_lands_enter_untapped && !self.lost_abilities(x))
+            || self.lppb_gates_enter_untapped(id, p) // game/lp_pb.rs
+    }
+
+    /// An effect has just put `id` onto the battlefield "tapped": it's tapped, unless something has
+    /// it enter untapped (CR 614.12: that applies to how the effect puts it there too).
+    pub(super) fn w4bugs16_put_tapped(&mut self, id: ObjId) {
+        if self.obj(id).zone != Zone::Battlefield || !self.w4bugs16_enters_untapped(id) {
+            self.obj_mut(id).tapped = true;
+        }
+    }
+
     /// Whether the triggered ability of `item` still passes its condition as it resolves (CR 603.4).
     /// It passed it as it went on the stack.
     pub(super) fn w4bugs16_condition_still_holds(&self, ability: &Ability, item: &StackItem) -> bool {
