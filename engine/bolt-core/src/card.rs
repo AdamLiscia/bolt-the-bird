@@ -2044,6 +2044,9 @@ pub struct ManaExt {
     pub w4c_restrict: crate::game::w4c_restrict::W4cRestrictExt,
     /// Push 4 core lane cond's pieces (game/w4c_cond.rs).
     pub w4c_cond: crate::game::w4c_cond::W4cCondExt,
+    /// Cards push 4, core lane p910, read in game/w4c_p910.rs. Kept here, not in `CardDef` itself,
+    /// because bolt-cards builds that struct field by field.
+    pub w4c_p910: W4cP910Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -5009,4 +5012,13 @@ pub struct W3cHExt {
     /// "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from
     /// this creature."
     pub phantom: bool,
+}
+
+/// A card's pieces from cards push 4, core lane p910 (see [`ManaExt::w4c_p910`]), read in
+/// game/w4c_p910.rs. Any card with one in a game turns on the per-game `W4cP910State::on` gate the
+/// hooks sit behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cP910Ext {
+    /// "This creature enters with N stun counters on it." (Baloth Prime)
+    pub enters_with_stun: u8,
 }

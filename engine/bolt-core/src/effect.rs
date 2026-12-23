@@ -318,6 +318,9 @@ pub struct Filter {
     /// Push 4 core lane cond: a planeswalker with a loyalty ability activated this turn, or a tapped
     /// creature (Cut Short). In `Game::slot_ok`.
     pub w4c_cond_activated_or_tapped: bool,
+    /// Cards push 4, core lane p910: only a card in the graveyard of the player in the first target
+    /// slot (Gaea's Blessing), in `Game::slot_ok`.
+    pub w4c_p910_first_targets_graveyard: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -506,6 +509,7 @@ impl Filter {
         w4c_cond_cycling: false,
         w4c_cond_activated_or_tapped: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w4c_p910_first_targets_graveyard: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4166,6 +4170,8 @@ pub enum Effect {
     },
     /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
     LaneW4cActcost(crate::game::w4c_actcost::W4cActcostEffect),
+    /// Cards push 4, core lane p910's effects: game/w4c_p910.rs.
+    LaneW4cP910(W4cP910Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -5000,6 +5006,9 @@ pub enum Scope {
     W4cCondYourSubtype(&'static str),
     /// Push 4 core lane cond: creatures you control that entered this turn (Deathleaper).
     W4cCondYourCreaturesEnteredThisTurn,
+    /// Cards push 4, core lane p910: "creatures you control with counters on them", of any kind (Nev,
+    /// the Practical Dean).
+    W4cP910YourCreaturesWithAnyCounter,
 }
 
 /// What a scaled static ability counts.
@@ -5609,6 +5618,8 @@ pub enum Condition {
     /// [enters-x] Lane count2: the source entered with this X or more, for its "when this enters" ability
     /// (ravenous; game/w4c_count2.rs).
     W4cCount2XAtLeast(u8),
+    /// Cards push 4, core lane p910: game/w4c_p910.rs.
+    W4cP910(W4cP910Condition),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6706,6 +6717,8 @@ pub enum When {
     W4cCondOtherYourSubtypeBecomesBlocked(&'static str),
     /// Push 4 core, lane casttrig: cast triggers, and triggers from a graveyard (game/w4c_casttrig.rs).
     W4cCasttrig(crate::game::w4c_casttrig::W4cCasttrigWhen),
+    /// Cards push 4, core lane p910's trigger events: game/w4c_p910.rs.
+    W4cP910(W4cP910When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -10029,4 +10042,231 @@ pub struct W4cMassCards {
     pub haste: bool,
     /// They're black Zombies in addition to their other colors and types.
     pub black_zombies: bool,
+}
+
+/// Cards push 4, core lane p910's trigger events ([`When::W4cP910`]), fired in game/w4c_p910.rs. "That
+/// player" is always `StackItem::about`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cP910When {
+    /// "Whenever a [what] creature (you control) attacks (one of your opponents / enchanted
+    /// player)", once for each: the attacker is `extra`, and slot 0 if `triggering`; its defending
+    /// player is `about`. `another`: not the source.
+    Attacks {
+        yours: bool,
+        at: W4cP910At,
+        what: W4cP910What,
+        another: bool,
+    },
+    /// "Whenever (this creature or) a [what] creature you control attacks alone" (CR 506.5): the only
+    /// creature declared, by any player.
+    AttacksAlone { what: W4cP910What, or_this: bool },
+    /// "Whenever you attack with N or more [what] creatures", "whenever one or more [what] creatures
+    /// you control attack": once each combat.
+    YouAttackWith {
+        what: W4cP910What,
+        at_least: u8,
+        once_each_turn: bool,
+    },
+    /// "Whenever you attack while creatures you control have total power N or greater": checked only
+    /// as attackers are declared (not an intervening "if").
+    YouAttackWhileTotalPower(i32),
+    /// "Whenever a player / an opponent attacks you (while you're the monarch)": once for each combat,
+    /// about that player.
+    PlayerAttacksYou { while_monarch: bool },
+    /// "Whenever one or more of your opponents are attacked", by any player; of a Class at this level.
+    OpponentsAttacked { level: u8 },
+    /// "Whenever you attack enchanted player", about that player.
+    YouAttackEnchantedPlayer,
+    /// "Whenever equipped creature attacks or blocks": the creature is `extra`, and its zone-change
+    /// count the amount.
+    EquippedAttacksOrBlocks,
+    /// "Whenever you sacrifice a creature" (`creature`) and/or a permanent with one of `subtypes`,
+    /// as it last existed, once for each, the source itself included.
+    YouSacrifice {
+        creature: bool,
+        subtypes: &'static [&'static str],
+        once_each_turn: bool,
+    },
+    /// "Whenever an artifact an opponent controls is put into a graveyard from the battlefield"; of
+    /// a Class at this level.
+    OpponentArtifactDies { level: u8 },
+    /// "Whenever one or more land cards are put into your graveyard from anywhere for the first time
+    /// each turn".
+    FirstLandsToYourGraveyardEachTurn,
+    /// "Whenever you create one or more creature tokens".
+    YouCreateCreatureTokens,
+    /// "Whenever an opponent commits a crime" (CR 700.13), about them.
+    OpponentCommitsCrime,
+    /// "Whenever an opponent activates an ability of an artifact, creature, or land on the
+    /// battlefield" (or, with `any_permanent`, of a permanent), "if it isn't a mana ability", about
+    /// them.
+    OpponentActivates {
+        any_permanent: bool,
+        once_each_turn: bool,
+    },
+    /// "Whenever this becomes the target of a spell an opponent controls": `extra` is the spell,
+    /// `about` its controller, as in the next two.
+    ThisTargetedByOpponentsSpell,
+    /// "Whenever this becomes the target of a spell or ability an opponent controls".
+    ThisTargetedByOpponent,
+    /// "Whenever a [what] you control becomes the target of a spell or ability an opponent
+    /// controls".
+    YoursTargetedByOpponent(W4cP910What),
+    /// Repartee: "Whenever you cast an instant or sorcery spell that targets a creature".
+    YouCastSpellTargetingCreature,
+    /// "Whenever you cast your first spell with {X} in its mana cost each turn", with X as the amount.
+    YouCastFirstXSpellEachTurn,
+    /// "Whenever an opponent casts a creature spell", about them.
+    OpponentCastsCreatureSpell,
+    /// "Whenever a player casts a spell" (its controller too), about them.
+    PlayerCastsSpell,
+    /// "{T}: Add ... When you next cast a spell with {X} in its mana cost this turn, ...": set up
+    /// each time the source is tapped for mana, with X as the amount (Brass Infiniscope).
+    NextXSpellAfterThisMana,
+    /// "Whenever a creature you control fights": it's `extra`, and slot 0 if `triggering`.
+    YourCreatureFights,
+    /// "Whenever this Vehicle becomes crewed" (CR 702.122d).
+    ThisBecomesCrewed,
+    /// "Whenever one or more opponents each lose exactly 1 life", in one event.
+    OpponentsLoseExactlyOneLife,
+    /// "Whenever an opponent casts their first noncreature spell each turn", about them, with its mana
+    /// value as the amount.
+    OpponentCastsFirstNoncreature,
+    /// "Whenever you cast an artifact or creature spell", once for one that's both.
+    YouCastArtifactOrCreature,
+    /// "Whenever you cast a spell with cascade", from the graveyard (Aurora Phoenix).
+    YouCastCascadeFromGraveyard,
+    /// "Whenever your commander enters or attacks", from the graveyard (Endless Ranks of HYDRA).
+    YourCommanderFromGraveyard,
+    /// "Whenever you discard a creature / land card", or with neither, "a noncreature, nonland card".
+    YouDiscard { creature: bool, land: bool },
+    /// "When the Nth +1/+1 counter is put on this".
+    PlusCountersReach(i32),
+    /// "When this card is put into your graveyard from your library".
+    ThisMilled,
+    /// Set up by another ability of the source (`W4cP910Effect::AtNextEndStep`); never triggers by
+    /// itself.
+    Delayed,
+}
+
+/// Whom [`W4cP910When::Attacks`]' creature attacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cP910At {
+    /// Any player, planeswalker or battle.
+    Anything,
+    /// One of your opponents, not their planeswalkers or battles.
+    YourOpponent,
+    /// The player the source Aura enchants, likewise.
+    EnchantedPlayer,
+}
+
+/// What a permanent must be for one of [`W4cP910When`]'s triggers, as it is at the event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cP910What {
+    Any,
+    Nontoken,
+    Flying,
+    /// CR 700.9.
+    Modified,
+    PowerAtMost(i32),
+    /// WUBRG index.
+    Color(u8),
+    /// With a +1/+1 counter on it.
+    PlusCounter,
+    /// A creature with any of these subtypes.
+    CreatureOf(&'static [&'static str]),
+    /// A commander you control.
+    Commander,
+    CreatureOrPlaneswalker,
+    /// "With a counter on it", of any kind.
+    AnyCounter,
+}
+
+/// Cards push 4, core lane p910's intervening "if" conditions ([`Condition::W4cP910`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cP910Condition {
+    /// Formidable: "if creatures you control have total power N or greater".
+    YourTotalPowerAtLeast(i32),
+    /// Pack tactics: "if you attacked with creatures with total power N or greater this combat", their
+    /// power as they were declared.
+    AttackedWithTotalPowerAtLeast(i32),
+}
+
+/// Cards push 4, core lane p910's effects ([`Effect::LaneW4cP910`]), resolved in game/w4c_p910.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cP910Effect {
+    /// Create a `def` token that's tapped and attacking; you choose the player, planeswalker or
+    /// battle it attacks (CR 508.4; `Decision::LpPaReselectAttack`).
+    TokenAttackingYourChoice {
+        def: usize,
+    },
+    /// You may put a creature card with one of these subtypes from your hand onto the battlefield
+    /// tapped and attacking (`Decision::CreatureFromHandAttacking`), what you choose, as above.
+    MayPutFromHandAttackingYourChoice(&'static [&'static str]),
+    /// The rest of those two: what each creature attacking from the `from`th on attacks.
+    ChooseWhatNewAttackersAttack {
+        from: u16,
+    },
+    /// Exile the top N cards of your library, choose one of them (`Decision::ChooseExiledToPlay`);
+    /// until the end of your next turn, you may play it.
+    ExileTopChooseOneUntilEndOfYourNextTurn(u8),
+    /// The end of the last one.
+    ChosenPlayableUntilEndOfYourNextTurn,
+    /// Exile the top card of your library; until your next end step, you may play it.
+    ExileTopPlayableUntilYourNextEndStep,
+    /// The source deals damage to that player equal to the number of cards in their hand.
+    DamageThatPlayerByTheirHand,
+    /// Attach the source, an Aura, to that player.
+    AttachThisToThatPlayer,
+    /// Counter the spell or ability of `extra` unless its controller pays {N}
+    /// (`Decision::PayOrCountered`).
+    CounterItUnlessPays(u8),
+    UntapYourModifiedCreatures,
+    /// "If it's the first combat phase of the turn, there is an additional combat phase after this
+    /// phase."
+    AdditionalCombatIfFirst,
+    /// At the beginning of the next end step, the source's trigger number `trigger`, with the
+    /// creature in `extra` as its slot 0 (CR 603.7).
+    AtNextEndStep {
+        trigger: u8,
+    },
+    /// "It and [sub]s you control gain [keywords] until end of turn", "it" being `extra` with the
+    /// amount as its zone-change count.
+    ItAndYourSubtypeGain {
+        sub: &'static str,
+        keywords: Keywords,
+    },
+    /// The source explores (CR 701.44), as it last existed if it left (`Decision::May`).
+    ThisExplores,
+    /// The creature in the slot gets +X/+X until end of turn, X the cards in your hand.
+    PumpSlotByYourHand(u8),
+    EachPlayerCreates {
+        def: usize,
+    },
+    CreateTappedToken {
+        def: usize,
+    },
+    /// The Vehicle in the slot becomes an artifact creature until end of turn.
+    SlotBecomesArtifactCreature(u8),
+    /// The controller of `extra` gains life.
+    ItsControllerGainsLife(i32),
+    ThatPlayerLosesLife(i32),
+    /// That player loses that much life.
+    ThatPlayerLosesAmount,
+    /// You may cast the card in the slot from your graveyard this turn, as usual otherwise (lane E's
+    /// permission, game/w3c_e.rs).
+    MayCastSlotThisTurn(u8),
+    /// The player in slot 0 shuffles the cards in the other slots from their graveyard into their
+    /// library (they shuffle even if there are none).
+    ShufflesTargetsIntoLibrary,
+    /// Put a stun counter on the permanent in the slot.
+    StunCounter(u8),
+    /// That player loses 1 life for each spell they've cast this turn.
+    ThatPlayerLosesLifePerSpellCast,
+    /// You gain life equal to half the amount, rounded down.
+    GainHalfAmount,
+    /// Investigate that many times (`def`: the Clue).
+    InvestigateAmount {
+        def: usize,
+    },
 }
