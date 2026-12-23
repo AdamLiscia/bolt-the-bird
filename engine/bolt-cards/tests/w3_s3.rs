@@ -237,7 +237,6 @@ fn every_lane_w3_s3_card_is_supported() {
     // Edgar, Ancient Bloodlord: needs sacrifice another creature or planeswalker cost
     // Graft Surgeon: needs its own counters moved on death — a dies trigger for the source alone
     // The Eagles Are Coming!: needs kicked any-number targets — also token: Bird Soldier, white creature, 4/4, flying
-    // Esgaroth Garrison: [needs:token=1/1 W Human Soldier] recruit's token (the shared human_soldier is colourless)
     // Balin, Loremaster: needs storied — an enduring story, and discard your hand to draw that many
     // The Notary Hobbits: needs two nonlegendary token copies of the source if it isn't a token
     // Sting, Bilbo's Sword: needs hone — hone counters that each grant +1/+0
@@ -279,9 +278,7 @@ fn every_lane_w3_s3_card_is_supported() {
     // Leatherhead, Swamp Stalker: needs removable keyword counter — remove any counter, then a reflexive destroy
     // Don & Raph, Hard Science: needs next noncreature spell has affinity for artifacts
     // Turtle Van: needs crewed-it-this-turn target — also doubling counters if it's a Mutant, Ninja, or Turtle
-    // Ooze Spill: needs token — Mutagen, colorless artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery."
     // Shredder's Technique: needs conditional rider — lose 2 life only if an enchantment was destroyed
-    // Baxter Stockman: needs token — Robot, colorless artifact creature, 1/1
     // Tainted Treats: needs conditional rider — a Food only if its mana value was 4 or less
     // Mind Transfer Protocol: needs becomes-artifact-creature effect — base 4/5 until end of turn on a target
     // Insectoid Exterminator: needs disappear — scry 1 if a permanent left the battlefield under your control this turn
@@ -1855,4 +1852,91 @@ fn keyword_only_cards_were_already_supported() {
     let (m, b) = (g.keywords(m), g.keywords(b));
     assert!(m.has(Keywords::REACH) && m.has(Keywords::VIGILANCE) && m.has(Keywords::DEATHTOUCH));
     assert!(b.has(Keywords::REACH) && b.has(Keywords::TRAMPLE) && b.has(Keywords::HASTE));
+}
+
+// ---- Token sweep Y3 ----
+
+/// Plays on, with no attacks or blocks, to seat `q`'s turn `turn`, at its first main phase. Unlike
+/// `turn_of` it plays the turns in between, so "until end of turn" really ends.
+fn play_to(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// The only `name` token `p` controls.
+fn token_of(g: &Game, p: usize, name: &str) -> ObjId {
+    let t = tokens(g, p, name);
+    assert_eq!(t.len(), 1, "one {name}");
+    t[0]
+}
+
+/// Its power, toughness and colours.
+fn looks(g: &Game, x: ObjId) -> (i32, i32, [bool; 5]) {
+    (g.power(x), g.toughness(x), g.colors_of(x))
+}
+
+#[test]
+fn esgaroth_garrison_counts_creatures_and_recruits() {
+    for (card, soldiers) in [("Llanowar Elves", 1), ("Island", 0)] {
+        let mut g = game2();
+        put(&mut g, 0, "Grizzly Bears");
+        put(&mut g, 1, "Grizzly Bears");
+        let x = hand(&mut g, 0, card);
+        let c = hand(&mut g, 0, "Esgaroth Garrison");
+        let h = hand_len(&g, 0);
+        cast_with(&mut g, c, want(vec![Action::Pick(x)]));
+        assert_eq!(zone(&g, x), Zone::Graveyard);
+        assert_eq!(hand_len(&g, 0), h - 1, "cast one, drew one, discarded one");
+        assert_eq!(tokens(&g, 0, "Human Soldier").len(), soldiers);
+        assert_eq!(pt(&g, c), (2 + soldiers as i32, 5));
+        if soldiers == 1 {
+            let t = token_of(&g, 0, "Human Soldier");
+            assert_eq!(looks(&g, t), (1, 1, [true, false, false, false, false]));
+        }
+    }
+}
+
+#[test]
+fn ooze_spill_counters_and_leaves_a_mutagen() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Ooze Spill");
+    turn_of(&mut g, 4, 1);
+    let x = hand(&mut g, 1, "Serra Angel");
+    act(&mut g, Action::Cast(x));
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    cast_with(&mut g, c, pick(vec![Target::Object(x)]));
+    assert_eq!(zone(&g, x), Zone::Graveyard);
+    let m = token_of(&g, 0, "Mutagen");
+    assert!(g.types_of(m).artifact && !g.types_of(m).creature);
+}
+
+#[test]
+fn baxter_stockman_arms_an_artifact_creature() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Baxter Stockman");
+    cast_with(&mut g, c, first);
+    let r = token_of(&g, 0, "Robot");
+    assert_eq!(looks(&g, r), (1, 1, [false; 5]));
+    let o = put(&mut g, 0, "Ornithopter");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Ornithopter");
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    assert_eq!(g.step, Step::BeginCombat);
+    let l = object_targets(&g);
+    assert!(l.contains(&r) && l.contains(&o));
+    assert!(!l.contains(&bears) && !l.contains(&ring) && !l.contains(&theirs));
+    run(&mut g, pick(vec![Target::Object(r)]));
+    let both = Keywords::FIRST_STRIKE.with(Keywords::VIGILANCE);
+    assert_eq!(pt(&g, r), (4, 1));
+    assert!(g.keywords(r).has(both));
+    play_to(&mut g, 4, 1);
+    assert_eq!(pt(&g, r), (1, 1));
+    assert!(!g.keywords(r).has(Keywords::FIRST_STRIKE) && !g.keywords(r).has(Keywords::VIGILANCE));
 }

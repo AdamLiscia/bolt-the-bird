@@ -217,7 +217,6 @@ fn every_lane_w3_s5_card_is_supported() {
     // Adversary by Algorithm: needs token — a 3/3 colorless Illusion artifact creature
     // Kirk, Commanding Officer: needs total power attack condition — "whenever you attack while" your creatures have total power 8
     // Worf, Honor-Bound Warrior: needs total power attack condition — "whenever you attack while" your creatures have total power 8
-    // Gaseous Anomaly: needs token — New Planet, a Planet land with "{T}: Add one mana of any color.", tapped
     // Federation Field Medic: needs permanent-with-counter condition — no check for a permanent with a counter
     // Tactical Officer: needs total power attack condition — "whenever you attack while" your creatures have total power 8
     // Suus Mahna Practitioner: needs strange new worlds — no such mechanic
@@ -234,7 +233,6 @@ fn every_lane_w3_s5_card_is_supported() {
     // Countersculpt: needs behold choice (engine beholds by itself)
     // Essence Burn: needs black-or-green target filter — no two-color filter
     // Clash of Elements: needs owner's library choice rider — no top-or-bottom rider in this spell
-    // Prudent Fateseer // Peer Review: needs token — Cadet, a 2/2 colorless Wizard Soldier creature
     // Warrior's Blades: needs equip discount per counter — no such equip cost
     // Yuriko, Blade of the Mighty: needs combat cast lock — players can't cast spells or activate abilities during combat
     // Way of the Mind Sculptor: needs loyalty cost trigger — no trigger on a loyalty ability by its cost
@@ -248,7 +246,6 @@ fn every_lane_w3_s5_card_is_supported() {
     // Kíli the Resourceful: needs storied — no such mechanic
     // Azog, Moria's Ruin: needs amass Army choice (engine picks first Army)
     // Desert Were-Worm: needs total power attack condition — "whenever you attack with" total power 12, first time each turn
-    // Celebrate the Mountain-king: needs token — a 1/1 white Human Soldier creature
     // Lake-town Mariners // Gone Fishing: needs two-target simultaneous blink — Gone Fishing's two targets leave and return together
     // Gathering of Darkness: needs amass Army choice (engine picks first Army)
     // The Black Arrow: needs destroy-if-Dragon rider — no such check in the effect
@@ -262,7 +259,7 @@ fn every_lane_w3_s5_card_is_supported() {
     // Alien Invasion: needs token — a 1/1 red Alien creature with haste and "This token attacks each combat if able."
     // The Mighty Thor, Jane Foster: needs blink tapped — the exiled card returns tapped
     // Vision Quest: needs X counters on a searched card — X additional +1/+1 counters and haste if X is 4 or greater
-    // Castle Doom: needs token — Doombot, a 3/3 colorless Robot Villain artifact creature
+    // Castle Doom: [needs:other] mana only for artifact spells (the existing restriction also allows artifact abilities), on one of two mana abilities (the Doombot token now exists)
     // Colleen Wing, Street Samurai: needs cast-targeting trigger — no trigger on a spell that targets your creature
     // Red Guardian, Super-Soldier: needs dealt-damage-this-turn target — no such filter
     // Justice, Vance Astrovik: needs returned-to-hand trigger — no trigger on your permanents returned to hand
@@ -300,9 +297,6 @@ fn every_lane_w3_s5_card_is_supported() {
     // Mikey & Don, Party Planners: needs top-of-library cast with counter — no counter on a creature cast from the library top
     // Northampton Farm: needs linked exile return — no return of the card it exiled
     // Courier of Comestibles: needs else token — no search with an else branch that makes a token
-    // Genghis Frog: needs token — Mutagen, a colorless artifact with "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery."
-    // Return to the Sewers: needs token — Mutagen, a colorless artifact with "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery."
-    // Mouser Foundry: needs token — a 1/1 colorless Robot artifact creature
     // Putrid Pals: needs disappear — no enters-with counters if a permanent left
     // Oko, Lorwyn Liege // Oko, Shadowmoor Scion: needs token — a 3/3 green Elk creature (also an emblem and all creature types)
     // Champion of the Weird: needs opponent blight — no blight chosen by an opponent
@@ -1712,4 +1706,181 @@ fn four_players_needs_of_the_many() {
     advance(&mut g, |g| g.pending == Pending::Priority(2));
     act(&mut g, Action::Cast(bolt));
     assert!(!can(&g, face(0)) && can(&g, face(1)) && can(&g, face(3)));
+}
+
+// ---- Token sweep Y3 ----
+
+/// Plays on, with no attacks or blocks, to seat `q`'s turn `turn`, at its first main phase. Unlike
+/// `turn_of` it plays the turns in between, so "until end of turn" really ends.
+fn play_to(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// The only `name` token `p` controls.
+fn token_of(g: &Game, p: usize, name: &str) -> ObjId {
+    let t = tokens(g, p, name);
+    assert_eq!(t.len(), 1, "one {name}");
+    t[0]
+}
+
+/// Its power, toughness and colours.
+fn looks(g: &Game, x: ObjId) -> (i32, i32, [bool; 5]) {
+    (g.power(x), g.toughness(x), g.colors_of(x))
+}
+
+#[test]
+fn gaseous_anomaly_draws_two_and_becomes_a_planet() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Gaseous Anomaly");
+    let h = hand_len(&g, 0);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), h + 2);
+    assert_eq!(zone(&g, c), Zone::Graveyard);
+    let p = token_of(&g, 0, "New Planet");
+    assert!(g.obj(p).tapped && g.types_of(p).land && g.has_subtype(p, "Planet"));
+}
+
+#[test]
+fn prudent_fateseer_reviews_and_pumps_once_a_turn() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Prudent Fateseer // Peer Review");
+    cast_with(&mut g, c, first);
+    assert!(g.is_prepared(c));
+    assert_eq!(g.power(c), 1);
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::CastOmen(c));
+    settle(&mut g);
+    assert!(!g.is_prepared(c));
+    let t = token_of(&g, 0, "Cadet");
+    assert_eq!(looks(&g, t), (3, 2, [false; 5]));
+    assert_eq!((g.power(c), g.toughness(c)), (2, 4));
+    assert_eq!(g.power(theirs), 2);
+    let opt = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, opt, first);
+    assert_eq!((g.power(c), g.power(t)), (2, 3), "only once each turn");
+    play_to(&mut g, 4, 1);
+    assert_eq!((g.power(c), g.power(t)), (1, 2));
+    let opt = hand(&mut g, 0, "Opt");
+    act(&mut g, Action::PassPriority);
+    cast_with(&mut g, opt, first);
+    assert_eq!((g.power(c), g.power(t)), (2, 3), "a scry, on another turn");
+}
+
+#[test]
+fn celebrate_the_mountain_king_four_players_exiles_up_to_one_each() {
+    let mut g = multi(4);
+    let mine = put(&mut g, 0, "Serra Angel");
+    let [a, b, c] = [1, 2, 3].map(|p| put(&mut g, p, "Serra Angel"));
+    let b2 = put(&mut g, 2, "Grizzly Bears");
+    let elf = hand(&mut g, 0, "Llanowar Elves");
+    let e = hand(&mut g, 0, "Celebrate the Mountain-king");
+    let mut after_b = false;
+    act(&mut g, Action::Cast(e));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert!(!l.contains(&at(mine)));
+            if l.contains(&at(b)) {
+                after_b = true;
+                return at(b);
+            }
+            if after_b {
+                assert!(!l.contains(&at(b2)), "one for each opponent");
+            }
+            // Seat 1 keeps everything.
+            return *[at(c), Action::No]
+                .iter()
+                .find(|x| l.contains(x))
+                .unwrap_or(&l[0]);
+        }
+        *l.iter().find(|&&x| x == Action::Pick(elf)).unwrap_or(&l[0])
+    });
+    assert_eq!([b, c].map(|x| zone(&g, x)), [Zone::Exile; 2]);
+    assert_eq!([mine, a, b2].map(|x| zone(&g, x)), [Zone::Battlefield; 3]);
+    assert_eq!(zone(&g, elf), Zone::Graveyard);
+    let t = token_of(&g, 0, "Human Soldier");
+    assert_eq!(looks(&g, t), (1, 1, [true, false, false, false, false]));
+    let d = hand(&mut g, 0, "Break Down");
+    cast_with(&mut g, d, want(vec![at(e)]));
+    assert_eq!(zone(&g, e), Zone::Graveyard);
+    for (p, x) in [(2, b), (3, c)] {
+        assert_eq!((zone(&g, x), g.obj(x).controller), (Zone::Battlefield, p));
+    }
+}
+
+#[test]
+fn celebrate_the_mountain_king_makes_no_soldier_for_a_land() {
+    let mut g = game2();
+    let land = hand(&mut g, 0, "Island");
+    let e = hand(&mut g, 0, "Celebrate the Mountain-king");
+    cast_with(&mut g, e, want(vec![Action::Pick(land)]));
+    assert_eq!(zone(&g, land), Zone::Graveyard);
+    assert!(tokens(&g, 0, "Human Soldier").is_empty());
+}
+
+#[test]
+fn genghis_frog_makes_a_mutagen_for_each_mutant() {
+    let mut g = game2();
+    let made = |g: &Game| tokens(g, 0, "Mutagen").len();
+    let c = hand(&mut g, 0, "Genghis Frog");
+    cast_with(&mut g, c, first);
+    assert_eq!(made(&g), 1, "itself");
+    assert!(g.keywords(c).has(Keywords::TRAMPLE));
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(made(&g), 1, "not a Mutant");
+    // The Commando is a Mutant that makes one of its own.
+    let m = hand(&mut g, 0, "Crustacean Commando");
+    cast_with(&mut g, m, first);
+    assert_eq!(made(&g), 3);
+}
+
+#[test]
+fn return_to_the_sewers_lets_the_owner_choose_of_4() {
+    for top in [true, false] {
+        let mut g = multi(4);
+        let b = put(&mut g, 2, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Return to the Sewers");
+        let mut asked = false;
+        act(&mut g, Action::Cast(c));
+        run(&mut g, |g| {
+            if can(g, at(b)) {
+                return at(b);
+            }
+            if format!("{:?}", g.decision).contains("Tuck") {
+                assert_eq!(g.pending, Pending::Decide(2), "its owner");
+                asked = true;
+                return if top { Action::Yes } else { Action::No };
+            }
+            first(g)
+        });
+        assert!(asked);
+        let lib = &g.players[2].library;
+        assert_eq!(if top { lib.last() } else { lib.first() }, Some(&b));
+        token_of(&g, 0, "Mutagen");
+        for p in 1..4 {
+            assert!(tokens(&g, p, "Mutagen").is_empty());
+        }
+    }
+}
+
+#[test]
+fn mouser_foundry_makes_robots_coming_and_going() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Mouser Foundry");
+    cast_with(&mut g, c, first);
+    let r = token_of(&g, 0, "Robot");
+    assert_eq!(looks(&g, r), (1, 1, [false; 5]));
+    assert!(g.types_of(r).artifact);
+    let b = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, want(vec![at(b)]));
+    assert_eq!((zone(&g, c), zone(&g, b)), (Zone::Graveyard, Zone::Graveyard));
+    assert_eq!(tokens(&g, 0, "Robot").len(), 2);
 }

@@ -72,6 +72,22 @@ fn at_least(min: usize, targets: Vec<Filter>, effects: Vec<Effect>) -> Ability {
     a
 }
 
+/// `n` `def` tokens for you.
+fn make_token(def: usize, n: u8) -> Effect {
+    Effect::CreateToken {
+        who: Who::You,
+        def,
+        n,
+    }
+}
+
+/// Recruit, as Patient Instructor's: the white Human Soldier.
+fn recruit(t: &Tokens) -> Effect {
+    Effect::GrowPd(bolt_core::GrowPdEffect::Recruit {
+        def: t.grown("human_soldier_1_1_white"),
+    })
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -903,6 +919,78 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::BecomesTapped, vec![], vec![faerie]);
             },
         ),
+        // ---- Token sweep Y3 ----
+        "Way of the Healer" => s(
+            &[
+                "When Way of the Healer enters, empower Jace 5.",
+                "Planeswalkers you control have \"[−2]: Create a 2/2 colorless Wizard Soldier creature token named Cadet. Surveil 1.\"",
+            ],
+            |d, t| {
+                let def = t.grown("jace_empower");
+                let empower = Effect::LaneLpPb(LpPbEffect::G13(G13Effect::EmpowerJace { n: 5, def }));
+                on(d, When::Enters, vec![], vec![empower]);
+                let effects = vec![make_token(t.grown("cadet"), 1), Effect::Surveil { n: 1 }];
+                d.your_planeswalkers_have_loyalty = vec![(-2, Ability::new(vec![], effects))];
+            },
+        ),
+        "Konstrari Improviser // Soul Tether" => s(&["This creature enters prepared."], |d, t| {
+            let wood = make_token(t.grown("heartwood"), 1);
+            prepare(d, "Soul Tether", "{2}{R/G}", Ability::new(vec![], vec![wood]));
+            d.prepare.enters_prepared = true;
+        }),
+        "The Mountain-king's Return" => s(
+            &[
+                "I — Recruit.",
+                "II — Return target creature card with mana value 3 or less from your graveyard to the battlefield.",
+                "III — Put a +1/+1 counter on up to one target creature.",
+            ],
+            |d, t| {
+                chapter(d, 1, Ability::new(vec![], vec![recruit(t)]));
+                let small = Filter { max_mana_value: Some(3), ..graveyard_cards(true, Controller::You) };
+                chapter(d, 2, Ability::new(vec![small], vec![Effect::Reanimate(0)]));
+                chapter(d, 3, up_to(vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]));
+            },
+        ),
+        "Okoye, Dora Milaje Leader" => s(
+            &[
+                "When Okoye enters, create two 1/1 white Soldier creature tokens.",
+                "Attacking creature tokens you control have first strike.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![make_token(t.grown("soldier_1_1_white"), 2)]);
+                static_on(d, Scope::YourAttackingTokens, false, Keywords::FIRST_STRIKE);
+            },
+        ),
+        "S.H.I.E.L.D. Deployment Drone" => s(
+            &["When this creature enters, create a 1/1 white Soldier creature token."],
+            |d, t| on(d, When::Enters, vec![], vec![make_token(t.grown("soldier_1_1_white"), 1)]),
+        ),
+        "Ravenous Robots" => s(
+            &[
+                "Whenever you cast an artifact spell, create a 1/1 colorless Robot artifact creature token.",
+                "{R}, {T}: Creature tokens you control gain haste until end of turn.",
+            ],
+            |d, t| {
+                on(d, When::YouCastArtifact, vec![], vec![make_token(t.grown("robot_1_1_artifact"), 1)]);
+                let haste = Effect::GrowPc(bolt_core::GrowPcEffect::GrantCreatureTokensEot(Keywords::HASTE));
+                activated(d, "{R}", true, vec![], vec![haste]);
+            },
+        ),
+        // The trigger's amount is the +1/+1 counters the creature had as it left (as The Ozolith's).
+        "The Ooze" => s(
+            &[
+                "Whenever a creature you control with a +1/+1 counter on it leaves the battlefield, create a Mutagen token for each +1/+1 counter on it.",
+                "{T}: Exile target card from a graveyard. Create a Mutagen token.",
+            ],
+            |d, t| {
+                let def = t.grown("mutagen");
+                d.lp_pa.leaves_if_had_counter = true;
+                let each = Effect::CreateTokensAmount { def };
+                on(d, When::CreatureYouControlLeavesBattlefield, vec![], vec![each]);
+                let card = graveyard_cards(false, Controller::Any);
+                activated(d, "", true, vec![card], vec![Effect::Exile(0), make_token(def, 1)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -971,4 +1059,11 @@ pub const W3_S2_SCRIPTED: &[&str] = &[
     "Brigid's Command",
     "Sygg's Command",
     "Pestered Wellguard",
+    "Way of the Healer",
+    "Konstrari Improviser // Soul Tether",
+    "The Mountain-king's Return",
+    "Okoye, Dora Milaje Leader",
+    "S.H.I.E.L.D. Deployment Drone",
+    "Ravenous Robots",
+    "The Ooze",
 ];

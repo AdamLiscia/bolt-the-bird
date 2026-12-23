@@ -1509,8 +1509,8 @@ fn every_lane_w3_s2_card_is_supported() {
     // Open Communications: [needs:zone-cast] needs beam me up — graveyard cast that also returns a creature you control
     // Astute Terraformer: [needs:count][needs:cost] needs strange new worlds — an ability costing {X} less for differently named lands
     // Overwrite the Multiverse: [needs:count] needs empower X — X the number of creatures exiled this way
-    // Ingris Stingerquill: [needs:token=2/2 colorless Wizard Soldier named Cadet] needs token — Cadet, colorless, Creature — Wizard Soldier, 2/2, no abilities
-    // Garruk, Curse Breaker: [needs:token=4/4 G Beast with trample][needs:other] needs delayed attack trigger until your next turn — and token Beast, green, Creature — Beast, 4/4, trample
+    // Ingris Stingerquill: [needs:other] each attacking creature itself deals 1 damage to each opponent (the Cadet token now exists)
+    // Garruk, Curse Breaker: [needs:other] needs delayed attack trigger until your next turn (the Beast token now exists)
     // Rise of the Deathbringer: [needs:count] needs lose life equal to cards drawn — after drawing the greatest power among your creatures
     // Pompous Battlemage // Improvised Act: [needs:keyword-trigger] needs prepare spell types fix — the copy of the spell half is cast as a creature spell, so prowess misses it
     // Entrust the Spark: [needs:branch] needs may sacrifice a planeswalker — and a planeswalker card search onto the battlefield
@@ -1519,7 +1519,6 @@ fn every_lane_w3_s2_card_is_supported() {
     // Prophesied End: [needs:branch] needs if it wasn't attacking rider — its controller draws a card
     // Rewrite Regrets: [needs:other] needs planeswalker card graveyard filter — "creature or planeswalker card with mana value 6 or less"
     // Danitha, Sword of Hope: [needs:other] needs cast trigger on spells that target your creature — combined with Equipment spells, once each turn
-    // Way of the Healer: [needs:token=2/2 colorless Wizard Soldier named Cadet] needs token — Cadet, colorless, Creature — Wizard Soldier, 2/2, no abilities
     // Loot, the Anomaly: [needs:other] needs negative power combat damage — assigned as though it were positive
     // Winter, Tormented Loner: [needs:branch] needs may sacrifice a creature or planeswalker including itself — the core effect leaves the source out
     // Tetsuko Umezawa, Pursuer: [needs:other] needs opponent's small creature blocks trigger — power or toughness 1 or less, damage to its controller
@@ -1527,12 +1526,10 @@ fn every_lane_w3_s2_card_is_supported() {
     // Fateshaper Aspirant: [needs:other] needs legendary card graveyard filter — "target legendary card from your graveyard"
     // Surveillance Phantasm: [needs:branch] needs scried or surveilled this turn condition — attacking as though it didn't have defender
     // Wrath of the Bloodmane: [needs:cost] needs reduction if you control a legendary creature — {1} less
-    // Konstrari Improviser // Soul Tether: [needs:token=red and green artifact Heartwood with "{T}: Add {R} or {G}."] needs token — Heartwood, red and green, Artifact, no P/T, "{T}: Add {R} or {G}."
     // Thorin, Mountain-king: [needs:choice] needs attach any number of target Equipment — with a reflexive power-damage trigger
     // Most Decrepit Old Bird // Speak Secrets: [needs:choice] needs mill then take from among them — an instant or sorcery card into your hand
     // Supper for Spiders: [needs:other] needs mass reanimation as Food artifacts — creature cards put there from the battlefield this turn
     // Glamdring, Foe-hammer // Gleam of Death: [needs:cost] needs reduction by equipped creature's power — and mill then take all instants and sorceries
-    // The Mountain-king's Return: [needs:token=1/1 W Human Soldier] needs token — Human Soldier, white, Creature — Human Soldier, 1/1, no abilities (t.human_soldier is colorless)
     // Bombur, Gentle Dreamer: [needs:keyword-trigger] needs storied — an enduring story designation
     // Fearsome Goblin Pair: [needs:choice] needs amass Army choice (engine picks first Army)
     // Vow to Erebor: [needs:branch] needs may attach an Equipment to the target if it's a Dwarf — a non-target Equipment you choose
@@ -1547,13 +1544,11 @@ fn every_lane_w3_s2_card_is_supported() {
     // Cloak and Dagger, Entwined: [needs:choice] needs exile from hand or the chosen creature — one choice across both, until it leaves
     // Storm, Windrider: [needs:other] needs fliers can't attack you or block static — and a trigger on the creatures a spell targets
     // Training Compound: [needs:branch] needs activate only if entered this turn or you control a basic land — on a colored mana ability
-    // Okoye, Dora Milaje Leader: [needs:token=1/1 W Soldier] needs token — Soldier, white, Creature — Soldier, 1/1, no abilities (t.soldier is colorless)
     // Falcon, Winged Wonder: [needs:token=legendary 1/1 U Bird Scout named Redwing with flying and "Whenever Redwing attacks, surveil 1."] needs token — Redwing, blue, Legendary Creature — Bird Scout, 1/1, flying and "Whenever Redwing attacks, surveil 1."
     // Super Intelligence: [needs:other] needs upkeep of enchanted creature's controller trigger — that player draws a card
     // Photon Blast Barrage: [needs:copy] needs copies may choose new targets
     // Bullseye, Death Dealer: [needs:cost] needs sacrifice an artifact or discard a nonland card — as a "you may" and as an activation cost
     // Panther Pounce: [needs:other] needs target player investigates — the core effect investigates for you only
-    // S.H.I.E.L.D. Deployment Drone: [needs:token=1/1 W Soldier] needs token — Soldier, white, Creature — Soldier, 1/1, no abilities (t.soldier is colorless)
     // HYDRA Infiltration: [needs:other] needs attacks alone trigger with a target — target opponent loses 1 life
     // Unliving Legionnaire: [needs:keyword-trigger] needs power-up — once only, reduced by its mana cost if it entered this turn
     // K'un-Lun Warrior: [needs:branch] needs may sacrifice an artifact or discard a card — "If you do, draw a card"
@@ -1578,9 +1573,7 @@ fn every_lane_w3_s2_card_is_supported() {
     // Broadcast Takeover: [needs:other] needs gain control of all opponents' artifacts until end of turn — with untap and haste
     // Donatello, Gadget Master: [needs:cost] needs sneak on a creature — enters tapped and attacking
     // Savanti Romero, Time's Exile: [needs:count] needs draw and lose X by counters — X the counters of every kind on this creature
-    // Ravenous Robots: [needs:token=1/1 colorless Robot artifact creature] needs token — Robot, colorless, Artifact Creature — Robot, 1/1, no abilities
     // Don & Leo, Problem Solvers: [needs:choice] needs two different up-to target words at the end step — skipping the artifact but not the creature
-    // The Ooze: [needs:token=colorless artifact Mutagen with "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery."] needs token — Mutagen, colorless, Artifact, no P/T, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery."
     // Leonardo, Leader in Blue: [needs:cost] needs sneak on a creature — enters tapped and attacking
     // Shredder's Armor: [needs:cost] needs equip by sacrificing another nonland permanent — of your choice, once each turn
     // Raphael, Most Attitude: [needs:zone-cast] needs play a card exiled with the source — one card, until end of turn
@@ -1598,4 +1591,174 @@ fn every_lane_w3_s2_card_is_supported() {
     for name in bolt_cards::scripts::W3_S2_SCRIPTED {
         supported(name);
     }
+}
+
+// ---- Token sweep Y3 ----
+
+/// Plays on, with no attacks or blocks, to seat `q`'s turn `turn`, at its first main phase. Unlike
+/// `turn_of` it plays the turns in between, so "until end of turn" really ends.
+fn play_to(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// The only `name` token `p` controls.
+fn token_of(g: &Game, p: usize, name: &str) -> ObjId {
+    let t = tokens(g, p, name);
+    assert_eq!(t.len(), 1, "one {name}");
+    t[0]
+}
+
+/// Its power, toughness and colours.
+fn looks(g: &Game, x: ObjId) -> (i32, i32, [bool; 5]) {
+    (g.power(x), g.toughness(x), g.colors_of(x))
+}
+
+#[test]
+fn way_of_the_healer_arms_jace_with_cadets() {
+    let mut g = game2();
+    cast(&mut g, "Way of the Healer", first);
+    let j = token_of(&g, 0, "Jace");
+    assert_eq!(g.obj(j).loyalty, 5);
+    let mut surveilled = false;
+    act(&mut g, Action::Loyalty(j, 2));
+    run(&mut g, |g| {
+        surveilled |= format!("{:?}", g.decision).contains("Surveil");
+        first(g)
+    });
+    assert!(surveilled);
+    assert_eq!(g.obj(j).loyalty, 3);
+    let c = token_of(&g, 0, "Cadet");
+    assert_eq!(looks(&g, c), (2, 2, [false; 5]));
+    assert!(g.has_subtype(c, "Wizard") && g.has_subtype(c, "Soldier"));
+}
+
+#[test]
+fn konstrari_improviser_casts_soul_tether_once() {
+    let mut g = game2();
+    let c = cast(&mut g, "Konstrari Improviser // Soul Tether", first);
+    assert!(g.is_prepared(c));
+    act(&mut g, Action::CastOmen(c));
+    assert!(!g.is_prepared(c));
+    settle(&mut g);
+    let w = token_of(&g, 0, "Heartwood");
+    assert!(g.types_of(w).artifact && !g.types_of(w).creature);
+    assert_eq!(g.colors_of(w), [false, false, false, true, true]);
+    assert!(!g.legal_actions().contains(&Action::CastOmen(c)));
+}
+
+#[test]
+fn the_mountain_kings_return_recruits_returns_and_grows() {
+    let mut g = game2();
+    let land = hand(&mut g, 0, "Island");
+    cast(&mut g, "The Mountain-king's Return", |g| {
+        let l = g.legal_actions();
+        *l.iter().find(|&&a| a == Action::Pick(land)).unwrap_or(&l[0])
+    });
+    assert!(in_graveyard(&g, land));
+    assert!(tokens(&g, 0, "Human Soldier").is_empty(), "a land was discarded");
+
+    let mut g = game2();
+    let elf = hand(&mut g, 0, "Llanowar Elves");
+    let saga = cast(&mut g, "The Mountain-king's Return", |g| {
+        let l = g.legal_actions();
+        *l.iter().find(|&&a| a == Action::Pick(elf)).unwrap_or(&l[0])
+    });
+    let soldier = token_of(&g, 0, "Human Soldier");
+    assert_eq!(looks(&g, soldier), (1, 1, [true, false, false, false, false]));
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let angel = graveyard(&mut g, 0, "Serra Angel");
+    let theirs = graveyard(&mut g, 1, "Grizzly Bears");
+    g.start_turn(5, 0);
+    let o = offered(&mut g);
+    assert!(o.contains(&bears) && o.contains(&elf));
+    assert!(!o.contains(&angel) && !o.contains(&theirs));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+    assert!(in_graveyard(&g, elf));
+    g.start_turn(7, 0);
+    assert!(offered(&mut g).contains(&bears));
+    assert!(
+        g.legal_actions().iter().any(|a| !matches!(a, Action::Target(_))),
+        "up to one"
+    );
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(g.obj(bears).counters, 1);
+    assert!(in_graveyard(&g, saga));
+}
+
+#[test]
+fn okoye_gives_attacking_tokens_first_strike() {
+    let mut g = game2();
+    cast(&mut g, "Okoye, Dora Milaje Leader", first);
+    let s = tokens(&g, 0, "Soldier");
+    assert_eq!(s.len(), 2);
+    assert_eq!(looks(&g, s[0]), (1, 1, [true, false, false, false, false]));
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    g.objects[s[0].0 as usize].since_turn = 0;
+    let fs = |g: &Game, x: ObjId| g.keywords(x).has(Keywords::FIRST_STRIKE);
+    assert!(!fs(&g, s[0]), "not attacking");
+    attack(&mut g, &[s[0], bears], first);
+    assert!(fs(&g, s[0]));
+    assert!(!fs(&g, s[1]), "a token at home");
+    assert!(!fs(&g, bears), "not a token");
+}
+
+#[test]
+fn shield_deployment_drone_brings_a_white_soldier() {
+    let mut g = game2();
+    let c = cast(&mut g, "S.H.I.E.L.D. Deployment Drone", first);
+    assert!(g.keywords(c).has(Keywords::FLYING));
+    let s = token_of(&g, 0, "Soldier");
+    assert_eq!(looks(&g, s), (1, 1, [true, false, false, false, false]));
+}
+
+#[test]
+fn ravenous_robots_build_and_haste_tokens() {
+    let mut g = game2();
+    let r = put(&mut g, 0, "Ravenous Robots");
+    let bears = cast(&mut g, "Grizzly Bears", first);
+    assert!(tokens(&g, 0, "Robot").is_empty(), "not an artifact");
+    cast(&mut g, "Sol Ring", first);
+    let t = token_of(&g, 0, "Robot");
+    assert_eq!(looks(&g, t), (1, 1, [false; 5]));
+    assert!(g.types_of(t).artifact);
+    let haste = |g: &Game, x: ObjId| g.keywords(x).has(Keywords::HASTE);
+    assert!(!haste(&g, t));
+    use_ability(&mut g, r, 0, first);
+    assert!(g.obj(r).tapped);
+    assert!(haste(&g, t) && !haste(&g, bears));
+    play_to(&mut g, 4, 1);
+    assert!(!haste(&g, t), "until end of turn");
+}
+
+#[test]
+fn the_ooze_turns_counters_and_graveyard_cards_into_mutagens() {
+    let mut g = game2();
+    let ooze = put(&mut g, 0, "The Ooze");
+    let made = |g: &Game| tokens(g, 0, "Mutagen").len();
+    let kill = |g: &mut Game, p: usize, n: i32, with: &str| {
+        let b = put(g, p, "Grizzly Bears");
+        g.objects[b.0 as usize].counters = n;
+        cast(g, with, aim_at(vec![Target::Object(b)]));
+        assert_ne!(g.obj(b).zone, Zone::Battlefield);
+        b
+    };
+    kill(&mut g, 0, 3, "Murder");
+    assert_eq!(made(&g), 3);
+    kill(&mut g, 0, 1, "Unsummon");
+    assert_eq!(made(&g), 4, "it only has to leave");
+    kill(&mut g, 0, 0, "Unsummon");
+    assert_eq!(made(&g), 4, "no counters");
+    kill(&mut g, 1, 2, "Unsummon");
+    assert_eq!(made(&g), 4, "not yours");
+    let card = graveyard(&mut g, 1, "Plains");
+    use_ability(&mut g, ooze, 0, aim_at(vec![Target::Object(card)]));
+    assert_eq!(g.obj(card).zone, Zone::Exile);
+    assert_eq!(made(&g), 5);
+    assert!(g.obj(ooze).tapped);
 }

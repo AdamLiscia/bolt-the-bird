@@ -53,6 +53,15 @@ const THAT: Filter = Filter {
     ..CREATURE
 };
 
+/// `n` `def` tokens for you.
+fn make_token(def: usize, n: u8) -> Effect {
+    Effect::CreateToken {
+        who: Who::You,
+        def,
+        n,
+    }
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -750,6 +759,40 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
             },
         ),
+        // ---- Token sweep Y3 ----
+        // The land as Springbloom Druid's; the taps as Clock of Omens'.
+        "Tenured Tethermage" => s(
+            &[
+                "When this creature enters, you may sacrifice a land. If you do, create two tapped Heartwood tokens.",
+                "Tap two untapped artifacts you control: Put two +1/+1 counters on this creature.",
+            ],
+            |d, t| {
+                let two = Effect::CreateTokensTapped { def: t.grown("heartwood"), n: 2 };
+                on(d, When::Enters, vec![], vec![Effect::MaySacrificeLand, two]);
+                let n = activated(d, "", false, vec![], vec![Effect::CountersSelf { n: 2 }]);
+                d.activated[n].tap_named_permanent = Some(ARTIFACT.controlled_by(Controller::You));
+                d.activated[n].tap_named_count = 2;
+                d.activated[n].tap_named_includes_source = true; // if it has become an artifact
+            },
+        ),
+        "Way of the Wildspeaker" => s(
+            &[
+                "When Way of the Wildspeaker enters, empower Jace 7.",
+                "Planeswalkers you control have \"[−4]: Create a 4/4 green Beast creature token with trample.\"",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![empower_jace(t, 7)]);
+                let beast = make_token(t.grown("beast_4_4_green_trample"), 1);
+                d.your_planeswalkers_have_loyalty = vec![(-4, Ability::new(vec![], vec![beast]))];
+            },
+        ),
+        "Crustacean Commando" => s(&["When this creature enters, create a Mutagen token."], |d, t| {
+            on(d, When::Enters, vec![], vec![make_token(t.grown("mutagen"), 1)]);
+        }),
+        "Mechanized Ninja Cavalry" => s(
+            &["When this creature enters, create a 1/1 colorless Robot artifact creature token."],
+            |d, t| on(d, When::Enters, vec![], vec![make_token(t.grown("robot_1_1_artifact"), 1)]),
+        ),
         _ => None,
     }
 }
@@ -827,4 +870,8 @@ pub const W3_S1_SCRIPTED: &[&str] = &[
     "Tunnel Rats",
     "Raphael, Tough Turtle",
     "Kinsbaile Aspirant",
+    "Tenured Tethermage",
+    "Way of the Wildspeaker",
+    "Crustacean Commando",
+    "Mechanized Ninja Cavalry",
 ];

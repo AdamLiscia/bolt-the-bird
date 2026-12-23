@@ -222,17 +222,15 @@ fn every_lane_w3_s1_card_is_supported() {
     // Stray from History: needs target filter creature and/or Spacecraft card — a graveyard filter by card type or subtype
     // I'm a Doctor, Not a . . .: needs target loses its other creature types — becomes a Doctor until end of turn
     // Darklight Phoenix: needs condition two or more creatures died this turn — only "a creature died" exists
-    // Ajani Unrelenting: needs token — Cadet (Wizard Soldier), colorless, creature, 2/2, no abilities; and a "whenever you activate a loyalty ability" trigger
+    // Ajani Unrelenting: [needs:other] a "whenever you activate a loyalty ability" trigger (the Cadet token now exists)
     // Cruel Calculations: needs cards milled this turn count — draw X, X the cards target player's library put into their graveyard this turn
     // Master of Barbs: needs batch trigger — "one or more opponents are dealt noncombat damage" (the engine's triggers once per opponent and per damage event)
     // Verdant Kraken: needs token — Forest Tentacle, green, land creature, 3/3, "{T}: Add {G}." from the Forest type
-    // Tenured Tethermage: needs token — Heartwood, red and green, artifact, "{T}: Add {R} or {G}."
     // Jace, Reality Sculptor: needs empower Jace X — X the Islands you control; also exile all but the bottom card and a loyalty total condition
     // Heartwood Crafter // Soul Tether: needs restricted mana — "can't be spent to cast spells from your hand"
     // Hexhaven Dueling Arena: needs prepare a target creature — core prepares only the source
     // Tomik, Orzhov Lawmage: needs attack limit on planeswalkers — no more than one attacker per planeswalker
     // Pia, Determined Rebuilder: needs target gets +X/+0 per artifact — X the artifacts you control
-    // Way of the Wildspeaker: needs token — Beast, green, creature, 4/4, trample
     // Sphinx's Approach: needs exile this spell and four named cards from your graveyard — then a Sphinx creature to the battlefield (core has the Dragon version only)
     // Living Library: needs owner shuffles target into library — without the Chaos Warp reveal
     // Gandalf, Goblins' Bane // Flameshape: [needs:zone-cast] play exiled cards while you control a subtype — two face-down exiled cards, playable while you control a Wizard
@@ -288,9 +286,7 @@ fn every_lane_w3_s1_card_is_supported() {
     // Shredder, Unrelenting: [needs:cost] sneak on a permanent — core never puts it onto the battlefield tapped and attacking
     // Old Hob, Alleycat Blues: [needs:other] destroy the created token at the beginning of the next end step
     // The Neutrinos: [needs:other] exile a creature you own and return it tapped and attacking
-    // Crustacean Commando: [needs:token=Mutagen artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery."] no such token
     // Ragamuffin Raptor: [needs:other] graveyard target "creature or Food card"
-    // Mechanized Ninja Cavalry: [needs:token=1/1 C Robot artifact creature] no such token
     // Ajani, Outland Chaperone: [needs:count] look at the top X cards, X your life total, any number of small nonland permanents onto the battlefield, then shuffle
     // Spinerock Tyrant: [needs:copy] copy a single-target spell, with both gaining wither
     // Slumbering Walker: [needs:counters] may remove a counter of any kind from it, with a reflexive reanimation
@@ -1856,4 +1852,108 @@ fn kinsbaile_aspirant_beholds_or_pays() {
     assert_eq!((g.power(c), g.toughness(c), g.power(c2)), (3, 2, 2));
     next_turn(&mut g);
     assert_eq!(g.power(c), 2);
+}
+
+// ---- Token sweep Y3 ----
+
+/// Plays on, with no attacks or blocks, to seat `q`'s turn `turn`, at its first main phase. Unlike
+/// `turn_of` it plays the turns in between, so "until end of turn" really ends.
+fn play_to(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// The only `name` token `p` controls.
+fn token_of(g: &Game, p: usize, name: &str) -> ObjId {
+    let t = tokens(g, p, name);
+    assert_eq!(t.len(), 1, "one {name}");
+    t[0]
+}
+
+/// Its power, toughness and colours.
+fn looks(g: &Game, x: ObjId) -> (i32, i32, [bool; 5]) {
+    (g.power(x), g.toughness(x), g.colors_of(x))
+}
+
+#[test]
+fn tenured_tethermage_trades_a_land_and_taps_two_artifacts_to_grow() {
+    for sacrifice in [true, false] {
+        let mut g = game2();
+        let land = named(&g, 0, "Forest")[0];
+        let before = g.permanents(0).filter(|&x| g.types_of(x).land).count();
+        let c = hand(&mut g, 0, "Tenured Tethermage");
+        cast_with(&mut g, c, |g| {
+            let l = g.legal_actions();
+            match (l.contains(&Action::Pick(land)), sacrifice) {
+                (true, true) => Action::Pick(land),
+                (true, false) => Action::No,
+                _ => l[0],
+            }
+        });
+        let woods = tokens(&g, 0, "Heartwood");
+        let after = g.permanents(0).filter(|&x| g.types_of(x).land).count();
+        if !sacrifice {
+            assert_eq!((woods.len(), after), (0, before));
+            continue;
+        }
+        assert_eq!((woods.len(), after), (2, before - 1));
+        assert_eq!(zone(&g, land), Zone::Graveyard);
+        for &w in &woods {
+            assert!(g.obj(w).tapped && g.types_of(w).artifact && !g.types_of(w).creature);
+            assert_eq!(g.colors_of(w), [false, false, false, true, true]);
+        }
+        let a = put(&mut g, 0, "Sol Ring");
+        put(&mut g, 1, "Sol Ring");
+        assert!(
+            !g.legal_actions().contains(&Action::ActivateWith(c, 0, a)),
+            "one untapped artifact"
+        );
+        let b = put(&mut g, 0, "Ornithopter");
+        act(&mut g, Action::ActivateWith(c, 0, a));
+        run(&mut g, first);
+        assert!(g.obj(a).tapped && g.obj(b).tapped);
+        assert_eq!(counters(&g, c), 2);
+    }
+}
+
+#[test]
+fn way_of_the_wildspeaker_arms_jace_with_beasts() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Way of the Wildspeaker");
+    cast_with(&mut g, c, first);
+    let j = token_of(&g, 0, "Jace");
+    assert_eq!(g.obj(j).loyalty, 7);
+    act(&mut g, Action::Loyalty(j, 2));
+    run(&mut g, first);
+    assert_eq!(g.obj(j).loyalty, 3);
+    let b = token_of(&g, 0, "Beast");
+    assert_eq!(looks(&g, b), (4, 4, [false, false, false, false, true]));
+    assert!(g.keywords(b).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn crustacean_commando_brings_a_mutagen() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Crustacean Commando");
+    cast_with(&mut g, c, first);
+    let m = token_of(&g, 0, "Mutagen");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(m, 0));
+    run(&mut g, pick(vec![at(b)]));
+    assert_eq!((counters(&g, b), counters(&g, c)), (1, 0));
+    assert!(tokens(&g, 0, "Mutagen").is_empty(), "sacrificed");
+}
+
+#[test]
+fn mechanized_ninja_cavalry_brings_a_robot() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Mechanized Ninja Cavalry");
+    cast_with(&mut g, c, first);
+    let r = token_of(&g, 0, "Robot");
+    assert_eq!(looks(&g, r), (1, 1, [false; 5]));
+    assert!(g.types_of(r).artifact && g.types_of(r).creature);
 }
