@@ -10,6 +10,12 @@
 //!   bugs8's (game/w4c_bugs8.rs), `Decision::AuraEntersAttachedTo`.
 //! - "Whenever this creature attacks" (`When::Attacks`) doesn't trigger for a creature that lost its
 //!   abilities: a condition in `Game::declare_attacker`, as every other attack trigger has.
+//! - "This ability triggers only once each turn" (`Effect::OnlyOnceEachTurn`; the words are defined
+//!   nowhere, and CR 702.179d uses them): a later event the same turn doesn't trigger it, even if the
+//!   first trigger was countered. It used to trigger and do nothing. An additional time it triggers for
+//!   the same event (CR 603.2d) is no later event, so it acts. "Do this only once each turn" (an
+//!   optional ability with that effect) is CR 603.2h: "This ability triggers only if its source’s
+//!   controller has not yet taken the indicated action that turn."
 
 use super::*;
 
@@ -56,5 +62,54 @@ impl Game {
             self.finish_search(p, to, Some(c));
         }
         true
+    }
+
+    /// Takes out the waiting triggers of abilities that trigger only once each turn and already have,
+    /// and notes the others in `Game::triggered_once_turn`. Each trigger is looked at once, before the
+    /// additional times it triggers are added.
+    pub(super) fn w4bugs55_only_once(&mut self) {
+        let mut i = self.triggered_scanned;
+        while i < self.triggered.len() {
+            if !self.w4bugs55_triggered_before(i) {
+                i += 1;
+                continue;
+            }
+            self.triggered.remove(i);
+            for (from, to, _) in &mut self.lppa.veyran {
+                // Veyran's ranges index `triggered`.
+                *from -= usize::from(*from > i);
+                *to -= usize::from(*to > i);
+            }
+        }
+    }
+
+    /// Whether the waiting trigger `triggered[i]` is of an ability that has had its one trigger this
+    /// turn. If this is that one, notes it.
+    fn w4bugs55_triggered_before(&mut self, i: usize) -> bool {
+        let item = &self.triggered[i];
+        let StackKind::Trigger(n) = item.kind else {
+            return false;
+        };
+        let ability = self.ability_of(item);
+        if !ability.effects.contains(&Effect::OnlyOnceEachTurn) {
+            return false;
+        }
+        if !self.condition_holds(ability, item.controller, item.source)
+            || !self.mppa_condition_ok(ability, item)
+        {
+            return false; // it doesn't trigger (CR 603.4), so this isn't its one time
+        }
+        let (src, turn, optional) = (item.source, self.turn, ability.optional);
+        let o = self.obj(src);
+        // One that left the battlefield looks back: it's the object it was there.
+        let (zcc, left) = (o.zcc, o.zone != Zone::Battlefield);
+        let before = self
+            .triggered_once_turn
+            .iter()
+            .any(|&(x, z, k, t)| (x, k, t) == (src, n, turn) && (z == zcc || (left && z + 1 == zcc)));
+        if !before && !optional {
+            self.first_trigger_this_turn(src, n);
+        }
+        before // for "do this only once", noted as it's done
     }
 }

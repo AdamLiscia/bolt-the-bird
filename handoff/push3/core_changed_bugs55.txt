@@ -316,3 +316,24 @@ insect_1_1_black_flying	bugs55: no attack trigger once it has lost its abilities
 moloid	bugs55: no attack trigger once it has lost its abilities
 pest_bg_attack_life	bugs55: no attack trigger once it has lost its abilities
 redwing	bugs55: no attack trigger once it has lost its abilities
+Bloombrute	bugs55: a later event the same turn no longer puts a trigger on the stack
+Crossbones, Malicious Mercenary	bugs55: a later event the same turn no longer puts a trigger on the stack
+Cruel Revival	bugs55: a later event the same turn no longer puts a trigger on the stack
+Deep Gnome Terramancer	bugs55: a later event the same turn no longer puts a trigger on the stack
+Donal, Herald of Wings	bugs55: a later event the same turn no longer puts a trigger on the stack
+Elvish Warmaster	bugs55: a later event the same turn no longer puts a trigger on the stack
+Fang, Fearless l'Cie	bugs55: a later event the same turn no longer puts a trigger on the stack
+Flying Octobot	bugs55: a later event the same turn no longer puts a trigger on the stack
+G'raha Tia	bugs55: a later event the same turn no longer puts a trigger on the stack
+Hologram Stalker	bugs55: a later event the same turn no longer puts a trigger on the stack
+Ingenious Smith	bugs55: a later event the same turn no longer puts a trigger on the stack
+Kwia Vigorbloom	bugs55: a later event the same turn no longer puts a trigger on the stack
+Mary Jane Watson	bugs55: a later event the same turn no longer puts a trigger on the stack
+Moon Girl and Devil Dinosaur	bugs55: a later event the same turn no longer puts a trigger on the stack
+Prudent Fateseer // Peer Review	bugs55: a later event the same turn no longer puts a trigger on the stack
+Saheeli, Consul of Oversight	bugs55: a later event the same turn no longer puts a trigger on the stack
+Sand Scout	bugs55: a later event the same turn no longer puts a trigger on the stack
+Sarah Jane Smith	bugs55: a later event the same turn no longer puts a trigger on the stack
+The Sixth Doctor	bugs55: a later event the same turn no longer puts a trigger on the stack
+Tolls of War	bugs55: a later event the same turn no longer puts a trigger on the stack
+Vash, Freelance Archaeologist	bugs55: a later event the same turn no longer puts a trigger on the stack

@@ -35369,6 +35369,8 @@ impl Game {
                     self.ask(item.controller, Decision::CopyOneFromGraveyardBatch { cards });
                 }
             }
+            // "Triggers only once each turn": seen to as it triggered (game/w4c_bugs55.rs).
+            Effect::OnlyOnceEachTurn if !self.ability_of(item).optional => {}
             Effect::OnlyOnceEachTurn => {
                 let n = match item.kind {
                     StackKind::Trigger(n) => n,
@@ -40298,6 +40300,7 @@ impl Game {
             self.lppc_control_sweep(); // Risky Move's control trigger (game/lp_pc.rs)
         }
         self.flush_graveyard_leaves();
+        self.w4bugs55_only_once(); // before anything doubles them (game/w4c_bugs55.rs)
         let (scan_from, scan_to) = (
             self.triggered_scanned.min(self.triggered.len()),
             self.triggered.len(),

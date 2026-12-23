@@ -377,3 +377,174 @@ fn an_attack_trigger_is_back_once_the_abilities_are() {
 fn zombies(g: &Game) -> usize {
     g.permanents(0).filter(|&x| g.def_of(x).name == "Zombie").count()
 }
+
+// ---------------------------------------------------------------- 3. "triggers only once each turn"
+
+fn count(g: &Game, name: &str) -> usize {
+    g.permanents(0).filter(|&x| g.def_of(x).name == name).count()
+}
+
+/// Seat 0 casts Opt ("Scry 1") and it alone resolves: what it triggered waits on the stack.
+fn opt_resolves(g: &mut Game) {
+    let opt = hand(g, 0, "Opt");
+    act(g, Action::Cast(opt));
+    let mut guard = 0;
+    while g.obj(opt).zone != Zone::Graveyard || !matches!(g.pending, Pending::Priority(0)) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn a_second_event_the_same_turn_doesnt_trigger_it() {
+    // Saheeli: "Whenever you scry or surveil, create a 1/1 ... Thopter ... This ability triggers only
+    // once each turn." The same words are in CR 702.179d.
+    supported("Saheeli, Consul of Oversight");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Saheeli, Consul of Oversight");
+        opt_resolves(&mut g);
+        assert_eq!(g.items.len(), 1, "{n} seats: it triggered");
+        opt_resolves(&mut g);
+        assert_eq!(g.items.len(), 1, "it didn't trigger again");
+        resolve(&mut g, &Plan::default());
+        assert_eq!(count(&g, "Thopter"), 1);
+        opt_resolves(&mut g);
+        assert!(g.items.is_empty(), "nor later that turn");
+        g.start_turn(4, 1);
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        opt_resolves(&mut g);
+        assert_eq!(g.items.len(), 1, "each turn, an opponent's too");
+        resolve(&mut g, &Plan::default());
+        assert_eq!(count(&g, "Thopter"), 2);
+    }
+}
+
+#[test]
+fn countering_the_one_trigger_leaves_none() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let saheeli = put(&mut g, 0, "Saheeli, Consul of Oversight");
+        opt_resolves(&mut g);
+        opt_resolves(&mut g);
+        let stifle = hand(&mut g, 0, "Stifle");
+        let plan = Plan {
+            targets: vec![saheeli],
+            ..Plan::default()
+        };
+        cast(&mut g, stifle, &plan);
+        assert_eq!(
+            count(&g, "Thopter"),
+            0,
+            "{n} seats: the second Opt triggered nothing"
+        );
+        opt_resolves(&mut g);
+        assert!(g.items.is_empty(), "it has triggered this turn");
+    }
+}
+
+#[test]
+fn an_additional_time_acts_too() {
+    // CR 603.2d: "... determine how many times it should trigger, then that ability triggers that many
+    // times."
+    supported("Roaming Throne");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Saheeli, Consul of Oversight");
+        let throne = put(&mut g, 0, "Roaming Throne");
+        g.objects[throne.0 as usize].chosen_type = Some("Human".to_string());
+        opt_resolves(&mut g);
+        assert_eq!(g.items.len(), 2, "{n} seats");
+        opt_resolves(&mut g);
+        assert_eq!(g.items.len(), 2, "a later event adds none");
+        resolve(&mut g, &Plan::default());
+        assert_eq!(count(&g, "Thopter"), 2);
+    }
+}
+
+#[test]
+fn a_source_that_returned_is_new_and_one_that_dies_is_not() {
+    supported("G'raha Tia"); // "Whenever one or more other creatures and/or artifacts you control die"
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let saheeli = put(&mut g, 0, "Saheeli, Consul of Oversight");
+        opt_resolves(&mut g);
+        resolve(&mut g, &Plan::default());
+        let shift = hand(&mut g, 0, "Cloudshift");
+        let plan = Plan {
+            targets: vec![saheeli],
+            ..Plan::default()
+        };
+        cast(&mut g, shift, &plan);
+        opt_resolves(&mut g);
+        resolve(&mut g, &Plan::default());
+        assert_eq!(count(&g, "Thopter"), 2, "{n} seats: a new object (CR 400.7)");
+
+        let mut g = multi(n);
+        put(&mut g, 0, "G'raha Tia");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        put(&mut g, 0, "Grizzly Bears");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let plan = Plan {
+            targets: vec![bear],
+            ..Plan::default()
+        };
+        let drawn = g.draws_this_turn[0];
+        cast(&mut g, bolt, &plan);
+        assert_eq!(g.draws_this_turn[0], drawn + 1);
+        let wrath = hand(&mut g, 0, "Damnation");
+        cast(&mut g, wrath, &Plan::default());
+        assert_eq!(g.draws_this_turn[0], drawn + 1, "{n} seats: it triggered already");
+    }
+}
+
+#[test]
+fn do_this_only_once_each_turn_waits_for_the_action() {
+    // CR 603.2h: "This ability triggers only if its source's controller has not yet taken the indicated
+    // action that turn." Deep Gnome Terramancer: "you may search your library for a Plains card".
+    supported("Deep Gnome Terramancer");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Deep Gnome Terramancer");
+        library(&mut g, 0, "Plains");
+        g.start_turn(4, 1);
+        advance(&mut g, |g| {
+            g.step == Step::Main1 && g.pending == Pending::Priority(1)
+        });
+        let before = count(&g, "Plains");
+        let mut offered = Vec::new();
+        for take in [false, true, true] {
+            let growth = hand(&mut g, 1, "Rampant Growth");
+            act(&mut g, Action::Cast(growth));
+            let mut asked = 0;
+            let mut guard = 0;
+            loop {
+                guard += 1;
+                assert!(guard < 100, "stuck at {:?}", g.pending);
+                let l = g.legal_actions();
+                let a = match g.pending {
+                    Pending::Decide(0) if l.contains(&Action::Yes) => {
+                        asked += 1;
+                        if take {
+                            Action::Yes
+                        } else {
+                            Action::No
+                        }
+                    }
+                    Pending::Priority(_) if g.items.is_empty() => break,
+                    Pending::Priority(_) => Action::PassPriority,
+                    _ => l[0],
+                };
+                act(&mut g, a);
+            }
+            offered.push(asked);
+        }
+        assert_eq!(offered, [1, 1, 0], "{n} seats: declined, taken, then no trigger");
+        assert_eq!(count(&g, "Plains"), before + 1);
+    }
+}
