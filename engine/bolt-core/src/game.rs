@@ -8708,10 +8708,11 @@ impl Game {
                 to = Zone::Library;
                 shuffle = true;
             } else if from == Zone::Battlefield
-                && self.types_of(id).creature
-                && (o.exile_if_dies == Some((o.zcc, self.turn))
-                    || o.finality
-                    || (self.def_of(id).lp_pa.exile_if_would_die && !self.lost_abilities(id)))
+                // CR 122.1h: a finality counter exiles any permanent; the others only a creature.
+                && (o.finality
+                    || (self.types_of(id).creature
+                        && (o.exile_if_dies == Some((o.zcc, self.turn))
+                            || (self.def_of(id).lp_pa.exile_if_would_die && !self.lost_abilities(id)))))
             {
                 to = Zone::Exile;
             }
@@ -8912,6 +8913,9 @@ impl Game {
             o.quest = 0;
             o.finality = false;
             o.eot_creature = None;
+        }
+        if from == Zone::Stack && to != Zone::Battlefield {
+            o.enters_with_finality = false; // countered: a later casting isn't that one
         }
         o.tapped = false;
         o.damage = 0;
