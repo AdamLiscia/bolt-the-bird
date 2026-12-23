@@ -20868,9 +20868,6 @@ impl Game {
         self.fire(p, When::YouCast, None);
         self.firing_spell = None;
         self.lpv_spell_cast(p, card); // lane V: Door of Destinies, eminence, Bloodlord
-        if self.w4dd.on && noncreature {
-            self.w4cdd_equipped(p, false); // game/w4c_dmgdies.rs
-        }
         if self.w3ce.on {
             self.w3ce_spell_cast(p, card); // game/w3c_e.rs
         }
@@ -20895,6 +20892,9 @@ impl Game {
         }
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Teval)
+        }
+        if self.w4dd.on && noncreature {
+            self.w4cdd_equipped(p, false); // game/w4c_dmgdies.rs: after the loop above, which reads a trigger by number
         }
         if self.w3cc.watch {
             self.w3cc_spell_cast(&item); // game/w3c_c.rs
