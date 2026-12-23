@@ -41,6 +41,7 @@ pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
 pub use card::{ChaosHook, GrowPcExt, GrowPdExt, LpPcExt, MpMbExt, MpPcExt, MpPcRole};
+pub use card::{EncoreGrant, HitConnives, Offering, W3cFExt};
 pub use card::{LpGuCost, LpGuExt, LpPdExt};
 pub use card::{LpPbExt, LpPbGrant, LpPbManaUse};
 pub use card::{LpVActivated, LpVExt};
@@ -81,6 +82,7 @@ pub use effect::LpXEffect;
 pub use effect::MpPbEffect;
 pub use effect::MpPdEffect;
 pub use effect::RestrictedManaUse;
+pub use effect::W3cFEffect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,

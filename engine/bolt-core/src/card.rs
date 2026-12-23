@@ -1590,6 +1590,9 @@ pub struct SubsystemExt {
 /// A card's mana, cost and keyword pieces added by the d1 theme (see [`CardDef::mana_ext`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ManaExt {
+    /// Cards push 3, core lane F: keyword-trigger pieces, read in game/w3c_f.rs. Kept here, not in
+    /// `CardDef` itself, because bolt-cards builds that struct field by field.
+    pub w3c_f: W3cFExt,
     /// Myriad instances (CR 702.116; Scurry of Squirrels: 2). Multiplayer only: no other
     /// opponent exists in a two-player game.
     pub myriad: u8,
@@ -4857,4 +4860,73 @@ pub struct LpPcExt {
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)
     pub lands_extra_any_while_monarch: bool,
+}
+
+/// A card's keyword-trigger pieces (cards push 3, core lane F; see [`ManaExt::w3c_f`]), read in
+/// game/w3c_f.rs. Any card with one in a game turns on the per-game `W3cFState::on` gate the hooks
+/// sit behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W3cFExt {
+    /// Squad (CR 702.157): `ManaExt::multikicker` is the squad cost, not a kicker, and the
+    /// `When::W3cFSquadEnters` trigger makes the copies.
+    pub squad: bool,
+    /// "Other legendary creatures you control have exploit." (Colonel Autumn; CR 702.110)
+    pub legends_exploit: bool,
+    /// "Creature tokens you control have training." (Elder Arthur Maxson; CR 702.149)
+    pub tokens_train: bool,
+    /// "If a creature you control would connive, instead you draw a card, then that creature
+    /// connives." (Leader, Super-Genius)
+    pub connive_draws: bool,
+    /// An Aura or Equipment whose creature connives as it deals combat damage to a player.
+    pub hit_connives: HitConnives,
+    /// "As long as enchanted creature is attacking alone, it can't be blocked." (Security Bypass)
+    pub attached_unblockable_alone: bool,
+    /// "[Quality] offering" (CR 702.48).
+    pub offering: Option<Offering>,
+    /// "Creatures attacking your opponents have double strike." (Blast-Furnace Hellkite)
+    pub attackers_double_strike: bool,
+    /// "Creature spells you cast have demonstrate." (Silverquill Lecturer)
+    pub creatures_demonstrate: bool,
+    /// "The first spell you cast from anywhere other than your hand each turn has demonstrate." (The
+    /// Twelfth Doctor)
+    pub first_elsewhere_demonstrates: bool,
+    /// Gives encore (CR 702.141) to creature cards in its controller's graveyard.
+    pub grants_encore: Option<EncoreGrant>,
+    /// "The \"legend rule\" doesn't apply to Slivers you control." (Sliver Gravemother)
+    pub sliver_legends: bool,
+}
+
+/// What an Aura or Equipment does as its creature deals combat damage to a player
+/// ([`W3cFExt::hit_connives`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HitConnives {
+    #[default]
+    None,
+    /// "Enchanted creature has 'Whenever this creature deals combat damage to a player, it
+    /// connives.'" (Security Bypass): the creature's trigger, its controller's.
+    CreatureHas,
+    /// "Whenever equipped creature deals combat damage to a player, it connives X, where X is the
+    /// amount of damage it dealt to that player." (Mask of the Schemer): the Equipment's trigger.
+    ByAmount,
+}
+
+/// Which creature cards have encore, and its cost ([`W3cFExt::grants_encore`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EncoreGrant {
+    /// "Each outlaw creature card in your graveyard has encore {X}, where X is its mana value."
+    Outlaws,
+    /// "Each Sliver creature card in your graveyard has encore {X}, where X is its mana value."
+    Slivers,
+    /// "Each artifact creature card in your graveyard has encore. Its encore cost is equal to its
+    /// mana cost."
+    Artifacts,
+}
+
+/// What an offering card may have sacrificed ([`W3cFExt::offering`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Offering {
+    /// "Artifact offering"
+    Artifact,
+    /// "[Subtype] offering"
+    Subtype(&'static str),
 }

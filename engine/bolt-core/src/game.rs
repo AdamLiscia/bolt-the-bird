@@ -179,6 +179,8 @@ pub mod w3c_a;
 pub mod w3c_c;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
+// Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
+pub mod w3c_f;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2665,6 +2667,9 @@ pub enum LpPbWhy {
     /// pool-grow round 13 (game/grow13.rs): `Pick` one of the cards on offer, `No` to stop, or
     /// `Mode(i)` of the options (a creature type, an amount of life); `G13State::pick`.
     G13Pick,
+    /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
+    /// (`W3cFState::pick`).
+    W3cFPick(w3c_f::W3cFPickKind),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3602,6 +3607,8 @@ pub struct Game {
     pub grpc: gr_pc::GrowPcState,
     /// Pool-grow round 3 (lane PD): game/gr_pd.rs.
     pub grpd: gr_pd::GrowPdState,
+    /// Cards push 3, core lane F (keyword triggers): game/w3c_f.rs.
+    pub w3cf: w3c_f::W3cFState,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
@@ -4122,6 +4129,7 @@ impl Game {
             grpc: gr_pc::GrowPcState::default(),
             grpd: gr_pd::GrowPdState::default(),
             w3ca: w3c_a::W3cAState::default(),
+            w3cf: w3c_f::W3cFState::default(),
             prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
@@ -4331,6 +4339,7 @@ impl Game {
         self.grpd_note_def(def); // game/gr_pd.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
+        self.w3cf_note_def(def); // game/w3c_f.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
@@ -5565,6 +5574,10 @@ impl Game {
                                     .count()
                                     >= n as usize
                             }
+                            Some(StaticCondition::W3cFCelebration) => self.w3cf_celebration(so.controller),
+                            Some(StaticCondition::W3cFArtifactEntered) => {
+                                self.w3cf.artifact_entered[so.controller] == self.turn
+                            }
                             Some(StaticCondition::LpPbDelirium) => {
                                 self.graveyard_card_types(so.controller) >= 4
                             }
@@ -5820,6 +5833,11 @@ impl Game {
         } else {
             k
         }; // game/gr_pc6.rs
+        let k = if self.w3cf.on {
+            self.w3cf_keywords(id, k)
+        } else {
+            k
+        }; // Blast-Furnace Hellkite
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -8103,6 +8121,9 @@ impl Game {
             let (t, n) = self.clues_sacrificed[p];
             self.clues_sacrificed[p] = (turn, if t == turn { n } else { 0 } + 1);
         }
+        if self.w3cf.on {
+            self.w3cf_sacrificed(id, p); // Jenny Flint (game/w3c_f.rs)
+        }
         self.fire(p, When::YouSacrifice, None);
         if self.types_of(id).land {
             self.fire(p, When::YouSacrificeLand, None); // Hearthhull
@@ -8301,6 +8322,7 @@ impl Game {
             .collect();
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
+        pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -9003,9 +9025,14 @@ impl Game {
             return;
         }
         let before = self.triggered.len();
+        if self.w3cf.on {
+            self.w3cf_moved(id, from, to, last_controller); // celebration, revolt (game/w3c_f.rs)
+        }
         self.zone_triggers_once(id, from, to, last_controller);
         if self.w3cc.watch {
             self.w3cc_zone_triggers(id, from, to, last_controller); // game/w3c_c.rs
+        if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w3cf_entered(id); // squad (game/w3c_f.rs)
         }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
@@ -9159,6 +9186,9 @@ impl Game {
             self.fire_batched(owner, |w| w == When::YouDiscardOneOrMore);
             if self.grpc.on {
                 self.grpc11_discarded(owner); // Rielle (game/gr_pc11.rs)
+            }
+            if self.w3cf.on {
+                self.w3cf_discarded(owner, id); // Doctor Doom (game/w3c_f.rs)
             }
         }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
@@ -10619,6 +10649,9 @@ impl Game {
                 {
                     v.push(Action::FinishAttacks);
                 }
+                if self.w3cf.on {
+                    self.w3cf_encore_attacks(p, &mut v); // encore (game/w3c_f.rs)
+                }
                 v
             }
             Pending::DeclareBlockers(p) => self.block_actions(self.block_side(p)),
@@ -10845,6 +10878,9 @@ impl Game {
             let last = k.saturating_sub(usize::from(fight_now) + usize::from(soulbond_now));
             if let Some(a) = self.w3ce_activated(id, n, last) {
                 return a; // granted unearth and scavenge (game/w3c_e.rs)
+        if self.w3cf.on {
+            if let Some(a) = self.w3cf_encore_of(id, n) {
+                return a; // granted encore (game/w3c_f.rs)
             }
         }
         // Its source changed since it was activated: the granted ability it was.
@@ -11664,6 +11700,9 @@ impl Game {
         if item.source_zcc.is_none() {
             item.source_zcc = Some(self.obj(item.source).zcc);
         }
+        if self.w3cf.on && item.kind == StackKind::SpellCopy {
+            self.fire(item.controller, When::W3cFYouCopySpell, None); // The Twelfth Doctor (game/w3c_f.rs)
+        }
         // A melded permanent's trigger too (lane X): it's its card's own again once it leaves.
         let snapshot = self.obj(item.source).printed_def.is_some() || self.lpx_is_melded(item.source);
         if let (StackKind::Trigger(n), true) = (item.kind, snapshot) {
@@ -11989,6 +12028,8 @@ impl Game {
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
             let timing = normal_timing || behold_flash;
+            let offers = def.mana_ext.w3c_f.offering.is_some(); // offering (game/w3c_f.rs)
+            let timing = timing || offers;
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
             if !timing || !castable {
                 continue;
@@ -12060,6 +12101,9 @@ impl Game {
             for (action, mode) in self.s16_with_conspire(p, c, self.cast_modes(p, c, from_graveyard)) {
                 if behold_flash && !mode.kicked {
                     continue;
+                }
+                if offers && !normal_timing && !matches!(action, Action::CastWith(..)) {
+                    continue; // offering's "any time you could cast an instant"
                 }
                 if def.mana_ext.cast_only_from_single_color_pool && !self.single_color_pool_pays(p, c, mode) {
                     continue; // Wistfulness: the colors spent must be exact
@@ -12502,6 +12546,12 @@ impl Game {
                     )
                 })
                 .collect();
+        }
+        if let (Some(what), false) = (def.mana_ext.w3c_f.offering, from_graveyard) {
+            return self.w3cf_offering_modes(p, c, what); // game/w3c_f.rs
+        }
+        if def.mana_ext.w3c_f.squad && !from_graveyard {
+            return self.w3cf_squad_modes(p, c); // squad (game/w3c_f.rs)
         }
         if let (Some(k), 0, false) = (def.mana_ext.multikicker, def.cost.x, from_graveyard) {
             // Multikicker: one mode per number of kicks the mana available could pay for.
@@ -13067,6 +13117,8 @@ impl Game {
             && mode.x == 0
             && !mode.alt
             && !mode.flashback;
+        // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
+        let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
             || def.gr_pc.pitch_blue > 0
@@ -13567,6 +13619,12 @@ impl Game {
         }
         if self.w3ce.on {
             cost = self.w3ce_cost(c, cost); // game/w3c_e.rs
+        if self.w3cf.on {
+            let less = self.w3cf_spell_discount(p, c, mode); // Spellbinding Soprano (game/w3c_f.rs)
+            cost.generic = cost.generic.saturating_sub(less);
+        }
+        if def.mana_ext.w3c_f.offering.is_some() {
+            self.w3cf_offered(mode, &mut cost); // game/w3c_f.rs
         }
         cost
     }
@@ -13830,6 +13888,7 @@ impl Game {
         mode.extra
             .filter(|_| mode.flashback && (d.harmonize || self.obj(c).harmonize_eot))
             .or_else(|| self.lpjn_tapped_for_cost(c, mode.extra)) // New Blood (game/lp_jn.rs)
+            .or_else(|| self.w3cf_offered_treasure(c, mode.extra)) // offering (game/w3c_f.rs)
     }
 
     /// The [`crate::card::AltCostExt`] a cast in `mode` pays that taps creatures, if any.
@@ -15347,6 +15406,7 @@ impl Game {
                 .chain(self.soulbond_granted_of(id))
                 .chain(self.lpdk_granted_foretell_of(id)) // Dream Devourer (game/lp_dk.rs)
                 .chain(self.w3ce_granted_of(id)) // game/w3c_e.rs
+                .chain(self.w3cf_granted_encores(id)) // granted encore (game/w3c_f.rs)
                 .enumerate()
                 .filter(|_| !self.obj(id).face_down)
             {
@@ -17580,6 +17640,9 @@ impl Game {
         {
             return false; // Bothersome Quasit, Mirri (game/lp_pa.rs)
         }
+        if self.w3cf.on && self.w3cf_cant_block(blocker, attacker) {
+            return false; // Legion Loyalist, Security Bypass (game/w3c_f.rs)
+        }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
         }
@@ -18792,6 +18855,9 @@ impl Game {
                 // or tap and the lands to return first (game/lp_ec.rs).
                 self.lpec_alt_begin(p, c);
             }
+            (Pending::Priority(p), Action::CastAlternative(c)) if self.w3cf_squad_miracle(c) => {
+                self.w3cf_ask_squad_miracle(p, c); // how often to pay squad (game/w3c_f.rs)
+            }
             (Pending::Priority(p), Action::CastAlternative(c)) if self.lpns_miracle_x(c) => {
                 // Miracle {X}: the player's X, as for a modal X spell (CR 601.2b).
                 let max = self.cast_x_max(p);
@@ -19178,6 +19244,9 @@ impl Game {
                 }
                 if self.grpd.on && count >= 2 {
                     self.grpd_player_attacks_two(); // Firemane Commando (game/gr_pd.rs)
+                }
+                if self.w3cf.on {
+                    self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
                 }
                 self.attack_triggers_again(before);
                 self.passes = 0;
@@ -20115,6 +20184,10 @@ impl Game {
             }
         }
         let arena_red = self.lppc_red_before(p); // Arena of Glory (game/lp_pc.rs)
+        if let Some(x) = self.w3cf_offered_treasure(card, item.extra) {
+            self.move_to(x, Zone::Graveyard); // offering (game/w3c_f.rs)
+            self.sacrificed(x, p);
+        }
         self.pay_mana_for(p, &cost, harmonized, pay_for_spell(card, item.mode));
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
@@ -20681,6 +20754,9 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.extra = t.extra.or(Some(card)); // "copy it" (Taigam)
             }
+        }
+        if self.w3cf.on {
+            self.w3cf_cast(&item); // squad, demonstrate (game/w3c_f.rs)
         }
         self.ward_check(&item);
         self.lpt_heroic(&item); // Hero of Iroas (lane T)
@@ -21343,6 +21419,9 @@ impl Game {
     /// CR 702.21a: whenever a permanent with ward becomes the target of a spell or ability an
     /// opponent controls, its ward triggers.
     fn ward_check(&mut self, item: &StackItem) {
+        if self.w3cf.on {
+            self.w3cf_targeted(item); // valiant (game/w3c_f.rs)
+        }
         self.lpw_targeted_by_opponent(item); // Eternal Scourge (lane W)
         self.lpu_targeted_by_opponent(item); // Scalelord Reckoner (lane U)
                                              // Goldspan Dragon: "Whenever this creature becomes the target of a spell".
@@ -21742,6 +21821,8 @@ impl Game {
             self.obj_mut(id).copy_token = true;
             if self.w3cc.on {
                 self.w3cc_spell_copy_resolved(source, id); // game/w3c_c.rs
+            if self.w3cf.on {
+                self.w3cf_squad_copy_enters(id, &r.item); // squad (game/w3c_f.rs)
             }
             // It becomes a token; it isn't created (Jinnie Fay doesn't apply, game/lp_jn.rs).
             self.lpjn.not_created = true;
@@ -28257,6 +28338,9 @@ impl Game {
 
     /// Connive: discard the next card (asking while the hand has any), then the counters.
     fn connive_next(&mut self, p: PlayerId, creature: ObjId, left: u8, nonland: u8) {
+        if self.w3cf.on {
+            self.w3cf_conniving(p, creature, left); // "connives" triggers (game/w3c_f.rs)
+        }
         if left > 0 && !self.players[p].hand.is_empty() {
             self.ask(
                 p,
@@ -35432,6 +35516,7 @@ impl Game {
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
+            Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39292,6 +39377,8 @@ impl Game {
                 self.creatures(controller).any(|c| self.power(c) >= *n)
             }
             Some(Condition::Kicked) => self.obj(source).kicked,
+            Some(Condition::W3cFCelebration) => self.w3cf_celebration(controller),
+            Some(Condition::W3cFRevolt) => self.w3cf_revolt(controller),
             Some(Condition::YouCreatedTokenThisTurn) => self.token_created_turn[controller] == self.turn,
             Some(Condition::ControlLandsWithDifferentNamesAtLeast(n)) => {
                 let mut names: Vec<&str> = self
@@ -40894,6 +40981,9 @@ impl Game {
                 if !self.lppa.end_returns.is_empty() || !self.lppa.end_attach.is_empty() {
                     self.lppa_end_step_returns(); // Marchesa, Gift of Immortality (game/lp_pa.rs)
                 }
+                if self.w3cf.on {
+                    self.w3cf_end_step(); // encore (game/w3c_f.rs)
+                }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
                 self.fire(
@@ -41645,6 +41735,9 @@ impl Game {
             self.lppb_grenzo_hits(&hit_player); // Grenzo (game/lp_pb.rs)
         }
         for (a, amount) in hit_player {
+            if self.w3cf.on {
+                self.w3cf_combat_damaged(a, amount); // Security Bypass (game/w3c_f.rs)
+            }
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
             for t in &mut self.triggered[before..] {
@@ -42728,6 +42821,7 @@ impl Game {
         for (i, &a) in self.battlefield.iter().enumerate() {
             if !self.types_of(a).legendary
                 || self.legend_rule_off(self.obj(a).controller)
+                || (self.w3cf.on && self.w3cf_no_legend_rule(a)) // Sliver Gravemother (game/w3c_f.rs)
                 || self.lppb_not_legendary(a)
             {
                 continue;
