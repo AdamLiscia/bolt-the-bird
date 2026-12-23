@@ -7089,7 +7089,7 @@ impl Game {
     /// The untapped permanents `p` could tap for `id`'s ability `n`'s `tap_named_permanent` cost.
     fn tap_named_options(&self, p: PlayerId, id: ObjId, n: usize) -> Vec<ObjId> {
         let a = self.activated_of(id, n);
-        let Some(f) = a.tap_named_permanent else {
+        let Some(f) = a.tap_named_permanent.map(Game::w4bugs_not_targeting) else {
             return Vec::new();
         };
         // Heritage Druid, Captivating Vampire: the source may be one of them.
@@ -15974,7 +15974,7 @@ impl Game {
                             .filter(|&c| !self.cant_pay_minus_counters_on(c))
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
-                } else if let Some(f) = a.tap_named_permanent {
+                } else if let Some(f) = a.tap_named_permanent.map(Game::w4bugs_not_targeting) {
                     // Earthcraft, The Shire, Urza: an untapped permanent you control matching `f`, the
                     // player's pick, as long as the mana can still be paid without it.
                     let cost = self.s13_ability_cost(p, id, a, a.mana, true);

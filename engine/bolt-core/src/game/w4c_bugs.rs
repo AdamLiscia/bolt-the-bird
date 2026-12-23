@@ -384,4 +384,13 @@ impl Game {
             _ => o.controller,
         }
     }
+
+    /// `f` for a permanent chosen for a cost: that isn't targeting it (CR 115.10), so shroud
+    /// (CR 702.18a) doesn't matter.
+    pub(super) fn w4bugs_not_targeting(f: Filter) -> Filter {
+        Filter {
+            triggering: true,
+            ..f
+        }
+    }
 }
