@@ -1453,3 +1453,112 @@ fn a_permanent_taken_with_its_upkeep_cost_on_the_stack_stays() {
         e.check(&g, &vec![0; seats]);
     }
 }
+
+// ---- "sacrifice this unless", taken meanwhile: the older places ----
+
+/// A seat's `name` triggers in its upkeep, seat 0 takes it with that on the stack, and nothing is
+/// paid: it stays, and nobody sacrificed anything. `hear`: with this lane's listeners (creatures).
+fn taken_in_its_upkeep(name: &str, hear: bool) {
+    for seats in SEATS {
+        let q = far(seats);
+        let mut g = game_with(seats, 0);
+        g.multi_combat = seats > 2;
+        let e = hear.then(|| ears(&mut g, 0));
+        let want = e.as_ref().map_or(Vec::new(), |e| e.want(vec![]));
+        let x = put(&mut g, q, name);
+        until_trigger(&mut g, x, &want);
+        assert_eq!((g.active, g.step), (q, Step::Upkeep), "{name}");
+        take(&mut g, x, 0);
+        done_now(&mut g, &want);
+        assert_eq!(
+            (gone(&g, x), g.obj(x).controller),
+            (false, 0),
+            "{name}, {seats} seats"
+        );
+        if let Some(e) = e {
+            e.check(&g, &vec![0; seats]);
+        }
+    }
+}
+
+/// Seat 0 plays the land `name`, another seat takes it with its trigger on the stack, and no land is
+/// returned: it stays.
+fn taken_as_it_entered(name: &str) {
+    for seats in SEATS {
+        let q = far(seats);
+        let mut g = game_with(seats, 0);
+        g.multi_combat = seats > 2;
+        let e = ears(&mut g, seats - 1);
+        let want = e.want(vec![]);
+        let x = hand(&mut g, 0, name);
+        act(&mut g, Action::PlayLand(x));
+        until_trigger(&mut g, x, &want);
+        take(&mut g, x, q);
+        done_now(&mut g, &want);
+        assert_eq!(
+            (gone(&g, x), g.obj(x).controller),
+            (false, q),
+            "{name}, {seats} seats"
+        );
+        e.check(&g, &vec![0; seats]);
+    }
+}
+
+#[test]
+fn a_lair_taken_meanwhile_stays() {
+    taken_as_it_entered("Rith's Grove");
+}
+
+#[test]
+fn karoo_taken_meanwhile_stays() {
+    taken_as_it_entered("Karoo");
+}
+
+#[test]
+fn braid_of_fire_taken_meanwhile_stays() {
+    taken_in_its_upkeep("Braid of Fire", true);
+}
+
+#[test]
+fn herald_of_leshrac_taken_meanwhile_stays() {
+    taken_in_its_upkeep("Herald of Leshrac", true);
+}
+
+#[test]
+fn glacial_chasm_taken_meanwhile_stays() {
+    taken_in_its_upkeep("Glacial Chasm", true);
+}
+
+#[test]
+fn eldrazi_monument_taken_meanwhile_stays() {
+    taken_in_its_upkeep("Eldrazi Monument", false); // its controller has no creature to sacrifice
+}
+
+#[test]
+fn echo_taken_meanwhile_stays() {
+    taken_in_its_upkeep("Mogg War Marshal", true);
+}
+
+#[test]
+fn an_artifact_kataki_taxes_taken_meanwhile_stays() {
+    for seats in SEATS {
+        let q = far(seats);
+        let mut g = game_with(seats, 0);
+        g.multi_combat = seats > 2;
+        let e = ears(&mut g, 0);
+        let kataki = put(&mut g, 0, "Kataki, War's Wage");
+        let tool = put(&mut g, q, "Bonesplitter");
+        let want = e.want(vec![]);
+        go(&mut g, &want, |g| {
+            g.active == q && g.pending == Pending::Priority(0) && g.items.iter().any(|i| i.source == kataki)
+        });
+        take(&mut g, tool, 0);
+        done_now(&mut g, &want);
+        assert_eq!(
+            (gone(&g, tool), g.obj(tool).controller),
+            (false, 0),
+            "{seats} seats"
+        );
+        e.check(&g, &vec![0; seats]);
+    }
+}
