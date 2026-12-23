@@ -934,13 +934,13 @@ fn vronos_phases_out_other_planeswalkers_at_the_end_step() {
         assert_eq!(g.w4c_delay_waiting(), 1, "one trigger about both");
         to_step_unasked(&mut g, 3, Step::End);
         assert!(g.phased_out_now(ajani) && g.phased_out_now(jace) && !g.phased_out_now(vronos));
-        to_step_unasked(&mut g, 2 + n as u32, Step::Upkeep);
+        to_step(&mut g, 2 + n as u32, Step::Upkeep);
         assert!(g.phased_out_now(ajani));
-        to_step_unasked(&mut g, 3 + n as u32, Step::Upkeep);
+        to_step(&mut g, 3 + n as u32, Step::Upkeep);
         assert!(!g.phased_out_now(ajani) && !g.phased_out_now(jace));
         // Up to two: only one.
         act(&mut g, Action::PassPriority);
-        to_step_unasked(&mut g, 3 + n as u32, Step::Main1);
+        to_step(&mut g, 3 + n as u32, Step::Main1);
         act(&mut g, Action::Loyalty(vronos, 0));
         run(&mut g, choose(vec![obj(jace)]));
         to_step_unasked(&mut g, 3 + n as u32, Step::End);
@@ -991,11 +991,16 @@ fn vronos_returns_a_permanent_of_each_opponent() {
         let offered = object_targets(&g);
         assert_eq!(offered.len(), n, "their nonland permanents: {offered:?}");
         assert!(!offered.contains(&mine));
-        // All but the last opponent's.
-        let want: Vec<Target> = theirs[..n - 2].iter().map(|&x| obj(x)).collect();
+        // The only opponent's; at four seats all but the last one's.
+        let bounced = if n == 2 { 1 } else { n - 2 };
+        let want: Vec<Target> = theirs[..bounced].iter().map(|&x| obj(x)).collect();
         run(&mut g, choose(want));
         for (k, &x) in theirs.iter().enumerate() {
-            let zone = if k + 2 < n { Zone::Hand } else { Zone::Battlefield };
+            let zone = if k < bounced {
+                Zone::Hand
+            } else {
+                Zone::Battlefield
+            };
             assert_eq!(g.obj(x).zone, zone, "seat {}", k + 1);
         }
         assert!(alive(&g, spare));
@@ -1143,6 +1148,7 @@ fn jailbreak_frees_one_of_theirs_and_one_of_yours() {
         graveyard(&mut g, q, "Lightning Bolt");
         let bears = graveyard(&mut g, 0, "Grizzly Bears");
         let ring = graveyard(&mut g, 0, "Sol Ring");
+        let equal = graveyard(&mut g, 0, "Serra Angel");
         graveyard(&mut g, 0, "Colossal Dreadmaw"); // mana value 6
         graveyard(&mut g, 0, "Lightning Bolt");
         let jail = hand(&mut g, 0, "Jailbreak");
@@ -1158,7 +1164,7 @@ fn jailbreak_frees_one_of_theirs_and_one_of_yours() {
         );
         let mut offered = object_targets(&g);
         offered.sort_by_key(|x| x.0);
-        assert_eq!(offered, [bears, ring]);
+        assert_eq!(offered, [bears, ring, equal]);
         assert!(g.legal_actions().contains(&Action::No), "up to one");
         let mut declined = g.clone();
         run(&mut declined, no_or_first);
@@ -1309,6 +1315,25 @@ fn tiana_returns_auras_and_equipment_at_the_end_step() {
     }
 }
 
+#[test]
+fn tianas_delayed_trigger_outlasts_her() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 9);
+        let tiana = put(&mut g, 0, "Tiana, Ship's Caretaker");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let [one, two] = [0; 2].map(|_| put_on(&mut g, 0, "Bonesplitter", bears));
+        let c = hand(&mut g, 0, "Naturalize");
+        cast_with(&mut g, c, pick(vec![obj(one)]));
+        murder(&mut g, tiana);
+        // Without her, nothing new is set up.
+        let c = hand(&mut g, 0, "Naturalize");
+        cast_with(&mut g, c, pick(vec![obj(two)]));
+        assert_eq!(g.w4c_delay_waiting(), 1);
+        to_step(&mut g, 3, Step::End);
+        assert_eq!((g.obj(one).zone, g.obj(two).zone), (Zone::Hand, Zone::Graveyard));
+    }
+}
+
 // ---- Tokens created attacking or blocking ----
 
 /// Attacks each of these players with these creatures; the triggers are left on the stack.
@@ -1423,6 +1448,42 @@ fn rite_of_ascension_ignores_attacked_planeswalkers_and_remembers_the_turn() {
     attack_each(&mut g, &[(one, 2), (two, 3)]);
     run(&mut g, at_players(vec![1, 1]));
     assert_eq!(tokens(&g, 0, "Klingon Warrior").len(), 2);
+}
+
+#[test]
+fn rite_of_ascension_counts_a_player_attacked_twice_once() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = aim(n);
+        put(&mut g, 0, "Rite of Ascension");
+        let [one, two] = [0; 2].map(|_| put(&mut g, 0, "Serra Angel")); // vigilance
+        attack_each(&mut g, &[(one, q)]);
+        run(&mut g, at_players(vec![q]));
+        assert_eq!(tokens(&g, 0, "Klingon Warrior").len(), 1);
+        let heist = hand(&mut g, 0, "Great Train Heist");
+        act(&mut g, Action::CastModal(heist, 0));
+        run(&mut g, first);
+        advance(&mut g, |g| {
+            g.step == Step::CombatDamage || g.step == Step::EndCombat
+        });
+        // The same player again, and at four seats another one.
+        attack_each(&mut g, &[(one, q), (two, n - 1)]);
+        run(&mut g, at_players(vec![q, q]));
+        assert_eq!(tokens(&g, 0, "Klingon Warrior").len(), if n == 2 { 2 } else { 3 });
+    }
+}
+
+#[test]
+fn rite_of_ascension_ignores_a_planeswalker_attacked_in_a_game_of_two() {
+    let mut g = game2();
+    put(&mut g, 0, "Rite of Ascension");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let jace = walker(&mut g, 1, "Jace Beleren", 9);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlaneswalker(angel, jace));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, first);
+    assert!(tokens(&g, 0, "Klingon Warrior").is_empty());
 }
 
 #[test]
