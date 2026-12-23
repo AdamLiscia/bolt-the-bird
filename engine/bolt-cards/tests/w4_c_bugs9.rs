@@ -1049,7 +1049,7 @@ fn no_to_conspires_second_creature_casts_the_spell_without_it() {
         act(&mut g, Action::CastWith(card, two.0));
         assert_eq!(g.legal_actions(), vec![Action::Pick(two.1), Action::No]);
         act(&mut g, Action::No);
-        assert_eq!(g.obj(card).zone, Zone::Stack);
+        assert!(matches!(g.pending, Pending::ChooseTarget(_)), "being cast");
         assert!(!rally(&mut g, two, true), "not asked again");
         assert!(!g.obj(two.0).tapped && !g.obj(two.1).tapped);
         assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
