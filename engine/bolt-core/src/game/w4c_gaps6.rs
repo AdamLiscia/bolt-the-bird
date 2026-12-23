@@ -420,6 +420,11 @@ impl Game {
         true
     }
 
+    /// The player asked left the game: the draws of the players after them (game/w4c_bugs47.rs).
+    pub(super) fn w4cg6_draws_left(&mut self) -> Vec<(PlayerId, u32)> {
+        self.w4cg6.draw.take().map_or(Vec::new(), |d| d.more)
+    }
+
     /// `Yes`: the draw is two draws (each of which another effect may replace). `No`: another effect
     /// replaces it first.
     pub(super) fn w4cg6_draw_answer(&mut self, a: Action) {

@@ -1,0 +1,5 @@
+# Core lane bugs47b (core-w4-bugs47b): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# Not run against games.
+# More than two players: one who leaves the game at the question about their draw (dredge, Out of the Tombs, Notion
+# Thieves) no longer takes the draws of the players after them along. No list: every "each player draws" or "each
+# opponent draws" card.

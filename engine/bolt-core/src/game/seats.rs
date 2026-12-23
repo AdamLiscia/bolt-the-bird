@@ -251,6 +251,9 @@ impl Game {
                     return; // the draw step went on (game/w4c_alms.rs)
                 }
                 if self.resolving.is_some() {
+                    if self.w4c_bugs47_others_draw(asked.as_ref()) {
+                        return; // the next of them is asked (game/w4c_bugs47.rs)
+                    }
                     if let Some(Decision::BraidsOpponent { controller, types }) = asked {
                         self.braids_after(controller, q, types);
                     }

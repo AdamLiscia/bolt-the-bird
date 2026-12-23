@@ -1058,6 +1058,11 @@ impl Game {
         true
     }
 
+    /// The player asked left the game: the draws of the players after them (game/w4c_bugs47.rs).
+    pub(super) fn w4r_draws_left(&mut self) -> Vec<(PlayerId, u32)> {
+        self.w4r.draw.take().map_or(Vec::new(), |d| d.more)
+    }
+
     fn w4r_draw_answer(&mut self, a: Action) {
         let Some(d) = self.w4r.draw.take() else { return };
         let p = d.p;

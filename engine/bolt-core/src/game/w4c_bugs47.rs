@@ -65,6 +65,31 @@ impl Game {
         true
     }
 
+    /// A player left the game instead of answering `asked`, about one of their draws in a resolution: the
+    /// players after them still draw. True if one of those is asked now.
+    pub(super) fn w4c_bugs47_others_draw(&mut self, asked: Option<&Decision>) -> bool {
+        use w4c_replace::W4cReplaceAsk;
+        let mut draws = match asked {
+            Some(
+                Decision::Dredge { more, .. }
+                | Decision::ReturnCreatureInsteadOfDraw { more, .. }
+                | Decision::MaNotionThief { more, .. },
+            ) => more.clone(),
+            Some(Decision::LpPbAsk { why, .. }) => match why {
+                LpPbWhy::W4cGaps6DrawTwoFirst => self.w4cg6_draws_left(),
+                LpPbWhy::W4cReplacePick(W4cReplaceAsk::Draw | W4cReplaceAsk::Bottom) => self.w4r_draws_left(),
+                _ => return false,
+            },
+            _ => return false,
+        };
+        draws.retain(|&(p, n)| n > 0 && !self.has_left(p));
+        if draws.is_empty() {
+            return false;
+        }
+        self.w4calms_rest_follows(); // as after an answer (`after_draw_replacement`)
+        self.draws_with_dredge(draws, false)
+    }
+
     /// `players` are told to draw, and their cards will be counted.
     pub(super) fn w4c_bugs47_count_from_now(&mut self, players: &[PlayerId]) {
         let now = players.iter().map(|&q| (q, self.draws_this_turn[q]));
