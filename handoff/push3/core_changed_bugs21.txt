@@ -3,3 +3,15 @@
 # 1. "+P/+T until your next turn" ends as that player's next turn begins, not a fixed one or two turns on
 Jace, the Perfected Mind	bugs21: the -3/-0 lasts through every other player's turn (3 or more seats), and ends as your extra turn begins
 @text	(venture into the dungeon|take the initiative|you have the initiative|enters the dungeon)	bugs21: Fungi Cavern's -4/-0 lasts until your next turn at 3 or more seats, and ends as an extra turn begins
+
+# 2. An emblem's triggered ability has the emblem as its source: no color, no permanent, its owner's (CR 113.7, 114)
+Chandra, Dressed to Kill	bugs21: the emblem's damage is from a colorless source its owner controls
+Venser, the Sojourner	bugs21: the emblem's trigger is from a colorless source (protection from white or blue doesn't stop it)
+Tezzeret, Cruel Captain	bugs21: the emblem's trigger is from the emblem
+Ajani, Sleeper Agent	bugs21: the emblem's trigger is from the emblem
+Professor Dellian Fel	bugs21: the emblem's trigger is from the emblem
+Ob Nixilis Reignited	bugs21: the emblem's trigger is from the emblem
+Lolth, Spider Queen	bugs21: the emblem's trigger is from the emblem
+Liliana, Heretical Healer	bugs21: the emblem's trigger is from the emblem
+Sephiroth, Fabled SOLDIER	bugs21: the emblem's trigger is from the emblem, not doubled as a permanent's
+Kaito, Cunning Infiltrator	bugs21: the emblem's trigger is from the emblem

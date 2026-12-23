@@ -3644,6 +3644,9 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4, lane bugs21: the objects that emblems with triggered abilities are, as sources
+    /// (game/w4c_bugs21.rs). Untouched in games without such emblems.
+    pub w4cbugs21: w4c_bugs21::W4cBugs21State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4157,6 +4160,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4cbugs21: w4c_bugs21::W4cBugs21State::default(),
         }
     }
 
@@ -20630,9 +20634,10 @@ impl Game {
         }
         for (owner, kind, card) in self.emblems.clone() {
             if let EmblemKind::OnAnySpellCast { trigger } = kind {
+                let emblem = self.w4c_bugs21_emblem(owner, kind, card);
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(trigger),
-                    ..Game::casting(card, owner)
+                    ..Game::casting(emblem, owner)
                 });
             }
         }
@@ -34783,7 +34788,7 @@ impl Game {
                     self.create_token(item.controller, def);
                 }
             }
-            Effect::Emblem(kind) => self.emblems.push((item.controller, kind, src)),
+            Effect::Emblem(kind) => self.w4c_bugs21_get_emblem(item.controller, kind, src),
             Effect::KeepOneOfEachType => {
                 let Some(opp) = self.effect_each_opponent(item.controller, e) else {
                     return;
