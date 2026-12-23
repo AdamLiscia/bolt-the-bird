@@ -16,9 +16,8 @@
    library": Opposition Agent reads it.
 3. **monarch** (Queen Mother Ramonda) adds to the same places in `multi_attack_actions`, `w3cf_encore_attacks` and the
    `Action::Attack` check: keep both. Its arm of that check comes after this lane's, which only ever says no.
-4. **bolt-py, for f3** (nothing changed there by this lane; both are public):
-   - `D::SplitPiles`: only the first of `rest` is shown. Add `e.set_item("cards", objs(rest))`, so that the player who
-     separates sees every card still to go.
-   - `D::ChooseOpponent`: while Jace's controller chooses who separates, `g.w4c_attack2_revealed()` has the three
-     cards. If it isn't empty: `e.set_item("cards", objs(&cards))`.
-   The service passes `cards` on already.
+4. **bolt-py** (`lib.rs`, approved by f3): `D::SplitPiles` has `cards`, all of `rest`, for the player who separates, and
+   for everyone when the cards are another player's (Jace's, revealed). `D::ChooseOpponent` has `cards` while Jace's
+   controller chooses who separates. The service passes `cards` on already; the net doesn't read it.
+   Older, not changed: `card`, `a` and `b` of `D::SplitPiles` and `D::ChoosePile` go to every player, also for Curator of
+   Destinies and Riddles in the Dark, which look at the cards and make one pile face down.
