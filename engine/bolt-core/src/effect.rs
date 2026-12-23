@@ -6150,6 +6150,9 @@ pub enum When {
     W4cYourOtherSubtypeAttacksGranted(&'static str),
     /// Lane dmgchange: "Whenever this becomes untapped during your untap step".
     W4cBecomesUntappedInYourUntapStep,
+    /// Lane dmgchange: "Whenever the chosen player casts a spell" (Sewer Nemesis), the player chosen as
+    /// this entered (`LpPdExt::enter_mode_opponent_chosen`); the trigger is about them.
+    W4cChosenPlayerCasts,
     /// "When the Nth [kind] counter is put on this" (Claim the Kingdom: the fourth plan counter), on
     /// `Object::kind_counters` reaching N as counters are put on it.
     KindCountersReachOnThis(i32),

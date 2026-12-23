@@ -1,0 +1,2 @@
+# Push 4 core, lane dmgchange (core-w4-dmgchange): live cards whose behaviour changes on purpose.
+Sewer Nemesis	dmgchange: the chosen player stays the one chosen when another player gains control of it (the controller, or at two seats the opponent, was looked up anew); a trigger waiting while it's blinked still mills the player who cast the spell

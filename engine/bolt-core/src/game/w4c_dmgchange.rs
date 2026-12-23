@@ -78,6 +78,8 @@ pub enum W4cDmgchangeEffect {
     ActivePlayerChoosesSkip,
     /// An additional upkeep step after this one (The Ninth Doctor).
     AdditionalUpkeep,
+    /// "That player mills a card": the player the trigger is about (Sewer Nemesis).
+    ThatPlayerMills,
     /// End the combat phase, the resolving spell exiled.
     EndCombatPhase,
     /// "If it's a combat phase, you may end the combat phase."
@@ -315,14 +317,46 @@ impl Game {
         });
     }
 
-    /// The player chosen as `x` entered (`LpPdExt::enter_mode_opponent_chosen`).
-    pub(super) fn w4dc_chosen_player(&self, x: ObjId) -> Option<PlayerId> {
+    /// "As this enters, choose a player" was answered with mode `m` for `x`: its controller (1), or an
+    /// opponent (0; with more than two players which one is asked next, game/mp_pd.rs). The player is
+    /// kept, not the mode: they stay chosen when another player gains control of `x`.
+    pub(super) fn w4dc_note_chosen(&mut self, x: ObjId, m: u8) {
+        if !self.def_of(x).lp_pd.enter_mode_opponent_chosen {
+            return;
+        }
         let you = self.obj(x).controller;
-        match self.obj(x).chosen_mode? {
-            1 => Some(you),
-            _ => self
-                .mppd_chosen_opponent(x)
-                .or_else(|| (self.n_players() == 2).then(|| self.next_seat(you))),
+        let q = match m {
+            1 => you,
+            _ if self.n_players() == 2 => self.next_seat(you),
+            _ => return,
+        };
+        let zcc = self.obj(x).zcc;
+        self.mppd.chosen_opponent.retain(|e| e.0 != x);
+        self.mppd.chosen_opponent.push((x, zcc, q));
+    }
+
+    /// `p` casts a spell: "whenever the chosen player casts a spell" (Sewer Nemesis). The trigger is
+    /// about `p`, so it no longer matters what the permanent becomes before it resolves.
+    pub(super) fn w4dc_chosen_player_casts(&mut self, p: PlayerId) {
+        if self.mppd.chosen_opponent.is_empty() {
+            return;
+        }
+        for q in self.apnap() {
+            for x in self.permanents(q).collect::<Vec<_>>() {
+                if self.mppd_chosen_opponent(x) != Some(p) || self.lost_abilities(x) {
+                    continue;
+                }
+                let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
+                for (n, w) in whens.into_iter().enumerate() {
+                    if w == When::W4cChosenPlayerCasts {
+                        self.triggered.push(StackItem {
+                            kind: StackKind::Trigger(n),
+                            about: Some(p),
+                            ..Game::casting(x, q)
+                        });
+                    }
+                }
+            }
         }
     }
 
@@ -600,6 +634,11 @@ impl Game {
             }
             W4cDmgchangeEffect::AdditionalUpkeep => {
                 self.extra_upkeeps = self.extra_upkeeps.saturating_add(1);
+            }
+            W4cDmgchangeEffect::ThatPlayerMills => {
+                if let Some(q) = item.about.filter(|&q| !self.has_left(q)) {
+                    self.mill(q, 1);
+                }
             }
             W4cDmgchangeEffect::EndCombatPhase => {
                 if self.w4dc_in_combat() {

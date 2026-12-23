@@ -20793,6 +20793,7 @@ impl Game {
             self.fire(p, When::YouCastOnOpponentsTurn, None);
         }
         let before = self.triggered.len();
+        self.w4dc_chosen_player_casts(p); // Sewer Nemesis (game/w4c_dmgchange.rs)
         self.fire_opponents_of(p, When::OpponentCasts, None);
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Lavinia)
@@ -25686,6 +25687,7 @@ impl Game {
         }
         if let (Decision::ChooseEnterMode { card }, Action::Mode(m)) = (&d, a) {
             self.obj_mut(*card).chosen_mode = Some(m);
+            self.w4dc_note_chosen(*card, m); // game/w4c_dmgchange.rs
             if m == 0 && self.mppd_enter_mode_opponent(*card) {
                 if let (Some(q), Some(c)) = (self.lppd.enter_then.take(), self.after_choice.as_mut()) {
                     c.1 = q; // who gets priority after it (game/lp_pd.rs)

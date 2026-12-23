@@ -130,14 +130,14 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 // 1v1: the chosen player is your opponent (mode 0) or you (mode 1), as Saskia's
                 // `Decision::ChooseEnterMode`.
-                // More than two players: after "an opponent", which one (game/mp_pd.rs).
+                // More than two players: after "an opponent", which one (game/mp_pd.rs). The player
+                // is kept, whoever controls it later (game/w4c_dmgchange.rs).
                 d.enter_modes = true;
                 d.lp_pd.enter_mode_opponent_chosen = true;
                 scaled(d, Scope::This, 1, 1, Scale::LpNCardsInChosenPlayersGraveyard);
-                let opp = vec![Effect::LaneMpPd(bolt_core::MpPdEffect::ChosenOpponentCasterMills)];
-                conditional(d, When::OpponentCasts, Condition::ChosenMode(0), vec![], opp);
-                let you = vec![Effect::Mill { who: Who::You, n: 1 }];
-                conditional(d, When::YouCast, Condition::ChosenMode(1), vec![], you);
+                use bolt_core::game::w4c_dmgchange::W4cDmgchangeEffect;
+                let mills = Effect::LaneW4cDmgchange(W4cDmgchangeEffect::ThatPlayerMills);
+                on(d, When::W4cChosenPlayerCasts, vec![], vec![mills]);
             },
         ),
         "Terisian Mindbreaker" => s(

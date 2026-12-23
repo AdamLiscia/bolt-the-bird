@@ -21,14 +21,16 @@
 use super::*;
 use crate::effect::MpPdEffect;
 
-/// Lane PD's multiplayer state on [`Game`]. Only written with more than two players.
+/// Lane PD's multiplayer state on [`Game`]. Only written with more than two players, but for
+/// `chosen_opponent`.
 #[derive(Clone, Debug, Default)]
 pub struct MpPdState {
     /// Each attack this game: attacker, its zone-change count, the player it attacked (or whose
     /// planeswalker it attacked), the turn. Port Razer's "a player it has already attacked this
     /// turn". Kept for the current turn only.
     pub attacks: Vec<(ObjId, u32, PlayerId, u32)>,
-    /// Sewer Nemesis: the opponent chosen as it entered (object, zone-change count, player).
+    /// Sewer Nemesis, Sawhorn Nemesis: the player chosen as it entered (object, zone-change count,
+    /// player), its controller then included, at every number of players.
     pub chosen_opponent: Vec<(ObjId, u32, PlayerId)>,
     /// Kaalia of the Vast: the player the next creature put onto the battlefield attacking from the
     /// open `Decision::CreatureFromHandAttacking` attacks ("attacking that opponent").
@@ -179,8 +181,8 @@ impl Game {
         }
     }
 
-    /// Sewer Nemesis: the opponent chosen as it entered (more than two players), while it's the
-    /// same object.
+    /// Sewer Nemesis, Sawhorn Nemesis: the player chosen as it entered (its controller then, too),
+    /// while it's the same object, whoever controls it now.
     pub(crate) fn mppd_chosen_opponent(&self, x: ObjId) -> Option<PlayerId> {
         let zcc = self.obj(x).zcc;
         self.mppd

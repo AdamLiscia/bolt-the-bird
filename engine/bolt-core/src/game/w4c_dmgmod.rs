@@ -390,7 +390,7 @@ impl Game {
             }
             DmgRecipient::W4cPrevent2You => target == Target::Player(c),
             DmgRecipient::W4cDmgchangeOpponent => permanent.is_none() && player != c,
-            DmgRecipient::W4cDmgchangeChosenPlayerOrTheirs => self.w4dc_chosen_player(x) == Some(player),
+            DmgRecipient::W4cDmgchangeChosenPlayerOrTheirs => self.mppd_chosen_opponent(x) == Some(player),
             DmgRecipient::W4cDmgchangeYours(sub) => {
                 player == c && permanent.is_some_and(|id| self.has_subtype(id, sub))
             }

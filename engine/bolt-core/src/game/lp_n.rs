@@ -136,14 +136,11 @@ impl Game {
                 .filter(|&&c| self.types_of(c).creature)
                 .count(),
             Scale::LpNCardsInChosenPlayersGraveyard => {
-                let q = if so.chosen_mode == Some(1) {
-                    so.controller
-                } else {
-                    // Sewer Nemesis: the opponent chosen as it entered (more than two players,
-                    // game/mp_pd.rs); two players, or none chosen yet: the next opponent.
-                    self.mppd_chosen_opponent(src)
-                        .unwrap_or_else(|| self.next_seat(so.controller))
-                };
+                // Sewer Nemesis: the player chosen as it entered (game/mp_pd.rs), whoever controls
+                // it now; none chosen yet: the next opponent.
+                let q = self
+                    .mppd_chosen_opponent(src)
+                    .unwrap_or_else(|| self.next_seat(so.controller));
                 self.players[q].graveyard.len()
             }
             Scale::LpNCrabsOozesHorrorsYouControl => self
