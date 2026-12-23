@@ -11068,6 +11068,9 @@ impl Game {
             StackKind::Offspring => offspring_ability(),
             // The ability as it was activated: its source may have left or changed since.
             StackKind::Activated(n) => {
+                if let Some(a) = self.w4cb34_kept(n) {
+                    return a; // it has been another ability's number since (game/w4c_bugs43.rs)
+                }
                 match self
                     .activated_snapshots
                     .iter()
@@ -15318,6 +15321,7 @@ impl Game {
         let own = n < self.def_of(id).loyalty_abilities.len();
         let mut kept = ability.clone();
         self.w4cb43_activating(id, own, &mut kept); // game/w4c_bugs43.rs
+        self.w4cb43_keep_older(id, StackKind::Loyalty(n), &kept);
         self.loyalty_snapshots.retain(|e| !(e.0 == id && e.1 == n));
         self.loyalty_snapshots.push((id, n, kept));
         let cost = if cost == crate::card::LOYALTY_MINUS_X {
@@ -16379,6 +16383,7 @@ impl Game {
         let d = self.def_of(id);
         let own = n < d.activated.len().max(d.mp_mb.activated.len());
         self.w4cb43_activating(id, own, &mut a.ability); // game/w4c_bugs43.rs
+        self.w4cb43_keep_older(id, StackKind::Activated(n), &a.ability);
         self.activated_snapshots.retain(|e| !(e.0 == id && e.1 == n));
         self.activated_snapshots.push((id, n, a));
         if self.w3ce.on {

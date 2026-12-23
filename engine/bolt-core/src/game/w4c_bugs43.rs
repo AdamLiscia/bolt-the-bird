@@ -9,6 +9,10 @@
 //! `Game::loyalty_snapshots`, which held only granted ones), and the triggers it names by their number in
 //! its source's definition (an emblem's, a delayed or reflexive one) are kept with it, under lane bugs34's
 //! numbers (`Game::w4cb34_keep`).
+//!
+//! Those two lists hold the latest activation of each number. If an older one of that number is still on
+//! the stack and was another ability (Mirage Mirror has been something else since), it gets a number of its
+//! own there, from the same kept abilities.
 
 use super::*;
 use crate::effect::{GrowPdEffect, LpPaEffect, SubsystemEffect, T8Effect, W3cHEffect};
@@ -80,8 +84,48 @@ impl Game {
         }
     }
 
+    /// `kind` of `id` is `new` from now on. What's on the stack under that number stays what it was.
+    pub(super) fn w4cb43_keep_older(&mut self, id: ObjId, kind: StackKind, new: &Ability) {
+        let older = |i: &StackItem| i.source == id && i.kind == kind;
+        if !self.items.iter().chain(&self.pending_copies).any(older) {
+            return;
+        }
+        let was = match kind {
+            StackKind::Activated(n) => {
+                let mut all = self.activated_snapshots.iter().rev();
+                all.find(|e| e.0 == id && e.1 == n).map(|e| &e.2.ability)
+            }
+            StackKind::Loyalty(n) => {
+                let mut all = self.loyalty_snapshots.iter().rev();
+                all.find(|e| e.0 == id && e.1 == n).map(|e| &e.2)
+            }
+            _ => None,
+        };
+        let Some(was) = was.filter(|a| *a != new).cloned() else {
+            return;
+        };
+        let n = self.w4cb34_keep(was);
+        let own = match kind {
+            StackKind::Loyalty(_) => StackKind::Loyalty(n),
+            _ => StackKind::Activated(n),
+        };
+        // Those targeted are known by their entry (game/w3c_p.rs).
+        let targeted = self.w3cp.abilities.iter_mut().map(|e| &mut e.0);
+        let all = self
+            .items
+            .iter_mut()
+            .chain(&mut self.pending_copies)
+            .chain(targeted);
+        for i in all.filter(|i| older(i)) {
+            i.kind = own;
+        }
+    }
+
     /// The loyalty ability number `n` that `item`, on the stack, was activated as.
     pub(super) fn w4cb43_loyalty(&self, item: &StackItem, n: usize) -> Option<&Ability> {
+        if let Some(a) = self.w4cb34_kept(n) {
+            return Some(a);
+        }
         item.source_zcc?; // not on the stack yet
         let mut all = self.loyalty_snapshots.iter().rev();
         all.find(|e| e.0 == item.source && e.1 == n).map(|e| &e.2)

@@ -40,7 +40,7 @@ pub struct W3cPState {
     /// `items` then). A stack entry that targets one holds its place here in `StackItem::division`,
     /// under the target's slot (no "divided" ability targets abilities). Every ability targeted is here
     /// (lane bugs26): it exists on the stack independently of its source (CR 113.7a).
-    abilities: Vec<(StackItem, usize)>,
+    pub(super) abilities: Vec<(StackItem, usize)>,
     /// The ability `Game::ability_on_stack` answers for this source, while each of its abilities is
     /// checked as a target.
     pub(super) viewed: Option<(ObjId, usize)>,
