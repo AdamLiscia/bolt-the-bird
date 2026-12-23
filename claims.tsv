@@ -9293,7 +9293,6 @@ Shroofus Sproutsire	tokens	2026-12-23 14:37:51
 Scepter of Celebration	tokens	2026-12-23 14:37:51
 Endless Foot Assault	tokens	2026-12-23 14:37:51
 Roadkill Rodney	tokens	2026-12-23 14:37:51
-Ultron, Unlimited	tokens	2026-12-23 14:37:51
 Friendly Neighborhood	tokens	2026-12-23 14:37:51
 Ambassador K'Ehleyr	trek	2026-12-23 14:38:38
 Ambulatory Reactor	trek	2026-12-23 14:38:38
@@ -10066,7 +10065,6 @@ Survivor's Med Kit	small2	2026-12-23 15:32:34
 Shifting Ceratops	small2	2026-12-23 15:32:34
 Zimone's Hypothesis	small2	2026-12-23 15:32:34
 Twins of Discord	small2	2026-12-23 15:32:34
-Angelic Aberration	small2	2026-12-23 15:32:34
 Spirit-Sister's Call	small2	2026-12-23 15:32:34
 Siona, Captain of the Pyleas	small2	2026-12-23 15:32:34
 Warbriar Blessing	small2	2026-12-23 15:32:34
@@ -10304,7 +10302,6 @@ Vengeful Regrowth	tokens	2026-12-23 15:55:51
 Gylwain, Casting Director	tokens	2026-12-23 15:55:51
 Nettling Nuisance	tokens	2026-12-23 15:55:51
 Replicating Ring	tokens	2026-12-23 15:55:51
-Squad Commander	tokens	2026-12-23 15:55:51
 T'Chaka, Venerable King	looks2	2026-12-23 15:55:52
 Mole Module	looks2	2026-12-23 15:55:52
 Gamekeeper	looks2	2026-12-23 15:55:52
@@ -10381,7 +10378,6 @@ Lorehold Archivist	cond2	2026-12-23 15:56:03
 Zimone, All-Questioning	cond2	2026-12-23 15:56:03
 Twice Upon a Time // Unlikely Meeting	cond2	2026-12-23 15:56:03
 Arvinox, the Mind Flail	cond2	2026-12-23 15:56:03
-Jason Bright, Glowing Prophet	cond2	2026-12-23 15:56:03
 Rose, Cutthroat Raider	cond2	2026-12-23 15:56:03
 Kefnet the Mindful	cond2	2026-12-23 15:56:03
 Wonderscape Sage	cond2	2026-12-23 15:56:03
@@ -10787,11 +10783,9 @@ Aradesh, the Founder	ones1	2026-12-23 16:07:19
 Expert-Level Safe	ones1	2026-12-23 16:07:19
 Sally Sparrow	ones1	2026-12-23 16:07:19
 Barbflare Gremlin	ones1	2026-12-23 16:07:19
-Wreck and Rebuild	ones1	2026-12-23 16:07:19
 Curie, Emergent Intelligence	ones1	2026-12-23 16:07:19
 Stitcher Geralf	ones1	2026-12-23 16:07:19
 Everybody Lives!	ones1	2026-12-23 16:07:19
-The Pandorica	ones1	2026-12-23 16:07:19
 The War Games	ones1	2026-12-23 16:07:19
 Murasa Rootgrazer	ones1	2026-12-23 16:07:19
 Elbrus, the Binding Blade	ones1	2026-12-23 16:07:19
@@ -11049,12 +11043,10 @@ Psychic Battle	gaps7	2026-12-23 16:25:25
 Yavimaya Bloomsage // Channel	gaps7	2026-12-23 16:25:25
 The Valeyard	dmgchange	2026-12-23 16:26:40
 Panoptic Projektor	dmgchange	2026-12-23 16:26:40
-Alms Collector	gaps6	2026-12-23 16:28:45
 Cosmic Intervention	gaps6	2026-12-23 16:28:45
 Crafty Cutpurse	gaps6	2026-12-23 16:28:45
 Rayami, First of the Fallen	gaps6	2026-12-23 16:28:45
 Rod of Absorption	gaps6	2026-12-23 16:28:45
-Tezzeret, Betrayer of Flesh	gaps6	2026-12-23 16:28:45
 Thought Reflection	gaps6	2026-12-23 16:28:45
 Valentin, Dean of the Vein // Lisette, Dean of the Root	gaps6	2026-12-23 16:28:45
 Living Lore	entryhold	2026-12-23 16:29:35
@@ -11194,7 +11186,6 @@ Havengul Lich	fill3	2026-12-23 16:51:46
 C.A.M.P.	fill4	2026-12-23 16:51:46
 Clara Oswald	fill4	2026-12-23 16:51:46
 Harold and Bob, First Numens	fill4	2026-12-23 16:51:46
-Exchange of Words	fill4	2026-12-23 16:51:46
 Space Beleren	fill4	2026-12-23 16:51:46
 Valorous Stance	fill5	2026-12-23 16:51:47
 Chronomantic Escape	fill5	2026-12-23 16:51:47
@@ -11212,7 +11203,6 @@ Kheru Mind-Eater	facex	2026-12-23 16:53:12
 Vivien, Champion of the Wilds	facex	2026-12-23 16:53:12
 Ethereal Valkyrie	facex	2026-12-23 16:53:12
 Yuna's Decision	facex	2026-12-23 16:53:12
-Shared Fate	facex	2026-12-23 16:53:12
 Halo Fountain	fill6	2026-12-23 16:54:38
 Metalwork Colossus	fill6	2026-12-23 16:54:38
 Moxite Refinery	fill6	2026-12-23 16:54:38
@@ -11251,3 +11241,36 @@ Chaotic Transformation	skipslots	2026-12-23 17:24:42
 Don & Leo, Problem Solvers	skipslots	2026-12-23 17:24:42
 The Spot, Living Portal	skipslots	2026-12-23 17:24:42
 Fang-Druid Summoner	skipslots	2026-12-23 17:24:42
+Wreck and Rebuild	nfill1	2026-12-23 17:29:16
+The Pandorica	nfill1	2026-12-23 17:29:16
+Tezzeret, Betrayer of Flesh	nfill1	2026-12-23 17:29:16
+Ultron, Unlimited	nfill1	2026-12-23 17:29:16
+Squad Commander	nfill1	2026-12-23 17:29:16
+Jason Bright, Glowing Prophet	nfill1	2026-12-23 17:29:16
+Alms Collector	alms	2026-12-23 17:31:13
+Angelic Aberration	nfill1	2026-12-23 17:31:16
+Chandra, Chill of Compliance	want1	2026-12-23 17:36:37
+Jace's Machinations	want1	2026-12-23 17:36:37
+Jace, Reality Sculptor	want1	2026-12-23 17:36:37
+Loyal Tutor	want1	2026-12-23 17:36:37
+Overwrite the Multiverse	want1	2026-12-23 17:36:37
+Ajani Resolute	want2	2026-12-23 17:36:38
+Ajani Unrelenting	want2	2026-12-23 17:36:38
+Gideon, Ally of Zendikar	want2	2026-12-23 17:36:38
+Liliana the Faultless	want2	2026-12-23 17:36:38
+Tomik, Orzhov Lawmage	want2	2026-12-23 17:36:38
+Azog, Moria's Ruin	want3	2026-12-23 17:36:38
+Electro, Assaulting Battery	want3	2026-12-23 17:36:38
+Summon: Knights of Round	want3	2026-12-23 17:36:38
+The Darkness Crystal	want3	2026-12-23 17:36:38
+Arid Archway	want4	2026-12-23 17:36:38
+Desperate Ritual	want4	2026-12-23 17:36:38
+Diamond Pick-Axe	want4	2026-12-23 17:36:38
+Elven Passage	want4	2026-12-23 17:36:38
+Innkeeper's Talent	want4	2026-12-23 17:36:38
+Insidious Roots	want4	2026-12-23 17:36:38
+Jhoira's Familiar	want4	2026-12-23 17:36:38
+Tablet of Discovery	want4	2026-12-23 17:36:38
+Tarrian's Soulcleaver	want4	2026-12-23 17:36:38
+The Grey Havens	want4	2026-12-23 17:36:38
+Thranduil's Company	want4	2026-12-23 17:36:38
