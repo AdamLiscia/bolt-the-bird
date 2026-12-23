@@ -1449,7 +1449,10 @@ impl Game {
             }
             LpPaEffect::DamageWhatExtraAttacks(n) => {
                 if let Some(a) = item.extra {
-                    if let Some(t) = self.lppa_attacked_by(a).or_else(|| self.w4bugs_was_attacking(a)) {
+                    // Still attacking, but nothing (CR 506.4c): no damage.
+                    let nothing = self.combat.as_ref().is_some_and(|c| c.w4sb_attacks_nothing(a));
+                    let what = self.lppa_attacked_by(a).or_else(|| self.w4bugs_was_attacking(a));
+                    if let Some(t) = what.filter(|_| !nothing) {
                         self.deal_damage(src, t, n);
                     }
                 }
@@ -3106,7 +3109,7 @@ impl Game {
         let Some(c) = self.combat.as_mut() else {
             return;
         };
-        c.at_planeswalker.retain(|e| e.0 != a);
+        c.w4sb_attacks_anew(a);
         if let Some(w) = w {
             c.at_planeswalker.push((a, w));
         }
@@ -4094,10 +4097,11 @@ impl Game {
         }
     }
 
-    /// The player or planeswalker attacker `a` is attacking.
+    /// The player or planeswalker attacker `a` is attacking. `None` too if that planeswalker was
+    /// removed from combat (CR 506.4c).
     pub(super) fn lppa_attacked_by(&self, a: ObjId) -> Option<Target> {
         let c = self.combat.as_ref()?;
-        if !c.attackers.contains(&a) {
+        if !c.attackers.contains(&a) || c.w4sb_attacks_nothing(a) {
             return None;
         }
         if let Some(&(_, w)) = c.at_planeswalker.iter().find(|w| w.0 == a) {

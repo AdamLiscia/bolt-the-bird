@@ -515,6 +515,7 @@ impl Game {
         o.tapped = true;
         if let Some(combat) = self.combat.as_mut() {
             combat.attackers.push(c);
+            combat.w4sb_attacks_anew(c); // game/w4c_staysblocked.rs
         }
     }
 

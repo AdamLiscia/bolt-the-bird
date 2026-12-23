@@ -7,7 +7,9 @@
 //!   a creature again later.
 //! - An attacked planeswalker or battle that stops being one, changes controller, phases out or
 //!   leaves is removed too: its attackers stay in combat and attack nothing (CR 506.4c,
-//!   [`Combat::not_attacked`]).
+//!   [`Combat::not_attacked`]). What starts attacking it later in the combat, back on the battlefield
+//!   or under its new controller, does attack it. Control changes: those through
+//!   `lppd_give_control`; the others with lane control's `w4c_control_out_of_combat`.
 //! - One that is attacked and also blocks loses only the part that's over (CR 506.4d).
 
 use super::*;
@@ -15,9 +17,23 @@ use super::*;
 impl Combat {
     /// `x` is removed from combat as something that is attacked.
     pub(super) fn w4sb_not_attacked(&mut self, x: ObjId) {
-        if self.at_planeswalker.iter().any(|&(_, w)| w == x) && !self.not_attacked.contains(&x) {
-            self.not_attacked.push(x);
-        }
+        let over = self.at_planeswalker.iter().filter(|e| e.1 == x);
+        let new: Vec<_> = over
+            .filter(|&e| !self.not_attacked.contains(e))
+            .copied()
+            .collect();
+        self.not_attacked.extend(new);
+    }
+
+    /// Attacker `a` was attacking a planeswalker or battle that has been removed from combat.
+    pub(super) fn w4sb_attacks_nothing(&self, a: ObjId) -> bool {
+        self.attackers.contains(&a) && self.not_attacked.iter().any(|e| e.0 == a)
+    }
+
+    /// `a` is put onto the battlefield attacking: what it attacked before it left is over (CR 400.7).
+    pub(super) fn w4sb_attacks_anew(&mut self, a: ObjId) {
+        self.not_attacked.retain(|e| e.0 != a);
+        self.at_planeswalker.retain(|e| e.0 != a);
     }
 
     /// `x` is no longer an attacking or blocking creature. The attackers it blocked stay blocked; a
@@ -32,7 +48,49 @@ impl Combat {
     }
 }
 
+/// What the creature returned for ninjutsu was attacking, if not a player (CR 702.49c).
+#[derive(Clone, Copy, Debug)]
+pub struct W4sbAttacked {
+    what: ObjId,
+    zcc: u32,
+    controller: PlayerId,
+    /// It had been removed from combat already.
+    gone: bool,
+}
+
 impl Game {
+    /// What `attacker` is attacking, for `w4sb_attacks_the_same`; `None` for a player.
+    pub(super) fn w4sb_attacked_by(&self, attacker: ObjId) -> Option<W4sbAttacked> {
+        let c = self.combat.as_ref()?;
+        let what = c.at_planeswalker.iter().find(|e| e.0 == attacker)?.1;
+        let o = self.obj(what);
+        let gone = c.w4sb_attacks_nothing(attacker);
+        Some(W4sbAttacked {
+            what,
+            zcc: o.zcc,
+            controller: o.controller,
+            gone,
+        })
+    }
+
+    /// `ninja` attacks what `e` says, or nothing if that was removed from combat before or since.
+    pub(super) fn w4sb_attacks_the_same(&mut self, ninja: ObjId, e: W4sbAttacked) {
+        let (o, t) = (self.obj(e.what), self.types_of(e.what));
+        let there = o.zcc == e.zcc
+            && o.controller == e.controller
+            && self.battlefield.contains(&e.what)
+            && (t.planeswalker || t.battle);
+        let Some(c) = self.combat.as_mut() else {
+            return;
+        };
+        if c.attackers.contains(&ninja) {
+            c.at_planeswalker.push((ninja, e.what));
+            if e.gone || !there {
+                c.not_attacked.push((ninja, e.what));
+            }
+        }
+    }
+
     /// Removes from combat what stopped being a creature, a planeswalker or a battle. Done as
     /// things settle, before anyone gets priority and so before damage.
     pub(super) fn w4sb_leave_combat(&mut self) {

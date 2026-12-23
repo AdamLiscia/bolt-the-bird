@@ -7,10 +7,17 @@ Kormus Bell	STAYSBLOCKED: a creature that stops being one leaves combat; first d
 Titania, Gaea Incarnate	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
 Imprisoned in the Moon	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
 Song of the Dryads	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
+Mirage Mirror	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
+Mirrorform	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
+Shifting Woodland	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
 # An attacked planeswalker or battle that phases out, leaves and returns, or changes controller through lppd_give_control.
 @text	\b[Pp]hases? out\b	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
 @text	\b[Rr]eturn (it|that card|those cards|them|the exiled cards?|that permanent|those permanents)\b[^.\n]*\b(to|onto) the battlefield	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
 Imprisoned in the Moon	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
 Song of the Dryads	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
+Mirrorform	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
 Stiltzkin, Moogle Merchant	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
 Zedruu the Greathearted	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
+# What deals damage to 'the player or planeswalker it's attacking', once that has been removed from combat.
+Cavalcade of Calamity	STAYSBLOCKED: a creature whose planeswalker was removed from combat attacks nothing; first difference as the trigger resolves
+Myr Battlesphere	STAYSBLOCKED: a creature whose planeswalker was removed from combat attacks nothing; first difference as the trigger resolves

@@ -29,10 +29,10 @@ use crate::effect::LpClEffect;
 /// Lane CL's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct LpClState {
-    /// Ninjutsu costs paid: (the card with ninjutsu, its zcc in hand, the planeswalker the returned
-    /// creature was attacking, or `None` for the defending player). Its ability reads the entry
+    /// Ninjutsu costs paid: (the card with ninjutsu, its zcc in hand, the planeswalker or battle the
+    /// returned creature was attacking, or `None` for the defending player). Its ability reads the entry
     /// as it resolves.
-    pub ninjutsu: Vec<(ObjId, u32, Option<ObjId>)>,
+    pub ninjutsu: Vec<(ObjId, u32, Option<w4c_staysblocked::W4sbAttacked>)>,
     /// "Blocks it this combat if able" (CR 509.1c): (blocker, zcc, attacker, zcc, turn, combat
     /// number that turn).
     pub must_block: Vec<(ObjId, u32, ObjId, u32, u32, u8)>,
@@ -61,10 +61,8 @@ impl Game {
                 // CR 702.49c: attacking what the returned creature was attacking. A planeswalker
                 // that has since left still counts: the creature deals no combat damage (CR
                 // 506.4c, as `combat_damage` reads it).
-                if let (Some(w), Some(c)) = (walker, self.combat.as_mut()) {
-                    if c.attackers.contains(&src) {
-                        c.at_planeswalker.push((src, w));
-                    }
+                if let Some(w) = walker {
+                    self.w4sb_attacks_the_same(src, w); // game/w4c_staysblocked.rs
                 }
             }
             LpClEffect::MayAttachEquipmentToSource => {
@@ -127,12 +125,7 @@ impl Game {
     /// Ninjutsu's cost: return `attacker` to its owner's hand, after noting what it was attacking
     /// for the ability (CR 702.49c).
     pub(super) fn lpcl_pay_ninjutsu(&mut self, card: ObjId, attacker: ObjId) {
-        let walker = self.combat.as_ref().and_then(|c| {
-            c.at_planeswalker
-                .iter()
-                .find(|&&(a, _)| a == attacker)
-                .map(|&(_, w)| w)
-        });
+        let walker = self.w4sb_attacked_by(attacker);
         let zcc = self.obj(card).zcc;
         self.lpcl.ninjutsu.push((card, zcc, walker));
         if self.obj(attacker).zone == Zone::Battlefield {

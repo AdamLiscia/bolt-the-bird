@@ -7,7 +7,9 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CardDef, CommanderOptions, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{
+    Action, CardDef, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone,
+};
 use common::{act, obj};
 
 fn cid(name: &str) -> usize {
@@ -560,6 +562,206 @@ fn a_blocking_planeswalker_that_is_attacked_and_stops_being_a_creature() {
         assert_eq!(g.obj(erebos).loyalty, 3, "{n} seats: the other one's 2");
         assert_eq!((damage(&g, at_it), damage(&g, past_it)), (0, 0));
         assert_eq!(life(&g), vec![40; n]);
+    }
+}
+
+// ---- it comes back, and is attacked again ----
+
+/// A 1/6 creature of `p`'s that is also a planeswalker or a battle, so that Cloudshift can take it
+/// away and back. Damage to it is marked on it.
+fn both(g: &mut Game, p: usize, battle: bool) -> ObjId {
+    let x = custom(g, p, "Fortress Crab", Zone::Battlefield, |d| {
+        if battle {
+            d.types.battle = true;
+            d.defense = Some(5);
+        } else {
+            d.types.planeswalker = true;
+            d.loyalty = Some(5);
+        }
+    });
+    let o = &mut g.objects[x.0 as usize];
+    if battle {
+        o.defense = 5;
+    } else {
+        o.loyalty = 5;
+    }
+    x
+}
+
+/// Seat `p` exiles its `x` and returns it at once; nothing under that on the stack resolves.
+fn flicker(g: &mut Game, p: usize, x: ObjId) {
+    supported("Cloudshift");
+    priority_to(g, p);
+    let (under, zcc) = (g.items.len(), g.obj(x).zcc);
+    let c = hand(g, p, "Cloudshift");
+    act(g, Action::Cast(c));
+    act(g, Action::Target(obj(x)));
+    while g.items.len() > under || !matches!(g.pending, Pending::Priority(_)) {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    assert!(alive(g, x) && g.obj(x).zcc != zcc);
+}
+
+#[test]
+fn what_attacked_it_before_it_left_deals_it_nothing() {
+    // CR 506.4c, 400.7. A battle is its controller's, attacked past its protector.
+    for n in [2, 4] {
+        for battle in [false, true] {
+            for leaves in [false, true] {
+                let mut g = multi(n);
+                let owner = if battle { 0 } else { attacked(n) };
+                let x = both(&mut g, owner, battle);
+                let bears = put(&mut g, 0, "Grizzly Bears");
+                declare(&mut g, &[Action::AttackPlaneswalker(bears, x)]);
+                if leaves {
+                    flicker(&mut g, owner, x);
+                }
+                assert!(attacking(&g, bears));
+                finish_combat(&mut g);
+                let want = if leaves { 0 } else { 2 };
+                assert_eq!(damage(&g, x), want, "{n} seats, battle {battle}, {leaves}");
+                assert_eq!(life(&g), vec![40; n]);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_attacker_sent_at_it_again_deals_its_damage() {
+    supported("Portal Mage");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let x = both(&mut g, q, false);
+        let sent = put(&mut g, 0, "Grizzly Bears");
+        let not_sent = put(&mut g, 0, "Ordinary Bear"); // 4/5
+        let attacks = [sent, not_sent].map(|a| Action::AttackPlaneswalker(a, x));
+        declare(&mut g, &attacks);
+        flicker(&mut g, q, x);
+        priority_to(&mut g, q);
+        let mage = hand(&mut g, q, "Portal Mage");
+        let mut asked = false;
+        cast_with(&mut g, mage, |g| {
+            if matches!(g.decision, Some(Decision::LpPaReselectAttack { attacker }) if attacker == sent) {
+                asked = true;
+                return Action::Pick(x);
+            }
+            pick(vec![obj(sent)])(g)
+        });
+        assert!(asked);
+        finish_combat(&mut g);
+        assert_eq!(damage(&g, x), 2, "{n} seats: only the one sent at it again");
+        assert_eq!(life(&g), vec![40; n]);
+    }
+}
+
+#[test]
+fn a_myriad_copy_attacks_it_after_it_came_back() {
+    supported("Scurry of Squirrels");
+    let mut g = multi(4);
+    let x = both(&mut g, 2, false);
+    let bear = put(&mut g, 0, "Ordinary Bear"); // 4/5
+    let scurry = put(&mut g, 0, "Scurry of Squirrels");
+    let power = g.power(scurry);
+    assert!(power > 0 && power != 4);
+    declare(
+        &mut g,
+        &[
+            Action::AttackPlayer(scurry, 1),
+            Action::AttackPlaneswalker(bear, x),
+        ],
+    );
+    flicker(&mut g, 2, x);
+    let mut copies = 0;
+    run(&mut g, |g| match g.decision {
+        Some(Decision::MyriadCopy { .. }) => Action::Yes,
+        Some(Decision::MaMyriadAttack { .. }) => {
+            copies += 1;
+            // Myriad twice: the first copy attacks it, any other its controller.
+            if copies == 1 {
+                Action::Pick(x)
+            } else {
+                Action::ChoosePlayer(2)
+            }
+        }
+        _ => first(g),
+    });
+    assert!(copies > 0);
+    assert_eq!(g.step, Step::DeclareAttackers);
+    finish_combat(&mut g);
+    assert_eq!(damage(&g, x), power, "the copy's, not the Bear's");
+    assert_eq!(g.players[2].life, 40 - (copies - 1) * power);
+}
+
+#[test]
+fn damage_to_what_it_is_attacking_when_that_is_nothing() {
+    for card in ["Cavalcade of Calamity", "Myr Battlesphere"] {
+        supported(card);
+        for n in [2, 4] {
+            for leaves in [false, true] {
+                let q = attacked(n);
+                let mut g = multi(n);
+                let x = both(&mut g, q, false);
+                let it = put(&mut g, 0, card);
+                let myr = custom(&mut g, 0, "Memnite", Zone::Battlefield, |d| {
+                    d.subtypes = vec!["Myr".into()]
+                });
+                let attacker = if g.types_of(it).creature { it } else { myr };
+                declare(&mut g, &[Action::AttackPlaneswalker(attacker, x)]);
+                assert_eq!(g.items.len(), 1, "{card}'s trigger");
+                if leaves {
+                    flicker(&mut g, q, x);
+                }
+                run(&mut g, |g| {
+                    let l = g.legal_actions();
+                    if l.contains(&Action::Pick(myr)) {
+                        return Action::Pick(myr);
+                    }
+                    if l.contains(&Action::Yes) {
+                        return Action::Yes;
+                    }
+                    l[0]
+                });
+                assert_eq!(g.step, Step::DeclareAttackers);
+                let want = if leaves { 0 } else { 1 };
+                assert_eq!(damage(&g, x), want, "{card}, {n} seats, {leaves}");
+                assert_eq!(life(&g), vec![40; n]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_ninja_attacks_nothing_as_the_creature_it_replaced() {
+    // CR 702.49c, 506.4c. It leaves before ninjutsu is paid for, or before that resolves.
+    supported("Yuffie, Materia Hunter"); // 3 power
+    for n in [2, 4] {
+        for (before, after) in [(false, false), (true, false), (false, true)] {
+            let q = attacked(n);
+            let mut g = multi(n);
+            let x = both(&mut g, q, false);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let ninja = hand(&mut g, 0, "Yuffie, Materia Hunter");
+            declare(&mut g, &[Action::AttackPlaneswalker(bears, x)]);
+            block(&mut g, &[]);
+            if before {
+                flicker(&mut g, q, x);
+            }
+            act(&mut g, Action::ActivateWith(ninja, 0, bears));
+            if after {
+                flicker(&mut g, q, x);
+            }
+            settle(&mut g);
+            assert!(attacking(&g, ninja));
+            finish_combat(&mut g);
+            let want = if before || after { 0 } else { 3 };
+            assert_eq!(damage(&g, x), want, "{n} seats, {before}, {after}");
+            assert_eq!(life(&g), vec![40; n]);
+        }
     }
 }
 

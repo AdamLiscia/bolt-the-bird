@@ -991,9 +991,9 @@ pub struct Combat {
     pub seen_attacking: Vec<(ObjId, Chosen)>,
     /// Attackers attacking a planeswalker instead of the player: (attacker, planeswalker).
     pub at_planeswalker: Vec<(ObjId, ObjId)>,
-    /// Planeswalkers and battles of `at_planeswalker` that were removed from combat: what attacks them
-    /// attacks nothing (CR 506.4c; game/w4c_staysblocked.rs).
-    pub not_attacked: Vec<ObjId>,
+    /// The attacks of `at_planeswalker` whose planeswalker or battle was removed from combat after
+    /// they began: those attackers attack nothing (CR 506.4c; game/w4c_staysblocked.rs).
+    pub not_attacked: Vec<(ObjId, ObjId)>,
     /// Blocked attackers assigning their combat damage this step as though they weren't blocked
     /// (Zilortha, Apex of Ikoria; `Decision::AssignAsThoughUnblocked`).
     pub unblocked_damage: Vec<ObjId>,
@@ -41542,7 +41542,8 @@ impl Game {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
                     // CR 506.4c: if the planeswalker left combat, the attacker deals no damage.
                     Some(&(_, w))
-                        if self.obj(w).zone == Zone::Battlefield && !combat.not_attacked.contains(&w) =>
+                        if self.obj(w).zone == Zone::Battlefield
+                            && !combat.not_attacked.contains(&(a, w)) =>
                     {
                         assigned.push((a, Target::Object(w), power))
                     }
@@ -41569,7 +41570,8 @@ impl Game {
             if left > 0 && k.has(Keywords::TRAMPLE) {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
                     Some(&(_, w))
-                        if self.obj(w).zone == Zone::Battlefield && !combat.not_attacked.contains(&w) =>
+                        if self.obj(w).zone == Zone::Battlefield
+                            && !combat.not_attacked.contains(&(a, w)) =>
                     {
                         assigned.push((a, Target::Object(w), left))
                     }

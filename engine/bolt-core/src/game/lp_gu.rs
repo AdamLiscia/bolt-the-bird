@@ -267,7 +267,9 @@ impl Game {
                     });
                 }
                 let attacking = self.combat.as_ref().and_then(|c| {
-                    c.attackers.contains(&source).then(|| {
+                    // Nor if what it was attacking was removed from combat (CR 506.4c).
+                    let attacks = c.attackers.contains(&source) && !c.w4sb_attacks_nothing(source);
+                    attacks.then(|| {
                         c.at_planeswalker
                             .iter()
                             .find(|(a, _)| *a == source)
