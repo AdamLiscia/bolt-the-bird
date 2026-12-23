@@ -894,6 +894,7 @@ impl Game {
         let sorcery_timing =
             p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();
         let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+        let flash_all = flash_all || (self.w4c_delay.on && self.w4c_delay_flash(p));
         let cards: Vec<ObjId> = self.players[p]
             .hand
             .iter()
@@ -1022,6 +1023,7 @@ impl Game {
         let sorcery_timing =
             p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();
         let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+        let flash_all = flash_all || (self.w4c_delay.on && self.w4c_delay_flash(p));
         for &c in &self.players[p].graveyard {
             let d = self.def_of(c);
             if d.types.land {
@@ -1362,6 +1364,7 @@ impl Game {
         let sorcery_timing =
             p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();
         let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+        let flash_all = flash_all || (self.w4c_delay.on && self.w4c_delay_flash(p));
         for &c in &self.players[p].graveyard {
             let d = self.def_of(c);
             if !d.types.creature || d.types.land {
@@ -1425,6 +1428,7 @@ impl Game {
         let sorcery_timing =
             p == self.active && matches!(self.step, Step::Main1 | Step::Main2) && self.items.is_empty();
         let flash_all = self.permanents(p).any(|x| self.def_of(x).grants_flash);
+        let flash_all = flash_all || (self.w4c_delay.on && self.w4c_delay_flash(p));
         if !(sorcery_timing || flash_all || d.types.instant || d.keywords.has(Keywords::FLASH)) {
             return;
         }

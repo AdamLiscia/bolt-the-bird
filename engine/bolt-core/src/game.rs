@@ -170,6 +170,10 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane delay: delayed triggers about a creature, player and amount (game/w4c_delay.rs).
+pub mod w4c_delay;
+// Push 4 core, lane monarch: rules that watch who the monarch is (game/w4c_monarch.rs).
+pub mod w4c_monarch;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3642,6 +3646,10 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core lane delay's state: game/w4c_delay.rs.
+    pub w4c_delay: w4c_delay::W4cDelayState,
+    /// Push 4 core lane monarch's state: game/w4c_monarch.rs.
+    pub w4c_monarch: w4c_monarch::W4cMonarchState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4150,6 +4158,8 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_delay: w4c_delay::W4cDelayState::default(),
+            w4c_monarch: w4c_monarch::W4cMonarchState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4361,6 +4371,8 @@ impl Game {
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
+        self.w4c_delay_note_def(def); // game/w4c_delay.rs
+        self.w4c_monarch_note_def(def); // game/w4c_monarch.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
     }
 
@@ -7911,6 +7923,9 @@ impl Game {
 
     /// CR 119.3: losing life, with "whenever an opponent loses life" triggers.
     fn lose_life(&mut self, p: PlayerId, n: i32) {
+        if self.w4c_monarch.on && self.w4c_monarch_no_life_loss() {
+            return; // Archon of Coronation (game/w4c_monarch.rs)
+        }
         if self.life_locked(p) {
             return; // Teferi's Protection: "your life total can't change"
         }
@@ -9067,6 +9082,9 @@ impl Game {
         if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w3cf_entered(id); // squad (game/w3c_f.rs)
         }
+        if self.w4c_monarch.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w4c_monarch_entered(id); // Faramir, Crown of Gondor (game/w4c_monarch.rs)
+        }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
@@ -9091,7 +9109,12 @@ impl Game {
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;
         }
-        // Yarok, Ancient Greenwarden, Traveling Chocobo: the entering's triggers trigger again.
+        self.entering_triggers_again(before, id);
+    }
+
+    /// Yarok, Ancient Greenwarden, Traveling Chocobo: the triggers `id` entering caused (those added
+    /// since `before`) trigger again.
+    fn entering_triggers_again(&mut self, before: usize, id: ObjId) {
         let land = self.types_of(id).land;
         let doublers: Vec<PlayerId> = self
             .battlefield
@@ -9182,6 +9205,9 @@ impl Game {
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
         if self.w3ch.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w3ch_left(id, to, last_controller); // game/w3c_h.rs
+        }
+        if self.w4c_delay.on && dies {
+            self.w4c_delay_died(id); // game/w4c_delay.rs
         }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
@@ -10693,6 +10719,9 @@ impl Game {
                     })
                 {
                     v.push(Action::FinishAttacks);
+                }
+                if self.w4c_monarch.on {
+                    self.w4c_monarch_attacks(p, &mut v); // Queen Mother Ramonda (game/w4c_monarch.rs)
                 }
                 if self.w3cf.on {
                     self.w3cf_encore_attacks(p, &mut v); // encore (game/w3c_f.rs)
@@ -18368,6 +18397,9 @@ impl Game {
             (Pending::DeclareAttackers(p), Action::Attack(c)) => {
                 self.attack_candidates(p).any(|x| x == c)
                     && self.attack_tax_payable(p, self.attacking_planeswalker)
+                    && !(self.w4c_monarch.on
+                        && !self.attacking_planeswalker
+                        && self.w4c_monarch_cant_attack(c, self.defender())) // game/w4c_monarch.rs
             }
             _ => self.legal_actions().contains(&action),
         }
@@ -19368,7 +19400,13 @@ impl Game {
                 if self.w3cf.on {
                     self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
                 }
+                if self.w4c_monarch.on {
+                    self.w4c_monarch_attackers_declared(); // game/w4c_monarch.rs
+                }
                 self.attack_triggers_again(before);
+                if self.w4c_delay.on {
+                    self.w4c_delay_attackers_declared(); // game/w4c_delay.rs
+                }
                 self.passes = 0;
                 self.give_priority(self.active);
             }
@@ -20636,6 +20674,9 @@ impl Game {
         }
         self.spells_cast[p] += 1;
         self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
+        if self.w4c_delay.on {
+            self.w4c_delay_spell_cast(&item); // the next spell (game/w4c_delay.rs)
+        }
         self.w3cd_spell_cast(&item); // the next spell's discount (game/w3c_d.rs)
         self.s13_spell_cast(p, card); // Approach of the Second Sun
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
@@ -24745,6 +24786,9 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(card, controller)
                     });
+                }
+                if self.w4c_monarch.on {
+                    self.w4c_monarch_entered_as_copy(card); // Crown of Gondor (game/w4c_monarch.rs)
                 }
             }
             if self.end_turn {
@@ -28941,6 +28985,9 @@ impl Game {
         }
         if self.w3cg.on && self.w3cg_older(item, legal, e) {
             return; // a flip or roll watched or replaced (game/w3c_g.rs)
+        }
+        if self.w4c_monarch.on {
+            self.w4c_monarch_changed(); // by the effect before this one (game/w4c_monarch.rs)
         }
         match e {
             Effect::Damage { amount, kicked, to } => {
@@ -35653,6 +35700,8 @@ impl Game {
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
+            Effect::LaneW4cDelay(e) => self.w4c_delay_effect(item, legal, e),
+            Effect::LaneW4cMonarch(e) => self.w4c_monarch_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
@@ -39693,6 +39742,7 @@ impl Game {
             Some(Condition::ControlCommander) => self
                 .permanents(controller)
                 .any(|x| self.is_commander(x) && self.obj(x).owner == controller),
+            Some(Condition::LaneW4cMonarch(c)) => self.w4c_monarch_holds(*c, controller),
             Some(Condition::NotYourTurn) => self.active != controller,
             Some(Condition::ControlSubtypeAtLeast(sub, n)) => {
                 self.permanents(controller)
@@ -40333,6 +40383,10 @@ impl Game {
             }
             self.after_choice = None;
         }
+        while self.w4c_monarch.on && self.w4c_monarch_due() {
+            self.state_based_actions(); // first: a player who lost isn't the monarch any more
+            self.w4c_monarch_changed(); // game/w4c_monarch.rs
+        }
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
         }
@@ -40630,6 +40684,12 @@ impl Game {
             }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        if self.w4c_delay.on {
+            self.w4c_delay_turn_began(active); // game/w4c_delay.rs
+        }
+        if self.w4c_monarch.on {
+            self.w4c_monarch_turn_began(); // game/w4c_monarch.rs
+        }
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
@@ -41129,6 +41189,9 @@ impl Game {
                 if self.w3cf.on {
                     self.w3cf_end_step(); // encore (game/w3c_f.rs)
                 }
+                if self.w4c_delay.on {
+                    self.w4c_delay_end_step(); // game/w4c_delay.rs
+                }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
                 self.fire(
@@ -41605,6 +41668,11 @@ impl Game {
                     }
                 }
             }
+            if self.w4c_monarch.on {
+                if let Target::Player(d) = target {
+                    self.w4c_monarch_commander_damage(source, d, dealt_from); // Archon of Coronation
+                }
+            }
             if let Some((q, dealt)) = dealt_to_player.filter(|_| combat.attackers.contains(&source)) {
                 hit_player.push((source, dealt));
                 hit_whom.push((source, dealt, q));
@@ -41948,6 +42016,9 @@ impl Game {
                     }
                 }
             }
+        }
+        if self.w4c_delay.on {
+            self.w4c_delay_combat_damage(events_before); // game/w4c_delay.rs
         }
         self.state_based_actions();
     }
@@ -42452,6 +42523,9 @@ impl Game {
                 } else {
                     self.g5_grace_loss(p, amount)
                 };
+                if self.w4c_monarch.on {
+                    self.w4c_monarch_damage_to(p); // Archon of Coronation (game/w4c_monarch.rs)
+                }
                 self.lose_life(p, loss);
                 if amount > 0 {
                     self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)

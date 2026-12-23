@@ -1682,6 +1682,9 @@ impl Game {
             if self.has_left(q) {
                 continue;
             }
+            if self.w4c_monarch.on && self.w4c_monarch_cant_attack(c, q) {
+                continue; // Queen Mother Ramonda (game/w4c_monarch.rs)
+            }
             let free = |g: &Game| {
                 g.attack_candidates(p).any(|x| x == c)
                     && g.attack_tax(q, false) == 0

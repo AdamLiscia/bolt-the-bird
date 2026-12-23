@@ -441,6 +441,9 @@ impl Game {
         {
             n += 2; // Firion's copy: "This Equipment's equip abilities cost {2} less"
         }
+        if self.w4c_monarch.on {
+            n += self.w4c_monarch_equip_less(p, src); // Crown of Gondor (game/w4c_monarch.rs)
+        }
         cost.generic = cost.generic.saturating_sub(n.min(255) as u8);
         cost
     }

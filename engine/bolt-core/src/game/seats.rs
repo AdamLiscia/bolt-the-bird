@@ -415,6 +415,9 @@ impl Game {
         }
         // Their objects' leave-the-battlefield triggers (just fired by the moves above) too.
         self.triggered.retain(|t| !gone(t.controller));
+        if self.w4c_monarch.on {
+            self.w4c_monarch_changed(); // the monarch may have left (game/w4c_monarch.rs)
+        }
     }
 }
 
@@ -1016,6 +1019,9 @@ impl Game {
                 }
             });
         }
+        if self.w4c_monarch.on {
+            goad_ok.retain(|&(c, q)| !self.w4c_monarch_cant_attack(c, q)); // game/w4c_monarch.rs
+        }
         for q in self.opponents(p) {
             self.as_defender(q, |g| {
                 let walkers: Vec<ObjId> = g
@@ -1059,6 +1065,9 @@ impl Game {
         }
         if finish {
             v.push(Action::FinishAttacks);
+        }
+        if self.w4c_monarch.on {
+            self.w4c_monarch_attacks(p, &mut v); // Queen Mother Ramonda (game/w4c_monarch.rs)
         }
         if self.w3cf.on {
             self.w3cf_encore_attacks(p, &mut v); // encore (game/w3c_f.rs)
