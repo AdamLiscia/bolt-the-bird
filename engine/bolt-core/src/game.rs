@@ -29212,6 +29212,9 @@ impl Game {
                 let mut made = Vec::new();
                 let mut crown_player = None;
                 for p in self.players_for(item, legal, who) {
+                    if who == Who::ThatPlayer && self.has_left(p) {
+                        continue; // CR 800.4b (Nettling Nuisance)
+                    }
                     // Mirrormind Crown: asked ("you may") after the other players' tokens.
                     if n > 0 && self.mirrormind_crown(p).is_some() {
                         crown_player = Some(p);
