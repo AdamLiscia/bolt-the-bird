@@ -122,7 +122,12 @@ pub struct W4cDmgtrig2State {
 }
 
 /// The number of Hellish Rebuke's granted trigger, which no definition lists.
-const REBUKE_TRIGGER: usize = 1 << 26;
+///
+/// Two lanes with the same number would run each other's effects, and git doesn't show that as a
+/// conflict. The numbers in use: 1 << 24 (lp_p.rs) and 1 << 25 (w3c_f.rs), live; 1 << 26 p1;
+/// 1 << 27 and 1 << 28 trig3; 1 << 29 dmgdies; 1 << 30 copy2; 1 << 31 dmgtrig2, this one;
+/// (1 << 31) + 1 attack2. Several of them count up from theirs.
+const REBUKE_TRIGGER: usize = 1 << 31;
 
 fn is_red(m: &ManaSource) -> bool {
     *m == ManaSource::of(&[crate::Color::Red])
