@@ -2,6 +2,7 @@
 //! card back to its owner, but its last controller counts (CR 608.2h). For protection from a player
 //! (CR 702.16k): "protection from each object that player controls and protection from each object that
 //! player owns not controlled by another player".
+//! Damage that is multiplied or prevented by who controls its source asks the same.
 
 use super::*;
 

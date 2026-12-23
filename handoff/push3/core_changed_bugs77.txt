@@ -2,3 +2,9 @@
 # Protection from a player: a source that has left the battlefield was judged by its owner, a copy of a spell by the original's controller.
 Absolute Virtue	bugs77: protection from a player asks who last controlled a source that has left, and who controls a copied spell (CR 702.16k, 608.2h)
 Eon Frolicker	bugs77: protection from a player asks who last controlled a source that has left, and who controls a copied spell (CR 702.16k, 608.2h)
+# Damage from a source that has left the battlefield, or from a copy of a spell: as controlled by its last controller, or the copy's.
+Fiery Emancipation	bugs77: damage by a source that has left is tripled for who last controlled it, a copied spell's for the copy's controller (CR 608.2h)
+City on Fire	bugs77: damage by a source that has left is tripled for who last controlled it, a copied spell's for the copy's controller (CR 608.2h)
+Twinflame Tyrant	bugs77: damage by a source that has left is doubled for who last controlled it, a copied spell's for the copy's controller (CR 608.2h)
+Solphim, Mayhem Dominus	bugs77: damage by a source that has left is doubled for who last controlled it, a copied spell's for the copy's controller (CR 608.2h)
+Obscuring Haze	bugs77: damage by a creature that has left is prevented by who last controlled it (CR 608.2h)

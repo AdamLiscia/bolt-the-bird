@@ -1459,7 +1459,7 @@ impl Game {
         if !self.lppb.doubling_seen || self.in_combat_damage {
             return 1;
         }
-        let c = self.obj(source).controller;
+        let c = self.damage_controller(source);
         let to_opponent = match target {
             Target::Player(q) => q != c,
             Target::Object(id) => self.obj(id).controller != c,

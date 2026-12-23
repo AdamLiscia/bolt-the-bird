@@ -177,7 +177,7 @@ impl Game {
         if self.grpd.haze.is_empty() || !self.types_of(source).creature {
             return false;
         }
-        let c = self.obj(source).controller;
+        let c = self.damage_controller(source);
         let turn = self.turn;
         self.grpd
             .haze

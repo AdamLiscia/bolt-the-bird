@@ -42092,7 +42092,7 @@ impl Game {
     /// Twinflame Tyrant: 2 per copy its controller has when damage goes to an opponent or a
     /// permanent they control.
     fn damage_doubling(&self, source: ObjId, target: Target) -> i32 {
-        let c = self.obj(source).controller;
+        let c = self.damage_controller(source); // game/w4c_bugs77.rs
         let o = self.obj(source);
         let new_creature =
             o.zone == Zone::Battlefield && o.since_turn == self.turn && self.types_of(source).creature;
@@ -42128,7 +42128,7 @@ impl Game {
     }
 
     fn opponent_damage_doubling(&self, source: ObjId, target: Target) -> i32 {
-        let c = self.obj(source).controller;
+        let c = self.damage_controller(source); // game/w4c_bugs77.rs
         let to_opponent = match target {
             Target::Player(p) => p != c,
             Target::Object(id) => self.obj(id).controller != c,
