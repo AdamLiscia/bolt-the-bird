@@ -1149,3 +1149,80 @@ fn death_to_our_enemies_already_gone_deals_no_damage() {
         e.check(&g, &only_seat(seats, 0, i32::from(!respond)));
     }
 }
+
+// ---- a permanent somebody else has taken (CR 701.21a) ----
+
+#[test]
+fn a_delayed_sacrifice_leaves_a_permanent_you_no_longer_control() {
+    for seats in SEATS {
+        let q = far(seats);
+        let mut g = multi(seats);
+        let e = ears(&mut g, if seats > 2 { 3 } else { 1 });
+        let sneak = put(&mut g, 0, "Sneak Attack");
+        let (angel, mine) = (hand(&mut g, 0, "Serra Angel"), hand(&mut g, 0, "Serra Angel"));
+        for c in [angel, mine] {
+            act(&mut g, Action::Activate(sneak, 0));
+            done_now(&mut g, &[Action::Pick(c)]);
+        }
+        take(&mut g, angel, q);
+        let want = e.want(vec![]);
+        next_turn(&mut g, &want);
+        assert_eq!((gone(&g, angel), g.obj(angel).controller), (false, q));
+        assert!(gone(&g, mine));
+        // The next end step only: it stays for good, even back with seat 0.
+        take(&mut g, angel, 0);
+        next_turn(&mut g, &want);
+        assert!(!gone(&g, angel));
+        e.check(&g, &only_seat(seats, 0, 1));
+    }
+}
+
+#[test]
+fn a_decayed_attacker_taken_during_combat_stays() {
+    for seats in SEATS {
+        let mut g = multi(seats);
+        let demon = put(&mut g, 0, "Rot-Curse Rakshasa");
+        swing(&mut g, demon, seats - 1);
+        take(&mut g, demon, seats - 1);
+        go(&mut g, &[], |g| g.step == Step::Main2 && quiet(g));
+        assert!(!gone(&g, demon), "{seats} seats");
+    }
+}
+
+#[test]
+fn a_tokens_own_sacrifice_ability_is_its_new_controllers() {
+    for seats in SEATS {
+        let q = far(seats);
+        let mut g = multi(seats);
+        let e = ears(&mut g, 0);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        cast(&mut g, "Electroduplicate", vec![aim(bear)]);
+        let copy = tokens(&g, 0, "Grizzly Bears")[0];
+        take(&mut g, copy, q);
+        next_turn(&mut g, &e.want(vec![]));
+        assert!(gone(&g, copy));
+        e.check(&g, &only_seat(seats, q, 1));
+    }
+}
+
+#[test]
+fn cauldron_dances_creature_is_sacrificed_by_its_new_controller() {
+    for seats in SEATS {
+        let q = far(seats);
+        let mut g = multi(seats);
+        let e = ears(&mut g, 0);
+        let bear = graveyard(&mut g, 0, "Grizzly Bears");
+        let angel = hand(&mut g, 0, "Serra Angel");
+        let attacker = put(&mut g, 0, "Grizzly Bears");
+        swing(&mut g, attacker, seats - 1); // "Cast this spell only during combat"
+        assert_eq!(g.pending, Pending::Priority(0));
+        let dance = hand(&mut g, 0, "Cauldron Dance");
+        act(&mut g, Action::Cast(dance));
+        done_now(&mut g, &e.want(vec![aim(bear), Action::Pick(angel)]));
+        assert!(!gone(&g, angel));
+        take(&mut g, angel, q);
+        next_turn(&mut g, &e.want(vec![]));
+        assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+        e.check(&g, &only_seat(seats, q, 1));
+    }
+}
