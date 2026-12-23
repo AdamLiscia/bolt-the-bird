@@ -7,3 +7,11 @@ Scavenger's Talent	a creature it returned, bounced and cast again, has no finali
 Hundred-Battle Veteran	countered after a cast from the graveyard, then cast from the hand: no finality counter
 Storied Veteran	countered after a cast from the graveyard, then cast from the hand: no finality counter
 Tarrian's Journal // The Tomb of Aclazotz	a creature spell cast with it and countered has no finality counter when cast again
+# Three or more players: an Aura enchanting a player who left goes to its owner's graveyard.
+Curse of Disturbance	leaves the battlefield when the enchanted player leaves the game
+Curse of Echoes	leaves the battlefield when the enchanted player leaves the game
+Curse of Opulence	leaves the battlefield when the enchanted player leaves the game
+Curse of Verbosity	leaves the battlefield when the enchanted player leaves the game
+Maddening Hex	leaves the battlefield when the enchanted player leaves the game
+Paradox Haze	leaves the battlefield when the enchanted player leaves the game
+Tenuous Truce	leaves the battlefield when the enchanted player leaves the game

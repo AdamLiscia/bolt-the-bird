@@ -42807,6 +42807,9 @@ impl Game {
                 }
             }
             dies.extend(self.legend_rule_losers());
+            if self.n_players() > 2 {
+                self.w4b5_auras_on_left_players(&mut dies); // CR 704.5m (game/w4c_bugs5.rs)
+            }
             // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
             // of it waiting or on the stack, is sacrificed.
             for &id in &self.battlefield {
