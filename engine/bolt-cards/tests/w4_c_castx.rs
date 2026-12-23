@@ -10,8 +10,8 @@ use std::sync::Arc;
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
-    Ability, Action, CommanderOptions, Condition, Effect, Filter, Game, ObjId, Pending, Step, Target,
-    Trigger, W3cBCond, W3cBEffect, When, Who, Zone,
+    Ability, Action, CommanderOptions, Condition, Effect, Filter, Game, Keywords, ObjId, Pending, Step,
+    Target, Trigger, W3cBCond, W3cBEffect, When, Who, Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -740,6 +740,229 @@ fn a_copy_of_a_spell_cast_for_prowl_was_too() {
         let n = usize::from(prowl);
         assert_eq!([cards[0] - library(&g, 0), cards[1] - library(&g, 2)], [n, n]);
     }
+}
+
+// ---- The other alternative costs (CR 707.10), and the face that's up (CR 712.10) ----
+
+/// Up to seat 0's end step, its beginning over.
+fn to_end_step(g: &mut Game) {
+    advance(g, |g| {
+        g.step == Step::End && g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+}
+
+/// Seat 0's `name` cast by `how`, and seat 2's copy of it, both on the battlefield.
+fn with_copy(name: &str, how: fn(ObjId) -> Action) -> (Game, ObjId, ObjId) {
+    let mut g = game_with(4, 6);
+    let card = hand(&mut g, 0, name);
+    copied_by_seat_2(&mut g, card, how(card));
+    let copy = tokens(&g, 2, name);
+    assert_eq!(copy.len(), 1, "{name}");
+    assert_eq!(zone(&g, card), Zone::Battlefield, "{name}");
+    (g, card, copy[0])
+}
+
+fn is_creature(g: &Game, x: ObjId) -> bool {
+    (0..g.n_players()).any(|q| g.creatures(q).any(|c| c == x))
+}
+
+#[test]
+fn a_copy_of_an_impending_spell_is_impending() {
+    for name in [
+        "Overlord of the Hauntwoods",
+        "Overlord of the Boilerbilges",
+        "Overlord of the Mistmoors",
+    ] {
+        let (g, card, copy) = with_copy(name, Action::CastAlternative);
+        for x in [card, copy] {
+            assert_eq!((g.obj(x).time_counters, is_creature(&g, x)), (4, false), "{name}");
+        }
+        if name == "Overlord of the Boilerbilges" {
+            continue; // as creatures, its two triggers could kill one
+        }
+        let (g, card, copy) = with_copy(name, Action::Cast);
+        for x in [card, copy] {
+            assert_eq!((g.obj(x).time_counters, is_creature(&g, x)), (0, true), "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_copy_of_a_prototyped_spell_is_prototyped() {
+    let (g, card, copy) = with_copy("Cradle Clearcutter", Action::CastAlternative);
+    assert_eq!((pt(&g, card), pt(&g, copy)), ((1, 3), (1, 3)));
+    let (g, card, copy) = with_copy("Cradle Clearcutter", Action::Cast);
+    assert_eq!(pt(&g, card), pt(&g, copy));
+    assert_ne!(pt(&g, copy), (1, 3));
+}
+
+#[test]
+fn a_copy_of_a_dashed_spell_has_haste_and_goes_back() {
+    let (mut g, card, copy) = with_copy("Ragavan, Nimble Pilferer", Action::CastAlternative);
+    assert!([card, copy].iter().all(|&x| g.keywords(x).has(Keywords::HASTE)));
+    to_end_step(&mut g);
+    assert_eq!(zone(&g, card), Zone::Hand);
+    assert!(tokens(&g, 2, "Ragavan, Nimble Pilferer").is_empty());
+    let (mut g, card, copy) = with_copy("Ragavan, Nimble Pilferer", Action::Cast);
+    to_end_step(&mut g);
+    assert_eq!([zone(&g, card), zone(&g, copy)], [Zone::Battlefield; 2]);
+}
+
+#[test]
+fn a_copy_of_a_blitzed_spell_is_sacrificed_and_draws() {
+    let (mut g, card, copy) = with_copy("Jaxis, the Troublemaker", Action::CastAlternative);
+    assert!([card, copy].iter().all(|&x| g.keywords(x).has(Keywords::HASTE)));
+    let cards: Vec<usize> = (0..4).map(|q| library(&g, q)).collect();
+    to_end_step(&mut g);
+    assert_eq!(zone(&g, card), Zone::Graveyard);
+    assert!(tokens(&g, 2, "Jaxis, the Troublemaker").is_empty());
+    let drawn: Vec<usize> = (0..4).map(|q| cards[q] - library(&g, q)).collect();
+    assert_eq!(drawn, [1, 0, 1, 0]);
+}
+
+#[test]
+fn a_copy_of_a_warped_spell_leaves_at_the_end_step() {
+    let (mut g, card, _) = with_copy("Weftstalker Ardent", Action::CastAlternative);
+    to_end_step(&mut g);
+    assert_eq!(zone(&g, card), Zone::Exile);
+    assert!(tokens(&g, 2, "Weftstalker Ardent").is_empty());
+    let (mut g, card, copy) = with_copy("Weftstalker Ardent", Action::Cast);
+    to_end_step(&mut g);
+    assert_eq!([zone(&g, card), zone(&g, copy)], [Zone::Battlefield; 2]);
+}
+
+/// Seat 0 casts Nighthowler bestowed on seat 3's Grizzly Bears, and seat 2's See Double has made its
+/// copy, which waits on the stack.
+fn nighthowlers() -> (Game, ObjId, ObjId) {
+    let mut g = game_with(4, 6);
+    let bears = put(&mut g, 3, "Grizzly Bears");
+    let card = hand(&mut g, 0, "Nighthowler");
+    let see = hand(&mut g, 2, "See Double");
+    act(&mut g, Action::CastAlternative(card));
+    let at_bears = Action::Target(obj(bears));
+    if g.legal_actions().contains(&at_bears) {
+        act(&mut g, at_bears);
+    }
+    while g.pending != Pending::Priority(2) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::CastModal(see, 0));
+    act(&mut g, Action::Target(obj(card)));
+    while zone(&g, see) != Zone::Graveyard || g.pending != Pending::Priority(0) {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => pick(vec![obj(bears)])(&g),
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.items.len(), 2, "the spell and its copy");
+    (g, card, bears)
+}
+
+#[test]
+fn a_copy_of_a_bestowed_aura_spell_is_an_aura() {
+    let (mut g, card, bears) = nighthowlers();
+    settle(&mut g);
+    let copy = tokens(&g, 2, "Nighthowler");
+    assert_eq!(copy.len(), 1);
+    for x in [card, copy[0]] {
+        assert_eq!(g.obj(x).attached_to.map(|a| a.0), Some(bears));
+        assert!(!is_creature(&g, x));
+    }
+    // Two creature cards in graveyards: each Nighthowler gives +2/+2.
+    graveyard(&mut g, 1, "Llanowar Elves");
+    graveyard(&mut g, 1, "Llanowar Elves");
+    assert_eq!(pt(&g, bears), (6, 6));
+}
+
+#[test]
+fn a_bestowed_copy_without_a_target_is_a_creature() {
+    // CR 702.103e, for the spell and its copy.
+    let (mut g, card, bears) = nighthowlers();
+    cast_at(&mut g, "Murder", bears, first);
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+    let copy = tokens(&g, 2, "Nighthowler");
+    assert_eq!(copy.len(), 1);
+    for x in [card, copy[0]] {
+        assert!(is_creature(&g, x) && g.obj(x).attached_to.is_none());
+        assert_eq!(pt(&g, x), (1, 1), "the Bears are in a graveyard");
+    }
+}
+
+#[test]
+fn a_copy_of_animate_dead_returns_the_creature_first() {
+    let mut g = game_with(4, 6);
+    let angel = graveyard(&mut g, 1, "Serra Angel");
+    let card = hand(&mut g, 0, "Animate Dead");
+    let see = hand(&mut g, 2, "See Double");
+    act(&mut g, Action::Cast(card));
+    let mut at_angel = pick(vec![obj(angel)]);
+    while g.pending != Pending::Priority(2) {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => at_angel(&g),
+        };
+        act(&mut g, a);
+    }
+    act(&mut g, Action::CastModal(see, 0));
+    act(&mut g, Action::Target(obj(card)));
+    run(&mut g, at_angel);
+    assert_eq!((zone(&g, angel), g.obj(angel).controller), (Zone::Battlefield, 2));
+    assert_eq!(tokens(&g, 2, "Animate Dead").len(), 1);
+    assert_eq!(zone(&g, card), Zone::Graveyard, "its target was gone");
+}
+
+#[test]
+fn a_copy_of_a_spell_cast_as_its_back_face_has_that_face_up() {
+    // See Double, whose copy is on the card itself.
+    const HALVAR: &str = "Halvar, God of Battle // Sword of the Realms";
+    supported(HALVAR);
+    let mut g = game_with(4, 6);
+    let card = hand(&mut g, 0, HALVAR);
+    copied_by_seat_2(&mut g, card, Action::CastModal(card, 1));
+    assert_eq!(named(&g, 0, "Sword of the Realms"), [card]);
+    assert_eq!(tokens(&g, 2, "Sword of the Realms").len(), 1);
+    assert!(tokens(&g, 2, HALVAR).is_empty());
+    let mut g = game_with(4, 6);
+    let card = hand(&mut g, 0, HALVAR);
+    copied_by_seat_2(&mut g, card, Action::Cast(card));
+    assert_eq!(tokens(&g, 2, HALVAR).len(), 1, "cast as its front");
+    // The Sixth Doctor, whose copy is an object of its own.
+    let mut g = game_with(4, 6);
+    put(&mut g, 0, "The Sixth Doctor");
+    let card = hand(&mut g, 0, HALVAR);
+    act(&mut g, Action::CastModal(card, 1));
+    settle(&mut g);
+    assert_eq!(named(&g, 0, "Sword of the Realms").len(), 2);
+    assert_eq!(tokens(&g, 0, "Sword of the Realms").len(), 1);
+    assert!(named(&g, 0, HALVAR).is_empty());
+}
+
+#[test]
+fn a_copy_keeps_its_face_when_the_spell_is_countered() {
+    let mut g = game_with(4, 6);
+    let card = hand(&mut g, 0, "Halvar, God of Battle // Sword of the Realms");
+    let see = hand(&mut g, 2, "See Double");
+    act(&mut g, Action::CastModal(card, 1));
+    while g.pending != Pending::Priority(2) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::CastModal(see, 0));
+    act(&mut g, Action::Target(obj(card)));
+    while zone(&g, see) != Zone::Graveyard || g.pending != Pending::Priority(0) {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(&g),
+        };
+        act(&mut g, a);
+    }
+    // The original's entry, not its copy's.
+    let counter = hand(&mut g, 0, "Counterspell");
+    act(&mut g, Action::Cast(counter));
+    act(&mut g, Action::Target(obj(card)));
+    settle(&mut g);
+    assert_eq!(zone(&g, card), Zone::Graveyard);
+    assert_eq!(tokens(&g, 2, "Sword of the Realms").len(), 1);
 }
 
 // ---- The number of kicks ----

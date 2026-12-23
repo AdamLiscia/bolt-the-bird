@@ -671,7 +671,7 @@ impl Game {
         let o = self.obj_mut(id);
         o.w3cc.form = form;
         (o.kicked, o.x) = (kicked, x);
-        self.castx_copy_choices(card, id); // evoke, prowl, offspring (game/w4c_castx.rs)
+        self.castx_copy_choices(card, id); // costs paid, face up (game/w4c_castx.rs)
         self.w3cc.on = true;
         self.w3cc.spell_copies.push(id);
         id
