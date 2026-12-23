@@ -22114,6 +22114,7 @@ impl Game {
                 if let Some(pos) = self.flash_casts.iter().position(|&(c, _)| c == source) {
                     self.flash_casts.remove(pos);
                     self.obj_mut(source).sacrifice_at_end = true;
+                    self.w4cb10_by_its_controller(source); // game/w4c_bugs10.rs
                 }
             } else if self.obj(source).zone == Zone::Stack {
                 if r.acts
@@ -26674,6 +26675,13 @@ impl Game {
                         dies: None,
                     });
                     self.obj_mut(c).sacrifice_at_end = true;
+                    if self
+                        .resolving
+                        .as_ref()
+                        .is_some_and(|r| matches!(r.item.kind, StackKind::Spell))
+                    {
+                        self.w4cb10_by_its_controller(c); // Cauldron Dance (game/w4c_bugs10.rs)
+                    }
                 }
             }
             (Decision::SneakAttack, Action::No) => {}
@@ -34745,6 +34753,7 @@ impl Game {
                         if haste_and_sacrifice {
                             ob.granted = ob.granted.with(Keywords::HASTE);
                             ob.sacrifice_at_end = true;
+                            self.w4cb10_token_ability(id, src); // game/w4c_bugs10.rs
                         }
                     }
                 }
@@ -40895,6 +40904,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.obj(c).sacrifice_end_combat && !self.cant_be_sacrificed(c))
                     .collect();
+                let doomed = self.w4cb10_still_theirs(doomed);
                 self.w4cb10_sacrifice_all(&doomed);
                 // "At end of combat, exile this token." (Delina, Mirage Phalanx)
                 let gone: Vec<ObjId> = self
@@ -41029,6 +41039,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.obj(c).sacrifice_at_end && !self.cant_be_sacrificed(c))
                     .collect();
+                let doomed = self.w4cb10_still_theirs(doomed);
                 self.w4cb10_sacrifice_all(&doomed);
                 // "Exile them at the beginning of the next end step."
                 let exiled: Vec<ObjId> = self
@@ -42668,6 +42679,7 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        self.w4cb10_note_delayed(); // game/w4c_bugs10.rs
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
         }

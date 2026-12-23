@@ -10,6 +10,10 @@ pub struct W4cB10State {
     /// The sacrifices of the one event being announced, all of them, and by whom: set before the first
     /// `Game::sacrificed` of the event and empty again after its last.
     pub together: Vec<(ObjId, PlayerId)>,
+    /// Who has to sacrifice the permanents an effect sacrifices later (`Object::sacrifice_at_end`,
+    /// `Object::sacrifice_end_combat`): (permanent, its zone-change count, the player told to: the one
+    /// who controlled it as the effect was made). `None`: whoever controls it then.
+    delayed: Vec<(ObjId, u32, Option<PlayerId>)>,
 }
 
 impl Game {
@@ -35,5 +39,70 @@ impl Game {
             self.sacrificed(c, p);
         }
         self.w4cb10.together.clear();
+    }
+
+    /// Notes who has to sacrifice each permanent an effect just marked, before anyone could take it
+    /// (the start of every state-based action check).
+    pub(super) fn w4cb10_note_delayed(&mut self) {
+        let marked = |g: &Game, c: ObjId| {
+            let o = g.obj(c);
+            o.zone == Zone::Battlefield && (o.sacrifice_at_end || o.sacrifice_end_combat)
+        };
+        if !self.w4cb10.delayed.is_empty() {
+            let mut kept = std::mem::take(&mut self.w4cb10.delayed);
+            kept.retain(|e| marked(self, e.0) && self.obj(e.0).zcc == e.1);
+            self.w4cb10.delayed = kept;
+        }
+        for i in 0..self.battlefield.len() {
+            let c = self.battlefield[i];
+            if marked(self, c) && !self.w4cb10.delayed.iter().any(|e| e.0 == c) {
+                let o = self.obj(c);
+                let entry = (c, o.zcc, Some(o.controller));
+                self.w4cb10.delayed.push(entry);
+            }
+        }
+    }
+
+    /// `c`, just marked, is sacrificed by whoever controls it then: "its controller sacrifices it"
+    /// (Cauldron Dance, Necromancy, the Ring).
+    pub(super) fn w4cb10_by_its_controller(&mut self, c: ObjId) {
+        let zcc = self.obj(c).zcc;
+        self.w4cb10.delayed.retain(|e| e.0 != c);
+        self.w4cb10.delayed.push((c, zcc, None));
+    }
+
+    /// A token with "At the beginning of the end step, sacrifice this token": its own ability, so its
+    /// controller's. The other cards that share the effect say "Sacrifice it" themselves.
+    pub(super) fn w4cb10_token_ability(&mut self, token: ObjId, src: ObjId) {
+        if matches!(
+            self.def_of(src).name.as_str(),
+            "Electroduplicate" | "Chandra, Flameshaper"
+        ) {
+            self.w4cb10_by_its_controller(token);
+        }
+    }
+
+    /// The delayed sacrifices happen now: those of `doomed` still controlled by the player told to
+    /// sacrifice them. A player can't sacrifice a permanent they don't control (CR 701.21a), so the
+    /// others stay, for good.
+    pub(super) fn w4cb10_still_theirs(&mut self, mut doomed: Vec<ObjId>) -> Vec<ObjId> {
+        let taken: Vec<ObjId> = self
+            .w4cb10
+            .delayed
+            .iter()
+            .filter(|e| doomed.contains(&e.0) && e.2.is_some_and(|p| p != self.obj(e.0).controller))
+            .map(|e| e.0)
+            .collect();
+        for &c in &taken {
+            let end = self.step == Step::End;
+            let o = self.obj_mut(c);
+            if end {
+                o.sacrifice_at_end = false;
+            } else {
+                o.sacrifice_end_combat = false;
+            }
+        }
+        doomed.retain(|c| !taken.contains(c));
+        doomed
     }
 }
