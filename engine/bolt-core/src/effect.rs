@@ -4198,6 +4198,9 @@ pub enum W3cKEffect {
     LaneW4cP4(crate::game::w4c_p4::W4cP4Effect),
     /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
     LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
+    /// Core lane mass (cards push 4): effects on everything that passes a list of tests:
+    /// game/w4c_mass.rs.
+    LaneW4cMass(W4cMassEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -9795,4 +9798,178 @@ pub enum W3cHEffect {
     /// The card a `SearchTo::LpPaHold` search found goes onto the battlefield tapped, or into your
     /// hand.
     PutFound { battlefield: bool },
+}
+
+/// Core lane mass (cards push 4): effects on everything that passes a list of tests
+/// ([`Effect::LaneW4cMass`]), resolved in game/w4c_mass.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassEffect {
+    /// Every permanent that passes `tests`, worked out once as this happens; then each of `acts` in
+    /// order, on that same set, at the same time for all of it.
+    All {
+        who: W4cMassWho,
+        tests: &'static [W4cMassTest],
+        acts: &'static [W4cMassAct],
+    },
+    /// The source deals this much damage to each player.
+    DamageEachPlayer(W4cMassNum),
+    /// Cards from graveyards onto the battlefield under your control, together.
+    Reanimate(W4cMassCards),
+    /// Every card of your graveyard that passes `tests` goes to your hand.
+    GraveyardToHand { tests: &'static [W4cMassTest] },
+    /// You have no maximum hand size for the rest of the game.
+    NoMaximumHandSize,
+    /// "Until end of turn, whenever a [subtype] attacks": the source's trigger `trigger` (a
+    /// `When::Never` one) for each such attacker, whoever controls it.
+    WatchAttacks {
+        subtypes: &'static [&'static str],
+        trigger: usize,
+    },
+    /// "Choose a creature type" as this resolves (`Decision::ChooseCreatureType`), for
+    /// `W4cMassTest::NotChosenType`.
+    ChooseCreatureType,
+    /// "The color of your choice" as this resolves (`Decision::ChooseColor`), for
+    /// `W4cMassTest::ChosenColor`.
+    ChooseColor,
+    /// "Choose odd or even" (`Decision::LpPbAsk`, `LpPbWhy::W4cMassOddOrEven`), for
+    /// `W4cMassTest::ChosenParity`.
+    ChooseOddOrEven,
+    /// Internal: the next owner orders the cards `W4cMassAct::LibraryBottom` put on the bottom of
+    /// their library (`Decision::BottomOrder`).
+    OrderTucked,
+    /// Cascade for a spell with {X} in its mana cost.
+    CascadeWithX,
+}
+
+/// Whose permanents a [`W4cMassEffect::All`] looks at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassWho {
+    Everyone,
+    You,
+    /// Every opponent's.
+    Opponents,
+}
+
+/// What a permanent or card is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassKind {
+    /// A permanent card (for cards in a graveyard).
+    Permanent,
+    Creature,
+    Planeswalker,
+    Artifact,
+    Enchantment,
+    Land,
+    BasicLand,
+    Legendary,
+    Subtype(&'static str),
+    /// WUBRG, 0-4.
+    Color(u8),
+    Multicolored,
+    AllColors,
+    /// A creature with flying.
+    Flier,
+    /// A creature without flying.
+    NonFlier,
+    Token,
+    Commander,
+}
+
+/// How a number compares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassCmp {
+    Less,
+    AtMost,
+    Equal,
+    AtLeast,
+    More,
+}
+
+/// A number in a mass effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassNum {
+    N(i32),
+    /// X, plus this much.
+    XPlus(i32),
+    /// The power of the target in this slot now; an illegal target gives none.
+    SlotPower(u8),
+    /// The mana value of the card revealed as a cost (`StackItem::extra`).
+    RevealedManaValue,
+    /// The cards in your hand.
+    CardsInHand,
+}
+
+/// One test of a mass effect; a permanent or card must pass them all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassTest {
+    /// It is at least one of these.
+    OneOf(&'static [W4cMassKind]),
+    /// It is none of these.
+    NoneOf(&'static [W4cMassKind]),
+    Power(W4cMassCmp, W4cMassNum),
+    Toughness(W4cMassCmp, W4cMassNum),
+    ManaValue(W4cMassCmp, W4cMassNum),
+    /// "Other": not the source.
+    NotSource,
+    /// "Other": not the creature `Effect::Reanimate` of this slot put onto the battlefield. Passes
+    /// nothing if that creature isn't there.
+    NotReturned(u8),
+    /// It didn't enter this turn.
+    NotEnteredThisTurn,
+    /// The target in this slot, or a permanent with the same name.
+    NamedLikeSlot(u8),
+    /// It has the color chosen by `W4cMassEffect::ChooseColor`.
+    ChosenColor,
+    /// It isn't of the type chosen by `W4cMassEffect::ChooseCreatureType`.
+    NotChosenType,
+    /// Its mana value is odd or even, as chosen by `W4cMassEffect::ChooseOddOrEven`.
+    ChosenParity,
+}
+
+/// What a [`W4cMassEffect::All`] does to the permanents it affects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cMassAct {
+    Destroy,
+    /// "They can't be regenerated."
+    DestroyNoRegeneration,
+    Exile,
+    /// Until the source leaves the battlefield.
+    ExileUntilSourceLeaves,
+    /// To its owner's hand.
+    ReturnToHand,
+    /// On the bottom of its owner's library, each owner ordering their own.
+    LibraryBottom,
+    /// The source deals this much damage to each.
+    Damage(W4cMassNum),
+    /// Each deals damage equal to its power to itself.
+    DamageItselfByPower,
+    /// The creature `Effect::Reanimate` of this slot put onto the battlefield deals damage equal to
+    /// its power to each.
+    DamageByReturned(u8),
+    /// +power/+toughness until end of turn.
+    Pump(i32, i32),
+    /// Haste until end of turn.
+    Haste,
+    Tap,
+    Untap,
+    /// One stun counter on each.
+    StunCounter,
+    GainControlUntilEot,
+    /// For good.
+    GainControl,
+    /// Until end of turn.
+    LoseAbilities,
+}
+
+/// The cards a [`W4cMassEffect::Reanimate`] puts onto the battlefield, and how they enter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W4cMassCards {
+    /// Every graveyard, not only yours.
+    pub all_graveyards: bool,
+    pub tests: &'static [W4cMassTest],
+    pub tapped: bool,
+    /// They gain haste until end of turn.
+    pub haste: bool,
+    /// They're black Zombies in addition to their other colors and types.
+    pub black_zombies: bool,
 }
