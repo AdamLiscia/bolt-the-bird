@@ -49,7 +49,7 @@ impl FreeLimit {
     /// turn, a cycling ability) isn't about the spell.
     pub fn spells(what: W3cECards) -> FreeLimit {
         let what = match what {
-            W3cECards::Cycling | W3cECards::MilledThisTurn => W3cECards::Any,
+            W3cECards::Cycling | W3cECards::W4cForetell | W3cECards::MilledThisTurn => W3cECards::Any,
             W3cECards::CreatureNotFromBattlefieldThisTurn => W3cECards::Creature,
             what => what,
         };
@@ -318,6 +318,7 @@ fn w4fc_is(what: W3cECards, t: Types, subtypes: &[String]) -> bool {
         // About the card, not a spell; no effect that casts without paying says these.
         W3cECards::CreatureArtifactOrMvAtMost(_)
         | W3cECards::Cycling
+        | W3cECards::W4cForetell
         | W3cECards::CreatureNotFromBattlefieldThisTurn
         | W3cECards::MilledThisTurn => false,
     }

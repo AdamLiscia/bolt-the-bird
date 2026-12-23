@@ -1435,6 +1435,10 @@ mod tests {
             scripts::W3_C_H_SCRIPTED,
             scripts::W4_C_TREK_SCRIPTED,
             scripts::W4_C_TREK2_SCRIPTED,
+            scripts::W4_C_TREK3_SCRIPTED,
+            scripts::W4_C_TREK4_SCRIPTED,
+            scripts::W4_C_RESTRICT_SCRIPTED,
+            scripts::W4_C_BATCH_SCRIPTED,
             scripts::W4_C_MASS_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
