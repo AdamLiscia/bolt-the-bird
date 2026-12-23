@@ -743,6 +743,62 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        "Darksteel Colossus" => s(
+            &["If Darksteel Colossus would be put into a graveyard from anywhere, reveal Darksteel Colossus and shuffle it into its owner's library instead."],
+            |d, _| d.shuffle_instead_of_graveyard = true,
+        ),
+        "Nullpriest of Oblivion" => s(
+            &["Kicker {3}{B}", "When this creature enters, if it was kicked, return target creature card from your graveyard to the battlefield."],
+            |d, _| {
+                d.kicker = ManaCost::parse("{3}{B}");
+                on(d, When::Enters, vec![graveyard_cards(true, Controller::You)], vec![Effect::Reanimate(0)]);
+                d.triggers.last_mut().expect("just added").ability.condition = Some(Condition::Kicked);
+            },
+        ),
+        "Crawling Barrens" => s(
+            &[
+                "{T}: Add {C}.",
+                "{4}: Put two +1/+1 counters on this land. Then you may have it become a 0/0 Elemental creature until end of turn. It's still a land.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let animate = Effect::BecomeCreatureUntilEotWith {
+                    power: 0,
+                    toughness: 0,
+                    subtypes: &["Elemental"],
+                    keywords: Keywords::NONE,
+                    colors: None,
+                    artifact: false,
+                    all_creature_types: false,
+                };
+                activated(d, "{4}", false, vec![], vec![Effect::CountersSelf { n: 2 }, Effect::MayContinue, animate]);
+            },
+        ),
+        "Battle-Rattle Shaman" => s(
+            &["At the beginning of combat on your turn, you may have target creature get +2/+0 until end of turn."],
+            |d, _| {
+                let effects = vec![Effect::MayContinue, Effect::Pump { slot: 0, power: 2, toughness: 0 }];
+                on(d, When::BeginCombatYourTurn, vec![CREATURE], effects);
+            },
+        ),
+        "Syr Alin, the Lion's Claw" => s(
+            &["Whenever Syr Alin attacks, other creatures you control get +1/+1 until end of turn."],
+            |d, _| {
+                let others = Effect::PumpOthersAndGrant { power: 1, toughness: 1, keywords: Keywords::NONE };
+                on(d, When::Attacks, vec![], vec![others]);
+            },
+        ),
+        "Venom Connoisseur" => s(
+            &["Alliance — Whenever another creature you control enters, this creature gains deathtouch until end of turn. If this is the second time this ability has resolved this turn, all creatures you control gain deathtouch until end of turn."],
+            |d, _| {
+                let effects = vec![
+                    Effect::GrantSelf { keywords: Keywords::DEATHTOUCH },
+                    Effect::StopUnlessNthResolutionThisTurn(2),
+                    Effect::GrantAll { who: Who::You, keywords: Keywords::DEATHTOUCH },
+                ];
+                on(d, When::AnotherCreatureYouControlEnters, vec![], effects);
+            },
+        ),
         _ => None,
     }
 }
@@ -826,4 +882,10 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Roadside Assistance",
     "Flood the Engine",
     "Wild Roads",
+    "Darksteel Colossus",
+    "Nullpriest of Oblivion",
+    "Crawling Barrens",
+    "Battle-Rattle Shaman",
+    "Syr Alin, the Lion's Claw",
+    "Venom Connoisseur",
 ];

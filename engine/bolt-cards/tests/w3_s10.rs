@@ -408,6 +408,9 @@ fn every_lane_w3_s10_card_is_supported() {
     // Grim Bauble: [needs:choice] surveil order choice
     // Streaking Oilgorger: [needs:keyword-trigger] start your engines and max speed — no speed in the engine
     // Gastal Blockbuster: [needs:branch] optional sacrifice of a creature or Vehicle on resolution — MaySacrificeArtifactOrCreature takes any artifact
+    // Tribute to Hunger: [needs:count] life equal to the sacrificed creature's toughness — only power and mana value are remembered
+    // Confiscate: [needs:other] Aura that can enchant any permanent — the Aura check drops one on an enchantment that's nothing else
+    // Kitesail Corsair: [needs:other] static condition for the source attacking — no such StaticCondition
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -1961,4 +1964,109 @@ fn wild_roads_wants_a_mount_or_vehicle_and_becomes_a_pilot() {
         !g.legal_actions().contains(&Action::Activate(r, 0)),
         "only as a sorcery"
     );
+}
+#[test]
+fn darksteel_colossus_shuffles_away_from_every_graveyard_trip() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Darksteel Colossus");
+    let k = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, k, only(vec![obj(c)]));
+    assert_eq!(g.obj(c).zone, Zone::Battlefield, "indestructible");
+    let l = lib(&g, 0);
+    let t = put(&mut g, 0, "Phantom Train");
+    act(&mut g, Action::ActivateWith(t, 0, c));
+    settle(&mut g);
+    assert_eq!((g.obj(c).zone, lib(&g, 0)), (Zone::Library, l + 1), "sacrificed");
+    let c = hand(&mut g, 0, "Darksteel Colossus");
+    let r = put(&mut g, 0, "Rummaging Goblin");
+    act(&mut g, Action::ActivateWith(r, 0, c));
+    assert_eq!(g.obj(c).zone, Zone::Library, "discarded");
+}
+
+#[test]
+fn nullpriest_of_oblivion_reanimates_only_when_kicked() {
+    let mut g = game2();
+    let dead = graveyard(&mut g, 0, "Colossal Dreadmaw");
+    let theirs = graveyard(&mut g, 1, "Serra Angel");
+    let n = hand(&mut g, 0, "Nullpriest of Oblivion");
+    cast_with(&mut g, n, |g| {
+        assert!(!matches!(g.pending, Pending::ChooseTarget(_)), "not kicked");
+        first(g)
+    });
+    assert_eq!(g.obj(dead).zone, Zone::Graveyard);
+    let n = hand(&mut g, 0, "Nullpriest of Oblivion");
+    act(&mut g, Action::CastKicked(n));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(object_targets(&g), vec![dead], "your graveyard, not {theirs:?}");
+    settle(&mut g);
+    assert_eq!(g.obj(dead).zone, Zone::Battlefield);
+}
+
+#[test]
+fn crawling_barrens_grows_and_may_wake() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Crawling Barrens");
+    act(&mut g, Action::Activate(b, 0));
+    run(&mut g, no_or_first);
+    assert_eq!(g.obj(b).counters, 2);
+    assert!(!g.types_of(b).creature, "you may");
+    act(&mut g, Action::Activate(b, 0));
+    run(&mut g, yes_or_first);
+    assert!(g.types_of(b).creature && g.types_of(b).land && g.has_subtype(b, "Elemental"));
+    assert_eq!(pt(&g, b), (4, 4));
+    turn_of(&mut g, 4, 1);
+    assert!(!g.types_of(b).creature);
+    assert_eq!(g.obj(b).counters, 4);
+}
+
+#[test]
+fn battle_rattle_shaman_may_pump_at_your_combat() {
+    for yes in [true, false] {
+        let mut g = game2();
+        put(&mut g, 0, "Battle-Rattle Shaman");
+        let b = put(&mut g, 0, "Grizzly Bears");
+        advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+        assert_eq!(g.step, Step::BeginCombat);
+        act(&mut g, Action::Target(obj(b)));
+        run(&mut g, if yes { yes_or_first } else { no_or_first });
+        assert_eq!(pt(&g, b), (if yes { 4 } else { 2 }, 2));
+        turn_of(&mut g, 4, 1);
+        advance(&mut g, |g| {
+            assert!(!matches!(g.pending, Pending::ChooseTarget(_)), "your turn only");
+            g.step == Step::Main2
+        });
+    }
+}
+
+#[test]
+fn syr_alin_leads_the_others() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Syr Alin, the Lion's Claw");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let t = put(&mut g, 1, "Grizzly Bears");
+    declare(&mut g, &[s]);
+    settle(&mut g);
+    assert_eq!((pt(&g, s), pt(&g, b), pt(&g, t)), ((4, 4), (3, 3), (2, 2)));
+}
+
+#[test]
+fn venom_connoisseur_shares_on_the_second_resolution() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Venom Connoisseur");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let t = put(&mut g, 1, "Grizzly Bears");
+    let touch = |g: &Game, x| g.keywords(x).has(Keywords::DEATHTOUCH);
+    let e = hand(&mut g, 0, "Llanowar Elves");
+    cast_with(&mut g, e, first);
+    assert!(touch(&g, v) && !touch(&g, b) && !touch(&g, e));
+    let e2 = hand(&mut g, 0, "Llanowar Elves");
+    cast_with(&mut g, e2, first);
+    assert!([v, b, e, e2].iter().all(|&x| touch(&g, x)) && !touch(&g, t));
+    let e3 = hand(&mut g, 0, "Llanowar Elves");
+    cast_with(&mut g, e3, first);
+    assert!(!touch(&g, e3), "the third time");
+    end_turn(&mut g);
+    assert!(!touch(&g, v) && !touch(&g, b));
 }
