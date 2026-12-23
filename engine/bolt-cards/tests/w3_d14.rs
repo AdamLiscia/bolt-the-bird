@@ -233,7 +233,91 @@ fn t(x: ObjId) -> Target {
 
 #[test]
 fn every_lane_w3_d14_card_is_supported() {
-    // PARKS
+    // Parked:
+    // Burning Vengeance: needs cast-from-graveyard trigger — only "from anywhere other than your hand" exists
+    // Tlincalli Hunter // Retrieve Prey: needs alternative cost from exile — {0} once each turn for a creature spell cast from exile
+    // Ashling the Pilgrim: needs counters turned into damage — remove all +1/+1 counters, that much damage to each creature and each player
+    // Razorfield Ripper: needs energy-scaled pump — +X/+X by your {E}, and a "{2} or {E}{E}{E}" reconfigure cost
+    // Sudden Demise: needs color choice on resolution — X damage to each creature of the chosen color
+    // Cyberman Patrol: needs afflict — neither the keyword nor a grant to artifact creatures exists
+    // Crystal Chimes: needs mass enchantment return to hand — only a return onto the battlefield exists
+    // Power Fist: needs damage-many counters on the equipped creature — no effect puts the trigger's amount of +1/+1 counters there
+    // Ursine Monstrosity: needs random forced attack — must attack a random opponent, and a pump per card type in your graveyard
+    // Brenard, Ginger Sculptor: needs Food Golem token copies — the 1/1 Food Golem copy with the Food ability, and an anthem for "a Food or a Golem"
+    // Stalwart Pathlighter: needs coven condition — three or more creatures with different powers, on a trigger
+    // Nurgle's Conscription: needs "that player" for a targeted card's owner — the graveyard's owner can't be named once the card has left it
+    // Genestealer Locus: needs "attacks you" trigger without planeswalkers — also no -1/-0 on that attacker
+    // Stratus Dancer: needs megamorph — morph puts no +1/+1 counter on as it's turned face up
+    // Hunted by The Family: needs villainous choice — become a 1/1 white Human without abilities, or be copied
+    // Shattergang Brothers: needs each other player sacrifices an artifact or enchantment — only nontoken or each-player forms exist; no sacrifice-an-enchantment cost
+    // Christine Chapel, Combat Medic: needs life per differently named land — no such count for life gain
+    // Trumpeting Gnarr: needs mutate — not in the engine
+    // Naya Soulbeast: needs revealed cards setting the enters-with X — each player's top card, total mana value
+    // Death Kiss: needs "up to X targets" in a trigger — X is the monstrous trigger's amount, which the target word doesn't read; no attack trigger without planeswalkers
+    // Ghost of Ramirez DePietro: needs blocking limit by toughness — also a "discarded or put there from a library this turn" card target
+    // Audacious Swap: needs shuffle, exile the top card, land or free cast — by the permanent's owner
+    // Copy Catchers: needs surveil trigger — only "scry or surveil" exists
+    // Mariposa Military Base: needs optional tapped entry for rad counters — also an activation discount per rad counter
+    // Arcane Artisan: needs exile-from-hand copies — a target player's exiled creature card copied, and linked tokens exiled when it leaves
+    // The Toymaker's Trap: needs secret number and guess — not in the engine
+    // Ace, Fearless Rebel: needs optional artifact sacrifice — only "an artifact or creature" exists
+    // Nalia de'Arnise: needs full party condition on a trigger — also top-of-library casting for more than one subtype
+    // Tasigur, the Golden Fang: needs opponent picks the returned card — a nonland card from your graveyard to your hand
+    // Serpent's Soul-Jar: needs cast from among cards exiled with the source — one creature spell this turn; also exiling a dying Elf with the source
+    // Cass, Hand of Vengeance: needs attachments remembered as a creature dies — the Auras and Equipment that were attached to it
+    // Vault 11: Voter's Dilemma: needs secret vote for creatures — also token "Human Soldier, white, creature, 1/1, no abilities"
+    // Sentry Bot: needs count of creatures attacking you — for the cost reduction and for the energy
+    // True Identity: needs "a permanent you control is turned face up" trigger — only the source's own exists
+    // Nerd Rage: needs hand-size condition — "ten or more cards in hand", and no maximum hand size through an Aura
+    // Laboratory Drudge: needs graveyard use this turn — "cast a spell from a graveyard or activated a graveyard card's ability"
+    // Shatter the Sky: needs per-player conditional draw — each player who controls a creature with power 4 or greater
+    // The Grim Captain's Locker: needs granted escape — for the creature cards in your graveyard until end of turn
+    // Filigree Racer: needs jump-start — not in the engine
+    // Venerable Warsinger: needs target limit by damage dealt — the mana value X filters read the item's X, not the trigger's amount
+    // Ajani Steadfast: needs damage prevention emblem — "prevent all but 1 of that damage"
+    // Flesh Carver: needs X/X token — "Horror, black, creature, X/X, no abilities"
+    // Ashcloud Phoenix: needs return face down from the graveyard — to the battlefield, as a morph
+    // Summon: Esper Valigarmanda: needs cast from among cards exiled with the source — one instant or sorcery per chapter with mana of any type
+    // Caldaia Guardian: needs "mana value 4 or greater dies" trigger — also token "Citizen, green and white, creature, 1/1, no abilities"
+    // Graveblade Marauder: needs life loss per creature card in your graveyard — no such effect
+    // Winding Constrictor: needs plus-one counters on artifacts — the existing flags cover creatures, planeswalkers and you
+    // Damocles Base, Sword of Kang: needs villainous choice — sacrifice a nontoken creature, or lose 2 life and you draw two cards
+    // Shelob, Dread Weaver: needs cards exiled with the source as a cost and a target — also exiling an opponent's dying nontoken creature with it
+    // Vitality Hunter: needs "up to X targets" in a trigger — X is the monstrous trigger's amount, as Death Kiss
+    // Cutthroat Negotiator: needs parley with Treasures — the only parley effect is Selvala's
+    // One Dozen Eyes: needs tokens — "Beast, green, creature, 5/5, no abilities" and "Insect, green, creature, 1/1, no abilities"
+    // Baron Strucker, HYDRA Overlord: needs a chosen creature connives — only the source connives, or a target connives X by attackers or deaths
+    // Royal Talon Fighter Jet: needs tokens per +1/+1 counter — also token "Soldier, white, creature, 1/1, no abilities"
+    // Ecstatic Beauty: needs time counters on exiled suspend cards — four on each of the three that has suspend
+    // Survivor's Med Kit: needs unchosen modes on an activated ability — also losing all rad counters
+    // Angel of Salvation: needs divided prevention shield — among any number of targets
+    // Cut Short: needs "was activated this turn" filter — for a planeswalker target
+    // Dromoka's Command: needs damage prevention by a target spell — also a target player sacrificing any enchantment, tokens included
+    // Jason Bright, Glowing Prophet: needs base power as it last existed — "its power was different from its base power"
+    // Lucius the Eternal: needs return linked to a chosen creature — when that creature leaves the battlefield
+    // Raiders' Karve: needs optional land from the top of the library — declined or not a land, the card must stay on top
+    // Cyber Conversion: needs turning a permanent face down — as a 2/2 Cyberman artifact creature
+    // The Flood of Mars: needs flood counters — a creature becoming a copy of the source, a land becoming an Island
+    // Crystal, Inhuman Princess: needs damage per color of a spell — no count of the cast spell's colors
+    // Canoptek Wraith: needs search by a chosen land's name — up to two basics onto the battlefield tapped
+    // Sail into the West: needs will of the council vote — return or embark
+    // Sontaran General: needs battalion trigger — this creature and at least two others attacking
+    // Promise of Aclazotz // Foul Rebirth: needs non-Demon creature sacrifice — also token "Vampire Demon, white and black, creature, 4/3, flying"
+    // River Song's Diary: needs resolving spells exiled with the source — also a random one of them cast free
+    // Ian Chesterton: needs granted replicate — for Saga spells
+    // Souvenir Snatcher: needs mutate — not in the engine
+    // Greven, Predator Captain: needs scale by life lost this turn — also life loss by the sacrificed creature's toughness
+    // Teferi's Reproach: needs protection for an opponent — protection from everything and a locked life total until that player's next turn
+    // Aether Refinery: needs energy doubling — also token "Aetherborn, black, creature, X/X, no abilities"
+    // In Too Deep: needs Aura turning a permanent into a Clue — colorless Clue artifact with only its ability
+    // Tidal Barracuda: needs flash for every player — only "you may cast" exists
+    // Speed, Young Avenger: needs blocking limit by haste — "can't be blocked this turn except by creatures with haste"
+    // Slaughter the Strong: needs keep creatures by total power — each player keeps total power 4 or less
+    // Paradox Zone: needs doubling the source's growth counters — also a token with that many +1/+1 counters
+    // Masterful Replication: needs mass copy of an artifact — each other artifact you control, until end of turn
+    // Kianne, Corrupted Memory: needs flash by odd or even power — for noncreature or creature spells
+    // Cathedral Acolyte: needs ward for creatures with a counter — no such grant exists
+    // Transforming Flourish: needs demonstrate — also a free cast by the destroyed permanent's controller
     for name in bolt_cards::scripts::W3_D14_SCRIPTED {
         supported(name);
     }
