@@ -1,0 +1,47 @@
+# Lane untilnext: live behaviour that changes on purpose. Format: CORE_CHANGED.md. Merges after bugs21.
+# 1 and 2: more than two players only; two-player games are unchanged. 3: any number of players.
+
+# 1. "Until the end of your next turn" lasts to the end of that player's next turn, not two turns on
+Strongbox Raider	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+Riverwheel Sweep	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+Equilibrium Adept	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+Moonstone, Harsh Mistress	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+End-Blaze Epiphany	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+Commune with Lava	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+Hex Magic	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+Hurl Through Hell	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+Ignite the Future	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+You Find Some Prisoners	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+Cori Mountain Monastery	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+Tasha Yar, Out of Time	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+Zenith Festival	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
+Single Combat	untilnext: at 3 or more seats the ban lasts to the end of its caster's next turn
+# These were right already, except when an extra turn, a reversed order or a player leaving came after the effect.
+Prosper, Tome-Bound	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Light Up the Stage	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Reckless Impulse	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Wrenn's Resolve	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Rundvelt Hordemaster	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+The Great Goblin	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Seize Opportunity	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Armory Paladin	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Embrace the Unknown	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Sizzling Changeling	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Spinneret and Spiderling	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Blazing Crescendo	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Gundabad Opportunist	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Crimson Operative	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Silicate Surveyor	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Kulrath Zealot	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Atsushi, the Blazing Sky	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Escape to the Wilds	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Inspired Tinkering	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Encounter the Unknown	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Snowslope Hunter	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+
+# 2. Echo: "since the beginning of your last upkeep"
+Karmic Guide	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
+Deranged Hermit	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
+Bone Shredder	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
+Raven Familiar	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
+Mogg War Marshal	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn

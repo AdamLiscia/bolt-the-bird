@@ -15,8 +15,6 @@
 //! - `W3cKEffect::AttachAnyNumberToSource`: Heavenly Blademaster's enters trigger attaches to the
 //!   source itself, which no target slot can name. `W3cKEffect::ShieldCounterOnSlot`: a shield
 //!   counter on a target permanent.
-//! - `Effect::ExileTopToPlayAll` at more than two players: "until the end of your next turn" is
-//!   the number of the controller's next turn (`Game::next_turn_of`), not two turns on.
 //! - `When::W3cKPlayerSacrificesAPermanent` (Mayhem Devil): every permanent's, and the
 //!   sacrificed one's own (CR 603.10a: it looks back in time, so it sees itself leave).
 //! - More than two players: "whenever one or more [subtype]s / artifact creatures you control
@@ -100,12 +98,6 @@ impl Game {
                 }
             }
         }
-    }
-
-    /// More than two players: the number of `p`'s next turn, the last turn "until the end of your
-    /// next turn" lasts (CR 611.2c).
-    pub(super) fn w3ck_until_end_of_your_next_turn(&self, p: PlayerId) -> u32 {
-        self.next_turn_of(p)
     }
 
     /// `id` was just sacrificed by `p` (already moved): `When::W3cKPlayerSacrificesAPermanent`

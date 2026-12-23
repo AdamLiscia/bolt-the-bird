@@ -1867,7 +1867,7 @@ pub enum Effect {
     AddManaSourcePower(crate::Color),
     /// Echo {cost} (CR 702.30), from an upkeep trigger: if the source came under your control since
     /// your last upkeep, sacrifice it unless you pay the cost (`Decision::PayUpkeep`). Two players:
-    /// your last upkeep was two turns ago (extra turns aren't tracked).
+    /// your last upkeep was two turns ago (extra turns aren't tracked). More: game/w4c_untilnext.rs.
     Echo(crate::mana::ManaCost),
     /// The opponent draws `n` cards if this spell was cast for its alternative cost (Baleful Mastery).
     OpponentDrawsIfAltCost(u8),

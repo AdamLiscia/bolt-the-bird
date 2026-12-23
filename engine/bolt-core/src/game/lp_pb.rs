@@ -819,7 +819,11 @@ impl Game {
                     let ok = creature_subtype
                         .is_none_or(|sub| self.def_of(c).types.creature && self.has_subtype(c, sub));
                     if ok && self.obj(c).zone == Zone::Exile {
-                        let until = self.next_turn_of(p);
+                        let until = if self.n_players() > 2 {
+                            self.w4c_untilnext_last_turn(p) // game/w4c_untilnext.rs
+                        } else {
+                            self.next_turn_of(p)
+                        };
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }

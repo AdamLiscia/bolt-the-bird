@@ -270,12 +270,8 @@ impl Game {
     }
 
     /// The last turn of "until the end of your next turn" for `p` (CR 611.2c).
-    pub(super) fn lpd_until_next_turn_end(&self, p: PlayerId) -> u32 {
-        if self.active == p {
-            self.turn + 2
-        } else {
-            self.turn + 1
-        }
+    pub(super) fn lpd_until_next_turn_end(&mut self, p: PlayerId) -> u32 {
+        self.w4c_untilnext_last_turn(p) // game/w4c_untilnext.rs
     }
 
     /// Birgi's red mana each player keeps as this step ends: as much as is still in their pool,

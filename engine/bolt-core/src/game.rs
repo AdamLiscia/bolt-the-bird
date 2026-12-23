@@ -26,6 +26,8 @@ mod subtype_depth;
 mod w4c_bugs;
 // Push 4, lane bugs21: "until your next turn", emblems as sources: game/w4c_bugs21.rs.
 mod w4c_bugs21;
+// Push 4, lane untilnext: "until the end of your next turn", echo: game/w4c_untilnext.rs.
+mod w4c_untilnext;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3481,7 +3483,7 @@ pub struct Game {
     /// Cards each player discarded this turn: (the turn, how many) (Change of Fortune).
     pub discarded_turn: Seats<(u32, u32)>,
     /// Single Combat: no player may cast creature or planeswalker spells through this turn (0:
-    /// none).
+    /// none; more than two players: `w4cuntilnext.locks` until that turn begins).
     pub creature_walker_spells_locked_until: u32,
     /// The turn each player may play lands and cast spells from their graveyard in, and has cards
     /// headed for their graveyard exiled instead (Yawgmoth's Will).
@@ -3648,6 +3650,8 @@ pub struct Game {
     /// Push 4, lane bugs21: the objects that emblems with triggered abilities are, as sources
     /// (game/w4c_bugs21.rs). Untouched in games without such emblems.
     pub w4cbugs21: w4c_bugs21::W4cBugs21State,
+    /// Push 4, lane untilnext: whose next turn something waits for (game/w4c_untilnext.rs).
+    pub w4cuntilnext: w4c_untilnext::W4cUntilnextState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4162,6 +4166,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4cbugs21: w4c_bugs21::W4cBugs21State::default(),
+            w4cuntilnext: w4c_untilnext::W4cUntilnextState::default(),
         }
     }
 
@@ -25555,11 +25560,7 @@ impl Game {
             }
             (Decision::ChooseExiledToPlay { .. }, Action::Pick(c)) => {
                 // Until the end of your next turn (CR 611.2c).
-                let until = if self.active == p {
-                    self.turn + 2
-                } else {
-                    self.turn + 1
-                };
+                let until = self.w4c_untilnext_last_turn(p); // game/w4c_untilnext.rs
                 self.obj_mut(c).playable = Some((p, until));
             }
             (Decision::NameCardInLibrary { .. }, a) => {
@@ -25764,11 +25765,7 @@ impl Game {
                         }
                         LookTo::PlayFromExile => {
                             // Until the end of your next turn (CR 611.2c).
-                            let until = if self.active == p {
-                                self.turn + 2
-                            } else {
-                                self.turn + 1
-                            };
+                            let until = self.w4c_untilnext_last_turn(p); // game/w4c_untilnext.rs
                             self.obj_mut(c).playable = Some((p, until));
                         }
                         LookTo::BattlefieldAttackingReturnAtEndOfCombat => {
@@ -29431,11 +29428,7 @@ impl Game {
                         let p = item.controller;
                         self.move_to(c, Zone::Exile);
                         // Until the end of your next turn (CR 611.2c).
-                        let until = if self.active == p {
-                            self.turn + 2
-                        } else {
-                            self.turn + 1
-                        };
+                        let until = self.w4c_untilnext_last_turn(p); // game/w4c_untilnext.rs
                         self.obj_mut(c).playable = Some((p, until));
                     }
                 }
@@ -29756,14 +29749,8 @@ impl Game {
             }
             Effect::ExileTopToPlayAll(n) => {
                 let p = item.controller;
-                // Until the end of your next turn (CR 611.2c; more than two players: game/w3c_k.rs).
-                let until = if self.n_players() > 2 {
-                    self.w3ck_until_end_of_your_next_turn(p)
-                } else if self.active == p {
-                    self.turn + 2
-                } else {
-                    self.turn + 1
-                };
+                // Until the end of your next turn (CR 611.2c).
+                let until = self.w4c_untilnext_last_turn(p); // game/w4c_untilnext.rs
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
@@ -33990,9 +33977,7 @@ impl Game {
                 self.keep_one_choose(p, p, Vec::new(), false, true);
             }
             Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn => {
-                // "Until the end of your next turn": two turns on, or the next one if it's yours.
-                let ahead = if self.active == item.controller { 2 } else { 1 };
-                self.creature_walker_spells_locked_until = self.turn + ahead;
+                self.w4c_untilnext_lock_spells(item.controller); // game/w4c_untilnext.rs
             }
             Effect::DrawPerOpponentWithMoreCardsInHand => {
                 let p = item.controller;
@@ -36075,7 +36060,7 @@ impl Game {
                 let due = o.zone == Zone::Battlefield
                     && o.controller == item.controller
                     && o.since_turn < self.turn
-                    && o.since_turn + 2 >= self.turn;
+                    && self.w4c_untilnext_since_last_upkeep(item.controller, o.since_turn);
                 if due {
                     self.ask(item.controller, Decision::PayUpkeep { cost, source: src });
                 }
@@ -40651,6 +40636,7 @@ impl Game {
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
         self.w4c_bugs21_turn_began(active); // "until your next turn" (game/w4c_bugs21.rs)
+        self.w4c_untilnext_turn_began(active); // before `turn_began` changes (game/w4c_untilnext.rs)
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
             turn: self.turn,
