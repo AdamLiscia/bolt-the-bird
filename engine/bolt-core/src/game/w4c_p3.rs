@@ -559,7 +559,7 @@ impl Game {
                 let from: Vec<ObjId> = self
                     .permanents(q)
                     .filter(|&c| self.w4cp3_is(c, k.among) && self.w4cp3_is(c, what))
-                    .filter(|c| !this_round.contains(c) && !(k.up_to && r.current.contains(c)))
+                    .filter(|c| !(this_round.contains(c) || k.up_to && r.current.contains(c)))
                     .filter(|&c| k.max_power.is_none_or(|m| power + self.power(c) <= m))
                     .collect();
                 let more = n.saturating_sub(r.count) as usize;

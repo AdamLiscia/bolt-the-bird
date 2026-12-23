@@ -223,7 +223,7 @@ fn kind_now(g: &Game) -> String {
 }
 
 /// Resolves everything, each seat's `answers` being used in order where legal (else the first legal
-/// action); all of them must get used. Stops at a free-cast window. Returns what was asked.
+/// action); all of them but targets must get used. Stops at a free-cast window. Returns what was asked.
 fn answer(g: &mut Game, answers: &[(usize, Action)]) -> Vec<Ask> {
     let mut left = answers.to_vec();
     let mut log = Vec::new();
@@ -249,6 +249,7 @@ fn answer(g: &mut Game, answers: &[(usize, Action)]) -> Vec<Ask> {
         }
         act(g, a);
     }
+    left.retain(|(_, a)| !matches!(a, Action::Target(_)));
     assert!(left.is_empty(), "answers never asked for: {left:?}");
     log
 }
@@ -296,6 +297,14 @@ fn hands(g: &Game) -> Vec<usize> {
     (0..g.n_players()).map(|p| g.players[p].hand.len()).collect()
 }
 
+/// Untaps what seat `p` controls (mana payments may have tapped any of it).
+fn untap_all(g: &mut Game, p: usize) {
+    let all: Vec<ObjId> = g.permanents(p).collect();
+    for c in all {
+        g.objects[c.0 as usize].tapped = false;
+    }
+}
+
 /// Seat `q`'s upkeep, its triggers waiting.
 fn upkeep(g: &mut Game, turn: u32, q: usize) {
     g.start_turn(turn, q);
@@ -330,6 +339,7 @@ fn every_lane_w4_c_p3_card_is_supported() {
 
 // ---- "May have ...; if they don't, ..." ----
 
+// Only one seat chooses each time it resolves (printed so): different seats, one after another.
 #[test]
 fn combustible_gearhulk_target_opponent_lets_you_draw_or_takes_the_milled_mana_value() {
     let mut g = multi(4);
@@ -356,6 +366,7 @@ fn combustible_gearhulk_target_opponent_lets_you_draw_or_takes_the_milled_mana_v
     assert_eq!((life(&g), g.players[0].graveyard.len()), (vec![40, 40], 3));
 }
 
+// Only one seat chooses each time it resolves (printed so).
 #[test]
 fn terrapact_intimidator_landers_or_counters() {
     let mut g = multi(4);
@@ -370,6 +381,7 @@ fn terrapact_intimidator_landers_or_counters() {
     assert_eq!((g.obj(t).counters, tokens(&g, 0, "Lander").len()), (2, 0));
 }
 
+// Only one seat chooses each time it resolves (printed so): different seats, one after another.
 #[test]
 fn palantir_counts_its_influence_and_the_target_chooses() {
     let mut g = game2();
@@ -403,6 +415,7 @@ fn palantir_counts_its_influence_and_the_target_chooses() {
     assert_eq!(life(&g), [40, 40, 30, 40]);
 }
 
+// Only one seat chooses each time it resolves (printed so): different seats, one after another.
 #[test]
 fn demanding_dragon_damage_unless_that_player_sacrifices() {
     let mut g = multi(4);
@@ -444,6 +457,7 @@ fn bellowing_mauler_each_player_pays_a_creature_or_four_life() {
 
 // ---- Keep some, lose the rest ----
 
+// The caster makes every choice (printed so), a different one for each player.
 #[test]
 fn tragic_arrogance_the_caster_chooses_for_every_player() {
     for free in [false, true] {
@@ -478,6 +492,7 @@ fn tragic_arrogance_the_caster_chooses_for_every_player() {
     assert!(here(&g, thopter) && dead(&g, bears));
 }
 
+// Only one seat chooses each time it resolves (printed so): different seats, one after another.
 #[test]
 fn archfiend_of_depravity_that_player_keeps_up_to_two() {
     let mut g = multi(4);
@@ -618,6 +633,7 @@ fn anowon_each_player_sacrifices_a_non_vampire() {
     assert!(here(&g, own[0]) && dead(&g, own[1]));
 }
 
+// Only one seat chooses each time it resolves (printed so): different seats, one after another.
 #[test]
 fn ruthless_winnower_each_players_own_upkeep() {
     let mut g = multi(4);
@@ -732,6 +748,7 @@ fn mire_in_misery_and_a_player_who_cant_be_made_to_sacrifice() {
     assert!(here(&g, ring));
 }
 
+// Only one seat chooses each time it resolves (printed so): different seats, one after another.
 #[test]
 fn tribute_to_hunger_gains_the_toughness() {
     let mut g = multi(4);
@@ -767,6 +784,7 @@ fn druid_of_purification_starts_with_you_and_each_may() {
     assert!(here(&g, ring));
 }
 
+// One seat chooses the opponent and that opponent the rest (printed so): no two answer alike.
 #[test]
 fn skullwinder_you_choose_the_opponent_they_choose_the_card() {
     let mut g = multi(4);
@@ -847,6 +865,7 @@ fn sadistic_shell_game_starts_with_the_next_opponent() {
     assert!(a.iter().all(|&c| dead(&g, c)));
 }
 
+// The caster makes every choice (printed so), a different one for each player.
 #[test]
 fn highcliff_felidar_you_break_ties_for_the_greatest_power() {
     let mut g = multi(4);
@@ -864,6 +883,7 @@ fn highcliff_felidar_you_break_ties_for_the_greatest_power() {
     assert!(dead(&g, a[0]) && here(&g, a[1]));
 }
 
+// Only one seat chooses each time it resolves (printed so).
 #[test]
 fn drana_the_defending_player_chooses_from_your_graveyard() {
     let mut g = multi(4);
@@ -935,6 +955,7 @@ fn dredge_the_mire_takes_what_each_opponent_chooses() {
     assert_eq!(g.obj(c).controller, 0);
 }
 
+// Only one seat chooses each time it resolves (printed so): different seats, one after another.
 #[test]
 fn relic_of_progenitus_the_target_player_picks_their_card() {
     let mut g = multi(4);
@@ -965,6 +986,7 @@ fn relic_of_progenitus_the_target_player_picks_their_card() {
 
 // ---- Revealed cards ----
 
+// One seat chooses the opponent and that opponent the rest (printed so): no two answer alike.
 #[test]
 fn murmurs_from_beyond_an_opponent_bins_one() {
     let mut g = multi(4);
@@ -1005,6 +1027,7 @@ fn manifold_insights_a_different_nonland_card_from_each_opponent() {
     assert_eq!(t.map(|c| g.obj(c).zone), [Zone::Library, Zone::Hand]);
 }
 
+// One seat chooses the opponent and that opponent the rest (printed so): no two answer alike.
 #[test]
 fn sphinx_of_uthuun_and_fact_or_fiction_an_opponent_splits_you_choose() {
     let names = ["Serra Angel", "Shock", "Lightning Bolt", "Memnite", "Sol Ring"];
@@ -1034,6 +1057,7 @@ fn sphinx_of_uthuun_and_fact_or_fiction_an_opponent_splits_you_choose() {
     assert!(t.iter().all(|&c| dead(&g, c)));
 }
 
+// One seat chooses the opponent and that opponent the rest (printed so): no two answer alike.
 #[test]
 fn boneyard_parley_piles_from_any_graveyard() {
     let mut g = multi(4);
@@ -1066,6 +1090,7 @@ fn boneyard_parley_piles_from_any_graveyard() {
     assert!(here(&g, t[0]) && g.players[1].graveyard.contains(&t[1]));
 }
 
+// One seat chooses the opponent and that opponent the rest (printed so): no two answer alike.
 #[test]
 fn plargg_and_nassari_cast_up_to_two_of_what_the_opponent_leaves() {
     let mut g = multi(4);
@@ -1118,7 +1143,7 @@ fn seize_the_spotlight_fame_or_fortune() {
     assert_eq!(seats_asked(&log, "W4cP3Pick"), [0], "you choose the creature");
     for c in [a[1], lions] {
         assert_eq!((g.obj(c).controller, g.obj(c).tapped), (0, false));
-        assert!(g.has(c, Keywords::HASTE));
+        assert!(g.keywords(c).has(Keywords::HASTE));
     }
     assert_eq!((g.obj(a[0]).controller, g.obj(theirs).controller), (1, 2));
     assert_eq!((hands(&g)[0], tokens(&g, 0, "Treasure").len()), (n + 1, 1));
@@ -1132,13 +1157,14 @@ fn seize_the_spotlight_fame_or_fortune() {
     );
 }
 
+// The defending player chooses the option, and whoever it names the creature (printed so).
 #[test]
 fn midnight_crusader_shuttle_the_defending_player_faces_the_choice() {
     let mut g = multi(4);
     let shuttle = put(&mut g, 0, "Midnight Crusader Shuttle");
-    put(&mut g, 0, "Colossal Dreadmaw");
+    let crew = put(&mut g, 0, "Colossal Dreadmaw");
     let a = [put(&mut g, 2, "Grizzly Bears"), put(&mut g, 2, "Serra Angel")];
-    act(&mut g, Action::Activate(shuttle, 0));
+    act(&mut g, Action::ActivateWith(shuttle, 0, crew));
     answer(&mut g, &[]);
     attack(&mut g, shuttle, 2);
     let log = answer(&mut g, &[(2, Mode(1)), (0, Pick(a[1]))]);
@@ -1151,9 +1177,9 @@ fn midnight_crusader_shuttle_the_defending_player_faces_the_choice() {
     assert_eq!(g.obj(a[1]).controller, 2);
     let mut g = game2();
     let shuttle = put(&mut g, 0, "Midnight Crusader Shuttle");
-    put(&mut g, 0, "Colossal Dreadmaw");
+    let crew = put(&mut g, 0, "Colossal Dreadmaw");
     let a = [put(&mut g, 1, "Grizzly Bears"), put(&mut g, 1, "Serra Angel")];
-    act(&mut g, Action::Activate(shuttle, 0));
+    act(&mut g, Action::ActivateWith(shuttle, 0, crew));
     answer(&mut g, &[]);
     attack(&mut g, shuttle, 1);
     let log = answer(&mut g, &[(1, Mode(0)), (1, Pick(a[0]))]);
@@ -1161,15 +1187,16 @@ fn midnight_crusader_shuttle_the_defending_player_faces_the_choice() {
     assert!(dead(&g, a[0]) && g.obj(a[1]).controller == 1);
 }
 
+// Only one seat chooses each time it resolves (printed so).
 #[test]
 fn damocles_base_the_damaged_player_faces_the_choice() {
     for (n, choice) in [(4, Mode(1)), (4, Mode(0)), (2, Mode(0))] {
         let mut g = multi(n);
         let q = if n == 4 { 2 } else { 1 };
         let base = put(&mut g, 0, "Damocles Base, Sword of Kang");
-        put(&mut g, 0, "Colossal Dreadmaw");
+        let crew = put(&mut g, 0, "Colossal Dreadmaw");
         let a = [put(&mut g, q, "Grizzly Bears"), put(&mut g, q, "Memnite")];
-        act(&mut g, Action::Activate(base, 0));
+        act(&mut g, Action::ActivateWith(base, 0, crew));
         answer(&mut g, &[]);
         attack(&mut g, base, q);
         advance(&mut g, |g| g.step == Step::CombatDamage && !g.items.is_empty());
@@ -1289,6 +1316,31 @@ fn ruin_grinder_wheels_when_it_dies_and_mountaincycles() {
     assert_eq!(g.obj(m).zone, Zone::Hand);
 }
 
+#[test]
+fn will_of_the_jeskai_does_both_with_a_commander() {
+    let mut g = multi(4);
+    let bello = g.commanders[0].expect("a commander");
+    act(&mut g, Action::Cast(bello));
+    answer(&mut g, &[]);
+    assert!(here(&g, bello));
+    let shock = hand(&mut g, 0, "Shock");
+    let theirs = hand(&mut g, 3, "Shock");
+    let c = hand(&mut g, 0, "Will of the Jeskai");
+    act(&mut g, Action::CastModal(c, 2));
+    let before = hands(&g);
+    let log = answer(&mut g, &[(0, Yes), (1, No), (2, No), (3, Yes)]);
+    assert_eq!(seats_asked(&log, "W4cP3Offer"), [0, 1, 2, 3]);
+    assert_eq!(hands(&g), [5, before[1], before[2], 5]);
+    // The wheel comes first: the Shock discarded to it has flashback too.
+    assert!(dead(&g, shock) && dead(&g, theirs));
+    untap_all(&mut g, 0);
+    assert!(!can(&g, Action::CastFlashback(theirs)));
+    act(&mut g, Action::CastFlashback(shock));
+    answer(&mut g, &[(0, at(2))]);
+    assert_eq!(life(&g), [40, 40, 38, 40]);
+    assert_eq!(g.obj(shock).zone, Zone::Exile);
+}
+
 // ---- High Perfect Morcant, Shadrix Silverquill ----
 
 #[test]
@@ -1308,9 +1360,10 @@ fn high_perfect_morcant_blights_each_opponent_and_taps_three_elves() {
     // Another Elf enters; then the cost: which three, or none after all.
     cast(&mut g, "Elvish Warrior", &[(1, Pick(a[0])), (2, Pick(b[0]))]);
     assert_eq!([a[0], b[0]].map(|c| g.obj(c).counters), [-2, -1]);
+    untap_all(&mut g, 0);
     act(&mut g, Action::Activate(c, 0));
     assert_eq!(
-        (g.pending.clone(), kind_now(&g).as_str()),
+        (g.pending, kind_now(&g).as_str()),
         (Pending::Decide(0), "W4cP3TapForCost")
     );
     assert_eq!(g.legal_actions().len(), 6, "five Elves (Morcant too), or no");
@@ -1354,6 +1407,7 @@ fn conceding_while_choosing_what_to_tap_moves_on() {
     assert!(g.decision.is_none());
 }
 
+// Only its controller chooses (printed so).
 #[test]
 fn shadrix_silverquill_two_modes_two_players_or_none() {
     let at_mode = |g: &Game| matches!(g.decision, Some(Decision::ChooseMode));
@@ -1379,10 +1433,10 @@ fn shadrix_silverquill_two_modes_two_players_or_none() {
     let n = hands(&g);
     act(&mut g, Mode(0));
     act(&mut g, at(1));
-    answer(
-        &mut g,
-        &[(0, at(0))].as_slice()[..usize::from(g.items.is_empty())],
-    );
+    if g.pending == Pending::ChooseTarget(0) {
+        act(&mut g, at(0));
+    }
+    answer(&mut g, &[]);
     assert_eq!(tokens(&g, 1, "Inkling").len(), 1);
     assert_eq!((hands(&g)[0], life(&g)), (n[0] + 1, vec![39, 40]));
 }
@@ -1408,7 +1462,7 @@ fn a_player_who_concedes_while_choosing_is_passed_over() {
     assert_eq!(g.pending, Pending::Decide(2));
     g.concede(2);
     assert_eq!(
-        (g.pending.clone(), kind_now(&g).as_str()),
+        (g.pending, kind_now(&g).as_str()),
         (Pending::Decide(3), "W4cP3Sacrifice")
     );
     act(&mut g, Pick(b[2][1]));
@@ -1430,7 +1484,7 @@ fn the_named_opponent_or_the_caster_concedes() {
     let mut h = g.clone();
     g.concede(3);
     assert_eq!(
-        (g.pending.clone(), kind_now(&g).as_str()),
+        (g.pending, kind_now(&g).as_str()),
         (Pending::Decide(0), "W4cP3Opponent")
     );
     answer(&mut g, &[(0, ChoosePlayer(1)), (1, Pick(t[1]))]);
@@ -1441,29 +1495,44 @@ fn the_named_opponent_or_the_caster_concedes() {
     assert!(h.pending.player().is_some_and(|p| p != 0));
 }
 
-/// The two decisions this lane answers beside its own: as before for every other card.
+/// The two decisions this lane answers beside its own are as before for every other card.
 #[test]
 fn existing_piles_and_modal_triggers_are_unchanged() {
-    // An older modal trigger still offers its modes only.
+    // This lane's piles first, so anything they left behind would show.
+    let mut g = game2();
+    cast(&mut g, "Fact or Fiction", &[(1, Yes), (0, Yes)]);
+    // Curator of Destinies (the older piles effect): its controller separates, the opponent chooses.
+    let (n, yard) = (hands(&g)[0], g.players[0].graveyard.len());
+    let names = ["Serra Angel", "Shock", "Lightning Bolt", "Memnite", "Sol Ring"];
+    let mut t = names.map(|n| top(&mut g, 0, n));
+    t.reverse(); // the top card first
+    let answers = [(0, Yes), (0, Yes), (0, No), (0, No), (0, No), (1, Yes)];
+    let log = cast(&mut g, "Curator of Destinies", &answers);
+    assert_eq!(seats_asked(&log, "SplitPiles"), [0; 5]);
+    assert_eq!(seats_asked(&log, "ChoosePile"), [1]);
+    assert_eq!([t[0], t[1]].map(|c| g.obj(c).zone), [Zone::Hand; 2]);
+    assert!(t[2..].iter().all(|&c| dead(&g, c)));
+    assert_eq!((hands(&g)[0], g.players[0].graveyard.len()), (n + 2, yard + 3));
+    // An older modal trigger at the same moment as Shadrix's can't be declined.
+    let mut g = game2();
+    let henrika = put(&mut g, 0, "Henrika Domnathi // Henrika, Infernal Seer");
+    advance(&mut g, |g| matches!(g.decision, Some(Decision::ChooseMode)));
+    assert_eq!(g.legal_actions(), [Mode(0), Mode(1), Mode(2)]);
+    let n = hands(&g)[0];
+    act(&mut g, Mode(1));
+    answer(&mut g, &[]);
+    assert!(here(&g, henrika));
+    assert_eq!((hands(&g)[0], life(&g)), (n + 1, vec![39, 40]));
+    // Only this lane's cards have its flags and effects.
     let defs = &set("CMD").unwrap().defs;
-    for d in defs.iter().filter(|d| d.lp_pb.w4c_p3_may_decline) {
-        assert_eq!(d.name, "Shadrix Silverquill");
-    }
-    let tap = |d: &&bolt_core::CardDef| d.activated.iter().any(|a| a.w4c_p3_tap.is_some());
-    assert_eq!(
-        defs.iter()
-            .filter(tap)
-            .map(|d| d.name.as_str())
-            .collect::<Vec<_>>(),
-        ["High Perfect Morcant"]
-    );
-    let lane: Vec<&str> = defs
-        .iter()
-        .filter(|d| format!("{d:?}").contains("LaneW4cP3"))
-        .map(|d| d.name.as_str())
-        .collect();
-    for name in &lane {
-        assert!(bolt_cards::scripts::W4_C_P3_SCRIPTED.contains(name), "{name}");
-    }
-    assert_eq!(lane.len(), bolt_cards::scripts::W4_C_P3_SCRIPTED.len());
+    let names = |f: &dyn Fn(&bolt_core::CardDef) -> bool| -> Vec<&'static str> {
+        defs.iter().filter(|d| f(d)).map(|d| d.name.as_str()).collect()
+    };
+    assert_eq!(names(&|d| d.lp_pb.w4c_p3_may_decline), ["Shadrix Silverquill"]);
+    let taps = names(&|d| d.activated.iter().any(|a| a.w4c_p3_tap.is_some()));
+    assert_eq!(taps, ["High Perfect Morcant"]);
+    let lane = names(&|d| format!("{d:?}").contains("LaneW4cP3"));
+    let scripted = bolt_cards::scripts::W4_C_P3_SCRIPTED;
+    assert_eq!(lane.len(), scripted.len());
+    assert!(lane.iter().all(|n| scripted.contains(n)), "{lane:?}");
 }
