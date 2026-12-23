@@ -1,0 +1,52 @@
+# Lane bugs11b. MORE THAN TWO PLAYERS ONLY: a player leaves the game while players choose in turn.
+# Two-player games don't change.
+Promise of Loyalty	bugs11b: the others still choose when a player leaves during the choices
+Single Combat	bugs11b: the others still choose when a player leaves during the choices
+Deadly Brew	bugs11b: the others still choose when a player leaves during the choices
+Innocent Blood	bugs11b: the others still choose when a player leaves during the choices
+Accursed Marauder	bugs11b: the others still choose when a player leaves during the choices
+Demon's Disciple	bugs11b: the others still choose when a player leaves during the choices
+Cataclysmic Gearhulk	bugs11b: the others still choose when a player leaves during the choices
+Expropriate	bugs11b: the others still choose when a player leaves during the choices
+Selvala's Stampede	bugs11b: the others still choose when a player leaves during the choices
+Collective Voyage	bugs11b: the others still choose when a player leaves during the choices
+Minds Aglow	bugs11b: the others still choose when a player leaves during the choices
+Prisoner's Dilemma	bugs11b: the others still choose when a player leaves during the choices
+Travel Through Caradhras	bugs11b: the others still choose when a player leaves during the choices
+Círdan the Shipwright	bugs11b: the others still choose when a player leaves during the choices
+Show and Tell	bugs11b: the others still choose when a player leaves during the choices
+Lightstall Inquisitor	bugs11b: the others still choose when a player leaves during the choices
+Archangel of Strife	bugs11b: the others still choose when a player leaves during the choices
+Patriarch's Bidding	bugs11b: the others still choose when a player leaves during the choices
+Exhume	bugs11b: the others still choose when a player leaves during the choices
+Wave of Vitriol	bugs11b: the others still choose when a player leaves during the choices
+Temporal Extortion	bugs11b: the others still choose when a player leaves during the choices
+Mob Verdict	bugs11b: the others still choose when a player leaves during the choices
+Truth or Consequences	bugs11b: the others still choose when a player leaves during the choices
+Wheel of Misfortune	bugs11b: the others still choose when a player leaves during the choices
+Tivit, Seller of Secrets	bugs11b: the others still choose when a player leaves during the choices
+Master of Ceremonies	bugs11b: the others still choose when a player leaves during the choices
+Heartwood Storyteller	bugs11b: the others still choose when a player leaves during the choices
+Kwain, Itinerant Meddler	bugs11b: the others still choose when a player leaves during the choices
+Liege of the Hollows	bugs11b: the others still choose when a player leaves during the choices
+Braids, Arisen Nightmare	bugs11b: the others still choose when a player leaves during the choices
+Gluttonous Hellkite	bugs11b: the others still choose when a player leaves during the choices
+Gaius van Baelsar	bugs11b: the others still choose when a player leaves during the choices
+Vraska's Fall	bugs11b: the others still choose when a player leaves during the choices
+Agitator Ant	bugs11b: the others still choose when a player leaves during the choices
+Orzhov Advokist	bugs11b: the others still choose when a player leaves during the choices
+Desecration Demon	bugs11b: the others still choose when a player leaves during the choices
+Shakedown Heavy	bugs11b: the others still choose when a player leaves during the choices
+Killing Wave	bugs11b: the others still choose when a player leaves during the choices
+Court of Ambition	bugs11b: the others still choose when a player leaves during the choices
+Plague of Vermin	bugs11b: the others still choose when a player leaves during the choices
+Sycorax Commander	bugs11b: the others still choose when a player leaves during the choices
+Eumidian Wastewaker	bugs11b: the others still choose when a player leaves during the choices
+Veteran Explorer	bugs11b: the others still choose when a player leaves during the choices
+Order of Succession	bugs11b: the others still choose when a player leaves during the choices
+Curse of Echoes	bugs11b: the others still choose when a player leaves during the choices
+The Second Doctor	bugs11b: the others still choose when a player leaves during the choices
+Kataki, War's Wage	bugs11b: the others still choose when a player leaves during the choices
+Aetherspouts	bugs11b: the others still choose when a player leaves during the choices
+Perplex	bugs11b: the others still choose when a player leaves during the choices
+Jinnie Fay, Jetmir's Second	bugs11b: the others still choose when a player leaves during the choices

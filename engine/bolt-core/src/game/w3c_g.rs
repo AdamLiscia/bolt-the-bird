@@ -1291,9 +1291,10 @@ impl Game {
                 if asked == 0 {
                     self.w3cg.votes = [0, 0];
                 }
-                let next = std::iter::once(p).chain(self.opponents(p)).nth(asked as usize);
-                if let Some(q) = next {
-                    self.w3cg_push_one(W3cGEffect::TruthOrConsequences { asked: asked + 1 });
+                let mut places = asked as usize..self.n_players();
+                let next = places.find_map(|k| self.w4c_bugs11b_seat(p, k).map(|q| (k as u8 + 1, q)));
+                if let Some((asked, q)) = next {
+                    self.w3cg_push_one(W3cGEffect::TruthOrConsequences { asked });
                     return self.ask(q, Decision::LaneW3cG(W3cGAsk::TruthOrConsequences));
                 }
                 let [truth, consequences] = self.w3cg.votes;
@@ -1310,10 +1311,12 @@ impl Game {
                 self.w3cg_push(RESULT);
             }
             W3cGEffect::ChooseNonlandOfEachOpponent { done } => {
-                let Some(q) = self.opponents(p).nth(done as usize) else {
+                let mut places = done as usize + 1..self.n_players();
+                let next = places.find_map(|k| self.w4c_bugs11b_seat(p, k).map(|q| (k as u8, q)));
+                let Some((done, q)) = next else {
                     return;
                 };
-                self.w3cg_push_one(W3cGEffect::ChooseNonlandOfEachOpponent { done: done + 1 });
+                self.w3cg_push_one(W3cGEffect::ChooseNonlandOfEachOpponent { done });
                 let from: Vec<Chosen> = self
                     .permanents(q)
                     .filter(|&x| !self.types_of(x).land)

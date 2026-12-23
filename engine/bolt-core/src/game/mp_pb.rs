@@ -223,15 +223,24 @@ impl Game {
             return;
         }
         let order: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
+        // Voters may leave during the vote: the next one is counted from the last who voted.
+        let next = match self.mppb.votes.last() {
+            Some(&(last, _)) => self.w4c_bugs11_next(p, last),
+            None => order.iter().copied().find(|&q| !self.has_left(q)),
+        };
         if let Some(q) = self.chosen_player.take() {
-            if let Some(&voter) = order.get(self.mppb.votes.len()) {
+            if let Some(voter) = next {
                 self.mppb.votes.push((voter, q));
                 self.mpmd_voted(voter, SecretChoice::Player(q));
             }
         } else if self.mppb.votes.is_empty() && !self.mpmd_is_open(src) {
             self.mpmd_open(src, order.clone()); // hidden until revealed together (game/mp_md.rs)
         }
-        if let Some(&voter) = order.get(self.mppb.votes.len()) {
+        let next = match self.mppb.votes.last() {
+            Some(&(last, _)) => self.w4c_bugs11_next(p, last),
+            None => next,
+        };
+        if let Some(voter) = next {
             if let Some(r) = self.resolving.as_mut() {
                 r.remaining.push_front(Effect::MpPb(MpPbEffect::MobVerdict));
             }

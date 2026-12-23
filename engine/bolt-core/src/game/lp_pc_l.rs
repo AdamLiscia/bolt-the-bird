@@ -265,7 +265,7 @@ impl Game {
             let chosen = std::mem::take(chosen);
             self.lppc.succession = None;
             for (q, c) in chosen {
-                if self.obj(c).zone == Zone::Battlefield {
+                if self.obj(c).zone == Zone::Battlefield && !self.has_left(q) {
                     self.lpl_give_control(c, q);
                 }
             }
