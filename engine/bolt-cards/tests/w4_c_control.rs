@@ -1879,7 +1879,8 @@ fn lasting_ends(g: &mut Game, p: usize, lasting: &str, c: ObjId, x: ObjId) {
         "Sower of Temptation" => "Swords to Plowshares",
         "Shield Broker" => {
             g.objects[x.0 as usize].shield_counters = 0;
-            return act(g, Action::PassPriority); // the next player gets priority: a state-based check
+            act(g, Action::PassPriority); // the next player gets priority: a state-based check
+            return;
         }
         _ => "Disenchant",
     };
