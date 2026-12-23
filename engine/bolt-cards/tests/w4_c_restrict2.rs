@@ -1062,7 +1062,12 @@ fn assault_formation() {
 
 #[test]
 fn baldin_century_herdmaster() {
-    let board = [(0, "Baldin, Century Herdmaster"), (0, HAWK), (2, FLIER), (2, WALL)];
+    let board = [
+        (0, "Baldin, Century Herdmaster"),
+        (0, HAWK),
+        (2, FLIER),
+        (2, WALL),
+    ];
     let (mut g, v) = table(4, &board);
     let theirs = &v[2..];
     while g.players[0].hand.len() > 3 {
