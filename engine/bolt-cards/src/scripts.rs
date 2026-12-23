@@ -2019,6 +2019,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
     "sliver_army",          // Lazotep Sliver: "a 0/0 black Sliver Army creature token"
+    "wraith_3_3_black_menace", // Lord of the Nazgul: "a 3/3 black Wraith creature token with menace"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2228,6 +2229,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             0,
             0,
             Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Lord of the Nazgul: "a 3/3 black Wraith creature token with menace".
+        "wraith_3_3_black_menace" => Some(token(
+            "Wraith",
+            "Wraith",
+            3,
+            3,
+            Keywords::MENACE,
             [false, false, true, false, false],
         )),
         // Great Unclean One: "a 1/3 black Demon creature token named Plaguebearer of Nurgle".

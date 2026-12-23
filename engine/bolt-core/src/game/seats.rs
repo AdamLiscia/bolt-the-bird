@@ -834,6 +834,8 @@ pub enum AfterChoice {
     MpPaChosenPlayer(ObjId, u32),
     /// Lane PC's choices (game/mp_pc.rs), asked with `Decision::ChoosePlayer`.
     MpPc(super::mp_pc::MpPcChoice),
+    /// Guardian Archon's secret choice (game/w4c_grants3.rs): the permanent, zcc.
+    W4cGrants3(ObjId, u32),
 }
 
 impl Game {
@@ -892,6 +894,7 @@ impl Game {
             AfterChoice::LpPd(c) => self.lppd_after_choice(q, c),
             AfterChoice::MpPaChosenPlayer(card, zcc) => self.mppa_player_chosen(card, zcc, q),
             AfterChoice::MpPc(c) => self.mppc_chosen(q, c),
+            AfterChoice::W4cGrants3(x, zcc) => self.w4g3_chose(x, zcc, q),
         }
     }
 }

@@ -6,11 +6,12 @@
 use std::sync::Arc;
 
 use super::*;
-use bolt_core::game::w3c_a::{W3cACount, W3cAWhat, W3cAWho};
+use bolt_core::game::w3c_a::{W3cACount, W3cAEffect, W3cAMana, W3cAWhat, W3cAWho};
 use bolt_core::game::w3c_d::{W3cDAmount, W3cDSpellCost, W3cDSpells};
 use bolt_core::{
     W4cCycleWhen, W4cFacedownEffect, W4cFacedownWho, W4cGrants3Effect, W4cGrants3When, W4cP1Event, W4cP1Was,
     W4cP1When, W4cP1Who, W4cP1Whose, W4cP2Effect, W4cP2Gives, W4cP2To, W4cP2Until, W4cP2Who,
+    W4cRestrictEffect, W4cRestrictGoal, W4cRestrictOn, W4cRestrictRule, W4cRestrictUntil, W4cRestrictWho,
 };
 
 fn e(effect: W4cGrants3Effect) -> Effect {
@@ -270,6 +271,141 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::EndStep { your_turn_only: true }, vec![], vec![choice]);
             },
         ),
+        // ---- Protection from a new quality ----
+        "Lord of the Nazgûl" => s(
+            &[
+                "Wraiths you control have protection from Ring-bearers.",
+                "Whenever you cast an instant or sorcery spell, create a 3/3 black Wraith creature token with menace. Then if you control nine or more Wraiths, Wraiths you control have base power and toughness 9/9 until end of turn.",
+            ],
+            |d, t| {
+                lane(d);
+                d.mana_ext.w4c_grants3.wraiths_protected_from_ring_bearers = true;
+                let wraith = Effect::CreateToken { who: Who::You, def: t.grown("wraith_3_3_black_menace"), n: 1 };
+                let nine = e(W4cGrants3Effect::IfManyBasePt { sub: "Wraith", n: 9, pt: 9 });
+                on(d, When::YouCastInstantOrSorcery, vec![], vec![wraith, nine]);
+            },
+        ),
+        "Guardian Archon" => s(
+            &[
+                "As this creature enters, secretly choose an opponent.",
+                "Reveal the player you chose: You and target permanent you control each gain protection from the chosen player until end of turn. Activate only once.",
+            ],
+            |d, _| {
+                lane(d);
+                d.mana_ext.w4c_grants3.chooses_opponent = true;
+                let yours = Filter { controller: Controller::You, nonland_permanents: false, any_permanent: true, ..OPP_NONLAND };
+                let n = activated(d, "", false, vec![yours], vec![e(W4cGrants3Effect::ProtectFromChosen(0))]);
+                d.activated[n].w4g3_reveal_chosen = true;
+                d.activated[n].once = true;
+            },
+        ),
+        "Sanctuary Blade" => s(
+            &[
+                "As this Equipment becomes attached to a creature, choose a color.",
+                "Equipped creature gets +2/+0 and has protection from the last chosen color.",
+                "Equip {3}",
+            ],
+            |d, _| {
+                lane(d);
+                d.mana_ext.w4c_grants3.color_as_attached = true;
+                attached(d, false, 2, 0, Keywords::NONE);
+                equip(d, "{3}");
+            },
+        ),
+        // ---- Keywords from cards in graveyards or exile ----
+        "Cairn Wanderer" => s(
+            &[
+                "Changeling",
+                "As long as a creature card with flying is in a graveyard, this creature has flying. The same is true for fear, first strike, double strike, deathtouch, haste, landwalk, lifelink, protection, reach, trample, shroud, and vigilance.",
+            ],
+            |d, _| {
+                lane(d);
+                d.changeling = true;
+                d.mana_ext.w4c_grants3.keywords_from_graveyards = true;
+            },
+        ),
+        "Soulflayer" => s(
+            &[
+                "Delve",
+                "If a creature card with flying was exiled with this creature's delve ability, this creature has flying. The same is true for first strike, double strike, deathtouch, haste, hexproof, indestructible, lifelink, reach, trample, and vigilance.",
+            ],
+            |d, _| {
+                lane(d);
+                d.mana_ext.delve = true;
+                d.mana_ext.w4c_grants3.keywords_from_delved = true;
+            },
+        ),
+        "Ethereal Forager" => s(
+            &[
+                "Delve",
+                "Whenever this creature attacks, you may return an instant or sorcery card exiled with this creature to its owner's hand.",
+            ],
+            |d, _| {
+                lane(d);
+                d.mana_ext.delve = true;
+                on(d, When::Attacks, vec![], vec![e(W4cGrants3Effect::ReturnDelvedInstantOrSorcery)]);
+            },
+        ),
+        "Tesak, Judith's Hellhound" => s(
+            &[
+                "Unleash",
+                "Other Dogs you control have unleash.",
+                "Creatures you control with counters on them have haste.",
+                "Whenever Tesak attacks, add {R} for each attacking creature.",
+            ],
+            |d, _| {
+                lane(d);
+                d.unleash = true;
+                static_on(d, Scope::This, false, Keywords::CANT_BLOCK);
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::CountersAtLeast(1));
+                d.mana_ext.w4c_grants3.other_dogs_unleash = true;
+                let attacking = W3cAWhat { attacking: true, ..W3cAWhat::CREATURE };
+                let each = W3cACount::Permanents(W3cAWho::Everyone, attacking);
+                on(d, When::Attacks, vec![], vec![W3cAEffect::Mana(each, W3cAMana::Color(3)).effect()]);
+            },
+        ),
+        // ---- A planeswalker that becomes a creature ----
+        "Kytheon, Hero of Akros" => s(
+            &[
+                "At end of combat, if Kytheon and at least two other creatures attacked this combat, exile Kytheon, then return him to the battlefield transformed under his owner's control.",
+                "{2}{W}: Kytheon gains indestructible until end of turn.",
+                "Back: +2: Up to one target creature an opponent controls attacks Gideon during its controller's next turn if able.",
+                "Back: +1: Until your next turn, target creature gains indestructible. Untap that creature.",
+                "Back: 0: Until end of turn, Gideon becomes a 4/4 Human Soldier creature with indestructible that's still a planeswalker. Prevent all damage that would be dealt to him this turn.",
+            ],
+            |d, _| {
+                lane(d);
+                let when = When::W4cGrants3(W4cGrants3When::EndOfCombatAttackedWithTwoOthers);
+                on(d, when, vec![], vec![Effect::ExileSelfReturn { transformed: true }]);
+                activated(d, "{2}{W}", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::INDESTRUCTIBLE }]);
+                // What the +1 gives.
+                let mut own = CardDef::default();
+                static_on(&mut own, Scope::This, false, Keywords::INDESTRUCTIBLE);
+                let hard = Arc::new(W4cP2Gives::Static(own.statics[0]));
+                let b = d.back.as_mut().expect("Gideon, Battle-Forged");
+                lane(b);
+                b.mana_ext.w4c_restrict.effects = true;
+                let attack = W4cRestrictEffect::Rule {
+                    rule: W4cRestrictRule::MustAttack(W4cRestrictWho::THIS, W4cRestrictGoal::Source),
+                    on: W4cRestrictOn::Slot(0),
+                    until: W4cRestrictUntil::TargetsNextTurn(0),
+                };
+                loyalty(b, 2, up_to(vec![OPP_CREATURE], vec![Effect::LaneW4cRestrict(attack)]));
+                let gives = gain(b, "Gideon, Battle-Forged", hard, W4cP2To::Slot(0), W4cP2Until::YourNextTurn);
+                loyalty(b, 1, Ability::new(vec![CREATURE], vec![gives, Effect::UntapTarget(0)]));
+                let animate = Effect::BecomeCreatureUntilEotWith {
+                    power: 4,
+                    toughness: 4,
+                    subtypes: &["Human", "Soldier"],
+                    keywords: Keywords::INDESTRUCTIBLE,
+                    colors: None,
+                    artifact: false,
+                    all_creature_types: false,
+                };
+                let shield = Effect::LaneW4cRestrict(W4cRestrictEffect::PreventDamageToSource);
+                loyalty(b, 0, Ability::new(vec![], vec![animate, shield]));
+            },
+        ),
         _ => None,
     }
 }
@@ -292,4 +428,12 @@ pub const W4_C_GRANTS3_SCRIPTED: &[&str] = &[
     "Cybership",
     "Death in Heaven",
     "Missy",
+    "Lord of the Nazgûl",
+    "Guardian Archon",
+    "Sanctuary Blade",
+    "Cairn Wanderer",
+    "Soulflayer",
+    "Ethereal Forager",
+    "Tesak, Judith's Hellhound",
+    "Kytheon, Hero of Akros",
 ];

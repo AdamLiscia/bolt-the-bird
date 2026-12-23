@@ -32,6 +32,22 @@ pub struct W4cGrants3Ext {
     /// "As long as this Equipment is attached to a creature, you may cast creature spells from the top
     /// of your library." (Summoning Materia)
     pub top_creatures_while_attached: bool,
+    /// "As long as a creature card with flying is in a graveyard, this creature has flying. The same is
+    /// true for ..." (Cairn Wanderer)
+    pub keywords_from_graveyards: bool,
+    /// "If a creature card with flying was exiled with this creature's delve ability, this creature has
+    /// flying. The same is true for ..." (Soulflayer)
+    pub keywords_from_delved: bool,
+    /// "Wraiths you control have protection from Ring-bearers." (Lord of the Nazgul)
+    pub wraiths_protected_from_ring_bearers: bool,
+    /// "Other Dogs you control have unleash. Creatures you control with counters on them have haste."
+    /// (Tesak, Judith's Hellhound)
+    pub other_dogs_unleash: bool,
+    /// "As this Equipment becomes attached to a creature, choose a color. Equipped creature has
+    /// protection from the last chosen color." (Sanctuary Blade)
+    pub color_as_attached: bool,
+    /// "As this creature enters, secretly choose an opponent." (Guardian Archon)
+    pub chooses_opponent: bool,
 }
 
 /// This lane's trigger conditions ([`When::W4cGrants3`]).
@@ -41,6 +57,8 @@ pub enum W4cGrants3When {
     YouCastColorlessCreature,
     /// "Whenever you attack with creatures with total power N or greater".
     YouAttackWithTotalPower(i32),
+    /// "At end of combat, if [this] and at least two other creatures attacked this combat".
+    EndOfCombatAttackedWithTwoOthers,
 }
 
 /// This lane's effects ([`Effect::LaneW4cGrants3`]). "Cyberman": face down, a 2/2 Cyberman artifact
@@ -83,6 +101,14 @@ pub enum W4cGrants3Effect {
     DestroyDamagedYouDontControl,
     /// The source deals N damage to each attacking creature without flying.
     DamageAttackersWithoutFlying(i32),
+    /// You may return an instant or sorcery card exiled with the source to its owner's hand.
+    ReturnDelvedInstantOrSorcery,
+    /// If you control `n` or more [sub]s, they have base power and toughness `pt`/`pt` until end of
+    /// turn.
+    IfManyBasePt { sub: &'static str, n: usize, pt: i32 },
+    /// You and the permanent in this slot each gain protection from the player the source chose until
+    /// end of turn.
+    ProtectFromChosen(u8),
 }
 
 /// What a `LpPbWhy::W4cGrants3` choice is. Every player may see it, so it names nothing hidden.
@@ -93,6 +119,8 @@ pub enum W4cGrants3Ask {
     Villainous { you: PlayerId },
     /// Ugin's Mastery: `Pick` the face-down creature to turn face up, or `No`.
     TurnFaceUp,
+    /// Ethereal Forager (it, its zone-change count): `Pick` the card to return, or `No`.
+    ReturnDelved { source: ObjId, zcc: u32 },
 }
 
 /// A permanent that was turned or put face down without being manifested, cloaked or cast that way.
@@ -121,6 +149,66 @@ pub struct W4cGrants3State {
     exiled_for_cost: Vec<(ObjId, u32)>,
     /// The opponents still to face the villainous choice.
     villains: Vec<PlayerId>,
+    /// The keywords of the creature cards delved for a creature: (it, its zone-change count on the
+    /// battlefield, keywords). They stay when those cards leave exile.
+    delved: Vec<(ObjId, u32, Keywords)>,
+    /// A card with [`W4cGrants3Ext::other_dogs_unleash`] is in the game.
+    tesak: bool,
+    /// A card with [`W4cGrants3Ext::wraiths_protected_from_ring_bearers`] is in the game.
+    lord: bool,
+    /// Creatures that entered with unleash still to be decided, once per instance.
+    unleash: Vec<(ObjId, u32)>,
+    /// What each Sanctuary Blade was attached to when its color was last asked.
+    blades: Vec<(ObjId, u32, Option<(ObjId, u32)>)>,
+    /// Permanents that entered with their opponent still to be chosen.
+    to_choose: Vec<(ObjId, u32)>,
+    /// The opponent each permanent chose, secretly.
+    chose: Vec<(ObjId, u32, PlayerId)>,
+    /// Players and permanents with protection from a player: (who, from whom, the turn it ends with).
+    guarded: Vec<(Chosen, PlayerId, u32)>,
+    /// The creatures declared as attackers this combat.
+    attacked: Vec<(ObjId, u32)>,
+}
+
+/// The keywords a Cairn Wanderer takes from creature cards in graveyards (protection is
+/// [`Game::w4g3_protection`] and [`def_protects`]).
+const WANDERER: [Keywords; 14] = [
+    Keywords::FLYING,
+    Keywords::FEAR,
+    Keywords::FIRST_STRIKE,
+    Keywords::DOUBLE_STRIKE,
+    Keywords::DEATHTOUCH,
+    Keywords::HASTE,
+    Keywords::ISLANDWALK,
+    Keywords::FORESTWALK,
+    Keywords::SWAMPWALK,
+    Keywords::LIFELINK,
+    Keywords::REACH,
+    Keywords::TRAMPLE,
+    Keywords::SHROUD,
+    Keywords::VIGILANCE,
+];
+
+/// The keywords a Soulflayer takes from the creature cards exiled with its delve ability.
+const SOULFLAYER: [Keywords; 11] = [
+    Keywords::FLYING,
+    Keywords::FIRST_STRIKE,
+    Keywords::DOUBLE_STRIKE,
+    Keywords::DEATHTOUCH,
+    Keywords::HASTE,
+    Keywords::HEXPROOF,
+    Keywords::INDESTRUCTIBLE,
+    Keywords::LIFELINK,
+    Keywords::REACH,
+    Keywords::TRAMPLE,
+    Keywords::VIGILANCE,
+];
+
+/// Those of `list` that `k` has.
+fn shared(list: &[Keywords], k: Keywords) -> Keywords {
+    list.iter()
+        .filter(|&&w| k.has(w))
+        .fold(Keywords::NONE, |all, &w| all.with(w))
 }
 
 /// "It's a 2/2 Cyberman artifact creature": no name, mana cost, color or abilities (CR 708.2a).
@@ -138,8 +226,10 @@ impl Game {
     /// Card `def` is in the game (`note_def_gates`).
     pub(super) fn w4g3_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
-        self.w4g3.on |=
-            d.mana_ext.w4c_grants3.card || d.back.as_ref().is_some_and(|b| b.mana_ext.w4c_grants3.card);
+        let ext = d.mana_ext.w4c_grants3;
+        self.w4g3.on |= ext.card || d.back.as_ref().is_some_and(|b| b.mana_ext.w4c_grants3.card);
+        self.w4g3.tesak |= ext.other_dogs_unleash;
+        self.w4g3.lord |= ext.wraiths_protected_from_ring_bearers;
     }
 
     // ---------------------------------------------------------------- face down
@@ -287,6 +377,12 @@ impl Game {
 
     /// `id` entered the battlefield, or just became what it entered as a copy of (CR 614.12, 707.5).
     pub(super) fn w4g3_entered(&mut self, id: ObjId) {
+        if self.obj(id).zone == Zone::Battlefield && self.types_of(id).creature {
+            let zcc = self.obj(id).zcc;
+            let n = usize::from(self.def_of(id).unleash) + self.w4g3_unleash_given(id);
+            self.w4g3.unleash.retain(|e| e.0 != id);
+            self.w4g3.unleash.extend(std::iter::repeat_n((id, zcc), n));
+        }
         let ext = self.def_of(id).mana_ext.w4c_grants3;
         let o = self.obj(id);
         if !ext.card || o.zone != Zone::Battlefield {
@@ -295,6 +391,10 @@ impl Game {
         let entry = (id, o.zcc, o.x);
         self.w4g3.entered_x.retain(|e| e.0 != id);
         self.w4g3.entered_x.push(entry);
+        if ext.chooses_opponent {
+            self.w4g3.to_choose.retain(|e| e.0 != id);
+            self.w4g3.to_choose.push((id, entry.1));
+        }
         if ext.turns_others_face_down {
             let others: Vec<ObjId> = self
                 .battlefield
@@ -329,6 +429,7 @@ impl Game {
     /// Attackers were declared.
     pub(super) fn w4g3_attacks_declared(&mut self) {
         let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
+        self.w4g3.attacked = attackers.iter().map(|&a| (a, self.obj(a).zcc)).collect();
         if attackers.is_empty() {
             return;
         }
@@ -357,6 +458,320 @@ impl Game {
         self.w4g3.exiled_for_cost.retain(|e| e.0 != card);
         if exiled && !self.is_token(card) {
             self.w4g3.exiled_for_cost.push(entry);
+        }
+    }
+
+    /// The end of combat step begins (CR 511.2).
+    pub(super) fn w4g3_end_of_combat(&mut self) {
+        let attacked = std::mem::take(&mut self.w4g3.attacked);
+        if attacked.len() < 3 {
+            return;
+        }
+        for (x, zcc) in attacked {
+            let o = self.obj(x);
+            if o.zcc != zcc || o.zone != Zone::Battlefield || self.lost_abilities(x) {
+                continue;
+            }
+            let (p, when) = (
+                o.controller,
+                When::W4cGrants3(W4cGrants3When::EndOfCombatAttackedWithTwoOthers),
+            );
+            let triggers: Vec<usize> = (0..self.def_of(x).triggers.len())
+                .filter(|&n| self.def_of(x).triggers[n].when == when)
+                .collect();
+            for n in triggers {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    source_zcc: Some(zcc),
+                    ..Game::casting(x, p)
+                });
+            }
+        }
+    }
+
+    /// `card`, a spell, was just paid for with delve; `before` is its controller's graveyard before.
+    pub(super) fn w4g3_delved(&mut self, card: ObjId, before: &[ObjId]) {
+        let zcc = self.obj(card).zcc + 1; // on the battlefield
+        self.w4g3.delved.retain(|e| e.0 != card);
+        for &c in before {
+            let o = self.obj(c);
+            if o.zone != Zone::Exile {
+                continue;
+            }
+            let entry = (card, zcc, c, o.zcc);
+            if self.types_of(c).creature {
+                let k = shared(&SOULFLAYER, self.def_of(c).keywords);
+                self.w4g3.delved.push((card, zcc, k));
+            }
+            self.exiled_with.push(entry);
+        }
+    }
+
+    // ---------------------------------------------------------------- "as this enters", "as this becomes attached"
+
+    /// Before a player gets priority: asks what is chosen as a permanent enters or becomes attached
+    /// (CR 614.12). True if a decision is now pending.
+    pub(super) fn w4g3_before_priority(&mut self, p: PlayerId) -> bool {
+        while !self.w4g3.to_choose.is_empty() {
+            let (x, zcc) = self.w4g3.to_choose.remove(0);
+            let o = self.obj(x);
+            if o.zcc != zcc || o.zone != Zone::Battlefield {
+                continue;
+            }
+            let you = o.controller;
+            let opponents: Vec<PlayerId> = self.opponents(you).collect();
+            if let [q] = opponents[..] {
+                self.w4g3_chose(x, zcc, q);
+                continue;
+            }
+            self.mpmd_open(x, vec![you]); // the others only see that a choice is made (game/mp_md.rs)
+            self.after_choice = Some((AfterChoice::W4cGrants3(x, zcc), p));
+            let purpose = PlayerPurpose::Opponent;
+            self.ask(you, Decision::ChooseOpponent { purpose });
+            if self.decision.is_some() {
+                return true;
+            }
+            self.after_choice = None;
+            self.mpmd_close();
+        }
+        while !self.w4g3.unleash.is_empty() {
+            let (x, zcc) = self.w4g3.unleash.remove(0);
+            let (o, you) = (self.obj(x), self.obj(x).controller);
+            if o.zcc == zcc && o.zone == Zone::Battlefield {
+                self.lppd.enter_then = Some(p);
+                self.ask(you, Decision::Unleash { card: x });
+                if self.decision.is_some() {
+                    return true;
+                }
+                self.lppd.enter_then = None;
+            }
+        }
+        let blades: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).mana_ext.w4c_grants3.color_as_attached)
+            .collect();
+        for x in blades {
+            let (zcc, you) = (self.obj(x).zcc, self.obj(x).controller);
+            let host = self.obj(x).attached_to.filter(|&(h, z)| {
+                let o = self.obj(h);
+                o.zcc == z && o.zone == Zone::Battlefield && self.types_of(h).creature
+            });
+            let last = self.w4g3.blades.iter().position(|e| (e.0, e.1) == (x, zcc));
+            let last = last.map(|i| self.w4g3.blades.remove(i)).and_then(|e| e.2);
+            self.w4g3.blades.push((x, zcc, host));
+            if host.is_some() && host != last && !self.lost_abilities(x) {
+                self.lppd.enter_then = Some(p);
+                self.ask(you, Decision::ChooseColor { card: x });
+                if self.decision.is_some() {
+                    return true;
+                }
+                self.lppd.enter_then = None;
+            }
+        }
+        false
+    }
+
+    /// The permanent `id` chose the opponent `q`, and nobody else is told.
+    pub(super) fn w4g3_chose(&mut self, id: ObjId, zcc: u32, q: PlayerId) {
+        if self.mpmd_is_open(id) {
+            self.mpmd_close();
+        }
+        self.w4g3.chose.retain(|e| e.0 != id);
+        self.w4g3.chose.push((id, zcc, q));
+    }
+
+    /// The opponent `id` chose, if it did.
+    pub(super) fn w4g3_chosen(&self, id: ObjId) -> Option<PlayerId> {
+        let zcc = self.obj(id).zcc;
+        self.w4g3
+            .chose
+            .iter()
+            .find(|e| (e.0, e.1) == (id, zcc))
+            .map(|e| e.2)
+    }
+
+    /// `p` reveals the player `id` chose, as a cost.
+    pub(super) fn w4g3_reveal(&mut self, p: PlayerId, id: ObjId) {
+        if let Some(q) = self.w4g3_chosen(id) {
+            self.mpmd_reveal_one(id, p, SecretChoice::Player(q));
+        }
+    }
+
+    // ---------------------------------------------------------------- abilities other cards give
+
+    /// `p`'s permanents whose card has this piece, and that haven't lost their abilities.
+    fn w4g3_sources(
+        &self,
+        p: PlayerId,
+        piece: impl Fn(&W4cGrants3Ext) -> bool,
+    ) -> impl Iterator<Item = ObjId> + '_ {
+        let has: Vec<ObjId> = self
+            .permanents(p)
+            .filter(|&x| piece(&self.def_of(x).mana_ext.w4c_grants3))
+            .collect();
+        has.into_iter().filter(move |&x| !self.lost_abilities(x))
+    }
+
+    /// How many instances of unleash other permanents give the creature `id`.
+    fn w4g3_unleash_given(&self, id: ObjId) -> usize {
+        if !self.w4g3.tesak || !self.has_subtype(id, "Dog") {
+            return 0;
+        }
+        self.w4g3_sources(self.obj(id).controller, |e| e.other_dogs_unleash)
+            .filter(|&x| x != id)
+            .count()
+    }
+
+    /// The creature cards in all graveyards.
+    fn w4g3_dead_creatures(&self) -> impl Iterator<Item = &CardDef> {
+        self.players
+            .iter()
+            .flat_map(|p| p.graveyard.iter())
+            .map(move |&c| self.def_of(c))
+            .filter(|d| d.types.creature)
+    }
+
+    /// Whether `id` is a permanent that takes keywords from graveyards.
+    fn w4g3_wanders(&self, id: ObjId) -> bool {
+        self.def_of(id).mana_ext.w4c_grants3.keywords_from_graveyards
+            && self.obj(id).zone == Zone::Battlefield
+            && !self.lost_abilities(id)
+    }
+
+    /// `k`, `id`'s own keywords, with the ones this lane's cards give it.
+    pub(super) fn w4g3_keywords(&self, id: ObjId, k: Keywords) -> Keywords {
+        let o = self.obj(id);
+        if o.zone != Zone::Battlefield {
+            return k;
+        }
+        let mut k = k;
+        if self.w4g3_wanders(id) {
+            for d in self.w4g3_dead_creatures() {
+                k = k.with(shared(&WANDERER, d.keywords));
+            }
+        }
+        if self.def_of(id).mana_ext.w4c_grants3.keywords_from_delved && !self.lost_abilities(id) {
+            for e in self.w4g3.delved.iter().filter(|e| (e.0, e.1) == (id, o.zcc)) {
+                k = k.with(e.2);
+            }
+        }
+        if self.w4g3.tesak && self.types_of(id).creature {
+            let given = self
+                .w4g3_sources(o.controller, |e| e.other_dogs_unleash)
+                .next()
+                .is_some();
+            if given && !self.w3ch_counters(id).is_empty() {
+                k = k.with(Keywords::HASTE);
+            }
+            // CR 702.98a: it can't block as long as it has a +1/+1 counter on it.
+            if o.counters > 0 && !self.lost_abilities(id) && self.w4g3_unleash_given(id) > 0 {
+                k = k.with(Keywords::CANT_BLOCK);
+            }
+        }
+        k
+    }
+
+    /// The colors this lane's cards give `id` protection from (`Game::protection`).
+    pub(super) fn w4g3_protection(&self, id: ObjId) -> [bool; 5] {
+        let mut p = [false; 5];
+        if self.w4g3_wanders(id) {
+            for s in self.w4g3_dead_creatures().flat_map(|d| &d.statics) {
+                if s.scope == Scope::This && s.condition.is_none() && !s.your_turn_only {
+                    for (has, c) in p.iter_mut().zip(s.protection) {
+                        *has |= c;
+                    }
+                }
+            }
+        }
+        if self.obj(id).zone == Zone::Battlefield {
+            let zcc = self.obj(id).zcc;
+            for &(x, z, _) in &self.w4g3.blades {
+                let o = self.obj(x);
+                if o.zcc == z
+                    && o.zone == Zone::Battlefield
+                    && o.attached_to == Some((id, zcc))
+                    && self.def_of(x).mana_ext.w4c_grants3.color_as_attached
+                    && !self.lost_abilities(x)
+                {
+                    if let Some(c) = o.chosen_color {
+                        p[c as usize] = true;
+                    }
+                }
+            }
+        }
+        p
+    }
+
+    /// Whether `id` has protection from `source` through this lane's cards, other than from a color
+    /// (`Game::protected_from`).
+    pub(super) fn w4g3_protected_from(&self, id: ObjId, source: ObjId) -> bool {
+        let (o, s) = (self.obj(id), self.obj(source));
+        if o.zone != Zone::Battlefield {
+            return false;
+        }
+        let me = Chosen::Object(id, o.zcc);
+        if self
+            .w4g3
+            .guarded
+            .iter()
+            .any(|g| *g == (me, s.controller, self.turn))
+        {
+            return true; // CR 702.16k: from everything that player controls
+        }
+        if self.w4g3.lord
+            && self.is_ring_bearer(source)
+            && self.has_subtype(id, "Wraith")
+            && self
+                .w4g3_sources(o.controller, |e| e.wraiths_protected_from_ring_bearers)
+                .next()
+                .is_some()
+        {
+            return true;
+        }
+        self.w4g3_wanders(id)
+            && self
+                .w4g3_dead_creatures()
+                .any(|d| self.w4g3_def_protects(d, source))
+    }
+
+    /// Whether `d`'s own protection abilities, those from a color aside, cover `source`.
+    fn w4g3_def_protects(&self, d: &CardDef, source: ObjId) -> bool {
+        let (s, t) = (self.obj(source), self.types_of(source));
+        d.protection_from_everything
+            || (d.mana_ext.pa_protection_from_instants && t.instant)
+            || (d.mana_ext.protection_from_spells_and_cast_this_turn
+                && (s.zone == Zone::Stack
+                    || (s.zone == Zone::Battlefield && s.was_cast && s.since_turn == self.turn)))
+            || d.protection_from_planeswalkers_and
+                .is_some_and(|sub| t.planeswalker || self.has_subtype(source, sub))
+            || d.protection_from_subtype
+                .is_some_and(|sub| self.has_subtype(source, sub))
+    }
+
+    /// Whether player `q` has protection from player `from` (CR 702.16k).
+    pub(super) fn w4g3_player_protected(&self, q: PlayerId, from: PlayerId) -> bool {
+        self.w4g3
+            .guarded
+            .iter()
+            .any(|g| *g == (Chosen::Player(q), from, self.turn))
+    }
+
+    /// State-based actions: an Aura attached to a player with protection from its controller goes to
+    /// the graveyard (CR 702.16c, 704.5m).
+    pub(super) fn w4g3_auras_on_protected_players(&self, dies: &mut Vec<ObjId>) {
+        if self.w4g3.guarded.is_empty() {
+            return;
+        }
+        for &id in &self.battlefield {
+            let o = self.obj(id);
+            if o.enchanted_player
+                .is_some_and(|q| self.w4g3_player_protected(q, o.controller))
+                && !dies.contains(&id)
+            {
+                dies.push(id);
+            }
         }
     }
 
@@ -523,6 +938,51 @@ impl Game {
                     self.deal_damage(src, Target::Object(a), n);
                 }
             }
+            W4cGrants3Effect::ReturnDelvedInstantOrSorcery => {
+                if !self.w4g3_delved_spells(src, src_zcc).is_empty() {
+                    let ask = W4cGrants3Ask::ReturnDelved {
+                        source: src,
+                        zcc: src_zcc,
+                    };
+                    let why = LpPbWhy::W4cGrants3(ask);
+                    self.ask(
+                        p,
+                        Decision::LpPbAsk {
+                            source: src,
+                            player: p,
+                            why,
+                        },
+                    );
+                }
+            }
+            W4cGrants3Effect::IfManyBasePt { sub, n, pt } => {
+                let ids: Vec<ObjId> = self.permanents(p).filter(|&x| self.has_subtype(x, sub)).collect();
+                if ids.len() < n {
+                    return;
+                }
+                for x in ids {
+                    let change = TypeChange {
+                        turn: self.turn,
+                        base_pt: Some((pt, pt)),
+                        ..TypeChange::default()
+                    };
+                    self.add_type_change(x, change);
+                }
+            }
+            W4cGrants3Effect::ProtectFromChosen(n) => {
+                // The ability was activated by the object that chose: it may have left since.
+                let chose = self.w4g3.chose.iter().find(|e| (e.0, e.1) == (src, src_zcc));
+                let Some(q) = chose.map(|e| e.2) else {
+                    return;
+                };
+                let turn = self.turn;
+                self.w4g3.guarded.retain(|g| g.2 == turn);
+                self.w4g3.guarded.push((Chosen::Player(p), q, turn));
+                if let Some(x) = Game::slot_object(item, legal, n) {
+                    let zcc = self.obj(x).zcc;
+                    self.w4g3.guarded.push((Chosen::Object(x, zcc), q, turn));
+                }
+            }
         }
     }
 
@@ -530,6 +990,20 @@ impl Game {
     /// can't: CR 701.40g).
     fn w4g3_can_turn_up(&self, p: PlayerId) -> Vec<ObjId> {
         self.creatures(p).filter(|&x| self.can_turn_face_up(x)).collect()
+    }
+
+    /// The instant and sorcery cards still in exile that were exiled with this object.
+    fn w4g3_delved_spells(&self, source: ObjId, zcc: u32) -> Vec<ObjId> {
+        self.exiled_with
+            .iter()
+            .filter(|e| (e.0, e.1) == (source, zcc))
+            .filter(|e| self.obj(e.2).zone == Zone::Exile && self.obj(e.2).zcc == e.3)
+            .map(|e| e.2)
+            .filter(|&c| {
+                let t = self.types_of(c);
+                t.instant || t.sorcery
+            })
+            .collect()
     }
 
     /// The next opponent faces the villainous choice, each after the one before has been carried out
@@ -554,6 +1028,10 @@ impl Game {
                 let ids = self.w4g3_can_turn_up(player).into_iter();
                 ids.map(Action::Pick).chain(std::iter::once(Action::No)).collect()
             }
+            W4cGrants3Ask::ReturnDelved { source, zcc } => {
+                let ids = self.w4g3_delved_spells(source, zcc).into_iter();
+                ids.map(Action::Pick).chain(std::iter::once(Action::No)).collect()
+            }
         }
     }
 
@@ -576,7 +1054,8 @@ impl Game {
                 self.w4g3_next_villain(source, you);
             }
             (W4cGrants3Ask::TurnFaceUp, Action::Pick(c)) => self.w4cfd_turn_up(c, player),
-            (W4cGrants3Ask::TurnFaceUp, _) => {}
+            (W4cGrants3Ask::ReturnDelved { .. }, Action::Pick(c)) => self.move_to(c, Zone::Hand),
+            (W4cGrants3Ask::TurnFaceUp | W4cGrants3Ask::ReturnDelved { .. }, _) => {}
         }
     }
 }

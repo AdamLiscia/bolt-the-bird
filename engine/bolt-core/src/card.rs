@@ -455,6 +455,8 @@ pub struct Activated {
     /// "Exile a face-down permanent you control face up" in the cost (Primordial Mist): one
     /// `Action::ActivateWith` each. With `victim_in_extra` the effect sees the card.
     pub w4g3_exile_face_down: bool,
+    /// "Reveal the player you chose" in the cost (Guardian Archon; game/w4c_grants3.rs).
+    pub w4g3_reveal_chosen: bool,
     /// "Activate only during combat." (Najeela, the Blade-Blossom)
     pub only_during_combat: bool,
     /// "Sacrifice a [first] and a [second]" in the cost: two different permanents you control,

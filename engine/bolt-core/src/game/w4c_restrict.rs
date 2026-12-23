@@ -220,7 +220,7 @@ pub enum W4cRestrictOn {
 pub enum W4cRestrictUntil {
     EndOfTurn,
     YourNextTurn,
-    /// During the next turn of the player in this slot.
+    /// During the next turn of the player in this slot, or of the controller of the permanent in it.
     TargetsNextTurn(u8),
     /// For as long as you control the source.
     YouControlSource,
@@ -533,6 +533,9 @@ impl Game {
                     W4cRestrictUntil::YourNextTurn => W4cRestrictEnds::NextTurnOf(p),
                     W4cRestrictUntil::TargetsNextTurn(n) => match item.targets.get(n as usize) {
                         Some(&Chosen::Player(q)) if legal[n as usize] => W4cRestrictEnds::DuringNextTurnOf(q),
+                        Some(&Chosen::Object(x, _)) if legal[n as usize] => {
+                            W4cRestrictEnds::DuringNextTurnOf(self.obj(x).controller)
+                        }
                         _ => return,
                     },
                     W4cRestrictUntil::YouControlSource => W4cRestrictEnds::WhileYouControlSource,

@@ -5990,6 +5990,10 @@ impl Game {
     /// `spare` (an Aura or Equipment attached to it; game/lp_e.rs).
     fn protection_but(&self, id: ObjId, spare: Option<ObjId>) -> [bool; 5] {
         let mut p = self.lp_e_protection(id, spare);
+        if self.w4g3.on {
+            let more = self.w4g3_protection(id); // Sanctuary Blade (game/w4c_grants3.rs)
+            p.iter_mut().zip(more).for_each(|(has, c)| *has |= c);
+        }
         let zcc = self.obj(id).zcc;
         for g in self
             .protection_grants
@@ -6021,6 +6025,9 @@ impl Game {
         }
         if self.lppc.chaos_game && self.lpl_planeswalker_protected(id, source) {
             return true; // Eon Frolicker (game/lp_pc_l.rs)
+        }
+        if self.w4g3.on && self.w4g3_protected_from(id, source) {
+            return true; // Guardian Archon, Lord of the Nazgul (game/w4c_grants3.rs)
         }
         // Emrakul, the World Anew: from spells, and from permanents that were cast this turn.
         if self.def_of(id).mana_ext.protection_from_spells_and_cast_this_turn
@@ -6144,6 +6151,11 @@ impl Game {
         };
         let printed = if self.w4cp2.on {
             self.w4cp2_own_keywords(id, printed) // game/w4c_p2.rs
+        } else {
+            printed
+        };
+        let printed = if self.w4g3.on {
+            self.w4g3_keywords(id, printed) // Soulflayer, Tesak (game/w4c_grants3.rs)
         } else {
             printed
         };
@@ -11254,6 +11266,8 @@ impl Game {
                     && !(self.lppc.chaos_game && self.lpl_player_protected(p, controller))
                     // Absolute Virtue: protection from each opponent (game/gr_pd.rs).
                     && !(self.grpd.on && self.grpd_player_protected(p, controller))
+                    && !(self.w4g3.on && self.w4g3_player_protected(p, controller))
+                // game/w4c_grants3.rs
             }
             // A source with several abilities on the stack: any of them (game/w3c_p.rs).
             Target::Object(id) if f.abilities && self.w3cp_several_abilities(id) => {
@@ -11736,6 +11750,9 @@ impl Game {
             }
             if self.grpd.on && self.grpd_player_protected(q, item.controller) {
                 return false; // Absolute Virtue (game/gr_pd.rs)
+            }
+            if self.w4g3.on && self.w4g3_player_protected(q, item.controller) {
+                return false; // Guardian Archon (game/w4c_grants3.rs)
             }
         }
         let Target::Object(x) = t else { return true };
@@ -15711,6 +15728,7 @@ impl Game {
                 if (a.tap && !self.can_tap(id))
                     || self.obj(id).incubation < a.remove_incubation
                     || (a.once && self.obj(id).used_once)
+                    || (a.w4g3_reveal_chosen && self.w4g3_chosen(id).is_none())
                     || (a.exhaust && self.lppd_exhausted(id, n)) // lane PD (game/lp_pd.rs)
                     || (a.once_each_turn && self.obj(id).activated_turn == Some(self.turn))
                     || self.obj(id).kind_counters < a.remove_kind_counters
@@ -16878,6 +16896,9 @@ impl Game {
             self.become_tapped(id);
         }
         self.obj_mut(id).incubation -= a.remove_incubation;
+        if a.w4g3_reveal_chosen {
+            self.w4g3_reveal(p, id); // Guardian Archon (game/w4c_grants3.rs)
+        }
         if a.once {
             self.obj_mut(id).used_once = true;
         }
@@ -20715,7 +20736,11 @@ impl Game {
         }
         let delved = std::mem::take(&mut self.obj_mut(card).delve);
         if delved > 0 {
+            let before = self.players[p].graveyard.clone();
             self.exile_for_delve(p, card, delved);
+            if self.w4g3.on {
+                self.w4g3_delved(card, &before); // Soulflayer (game/w4c_grants3.rs)
+            }
         }
         // March of Swirling Mist (game/lp_c.rs): the blue cards exiled as its additional cost.
         self.lpc_exile_chosen_blue(card);
@@ -22425,7 +22450,11 @@ impl Game {
             }
             // "As this enters, choose [A] or [B]" (the Sieges). Asked as the spell resolves, like the
             // color choice below: a Siege put onto the battlefield another way gets no mode.
-            if r.acts && self.def_of(source).unleash && self.obj(source).zone == Zone::Battlefield {
+            if r.acts
+                && self.def_of(source).unleash
+                && !self.w4g3.on
+                && self.obj(source).zone == Zone::Battlefield
+            {
                 self.ask(r.item.controller, Decision::Unleash { card: source });
                 return;
             }
@@ -25087,10 +25116,11 @@ impl Game {
             if a == Action::Yes {
                 self.add_counters(card, 1);
             }
+            let then = self.lppd.enter_then.take(); // asked before priority (game/w4c_grants3.rs)
             if self.end_turn {
                 self.end_the_turn();
             } else {
-                self.give_priority(self.active);
+                self.give_priority(then.unwrap_or(self.active));
             }
             return;
         }
@@ -40660,6 +40690,9 @@ impl Game {
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
+        if self.w4g3.on && !self.is_over() && self.w4g3_before_priority(p) {
+            return; // unleash, Sanctuary Blade's color (game/w4c_grants3.rs)
+        }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
@@ -41245,6 +41278,9 @@ impl Game {
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
                 if self.w3ch.on {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
+                }
+                if self.w4g3.on {
+                    self.w4g3_end_of_combat(); // Kytheon (game/w4c_grants3.rs)
                 }
                 self.combat = None;
                 self.give_priority(a);
@@ -42500,6 +42536,7 @@ impl Game {
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
                 || (self.lppc.chaos_game && self.lpl_player_protected(q, self.obj(source).controller))
                 || (self.grpd.on && self.grpd_player_protected(q, self.obj(source).controller))
+                || (self.w4g3.on && self.w4g3_player_protected(q, self.obj(source).controller))
             {
                 return self.lpns_damage_prevented(target, amount); // The One Ring, Morningtide's Light
             }
@@ -43234,6 +43271,9 @@ impl Game {
             }
             if self.lppc.chaos_game {
                 self.lpl_auras_on_protected_players(&mut dies); // Eon Frolicker (game/lp_pc_l.rs)
+            }
+            if self.w4g3.on {
+                self.w4g3_auras_on_protected_players(&mut dies); // Guardian Archon (game/w4c_grants3.rs)
             }
             // CR 704.5d: a token outside the battlefield ceases to exist.
             let ceased: Vec<ObjId> = self

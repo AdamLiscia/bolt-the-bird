@@ -1021,3 +1021,469 @@ fn games_without_these_cards_are_unchanged() {
         assert_eq!(a, b);
     }
 }
+
+// ---- Protection from a new quality ----
+
+fn shock_a_player(g: &mut Game) {
+    let c = hand(g, 0, "Shock");
+    cast_with(g, c, pick(vec![Target::Player(1)]));
+}
+
+/// `c` is `p`'s Ring-bearer.
+fn names_the_bearer(g: &mut Game, p: usize, c: ObjId) {
+    g.ring_bearer[p] = Some((c, g.obj(c).zcc));
+}
+
+#[test]
+fn lord_of_the_nazgul() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let lord = put(&mut g, 0, "Lord of the Nazgûl");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, q, "Street Wraith");
+        let fanatic = put(&mut g, q, "Mogg Fanatic");
+        shock_a_player(&mut g);
+        let wraith = tokens(&g, 0, "Wraith")[0];
+        assert_eq!(pt(&g, wraith), (3, 3));
+        assert!(g.keywords(wraith).has(Keywords::MENACE));
+        assert_eq!(g.colors_of(wraith), [false, false, true, false, false]);
+        cast_at(&mut g, 0, "Ornithopter", &[]);
+        assert_eq!(tokens(&g, 0, "Wraith").len(), 1, "not an instant or sorcery");
+        // The Fanatic's ability can target your Wraiths until it's a Ring-bearer.
+        until_priority(&mut g, q);
+        let options = |g: &Game| {
+            let mut h = g.clone();
+            act(&mut h, Action::Activate(fanatic, 0));
+            object_targets(&h)
+        };
+        let l = options(&g);
+        assert!(l.contains(&wraith) && l.contains(&lord));
+        names_the_bearer(&mut g, q, fanatic);
+        let l = options(&g);
+        assert!(!l.contains(&wraith) && !l.contains(&lord));
+        assert!(
+            l.contains(&bears) && l.contains(&theirs),
+            "only Wraiths you control"
+        );
+        // Without the Lord there's no protection.
+        cast_at(&mut g, q, "Murder", &[lord]);
+        until_priority(&mut g, q);
+        assert!(options(&g).contains(&wraith));
+    }
+}
+
+#[test]
+fn nine_wraiths_are_nine_nines() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let lord = put(&mut g, 0, "Lord of the Nazgûl");
+        let theirs = put(&mut g, 1, "Street Wraith");
+        let nazgul: Vec<ObjId> = (0..6).map(|_| put(&mut g, 0, "Nazgûl")).collect();
+        let size = pt(&g, nazgul[0]);
+        shock_a_player(&mut g);
+        assert_eq!(pt(&g, nazgul[0]), size, "eight");
+        shock_a_player(&mut g);
+        let wraiths = tokens(&g, 0, "Wraith");
+        assert_eq!(wraiths.len(), 2);
+        for &x in nazgul.iter().chain(&wraiths).chain([&lord]) {
+            assert_eq!(pt(&g, x), (9, 9));
+        }
+        assert_eq!(pt(&g, theirs), (3, 4));
+        // One that comes later isn't.
+        let late = put(&mut g, 0, "Nazgûl");
+        assert_eq!(pt(&g, late), size);
+        let next = g.turn + 1;
+        turn_of(&mut g, next, 1);
+        assert_eq!((pt(&g, lord), pt(&g, wraiths[0])), ((4, 3), (3, 3)));
+    }
+}
+
+#[test]
+fn guardian_archon_names_an_opponent_secretly() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let ring = put(&mut g, 0, "Sol Ring");
+        let fanatic = put(&mut g, q, "Mogg Fanatic");
+        let other = put(&mut g, n - 1, "Mogg Fanatic");
+        let archon = hand(&mut g, 0, "Guardian Archon");
+        let mut asked = 0;
+        cast_with(&mut g, archon, |g: &Game| {
+            assert_eq!(g.pending, Pending::Decide(0));
+            asked += 1;
+            Action::ChoosePlayer(q)
+        });
+        assert_eq!(asked, usize::from(n > 2), "one opponent is no choice");
+        let mut events = act(&mut g, Action::Activate(archon, 0));
+        assert!(object_targets(&g).iter().all(|&x| g.obj(x).controller == 0));
+        events.extend(act(&mut g, Action::Target(obj(ring))));
+        let told = events
+            .iter()
+            .any(|e| matches!(e, bolt_core::Event::SecretChoiceRevealed { source, player: 0, .. } if *source == archon));
+        assert!(told, "revealed as a cost");
+        settle(&mut g);
+        assert!(!can(&g, Action::Activate(archon, 0)), "only once");
+        // Nothing that player controls can target you or the Ring; other players' things can.
+        let targets = |g: &Game, p: usize, c: ObjId| {
+            let mut h = g.clone();
+            until_priority(&mut h, p);
+            act(&mut h, Action::Activate(c, 0));
+            h.legal_actions()
+        };
+        let you = Action::Target(Target::Player(0));
+        assert!(!targets(&g, q, fanatic).contains(&you));
+        assert!(targets(&g, q, fanatic).contains(&Action::Target(obj(archon))));
+        if n > 2 {
+            assert!(targets(&g, n - 1, other).contains(&you));
+        }
+        until_priority(&mut g, q);
+        let naturalize = hand(&mut g, q, "Naturalize");
+        assert!(
+            !can(&g, Action::Cast(naturalize)),
+            "the Ring is the only artifact"
+        );
+        // Until end of turn.
+        let next = g.turn + 1;
+        turn_of(&mut g, next, 1);
+        assert!(targets(&g, q, fanatic).contains(&you));
+    }
+}
+
+#[test]
+fn guardian_archon_chooses_however_it_enters() {
+    let mut g = multi(4);
+    let archon = put(&mut g, 0, "Guardian Archon");
+    let c = hand(&mut g, 0, "Cloudshift");
+    let mut asked = 0;
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::ChoosePlayer(3)) {
+            asked += 1;
+            return Action::ChoosePlayer(3);
+        }
+        let it = Action::Target(obj(archon));
+        if l.contains(&it) {
+            it
+        } else {
+            l[0]
+        }
+    });
+    assert!(asked >= 1);
+    assert!(can(&g, Action::Activate(archon, 0)), "a new object");
+}
+
+/// Equips `at`, naming the color `c` (WUBRG) when asked; how often it was asked.
+fn equip_naming(g: &mut Game, blade: ObjId, at: ObjId, c: u8) -> usize {
+    let k = usable(g, blade)[0];
+    act(g, Action::Activate(blade, k));
+    let mut asked = 0;
+    run(g, |g: &Game| {
+        if matches!(g.decision, Some(Decision::ChooseColor { .. })) {
+            asked += 1;
+            return Action::Mode(c);
+        }
+        Action::Target(obj(at))
+    });
+    asked
+}
+
+#[test]
+fn sanctuary_blade_asks_for_a_color_each_time() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let blade = put(&mut g, 0, "Sanctuary Blade");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let elemental = put(&mut g, 0, "Fire Elemental");
+        assert_eq!(equip_naming(&mut g, blade, bears, 2), 1);
+        assert_eq!(
+            (pt(&g, bears), g.protection(bears)),
+            ((4, 2), [false, false, true, false, false])
+        );
+        until_priority(&mut g, q);
+        let murder = hand(&mut g, q, "Murder");
+        let mut h = g.clone();
+        act(&mut h, Action::Cast(murder));
+        let l = object_targets(&h);
+        assert!(!l.contains(&bears) && l.contains(&elemental));
+        // Moved: the color is chosen again, and the first creature has nothing.
+        until_priority(&mut g, 0);
+        assert_eq!(equip_naming(&mut g, blade, elemental, 3), 1);
+        assert_eq!(g.protection(elemental), [false, false, false, true, false]);
+        assert_eq!((g.protection(bears), pt(&g, bears)), ([false; 5], (2, 2)));
+        // Equipping what it's attached to does nothing (CR 701.3b).
+        assert_eq!(equip_naming(&mut g, blade, elemental, 0), 0);
+        assert_eq!(g.protection(elemental), [false, false, false, true, false]);
+    }
+}
+
+// ---- Keywords from cards in graveyards or exile ----
+
+#[test]
+fn cairn_wanderer_reads_every_graveyard() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let it = put(&mut g, 0, "Cairn Wanderer");
+        assert!(g.has_subtype(it, "Dog") && g.has_subtype(it, "Wraith"));
+        assert_eq!(g.keywords(it), Keywords::NONE);
+        graveyard(&mut g, 0, "Ornithopter");
+        graveyard(&mut g, 0, "Sheoldred, Whispering One");
+        graveyard(&mut g, 0, "Darksteel Colossus"); // indestructible isn't on the list
+        let want = Keywords::FLYING.with(Keywords::SWAMPWALK).with(Keywords::TRAMPLE);
+        assert_eq!(g.keywords(it), want);
+        assert_eq!(g.protection(it), [false; 5]);
+        graveyard(&mut g, q, "Akroma, Angel of Wrath");
+        for k in [Keywords::FIRST_STRIKE, Keywords::VIGILANCE, Keywords::HASTE] {
+            assert!(g.keywords(it).has(k));
+        }
+        assert_eq!(g.protection(it), [false, false, true, true, false]);
+        until_priority(&mut g, q);
+        let fanatic = put(&mut g, q, "Mogg Fanatic");
+        let mystic = put(&mut g, 0, "Grizzly Bears");
+        let mut h = g.clone();
+        act(&mut h, Action::Activate(fanatic, 0));
+        let l = object_targets(&h);
+        assert!(!l.contains(&it) && l.contains(&mystic), "a red source");
+        // Another creature takes nothing.
+        assert!(!g.keywords(mystic).has(Keywords::FLYING));
+    }
+}
+
+#[test]
+fn cairn_wanderer_takes_protection_from_everything() {
+    let mut g = multi(2);
+    let it = put(&mut g, 0, "Cairn Wanderer");
+    let blade = put(&mut g, 0, "Bonesplitter");
+    let k = usable(&g, blade)[0];
+    act(&mut g, Action::Activate(blade, k));
+    run(&mut g, pick(vec![obj(it)]));
+    assert_eq!(pt(&g, it), (6, 4));
+    graveyard(&mut g, 1, "Progenitus");
+    act(&mut g, Action::PassPriority);
+    until_priority(&mut g, 0);
+    assert_eq!(pt(&g, it), (4, 4), "unattached (CR 702.16d)");
+}
+
+/// Casts `name` from hand with as much delve as possible, exiling the cards in `want` first.
+fn cast_delving(g: &mut Game, name: &str, want: &[ObjId]) -> ObjId {
+    let c = hand(g, 0, name);
+    let n = want.len() as u8;
+    let mut picks: Vec<Action> = want.iter().map(|&x| Action::Pick(x)).collect();
+    cast_with(g, c, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::ChooseDelve { .. })) {
+            return Action::Amount(n);
+        }
+        if let Some(i) = picks.iter().position(|a| l.contains(a)) {
+            return picks.remove(i);
+        }
+        yes_or_first(g)
+    });
+    assert_eq!(zone(g, c), Zone::Battlefield, "{name}");
+    for &x in want {
+        assert_eq!(zone(g, x), Zone::Exile);
+    }
+    c
+}
+
+#[test]
+fn soulflayer_keeps_the_keywords_it_delved() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let akroma = graveyard(&mut g, 0, "Akroma, Angel of Wrath");
+        let colossus = graveyard(&mut g, 0, "Darksteel Colossus");
+        let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+        let bird = graveyard(&mut g, 0, "Goldhound"); // menace isn't on the list
+        let left = graveyard(&mut g, 0, "Dross Harvester");
+        let it = cast_delving(&mut g, "Soulflayer", &[akroma, colossus, bolt, bird]);
+        let want = [
+            Keywords::FLYING,
+            Keywords::FIRST_STRIKE,
+            Keywords::VIGILANCE,
+            Keywords::TRAMPLE,
+            Keywords::HASTE,
+            Keywords::INDESTRUCTIBLE,
+        ];
+        let want = want.iter().fold(Keywords::NONE, |k, &w| k.with(w));
+        assert_eq!(g.keywords(it), want);
+        assert_eq!((g.protection(it), zone(&g, left)), ([false; 5], Zone::Graveyard));
+        // Another Soulflayer has nothing of it, and neither has this one as a new object.
+        let other = put(&mut g, 0, "Soulflayer");
+        assert_eq!(g.keywords(other), Keywords::NONE);
+        cast_at(&mut g, 0, "Cloudshift", &[it]);
+        assert_eq!(
+            (zone(&g, it), g.keywords(it)),
+            (Zone::Battlefield, Keywords::NONE)
+        );
+    }
+}
+
+#[test]
+fn ethereal_forager_returns_what_it_delved() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+        let shock = graveyard(&mut g, 0, "Shock");
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        let opt = g.add_card(0, cid("Opt"), Zone::Exile);
+        let it = cast_delving(&mut g, "Ethereal Forager", &[bolt, shock, bears]);
+        let next = g.turn + n as u32;
+        turn_of(&mut g, next, 0);
+        attack(&mut g, &[(it, q)]);
+        let mut offered = Vec::new();
+        run(&mut g, |g: &Game| {
+            offered = g.legal_actions();
+            Action::Pick(shock)
+        });
+        assert!(offered.contains(&Action::Pick(bolt)) && offered.contains(&Action::No));
+        assert!(!offered.contains(&Action::Pick(bears)) && !offered.contains(&Action::Pick(opt)));
+        assert_eq!((zone(&g, shock), zone(&g, bolt)), (Zone::Hand, Zone::Exile));
+        // One that was put onto the battlefield has nothing to return, and doesn't ask.
+        let other = put(&mut g, 0, "Ethereal Forager");
+        turn_of(&mut g, next + n as u32, 0);
+        attack(&mut g, &[(other, q)]);
+        run(&mut g, |g: &Game| panic!("asked {:?}", g.decision));
+    }
+}
+
+#[test]
+fn tesak_gives_dogs_unleash() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        // Its own unleash.
+        let c = hand(&mut g, 0, "Tesak, Judith's Hellhound");
+        let mut asked = 0;
+        cast_with(&mut g, c, |g: &Game| {
+            assert!(matches!(g.decision, Some(Decision::Unleash { .. })));
+            asked += 1;
+            Action::Yes
+        });
+        assert_eq!((asked, g.obj(c).counters, pt(&g, c)), (1, 1, (4, 4)));
+        let k = g.keywords(c);
+        assert!(k.has(Keywords::HASTE) && k.has(Keywords::CANT_BLOCK));
+        assert_eq!(g.keywords(bears), Keywords::NONE);
+        // Another Dog, with the counter or without; not a Bear.
+        for (answer, counters) in [(Action::Yes, 1), (Action::No, 0)] {
+            let mut h = g.clone();
+            let dog = hand(&mut h, 0, "Loyal Warhound");
+            cast_with(&mut h, dog, choose(vec![answer]));
+            assert_eq!(h.obj(dog).counters, counters);
+            let k = h.keywords(dog);
+            assert_eq!(k.has(Keywords::HASTE), counters > 0);
+            assert_eq!(k.has(Keywords::CANT_BLOCK), counters > 0);
+        }
+        // It has haste; {R} for each attacking creature.
+        attack(&mut g, &[(c, q), (bears, 1)]);
+        settle(&mut g);
+        let pool = &g.players[0].pool;
+        assert_eq!(pool.len(), 2);
+        assert!(pool
+            .iter()
+            .all(|m| m.colors == [false, false, false, true, false]));
+    }
+}
+
+#[test]
+fn unleash_is_asked_however_a_dog_enters() {
+    let mut g = multi(2);
+    put(&mut g, 0, "Tesak, Judith's Hellhound");
+    let dog = put(&mut g, 0, "Loyal Warhound");
+    let c = hand(&mut g, 0, "Cloudshift");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        let it = Action::Target(obj(dog));
+        if l.contains(&it) {
+            it
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!((zone(&g, dog), g.obj(dog).counters), (Zone::Battlefield, 1));
+}
+
+// ---- A planeswalker that becomes a creature ----
+
+#[test]
+fn kytheon_becomes_gideon() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let it = put(&mut g, 0, "Kytheon, Hero of Akros");
+        let a = put(&mut g, 0, "Grizzly Bears");
+        let b = put(&mut g, 0, "Fire Elemental");
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        let mine = put(&mut g, q, "Fire Elemental");
+        // Two others have to attack with him.
+        let mut h = g.clone();
+        attack(&mut h, &[(it, q), (a, q)]);
+        finish_combat(&mut h);
+        assert!(h.types_of(it).creature && !h.obj(it).transformed);
+        let mut h = g.clone();
+        let c = put(&mut h, 0, "Grizzly Bears");
+        attack(&mut h, &[(c, q), (a, q), (b, q)]);
+        finish_combat(&mut h);
+        assert!(!h.obj(it).transformed, "he didn't attack");
+
+        attack(&mut g, &[(it, q), (a, 1), (b, q)]);
+        finish_combat(&mut g);
+        let t = g.types_of(it);
+        assert!(t.planeswalker && !t.creature && g.obj(it).transformed);
+        assert_eq!((zone(&g, it), g.obj(it).loyalty), (Zone::Battlefield, 3));
+        // +2: that creature attacks Gideon on its controller's next turn; the other needn't.
+        act(&mut g, Action::Loyalty(it, 0));
+        assert!(can(&g, Action::No), "up to one");
+        run(&mut g, pick(vec![obj(theirs)]));
+        assert_eq!(g.obj(it).loyalty, 5);
+        let turn = g.turn + q as u32;
+        turn_of(&mut g, turn, q);
+        to_attackers(&mut g);
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::AttackPlaneswalker(theirs, it)) && !l.contains(&Action::FinishAttacks));
+        assert!(!l.contains(&Action::Attack(theirs)) && !l.contains(&Action::AttackPlayer(theirs, 0)));
+        act(&mut g, Action::AttackPlaneswalker(theirs, it));
+        assert!(can(&g, Action::FinishAttacks));
+        act(&mut g, Action::FinishAttacks);
+        // +1 next turn: indestructible until your next turn, and untapped.
+        let next = turn + (n - q) as u32;
+        turn_of(&mut g, next, 0);
+        assert_eq!(g.obj(it).loyalty, 3);
+        g.objects[a.0 as usize].tapped = true;
+        act(&mut g, Action::Loyalty(it, 1));
+        run(&mut g, pick(vec![obj(a)]));
+        assert_eq!((g.obj(it).loyalty, g.obj(a).tapped), (4, false));
+        let hard = |g: &Game, x: ObjId| g.keywords(x).has(Keywords::INDESTRUCTIBLE);
+        turn_of(&mut g, next + 1, 1);
+        assert!(hard(&g, a));
+        turn_of(&mut g, next + n as u32, 0);
+        assert!(!hard(&g, a));
+        // 0: a 4/4 with indestructible that attacks, and takes no damage.
+        act(&mut g, Action::Loyalty(it, 2));
+        settle(&mut g);
+        let t = g.types_of(it);
+        assert!(t.planeswalker && t.creature && hard(&g, it));
+        assert_eq!(pt(&g, it), (4, 4));
+        assert!(g.has_subtype(it, "Human") && g.has_subtype(it, "Soldier"));
+        attack_blocked(&mut g, it, q, mine);
+        finish_combat(&mut g);
+        assert_eq!((zone(&g, mine), g.obj(it).loyalty), (Zone::Graveyard, 4));
+        turn_of(&mut g, next + n as u32 + 1, 1);
+        assert!(!g.types_of(it).creature);
+    }
+}
+
+#[test]
+fn kytheon_gains_indestructible() {
+    let mut g = multi(4);
+    let it = put(&mut g, 0, "Kytheon, Hero of Akros");
+    act(&mut g, Action::Activate(it, 0));
+    settle(&mut g);
+    cast_at(&mut g, 0, "Murder", &[it]);
+    assert_eq!(zone(&g, it), Zone::Battlefield);
+}
