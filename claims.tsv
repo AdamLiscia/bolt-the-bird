@@ -6729,7 +6729,6 @@ Karn, Gilded Guardian	core-a	2026-12-23 11:10:44 seed
 Goblin Razerunners	core-a	2026-12-23 11:10:44 seed
 Haldir, Lórien Lieutenant	core-a	2026-12-23 11:10:44 seed
 Lena, Selfless Champion	core-a	2026-12-23 11:10:44 seed
-Improvised Arsenal	core-a	2026-12-23 11:10:44 seed
 Deadly Tempest	core-a	2026-12-23 11:10:44 seed
 The Swarmlord	core-a	2026-12-23 11:10:44 seed
 Noxious Gearhulk	core-a	2026-12-23 11:10:44 seed
@@ -8821,7 +8820,6 @@ Kardur, Doomscourge	restrict	2026-12-23 11:45:25
 Herald of Hoofbeats	restrict	2026-12-23 11:45:25
 Exclusion Ritual	restrict	2026-12-23 11:45:25
 Kunoros, Hound of Athreos	restrict	2026-12-23 11:45:25
-Combat Calligrapher	restrict	2026-12-23 11:45:25
 Vines of Vastwood	restrict	2026-12-23 11:45:25
 Brazen Borrower // Petty Theft	restrict	2026-12-23 11:45:25
 Liesa, Shroud of Dusk	addcost	2026-12-23 11:45:25
@@ -8838,7 +8836,6 @@ Magmaquake	mass	2026-12-23 11:45:26
 Extinction Event	mass	2026-12-23 11:45:26
 Delete	mass	2026-12-23 11:45:26
 Untaidake, the Cloud Keeper	mana	2026-12-23 11:45:26
-Forger's Foundry	mana	2026-12-23 11:45:26
 Study Hall	mana	2026-12-23 11:45:26
 Generator Servant	mana	2026-12-23 11:45:26
 Victory Chimes	mana	2026-12-23 11:45:26
@@ -8918,7 +8915,6 @@ Strength of Will	p2	2026-12-23 11:50:36
 Biorganic Carapace	p2	2026-12-23 11:50:36
 Vulture, Scheming Scavenger	p2	2026-12-23 11:50:36
 Organic Avulsion Unit	p2	2026-12-23 11:50:36
-Silk, Web Weaver	addcost	2026-12-23 11:51:46
 Spider-Man India	addcost	2026-12-23 11:51:46
 Spider-Man, Web-Slinger	addcost	2026-12-23 11:51:46
 Spider-UK	addcost	2026-12-23 11:51:46
@@ -9016,7 +9012,6 @@ April O'Neil, Kunoichi Trainee	restrict	2026-12-23 12:00:10
 Flopsie, Bumi's Buddy	restrict	2026-12-23 12:00:10
 Gingerbrute	restrict	2026-12-23 12:00:10
 June, Bounty Hunter	restrict	2026-12-23 12:00:10
-Lovestruck Beast // Heart's Desire	restrict	2026-12-23 12:00:10
 Maximum Carnage	restrict	2026-12-23 12:00:10
 Pet Sehlat	restrict	2026-12-23 12:00:10
 Possession Engine	restrict	2026-12-23 12:00:10
@@ -9027,5 +9022,30 @@ Tiger-Dillo	restrict	2026-12-23 12:00:10
 Wall Crawl	restrict	2026-12-23 12:00:10
 Wrecking Ball Arm	restrict	2026-12-23 12:00:10
 Mornsong Aria	restrict	2026-12-23 12:00:10
-Cadric, Soul Kindler	restrict	2026-12-23 12:00:10
 Conqueror's Flail	restrict	2026-12-23 12:00:10
+White Lotus Hideout	mana	2026-12-23 12:03:05
+Purple Dragon Punks	mana	2026-12-23 12:03:05
+Obsidian Obelisk	mana	2026-12-23 12:05:13
+Cormela, Glamour Thief	mana	2026-12-23 12:05:13
+Hydro-Channeler	mana	2026-12-23 12:05:13
+Abstract Paintmage	mana	2026-12-23 12:05:13
+Hermitic Herbalist	mana	2026-12-23 12:05:14
+Steelswarm Operator	mana	2026-12-23 12:05:14
+Guidelight Optimizer	mana	2026-12-23 12:05:14
+Thieving Varmint	mana	2026-12-23 12:05:14
+Pillar of Origins	mana	2026-12-23 12:05:14
+Shang-Chi, Master of Kung Fu	mana	2026-12-23 12:05:14
+Cryptic Trilobite	mana	2026-12-23 12:05:14
+Gideon's Memorial	mana	2026-12-23 12:05:14
+Qo'noS Quartermaster	mana	2026-12-23 12:05:14
+Colossal Plow	mana	2026-12-23 12:05:14
+Rout	addcost	2026-12-23 12:05:40
+Eliminate the Competition	addcost	2026-12-23 12:05:40
+Eject the Warp Core	addcost	2026-12-23 12:05:40
+Silence the Echo	addcost	2026-12-23 12:05:40
+Stir Up Trouble	addcost	2026-12-23 12:05:40
+Deadly Precision	addcost	2026-12-23 12:05:40
+Trash for Treasure	addcost	2026-12-23 12:05:40
+Fling	addcost	2026-12-23 12:05:40
+Skeletal Scrying	addcost	2026-12-23 12:05:40
+Raphael, Ninja Destroyer	mana	2026-12-23 12:05:53
