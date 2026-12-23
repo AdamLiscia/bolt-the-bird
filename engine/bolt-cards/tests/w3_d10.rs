@@ -245,6 +245,7 @@ fn next_turn(g: &mut Game) {
 fn every_lane_w3_d10_card_is_supported() {
     // Parked (each needs a bolt-core piece or an ungrown token):
     // Sam, Loyal Attendant: no cost reduction for the activated abilities of Foods you control
+    // Honor Troll: needs replacement-effect order choice
     // Banish to Another Universe: no affinity for historic permanents (Reduction has only their total mana value)
     // Battle Mammoth: no "a permanent you control becomes the target" trigger (creatures only)
     // The Curse of Fenric: no per-player up-to-one destroy with a token for each; no become-a-named-Horror effect
@@ -496,20 +497,58 @@ fn fight_for_the_throne_waits_for_the_creature_to_die_later_this_turn() {
     assert_eq!(g.monarch.map(|m| m.0), Some(0));
 }
 
+/// Seat 0's main phase with its commander and both creatures' fight done: the Angel lives, and
+/// any spell of seat 0's can be cast at instant speed this turn. Then a Bolt kills the Angel, and
+/// play stops as soon as it has died.
+fn fight_then_bolt(commander_out: bool) -> (Game, ObjId) {
+    let mut g = game_with(2, 8);
+    let bello = g.commanders[0].unwrap();
+    if commander_out {
+        cast_with(&mut g, bello, first);
+        turn_of(&mut g, 5, 0);
+    }
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let wind = hand(&mut g, 0, "Borne Upon a Wind");
+    cast_with(&mut g, wind, first);
+    let c = hand(&mut g, 0, "Fight for the Throne");
+    cast_with(&mut g, c, pick(vec![on(mine), on(angel)]));
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield, "3 damage to a 4/4");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(on(angel)));
+    while g.obj(angel).zone == Zone::Battlefield {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert_eq!(g.monarch, None);
+    (g, bello)
+}
+
 #[test]
-fn honor_troll_gains_one_more_life_and_grows_at_twenty_five() {
-    let mut g = game2();
-    let troll = put(&mut g, 0, "Honor Troll");
-    put(&mut g, 0, "Soul Warden");
-    g.players[0].life = 21;
-    let a = hand(&mut g, 0, "Grizzly Bears");
-    cast_with(&mut g, a, first);
-    assert_eq!(g.players[0].life, 23, "1 plus 1");
-    assert_eq!((g.power(troll), g.toughness(troll)), (2, 3));
-    let b = hand(&mut g, 0, "Grizzly Bears");
-    cast_with(&mut g, b, first);
-    assert_eq!(g.players[0].life, 25);
-    assert_eq!((g.power(troll), g.toughness(troll)), (4, 4));
+fn fight_for_the_throne_checks_the_commander_again_on_resolution() {
+    // There as the creature dies: it triggers. Gone before it resolves: nothing (CR 603.4).
+    let (mut g, bello) = fight_then_bolt(true);
+    assert_eq!(g.items.len(), 1, "the trigger");
+    let murder = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(murder));
+    run(&mut g, pick(vec![on(bello)]));
+    assert_ne!(g.obj(bello).zone, Zone::Battlefield);
+    assert_eq!(g.monarch, None);
+}
+
+#[test]
+fn fight_for_the_throne_checks_the_commander_as_the_creature_dies() {
+    // Absent as the creature dies: it never triggers (CR 603.4), so casting the commander right
+    // away (with flash) doesn't help.
+    let (mut g, bello) = fight_then_bolt(false);
+    let triggers = g.items.len();
+    act(&mut g, Action::Cast(bello));
+    settle(&mut g);
+    assert_eq!(g.obj(bello).zone, Zone::Battlefield);
+    assert_eq!(g.monarch, None, "{triggers} trigger(s) on the stack");
+    assert_eq!(triggers, 0);
 }
 
 #[test]

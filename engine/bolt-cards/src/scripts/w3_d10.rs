@@ -55,20 +55,6 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::Never, Condition::ControlCommander, vec![], vec![Effect::BecomeMonarch]);
             },
         ),
-        // As Angel of Vitality.
-        "Honor Troll" => s(
-            &[
-                "If you would gain life, you gain that much life plus 1 instead.",
-                "This creature gets +2/+1 as long as you have 25 or more life.",
-            ],
-            |d, _| {
-                d.lp_a.life_gain_plus_one = true;
-                static_on(d, Scope::This, false, Keywords::NONE);
-                let st = d.statics.last_mut().expect("a static");
-                (st.power, st.toughness) = (2, 1);
-                st.condition = Some(StaticCondition::LifeAtLeast(25));
-            },
-        ),
         // As Abzan Falconer.
         "Abzan Battle Priest" => s(
             &["Outlast {W}", "Each creature you control with a +1/+1 counter on it has lifelink."],
@@ -272,7 +258,6 @@ pub const W3_D10_SCRIPTED: &[&str] = &[
     "Goblin Medics",
     "Lessons from Life",
     "Fight for the Throne",
-    "Honor Troll",
     "Abzan Battle Priest",
     "Artistic Refusal",
     "Red Death, Shipwrecker",
