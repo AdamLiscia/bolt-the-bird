@@ -41412,6 +41412,7 @@ impl Game {
                 }
             }
         }
+        self.w4c_control_cleanup_order(); // CR 613.7 (game/w4c_control.rs)
         let (active, turn) = (self.active, self.turn);
         let (done, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.control_until_your_next_turn)
             .into_iter()

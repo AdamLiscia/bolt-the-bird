@@ -100,3 +100,22 @@ Talon Gates of Madara	control: phases back in after its controller left
 Teferi's Protection	control: phases back in after its controller left
 Teferi, Master of Time	control: phases back in after its controller left
 Unite the Coalition	control: phases back in after its controller left
+
+# Two-player games too. First difference: a cleanup step where one of these ends on a permanent that another
+# control effect is on as well (CR 514.2, 613.7): it goes to whoever the effects that stay say, else to who had it first.
+Act of Aggression	control: two control effects on one permanent at cleanup
+Captivating Crew	control: two control effects on one permanent at cleanup
+Claim the Firstborn	control: two control effects on one permanent at cleanup
+Dominus of Fealty	control: two control effects on one permanent at cleanup
+Flayer of Loyalties	control: two control effects on one permanent at cleanup
+Goatnap	control: two control effects on one permanent at cleanup
+Hideous Taskmaster	control: two control effects on one permanent at cleanup
+In the Darkness Bind Them	control: two control effects on one permanent at cleanup
+Involuntary Employment	control: two control effects on one permanent at cleanup
+Jet's Brainwashing	control: two control effects on one permanent at cleanup
+Malevolent Whispers	control: two control effects on one permanent at cleanup
+Mass Mutiny	control: two control effects on one permanent at cleanup
+The Nipton Lottery	control: two control effects on one permanent at cleanup
+Treasure Nabber	control: two control effects on one permanent at cleanup
+Word of Seizing	control: two control effects on one permanent at cleanup
+Zealous Conscripts	control: two control effects on one permanent at cleanup

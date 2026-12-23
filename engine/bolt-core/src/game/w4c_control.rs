@@ -416,7 +416,7 @@ impl Game {
 
     /// Takes the older lists' effects on `x` into the record, as older than what comes next.
     fn w4c_control_take_in(&mut self, x: ObjId) {
-        let mut left = self.w4c_control_outside(x);
+        let left = self.w4c_control_outside(x);
         if left.is_empty() {
             return;
         }
@@ -424,13 +424,22 @@ impl Game {
         // Each gives it to who the next one had it from: back from its controller now.
         let mut cur = self.obj(x).controller;
         let mut chain = Vec::new();
-        while !left.is_empty() {
-            let i = left
-                .iter()
-                .rposition(|e| e.1 == Some(cur))
-                .or_else(|| left.iter().rposition(|e| e.1.is_none()))
-                .unwrap_or(left.len() - 1);
-            let (before, to, ends) = left.remove(i);
+        let listed: Vec<W4cControlListed> = left
+            .iter()
+            .enumerate()
+            .map(|(i, &(before, to, ends))| {
+                let list = match ends {
+                    W4cControlEnds::OnBattlefield(..) => 0,
+                    W4cControlEnds::Shielded => 1,
+                    W4cControlEnds::Attached(..) | W4cControlEnds::Controls(..) => 2,
+                    W4cControlEnds::EndOfTurnOf(..) => 3,
+                    _ => 4,
+                };
+                (list, i, before, to)
+            })
+            .collect();
+        for i in W4cControlState::order(&listed, cur, self.obj(x).owner) {
+            let (before, to, ends) = left[i];
             chain.push(W4cControlEntry {
                 x,
                 zcc,
@@ -766,6 +775,129 @@ impl Game {
         self.w4cl.delayed.retain(|d| !who.contains(&d.2.controller));
     }
 
+    /// The older lists' effects on `x`, by list, each list oldest first.
+    fn w4c_control_lists(&self, x: ObjId) -> Vec<W4cControlListed> {
+        let here = (x, self.obj(x).zcc);
+        let mut v: Vec<W4cControlListed> = Vec::new();
+        for (i, e) in self.lppa.control_while_on_battlefield.iter().enumerate() {
+            if (e.0, e.1) == here {
+                v.push((0, i, e.5, Some(e.4)));
+            }
+        }
+        for (i, e) in self.control_while_shielded.iter().enumerate() {
+            if (e.0, e.1) == here {
+                v.push((1, i, e.3, Some(e.2)));
+            }
+        }
+        for (i, e) in self.control_while.iter().enumerate() {
+            if (e.0, e.1) == here {
+                v.push((2, i, e.5, Some(e.4)));
+            }
+        }
+        for (i, e) in self.control_until_your_next_turn.iter().enumerate() {
+            if (e.0, e.1) == here {
+                v.push((3, i, e.2, Some(e.3)));
+            }
+        }
+        for (i, e) in self.control_until_eot.iter().enumerate() {
+            if (e.0, e.1) == here {
+                v.push((4, i, e.2, None));
+            }
+        }
+        v
+    }
+
+    /// The effects `left` on `x`, oldest first, as (list, place in it, who it gives it to), and who
+    /// has it without them.
+    fn w4c_control_chain(
+        &self,
+        x: ObjId,
+        left: &[W4cControlListed],
+    ) -> (Vec<(u8, usize, PlayerId)>, PlayerId) {
+        let o = self.obj(x);
+        let mut cur = o.controller;
+        let mut chain = Vec::new();
+        for i in W4cControlState::order(left, cur, o.owner) {
+            let (list, at, before, to) = left[i];
+            chain.push((list, at, to.unwrap_or(cur)));
+            cur = before;
+        }
+        chain.reverse();
+        (chain, cur)
+    }
+
+    /// Who the effect at place `at` of `list` falls back to.
+    fn w4c_control_list_before(&mut self, list: u8, at: usize, q: PlayerId) {
+        match list {
+            0 => self.lppa.control_while_on_battlefield[at].5 = q,
+            1 => self.control_while_shielded[at].3 = q,
+            2 => self.control_while[at].5 = q,
+            3 => self.control_until_your_next_turn[at].2 = q,
+            _ => self.control_until_eot[at].2 = q,
+        }
+    }
+
+    /// Takes these (list, place in it) out of the older lists.
+    fn w4c_control_unlist(&mut self, mut over: Vec<(u8, usize)>) {
+        over.sort_unstable();
+        for (list, at) in over.into_iter().rev() {
+            match list {
+                0 => {
+                    self.lppa.control_while_on_battlefield.remove(at);
+                }
+                1 => {
+                    self.control_while_shielded.remove(at);
+                }
+                2 => {
+                    self.control_while.remove(at);
+                }
+                3 => {
+                    self.control_until_your_next_turn.remove(at);
+                }
+                _ => {
+                    self.control_until_eot.remove(at);
+                }
+            }
+        }
+    }
+
+    /// Hook of `Game::finish_cleanup`, for every game, before the older lists' effects that end now
+    /// hand anything back. Of two or more on one permanent, each ending one hands it to whoever the
+    /// effects that stay give it to, the newest first (CR 613.7), else to who had it before them all;
+    /// if that's its controller already, it hands back nothing. One alone is left as it is.
+    pub(super) fn w4c_control_cleanup_order(&mut self) {
+        let (active, turn) = (self.active, self.turn);
+        let ends = |e: &(ObjId, u32, PlayerId, PlayerId, u32)| e.3 == active && turn > e.4;
+        let longer = self.control_until_your_next_turn.iter().filter(|e| ends(e));
+        let mut xs: Vec<ObjId> = longer.map(|e| e.0).collect();
+        xs.extend(self.control_until_eot.iter().map(|e| e.0));
+        xs.sort_unstable_by_key(|x| x.0);
+        xs.dedup();
+        for x in xs {
+            let left = self.w4c_control_lists(x);
+            if left.len() < 2 || self.obj(x).zone != Zone::Battlefield {
+                continue;
+            }
+            let (chain, mut under) = self.w4c_control_chain(x, &left);
+            let mut ending: Vec<(u8, usize)> = Vec::new();
+            for (list, at, to) in chain {
+                if list == 4 || (list == 3 && ends(&self.control_until_your_next_turn[at])) {
+                    ending.push((list, at));
+                } else {
+                    self.w4c_control_list_before(list, at, under);
+                    under = to;
+                }
+            }
+            if under == self.obj(x).controller {
+                self.w4c_control_unlist(ending);
+            } else {
+                for (list, at) in ending {
+                    self.w4c_control_list_before(list, at, under);
+                }
+            }
+        }
+    }
+
     /// Hook of `Game::remove_left_players`, for every game, not only those with a card of this lane:
     /// in the older lists of temporary control effects, those giving a player who left control end,
     /// and the others fall back to whoever has it without them (CR 800.4a, 800.4b), its owner at
@@ -779,86 +911,23 @@ impl Game {
             if gone(owner) {
                 continue; // it leaves too
             }
-            // (list, place in it, who had it before, who it gives it to where the list says).
-            let mut left: Vec<(u8, usize, PlayerId, Option<PlayerId>)> = Vec::new();
-            for (i, e) in self.lppa.control_while_on_battlefield.iter().enumerate() {
-                if (e.0, e.1) == (x, zcc) {
-                    left.push((0, i, e.5, Some(e.4)));
-                }
-            }
-            for (i, e) in self.control_while_shielded.iter().enumerate() {
-                if (e.0, e.1) == (x, zcc) {
-                    left.push((1, i, e.3, Some(e.2)));
-                }
-            }
-            for (i, e) in self.control_while.iter().enumerate() {
-                if (e.0, e.1) == (x, zcc) {
-                    left.push((2, i, e.5, Some(e.4)));
-                }
-            }
-            for (i, e) in self.control_until_your_next_turn.iter().enumerate() {
-                if (e.0, e.1) == (x, zcc) {
-                    left.push((3, i, e.2, Some(e.3)));
-                }
-            }
-            for (i, e) in self.control_until_eot.iter().enumerate() {
-                if (e.0, e.1) == (x, zcc) {
-                    left.push((4, i, e.2, None));
-                }
-            }
-            let touched = |e: &(u8, usize, PlayerId, Option<PlayerId>)| gone(e.2) || e.3.is_some_and(gone);
+            let left = self.w4c_control_lists(x);
+            let touched = |e: &W4cControlListed| gone(e.2) || e.3.is_some_and(gone);
             if left.is_empty() || !(gone(now) || left.iter().any(touched)) {
                 continue;
             }
-            // Newest first, as `w4c_control_take_in`: each gives it to who the next one had it from.
-            let mut cur = now;
-            let mut chain: Vec<(u8, usize, PlayerId)> = Vec::new();
-            while !left.is_empty() {
-                let i = left
-                    .iter()
-                    .rposition(|e| e.3 == Some(cur))
-                    .or_else(|| left.iter().rposition(|e| e.3.is_none()))
-                    .unwrap_or(left.len() - 1);
-                let (list, at, before, to) = left.remove(i);
-                chain.push((list, at, to.unwrap_or(cur)));
-                cur = before;
-            }
+            let (chain, cur) = self.w4c_control_chain(x, &left);
             let mut under = if gone(cur) { owner } else { cur };
             let mut over: Vec<(u8, usize)> = Vec::new();
-            for (list, at, to) in chain.into_iter().rev() {
+            for (list, at, to) in chain {
                 if gone(to) {
                     over.push((list, at));
                     continue;
                 }
-                match list {
-                    0 => self.lppa.control_while_on_battlefield[at].5 = under,
-                    1 => self.control_while_shielded[at].3 = under,
-                    2 => self.control_while[at].5 = under,
-                    3 => self.control_until_your_next_turn[at].2 = under,
-                    _ => self.control_until_eot[at].2 = under,
-                }
+                self.w4c_control_list_before(list, at, under);
                 under = to;
             }
-            over.sort_unstable();
-            for (list, at) in over.into_iter().rev() {
-                match list {
-                    0 => {
-                        self.lppa.control_while_on_battlefield.remove(at);
-                    }
-                    1 => {
-                        self.control_while_shielded.remove(at);
-                    }
-                    2 => {
-                        self.control_while.remove(at);
-                    }
-                    3 => {
-                        self.control_until_your_next_turn.remove(at);
-                    }
-                    _ => {
-                        self.control_until_eot.remove(at);
-                    }
-                }
-            }
+            self.w4c_control_unlist(over);
             if gone(now) {
                 self.w4c_control_out_of_combat(x, under); // CR 506.4
                 let turn = self.turn;
@@ -1788,7 +1857,58 @@ impl Game {
     }
 }
 
+/// An effect in one of the older lists of temporary control effects: (list, place in it, who had the
+/// permanent before, who it gives it to where the list says).
+type W4cControlListed = (u8, usize, PlayerId, Option<PlayerId>);
+
 impl W4cControlState {
+    /// The order of one permanent's effects, newest first, as places in `left`. Each list is in order
+    /// itself; between them, each effect gives it to who the next newer one had it from, from its
+    /// controller `now` back, if possible to its owner.
+    fn order(left: &[W4cControlListed], now: PlayerId, owner: PlayerId) -> Vec<usize> {
+        fn go(
+            left: &[W4cControlListed],
+            cur: PlayerId,
+            first: Option<PlayerId>,
+            path: &mut Vec<usize>,
+        ) -> bool {
+            if path.len() == left.len() {
+                return first.is_none_or(|q| q == cur);
+            }
+            for list in 0..=4 {
+                let last = (0..left.len())
+                    .rev()
+                    .find(|i| left[*i].0 == list && !path.contains(i));
+                let Some(i) = last.filter(|&i| left[i].3.is_none_or(|to| to == cur)) else {
+                    continue;
+                };
+                path.push(i);
+                if go(left, left[i].2, first, path) {
+                    return true;
+                }
+                path.pop();
+            }
+            false
+        }
+        let mut path = Vec::new();
+        if left.len() <= 8 && (go(left, now, Some(owner), &mut path) || go(left, now, None, &mut path)) {
+            return path;
+        }
+        // Something no list knows of happened in between: as far as they fit.
+        let (mut rest, mut cur): (Vec<usize>, PlayerId) = ((0..left.len()).collect(), now);
+        while !rest.is_empty() {
+            let i = rest
+                .iter()
+                .rposition(|&i| left[i].3 == Some(cur))
+                .or_else(|| rest.iter().rposition(|&i| left[i].3.is_none()))
+                .unwrap_or(rest.len() - 1);
+            let i = rest.remove(i);
+            path.push(i);
+            cur = left[i].2;
+        }
+        path
+    }
+
     /// "It loses all abilities", until its source is gone.
     fn suppression(zcc: u32) -> TypeChange {
         TypeChange {
