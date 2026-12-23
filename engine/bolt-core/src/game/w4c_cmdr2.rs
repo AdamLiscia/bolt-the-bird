@@ -158,7 +158,10 @@ impl Game {
                 }
             }
             W4cCmdr2Effect::TokenIfOpponentLostLife { n, def } => {
-                if self.opponents(p).any(|q| self.life_lost_now(q) >= n) {
+                // One who has left the game counts too, by what is known of them last (CR 800.4i).
+                // Lane bugs102 writes one function for "lost life this turn" over all seats; at the
+                // merge, use that here.
+                if (0..self.n_players()).any(|q| q != p && self.life_lost_now(q) >= n) {
                     self.create_token(p, def);
                 }
             }
