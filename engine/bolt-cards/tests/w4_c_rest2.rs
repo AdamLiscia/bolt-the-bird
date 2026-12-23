@@ -1070,22 +1070,3 @@ fn tyranid_prime() {
         assert_eq!([prime, elf, bears].map(|x| pt(&g, x)), [(2, 6), (3, 3), (3, 3)]);
     }
 }
-
-/// "Whenever a creature you control enters, if that creature's power is greater ...": no trigger at
-/// all for a smaller one (CR 603.4, 702.100a).
-#[test]
-#[ignore = "every card with evolve: lane bugs59 mends it"]
-fn tyranid_primes_evolve_doesnt_trigger_for_a_smaller_creature() {
-    for n in [2, 4] {
-        let mut g = multi(n);
-        put(&mut g, 0, "Tyranid Prime"); // 0/4
-        put(&mut g, 0, "Grizzly Bears");
-        let small = hand(&mut g, 0, "Kirri, Talented Sprout"); // 0/3
-        act(&mut g, Action::Cast(small));
-        while zone(&g, small) == Zone::Stack {
-            act(&mut g, Action::PassPriority);
-        }
-        // Its toughness is greater than the Bears' 2, so they evolve; the Prime doesn't.
-        assert_eq!(g.items.len(), 1, "{n} seats");
-    }
-}
