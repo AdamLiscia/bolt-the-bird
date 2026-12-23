@@ -702,6 +702,9 @@ impl Game {
     /// `q` loses the game now, outside the state-based check ("that player loses the game"; the
     /// caller checked "can't lose"). Two players: the other one wins at once. More: `q` leaves.
     pub(crate) fn lose_game_now(&mut self, q: PlayerId) {
+        if self.w4r.on && self.w4r_lose_instead(q) {
+            return; // Exquisite Archangel (game/w4c_replace.rs)
+        }
         self.players[q].lost = true;
         self.events.push(Event::Lost { player: q });
         if self.n_players() == 2 {

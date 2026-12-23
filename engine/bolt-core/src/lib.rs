@@ -47,6 +47,7 @@ pub use card::{LpPbExt, LpPbGrant, LpPbManaUse};
 pub use card::{LpVActivated, LpVExt};
 pub use card::{Suppression, TriggerDoubler};
 pub use card::{W3cHCost, W3cHExt};
+pub use card::{W4cReplaceDies, W4cReplaceExt};
 pub use effect::G13Effect;
 pub use effect::G5Effect;
 pub use effect::G9Effect;
@@ -84,6 +85,7 @@ pub use effect::MpPbEffect;
 pub use effect::MpPdEffect;
 pub use effect::RestrictedManaUse;
 pub use effect::W3cFEffect;
+pub use effect::W4cReplaceEffect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,
@@ -113,6 +115,7 @@ pub use game::w4c_batch::{
 pub use game::w4c_eachpick::{W4cEachpickAsk, W4cEachpickEffect, W4cEachpickWhat};
 pub use game::w4c_gaps1::{W4cGaps1Ask, W4cGaps1Effect, W4cGaps1If, W4cGaps1When};
 pub use game::w4c_oneoff2::{W4cOneoff2Ask, W4cOneoff2Cond, W4cOneoff2Effect, W4cOneoff2When};
+pub use game::w4c_replace::W4cReplaceAsk;
 pub use game::w4c_restrict::{
     W4cRestrictAsk, W4cRestrictBlockers, W4cRestrictEffect, W4cRestrictExt, W4cRestrictGoal,
     W4cRestrictHolds, W4cRestrictOn, W4cRestrictPlayers, W4cRestrictRule, W4cRestrictSpells,
