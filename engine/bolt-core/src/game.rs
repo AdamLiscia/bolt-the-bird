@@ -9057,6 +9057,9 @@ impl Game {
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
         }
+        if from == Zone::Hand && to == Zone::Battlefield {
+            self.w4b12_copy_made(id); // a token copy: Chatterfang (game/w4c_bugs12.rs)
+        }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
             return;
@@ -21936,6 +21939,7 @@ impl Game {
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
             }
+            self.w4b12_copies_before_effect(); // Chatterfang (game/w4c_bugs12.rs)
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
@@ -40342,6 +40346,7 @@ impl Game {
             }
             self.after_choice = None;
         }
+        self.w4b12_copies_extras(); // Chatterfang (game/w4c_bugs12.rs)
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
         }

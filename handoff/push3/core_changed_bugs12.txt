@@ -9,3 +9,10 @@ Verity Circle	bugs12-1: creatures tapped by something else while attackers are d
 # 4: a declined dredge no longer lets the two draws double again. Only with a card that has or gives dredge.
 Alhammarret's Archive	bugs12-4: doubles a draw once when dredge is declined
 Teferi's Ageless Insight	bugs12-4: doubles a draw once when dredge is declined
+
+# 5: tokens that are copies come with the extra tokens too. Only with a card that creates token copies.
+Chatterfang, Squirrel General	bugs12-5: "those tokens plus" for token copies
+Peregrin Took	bugs12-5: "those tokens plus" for token copies
+Quina, Qu Gourmet	bugs12-5: "those tokens plus" for token copies
+Stridehangar Automaton	bugs12-5: "those tokens plus" for token copies
+Xorn	bugs12-5: "those tokens plus" for token copies

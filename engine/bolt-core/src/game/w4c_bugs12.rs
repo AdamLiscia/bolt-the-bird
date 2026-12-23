@@ -1,6 +1,20 @@
 //! Push 4, lane bugs12: rules fixes. State and helpers; the hooks are one-liners where each fault was.
 use super::*;
 
+/// Token copies one player is creating at once, for "those tokens plus ..." (Chatterfang).
+#[derive(Clone, Debug)]
+struct CopiesMade {
+    p: PlayerId,
+    /// What applies, as the first of them was created: for each token, for all of them, for all of
+    /// them if one is this token (Xorn), and for all of them if one is an artifact.
+    each: Vec<usize>,
+    once: Vec<usize>,
+    once_if_made: Vec<usize>,
+    once_if_artifact: Vec<usize>,
+    /// The tokens: their definitions, and whether they're creatures and artifacts.
+    made: Vec<(usize, bool, bool)>,
+}
+
 /// Lane bugs12's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cBugs12State {
@@ -10,6 +24,8 @@ pub struct W4cBugs12State {
     archived: Vec<PlayerId>,
     /// The draw being made now is one of those, this player's.
     archived_now: Option<PlayerId>,
+    /// Token copies whose "those tokens plus ..." extras are still to be created.
+    copies: Vec<CopiesMade>,
 }
 
 /// Whether the card itself has scavenge (CR 702.97), so its power must be noted as it's exiled.
@@ -46,6 +62,87 @@ impl Game {
     /// The queued draw is over, however it went.
     pub(super) fn w4b12_queued_done(&mut self) {
         self.w4b12.archived_now = None;
+    }
+    /// `zone_triggers`' hook: `id`, just put onto the battlefield from `Hand`, is noted if it's a token
+    /// copy that was created. (`create_token` sees to other tokens' extras.)
+    pub(super) fn w4b12_copy_made(&mut self, id: ObjId) {
+        let o = self.obj(id);
+        let created = o.copy_token && o.zone == Zone::Battlefield;
+        if !created || self.token_replacing || self.lpjn.not_created {
+            return;
+        }
+        let (p, def, types) = (o.controller, o.def, self.types_of(id));
+        let i = self.w4b12.copies.iter().position(|c| c.p == p);
+        let i = i.unwrap_or_else(|| {
+            let sources: Vec<ObjId> = self
+                .permanents(p)
+                .filter(|&x| x != id && !self.lost_abilities(x))
+                .collect();
+            let of = |f: fn(&CardDef) -> Option<usize>| {
+                sources.iter().filter_map(|&x| f(self.def_of(x))).collect()
+            };
+            let batch = CopiesMade {
+                p,
+                each: of(|d| d.tokens_plus_each),
+                once: of(|d| d.tokens_plus_one),
+                once_if_made: of(|d| d.treasures_plus_one),
+                once_if_artifact: of(|d| d.artifact_tokens_plus_one),
+                made: Vec::new(),
+            };
+            self.w4b12.copies.push(batch);
+            self.w4b12.copies.len() - 1
+        });
+        self.w4b12.copies[i]
+            .made
+            .push((def, types.creature, types.artifact));
+    }
+
+    /// `continue_resolving`'s hook, before each effect: the noted copies' extras, unless the next
+    /// effect goes on creating copies in the same event (a kicked Rite of Replication).
+    pub(super) fn w4b12_copies_before_effect(&mut self) {
+        let next = self.resolving.as_ref().and_then(|r| r.remaining.front());
+        if !matches!(next, Some(Effect::CopyToken { .. })) {
+            self.w4b12_copies_extras();
+        }
+    }
+
+    /// "Those tokens plus ...": creates the extras of the noted token copies.
+    pub(super) fn w4b12_copies_extras(&mut self) {
+        for c in std::mem::take(&mut self.w4b12.copies) {
+            let p = c.p;
+            if self.has_left(p) {
+                continue;
+            }
+            // As many as the tokens, which a doubler already multiplied. One for creature tokens only
+            // (Ojer Taq) multiplies a creature that comes with a noncreature.
+            for &t in &c.each {
+                let creature = self.defs[t].types.creature;
+                let more = self.creature_token_tripling(p, creature);
+                let n = c.made.iter().map(|m| if m.1 { 1 } else { more }).sum();
+                self.w4b12_extra_tokens(p, t, n);
+            }
+            let same = |t: &&usize| c.made.iter().any(|m| m.0 == **t);
+            let artifact = c.made.iter().any(|m| m.2);
+            let once = c.once.iter().chain(c.once_if_made.iter().filter(same));
+            for &t in once.chain(c.once_if_artifact.iter().filter(|_| artifact)) {
+                let creature = self.defs[t].types.creature;
+                let n = self.token_doubling(p) * self.creature_token_tripling(p, creature);
+                self.w4b12_extra_tokens(p, t, n);
+            }
+        }
+    }
+
+    fn w4b12_extra_tokens(&mut self, p: PlayerId, def: usize, n: i32) {
+        self.token_replacing = true;
+        for _ in 0..n {
+            if self.is_over() {
+                break; // a loop cap ended the game
+            }
+            let id = self.add_card(p, def, Zone::Battlefield);
+            self.obj_mut(id).since_turn = self.turn;
+            self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);
+        }
+        self.token_replacing = false;
     }
 }
 

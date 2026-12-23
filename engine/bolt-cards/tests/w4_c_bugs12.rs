@@ -345,3 +345,60 @@ fn alhammarrets_archive_doubles_each_of_two_draws() {
         }
     }
 }
+
+// ---------------------------------------------------------------- 5. Token copies: "those tokens plus ..."
+
+/// Seat 0's tokens as it copies its Grizzly Bears, once or (kicked) five times:
+/// (Bears, Squirrels, Foods).
+fn copied(n: usize, kicked: bool, with: &[&str]) -> (usize, usize, usize) {
+    let mut g = multi(n);
+    for name in with {
+        put(&mut g, 0, name);
+    }
+    put(&mut g, n - 1, "Peregrin Took"); // another player's doesn't apply
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let rite = hand(&mut g, 0, "Rite of Replication");
+    let cast = if kicked {
+        Action::CastKicked(rite)
+    } else {
+        Action::Cast(rite)
+    };
+    act(&mut g, cast);
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    for q in 1..n {
+        assert!(tokens(&g, q, "Food").is_empty() && tokens(&g, q, "Squirrel").is_empty());
+    }
+    let count = |name| tokens(&g, 0, name).len();
+    (count("Grizzly Bears"), count("Squirrel"), count("Food"))
+}
+
+#[test]
+fn token_copies_come_with_chatterfangs_and_peregrin_tooks_extras() {
+    let both = ["Chatterfang, Squirrel General", "Peregrin Took"];
+    for n in [2, 4] {
+        assert_eq!(copied(n, false, &[]), (1, 0, 0));
+        assert_eq!(copied(n, false, &both), (1, 1, 1));
+        // One event: a Squirrel for each of the five, but one Food.
+        assert_eq!(copied(n, true, &both), (5, 5, 1));
+    }
+}
+
+#[test]
+fn a_doubler_doesnt_double_chatterfangs_squirrels_twice_for_token_copies() {
+    let with = ["Chatterfang, Squirrel General", "Parallel Lives"];
+    for n in [2, 4] {
+        assert_eq!(copied(n, false, &with), (2, 2, 0));
+    }
+}
+
+#[test]
+fn a_token_copy_of_peregrin_took_adds_nothing_to_its_own_creation() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let took = put(&mut g, n - 1, "Peregrin Took");
+        let rite = hand(&mut g, 0, "Rite of Replication");
+        cast_with(&mut g, rite, pick(vec![Target::Object(took)]));
+        assert_eq!(tokens(&g, 0, "Peregrin Took").len(), 1);
+        assert!(tokens(&g, 0, "Food").is_empty());
+    }
+}
