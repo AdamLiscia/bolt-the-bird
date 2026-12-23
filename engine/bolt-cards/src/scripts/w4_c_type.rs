@@ -371,7 +371,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Afterlife from the Loam" => s(
-            &["For each player, choose up to one target creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're Zombies in addition to their other types."],
+            &["Delve", "For each player, choose up to one target creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're Zombies in addition to their other types."],
             |d, _| {
                 d.mana_ext.delve = true;
                 let zombies = W4cBecome { subtypes: &["Zombie"], ..W4cBecome::default() };

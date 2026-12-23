@@ -35865,8 +35865,8 @@ impl Game {
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::LaneW4cType(e) => self.w4ty_effect(item, legal, e), // game/w4c_type.rs
-            Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
-            Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
+            Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e),    // game/w3c_b.rs
+            Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e),    // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
