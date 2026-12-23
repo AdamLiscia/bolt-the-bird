@@ -31681,7 +31681,7 @@ impl Game {
                 let attacking = self.combat.as_ref().map_or(0, |c| {
                     c.attackers
                         .iter()
-                        .filter(|&&a| self.obj(a).controller != p)
+                        .filter(|&&a| self.obj(a).controller != p && self.w4c_bugs11_attacks(a, p))
                         .count()
                 });
                 if attacking > 0 {
@@ -31880,7 +31880,7 @@ impl Game {
                 let n = self.combat.as_ref().map_or(0, |c| {
                     c.attackers
                         .iter()
-                        .filter(|&&a| self.obj(a).controller != p)
+                        .filter(|&&a| self.obj(a).controller != p && self.w4c_bugs11_attacks(a, p))
                         .count()
                 });
                 for _ in 0..n {

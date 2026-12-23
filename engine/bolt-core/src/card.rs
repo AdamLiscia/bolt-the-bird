@@ -4489,6 +4489,8 @@ pub enum MpPcRole {
     /// Lane bugs11: the life paid and the cards drawn are one for each opponent dealt combat damage
     /// this turn (Tymna the Weaver).
     W4cBugs11PerOpponentHit,
+    /// Lane bugs11: its target attacks you or a planeswalker you control (Soul Snare).
+    W4cBugs11AttackingYouOrYours,
     /// "Defending player" / "that player": the script's `Who::EachOpponent` (and "each creature
     /// they control", "each artifact that player controls") is the one player the ability is about
     /// (`Game::mppc_that_player`), and a target an opponent controls must be theirs (annihilator,

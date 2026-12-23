@@ -243,6 +243,10 @@ impl Game {
                 }
                 _ => true,
             },
+            // Soul Snare (game/w4c_bugs11.rs).
+            MpPcRole::W4cBugs11AttackingYouOrYours => {
+                self.w4c_bugs11_attacks_you_or_yours(x, item.controller)
+            }
             _ => true,
         }
     }

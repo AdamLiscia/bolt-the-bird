@@ -152,6 +152,23 @@ impl Game {
             (_, e) => e,
         }
     }
+
+    /// Whether attacker `x` counts as "attacking you" for `p`: it attacks them, not another player,
+    /// a planeswalker or a battle (CR 506.2, 508.1b). Two players: every attacker, as before.
+    pub(super) fn w4c_bugs11_attacks(&self, x: ObjId, p: PlayerId) -> bool {
+        self.n_players() == 2 || self.lpo_attacked_player(x) == Some(p)
+    }
+
+    /// More than two players: whether `x` attacks `p` or a planeswalker `p` controls (Soul Snare).
+    pub(super) fn w4c_bugs11_attacks_you_or_yours(&self, x: ObjId, p: PlayerId) -> bool {
+        self.lpo_attacked_player(x) == Some(p)
+            || self.combat.as_ref().is_some_and(|c| {
+                c.attackers.contains(&x)
+                    && c.at_planeswalker
+                        .iter()
+                        .any(|&(a, w)| a == x && self.obj(w).controller == p && self.types_of(w).planeswalker)
+            })
+    }
 }
 
 #[cfg(test)]
