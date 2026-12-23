@@ -1,0 +1,2 @@
+# Core lane bugs86 (core-w4-bugs86): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+Rakdos, Patron of Chaos	bugs86: draws two cards when the opponent declines, not one for each seat (only games of three or more players differ)
