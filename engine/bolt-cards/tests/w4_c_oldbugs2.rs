@@ -256,6 +256,58 @@ fn a_land_that_makes_no_mana_gets_none_added() {
     }
 }
 
+/// A mana ability something else gave the land still works when its own makes nothing: it makes one mana,
+/// so what adds mana to a land tapped for mana adds some (CR 106.12a, 305.6).
+#[test]
+fn a_land_whose_own_ability_makes_nothing_has_its_second_one() {
+    const G: [bool; 5] = [false, false, false, false, true];
+    const B: [bool; 5] = [false, false, true, false, false];
+    let made = |g: &Game, x: ObjId| -> Vec<[bool; 5]> {
+        g.mana_sources(0)
+            .iter()
+            .filter(|e| e.0 == x)
+            .map(|e| e.1.colors)
+            .collect()
+    };
+    for n in [2, 4] {
+        for (land, giver, colors) in [
+            ("Gaea's Cradle", "Yavimaya, Cradle of Growth", G),
+            ("Gaea's Cradle", "Urborg, Tomb of Yawgmoth", B),
+            ("Serra's Sanctum", "Urborg, Tomb of Yawgmoth", B),
+            ("Serra's Sanctum", "Yavimaya, Cradle of Growth", G),
+            ("Serra's Sanctum", "Chromatic Lantern", [true; 5]),
+        ] {
+            let mut g = game_with(n, 0);
+            let x = put(&mut g, 0, land);
+            assert!(made(&g, x).is_empty(), "{land}: nothing to count");
+            put(&mut g, 0, giver);
+            assert_eq!(made(&g, x), [colors], "{land} with {giver}, {n} seats");
+            // By hand: one mana of that color.
+            let mut t = g.clone();
+            t.manual_mana[0] = true;
+            let c = colors.iter().position(|&b| b).unwrap() as u8;
+            act(&mut t, Action::TapForMana(x, c));
+            assert_eq!(t.players[0].pool.len(), 1, "{land} with {giver}");
+            if land == "Gaea's Cradle" {
+                // Not Serra's Sanctum: these are enchantments.
+                for adder in ["Mirari's Wake", "Dictate of Karametra"] {
+                    let mut g = g.clone();
+                    put(&mut g, 0, adder);
+                    assert_eq!(made(&g, x), [colors; 2], "{giver} and {adder}: the same color");
+                }
+            }
+        }
+        // With creatures its own ability makes as much as before.
+        let mut g = game_with(n, 0);
+        let x = put(&mut g, 0, "Gaea's Cradle");
+        put(&mut g, 0, "Yavimaya, Cradle of Growth");
+        for k in 1..4 {
+            put(&mut g, 0, "Grizzly Bears");
+            assert_eq!(made(&g, x), vec![G; k], "{n} seats");
+        }
+    }
+}
+
 #[test]
 fn a_vorinclex_without_abilities_adds_no_mana() {
     for n in [2, 4] {
