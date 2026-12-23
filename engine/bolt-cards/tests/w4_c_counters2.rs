@@ -352,6 +352,40 @@ fn marcus_grows_the_creature_that_hit_or_draws() {
     }
 }
 
+/// Attacks seat `q` with `c`, up to Marcus's trigger on the stack, and seat 0 blinks `c` in response.
+fn hit_then_blink(g: &mut Game, c: ObjId, q: usize) {
+    attack(g, &[(c, q)], first);
+    let mut guard = 0;
+    while g.items.is_empty() {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+    zap(g, "Cloudshift", c, first);
+}
+
+/// CR 400.7, 608.2h: the creature that hit is gone; what it last had counts, and its card's new
+/// object gets nothing.
+#[test]
+fn marcus_remembers_a_blinked_creature_as_it_was() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        for (had, cards) in [(1, 1), (0, 0)] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Marcus, Mutant Mayor");
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            plus(&mut g, bear, had);
+            let before = hands(&g)[0];
+            hit_then_blink(&mut g, bear, q);
+            assert_eq!((g.obj(bear).zone, g.obj(bear).counters), (Zone::Battlefield, 0));
+            assert_eq!(hands(&g)[0], before + cards);
+        }
+    }
+}
+
 #[test]
 fn geometric_nexus_stores_every_players_spells() {
     for n in [2, 4] {
