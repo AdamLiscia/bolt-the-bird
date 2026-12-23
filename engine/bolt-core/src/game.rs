@@ -7581,7 +7581,7 @@ impl Game {
             .count();
         let new: Vec<StackItem> = self.triggered[before..]
             .iter()
-            .filter(|t| t.controller == p && self.obj(t.source).controller == p)
+            .filter(|t| t.controller == p && self.obj(self.w4b4_trigger_source(t)).controller == p)
             .cloned()
             .collect();
         for _ in 0..k {
@@ -17548,6 +17548,7 @@ impl Game {
         if self.grpd.on {
             self.grpd12_attacked(c); // Faramir (game/gr_pd12.rs)
         }
+        let before = self.triggered.len();
         // Martial Impetus: "Whenever enchanted creature attacks".
         let zcc = self.obj(c).zcc;
         let auras: Vec<ObjId> = self
@@ -17622,7 +17623,6 @@ impl Game {
         if self.is_decayed(c) {
             self.obj_mut(c).sacrifice_end_combat = true; // decayed (CR 702.147)
         }
-        let before = self.triggered.len();
         // CR 508.3a: "whenever this creature attacks".
         let whens: Vec<When> = self.def_of(c).triggers.iter().map(|tr| tr.when).collect();
         for (n, w) in whens.into_iter().enumerate() {
@@ -40152,7 +40152,7 @@ impl Game {
                 if !matches!(item.kind, StackKind::Trigger(_)) {
                     continue;
                 }
-                let s = item.source;
+                let s = self.w4b4_trigger_source(&item); // game/w4c_bugs4.rs
                 let creature = self.def_of(s).types.creature || self.types_of(s).creature;
                 let n = thrones
                     .iter()
@@ -40193,7 +40193,7 @@ impl Game {
             if !matches!(item.kind, StackKind::Trigger(_)) {
                 continue;
             }
-            let s = item.source;
+            let s = self.w4b4_trigger_source(&item); // game/w4c_bugs4.rs
             let on_field = self.obj(s).zone == Zone::Battlefield;
             // As it is, or as it last existed if it left (a dies trigger looks back).
             let creature = self.types_of(s).creature || (!on_field && self.def_of(s).types.creature);
@@ -40205,8 +40205,12 @@ impl Game {
             let n = doublers
                 .iter()
                 .filter(|&&(d, c, k)| {
-                    c == item.controller
-                        && self.obj(s).controller == c
+                    // Wizard's Staff and Cloud don't say "you control".
+                    let anyones = matches!(
+                        k,
+                        TriggerDoubler::EquippedCreature | TriggerDoubler::LpFSelfOrItsEquipmentWhileEquipped
+                    );
+                    (anyones || (c == item.controller && self.obj(s).controller == c))
                         && match k {
                             TriggerDoubler::ShamanOrOtherWizard => {
                                 self.has_subtype(s, "Shaman") || (s != d && self.has_subtype(s, "Wizard"))

@@ -7,6 +7,8 @@
 //!   creature attacks, for `Filter::lppa_about_controls` (CR 508.5).
 //! - A player's "hexproof from [color]" and protection from a card type are checked again as a spell or
 //!   ability resolves (CR 608.2b, 702.11c, 702.16b).
+//! - Windcrag Siege, Roaming Throne, Delney and the like look at the creature that has the trigger, not at
+//!   the Aura, Equipment or spell that gave it ([`Game::w4b4_trigger_source`]).
 //! - Shield counters: one prevention effect for all damage dealt at the same time, which takes one
 //!   counter also when the damage can't be prevented (CR 122.1c, 615.12, 615.13).
 
@@ -43,24 +45,66 @@ impl Game {
         used
     }
 
-    /// Who controls the creature `x` is attached to.
-    fn w4b4_host_controller(&self, x: ObjId) -> Option<PlayerId> {
+    /// The creature `x` is attached to.
+    fn w4b4_host(&self, x: ObjId) -> Option<ObjId> {
         let (c, zcc) = self.obj(x).attached_to?;
         let o = self.obj(c);
-        (o.zone == Zone::Battlefield && o.zcc == zcc).then_some(o.controller)
+        (o.zone == Zone::Battlefield && o.zcc == zcc).then_some(c)
     }
 
-    /// Who controls `x`'s trigger for `when`: `own`, `x`'s controller, unless the creature has it.
-    pub(super) fn w4b4_trigger_controller(&self, x: ObjId, when: When, own: PlayerId) -> PlayerId {
-        let granted = self.def_of(x).mana_ext.w4c_bugs4.creature_has_triggers
+    /// Who controls the creature `x` is attached to.
+    fn w4b4_host_controller(&self, x: ObjId) -> Option<PlayerId> {
+        self.w4b4_host(x).map(|c| self.obj(c).controller)
+    }
+
+    /// The permanent that has the triggered ability `item`: the creature, if an Aura, an Equipment,
+    /// Grothama or an effect until end of turn gives it that ability; else its source.
+    pub(super) fn w4b4_trigger_source(&self, item: &StackItem) -> ObjId {
+        let x = item.source;
+        let StackKind::Trigger(n) = item.kind else {
+            return x;
+        };
+        // "Until end of turn, [that creature] gains [a triggered ability]". The combat damage ones don't
+        // carry the creature.
+        let gained = self
+            .granted_attack
+            .iter()
+            .chain(&self.granted_combat_damage)
+            .chain(&self.granted_tapped)
+            .find(|e| e.2 == x && e.3 == n && e.4 == self.turn && item.extra.is_none_or(|c| c == e.0));
+        if let Some(e) = gained {
+            return e.0;
+        }
+        let Some(when) = self.def_of(x).triggers.get(n).map(|t| t.when) else {
+            return x;
+        };
+        match when {
+            When::OtherCreatureAttacksGranted | When::EnchantedControllerGainsLife => item.extra.unwrap_or(x),
+            When::YouCastNoncreature | When::AnotherCreatureDies
+                if self.def_of(x).mana_ext.w4c_bugs4.creature_has_triggers =>
+            {
+                self.w4b4_host(x).unwrap_or(x)
+            }
+            _ if self.w4b4_granted(x, when) => self.w4b4_host(x).unwrap_or(x),
+            _ => x,
+        }
+    }
+
+    /// Whether the creature `x` is attached to has `x`'s attack, combat damage or untap trigger `when`.
+    fn w4b4_granted(&self, x: ObjId, when: When) -> bool {
+        self.def_of(x).mana_ext.w4c_bugs4.creature_has_triggers
             && matches!(
                 when,
                 When::EquippedAttacks
                     | When::EquippedDealsCombatDamageToPlayer
                     | When::EquippedDealsCombatDamageToCreature
                     | When::EnchantedBecomesUntappedOnceEachTurn
-            );
-        if granted {
+            )
+    }
+
+    /// Who controls `x`'s trigger for `when`: `own`, `x`'s controller, unless the creature has it.
+    pub(super) fn w4b4_trigger_controller(&self, x: ObjId, when: When, own: PlayerId) -> PlayerId {
+        if self.w4b4_granted(x, when) {
             self.w4b4_host_controller(x).unwrap_or(own)
         } else {
             own

@@ -141,3 +141,14 @@ Sigarda, Heron's Grace	bugs4: no player hexproof without its abilities
 Spirit of the Hearth	bugs4: no player hexproof without its abilities
 Doubling Season	bugs4: no doubling without its abilities
 Windcrag Siege	bugs4: nothing without its abilities; triggers a creature has; every attack trigger
+# 9: a trigger the creature was given (Aura, Equipment, until end of turn) is the creature's, not the giver's
+# (CR 603.3a, 113.7); Wizard's Staff and Cloud double it whoever controls it.
+Delney, Streetwise Lookout	bugs4: looks at the creature that has the trigger
+Roaming Throne	bugs4: looks at the creature that has the trigger
+Echoes of Eternity	bugs4: looks at the creature that has the trigger
+Cloud, Midgar Mercenary	bugs4: looks at the creature that has the trigger
+Thornbite Staff	bugs4: looks at the creature that has the trigger
+Twinflame Travelers	bugs4: looks at the creature that has the trigger
+Katara, the Fearless	bugs4: looks at the creature that has the trigger
+Sanctum of All	bugs4: looks at the creature that has the trigger
+Veyran, Voice of Duality	bugs4: looks at the creature that has the trigger

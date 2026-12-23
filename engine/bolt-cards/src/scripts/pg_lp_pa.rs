@@ -371,6 +371,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let n = activated(d, "{2}", false, vec![Filter::ANY], vec![lane(LpPaEffect::ExtraDealsDamageToSlot { slot: 0, n: 1 })]);
                 d.activated[n].granted_to_attached = true;
                 d.activated[n].tap_attached = true;
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 on(d, When::AnotherCreatureDies, vec![], vec![Effect::UntapAttached]);
                 let shaman = Filter { triggering: true, controller: Controller::Any, subtype: Some("Shaman"), ..CREATURE };
                 for when in [When::AnotherCreatureYouControlEnters, When::CreatureOpponentControlsEnters] {
