@@ -228,9 +228,7 @@ impl Game {
                     self.players_for(item, legal, who)
                 };
                 for q in players {
-                    let r = &mut self.t8.rad[q];
-                    r.0 += n;
-                    r.1 = Some((src, trigger));
+                    self.w4b93_rad(p, q, n, src, trigger); // game/w4c_bugs93.rs
                 }
             }
             LpNEffect::CreateAmountTokensOnceEachTurn { def } => {

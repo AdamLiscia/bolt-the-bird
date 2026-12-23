@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane bugs93: every counter a player puts asks the same replacements.
+mod w4c_bugs93;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -27647,9 +27649,9 @@ impl Game {
                         }
                     }
                 }
-                let m = self.vorinclex_scale(p, 1); // lane T: Vorinclex
                 for (q, &chosen) in players.iter().enumerate() {
                     if chosen {
+                        let m = self.w4b93_player_counters(p, q, 1); // game/w4c_bugs93.rs
                         let src = self.resolving.as_ref().map(|r| r.item.source);
                         if self.players[q].poison > 0 {
                             self.gain_poison(q, m, src);
@@ -27657,17 +27659,6 @@ impl Game {
                         let pl = &mut self.players[q];
                         if pl.energy > 0 {
                             pl.energy += m.max(0) as u32;
-                        }
-                        if q == p && (self.players[q].poison > 0 || self.players[q].energy > 0) {
-                            // Lae'zel (lane S16): one more of each kind on yourself.
-                            let more = self.s16_laezels(p);
-                            if self.players[q].poison > 0 {
-                                self.gain_poison(q, more, src);
-                            }
-                            let pl = &mut self.players[q];
-                            if pl.energy > 0 {
-                                pl.energy += more.max(0) as u32;
-                            }
                         }
                     }
                 }
@@ -30641,9 +30632,7 @@ impl Game {
             }
             Effect::Energy(n) => {
                 let p = item.controller;
-                let n = n as i32 + if n > 0 { self.s16_laezels(p) } else { 0 }; // Lae'zel (lane S16)
-                self.players[p].energy += n as u32;
-                self.counters_placed(p, n);
+                self.w4b93_energy(p, n as i32); // game/w4c_bugs93.rs
             }
             Effect::CounterSpellOrAbility(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
@@ -30909,9 +30898,7 @@ impl Game {
             }
             Effect::PoisonAmountToOpponent => {
                 let q = self.damaged_player(item); // Etali: "that player"
-                let n = self.vorinclex_scale(item.controller, item.amount.max(0)); // lane T
-                self.gain_poison(q, n, Some(item.source));
-                self.counters_placed(item.controller, n);
+                self.w4b93_poison(item.controller, q, item.amount, item.source);
             }
             Effect::SneakAttack => {
                 let p = item.controller;
@@ -33023,10 +33010,8 @@ impl Game {
                 }
             }
             Effect::PoisonCounters { who, n } => {
-                let n = self.vorinclex_scale(item.controller, n); // lane T: Vorinclex
                 for q in self.players_for(item, legal, who) {
-                    self.gain_poison(q, n, Some(item.source));
-                    self.counters_placed(item.controller, n);
+                    self.w4b93_poison(item.controller, q, n, item.source); // game/w4c_bugs93.rs
                 }
             }
             Effect::GiftExtraTurn => {
@@ -37475,7 +37460,7 @@ impl Game {
             Effect::TargetPlayerPoisonUpTo { slot, n } => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
                     let more = n - self.players[q].poison;
-                    self.gain_poison(q, more, Some(item.source));
+                    self.w4b93_poison(item.controller, q, more, item.source); // game/w4c_bugs93.rs
                 }
             }
             Effect::LoseAllAbilities(slot) => {

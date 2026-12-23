@@ -515,9 +515,7 @@ impl Game {
             LpPcEffect::AttackerGetsTwiceRad { rad } => {
                 let a = self.active;
                 if a != p && item.amount > 0 {
-                    let r = &mut self.t8.rad[a];
-                    r.0 += 2 * item.amount;
-                    r.1 = Some((src, rad as usize));
+                    self.w4b93_rad(p, a, 2 * item.amount, src, rad as usize); // game/w4c_bugs93.rs
                 }
             }
             LpPcEffect::RemoveKindCounterSelf => {

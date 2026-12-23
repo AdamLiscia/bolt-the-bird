@@ -201,9 +201,7 @@ impl Game {
                 let x = item.x as i32;
                 if x > 0 {
                     for q in self.seats() {
-                        let r = &mut self.t8.rad[q];
-                        r.0 += x;
-                        r.1 = Some((src, trigger));
+                        self.w4b93_rad(p, q, x, src, trigger); // game/w4c_bugs93.rs
                     }
                 }
             }

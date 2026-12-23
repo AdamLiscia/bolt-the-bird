@@ -361,7 +361,7 @@ impl Game {
             }
             GrowPcEffect::FynnPoison => {
                 if let Some(q) = item.about {
-                    self.gain_poison(q, 2, Some(src));
+                    self.w4b93_poison(p, q, 2, src); // game/w4c_bugs93.rs
                 }
             }
             GrowPcEffect::ChooseTypeThen { kind, def } => {

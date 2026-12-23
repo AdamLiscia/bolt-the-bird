@@ -1148,13 +1148,13 @@ impl Game {
             }
             W3cHEffect::DoubleYourOwn => {
                 // Each kind a player can have (CR 122.1): poison, energy, experience, rad.
-                let n = self.vorinclex_scale(p, self.players[p].poison);
+                let n = self.w4b93_player_counters(p, p, self.players[p].poison); // game/w4c_bugs93.rs
                 self.gain_poison(p, n, Some(src));
-                let energy = self.vorinclex_scale(p, self.players[p].energy as i32);
+                let energy = self.w4b93_player_counters(p, p, self.players[p].energy as i32);
                 self.players[p].energy += energy.max(0) as u32;
-                let exp = self.vorinclex_scale(p, self.grpd.experience[p] as i32);
+                let exp = self.w4b93_player_counters(p, p, self.grpd.experience[p] as i32);
                 self.grpd.experience[p] += exp.max(0) as u32;
-                let rad = self.vorinclex_scale(p, self.t8.rad[p].0);
+                let rad = self.w4b93_player_counters(p, p, self.t8.rad[p].0);
                 self.t8.rad[p].0 += rad.max(0);
                 self.counters_placed(p, n + energy + exp + rad);
             }

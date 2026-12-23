@@ -466,7 +466,7 @@ impl Game {
             }
             GrowPdEffect::PoisonAboutPlayer => {
                 if let Some(q) = item.about {
-                    self.gain_poison(q, 1, Some(src));
+                    self.w4b93_poison(p, q, 1, src); // game/w4c_bugs93.rs
                 }
             }
             GrowPdEffect::Gluntch { treasure } => {
@@ -1609,7 +1609,9 @@ impl Game {
                 }
             }
             GrowPdEffect::ExperienceCounter => {
-                self.grpd.experience[p] = self.grpd.experience[p].saturating_add(1);
+                let n = self.w4b93_player_counters(p, p, 1); // game/w4c_bugs93.rs
+                self.grpd.experience[p] = self.grpd.experience[p].saturating_add(n.max(0) as u32);
+                self.counters_placed(p, n);
             }
             GrowPdEffect::ReanimateIfExperienceElseHand(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
