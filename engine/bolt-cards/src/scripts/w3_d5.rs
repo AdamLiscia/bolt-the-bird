@@ -181,24 +181,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
-        // The return as Sun Titan's, with Alesha's bound. Cap, as Mayhem Devil's: its own
-        // sacrifice doesn't set off its first ability.
-        "Carmen, Cruel Skymarcher" => s(
-            &[
-                "Whenever a player sacrifices a permanent, put a +1/+1 counter on Carmen and you gain 1 life.",
-                "Whenever Carmen attacks, return up to one target permanent card with mana value less than or equal to Carmen's power from your graveyard to the battlefield.",
-            ],
-            |d, _| {
-                let grow = vec![Effect::CountersSelf { n: 1 }, Effect::GainLife { who: Who::You, n: 1 }];
-                on(d, When::PlayerSacrificesAnother, vec![], grow);
-                let card = Filter {
-                    permanent_cards: true,
-                    mana_value_at_most_source_power: true,
-                    ..graveyard_cards(false, Controller::You)
-                };
-                d.triggers.push(Trigger { when: When::Attacks, ability: up_to(vec![card], vec![Effect::Reanimate(0)]) });
-            },
-        ),
         // The madness as Markov Baron's.
         "Call to the Netherworld" => s(
             &["Return target black creature card from your graveyard to your hand.", "Madness {0}"],
@@ -240,7 +222,6 @@ pub const W3_D5_SCRIPTED: &[&str] = &[
     "Skorpekh Destroyer",
     "Dismantling Blow",
     "Bloodtithe Harvester",
-    "Carmen, Cruel Skymarcher",
     "Call to the Netherworld",
     "Sire of the Storm",
 ];

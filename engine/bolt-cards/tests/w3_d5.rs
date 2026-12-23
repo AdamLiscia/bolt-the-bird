@@ -249,6 +249,7 @@ fn every_lane_w3_d5_card_is_supported() {
     // Prossh, Skyraider of Kher: needs mana spent — no token count from the mana spent in a cast trigger
     // Printlifter Ooze: needs token — 0/0 green Ooze with trample; also no trigger for your creatures being turned face up
     // Vulshok Factory: needs token — X/X colorless Golem artifact creature with haste
+    // Carmen, Cruel Skymarcher: needs a sacrifice trigger that sees its own sacrifice — sacrificing Carmen itself doesn't trigger it
     // H.E.R.B.I.E., Lovable Robot: needs noncreature spell cast this turn — no such trigger condition
     // Retreat to Emeria: needs token — 1/1 white Kor Ally
     // Love Song of Night and Day: needs read ahead — no choice of starting chapter
@@ -764,35 +765,6 @@ fn bloodtithe_harvester_shrinks_by_twice_your_bloods() {
     assert_eq!(g.obj(h2).zone, Zone::Graveyard);
     next_turn(&mut g);
     assert_eq!((g.power(t), g.toughness(t)), (9, 7));
-}
-
-#[test]
-fn carmen_grows_on_sacrifices_and_returns_a_cheap_permanent() {
-    let mut g = game2();
-    let c = put(&mut g, 0, "Carmen, Cruel Skymarcher");
-    let ring = graveyard(&mut g, 0, "Sol Ring");
-    let indrik = graveyard(&mut g, 0, "Affectionate Indrik");
-    let anthem = graveyard(&mut g, 0, "Glorious Anthem");
-    let shock = graveyard(&mut g, 0, "Shock");
-    let theirs = graveyard(&mut g, 1, "Sol Ring");
-    let seer = put(&mut g, 1, "Viscera Seer");
-    act(&mut g, Action::PassPriority);
-    act(&mut g, Action::ActivateWith(seer, 0, seer));
-    settle(&mut g);
-    assert_eq!((counters(&g, c), life(&g)[0]), (1, 41), "any player's sacrifice");
-    let mut offered = Vec::new();
-    attack(&mut g, &[c], 1, |g| {
-        if matches!(g.pending, Pending::ChooseTarget(_)) {
-            offered = object_targets(g);
-            Action::Target(Target::Object(anthem))
-        } else {
-            first(g)
-        }
-    });
-    assert!(offered.contains(&ring) && offered.contains(&anthem));
-    assert!(!offered.contains(&indrik) && !offered.contains(&shock) && !offered.contains(&theirs));
-    assert_eq!(g.obj(anthem).zone, Zone::Battlefield);
-    assert_eq!(life(&g)[1], 40 - 4, "2 + 1 + the Anthem");
 }
 
 // ---- Batch 2 ----
