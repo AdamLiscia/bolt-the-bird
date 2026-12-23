@@ -1734,3 +1734,60 @@ fn a_reduction_smaller_than_the_generic_mana_costs_what_it_did() {
     until_priority(&mut g, 2);
     costs_at(&g, 2, c, bear, &[("Mountain", 4)]); // 1 + 3 - 1, and {R}
 }
+
+// ---- Two older faults in which casts are offered ----
+
+/// Finishes choosing targets for the spell being cast, taking the first offered each time.
+fn any_targets(g: &mut Game) {
+    while matches!(g.pending, Pending::ChooseTarget(_)) {
+        let a = g.legal_actions();
+        let first = a.iter().copied().find(|a| matches!(a, Action::Target(_)));
+        act(g, first.unwrap_or(Action::No));
+    }
+}
+
+#[test]
+fn comet_storm_kicks_use_the_whole_discount() {
+    // {X}{R}{R}, {1} more a kick: X + kicks + tax - Medallions (at least 0) and {R}{R}.
+    for n in [2, 4] {
+        for (medallions, tax) in [(0, 0), (1, 0), (2, 0), (3, 0), (1, 2), (3, 2)] {
+            let mut g = multi(n);
+            for _ in 0..medallions {
+                put(&mut g, 0, "Ruby Medallion");
+            }
+            if tax > 0 {
+                put(&mut g, far(n), "God-Pharaoh's Statue");
+            }
+            for _ in 0..6 {
+                put(&mut g, far(n), "Merfolk Looter");
+            }
+            let c = hand(&mut g, 0, "Comet Storm");
+            for lands in 1..=5usize {
+                for x in 0..3usize {
+                    let price = |kicks: usize| 2 + (x + kicks + tax).saturating_sub(medallions);
+                    let mut h = g.clone();
+                    leave(&mut h, 0, &[("Mountain", lands)]);
+                    let cast = Action::CastX(c, x as u8);
+                    assert_eq!(can(&h, cast), price(0) <= lands, "X {x}, {lands} lands");
+                    if !can(&h, cast) {
+                        continue;
+                    }
+                    act(&mut h, cast);
+                    let want: Vec<Action> = (0..=8)
+                        .filter(|&k| price(k) <= lands)
+                        .map(|k| Action::Amount(k as u8))
+                        .collect();
+                    let at = format!("{medallions} Medallions, tax {tax}, X {x}, {lands} lands");
+                    assert_eq!(h.legal_actions(), want, "{at}");
+                    for (k, &a) in want.iter().enumerate() {
+                        let mut h = h.clone();
+                        act(&mut h, a);
+                        any_targets(&mut h);
+                        assert_eq!(lands - lands_untapped(&h, 0), price(k), "{at}, {k} kicks");
+                        assert_eq!(zone(&h, c), Zone::Stack);
+                    }
+                }
+            }
+        }
+    }
+}

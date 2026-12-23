@@ -17601,14 +17601,19 @@ impl Game {
 
     /// The most kicks `p` could pay for `c` cast in `mode` (X chosen), up to 30.
     fn max_kicks(&self, p: PlayerId, c: ObjId, mode: CastMode) -> u8 {
-        let Some(k) = self.def_of(c).mana_ext.multikicker else {
+        if self.def_of(c).mana_ext.multikicker.is_none() {
             return 0;
-        };
-        let mut cost = self.spell_cost(p, c, mode, &[]);
+        }
+        // CR 601.2f: the kicks are part of the cost before anything is taken off it, so each count is
+        // priced as it will be cast.
+        let mut h = self.clone();
+        let zcc = h.obj(c).zcc;
         let mut n = 0;
         while n < 30 {
-            cost = add_costs(&cost, &k);
-            if !self.can_pay_for(p, &cost, None, pay_for_spell(c, mode.mode)) {
+            h.kick_counts.retain(|e| e.0 != c);
+            h.kick_counts.push((c, zcc, n + 1));
+            let cost = h.spell_cost(p, c, mode, &[]);
+            if !h.can_pay_for(p, &cost, None, pay_for_spell(c, mode.mode)) {
                 break;
             }
             n += 1;
