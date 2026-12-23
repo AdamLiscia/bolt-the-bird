@@ -1,5 +1,5 @@
 //! Cards push 3, token lane T5: the tokens it grew, against their printed text. The cards that make
-//! them are other lanes'. Helpers copied from tests/w3_tok3.rs.
+//! them are other lanes', but for the three scripted in src/scripts/w3_tok5.rs. Helpers copied from tests/w3_tok3.rs.
 #![allow(
     dead_code,
     unused_imports,
@@ -209,6 +209,14 @@ fn grown(key: &str) -> usize {
     set.grown_tokens[k.unwrap_or_else(|| panic!("{key}"))]
 }
 
+/// Kills `victim` with player 0's Murder, then resolves the whole stack.
+fn murder(g: &mut Game, victim: ObjId, f: impl FnMut(&Game) -> Action) {
+    let m = hand(g, 0, "Murder");
+    act(g, Action::Cast(m));
+    act(g, Action::Target(obj(victim)));
+    run(g, f);
+}
+
 /// A token as the card that makes it prints it.
 struct Print {
     key: &'static str,
@@ -350,4 +358,161 @@ fn insect_warriors_are_blocked_only_by_flyers() {
     let block = |blocker, attacker| l.contains(&Action::Block { blocker, attacker });
     assert!(!block(bear, w) && block(flyer, w));
     assert!(block(bear, n) && block(flyer, n));
+}
+
+/// Rinoa cast by seat 0 of four (Angelo with her), a Bears beside them, then seat 0's next turn:
+/// she attacks seat 2, whose own three creatures mustn't count. The trigger is on the stack, aimed
+/// at the Bears.
+fn rinoa_attacks_seat_two() -> (Game, ObjId, ObjId, ObjId) {
+    let mut g = game_n(4);
+    g.multi_combat = true;
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs: Vec<ObjId> = [2, 2, 2, 1, 3]
+        .into_iter()
+        .map(|q| put(&mut g, q, "Grizzly Bears"))
+        .collect();
+    let rinoa = hand(&mut g, 0, "Rinoa Heartilly");
+    cast_with(&mut g, rinoa, first);
+    let angelo = tokens(&g, 0, "Angelo");
+    assert_eq!(angelo.len(), 1, "one Angelo");
+    assert_eq!(g.obj(angelo[0]).def, grown("angelo"));
+    for q in 1..4 {
+        assert!(tokens(&g, q, "Angelo").is_empty(), "seat {q}");
+    }
+    turn_of(&mut g, 7, 0);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::AttackPlayer(rinoa, 2));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let offered = object_targets(&g);
+    assert!(offered.contains(&bear) && offered.contains(&angelo[0]));
+    assert!(!offered.contains(&rinoa), "another");
+    assert!(theirs.iter().all(|x| !offered.contains(x)), "you control");
+    act(&mut g, Action::Target(obj(bear)));
+    assert_eq!(g.power(bear), 2, "not before it resolves");
+    (g, rinoa, angelo[0], bear)
+}
+
+#[test]
+fn rinoa_brings_angelo_and_pumps_by_only_your_creatures() {
+    supported("Rinoa Heartilly");
+    let (mut g, rinoa, angelo, bear) = rinoa_attacks_seat_two();
+    settle(&mut g);
+    // Rinoa, Angelo and the Bears; not the five creatures of the other three seats.
+    assert_eq!((g.power(bear), g.toughness(bear)), (5, 5));
+    assert_eq!((g.power(rinoa), g.toughness(rinoa)), (4, 4));
+    assert_eq!((g.power(angelo), g.toughness(angelo)), (1, 1));
+    turn_of(&mut g, 8, 1);
+    assert_eq!(life(&g), [40, 40, 36, 40], "only seat 2 was attacked");
+    assert_eq!((g.power(bear), g.toughness(bear)), (2, 2), "until end of turn");
+}
+
+#[test]
+fn rinoa_counts_your_creatures_as_the_trigger_resolves() {
+    let (mut g, _, angelo, bear) = rinoa_attacks_seat_two();
+    murder(&mut g, angelo, first);
+    assert!(tokens(&g, 0, "Angelo").is_empty());
+    assert_eq!((g.power(bear), g.toughness(bear)), (4, 4), "Rinoa and the Bears");
+}
+
+#[test]
+fn eager_glyphmage_brings_one_flying_inkling() {
+    supported("Eager Glyphmage");
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Eager Glyphmage");
+    cast_with(&mut g, c, first);
+    assert_eq!((g.power(c), g.toughness(c)), (3, 3));
+    let made = tokens(&g, 0, "Inkling");
+    assert_eq!(made.len(), 1);
+    assert_eq!(g.obj(made[0]).def, grown("inkling_1_1_white_black_flying"));
+    assert_eq!((g.power(made[0]), g.toughness(made[0])), (1, 1));
+    assert!(g.keywords(made[0]).has(Keywords::FLYING));
+    assert!(tokens(&g, 1, "Inkling").is_empty());
+}
+
+/// Seat 1's board for Mutant Chain Reaction: what it can take, then what it can't.
+fn chain_reaction_board(g: &mut Game) -> (Vec<ObjId>, Vec<ObjId>) {
+    let good = [
+        "Sol Ring",
+        "Glorious Anthem",
+        "Serra Angel",
+        "Steel Wall",
+        "Ornithopter",
+    ];
+    let good = good.iter().map(|n| put(g, 1, n)).collect();
+    let bear = put(g, 1, "Grizzly Bears");
+    let land = named(g, 1, "Plains")[0];
+    (good, vec![bear, land])
+}
+
+fn one_mutagen(g: &Game) {
+    let made = tokens(g, 0, "Mutagen");
+    assert_eq!(made.len(), 1);
+    assert_eq!(g.obj(made[0]).def, grown("mutagen"));
+    assert!(tokens(g, 1, "Mutagen").is_empty(), "the caster's");
+}
+
+#[test]
+fn mutant_chain_reaction_destroys_each_kind_of_target() {
+    supported("Mutant Chain Reaction");
+    // An artifact, an enchantment, a flyer, an artifact creature without flying, and one with it.
+    for i in 0..5 {
+        let mut g = game2();
+        let (good, bad) = chain_reaction_board(&mut g);
+        let c = hand(&mut g, 0, "Mutant Chain Reaction");
+        act(&mut g, Action::Cast(c));
+        let offered = object_targets(&g);
+        assert!(good.iter().all(|x| offered.contains(x)), "{offered:?}");
+        assert!(bad.iter().all(|x| !offered.contains(x)), "{offered:?}");
+        act(&mut g, Action::Target(obj(good[i])));
+        settle(&mut g);
+        for (k, &x) in good.iter().enumerate() {
+            let want = if k == i {
+                Zone::Graveyard
+            } else {
+                Zone::Battlefield
+            };
+            assert_eq!(g.obj(x).zone, want, "target {i}, permanent {k}");
+        }
+        assert!(bad.iter().all(|&x| g.obj(x).zone == Zone::Battlefield));
+        one_mutagen(&g);
+    }
+}
+
+#[test]
+fn mutant_chain_reaction_with_no_target_still_makes_the_mutagen() {
+    // Declined with targets there, and cast with none on the battlefield.
+    for board in [true, false] {
+        let mut g = game2();
+        let good = if board {
+            chain_reaction_board(&mut g).0
+        } else {
+            vec![]
+        };
+        let c = hand(&mut g, 0, "Mutant Chain Reaction");
+        act(&mut g, Action::Cast(c));
+        assert_eq!(object_targets(&g).is_empty(), !board);
+        act(&mut g, Action::No); // asked even with nothing to target
+        assert!(!matches!(g.pending, Pending::ChooseTarget(_)));
+        settle(&mut g);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard, "resolved");
+        assert!(good.iter().all(|&x| g.obj(x).zone == Zone::Battlefield));
+        one_mutagen(&g);
+    }
+}
+
+/// CR 608.2b: its only target gone, the spell doesn't resolve, so there's no Mutagen either.
+#[test]
+fn mutant_chain_reaction_does_nothing_if_its_target_is_gone() {
+    let mut g = game2();
+    let angel = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Mutant Chain Reaction");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(obj(angel)));
+    murder(&mut g, angel, first);
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert!(tokens(&g, 0, "Mutagen").is_empty());
 }
