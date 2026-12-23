@@ -15610,6 +15610,7 @@ impl Game {
                     || (self.grpc.on && !self.grpc_activation_window_ok(id)) // Norwood Priestess
                     || (a.not_your_turn_only && p == self.active)
                     || (self.w3cg.on && !self.w3cg_may_activate(p, id, n)) // Tomb Tyrant (game/w3c_g.rs)
+                    || (a.once && self.w4c_hidden2_cant_reveal(p, id, a)) // Stalking Leonin
                     || (a.needs_delirium && self.graveyard_card_types(p) < 4)
                     || (a.needs_threshold && self.players[p].graveyard.len() < 7)
                     || (self.instants_sorceries_cast[p] < a.min_instants_sorceries_this_turn as u32)

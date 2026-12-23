@@ -29,6 +29,28 @@ impl Game {
         });
     }
 
+    /// "Reveal the player you chose" in `a`'s cost can't be paid by `p` for `source`: no player has been
+    /// chosen for it yet, or not by `p` (CR 118.3). Two players: nothing is kept, and nothing asked.
+    pub(super) fn w4c_hidden2_cant_reveal(&self, p: PlayerId, source: ObjId, a: &Activated) -> bool {
+        if self.n_players() <= 2 || !Game::w4c_hidden2_reveals(&a.ability) {
+            return false;
+        }
+        let zcc = self.obj(source).zcc;
+        let mine = |s: &W4cHidden2Secret| (s.source, s.zcc, s.chooser) == (source, zcc, p);
+        !self.mppb.secrets.iter().any(mine)
+    }
+
+    /// Whether `a`'s cost has "Reveal the player you chose".
+    fn w4c_hidden2_reveals(a: &Ability) -> bool {
+        let reveals = |e: &Effect| {
+            matches!(
+                e,
+                Effect::MpPb(crate::effect::MpPbEffect::ExileSlotIfChosenPlayers(_))
+            )
+        };
+        a.effects.iter().any(reveals)
+    }
+
     /// "Reveal the player you chose" in the cost of `item`, just paid for (CR 602.1a): public from now.
     /// The ability keeps that player (`StackItem::about`), whatever becomes of its source (CR 113.7a).
     pub(super) fn w4c_hidden2_reveal_cost(&mut self, item: &mut StackItem) {
@@ -38,13 +60,7 @@ impl Game {
         let Some(&(_, _, q)) = known else {
             return;
         };
-        let reveals = |e: &Effect| {
-            matches!(
-                e,
-                Effect::MpPb(crate::effect::MpPbEffect::ExileSlotIfChosenPlayers(_))
-            )
-        };
-        if !self.ability_of(item).effects.iter().any(reveals) {
+        if !Game::w4c_hidden2_reveals(self.ability_of(item)) {
             return;
         }
         for s in &mut self.mppb.secrets {
