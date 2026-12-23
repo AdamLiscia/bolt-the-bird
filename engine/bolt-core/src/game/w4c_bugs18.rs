@@ -4,6 +4,16 @@
 
 use super::*;
 
+/// Lane bugs18's part of a card definition.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cBugs18Ext {
+    /// "Destroy two target creatures": this card destroys, exiles or returns its targets with one
+    /// instruction, written as one effect for each target. Effects of the same kind that follow each
+    /// other happen at the same time (`Game::w4bugs18_one_instruction`). Not for cards that say it
+    /// target by target, in modes or sentences of their own (CR 608.2c).
+    pub leaves_at_once: bool,
+}
+
 /// How a set of permanents leaves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum W4Bugs18Leave {
@@ -36,6 +46,67 @@ impl Game {
     /// Returns `set` to their owners' hands at the same time. Returns the ones that are gone.
     pub(super) fn w4bugs18_return_all(&mut self, set: Vec<ObjId>) -> Vec<ObjId> {
         self.w4bugs18_leave_together(set, W4Bugs18Leave::To(Zone::Hand))
+    }
+
+    /// `e` is the next effect of `item`. If it's the first of an instruction written as one effect for
+    /// each target (`W4cBugs18Ext::leaves_at_once`), does all of that instruction and returns true.
+    pub(super) fn w4bugs18_one_instruction(&mut self, item: &StackItem, legal: &[bool], e: Effect) -> bool {
+        if !self.def_of(item.source).mana_ext.w4c_bugs18.leaves_at_once {
+            return false;
+        }
+        let slot = |x: Effect| match x {
+            Effect::Destroy(n)
+            | Effect::Exile(n)
+            | Effect::Bounce(n)
+            | Effect::ExileReturnNextEndStepWithCounter(n)
+            | Effect::ExileSlotReturnTappedAtEnd(n) => Some(n),
+            _ => None,
+        };
+        let Some(n) = slot(e) else { return false };
+        let mut slots = vec![n];
+        let same = std::mem::discriminant(&e);
+        let next = &mut self.resolving.as_mut().expect("resolving").remaining;
+        while let Some(n) = next
+            .front()
+            .filter(|x| std::mem::discriminant(*x) == same)
+            .and_then(|&x| slot(x))
+        {
+            next.pop_front();
+            slots.push(n);
+        }
+        let mut set: Vec<ObjId> = Vec::new();
+        for x in slots
+            .into_iter()
+            .filter_map(|n| Game::slot_object(item, legal, n))
+        {
+            if !set.contains(&x) {
+                set.push(x);
+            }
+        }
+        match e {
+            Effect::Destroy(_) => {
+                self.w4bugs18_destroy_all(set, true);
+            }
+            Effect::Bounce(_) => {
+                self.w4bugs18_return_all(set);
+            }
+            _ => {
+                for x in self.w4bugs18_exile_all(set) {
+                    if self.obj(x).zone != Zone::Exile || self.is_token(x) {
+                        continue;
+                    }
+                    let card = (x, self.obj(x).zcc);
+                    match e {
+                        Effect::ExileReturnNextEndStepWithCounter(_) => {
+                            self.delayed_returns_plus_counter.push(card)
+                        }
+                        Effect::ExileSlotReturnTappedAtEnd(_) => self.delayed_returns_tapped.push(card),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        true
     }
 
     fn w4bugs18_gone(&self, set: Vec<ObjId>) -> Vec<ObjId> {

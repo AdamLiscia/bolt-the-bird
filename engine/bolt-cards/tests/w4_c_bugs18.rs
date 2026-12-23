@@ -465,3 +465,115 @@ fn what_is_saved_from_a_wipe_still_is() {
         }
     }
 }
+
+/// Casts seat 0's `spell` at `at`, in this order and no others, and resolves everything; every
+/// other "target player" is `aim`. Returns how many of those each seat chose.
+fn aimed(g: &mut Game, spell: &str, at: &[ObjId], aim: usize) -> Vec<usize> {
+    supported(spell);
+    let c = hand(g, 0, spell);
+    let mut at: Vec<ObjId> = at.iter().rev().copied().collect();
+    let mut asked = vec![0; g.n_players()];
+    cast_with(g, c, |g: &Game| {
+        let legal = g.legal_actions();
+        let Pending::ChooseTarget(p) = g.pending else {
+            return first(g);
+        };
+        if legal.contains(&player(aim)) {
+            asked[p] += 1;
+            return player(aim);
+        }
+        match at.pop() {
+            Some(x) => Action::Target(Target::Object(x)),
+            None => Action::No,
+        }
+    });
+    assert!(at.is_empty(), "{spell}: {at:?} not chosen");
+    asked
+}
+
+#[test]
+fn a_blood_artist_sees_the_other_targets_destroyed_with_it() {
+    // "Destroy six target creatures." "Destroy up to three target creatures."
+    for n in [2, 4] {
+        let q = seat(n);
+        for (spell, k) in [("Hex", 6), ("Armaggon, Future Shark", 3)] {
+            for early in FROM {
+                let mut g = multi(n);
+                let artist = put(&mut g, 0, "Blood Artist");
+                let mut at = vec![artist];
+                for i in 1..k {
+                    at.push(put(&mut g, [q, 0][i % 2], "Grizzly Bears"));
+                }
+                if !early {
+                    at.rotate_left(1);
+                }
+                let asked = aimed(&mut g, spell, &at, q);
+                for &x in &at {
+                    assert_eq!(g.obj(x).zone, Zone::Graveyard, "{spell}");
+                }
+                assert_eq!(asked[0], k, "{spell}, first: {early}, {n} seats");
+                assert_eq!(life(&g)[q], 40 - k as i32);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_rat_king_sees_the_other_targets_leave_with_it() {
+    for n in [2, 4] {
+        let spells = ["Step Through", "Morningtide's Light", "Semester's End"];
+        for spell in spells {
+            for early in FROM {
+                let mut g = multi(n);
+                let mut at = vec![
+                    put(&mut g, 0, "Rat King, Pale Piper"),
+                    put(&mut g, 0, "Grizzly Bears"),
+                ];
+                if !early {
+                    at.reverse();
+                }
+                aimed(&mut g, spell, &at, 0);
+                let rats = tokens(&g, 0, "Rat").len();
+                assert_eq!(rats, 2, "{spell}, first: {early}, {n} seats");
+                if spell == "Step Through" {
+                    continue;
+                }
+                // Both come back at the beginning of the end step.
+                advance(&mut g, |g| g.step == Step::Cleanup);
+                for &x in &at {
+                    assert_eq!(g.obj(x).zone, Zone::Battlefield, "{spell}, {n} seats");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn modes_and_sentences_of_their_own_arent_one_instruction() {
+    // Casualties of War: "Destroy target artifact." and "Destroy target creature." are two
+    // instructions, followed in the order written (CR 608.2c, 700.2). Here only which cards say it as
+    // one instruction.
+    let flagged = |name: &str| {
+        let set = set("CMD").unwrap();
+        set.defs[cid(name)].mana_ext.w4c_bugs18.leaves_at_once
+    };
+    for name in [
+        "Casualties of War",
+        "Rain of Thorns",
+        "Pyrrhic Strike",
+        "Return to Dust",
+    ] {
+        supported(name);
+        assert!(!flagged(name), "{name}");
+    }
+    for name in [
+        "Hex",
+        "Decimate",
+        "Reckless Spite",
+        "Boom // Bust",
+        "Consign to Dust",
+    ] {
+        supported(name);
+        assert!(flagged(name), "{name}");
+    }
+}

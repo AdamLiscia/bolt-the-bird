@@ -206,6 +206,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Destroy any number of target artifacts and/or enchantments.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 d.modes = (1..=5u8)
                     .map(|k| Ability::new(vec![ARTIFACT_OR_ENCHANTMENT; k as usize], (0..k).map(Effect::Destroy).collect()))
                     .collect();

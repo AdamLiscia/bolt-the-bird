@@ -24,7 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
-mod w4c_bugs18;
+pub mod w4c_bugs18;
 mod w4c_bugs2;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
@@ -22026,6 +22026,9 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            if self.w4bugs18_one_instruction(&item, &legal, e) {
+                continue; // "destroy two target creatures" (game/w4c_bugs18.rs)
+            }
             self.run_effect(&item, &legal, e);
         }
         // "You may have this enter as a copy of ...": chosen before it enters (CR 614.12a).

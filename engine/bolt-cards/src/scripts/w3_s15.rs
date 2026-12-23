@@ -109,6 +109,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Armaggon, Future Shark" => s(&["When Armaggon enters, destroy up to three target creatures."], |d, _| {
+            d.mana_ext.w4c_bugs18.leaves_at_once = true;
             let ability = up_to(vec![CREATURE; 3], (0..3).map(Effect::Destroy).collect());
             d.triggers.push(Trigger { when: When::Enters, ability });
         }),

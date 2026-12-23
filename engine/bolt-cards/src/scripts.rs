@@ -5585,7 +5585,10 @@ fn script_core(name: &str) -> Option<Script> {
         ),
         "Run Away Together" => s(
             &["Choose two target creatures controlled by different players. Return those creatures to their owners' hands."],
-            |d, _| spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]),
+            |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
+                spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]);
+            },
         ),
         "Goldvein Pick" => s(
             &[
@@ -8001,6 +8004,7 @@ fn script_core(name: &str) -> Option<Script> {
                 "Omen: Draw three cards, then discard a card.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 let other = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, other: true, ..Filter::ANY };
                 d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other, other], vec![Effect::Bounce(0), Effect::Bounce(1)]) });
                 omen(d, Ability::new(vec![], vec![draw(3), discard(1)]));
