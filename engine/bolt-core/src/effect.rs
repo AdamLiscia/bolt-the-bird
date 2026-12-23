@@ -2581,8 +2581,8 @@ pub enum Effect {
     /// Destroy the permanent in `slot`; its controller may search for a basic land card and put it
     /// onto the battlefield tapped (Sundering Eruption).
     DestroyControllerMayFetchBasicTapped(u8),
-    /// "Creatures without flying can't block this turn." (Sundering Eruption): the creatures on
-    /// the battlefield without flying as it resolves.
+    /// "Creatures without flying can't block this turn." (Sundering Eruption): whichever
+    /// have no flying as blocks are declared (CR 611.2c; `Game::nonfliers_cant_block_turn`).
     CreaturesWithoutFlyingCantBlockThisTurn,
     /// Put the creature card in graveyard `slot` onto the battlefield under your control; it gains
     /// haste, and it's exiled at the beginning of the next end step (Puppeteer Clique).

@@ -788,8 +788,23 @@ fn sundering_eruption_destroys_a_land_fetches_tapped_and_stops_ground_blockers()
     assert_eq!(g.obj(land).zone, Zone::Graveyard);
     assert_eq!(g.obj(basic).zone, Zone::Battlefield);
     assert!(g.obj(basic).tapped, "onto the battlefield tapped");
-    assert!(g.keywords(ghoul).has(Keywords::CANT_BLOCK));
-    assert!(!g.keywords(angel).has(Keywords::CANT_BLOCK), "it has flying");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    g.objects[bears.0 as usize].since_turn = 0;
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(bears));
+    act(&mut g, Action::FinishAttacks);
+    while g.pending != Pending::DeclareBlockers(1) {
+        assert_eq!(g.step, Step::DeclareAttackers, "the Angel can block");
+        act(&mut g, Action::PassPriority);
+    }
+    let block = |blocker| Action::Block {
+        blocker,
+        attacker: bears,
+    };
+    assert!(!g.legal_actions().contains(&block(ghoul)));
+    assert!(g.legal_actions().contains(&block(angel)), "it has flying");
 }
 
 #[test]

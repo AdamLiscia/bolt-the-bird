@@ -3514,6 +3514,9 @@ pub struct Game {
     pub no_max_hand_turn: Seats<u32>,
     /// Venser, the Sojourner's -1: creatures can't be blocked during this turn (0: none).
     pub all_unblockable_turn: u32,
+    /// "Creatures without flying can't block this turn" (Sundering Eruption): the turn. A rule of
+    /// the turn, not a set of creatures (CR 611.2c).
+    pub nonfliers_cant_block_turn: u32,
     /// Semester's End: (card, its zone-change count) to return under its owner's control at the
     /// beginning of the next end step, with an additional +1/+1 counter if it's a creature and an
     /// additional loyalty counter if it's a planeswalker.
@@ -4098,6 +4101,7 @@ impl Game {
             chosen_combat_damage: Vec::new(),
             no_max_hand_turn: [0; MAX_SEATS],
             all_unblockable_turn: 0,
+            nonfliers_cant_block_turn: 0,
             delayed_returns_plus_counter: Vec::new(),
             s13: s13::S13State::default(),
             s16: s16::S16State::default(),
@@ -17825,6 +17829,7 @@ impl Game {
             || self.keywords(blocker).has(Keywords::CANT_BLOCK)
             || self.keywords(attacker).has(Keywords::UNBLOCKABLE)
             || self.all_unblockable_turn == self.turn
+            || (self.nonfliers_cant_block_turn == self.turn && !self.keywords(blocker).has(Keywords::FLYING))
             || (self.keywords(attacker).has(Keywords::FORESTWALK)
                 && self
                     .permanents(self.obj(blocker).controller)
@@ -37952,25 +37957,7 @@ impl Game {
                     );
                 }
             }
-            Effect::CreaturesWithoutFlyingCantBlockThisTurn => {
-                let ids: Vec<ObjId> = self
-                    .battlefield
-                    .iter()
-                    .copied()
-                    .filter(|&c| self.types_of(c).creature && !self.keywords(c).has(Keywords::FLYING))
-                    .collect();
-                for id in ids {
-                    let zcc = self.obj(id).zcc;
-                    self.until_eot.push(Modifier {
-                        obj: id,
-                        zcc,
-                        power: 0,
-                        toughness: 0,
-                        keywords: Keywords::CANT_BLOCK,
-                        dies: None,
-                    });
-                }
-            }
+            Effect::CreaturesWithoutFlyingCantBlockThisTurn => self.nonfliers_cant_block_turn = self.turn,
             Effect::CreateRoleAttached { def, slot } => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     if self.obj(c).zone == Zone::Battlefield {
