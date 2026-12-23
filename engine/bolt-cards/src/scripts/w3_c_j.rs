@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::W3cJEffect;
+use bolt_core::{LpPbEffect, W3cBCond, W3cBEffect, W3cJEffect};
 
 /// "Sneak {cost}" on a permanent, or on a spell with targets (CR 702.190).
 fn sneak(d: &mut CardDef, cost: &str) {
@@ -101,6 +101,28 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         // Permanents.
+        "Dark Leo & Shredder" => s(
+            &[
+                "Sneak {W}{B}",
+                "Attacking Ninjas you control have deathtouch.",
+                "Whenever Dark Leo & Shredder deal combat damage to a player, create a 1/1 black Ninja creature token. Then if you control five or more Ninjas, that player loses half their life, rounded up.",
+            ],
+            |d, t| {
+                sneak(d, "{W}{B}");
+                static_on(d, Scope::W3cJYourAttackingSubtype("Ninja"), false, Keywords::DEATHTOUCH);
+                d.zones.w3c_j.about_damaged_player = true;
+                let ninja = Effect::CreateToken { who: Who::You, def: t.grown("ninja_1_1_black"), n: 1 };
+                // Counted once the token is there.
+                let five = W3cBCond::Holds(Condition::ControlSubtypeAtLeast("Ninja", 5));
+                let lose = Effect::LaneLpPb(LpPbEffect::GrowLoseHalfLife(Who::OpponentThatPlayer));
+                let half = Effect::LaneW3cB(W3cBEffect::If {
+                    cond: Box::leak(Box::new(five)),
+                    then: vec![lose].leak(),
+                    otherwise: &[],
+                });
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![ninja, half]);
+            },
+        ),
         "Donatello, Gadget Master" => s(
             &[
                 "Sneak {1}{U}",
@@ -310,4 +332,5 @@ pub const W3_C_J_SCRIPTED: &[&str] = &[
     "Shredder, Unrelenting",
     "Splinter, Hamato Yoshi",
     "Turncoat Kunoichi",
+    "Dark Leo & Shredder",
 ];

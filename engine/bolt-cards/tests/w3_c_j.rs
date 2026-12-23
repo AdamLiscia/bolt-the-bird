@@ -1,8 +1,5 @@
 //! Push 3 core, lane J: sneak on permanent spells (bolt-core game/w3c_j.rs), and the cards of
 //! src/scripts/w3_c_j.rs. Helpers copied from tests/w3_s18.rs.
-//!
-//! Until lane K's fix is merged, a cast for a printed sneak cost also takes 2 life; no test here says
-//! anything about the caster's life across such a cast (search "life: lane K").
 #![allow(
     dead_code,
     unused_imports,
@@ -206,9 +203,8 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w3_c_j_card_is_supported() {
     // Parked, one line per card:
-    // Dark Leo & Shredder: [needs:token=1/1 black Ninja creature] (on its way: ninja_1_1_black) also: half the player's life if you control five or more Ninjas; attacking Ninjas you control have deathtouch
     // The Last Ronin's Technique: [needs:token=1/1 white Ninja Turtle Spirit creature] also: they enter tapped and attacking if the sneak cost was paid, each attacking a player or planeswalker you choose
-    assert_eq!(bolt_cards::scripts::W3_C_J_SCRIPTED.len(), 22);
+    assert_eq!(bolt_cards::scripts::W3_C_J_SCRIPTED.len(), 23);
     for name in bolt_cards::scripts::W3_C_J_SCRIPTED {
         supported(name);
     }
@@ -578,6 +574,7 @@ fn double_strike_makes_a_first_strike_step() {
     let leo = hand(&mut g, 0, "Leonardo, Sewer Samurai");
     attack(&mut g, &[(bear, 1)], &[]);
     sneak(&mut g, leo, bear);
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
     act(&mut g, Action::PassPriority);
     act(&mut g, Action::PassPriority);
     assert_eq!((g.step, life(&g)[1]), (Step::FirstStrikeDamage, 37));
@@ -688,6 +685,7 @@ fn a_commander_can_be_sneaked_in_from_the_command_zone() {
     attack(&mut g, &[(bear, 1)], &[]);
     let lands = untapped_lands(&g, 0);
     sneak(&mut g, boss, bear);
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
     assert_eq!(untapped_lands(&g, 0), lands - 3, "{{B}} and {{2}} of tax");
     assert!(g.obj(boss).tapped && attacking(&g, boss));
     let theirs = g.add_card(1, cid("Splinter, Hamato Yoshi"), Zone::Command);
@@ -762,7 +760,6 @@ fn existing_cards_are_unchanged() {
 
 #[test]
 fn donatellos_technique_draws_two() {
-    // life: lane K. Add: a sneak cast leaves player 0 at 40.
     let mut g = game2();
     let elf = ready(&mut g, 0, "Llanowar Elves");
     let (a, b) = (
@@ -774,6 +771,7 @@ fn donatellos_technique_draws_two() {
     assert_eq!((hand_len(&g, 0), untapped_lands(&g, 0)), (h + 1, lands - 3));
     attack(&mut g, &[(elf, 1)], &[]);
     sneak(&mut g, b, elf);
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
     assert_eq!(
         (hand_len(&g, 0), untapped_lands(&g, 0)),
         (h + 3, lands - 4),
@@ -783,7 +781,6 @@ fn donatellos_technique_draws_two() {
 
 #[test]
 fn jennikas_technique_hits_each_creature() {
-    // life: lane K. Add: a sneak cast leaves player 0 at 40.
     for seats in [2, 4] {
         let mut g = multi(seats);
         let elf = ready(&mut g, 0, "Llanowar Elves");
@@ -794,6 +791,7 @@ fn jennikas_technique_hits_each_creature() {
         attack(&mut g, &[(elf, 1)], &[]);
         let lands = untapped_lands(&g, 0);
         sneak(&mut g, tech, elf);
+        assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
         assert_eq!(untapped_lands(&g, 0), lands - 1);
         assert_eq!(zone(&g, elf), Zone::Hand);
         assert_eq!(zone(&g, mine), Zone::Graveyard);
@@ -804,7 +802,6 @@ fn jennikas_technique_hits_each_creature() {
 
 #[test]
 fn karais_technique_chooses_one_or_both() {
-    // life: lane K. Add: a sneak cast leaves player 0 at 40.
     for m in 0..3u8 {
         let mut g = game2();
         let elf = ready(&mut g, 0, "Llanowar Elves");
@@ -827,6 +824,7 @@ fn karais_technique_chooses_one_or_both() {
             Action::Target(obj(if shrink { theirs } else { mine }))
         });
         assert_eq!(n, if m == 2 { 2 } else { 1 });
+        assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
         assert_eq!(g.power(mine), if m == 1 { 2 } else { 5 });
         assert_eq!(
             zone(&g, theirs),
@@ -866,7 +864,6 @@ fn stack_library(g: &mut Game, names: &[&str]) -> Vec<ObjId> {
 
 #[test]
 fn michelangelos_technique_puts_two_creatures_of_total_mana_value_six() {
-    // life: lane K. Add: a sneak cast leaves player 0 at 40.
     let mut g = game2();
     let elf = ready(&mut g, 0, "Llanowar Elves");
     let tech = hand(&mut g, 0, "Michelangelo's Technique");
@@ -906,6 +903,7 @@ fn michelangelos_technique_puts_two_creatures_of_total_mana_value_six() {
     assert_eq!(g.legal_actions(), picks(&[top[4]]));
     act(&mut g, Action::Pick(top[4]));
     settle(&mut g);
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
     assert_eq!(
         (zone(&g, top[0]), zone(&g, top[4])),
         (Zone::Battlefield, Zone::Battlefield)
@@ -931,7 +929,6 @@ fn michelangelos_technique_may_take_none() {
 
 #[test]
 fn raphaels_technique_asks_each_player_in_turn_order() {
-    // life: lane K. Add: a sneak cast leaves player 0 at 40.
     let mut g = multi(4);
     let elf = ready(&mut g, 0, "Llanowar Elves");
     let tech = hand(&mut g, 0, "Raphael's Technique");
@@ -963,6 +960,7 @@ fn raphaels_technique_asks_each_player_in_turn_order() {
         }
     });
     assert_eq!(asked, [0, 1, 2, 3]);
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
     assert_eq!(
         (0..4).map(|q| hand_len(&g, q)).collect::<Vec<_>>(),
         [7, h[1], 7, h[3]]
@@ -986,7 +984,6 @@ fn raphaels_technique_is_offered_with_an_empty_hand() {
 
 #[test]
 fn shredders_technique_costs_life_only_for_an_enchantment() {
-    // life: lane K. Add: a sneak cast that destroys a creature leaves player 0 at 40; an enchantment, 38.
     for (name, lost) in [("Runeclaw Bear", 0), ("Glorious Anthem", 2)] {
         let mut g = game2();
         let theirs = put(&mut g, 1, name);
@@ -1000,6 +997,7 @@ fn shredders_technique_costs_life_only_for_an_enchantment() {
         attack(&mut g, &[(elf, 1)], &[]);
         sneak_with(&mut g, tech, elf, pick(vec![obj(again)]));
         assert_eq!((zone(&g, again), zone(&g, elf)), (Zone::Graveyard, Zone::Hand));
+        assert_eq!(life(&g), [40 - 2 * lost, 40], "{name}, sneaked");
     }
 }
 
@@ -1016,7 +1014,6 @@ fn shredders_technique_can_target_the_attacker_it_returns() {
 
 #[test]
 fn donatello_copies_an_artifact() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40.
     for (seats, q) in [(2, 1), (4, 2)] {
         let mut g = multi(seats);
         let elf = ready(&mut g, 0, "Llanowar Elves");
@@ -1025,6 +1022,7 @@ fn donatello_copies_an_artifact() {
         let don = hand(&mut g, 0, "Donatello, Gadget Master");
         attack(&mut g, &[(elf, q)], &[]);
         sneak(&mut g, don, elf);
+        assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
         finish_combat(&mut g, |g| {
             assert!(!object_targets(g).contains(&other), "an artifact you control");
             pick(vec![obj(ring)])(g)
@@ -1036,7 +1034,6 @@ fn donatello_copies_an_artifact() {
 
 #[test]
 fn elektra_destroys_a_small_creature() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40.
     for (seats, q) in [(2, 1), (4, 2)] {
         let mut g = multi(seats);
         let elf = ready(&mut g, 0, "Llanowar Elves");
@@ -1053,6 +1050,7 @@ fn elektra_destroys_a_small_creature() {
             (zone(&g, small), zone(&g, big)),
             (Zone::Graveyard, Zone::Battlefield)
         );
+        assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
         finish_combat(&mut g, first);
         assert_eq!(life(&g)[q], 37);
     }
@@ -1060,21 +1058,20 @@ fn elektra_destroys_a_small_creature() {
 
 #[test]
 fn foot_ninjas_gain_three_life() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 43. (The mana-cost cast is checked in
-    // `cast_for_its_mana_cost_it_enters_untapped_and_not_attacking`.)
+    // The mana-cost cast is checked in
+    // `cast_for_its_mana_cost_it_enters_untapped_and_not_attacking`.
     let mut g = game2();
     let elf = ready(&mut g, 0, "Llanowar Elves");
     let foot = hand(&mut g, 0, "Foot Ninjas");
     attack(&mut g, &[(elf, 1)], &[]);
     act(&mut g, Action::CastWith(foot, elf));
-    let before = life(&g)[0];
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
     settle(&mut g);
-    assert_eq!(life(&g)[0], before + 3);
+    assert_eq!(life(&g)[0], 43);
 }
 
 #[test]
 fn karai_returns_a_creature_card_to_hand_or_battlefield() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40.
     for seats in [2, 4] {
         let q = seats / 2;
         let mut g = multi(seats);
@@ -1084,6 +1081,7 @@ fn karai_returns_a_creature_card_to_hand_or_battlefield() {
         let karai = hand(&mut g, 0, "Karai, Future of the Foot");
         attack(&mut g, &[(elf, q)], &[]);
         sneak(&mut g, karai, elf);
+        assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
         let target = |g: &Game| {
             assert!(!object_targets(g).contains(&theirs), "your graveyard");
             pick(vec![obj(dead)])(g)
@@ -1118,7 +1116,6 @@ fn karai_cast_for_her_mana_cost_returns_to_hand() {
 
 #[test]
 fn leonardo_big_brother_counts_other_creatures() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40.
     let mut g = game2();
     let leo = hand(&mut g, 0, "Leonardo, Big Brother"); // 1/3
     assert_eq!(g.power(leo), 1);
@@ -1128,6 +1125,7 @@ fn leonardo_big_brother_counts_other_creatures() {
     ready(&mut g, 1, "Runeclaw Bear");
     attack(&mut g, &[(elf, 1)], &[]);
     sneak(&mut g, leo, elf);
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
     assert_eq!((g.power(leo), g.toughness(leo)), (3, 3));
     finish_combat(&mut g, first);
     assert_eq!(life(&g)[1], 37);
@@ -1138,21 +1136,19 @@ fn leonardo_big_brother_counts_other_creatures() {
 
 #[test]
 fn leonardo_cutting_edge_grows_as_he_lifelinks() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40, and his damage at 41.
     let mut g = game2();
     let elf = ready(&mut g, 0, "Llanowar Elves");
     let leo = hand(&mut g, 0, "Leonardo, Cutting Edge");
     attack(&mut g, &[(elf, 1)], &[]);
     sneak(&mut g, leo, elf);
-    let before = life(&g)[0];
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
     finish_combat(&mut g, first);
-    assert_eq!((life(&g)[0], life(&g)[1]), (before + 1, 39));
+    assert_eq!((life(&g)[0], life(&g)[1]), (41, 39));
     assert_eq!((g.obj(leo).counters, g.power(leo)), (1, 2));
 }
 
 #[test]
 fn leonardo_leader_in_blue_pumps_only_if_sneaked() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40.
     let mut g = game2();
     let bear = ready(&mut g, 0, "Runeclaw Bear");
     let elf = ready(&mut g, 0, "Llanowar Elves");
@@ -1168,6 +1164,7 @@ fn leonardo_leader_in_blue_pumps_only_if_sneaked() {
     g.objects[plain.0 as usize].damage = 1; // out of the way of the legend rule
     attack(&mut g, &[(bear, 1), (elf, 1)], &[]);
     sneak(&mut g, leo, elf);
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
     assert_eq!((g.power(bear), g.power(leo), g.power(theirs)), (4, 4, 2));
     finish_combat(&mut g, first);
     assert_eq!(life(&g)[1], 32);
@@ -1198,7 +1195,6 @@ fn leonardo_leader_in_blue_blinked_in_response_was_still_sneaked() {
 
 #[test]
 fn sewer_samurai_casts_small_creatures_from_the_graveyard() {
-    // life: lane K. Add: his own sneak cast leaves player 0 at 40.
     let mut g = game2();
     let leo = ready(&mut g, 0, "Leonardo, Sewer Samurai");
     let lions = graveyard(&mut g, 0, "Savannah Lions"); // 2/1
@@ -1282,7 +1278,6 @@ fn sewer_samurai_sneaks_from_the_graveyard_too() {
 
 #[test]
 fn michelangelo_puts_a_creature_and_or_a_land_in() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40.
     for (seats, q) in [(2, 1), (4, 2)] {
         for (creature, land) in [(true, true), (true, false), (false, true), (false, false)] {
             let mut g = multi(seats);
@@ -1293,6 +1288,7 @@ fn michelangelo_puts_a_creature_and_or_a_land_in() {
             let ring = hand(&mut g, 0, "Sol Ring");
             attack(&mut g, &[(elf, q)], &[]);
             sneak(&mut g, mikey, elf);
+            assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
             let mut asked = 0;
             finish_combat(&mut g, |g| {
                 asked += 1;
@@ -1411,7 +1407,7 @@ fn ninja_teen_level_three_sneaks_creatures_out_of_the_graveyard() {
         assert_eq!(life(&g)[q], 39, "the elf left");
         finish_combat(&mut g, first);
         assert_eq!(life(&g)[q], 34);
-        // A sneak cost given by another card isn't touched by lane K's bug: no life is paid.
+        // No life is paid for a sneak cost another card gives, either.
         assert_eq!(life(&g)[0], 40);
     }
 }
@@ -1439,6 +1435,7 @@ fn ninja_teen_offers_a_cards_own_sneak_cost_too() {
     settle(&mut g);
     assert_eq!(untapped_lands(&g, 0), lands - 1);
     assert!(attacking(&g, splinter));
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
 }
 
 #[test]
@@ -1476,23 +1473,22 @@ fn grafdiggers_cage_stops_ninja_teen() {
 
 #[test]
 fn oroku_saki_draws_and_loses_one() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40, his damage at 39.
     for (seats, q) in [(2, 1), (4, 2)] {
         let mut g = multi(seats);
         let elf = ready(&mut g, 0, "Llanowar Elves");
         let saki = hand(&mut g, 0, "Oroku Saki, Shredder Rising");
         attack(&mut g, &[(elf, q)], &[]);
         sneak(&mut g, saki, elf);
-        let before = (life(&g)[0], hand_len(&g, 0));
+        assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
+        let cards = hand_len(&g, 0);
         finish_combat(&mut g, first);
         assert_eq!(life(&g)[q], 37);
-        assert_eq!((life(&g)[0], hand_len(&g, 0)), (before.0 - 1, before.1 + 1));
+        assert_eq!((life(&g)[0], hand_len(&g, 0)), (39, cards + 1));
     }
 }
 
 #[test]
 fn raphael_gives_attackers_double_strike() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40.
     let mut g = game2();
     let elf = ready(&mut g, 0, "Llanowar Elves");
     let bear = ready(&mut g, 0, "Runeclaw Bear");
@@ -1500,6 +1496,7 @@ fn raphael_gives_attackers_double_strike() {
     let raph = hand(&mut g, 0, "Raphael, the Nightwatcher"); // 2/3
     attack(&mut g, &[(elf, 1), (bear, 1)], &[]);
     sneak(&mut g, raph, elf);
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
     assert!(g.keywords(bear).has(Keywords::DOUBLE_STRIKE) && g.keywords(raph).has(Keywords::DOUBLE_STRIKE));
     assert!(!g.keywords(home).has(Keywords::DOUBLE_STRIKE));
     finish_combat(&mut g, first);
@@ -1508,7 +1505,6 @@ fn raphael_gives_attackers_double_strike() {
 
 #[test]
 fn shark_shredder_reanimates_from_that_players_graveyard_attacking_them() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40.
     for (seats, q) in [(2, 1), (4, 2)] {
         // A first striker still deals its damage in the regular step; so does a double striker, once.
         for (name, power) in [
@@ -1527,6 +1523,7 @@ fn shark_shredder_reanimates_from_that_players_graveyard_attacking_them() {
             let shark = hand(&mut g, 0, "Shark Shredder, Killer Clone");
             attack(&mut g, &[(elf, q)], &[]);
             sneak(&mut g, shark, elf);
+            assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
             finish_combat(&mut g, |g| {
                 let t = object_targets(g);
                 assert!(
@@ -1602,7 +1599,6 @@ fn shredder_unrelenting_gives_another_creature_deathtouch() {
 
 #[test]
 fn splinter_leads_other_ninjas() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40.
     let mut g = game2();
     let elf = ready(&mut g, 0, "Llanowar Elves");
     let ninja = ready(&mut g, 0, "Oroku Saki, Shredder Rising"); // 3/1
@@ -1610,6 +1606,7 @@ fn splinter_leads_other_ninjas() {
     let splinter = hand(&mut g, 0, "Splinter, Hamato Yoshi");
     attack(&mut g, &[(elf, 1)], &[]);
     sneak(&mut g, splinter, elf);
+    assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
     assert!(g.keywords(splinter).has(Keywords::MENACE));
     assert_eq!(
         (
@@ -1624,7 +1621,6 @@ fn splinter_leads_other_ninjas() {
 
 #[test]
 fn turncoat_kunoichi_exiles_until_she_leaves_or_for_good() {
-    // life: lane K. Add: the sneak cast leaves player 0 at 40.
     for sneaked in [false, true] {
         let mut g = multi(4);
         let elf = ready(&mut g, 0, "Llanowar Elves");
@@ -1643,6 +1639,7 @@ fn turncoat_kunoichi_exiles_until_she_leaves_or_for_good() {
             cast_with(&mut g, fox, choose);
         }
         assert_eq!(zone(&g, angel), Zone::Exile);
+        assert_eq!(life(&g)[0], 40, "no life for the sneak cost");
         cast_with(&mut g, murder, pick(vec![obj(fox)]));
         assert_eq!(zone(&g, fox), Zone::Graveyard);
         assert_eq!(
@@ -1677,5 +1674,110 @@ fn turncoat_kunoichi_gone_before_her_trigger_resolves() {
             zone(&g, angel),
             if sneaked { Zone::Exile } else { Zone::Battlefield }
         );
+    }
+}
+
+#[test]
+fn dark_leo_and_shredder_halve_life_with_five_ninjas() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        // With the token: four Ninjas, then five.
+        for (others, left) in [(2, 39), (3, 19)] {
+            let mut g = multi(seats);
+            let elf = ready(&mut g, 0, "Llanowar Elves");
+            for _ in 0..others {
+                ready(&mut g, 0, "Foot Ninjas");
+            }
+            ready(&mut g, q, "Foot Ninjas"); // not yours: doesn't count
+            let duo = hand(&mut g, 0, "Dark Leo & Shredder");
+            attack(&mut g, &[(elf, q)], &[]);
+            let lands = untapped_lands(&g, 0);
+            sneak(&mut g, duo, elf);
+            assert_eq!(untapped_lands(&g, 0), lands - 2, "{{W}}{{B}}");
+            assert!(g.obj(duo).tapped && attacking(&g, duo));
+            finish_combat(&mut g, first);
+            let mut want = vec![40; seats];
+            want[q] = left; // 39 loses 20: half, rounded up
+            assert_eq!(life(&g), want, "{seats} seats, {others} other Ninjas");
+            let made = tokens(&g, 0, "Ninja");
+            assert_eq!(made.len(), 1);
+            let t = made[0];
+            assert_eq!((g.power(t), g.toughness(t)), (1, 1));
+            assert_eq!(g.def_of(t).colors, [false, false, true, false, false]);
+            assert!(!g.obj(t).tapped);
+        }
+    }
+}
+
+#[test]
+fn dark_leo_and_shredder_give_attacking_ninjas_deathtouch() {
+    let mut g = game2();
+    let duo = ready(&mut g, 0, "Dark Leo & Shredder");
+    let foot = ready(&mut g, 0, "Foot Ninjas");
+    let shape = ready(&mut g, 0, "Universal Automaton"); // changeling
+    let bear = ready(&mut g, 0, "Runeclaw Bear");
+    let home = ready(&mut g, 0, "Foot Ninjas");
+    let maw = ready(&mut g, 1, "Colossal Dreadmaw"); // 6/6
+    let touch = |g: &Game, c| g.keywords(c).has(Keywords::DEATHTOUCH);
+    assert!(!touch(&g, duo) && !touch(&g, foot));
+    let all = [(duo, 1), (foot, 1), (shape, 1), (bear, 1)];
+    attack(&mut g, &all, &[(maw, shape)]);
+    assert!(touch(&g, duo) && touch(&g, foot) && touch(&g, shape));
+    assert!(!touch(&g, bear), "not a Ninja");
+    assert!(!touch(&g, home), "not attacking");
+    finish_combat(&mut g, first);
+    assert_eq!(zone(&g, maw), Zone::Graveyard, "1 damage from the Automaton");
+    assert!(!touch(&g, foot), "combat is over");
+}
+
+#[test]
+fn a_first_strike_blocker_brought_back_attacks_in_the_regular_step() {
+    // It dealt first-strike damage as a blocker and died; Shark Shredder's trigger brings it back as a
+    // new creature, which hasn't dealt damage (CR 400.7, 510.4).
+    let mut g = game2();
+    let shark = ready(&mut g, 0, "Shark Shredder, Killer Clone");
+    let mine = ready(&mut g, 0, "Thalia, Guardian of Thraben"); // 2/1 first strike
+    let theirs = ready(&mut g, 1, "Thalia, Guardian of Thraben");
+    attack(&mut g, &[(shark, 1), (mine, 1)], &[(theirs, mine)]);
+    finish_combat(&mut g, pick(vec![obj(theirs)]));
+    assert_eq!(zone(&g, mine), Zone::Graveyard);
+    assert_eq!(
+        (zone(&g, theirs), g.obj(theirs).controller),
+        (Zone::Battlefield, 0)
+    );
+    assert_eq!(life(&g), [40, 34], "4 from the shark, then 2");
+}
+
+#[test]
+fn a_sneaked_creature_that_enters_as_a_copy_is_tapped_and_attacking() {
+    // Ninja Teen lets Auton Soldier be sneaked in; what it copies is chosen as it enters (lane C).
+    for (seats, q) in [(2, 1), (4, 2)] {
+        for copies in [true, false] {
+            let mut g = multi(seats);
+            let elf = ready(&mut g, 0, "Llanowar Elves");
+            let angel = ready(&mut g, q, "Serra Angel"); // 4/4
+            let auton = graveyard(&mut g, 0, "Auton Soldier");
+            ninja_teen(&mut g, 3);
+            attack(&mut g, &[(elf, q)], &[]);
+            let mut asked = 0;
+            sneak_with(&mut g, auton, elf, |g| {
+                asked += 1;
+                assert!(matches!(g.decision, Some(Decision::EnterAsCopy { card }) if card == auton));
+                if copies {
+                    Action::Pick(angel)
+                } else {
+                    Action::No
+                }
+            });
+            assert_eq!(asked, 1);
+            if copies {
+                assert_eq!(g.def_of(auton).name, "Serra Angel");
+                assert!(g.obj(auton).tapped && attacking(&g, auton));
+                assert_eq!(g.defending_player(auton), q);
+                finish_combat(&mut g, first);
+                assert_eq!(life(&g)[q], 34, "1 as the elf left, then 5");
+            } else {
+                assert_eq!(zone(&g, auton), Zone::Graveyard, "0/0");
+            }
+        }
     }
 }

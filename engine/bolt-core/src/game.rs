@@ -5521,6 +5521,11 @@ impl Game {
                             Scope::W3cHOtherYourCreaturesWithCounters => {
                                 mine && creature && src != id && !self.w3ch_counters(id).is_empty()
                             }
+                            Scope::W3cJYourAttackingSubtype(sub) => {
+                                mine && creature
+                                    && self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id))
+                                    && self.w3ck_lord_subtype(id, sub)
+                            }
                             Scope::G5CreaturesOfChosenType => {
                                 creature
                                     && so
@@ -22059,10 +22064,12 @@ impl Game {
                 if r.item.alt {
                     self.lppa_impending_cast(source); // Overlord of the Hauntwoods (game/lp_pa.rs)
                 }
+                let sneaked = self.w3cj_entering(&r.item, source); // game/w3c_j.rs
+                self.w3cj.copying = sneaked.map(|to| (source, to));
                 if self.w3cc_asks_as_cast(source, r.item.controller) {
                     return; // it enters once that's answered (game/w3c_c.rs)
                 }
-                let sneaked = self.w3cj_entering(&r.item, source); // game/w3c_j.rs
+                self.w3cj.copying = None;
                 self.move_to_under(source, r.item.controller);
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
                 if let Some(to) = sneaked {
@@ -24725,6 +24732,10 @@ impl Game {
             return self.cast_now(p, c, CastMode::default());
         }
         if let Decision::EnterAsCopy { card } = d {
+            if self.w3cj.copying.is_some() && self.w3cc_enter_of(card).is_some() {
+                self.w3cc_entered(p, card, a);
+                return self.w3cj_copy_entered(card, p); // sneaked (game/w3c_j.rs)
+            }
             if self.w3cc_enter_of(card).is_some() {
                 return self.w3cc_entered(p, card, a); // game/w3c_c.rs
             }
@@ -41452,9 +41463,6 @@ impl Game {
 
     /// Whether a creature deals damage in this combat damage step (CR 510.4, 702.7b, 702.4b).
     fn deals_damage_now(&self, id: ObjId, first_strike_step: bool) -> bool {
-        if self.w3cj.on && !first_strike_step && self.w3cj_joined_late(id) {
-            return true; // Shark Shredder's creature (game/w3c_j.rs)
-        }
         let k = self.keywords(id);
         let (fs, ds) = (k.has(Keywords::FIRST_STRIKE), k.has(Keywords::DOUBLE_STRIKE));
         if first_strike_step {

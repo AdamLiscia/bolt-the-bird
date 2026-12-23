@@ -4969,6 +4969,8 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Core lane J: attacking creatures you control with this subtype (Dark Leo & Shredder).
+    W3cJYourAttackingSubtype(&'static str),
 }
 
 /// What a scaled static ability counts.

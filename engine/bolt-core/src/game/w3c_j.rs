@@ -21,8 +21,9 @@
 //!   player is still in the game or that permanent is still there (CR 508.4a), else it's on the
 //!   battlefield tapped and not attacking. It was never declared as an attacker, so no "attacks"
 //!   trigger fires.
-//! - **First strike**: a creature that joined after blockers were declared counts for whether there
-//!   is a first-strike damage step (CR 510.4), asked as the declare blockers step ends.
+//! - **First strike**: nothing here. Whether there's a first-strike damage step is judged as combat
+//!   damage begins (game/w4c_bugs.rs), so a creature that joined by then counts; one that joins during
+//!   that step (Shark Shredder's) isn't among its first strikers, so it deals damage in the next.
 
 use super::*;
 
@@ -127,16 +128,6 @@ pub struct W3cJCast {
     pub finality: bool,
 }
 
-/// A creature that joined combat through this lane.
-#[derive(Clone, Copy, Debug)]
-pub struct W3cJJoined {
-    pub id: ObjId,
-    pub zcc: u32,
-    pub combat: (u32, u8),
-    /// During the first-strike damage step, so it hasn't dealt damage even with first strike.
-    pub late: bool,
-}
-
 /// Lane J's state on [`Game`]: plain data, so a cloned, saved or replayed game carries it.
 #[derive(Clone, Debug, Default)]
 pub struct W3cJState {
@@ -146,7 +137,9 @@ pub struct W3cJState {
     pub casts: Vec<W3cJCast>,
     /// Permanents whose sneak cost was paid: object, its zone-change count, turn.
     pub paid: Vec<(ObjId, u32, u32)>,
-    pub joined: Vec<W3cJJoined>,
+    /// A permanent spell whose sneak cost was paid, waiting for what it enters as a copy of
+    /// (`Decision::EnterAsCopy`, game/w3c_c.rs).
+    pub copying: Option<(ObjId, W3cJAttacked)>,
 }
 
 impl Game {
@@ -466,6 +459,8 @@ impl Game {
             c.at_planeswalker.retain(|&(x, _)| x != a);
             c.attacked.retain(|&(x, _)| x != a);
             c.unblocked_damage.retain(|&x| x != a);
+            // One that dealt first-strike damage, died and came back is a new creature (CR 400.7).
+            c.first_strikers.retain(|&x| x != a);
         }
     }
 
@@ -497,6 +492,13 @@ impl Game {
             self.w3cj.paid = paid;
         }
         cast.sneaked
+    }
+
+    /// The spell `card` has entered as the copy its controller chose (or as itself).
+    pub(super) fn w3cj_copy_entered(&mut self, card: ObjId, p: PlayerId) {
+        if let Some((_, to)) = self.w3cj.copying.take().filter(|w| w.0 == card) {
+            self.w3cj_entered(card, p, to);
+        }
     }
 
     /// Permanent `id`, whose sneak cost was paid, has entered under `p`'s control: it's tapped, and a
@@ -542,52 +544,9 @@ impl Game {
         if let Some((w, _)) = walker {
             c.at_planeswalker.push((id, w));
         }
-        let combat = self.w3cj_combat();
-        let joined = W3cJJoined {
-            id,
-            zcc: self.obj(id).zcc,
-            combat,
-            late: self.step == Step::FirstStrikeDamage,
-        };
-        self.w3cj.joined.retain(|e| e.combat == combat);
-        self.w3cj.joined.push(joined);
     }
 
     // ------------------------------------------------------------ combat
-
-    /// The declare blockers step is ending: whether there's a first-strike damage step is asked again
-    /// if this lane changed who's fighting (CR 510.4): a creature joined, or one of its cards attacks.
-    pub(super) fn w3cj_first_strike(&mut self) {
-        let Some(c) = self.combat.as_ref() else { return };
-        let now = self.w3cj_combat();
-        let ours = self.w3cj.joined.iter().any(|e| e.combat == now)
-            || c.attackers
-                .iter()
-                .any(|&a| self.def_of(a).zones.w3c_j != W3cJExt::default());
-        if !ours || c.first_strike_step {
-            return;
-        }
-        let first = c
-            .attackers
-            .iter()
-            .chain(c.blocks.iter().map(|(b, _)| b))
-            .any(|&x| {
-                let k = self.keywords(x);
-                self.obj(x).zone == Zone::Battlefield
-                    && (k.has(Keywords::FIRST_STRIKE) || k.has(Keywords::DOUBLE_STRIKE))
-            });
-        self.combat.as_mut().expect("in combat").first_strike_step = first;
-    }
-
-    /// Whether `id` joined during this combat's first-strike damage step: it deals its damage in the
-    /// regular one, even with first strike (CR 510.4, 702.7b).
-    pub(super) fn w3cj_joined_late(&self, id: ObjId) -> bool {
-        let now = self.w3cj_combat();
-        self.w3cj
-            .joined
-            .iter()
-            .any(|e| e.late && e.id == id && e.combat == now && e.zcc == self.obj(id).zcc)
-    }
 
     /// `a`'s "deals combat damage to a player" triggers from `before` on are about that player.
     pub(super) fn w3cj_about(&mut self, a: ObjId, before: usize) {
