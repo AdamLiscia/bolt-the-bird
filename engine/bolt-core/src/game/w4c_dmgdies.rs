@@ -12,6 +12,8 @@
 //!   priority. "Put into a graveyard" triggers don't look back (CR 603.10): they are judged as the
 //!   event ends, by the permanents and graveyard cards there then. "Cards leave your graveyard"
 //!   looks back, and happens once for an event.
+//! - What left earlier in an event still sees what leaves after it (CR 603.10a):
+//!   [`Game::w4cdd_gone_watchers`], and `w4cdd_again` for what makes abilities trigger again.
 //! - A commander put into the command zone in place of its graveyard still died (CR 903.9a).
 //!
 //! The triggers' sources are found by three small functions: [`Game::w4cdd_watchers`] (battlefield),
@@ -199,6 +201,10 @@ pub enum W4cDdEffect {
     /// "You may discard a card. If you do, draw a card. If a creature card was discarded this way,
     /// draw two cards instead."
     MayDiscardDrawTwoIfCreature,
+    /// Annihilator (CR 702.86), given by `SubtypesGain`: the player that creature attacks
+    /// (`StackItem::about`) sacrifices this many permanents. The source's card may be another one by
+    /// then, so this doesn't ask it who is meant.
+    ThatPlayerSacrifices(u8),
 }
 
 /// The lane's static abilities (one per card).
@@ -260,6 +266,22 @@ struct W4cDdLast {
     subtypes: Vec<&'static str>,
     /// Its own lane triggers (none if it had lost its abilities).
     triggers: Vec<(usize, W4cDdWhen, Ability)>,
+    /// It was Teysa Karlov, Gandalf the White, Hushbringer or Lorcan, with its abilities.
+    teysa: bool,
+    gandalf: bool,
+    hushbringer: bool,
+    exiles_warlocks: bool,
+    /// How many Masamunes equipped it.
+    masamunes: usize,
+    /// A melded permanent's other card (CR 713.8).
+    other: Option<ObjId>,
+}
+
+impl W4cDdLast {
+    /// What Gandalf the White looks for in a permanent that leaves.
+    fn legendary_or_artifact(&self) -> bool {
+        self.types.legendary || self.types.artifact
+    }
 }
 
 /// A source whose triggers are looked at.
@@ -288,6 +310,12 @@ struct W4cDdArrival {
     owner: PlayerId,
     from: Zone,
     types: Types,
+    /// The kindred card type, which [`Types`] doesn't have.
+    kindred: bool,
+    /// A creature that died put it there.
+    creature_died: bool,
+    /// So did a legendary permanent or an artifact that left the battlefield.
+    legendary_or_artifact_left: bool,
 }
 
 /// When a delayed trigger happens (CR 603.7).
@@ -338,6 +366,8 @@ pub struct W4cDdState {
     /// Creatures that dealt combat damage to a player: (creature, its zcc, turn).
     hit_a_player: Vec<(ObjId, u32, u32)>,
     delayed: Vec<W4cDdDelayed>,
+    /// Melded permanents that left: (host card, its zone-change count then, the other card, its own).
+    melded_left: Vec<(ObjId, u32, ObjId, u32)>,
     /// How many [`KEPT_TRIGGERS`] numbers are used.
     kept: usize,
     /// The choice in progress.
@@ -349,7 +379,7 @@ fn uses_lane(a: &Ability) -> bool {
     a.effects.iter().any(lane) || a.modes.iter().any(|m| m.effects.iter().any(lane))
 }
 
-/// How many card types (CR 205.2a) are in `types`.
+/// How many card types (CR 205.2a) are in `types`, besides kindred.
 fn card_types(types: &[Types]) -> i32 {
     let has: [fn(&Types) -> bool; 8] = [
         |t| t.artifact,
@@ -434,16 +464,32 @@ impl Game {
             .collect()
     }
 
+    /// The permanents that left earlier in this event, as they last existed: leaves-the-battlefield
+    /// and sacrifice triggers look back (CR 603.10a), and the engine moves one at a time. One that
+    /// has returned meanwhile is among [`Game::w4cdd_watchers`].
+    ///
+    /// Lane bugs18 replaces the triggers of a watcher that left with those it has on a copy of the
+    /// game, except a copy's or a melded permanent's; nothing happens twice with both.
+    fn w4cdd_gone_watchers(&self) -> Vec<W4cDdWatcher> {
+        self.w4dd
+            .last
+            .iter()
+            .filter(|v| !v.triggers.is_empty() && self.obj(v.id).zone != Zone::Battlefield)
+            .map(|v| W4cDdWatcher {
+                id: v.id,
+                zcc: v.zcc,
+                controller: v.controller,
+                triggers: v.triggers.clone(),
+            })
+            .collect()
+    }
+
     /// "Whenever you sacrifice": also the permanents that left in this event, before or with what
     /// was sacrificed (Szarel's ruling).
     fn w4cdd_sacrifice_watchers(&self) -> Vec<W4cDdWatcher> {
-        let gone = self.w4dd.last.iter().map(|v| W4cDdWatcher {
-            id: v.id,
-            zcc: v.zcc,
-            controller: v.controller,
-            triggers: v.triggers.clone(),
-        });
-        self.w4cdd_watchers().into_iter().chain(gone).collect()
+        let mut watchers = self.w4cdd_watchers();
+        watchers.extend(self.w4cdd_gone_watchers());
+        watchers
     }
 
     /// A trigger number for `ability` of `id`, whose card doesn't have it (`Game::ability_of`).
@@ -499,14 +545,14 @@ impl Game {
         s.attackers.clear();
         s.blockers.clear();
         s.attached.clear();
-        s.last.clear();
+        let last = std::mem::take(&mut s.last);
         s.entered.clear();
         s.left_fired.clear();
         s.instruction = None;
         let arrivals = std::mem::take(&mut s.arrivals);
         let milled = std::mem::take(&mut s.milled_nonland);
         if !arrivals.is_empty() || !milled.is_empty() {
-            self.w4cdd_arrived(&arrivals, &milled);
+            self.w4cdd_arrived(&arrivals, &milled, &last);
         }
     }
 
@@ -567,9 +613,15 @@ impl Game {
 
     /// `id` is about to move, and is still what it was. `headed` is where it was going before a
     /// commander's move to the command zone was considered (`Game::move_to`). Returns the triggers
-    /// `w4cdd_hold` set aside, which `move_to` puts back as it ends: after the triggers of this move, so
-    /// that nothing that repeats or drops those (Teysa Karlov, Hushbringer) counts them in.
-    pub(super) fn w4cdd_moving(&mut self, id: ObjId, from: Zone, to: Zone, headed: Zone) -> Vec<StackItem> {
+    /// `w4cdd_hold` set aside, which `move_to` puts back as it ends (`w4cdd_put_back`), so that nothing
+    /// that repeats or drops the triggers of this move (Teysa Karlov, Hushbringer) counts them in.
+    pub(super) fn w4cdd_moving(
+        &mut self,
+        id: ObjId,
+        from: Zone,
+        to: Zone,
+        headed: Zone,
+    ) -> Vec<(usize, StackItem)> {
         if from == Zone::Stack || to == Zone::Stack {
             self.w4cdd_event_over(); // a cast, or a spell's last step, is its own event
         }
@@ -599,11 +651,15 @@ impl Game {
             s.attached.iter().any(|a| (a.0, a.1) == (id, o.zcc) && what(a))
         };
         let front = &self.defs[o.def];
+        let melded = self.lpx.melded.iter().find(|m| m.host == id);
+        let able = !self.lost_abilities(id);
         let mana_value = if o.face_down || o.eternalized {
             0
+        } else if let (true, Some(prototype)) = (o.prototyped, d.mana_ext.prototype) {
+            prototype.0.mana_value() // CR 719.3b
         } else if o.transformed && !front.modal_back {
             front.cost.mana_value() // CR 202.3b
-        } else if let (Some(m), None) = (self.lpx.melded.iter().find(|m| m.host == id), o.printed_def) {
+        } else if let (Some(m), None) = (melded, o.printed_def) {
             let other = self.obj(m.other).def;
             self.defs[m.host_def].cost.mana_value() + self.defs[other].cost.mana_value()
         // CR 202.3c
@@ -629,17 +685,28 @@ impl Game {
             equipped: on_it(|a| a.3),
             hit_a_player: s.hit_a_player.contains(&(id, o.zcc, self.turn)),
             subtypes: ASKED.into_iter().filter(|s| self.has_subtype(id, s)).collect(),
-            triggers: if self.lost_abilities(id) || !self.door_applies(id, 0) {
-                Vec::new()
-            } else {
+            triggers: if able && self.door_applies(id, 0) {
                 self.w4cdd_triggers(id)
+            } else {
+                Vec::new()
             },
+            teysa: able && d.lp_pd.teysa,
+            gandalf: able && d.lp_pd.gandalf,
+            hushbringer: able
+                && d.suppresses_triggers == Some(crate::card::Suppression::CreaturesEnteringOrDying),
+            exiles_warlocks: able && d.lp_pb.w4c_dd == Some(W4cDdStatic::YourWarlocksExiledInstead),
+            masamunes: if types.creature {
+                self.grpc7_masamunes(id)
+            } else {
+                0
+            },
+            other: melded.map(|m| m.other),
         }
     }
 
     /// The waiting lane triggers of a copy, or of a back face, that is about to be its own card's
     /// front face again: kept apart with their abilities.
-    fn w4cdd_hold(&mut self, id: ObjId) -> Vec<StackItem> {
+    fn w4cdd_hold(&mut self, id: ObjId) -> Vec<(usize, StackItem)> {
         let o = self.obj(id);
         if o.printed_def.is_none() && !o.transformed {
             return Vec::new();
@@ -649,19 +716,33 @@ impl Game {
 
     /// `id`, a melded permanent, has left the battlefield and is about to be its own card again
     /// (CR 713.8): its waiting lane triggers. `Game::lpx_left_battlefield` puts them back once it has
-    /// dropped the others; taken out meanwhile, none can happen twice.
-    pub(super) fn w4cdd_melded(&mut self, id: ObjId) -> Vec<StackItem> {
-        if self.w4dd.on {
-            self.w4cdd_take(id)
-        } else {
-            Vec::new()
+    /// dropped the others; taken out meanwhile, none can happen twice. Its other card is about to move
+    /// to the same zone (CR 713.8c).
+    pub(super) fn w4cdd_melded(&mut self, id: ObjId) -> Vec<(usize, StackItem)> {
+        if !self.w4dd.on {
+            return Vec::new();
+        }
+        if let Some(other) = self.lpx.melded.iter().find(|m| m.host == id).map(|m| m.other) {
+            let entry = (id, self.obj(id).zcc, other, self.obj(other).zcc + 1);
+            self.w4dd.melded_left.push(entry);
+        }
+        self.w4cdd_take(id)
+    }
+
+    /// Puts what `w4cdd_take` took back where it was: whoever remembered how many triggers were waiting
+    /// before a move still finds the new ones after those.
+    pub(super) fn w4cdd_put_back(&mut self, taken: Vec<(usize, StackItem)>) {
+        for (at, t) in taken {
+            let at = at.min(self.triggered.len());
+            self.triggered.insert(at, t);
         }
     }
 
-    /// Takes the waiting lane triggers of `id` out of the waiting ones, with their abilities kept.
-    fn w4cdd_take(&mut self, id: ObjId) -> Vec<StackItem> {
+    /// Takes the waiting lane triggers of `id` out of the waiting ones, with their places, and with
+    /// their abilities kept.
+    fn w4cdd_take(&mut self, id: ObjId) -> Vec<(usize, StackItem)> {
         let mut taken = Vec::new();
-        for mut t in std::mem::take(&mut self.triggered) {
+        for (at, mut t) in std::mem::take(&mut self.triggered).into_iter().enumerate() {
             let ability = match t.kind {
                 StackKind::Trigger(n) if t.source == id => self
                     .def_of(id)
@@ -676,9 +757,9 @@ impl Game {
                 let zcc = t.source_zcc.unwrap_or(self.obj(id).zcc);
                 t.kind = StackKind::Trigger(self.w4cdd_keep(id, zcc, ability));
                 t.source_zcc = Some(zcc);
-                taken.push(t);
+                taken.push((at, t));
             } else if kept {
-                taken.push(t);
+                taken.push((at, t));
             } else {
                 self.triggered.push(t);
             }
@@ -709,14 +790,32 @@ impl Game {
         if from == Zone::Graveyard && to != Zone::Graveyard {
             self.w4cdd_left_graveyard(id, owner);
         }
+        if to == Zone::Stack {
+            // The cost is paid after the card is on the stack (CR 601.2a, 601.2h): another event, so
+            // what escape exiles makes "one or more cards leave your graveyard" happen again.
+            self.w4dd.left_fired.clear();
+        }
         if to == Zone::Graveyard && from != Zone::Graveyard {
+            let s = &self.w4dd;
+            // The permanent it was, or was one of the two cards of.
+            let was = match from {
+                Zone::Battlefield => s.leaving.iter().rfind(|v| v.id == id),
+                Zone::Gone => s.last.iter().rfind(|v| v.other == Some(id)),
+                _ => None,
+            };
+            let creature_died = was.is_some_and(|v| v.dies && v.types.creature);
+            let legendary_or_artifact_left = was.is_some_and(W4cDdLast::legendary_or_artifact);
             let o = self.obj(id);
+            let card = &self.defs[o.printed_def.unwrap_or(o.def)]; // as it is in the graveyard
             let arrival = W4cDdArrival {
                 id,
                 zcc: o.zcc + 1,
                 owner,
                 from,
-                types: self.defs[o.printed_def.unwrap_or(o.def)].types, // as the card in the graveyard
+                types: card.types,
+                kindred: card.lp_pa.kindred,
+                creature_died,
+                legendary_or_artifact_left,
             };
             self.w4dd.arrivals.push(arrival);
             let turn = self.turn;
@@ -755,8 +854,41 @@ impl Game {
         }
     }
 
-    /// The event that put `arrivals` into graveyards is over.
-    fn w4cdd_arrived(&mut self, arrivals: &[W4cDdArrival], milled_nonland: &[PlayerId]) {
+    /// How many times `a` makes an ability of the permanent `w` trigger, which doesn't look back.
+    /// "Creatures dying don't cause abilities to trigger" counts only while Hushbringer is still there
+    /// (its ruling on "from anywhere"). Teysa Karlov and Gandalf the White count too if they left at the
+    /// same time (their rulings). Each adds one (CR 603.2d).
+    fn w4cdd_times(&self, w: &W4cDdWatcher, a: &W4cDdArrival, last: &[W4cDdLast]) -> usize {
+        if a.creature_died && self.w4cdd_hushbringer() {
+            return 0;
+        }
+        let p = w.controller;
+        let mut times = 1;
+        if a.creature_died {
+            times += self.w4cdd_in_play(p, |d| d.lp_pd.teysa) + self.grpc7_masamunes(w.id);
+            times += Game::w4cdd_left_with(last, p, |v| v.teysa);
+        }
+        if a.legendary_or_artifact_left {
+            times += self.w4cdd_in_play(p, |d| d.lp_pd.gandalf);
+            times += Game::w4cdd_left_with(last, p, |v| v.gandalf);
+        }
+        times
+    }
+
+    /// How many permanents that are `what`, and have their abilities, `p` controls.
+    fn w4cdd_in_play(&self, p: PlayerId, what: fn(&CardDef) -> bool) -> usize {
+        self.permanents(p)
+            .filter(|&x| what(self.def_of(x)) && !self.lost_abilities(x))
+            .count()
+    }
+
+    /// How many of the permanents of `p` in `last` were `what`.
+    fn w4cdd_left_with(last: &[W4cDdLast], p: PlayerId, what: fn(&W4cDdLast) -> bool) -> usize {
+        last.iter().filter(|v| v.controller == p && what(v)).count()
+    }
+
+    /// The event that put `arrivals` into graveyards is over; `last` are the permanents that left in it.
+    fn w4cdd_arrived(&mut self, arrivals: &[W4cDdArrival], milled_nonland: &[PlayerId], last: &[W4cDdLast]) {
         let is_a = |g: &Game, a: &W4cDdArrival, sub: &str| {
             let o = g.obj(a.id);
             let there = o.zcc == a.zcc && o.zone == Zone::Graveyard;
@@ -776,7 +908,9 @@ impl Game {
                                 && a.owner != w.controller
                                 && (!from_library || a.from == Zone::Library)
                             {
-                                self.w4cdd_trigger(&w, *n, ability, card(a));
+                                for _ in 0..self.w4cdd_times(&w, a, last) {
+                                    self.w4cdd_trigger(&w, *n, ability, card(a));
+                                }
                             }
                         }
                     }
@@ -791,14 +925,14 @@ impl Game {
                         }
                     }
                     W4cDdWhen::CardsMilledToYourGraveyard => {
-                        let types: Vec<Types> = arrivals
+                        let milled = arrivals
                             .iter()
-                            .filter(|a| a.owner == w.controller && a.from == Zone::Library)
-                            .map(|a| a.types)
-                            .collect();
+                            .filter(|a| a.owner == w.controller && a.from == Zone::Library);
+                        let kindred = milled.clone().any(|a| a.kindred);
+                        let types: Vec<Types> = milled.map(|a| a.types).collect();
                         if !types.is_empty() {
                             let about = W4cDdAbout {
-                                amount: card_types(&types),
+                                amount: card_types(&types) + i32::from(kindred),
                                 ..W4cDdAbout::default()
                             };
                             self.w4cdd_trigger(&w, *n, ability, about);
@@ -808,12 +942,15 @@ impl Game {
                 }
             }
         }
+        // Cards, not permanents: nothing makes their abilities trigger again.
+        let hushed = self.w4cdd_hushbringer();
         for w in self.w4cdd_graveyard_watchers() {
             for (n, when, ability) in &w.triggers {
                 let times = match when {
-                    W4cDdWhen::InGraveyardLandCardToAGraveyard => {
-                        arrivals.iter().filter(|a| a.types.land).count()
-                    }
+                    W4cDdWhen::InGraveyardLandCardToAGraveyard => arrivals
+                        .iter()
+                        .filter(|a| a.types.land && !(hushed && a.creature_died))
+                        .count(),
                     W4cDdWhen::InGraveyardOpponentMillsNonland => {
                         milled_nonland.iter().filter(|&&q| q != w.controller).count()
                     }
@@ -849,8 +986,8 @@ impl Game {
             controller: v.controller,
             triggers: v.triggers.clone(),
         };
-        if v.dies && self.obj(id).zone == Zone::Command && self.w4cdd_dying_suppressed(&v) {
-            return; // `Game::suppress_zone_triggers` handles the graveyard
+        if v.dies && self.w4cdd_dying_suppressed(&v) {
+            return;
         }
         let it = W4cDdAbout {
             extra: Some(id),
@@ -858,6 +995,7 @@ impl Game {
             player: None,
         };
         let mut watchers = self.w4cdd_watchers();
+        watchers.extend(self.w4cdd_gone_watchers().into_iter().filter(|w| w.id != id));
         watchers.push(itself);
         for w in watchers {
             for (n, when, ability) in &w.triggers {
@@ -893,6 +1031,70 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// `id` left the battlefield, and `Game::triggered[before..end]` are the triggers of that: the
+    /// lane's happen the additional times that Teysa Karlov, The Masamune and Gandalf the White give
+    /// them and that `Game::zone_triggers` doesn't, as it looks only at what is on the battlefield now
+    /// and at `id`, and not at a commander put into the command zone. Their rulings: what leaves at the
+    /// same time counts, as the source of the ability and as the one that repeats it.
+    pub(super) fn w4cdd_again(&mut self, before: usize, end: usize, id: ObjId) {
+        let last = &self.w4dd.last;
+        let Some(v) = last.iter().rfind(|v| v.id == id) else {
+            return;
+        };
+        let (o, d) = (self.obj(id), self.def_of(id));
+        let creature_died = v.dies && v.types.creature;
+        let teysa_done = o.zone == Zone::Graveyard && (self.types_of(id).creature || d.types.creature);
+        let masamune_done = self.grpc.on && o.zone == Zone::Graveyard && d.types.creature;
+        let mut more = Vec::new();
+        for t in &self.triggered[before..end] {
+            if !self.w4cdd_is_lanes(t) {
+                continue;
+            }
+            let (p, src) = (t.controller, t.source);
+            let gone = if src == id {
+                Some(v)
+            } else {
+                last.iter().find(|g| g.id == src && Some(g.zcc) == t.source_zcc)
+            };
+            let here = gone.is_none() && self.obj(src).zone == Zone::Battlefield;
+            if gone.is_none() && !here {
+                continue; // a card's in a graveyard
+            }
+            let seen = here || src == id; // by `lppd_teysa_dying` and `lppd_gandalf_leaving`
+            let mut times = 0;
+            if creature_died {
+                let there = self.w4cdd_in_play(p, |d| d.lp_pd.teysa);
+                let done = if seen && teysa_done {
+                    there + usize::from(d.lp_pd.teysa && o.controller == p)
+                } else {
+                    0
+                };
+                times += (there + Game::w4cdd_left_with(last, p, |g| g.teysa)).saturating_sub(done);
+                let worn = self.grpc7_masamunes(src);
+                let creature = self.types_of(src).creature || self.def_of(src).types.creature;
+                let done = if masamune_done && creature { worn } else { 0 };
+                times += gone.map_or(worn, |g| g.masamunes).saturating_sub(done);
+            }
+            if v.legendary_or_artifact() {
+                let there = self.w4cdd_in_play(p, |d| d.lp_pd.gandalf);
+                let done = if seen { there } else { 0 };
+                times += (there + Game::w4cdd_left_with(last, p, |g| g.gandalf)).saturating_sub(done);
+            }
+            more.extend(std::iter::repeat_n(t, times).cloned());
+        }
+        self.triggered.extend(more);
+    }
+
+    /// Whether `t` is a trigger of this lane.
+    fn w4cdd_is_lanes(&self, t: &StackItem) -> bool {
+        let StackKind::Trigger(n) = t.kind else {
+            return false;
+        };
+        let printed = self.def_of(t.source).triggers.get(n);
+        (KEPT_TRIGGERS..KEPT_TRIGGERS << 1).contains(&n)
+            || printed.is_some_and(|x| matches!(x.when, When::LaneW4cDd(_)))
     }
 
     fn w4cdd_dies(
@@ -939,14 +1141,18 @@ impl Game {
         }
     }
 
-    /// Hushbringer: "Creatures entering or dying don't cause abilities to trigger."
+    /// Hushbringer: "Creatures entering or dying don't cause abilities to trigger." One that left in
+    /// this event, `v` too, still counts (its ruling).
     fn w4cdd_dying_suppressed(&self, v: &W4cDdLast) -> bool {
+        v.types.creature && (self.w4cdd_hushbringer() || self.w4dd.last.iter().any(|g| g.hushbringer))
+    }
+
+    /// Whether a Hushbringer is on the battlefield.
+    fn w4cdd_hushbringer(&self) -> bool {
         use crate::card::Suppression::CreaturesEnteringOrDying;
-        v.types.creature
-            && self.battlefield.iter().any(|&x| {
-                self.def_of(x).suppresses_triggers == Some(CreaturesEnteringOrDying)
-                    && !self.lost_abilities(x)
-            })
+        self.battlefield.iter().any(|&x| {
+            self.def_of(x).suppresses_triggers == Some(CreaturesEnteringOrDying) && !self.lost_abilities(x)
+        })
     }
 
     /// `p` just sacrificed `id` (`Game::sacrificed`; it has moved).
@@ -1018,6 +1224,15 @@ impl Game {
                     });
                 }
             }
+        }
+    }
+
+    /// The permanent whose ability number `n` of `id` is: what an Equipment or Aura says the creature it
+    /// is attached to "has" is that creature's.
+    pub(super) fn w4cdd_ability_owner(&self, id: ObjId, n: usize) -> ObjId {
+        match self.obj(id).attached_to {
+            Some((c, z)) if self.activated_of(id, n).granted_to_attached && self.obj(c).zcc == z => c,
+            _ => id,
         }
     }
 
@@ -1119,11 +1334,14 @@ impl Game {
             && self.types_of(source).creature
     }
 
-    /// Lorcan: `id`, which would be put into a graveyard, is exiled instead.
+    /// Lorcan: `id`, which would be put into a graveyard, is exiled instead; also if he left earlier in
+    /// this event, as it all happens at once (CR 704.3).
     pub(super) fn w4cdd_exiled_instead(&self, id: ObjId) -> bool {
         let o = self.obj(id);
+        let with_it = |g: &W4cDdLast| g.exiles_warlocks && g.controller == o.controller;
         o.zone == Zone::Battlefield
-            && self.w4cdd_has(o.controller, W4cDdStatic::YourWarlocksExiledInstead)
+            && (self.w4cdd_has(o.controller, W4cDdStatic::YourWarlocksExiledInstead)
+                || self.w4dd.last.iter().any(with_it))
             && self.has_subtype(id, "Warlock")
             && (self.types_of(id).creature || self.types_of(id).planeswalker) // "would die"
     }
@@ -1181,6 +1399,32 @@ impl Game {
             .filter(|&c| self.obj(c).zone == zone && self.obj(c).zcc as i32 == item.amount)
     }
 
+    /// The same, and a melded permanent's other card: an effect that finds one finds both, and does the
+    /// same to each (CR 713.8c).
+    fn w4cdd_both(&self, item: &StackItem, zone: Zone) -> Vec<ObjId> {
+        let host = item.extra.map(|c| (c, item.amount));
+        let others = self
+            .w4dd
+            .melded_left
+            .iter()
+            .filter(|m| Some((m.0, m.1 as i32)) == host)
+            .filter(|m| self.obj(m.2).zone == zone && self.obj(m.2).zcc == m.3)
+            .map(|m| m.2);
+        self.w4cdd_it(item, zone).into_iter().chain(others).collect()
+    }
+
+    /// The trigger `n` that `Effect::GrantAttackTrigger`'s list has for `src`: the zone-change count
+    /// `Game::ability_of` finds it by, if this lane keeps its ability.
+    pub(super) fn w4cdd_kept_zcc(&self, src: ObjId, n: usize) -> Option<u32> {
+        if !(KEPT_TRIGGERS..KEPT_TRIGGERS << 1).contains(&n) {
+            return None;
+        }
+        self.trigger_snapshots
+            .iter()
+            .find(|e| e.0 == src && e.2 == n)
+            .map(|e| e.1)
+    }
+
     /// The cards still exiled with `src` as the object it was at `zcc`.
     fn w4cdd_exiled_with(&self, src: ObjId, zcc: u32) -> Vec<ObjId> {
         self.exiled_with
@@ -1206,12 +1450,12 @@ impl Game {
         let src_here = self.obj(src).zone == Zone::Battlefield && self.still_same_source(item);
         match e {
             W4cDdEffect::ExileIt => {
-                if let Some(c) = self.w4cdd_it(item, Zone::Graveyard) {
+                for c in self.w4cdd_both(item, Zone::Graveyard) {
                     self.move_to(c, Zone::Exile);
                 }
             }
             W4cDdEffect::ExileItWithSource => {
-                if let Some(c) = self.w4cdd_it(item, Zone::Graveyard) {
+                for c in self.w4cdd_both(item, Zone::Graveyard) {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile && !self.is_token(c) {
                         let by = item.source_zcc.unwrap_or(self.obj(src).zcc);
@@ -1341,6 +1585,19 @@ impl Game {
                 attack,
             } => {
                 let turn = self.turn;
+                // The granted ability itself is kept: the source may be another card by the time it
+                // triggers (a copy that left), or already now.
+                let this = Effect::LaneW4cDd(e);
+                let granted = self
+                    .defs
+                    .iter()
+                    .find(|d| d.activated.iter().any(|a| a.ability.effects.contains(&this)))
+                    .and_then(|d| d.triggers.get(attack))
+                    .map(|t| t.ability.clone());
+                let Some(granted) = granted else {
+                    return;
+                };
+                let attack = self.w4cdd_keep(src, self.obj(src).zcc, granted);
                 for c in self.permanents(p).collect::<Vec<_>>() {
                     if subtypes.iter().any(|s| self.has_subtype(c, s)) {
                         let zcc = self.obj(c).zcc;
@@ -1415,6 +1672,11 @@ impl Game {
             W4cDdEffect::CounterOnSource => {
                 if src_here {
                     self.add_counters(src, 1);
+                }
+            }
+            W4cDdEffect::ThatPlayerSacrifices(n) => {
+                if let Some(q) = item.about.filter(|&q| !self.has_left(q)) {
+                    self.sacrifice_permanents(q, n);
                 }
             }
             W4cDdEffect::MayDiscardDrawTwoIfCreature => {

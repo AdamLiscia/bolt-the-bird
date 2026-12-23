@@ -5,7 +5,7 @@
 use super::*;
 use bolt_core::game::w3c_a::{W3cACount as N, W3cAWhat as What, W3cAWho as W};
 use bolt_core::game::w3c_g::W3cGEffect;
-use bolt_core::{GrowPcEffect, GrowPdEffect, LpBEffect, LpNEffect, MpPcRole, T8Effect, W3cFEffect};
+use bolt_core::{GrowPcEffect, GrowPdEffect, LpBEffect, LpNEffect, T8Effect, W3cFEffect};
 use bolt_core::{W3cEAfter, W3cECards, W3cEEffect, W3cEMv, W3cEPool, W3cEThen};
 use bolt_core::{W3cHCount as Count, W3cHEffect as Op, W3cHSet};
 use bolt_core::{
@@ -138,11 +138,10 @@ pub fn script(name: &str) -> Option<Script> {
                 "{W}{U}{B}{R}{G}: Creatures you control get +X/+X until end of turn, where X is the number of experience counters you have. Scions and Spawns you control gain indestructible and annihilator 1 until end of turn.",
             ],
             |d, _| {
-                d.mp_pc.role = MpPcRole::ThatPlayer; // annihilator's defending player
                 let colorless = &[Was::Creature, Was::Colorless];
                 on(d, dies(Of::ThisOrAnother, Whose::You, colorless), vec![], vec![EXPERIENCE]);
                 // Annihilator 1, for the creatures below.
-                on(d, When::Never, vec![], vec![Effect::SacrificePermanents { who: Who::EachOpponent, n: 1 }]);
+                on(d, When::Never, vec![], vec![dd(Do::ThatPlayerSacrifices(1))]);
                 const PUMP: Effect = h(Op::PumpEach {
                     set: W3cHSet::Filter(&YOUR_CREATURE),
                     power: 1,

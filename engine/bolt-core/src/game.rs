@@ -9026,7 +9026,7 @@ impl Game {
             let follow = if to == Zone::Command { lpx_uncommanded } else { to };
             self.lpx_left_battlefield(id, follow);
         }
-        self.triggered.extend(w4cdd_held); // game/w4c_dmgdies.rs
+        self.w4cdd_put_back(w4cdd_held); // game/w4c_dmgdies.rs
     }
 
     /// CR 603.6a, 603.6c, 603.10a: enters and dies triggers.
@@ -9116,6 +9116,9 @@ impl Game {
         }
         if from == Zone::Battlefield && to == Zone::Graveyard && self.lppd.seen2 & lp_pd::SEEN2_TEYSA != 0 {
             self.lppd_teysa_dying(before, end, id); // Teysa Karlov (game/lp_pd.rs)
+        }
+        if self.w4dd.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4cdd_again(before, end, id); // game/w4c_dmgdies.rs
         }
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;
@@ -14233,6 +14236,9 @@ impl Game {
                     .map(|i| all[i].1)
                     .collect();
                 for &f in &used {
+                    if self.w4dd.on {
+                        self.w4cdd_activates(p, f); // game/w4c_dmgdies.rs
+                    }
                     self.become_tapped(f);
                 }
                 let units = paid.iter().map(|&i| all[i].1).collect();
@@ -14291,6 +14297,9 @@ impl Game {
         if !self.can_pay_direct(p, cost, exclude, spell) {
             // A Devotee turns one mana into one of its colors (once each turn).
             if let Some((devotee, k)) = self.devotee_fix(p, cost, exclude, spell) {
+                if self.w4dd.on {
+                    self.w4cdd_activates(p, devotee); // game/w4c_dmgdies.rs
+                }
                 self.obj_mut(devotee).filter_used_turn = self.turn;
                 fixed = k;
             }
@@ -16492,7 +16501,7 @@ impl Game {
             self.fire_you_activate(p, id);
         }
         if self.w4dd.on {
-            self.w4cdd_activates(p, id); // game/w4c_dmgdies.rs
+            self.w4cdd_activates(p, self.w4cdd_ability_owner(id, n)); // game/w4c_dmgdies.rs
         }
         let a = self.activated_of(id, n).clone();
         if n >= self.def_of(id).activated.len() {
@@ -17691,9 +17700,13 @@ impl Game {
         let zcc_now = self.obj(c).zcc;
         for (g, z, src, n, t) in self.granted_attack.clone() {
             if g == c && z == zcc_now && t == turn {
+                let source_zcc = self.w4cdd_kept_zcc(src, n); // None but for game/w4c_dmgdies.rs's
+                let about = source_zcc.map(|_| self.defending_player(c));
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     extra: Some(c),
+                    source_zcc,
+                    about,
                     ..Game::casting(src, self.active)
                 });
             }

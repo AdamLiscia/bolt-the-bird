@@ -1596,13 +1596,19 @@ fn a_melded_copy_sees_its_own_death() {
 /// survive its own leaving, each once. Its own death is no "owned by another player".
 #[test]
 fn a_melded_copy_and_others_die_together() {
-    for n in [2, 4] {
+    for (n, copy_first) in [(2, false), (2, true), (4, false), (4, true)] {
         let mut g = multi(n);
         let q = n - 1;
-        put(&mut g, q, "Grizzly Bears");
-        put(&mut g, q, "Grizzly Bears");
+        if !copy_first {
+            put(&mut g, q, "Grizzly Bears");
+            put(&mut g, q, "Grizzly Bears");
+        }
         let hoarder = put(&mut g, q, "Kothophed, Soul Hoarder");
         let (b, cards) = brisela(&mut g);
+        if copy_first {
+            put(&mut g, q, "Grizzly Bears");
+            put(&mut g, q, "Grizzly Bears");
+        }
         mirrorform(&mut g, hoarder);
         assert_eq!(g.def_of(b).name, "Kothophed, Soul Hoarder");
         untap_basics(&mut g);
@@ -1613,7 +1619,7 @@ fn a_melded_copy_and_others_die_together() {
         assert_eq!(
             g.players[0].hand.len(),
             cards_before - 1 + 3,
-            "one for each, {n} seats"
+            "one for each, {n} seats, before the Bears: {copy_first}"
         );
         assert_eq!(g.players[0].life, life_before - 3);
     }
@@ -1623,21 +1629,31 @@ fn a_melded_copy_and_others_die_together() {
 /// melded card of the pool has one of this lane's, so Brisela gets Kothophed's here.
 #[test]
 fn a_trigger_printed_on_the_melded_card() {
-    for n in [2, 4] {
+    for (n, first_to_go) in [(2, false), (2, true), (4, false), (4, true)] {
         let mut g = multi(n);
         let q = n - 1;
         let printed = g.defs[cid("Kothophed, Soul Hoarder")].triggers.clone();
         std::sync::Arc::make_mut(&mut g.defs)[cid("Brisela, Voice of Nightmares")].triggers = printed;
-        put(&mut g, q, "Grizzly Bears");
-        put(&mut g, q, "Grizzly Bears");
+        if !first_to_go {
+            put(&mut g, q, "Grizzly Bears");
+            put(&mut g, q, "Grizzly Bears");
+        }
         let (_, cards) = brisela(&mut g);
+        if first_to_go {
+            put(&mut g, q, "Grizzly Bears");
+            put(&mut g, q, "Grizzly Bears");
+        }
         assert!(g.w4dd.on, "her definition turns the lane on as she melds");
         untap_basics(&mut g);
         let day = hand(&mut g, 0, "Day of Judgment");
         let before = g.players[0].hand.len();
         cast_with(&mut g, day, first);
         split_and_dead(&g, cards);
-        assert_eq!(g.players[0].hand.len(), before - 1 + 2, "{n} seats");
+        assert_eq!(
+            g.players[0].hand.len(),
+            before - 1 + 2,
+            "{n} seats, she goes first: {first_to_go}"
+        );
     }
 }
 
@@ -1645,12 +1661,13 @@ fn a_trigger_printed_on_the_melded_card() {
 /// once.
 #[test]
 fn a_copys_waiting_triggers_are_not_doubled_again() {
-    for n in [2, 4] {
+    for (n, copy_first) in [(2, false), (2, true), (4, false), (4, true)] {
         let mut g = multi(n);
         let q = n - 1;
+        let early = copy_first.then(|| put(&mut g, 0, "Savannah Lions"));
         put(&mut g, q, "Grizzly Bears");
         let hoarder = put(&mut g, q, "Kothophed, Soul Hoarder");
-        let copy = put(&mut g, 0, "Savannah Lions");
+        let copy = early.unwrap_or_else(|| put(&mut g, 0, "Savannah Lions"));
         mirrorform(&mut g, hoarder);
         assert_eq!(g.def_of(copy).name, "Kothophed, Soul Hoarder");
         put(&mut g, 0, "Teysa Karlov");
@@ -1659,6 +1676,604 @@ fn a_copys_waiting_triggers_are_not_doubled_again() {
         let before = g.players[0].hand.len();
         cast_with(&mut g, day, first);
         assert_eq!(zone(&g, copy), Zone::Graveyard);
-        assert_eq!(g.players[0].hand.len(), before - 1 + 2 * 2, "{n} seats");
+        assert_eq!(
+            g.players[0].hand.len(),
+            before - 1 + 2 * 2,
+            "{n} seats, the copy goes first: {copy_first}"
+        );
+    }
+}
+
+// ---- leaving at the same time (CR 603.10a, 704.3) ----
+
+/// How everything on the table dies at once.
+#[derive(Clone, Copy, Debug)]
+enum Wipe {
+    /// Day of Judgment: one instruction, in the engine's battlefield order.
+    Destroy,
+    /// Languish: state-based actions, in the order the cards were added.
+    StateBased,
+}
+
+const WIPES: [Wipe; 2] = [Wipe::Destroy, Wipe::StateBased];
+
+/// Every creature dies at once; what triggers is answered with `f`.
+fn wipe(g: &mut Game, how: Wipe, f: impl FnMut(&Game) -> Action) {
+    let name = match how {
+        Wipe::Destroy => "Day of Judgment",
+        Wipe::StateBased => {
+            for p in 0..g.n_players() {
+                for c in g.permanents(p).collect::<Vec<_>>() {
+                    if g.types_of(c).creature {
+                        g.objects[c.0 as usize].damage = g.toughness(c) - 1; // -4/-4 is enough for any
+                    }
+                }
+            }
+            "Languish"
+        }
+    };
+    untap_basics(g);
+    let s = hand(g, 0, name);
+    cast_with(g, s, f);
+}
+
+/// The names in each order in which another one goes first.
+fn rotations<const N: usize>(names: [&'static str; N]) -> Vec<[&'static str; N]> {
+    (0..N)
+        .map(|k| {
+            let mut r = names;
+            r.rotate_left(k);
+            r
+        })
+        .collect()
+}
+
+/// Counts how often a yes-or-no question comes up, and says no.
+fn count_asks(asked: &mut usize) -> impl FnMut(&Game) -> Action + '_ {
+    move |g: &Game| {
+        if can(g, Action::Yes) {
+            *asked += 1;
+        }
+        no_or_first(g)
+    }
+}
+
+/// Azlask counts his own death and all the others, wherever he is in the order: first, last, or
+/// between.
+#[test]
+fn azlask_counts_everything_that_dies_with_him() {
+    for n in [2, 4] {
+        for how in WIPES {
+            for at in 0..4 {
+                let mut g = multi(n);
+                for k in 0..4 {
+                    if k == at {
+                        stolen(&mut g, n - 1, 0, "Azlask, the Swelling Scourge");
+                    } else {
+                        put(&mut g, 0, "Memnite");
+                    }
+                }
+                wipe(&mut g, how, first);
+                assert!(named(&g, 0, "Memnite").is_empty());
+                assert_eq!(g.grpd.experience[0], 4, "{n} seats, {how:?}, he is number {at}");
+                assert_eq!(g.grpd.experience[n - 1], 0, "for his controller, not his owner");
+            }
+        }
+    }
+}
+
+#[test]
+fn caldaia_guardian_and_kothophed_see_what_dies_with_them() {
+    for n in [2, 4] {
+        let q = n - 1;
+        for how in WIPES {
+            for at in 0..3 {
+                let mut g = multi(n);
+                for k in 0..3 {
+                    let name = if k == at {
+                        "Caldaia Guardian"
+                    } else {
+                        "Fortress Crab"
+                    };
+                    put(&mut g, 0, name);
+                }
+                wipe(&mut g, how, first);
+                assert_eq!(
+                    tokens(&g, 0, "Citizen").len(),
+                    6,
+                    "{n} seats, {how:?}, number {at}"
+                );
+
+                let mut g = multi(n);
+                for k in 0..3 {
+                    if k == at {
+                        put(&mut g, 0, "Kothophed, Soul Hoarder");
+                    } else {
+                        put(&mut g, q, "Grizzly Bears");
+                    }
+                }
+                let (cards, life) = (g.players[0].hand.len(), g.players[0].life);
+                wipe(&mut g, how, first);
+                assert_eq!(
+                    (g.players[0].hand.len(), g.players[0].life),
+                    (cards + 2, life - 2),
+                    "{n} seats, {how:?}, number {at}"
+                );
+            }
+        }
+    }
+}
+
+/// Only -4/-4 makes a toughness less than 1.
+#[test]
+fn massacre_girl_sees_what_shrinks_with_her() {
+    for n in [2, 4] {
+        for at in 0..3 {
+            let mut g = multi(n);
+            for k in 0..3 {
+                if k == at {
+                    put(&mut g, 0, "Massacre Girl, Known Killer");
+                } else {
+                    put(&mut g, n - 1, "Grizzly Bears");
+                }
+            }
+            let cards = g.players[0].hand.len();
+            wipe(&mut g, Wipe::StateBased, first);
+            assert!(named(&g, 0, "Massacre Girl, Known Killer").is_empty());
+            assert_eq!(g.players[0].hand.len(), cards + 2, "{n} seats, number {at}");
+        }
+    }
+}
+
+/// `attacker` attacks seat `q`, all of `blockers` block it, and combat ends.
+fn gang_up(g: &mut Game, attacker: ObjId, q: usize, blockers: &[ObjId]) {
+    attack(g, &[(attacker, q)], first);
+    let mut guard = 0;
+    while g.step != Step::Main2 {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.step);
+        let blocks = blockers
+            .iter()
+            .map(|&blocker| Action::Block { blocker, attacker });
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => {
+                let mut blocks = blocks;
+                blocks.find(|&b| can(g, b)).unwrap_or(Action::FinishBlocks)
+            }
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    run(g, first);
+}
+
+/// The two that watch combat die in it, with what they fight.
+#[test]
+fn death_tyrant_and_thijarian_witness_die_fighting() {
+    for n in [2, 4] {
+        let q = n - 1;
+        for at in 0..3 {
+            let mut g = multi(n);
+            let mut tyrant = None;
+            let mut bears = Vec::new();
+            for k in 0..3 {
+                if k == at {
+                    tyrant = Some(put(&mut g, 0, "Death Tyrant"));
+                } else {
+                    bears.push(put(&mut g, q, "Grizzly Bears"));
+                }
+            }
+            let tyrant = tyrant.unwrap();
+            g.objects[tyrant.0 as usize].damage = 4; // of 6; menace takes two blockers
+            gang_up(&mut g, tyrant, q, &bears);
+            assert_eq!(zone(&g, tyrant), Zone::Graveyard);
+            let dead = bears.iter().filter(|&&b| zone(&g, b) == Zone::Graveyard).count();
+            assert!(dead > 0);
+            assert_eq!(
+                tokens(&g, 0, "Zombie").len(),
+                1 + dead,
+                "itself and each dead blocker, {n} seats, number {at}"
+            );
+        }
+        for witness_first in [true, false] {
+            let mut g = multi(n);
+            let early = witness_first.then(|| put(&mut g, 0, "Thijarian Witness"));
+            let bear = put(&mut g, q, "Grizzly Bears");
+            let witness = early.unwrap_or_else(|| put(&mut g, 0, "Thijarian Witness"));
+            plus(&mut g, witness, 2); // 2/6
+            g.objects[witness.0 as usize].damage = 4;
+            gang_up(&mut g, witness, q, &[bear]);
+            assert_eq!(
+                (zone(&g, witness), zone(&g, bear)),
+                (Zone::Graveyard, Zone::Exile),
+                "{n} seats, the Witness first: {witness_first}"
+            );
+            assert_eq!(tokens(&g, 0, "Clue").len(), 1);
+        }
+    }
+}
+
+/// "If a creature dying at the same time as Teysa (including Teysa itself dying) causes a triggered
+/// ability of a permanent you control to trigger, that ability triggers an additional time." (ruling;
+/// Gandalf the White has the same one, for legendary permanents and artifacts.) Once each, in any order.
+#[test]
+fn what_repeats_triggers_dies_with_azlask() {
+    for n in [2, 4] {
+        for how in WIPES {
+            for names in rotations([
+                "Azlask, the Swelling Scourge",
+                "Memnite",
+                "Teysa Karlov",
+                "Memnite",
+            ]) {
+                let mut g = multi(n);
+                for name in names {
+                    put(&mut g, 0, name);
+                }
+                wipe(&mut g, how, first);
+                assert_eq!(g.grpd.experience[0], 6, "{n} seats, {how:?}, {names:?}");
+            }
+            for names in rotations(["Azlask, the Swelling Scourge", "Gandalf the White", "Memnite"]) {
+                let mut g = multi(n);
+                for name in names {
+                    put(&mut g, 0, name);
+                }
+                wipe(&mut g, how, first);
+                assert_eq!(g.grpd.experience[0], 4, "{n} seats, {how:?}, {names:?}");
+            }
+            // An opponent's Teysa does nothing for him.
+            let mut g = multi(n);
+            put(&mut g, n - 1, "Teysa Karlov");
+            put(&mut g, 0, "Azlask, the Swelling Scourge");
+            put(&mut g, 0, "Memnite");
+            wipe(&mut g, how, first);
+            assert_eq!(g.grpd.experience[0], 2);
+            // The Masamune, on Azlask, stays behind.
+            for azlask_first in [true, false] {
+                let mut g = multi(n);
+                if !azlask_first {
+                    put(&mut g, 0, "Memnite");
+                }
+                let azlask = put(&mut g, 0, "Azlask, the Swelling Scourge");
+                if azlask_first {
+                    put(&mut g, 0, "Memnite");
+                }
+                wear(&mut g, 0, "The Masamune", azlask);
+                wipe(&mut g, how, first);
+                assert_eq!(
+                    g.grpd.experience[0], 4,
+                    "{n} seats, {how:?}, he goes first: {azlask_first}"
+                );
+            }
+        }
+    }
+}
+
+/// "A creature [...] dying at the same time as Hushbringer (including Hushbringer itself [...]) won't
+/// cause abilities to trigger." (ruling)
+#[test]
+fn hushbringer_silences_the_dying() {
+    for n in [2, 4] {
+        for how in WIPES {
+            for names in rotations(["Azlask, the Swelling Scourge", "Memnite", "Hushbringer"]) {
+                let mut g = multi(n);
+                for name in names {
+                    let p = if name == "Hushbringer" { n - 1 } else { 0 };
+                    put(&mut g, p, name);
+                }
+                wipe(&mut g, how, first);
+                assert_eq!(g.grpd.experience[0], 0, "{n} seats, {how:?}, {names:?}");
+            }
+        }
+        let mut g = multi(n);
+        put(&mut g, 0, "Azlask, the Swelling Scourge");
+        let hush = put(&mut g, n - 1, "Hushbringer");
+        let memnites = [put(&mut g, 0, "Memnite"), put(&mut g, 0, "Memnite")];
+        zap(&mut g, "Murder", memnites[0], first);
+        assert_eq!(g.grpd.experience[0], 0);
+        zap(&mut g, "Murder", hush, first);
+        zap(&mut g, "Murder", memnites[1], first);
+        assert_eq!(g.grpd.experience[0], 1, "she is gone");
+    }
+}
+
+/// Lorcan exiles the Warlocks that die with him, whichever the engine moves first.
+#[test]
+fn lorcan_exiles_the_warlocks_that_die_with_him() {
+    for n in [2, 4] {
+        let q = n - 1;
+        for how in WIPES {
+            for at in 0..3 {
+                let mut g = multi(n);
+                let mut warlocks = Vec::new();
+                let mut lorcan = None;
+                for k in 0..3 {
+                    if k == at {
+                        lorcan = Some(put(&mut g, 0, "Lorcan, Warlock Collector"));
+                    } else {
+                        warlocks.push(stolen(&mut g, q, 0, "Elder Auntie"));
+                    }
+                }
+                let theirs = put(&mut g, q, "Elder Auntie");
+                wipe(&mut g, how, no_or_first);
+                for w in warlocks {
+                    assert_eq!(zone(&g, w), Zone::Exile, "{n} seats, {how:?}, he is number {at}");
+                }
+                assert_eq!(zone(&g, theirs), Zone::Graveyard, "you didn't control it");
+                assert_eq!(zone(&g, lorcan.unwrap()), Zone::Graveyard, "a Devil");
+            }
+        }
+    }
+}
+
+/// Lorcan's trigger is one of "from anywhere", and a creature dying can cause it: Teysa Karlov's and
+/// Hushbringer's rulings.
+#[test]
+fn lorcan_with_teysa_and_hushbringer() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let lorcan = put(&mut g, 0, "Lorcan, Warlock Collector");
+        let teysa = put(&mut g, 0, "Teysa Karlov");
+        let bear = put(&mut g, q, "Grizzly Bears");
+        let mut asked = 0;
+        zap(&mut g, "Murder", bear, count_asks(&mut asked));
+        assert_eq!(asked, 2, "{n} seats, with Teysa");
+        top(&mut g, q, "Grizzly Bears");
+        let mut asked = 0;
+        scour(&mut g, q, count_asks(&mut asked));
+        assert_eq!(asked, 1, "nothing died");
+        // She dies together with the creature.
+        g.objects[lorcan.0 as usize].granted = Keywords::INDESTRUCTIBLE;
+        put(&mut g, q, "Grizzly Bears");
+        let mut asked = 0;
+        wipe(&mut g, Wipe::Destroy, count_asks(&mut asked));
+        assert_eq!(
+            (zone(&g, teysa), zone(&g, lorcan)),
+            (Zone::Graveyard, Zone::Battlefield)
+        );
+        assert_eq!(asked, 2, "{n} seats, Teysa left at the same time");
+
+        for hush_first in [true, false] {
+            let mut g = multi(n);
+            let lorcan = put(&mut g, 0, "Lorcan, Warlock Collector");
+            g.objects[lorcan.0 as usize].granted = Keywords::INDESTRUCTIBLE;
+            if hush_first {
+                put(&mut g, 0, "Hushbringer");
+            }
+            let bear = put(&mut g, q, "Grizzly Bears");
+            put(&mut g, q, "Savannah Lions");
+            if !hush_first {
+                put(&mut g, 0, "Hushbringer");
+            }
+            let mut asked = 0;
+            zap(&mut g, "Murder", bear, count_asks(&mut asked));
+            assert_eq!(
+                (zone(&g, bear), asked),
+                (Zone::Graveyard, 0),
+                "{n} seats, she is there"
+            );
+            top(&mut g, q, "Grizzly Bears");
+            let mut asked = 0;
+            scour(&mut g, q, count_asks(&mut asked));
+            assert_eq!(asked, 1, "milled, not dying");
+            let mut asked = 0;
+            wipe(&mut g, Wipe::Destroy, count_asks(&mut asked));
+            assert_eq!(asked, 1, "{n} seats, she left at the same time");
+        }
+    }
+}
+
+/// A land creature that dies is a land card put into a graveyard, unless Hushbringer is there.
+#[test]
+fn centaur_vinecrasher_with_hushbringer() {
+    for n in [2, 4] {
+        for hush in [false, true] {
+            let mut g = multi(n);
+            let crasher = graveyard(&mut g, 0, "Centaur Vinecrasher");
+            let arbor = put(&mut g, n - 1, "Dryad Arbor");
+            if hush {
+                put(&mut g, n - 1, "Hushbringer");
+            }
+            zap(&mut g, "Murder", arbor, yes_or_first);
+            assert_eq!(zone(&g, arbor), Zone::Graveyard);
+            let there = if hush { Zone::Graveyard } else { Zone::Hand };
+            assert_eq!(zone(&g, crasher), there, "{n} seats, Hushbringer: {hush}");
+        }
+    }
+}
+
+/// A commander died whether its owner leaves it in the graveyard for now, or the engine puts it into
+/// the command zone at once (CR 903.9a), and what repeats triggers repeats these.
+#[test]
+fn a_commander_dies() {
+    for n in [2, 4] {
+        for choice in [false, true] {
+            for (helper, citizens) in [
+                ("", 2),
+                ("Teysa Karlov", 4),
+                ("The Masamune", 4),
+                ("Hushbringer", 0),
+            ] {
+                let mut g = multi(n);
+                g.commander_choice = choice;
+                let guardian = put(&mut g, 0, "Caldaia Guardian");
+                g.commanders[0] = Some(guardian);
+                match helper {
+                    "" => {}
+                    "The Masamune" => {
+                        wear(&mut g, 0, helper, guardian);
+                    }
+                    _ => {
+                        put(&mut g, 0, helper);
+                    }
+                }
+                zap(&mut g, "Murder", guardian, first);
+                assert_ne!(zone(&g, guardian), Zone::Battlefield);
+                if !choice {
+                    assert_eq!(zone(&g, guardian), Zone::Command);
+                }
+                assert_eq!(
+                    tokens(&g, 0, "Citizen").len(),
+                    citizens,
+                    "{n} seats, the owner chooses: {choice}, {helper:?}"
+                );
+            }
+        }
+    }
+}
+
+// ---- what the review of the lane found ----
+
+/// Mana abilities of artifacts that an automatic payment uses are activated too: a Signet, and one that
+/// works once each turn without being tapped.
+#[test]
+fn avalanche_sees_artifacts_that_pay_automatically() {
+    for n in [2, 4] {
+        let q = n - 1;
+        for name in ["Azorius Signet", "Barrels of Blasting Jelly"] {
+            let mut g = game_with(n, 1);
+            put(&mut g, 0, "Avalanche of Sector 7");
+            put(&mut g, q, name);
+            turn_of(&mut g, 3 + q as u32, q);
+            let plains = named(&g, q, "Plains")[0];
+            g.objects[plains.0 as usize].tapped = true;
+            let lions = hand(&mut g, q, "Savannah Lions");
+            let before = life(&g);
+            act(&mut g, Action::Cast(lions));
+            run(&mut g, first);
+            assert_eq!(zone(&g, lions), Zone::Battlefield, "{name} made the white mana");
+            let after = life(&g);
+            assert_eq!(after[q], before[q] - 1, "{n} seats, {name}");
+            assert_eq!(after[0], before[0]);
+        }
+    }
+}
+
+/// "Equipped creature has '{T}: ...'" is the creature's ability, whatever the Equipment is.
+#[test]
+fn avalanche_looks_at_the_creature_that_has_the_ability() {
+    for n in [2, 4] {
+        let q = n - 1;
+        for (wearer, damage) in [("Grizzly Bears", 0), ("Memnite", 1)] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Avalanche of Sector 7");
+            let host = put(&mut g, q, wearer);
+            let bow = wear(&mut g, q, "Viridian Longbow", host);
+            turn_of(&mut g, 3 + q as u32, q);
+            let before = life(&g);
+            act(&mut g, Action::Activate(bow, 0));
+            run(&mut g, pick(vec![Target::Player(0)]));
+            let after = life(&g);
+            assert_eq!(after[0], before[0] - 1, "the Longbow's own damage");
+            assert_eq!(after[q], before[q] - damage, "{n} seats, on {wearer}");
+        }
+    }
+}
+
+/// Kindred is a card type (CR 205.2a).
+#[test]
+fn polluted_cistern_counts_kindred() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let room = hand(&mut g, 0, "Polluted Cistern // Dim Oubliette");
+        cast_with(&mut g, room, first);
+        top(&mut g, 0, "All Is Dust");
+        top(&mut g, 0, "All Is Dust");
+        scour(&mut g, 0, first);
+        for p in 1..n {
+            assert_eq!(g.players[p].life, 38, "kindred and sorcery, {n} seats");
+        }
+    }
+}
+
+/// Escape: the card goes to the stack (CR 601.2a), and only then do the others leave to pay for it (CR
+/// 601.2h).
+#[test]
+fn cyan_grows_twice_for_an_escape() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let cyan = put(&mut g, 0, "Cyan, Vengeful Samurai");
+        let uro = graveyard(&mut g, 0, "Uro, Titan of Nature's Wrath");
+        let bears = [0; 5].map(|_| graveyard(&mut g, 0, "Grizzly Bears"));
+        act(&mut g, Action::CastAlternative(uro));
+        run(&mut g, first);
+        assert_eq!(zone(&g, uro), Zone::Battlefield);
+        assert!(bears.iter().all(|&b| zone(&g, b) == Zone::Exile));
+        assert_eq!(g.obj(cyan).counters, 2, "{n} seats");
+    }
+}
+
+/// CR 713.8c: both cards are exiled, and both return.
+#[test]
+fn prowling_geistcatcher_keeps_both_melded_cards() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let (b, cards) = brisela(&mut g);
+        let catcher = put(&mut g, 0, "Prowling Geistcatcher");
+        let altar = put(&mut g, 0, "Bartolomé del Presidio");
+        feed(&mut g, altar, 0, b, first);
+        assert_eq!(cards.map(|c| zone(&g, c)), [Zone::Exile; 2], "{n} seats");
+        zap(&mut g, "Murder", catcher, first);
+        assert_eq!(cards.map(|c| zone(&g, c)), [Zone::Battlefield; 2], "{n} seats");
+        assert_eq!(cards.map(|c| g.obj(c).controller), [0; 2]);
+    }
+}
+
+/// CR 719.3b: a prototyped permanent has only the smaller mana cost.
+#[test]
+fn caldaia_guardian_reads_the_prototype_cost() {
+    for n in [2, 4] {
+        for prototype in [true, false] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Caldaia Guardian");
+            let golem = if prototype {
+                let c = hand(&mut g, 0, "Cradle Clearcutter");
+                act(&mut g, Action::CastAlternative(c));
+                run(&mut g, first);
+                assert_eq!((g.power(c), g.toughness(c)), (1, 3));
+                c
+            } else {
+                put(&mut g, 0, "Cradle Clearcutter")
+            };
+            zap(&mut g, "Murder", golem, first);
+            assert_eq!(zone(&g, golem), Zone::Graveyard);
+            let citizens = if prototype { 0 } else { 2 };
+            assert_eq!(tokens(&g, 0, "Citizen").len(), citizens, "{n} seats");
+        }
+    }
+}
+
+/// The Spawns keep annihilator until end of turn when the copy of Azlask that gave it is gone, and its
+/// own card again.
+#[test]
+fn annihilator_outlives_a_copy_of_azlask() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let azlask = put(&mut g, q, "Azlask, the Swelling Scourge");
+        let copy = put(&mut g, 0, "Savannah Lions");
+        mirrorform(&mut g, azlask);
+        assert_eq!(g.def_of(copy).name, "Azlask, the Swelling Scourge");
+        cast(&mut g, "Skittering Invasion", first);
+        let spawn = tokens(&g, 0, "Eldrazi Spawn")[0];
+        g.objects[spawn.0 as usize].since_turn = 0;
+        untap_basics(&mut g);
+        activate(&mut g, copy, 0, first);
+        zap(&mut g, "Murder", copy, first);
+        assert_eq!(
+            (zone(&g, copy), g.def_of(copy).name.as_str()),
+            (Zone::Graveyard, "Savannah Lions")
+        );
+        let count = |g: &Game| (0..n).map(|p| g.permanents(p).count()).collect::<Vec<_>>();
+        let mut expected = count(&g);
+        expected[q] -= 1;
+        attack(&mut g, &[(spawn, q)], first);
+        assert_eq!(
+            count(&g),
+            expected,
+            "annihilator 1, only the defending player, {n} seats"
+        );
     }
 }

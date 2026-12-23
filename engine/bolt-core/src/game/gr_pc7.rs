@@ -686,7 +686,7 @@ impl Game {
     }
 
     /// The number of Masamunes attached to `id`.
-    fn grpc7_masamunes(&self, id: ObjId) -> usize {
+    pub(super) fn grpc7_masamunes(&self, id: ObjId) -> usize {
         self.battlefield
             .iter()
             .filter(|&&e| {
