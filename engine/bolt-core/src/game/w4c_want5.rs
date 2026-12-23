@@ -303,10 +303,11 @@ impl Game {
                     return;
                 };
                 let all = self.w4cw5.created.iter().find(|m| m[0] == it).cloned();
-                let to = (to, self.obj(to).zcc);
+                let at = (to, self.obj(to).zcc);
                 for x in all.unwrap_or_else(|| vec![it]) {
-                    if self.obj(x).zone == Zone::Battlefield && self.has_subtype(x, "Equipment") {
-                        self.obj_mut(x).attached_to = Some(to);
+                    // CR 701.3b: it doesn't move to what it can't be attached to.
+                    if self.has_subtype(x, "Equipment") && self.lpf_can_attach(x, to, p) {
+                        self.obj_mut(x).attached_to = Some(at);
                     }
                 }
             }
