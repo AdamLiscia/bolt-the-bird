@@ -172,6 +172,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 4 core: a new name from an effect (game/w4c_fenric.rs).
 pub mod w4c_fenric;
+// Push 4 core: names given by effects (game/w4c_names.rs).
+pub mod w4c_names;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3634,6 +3636,8 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Push 4 core, fenric: game/w4c_fenric.rs. Untouched in games without its card.
     pub w4c_fenric: w4c_fenric::W4cFenricState,
+    /// Push 4 core, names: game/w4c_names.rs. Untouched in games without its cards.
+    pub w4c_names: w4c_names::W4cNamesState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4155,6 +4159,7 @@ impl Game {
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
             w4c_fenric: w4c_fenric::W4cFenricState::default(),
+            w4c_names: w4c_names::W4cNamesState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4367,6 +4372,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_names_note_def(def); // game/w4c_names.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4558,6 +4564,11 @@ impl Game {
     pub fn def_of(&self, id: ObjId) -> &CardDef {
         let o = self.obj(id);
         if o.face_down {
+            if self.w4c_fenric.on {
+                if let Some(d) = self.w4c_names_face_down(id) {
+                    return d; // named by an effect (game/w4c_names.rs)
+                }
+            }
             return self.face_down_def_of(id);
         }
         if o.w3cc.form > 0 {
@@ -4575,11 +4586,6 @@ impl Game {
     #[cold]
     #[inline(never)]
     fn face_down_def_of(&self, id: ObjId) -> &'static CardDef {
-        if self.w4c_fenric.on {
-            if let Some(d) = self.w4c_fenric_face_down(id) {
-                return d; // named by an effect (game/w4c_fenric.rs)
-            }
-        }
         if !self.lppa.forests.is_empty() && self.lppa.forests.contains(&id) {
             return lp_pa::face_down_forest_def(); // Yedora (game/lp_pa.rs)
         }
@@ -4710,7 +4716,7 @@ impl Game {
                 ..Types::default()
             };
         }
-        if self.w4c_fenric.on && self.w4c_fenric_named(id) {
+        if self.w4c_fenric.on && self.w4c_names_legendary(id) {
             t.legendary = true; // over a copy's "isn't legendary" (game/w4c_fenric.rs)
         }
         if self.treasure_form(id) {
@@ -4932,8 +4938,10 @@ impl Game {
 
     /// Its name now: its card's, or a copy's that keeps its own name (Sakashima the Impostor).
     pub fn name_of(&self, id: ObjId) -> &str {
-        if self.w4c_fenric.on && self.w4c_fenric_named(id) {
-            return w4c_fenric::FENRIC; // game/w4c_fenric.rs
+        if self.w4c_fenric.on {
+            if let Some(name) = self.w4c_names_name(id) {
+                return name; // game/w4c_names.rs
+            }
         }
         match self.copy_printed(id) {
             Some(p) if p.copy_keeps_name || p.lp_pb.copy_keeps_name_only => &p.name,
@@ -5125,6 +5133,9 @@ impl Game {
     /// An Aura that only takes abilities away (Fresh Start): no base power and toughness, types or
     /// colors of its own, so the creature keeps those.
     fn loses_abilities_only(&self, id: ObjId) -> bool {
+        if self.w4c_fenric.on && self.w4c_names_later_pt(id) {
+            return true; // base power and toughness set after Witness Protection's (game/w4c_names.rs)
+        }
         self.attached_static(id)
             .is_some_and(|s| s.base_pt.is_none() && !s.becomes_land && s.set_colors.is_none())
     }
@@ -5189,6 +5200,11 @@ impl Game {
     /// Printed or gained creature types, ignoring types from static abilities (used while working
     /// out static abilities, so they don't depend on each other).
     fn has_base_subtype(&self, id: ObjId, s: &str) -> bool {
+        if self.w4c_fenric.on && !NONCREATURE_SUBTYPES.contains(&s) {
+            if let Some(only) = self.w4c_names_type(id) {
+                return s == only; // game/w4c_names.rs
+            }
+        }
         let o = self.obj(id);
         // Roaming Throne: "This creature is the chosen type in addition to its other types."
         if o.zone == Zone::Battlefield
@@ -5280,6 +5296,14 @@ impl Game {
             }
             if creature_type {
                 return false;
+            }
+        }
+        if self.w4c_fenric.on && creature_type {
+            if let Some(only) = self.w4c_names_type(id) {
+                // Its one creature type, and those statics add (game/w4c_names.rs).
+                return s == only
+                    || self.maskwood_every_type(id)
+                    || self.statics_on_giving(id, Some(s)).next().is_some();
             }
         }
         if creature_type {
@@ -24599,6 +24623,15 @@ impl Game {
         if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(c)) = (self.lppc.risky_pick, &d, a) {
             return self.lppc_risky_picked(p, c); // Risky Move (game/lp_pc.rs)
         }
+        if self.w4c_names_asking() {
+            // Psychic Paper (game/w4c_names.rs)
+            if let (Decision::PickOneOf { .. }, Action::Pick(c)) = (&d, a) {
+                return self.w4c_names_picked(c);
+            }
+            if let (Decision::ChooseCreatureType { options, .. }, Action::Mode(i)) = (&d, a) {
+                return self.w4c_names_type_picked(options[i as usize].clone());
+            }
+        }
         if let (Decision::LpEcPipsAsLife { card, phyrexian, .. }, Action::Amount(k)) = (&d, a) {
             let (card, phyrexian) = (*card, *phyrexian);
             return self.lpec_pips_answered(card, phyrexian, k);
@@ -28953,6 +28986,9 @@ impl Game {
 
     /// CR 608.2c: effects happen in the order written; illegal targets are skipped (CR 608.2b).
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
+        if self.w4c_names.watch {
+            self.w4c_names_sync(); // what the effect before this attached (game/w4c_names.rs)
+        }
         let src = item.source;
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
@@ -40362,6 +40398,9 @@ impl Game {
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
+        if self.w4c_names.watch && self.w4c_names_before_priority(p) {
+            return; // Psychic Paper became attached (game/w4c_names.rs)
+        }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
@@ -42705,6 +42744,9 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        if self.w4c_names.watch {
+            self.w4c_names_sync(); // the legend rule needs the names (game/w4c_names.rs)
+        }
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
         }

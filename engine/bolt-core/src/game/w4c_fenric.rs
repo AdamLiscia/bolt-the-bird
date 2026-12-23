@@ -2,11 +2,7 @@
 //! Everything is behind `W4cFenricState::on`, set as the first permanent gets the name.
 //!
 //! "Becomes a 6/6 legendary Horror creature named Fenric and loses all abilities" is Oko's type
-//! change (`TypeChange::creature_form`) plus a form of core lane C (game/w3c_c.rs): the object's own
-//! values with the new name, supertype and types. `def_of` reads forms, so everything that asks for a
-//! name gets the new one. The form is one of lane C's "gained" ones, so a copy of Fenric has the
-//! original values (CR 707.2). When the permanent becomes a copy of something else or stops being one,
-//! the form is made again from what it is then: the name comes after copy effects (CR 613.1).
+//! change (`TypeChange::creature_form`) plus the name, supertype and types of game/w4c_names.rs.
 
 use super::*;
 
@@ -23,35 +19,10 @@ pub enum W4cFenricEffect {
     BecomeFenric { slot: u8 },
 }
 
-/// The lane's state. Empty in a game where nothing has become Fenric.
+/// Whether an effect has named a permanent in this game (game/w4c_names.rs has the names).
 #[derive(Clone, Debug, Default)]
 pub struct W4cFenricState {
     pub on: bool,
-    /// The permanents named Fenric: (permanent, its zcc).
-    named: Vec<(ObjId, u32)>,
-}
-
-/// What the effect changes of the values underneath.
-fn fenric(d: &mut CardDef) {
-    d.name = FENRIC.to_string();
-    d.types = Types {
-        creature: true,
-        legendary: true,
-        basic: d.types.basic, // supertypes stay (CR 205.1b)
-        snow: d.types.snow,
-        ..Types::default()
-    };
-    d.subtypes = vec!["Horror".to_string()];
-}
-
-/// A face-down permanent named Fenric.
-fn face_down_fenric() -> &'static CardDef {
-    static D: std::sync::OnceLock<CardDef> = std::sync::OnceLock::new();
-    D.get_or_init(|| {
-        let mut d = face_down_def().clone();
-        fenric(&mut d);
-        d
-    })
 }
 
 impl Game {
@@ -95,48 +66,8 @@ impl Game {
                     ..TypeChange::default()
                 };
                 self.add_type_change(id, change);
-                let zcc = self.obj(id).zcc;
-                self.w4c_fenric.on = true;
-                self.w4c_fenric.named.retain(|e| e.0 != id);
-                self.w4c_fenric.named.push((id, zcc));
-                self.w4c_fenric_again(id);
+                self.w4c_names_become_fenric(id);
             }
-        }
-    }
-
-    /// Whether an effect named the permanent `id` Fenric.
-    pub(super) fn w4c_fenric_named(&self, id: ObjId) -> bool {
-        let o = self.obj(id);
-        o.zone == Zone::Battlefield && self.w4c_fenric.named.contains(&(id, o.zcc))
-    }
-
-    /// `id` is another card's copy now, or its own card again: the effect still applies to it.
-    pub(super) fn w4c_fenric_again(&mut self, id: ObjId) {
-        if self.w4c_fenric_named(id) {
-            self.w3cc_show_changed(id, fenric);
-            self.resync_static_source(id);
-        }
-    }
-
-    /// `id` has left the battlefield: it's itself again.
-    pub(super) fn w4c_fenric_left(&mut self, id: ObjId) {
-        if self.w4c_fenric.named.iter().any(|e| e.0 == id) {
-            self.w4c_fenric.named.retain(|e| e.0 != id);
-            self.w3cc_show_unchanged(id);
-        }
-    }
-
-    /// What `id`, face down, is with this effect.
-    pub(super) fn w4c_fenric_face_down(&self, id: ObjId) -> Option<&'static CardDef> {
-        self.w4c_fenric_named(id).then(face_down_fenric)
-    }
-
-    /// The copiable values of `id`, face down: no name (CR 708.2).
-    pub(super) fn w4c_fenric_face_down_copied(&self, id: ObjId) -> CardDef {
-        if self.w4c_fenric_named(id) {
-            face_down_def().clone()
-        } else {
-            self.def_of(id).clone()
         }
     }
 }

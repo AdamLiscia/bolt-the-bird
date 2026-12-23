@@ -5339,6 +5339,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_fenric::script(name))
+        .or_else(|| w4_c_names::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -5808,6 +5809,8 @@ mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
 mod w4_c_fenric;
 pub use w4_c_fenric::W4_C_FENRIC_SCRIPTED;
+mod w4_c_names;
+pub use w4_c_names::W4_C_NAMES_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -7583,6 +7586,7 @@ fn script_core(name: &str) -> Option<Script> {
                 "Enchanted creature loses all abilities and is a green and white Citizen creature with base power and toughness 1/1 named Legitimate Businessperson.",
             ],
             |d, _| {
+                d.zones.w4c_names = bolt_core::game::w4c_names::W4cNames::Businessperson;
                 d.aura = true;
                 d.spell = Some(Ability::new(vec![CREATURE], vec![]));
                 d.statics.push(Static {
@@ -9700,6 +9704,7 @@ mod one_script_per_card {
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_fenric", W4_C_FENRIC_SCRIPTED),
+            ("w4_c_names", W4_C_NAMES_SCRIPTED),
         ]
     }
 

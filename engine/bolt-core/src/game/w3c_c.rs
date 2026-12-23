@@ -210,8 +210,8 @@ impl Game {
     }
 
     /// `id` shows its copiable values changed by `edit`, on both faces; its copies don't (an effect
-    /// that isn't a copy effect, CR 707.2: game/w4c_fenric.rs).
-    pub(super) fn w3cc_show_changed(&mut self, id: ObjId, edit: fn(&mut CardDef)) {
+    /// that isn't a copy effect, CR 707.2: game/w4c_names.rs).
+    pub(super) fn w3cc_show_changed(&mut self, id: ObjId, edit: &dyn Fn(&mut CardDef)) {
         if self.w3cc.applying {
             return; // `w3cc_show` does it once the new form is in
         }
@@ -270,7 +270,7 @@ impl Game {
             return (o.def, None);
         }
         if o.face_down && self.w4c_fenric.on {
-            return (o.def, Some(self.w4c_fenric_face_down_copied(id)));
+            return (o.def, Some(self.face_down_def_of(id).clone()));
         }
         if o.face_down {
             return (o.def, Some(self.def_of(id).clone())); // CR 708.2: a 2/2 with no name

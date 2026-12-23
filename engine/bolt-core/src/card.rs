@@ -3247,6 +3247,8 @@ impl CardDef {
 /// A card's objects-and-zones pieces added by the Mac C theme (see [`CardDef::zones`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ZonesExt {
+    /// Push 4 core, names: it names what it's attached to (game/w4c_names.rs).
+    pub w4c_names: crate::game::w4c_names::W4cNames,
     /// As a clone that entered as a copy (`enter_as_copy`): these creature types in addition to the
     /// copied ones (Glasspool Mimic: Shapeshifter Rogue; Phantasmal Image: Illusion; Mockingbird:
     /// Bird).
