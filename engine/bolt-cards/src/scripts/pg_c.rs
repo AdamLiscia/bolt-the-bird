@@ -1388,7 +1388,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 d.keywords = d.keywords.with(Keywords::FLASH);
-                d.flash_cast_sacrificed = true; // at the next end step here
+                d.flash_cast_sacrificed = true; // at the next cleanup step
                 d.reanimating_aura = true;
                 on(d, When::Enters, vec![graveyard_cards(true, Controller::Any)], vec![Effect::ReanimateAttachSource(0)]);
             },

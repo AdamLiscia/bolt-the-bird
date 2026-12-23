@@ -22110,11 +22110,11 @@ impl Game {
                     }
                     self.cast_aura_entered(source); // Light-Paws (game/zones.rs)
                 }
-                // Necromancy cast at instant speed: sacrificed at the next end step.
+                // Necromancy cast at instant speed: sacrificed at the next cleanup step.
                 if let Some(pos) = self.flash_casts.iter().position(|&(c, _)| c == source) {
                     self.flash_casts.remove(pos);
                     self.obj_mut(source).sacrifice_at_end = true;
-                    self.w4cb10_by_its_controller(source); // game/w4c_bugs10.rs
+                    self.w4cb10_at_cleanup(source); // Necromancy (game/w4c_bugs10.rs)
                 }
             } else if self.obj(source).zone == Zone::Stack {
                 if r.acts
@@ -41377,8 +41377,9 @@ impl Game {
         }
         // CR 514.3a: if state-based actions or triggers happen in cleanup (a discard to hand size
         // triggering "whenever you discard"), players get priority, then another cleanup step.
+        let sacrificed = self.w4cb10_cleanup(); // Necromancy (game/w4c_bugs10.rs)
         self.state_based_actions();
-        if !self.triggered.is_empty() && !self.is_over() {
+        if (sacrificed || !self.triggered.is_empty()) && !self.is_over() {
             self.cleanup_again = true;
             self.give_priority(self.active);
             return;

@@ -14,6 +14,9 @@ pub struct W4cB10State {
     /// `Object::sacrifice_end_combat`): (permanent, its zone-change count, the player told to: the one
     /// who controlled it as the effect was made). `None`: whoever controls it then.
     delayed: Vec<(ObjId, u32, Option<PlayerId>)>,
+    /// Those of them sacrificed at the next cleanup step, not the end step (Necromancy): (permanent,
+    /// its zone-change count).
+    at_cleanup: Vec<(ObjId, u32)>,
     /// Tokens with their own "At the beginning of the end step, sacrifice this token", and their
     /// zone-change counts: that's a trigger, on the stack.
     own_ability: Vec<(ObjId, u32)>,
@@ -83,6 +86,32 @@ impl Game {
         self.w4cb10.delayed.push((c, zcc, None));
     }
 
+    /// `c`'s controller sacrifices it at the beginning of the next cleanup step.
+    pub(super) fn w4cb10_at_cleanup(&mut self, c: ObjId) {
+        self.w4cb10_by_its_controller(c);
+        let zcc = self.obj(c).zcc;
+        self.w4cb10.at_cleanup.push((c, zcc));
+    }
+
+    /// The cleanup step's own delayed sacrifices, once damage and "until end of turn" have worn off
+    /// (CR 514.2, 514.3a). `true` if something was sacrificed: the players get priority.
+    pub(super) fn w4cb10_cleanup(&mut self) -> bool {
+        if self.w4cb10.at_cleanup.is_empty() {
+            return false;
+        }
+        let mut now = Vec::new();
+        for (c, zcc) in std::mem::take(&mut self.w4cb10.at_cleanup) {
+            if self.obj(c).zone == Zone::Battlefield && self.obj(c).zcc == zcc {
+                self.obj_mut(c).sacrifice_at_end = false;
+                if !self.cant_be_sacrificed(c) {
+                    now.push(c);
+                }
+            }
+        }
+        self.w4cb10_sacrifice_all(&now);
+        !now.is_empty()
+    }
+
     /// A token with "At the beginning of the end step, sacrifice this token": its own ability, which
     /// its controller at the time controls. The other cards that share the effect say "Sacrifice it" themselves.
     pub(super) fn w4cb10_token_ability(&mut self, token: ObjId, src: ObjId) {
@@ -116,7 +145,7 @@ impl Game {
                 o.sacrifice_end_combat = false;
             }
         }
-        doomed.retain(|c| !taken.contains(c));
+        doomed.retain(|c| !taken.contains(c) && !self.w4cb10.at_cleanup.iter().any(|e| e.0 == *c));
         // A token's own ability triggers instead, at every end step it's there for.
         let own = |g: &Game, c: ObjId| g.w4cb10.own_ability.contains(&(c, g.obj(c).zcc));
         let (triggers, doomed): (Vec<ObjId>, Vec<ObjId>) = doomed.into_iter().partition(|&c| own(self, c));
