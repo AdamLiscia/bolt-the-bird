@@ -1038,6 +1038,7 @@ impl Game {
             let (a, b) = (self.obj(src).controller, self.obj(t).controller);
             let turn = self.turn;
             for (x, to) in [(src, b), (t, a)] {
+                self.w4c_control_out_of_combat(x, to); // CR 506.4
                 let o = self.obj_mut(x);
                 o.controller = to;
                 o.since_turn = turn; // CR 302.6

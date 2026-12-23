@@ -373,6 +373,8 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// Push 4 core lane control's (game/w4c_control.rs).
+    W4cControl(crate::game::w4c_control::W4cControlCheck),
 }
 
 impl Filter {
@@ -4184,6 +4186,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core lane ones2's effects: game/w4c_ones2.rs.
     LaneW4cOnes2(crate::game::w4c_ones2::W4cOnes2Effect),
+    /// Push 4 core lane control's effects (changing control): game/w4c_control.rs.
+    LaneW4cControl(crate::game::w4c_control::W4cControlEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5567,6 +5571,8 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Push 4 core lane control's (game/w4c_control.rs).
+    W4cControl(crate::game::w4c_control::W4cControlIf),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6635,6 +6641,15 @@ pub enum When {
     W3cH(W3cHWhen),
     /// Push 4 core lane ones2's triggers: game/w4c_ones2.rs.
     W4cOnes2(crate::game::w4c_ones2::W4cOnes2When),
+    /// "Whenever an opponent gains control of a permanent from you" (Zidane, Tantalus Thief), once for
+    /// each (game/w4c_control.rs).
+    W4cControlOpponentGainsFromYou,
+    /// "Whenever an opponent attacks with one or more creatures" (Tahngarth, First Mate), once
+    /// (game/w4c_control.rs).
+    W4cControlOpponentAttacks,
+    /// "Whenever one or more [subtype]s you control deal combat damage to a player" (Stilt-Man,
+    /// Towering Terror): once for each player, `about` them (game/w4c_control.rs).
+    W4cControlYourSubtypeHitsPlayer(&'static str),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

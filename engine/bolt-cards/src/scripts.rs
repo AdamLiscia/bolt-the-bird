@@ -15,7 +15,7 @@ use bolt_core::{
 };
 
 /// Token definitions, appended after the 286 cards. Indices are [`Tokens`] fields.
-pub fn token_defs() -> Vec<CardDef> {
+fn token_defs_inner() -> Vec<CardDef> {
     let token = |name: &str, sub: &str, p, t, k| {
         let mut d = CardDef::creature(name, "", p, t, k);
         d.token = true;
@@ -2021,7 +2021,7 @@ pub const GROWN_TOKENS: &[&str] = &[
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
-pub fn grown_token_def(key: &str) -> Option<CardDef> {
+fn grown_token_def_inner(key: &str) -> Option<CardDef> {
     let token = |name: &str, sub: &str, p, t, k, colors: [bool; 5]| {
         let mut d = CardDef::creature(name, "", p, t, k);
         d.token = true;
@@ -4478,6 +4478,27 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_s23::script(name))
         .or_else(|| w3_s24::script(name))
         .or_else(|| w4_c_ones2::script(name))
+        .or_else(|| w4_u1::script(name))
+        .or_else(|| w4_u2::script(name))
+        .or_else(|| w4_u3::script(name))
+        .or_else(|| w4_u4::script(name))
+        .or_else(|| w4_u5::script(name))
+        .or_else(|| w4_u6::script(name))
+        .or_else(|| w4_u7::script(name))
+        .or_else(|| w4_u8::script(name))
+        .or_else(|| w4_u9::script(name))
+        .or_else(|| w4_u10::script(name))
+        .or_else(|| w4_u11::script(name))
+        .or_else(|| w4_u12::script(name))
+        .or_else(|| w4_u13::script(name))
+        .or_else(|| w4_u14::script(name))
+        .or_else(|| w4_u15::script(name))
+        .or_else(|| w4_u16::script(name))
+        .or_else(|| w4_u17::script(name))
+        .or_else(|| w4_u18::script(name))
+        .or_else(|| w4_u19::script(name))
+        .or_else(|| w4_u20::script(name))
+        .or_else(|| w4_c_control::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4492,6 +4513,8 @@ pub fn script(name: &str) -> Option<Script> {
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
+mod token_stack;
+pub use token_stack::{grown_token_def, token_defs};
 mod tdm_b;
 mod tdm_c;
 pub use tdm_b::TDM_B_SCRIPTED;
@@ -4894,6 +4917,48 @@ mod w3_s24;
 pub use w3_s24::W3_S24_SCRIPTED;
 mod w4_c_ones2;
 pub use w4_c_ones2::W4_C_ONES2_SCRIPTED;
+mod w4_u1;
+pub use w4_u1::W4_U1_SCRIPTED;
+mod w4_u2;
+pub use w4_u2::W4_U2_SCRIPTED;
+mod w4_u3;
+pub use w4_u3::W4_U3_SCRIPTED;
+mod w4_u4;
+pub use w4_u4::W4_U4_SCRIPTED;
+mod w4_u5;
+pub use w4_u5::W4_U5_SCRIPTED;
+mod w4_u6;
+pub use w4_u6::W4_U6_SCRIPTED;
+mod w4_u7;
+pub use w4_u7::W4_U7_SCRIPTED;
+mod w4_u8;
+pub use w4_u8::W4_U8_SCRIPTED;
+mod w4_u9;
+pub use w4_u9::W4_U9_SCRIPTED;
+mod w4_u10;
+pub use w4_u10::W4_U10_SCRIPTED;
+mod w4_u11;
+pub use w4_u11::W4_U11_SCRIPTED;
+mod w4_u12;
+pub use w4_u12::W4_U12_SCRIPTED;
+mod w4_u13;
+pub use w4_u13::W4_U13_SCRIPTED;
+mod w4_u14;
+pub use w4_u14::W4_U14_SCRIPTED;
+mod w4_u15;
+pub use w4_u15::W4_U15_SCRIPTED;
+mod w4_u16;
+pub use w4_u16::W4_U16_SCRIPTED;
+mod w4_u17;
+pub use w4_u17::W4_U17_SCRIPTED;
+mod w4_u18;
+pub use w4_u18::W4_U18_SCRIPTED;
+mod w4_u19;
+pub use w4_u19::W4_U19_SCRIPTED;
+mod w4_u20;
+pub use w4_u20::W4_U20_SCRIPTED;
+mod w4_c_control;
+pub use w4_c_control::W4_C_CONTROL_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -8776,6 +8841,27 @@ mod one_script_per_card {
             ("w3_s23", W3_S23_SCRIPTED),
             ("w3_s24", W3_S24_SCRIPTED),
             ("w4_c_ones2", W4_C_ONES2_SCRIPTED),
+            ("w4_u1", W4_U1_SCRIPTED),
+            ("w4_u2", W4_U2_SCRIPTED),
+            ("w4_u3", W4_U3_SCRIPTED),
+            ("w4_u4", W4_U4_SCRIPTED),
+            ("w4_u5", W4_U5_SCRIPTED),
+            ("w4_u6", W4_U6_SCRIPTED),
+            ("w4_u7", W4_U7_SCRIPTED),
+            ("w4_u8", W4_U8_SCRIPTED),
+            ("w4_u9", W4_U9_SCRIPTED),
+            ("w4_u10", W4_U10_SCRIPTED),
+            ("w4_u11", W4_U11_SCRIPTED),
+            ("w4_u12", W4_U12_SCRIPTED),
+            ("w4_u13", W4_U13_SCRIPTED),
+            ("w4_u14", W4_U14_SCRIPTED),
+            ("w4_u15", W4_U15_SCRIPTED),
+            ("w4_u16", W4_U16_SCRIPTED),
+            ("w4_u17", W4_U17_SCRIPTED),
+            ("w4_u18", W4_U18_SCRIPTED),
+            ("w4_u19", W4_U19_SCRIPTED),
+            ("w4_u20", W4_U20_SCRIPTED),
+            ("w4_c_control", W4_C_CONTROL_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),
