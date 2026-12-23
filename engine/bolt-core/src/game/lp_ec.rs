@@ -318,7 +318,7 @@ impl Game {
             self.ward_check(&r.item);
             self.crime_check(&r.item);
         }
-        if self.w4csuspend.on && self.w4c_suspend_now(r.p, r.id, r.n, r.x) {
+        if self.w4c_suspend_now(r.p, r.id, r.n, r.x) {
             return; // suspending is a special action (game/w4c_suspend.rs)
         }
         self.push_item(r.item);

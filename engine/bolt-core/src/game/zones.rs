@@ -452,7 +452,8 @@ impl Game {
             && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
             && !self.cant_cast_now(p)
             && !(self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature)) // Deafening Silence
-            && self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
+            && (self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
+                || (self.w4csuspend.on && self.w4c_suspend_zero_back(p, c))) // As Foretold
     }
 
     /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand

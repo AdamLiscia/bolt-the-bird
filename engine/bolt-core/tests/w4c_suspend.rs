@@ -93,8 +93,7 @@ fn a_game_without_the_lanes_cards_never_turns_it_on() {
     let (mut g, ids) = game(&[OLD]);
     assert!(!g.w4csuspend.on);
     act(&mut g, Action::Activate(ids[0], 0));
-    assert_eq!(g.items.len(), 1, "suspending goes on the stack, as before");
-    to(&mut g, |g| g.items.is_empty());
+    assert!(g.items.is_empty(), "a special action (CR 116.2f)");
     assert_eq!(g.w4c_suspend_time_counters(), vec![(ids[0], 2)]);
     upkeep(&mut g);
     assert!(g.items.is_empty());
@@ -111,8 +110,7 @@ fn a_lane_card_suspends_at_once_and_counts_down_on_the_stack_beside_an_older_one
     assert!(g.items.is_empty());
     assert_eq!(g.pending, Pending::Priority(0));
     act(&mut g, Action::Activate(ids[0], 0));
-    assert_eq!(g.items.len(), 1);
-    to(&mut g, |g| g.items.is_empty());
+    assert!(g.items.is_empty());
     upkeep(&mut g);
     assert_eq!(g.items.len(), 1, "only the lane's card");
     assert_eq!((g.obj(ids[0]).time_counters, g.obj(ids[1]).time_counters), (1, 2));
@@ -125,7 +123,6 @@ fn each_time_travel_answer_can_be_given() {
     for (mode, want) in [(0, 2), (1, 3), (2, 1)] {
         let (mut g, ids) = game(&[OLD, TRAVEL]);
         act(&mut g, Action::Activate(ids[0], 0));
-        to(&mut g, |g| g.items.is_empty());
         act(&mut g, Action::Cast(ids[1]));
         to(&mut g, asks_travel);
         assert_eq!(g.legal_actions(), (0..3).map(Action::Mode).collect::<Vec<_>>());

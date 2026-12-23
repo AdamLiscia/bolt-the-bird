@@ -421,7 +421,6 @@ pub fn script(name: &str) -> Option<Script> {
                 ext(d).opponents_graveyard_in_exile = Some(n);
             },
         ),
-        // Only its owner removes its counters in exile, with every card there is.
         "Watcher of Hours" => s(
             &[
                 "Flying, ward {3}",
@@ -434,6 +433,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let removed = fired(d, vec![Effect::Surveil { n: 1 }]);
                 suspend(d, 6, "{1}{U}");
                 ext(d).each_removed_in_exile = removed;
+                ext(d).only_you_remove = true;
             },
         ),
         // ---- paradox ----

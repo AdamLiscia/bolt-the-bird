@@ -322,11 +322,9 @@ fn suspend_now(g: &mut Game, p: usize, card: ObjId) {
     assert_eq!(zone(g, card), Zone::Exile);
 }
 
-/// Suspends one of the older cards, whose suspend is still an ability on the stack.
+/// Suspends one of player 0's older cards: the same special action.
 fn suspend_old(g: &mut Game, card: ObjId) {
-    answer(g, Action::Activate(card, 0));
-    assert_eq!(g.items.len(), 1);
-    resolve_one(g);
+    suspend_now(g, 0, card);
     assert!(time(g, card) > 0);
 }
 
@@ -382,7 +380,13 @@ fn the_older_cards_play_as_before_with_or_without_this_lanes_cards() {
 
 #[test]
 fn the_tenth_doctor_suspends_an_older_card_and_its_last_counter_casts_it() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        the_tenth_doctor_suspends_an_older_card_and_its_last_counter_casts_it_at(n);
+    }
+}
+
+fn the_tenth_doctor_suspends_an_older_card_and_its_last_counter_casts_it_at(n: usize) {
+    let mut g = multi(n);
     let doctor = put(&mut g, 0, "The Tenth Doctor");
     let vision = library_top(&mut g, 0, "Ancestral Vision");
     let land = library_top(&mut g, 0, "Plains");
@@ -406,7 +410,13 @@ fn the_tenth_doctor_suspends_an_older_card_and_its_last_counter_casts_it() {
 
 #[test]
 fn time_travel_asks_about_each_of_yours_and_applies_the_answers_together() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        time_travel_asks_about_each_of_yours_and_applies_the_answers_together_at(n);
+    }
+}
+
+fn time_travel_asks_about_each_of_yours_and_applies_the_answers_together_at(n: usize) {
+    let mut g = multi(n);
     let doctor = put(&mut g, 0, "The Tenth Doctor");
     let wurm = put(&mut g, 0, "Waning Wurm");
     let stolen = put(&mut g, 1, "Waning Wurm");
@@ -492,9 +502,16 @@ fn the_eleventh_doctor_makes_only_a_small_creature_unblockable() {
 
 #[test]
 fn the_war_doctor_counts_batches_and_exiles_what_he_would_kill() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        the_war_doctor_counts_batches_and_exiles_what_he_would_kill_at(n);
+    }
+}
+
+fn the_war_doctor_counts_batches_and_exiles_what_he_would_kill_at(n: usize) {
+    let q = n - 1;
+    let mut g = multi(n);
     let doctor = put(&mut g, 0, "The War Doctor");
-    let bear = put(&mut g, 2, "Runeclaw Bear");
+    let bear = put(&mut g, q, "Runeclaw Bear");
     let beauty = hand(&mut g, 0, "Ecstatic Beauty");
     act(&mut g, Action::Cast(beauty));
     resolve_one(&mut g);
@@ -510,7 +527,13 @@ fn the_war_doctor_counts_batches_and_exiles_what_he_would_kill() {
 
 #[test]
 fn the_face_of_boe_casts_a_suspend_card_for_its_suspend_cost() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        the_face_of_boe_casts_a_suspend_card_for_its_suspend_cost_at(n);
+    }
+}
+
+fn the_face_of_boe_casts_a_suspend_card_for_its_suspend_cost_at(n: usize) {
+    let mut g = multi(n);
     let boe = put(&mut g, 0, "The Face of Boe");
     let vision = hand(&mut g, 0, "Ancestral Vision");
     let chronicler = hand(&mut g, 0, "Aeon Chronicler");
@@ -530,7 +553,7 @@ fn the_face_of_boe_casts_a_suspend_card_for_its_suspend_cost() {
     assert!(can_cast(&g, chronicler), "for its mana cost again");
 
     // Aeon Chronicler: {X}{3}{U} with X = 2, and it's just a creature spell.
-    let mut g = game2();
+    let mut g = multi(n);
     let boe = put(&mut g, 0, "The Face of Boe");
     let chronicler = hand(&mut g, 0, "Aeon Chronicler");
     let vision = hand(&mut g, 0, "Ancestral Vision");
@@ -575,7 +598,14 @@ fn amy_pond_removes_that_many_from_the_card_you_choose() {
 
 #[test]
 fn rory_williams_exiles_himself_until_hes_cast_from_exile() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        rory_williams_exiles_himself_until_hes_cast_from_exile_at(n);
+    }
+}
+
+fn rory_williams_exiles_himself_until_hes_cast_from_exile_at(n: usize) {
+    let q = n - 1;
+    let mut g = multi(n);
     let rory = hand(&mut g, 0, "Rory Williams");
     act(&mut g, Action::Cast(rory));
     assert_eq!(g.items.len(), 2, "the spell and its trigger");
@@ -584,12 +614,12 @@ fn rory_williams_exiles_himself_until_hes_cast_from_exile() {
     assert_eq!((zone(&g, rory), time(&g, rory)), (Zone::Exile, 3));
     assert_eq!(tokens(&g, 0, "Clue").len(), 1);
     last_counter(&mut g, 0, rory);
-    let amy = library_top(&mut g, 2, "Amy Pond");
+    let amy = library_top(&mut g, q, "Amy Pond");
     act(&mut g, Action::Cast(rory));
     assert_eq!(g.items.len(), 1, "from exile: no trigger");
     run(&mut g, |g| {
         let l = g.legal_actions();
-        let want = [Action::Target(Target::Player(2)), Action::Pick(amy)];
+        let want = [Action::Target(Target::Player(q)), Action::Pick(amy)];
         want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
     });
     assert_eq!(zone(&g, rory), Zone::Battlefield);
@@ -604,7 +634,13 @@ fn rory_williams_exiles_himself_until_hes_cast_from_exile() {
 
 #[test]
 fn wilfred_mott_looks_at_one_more_card_each_upkeep() {
-    let mut g = game2();
+    for n in [2, 4] {
+        wilfred_mott_looks_at_one_more_card_each_upkeep_at(n);
+    }
+}
+
+fn wilfred_mott_looks_at_one_more_card_each_upkeep_at(n: usize) {
+    let mut g = multi(n);
     let wilfred = put(&mut g, 0, "Wilfred Mott");
     set_time(&mut g, wilfred, 2);
     upkeep(&mut g, 1);
@@ -629,7 +665,14 @@ fn wilfred_mott_looks_at_one_more_card_each_upkeep() {
 
 #[test]
 fn kate_stewart_sees_your_time_counters_and_counts_them() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        kate_stewart_sees_your_time_counters_and_counts_them_at(n);
+    }
+}
+
+fn kate_stewart_sees_your_time_counters_and_counts_them_at(n: usize) {
+    let q = n - 1;
+    let mut g = multi(n);
     let kate = put(&mut g, 0, "Kate Stewart");
     let bear = put(&mut g, 0, "Runeclaw Bear");
     let wurm = put(&mut g, 0, "Waning Wurm");
@@ -642,7 +685,7 @@ fn kate_stewart_sees_your_time_counters_and_counts_them() {
     assert_eq!(tokens(&g, 0, "Soldier").len(), 1);
     cast_with(&mut g, treefolk, first);
     assert_eq!(tokens(&g, 0, "Soldier").len(), 2, "three at once as it entered");
-    attack(&mut g, &[(kate, 1), (bear, 2)]);
+    attack(&mut g, &[(kate, 1), (bear, q)]);
     run(&mut g, yes_or_first);
     assert_eq!(
         (g.power(kate), g.toughness(kate)),
@@ -654,13 +697,19 @@ fn kate_stewart_sees_your_time_counters_and_counts_them() {
 
 #[test]
 fn kang_prime_suspends_as_he_enters_and_attacks() {
-    let mut g = game2();
+    for n in [2, 4] {
+        kang_prime_suspends_as_he_enters_and_attacks_at(n);
+    }
+}
+
+fn kang_prime_suspends_as_he_enters_and_attacks_at(n: usize) {
+    let mut g = multi(n);
     let kang = hand(&mut g, 0, "Kang Prime");
     let spell = library_top(&mut g, 0, "Divination");
     library_top(&mut g, 0, "Plains");
     cast_with(&mut g, kang, first);
     assert_eq!((zone(&g, spell), time(&g, spell)), (Zone::Exile, 2));
-    let mut g = game2();
+    let mut g = multi(n);
     let kang = put(&mut g, 0, "Kang Prime");
     let bear = library_top(&mut g, 0, "Runeclaw Bear");
     attack(&mut g, &[(kang, 1)]);
@@ -701,7 +750,13 @@ fn time_travel_takes_an_older_cards_last_counter_and_its_cast_uses_the_stack() {
 
 #[test]
 fn time_travel_takes_a_vanishing_permanents_last_counter_and_its_sacrificed() {
-    let mut g = game2();
+    for n in [2, 4] {
+        time_travel_takes_a_vanishing_permanents_last_counter_and_its_sacrificed_at(n);
+    }
+}
+
+fn time_travel_takes_a_vanishing_permanents_last_counter_and_its_sacrificed_at(n: usize) {
+    let mut g = multi(n);
     let wurm = put(&mut g, 0, "Waning Wurm");
     set_time(&mut g, wurm, 1);
     let trip = hand(&mut g, 0, "Wibbly-wobbly, Timey-wimey");
@@ -715,7 +770,13 @@ fn time_travel_takes_a_vanishing_permanents_last_counter_and_its_sacrificed() {
 
 #[test]
 fn all_of_history_travels_again_for_each_spell_before_it() {
-    let mut g = game2();
+    for n in [2, 4] {
+        all_of_history_travels_again_for_each_spell_before_it_at(n);
+    }
+}
+
+fn all_of_history_travels_again_for_each_spell_before_it_at(n: usize) {
+    let mut g = multi(n);
     let wurm = put(&mut g, 0, "Waning Wurm");
     set_time(&mut g, wurm, 2);
     let before = hand(&mut g, 0, "Divination");
@@ -761,7 +822,13 @@ fn coward_stops_a_block_and_killer_hits_the_whole_type() {
 
 #[test]
 fn rotating_fireplace_makes_mana_without_the_stack() {
-    let mut g = game2();
+    for n in [2, 4] {
+        rotating_fireplace_makes_mana_without_the_stack_at(n);
+    }
+}
+
+fn rotating_fireplace_makes_mana_without_the_stack_at(n: usize) {
+    let mut g = multi(n);
     let cast = hand(&mut g, 0, "Rotating Fireplace");
     cast_with(&mut g, cast, first);
     assert!(g.obj(cast).tapped);
@@ -774,7 +841,7 @@ fn rotating_fireplace_makes_mana_without_the_stack() {
     assert_eq!(g.players[0].pool.len(), pool + 3);
     assert!(g.players[0].pool.iter().all(|m| m.colorless));
     // Its other ability, as a sorcery: the Fireplaces themselves are asked about.
-    let mut g = game2();
+    let mut g = multi(n);
     let fire = put(&mut g, 0, "Rotating Fireplace");
     set_time(&mut g, fire, 1);
     answer(&mut g, Action::Activate(fire, 1));
@@ -826,17 +893,24 @@ fn the_parting_of_the_ways_suspends_travels_twice_and_destroys_an_artifact_each(
 
 #[test]
 fn the_wedding_of_river_song_lets_the_opponent_do_the_same() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        the_wedding_of_river_song_lets_the_opponent_do_the_same_at(n);
+    }
+}
+
+fn the_wedding_of_river_song_lets_the_opponent_do_the_same_at(n: usize) {
+    let q = n - 1;
+    let mut g = multi(n);
     let wedding = hand(&mut g, 0, "The Wedding of River Song");
     let mine = hand(&mut g, 0, "Divination");
     let land = hand(&mut g, 0, "Plains");
-    let dragon = hand(&mut g, 2, "Shivan Dragon");
+    let dragon = hand(&mut g, q, "Shivan Dragon");
     act(&mut g, Action::Cast(wedding));
     assert!(!can(&g, Action::Target(Target::Player(0))));
-    answer(&mut g, Action::Target(Target::Player(2)));
-    let (h0, h2) = (hand_len(&g, 0), hand_len(&g, 2));
+    answer(&mut g, Action::Target(Target::Player(q)));
+    let (h0, h2) = (hand_len(&g, 0), hand_len(&g, q));
     resolve_one(&mut g);
-    assert_eq!((hand_len(&g, 0), hand_len(&g, 2)), (h0 + 2, h2));
+    assert_eq!((hand_len(&g, 0), hand_len(&g, q)), (h0 + 2, h2));
     assert_eq!(asked(&g).map(|a| a.0), Some(0));
     assert_eq!(
         g.legal_actions(),
@@ -845,24 +919,30 @@ fn the_wedding_of_river_song_lets_the_opponent_do_the_same() {
     );
     assert!(!can(&g, Action::Pick(land)));
     answer(&mut g, Action::Pick(mine));
-    assert_eq!(asked(&g).map(|a| a.0), Some(2));
-    assert_eq!(hand_len(&g, 2), h2 + 2);
+    assert_eq!(asked(&g).map(|a| a.0), Some(q));
+    assert_eq!(hand_len(&g, q), h2 + 2);
     answer(&mut g, Action::Pick(dragon));
     assert_eq!(asked(&g), Some((0, mine, TRAVEL)), "you travel, not them");
     answer(&mut g, LEAVE);
     assert_eq!((time(&g, mine), time(&g, dragon)), (3, 6));
-    last_counter(&mut g, 2, dragon);
+    last_counter(&mut g, q, dragon);
     act(&mut g, Action::Cast(dragon));
     settle(&mut g);
-    assert_eq!(named(&g, 2, "Shivan Dragon"), vec![dragon]);
+    assert_eq!(named(&g, q, "Shivan Dragon"), vec![dragon]);
 }
 
 // ---- vanishing ----
 
 #[test]
 fn regenerations_restored_gives_the_extra_turn_only_if_its_own_ability_is_first() {
+    for n in [2, 4] {
+        regenerations_restored_gives_the_extra_turn_only_if_its_own_ability_is_first_at(n);
+    }
+}
+
+fn regenerations_restored_gives_the_extra_turn_only_if_its_own_ability_is_first_at(n: usize) {
     for own_first in [true, false] {
-        let mut g = multi(4);
+        let mut g = multi(n);
         let regen = put(&mut g, 0, "Regenerations Restored");
         set_time(&mut g, regen, 2);
         let life = g.players[0].life;
@@ -906,7 +986,13 @@ fn regenerations_restored_enters_with_twelve() {
 
 #[test]
 fn deadwood_treefolk_returns_a_card_entering_and_leaving() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        deadwood_treefolk_returns_a_card_entering_and_leaving_at(n);
+    }
+}
+
+fn deadwood_treefolk_returns_a_card_entering_and_leaving_at(n: usize) {
+    let mut g = multi(n);
     let treefolk = hand(&mut g, 0, "Deadwood Treefolk");
     let mine = graveyard(&mut g, 0, "Runeclaw Bear");
     let theirs = graveyard(&mut g, 1, "Runeclaw Bear");
@@ -938,8 +1024,14 @@ fn deadwood_treefolk_returns_a_card_entering_and_leaving() {
 
 #[test]
 fn as_foretold_pays_for_one_spell_each_turn() {
+    for n in [2, 4] {
+        as_foretold_pays_for_one_spell_each_turn_at(n);
+    }
+}
+
+fn as_foretold_pays_for_one_spell_each_turn_at(n: usize) {
     // With a choice: asked, and used up by Yes.
-    let mut g = multi(4);
+    let mut g = multi(n);
     let foretold = put(&mut g, 0, "As Foretold");
     set_time(&mut g, foretold, 3);
     let divination = hand(&mut g, 0, "Divination");
@@ -963,7 +1055,7 @@ fn as_foretold_pays_for_one_spell_each_turn() {
     assert_eq!(time(&g, foretold), 4);
 
     // No keeps it for another spell; a card with no mana cost needs it, so it isn't asked.
-    let mut g = game2();
+    let mut g = multi(n);
     let foretold = put(&mut g, 0, "As Foretold");
     set_time(&mut g, foretold, 3);
     let divination = hand(&mut g, 0, "Divination");
@@ -978,7 +1070,7 @@ fn as_foretold_pays_for_one_spell_each_turn() {
     assert_eq!((zone(&g, vision), tapped_lands(&g, 0)), (Zone::Graveyard, 3));
 
     // With no mana: only up to its counters, and with nothing to ask.
-    let mut g = game2();
+    let mut g = multi(n);
     let foretold = put(&mut g, 0, "As Foretold");
     set_time(&mut g, foretold, 3);
     let divination = hand(&mut g, 0, "Divination");
@@ -995,7 +1087,13 @@ fn as_foretold_pays_for_one_spell_each_turn() {
 
 #[test]
 fn sibylline_soothsayer_reveals_until_a_big_enough_card() {
-    let mut g = game2();
+    for n in [2, 4] {
+        sibylline_soothsayer_reveals_until_a_big_enough_card_at(n);
+    }
+}
+
+fn sibylline_soothsayer_reveals_until_a_big_enough_card_at(n: usize) {
+    let mut g = multi(n);
     let seer = hand(&mut g, 0, "Sibylline Soothsayer");
     let dragon = library_top(&mut g, 0, "Shivan Dragon");
     let small = library_top(&mut g, 0, "Bonesplitter");
@@ -1009,8 +1107,14 @@ fn sibylline_soothsayer_reveals_until_a_big_enough_card() {
 
 #[test]
 fn sinister_concierge_takes_a_creature_along() {
+    for n in [2, 4] {
+        sinister_concierge_takes_a_creature_along_at(n);
+    }
+}
+
+fn sinister_concierge_takes_a_creature_along_at(n: usize) {
     for exiles in [true, false] {
-        let mut g = multi(4);
+        let mut g = multi(n);
         let concierge = put(&mut g, 0, "Sinister Concierge");
         let bear = put(&mut g, 1, "Runeclaw Bear");
         let murder = hand(&mut g, 0, "Murder");
@@ -1042,7 +1146,13 @@ fn sinister_concierge_takes_a_creature_along() {
 
 #[test]
 fn ecstatic_beauty_lets_you_play_three_cards_and_suspends_the_ones_that_can() {
-    let mut g = game2();
+    for n in [2, 4] {
+        ecstatic_beauty_lets_you_play_three_cards_and_suspends_the_ones_that_can_at(n);
+    }
+}
+
+fn ecstatic_beauty_lets_you_play_three_cards_and_suspends_the_ones_that_can_at(n: usize) {
+    let mut g = multi(n);
     let beauty = hand(&mut g, 0, "Ecstatic Beauty");
     let sower = library_top(&mut g, 0, "Rift Sower");
     let vision = library_top(&mut g, 0, "Ancestral Vision");
@@ -1062,7 +1172,7 @@ fn ecstatic_beauty_lets_you_play_three_cards_and_suspends_the_ones_that_can() {
     assert!(!can_cast(&g, spell));
     assert_eq!((g.items.len(), time(&g, vision)), (1, 4));
 
-    let mut g = game2();
+    let mut g = multi(n);
     let beauty = hand(&mut g, 0, "Ecstatic Beauty");
     suspend_now(&mut g, 0, beauty);
     assert_eq!((time(&g, beauty), tapped_lands(&g, 0)), (4, 1));
@@ -1073,13 +1183,20 @@ fn ecstatic_beauty_lets_you_play_three_cards_and_suspends_the_ones_that_can() {
 
 #[test]
 fn rousing_refrain_makes_mana_that_lasts_the_turn() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        rousing_refrain_makes_mana_that_lasts_the_turn_at(n);
+    }
+}
+
+fn rousing_refrain_makes_mana_that_lasts_the_turn_at(n: usize) {
+    let q = n - 1;
+    let mut g = multi(n);
     let refrain = hand(&mut g, 0, "Rousing Refrain");
-    hand(&mut g, 2, "Plains");
-    hand(&mut g, 2, "Divination");
-    let n = hand_len(&g, 2);
+    hand(&mut g, q, "Plains");
+    hand(&mut g, q, "Divination");
+    let n = hand_len(&g, q);
     act(&mut g, Action::Cast(refrain));
-    answer(&mut g, Action::Target(Target::Player(2)));
+    answer(&mut g, Action::Target(Target::Player(q)));
     settle(&mut g);
     assert_eq!(g.players[0].pool.len(), n);
     assert_eq!((zone(&g, refrain), time(&g, refrain)), (Zone::Exile, 3));
@@ -1087,7 +1204,7 @@ fn rousing_refrain_makes_mana_that_lasts_the_turn() {
     assert_eq!(g.players[0].pool.len(), n);
     last_counter(&mut g, 0, refrain);
     act(&mut g, Action::Cast(refrain));
-    run(&mut g, pick(vec![Target::Player(2)]));
+    run(&mut g, pick(vec![Target::Player(q)]));
     assert_eq!(
         (zone(&g, refrain), time(&g, refrain)),
         (Zone::Exile, 3),
@@ -1097,7 +1214,13 @@ fn rousing_refrain_makes_mana_that_lasts_the_turn() {
 
 #[test]
 fn charnel_serenade_returns_a_creature_card_you_choose() {
-    let mut g = game2();
+    for n in [2, 4] {
+        charnel_serenade_returns_a_creature_card_you_choose_at(n);
+    }
+}
+
+fn charnel_serenade_returns_a_creature_card_you_choose_at(n: usize) {
+    let mut g = multi(n);
     let serenade = hand(&mut g, 0, "Charnel Serenade");
     let bear = graveyard(&mut g, 0, "Runeclaw Bear");
     let milled = library_top(&mut g, 0, "Shivan Dragon");
@@ -1119,7 +1242,13 @@ fn charnel_serenade_returns_a_creature_card_you_choose() {
 
 #[test]
 fn venture_forth_finds_a_land() {
-    let mut g = game2();
+    for n in [2, 4] {
+        venture_forth_finds_a_land_at(n);
+    }
+}
+
+fn venture_forth_finds_a_land_at(n: usize) {
+    let mut g = multi(n);
     let venture = hand(&mut g, 0, "Venture Forth");
     let land = library_top(&mut g, 0, "Forest");
     let spell = library_top(&mut g, 0, "Divination");
@@ -1148,7 +1277,13 @@ fn judoon_enforcers_let_one_creature_attack_you() {
 
 #[test]
 fn aeon_chronicler_draws_for_each_counter_and_x_is_never_zero() {
-    let mut g = game2();
+    for n in [2, 4] {
+        aeon_chronicler_draws_for_each_counter_and_x_is_never_zero_at(n);
+    }
+}
+
+fn aeon_chronicler_draws_for_each_counter_and_x_is_never_zero_at(n: usize) {
+    let mut g = multi(n);
     let chronicler = hand(&mut g, 0, "Aeon Chronicler");
     let x = |x| Action::ActivateX {
         id: chronicler,
@@ -1204,7 +1339,13 @@ fn deep_sea_kraken_hears_each_opponents_spell() {
 
 #[test]
 fn greater_gargadon_eats_only_while_its_suspended() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        greater_gargadon_eats_only_while_its_suspended_at(n);
+    }
+}
+
+fn greater_gargadon_eats_only_while_its_suspended_at(n: usize) {
+    let mut g = multi(n);
     let gargadon = hand(&mut g, 0, "Greater Gargadon");
     let out = put(&mut g, 0, "Greater Gargadon");
     let relic = put(&mut g, 0, "Bonesplitter");
@@ -1236,15 +1377,22 @@ fn greater_gargadon_eats_only_while_its_suspended() {
 
 #[test]
 fn nihilith_may_lose_a_counter_for_a_card_in_an_opponents_graveyard() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        nihilith_may_lose_a_counter_for_a_card_in_an_opponents_graveyard_at(n);
+    }
+}
+
+fn nihilith_may_lose_a_counter_for_a_card_in_an_opponents_graveyard_at(n: usize) {
+    let q = n - 1;
+    let mut g = multi(n);
     let nihilith = hand(&mut g, 0, "Nihilith");
     let mine = hand(&mut g, 0, "Divination");
-    let theirs = hand(&mut g, 2, "Divination");
-    let again = hand(&mut g, 2, "Divination");
+    let theirs = hand(&mut g, q, "Divination");
+    let again = hand(&mut g, q, "Divination");
     suspend_now(&mut g, 0, nihilith);
     cast_with(&mut g, mine, yes_or_first);
     assert_eq!(time(&g, nihilith), 7, "your own graveyard doesn't count");
-    priority_at(&mut g, 2, Step::Main1, 2);
+    priority_at(&mut g, q, Step::Main1, q);
     set_time(&mut g, nihilith, 7); // whatever player 1 discarded at end of turn
     cast_with(&mut g, theirs, yes_or_first);
     assert_eq!(time(&g, nihilith), 6);
@@ -1254,7 +1402,13 @@ fn nihilith_may_lose_a_counter_for_a_card_in_an_opponents_graveyard() {
 
 #[test]
 fn a_card_not_cast_from_suspend_stays_in_exile_without_haste() {
-    let mut g = game2();
+    for n in [2, 4] {
+        a_card_not_cast_from_suspend_stays_in_exile_without_haste_at(n);
+    }
+}
+
+fn a_card_not_cast_from_suspend_stays_in_exile_without_haste_at(n: usize) {
+    let mut g = multi(n);
     let nihilith = hand(&mut g, 0, "Nihilith");
     suspend_now(&mut g, 0, nihilith);
     last_counter(&mut g, 0, nihilith);
@@ -1265,7 +1419,7 @@ fn a_card_not_cast_from_suspend_stays_in_exile_without_haste() {
     upkeep(&mut g, 0);
     assert!(g.items.is_empty(), "no longer suspended");
     // Cast, it has haste.
-    let mut g = game2();
+    let mut g = multi(n);
     let nihilith = hand(&mut g, 0, "Nihilith");
     suspend_now(&mut g, 0, nihilith);
     last_counter(&mut g, 0, nihilith);
@@ -1276,7 +1430,13 @@ fn a_card_not_cast_from_suspend_stays_in_exile_without_haste() {
 
 #[test]
 fn watcher_of_hours_surveils_for_each_counter() {
-    let mut g = game2();
+    for n in [2, 4] {
+        watcher_of_hours_surveils_for_each_counter_at(n);
+    }
+}
+
+fn watcher_of_hours_surveils_for_each_counter_at(n: usize) {
+    let mut g = multi(n);
     let watcher = hand(&mut g, 0, "Watcher of Hours");
     suspend_now(&mut g, 0, watcher);
     assert_eq!(time(&g, watcher), 6);
@@ -1343,12 +1503,20 @@ fn a_response_that_moves_the_permanent_leaves_its_last_trigger_with_nothing() {
     answer(&mut g, Action::Target(Target::Object(wurm)));
     settle(&mut g);
     assert_eq!(zone(&g, wurm), Zone::Exile, "exiled, and not sacrificed after");
+    assert_ne!(g.pending, Pending::FreeCast(0), "nor offered from exile");
+    assert!(!can_cast(&g, wurm));
     assert_eq!(zone(&g, treefolk), Zone::Battlefield);
 }
 
 #[test]
 fn suspend_given_by_an_effect_ends_when_the_card_leaves_exile() {
-    let mut g = game2();
+    for n in [2, 4] {
+        suspend_given_by_an_effect_ends_when_the_card_leaves_exile_at(n);
+    }
+}
+
+fn suspend_given_by_an_effect_ends_when_the_card_leaves_exile_at(n: usize) {
+    let mut g = multi(n);
     let kang = put(&mut g, 0, "Kang Prime");
     let bear = library_top(&mut g, 0, "Runeclaw Bear");
     let swords = hand(&mut g, 0, "Swords to Plowshares");
@@ -1362,13 +1530,22 @@ fn suspend_given_by_an_effect_ends_when_the_card_leaves_exile() {
     answer(&mut g, Action::Target(Target::Object(bear)));
     settle(&mut g);
     assert_eq!((zone(&g, bear), time(&g, bear)), (Zone::Exile, 0));
-    set_time(&mut g, bear, 2); // even with counters it's a new object, without this lane's suspend
-    assert!(!g.w4csuspend.stacked.contains(&(bear, g.obj(bear).zcc)));
+    // A new object: with counters again, this lane's suspend doesn't come back with it.
+    set_time(&mut g, bear, 2);
+    upkeep(&mut g, 0);
+    assert!(g.items.is_empty(), "no upkeep trigger of its own");
+    assert_eq!(time(&g, bear), 1, "the older way took it");
 }
 
 #[test]
 fn a_card_that_cant_be_cast_from_suspend_stays_in_exile() {
-    let mut g = game2();
+    for n in [2, 4] {
+        a_card_that_cant_be_cast_from_suspend_stays_in_exile_at(n);
+    }
+}
+
+fn a_card_that_cant_be_cast_from_suspend_stays_in_exile_at(n: usize) {
+    let mut g = multi(n);
     let wedding = hand(&mut g, 0, "The Wedding of River Song");
     let phthisis = hand(&mut g, 0, "Phthisis"); // no creature to target
     act(&mut g, Action::Cast(wedding));
@@ -1396,10 +1573,17 @@ fn a_card_that_cant_be_cast_from_suspend_stays_in_exile() {
 
 #[test]
 fn clockspinning_removes_or_adds_a_counter_on_a_suspended_card_or_a_permanent() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        clockspinning_removes_or_adds_a_counter_on_a_suspended_card_or_a_permanent_at(n);
+    }
+}
+
+fn clockspinning_removes_or_adds_a_counter_on_a_suspended_card_or_a_permanent_at(n: usize) {
+    let q = n - 1;
+    let mut g = multi(n);
     let vision = hand(&mut g, 0, "Ancestral Vision");
     let clock = hand(&mut g, 0, "Clockspinning");
-    let bear = put(&mut g, 2, "Runeclaw Bear");
+    let bear = put(&mut g, q, "Runeclaw Bear");
     let bare = library_top(&mut g, 1, "Divination");
     suspend_old(&mut g, vision);
     // With buyback, on a suspended card: one kind, so only what to do is asked.
@@ -1430,8 +1614,14 @@ fn clockspinning_removes_or_adds_a_counter_on_a_suspended_card_or_a_permanent() 
 
 #[test]
 fn clockspinning_asks_which_counter_when_there_are_several() {
+    for n in [2, 4] {
+        clockspinning_asks_which_counter_when_there_are_several_at(n);
+    }
+}
+
+fn clockspinning_asks_which_counter_when_there_are_several_at(n: usize) {
     for (kind, mode, want) in [(0, 0, (1, 2)), (0, 1, (3, 2)), (11, 0, (2, 1)), (11, 1, (2, 3))] {
-        let mut g = game2();
+        let mut g = multi(n);
         let clock = hand(&mut g, 0, "Clockspinning");
         let wurm = put(&mut g, 1, "Waning Wurm");
         set_time(&mut g, wurm, 2);
@@ -1454,7 +1644,7 @@ fn clockspinning_asks_which_counter_when_there_are_several() {
         assert_eq!(zone(&g, clock), Zone::Graveyard);
     }
     // Nothing on it: nothing to choose.
-    let mut g = game2();
+    let mut g = multi(n);
     let clock = hand(&mut g, 0, "Clockspinning");
     let bear = put(&mut g, 1, "Runeclaw Bear");
     act(&mut g, Action::Cast(clock));
@@ -1465,7 +1655,13 @@ fn clockspinning_asks_which_counter_when_there_are_several() {
 
 #[test]
 fn epochrasites_suspend_counts_down_as_before_and_time_travel_sees_it() {
-    let mut g = multi(4);
+    for n in [2, 4] {
+        epochrasites_suspend_counts_down_as_before_and_time_travel_sees_it_at(n);
+    }
+}
+
+fn epochrasites_suspend_counts_down_as_before_and_time_travel_sees_it_at(n: usize) {
+    let mut g = multi(n);
     let rasite = put(&mut g, 0, "Epochrasite");
     g.objects[rasite.0 as usize].counters = 3;
     let murder = hand(&mut g, 0, "Murder");
@@ -1495,9 +1691,15 @@ fn epochrasites_suspend_counts_down_as_before_and_time_travel_sees_it() {
 
 #[test]
 fn another_lanes_removal_takes_the_last_counter_too() {
+    for n in [2, 4] {
+        another_lanes_removal_takes_the_last_counter_too_at(n);
+    }
+}
+
+fn another_lanes_removal_takes_the_last_counter_too_at(n: usize) {
     // Glissa Sunslayer's "remove up to three counters from target permanent" (game/w3c_h.rs).
     for (name, trigger) in [("Deadwood Treefolk", true), ("Waning Wurm", false)] {
-        let mut g = game2();
+        let mut g = multi(n);
         let glissa = put(&mut g, 0, "Glissa Sunslayer");
         let foe = put(&mut g, 1, name);
         set_time(&mut g, foe, 1);
@@ -1585,4 +1787,256 @@ fn kate_hears_rose_tylers_counters_once_and_only_her_own_controllers() {
     settle(&mut g);
     assert_eq!((time(&g, wurm), time(&g, vision)), (1, 3));
     assert_eq!(soldiers(&g), vec![1, 0, 0, 0]);
+}
+
+// ---- after the review ----
+
+#[test]
+fn only_the_owner_removing_a_counter_surveils_for_watcher_of_hours() {
+    for n in [2, 4] {
+        for remover in [1, 0] {
+            let mut g = multi(n);
+            let watcher = hand(&mut g, 0, "Watcher of Hours");
+            let clock = hand(&mut g, remover, "Clockspinning");
+            suspend_now(&mut g, 0, watcher);
+            if remover == 1 {
+                act(&mut g, Action::PassPriority);
+            }
+            answer(&mut g, Action::Cast(clock));
+            answer(&mut g, Action::Target(Target::Object(watcher)));
+            resolve_one(&mut g);
+            assert_eq!(asked(&g).map(|a| a.0), Some(remover));
+            answer(&mut g, Action::Mode(0));
+            assert_eq!(time(&g, watcher), 5);
+            assert_eq!(g.items.len(), 1 - remover, "\"whenever you remove\"");
+        }
+        // Aeon Chronicler's "is removed": whoever does it.
+        let mut g = multi(n);
+        let chronicler = hand(&mut g, 0, "Aeon Chronicler");
+        let clock = hand(&mut g, 1, "Clockspinning");
+        let x = Action::ActivateX {
+            id: chronicler,
+            n: 0,
+            victim: None,
+            x: 3,
+        };
+        answer(&mut g, x);
+        act(&mut g, Action::PassPriority);
+        answer(&mut g, Action::Cast(clock));
+        answer(&mut g, Action::Target(Target::Object(chronicler)));
+        resolve_one(&mut g);
+        answer(&mut g, Action::Mode(0));
+        assert_eq!((time(&g, chronicler), g.items.len()), (2, 1));
+        assert_eq!(g.items[0].controller, 0);
+    }
+}
+
+#[test]
+fn with_two_as_foretolds_the_player_picks_which_one_pays() {
+    let with = LpPbWhy::W4cSuspend(W4cSuspendAsk::PayZeroWith);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let big = put(&mut g, 0, "As Foretold");
+        let small = put(&mut g, 0, "As Foretold");
+        set_time(&mut g, big, 5);
+        set_time(&mut g, small, 1);
+        let relic = hand(&mut g, 0, "Bonesplitter");
+        let divination = hand(&mut g, 0, "Divination");
+        act(&mut g, Action::Cast(relic));
+        answer(&mut g, Action::Yes);
+        assert_eq!(asked(&g), Some((0, relic, with)));
+        assert_eq!(g.legal_actions(), vec![Action::Pick(big), Action::Pick(small)]);
+        answer(&mut g, Action::Pick(small));
+        settle(&mut g);
+        assert_eq!((zone(&g, relic), tapped_lands(&g, 0)), (Zone::Battlefield, 0));
+        // The one with five is still there, and the only one that can pay for this: no second question.
+        act(&mut g, Action::Cast(divination));
+        answer(&mut g, Action::Yes);
+        settle(&mut g);
+        assert_eq!((zone(&g, divination), tapped_lands(&g, 0)), (Zone::Graveyard, 0));
+
+        // No mana: they're the only way to pay, but which one is still the player's choice.
+        let mut g = multi(n);
+        let big = put(&mut g, 0, "As Foretold");
+        let small = put(&mut g, 0, "As Foretold");
+        set_time(&mut g, big, 5);
+        set_time(&mut g, small, 1);
+        let relic = hand(&mut g, 0, "Bonesplitter");
+        tap_out(&mut g, 0);
+        answer(&mut g, Action::Cast(relic));
+        assert_eq!(asked(&g), Some((0, relic, with)));
+        answer(&mut g, Action::Pick(big));
+        settle(&mut g);
+        assert_eq!(zone(&g, relic), Zone::Battlefield);
+        let another = hand(&mut g, 0, "Divination");
+        assert!(!can_cast(&g, another), "the one with five is used up");
+        let another = hand(&mut g, 0, "Bonesplitter");
+        assert!(can_cast(&g, another), "the one with one isn't");
+    }
+}
+
+#[test]
+fn as_foretold_works_once_on_each_players_turn() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let foretold = put(&mut g, 0, "As Foretold");
+        set_time(&mut g, foretold, 1);
+        let shocks = [0; 3].map(|_| hand(&mut g, 0, "Shock"));
+        let why = LpPbWhy::W4cSuspend(W4cSuspendAsk::PayZero);
+        act(&mut g, Action::Cast(shocks[0]));
+        assert_eq!(asked(&g), Some((0, shocks[0], why)));
+        answer(&mut g, Action::Yes);
+        run(&mut g, pick(vec![Target::Player(1)]));
+        priority_at(&mut g, 1, Step::Main1, 0);
+        act(&mut g, Action::Cast(shocks[1]));
+        assert_eq!(asked(&g), Some((0, shocks[1], why)), "a new turn");
+        answer(&mut g, Action::Yes);
+        run(&mut g, pick(vec![Target::Player(1)]));
+        assert_eq!(tapped_lands(&g, 0), 0);
+        priority_at(&mut g, 1, Step::Main1, 0);
+        act(&mut g, Action::Cast(shocks[2]));
+        assert!(asked(&g).is_none(), "the same turn");
+        run(&mut g, pick(vec![Target::Player(1)]));
+        assert_eq!(tapped_lands(&g, 0), 1);
+    }
+}
+
+#[test]
+fn as_foretold_pays_for_a_modal_double_faced_cards_back_face() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let foretold = put(&mut g, 0, "As Foretold");
+        let card = hand(&mut g, 0, "Wandering Archaic // Explore the Vastlands"); // {5} // {3}
+        tap_out(&mut g, 0);
+        set_time(&mut g, foretold, 2);
+        assert!(!can(&g, Action::CastModal(card, 1)));
+        set_time(&mut g, foretold, 3);
+        assert!(can(&g, Action::CastModal(card, 1)) && !can_cast(&g, card));
+        act(&mut g, Action::CastModal(card, 1));
+        settle(&mut g);
+        assert_eq!(zone(&g, card), Zone::Graveyard);
+    }
+}
+
+#[test]
+fn the_war_doctor_counts_each_event_once() {
+    for n in [2, 4] {
+        // "You may exile it ... If you do, exile up to one target creature": two events.
+        let mut g = multi(n);
+        let doctor = put(&mut g, 0, "The War Doctor");
+        let concierge = put(&mut g, 0, "Sinister Concierge");
+        let bear = put(&mut g, 1, "Runeclaw Bear");
+        let murder = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(murder));
+        answer(&mut g, Action::Target(Target::Object(concierge)));
+        run(&mut g, |g| {
+            let want = [Action::Target(Target::Object(bear)), Action::Yes];
+            want.into_iter().find(|&a| can(g, a)).unwrap_or(first(g))
+        });
+        assert_eq!((zone(&g, concierge), zone(&g, bear)), (Zone::Exile, Zone::Exile));
+        assert_eq!(time(&g, doctor), 2);
+        // Exiled from the top until a land, then the sorcery itself: two instructions.
+        let mut g = multi(n);
+        let doctor = put(&mut g, 0, "The War Doctor");
+        let venture = hand(&mut g, 0, "Venture Forth");
+        library_top(&mut g, 0, "Forest");
+        library_top(&mut g, 0, "Divination");
+        cast_with(&mut g, venture, first);
+        assert_eq!((zone(&g, venture), time(&g, doctor)), (Zone::Exile, 2));
+    }
+}
+
+/// Casts Clever Concealment on exactly these permanents of player 0.
+fn conceal(g: &mut Game, targets: &[ObjId]) {
+    let spell = hand(g, 0, "Clever Concealment");
+    let targets = targets.to_vec();
+    cast_with(g, spell, |g| {
+        let l = g.legal_actions();
+        let want = targets.iter().map(|&x| Action::Target(Target::Object(x)));
+        let mut want = want.filter(|a| l.contains(a));
+        let other = l.iter().copied().find(|a| !matches!(a, Action::Target(_)));
+        want.next().or(other).unwrap_or(l[0])
+    });
+}
+
+#[test]
+fn the_war_doctor_sees_others_phase_out_together_and_not_himself() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let doctor = put(&mut g, 0, "The War Doctor");
+        let two = [0; 2].map(|_| put(&mut g, 0, "Runeclaw Bear"));
+        conceal(&mut g, &two);
+        assert!(two.iter().all(|&x| g.phased_out_now(x)));
+        assert_eq!(time(&g, doctor), 1, "one or more: once");
+        conceal(&mut g, &[doctor]);
+        assert!(g.phased_out_now(doctor));
+        assert_eq!(time(&g, doctor), 1, "not himself");
+        // His own exile isn't another card's.
+        let mut g = multi(n);
+        let doctor = put(&mut g, 0, "The War Doctor");
+        let swords = hand(&mut g, 0, "Swords to Plowshares");
+        act(&mut g, Action::Cast(swords));
+        answer(&mut g, Action::Target(Target::Object(doctor)));
+        resolve_one(&mut g);
+        assert_eq!((zone(&g, doctor), g.items.len()), (Zone::Exile, 0));
+    }
+}
+
+#[test]
+fn suspending_isnt_activating_an_ability() {
+    for n in [2, 4] {
+        for name in ["Wheel of Fate", "Nihilith"] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Rings of Brighthearth");
+            put(&mut g, 0, "Zirda, the Dawnwaker");
+            let card = hand(&mut g, 0, name);
+            suspend_now(&mut g, 0, card); // nothing on the stack: Rings of Brighthearth didn't trigger
+            assert!(g.triggered.is_empty());
+            assert_eq!(tapped_lands(&g, 0), 2, "{name}: Zirda takes nothing off");
+        }
+        // An ability still triggers it.
+        let mut g = multi(n);
+        put(&mut g, 0, "Rings of Brighthearth");
+        let doctor = put(&mut g, 0, "The Eleventh Doctor");
+        act(&mut g, Action::Activate(doctor, 0));
+        answer(&mut g, Action::Target(Target::Object(doctor)));
+        assert_eq!(g.items.len(), 2);
+    }
+}
+
+#[test]
+fn the_last_counter_offers_either_half() {
+    for n in [2, 4] {
+        // Coward // Killer: Killer, free.
+        let mut g = multi(n);
+        let kang = put(&mut g, 0, "Kang Prime");
+        let split = library_top(&mut g, 0, "Coward // Killer");
+        let bear = put(&mut g, 1, "Runeclaw Bear");
+        attack(&mut g, &[(kang, 1)]);
+        settle(&mut g);
+        assert_eq!(time(&g, split), 2);
+        last_counter(&mut g, 0, split);
+        assert!(can_cast(&g, split) && can(&g, Action::CastOmen(split)));
+        act(&mut g, Action::CastOmen(split));
+        answer(&mut g, Action::Target(Target::Object(bear)));
+        settle(&mut g);
+        assert_eq!(
+            (zone(&g, bear), zone(&g, split)),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+        assert_eq!(tapped_lands(&g, 0), 0);
+
+        // An Omen half with {X}: X is 0, and it isn't asked.
+        let mut g = multi(n);
+        let kang = put(&mut g, 0, "Kang Prime");
+        let regent = library_top(&mut g, 0, "Scavenger Regent"); // Exude Toxin {X}{B}{B}
+        attack(&mut g, &[(kang, 1)]);
+        settle(&mut g);
+        last_counter(&mut g, 0, regent);
+        answer(&mut g, Action::CastOmen(regent));
+        assert!(g.decision.is_none());
+        settle(&mut g);
+        assert_eq!((zone(&g, regent), tapped_lands(&g, 0)), (Zone::Library, 0));
+        assert_eq!(zone(&g, kang), Zone::Battlefield);
+    }
 }

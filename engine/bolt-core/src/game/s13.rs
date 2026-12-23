@@ -64,7 +64,8 @@ impl Game {
         mut cost: ManaCost,
         zirda: bool,
     ) -> ManaCost {
-        let mana_ability = a.ability.effects.iter().any(Game::adds_mana);
+        // Suspend isn't an ability either (game/w4c_suspend.rs).
+        let mana_ability = a.ability.effects.iter().any(Game::adds_mana) || Game::w4c_suspend_special(a);
         // CR 601.2f: increases first, then reductions.
         if a.lppa_more_per_card_in_hand {
             let n = self.players[p].hand.len().min(200) as u8; // Loreseeker's Stone

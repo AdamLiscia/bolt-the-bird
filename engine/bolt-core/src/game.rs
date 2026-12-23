@@ -15739,7 +15739,7 @@ impl Game {
                             true,
                         ), None),
                         uses_self.then_some(id),
-                        PayFor::Ability(id),
+                        Game::w4c_suspend_pay_for(a, id), // suspend isn't an ability
                     )
                     || (!a.sacrifice_mv_x
                         && !a.x_from_victim_mana_value // Kozilek: checked per discard below
@@ -15918,7 +15918,7 @@ impl Game {
                                 p,
                                 &a.mana.with_x(x),
                                 uses_self.then_some(id),
-                                PayFor::Ability(id),
+                                Game::w4c_suspend_pay_for(a, id),
                             ) {
                                 v.push(Action::ActivateX { id, n, victim, x });
                             }
@@ -16343,7 +16343,7 @@ impl Game {
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
             }
-            if self.w4csuspend.on && self.w4c_suspend_now(p, id, n, 0) {
+            if self.w4c_suspend_now(p, id, n, 0) {
                 return; // suspending is a special action (game/w4c_suspend.rs)
             }
             self.push_item(item);
@@ -16395,7 +16395,7 @@ impl Game {
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
             }
-            if self.w4csuspend.on && self.w4c_suspend_now(p, id, n, x) {
+            if self.w4c_suspend_now(p, id, n, x) {
                 return; // suspending is a special action (game/w4c_suspend.rs)
             }
             self.push_item(item);
@@ -16550,7 +16550,7 @@ impl Game {
     }
 
     fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
-        if !self.is_mana_ability(id, n) {
+        if !self.is_mana_ability(id, n) && !Game::w4c_suspend_special(self.activated_of(id, n)) {
             self.fire_you_activate(p, id);
         }
         let a = self.activated_of(id, n).clone();
@@ -16577,7 +16577,7 @@ impl Game {
         {
             self.become_tapped(v);
         }
-        self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
+        self.pay_mana_for(p, &cost, exclude, Game::w4c_suspend_pay_for(&a, source));
         self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
@@ -19865,6 +19865,9 @@ impl Game {
     /// Cast with `mode`, first asking for X when that mode's cost has {X} (an Omen or harmonize
     /// cast: no action carries X there, so it's a decision answered with `Amount`).
     fn cast_maybe_x(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.w4csuspend.on && self.w4c_suspend_no_x(card) {
+            return self.cast(p, card, mode); // game/w4c_suspend.rs
+        }
         let def = self.def_of(card);
         let has_x = if mode.mode == Some(OMEN_MODE) {
             def.omen.as_ref().is_some_and(|o| o.cost.x > 0)
@@ -21368,6 +21371,9 @@ impl Game {
                     v.push(action);
                 }
             }
+            if self.w4csuspend.on && self.w4c_suspend_half_castable(p, c) {
+                v.push(Action::CastOmen(c)); // game/w4c_suspend.rs
+            }
         }
         // Rule of Law, Deafening Silence (game/lp_pb.rs): free casts count too (CR 101.2).
         if self.lppb.lock_seen {
@@ -22052,6 +22058,7 @@ impl Game {
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
+            self.w4c_suspend_next_event(); // The War Doctor (game/w4c_suspend.rs)
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
@@ -24909,7 +24916,11 @@ impl Game {
         }
         if let Decision::LpPbAsk {
             why:
-                LpPbWhy::W4cSuspend(k @ (w4c_suspend::W4cSuspendAsk::Order | w4c_suspend::W4cSuspendAsk::PayZero)),
+                LpPbWhy::W4cSuspend(
+                    k @ (w4c_suspend::W4cSuspendAsk::Order
+                    | w4c_suspend::W4cSuspendAsk::PayZero
+                    | w4c_suspend::W4cSuspendAsk::PayZeroWith),
+                ),
             ..
         } = d
         {
@@ -42846,6 +42857,7 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        self.w4c_suspend_next_event(); // a separate event (game/w4c_suspend.rs)
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
         }

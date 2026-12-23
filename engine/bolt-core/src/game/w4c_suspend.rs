@@ -25,6 +25,8 @@ pub struct W4cSuspendExt {
     pub enters_with: u8,
     /// "Whenever a time counter is removed from this card while it's exiled": once for each.
     pub each_removed_in_exile: Option<usize>,
+    /// Its `each_removed_in_exile` is "whenever you remove": only when its owner does.
+    pub only_you_remove: bool,
     /// "Whenever one or more time counters are removed from this permanent."
     pub removed_batch: Option<usize>,
     /// "Whenever you put one or more time counters on a permanent you control."
@@ -158,6 +160,8 @@ pub enum W4cSuspendAsk {
     ReturnCreature,
     /// Casting `source`: `Yes` to pay {0} rather than its mana cost (As Foretold), `No`.
     PayZero,
+    /// `Pick` which As Foretold pays, when several can.
+    PayZeroWith,
     /// `Mode(kind)`: a kind of counter on `on` (`Game::w3ch_counters`' codes). Asked only when there
     /// are several.
     CounterKind { on: ObjId },
@@ -206,6 +210,10 @@ pub struct W4cSuspendState {
     pub zero_answered: Option<(ObjId, u32)>,
     /// Set on a scratch copy, to price a spell without As Foretold.
     pub zero_off: bool,
+    /// The number of the instruction being followed: what one does is one event (CR 603.2c, 608.2c).
+    pub event: u32,
+    /// The War Doctor: (who, which trigger, the last event it triggered for).
+    pub heard: Vec<(ObjId, usize, u32)>,
 }
 
 /// The ability of a [`StackKind::W4cSuspend`] entry.
@@ -235,9 +243,8 @@ impl Game {
     /// its effects suspended.
     ///
     /// To move one of the older cards over, set `mana_ext.w4c_suspend.card` in its script; nothing
-    /// else in the script changes. To move all of them, make this return true and delete the three
-    /// old branches (`Effect::SuspendSource` resolving from the stack, the sacrifice inside
-    /// `Effect::VanishingTick`, the free casts in the upkeep step). Flesh Duplicate also needs its
+    /// else in the script changes. To move all of them, make this return true and delete the two old
+    /// branches (the sacrifice inside `Effect::VanishingTick`, the free casts in the upkeep step). Flesh Duplicate also needs its
     /// vanishing moved from `kind_counters` to `time_counters`, and `grpc11_upkeep` dropped. Expect
     /// new priority points and decisions: golden games must be recorded again.
     pub(super) fn w4c_suspend_stacked(&self, id: ObjId) -> bool {
@@ -332,6 +339,12 @@ impl Game {
     /// `n` time counters were removed from `id` at once. `legacy`: by code that casts or sacrifices
     /// for the last one itself, so that trigger isn't wanted.
     pub(super) fn w4c_suspend_removed(&mut self, id: ObjId, n: i32, legacy: bool) {
+        // Other lanes' code takes counters from cards in exile only in their owner's upkeep.
+        self.w4c_suspend_removed_by(id, n, legacy, self.obj(id).owner);
+    }
+
+    /// `w4c_suspend_removed`, by the player `by`.
+    fn w4c_suspend_removed_by(&mut self, id: ObjId, n: i32, legacy: bool, by: PlayerId) {
         if !self.w4csuspend.on || n <= 0 {
             return;
         }
@@ -342,7 +355,10 @@ impl Game {
         let mut own = Vec::new();
         let p = match zone {
             Zone::Exile => {
-                if let Some(k) = ext.each_removed_in_exile {
+                if let Some(k) = ext
+                    .each_removed_in_exile
+                    .filter(|_| !ext.only_you_remove || by == owner)
+                {
                     own.extend((0..n).map(|_| Game::w4c_suspend_trigger(id, owner, k)));
                 }
                 owner
@@ -373,8 +389,8 @@ impl Game {
         }
     }
 
-    /// Takes up to `n` time counters off `id`.
-    fn w4c_suspend_take(&mut self, id: ObjId, n: i32) {
+    /// `by` takes up to `n` time counters off `id`.
+    fn w4c_suspend_take(&mut self, id: ObjId, n: i32, by: PlayerId) {
         let n = n.min(self.w4c_suspend_count(id));
         if n <= 0 {
             return;
@@ -383,7 +399,7 @@ impl Game {
         let first = n.min(i32::from(o.time_counters));
         o.time_counters -= first as u8;
         o.kind_counters -= n - first;
-        self.w4c_suspend_removed(id, n, false);
+        self.w4c_suspend_removed_by(id, n, false, by);
     }
 
     /// `by` puts `n` time counters on `id`, a permanent or a card in exile.
@@ -487,12 +503,26 @@ impl Game {
         }
     }
 
-    /// Ability `n` of `id`, just paid for with this X, is suspend on a card whose suspend is a special
-    /// action (CR 116.2f): the counters go on at once and `p` has priority again. False: it isn't.
-    pub(super) fn w4c_suspend_now(&mut self, p: PlayerId, id: ObjId, n: usize, x: u8) -> bool {
-        if !self.w4c_suspend_stacked(id) {
-            return false;
+    /// `a`, scripted as an activated ability, is suspend: a special action (CR 116.2f), not an ability,
+    /// as foretell and plot are in game/w4c_foretell.rs. The older cards' too.
+    pub(super) fn w4c_suspend_special(a: &crate::Activated) -> bool {
+        let mut effects = a.ability.effects.iter();
+        a.plot && effects.any(|e| matches!(e, Effect::SuspendSource(_)))
+    }
+
+    /// What the mana for `a` of `source` is spent on: mana for abilities alone doesn't pay for a
+    /// special action (CR 106.6).
+    pub(super) fn w4c_suspend_pay_for(a: &crate::Activated, source: ObjId) -> PayFor {
+        if Game::w4c_suspend_special(a) {
+            PayFor::Other
+        } else {
+            PayFor::Ability(source)
         }
+    }
+
+    /// Ability `n` of `id`, just paid for with this X, is suspend: the counters go on at once and `p`
+    /// has priority again. False: it isn't.
+    pub(super) fn w4c_suspend_now(&mut self, p: PlayerId, id: ObjId, n: usize, x: u8) -> bool {
         let a = self.activated_of(id, n);
         let time = a.ability.effects.iter().find_map(|e| match e {
             Effect::SuspendSource(k) => Some(*k),
@@ -581,15 +611,30 @@ impl Game {
             })
     }
 
-    /// "One or more other ..." triggers about `about`, together with any already waiting.
+    /// The next instruction, a separate event for "one or more" triggers.
+    pub(super) fn w4c_suspend_next_event(&mut self) {
+        if self.w4csuspend.on {
+            self.w4csuspend.event = self.w4csuspend.event.wrapping_add(1);
+        }
+    }
+
+    /// "One or more other ..." triggers about `about`: once for each event.
     fn w4c_suspend_fire_about(&mut self, about: &[ObjId], which: impl Fn(&W4cSuspendExt) -> Option<usize>) {
         for x in self.battlefield.clone() {
             if about.iter().all(|&y| y == x) || self.lost_abilities(x) {
                 continue;
             }
             if let Some(k) = which(&self.w4c_suspend_ext(x)) {
+                let event = self.w4csuspend.event;
+                let waiting = |t: &StackItem| t.source == x && t.kind == StackKind::Trigger(k);
+                let heard = self.w4csuspend.heard.contains(&(x, k, event));
+                if heard && self.triggered.iter().any(waiting) {
+                    continue; // the same event
+                }
+                self.w4csuspend.heard.retain(|e| (e.0, e.1) != (x, k));
+                self.w4csuspend.heard.push((x, k, event));
                 let p = self.obj(x).controller;
-                self.batch_trigger(x, k, p);
+                self.triggered.push(Game::w4c_suspend_trigger(x, p, k));
             }
         }
     }
@@ -623,12 +668,30 @@ impl Game {
         }
     }
 
+    /// The other half of `c`, a split card, Adventure or Omen on offer for its last time counter, can
+    /// be cast now instead (CR 709.3, 702.62a: without paying its mana cost).
+    pub(super) fn w4c_suspend_half_castable(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        let Some(o) = d.omen.as_ref().filter(|_| !d.aftermath && !d.prepare.card) else {
+            return false;
+        };
+        let mode = CastMode {
+            mode: Some(OMEN_MODE),
+            ..CastMode::default()
+        };
+        self.w4csuspend.window.contains(&c)
+            && self.trigger_can_target(&Game::casting(c, p), &o.spell)
+            && self.mode_affordable(p, c, mode)
+    }
+
+    /// `c` is being cast from such a window: X is 0 (CR 107.3b).
+    pub(super) fn w4c_suspend_no_x(&self, c: ObjId) -> bool {
+        self.w4csuspend.window.contains(&c)
+    }
+
     /// A printed suspend ability's cost.
     fn w4c_suspend_printed_cost(&self, c: ObjId) -> Option<ManaCost> {
-        let suspend = |a: &&crate::Activated| {
-            let mut effects = a.ability.effects.iter();
-            a.plot && effects.any(|e| matches!(e, Effect::SuspendSource(_)))
-        };
+        let suspend = |a: &&crate::Activated| Game::w4c_suspend_special(a);
         self.def_of(c).activated.iter().find(suspend).map(|a| a.mana)
     }
 
@@ -672,33 +735,41 @@ impl Game {
 
     // ---- As Foretold ----
 
-    /// The As Foretold with which `p` could pay {0} for `c` cast this way.
+    /// An As Foretold with which `p` could pay {0} for `c` cast this way.
     fn w4c_suspend_zero_from(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Option<ObjId> {
+        self.w4c_suspend_zero_sources(p, c, mode).first().copied()
+    }
+
+    /// Every one of them.
+    fn w4c_suspend_zero_sources(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Vec<ObjId> {
         let st = &self.w4csuspend;
         if st.zero_off || st.zero_paying.is_some() || st.for_suspend_cost.contains(&c) {
-            return None;
+            return Vec::new();
         }
         // CR 118.9a, 107.3b: one alternative cost at most, and X is 0.
         if mode.alt || mode.flashback || mode.x > 0 || self.obj(c).cast_free {
-            return None;
+            return Vec::new();
         }
         let d = self.def_of(c);
-        let mut usable = self.permanents(p).filter(|&x| {
+        let cost = match (&d.omen, d.subsystems.left_cost) {
+            (Some(half), _) if mode.mode == Some(OMEN_MODE) => half.cost,
+            (_, Some(left)) => left,
+            _ => d.cost,
+        };
+        let mv = cost.mana_value() as i32;
+        let usable = self.permanents(p).filter(|&x| {
             self.w4c_suspend_ext(x).free_by_counters
+                && self.w4c_suspend_count(x) >= mv
                 && !st.zero_used.contains(&(x, self.obj(x).zcc, self.turn))
                 && !self.lost_abilities(x)
         });
-        let source = usable.find(|&x| {
-            let cost = match (&d.omen, d.subsystems.left_cost) {
-                (Some(half), _) if mode.mode == Some(OMEN_MODE) => half.cost,
-                (_, Some(left)) => left,
-                _ => d.cost,
-            };
-            self.w4c_suspend_count(x) >= cost.mana_value() as i32
-        })?;
+        let v: Vec<ObjId> = usable.collect();
         // Nothing to save on a spell that costs nothing this way already.
-        let saves = d.zones.no_mana_cost || self.spell_cost(p, c, mode, &[]) != ManaCost::default();
-        saves.then_some(source)
+        if v.is_empty() || (!d.zones.no_mana_cost && self.spell_cost(p, c, mode, &[]) == ManaCost::default())
+        {
+            return Vec::new();
+        }
+        v
     }
 
     /// `c` can be cast this way by paying {0} rather than its mana cost.
@@ -709,6 +780,13 @@ impl Game {
         let mut g = self.clone();
         g.w4csuspend.zero_paying = Some((c, source));
         g.mode_affordable(p, c, mode)
+    }
+
+    /// The modal double-faced card `c`'s back face can be cast from hand by paying {0}.
+    pub(super) fn w4c_suspend_zero_back(&self, p: PlayerId, c: ObjId) -> bool {
+        let mut g = self.clone();
+        g.obj_mut(c).transformed = true; // as casting it does (CR 712.11b)
+        g.w4c_suspend_zero_affords(p, c, CastMode::default())
     }
 
     /// `card` is being paid for with {0} rather than its mana cost.
@@ -723,17 +801,24 @@ impl Game {
             return false;
         }
         self.w4csuspend.zero_paying = None;
-        let Some(source) = self.w4c_suspend_zero_from(p, card, mode) else {
+        let sources = self.w4c_suspend_zero_sources(p, card, mode);
+        if sources.is_empty() {
             return false;
-        };
+        }
         let mut g = self.clone();
         g.w4csuspend.zero_off = true;
-        if self.def_of(card).zones.no_mana_cost || !g.mode_affordable(p, card, mode) {
-            self.w4csuspend.zero_paying = Some((card, source)); // the only way to pay for it
+        let only_way = self.def_of(card).zones.no_mana_cost || !g.mode_affordable(p, card, mode);
+        if let ([source], true) = (&sources[..], only_way) {
+            self.w4csuspend.zero_paying = Some((card, *source));
             return false;
         }
         self.w4csuspend.zero_ask = Some((p, card, mode));
-        self.w4c_suspend_ask(p, card, W4cSuspendAsk::PayZero);
+        let ask = if only_way {
+            W4cSuspendAsk::PayZeroWith
+        } else {
+            W4cSuspendAsk::PayZero
+        };
+        self.w4c_suspend_ask(p, card, ask);
         true
     }
 
@@ -780,6 +865,12 @@ impl Game {
             W4cSuspendAsk::Travel => vec![Action::Mode(0), Action::Mode(1), Action::Mode(2)],
             W4cSuspendAsk::Order => vec![Action::Mode(0), Action::Mode(1)],
             W4cSuspendAsk::PayZero => vec![Action::Yes, Action::No],
+            W4cSuspendAsk::PayZeroWith => {
+                let ask = self.w4csuspend.zero_ask;
+                picks(ask.map_or(Vec::new(), |(p, c, mode)| {
+                    self.w4c_suspend_zero_sources(p, c, mode)
+                }))
+            }
             W4cSuspendAsk::HandCard { nonland } => {
                 let mut v = picks(self.w4c_suspend_hand_cards(player, nonland));
                 v.push(Action::No);
@@ -809,7 +900,7 @@ impl Game {
                 self.w4c_suspend_exile(c, n);
             }
             (W4cSuspendAsk::SuspendedCard { n }, Action::Pick(c)) => {
-                self.w4c_suspend_take(c, i32::from(n));
+                self.w4c_suspend_take(c, i32::from(n), player);
             }
             (W4cSuspendAsk::ReturnCreature, Action::Pick(c)) => self.w4c_suspend_return(player, c),
             (W4cSuspendAsk::CounterKind { on }, Action::Mode(kind)) => {
@@ -824,14 +915,22 @@ impl Game {
 
     /// An answer given outside a resolution: before priority, or as a spell is cast.
     pub(super) fn w4c_suspend_decide_outside(&mut self, k: W4cSuspendAsk, a: Action) {
-        if k == W4cSuspendAsk::PayZero {
+        if matches!(k, W4cSuspendAsk::PayZero | W4cSuspendAsk::PayZeroWith) {
             let Some((p, card, mode)) = self.w4csuspend.zero_ask.take() else {
                 return;
             };
             self.w4csuspend.zero_paying = None;
-            if a == Action::Yes {
-                let source = self.w4c_suspend_zero_from(p, card, mode);
-                self.w4csuspend.zero_paying = source.map(|s| (card, s));
+            match a {
+                Action::Yes => match self.w4c_suspend_zero_sources(p, card, mode)[..] {
+                    [] => {}
+                    [source] => self.w4csuspend.zero_paying = Some((card, source)),
+                    _ => {
+                        self.w4csuspend.zero_ask = Some((p, card, mode));
+                        return self.w4c_suspend_ask(p, card, W4cSuspendAsk::PayZeroWith);
+                    }
+                },
+                Action::Pick(source) => self.w4csuspend.zero_paying = Some((card, source)),
+                _ => {}
             }
             self.w4csuspend.zero_answered = Some((card, self.obj(card).zcc));
             return self.cast(p, card, mode);
@@ -907,7 +1006,7 @@ impl Game {
         for (&x, &m) in t.objects.iter().zip(&t.answers) {
             match m {
                 1 => self.w4c_suspend_add(x, 1, p),
-                2 => self.w4c_suspend_take(x, 1),
+                2 => self.w4c_suspend_take(x, 1, p),
                 _ => {}
             }
         }
@@ -937,7 +1036,7 @@ impl Game {
     fn w4c_suspend_counter(&mut self, p: PlayerId, id: ObjId, kind: u8, remove: bool) {
         let time = kind == 11 || (kind == 9 && self.w4c_suspend_in_kind_counters(id));
         match (time, remove) {
-            (true, true) => self.w4c_suspend_take(id, 1),
+            (true, true) => self.w4c_suspend_take(id, 1, p),
             (true, false) => self.w4c_suspend_add(id, 1, p),
             (false, true) => {
                 self.w3ch_remove(id, kind, 1);
@@ -988,7 +1087,7 @@ impl Game {
         match e {
             W4cSuspendEffect::UpkeepTick | W4cSuspendEffect::RemoveFromSuspendedSource => {
                 if self.w4c_suspend_same(item) && self.w4c_suspend_is_suspended(src) {
-                    self.w4c_suspend_take(src, 1);
+                    self.w4c_suspend_take(src, 1, p);
                 }
             }
             W4cSuspendEffect::LastRemoved => self.w4c_suspend_last_removed(item),
@@ -1068,7 +1167,7 @@ impl Game {
                 let n = item.amount.clamp(0, 255) as u8;
                 match self.w4c_suspend_owned(p)[..] {
                     [] => {}
-                    [only] => self.w4c_suspend_take(only, i32::from(n)),
+                    [only] => self.w4c_suspend_take(only, i32::from(n), p),
                     _ => self.w4c_suspend_ask(p, src, W4cSuspendAsk::SuspendedCard { n }),
                 }
             }
@@ -1136,6 +1235,7 @@ impl Game {
                 self.w4c_suspend_exile(src, i32::from(n));
                 if self.obj(src).zone == Zone::Exile {
                     if let Some(c) = Game::slot_object(item, legal, slot) {
+                        self.w4c_suspend_next_event(); // "If you do, exile ..."
                         self.w4c_suspend_exile(c, i32::from(n));
                     }
                 }
