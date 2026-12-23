@@ -1094,7 +1094,8 @@ fn for_the_ancestors_takes_any_number_of_the_chosen_type() {
         assert_eq!(zone(&g, t[6]), Zone::Library);
         assert_eq!(zone(&g, c), Zone::Graveyard);
         // Again from the graveyard, for another type.
-        turn_of(&mut g, if g.n_players() == 2 { 5 } else { 7 }, 0);
+        let turn = if g.n_players() == 2 { 5 } else { 7 };
+        turn_of(&mut g, turn, 0);
         let t = top(&mut g, 0, &["Elvish Warrior", "Grizzly Bears"]);
         act(&mut g, Action::CastFlashback(c));
         run(&mut g, type_then("Bear", &["Grizzly Bears"]));
