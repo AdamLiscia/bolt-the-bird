@@ -20,3 +20,10 @@ Rings of Brighthearth	foretelling a card doesn't trigger it
 Runic Armasaur	an opponent foretelling a creature card doesn't trigger it
 Elrond, Moon-Reader	foretelling a creature card isn't activating a creature's ability
 Zirda, the Dawnwaker	foretelling costs the full {2}
+# Plotting is a special action too (CR 116.2k, 702.170b).
+Loan Shark	plotting doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Lock and Load	plotting doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Outcaster Trailblazer	plotting doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Pyretic Charge	plotting doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+Railway Brawler	plotting doesn't use the stack: nobody can respond, and nothing that watches activated abilities sees it
+# Rings of Brighthearth, Runic Armasaur, Elrond and Zirda, above: the same for plotting.

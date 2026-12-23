@@ -581,3 +581,75 @@ fn foretelling_isnt_activating_an_ability() {
         assert_eq!(g.power(devourer), power + 2, "{seats} seats");
     }
 }
+
+// ---- plot is a special action ----
+
+/// Plays on until `p` has priority in `step` of turn `turn`, seat `q`'s, with an empty stack.
+fn priority_in(g: &mut Game, turn: u32, q: usize, step: Step, p: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "past turn {turn}");
+        (g.turn, g.active, g.step) == (turn, q, step)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(p)
+    });
+}
+
+/// CR 116.2k: "A player who has a card with plot in their hand may exile that card. This is a special
+/// action. A player can take this action any time they have priority during their own turn while the
+/// stack is empty. See rule 702.170, “Plot.”"
+/// CR 702.170b: "Exiling a card using its plot ability is a special action, which doesn’t use the
+/// stack."
+#[test]
+fn plotting_gives_no_response_window() {
+    for seats in [2, 4] {
+        for name in ["Railway Brawler", "Outcaster Trailblazer", "Lock and Load"] {
+            let mut g = game_n(seats);
+            put(&mut g, 0, "Rings of Brighthearth");
+            put(&mut g, 1, "Runic Armasaur");
+            for p in 0..seats {
+                hand(&mut g, p, "Lightning Bolt"); // something to respond with
+            }
+            let c = hand(&mut g, 0, name);
+            act(&mut g, Action::Activate(c, 0));
+            assert_eq!(zone(&g, c), Zone::Exile, "{name}, {seats} seats");
+            assert!(g.items.is_empty() && g.triggered.is_empty(), "{name}: no stack");
+            assert_eq!(g.pending, Pending::Priority(0), "{name}: still their priority");
+            for p in 0..seats {
+                assert!(!g.exile_hidden_from(p, c), "{name}: plotted face up");
+            }
+            assert!(!can(&g, Action::Cast(c)), "{name}: not this turn");
+            next_turn(&mut g);
+            tap_lands(&mut g, 0);
+            assert!(can(&g, Action::Cast(c)), "{name}: free on a later turn");
+        }
+    }
+}
+
+/// CR 702.170a: "Any time you have priority during your main phase while the stack is empty, you may
+/// exile this card from your hand and pay [cost]. It becomes a plotted card."
+#[test]
+fn plotting_is_for_your_own_main_phase_with_an_empty_stack() {
+    for seats in [2, 4] {
+        let mut g = game_n(seats);
+        let c = hand(&mut g, 0, "Outcaster Trailblazer");
+        let plot = Action::Activate(c, 0);
+        assert!(can(&g, plot), "{seats} seats: main phase");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(1)));
+        assert_eq!((g.items.len(), g.pending), (1, Pending::Priority(0)));
+        assert!(!can(&g, plot), "{seats} seats: a spell on the stack");
+        settle(&mut g);
+        assert!(can(&g, plot), "{seats} seats: the stack is empty again");
+        priority_in(&mut g, 3, 0, Step::BeginCombat, 0);
+        assert!(!can(&g, plot), "{seats} seats: combat");
+        priority_in(&mut g, 3, 0, Step::Main2, 0);
+        assert!(can(&g, plot), "{seats} seats: the second main phase");
+        priority_in(&mut g, 3, 0, Step::End, 0);
+        assert!(!can(&g, plot), "{seats} seats: the end step");
+        priority_in(&mut g, 4, 1, Step::Main1, 0);
+        assert!(!can(&g, plot), "{seats} seats: another player's main phase");
+        priority_in(&mut g, 3 + seats as u32, 0, Step::Upkeep, 0);
+        assert!(!can(&g, plot), "{seats} seats: the upkeep");
+    }
+}
