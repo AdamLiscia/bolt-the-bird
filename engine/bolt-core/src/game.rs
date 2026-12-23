@@ -176,6 +176,8 @@ pub mod w3c_k;
 pub mod w3c_b;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
 pub mod w3c_p;
+// Push 4 core, lane want8: Equipment and planeswalkers (game/w4c_want8.rs).
+pub mod w4c_want8;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
 pub mod w3c_a;
 // Push 3, core lane C: copy effects (game/w3c_c.rs).
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core, lane want8 (game/w4c_want8.rs): see [`w4c_want8::W4cWant8Ask`].
+    W4cWant8Pick(w4c_want8::W4cWant8Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3604,6 +3608,8 @@ pub struct Game {
     pub lpns: lp_ns::LpNsState,
     /// Push 3 core, lane P: picks for costs and targets in progress: game/w3c_p.rs.
     pub w3cp: w3c_p::W3cPState,
+    /// Push 4 core, lane want8: game/w4c_want8.rs. Untouched without that lane's cards.
+    pub w4c_want8: w4c_want8::W4cWant8State,
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
@@ -4137,6 +4143,7 @@ impl Game {
             lpjn: lp_jn::LpJnState::default(),
             lpns: lp_ns::LpNsState::default(),
             w3cp: w3c_p::W3cPState::default(),
+            w4c_want8: w4c_want8::W4cWant8State::default(),
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
@@ -4362,6 +4369,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_want8_note_def(def); // game/w4c_want8.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4648,6 +4656,9 @@ impl Game {
             };
         }
         t.artifact |= o.also_artifact; // Feldon of the Third Path's copies
+        if self.w4c_want8.on && self.w4c_want8_legendary(id) {
+            t.legendary = true; // Super-Soldier Serum (game/w4c_want8.rs)
+        }
         if o.attached_to.is_some() && t.creature && self.lppa_reconfigured(id) {
             t.creature = false; // CR 702.151b: reconfigure, attached (game/lp_pa.rs)
         }
@@ -8739,6 +8750,9 @@ impl Game {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
         }
+        if self.w4c_want8.on {
+            self.w4c_want8_moving(id, from, to); // Chainsaw, Kaya (game/w4c_want8.rs)
+        }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
             self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
@@ -9359,6 +9373,9 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.extra = Some(id);
             }
+        }
+        if self.w4c_want8.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w4c_want8_entered(id); // Koth's emblem (game/w4c_want8.rs)
         }
         if to == Zone::Exile && matches!(from, Zone::Library | Zone::Graveyard) {
             // Laelia: "one or more cards are put into exile from your library and/or graveyard".
@@ -17552,6 +17569,9 @@ impl Game {
         for x in auras {
             self.fire_source(x, When::EnchantedAttacks);
         }
+        if self.w4c_want8.on {
+            self.w4c_want8_attacks(c); // Super-Soldier Serum, Reyav (game/w4c_want8.rs)
+        }
         self.lpo_attacker_declared(c); // Vengeful Ancestor (game/lp_o.rs)
         self.myriad_triggers(c); // multi_combat only (game/seats.rs)
                                  // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.
@@ -19411,6 +19431,9 @@ impl Game {
                     if !seen.contains(&b) {
                         seen.push(b);
                         self.fire_source(b, When::Blocks);
+                        if self.w4c_want8.on {
+                            self.w4c_want8_attacks_or_blocks(b); // Super-Soldier Serum
+                        }
                         if self.lppb.g13.block_seen {
                             self.g13_blocks(b); // Doran, Besieged by Time (game/grow13.rs)
                         }
@@ -19436,6 +19459,9 @@ impl Game {
                     .unwrap_or_default();
                 for a in blocked {
                     self.fire_source(a, When::BecomesBlocked);
+                }
+                if self.w4c_want8.on {
+                    self.w4c_want8_blocked(); // Infiltration Lens (game/w4c_want8.rs)
                 }
                 self.fire_unblocked_at_player();
                 self.passes = 0;
@@ -35656,6 +35682,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cWant8(e) => self.w4c_want8_effect(item, legal, e), // game/w4c_want8.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40237,6 +40264,9 @@ impl Game {
             self.lppc_control_sweep(); // Risky Move's control trigger (game/lp_pc.rs)
         }
         self.flush_graveyard_leaves();
+        if self.w4c_want8.on {
+            self.w4c_want8_flush(); // game/w4c_want8.rs
+        }
         let (scan_from, scan_to) = (
             self.triggered_scanned.min(self.triggered.len()),
             self.triggered.len(),
@@ -41947,6 +41977,9 @@ impl Game {
                         t.about = q; // "that player" (Komainu Battle Armor)
                     }
                 }
+                if self.w4c_want8.on {
+                    self.w4c_want8_hit(e, self.defending_player(a), amount); // Vorpal Sword
+                }
             }
         }
         self.state_based_actions();
@@ -42112,6 +42145,7 @@ impl Game {
             * self.lpo_duo_doubling(target) // Fiendish Duo (game/lp_o.rs)
             * self.lppb_doubling(source, target) // Solphim (game/lp_pb.rs)
             * if self.grpc.on { self.grpc_damage_doubling() } else { 1 } // Dictate (game/gr_pc.rs)
+            * if self.w4c_want8.on { self.w4c_want8_doubling(source) } else { 1 } // game/w4c_want8.rs
     }
 
     fn opponent_damage_doubling(&self, source: ObjId, target: Target) -> i32 {
@@ -42257,6 +42291,9 @@ impl Game {
             if amount > 0 && self.w3ch.on && self.w3ch_phantom(id) {
                 return; // Phantom Nishoba (game/w3c_h.rs)
             }
+            if self.w4c_want8.on && self.w4c_want8_shielded(id) {
+                return; // Caduceus, Staff of Hermes (game/w4c_want8.rs)
+            }
             if amount > 0 && self.lppa_vindicator_prevents(id, amount) {
                 return; // Phyrexian Vindicator (game/lp_pa.rs)
             }
@@ -42290,6 +42327,11 @@ impl Game {
         };
         let amount = if amount > 0 && !self.lppa.watch.is_empty() {
             self.lppa_plus_two(source, target, amount) // Torbran, Thane of Red Fell (game/lp_pa.rs)
+        } else {
+            amount
+        };
+        let amount = if self.w4c_want8.on {
+            self.w4c_want8_plus(source, target, amount) // Hawkeye (game/w4c_want8.rs)
         } else {
             amount
         };
@@ -42742,6 +42784,9 @@ impl Game {
         }
         loop {
             self.work();
+            if self.w4c_want8.on {
+                self.w4c_want8_flush(); // each check's deaths are a batch (game/w4c_want8.rs)
+            }
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
                 self.runaway("board too large: over MAX_PERMANENTS permanents");

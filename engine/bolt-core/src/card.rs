@@ -1594,6 +1594,8 @@ pub struct SubsystemExt {
 /// A card's mana, cost and keyword pieces added by the d1 theme (see [`CardDef::mana_ext`]).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ManaExt {
+    /// Push 4 core, lane want8 (game/w4c_want8.rs).
+    pub w4c_want8: crate::game::w4c_want8::W4cWant8Ext,
     /// Cards push 3, core lane F: keyword-trigger pieces, read in game/w3c_f.rs. Kept here, not in
     /// `CardDef` itself, because bolt-cards builds that struct field by field.
     pub w3c_f: W3cFExt,

@@ -67214,5 +67214,77 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Blacksmith's Skill",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Instant"
+  ]
+ },
+ {
+  "name": "Caduceus, Staff of Hermes",
+  "color": "W",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Chainsaw",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Infiltration Lens",
+  "color": "",
+  "rarity": "uncommon",
+  "types": [
+   "Artifact"
+  ]
+ },
+ {
+  "name": "Kaya, Spirits' Justice",
+  "color": "WB",
+  "rarity": "mythic",
+  "types": [
+   "Planeswalker"
+  ]
+ },
+ {
+  "name": "Koth, Fire of Resistance",
+  "color": "R",
+  "rarity": "rare",
+  "types": [
+   "Planeswalker"
+  ]
+ },
+ {
+  "name": "Reyav, Master Smith",
+  "color": "WR",
+  "rarity": "uncommon",
+  "types": [
+   "Creature"
+  ]
+ },
+ {
+  "name": "Tezzeret the Seeker",
+  "color": "U",
+  "rarity": "mythic",
+  "types": [
+   "Planeswalker"
+  ]
+ },
+ {
+  "name": "Vorpal Sword",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Artifact"
+  ]
  }
 ]
