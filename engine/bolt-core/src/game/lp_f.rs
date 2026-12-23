@@ -31,6 +31,9 @@ pub struct LpFState {
     pub firion_tokens: Vec<(ObjId, u32)>,
     /// The target of the equip ability being paid for (`Game::pay_activation`), if any.
     pub equip_target: Option<ObjId>,
+    /// The last card that returned itself to the battlefield (Gryff's Boon): (card, its zone-change
+    /// count as its ability went on the stack, the one it came back with).
+    pub returned_itself: Option<(ObjId, u32, u32)>,
 }
 
 impl Game {
@@ -283,6 +286,23 @@ impl Game {
             return self.types_of(to).creature && !creature && !self.protected_from(to, x);
         }
         self.has_subtype(x, "Aura") && self.could_enchant(x, to, p)
+    }
+
+    /// Whether the source of `item` is still what "attach this" means: the object the ability came
+    /// from, not one that left and came back since (CR 400.7), or the one this ability itself put onto
+    /// the battlefield (Gryff's Boon, CR 400.7j).
+    fn lpf_attaching_source_there(&self, item: &StackItem) -> bool {
+        self.still_same_source(item)
+            || item.source_zcc.is_some_and(|was| {
+                self.lpf.returned_itself == Some((item.source, was, self.obj(item.source).zcc))
+            })
+    }
+
+    /// Attaches the source of `item` to `to`, if it's still there and may be attached.
+    pub(super) fn lpf_attach_source(&mut self, item: &StackItem, to: ObjId) {
+        if self.lpf_attaching_source_there(item) {
+            self.lpf_attach_if_able(item.source, to, item.controller);
+        }
     }
 
     /// Attaches `x` to `to` for `p` if it may be; otherwise it doesn't move (CR 701.3b). Whether it did.

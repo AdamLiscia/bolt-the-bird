@@ -976,9 +976,8 @@ impl Game {
             }
             LpPaEffect::ReconfigureAttach(slot) => {
                 // CR 701.3: attach the source, if it may be (game/lp_f.rs).
-                let src = item.source;
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    self.lpf_attach_if_able(src, id, p);
+                    self.lpf_attach_source(item, id);
                 }
             }
             LpPaEffect::YouChooseBlocksThisCombat => {

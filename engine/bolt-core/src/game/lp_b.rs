@@ -74,7 +74,7 @@ impl Game {
                 self.create_token(p, def);
                 let made = self.last_created.first().copied();
                 if let Some(tok) = made {
-                    self.lpf_attach_if_able(src, tok, p);
+                    self.lpf_attach_source(item, tok);
                 }
             }
             LpBEffect::AttachedDealsDamageEachOpponent(n) => {

@@ -1023,7 +1023,7 @@ impl Game {
             && self.obj(c).zcc == zcc
             && self.w3cp_commanders(item.controller, src).contains(&c)
         {
-            self.lpf_attach_if_able(src, c, item.controller);
+            self.lpf_attach_source(item, c);
         }
         true
     }

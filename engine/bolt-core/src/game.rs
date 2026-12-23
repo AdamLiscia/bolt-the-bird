@@ -29517,7 +29517,7 @@ impl Game {
             Effect::Attach { slot } => {
                 // CR 701.3: attach the source, if it may be (game/lp_f.rs).
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    self.lpf_attach_if_able(src, id, item.controller);
+                    self.lpf_attach_source(item, id);
                 }
             }
             Effect::FightBetween { a, b } => {
@@ -29879,7 +29879,7 @@ impl Game {
             Effect::AttachToCreated => {
                 let made = self.last_created.last().copied();
                 if let Some(c) = made {
-                    self.lpf_attach_if_able(src, c, item.controller);
+                    self.lpf_attach_source(item, c);
                 }
             }
             Effect::ReturnUpToPermanentCardsToHand(n) => {
@@ -33561,7 +33561,10 @@ impl Game {
             }
             Effect::ReturnSelfFromGraveyard => {
                 if self.obj(src).zone == Zone::Graveyard {
+                    let was = item.source_zcc.filter(|_| self.still_same_source(item));
                     self.move_to(src, Zone::Battlefield);
+                    // For what the same ability does with it next (game/lp_f.rs).
+                    self.lpf.returned_itself = was.map(|z| (src, z, self.obj(src).zcc));
                 }
             }
             Effect::ExtraFightsSource => {
