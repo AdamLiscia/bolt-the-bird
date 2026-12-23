@@ -3251,6 +3251,9 @@ pub struct Game {
     /// Triggered abilities that trigger only once each turn, kept per ability: (source, its zcc,
     /// trigger number, the turn it last triggered) (Jin-Gitaxias, Progress Tyrant's two).
     pub triggered_once_turn: Vec<(ObjId, u32, usize, u32)>,
+    /// Lane bugs2, as `triggered_once_turn`: one entry for each additional time a doubler made such
+    /// an ability trigger, until it acts (`Game::w4bugs2_triggers_again`, game/w4c_bugs2.rs).
+    pub w4bugs2_once_again: Vec<(ObjId, u32, usize, u32)>,
     /// Ral, Storm Conduit's "when you next cast an instant or sorcery spell this turn": (source, its
     /// trigger number, controller, the turn).
     pub copy_next_instant_sorcery: Vec<(ObjId, usize, PlayerId, u32)>,
@@ -3954,6 +3957,7 @@ impl Game {
             firing_spell: None,
             creatures_entered: [(0, 0); MAX_SEATS],
             triggered_once_turn: Vec::new(),
+            w4bugs2_once_again: Vec::new(),
             copy_next_instant_sorcery: Vec::new(),
             mana_ability_then: None,
             trigger_snapshots: Vec::new(),
@@ -8957,9 +8961,10 @@ impl Game {
             .collect();
         let new: Vec<StackItem> = self.triggered[before..].to_vec();
         for p in doublers {
-            for t in &new {
+            for (i, t) in new.iter().enumerate() {
                 let src = self.obj(t.source);
                 if t.controller == p && src.controller == p && src.zone == Zone::Battlefield {
+                    self.w4bugs2_triggers_again(before + i); // "only once each turn"
                     self.triggered.push(t.clone());
                 }
             }
@@ -34770,7 +34775,7 @@ impl Game {
                     StackKind::Trigger(n) => n,
                     _ => usize::MAX,
                 };
-                if !self.first_trigger_this_turn(src, n) {
+                if !self.first_trigger_this_turn(src, n) && !self.w4bugs2_acts_again(item, n) {
                     if let Some(r) = self.resolving.as_mut() {
                         r.remaining.clear();
                     }
@@ -39573,6 +39578,7 @@ impl Game {
                     })
                     .count();
                 for _ in 0..n {
+                    self.w4bugs2_triggers_again(i); // "only once each turn"
                     self.triggered.push(item.clone());
                 }
             }
@@ -39653,6 +39659,7 @@ impl Game {
                 })
                 .count();
             for _ in 0..n {
+                self.w4bugs2_triggers_again(i); // "only once each turn"
                 self.triggered.push(item.clone());
             }
         }

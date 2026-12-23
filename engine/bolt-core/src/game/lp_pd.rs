@@ -942,11 +942,12 @@ impl Game {
             .collect();
         let new: Vec<StackItem> = self.triggered[before..end].to_vec();
         for p in gandalfs {
-            for t in &new {
+            for (i, t) in new.iter().enumerate() {
                 let src = self.obj(t.source);
                 if t.controller == p
                     && (t.source == id || src.zone == Zone::Battlefield && src.controller == p)
                 {
+                    self.w4bugs2_triggers_again(before + i); // "only once each turn"
                     self.triggered.push(t.clone());
                 }
             }
@@ -1023,11 +1024,12 @@ impl Game {
         }
         let new: Vec<StackItem> = self.triggered[before..end].to_vec();
         for p in teysas {
-            for t in &new {
+            for (i, t) in new.iter().enumerate() {
                 let src = self.obj(t.source);
                 if t.controller == p
                     && (t.source == id || src.zone == Zone::Battlefield && src.controller == p)
                 {
+                    self.w4bugs2_triggers_again(before + i); // "only once each turn"
                     self.triggered.push(t.clone());
                 }
             }

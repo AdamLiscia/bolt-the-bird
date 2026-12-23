@@ -708,28 +708,190 @@ fn probe_8_blood_artist_sees_everything_that_dies_with_it() {
     }
 }
 
-#[test]
-fn probe_10_a_doubled_once_each_turn_ability_works_twice() {
-    for (doubler, first_n) in [
-        (Some("Panharmonicon"), 2),
-        (Some("Delney, Streetwise Lookout"), 2),
-        (None, 1),
-    ] {
-        let mut g = game2();
-        put(&mut g, 0, "Elvish Warmaster");
-        if let Some(d) = doubler {
-            put(&mut g, 0, d);
+// ---------------------------------------------------------------- 10. once each turn, doubled
+
+/// Roaming Throne for seat 0, the type `t` chosen.
+fn throne(g: &mut Game, t: &str) {
+    let x = put(g, 0, "Roaming Throne");
+    g.objects[x.0 as usize].chosen_type = Some(t.to_string());
+}
+
+/// Casts `name` for seat 0, aimed at `target` if there's a choice, and resolves everything.
+fn cast_at(g: &mut Game, name: &str, target: Option<ObjId>) {
+    supported(name);
+    let c = hand(g, 0, name);
+    act(g, Action::Cast(c));
+    run(g, want(target.map(at).into_iter().collect()));
+}
+
+/// What makes `card` trigger for seat 0, once.
+fn once_a_turn_event(g: &mut Game, card: &str) {
+    match card {
+        "Elvish Warmaster" => cast_at(g, "Elvish Visionary", None),
+        "Ingenious Smith" | "Sarah Jane Smith" => cast_at(g, "Sol Ring", None),
+        "Crossbones, Malicious Mercenary" => cast_at(g, "Agents of HYDRA", None),
+        "Saheeli, Consul of Oversight" => cast_at(g, "Opt", None),
+        "Vash, Freelance Archaeologist" | "Fang, Fearless l'Cie" => {
+            let bear = graveyard(g, 0, "Grizzly Bears");
+            cast_at(g, "Regrowth", Some(bear));
+            assert_eq!(g.obj(bear).zone, Zone::Hand);
         }
-        let v = hand(&mut g, 0, "Elvish Visionary");
-        cast_with(&mut g, v, first);
-        assert_eq!(tokens(&g, 0, "Elf Warrior").len(), first_n, "{doubler:?}");
-        let v = hand(&mut g, 0, "Elvish Visionary");
-        cast_with(&mut g, v, first);
+        "Bloombrute" | "G'raha Tia" => {
+            let bear = put(g, 0, "Grizzly Bears");
+            let spell = if card == "Bloombrute" {
+                "Swords to Plowshares"
+            } else {
+                "Lightning Bolt"
+            };
+            cast_at(g, spell, Some(bear));
+            assert_ne!(g.obj(bear).zone, Zone::Battlefield);
+        }
+        _ => unreachable!("{card}"),
+    }
+}
+
+/// How often the ability of `card` (`x`) has acted, up to a constant.
+fn once_a_turn_acts(g: &Game, card: &str, x: ObjId) -> i32 {
+    match card {
+        "Elvish Warmaster" => tokens(g, 0, "Elf Warrior").len() as i32,
+        "Ingenious Smith" | "Crossbones, Malicious Mercenary" => g.obj(x).counters,
+        "Sarah Jane Smith" => tokens(g, 0, "Clue").len() as i32,
+        "Saheeli, Consul of Oversight" => tokens(g, 0, "Thopter").len() as i32,
+        _ => g.draws_this_turn[0] as i32,
+    }
+}
+
+#[test]
+fn a_doubled_once_each_turn_ability_acts_twice_the_first_time_only() {
+    let (pan, delney, teysa) = ("Panharmonicon", "Delney, Streetwise Lookout", "Teysa Karlov");
+    for n in [2, 4] {
+        for (card, doubler) in [
+            ("Elvish Warmaster", pan),
+            ("Elvish Warmaster", delney),
+            ("Ingenious Smith", pan),
+            ("Crossbones, Malicious Mercenary", pan),
+            ("Sarah Jane Smith", delney),
+            ("Vash, Freelance Archaeologist", delney),
+            ("Fang, Fearless l'Cie", delney),
+            ("Saheeli, Consul of Oversight", "Human"),
+            ("Bloombrute", "Plant"),
+            ("G'raha Tia", "Cat"),
+            ("G'raha Tia", teysa),
+        ] {
+            supported(card);
+            for doubled in [false, true] {
+                let mut g = multi(n);
+                let x = put(&mut g, 0, card);
+                if doubled {
+                    match doubler {
+                        "Human" | "Plant" | "Cat" => throne(&mut g, doubler),
+                        _ => {
+                            supported(doubler);
+                            put(&mut g, 0, doubler);
+                        }
+                    }
+                }
+                let times = if doubled { 2 } else { 1 };
+                let what = format!("{card}, {doubler} {doubled}, {n} seats");
+                let acted = |g: &mut Game| {
+                    let (before, lives) = (once_a_turn_acts(g, card, x), life(g));
+                    once_a_turn_event(g, card);
+                    let acts = once_a_turn_acts(g, card, x) - before;
+                    if card.starts_with("Crossbones") {
+                        for q in 1..n {
+                            assert_eq!(lives[q] - life(g)[q], 2 * acts, "{what}: each opponent");
+                        }
+                    }
+                    if card.starts_with("Fang") {
+                        assert_eq!(lives[0] - life(g)[0], acts, "{what}: life");
+                    }
+                    acts
+                };
+                assert_eq!(acted(&mut g), times, "{what}: the first time");
+                assert_eq!(acted(&mut g), 0, "{what}: not again this turn");
+                turn_of(&mut g, 3 + n as u32, 0);
+                assert_eq!(acted(&mut g), times, "{what}: the next turn");
+            }
+        }
+    }
+}
+
+#[test]
+fn two_doublers_make_a_once_each_turn_ability_act_three_times() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Elvish Warmaster");
+        put(&mut g, 0, "Panharmonicon");
+        put(&mut g, 0, "Delney, Streetwise Lookout");
+        cast_at(&mut g, "Elvish Visionary", None);
         assert_eq!(
             tokens(&g, 0, "Elf Warrior").len(),
-            first_n,
-            "not again: {doubler:?}"
+            3,
+            "once, and once more for each (CR 603.2d)"
         );
+        cast_at(&mut g, "Elvish Visionary", None);
+        assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 3);
+    }
+}
+
+#[test]
+fn a_later_event_with_the_doubled_triggers_on_the_stack_adds_nothing() {
+    for n in [2, 4] {
+        for doubled in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Saheeli, Consul of Oversight");
+            if doubled {
+                throne(&mut g, "Human");
+            }
+            let first_opt = hand(&mut g, 0, "Opt");
+            act(&mut g, Action::Cast(first_opt));
+            let mut guard = 0;
+            while g.obj(first_opt).zone != Zone::Graveyard || g.pending != Pending::Priority(0) {
+                guard += 1;
+                assert!(guard < 50, "stuck at {:?}", g.pending);
+                let a = match g.pending {
+                    Pending::Priority(_) => Action::PassPriority,
+                    _ => first(&g),
+                };
+                act(&mut g, a);
+            }
+            assert_eq!(g.items.len(), if doubled { 2 } else { 1 }, "waiting on the stack");
+            cast_at(&mut g, "Opt", None);
+            assert_eq!(tokens(&g, 0, "Thopter").len(), if doubled { 2 } else { 1 });
+        }
+    }
+}
+
+#[test]
+fn do_this_only_once_each_turn_isnt_doubled() {
+    supported("Deep Gnome Terramancer");
+    supported("Assassin's Trophy");
+    for n in [2, 4] {
+        for doubled in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Deep Gnome Terramancer");
+            if doubled {
+                put(&mut g, 0, "Delney, Streetwise Lookout");
+            }
+            let lands = |g: &Game| g.permanents(0).filter(|&x| g.types_of(x).land).count();
+            let before = lands(&g);
+            for _ in 0..2 {
+                let theirs = named(&g, seat(n), "Swamp")[0];
+                let c = hand(&mut g, 0, "Assassin's Trophy");
+                act(&mut g, Action::Cast(c));
+                run(&mut g, |g: &Game| {
+                    let l = g.legal_actions();
+                    let land = Action::Target(Target::Object(theirs));
+                    if l.contains(&land) {
+                        land
+                    } else {
+                        yes_or_first(g)
+                    }
+                });
+                assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+            }
+            assert_eq!(lands(&g), before + 1, "one Plains (CR 603.2h), doubled {doubled}");
+        }
     }
 }
 

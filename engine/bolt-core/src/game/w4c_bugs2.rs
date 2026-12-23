@@ -174,4 +174,51 @@ impl Game {
             }
         }
     }
+
+    /// A doubler makes the waiting trigger `triggered[i]` trigger an additional time. "This ability
+    /// triggers only once each turn" is checked as each instance resolves
+    /// (`Effect::OnlyOnceEachTurn`), so the additional instances of the event it triggered for are
+    /// noted here and act too (CR 603.2d). An instance of a later event isn't the first one: the
+    /// ability didn't trigger for that event, so there's nothing to double.
+    pub(super) fn w4bugs2_triggers_again(&mut self, i: usize) {
+        let item = &self.triggered[i];
+        let StackKind::Trigger(n) = item.kind else {
+            return;
+        };
+        let Some(trigger) = self.def_of(item.source).triggers.get(n) else {
+            return;
+        };
+        if !trigger.ability.effects.contains(&Effect::OnlyOnceEachTurn)
+            // Deep Gnome Terramancer: "Do this only once each turn" limits what it does, not how
+            // often it triggers (CR 603.2h).
+            || trigger.when == When::LandEntersUnderOpponentNotPlayed
+        {
+            return;
+        }
+        let (src, turn) = (item.source, self.turn);
+        let zcc = self.obj(src).zcc;
+        let same = |t: &StackItem| t.source == src && t.kind == StackKind::Trigger(n);
+        let earlier = self.triggered[..i].iter().any(same)
+            || self
+                .items
+                .iter()
+                .any(|t| same(t) && t.source_zcc.is_none_or(|z| z == zcc))
+            || self.triggered_once_turn.contains(&(src, zcc, n, turn));
+        if !earlier {
+            self.w4bugs2_once_again.retain(|e| e.3 == turn);
+            self.w4bugs2_once_again.push((src, zcc, n, turn));
+        }
+    }
+
+    /// Whether `item`, trigger `n` of its source, acts although an instance already did this turn:
+    /// one additional time is left (`w4bugs2_triggers_again`). It's used up.
+    pub(super) fn w4bugs2_acts_again(&mut self, item: &StackItem, n: usize) -> bool {
+        let zcc = item.source_zcc.unwrap_or(self.obj(item.source).zcc);
+        let this = (item.source, zcc, n, self.turn);
+        let Some(i) = self.w4bugs2_once_again.iter().position(|&e| e == this) else {
+            return false;
+        };
+        self.w4bugs2_once_again.swap_remove(i);
+        true
+    }
 }
