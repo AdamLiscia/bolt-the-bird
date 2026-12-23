@@ -9005,6 +9005,10 @@ impl Game {
             self.players[owner].library = lib;
         }
         self.events.push(Event::Moved { card: id, from, to });
+        if self.w4s2.on && from == Zone::Library && to == Zone::Graveyard {
+            let now = self.obj(id).zcc;
+            self.w4s2_discarded_or_milled(id, now); // Ghost of Ramirez DePietro (game/w4c_small2.rs)
+        }
         if let (Some(v), Zone::Exile) = (valgavoth, self.obj(id).zone) {
             let entry = (v, self.obj(v).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "cards exiled with Valgavoth"
@@ -9229,7 +9233,7 @@ impl Game {
             self.discarded_turn[owner] = (self.turn, if t == self.turn { n + 1 } else { 1 });
             self.t8_discarded(id); // The Ancient One: "a card discarded this way"
             if self.w4s2.on {
-                self.w4s2_discarded(id, now); // Ghost of Ramirez DePietro (game/w4c_small2.rs)
+                self.w4s2_discarded_or_milled(id, now); // Ghost of Ramirez DePietro (game/w4c_small2.rs)
             }
             if self.def_of(id).lp_pb.mayhem.is_some() {
                 let turn = self.turn;

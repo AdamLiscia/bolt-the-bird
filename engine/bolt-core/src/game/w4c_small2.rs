@@ -132,8 +132,9 @@ pub struct W4cSmall2State {
     pub pick: Option<W4cSmall2Pick>,
     /// (turn, how many {E} each player has paid or lost that turn).
     pub energy_spent: [(u32, u32); MAX_SEATS],
-    /// Cards as they were discarded: (card, its zone-change count in the graveyard, turn).
-    pub discarded: Vec<(ObjId, u32, u32)>,
+    /// Cards as they were discarded, or put into a graveyard from a library: (card, its zone-change
+    /// count in the graveyard, turn).
+    pub discarded_or_milled: Vec<(ObjId, u32, u32)>,
     /// `W4cSmall2Activation::unchosen_mode` abilities used: (object, zone-change count, ability).
     pub chosen_modes: Vec<(ObjId, u32, usize)>,
     /// "Creatures with [odd: true] mana value can't block this turn": (turn, odd).
@@ -238,8 +239,7 @@ impl Game {
                 t.basic && t.land
             }
             W4cSmall2Targets::DiscardedOrFromLibraryThisTurn => {
-                o.zone == Zone::Graveyard
-                    && (o.milled_turn == self.turn || self.w4s2.discarded.contains(&(id, o.zcc, self.turn)))
+                o.zone == Zone::Graveyard && self.w4s2.discarded_or_milled.contains(&(id, o.zcc, self.turn))
             }
             W4cSmall2Targets::Any | W4cSmall2Targets::OrAnyGraveyardCard => true,
         }
@@ -267,11 +267,12 @@ impl Game {
         self.target_ok(&f, controller, Target::Object(id))
     }
 
-    /// Card `id` was just discarded into a graveyard, as the object with count `zcc`.
-    pub(super) fn w4s2_discarded(&mut self, id: ObjId, zcc: u32) {
+    /// Card `id` was just discarded, or put into a graveyard from a library, as the object with count
+    /// `zcc`.
+    pub(super) fn w4s2_discarded_or_milled(&mut self, id: ObjId, zcc: u32) {
         let turn = self.turn;
-        self.w4s2.discarded.retain(|e| e.2 == turn && e.0 != id);
-        self.w4s2.discarded.push((id, zcc, turn));
+        self.w4s2.discarded_or_milled.retain(|e| e.2 == turn && e.0 != id);
+        self.w4s2.discarded_or_milled.push((id, zcc, turn));
     }
 
     // ---- combat ----
