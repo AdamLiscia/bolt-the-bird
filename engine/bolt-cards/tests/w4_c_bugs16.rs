@@ -758,3 +758,109 @@ fn a_cast_permanent_still_asks_its_enters_choice_once() {
         }
     }
 }
+
+/// CR 603.2c: "Whenever a Snake you control deals combat damage to a player, you may draw a card"
+/// triggers once for each Snake, also when they hit the same player, and each asks. A creature
+/// that isn't a Snake doesn't trigger it.
+#[test]
+fn seshiro_triggers_for_each_snake() {
+    for (n, hit) in [(2, [1, 1]), (4, [3, 3]), (4, [1, 2])] {
+        for (answers, drawn) in [([Action::Yes, Action::Yes], 2), ([Action::Yes, Action::No], 1)] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Seshiro the Anointed");
+            let snakes = [
+                put(&mut g, 0, "Sosuke, Son of Seshiro"),
+                put(&mut g, 0, "Sakura-Tribe Elder"),
+            ];
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let cards = g.players[0].hand.len();
+            while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+                act(&mut g, Action::PassPriority);
+            }
+            for (x, q) in [(snakes[0], hit[0]), (snakes[1], hit[1]), (bears, hit[0])] {
+                act(&mut g, Action::AttackPlayer(x, q));
+            }
+            act(&mut g, Action::FinishAttacks);
+            let mut asked = 0;
+            let mut guard = 0;
+            while g.step != Step::Main2 {
+                guard += 1;
+                assert!(guard < 500, "{:?}", g.pending);
+                let a = match g.pending {
+                    Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                    Pending::Decide(0) => {
+                        asked += 1;
+                        *answers.get(asked - 1).expect("asked twice")
+                    }
+                    _ => Action::PassPriority,
+                };
+                act(&mut g, a);
+            }
+            assert_eq!(asked, 2, "{n} seats, {hit:?}");
+            assert_eq!(g.players[0].hand.len(), cards + drawn, "{n} seats, {hit:?}");
+        }
+    }
+}
+
+/// CR 400.7: "put a +1/+1 counter on this creature" can't find the new object its creature became
+/// after it left and came back. An activated ability, with and without a blink in response.
+#[test]
+fn a_counter_for_itself_doesnt_follow_a_blinked_creature() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            let mut g = multi(n);
+            let jenara = put(&mut g, 0, "Jenara, Asura of War");
+            let blink = hand(&mut g, 0, "Cloudshift");
+            act(&mut g, Action::Activate(jenara, 0));
+            assert_eq!(g.items.len(), 1);
+            if blinked {
+                cast_with(&mut g, blink, pick(vec![Target::Object(jenara)]));
+            } else {
+                settle(&mut g);
+            }
+            assert_eq!(g.obj(jenara).zone, Zone::Battlefield);
+            assert_eq!(g.obj(jenara).counters, i32::from(!blinked), "{n} seats");
+            // The new object's own ability works.
+            act(&mut g, Action::Activate(jenara, 0));
+            settle(&mut g);
+            assert_eq!(g.obj(jenara).counters, 1 + i32::from(!blinked), "{n} seats");
+        }
+    }
+}
+
+/// The same for a triggered ability: both of Managorger Hydra's triggers (the Bears and Cloudshift)
+/// are the first Hydra's.
+#[test]
+fn a_counter_trigger_doesnt_follow_a_blinked_creature() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            let mut g = multi(n);
+            let hydra = put(&mut g, 0, "Managorger Hydra");
+            let blink = hand(&mut g, 0, "Cloudshift");
+            let bears = hand(&mut g, 0, "Grizzly Bears");
+            act(&mut g, Action::Cast(bears));
+            if blinked {
+                cast_with(&mut g, blink, pick(vec![Target::Object(hydra)]));
+            } else {
+                settle(&mut g);
+            }
+            assert_eq!(g.obj(hydra).zone, Zone::Battlefield);
+            assert_eq!(g.obj(hydra).counters, i32::from(!blinked), "{n} seats");
+        }
+    }
+}
+
+/// An ability that moves its own card onto the battlefield still finds it (CR 400.7): Gallia
+/// returns with her counter.
+#[test]
+fn gallia_still_returns_with_her_counter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let gallia = graveyard(&mut g, 0, "Gallia, Tragic Host");
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::ActivateWith(gallia, 0, bears));
+        settle(&mut g);
+        let o = g.obj(gallia);
+        assert_eq!((o.zone, o.tapped, o.counters), (Zone::Battlefield, true, 1));
+    }
+}
