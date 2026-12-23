@@ -308,9 +308,13 @@ pub struct Filter {
     /// pool-grow round 4 (The Lord of Pain): "another target player", a player other than the
     /// trigger's `about` player (the caster), in `Game::slot_ok`.
     pub lppa_not_about: bool,
+    /// Core lane H: a permanent with a counter of this kind on it (Liliana, Death Wielder).
+    pub w3ch_counter: Option<W3cHKinds>,
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
+    pub w3ce: crate::game::w3c_e::W3cECards,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -369,6 +373,8 @@ pub enum LpPdCheck {
     /// "creature that has an activated ability with {T} in its cost" (Magewright's Stone): its
     /// printed activated abilities, mana abilities included.
     HasTapActivatedAbility,
+    /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
+    W3cFSpellWithX,
 }
 
 impl Filter {
@@ -493,7 +499,9 @@ impl Filter {
         lppa_power_at_most_first_target: false,
         lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
+        w3ch_counter: None,
         lppa_not_commander: false,
+        w3ce: crate::game::w3c_e::W3cECards::Any,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -670,12 +678,13 @@ pub enum Effect {
     ChooseDiscard {
         slot: u8,
     },
-    /// Look at the top `n` cards; put any number into the graveyard, the rest back on top (CR 701.25).
+    /// Look at the top `n` cards; put any number into the graveyard, the rest back on top in any
+    /// order (CR 701.25a: `Decision::ScryOrder` when two or more are kept, game/w3c_k.rs).
     Surveil {
         n: u8,
     },
-    /// Scry: look at the top `n`; put any number on the bottom, the rest back on top (CR 701.22). Kept
-    /// cards stay in their order (a simplification: no reordering).
+    /// Scry: look at the top `n`; put any number on the bottom, the rest back on top in any order
+    /// (CR 701.22a: `Decision::ScryOrder` when two or more are kept).
     Scry {
         n: u8,
     },
@@ -4151,10 +4160,45 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
+    LaneW3cK(W3cKEffect),
+    /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
+    /// game/w3c_b.rs.
+    LaneW3cB(W3cBEffect),
+    /// "Change the target of" the spell or ability in `slot` (lane P, game/w3c_p.rs; Return
+    /// the Favor): as `ChangeTargets`, but it must be changed if it can be (CR 115.7a).
+    W3cPChangeTarget(u8),
+    /// Copy the spell or ability in `slot`, whoever controls it; you control the copy and may choose
+    /// new targets for it (lane P, game/w3c_p.rs; Return the Favor).
+    W3cPCopySpellOrAbility(u8),
+    /// Push 3 core, lane A: an effect that takes a count (game/w3c_a.rs).
+    LaneW3cA(&'static crate::game::w3c_a::W3cAEffect),
     /// Push 3, core lane C: copy effects (game/w3c_c.rs).
     LaneW3cC(W3cCEffect),
     /// Push 4, core lane C2: copying abilities, "whenever you copy a spell" (game/w4c_c2.rs).
     LaneW4cC2(W4cC2Effect),
+    /// Push 3 core lane G's effects (coins, dice, random picks, clash): game/w3c_g.rs.
+    LaneW3cG(crate::game::w3c_g::W3cGEffect),
+    /// Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
+    LaneW3cE(crate::game::w3c_e::W3cEEffect),
+    /// Cards push 3, core lane F's effects (keyword triggers): game/w3c_f.rs.
+    LaneW3cF(W3cFEffect),
+    /// Push 3 core lane D's effects (cost reductions for this turn): game/w3c_d.rs.
+    LaneW3cD(crate::game::w3c_d::W3cDEffect),
+    /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
+    LaneW3cH(W3cHEffect),
+}
+
+/// Push 3 core, lane K's effects (game/w3c_k.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cKEffect {
+    /// Heavenly Blademaster: "you may attach any number of Auras and Equipment you control to it",
+    /// the source itself as `LpFEffect::AttachAnyNumberToSlot`'s target
+    /// (`Decision::LpFAttachAnyNumber`).
+    AttachAnyNumberToSource,
+    /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
+    /// (Brotherhood Outcast, Protection Magic).
+    ShieldCounterOnSlot(u8),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -4926,6 +4970,8 @@ pub enum Scope {
     G9OtherYourUntappedCreatures,
     /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
     G9OtherYourArtifacts,
+    /// Core lane H: other creatures you control with a counter of any kind on them.
+    W3cHOtherYourCreaturesWithCounters,
 }
 
 /// What a scaled static ability counts.
@@ -5013,6 +5059,10 @@ pub enum Scale {
     GrPdCreatureOrEnchantmentYouControl,
     /// pool-grow round 10 (Enigma Drake, Haughty Djinn): instant and sorcery cards in your graveyard.
     LpPaInstantSorceryInYourGraveyard,
+    /// Push 3 core, lane A: any count source, read continuously (game/w3c_a.rs).
+    W3cA(&'static crate::game::w3c_a::W3cACount),
+    /// Core lane H: "for each [kind] counter on" the source.
+    W3cHPerCounterOnSource(W3cHKinds),
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5103,6 +5153,12 @@ pub enum StaticCondition {
     /// Push 4, core lane C2: at least this many Equipment are attached to what the source is
     /// attached to (Brass Knuckles).
     W4cC2AttachedHasEquipment(u8),
+    /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
+    /// control this turn" (game/w3c_f.rs).
+    W3cFCelebration,
+    /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
+    /// Lyons; game/w3c_f.rs).
+    W3cFArtifactEntered,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5494,11 +5550,29 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 3 core, lane K: the defending player of the source (an attacker) controls more lands
+    /// than you (Aerial Surveyor; CR 506.2, 508.5). Two players: the opponent, as
+    /// `OpponentControlsMoreLands` (game/w3c_k.rs).
+    W3cKDefendingPlayerControlsMoreLands,
     /// Push 3, core lane C (game/w3c_c.rs).
     W3cC(W3cIf),
     /// Push 4, core lane C2: "if [this] is tapped", or was as it last left the battlefield (CR 608.2h)
     /// (Kalamax).
     W4cC2SourceWasTapped,
+    /// Push 3 core lane G (game/w3c_g.rs).
+    W3cG(crate::game::w3c_g::W3cGCond),
+    /// Push 3 core, lane E: you've cast this many or more spells this turn.
+    W3cESpellsCastThisTurnAtLeast(u8),
+    /// Celebration (an ability word, CR 207.2c): "if two or more nonland permanents entered the
+    /// battlefield under your control this turn" (game/w3c_f.rs).
+    W3cFCelebration,
+    /// Revolt (an ability word, CR 207.2c): "if a permanent left the battlefield under your control
+    /// this turn" (game/w3c_f.rs).
+    W3cFRevolt,
+    /// Core lane H: the count is at least this (game/w3c_h.rs).
+    W3cHAtLeast(W3cHCount, i32),
+    /// Core lane H: the count is less than this (game/w3c_h.rs).
+    W3cHLessThan(W3cHCount, i32),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6517,10 +6591,56 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
+    /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
+    /// own sacrifice triggers it (game/w3c_k.rs).
+    W3cKPlayerSacrificesAPermanent,
     /// Push 3, core lane C: a permanent this copies enters or dies, in `extra` (game/w3c_c.rs).
     W3cC(W3cWhen),
     /// Push 4, core lane C2 (game/w4c_c2.rs).
     W4cC2(W4cC2When),
+    /// Push 3 core lane G: flips, rolls and clashes (game/w3c_g.rs).
+    W3cG(crate::game::w3c_g::W3cGWhen),
+    /// Push 3 core, lane E's triggers (game/w3c_e.rs).
+    LaneW3cE(crate::game::w3c_e::W3cEWhen),
+    /// Squad's "When this creature enters, if its squad cost was paid" (CR 702.157a), the times it
+    /// was paid as `amount` (game/w3c_f.rs).
+    W3cFSquadEnters,
+    /// "Whenever a creature token you control enters" (Securitron Squadron), the source itself
+    /// included; with a triggering filter, that token.
+    W3cFCreatureTokenYouControlEnters,
+    /// Valiant (an ability word, CR 207.2c): "Whenever this creature becomes the target of a spell
+    /// or ability you control for the first time each turn".
+    W3cFValiant,
+    /// Exploit's "When this creature enters" (CR 702.110a), its source remembered as the object
+    /// that entered.
+    W3cFExploitEnters,
+    /// "When this creature exploits a creature" (CR 702.110b).
+    W3cFExploits,
+    /// "Whenever a creature you control exploits a creature" (Colonel Autumn).
+    W3cFYourCreatureExploits,
+    /// Battalion (an ability word, CR 207.2c): "Whenever this creature and at least two other
+    /// creatures attack".
+    W3cFBattalion,
+    /// Training (CR 702.149a): "Whenever this creature and at least one other creature with power
+    /// greater than this creature's power attack".
+    W3cFTraining,
+    /// "Whenever you sacrifice a Clue or Food" (Jenny Flint), once for a permanent that's both.
+    W3cFYouSacrificeClueOrFood,
+    /// "Whenever a creature you control connives" (CR 701.50f): once the process is complete, that
+    /// creature as the triggering object.
+    W3cFYourCreatureConnives,
+    /// "Whenever another [subtype] you control enters", that permanent as the triggering object.
+    W3cFAnotherYouControlEnters(&'static str),
+    /// "Whenever a permanent is put into an opponent's graveyard" (Patron of the Nezumi), tokens
+    /// included; `about` is that player.
+    W3cFPermanentToOpponentsGraveyard,
+    /// "Whenever you copy a spell" (The Twelfth Doctor), each copy put onto the stack.
+    W3cFYouCopySpell,
+    /// "Whenever you discard one or more land cards" (Doctor Doom), once for a simultaneous batch.
+    W3cFYouDiscardOneOrMoreLands,
+    /// Core lane H's counter triggers (game/w3c_h.rs).
+    W3cH(W3cHWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -8807,6 +8927,229 @@ pub enum LpPcEffect {
     ControlEachOthersNextTurn,
 }
 
+/// Push 3 core lane B ([`Effect::LaneW3cB`], game/w3c_b.rs): a branch taken as the effect resolves
+/// (CR 608.2c). The chosen branch's effects run next, in order, before the rest of the ability,
+/// with the same targets. Every choice is the player's: "may" asks `Decision::May` (or
+/// `Decision::MayPay` for mana), and a sacrifice or discard picks with the usual decisions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cBEffect {
+    /// "If `cond`, `then`. Otherwise, `otherwise`." `cond` is checked now; a negated condition is
+    /// [`W3cBCond::Not`].
+    If {
+        cond: &'static W3cBCond,
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    },
+    /// "`who` may `act`. If they do, `then`. If they don't, `otherwise`." "Unless `who` `act`s,
+    /// `otherwise`" is this with `then` empty. If `who` can't `act` now (can't pay, nothing to
+    /// sacrifice), there is no question: `otherwise` runs.
+    May {
+        who: W3cBWho,
+        act: W3cBAct,
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    },
+    /// "`who` `act`s. If they do, `then`." (no choice whether): `act` happens if it can, then
+    /// `then`; if it can't, `otherwise`.
+    Must {
+        who: W3cBWho,
+        act: W3cBAct,
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    },
+    /// "Put X +1/+1 counters on the creature in `slot`", X the item's X (Repulsive Mutation).
+    CountersX(u8),
+}
+
+/// Cards push 3, core lane F's effects ([`Effect::LaneW3cF`]), resolved in game/w3c_f.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cFEffect {
+    /// Squad (CR 702.157a): create the trigger's amount of tokens that are copies of the source.
+    SquadCopies,
+    /// "Each creature you control named [name] gets +P/+T until end of turn." (Gary Clone)
+    PumpYoursNamed {
+        name: &'static str,
+        power: i32,
+        toughness: i32,
+    },
+    /// Heartfire Hero, as it died: "it deals damage equal to its power to each opponent" (its power
+    /// as it last existed on the battlefield, CR 603.10a).
+    LastPowerToEachOpponent,
+    /// Whiskervale Forerunner: "look at the top five cards of your library. You may reveal a
+    /// creature card with mana value 3 or less from among them. You may put it onto the battlefield
+    /// if it's your turn. If you don't put it onto the battlefield, put it into your hand. Put the
+    /// rest on the bottom of your library in a random order."
+    ForerunnerLook,
+    /// Aid from the Cowl: "reveal the top card of your library. If it's a permanent card, you may put
+    /// it onto the battlefield. Otherwise, you may put it on the bottom of your library." (By its
+    /// ruling, "otherwise" is also a permanent card you choose not to put onto the battlefield.)
+    CowlReveal,
+    /// Exploit (CR 702.110a): "you may sacrifice a creature."
+    Exploit,
+    /// Legion Loyalist: the creatures you control "can't be blocked by creature tokens this turn".
+    YoursCantBeBlockedByTokens,
+    /// "you may put a creature card with mana value X or less from your hand onto the battlefield
+    /// tapped and attacking, where X is [this creature]'s power" (Paladin Elizabeth Taggerdy). You
+    /// choose the player, planeswalker or battle it attacks (CR 508.4).
+    CreatureFromHandAttackingMvAtMostPower,
+    /// The source deals damage equal to the number of artifacts you control to the player in `slot`.
+    DamagePerYourArtifact { slot: u8 },
+    /// Sontaran General: goad the creature in `slot` until your next turn; it can't block this turn.
+    GoadCantBlockThisTurn { slot: u8 },
+    /// Encore (CR 702.141a), an ability of the card in a graveyard (`Activated::from_graveyard`,
+    /// `exile_self`, `sorcery`): "For each opponent, create a token that's a copy of this card that
+    /// attacks that opponent this turn if able. The tokens gain haste. Sacrifice them at the
+    /// beginning of the next end step."
+    Encore,
+    /// Encore's delayed trigger: sacrifice the tokens of the trigger's amount (which activation).
+    EncoreSacrifice,
+    /// Coastline Marauders, attacking: "it gets +1/+0 until end of turn for each land defending
+    /// player controls."
+    PumpSelfPerDefendersLand,
+    /// Kangee's Lieutenant: "attacking creatures with flying get +1/+1 until end of turn", every
+    /// player's.
+    PumpAttackersWithFlying,
+    /// Partner with [name] (CR 702.124j): the player in `slot` "may put [name] into their hand from
+    /// their library, then shuffle."
+    PartnerWith { slot: u8, name: &'static [&'static str] },
+    /// The creature in `slot` connives (CR 701.50a), its controller drawing and discarding.
+    Connive { slot: u8 },
+    /// The creature in the trigger's `extra` connives, or `by_amount` connives the trigger's amount
+    /// (CR 701.50d).
+    ConniveExtra { by_amount: bool },
+    /// "you may have it connive. Do this only once each turn." (Baron Strucker), the one in `slot`.
+    MayConniveOnceEachTurn { slot: u8 },
+    /// Kamiz: "choose another attacking creature with lesser power [than the creature in `slot`].
+    /// That creature gains double strike until end of turn."
+    LesserAttackerDoubleStrike { slot: u8 },
+    /// "The owner of [the creature in `slot`] puts it into their library second from the top or on
+    /// the bottom" (Trickster's Stratagem).
+    OwnerPutsSecondOrBottom { slot: u8 },
+    /// Backup (CR 702.165a): "Put N +1/+1 counters on target creature. If that's another creature,
+    /// it also gains the non-backup abilities of this creature printed below this one until end of
+    /// turn.": `keywords`, and the source's triggered abilities other than backup.
+    Backup {
+        slot: u8,
+        n: i32,
+        keywords: crate::Keywords,
+    },
+    /// "That creature can't be blocked by creatures with power `power` or less this turn."
+    /// (Bright-Palm)
+    CantBeBlockedByPowerAtMost { slot: u8, power: i32 },
+    /// "Look at the top X cards of your library, where X is its power. You may put a permanent card
+    /// with mana value X or less from among them onto the battlefield. Put the rest on the bottom of
+    /// your library in a random order." (Emergent Woodwurm)
+    TopPowerPutPermanent,
+    /// "For each attacking modified creature you control, create a tapped and attacking token that's
+    /// a copy of that creature. Exile those tokens at end of combat." (Mirror-Style Master)
+    CopyAttackingModified,
+    /// Demonstrate (CR 702.144a), as the spell it's on is cast (`When::YouCastThis`): "you may copy
+    /// it and you may choose new targets for the copy. If you copy the spell, choose an opponent. That
+    /// player copies the spell and may choose new targets for that copy."
+    Demonstrate,
+    /// "Return [the card in `slot`] from your graveyard to your hand. You gain life equal to that
+    /// card's mana value. Exile [this spell]." (Healing Technique)
+    ReturnGainManaValueExileThis { slot: u8 },
+    /// "Return a creature card from your graveyard to the battlefield." (Incarnation Technique)
+    ReturnACreatureCard,
+    /// "Shuffle your library, then reveal cards from the top of it until you reveal a nonland card.
+    /// Exile that card and put the rest on the bottom of your library in a random order. You may cast
+    /// the exiled card without paying its mana cost." (Creative Technique)
+    ShuffleRevealNonlandCastFree,
+    /// "Destroy [slot]. If that permanent is destroyed this way, its controller exiles cards from the
+    /// top of their library until they exile a nonland card, then they may cast that card without
+    /// paying its mana cost." (Transforming Flourish)
+    DestroyControllerCastsFree { slot: u8 },
+    /// Each of the targets connives, one at a time in the order their controller chooses (CR
+    /// 701.50c). (Change of Plans)
+    ConniveTargets,
+    /// Each creature that convoked this spell connives, likewise (Lethal Scheme, with
+    /// `GrPcExt::remembers_convokers`).
+    ConniveConvokers,
+    /// Not scripted: the next of the creatures told to connive.
+    ConniveQueued,
+    /// "You may have any number of them phase out.", the targets (Change of Plans).
+    MayPhaseOutTargets,
+    /// "Until end of turn, target creature loses all abilities and has base power and toughness
+    /// `power`/`toughness`." (Obscura Confluence)
+    LoseAbilitiesBasePtEot { slot: u8, power: i32, toughness: i32 },
+    /// "Target player returns a creature card from their graveyard to their hand." (Obscura
+    /// Confluence), their choice.
+    PlayerReturnsCreatureCard { slot: u8 },
+    /// "Sacrifice it. If you do, exile the top N cards of your library. You may cast any number of
+    /// spells from among them without paying their mana costs. Put the rest into your hand."
+    /// (Glorious Purpose)
+    SacrificeThenCastFromTop { n: u8 },
+    /// "Instant and sorcery spells you cast this turn cost {1} less to cast." (Spellbinding Soprano)
+    SpellsCostLessThisTurn,
+    /// "You and defending player each discard a card or sacrifice a permanent. You draw a card for
+    /// each land card put into a graveyard this way." (Eumidian Wastewaker)
+    DiscardOrSacrificeEach,
+}
+
+/// A condition for [`W3cBEffect::If`], checked as it resolves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum W3cBCond {
+    /// An existing [`Condition`], as `Game::condition_holds` reads it for the source and its
+    /// controller.
+    Holds(Condition),
+    /// The negation ("unless", "if ... didn't", "if not").
+    Not(&'static W3cBCond),
+    /// The controller is the monarch (CR 724).
+    YouAreMonarch,
+    /// The object in target slot `slot` (a legal target) has this subtype.
+    SlotHasSubtype { slot: u8, sub: &'static str },
+    /// The object in target slot `slot` is a creature (card or permanent).
+    SlotIsCreature(u8),
+    /// The object in target slot `slot` is a land (card or permanent).
+    SlotIsLand(u8),
+    /// The top card of the controller's library has this subtype ("if it's a Zombie card").
+    TopOfLibraryHasSubtype(&'static str),
+    /// The controller's graveyard has at least `n` cards with subtype `sub` ("three or more Lesson
+    /// cards in your graveyard").
+    GraveyardSubtypeAtLeast { sub: &'static str, n: u8 },
+}
+
+/// Who answers a [`W3cBEffect::May`] or does a [`W3cBEffect::Must`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cBWho {
+    /// The ability's controller.
+    You,
+    /// The controller of the object in target slot `.0` (a spell's or a permanent's).
+    ControllerOfSlot(u8),
+    /// "That player" of a triggered ability (`Game::that_player`: the player it's about; two
+    /// players: the opponent).
+    ThatPlayer,
+    /// The player in target slot `.0`.
+    TargetPlayer(u8),
+}
+
+/// What a player may (or must) do for a [`W3cBEffect`] branch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cBAct {
+    /// Nothing to pay: the choice itself ("you may reveal it and put it into your hand").
+    Choose,
+    /// Pay this mana cost.
+    PayMana(crate::mana::ManaCost),
+    /// Pay this much life (only with at least that much, CR 119.4).
+    PayLife(i32),
+    /// Pay {N}, N the greatest power among creatures the ability's controller controls (Repulsive
+    /// Mutation; 0 with none).
+    PayGenericGreatestPowerYouControl,
+    /// Pay {N}, N the mana value of the card in target slot `.0` ("pay {X} ... with mana value X":
+    /// only X equal to it does anything, so that's the X offered).
+    PayGenericSlotManaValue(u8),
+    /// Sacrifice the source.
+    SacrificeSource,
+    /// Sacrifice the permanent in target slot `.0`.
+    SacrificeSlot(u8),
+    /// Sacrifice a creature of their choice (`Decision::SacrificeOneOf`), one with this subtype
+    /// if `Some` ("unless you sacrifice a Pegasus").
+    SacrificeCreature(Option<&'static str>),
+    /// Discard this many cards of their choice (`Decision::Discard`).
+    Discard(u8),
+}
+
 /// What a copy is "except" (CR 707.9b): changes the copied card's definition into the copy's. The
 /// changes are part of the copy's copiable values. The script's own builders (`on`, `activated`,
 /// `static_on`) work in it, so "and it has this ability" is the function that gives the card itself
@@ -9369,4 +9712,220 @@ pub enum W4cC2Source {
 pub enum W4cC2Legends {
     Tokens,
     Subtype(&'static str),
+}
+
+/// Core lane H: which kinds of counters (CR 122.1) something means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHKinds {
+    /// Counters of every kind.
+    Any,
+    /// The kind with this number in `Game::counter_kinds_on`.
+    One(u8),
+    /// A keyword counter (CR 122.1b).
+    Keyword(Keywords),
+}
+
+impl W3cHKinds {
+    pub const PLUS: W3cHKinds = W3cHKinds::One(0);
+    pub const MINUS: W3cHKinds = W3cHKinds::One(1);
+    pub const STUN: W3cHKinds = W3cHKinds::One(2);
+    pub const QUEST: W3cHKinds = W3cHKinds::One(8);
+    /// The card's own named kind (`Object::kind_counters`: charge, corpse, flood, ...).
+    pub const OWN: W3cHKinds = W3cHKinds::One(9);
+    pub const TIME: W3cHKinds = W3cHKinds::One(11);
+    pub const SHIELD: W3cHKinds = W3cHKinds::One(12);
+    pub const LOYALTY: W3cHKinds = W3cHKinds::One(13);
+}
+
+/// Core lane H: a group of permanents an effect names without targeting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHSet {
+    /// Those a filter matches (its `other` leaves out the source).
+    Filter(&'static Filter),
+    /// Modified creatures you control (CR 700.9).
+    YourModifiedCreatures,
+    YourColorlessCreatures,
+    /// Creatures you control with power equal to the {E} just paid.
+    YourCreaturesWithPowerPaid,
+    /// Your commanders that are creatures you control.
+    YourCommanderCreatures,
+    /// Creatures you control that didn't attack or enter this turn.
+    YourCreaturesThatStayedBack,
+}
+
+/// Core lane H: where counters are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHFrom {
+    Source,
+    Slot(u8),
+    Among(W3cHSet),
+    /// What the source is attached to.
+    Attached,
+}
+
+/// Core lane H: a number an effect or condition reads as it needs it. A permanent that has left the
+/// battlefield counts as it last existed there (CR 608.2h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHCount {
+    OnSource(W3cHKinds),
+    OnSlot(u8, W3cHKinds),
+    /// On the object the trigger is about (`StackItem::extra`).
+    OnEventObject(W3cHKinds),
+    SourcePower,
+    /// Your experience counters.
+    Experience,
+    /// Your energy counters.
+    Energy,
+    /// Rad counters "that player" has.
+    RadOfThatPlayer,
+    /// The spell's or ability's X.
+    X,
+    HalfXRoundedUp,
+    /// The counters removed, moved or paid by this resolution's last such effect.
+    Removed,
+    /// The trigger's amount.
+    EventAmount,
+    /// How many permanents are in the set.
+    Size(W3cHSet),
+    CountersAmong(W3cHSet, W3cHKinds),
+    ManaValueOfSlot(u8),
+    /// The attacking creatures less the quest counters on the source.
+    AttackersPastQuestCounters,
+    /// 1 if a counter was put on the source this turn.
+    CounterPutOnSourceThisTurn,
+    CreaturesEnteredUnderYouThisTurn,
+    /// Always this number.
+    Fixed(i32),
+    /// The slot's power, its last if it left the battlefield (CR 608.2h).
+    PowerOfSlot(u8),
+    /// 1 if the slot's permanent has this subtype.
+    SlotHasSubtype(u8, &'static str),
+    /// 1 if a held search (`SearchTo::LpPaHold`) found a card and an opponent controls more lands
+    /// than you.
+    FoundAndOpponentHasMoreLands,
+    /// Suspended cards you own and other permanents you control with a time counter.
+    SuspendedAndOtherTimed,
+    /// 1 if you put a counter on a creature this turn.
+    YouPutCounterOnCreatureThisTurn,
+}
+
+/// Core lane H's triggers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHWhen {
+    /// "Whenever a [nontoken] creature [whose] controls with a [kind] counter on it dies", the
+    /// source included. The creature is `StackItem::extra` (and a `triggering` first slot), the
+    /// number of those counters the amount.
+    CreatureDiesWith {
+        whose: Controller,
+        nontoken: bool,
+        kinds: W3cHKinds,
+    },
+    /// "Whenever another permanent you control leaves the battlefield, if it had counters on it".
+    AnotherPermanentYouControlLeavesWithCounters,
+    /// "Whenever a creature you control with a [kind] counter on it attacks".
+    YourCreatureWithAttacks(W3cHKinds),
+    /// "Whenever an artifact creature you control attacks" ("that creature": a `triggering` slot).
+    YourArtifactCreatureAttacks,
+    /// "Whenever you put one or more +1/+1 counters on a creature you control"; the amount is how
+    /// many, `StackItem::extra` the creature.
+    YouPutPlusCountersOnYourCreature,
+    /// "Whenever a creature you control with power N or less enters", the source included.
+    YourCreatureEntersWithPowerAtMost(i32),
+    /// "Whenever you put a counter on a creature you control. ... only once each turn."
+    YouPutCounterOnYourCreatureOnceEachTurn,
+    /// "When you remove the last [its own kind of] counter from this".
+    YouRemoveLastOwnCounter,
+}
+
+/// Core lane H's effects ([`Effect::LaneW3cH`], game/w3c_h.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHEffect {
+    /// `e` with its amount (or X) the count as this resolves; nothing if that's zero.
+    With { count: W3cHCount, e: &'static Effect },
+    /// `e`, as many times as the count.
+    Repeat { count: W3cHCount, e: &'static Effect },
+    /// "If [count] is at least N, `then`. Otherwise, `otherwise`."
+    If {
+        count: W3cHCount,
+        at_least: i32,
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    },
+    /// "You may [then]", offered while the count is at least N; the effects after go on either way.
+    May {
+        count: W3cHCount,
+        at_least: i32,
+        then: &'static [Effect],
+    },
+    /// "You may pay N {E}. If you do, `then`."
+    MayPayEnergy { n: W3cHCount, then: &'static [Effect] },
+    /// "You may pay one or more {E}. If you do, `then`" (`W3cHCount::Removed`: how much).
+    MayPayAnyEnergy { then: &'static [Effect] },
+    /// Put `n` counters of one kind.
+    Put { on: W3cHFrom, kind: W3cHKinds, n: i32 },
+    /// "Put your choice of a ... counter on" it.
+    PutChoice {
+        on: W3cHFrom,
+        kinds: &'static [W3cHKinds],
+    },
+    /// `n` +1/+1 counters on each permanent in the set; `untap`: then untap those.
+    PutEach { set: W3cHSet, n: i32, untap: bool },
+    /// Each permanent in the set gets +P/+T and gains the keywords until end of turn.
+    PumpEach {
+        set: W3cHSet,
+        power: i32,
+        toughness: i32,
+        keywords: Keywords,
+    },
+    /// Remove all counters of these kinds. A player in the slot loses all of theirs.
+    RemoveAll { from: W3cHFrom, kinds: W3cHKinds },
+    /// Remove `n` counters, or up to `n`: you choose which.
+    Remove {
+        from: W3cHFrom,
+        kinds: W3cHKinds,
+        n: u8,
+        up_to: bool,
+    },
+    /// "Remove a [kind] counter from each of any number of" the set.
+    RemoveOneFromEachOfAny { set: W3cHSet, kinds: W3cHKinds },
+    /// "Remove all but `keep` [kind] counters from" the source.
+    RemoveAllBut { kinds: W3cHKinds, keep: i32 },
+    /// "Move all counters from [slot] onto [slot]" (CR 122.5).
+    MoveAll { from: u8, to: u8 },
+    /// "Move any number of [kind] counters from [set] onto" the source.
+    MoveAnyOntoSource { set: W3cHSet, kind: W3cHKinds },
+    /// "Move a [kind] counter from" the source "onto" the slot, where that kind is numbered
+    /// `becomes` (a loyalty counter on a noncreature artifact is its own named kind).
+    MoveOneFromSource {
+        kind: W3cHKinds,
+        to: u8,
+        becomes: W3cHKinds,
+    },
+    /// "Double the number of each kind of counter on" it.
+    DoubleEachKind { on: W3cHFrom },
+    /// "Double the number of each kind of counter you have."
+    DoubleYourOwn,
+    /// Create that many `def` tokens; `attacking`: tapped and attacking.
+    Tokens {
+        count: W3cHCount,
+        def: usize,
+        attacking: bool,
+    },
+    /// "That player loses the game" (CR 104.3e).
+    ThatPlayerLoses,
+    /// "The game is a draw" (CR 104.4a).
+    GameIsDraw,
+    /// "... at end of combat": the source's trigger number `n` then (CR 603.7).
+    AtEndOfCombat(usize),
+    /// Put that many +1/+1 counters on one permanent of the set, which you choose.
+    PutOnChosen { set: W3cHSet, count: W3cHCount },
+    /// "Shuffle your hand and graveyard into your library, then draw `n` cards."
+    ShuffleHandAndGraveyardThenDraw(u8),
+    /// "Exile all tokens."
+    ExileAllTokens,
+    /// "Exile it with N time counters on it and it gains suspend" (CR 702.62), from the graveyard.
+    ExileSourceSuspended(u8),
+    /// The card a `SearchTo::LpPaHold` search found goes onto the battlefield tapped, or into your
+    /// hand.
+    PutFound { battlefield: bool },
 }
