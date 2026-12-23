@@ -632,7 +632,7 @@ fn betor_counts_the_creature_out_of_the_tombs_returned() {
 }
 // ---- the review's weak tests: the other ways to connive, two cards at once, other waits, a leaving player
 
-/// An empty hand, five Bears on top of the library and `how`'s Loam: whatever connives discards what it
+/// An empty hand, six Bears on top of the library and `how`'s Loam: whatever connives discards what it
 /// drew, or Loam and the cards after it: nonland cards all.
 fn bears_on_top(g: &mut Game, how: Option<bool>) {
     empty_hand(g, 0);

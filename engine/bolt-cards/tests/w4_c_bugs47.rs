@@ -222,6 +222,14 @@ fn willing(g: &Game) -> Action {
     l.iter().copied().find(|&a| a != Action::No).unwrap_or(l[0])
 }
 
+/// The first of `want` that's legal now, else the first legal action.
+fn want(want: Vec<Action>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter().copied().find(|a| l.contains(a)).unwrap_or(l[0])
+    }
+}
+
 /// `p`'s hand goes into their library.
 fn empty_hand(g: &mut Game, p: usize) {
     for c in g.players[p].hand.clone() {
