@@ -3180,3 +3180,32 @@ fn that_player_is_the_one_dealt_combat_damage() {
     assert_eq!(counts(&g), want);
     assert_eq!(life(&g), [40, 19, 40 - powers[1], 40 - powers[0]]);
 }
+
+// ---------------------------------------------------------------- your own commander, stolen (CR 903.10a)
+
+#[test]
+fn your_own_commander_deals_you_commander_damage() {
+    // CR 903.10a: "A player who's been dealt 21 or more combat damage by the same commander over the
+    // course of the game loses the game", whoever owns that commander.
+    supported("Claim the Firstborn");
+    for n in [2, 4] {
+        for before in [18, 19] {
+            let q = attacked(n);
+            let mut g = multi(n);
+            let c = put(&mut g, q, "Grizzly Bears");
+            g.commanders[q] = Some(c);
+            let claim = hand(&mut g, 0, "Claim the Firstborn");
+            cast_with(&mut g, claim, pick(vec![obj(c)]));
+            assert_eq!(g.obj(c).controller, 0);
+            g.commander_damage_from.push((c, q, before));
+            to_blocked(&mut g, &[c], &[]);
+            for _ in 0..n {
+                if g.pending != Pending::GameOver && g.step == Step::DeclareBlockers {
+                    act(&mut g, Action::PassPriority);
+                }
+            }
+            assert_eq!(g.commander_damage_from, [(c, q, before + 2)]);
+            assert_eq!(g.players[q].lost, before == 19, "{before} + 2");
+        }
+    }
+}
