@@ -17722,6 +17722,9 @@ impl Game {
                 });
             }
         }
+        if self.fill8.on {
+            self.fill8_attacks(before, c); // Ace (game/w4c_fill8.rs)
+        }
         let zcc_now = self.obj(c).zcc;
         for (g, z, src, n, t) in self.granted_attack.clone() {
             if g == c && z == zcc_now && t == turn {

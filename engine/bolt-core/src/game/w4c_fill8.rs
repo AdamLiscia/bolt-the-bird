@@ -281,6 +281,23 @@ impl Game {
         }
     }
 
+    /// `c` was declared an attacker, and its "whenever this attacks" triggers are those since `before`: one
+    /// with [`W4cFill8Effect::WhenYouDo`] is about the player it attacks, whatever becomes of either
+    /// (CR 508.5). Two players: `about` stays None, it's the opponent.
+    pub(super) fn fill8_attacks(&mut self, before: usize, c: ObjId) {
+        if self.n_players() == 2 {
+            return;
+        }
+        let q = self.defending_player(c);
+        for i in before..self.triggered.len() {
+            let effects = &self.ability_of(&self.triggered[i]).effects;
+            let asks = |e: &Effect| matches!(e, Effect::LaneW4cFill8(W4cFill8Effect::WhenYouDo(_)));
+            if effects.iter().any(asks) {
+                self.triggered[i].about = Some(q);
+            }
+        }
+    }
+
     /// The X of `item`'s source as it entered.
     fn fill8_entered_x(&self, item: &StackItem) -> u8 {
         let o = self.obj(item.source);
@@ -331,14 +348,10 @@ impl Game {
                 }
             }
             W4cFill8Effect::WhenYouDo(n) => {
-                let attacked = self.combat.is_some() && self.n_players() > 2;
-                let about = item
-                    .about
-                    .or_else(|| attacked.then(|| self.defending_player(src)));
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     source_zcc: item.source_zcc,
-                    about,
+                    about: item.about, // the player it attacked (`Game::fill8_attacks`)
                     ..Game::casting(src, p)
                 });
             }
