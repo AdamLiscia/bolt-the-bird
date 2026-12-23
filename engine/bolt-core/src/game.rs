@@ -41551,7 +41551,9 @@ impl Game {
         // CR 514.3a: if state-based actions or triggers happen in cleanup (a discard to hand size
         // triggering "whenever you discard"), players get priority, then another cleanup step.
         self.state_based_actions();
-        if !self.triggered.is_empty() && !self.is_over() {
+        // Which Slime exiled a creature is asked before priority (game/w4c_gaps2.rs).
+        let waits = !self.triggered.is_empty() || !self.w4cg2.asks.is_empty();
+        if waits && !self.is_over() {
             self.cleanup_again = true;
             self.give_priority(self.active);
             return;
