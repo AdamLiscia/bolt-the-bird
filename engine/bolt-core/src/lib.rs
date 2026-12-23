@@ -36,6 +36,7 @@ pub use card::LpXExt;
 pub use card::MpPbExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
+pub use card::W4cP910Ext;
 pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
@@ -95,6 +96,7 @@ pub use effect::{LpPaCount, LpPaEffect};
 pub use effect::{W3cBAct, W3cBCond, W3cBEffect, W3cBWho};
 pub use effect::{W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds, W3cHSet, W3cHWhen};
 pub use effect::{W4cAslStatic, W4cAslWhen};
+pub use effect::{W4cP910At, W4cP910Condition, W4cP910Effect, W4cP910What, W4cP910When};
 pub use game::mp_md::SecretChoice;
 pub use game::w3c_d::{
     W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents,
