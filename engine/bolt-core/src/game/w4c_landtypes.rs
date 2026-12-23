@@ -159,10 +159,10 @@ impl Game {
     /// `x` (Ashaya, Soul of the Wild) has its abilities, or lost them only to a Blood Moon, which
     /// depends on what makes creatures lands and so is applied after it (CR 613.6, 613.8a).
     pub(super) fn landtypes_forest_giver(&self, x: ObjId) -> bool {
-        self.ability_loss(x).is_none()
-            && !self.type_changes(x).any(|c| c.lose_abilities)
-            && !self.lpc_dressed_down(x)
-            && !(self.grpc.on && self.grpc11_tidebound(x))
+        !(self.ability_loss(x).is_some()
+            || self.type_changes(x).any(|c| c.lose_abilities)
+            || self.lpc_dressed_down(x)
+            || (self.grpc.on && self.grpc11_tidebound(x)))
     }
 
     /// `id` is a creature that an Ashaya makes a Forest land. Whether it's a creature is read from its
