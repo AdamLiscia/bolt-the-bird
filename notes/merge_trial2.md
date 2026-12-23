@@ -1,17 +1,17 @@
 # trial2: local trial merge from a3fa55aa (never pushed)
 
-Tree: ~/bolt-core-w4-trial2, code excerpts from commit 192484d19c153ec240f6e9545c7f1b9116b79efd. Read any resolved file with
+Tree: ~/bolt-core-w4-trial2, code excerpts from commit e2d2895ab09201e9dfb8076cebf708fe64807902. Read any resolved file with
 `git -C ~/bolt-core-w4-trial2 show HASH:engine/bolt-core/src/...` ("trial2 merge: LANE HASH" in the log).
 Old notes on earlier lanes: ~/bolt-core-w4-trialbugs-scratch/NOTES.md.
-Compiled so far: only state b2c48ba2 (tokens3 ... restrict2) is known to compile. Everything after it is
-resolved by reading and NOT compiled yet, unless the table at the end says so. No test was run on any state.
+Compiled so far: b2c48ba2 (tokens3 ... restrict2) is clean; 5d5b791f and 51fc9646 showed only the errors in A10. What came
+later is resolved by reading and NOT compiled yet. No test was run on any state.
 
 # A. Silent faults: git reports no conflict here (or only next to it), and the game is wrong
 
 ## A1. bugs50 + bugs10 (bugs10 is in later2): a finished Saga is sacrificed twice
 Both announce it: bugs50 has a list `sagas`, bugs10 a list `finished`. Keep only `finished`; no `sagas` anywhere.
 
-`engine/bolt-core/src/game.rs`, line 45227 at the time of writing:
+`engine/bolt-core/src/game.rs`, line 45454 at the time of writing:
 ```rust
             let mut finished: Vec<(ObjId, PlayerId)> = Vec::new(); // game/w4c_bugs10.rs
             for &id in &self.battlefield {
@@ -29,7 +29,7 @@ Both announce it: bugs50 has a list `sagas`, bugs10 a list `finished`. Keep only
 ```
 
 and after the deaths, once:
-`engine/bolt-core/src/game.rs`, line 45416 at the time of writing:
+`engine/bolt-core/src/game.rs`, line 45643 at the time of writing:
 ```rust
             self.w4bugs2_die_together(dies);
             // The finished Sagas that left were sacrificed (CR 714.4).
@@ -42,7 +42,7 @@ and after the deaths, once:
 ## A2. bugs50 + bugs10: Wave of Vitriol announces each sacrifice twice
 `w4cb10_sacrifice_all` announces already. Remove bugs50's `self.sacrificed(x, q)` from the loop, which now only counts lands.
 
-`engine/bolt-core/src/game.rs`, line 38947 at the time of writing:
+`engine/bolt-core/src/game.rs`, line 39177 at the time of writing:
 ```rust
             Effect::WaveOfVitriol => {
                 let mut lands = [0u8; MAX_SEATS];
@@ -69,7 +69,7 @@ Check: `git grep -n "self.sacrificed(" engine/bolt-core/src/game.rs` must show n
 ## A3. bugs2 (in bugs-g) + bugs16 (in dmgchange): Leafkin Avenger deals its damage to a player twice
 `Effect::DamageEqualSourcePower`: bugs2's own block for a player as target goes, bugs16's stays. The whole arm:
 
-`engine/bolt-core/src/game.rs`, line 35451:
+`engine/bolt-core/src/game.rs`, line 35680:
 ```rust
             Effect::DamageEqualSourcePower(n) => {
                 let power = self.w4bugs16_power_of(src, item.source_zcc);
@@ -86,7 +86,7 @@ Check: `git grep -n "self.sacrificed(" engine/bolt-core/src/game.rs` must show n
 `w4bugs18_one_instruction` ends with `continue`. Hooks at the start of each effect have to stand before it, and
 bugs17's `w4b17_event(true)` first of all, with `w4b17_event(false)` before the `continue`. In `continue_resolving`:
 
-`engine/bolt-core/src/game.rs`, line 23619:
+`engine/bolt-core/src/game.rs`, line 23867:
 ```rust
             self.w4b17_event(true); // the tokens it creates are created at once (game/w4c_bugs17.rs)
             if self.w4cbatch.on {
@@ -154,7 +154,7 @@ bugs80 later adds to the same arm: keep `self.decision.take()`, never `self.deci
 ## A6. replace + rooms: `w4r_token_made` stands twice in the arrival code
 Once only, after bugs12's `w4b12_copy_made`:
 
-`engine/bolt-core/src/game.rs`, line 9903 at the time of writing:
+`engine/bolt-core/src/game.rs`, line 10049 at the time of writing:
 ```rust
             self.w4b12_copy_made(id); // a token copy: Chatterfang (game/w4c_bugs12.rs)
         }
@@ -172,6 +172,44 @@ State fbc49487 is void for this reason.
 
 ## A9. Names standing twice in `ALL`-like lists or enums after a union (effect.rs)
 Seen: LaneW4cMass, LaneW4cRestrict, LaneW4cTargets. Compile errors, not wrong play.
+
+## A10. Compile errors the first states showed, and whose they are
+From ONE lane (it fails alone too, so it needs a new hash of its own):
+- dmgchange 1702e54a (it carries an old copy of prevent): w4c_prevent.rs test, `dog.subtypes = &["Dog"];` must be `dog.subtypes = vec!["Dog".to_string()];`. No other lane changed the type: `CardDef::subtypes` was a `Vec<String>` all along. prevent 5f36d564 and prevent2 d212b394 have it right already.
+- ctype 894bedf5 (and dmgchange, which contains it): w3c_c.rs `w3cc_fire`: `for (x, n, _) in hits[own..].iter().copied() {` instead of `.to_vec()`.
+- gaps1 9f241a5b: game.rs `ward_check`: `self.w4c_gaps1_targeted(id, item);` without `&`.
+Only from the MERGE:
+- freecast2 + gaps1 (which brings `W4cForetell`), freecast2 + alms (which brings `W4zc2` and `W4cBatch`): w4c_freecast.rs. No single yes or no: `w4fc_is` judges the half or back face being cast. Haldan ("cast noncreature spells") and Skyway Robber ("an artifact, instant, or sorcery spell") say something about the SPELL, so a creature card's Adventure half is allowed. Foretell, milled and surveilled are about the CARD in its zone: `FreeLimit::spells` turns them into `Any`, as it does `MilledThisTurn` (else Eye of Duskmantle and the like would refuse halves), and the arm in `w4fc_is` says no.
+  With `use super::w4c_zonecast2::W4zc2Cards;`, in `FreeLimit::spells`:
+```rust
+            W3cECards::Cycling
+            | W3cECards::MilledThisTurn
+            | W3cECards::W4cForetell
+            | W3cECards::W4cBatch(_)
+            | W3cECards::W4zc2(W4zc2Cards::LandMilledThisTurn | W4zc2Cards::SurveilledThisTurn) => {
+                W3cECards::Any
+            }
+```
+  and in `w4fc_is`:
+```rust
+        W3cECards::W4zc2(W4zc2Cards::LandOrNoncreature) => !t.creature,
+        W3cECards::W4zc2(W4zc2Cards::ArtifactInstantOrSorcery) => t.artifact || t.instant || t.sorcery,
+        // About the card, not a spell; no effect that casts without paying says these.
+        W3cECards::CreatureArtifactOrMvAtMost(_)
+        | W3cECards::Cycling
+        | W3cECards::W4cForetell
+        | W3cECards::W4zc2(W4zc2Cards::LandMilledThisTurn | W4zc2Cards::SurveilledThisTurn)
+        | W3cECards::W4cBatch(_)
+        | W3cECards::CreatureNotFromBattlefieldThisTurn
+        | W3cECards::MilledThisTurn => false,
+```
+- bugs2/bugs39 + bugs60 without typesjoin: lp_j.rs `lpj_effect` no longer uses `src`: `let p = item.controller;`. With typesjoin merged it IS used again (`w4b67_kind_counters(src, Some(item))`): then leave `let (p, src)`.
+
+## A11. typesjoin + gaps1, later2: an assimilated creature or Vronos's Construct counts as every creature type again
+Both sides rewrote the same questions, and typesjoin's helpers don't know the others' cases. Take typesjoin's calls (`w4c_bugs9_was`, `w4c_bugs9_static`, `w4c_bugs9_spell`) and teach the helpers (w4c_bugs9.rs):
+- `w4c_bugs9_is`, arm `LastExisted`, first: `if let Some(had) = self.w4c_gaps1_was_borg(c, sub) { return had; }`
+- `w4c_bugs9_static_every`: also `&& !self.w4c_gaps1_assimilated(id)` and `.any(|c| c.creature_form.is_some() || c.w4cl2_only_creature_type.is_some())`
+- bugs-g's `w4bugs_static_subtype` (w4c_bugs.rs) stays for its callers and ends with `self.w4c_bugs9_static(x, sub) && !self.w4bugs_bestow_hides(x, sub)`.
 
 # B. Lane by lane (order of the merge)
 "unions" = both sides' lines kept.
@@ -210,3 +248,60 @@ Seen: LaneW4cMass, LaneW4cRestrict, LaneW4cTargets. Compile errors, not wrong pl
   - OnlyOnceEachTurn: `if !self.w4bugs60_first_time(item, n) && !self.w4bugs2_acts_again(item, n)`.
   - Exile self and opponents' permanents: `let this = self.w4bugs28_source_there(item).then_some(src);`, `this.into_iter().chain(theirs)`.
   - Entering: `w4bugs39_last.linked/resolved`, `w4bugs60_entered(id)`, then p1c's `let mut def` lines.
+- typesjoin 2788a125: A11. `NONCREATURE_SUBTYPES`: typesjoin's whole sorted list (147), not a union: git leaves "Planet" twice, and the search needs it sorted. `has_subtype`: later2's only-type check, then `form`; `self.w4c_gaps1_changeling(id) && creature_type`. bugs2's `w4bugs2_last_kind_counters` goes, bugs67's `last_kind_counters` stays. Nogi's discount: bestowed is an Aura, else `w4c_bugs9_spell(p, c, sub)`. cond's `W4cCondSubtypes`: `w4c_bugs9_spell(p, s.card, sub)`. gr_pc.rs winnow: `w4c_changeling_share`, then one `w4cb10_sacrifice_all`. w3c_c.rs: `changeling: !inset && self.w4c_changeling_spell(card, p, item.mode)`.
+
+# C. States: what each contains ("lane, hash"; each state also contains all lanes of the states above it)
+
+## State b2c48ba2aa1ecb350ccfba5d556240a857011009: COMPILES, clippy and fmt clean (18:19)
+
+tokens3, 9ab1b73af994ca60631472221c4c8705a92357d0
+restrict, 48816ce9cdd535422784316549d02fea35ba64b0
+bugs-g, 26d5f6a182df93d00f9d7739997e9ec6c09ae56b
+bugs8, 80afe3e2bae546dc09754f42c028c3f8722bf3ef
+bugs4, 6c3d299121ee42dee85dacd010b3eb5e638c0e41
+bugs5, 891d80b624aee94110db5d4f561d6228ad85f8cb
+bugs66, e6794aa13b18519f357fef540e58b3f99154b492
+restrict2, d0aab74099983c538bd8bd11ad58c0c98a3d973c
+
+## State 5d5b791f68994d06cb1c664c789abf9a1c264a02: 3 errors, see A10 (dmgchange, ctype in dmgchange, gaps1)
+
+legend, e5c7559694bc39ec8c8ea1649678914b05c9473a
+control, 8f887d93d23f6a5c61240ecbcf2667be5f3e3104
+gaps1, 9f241a5bccb01931d6c002c4bcc5dcc3cb1d7009
+bugs50, 8b5d492b740a9d1e40cffb65709a94efe4cbcd83
+castcost, 4cf27c717c32bd79ac29d115013f8ea103a1f853
+eachpick, 971884da5193949a821e6a499da81d386bd00b95
+batch, 22edc3423272e661c7655a315509fcb9a7db4926
+later2, 03d353a3a7a27b4418547df46fbc72bbc72874b2
+tokens, 4d4153b78b3d08e2911559301f8ac02d7b389aa2
+dmgchange, 1702e54a7382f3e8401ed78213b482c00239a4af
+reveal, 9d5ba990670812e3a19bd50e6b9bbb76676f2b21
+looks2, ca91c716c6e3b97dd35ba20a1e8701cdf485ac99
+targets2, 80c0ac2e4e7795ea5e62444058a397597e0ed3a8
+
+## State 51fc964660ff98ac032b0827285eab60a7d14e69: the same 3 and 2 from the merge, see A10
+
+alms, feb440a133483bb1c0a0c2d2bff6e5eabadc7d1a
+cond2, 8339ec7970002551355d3a92b720e60fc7b65e1c
+rooms, 9d9ac7ddba58f2badc782882ee891985f53a4694
+trek, ce23cc01d99843f114b948365dde8bc43e173683
+bugs47b, 64f8e23ae786a98abe3140efd88b2eac6d71147d
+freecast2, fe8b9f9dbc6f87e441918fe46c15e734a0552e80
+bugsjoin, 71d6aca16fdb320375e4bef042ec3b8633ac48c6
+bugs11c, 5cf927fc28bfae5b2285ca5ebd4be48950136410
+p1c, 1576520183b91917a8b95d1db162761770e895a9
+bugs54, d9b82cb4d245b956c26fe6278aeb89e98f5603d8
+bugs60, 63a97f097b873ab654378276ff9b4dd057fabc73
+
+## State e2d2895ab09201e9dfb8076cebf708fe64807902: queued
+
+typesjoin, 2788a125a21a6bf64941175430da5716d419bb3a
+
+Contained in others, at these hashes: replace 5d83fea4 (in alms). gaps1 was in state 652f7bd1 as e6f4c457 and is 9f241a5b from 5d5b791f on.
+
+# From the stopped trial3 (card lanes)
+## A12. want5 (has bugs67) + bugs2 (in bugs-g): a permanent's own-kind counters are lost as last known information
+Both keep "how many it had as it left": bugs67 takes `kind_counters` as the permanent leaves, bugs2 takes them again as it enters, and gets 0.
+Keep bugs67's only. In game.rs `move_to`, for a card entering, bugs2's line
+`o.w4bugs2_last_kind_counters = std::mem::take(&mut o.kind_counters);` becomes `o.kind_counters = 0;` (counters an exiled card had).
+Delete the field `w4bugs2_last_kind_counters` and `w4bugs2_kind_counters`; every reader calls `self.w4b67_kind_counters(src, Some(item))`.

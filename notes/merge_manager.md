@@ -1,4 +1,4 @@
-# Merge notes of the desktop lead session (Session name for Claude Manager), 12-23 18:29
+# Merge notes of the desktop lead session (Session name for Claude Manager), 12-23 18:32
 
 Newer notes are further down and win over older ones. Hashes are pushed core-w4 lanes.
 
@@ -269,7 +269,7 @@ bugs78 5a919b3a x p910 f1e56c23: `W4cP910Effect::ExploredToGraveyard` calls `sel
 - w3c_e.rs: a new `W3cEPool` variant. A lane that also adds one: keep both, in `w3ce_pool` and in `free_casts_from_library = matches!(..)`.
 - `determinize`: `free_casts` are pinned only `if !self.w4cw9_hidden_window(viewer)`.
 - `finish_cast`: `w4cw9_asks_waterbend` must stay the first question. Another "you may waterbend {N}" on a spell: set `kicker` and `mana_ext.w4c_want9.waterbend`, no new code.
-- want2 7785dfc6518f581f2a220ddf4848a6ba2e61cc6e and bugs79 2ac60360e58de2eb0c732607e1aad22979770eb7 land together (bugs79 is built on want2's fe34324d; trial merge without conflict): Ajani Resolute's own counter heeds Lae'zel and Vorinclex, and not a new Ajani, only with bugs79. want2's `Action::Attack` legality line (Crawlspace at two seats) sits on the same arm as blockedby's and attack2's: keep all of them.
+- want2 482f18556321e159367c1718d7b90811e2af5627 and bugs79 2ac60360e58de2eb0c732607e1aad22979770eb7 land together (bugs79 is built on want2's fe34324d; trial merge without conflict): Ajani Resolute's own counter heeds Lae'zel and Vorinclex, and not a new Ajani, only with bugs79. want2's `Action::Attack` legality line (Crawlspace at two seats) sits on the same arm as blockedby's and attack2's: keep all of them.
 - bugs100 22283e79 contains bugs73 23944b36 (for `w4cl2.token_xx`). Its Jinnie Fay fix alone, on a3fa55aa, is 2037877c. If bugs73 moves on: only `endure_token` in game.rs is changed on top of it.
 - `w3ch_from` (Jar of Eyeballs, ready2) after a blink: fixed in bugs60 63a97f09, not in bugs100. `When::YouCastNoncreature` without `lost_abilities`: fixed in bugs4 6c3d2991 and bugs67 56bd2f87, not in bugs100.
 - core-w4-bugs97 (on bugs-g) with morphcost aafc14c938eeca5fb9490a9a08e3b4d1baaf5efc: keep morphcost's `!self.obj(card).face_down` in `finish_cast`, else face-down casts cost 2 life. `w4bugs_lands_face_down` is gone, `w4b97_morph_actions` stands in its place.
@@ -284,6 +284,8 @@ bugs78 5a919b3a x p910 f1e56c23: `W4cP910Effect::ExploredToGraveyard` calls `sel
   - EnterAsCopy, NO git conflict: delete doublers' block `if self.defs[def].loyalty.is_some() { let (by, l) = ..; self.counters_placed(by, l); }` after `spark_double_exceptions`; `bugs79_entered_as_walker` already reports it, else All Will Be One sees it twice.
   - `pay_loyalty`: keep doublers' `w4c_doublers_cost_puts` (a cost: no Doubling Season) and bugs79's `want2_loyalty_activated`. `DoubleEachCounter`: keep kwcounters2t's text, its loyalty line is already right.
   - bugs27's `w4c_enter_loyalty` / `extra` do the same entering as `bugs79_more_loyalty` / `bugs79_entered_as_walker`: never both on one path.
+- dietrigt = dietrig 641eb7ce plus ONE commit that takes out coin and bounty (Athreos, Shroud-Veiled; Bounty Board). Once dietrigt is merged, merging dietrig brings nothing back (it is already contained): revert that one commit after Adam's yes. Needs bugs67 as dietrig does.
+- core-w4-bugs93 (next train) is on kwcounters2t c642c9ef; its old `w4b93_*` helpers (c37e5cd7) are gone, use doublers' functions and `w3ch_put`. `DoubleEachCounter` is now `w3ch_counters` + `w4c_kwcounters2_put_kinds`: take bugs93's whole block, also against bugs79 (loyalty is kind 13 there). dietrig: `w4cdr_double` goes; coin and bounty double by themselves once they are in `counter_kinds_on` and `w3ch_counters` (numbers wait for Adam). `Object::exiled_if_it_leaves` replaces `corpse_counter` in the test for exile in `move_to`.
 
 # Numbers for kept or own triggers (StackKind::Trigger(n), n is usize), one block [base, end) per lane
 Take the next free block HERE before you use one. ALWAYS test the closed range (`(BASE..END).contains(&n)`) or `==`, NEVER only `n >= BASE`: that also catches every higher block.
