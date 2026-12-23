@@ -11591,7 +11591,8 @@ impl Game {
         {
             return false; // Beguiler of Wills, Spawnbroker (game/lp_pa.rs)
         }
-        if self.protected_from(x, item.source) {
+        // "It", "that creature": not a target (CR 115.10a), so nothing about targets matters.
+        if !f.triggering && self.protected_from(x, item.source) {
             return false; // CR 702.16c
         }
         if self.n_players() > 2 && !self.mppc_slot_ok(item, x) {
@@ -11603,10 +11604,10 @@ impl Game {
         if self.grpc.on && !self.grpc11_slot_ok(item, x) {
             return false; // Volatile Stormdrake, Flash Photography (game/gr_pc11.rs)
         }
-        if self.hexproof_from_colors_blocks(x, item) {
+        if !f.triggering && self.hexproof_from_colors_blocks(x, item) {
             return false; // Veil of Summer
         }
-        if self.creature_untargetable_by_color_spell(x, item) {
+        if !f.triggering && self.creature_untargetable_by_color_spell(x, item) {
             return false; // Autumn's Veil
         }
         let from_instant = matches!(item.kind, StackKind::Spell | StackKind::SpellCopy)
