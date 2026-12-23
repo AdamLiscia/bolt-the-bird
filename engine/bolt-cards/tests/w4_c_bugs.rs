@@ -3648,3 +3648,208 @@ fn a_token_attacking_that_player_has_no_choice() {
         }
     }
 }
+
+// ---------------------------------------------------------------- additional costs with a granted cost
+
+/// Seat 0, with Leyline of Mutation and an empty hand but for `card`. "You may pay {W}{U}{B}{R}{G}
+/// rather than pay the mana cost for spells you cast."
+fn leyline_and(n: usize, card: &str) -> (Game, ObjId) {
+    supported("Leyline of Mutation");
+    supported(card);
+    let mut g = multi(n);
+    put(&mut g, 0, "Leyline of Mutation");
+    g.players[0].hand.clear();
+    let c = hand(&mut g, 0, card);
+    (g, c)
+}
+
+/// Casts `c` for the granted cost and resolves it, giving `answers` in order as they become legal
+/// (else the first legal answer). The lands tapped.
+fn cast_granted(g: &mut Game, c: ObjId, answers: &[Action]) -> usize {
+    let before = untapped_lands(g, 0).len();
+    act(g, Action::CastAlternative(c));
+    let mut left = answers.to_vec();
+    run(g, |g: &Game| {
+        let l = g.legal_actions();
+        if left.first().is_some_and(|a| l.contains(a)) {
+            return left.remove(0);
+        }
+        l[0]
+    });
+    assert!(left.is_empty(), "never asked for {left:?}");
+    before - untapped_lands(g, 0).len()
+}
+
+fn in_graveyard(g: &Game, name: &str) -> usize {
+    let named = |&&x: &&ObjId| g.def_of(x).name == name;
+    g.players[0].graveyard.iter().filter(named).count()
+}
+
+#[test]
+fn a_granted_cost_still_sacrifices_a_creature() {
+    // CR 118.9d: "If an alternative cost is being paid to cast a spell, any additional costs, cost
+    // increases, and cost reductions that affect that spell are applied to that alternative cost."
+    // Village Rites: "As an additional cost to cast this spell, sacrifice a creature. Draw two cards."
+    for n in [2, 4] {
+        let (mut g, rites) = leyline_and(n, "Village Rites");
+        put(&mut g, attacked(n), "Grizzly Bears");
+        assert!(
+            !can(&g, Action::CastAlternative(rites)),
+            "no creature of their own"
+        );
+        let a = put(&mut g, 0, "Grizzly Bears");
+        let b = put(&mut g, 0, "Llanowar Elves");
+        let mut choice = g.clone();
+        act(&mut choice, Action::CastAlternative(rites));
+        assert_eq!(choice.legal_actions(), [Action::Pick(a), Action::Pick(b)]);
+        assert_eq!(cast_granted(&mut g, rites, &[Action::Pick(b)]), 5);
+        assert!(alive(&g, a) && !alive(&g, b));
+        assert_eq!(g.players[0].hand.len(), 2);
+        // The last creature: nothing to ask.
+        let again = hand(&mut g, 0, "Village Rites");
+        assert_eq!(cast_granted(&mut g, again, &[]), 5);
+        assert!(!alive(&g, a));
+    }
+}
+
+#[test]
+fn a_granted_cost_still_discards() {
+    // "As an additional cost to cast this spell, discard a card" (Thrill of Possibility), "discard two
+    // cards" (Cathartic Reunion). Tannuk: "Artifact cards ... in your hand have warp {2}{R}."
+    for n in [2, 4] {
+        for (card, cards) in [("Thrill of Possibility", 1), ("Cathartic Reunion", 2)] {
+            let (mut g, c) = leyline_and(n, card);
+            for _ in 1..cards {
+                hand(&mut g, 0, "Sol Ring");
+            }
+            assert!(!can(&g, Action::CastAlternative(c)), "{card}: too few cards");
+            hand(&mut g, 0, "Sol Ring");
+            hand(&mut g, 0, "Sol Ring");
+            assert_eq!(cast_granted(&mut g, c, &[]), 5);
+            assert_eq!(in_graveyard(&g, "Sol Ring"), cards, "{card}");
+        }
+        // Called off while discarding: the next cast is for its mana cost, {1}{R}.
+        let (mut g, c) = leyline_and(n, "Cathartic Reunion");
+        for _ in 0..2 {
+            hand(&mut g, 0, "Sol Ring");
+        }
+        act(&mut g, Action::CastAlternative(c));
+        act(&mut g, Action::No);
+        assert_eq!(
+            (g.pending, in_graveyard(&g, "Sol Ring")),
+            (Pending::Priority(0), 0)
+        );
+        let before = untapped_lands(&g, 0).len();
+        cast_with(&mut g, c, first);
+        assert_eq!(before - untapped_lands(&g, 0).len(), 2);
+
+        supported("Tannuk, Steadfast Second");
+        supported("Lesser Masticore");
+        let mut g = multi(n);
+        put(&mut g, 0, "Tannuk, Steadfast Second");
+        g.players[0].hand.clear();
+        let c = hand(&mut g, 0, "Lesser Masticore");
+        assert!(!can(&g, Action::CastAlternative(c)));
+        hand(&mut g, 0, "Sol Ring");
+        assert_eq!(cast_granted(&mut g, c, &[]), 3);
+        assert_eq!(in_graveyard(&g, "Sol Ring"), 1);
+        assert!(alive(&g, c) && g.obj(c).warped);
+    }
+}
+
+#[test]
+fn a_granted_cost_still_has_x_chosen_for_the_additional_cost() {
+    // CR 601.2b: "If the spell has a variable cost that will be paid as it's being cast ..., the player
+    // announces the value of that variable." Toxic Deluge: "pay X life"; Firestorm: "discard X cards".
+    for n in [2, 4] {
+        let q = attacked(n);
+        let (mut g, c) = leyline_and(n, "Toxic Deluge");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let maw = put(&mut g, q, "Colossal Dreadmaw");
+        assert_eq!(cast_granted(&mut g, c, &[Action::Amount(3)]), 5);
+        assert_eq!(g.players[0].life, 37);
+        assert!(!alive(&g, bears));
+        assert_eq!(g.toughness(maw), 3);
+
+        let (mut g, c) = leyline_and(n, "Firestorm");
+        hand(&mut g, 0, "Sol Ring");
+        let answers = [Action::Amount(1), Action::Target(Target::Player(q))];
+        assert_eq!(cast_granted(&mut g, c, &answers), 5);
+        assert_eq!(in_graveyard(&g, "Sol Ring"), 1);
+        assert_eq!(g.players[q].life, 39);
+    }
+}
+
+#[test]
+fn a_granted_cost_leaves_the_choice_of_additional_cost() {
+    for n in [2, 4] {
+        let q = attacked(n);
+        // Eaten Alive: "sacrifice a creature or pay {3}{B}. Exile target creature or planeswalker."
+        for (way, lands) in [(0, 9), (1, 5)] {
+            let (mut g, c) = leyline_and(n, "Eaten Alive");
+            let mine = put(&mut g, 0, "Grizzly Bears");
+            let bears = put(&mut g, q, "Grizzly Bears");
+            let answers = [Action::Mode(way), Action::Target(obj(bears))];
+            assert_eq!(cast_granted(&mut g, c, &answers), lands);
+            assert_eq!(alive(&g, mine), way == 0);
+            assert_eq!(g.obj(bears).zone, Zone::Exile);
+        }
+        // Burst Lightning: "Kicker {4}"; 2 damage, or 4 if it was kicked.
+        for (way, lands, life) in [(0, 5, 38), (2, 9, 36)] {
+            let (mut g, c) = leyline_and(n, "Burst Lightning");
+            let answers = [Action::Mode(way), Action::Target(Target::Player(q))];
+            assert_eq!(cast_granted(&mut g, c, &answers), lands);
+            assert_eq!(g.players[q].life, life);
+        }
+        // Redirect Lightning: "pay 5 life or pay {2}". Its first question: {R} (with the life), or
+        // {W}{U}{B}{R}{G}.
+        for (way, lands, life) in [(0, 7, 40), (3, 5, 35)] {
+            let (mut g, c) = leyline_and(n, "Redirect Lightning");
+            let burst = hand(&mut g, 0, "Burst Lightning");
+            act(&mut g, Action::Cast(burst));
+            act(&mut g, Action::Target(Target::Player(q)));
+            let before = untapped_lands(&g, 0).len();
+            act(&mut g, Action::CastAlternative(c));
+            act(&mut g, Action::Mode(2));
+            act(&mut g, Action::Mode(way));
+            while g.pending != Pending::Priority(0) {
+                let a = first(&g);
+                act(&mut g, a);
+            }
+            assert_eq!(g.obj(c).zone, Zone::Stack);
+            assert_eq!(before - untapped_lands(&g, 0).len(), lands);
+            assert_eq!(g.players[0].life, life);
+        }
+    }
+}
+
+#[test]
+fn a_granted_cost_can_blight_for_both_modes() {
+    // Pyrrhic Strike: "As an additional cost to cast this spell, you may blight 2. Choose one. If this
+    // spell's additional cost was paid, choose both instead."
+    for n in [2, 4] {
+        let q = attacked(n);
+        for both in [false, true] {
+            let (mut g, c) = leyline_and(n, "Pyrrhic Strike");
+            let ring = put(&mut g, q, "Sol Ring");
+            let maw = put(&mut g, q, "Colossal Dreadmaw");
+            let mut choice = g.clone();
+            act(&mut choice, Action::CastAlternative(c));
+            assert_eq!(
+                choice.legal_actions(),
+                [Action::Mode(0), Action::Mode(1)],
+                "no creature"
+            );
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let (ring_too, maw_too) = (Action::Target(obj(ring)), Action::Target(obj(maw)));
+            let lands = if both {
+                cast_granted(&mut g, c, &[Action::Mode(2), ring_too, maw_too])
+            } else {
+                cast_granted(&mut g, c, &[Action::Mode(0), ring_too])
+            };
+            assert_eq!(lands, 5);
+            assert!(!alive(&g, ring));
+            assert_eq!((alive(&g, maw), alive(&g, bears)), (!both, !both));
+        }
+    }
+}
