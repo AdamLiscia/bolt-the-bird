@@ -1766,33 +1766,6 @@ fn tokka_and_rahzar_dont_damage_a_player_who_left() {
     assert_eq!(life(&g), before);
 }
 
-/// Three lands and two Bears for a five-mana spell with convoke: `watcher`, tapped, sees it cast.
-fn convoked(n: usize, watcher: &str) -> (Game, ObjId) {
-    let mut g = game_with(n, 0);
-    g.multi_combat = n > 2;
-    let w = put(&mut g, 0, watcher);
-    g.objects[w.0 as usize].tapped = true; // it can't convoke
-    for name in ["Island", "Island", "Island", "Grizzly Bears", "Grizzly Bears"] {
-        put(&mut g, 0, name);
-    }
-    let c = hand(&mut g, 0, "Unexpected Assistance"); // {3}{U}{U}
-    cast_with(&mut g, c, yes_or_first);
-    assert_eq!(zone(&g, c), Zone::Graveyard);
-    (g, w)
-}
-
-/// CR 702.51a: a creature is tapped "rather than pay that mana".
-#[test]
-#[ignore = "the engine's mana_spent counts convoke until lane bugs3 is merged"]
-fn convoking_isnt_mana_spent() {
-    for n in [2, 4] {
-        let (g, a) = convoked(n, "Tackle Artist");
-        assert_eq!(counters(&g, a), 1, "{n} seats: three mana, not five");
-        let (g, _) = convoked(n, "Tokka & Rahzar, Terrible Twos");
-        assert_eq!(life(&g)[0], 37, "{n} seats: less than its mana value");
-    }
-}
-
 /// The colors `c` can be tapped for now (0-4 WUBRG, 5 colorless).
 fn taps_for(g: &mut Game, c: ObjId) -> Vec<u8> {
     g.manual_mana[0] = true;

@@ -9,9 +9,10 @@
 //!   the X chosen (CR 202.3e); a split, Omen or prototyped spell is what was cast.
 //! - **Known cap, mana spent**: the engine's `mana_spent`, which `min_mana_spent`, `underpaid` and
 //!   [`W4cCasttrigAmount::ManaSpent`] read, is wrong for some spells. It counts what convoke, improvise
-//!   and K'rrik's life paid (lane bugs3 fixes that at the source). It also counts two for a {2/W} paid
-//!   with one white mana, and leaves out what another player paid through assist (CR 702.132a); no
-//!   lane has those two yet. Nothing changes here once it's right.
+//!   and K'rrik's life paid (lane bugs3 fixes that at the source; the test for it, kept out of the tests
+//!   file until bugs3 is merged, is `casttrig_convoke_test.rs` in the lane tools' `pieces` folder). It
+//!   also counts two for a {2/W} paid with one white mana, and leaves out what another player paid
+//!   through assist (CR 702.132a); no lane has those two yet. Nothing changes here once it's right.
 //! - **What the ability learns**: the spell in `extra`, the caster in `about` ("that player"), a number
 //!   in `amount` ([`W4cCasttrigAmount`]).
 //! - **Deaths** use the creature as it last existed (CR 603.10a). A card that reaches the graveyard in
