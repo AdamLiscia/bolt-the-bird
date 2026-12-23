@@ -337,7 +337,7 @@ fn a_used_mark_lasts_for_the_game_and_ends_with_the_object() {
 
 #[test]
 fn a_blinked_creature_gets_nothing_from_the_old_ones_ability() {
-    let mut g = game_n(2);
+    let mut g = game_with(2, 8); // Plains pay generic mana first: enough for Cloudshift too
     let c = put(&mut g, 0, "Bold Biochemist");
     let blink = hand(&mut g, 0, "Cloudshift");
     let n = g.players[0].hand.len();
@@ -393,7 +393,7 @@ fn training_grounds_leaves_one_mana_and_then_the_discount_applies() {
 
 #[test]
 fn at_instant_speed_on_another_players_turn_with_four_players() {
-    let mut g = game_n(4);
+    let mut g = game_with(4, 8);
     let c = put(&mut g, 0, "Brave Brawler");
     turn_of(&mut g, 5, 2);
     act(&mut g, Action::PassPriority); // seat 2
@@ -562,8 +562,8 @@ fn quicksilver() {
 #[test]
 fn quicksilver_may_begin_the_game() {
     let q = cid("Quicksilver, Brash Blur");
-    let plains = vec![cid("Plains"); 99];
-    let blurs = vec![q; 99];
+    let plains = [cid("Plains"); 99];
+    let blurs = [q; 99];
     for (seats, seat) in [(2, 0), (2, 1), (4, 2)] {
         let decks: Vec<&[usize]> = (0..seats)
             .map(|p| if p == seat { &blurs[..] } else { &plains[..] })
