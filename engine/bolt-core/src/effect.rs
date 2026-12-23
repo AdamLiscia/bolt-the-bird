@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Cards push 4, core lane cmdr2: precon commanders (game/w4c_cmdr2.rs).
+    LaneW4cCmdr2(crate::game::w4c_cmdr2::W4cCmdr2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5562,6 +5564,8 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Core lane cmdr2: you have a full party (CR 700.8; Nalia de'Arnise).
+    W4cCmdr2FullParty,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

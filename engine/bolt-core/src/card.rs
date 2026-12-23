@@ -4379,6 +4379,8 @@ pub struct LpPbExt {
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Core lane cmdr2: precon commanders' static text and costs (game/w4c_cmdr2.rs).
+    pub w4c_cmdr2: Option<&'static crate::game::w4c_cmdr2::W4cCmdr2Ext>,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

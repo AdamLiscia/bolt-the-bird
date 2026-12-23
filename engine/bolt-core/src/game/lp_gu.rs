@@ -462,6 +462,9 @@ impl Game {
 
     /// The named cost of ability `n` of `id`, if it has one (only lane GU's cards do).
     pub(super) fn lpgu_cost(&self, id: ObjId, n: usize) -> Option<crate::card::LpGuCost> {
+        if let Some(cost) = self.w4c_cmdr2_cost(id, n) {
+            return Some(cost); // Breya: the same cost for each mode (game/w4c_cmdr2.rs)
+        }
         self.def_of(id).lp_gu.named_cost.filter(|e| e.0 == n).map(|e| e.1)
     }
 
