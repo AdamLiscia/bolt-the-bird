@@ -10,6 +10,9 @@ Push 4 core, lane fill3: what changes for cards that already work
    sacrifice_of_type_next, the artifacts, enchantments and nonbasic lands effect); Braids; and two costs
    (sacrifice_two_others, and the one of an artifact or creature with a second).
    Test: mayhem_devil_sees_an_evoked_creature_and_ball_lightning_go.
+   Since then these lines are lane bugs50 (merged here), which adds four more places and tests for each group; its
+   list of changed games and the merge note for bugs39 (Gitrog without a land) are in
+   handoff/push3/core_changed_bugs50.txt.
 2. CardDef::top_spells_subtype ("cast [subtype] spells from the top of your library") counts changelings:
    Traveling Chocobo and the Dragon and Ally cards, besides Conspicuous Snoop.
 3. Action::CastOmen and CastModal(card, 1) are offered from a graveyard only for a card Havengul Lich's
