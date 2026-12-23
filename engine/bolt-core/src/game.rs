@@ -21779,7 +21779,7 @@ impl Game {
             if self.items[pos].kind == StackKind::Spell && self.uncounterable(source) {
                 return; // "This spell can't be countered."
             }
-            let countered = self.items.remove(pos);
+            let countered = self.w4cb52_take(pos);
             if countered.kind == StackKind::Spell {
                 self.leave_stack(source, countered.flashback);
                 if !self.lppa.watch.is_empty() {
@@ -29422,7 +29422,7 @@ impl Game {
                         if self.uncounterable(id) {
                             return;
                         }
-                        let countered = self.items.remove(pos);
+                        let countered = self.w4cb52_take(pos);
                         self.leave_stack(id, countered.flashback);
                         if !self.lppa.watch.is_empty() {
                             self.lppa_countered(item.controller); // Baral (game/lp_pa.rs)
@@ -30386,8 +30386,7 @@ impl Game {
                         ..spell
                     });
                     self.copied_or_cast_instant_sorcery(item.controller, c);
-                    self.items
-                        .retain(|i| !(i.kind == StackKind::Spell && i.source == c));
+                    self.w4cb52_retain(|i| !(i.kind == StackKind::Spell && i.source == c));
                     self.move_to(c, Zone::Exile);
                     self.obj_mut(c).time_counters = 4;
                 }
@@ -30690,11 +30689,11 @@ impl Game {
                         let it = self.items[pos].clone();
                         if it.kind == StackKind::Spell {
                             if !self.uncounterable(id) {
-                                self.items.remove(pos);
+                                self.w4cb52_take(pos);
                                 self.leave_stack(id, it.flashback);
                             }
                         } else {
-                            self.items.remove(pos); // a copy or an ability: it just leaves the stack
+                            self.w4cb52_take(pos); // a copy or an ability: it just leaves the stack
                         }
                     }
                 }
@@ -31432,11 +31431,11 @@ impl Game {
                         let it = self.items[pos].clone();
                         if it.kind == StackKind::Spell {
                             if !self.uncounterable(s) {
-                                self.items.remove(pos);
+                                self.w4cb52_take(pos);
                                 self.leave_stack(s, it.flashback);
                             }
                         } else {
-                            self.items.remove(pos);
+                            self.w4cb52_take(pos);
                         }
                     }
                 }
@@ -31979,7 +31978,7 @@ impl Game {
                         .position(|i| i.kind == StackKind::Spell && i.source == id)
                     {
                         if !self.uncounterable(id) {
-                            self.items.remove(pos);
+                            self.w4cb52_take(pos);
                             self.move_to(id, Zone::Exile);
                         }
                     }
@@ -33321,7 +33320,7 @@ impl Game {
                         .iter()
                         .position(|i| i.kind == StackKind::Spell && i.source == id)
                     {
-                        self.items.remove(pos);
+                        self.w4cb52_take(pos);
                     }
                     self.move_to(id, Zone::Hand);
                 }
@@ -35263,7 +35262,7 @@ impl Game {
                         .position(|i| i.kind == StackKind::Spell && i.source == id)
                     {
                         if self.obj(id).mana_spent == 0 && !self.uncounterable(id) {
-                            let countered = self.items.remove(pos);
+                            let countered = self.w4cb52_take(pos);
                             self.leave_stack(id, countered.flashback);
                         }
                     }

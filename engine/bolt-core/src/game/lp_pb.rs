@@ -409,7 +409,7 @@ impl Game {
                         .iter()
                         .position(|i| i.kind == StackKind::Spell && i.source == id)
                     {
-                        self.items.remove(pos);
+                        self.w4cb52_take(pos);
                     }
                     let owner = self.obj(id).owner;
                     self.move_to(id, Zone::Library);

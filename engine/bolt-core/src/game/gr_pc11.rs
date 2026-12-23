@@ -138,7 +138,7 @@ impl Game {
                     self.counter_from(id); // a copy ceases to exist (CR 707.10a)
                     return;
                 }
-                let removed = self.items.remove(i);
+                let removed = self.w4cb52_take(i);
                 self.events.push(Event::Fizzled { source: id });
                 if removed.flashback {
                     self.leave_stack(id, true); // flashback's exile replaces the hand (CR 702.34a)
@@ -166,7 +166,7 @@ impl Game {
                     return;
                 };
                 let Some(i) = self.targeted_item(id) else { return };
-                let removed = self.items.remove(i);
+                let removed = self.w4cb52_take(i);
                 if removed.kind != StackKind::Spell {
                     return; // a copy ceases to exist
                 }
@@ -183,7 +183,7 @@ impl Game {
                 if self.grpc11_nothing_countered() {
                     return;
                 }
-                let countered = self.items.remove(i);
+                let countered = self.w4cb52_take(i);
                 self.events.push(Event::Fizzled { source: id });
                 let t = self.types_of(id);
                 if self.obj(id).zone == Zone::Battlefield

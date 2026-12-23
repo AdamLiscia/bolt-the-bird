@@ -57,7 +57,7 @@ impl Game {
                 if self.uncounterable(id) {
                     return;
                 }
-                self.items.remove(pos);
+                self.w4cb52_take(pos);
                 self.move_to(id, Zone::Exile);
                 if self.obj(id).zone == Zone::Exile {
                     // Time counters on a card in exile make it suspended (CR 702.62).

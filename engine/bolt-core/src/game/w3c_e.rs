@@ -1757,7 +1757,7 @@ impl Game {
                 let Some(pos) = self.items.iter().position(at) else {
                     return; // it has left the stack: the player doesn't exile it
                 };
-                self.items.remove(pos);
+                self.w4cb52_take(pos);
                 self.move_to(spell, Zone::Exile);
                 let mut others = self.w3ce_exiled_with(source);
                 others.retain(|&c| c != spell && !self.def_of(c).types.land);
@@ -2185,7 +2185,7 @@ impl Game {
         let c = Game::slot_object(item, legal, slot)?;
         let at = |i: &StackItem| i.kind == StackKind::Spell && i.source == c;
         let pos = self.items.iter().position(at)?;
-        self.items.remove(pos);
+        self.w4cb52_take(pos);
         self.move_to(c, Zone::Exile);
         (self.obj(c).zone == Zone::Exile && !self.is_token(c) && !self.obj(c).card_copy).then_some(c)
     }

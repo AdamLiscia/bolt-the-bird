@@ -435,7 +435,7 @@ impl Game {
                     .iter()
                     .rposition(|i| i.source == spell && i.kind == StackKind::Spell)
                 {
-                    self.items.remove(pos);
+                    self.w4cb52_take(pos);
                     self.move_to(spell, Zone::Exile);
                     exiled.push(spell);
                 }
@@ -595,12 +595,16 @@ impl Game {
             .copied()
             .filter(|&x| self.def_of(x).lp_pc.chaos == ChaosHook::GripOfChaos && !self.lost_abilities(x))
             .collect();
+        if grips.is_empty() {
+            return;
+        }
+        let entry = self.w4cb52_entry(i); // game/w4c_bugs52.rs
         for g in grips {
             let controller = self.obj(g).controller;
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(0),
                 extra: Some(source),
-                amount: i as i32,
+                amount: entry,
                 ..Game::casting(g, controller)
             });
         }
@@ -609,7 +613,9 @@ impl Game {
     /// Grip of Chaos resolves: the entry it triggered on, if it's still there with a single target,
     /// gets a target chosen at random from among all its legal targets (the same one may come up).
     fn lppc_grip_reselect(&mut self, grip: &StackItem) {
-        let i = grip.amount as usize;
+        let Some(i) = self.w4cb52_place(grip.amount) else {
+            return; // it has left the stack
+        };
         let Some(item) = self.items.get(i).filter(|it| Some(it.source) == grip.extra) else {
             return;
         };

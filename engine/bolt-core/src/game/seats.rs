@@ -321,7 +321,7 @@ impl Game {
             .filter(|i| gone(i.controller))
             .cloned()
             .collect();
-        self.items.retain(|i| !gone(i.controller));
+        self.w4cb52_retain(|i| !gone(i.controller));
         self.triggered.retain(|t| !gone(t.controller));
         for i in theirs {
             if i.kind == StackKind::Spell && self.obj(i.source).zone == Zone::Stack {

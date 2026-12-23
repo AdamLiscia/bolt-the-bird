@@ -432,7 +432,7 @@ impl Game {
                 let cost = self.cast_mana_cost(&it);
                 let mv = cost.mana_value() + cost.x as u32 * it.x as u32;
                 if mv == self.def_of(top).cost.mana_value() && !self.uncounterable(spell) {
-                    let countered = self.items.remove(pos);
+                    let countered = self.w4cb52_take(pos);
                     self.leave_stack(spell, countered.flashback);
                 }
             }
@@ -629,7 +629,7 @@ impl Game {
                     })
                     .count()
                     >= 2;
-                let countered = self.items.remove(pos);
+                let countered = self.w4cb52_take(pos);
                 self.leave_stack(id, countered.flashback);
                 if mastery {
                     self.grpd.r12.rebuttal = Some(countered);

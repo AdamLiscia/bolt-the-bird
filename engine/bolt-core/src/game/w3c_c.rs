@@ -1649,7 +1649,7 @@ impl Game {
                 let Some(n) = self.items.iter().rposition(spell) else {
                     return;
                 };
-                self.items.remove(n);
+                self.w4cb52_take(n);
                 self.move_to(card, Zone::Exile);
                 if self.obj(card).zone == Zone::Exile {
                     let zcc = self.w3cc_source_zcc(item);

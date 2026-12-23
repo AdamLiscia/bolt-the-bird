@@ -119,7 +119,7 @@ impl Game {
                     if self.uncounterable(id) {
                         return;
                     }
-                    let countered = self.items.remove(pos);
+                    let countered = self.w4cb52_take(pos);
                     self.leave_stack(id, countered.flashback);
                 }
             }

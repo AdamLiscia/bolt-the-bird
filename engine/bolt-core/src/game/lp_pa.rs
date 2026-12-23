@@ -3952,7 +3952,7 @@ impl Game {
             .iter()
             .position(|i| i.kind == StackKind::Spell && i.source == spell)
         {
-            let countered = self.items.remove(pos);
+            let countered = self.w4cb52_take(pos);
             self.leave_stack(spell, countered.flashback);
         }
     }

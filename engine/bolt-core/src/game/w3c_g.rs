@@ -1360,7 +1360,7 @@ impl Game {
                         .position(|i| i.kind == StackKind::Spell && i.source == c)
                 });
                 if let Some(i) = at {
-                    let spell = self.items.remove(i).source;
+                    let spell = self.w4cb52_take(i).source;
                     self.move_to(spell, Zone::Hand);
                 }
             }
