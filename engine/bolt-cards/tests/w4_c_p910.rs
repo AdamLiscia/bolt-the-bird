@@ -684,7 +684,7 @@ fn wand_of_orcus() {
     );
     // It blocks: deathtouch again. The other blocker gives nothing.
     let theirs = put(&mut g, 1, "Colossal Dreadmaw");
-    turn_of(&mut g, 4, 1);
+    turn_of(&mut g, 6, 1); // the attackers have untapped
     assert_eq!(deadly(&g), [false; 3]);
     declare(&mut g, &[(theirs, 0)]);
     advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
@@ -1175,6 +1175,7 @@ fn harsh_mentor() {
     assert_eq!(hurt(&mut g, 0, "Merfolk Looter", 0), [0, 0, 0, 0], "your own");
     // Mana abilities, and an enchantment's ability.
     let ring = put(&mut g, 2, "Sol Ring");
+    g.manual_mana[2] = true; // TapForMana is offered
     priority(&mut g, 2);
     act(&mut g, Action::TapForMana(ring, 5));
     run(&mut g, first);
@@ -1438,7 +1439,7 @@ fn nev_the_practical_dean() {
     g.objects[bears.0 as usize].stun = 1; // any kind of counter
     assert!(g.keywords(bears).has(Keywords::TRAMPLE) && !g.keywords(n).has(Keywords::TRAMPLE));
     let x_spell = |g: &mut Game, p: usize, x: u8| {
-        let c = hand(g, p, "Stream of Life");
+        let c = hand(g, p, "Secure the Wastes");
         act(g, Action::CastX(c, x));
         run(g, first);
     };
@@ -1459,19 +1460,20 @@ fn nev_the_practical_dean() {
 #[test]
 fn brass_infiniscope() {
     let mut g = game2();
+    g.manual_mana[0] = true; // TapForMana is offered
     let b = put(&mut g, 0, "Brass Infiniscope");
     act(&mut g, Action::TapForMana(b, 5));
     assert_eq!(g.players[0].pool.len(), 2);
     let n = hand_size(&g, 0);
     cast(&mut g, 0, "Sol Ring", &[]);
     assert_eq!((hand_size(&g, 0), g.players[0].life), (n, 40), "no {{X}}");
-    let c = hand(&mut g, 0, "Stream of Life");
+    let c = hand(&mut g, 0, "Secure the Wastes");
     act(&mut g, Action::CastX(c, 5));
-    run(&mut g, pick(vec![Target::Player(1)]));
+    run(&mut g, first);
     assert_eq!((hand_size(&g, 0), g.players[0].life), (n + 1, 42));
-    let c = hand(&mut g, 0, "Stream of Life");
+    let c = hand(&mut g, 0, "Secure the Wastes");
     act(&mut g, Action::CastX(c, 1));
-    run(&mut g, pick(vec![Target::Player(1)]));
+    run(&mut g, first);
     assert_eq!(
         (hand_size(&g, 0), g.players[0].life),
         (n + 1, 42),
@@ -1479,27 +1481,28 @@ fn brass_infiniscope() {
     );
     // Unused, it's over at end of turn; and its own mana may pay for the spell.
     let mut g = game2();
+    g.manual_mana[0] = true; // TapForMana is offered
     let b = put(&mut g, 0, "Brass Infiniscope");
     act(&mut g, Action::TapForMana(b, 5));
     turn_of(&mut g, 5, 0);
     let lands: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).land).collect();
     let mut later = g.clone();
-    let c = hand(&mut later, 0, "Stream of Life");
+    let c = hand(&mut later, 0, "Secure the Wastes");
     let n = hand_size(&later, 0);
     later.objects[b.0 as usize].tapped = true;
     act(&mut later, Action::CastX(c, 4));
-    run(&mut later, pick(vec![Target::Player(1)]));
+    run(&mut later, first);
     assert_eq!((hand_size(&later, 0), later.players[0].life), (n - 1, 40));
     let others: Vec<ObjId> = lands
         .into_iter()
-        .filter(|&l| g.def_of(l).name != "Forest")
+        .filter(|&l| g.def_of(l).name != "Plains")
         .collect();
     for l in others {
         g.objects[l.0 as usize].tapped = true;
     }
-    let c = hand(&mut g, 0, "Stream of Life");
-    act(&mut g, Action::CastX(c, 6)); // five Forests and {C}{C}
-    run(&mut g, pick(vec![Target::Player(1)]));
+    let c = hand(&mut g, 0, "Secure the Wastes");
+    act(&mut g, Action::CastX(c, 6)); // five Plains and {C}{C}
+    run(&mut g, first);
     assert_eq!((hand_size(&g, 0), g.players[0].life), (n, 43));
 }
 
