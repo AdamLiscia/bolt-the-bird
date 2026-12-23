@@ -319,13 +319,15 @@ fn zero_acts(g: &mut Game) {
 
 /// The players who lose life as player 0's `x` uses its first ability, in that order.
 fn losers(g: &mut Game, x: ObjId) -> Vec<usize> {
-    g.take_events();
-    activate(g, x, 0, first);
+    let mut events = act(g, Action::Activate(x, 0));
+    while !g.items.is_empty() {
+        events.extend(act(g, Action::PassPriority));
+    }
     let lost = |e: &Event| match *e {
         Event::LifeLost { player, .. } => Some(player),
         _ => None,
     };
-    g.take_events().iter().filter_map(lost).collect()
+    events.iter().filter_map(lost).collect()
 }
 
 /// Four seats, `k` of each basic land. Deaths are recorded only in a game with a card that counts them.
