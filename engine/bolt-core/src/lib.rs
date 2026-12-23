@@ -112,9 +112,7 @@ pub use game::w4c_batch::{
 };
 pub use game::w4c_eachpick::{W4cEachpickAsk, W4cEachpickEffect, W4cEachpickWhat};
 pub use game::w4c_oneoff2::{W4cOneoff2Ask, W4cOneoff2Cond, W4cOneoff2Effect, W4cOneoff2When};
-pub use game::w4c_phases::{
-    W4cPhasesAmount, W4cPhasesEffect, W4cPhasesExt, W4cPhasesGroup, W4cPhasesPhase,
-};
+pub use game::w4c_phases::{W4cPhasesAmount, W4cPhasesEffect, W4cPhasesExt, W4cPhasesGroup, W4cPhasesPhase};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
