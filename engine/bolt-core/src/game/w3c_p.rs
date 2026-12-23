@@ -978,7 +978,7 @@ impl Game {
 
     /// The commander creatures `p` controls that "Equip commander" of `id` can target, those it
     /// isn't attached to first.
-    fn w3cp_commanders(&self, p: PlayerId, id: ObjId) -> Vec<ObjId> {
+    pub(super) fn w3cp_commanders(&self, p: PlayerId, id: ObjId) -> Vec<ObjId> {
         let f = Filter::CREATURE.controlled_by(Controller::You);
         let mut v: Vec<ObjId> = self
             .creatures(p)
@@ -997,6 +997,7 @@ impl Game {
         }
         let cards = self.w3cp_commanders(p, id);
         if cards.len() < 2 {
+            self.w3cp.equip = cards.first().map(|&c| (id, c)); // the only one it can target
             return false;
         }
         self.ask(p, Decision::W3cPEquipCommander { source: id, n, cards });

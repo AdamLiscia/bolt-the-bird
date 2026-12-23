@@ -1657,3 +1657,59 @@ fn tinder_wall_hits_only_what_it_is_blocking_now() {
         }
     }
 }
+
+// ---------------------------------------------------------------- "Equip commander" targets
+
+/// `name` for seat 0 on the battlefield, as one of its commanders.
+fn commander(g: &mut Game, name: &str, partner: bool) -> ObjId {
+    supported(name);
+    let c = put(g, 0, name);
+    if partner {
+        g.partners[0] = Some(c);
+    } else {
+        g.commanders[0] = Some(c);
+    }
+    c
+}
+
+/// What `e` is attached to.
+fn worn_by(g: &Game, e: ObjId) -> Option<ObjId> {
+    g.obj(e).attached_to.map(|x| x.0)
+}
+
+/// The live cards with "Equip commander" (ability 0) and its cost.
+const EQUIP_COMMANDER: [(&str, usize); 2] = [("Commander's Plate", 3), ("Unstable Molecule Suit", 2)];
+
+#[test]
+fn a_commander_with_shroud_cannot_be_equipped() {
+    // CR 702.6a, 702.6c: equip targets a creature. CR 702.18a: with shroud it can't be the target.
+    supported("Lightning Greaves");
+    for n in [2, 4] {
+        for (name, _) in EQUIP_COMMANDER {
+            supported(name);
+            let mut g = multi(n);
+            let bello = commander(&mut g, "Bello, Bard of the Brambles", false);
+            let e = put(&mut g, 0, name);
+            assert!(can(&g, Action::Activate(e, 0)));
+            attached(&mut g, 0, "Lightning Greaves", bello);
+            assert!(!can(&g, Action::Activate(e, 0)), "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_commander_that_left_and_returned_is_not_equipped() {
+    // CR 400.7, 608.2b: it was the target, and it's a new object now.
+    for n in [2, 4] {
+        for (name, _) in EQUIP_COMMANDER {
+            let mut g = multi(n);
+            let bello = commander(&mut g, "Bello, Bard of the Brambles", false);
+            let e = put(&mut g, 0, name);
+            act(&mut g, Action::Activate(e, 0));
+            in_response(&mut g, "Cloudshift", bello);
+            settle(&mut g);
+            assert!(alive(&g, bello));
+            assert_eq!(worn_by(&g, e), None, "{name}");
+        }
+    }
+}

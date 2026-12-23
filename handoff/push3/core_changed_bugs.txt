@@ -136,3 +136,7 @@ Zedruu the Greathearted	BUGS: an attacker whose blocker is removed from combat s
 # A creature that has left combat no longer counts as blocking or blocked (CR 506.4).
 Sting, the Glinting Dagger	BUGS: no first strike from a Goblin or Orc that has left combat
 Tinder Wall	BUGS: targets only a creature it is still blocking
+
+# "Equip commander" with one commander targets it too, as with two.
+Commander's Plate	BUGS: Equip commander targets your commander, so shroud stops it
+Unstable Molecule Suit	BUGS: Equip commander targets your commander, so shroud stops it
