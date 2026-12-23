@@ -810,7 +810,7 @@ fn kid_loki_sees_counters_put_before_it_came() {
     for n in [2, 4] {
         let mut g = multi(n);
         let loki = hand(&mut g, 0, "Kid Loki");
-        let their_loki = hand(&mut g, 1, "Kid Loki");
+        put(&mut g, 1, "Kid Loki"); // for its controller's creatures only
         let mine = put(&mut g, 0, "Ornithopter");
         let plain = put(&mut g, 0, "Llanowar Elves");
         let spider = put(&mut g, 0, "Iron Spider, Stark Upgrade");
@@ -822,7 +822,6 @@ fn kid_loki_sees_counters_put_before_it_came() {
         assert!(has(&g, spider, Keywords::HEXPROOF));
         assert!(!has(&g, plain, Keywords::HEXPROOF), "no counter");
         assert!(!has(&g, loki, Keywords::HEXPROOF));
-        assert_eq!(zone(&g, their_loki), Zone::Hand);
     }
 }
 
@@ -974,6 +973,30 @@ fn power_depots_colors_pay_only_for_artifacts() {
 }
 
 #[test]
+fn power_depots_colors_pay_for_abilities_of_artifacts() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        put(&mut g, 0, "Power Depot");
+        let spitter = put(&mut g, 0, "Chitterspitter");
+        let whelp = put(&mut g, 0, "Furnace Whelp");
+        assert!(
+            !can(&g, Action::Activate(whelp, 0)),
+            "{n} seats: not an artifact's"
+        );
+        act(&mut g, Action::Activate(spitter, 0));
+        settle(&mut g);
+        assert_eq!(
+            tokens(&g, 0, "Squirrel").len(),
+            1,
+            "{{G}} for an artifact's ability"
+        );
+        assert!(!can(&g, Action::Activate(whelp, 0)));
+        put(&mut g, 0, "Mountain");
+        assert!(can(&g, Action::Activate(whelp, 0)), "with real {{R}}");
+    }
+}
+
+#[test]
 fn power_depot_passes_its_counters_on() {
     for n in [2, 4] {
         for take in [true, false] {
@@ -1065,12 +1088,10 @@ fn resonating_lutes_lands_make_two_for_instants_and_sorceries() {
         let mut g = game_with(n, 0);
         put(&mut g, 0, "Resonating Lute");
         let plains = put(&mut g, 0, "Plains");
-        let theirs = put(&mut g, 1, "Plains");
         let growth = hand(&mut g, 0, "Giant Growth");
         let more = hand(&mut g, 0, "Giant Growth");
         let elves = hand(&mut g, 0, "Llanowar Elves");
         assert!(!castable(&g, growth), "{{W}} only so far");
-        assert!(!can(&g, Action::Activate(theirs, 0)), "not yours");
         act(&mut g, Action::Activate(plains, 0));
         assert_eq!(
             g.pending,
@@ -1090,6 +1111,20 @@ fn resonating_lutes_lands_make_two_for_instants_and_sorceries() {
         });
         assert_eq!(zone(&g, growth), Zone::Graveyard);
         assert!(castable(&g, more), "the second {{G}}");
+    }
+}
+
+#[test]
+fn an_opponents_lands_dont_have_your_lutes_ability() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        put(&mut g, 0, "Resonating Lute");
+        let theirs = put(&mut g, 1, "Plains");
+        act(&mut g, Action::PassPriority);
+        assert_eq!(g.pending, Pending::Priority(1), "{n} seats");
+        assert!(!can(&g, Action::Activate(theirs, 0)), "not yours");
+        put(&mut g, 1, "Resonating Lute");
+        assert!(can(&g, Action::Activate(theirs, 0)), "with their own Lute");
     }
 }
 
