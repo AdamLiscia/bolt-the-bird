@@ -1,0 +1,44 @@
+Apprentice Necromancer	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+War Effort	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Mardu Siegebreaker	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Echoing Assault	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Chrome Dome	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Devastating Onslaught	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Loki, the Deceiver	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Mishra, Eminent One	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Redoubled Stormsinger	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Gray and Adira, Forever Joined	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Tasha Yar, Out of Time	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Blastoneuron	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+D-7 Battle Cruiser	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+L'Rell, Fierce Visionary	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Salt Road Skirmish	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Dalkovan Encampment	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Venser, Fervent Forger	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Infantry Shield	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Feldon of the Third Path	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Tempestra, Dame of Games	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Sneak Attack	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+The Fire Crystal	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Orthion, Hero of Lavabrink	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Jaxis, the Troublemaker	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Kiki-Jiki, Mirror Breaker	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Emperor of Bones	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Dalkovan Packbeasts	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Dragonback Lancer	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Shock Brigade	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Nightblade Brigade	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Reigning Victor	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Avenger of the Fallen	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Venerated Stormsinger	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Bone-Cairn Butcher	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Zurgo's Vanguard	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Stadium Headliner	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Voice of Victory	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Zurgo Stormrender	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step
+Zurgo, Thunder's Decree	last3: its sacrifice at the next end step is a real one (abilities that see a sacrifice trigger), only by the player whose effect it is, and only at that end step; its Warriors stay for good, not only until the next player's end step
+Cauldron Dance	last3: the sacrifice at the end step is a real one (abilities that see a sacrifice trigger), by whoever controls the creature then, and only at that end step
+Electroduplicate	last3: the sacrifice at the end step is a real one (abilities that see a sacrifice trigger), by whoever controls the token
+Chandra, Flameshaper	last3: the sacrifice at the end step is a real one (abilities that see a sacrifice trigger), by whoever controls the token
+Necromancy	last3: the sacrifice at the end step is a real one (abilities that see a sacrifice trigger), by whoever controls it
+Ward of Lights	last3: the sacrifice at the end step is a real one (abilities that see a sacrifice trigger), by whoever controls it

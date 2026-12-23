@@ -6,8 +6,8 @@ use std::sync::Arc;
 use super::*;
 use bolt_core::game::w3c_g::W3cGEffect;
 use bolt_core::{
-    LpPaEffect, LpPbEffect, W3cHCount, W3cHEffect, W4cBecomeEffect, W4cBecomeForm, W4cBecomePt, W4cBecomeWho,
-    W4cLast3Effect, W4cP2Gives, W4cP2Who,
+    LpPaEffect, LpPbEffect, W4cBecomeEffect, W4cBecomeForm, W4cBecomePt, W4cBecomeWho, W4cLast3Effect,
+    W4cP2Gives, W4cP2Who,
 };
 
 /// Depthshaker Titan's artifacts: for good, and sacrificed at the next end step.
@@ -61,14 +61,11 @@ pub fn script(name: &str) -> Option<Script> {
                 d.aura = true;
                 spell(d, vec![CREATURE], vec![]);
                 on(d, When::Enters, vec![], vec![Effect::CountersOnAttached(1)]);
-                // `SourcePower` is its last known power once it has left (CR 608.2h).
-                let then_draw = Effect::LaneW3cH(W3cHEffect::If {
-                    count: W3cHCount::SourcePower,
-                    at_least: 10,
-                    then: vec![draw(1)].leak(),
-                    otherwise: &[],
-                });
-                let attacks = W4cP2Gives::trigger(When::Attacks, vec![], vec![Effect::DoubleCountersSelf, then_draw]);
+                // One that left and came back is a new object (CR 400.7).
+                let double = W4cLast3Effect::IfSourceOnBattlefield(&[Effect::DoubleCountersSelf]);
+                let then_draw = W4cLast3Effect::IfSourcePowerAtLeast(10, vec![draw(1)].leak());
+                let effects = [double, then_draw].map(Effect::LaneW4cLast3).to_vec();
+                let attacks = W4cP2Gives::trigger(When::Attacks, vec![], effects);
                 d.mana_ext.w4c_p2.grant(W4cP2Who::ATTACHED, attacks);
             },
         ),

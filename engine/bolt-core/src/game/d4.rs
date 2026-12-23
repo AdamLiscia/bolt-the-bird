@@ -664,6 +664,7 @@ impl Game {
                         let o = self.obj_mut(id);
                         o.tapped = true;
                         o.sacrifice_at_end = true;
+                        self.w4c_last3_doom(id);
                         if let Some(c) = self.combat.as_mut() {
                             c.attackers.push(id); // CR 506.3a: attacking without being declared
                         }

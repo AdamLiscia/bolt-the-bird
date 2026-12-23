@@ -3673,6 +3673,8 @@ pub struct Game {
     pub w4p1: w4c_p1::W4cP1State,
     /// Push 4 core, lane atktrig: game/w4c_atktrig.rs.
     pub w4cat: w4c_atktrig::W4cAtktrigState,
+    /// Push 4 core, lane last3: who sacrifices what at the next end step (game/w4c_last3.rs).
+    pub w4c_last3: w4c_last3::W4cLast3State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4190,6 +4192,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4p1: w4c_p1::W4cP1State::default(),
             w4cat: w4c_atktrig::W4cAtktrigState::default(),
+            w4c_last3: w4c_last3::W4cLast3State::default(),
         }
     }
 
@@ -22188,6 +22191,7 @@ impl Game {
                             dies: Some((source, n, r.item.controller)),
                         });
                         self.obj_mut(source).sacrifice_at_end = true;
+                        self.w4c_last3_doom(source);
                     }
                 }
                 if self.obj(source).card_copy {
@@ -26666,6 +26670,7 @@ impl Game {
                     o.finality = true;
                     o.sacrifice_at_end = true;
                     let zcc = o.zcc;
+                    self.w4c_last3_doom(c);
                     self.until_eot.push(Modifier {
                         obj: c,
                         zcc,
@@ -26797,6 +26802,7 @@ impl Game {
                         dies: None,
                     });
                     self.obj_mut(c).sacrifice_at_end = true;
+                    self.w4c_last3_doom(c);
                 }
             }
             (Decision::SneakAttack, Action::No) => {}
@@ -29210,6 +29216,7 @@ impl Game {
                         let o = self.obj_mut(id);
                         o.tapped = true;
                         o.sacrifice_at_end = true;
+                        self.w4c_last3_doom(id);
                         if let Some(c) = self.combat.as_mut() {
                             c.attackers.push(id); // CR 506.3a: attacking without being declared
                         }
@@ -29893,6 +29900,7 @@ impl Game {
                 for id in self.last_created.clone() {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.obj_mut(id).sacrifice_at_end = true;
+                        self.w4c_last3_doom(id);
                     }
                 }
             }
@@ -30171,6 +30179,7 @@ impl Game {
                     let o = self.obj_mut(id);
                     o.tapped = true;
                     o.sacrifice_at_end = true;
+                    self.w4c_last3_doom(id);
                     if let Some(c) = self.combat.as_mut() {
                         c.attackers.push(id); // CR 506.3a: attacking without being declared
                     }
@@ -31376,6 +31385,7 @@ impl Game {
                                 dies: Some((src, trigger, p)),
                             });
                             self.obj_mut(id).sacrifice_at_end = true;
+                            self.w4c_last3_doom(id);
                         }
                     }
                 }
@@ -34876,6 +34886,7 @@ impl Game {
                         if haste_and_sacrifice {
                             ob.granted = ob.granted.with(Keywords::HASTE);
                             ob.sacrifice_at_end = true;
+                            self.w4c_last3_doom(id);
                         }
                     }
                 }
@@ -41169,16 +41180,8 @@ impl Game {
                         self.move_to(c, Zone::Hand);
                     }
                 }
-                // "At the beginning of the end step, sacrifice this token."
-                let doomed: Vec<ObjId> = self
-                    .battlefield
-                    .iter()
-                    .copied()
-                    .filter(|&c| self.obj(c).sacrifice_at_end && !self.cant_be_sacrificed(c))
-                    .collect();
-                for c in doomed {
-                    self.move_to(c, Zone::Graveyard);
-                }
+                // "At the beginning of the end step, sacrifice this token." (game/w4c_last3.rs)
+                self.w4c_last3_end_step();
                 // "Exile them at the beginning of the next end step."
                 let exiled: Vec<ObjId> = self
                     .battlefield

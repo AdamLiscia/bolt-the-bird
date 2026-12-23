@@ -239,7 +239,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.lp_pd.cast_only_during_combat = true;
                 let back = lane(LpPdEffect::ReanimateHasteReturnAtEnd(0));
-                spell(d, vec![YOUR_CREATURE_CARD], vec![back, Effect::SneakAttack]);
+                let theirs = Effect::LaneW4cLast3(bolt_core::W4cLast3Effect::DoomedByTheirController);
+                spell(d, vec![YOUR_CREATURE_CARD], vec![back, Effect::SneakAttack, theirs]);
             },
         ),
         // ---- batch C ----

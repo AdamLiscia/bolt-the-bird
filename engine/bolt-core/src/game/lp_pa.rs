@@ -892,6 +892,7 @@ impl Game {
                     let o = self.obj_mut(c);
                     o.granted = o.granted.with(Keywords::HASTE);
                     o.sacrifice_at_end = true;
+                    self.w4c_last3_doom(c);
                 }
             }
             LpPaEffect::DamageSlotGreatestSharedType(slot) => {

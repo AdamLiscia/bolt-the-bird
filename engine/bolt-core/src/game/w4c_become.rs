@@ -359,6 +359,7 @@ impl Game {
         }
         if form.sacrificed_at_end {
             self.obj_mut(id).sacrifice_at_end = true;
+            self.w4c_last3_doom(id);
         }
     }
 }

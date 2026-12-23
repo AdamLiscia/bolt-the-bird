@@ -1020,7 +1020,10 @@ impl Game {
                 o.tapped |= tapped;
                 match after {
                     W4cAtktrigAfter::ExileAtEndOfCombat => o.exile_end_combat = true,
-                    W4cAtktrigAfter::SacrificeAtNextEndStep => o.sacrifice_at_end = true,
+                    W4cAtktrigAfter::SacrificeAtNextEndStep => {
+                        o.sacrifice_at_end = true;
+                        self.w4c_last3_doom(t);
+                    }
                     W4cAtktrigAfter::Stays => {}
                 }
                 made.push(t);
