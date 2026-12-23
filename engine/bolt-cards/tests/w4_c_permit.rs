@@ -804,6 +804,70 @@ fn hildibrand_returns_as_an_adventure_until_the_end_of_your_next_turn() {
     }
 }
 
+#[test]
+fn baral_and_kari_zev_cast_a_lesser_spell_of_a_shared_type_or_get_ragavan() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Baral and Kari Zev");
+        let first = hand(&mut g, 0, "Harmonize"); // {2}{G}{G} sorcery
+        let lesser = hand(&mut g, 0, "Divination"); // 3, sorcery
+        let other = hand(&mut g, 0, "Syphon Soul"); // 3, sorcery
+        let instant = hand(&mut g, 0, "Lightning Bolt");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Cast(first));
+        until_asked(&mut g);
+        let mut declined = g.clone();
+        // While the first spell is still on the stack, among sorceries of mana value 3 or less.
+        assert_eq!((g.pending, zone(&g, first)), (Pending::FreeCast(0), Zone::Stack));
+        assert!(can(&g, Action::Cast(lesser)) && can(&g, Action::Cast(other)));
+        assert!(
+            !castable(&g, instant) && !castable(&g, bears),
+            "no shared card type"
+        );
+        let lands = tapped_lands(&g, 0);
+        act(&mut g, Action::Cast(lesser));
+        settle(&mut g);
+        assert_eq!(tapped_lands(&g, 0), lands, "without paying");
+        assert_eq!((zone(&g, lesser), zone(&g, other)), (Zone::Graveyard, Zone::Hand));
+        assert!(tokens(&g, 0, "First Mate Ragavan").is_empty(), "they did");
+
+        act(&mut declined, Action::PassPriority);
+        let made = |g: &Game| tokens(g, 0, "First Mate Ragavan");
+        assert_eq!(made(&declined).len(), 1, "before the first spell resolves");
+        assert_eq!(zone(&declined, first), Zone::Stack);
+        let ragavan = made(&declined)[0];
+        assert!(declined.keywords(ragavan).has(Keywords::HASTE));
+        settle(&mut declined);
+        // Not the second one that turn; the first one on another player's turn, yes.
+        act(&mut declined, Action::Cast(instant));
+        run(&mut declined, pick(vec![Target::Player(n - 1)]));
+        assert_eq!(made(&declined), vec![ragavan]);
+        next_turn(&mut declined);
+        assert!(!declined.keywords(ragavan).has(Keywords::HASTE));
+    }
+}
+
+/// "Lesser", not equal; with nothing to cast there's no window, just the token.
+#[test]
+fn baral_and_kari_zev_with_no_lesser_spell_make_ragavan_on_any_turn() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Baral and Kari Zev");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let same = hand(&mut g, 0, "Shock"); // 1 as well
+        advance(&mut g, |g| g.active == 1 && g.pending == Pending::Priority(0));
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(n - 1)));
+        while tokens(&g, 0, "First Mate Ragavan").is_empty() {
+            assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!((zone(&g, bolt), zone(&g, same)), (Zone::Stack, Zone::Hand));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "First Mate Ragavan").len(), 1);
+    }
+}
+
 /// A lane card far from play turns the hooks on; the same game offers the same choices without it.
 #[test]
 fn games_without_these_cards_stay_the_same() {

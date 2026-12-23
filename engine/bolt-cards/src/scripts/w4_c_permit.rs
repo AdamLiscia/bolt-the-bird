@@ -184,11 +184,23 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::TurnedFaceUp, vec![], vec![op(Op::NewTargetsForOthers { below: u16::MAX })]);
             },
         ),
+        "Baral and Kari Zev" => s(
+            &[
+                "Whenever you cast your first instant or sorcery spell each turn, you may cast a spell with lesser mana value that shares a card type with it from your hand without paying its mana cost. If you don't, create First Mate Ragavan, a legendary 2/1 red Monkey Pirate creature token. It gains haste until end of turn.",
+            ],
+            |d, t| {
+                d.mana_ext.w4c_permit.on = true;
+                let def = t.grown("first_mate_ragavan");
+                let cast = op(Op::CastSharingTypeOrToken { def });
+                on(d, When::W4cPermitFirstInstantOrSorcery, vec![], vec![cast]);
+            },
+        ),
         _ => None,
     }
 }
 
 pub const W4_C_PERMIT_SCRIPTED: &[&str] = &[
+    "Baral and Kari Zev",
     "Boltbender",
     "Deeproot Historian",
     "Elsha of the Infinite",
