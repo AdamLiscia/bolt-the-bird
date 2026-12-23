@@ -727,7 +727,11 @@ impl Game {
                 let n: i32 = self.w3ch_offer(k, x).iter().map(|e| e.1).sum();
                 v.extend((1..=n.min(k.left).min(255)).map(|i| Action::Mode(i as u8)));
             }
-            Some(x) => v.extend(self.w3ch_offer(k, x).iter().map(|e| Action::Mode(e.0))),
+            Some(x) => {
+                let kinds: Vec<u8> = self.w3ch_offer(k, x).iter().map(|e| e.0).collect();
+                let numbers = w4c_fill9::offered_numbers(&kinds); // game/w4c_fill9.rs
+                v.extend(numbers.into_iter().map(Action::Mode));
+            }
             None => v.extend(
                 k.from
                     .iter()
@@ -813,7 +817,10 @@ impl Game {
                     k.at = None;
                     let (c, n) = match offer.first() {
                         Some(&(c, _)) if k.by_number => (c, i32::from(m)),
-                        _ => (m, 1),
+                        _ => {
+                            let kinds: Vec<u8> = offer.iter().map(|e| e.0).collect();
+                            (w4c_fill9::number_meant(&kinds, m).unwrap_or(m), 1)
+                        }
                     };
                     k.chosen.push((x, c, n));
                     k.left -= n;

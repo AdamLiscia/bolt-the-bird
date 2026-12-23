@@ -147,7 +147,8 @@ impl Game {
                 Some(cards.iter().copied().map(Action::Pick).collect())
             }
             Decision::W3cPRemoveCounter { kinds, .. } => {
-                Some(kinds.iter().map(|&k| Action::Mode(k)).collect())
+                let numbers = w4c_fill9::offered_numbers(kinds); // game/w4c_fill9.rs
+                Some(numbers.into_iter().map(Action::Mode).collect())
             }
             Decision::W3cPStackAbility { options, .. } => {
                 Some((0..options.len()).map(|i| Action::Mode(i as u8)).collect())
@@ -245,10 +246,11 @@ impl Game {
                     n,
                     target,
                     left,
-                    ..
+                    kinds,
                 },
-                Action::Mode(k),
+                Action::Mode(m),
             ) => {
+                let k = w4c_fill9::number_meant(&kinds, m).unwrap_or(m);
                 self.w3cp.counters.push((target, k));
                 if target != source {
                     // Tekuthal: that permanent's counter goes, then the next is asked for.

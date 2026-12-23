@@ -376,7 +376,9 @@ fn linked(g: &mut Game, n: i32) -> ObjId {
 
 const OWN: u8 = 9;
 const STUN: u8 = 2;
-const FEATHER: u8 = bolt_core::W4C_COUNTERS2_FEATHER;
+/// The first kind another card names, as it's offered: numbers from 100 up are the engine's own.
+const OFFERED_NAMED: u8 = 96;
+const OFFERED_DEFENSE: u8 = 95;
 
 /// The number of keyword `k`'s counters.
 fn code(k: Keywords) -> u8 {
@@ -509,10 +511,38 @@ fn nesting_grounds_keeps_the_kinds_name() {
         untap_basics(&mut g);
         assert!(!can(&g, Action::Activate(pit, 1)), "two charge counters");
         // The nest counter goes back as one.
-        let nest = g.w3ch_counters(pit).iter().find(|k| k.0 >= 200).map(|k| k.0);
-        let nest = Action::Mode(nest.expect("a kind of its own"));
-        grounds(&mut g, land, pit, doll, vec![nest]);
+        let nest = g.w3ch_counters(pit).iter().find(|k| k.0 >= 100).map(|k| k.0);
+        assert!(nest.is_some(), "a kind of its own");
+        grounds(&mut g, land, pit, doll, vec![Action::Mode(OFFERED_NAMED)]);
         assert_eq!((kinds(&g, doll), kinds(&g, pit), all(&g, pit)), (1, 1, 1));
+    }
+}
+
+/// The numbers offered stay below 100: a defense counter's is 95, and one more or one less is a defense
+/// counter.
+#[test]
+fn defense_counters_are_offered_by_a_number_below_a_hundred() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let land = put(&mut g, 0, "Nesting Grounds");
+        put(&mut g, 0, "Ichormoon Gauntlet");
+        let siege = put(&mut g, 0, "Invasion of Theros // Ephara, Ever-Sheltering");
+        g.objects[siege.0 as usize].defense = 4;
+        g.objects[siege.0 as usize].shield_counters = 1;
+        let foe = put(&mut g, q, "Grizzly Bears");
+        act(&mut g, Action::Activate(land, 0));
+        act(&mut g, Action::Target(obj(siege)));
+        act(&mut g, Action::Target(obj(foe)));
+        let mut offered = Vec::new();
+        run(&mut g, |g| {
+            offered = g.legal_actions();
+            Action::Mode(OFFERED_DEFENSE)
+        });
+        assert_eq!(offered, [12, OFFERED_DEFENSE].map(Action::Mode));
+        assert_eq!((g.obj(siege).defense, all(&g, foe)), (3, 1));
+        let more = vec![Action::Target(obj(siege)), Action::Mode(OFFERED_DEFENSE)];
+        cast(&mut g, "Sol Ring", answers(more));
+        assert_eq!((g.obj(siege).defense, g.obj(siege).shield_counters), (4, 1));
     }
 }
 
@@ -702,6 +732,23 @@ fn twitching_doll_makes_a_spider_for_every_counter() {
     }
 }
 
+// ---- Agent's Toolkit ----
+
+/// "Enters with a +1/+1 counter, a flying counter, a deathtouch counter, and a shield counter": two of
+/// each with Doubling Season (the half that lane fill9's own test leaves out).
+#[test]
+fn agents_toolkit_with_doubling_season_has_two_of_each() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Doubling Season");
+        let kit = cast(&mut g, "Agent's Toolkit", first);
+        for k in [0, 12, code(Keywords::FLYING), code(Keywords::DEATHTOUCH)] {
+            assert_eq!(on(&g, kit, k), 2, "kind {k}");
+        }
+        assert_eq!(all(&g, kit), 8);
+    }
+}
+
 // ---- The Ozolith ----
 
 /// Seat 0's next combat: The Ozolith's counters go on `to`, or stay.
@@ -806,7 +853,7 @@ fn the_ozolith_keeps_each_creatures_counters_and_names() {
         let named: Vec<i32> = g
             .w3ch_counters(oz)
             .iter()
-            .filter(|k| k.0 == OWN || k.0 >= 200)
+            .filter(|k| k.0 == OWN || k.0 >= 100)
             .map(|k| k.1)
             .collect();
         assert!(named == [3, 1] || named == [1, 3], "{named:?}");

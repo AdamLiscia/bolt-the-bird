@@ -24459,7 +24459,10 @@ impl Game {
             d @ Decision::AttachAura { .. } => self.attach_aura_actions(p, d),
             Decision::DiscardThenIfInstantOrSorcery => hand.iter().copied().map(Action::Pick).collect(),
             Decision::DiscardMayCastFree { .. } => hand.iter().copied().map(Action::Pick).collect(),
-            Decision::ChooseCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
+            Decision::ChooseCounterKind { kinds, .. } => {
+                let numbers = w4c_fill9::offered_numbers(kinds); // game/w4c_fill9.rs
+                numbers.into_iter().map(Action::Mode).collect()
+            }
             Decision::PumpOrShrink { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::ReanimateAllOfType { options } => (0..options.len() as u8).map(Action::Mode).collect(),
             Decision::ExileYoursUntilLeaves { source, picked, .. } => self
@@ -24479,7 +24482,10 @@ impl Game {
                 .map(Action::Pick)
                 .chain([Action::No])
                 .collect(),
-            Decision::MoveCounterKind { kinds, .. } => kinds.iter().map(|&k| Action::Mode(k)).collect(),
+            Decision::MoveCounterKind { kinds, .. } => {
+                let numbers = w4c_fill9::offered_numbers(kinds); // game/w4c_fill9.rs
+                numbers.into_iter().map(Action::Mode).collect()
+            }
             Decision::CreatureFromHandAttackingMaxMv { max } => {
                 let mut v: Vec<Action> = self
                     .hand_cards_mv_at_most(p, *max, true)
@@ -27757,7 +27763,8 @@ impl Game {
                     self.sacrifice_creature_or_walker_next(q, after);
                 }
             }
-            (Decision::MoveCounterKind { from, to, .. }, Action::Mode(k)) => {
+            (Decision::MoveCounterKind { from, to, kinds }, Action::Mode(m)) => {
+                let k = w4c_fill9::number_meant(&kinds, m).unwrap_or(m);
                 if self.obj(from).zone == Zone::Battlefield && self.obj(to).zone == Zone::Battlefield {
                     self.move_counter_kind(p, from, to, k);
                 }
@@ -27806,7 +27813,8 @@ impl Game {
                     });
                 }
             }
-            (Decision::ChooseCounterKind { target, .. }, Action::Mode(k)) => {
+            (Decision::ChooseCounterKind { target, kinds }, Action::Mode(m)) => {
+                let k = w4c_fill9::number_meant(&kinds, m).unwrap_or(m);
                 if self.obj(target).zone == Zone::Battlefield {
                     self.w4c_kwcounters2_one_more(p, target, k);
                 }

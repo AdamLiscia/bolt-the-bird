@@ -1054,7 +1054,9 @@ impl Game {
             }
             Some(W4cCounters2Pick::Another { left, .. }) => {
                 let kinds = left.first().map_or(Vec::new(), |&x| self.w3ch_counters(x));
-                let mut v: Vec<Action> = kinds.iter().map(|k| Action::Mode(k.0)).collect();
+                let kinds: Vec<u8> = kinds.iter().map(|k| k.0).collect();
+                let numbers = w4c_fill9::offered_numbers(&kinds); // game/w4c_fill9.rs
+                let mut v: Vec<Action> = numbers.into_iter().map(Action::Mode).collect();
                 v.push(Action::No);
                 v
             }
@@ -1082,8 +1084,9 @@ impl Game {
             ) => {
                 if !left.is_empty() {
                     let x = left.remove(0);
-                    if let Action::Mode(k) = a {
-                        chosen.push((x, k));
+                    if let Action::Mode(m) = a {
+                        let kinds: Vec<u8> = self.w3ch_counters(x).iter().map(|k| k.0).collect();
+                        chosen.push((x, w4c_fill9::number_meant(&kinds, m).unwrap_or(m)));
                     }
                 }
                 self.w4cc2.pick = Some(W4cCounters2Pick::Another { player, left, chosen });
