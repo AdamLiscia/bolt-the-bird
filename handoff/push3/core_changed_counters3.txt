@@ -64,4 +64,10 @@ Gisa, Glorious Resurrector	counters3: her creatures gain decayed without a decay
 Meathook Massacre II	counters3: a card it returned, back in hand and cast again, no longer enters with a finality counter (CR 400.7)
 Scavenger's Talent	counters3: a card it returned, back in hand and cast again, no longer enters with a finality counter (CR 400.7)
 Lae'zel, Vlaakith's Champion	counters3: "that many plus one" now sees every kind of counter its controller puts on a creature or planeswalker they control (keyword, finality, stun, -1/-1, own kinds, lore and so on), costs and wither or infect damage included; before only +1/+1, loyalty, proliferate and some energy
+Lae'zel, Vlaakith's Champion	counters3: "or on yourself" now counts for every counter its controller puts on themselves (poison, toxic and infect damage, energy, experience, rad, proliferate); before only energy and proliferate
+Lae'zel, Vlaakith's Champion	counters3: with Vorinclex, Monstrous Raider, proliferating yourself now applies her plus one before Vorinclex's doubling or halving; before it came after
 # Known limit, order of replacements (CR 616.1e, the affected player chooses): always plus one, then Doubling Season, then Vorinclex.
+# The same limit for counters on a player: CR 616.1 "the affected object's controller (or its owner if it has no controller) or the affected player
+# chooses one to apply", and 616.1e "Any of the applicable replacement and/or prevention effects may be chosen." So the player who gets the counters
+# should choose the order (proliferating yourself with Lae'zel and Vorinclex: you). The engine chooses for them, always plus one before Vorinclex,
+# also where that isn't what they'd want (poison). Open question with f3.
