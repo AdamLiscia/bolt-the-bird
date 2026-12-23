@@ -244,7 +244,13 @@ impl Game {
 
     // ---- what happens to the set ----
 
-    fn w4cmass_acts(&mut self, item: &StackItem, legal: &[bool], set: Vec<ObjId>, acts: &[W4cMassAct]) {
+    pub(super) fn w4cmass_acts(
+        &mut self,
+        item: &StackItem,
+        legal: &[bool],
+        set: Vec<ObjId>,
+        acts: &[W4cMassAct],
+    ) {
         let (p, src) = (item.controller, item.source);
         let mut stripped = false;
         let here = |g: &Game| -> Vec<ObjId> {
@@ -707,7 +713,7 @@ impl Game {
 
     /// Every creature type a creature on the battlefield has, then "" for a type none of them has
     /// (any other type does exactly the same).
-    fn w4cmass_creature_types(&self) -> Vec<String> {
+    pub(super) fn w4cmass_creature_types(&self) -> Vec<String> {
         let mut options: Vec<String> = Vec::new();
         for &x in &self.battlefield {
             if !self.types_of(x).creature {

@@ -1426,6 +1426,7 @@ mod tests {
             scripts::W3_C_C_SCRIPTED,
             scripts::W3_C_D_SCRIPTED,
             scripts::W4_C_ONEOFF2_SCRIPTED,
+            scripts::W4_C_EACHPICK_SCRIPTED,
             scripts::W3_C_E_SCRIPTED,
             scripts::W3_C_F_SCRIPTED,
             scripts::W3_C_G_SCRIPTED,

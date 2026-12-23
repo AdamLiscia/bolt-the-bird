@@ -2101,6 +2101,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "zombie_1_1_white",                        // On Wings of Gold, Wizened Mentor
     "vampire_1_1_black_lifelink",              // Sorin, Lord of Innistrad
     "construct_1_1_artifact",                  // Oni-Cult Anvil
+    "treefolk_x_green",                        // Sylvan Offering
+    "demon_x_black_flying",                    // Reign of the Pit
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4618,6 +4620,25 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             st.condition = Some(StaticCondition::W3cFArtifactEntered);
             Some(d)
         }
+        // Sylvan Offering: "an X/X green Treefolk creature token" (0/0 here: the effect that makes it
+        // sets X).
+        "treefolk_x_green" => Some(token(
+            "Treefolk",
+            "Treefolk",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Reign of the Pit: "an X/X black Demon creature token with flying" (as above).
+        "demon_x_black_flying" => Some(token(
+            "Demon",
+            "Demon",
+            0,
+            0,
+            Keywords::FLYING,
+            [false, false, true, false, false],
+        )),
         // Printlifter Ooze: a 0/0 green Ooze creature token with trample.
         "ooze_x_green_trample" => Some(token(
             "Ooze",
@@ -5335,6 +5356,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_c::script(name))
         .or_else(|| w3_c_d::script(name))
         .or_else(|| w4_c_oneoff2::script(name))
+        .or_else(|| w4_c_eachpick::script(name))
         .or_else(|| w3_c_e::script(name))
         .or_else(|| w3_c_f::script(name))
         .or_else(|| w3_c_g::script(name))
@@ -5802,6 +5824,8 @@ mod w3_c_d;
 pub use w3_c_d::W3_C_D_SCRIPTED;
 mod w4_c_oneoff2;
 pub use w4_c_oneoff2::W4_C_ONEOFF2_SCRIPTED;
+mod w4_c_eachpick;
+pub use w4_c_eachpick::W4_C_EACHPICK_SCRIPTED;
 mod w3_c_e;
 pub use w3_c_e::W3_C_E_SCRIPTED;
 mod w3_c_f;
@@ -9702,6 +9726,7 @@ mod one_script_per_card {
             ("w3_c_c", W3_C_C_SCRIPTED),
             ("w3_c_d", W3_C_D_SCRIPTED),
             ("w4_c_oneoff2", W4_C_ONEOFF2_SCRIPTED),
+            ("w4_c_eachpick", W4_C_EACHPICK_SCRIPTED),
             ("w3_c_e", W3_C_E_SCRIPTED),
             ("w3_c_f", W3_C_F_SCRIPTED),
             ("w3_c_g", W3_C_G_SCRIPTED),

@@ -190,6 +190,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Cards push 4, core lane oneoff2: more one-off pieces (game/w4c_oneoff2.rs).
 pub mod w4c_oneoff2;
+// Cards push 4, core lane eachpick: each player chooses, in turn order (game/w4c_eachpick.rs).
+pub mod w4c_eachpick;
 // Core lane mass (cards push 4): effects on everything that passes a list of tests (game/w4c_mass.rs).
 pub mod w4c_mass;
 // Push 4 core, lane batch: combat-damage triggers for a group (game/w4c_batch.rs).
@@ -2691,6 +2693,8 @@ pub enum LpPbWhy {
     W3cHPick(w3c_h::W3cHAsk),
     /// Cards push 4, core lane oneoff2: see [`w4c_oneoff2::W4cOneoff2Ask`].
     W4cOneoff2Pick(w4c_oneoff2::W4cOneoff2Ask),
+    /// Cards push 4, core lane eachpick: see [`w4c_eachpick::W4cEachpickAsk`].
+    W4cEachpickPick(w4c_eachpick::W4cEachpickAsk),
     /// Core lane mass (game/w4c_mass.rs), "Choose odd or even": `Mode(0)` even, `Mode(1)` odd.
     W4cMassOddOrEven,
     /// Push 4 core, lane batch's questions, one value each (game/w4c_batch.rs).
@@ -3658,6 +3662,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
     pub w4c_oneoff2: w4c_oneoff2::W4cOneoff2State,
+    /// Cards push 4, core lane eachpick: game/w4c_eachpick.rs.
+    pub w4c_eachpick: w4c_eachpick::W4cEachpickState,
     /// Push 4, lane bugs11: game/w4c_bugs11.rs.
     pub w4c_bugs11: w4c_bugs11::W4cBugs11State,
     /// Core lane mass: choices made as an effect resolves, attacks watched (game/w4c_mass.rs).
@@ -4178,6 +4184,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4c_oneoff2: w4c_oneoff2::W4cOneoff2State::default(),
+            w4c_eachpick: w4c_eachpick::W4cEachpickState::default(),
             w4c_bugs11: w4c_bugs11::W4cBugs11State::default(),
             w4cmass: w4c_mass::W4cMassState::default(),
             w4cbatch: w4c_batch::W4cBatchState::default(),
@@ -8383,6 +8390,7 @@ impl Game {
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        pinned.extend(self.w4c_eachpick_pinned()); // chosen or revealed (game/w4c_eachpick.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -35725,6 +35733,7 @@ impl Game {
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW4cOneoff2(e) => self.w4c_oneoff2_effect(item, legal, e), // game/w4c_oneoff2.rs
+            Effect::LaneW4cEachpick(e) => self.w4c_eachpick_effect(item, legal, e), // game/w4c_eachpick.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),

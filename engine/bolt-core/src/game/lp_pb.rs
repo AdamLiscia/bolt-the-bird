@@ -1223,6 +1223,7 @@ impl Game {
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::W4cOneoff2Pick(k) => self.w4c_oneoff2_answer(k, source, player, a),
+                LpPbWhy::W4cEachpickPick(k) => self.w4c_eachpick_answer(k, player, a),
                 LpPbWhy::W4cMassOddOrEven => self.w4cmass.chosen_odd = Some(a == Action::Mode(1)),
                 LpPbWhy::W4cBatchPick(ask) => self.w4cbatch_answer(source, player, ask, a), // game/w4c_batch.rs
                 LpPbWhy::GrowCounterOnto => {
@@ -1325,6 +1326,11 @@ impl Game {
                 player,
                 why: LpPbWhy::W4cOneoff2Pick(k),
             } => self.w4c_oneoff2_legal(*k, *source, *player), // game/w4c_oneoff2.rs
+            Decision::LpPbAsk {
+                source,
+                player,
+                why: LpPbWhy::W4cEachpickPick(k),
+            } => self.w4c_eachpick_legal(*k, *source, *player), // game/w4c_eachpick.rs
             Decision::LpPbAsk { player, why, .. } => match why {
                 LpPbWhy::GrPdMayDraw
                 | LpPbWhy::GrPdGluntchCounters
@@ -1373,7 +1379,7 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
-                LpPbWhy::W4cOneoff2Pick(_) => Vec::new(), // above
+                LpPbWhy::W4cOneoff2Pick(_) | LpPbWhy::W4cEachpickPick(_) => Vec::new(), // above
                 LpPbWhy::W4cMassOddOrEven => vec![Action::Mode(0), Action::Mode(1)],
                 LpPbWhy::W4cBatchPick(ask) => self.w4cbatch_legal(*player, *ask),
                 LpPbWhy::GrowTalentReturn => self

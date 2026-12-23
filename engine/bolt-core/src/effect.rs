@@ -4184,6 +4184,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Cards push 4, core lane oneoff2: game/w4c_oneoff2.rs.
     LaneW4cOneoff2(crate::game::w4c_oneoff2::W4cOneoff2Effect),
+    /// Cards push 4, core lane eachpick: "each player chooses" (game/w4c_eachpick.rs).
+    LaneW4cEachpick(crate::game::w4c_eachpick::W4cEachpickEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -9793,6 +9795,8 @@ pub enum W3cHEffect {
     /// The card a `SearchTo::LpPaHold` search found goes onto the battlefield tapped, or into your
     /// hand.
     PutFound { battlefield: bool },
+}
+
 /// Core lane mass (cards push 4): effects on everything that passes a list of tests
 /// ([`Effect::LaneW4cMass`]), resolved in game/w4c_mass.rs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
