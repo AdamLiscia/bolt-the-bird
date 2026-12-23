@@ -123,6 +123,23 @@ fn settle(g: &mut Game) {
     run(g, first);
 }
 
+/// Seat 0's basic lands untap, so that each spell a test casts can be paid for.
+fn untap_basics(g: &mut Game) {
+    let mine: Vec<ObjId> = g.permanents(0).filter(|&x| g.types_of(x).basic).collect();
+    for x in mine {
+        g.objects[x.0 as usize].tapped = false;
+    }
+}
+
+/// Seat 0 casts `spell` at `t` and everything resolves.
+fn zap(g: &mut Game, spell: &str, t: ObjId) {
+    untap_basics(g);
+    let s = hand(g, 0, spell);
+    act(g, Action::Cast(s));
+    act(g, Action::Target(obj(t)));
+    settle(g);
+}
+
 fn hand_len(g: &Game, p: usize) -> usize {
     g.players[p].hand.len()
 }
@@ -190,7 +207,7 @@ fn path_of_the_pyromancer_pays_back_red_mana_and_draws_one_more() {
     for n in [2, 4] {
         for k in [0, 3] {
             let mut g = multi(n);
-            let others: Vec<usize> = (1..n).map(|q| hand_len(&g, q)).collect();
+            let others: Vec<ObjId> = (1..n).map(|q| hand(&mut g, q, "Lightning Bolt")).collect();
             let cards: Vec<ObjId> = (0..k).map(|_| hand(&mut g, 0, "Grizzly Bears")).collect();
             for _ in 0..k + 1 {
                 library(&mut g, 0, "Forest");
@@ -201,8 +218,9 @@ fn path_of_the_pyromancer_pays_back_red_mana_and_draws_one_more() {
             assert!(cards.iter().all(|&c| zone(&g, c) == Zone::Graveyard));
             assert_eq!(g.players[0].pool.iter().filter(|m| m.colors[3]).count(), k);
             assert_eq!(hand_len(&g, 0), k + 1, "with no cards, still one");
-            let now: Vec<usize> = (1..n).map(|q| hand_len(&g, q)).collect();
-            assert_eq!(now, others, "only yours");
+            for (q, &c) in (1..n).zip(&others) {
+                assert_eq!(g.players[q].hand, [c], "only yours");
+            }
         }
     }
 }
@@ -243,10 +261,7 @@ fn path_of_the_schemer_takes_a_creature_card_from_any_graveyard_as_an_artifact()
         turn_of(&mut g, 3 + n as u32, 0);
         assert!(g.types_of(angel).artifact);
         for name in ["Murder", "Reanimate"] {
-            let spell = hand(&mut g, 0, name);
-            act(&mut g, Action::Cast(spell));
-            act(&mut g, Action::Target(Target::Object(angel)));
-            settle(&mut g);
+            zap(&mut g, name, angel);
         }
         assert_eq!(zone(&g, angel), Zone::Battlefield);
         assert!(!g.types_of(angel).artifact && g.types_of(angel).creature);
@@ -266,6 +281,7 @@ fn path_of_the_schemer_without_a_creature_card_changes_nothing_later() {
     assert!(matches!(g.pending, Pending::Priority(_)) && g.items.is_empty());
     // The next card picked the same way, by Extract from Darkness, is no artifact.
     let bears = graveyard(&mut g, 2, "Grizzly Bears");
+    untap_basics(&mut g);
     let extract = hand(&mut g, 0, "Extract from Darkness");
     act(&mut g, Action::Cast(extract));
     until_asked(&mut g);
@@ -300,4 +316,28 @@ fn path_of_the_schemer_ends_with_a_caster_who_leaves() {
     settle(&mut g);
     assert_eq!((zone(&g, bears), g.obj(bears).controller), (Zone::Battlefield, 1));
     assert!(!g.types_of(bears).artifact);
+}
+
+/// A card that can't enter stays a card in the graveyard: returned by another spell once it can, it's no
+/// artifact.
+#[test]
+fn path_of_the_schemer_leaves_a_card_that_could_not_enter_as_it_was() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        for lock in ["Grafdigger's Cage", "Soulless Jailer"] {
+            let mut g = multi(n);
+            let lock = put(&mut g, q, lock);
+            let bears = graveyard(&mut g, 0, "Grizzly Bears");
+            let path = hand(&mut g, 0, "Path of the Schemer");
+            act(&mut g, Action::Cast(path));
+            until_asked(&mut g);
+            act(&mut g, Action::Pick(bears));
+            settle(&mut g);
+            assert_eq!(zone(&g, bears), Zone::Graveyard);
+            zap(&mut g, "Disenchant", lock);
+            assert_eq!(zone(&g, lock), Zone::Graveyard);
+            zap(&mut g, "Reanimate", bears);
+            assert_eq!(zone(&g, bears), Zone::Battlefield);
+            assert!(!g.types_of(bears).artifact && g.types_of(bears).creature);
+        }
+    }
 }
