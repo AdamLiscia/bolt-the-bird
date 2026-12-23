@@ -371,14 +371,22 @@ fn yennett_draws_an_even_card_or_a_land_without_asking() {
 
 #[test]
 fn a_spell_that_yennett_cast_and_that_is_countered_still_counts_as_cast() {
-    let mut g = multi(2);
-    let yennett = put(&mut g, 0, "Yennett, Cryptic Sovereign");
-    let lions = on_top(&mut g, 0, "Savannah Lions");
-    let before = hands(&g)[0];
-    attack(&mut g, &[yennett], 1, first);
-    act(&mut g, Action::Cast(lions));
-    g.move_card(lions, Zone::Graveyard);
-    assert_eq!(hands(&g)[0], before, "no card for a spell that was cast");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let yennett = put(&mut g, 0, "Yennett, Cryptic Sovereign");
+        let lions = on_top(&mut g, 0, "Savannah Lions");
+        let counter = hand(&mut g, 1, "Counterspell");
+        let before = hands(&g)[0];
+        attack(&mut g, &[yennett], 1, first);
+        act(&mut g, Action::Cast(lions));
+        assert_eq!(g.obj(lions).zone, Zone::Stack);
+        while g.pending != Pending::Priority(1) {
+            act(&mut g, Action::PassPriority);
+        }
+        cast_with(&mut g, counter, pick(vec![Target::Object(lions)]));
+        assert_eq!(g.obj(lions).zone, Zone::Graveyard, "countered, {n} seats");
+        assert_eq!(hands(&g)[0], before, "no card for a spell that was cast");
+    }
 }
 
 #[test]
@@ -1901,5 +1909,163 @@ fn skeleton_crew_doesnt_see_itself_leave_the_graveyard() {
         activate(&mut g, skeleton, 0, first);
         assert_eq!(g.obj(skeleton).zone, Zone::Battlefield);
         assert_eq!(tokens(&g, 0, CREW_TOKEN).len(), 1, "it sees others, {n} seats");
+    }
+}
+
+// ---------------------------------------------------------------- Whose "draw a card" blitz is (CR 702.152a)
+
+/// "Colossal Dreadmaw" cast with Henzie's blitz.
+fn blitzed_maw(g: &mut Game) -> ObjId {
+    let maw = hand(g, 0, "Colossal Dreadmaw");
+    cast_way(g, maw, first);
+    assert!(g.keywords(maw).has(Keywords::HASTE) && g.obj(maw).sacrifice_at_end);
+    maw
+}
+
+#[test]
+fn a_blitzed_creature_draws_its_card_with_henzie_gone() {
+    for n in [2, 4] {
+        for seed in 0..4 {
+            let mut g = multi(n);
+            let henzie = put(&mut g, 0, HENZIE);
+            let maw = blitzed_maw(&mut g);
+            g.move_card(henzie, Zone::Hand);
+            g.determinize(1, seed); // his card is a hidden one now
+            let cards = hands(&g);
+            to_end_step(&mut g);
+            settle(&mut g);
+            assert_eq!(g.obj(maw).zone, Zone::Graveyard);
+            assert_eq!(hands(&g)[0], cards[0] + 1, "seed {seed}, {n} seats");
+            assert_eq!(hands(&g)[1..], cards[1..]);
+        }
+    }
+}
+
+#[test]
+fn a_blitzed_creature_draws_its_card_as_a_copy_of_henzie_dies_with_it() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let henzie = put(&mut g, 0, HENZIE);
+        let double = hand(&mut g, 0, "Spark Double");
+        cast_with(&mut g, double, |g| {
+            let l = g.legal_actions();
+            let copy = Action::Pick(henzie);
+            if l.contains(&copy) {
+                copy
+            } else {
+                l[0]
+            }
+        });
+        assert_eq!(g.def_of(double).name, HENZIE);
+        g.move_card(henzie, Zone::Exile);
+        untap_all(&mut g, 0);
+        let maw = blitzed_maw(&mut g);
+        untap_all(&mut g, 0);
+        let wrath = hand(&mut g, 0, "Day of Judgment");
+        let cards = hand_len(&g, 0);
+        cast_with(&mut g, wrath, first);
+        assert_eq!(
+            (g.obj(maw).zone, g.obj(double).zone),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+        assert_eq!(
+            hand_len(&g, 0),
+            cards,
+            "Day of Judgment gone, one card drawn, {n} seats"
+        );
+    }
+}
+
+fn hand_len(g: &Game, p: usize) -> usize {
+    g.players[p].hand.len()
+}
+
+/// CR 603.3a: the player who controlled it as it died draws, for a given and for a printed blitz.
+#[test]
+fn whoever_controls_the_blitzed_creature_as_it_dies_draws() {
+    for n in [2, 4] {
+        for printed in [false, true] {
+            let mut g = multi(n);
+            let c = if printed {
+                let jaxis = hand(&mut g, 0, "Jaxis, the Troublemaker");
+                act(&mut g, Action::CastAlternative(jaxis));
+                settle(&mut g);
+                assert!(g.keywords(jaxis).has(Keywords::HASTE));
+                jaxis
+            } else {
+                put(&mut g, 0, HENZIE);
+                blitzed_maw(&mut g)
+            };
+            let q = n - 1;
+            g.objects[c.0 as usize].controller = q; // that player has taken it
+            untap_all(&mut g, 0);
+            let murder = hand(&mut g, 0, "Murder");
+            let cards = hands(&g);
+            cast_with(&mut g, murder, pick(vec![Target::Object(c)]));
+            assert_eq!(g.obj(c).zone, Zone::Graveyard);
+            let mut want = cards.clone();
+            want[0] -= 1; // Murder
+            want[q] += 1;
+            assert_eq!(hands(&g), want, "printed: {printed}, {n} seats");
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Firkraag: every "attacks if able"
+
+/// Declares an attack for each of `of`, the first it can make now.
+fn attack_as_they_must(g: &mut Game, of: &[ObjId]) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for &c in of {
+        let a = g.legal_actions().into_iter().find(|a| match *a {
+            Action::Attack(x) | Action::AttackPlayer(x, _) => x == c,
+            _ => false,
+        });
+        act(g, a.expect("it can attack"));
+    }
+    act(g, Action::FinishAttacks);
+    settle(g);
+}
+
+#[test]
+fn firkraag_counts_encore_tokens() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let firkraag = put(&mut g, 0, "Firkraag, Cunning Instigator");
+        let soprano = graveyard(&mut g, 0, "Spellbinding Soprano");
+        activate(&mut g, soprano, 0, first);
+        let made = tokens(&g, 0, "Spellbinding Soprano");
+        assert_eq!(made.len(), n - 1);
+        let cards = hand_len(&g, 0);
+        attack_as_they_must(&mut g, &made);
+        to_main2(&mut g);
+        for q in 1..n {
+            assert_eq!(g.players[q].life, 38, "seat {q} of {n}");
+        }
+        assert_eq!(hand_len(&g, 0), cards + n - 1, "{n} seats");
+        assert_eq!(g.power(firkraag), 3 + n as i32 - 1);
+    }
+}
+
+#[test]
+fn firkraag_counts_ruhan_unless_his_attack_had_to_be_paid_for() {
+    for n in [2, 4] {
+        for prison in [false, true] {
+            let mut g = multi(n);
+            let firkraag = put(&mut g, 0, "Firkraag, Cunning Instigator");
+            let ruhan = put(&mut g, 0, "Ruhan of the Fomori");
+            for q in 1..n {
+                if prison {
+                    put(&mut g, q, "Ghostly Prison");
+                }
+            }
+            let cards = hand_len(&g, 0);
+            attack_as_they_must(&mut g, &[ruhan]);
+            to_main2(&mut g);
+            assert_eq!((1..n).filter(|&q| g.players[q].life == 33).count(), 1, "he hit");
+            let one = usize::from(!prison);
+            assert_eq!(hand_len(&g, 0), cards + one, "prison: {prison}, {n} seats");
+            assert_eq!(g.power(firkraag), 3 + one as i32);
+        }
     }
 }
