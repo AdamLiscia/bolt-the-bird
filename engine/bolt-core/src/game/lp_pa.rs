@@ -4141,9 +4141,7 @@ impl Game {
     /// Generous Patron: counters were put on creature `id`; "you" is the resolving item's controller.
     pub(super) fn lppa_counters_put(&mut self, id: ObjId) {
         let owner = self.obj(id).controller;
-        let Some(p) = self.resolving.as_ref().map(|r| r.item.controller) else {
-            return;
-        };
+        let p = self.counter_putter(owner);
         if p == owner {
             return;
         }

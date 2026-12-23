@@ -1081,6 +1081,46 @@ fn gilraen_returns_the_card_now_or_later_with_counters() {
 }
 
 #[test]
+fn gilraens_counters_are_put_at_once_by_the_creatures_controller() {
+    for n in [2, 4] {
+        for owner in [0, aim(n)] {
+            let mut g = multi(n);
+            let q = aim(n);
+            let gilraen = put(&mut g, 0, "Gilraen, D\u{fa}nedain Protector");
+            let bears = stolen(&mut g, owner, 0, "Grizzly Bears");
+            for p in [0, q] {
+                put(&mut g, p, "All Will Be One");
+            }
+            act(&mut g, Action::Activate(gilraen, 0));
+            run(&mut g, |g| {
+                if g.decision.is_some() {
+                    Action::No
+                } else {
+                    first(g)
+                }
+            });
+            assert_eq!(g.obj(bears).zone, Zone::Exile);
+            advance(&mut g, |g| g.step == Step::End);
+            // One event of two counters (CR 122.6a): one trigger, of the creature's controller.
+            let at = if owner == 0 { q } else { 0 };
+            let mut asked = Vec::new();
+            run(&mut g, |g| {
+                let Pending::ChooseTarget(p) = g.pending else {
+                    panic!("{:?}", g.pending)
+                };
+                asked.push(p);
+                Action::Target(Target::Player(at))
+            });
+            assert_eq!(asked, [owner], "{n} seats");
+            let mut want = vec![40; n];
+            want[at] -= 2;
+            assert_eq!(life(&g), want);
+            assert_eq!(g.obj(bears).controller, owner);
+        }
+    }
+}
+
+#[test]
 fn gilraen_asks_nothing_about_a_token() {
     let mut g = game2();
     let gilraen = put(&mut g, 0, "Gilraen, D\u{fa}nedain Protector");

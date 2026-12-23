@@ -22415,7 +22415,7 @@ impl Game {
         if n <= 0 {
             return;
         }
-        let p = self.resolving.as_ref().map_or(fallback, |r| r.item.controller);
+        let p = self.counter_putter(fallback);
         let before = self.triggered.len();
         self.fire(p, When::YouPutCounters, None);
         for t in &mut self.triggered[before..] {

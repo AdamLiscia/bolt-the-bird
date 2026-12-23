@@ -101,6 +101,9 @@ pub struct W4cL2State {
     pub(super) token_xx: Option<(usize, (i32, i32))>,
     /// The card `W4cL2Effect::ReturnToOwner` returns, for `W4cL2Effect::WhenThatEnters`.
     returned: Option<ObjId>,
+    /// Who puts the counters being put now, if it isn't the controller of what's resolving
+    /// (`Game::counter_putter`).
+    pub(super) putter: Option<PlayerId>,
 }
 
 impl Game {
@@ -213,12 +216,16 @@ impl Game {
                 let Some(c) = item.extra.filter(there) else { return };
                 self.move_to_under(c, self.obj(c).owner);
                 if self.obj(c).zone == Zone::Battlefield {
+                    // It enters with them: its controller puts them, all at once (CR 122.6a).
+                    let o = self.obj_mut(c);
                     for &k in keywords {
-                        let o = self.obj_mut(c);
                         o.keyword_counters = o.keyword_counters.with(k);
-                        self.counters_placed(p, 1);
-                        self.counter_put_on(c);
                     }
+                    let q = o.controller;
+                    self.w4cl2.putter = Some(q);
+                    self.counters_placed(q, keywords.len() as i32);
+                    self.counter_put_on(c);
+                    self.w4cl2.putter = None;
                 }
             }
             W4cL2Effect::MeleeOfSlot(n) => {

@@ -2656,7 +2656,7 @@ impl Game {
     /// ability's controller, else `id`'s controller (as `counters_placed`).
     pub(super) fn lppb_counters_put(&mut self, id: ObjId) {
         let owner = self.obj(id).controller;
-        let p = self.resolving.as_ref().map_or(owner, |r| r.item.controller);
+        let p = self.counter_putter(owner);
         if p != owner {
             return;
         }
