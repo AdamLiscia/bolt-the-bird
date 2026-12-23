@@ -197,6 +197,63 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
     }
 }
 
+fn step(g: &mut Game) {
+    let a = match g.pending {
+        Pending::Priority(_) => Action::PassPriority,
+        Pending::DeclareAttackers(_) => Action::FinishAttacks,
+        Pending::DeclareBlockers(_) => Action::FinishBlocks,
+        _ => *g
+            .legal_actions()
+            .first()
+            .unwrap_or_else(|| panic!("nothing legal at {:?} {:?} {:?}", g.pending, g.step, g.decision)),
+    };
+    act(g, a);
+}
+
+fn attack_with(g: &mut Game, attackers: &[ObjId]) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    for &a in attackers {
+        act(g, Action::Attack(a));
+    }
+    act(g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        step(g);
+    }
+}
+
+/// Kills `victim` with player 0's Murder, answering the dies trigger with `f`.
+fn murder(g: &mut Game, victim: ObjId, f: impl FnMut(&Game) -> Action) {
+    let m = hand(g, 0, "Murder");
+    act(g, Action::Cast(m));
+    act(g, Action::Target(Target::Object(victim)));
+    run(g, f);
+}
+
+/// Picks the first permanent offered while a named-tap or sacrifice cost is being paid.
+fn pay_cost(g: &mut Game) {
+    while matches!(
+        g.decision,
+        Some(Decision::TapNamedForCost { .. }) | Some(Decision::SacrificeCreaturesForCost { .. })
+    ) {
+        let pick = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::Pick(_)))
+            .expect("a pick");
+        act(g, pick);
+    }
+}
+
+fn hand_len(g: &Game, p: usize) -> usize {
+    g.players[p].hand.len()
+}
+
+const WHITE: [bool; 5] = [true, false, false, false, false];
+const BLACK: [bool; 5] = [false, false, true, false, false];
+const GREEN: [bool; 5] = [false, false, false, false, true];
+
 #[test]
 fn every_lane_w3_tok_card_is_supported() {
     // PARKS
@@ -260,4 +317,320 @@ fn w3_tok_grown_tokens_match_their_print() {
     ] {
         assert!(set.defs.iter().any(|d| d.token && d.name == c(key).name), "{key}");
     }
+}
+
+// ---- Batch 1 ----
+
+#[test]
+fn roc_egg_dies_into_a_white_flying_bird() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Roc Egg");
+    murder(&mut g, e, first);
+    let b = tokens(&g, 0, "Bird");
+    assert_eq!(b.len(), 1);
+    assert_eq!(
+        (g.power(b[0]), g.toughness(b[0]), g.def_of(b[0]).colors),
+        (3, 3, WHITE)
+    );
+    assert!(g.keywords(b[0]).has(Keywords::FLYING));
+}
+
+#[test]
+fn sprouting_thrinax_dies_into_three_green_saprolings() {
+    let mut g = game2();
+    let x = put(&mut g, 0, "Sprouting Thrinax");
+    murder(&mut g, x, first);
+    let s = tokens(&g, 0, "Saproling");
+    assert_eq!(s.len(), 3);
+    assert_eq!(g.def_of(s[0]).colors, GREEN);
+}
+
+#[test]
+fn zendikars_roil_makes_an_elemental_on_landfall() {
+    let mut g = game2();
+    put(&mut g, 0, "Zendikar's Roil");
+    let f = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(f));
+    settle(&mut g);
+    let e = tokens(&g, 0, "Elemental");
+    assert_eq!(e.len(), 1);
+    assert_eq!((g.power(e[0]), g.def_of(e[0]).colors), (2, GREEN));
+}
+
+#[test]
+fn walker_of_the_grove_evoked_leaves_a_4_4() {
+    let mut g = game2();
+    let w = hand(&mut g, 0, "Walker of the Grove");
+    act(&mut g, Action::CastAlternative(w));
+    settle(&mut g);
+    assert_eq!(g.obj(w).zone, Zone::Graveyard, "sacrificed for evoke");
+    let e = tokens(&g, 0, "Elemental");
+    assert_eq!(e.len(), 1);
+    assert_eq!(
+        (g.power(e[0]), g.toughness(e[0]), g.def_of(e[0]).colors),
+        (4, 4, GREEN)
+    );
+}
+
+#[test]
+fn trostanis_summoner_makes_knight_centaur_and_rhino() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Trostani's Summoner");
+    cast_with(&mut g, c, first);
+    let k = tokens(&g, 0, "Knight");
+    let ce = tokens(&g, 0, "Centaur");
+    let r = tokens(&g, 0, "Rhino");
+    assert_eq!((k.len(), ce.len(), r.len()), (1, 1, 1));
+    assert!(g.keywords(k[0]).has(Keywords::VIGILANCE) && g.def_of(k[0]).colors == WHITE);
+    assert_eq!((g.power(ce[0]), g.def_of(ce[0]).colors), (3, GREEN));
+    assert!(g.keywords(r[0]).has(Keywords::TRAMPLE) && g.power(r[0]) == 4);
+}
+
+#[test]
+fn biogenic_ooze_grows_its_oozes_at_end_step() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Biogenic Ooze");
+    cast_with(&mut g, c, first);
+    let o = tokens(&g, 0, "Ooze");
+    assert_eq!(o.len(), 1);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Ooze").len(), 2);
+    advance(&mut g, |g| g.obj(c).counters >= 1);
+    for x in tokens(&g, 0, "Ooze") {
+        assert_eq!(g.obj(x).counters, 1);
+    }
+}
+
+#[test]
+fn termagant_swarm_dies_into_tyranids_equal_to_its_power() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Termagant Swarm");
+    act(&mut g, Action::CastX(c, 2));
+    settle(&mut g);
+    assert_eq!(g.power(c), 2);
+    murder(&mut g, c, first);
+    let t = tokens(&g, 0, "Tyranid");
+    assert_eq!(t.len(), 2);
+    assert_eq!(g.def_of(t[0]).colors, GREEN);
+}
+
+#[test]
+fn sekkuar_makes_a_graveborn_when_another_nontoken_creature_dies() {
+    let mut g = game2();
+    put(&mut g, 0, "Sek'Kuar, Deathkeeper");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    murder(&mut g, b, first);
+    let t = tokens(&g, 0, "Graveborn");
+    assert_eq!(t.len(), 1);
+    assert!(g.keywords(t[0]).has(Keywords::HASTE));
+    assert_eq!((g.power(t[0]), g.toughness(t[0])), (3, 1));
+}
+
+#[test]
+fn mardu_strike_leader_attacks_for_a_black_warrior() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Mardu Strike Leader");
+    attack_with(&mut g, &[m]);
+    let t = tokens(&g, 0, "Warrior");
+    assert_eq!(t.len(), 1);
+    assert_eq!(
+        (g.power(t[0]), g.toughness(t[0]), g.def_of(t[0]).colors),
+        (2, 1, BLACK)
+    );
+}
+
+#[test]
+fn skirsdag_high_priest_needs_a_death_and_two_taps_for_a_demon() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Skirsdag High Priest");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let v = put(&mut g, 1, "Grizzly Bears");
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(p, 0, a)),
+        "no creature died"
+    );
+    murder(&mut g, v, first);
+    act(&mut g, Action::ActivateWith(p, 0, a));
+    pay_cost(&mut g);
+    settle(&mut g);
+    assert!(g.obj(a).tapped && g.obj(b).tapped && g.obj(p).tapped);
+    let d = tokens(&g, 0, "Demon");
+    assert_eq!(d.len(), 1);
+    assert_eq!((g.power(d[0]), g.def_of(d[0]).colors), (5, BLACK));
+}
+
+#[test]
+fn grove_of_the_guardian_sacrifices_for_an_8_8() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Grove of the Guardian");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(l, 0, a));
+    pay_cost(&mut g);
+    settle(&mut g);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+    let e = tokens(&g, 0, "Elemental");
+    assert_eq!(e.len(), 1);
+    assert_eq!(
+        (g.power(e[0]), g.def_of(e[0]).colors),
+        (8, [true, false, false, false, true])
+    );
+    assert!(g.keywords(e[0]).has(Keywords::VIGILANCE));
+}
+
+#[test]
+fn voice_of_the_woods_taps_five_elves_for_a_7_7() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Voice of the Woods");
+    for _ in 0..4 {
+        put(&mut g, 0, "Llanowar Elves");
+    }
+    act(&mut g, Action::ActivateWith(v, 0, v));
+    pay_cost(&mut g);
+    settle(&mut g);
+    let e = tokens(&g, 0, "Elemental");
+    assert_eq!(e.len(), 1);
+    assert!(g.keywords(e[0]).has(Keywords::TRAMPLE) && g.power(e[0]) == 7);
+    assert_eq!(
+        g.permanents(0)
+            .filter(|&x| g.has_subtype(x, "Elf") && g.obj(x).tapped)
+            .count(),
+        5
+    );
+}
+
+#[test]
+fn white_glove_gourmand_makes_food_after_a_human_dies() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "White Glove Gourmand");
+    cast_with(&mut g, c, first);
+    let h = tokens(&g, 0, "Human Soldier");
+    assert_eq!(h.len(), 2);
+    assert_eq!(g.def_of(h[0]).colors, WHITE);
+    murder(&mut g, h[0], first);
+    advance(&mut g, |g| !tokens(g, 0, "Food").is_empty() || g.turn > 3);
+    assert_eq!(tokens(&g, 0, "Food").len(), 1);
+}
+
+#[test]
+fn captain_of_the_watch_pumps_its_three_soldiers() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Captain of the Watch");
+    cast_with(&mut g, c, first);
+    let s = tokens(&g, 0, "Soldier");
+    assert_eq!(s.len(), 3);
+    assert_eq!(
+        (g.power(s[0]), g.toughness(s[0]), g.def_of(s[0]).colors),
+        (2, 2, WHITE)
+    );
+    assert!(g.keywords(s[0]).has(Keywords::VIGILANCE));
+    assert_eq!(g.power(c), 3, "not itself");
+}
+
+#[test]
+fn mobilization_makes_soldiers_and_gives_every_soldier_vigilance() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Mobilization");
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    let s = tokens(&g, 0, "Soldier");
+    assert_eq!(s.len(), 1);
+    assert!(g.keywords(s[0]).has(Keywords::VIGILANCE) && g.def_of(s[0]).colors == WHITE);
+    let theirs = put(&mut g, 1, "Captain of the Watch");
+    assert!(g.keywords(theirs).has(Keywords::VIGILANCE));
+}
+
+#[test]
+fn company_commander_makes_a_soldier_per_opponent() {
+    let mut g = multi(3);
+    let c = hand(&mut g, 0, "Company Commander");
+    cast_with(&mut g, c, first);
+    assert_eq!(tokens(&g, 0, "Soldier").len(), 2);
+}
+
+#[test]
+fn big_mother_mouser_dies_into_a_robot_per_counter() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Big Mother Mouser");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.obj(c).counters, 2);
+    murder(&mut g, c, first);
+    let r = tokens(&g, 0, "Robot");
+    assert_eq!(r.len(), 2);
+    assert!(g.def_of(r[0]).types.artifact && g.power(r[0]) == 1);
+}
+
+#[test]
+fn architect_of_the_untamed_pays_eight_energy_for_a_beast() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Architect of the Untamed");
+    let f = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(f));
+    settle(&mut g);
+    assert_eq!(g.players[0].energy, 1);
+    assert!(!g.legal_actions().contains(&Action::Activate(a, 0)));
+    g.players[0].energy = 8;
+    act(&mut g, Action::Activate(a, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].energy, 0);
+    let b = tokens(&g, 0, "Beast");
+    assert_eq!(b.len(), 1);
+    assert!(g.def_of(b[0]).types.artifact && g.power(b[0]) == 6);
+}
+
+#[test]
+fn automated_assembly_line_makes_a_tapped_robot() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Automated Assembly Line");
+    g.players[0].energy = 3;
+    act(&mut g, Action::Activate(a, 0));
+    settle(&mut g);
+    let r = tokens(&g, 0, "Robot");
+    assert_eq!(r.len(), 1);
+    assert!(g.obj(r[0]).tapped && g.power(r[0]) == 3 && g.def_of(r[0]).types.artifact);
+}
+
+#[test]
+fn marneus_calgar_draws_once_for_two_astartes() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Marneus Calgar");
+    let h = hand_len(&g, 0);
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    let a = tokens(&g, 0, "Astartes Warrior");
+    assert_eq!(a.len(), 2);
+    assert!(g.keywords(a[0]).has(Keywords::VIGILANCE) && g.def_of(a[0]).colors == WHITE);
+    assert_eq!(hand_len(&g, 0), h + 1);
+}
+
+#[test]
+fn quintorius_makes_a_spirit_when_cards_leave_the_graveyard() {
+    let mut g = game2();
+    put(&mut g, 0, "Quintorius, Field Historian");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    let c = put(&mut g, 0, "Tormod's Crypt");
+    act(&mut g, Action::Activate(c, 0));
+    run(&mut g, pick(vec![Target::Player(0)]));
+    let s = tokens(&g, 0, "Spirit");
+    assert_eq!(s.len(), 1);
+    assert_eq!((g.power(s[0]), g.toughness(s[0])), (4, 2), "3/2 and +1/+0");
+    assert_eq!(g.def_of(s[0]).colors, [true, false, false, true, false]);
+}
+
+#[test]
+fn break_down_destroys_and_makes_a_junk_that_impulses() {
+    let mut g = game2();
+    let r = put(&mut g, 1, "Sol Ring");
+    let c = hand(&mut g, 0, "Break Down");
+    cast_with(&mut g, c, pick(vec![Target::Object(r)]));
+    assert_eq!(g.obj(r).zone, Zone::Graveyard);
+    let j = tokens(&g, 0, "Junk");
+    assert_eq!(j.len(), 1);
+    let top = *g.players[0].library.last().expect("a library");
+    act(&mut g, Action::Activate(j[0], 0));
+    settle(&mut g);
+    assert_eq!(g.obj(top).zone, Zone::Exile);
+    assert!(tokens(&g, 0, "Junk").is_empty());
 }
