@@ -24796,6 +24796,9 @@ impl Game {
                 if self.def_of(card).zones.enters_with_greatest_other_power_counters {
                     self.enter_with_greatest_other_power(card);
                 }
+                if self.w4c_count5.mana_spent && self.obj(card).was_cast {
+                    self.w4c_count5_enters_with(card); // a copy of Gyrus (game/w4c_count5.rs)
+                }
                 if eot {
                     // Cursed Mirror: until end of turn, with haste.
                     let zcc = self.obj(card).zcc;

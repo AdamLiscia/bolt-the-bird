@@ -372,6 +372,26 @@ fn gyrus_put_onto_the_battlefield_gets_no_counters() {
     assert_eq!(moved(&g), [-3, 0, 0, 0], "it was returned");
 }
 
+/// CR 707.5: a clone that enters as Gyrus gets counters for the mana spent on the clone.
+#[test]
+fn a_clone_of_gyrus_gets_a_counter_for_each_mana_spent_on_it() {
+    let mut g = game_n(4);
+    let gyrus = put(&mut g, 1, "Gyrus, Waker of Corpses"); // an opponent's: no legend rule
+    g.objects[gyrus.0 as usize].counters = 6;
+    let answer = |g: &Game| {
+        let copy = Action::Pick(gyrus);
+        if g.legal_actions().contains(&copy) {
+            copy
+        } else {
+            first(g)
+        }
+    };
+    let image = hand(&mut g, 0, "Phantasmal Image");
+    cast_with(&mut g, image, answer); // {1}{U}
+    assert_eq!(g.def_of(image).name, "Gyrus, Waker of Corpses");
+    assert_eq!((counters(&g, image), pt(&g, image)), (2, (2, 2)));
+}
+
 /// A 4/4 Gyrus for seat 0 at `n` seats, with cards of power 2, 4 and 6 in its graveyard and one of
 /// power 1 in seat 1's.
 fn gyrus_and_graveyards(n: usize) -> (Game, ObjId, ObjId) {
