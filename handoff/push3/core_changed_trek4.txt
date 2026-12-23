@@ -1,0 +1,20 @@
+Core lane trek4, the last three cards of the Star Trek decks. On core-w4-trek3, with core-w4-replace (bc660d83) and
+core-w4-freecast (c7ea86f6) merged; what those two change is in their own core_changed files.
+
+New cards: Pavel Chekov, First Posting; Lieutenant Nyota Uhura; Ambulatory Reactor. No card of another lane changes.
+
+Edits to engine files that were there:
+- card.rs, W4cReplaceExt: default field draw_land_or_nonland_random (Chekov).
+- game/w4c_replace.rs, w4r_abundance and w4r_draw_answer: that field; Abundance's own path is as before.
+- game/w3c_e.rs: W3cEN::LandNamesYouControl and its match arm (Uhura).
+- game/w4c_trek.rs: default field artifact_creatures_tap_for_artifacts and w4c_trek_artifact_mana (Reactor).
+- game.rs, end of payment_sources: hook behind w4ctrek.on (only a game with a card of lane trek looks).
+- tests/w4_c_trek.rs: no_other_card_turns_the_hooks_on also skips this lane's list.
+
+Labels: none new. Chekov asks lane replace's Draw question (Mode 0 draw, 1 land, 2 nonland).
+
+Limits:
+- Chekov with Abundance: the rest always goes to the bottom in the order you choose.
+- Reactor's mana is used automatically, as other restricted mana here; it isn't a manual mana move.
+- An artifact creature whose own mana ability has a cost or sacrifice pays that also when used for {C}.
+- One that lost its abilities has no mana ability, even if the Reactor came later.

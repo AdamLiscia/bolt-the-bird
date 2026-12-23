@@ -26,6 +26,9 @@ pub struct W4cTrekExt {
     /// Its triggered abilities' X is the number of opponents their controller attacked this turn,
     /// counted as they're put on the stack, for `Filter::up_to_x` (Martok; CR 601.2c, 603.3d).
     pub x_is_opponents_attacked: bool,
+    /// "Artifact creatures you control have '{T}: Add {C}. Spend this mana only to cast an artifact
+    /// spell or activate an ability of an artifact source.'" (Ambulatory Reactor)
+    pub artifact_creatures_tap_for_artifacts: bool,
 }
 
 /// This lane's effects ([`Effect::LaneW4cTrek`]).
@@ -261,6 +264,47 @@ impl Game {
     fn w4c_trek_next(&mut self, e: W4cTrekEffect) {
         if let Some(r) = self.resolving.as_mut() {
             r.remaining.push_front(Effect::LaneW4cTrek(e));
+        }
+    }
+
+    /// `payment_sources`' hook, Ambulatory Reactor: `p`'s artifact creatures tap for {C}, for an
+    /// artifact spell or an ability of an artifact source (CR 106.6). One that can already pay (a mana
+    /// ability of its own, convoke) makes either with the same tap.
+    pub(super) fn w4c_trek_artifact_mana(
+        &self,
+        p: PlayerId,
+        exclude: Option<ObjId>,
+        spell: PayFor,
+        v: &mut Vec<(ObjId, ManaSource)>,
+    ) {
+        let artifact = matches!(spell, PayFor::Spell(c) | PayFor::Ability(c) if self.types_of(c).artifact);
+        if !artifact || !self.w4c_trek_has(p, |e| e.artifact_creatures_tap_for_artifacts) {
+            return;
+        }
+        for x in self.w4c_trek_artifact_creatures(p) {
+            if Some(x) == exclude
+                || !self.can_tap(x)
+                || self.lost_abilities(x)
+                || self.activation_stopped(x)
+                || self.abolished(p, x)
+            {
+                continue;
+            }
+            // More than one entry: its own ability makes more mana than this one.
+            match v.iter().filter(|s| s.0 == x).count() {
+                0 => {
+                    let c = ManaSource {
+                        colorless: true,
+                        ..ManaSource::default()
+                    };
+                    v.push((x, c));
+                }
+                1 => v
+                    .iter_mut()
+                    .filter(|s| s.0 == x)
+                    .for_each(|s| s.1.colorless = true),
+                _ => {}
+            }
         }
     }
 

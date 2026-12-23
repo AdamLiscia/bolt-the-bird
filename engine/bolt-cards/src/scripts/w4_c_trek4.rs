@@ -39,8 +39,19 @@ pub(super) fn script(name: &str) -> Option<Script> {
                 activated(d, "{4}", true, vec![opponent], vec![exile, cast]);
             },
         ),
+        "Ambulatory Reactor" => s(
+            &["Artifact creatures you control have \"{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\""],
+            |d, _| {
+                d.mana_ext.w4c_trek.on = true;
+                d.mana_ext.w4c_trek.artifact_creatures_tap_for_artifacts = true;
+            },
+        ),
         _ => None,
     }
 }
 
-pub const W4_C_TREK4_SCRIPTED: &[&str] = &["Pavel Chekov, First Posting", "Lieutenant Nyota Uhura"];
+pub const W4_C_TREK4_SCRIPTED: &[&str] = &[
+    "Pavel Chekov, First Posting",
+    "Lieutenant Nyota Uhura",
+    "Ambulatory Reactor",
+];

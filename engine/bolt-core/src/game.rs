@@ -15009,6 +15009,9 @@ impl Game {
                 }
             }
         }
+        if self.w4ctrek.on {
+            self.w4c_trek_artifact_mana(p, exclude, spell, &mut v); // Ambulatory Reactor
+        }
         v
     }
 

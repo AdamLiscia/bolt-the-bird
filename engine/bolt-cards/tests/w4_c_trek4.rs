@@ -646,3 +646,125 @@ fn uhura_finds_nothing_to_cast() {
         assert!(!can(&g, Action::Target(Target::Player(0))));
     }
 }
+
+// ---- Ambulatory Reactor ----
+
+const REACTOR: &str = "Ambulatory Reactor";
+
+/// The untapped permanents among `v`.
+fn untapped(g: &Game, v: &[ObjId]) -> usize {
+    v.iter().filter(|&&x| !o(g, x).tapped).count()
+}
+
+/// {C} for an artifact spell, from the Reactor itself and each other artifact creature of yours; no
+/// mana for any other spell.
+#[test]
+fn reactor_gives_artifact_creatures_mana_for_artifact_spells() {
+    for seats in [2, 4] {
+        let mut g = game_with(seats, 0);
+        let signet = hand(&mut g, 0, "Arcane Signet"); // {2}
+        let bear = hand(&mut g, 0, "Grizzly Bears"); // {1}{G}
+        let reactor = put(&mut g, 0, REACTOR);
+        assert!(!can(&g, Action::Cast(signet)), "{seats} seats: one mana");
+        let thopter = put(&mut g, 0, "Ornithopter");
+        assert!(can(&g, Action::Cast(signet)), "{seats} seats");
+        let mut land = g.clone();
+        act(&mut g, Action::Cast(signet));
+        settle(&mut g);
+        assert_eq!(zone(&g, signet), Zone::Battlefield);
+        assert_eq!(untapped(&g, &[reactor, thopter]), 0, "both paid");
+        // A Forest for the {G}: its {1} can't come from them.
+        put(&mut land, 0, "Forest");
+        assert!(!can(&land, Action::Cast(bear)), "not an artifact spell");
+        put(&mut land, 0, "Forest");
+        assert!(can(&land, Action::Cast(bear)));
+        act(&mut land, Action::Cast(bear));
+        settle(&mut land);
+        assert_eq!(untapped(&land, &[reactor, thopter]), 2, "the Forests paid");
+    }
+}
+
+/// And for abilities of artifact sources only.
+#[test]
+fn reactors_mana_pays_for_artifacts_abilities() {
+    for seats in [2, 4] {
+        let mut g = game_with(seats, 0);
+        let brute = put(&mut g, 0, "Gingerbrute");
+        let thopter = put(&mut g, 0, "Ornithopter");
+        let uhura = put(&mut g, 0, "Lieutenant Nyota Uhura"); // {4}, {T}
+        let signet = put(&mut g, 0, "Arcane Signet"); // {T}: a color of the commander's identity
+        g.objects[signet.0 as usize].tapped = true;
+        assert!(!can(&g, Action::Activate(brute, 0)), "{seats} seats: no mana");
+        let reactor = put(&mut g, 0, REACTOR);
+        let more = put(&mut g, 0, "Ornithopter");
+        assert!(can(&g, Action::Activate(brute, 0)), "{seats} seats");
+        // "{2}, {T}, Sacrifice": the Gingerbrute can't pay for its own {T} ability.
+        assert!(can(&g, Action::Activate(brute, 1)));
+        let all = [brute, thopter, reactor, more];
+        assert_eq!(untapped(&g, &all), 4);
+        assert!(
+            !can(&g, Action::Activate(uhura, 0)),
+            "four mana, but she's no artifact"
+        );
+        let before = g.players[0].life;
+        activate(&mut g, brute, 1, first);
+        assert_eq!(g.players[0].life, before + 3);
+        assert_eq!(
+            untapped(&g, &[thopter, reactor, more]),
+            1,
+            "{seats} seats: two paid"
+        );
+    }
+}
+
+/// CR 302.6: {T} needs a creature that has been yours since your turn began. Only creatures, only
+/// yours, only while the Reactor is there.
+#[test]
+fn reactor_counts_only_your_ready_artifact_creatures() {
+    for seats in [2, 4] {
+        let mut g = game_with(seats, 0);
+        let ring = hand(&mut g, 0, "Sol Ring"); // {1}
+        let theirs = put(&mut g, seats - 1, REACTOR);
+        let thopter = put(&mut g, 0, "Ornithopter");
+        assert!(
+            !can(&g, Action::Cast(ring)),
+            "{seats} seats: another player's Reactor"
+        );
+        let reactor = put(&mut g, 0, REACTOR);
+        let turn = g.turn;
+        for x in [thopter, reactor] {
+            g.objects[x.0 as usize].since_turn = turn;
+        }
+        assert!(!can(&g, Action::Cast(ring)), "{seats} seats: both new");
+        let ship = put(&mut g, 0, "U.S.S. Stargazer, Here and There");
+        put(&mut g, 0, "Grizzly Bears");
+        assert!(!can(&g, Action::Cast(ring)), "not a creature; not an artifact");
+        g.objects[ship.0 as usize].kind_counters = 6;
+        assert!(
+            can(&g, Action::Cast(ring)),
+            "{seats} seats: an artifact creature now"
+        );
+        act(&mut g, Action::Cast(ring));
+        settle(&mut g);
+        assert_eq!(zone(&g, ring), Zone::Battlefield);
+        assert!(o(&g, ship).tapped && !o(&g, theirs).tapped);
+    }
+}
+
+/// A mana ability of its own stays: one tap, one of the two.
+#[test]
+fn reactor_leaves_a_mana_creatures_own_ability() {
+    for seats in [2, 4] {
+        let mut g = game_with(seats, 0);
+        let myr = put(&mut g, 0, "Copper Myr"); // {T}: Add {G}
+        let reactor = put(&mut g, 0, REACTOR);
+        let elves = hand(&mut g, 0, "Llanowar Elves"); // {G}
+        let signet = hand(&mut g, 0, "Arcane Signet"); // {2}
+        let eye = hand(&mut g, 0, "Pilgrim's Eye"); // {3}
+        assert!(can(&g, Action::Cast(elves)) && can(&g, Action::Cast(signet)));
+        assert!(!can(&g, Action::Cast(eye)), "{seats} seats: two taps, two mana");
+        act(&mut g, Action::Cast(elves));
+        settle(&mut g);
+        assert!(o(&g, myr).tapped && !o(&g, reactor).tapped);
+    }
+}
