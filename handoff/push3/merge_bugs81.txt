@@ -1,0 +1,19 @@
+Lane bugs81 (core-w4-bugs81, from a3fa55aa). NOT CHECKED: nothing has been compiled or run by this lane.
+Tests: engine/bolt-cards/tests/w4_c_bugs81.rs, two and four seats.
+
+1. Commander damage is the damage dealt, not the life lost (CR 903.10a, 702.90b).
+   ALREADY FIXED in lane bugs (e8c8cb713 in core-w4-bugs-d, not in 746492eb), found only while building this. The two changed
+   places in `combat_damage` are therefore word for word lane bugs's, and git merges them without a conflict. The helper
+   `w4bugs_damage_dealt` then exists twice and the compiler stops (E0592): delete game/w4c_bugs81.rs and its `mod` line, or
+   leave out this lane's second commit. The tests here pass with either helper by construction.
+   bugs3 (8f9263af) still has the old lines: take these.
+2. Time counters end as a card changes zones (CR 122.2, 400.7): one line in `move_to`, next to the other counters that end on
+   every move. Whatever suspends a card sets its counters after the move, as do vanishing and impending.
+   The old line in the "left the battlefield" block is now redundant. It was left alone because bugs67 (56bd2f87) adds
+   its `kind_counters` line right there; it can go once both are in. No last known number is kept: nothing reads one.
+
+`git merge-tree` with bugs21 34b466e1, bugs67 56bd2f87, core-w4-bugs-d and core-w4-bugs3: no conflicts.
+
+Seen, not fixed: damage from your own commander under another player's control isn't counted (`owner != d`), though CR 903.10a says
+"the same commander", whoever owns it. Damage that `deal_damage` itself redirects from one player to another isn't counted for the
+new one.

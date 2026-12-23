@@ -1,0 +1,47 @@
+# Core lane bugs81 (core-w4-bugs81, from a3fa55aa): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# Made by a script from the card data. Not run against games.
+
+# 1. Commander damage is the damage dealt, not the life lost. The same cards as in core_changed_bugs.txt (lane bugs, e8c8cb713),
+# whose fix is the same: only one of the two lists is needed. A game differs only if a commander deals the damage.
+Blight Mamba	bugs81: commander damage is the damage dealt, not the life lost
+Blighted Agent	bugs81: commander damage is the damage dealt, not the life lost
+Blightsteel Colossus	bugs81: commander damage is the damage dealt, not the life lost
+Carrion Call	bugs81: commander damage is the damage dealt, not the life lost
+Corrupted Conscience	bugs81: commander damage is the damage dealt, not the life lost
+Flesh-Eater Imp	bugs81: commander damage is the damage dealt, not the life lost
+Grafted Exoskeleton	bugs81: commander damage is the damage dealt, not the life lost
+Ichor Rats	bugs81: commander damage is the damage dealt, not the life lost
+Ichorclaw Myr	bugs81: commander damage is the damage dealt, not the life lost
+Inkmoth Nexus	bugs81: commander damage is the damage dealt, not the life lost
+Phyresis	bugs81: commander damage is the damage dealt, not the life lost
+Phyrexian Hydra	bugs81: commander damage is the damage dealt, not the life lost
+Phyrexian Swarmlord	bugs81: commander damage is the damage dealt, not the life lost
+Plague Myr	bugs81: commander damage is the damage dealt, not the life lost
+Plague Stinger	bugs81: commander damage is the damage dealt, not the life lost
+Skithiryx, the Blight Dragon	bugs81: commander damage is the damage dealt, not the life lost
+Tainted Strike	bugs81: commander damage is the damage dealt, not the life lost
+Triumph of the Hordes	bugs81: commander damage is the damage dealt, not the life lost
+Viral Drake	bugs81: commander damage is the damage dealt, not the life lost
+Viridian Corrupter	bugs81: commander damage is the damage dealt, not the life lost
+Flare of Fortitude	bugs81: commander damage is the damage dealt, not the life lost
+Bloodletter of Aclazotz	bugs81: commander damage is the damage dealt, not the life lost
+Teferi's Protection	bugs81: commander damage is the damage dealt, not the life lost
+Perch Protection	bugs81: commander damage is the damage dealt, not the life lost
+Angel's Grace	bugs81: commander damage is the damage dealt, not the life lost
+
+# 2. Time counters end as a card changes zones. A game differs only if a card with time counters leaves exile while it has some:
+# Karn's -2, Ashiok's -7, or a suspended commander put into the command zone.
+Ancestral Vision	bugs81: a card that leaves exile with time counters doesn't keep them
+Ashiok, Nightmare Muse	bugs81: a card that leaves exile with time counters doesn't keep them
+Atraxi Warden	bugs81: a card that leaves exile with time counters doesn't keep them
+Delay	bugs81: a card that leaves exile with time counters doesn't keep them
+Epochrasite	bugs81: a card that leaves exile with time counters doesn't keep them
+Glimpse of Tomorrow	bugs81: a card that leaves exile with time counters doesn't keep them
+Karn, the Great Creator	bugs81: a card that leaves exile with time counters doesn't keep them
+Profane Tutor	bugs81: a card that leaves exile with time counters doesn't keep them
+Resurgent Belief	bugs81: a card that leaves exile with time counters doesn't keep them
+Rift Sower	bugs81: a card that leaves exile with time counters doesn't keep them
+Search for Tomorrow	bugs81: a card that leaves exile with time counters doesn't keep them
+Star Whale	bugs81: a card that leaves exile with time counters doesn't keep them
+Taigam, Master Opportunist	bugs81: a card that leaves exile with time counters doesn't keep them
+Wheel of Fate	bugs81: a card that leaves exile with time counters doesn't keep them
