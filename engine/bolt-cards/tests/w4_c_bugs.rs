@@ -3307,3 +3307,42 @@ fn a_creature_put_onto_the_battlefield_attacking_attacks_what_its_controller_cho
         }
     }
 }
+
+// ---------------------------------------------------------------- "for each Forest you control"
+
+#[test]
+fn a_static_count_sees_changed_land_types() {
+    // CR 613.1d: land types change in layer 4, before power and toughness (layer 7) are worked out.
+    for card in [
+        "Dungrove Elder", // "power and toughness are each equal to the number of Forests you control"
+        "Molten Man, Inferno Incarnate", // "+1/+1 for each Mountain you control"
+        "Yavimaya, Cradle of Growth", // "Each land is a Forest in addition to its other land types."
+        "Dryad of the Ilysian Grove", // "Lands you control are every basic land type in addition ..."
+        "Blood Moon",     // "Nonbasic lands are Mountains."
+        "Command Tower",
+    ] {
+        supported(card);
+    }
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n); // five of each basic land for everybody
+        let elder = put(&mut g, 0, "Dungrove Elder");
+        assert_eq!(g.power(elder), 5);
+        put(&mut g, q, "Yavimaya, Cradle of Growth");
+        assert_eq!((g.power(elder), g.toughness(elder)), (25, 25));
+
+        let mut g = multi(n);
+        let elder = put(&mut g, 0, "Dungrove Elder");
+        let man = put(&mut g, 0, "Molten Man, Inferno Incarnate");
+        let before = g.power(man);
+        put(&mut g, 0, "Dryad of the Ilysian Grove");
+        assert_eq!((g.power(elder), g.power(man)), (25, before + 20));
+
+        let mut g = multi(n);
+        let man = put(&mut g, 0, "Molten Man, Inferno Incarnate");
+        put(&mut g, 0, "Command Tower");
+        let before = g.power(man);
+        put(&mut g, q, "Blood Moon");
+        assert_eq!(g.power(man), before + 1, "Command Tower is a Mountain");
+    }
+}
