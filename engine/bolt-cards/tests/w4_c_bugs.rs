@@ -3890,3 +3890,127 @@ fn adelines_token_may_attack_a_planeswalker_of_that_player() {
         }
     }
 }
+
+#[test]
+fn a_granted_cost_can_be_kicked_any_number_of_times() {
+    // CR 118.9d: "any additional costs ... are applied to that alternative cost". Everflowing Chalice:
+    // "Multikicker {2}", a charge counter for each; Pyromatics: "Replicate {1}{R}", 1 damage;
+    // Arco-Flagellant: "Squad {2}"; Comet Storm: "Multikicker {1}", X damage (X is 0).
+    for n in [2, 4] {
+        let q = attacked(n);
+        let (mut g, c) = leyline_and(n, "Everflowing Chalice");
+        assert_eq!(cast_granted(&mut g, c, &[Action::Amount(3)]), 5 + 6);
+        assert_eq!(g.obj(c).kind_counters, 3);
+
+        let (mut g, c) = leyline_and(n, "Pyromatics");
+        let answers = [Action::Amount(2), Action::Target(Target::Player(q))];
+        act(&mut g, Action::CastAlternative(c));
+        for a in answers {
+            act(&mut g, a);
+        }
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            let them = Action::Target(Target::Player(q));
+            *l.iter().find(|&&a| a == them).unwrap_or(&l[0])
+        });
+        assert_eq!(untapped_lands(&g, 0).len(), 25 - 5 - 4);
+        let lost: i32 = g.players.iter().map(|p| 40 - p.life).sum();
+        assert_eq!(lost, 3, "the spell and two copies");
+
+        let (mut g, c) = leyline_and(n, "Arco-Flagellant");
+        assert_eq!(cast_granted(&mut g, c, &[Action::Amount(2)]), 5 + 4);
+        assert_eq!(tokens(&g, 0, "Arco-Flagellant").len(), 2);
+        let (mut g, c) = leyline_and(n, "Arco-Flagellant");
+        assert_eq!(cast_granted(&mut g, c, &[Action::Amount(0)]), 5);
+        assert!(alive(&g, c) && tokens(&g, 0, "Arco-Flagellant").is_empty());
+
+        let (mut g, c) = leyline_and(n, "Comet Storm");
+        let answers = [Action::Amount(1), Action::Target(Target::Player(q))];
+        assert_eq!(cast_granted(&mut g, c, &answers), 5 + 1);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+
+        // Tannuk: "Artifact cards ... in your hand have warp {2}{R}."
+        supported("Tannuk, Steadfast Second");
+        let mut g = multi(n);
+        put(&mut g, 0, "Tannuk, Steadfast Second");
+        let c = hand(&mut g, 0, "Everflowing Chalice");
+        assert_eq!(cast_granted(&mut g, c, &[Action::Amount(1)]), 3 + 2);
+        assert_eq!(g.obj(c).kind_counters, 1);
+        assert!(g.obj(c).warped);
+    }
+}
+
+#[test]
+fn a_granted_cost_can_come_with_creatures_for_copies() {
+    for n in [2, 4] {
+        // Plumb the Forbidden: "you may sacrifice one or more creatures. When you do, copy this spell for
+        // each creature sacrificed this way. You draw a card and lose 1 life."
+        for (kind, dead) in [(0, 0), (1, 1), (1, 2)] {
+            let (mut g, c) = leyline_and(n, "Plumb the Forbidden");
+            let a = put(&mut g, 0, "Grizzly Bears");
+            let b = put(&mut g, 0, "Grizzly Bears");
+            let more = [
+                Action::Pick(a),
+                if dead == 2 { Action::Pick(b) } else { Action::Yes },
+            ];
+            let mut answers = vec![Action::Mode(kind)];
+            if dead > 0 {
+                answers.extend(more);
+            }
+            assert_eq!(cast_granted(&mut g, c, &answers), 5);
+            assert_eq!(!alive(&g, a) as usize + !alive(&g, b) as usize, dead);
+            assert_eq!(g.players[0].hand.len(), 1 + dead);
+            assert_eq!(g.players[0].life, 39 - dead as i32);
+        }
+        // Rally the Galadhrim: "Create a token that's a copy of target creature you control. Conspire".
+        for (kind, copies) in [(0, 1), (1, 2)] {
+            let (mut g, c) = leyline_and(n, "Rally the Galadhrim");
+            let a = put(&mut g, 0, "Grizzly Bears");
+            let b = put(&mut g, 0, "Grizzly Bears");
+            let mut answers = vec![Action::Mode(kind)];
+            if kind == 1 {
+                answers.extend([Action::Pick(a), Action::Pick(b)]);
+            }
+            assert_eq!(cast_granted(&mut g, c, &answers), 5);
+            assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), copies);
+            assert_eq!((g.obj(a).tapped, g.obj(b).tapped), (kind == 1, kind == 1));
+        }
+        // Silverquill: "Each instant and sorcery spell you cast has casualty 1."
+        for kind in [0, 1] {
+            let (mut g, c) = leyline_and(n, "Divination"); // "Draw two cards."
+            supported("Silverquill, the Disputant");
+            put(&mut g, 0, "Silverquill, the Disputant");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let mut answers = vec![Action::Mode(kind)];
+            if kind == 1 {
+                answers.push(Action::Pick(bears));
+            }
+            assert_eq!(cast_granted(&mut g, c, &answers), 5);
+            assert_eq!(alive(&g, bears), kind == 0);
+            assert_eq!(g.players[0].hand.len(), 2 + 2 * kind as usize);
+        }
+    }
+}
+
+#[test]
+fn a_conspiracy_called_off_forgets_the_granted_cost() {
+    for n in [2, 4] {
+        let (mut g, c) = leyline_and(n, "Rally the Galadhrim");
+        let a = put(&mut g, 0, "Grizzly Bears");
+        put(&mut g, 0, "Grizzly Bears");
+        for x in [
+            Action::CastAlternative(c),
+            Action::Mode(1),
+            Action::Pick(a),
+            Action::No,
+        ] {
+            act(&mut g, x);
+        }
+        assert_eq!(g.pending, Pending::Priority(0));
+        assert!(!g.obj(a).tapped);
+        let mana = g.def_of(c).cost.mana_value() as usize;
+        assert_ne!(mana, 5);
+        cast_with(&mut g, c, first);
+        assert_eq!(untapped_lands(&g, 0).len(), 25 - mana);
+    }
+}
