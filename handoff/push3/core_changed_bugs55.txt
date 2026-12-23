@@ -2,7 +2,7 @@
 Academy Rector	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library
 Planar Bridge	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library
 Wargate	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library
-Zur the Enchanter	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library
+Zur the Enchanter	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library; no attack trigger once he has lost his abilities
 Aclazotz, Deepest Betrayal // Temple of the Dead	bugs55: no attack trigger once it has lost its abilities
 Acolyte Hybrid	bugs55: no attack trigger once it has lost its abilities
 Adventurer's Airship	bugs55: no attack trigger once it has lost its abilities
@@ -311,14 +311,12 @@ Winter Soldier, Reborn Avenger	bugs55: no attack trigger once it has lost its ab
 Wintermoor Commander	bugs55: no attack trigger once it has lost its abilities
 Wreck Remover	bugs55: no attack trigger once it has lost its abilities
 Wyleth, Soul of Steel	bugs55: no attack trigger once it has lost its abilities
-Zur the Enchanter	bugs55: no attack trigger once it has lost its abilities
 insect_1_1_black_flying	bugs55: no attack trigger once it has lost its abilities
 moloid	bugs55: no attack trigger once it has lost its abilities
 pest_bg_attack_life	bugs55: no attack trigger once it has lost its abilities
 redwing	bugs55: no attack trigger once it has lost its abilities
 Bloombrute	bugs55: a later event the same turn no longer puts a trigger on the stack
 Crossbones, Malicious Mercenary	bugs55: a later event the same turn no longer puts a trigger on the stack
-Cruel Revival	bugs55: a later event the same turn no longer puts a trigger on the stack
 Deep Gnome Terramancer	bugs55: a later event the same turn no longer puts a trigger on the stack
 Donal, Herald of Wings	bugs55: a later event the same turn no longer puts a trigger on the stack
 Elvish Warmaster	bugs55: a later event the same turn no longer puts a trigger on the stack
