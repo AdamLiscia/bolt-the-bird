@@ -652,6 +652,16 @@ impl Game {
         if chosen.iter().any(|x| !all.contains(x)) || all.len() < need as usize {
             return false;
         }
+        let from_graveyard = matches!(
+            pay,
+            W4cPay::ExileFromGraveyard | W4cPay::ExileCreatureFromGraveyard
+        );
+        if from_graveyard {
+            let others = self.players[p].graveyard.iter().filter(|&&x| x != c).count();
+            if others < need as usize + self.w4cc_escape_takes(c) {
+                return false; // (none of them pays for both)
+            }
+        }
         if !self.w4ac_mana_ok(p, c, mode, pay, chosen) {
             return false;
         }
@@ -747,13 +757,15 @@ impl Game {
         picked.is_some_and(|(c, v)| *c == card && v.contains(&x))
     }
 
-    /// How many cards of `p`'s graveyard are picked for the cost of the spell `card`.
+    /// How many cards of `p`'s graveyard other costs of the spell `card` take: those picked, and
+    /// those Underworld Breach's escape still has to exile.
     pub(super) fn w4ac_reserved(&self, p: PlayerId, card: ObjId) -> usize {
+        let escape = self.w4cc_escape_takes(card);
         if self.w4ac.picked.is_none() {
-            return 0;
+            return escape;
         }
         let cards = self.players[p].graveyard.iter();
-        cards.filter(|&&x| self.w4ac_picked_for(card, x)).count()
+        cards.filter(|&&x| self.w4ac_picked_for(card, x)).count() + escape
     }
 
     /// `mode_affordable` for a cast this lane adds objects or life to; `None` for any other.
@@ -873,7 +885,7 @@ impl Game {
     }
 
     /// "Destroy X target ...": X different targets have to be there (CR 601.2c).
-    fn w4ac_x_targets_ok(&self, p: PlayerId, c: ObjId, x: u8) -> bool {
+    pub(super) fn w4ac_x_targets_ok(&self, p: PlayerId, c: ObjId, x: u8) -> bool {
         let Some(a) = self.def_of(c).spell.as_ref().filter(|a| a.targets_exactly_x) else {
             return true;
         };

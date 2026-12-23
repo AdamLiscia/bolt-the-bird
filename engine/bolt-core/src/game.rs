@@ -12342,6 +12342,7 @@ impl Game {
                 }
                 if self.mode_affordable(p, c, CastMode::default())
                     && !v.contains(&Action::CastFromGraveyard(c))
+                    && (!self.w4ac.on || self.w4cc_breach_payable(p, c, breach))
                 {
                     v.push(Action::CastFromGraveyard(c));
                 }
@@ -18593,6 +18594,9 @@ impl Game {
             self.cast_snapshot = Some((Box::new(self.clone()), action));
         }
         let action = self.w3ce_land_action(action); // does nothing unless `w3ce.on` (game/w3c_e.rs)
+        if self.w4ac.on {
+            self.w4cc_note_action(action); // game/w4c_castcost.rs
+        }
 
         // In a free-cast window, casting works as it does with priority.
         let pending = match (self.pending, action) {
@@ -22983,12 +22987,15 @@ impl Game {
                 v.push(Action::No);
                 v
             }
-            Decision::EscapeExile { card, chosen, .. } => {
+            Decision::EscapeExile {
+                card, chosen, mode, ..
+            } => {
                 let mut v: Vec<Action> = self.players[p]
                     .graveyard
                     .iter()
                     .copied()
                     .filter(|x| x != card && !chosen.contains(x))
+                    .filter(|&x| !self.w4ac.on || self.w4cc_breach_can_exile(p, *card, *mode, chosen, x))
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
