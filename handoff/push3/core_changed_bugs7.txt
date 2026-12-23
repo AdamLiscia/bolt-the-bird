@@ -1,2 +1,4 @@
 # Core lane bugs7 (core-w4-bugs7): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
 Demonic Consultation	bugs7: the names are offered by name, not in the library's order
+Finale of Devastation	bugs7: shuffles after the search, not before
+Invasion of Ikoria // Zilortha, Apex of Ikoria	bugs7: shuffles after the search, not before

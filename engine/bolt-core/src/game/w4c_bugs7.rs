@@ -13,4 +13,16 @@ impl Game {
         let names = cards.into_iter().map(Action::Pick);
         names.chain(std::iter::once(Action::No)).collect()
     }
+
+    /// "Search your library and/or graveyard ... If you search your library this way, shuffle": the
+    /// shuffle comes once the search is answered (CR 701.23), before the rest of the effect. Done
+    /// first, the cards offered would show the order that stays.
+    pub(super) fn w4bugs7_shuffle_next(&mut self, p: PlayerId) {
+        match self.resolving.as_mut() {
+            Some(r) => r
+                .remaining
+                .push_front(Effect::LaneLpPb(LpPbEffect::ShuffleYourLibrary)),
+            None => self.shuffle_library(p),
+        }
+    }
 }

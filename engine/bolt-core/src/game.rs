@@ -37274,7 +37274,7 @@ impl Game {
                 let p = item.controller;
                 self.lppd_searching(p); // Leonin Arbiter (game/lp_pd.rs)
                 let pick = Pick::NonHumanCreatureManaValueAtMost(self.obj(item.source).x as u32);
-                self.shuffle_library(p);
+                self.w4bugs7_shuffle_next(p);
                 let cards: Vec<ObjId> = self.players[p]
                     .library
                     .iter()
@@ -37298,7 +37298,7 @@ impl Game {
                 let p = item.controller;
                 self.lppd_searching(p); // Leonin Arbiter (game/lp_pd.rs)
                 let pick = Pick::CreatureManaValueAtMost(item.x as u32);
-                self.shuffle_library(p);
+                self.w4bugs7_shuffle_next(p);
                 let cards: Vec<ObjId> = self.players[p]
                     .library
                     .iter()
