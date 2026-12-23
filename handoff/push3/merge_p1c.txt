@@ -1,9 +1,14 @@
 Merge note, core-w4-p1c (contains core-w4-p1; p1 must not be merged without it)
 
-1. With core-w4-bugs50 (42898d2b; core-w4-fill3 contains it): no line in common. bugs50 changes what calls `Game::sacrificed`
-   in game.rs, p1c only which sacrifices are one event (`w4cp1_same_sacrifice`, game/w4c_p1.rs). Together:
-   - Each new `self.sacrificed(x, p)` also reaches `w4cp1_sacrificed` ("When you sacrifice this Aura", Ordeal of Nylea), as it
-     should. It must come right after that permanent's own `move_to`, and only once for it: twice and Ordeal searches twice.
-   - Where bugs50's loops sacrifice "the rest", all of it is one effect, so one event already. A new effect that is queued
-     again for each player ("each player sacrifices ...") has to be added to `whose_sacrifice` in game/w4c_p1.rs.
+1. With core-w4-bugs50 (ced5996c). bugs50 changes what calls `Game::sacrificed`, p1c only which sacrifices are one event
+   (`w4cp1_same_sacrifice`, game/w4c_p1.rs). Checked by reading a trial merge: each sacrificed permanent reaches `sacrificed` once,
+   right after its own `move_to`, so Ordeal of Nylea searches once.
+   - All conflicts are lists where both sides added something (p1c is on a base older than a3fa55aa): keep both. Three are cut in
+     the middle of an `if` or a `pub use`, so close the first before the second: in `sacrificed` (`if self.w4p1.on { .. }`, then
+     `if self.w3cf.on { .. }`), at the end step (the same two), and in lib.rs.
+   - `sacrifice_own` (new in ced5996c) calls `sacrificed` itself: never add a call after it. With bugs39 keep its condition
+     around `sacrifice_own`, not its own `self.sacrificed(src, p)`, or it counts twice.
+   - Sagas (CR 715.4) are now sacrificed in the state-based actions, once each, through `sagas`.
+   - A new effect that is queued again for each player ("each player sacrifices ...") has to be added to `whose_sacrifice` in
+     game/w4c_p1.rs. ced5996c adds none.
 2. lp_b.rs `lpb_contained` and game.rs `zone_triggers_once` (`let mut def`, was `let def`) have a line for Tom, Bert, and William.
