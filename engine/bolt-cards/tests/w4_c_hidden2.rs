@@ -7,8 +7,7 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::{
-    Action, CommanderOptions, Decision, Event, Game, ObjId, Pending, PlayerId, SecretChoice, Step, Target,
-    Zone,
+    Action, CommanderOptions, Event, Game, ObjId, Pending, PlayerId, SecretChoice, Step, Target, Zone,
 };
 use common::act;
 
