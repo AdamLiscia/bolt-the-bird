@@ -6594,6 +6594,11 @@ pub enum When {
     W4cRestrictEquippedCreatureAttacks,
     /// Flanking (CR 702.25): "Whenever a creature without flanking blocks this creature".
     W4cRestrictFlanking,
+    /// "Whenever a creature you control with power N or less attacks" (MacCready): it, as `extra`.
+    W4cRestrictYourCreatureAttacks(i32),
+    /// "Whenever a creature with power N or greater attacks you" (MacCready): it, as `extra`, and its
+    /// controller as `about`.
+    W4cRestrictCreatureAttacksYou(i32),
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).

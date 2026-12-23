@@ -838,6 +838,266 @@ fn fumiko_the_lowblood() {
     assert_eq!((g.power(v[0]), g.toughness(v[0])), (base.0 + 1, base.1 + 1));
 }
 
+// ---------------------------------------------------------------- parked by the precon lanes for this one
+
+#[test]
+fn nick_valentine_private_eye() {
+    let board = [
+        (0, "Nick Valentine, Private Eye"),
+        (2, BEAR),
+        (2, "Memnite"),
+        (0, "Memnite"),
+        (0, BEAR),
+    ];
+    let (mut g, v) = table(4, &board);
+    let clues = |g: &Game| tokens(g, 0, "Clue").len();
+    cast_new(&mut g, "Lightning Bolt", aim(vec![obj(v[4])]));
+    assert_eq!(clues(&g), 0); // not an artifact
+    cast_new(&mut g, "Lightning Bolt", aim(vec![obj(v[3])]));
+    assert_eq!(clues(&g), 1);
+    attacks_on(&mut g, 3, 0);
+    declare(&mut g, &[at(v[0], 2)]);
+    let l = blocks_of(&mut g, 2);
+    assert!(!l.contains(&block(v[1], v[0])) && l.contains(&block(v[2], v[0])));
+    on_until(&mut g, |g| {
+        g.step == Step::Main2 && g.pending == Pending::Priority(0)
+    });
+    cast_new(&mut g, "Lightning Bolt", aim(vec![obj(v[0])]));
+    assert_eq!(clues(&g), 2); // his own death, once
+}
+
+#[test]
+fn become_the_pilot() {
+    // Seat 2's Dreadmaw, taken by seat 0: seat 1 can't block it, its owner can.
+    let (mut g, v) = table(4, &[(2, BIG), (2, BEAR), (1, BEAR)]);
+    let jace = walker(&mut g, 2);
+    cast_new(&mut g, "Become the Pilot", aim(vec![obj(v[0])]));
+    assert_eq!(g.obj(v[0]).controller, 0);
+    assert_eq!((g.power(v[0]), g.toughness(v[0])), (8, 8));
+    attacks_on(&mut g, 7, 0);
+    declare(&mut g, &[at(v[0], 1)]);
+    never_blocks(&mut g, v[2], v[0]);
+    attacks_on(&mut g, 11, 0);
+    declare(&mut g, &[at(v[0], 2)]);
+    assert!(blocks_of(&mut g, 2).contains(&block(v[1], v[0])));
+    attacks_on(&mut g, 15, 0);
+    declare(&mut g, &[Action::AttackPlaneswalker(v[0], jace)]);
+    assert!(blocks_of(&mut g, 2).contains(&block(v[1], v[0])));
+}
+
+#[test]
+fn run_for_your_life() {
+    let (mut g, v) = table(4, &[(2, BEAR), (2, "Seeker of Slaanesh"), (0, BIG)]);
+    let bear = cast_new(&mut g, BEAR, first); // summoning sick
+    cast_new(&mut g, "Run for Your Life", aim(vec![obj(bear), obj(v[2])]));
+    let l = attacks_on(&mut g, 3, 0);
+    assert!(can(&l, bear));
+    declare(&mut g, &[at(bear, 2), at(v[2], 2)]);
+    let l = blocks_of(&mut g, 2);
+    for a in [bear, v[2]] {
+        assert!(!l.contains(&block(v[0], a)) && l.contains(&block(v[1], a))); // the Seeker has haste
+    }
+    // Escape: {2}{U}{R} and four other cards.
+    let mut g = game2();
+    let c = graveyard(&mut g, 0, "Run for Your Life");
+    for _ in 0..3 {
+        graveyard(&mut g, 0, "Opt");
+    }
+    put(&mut g, 0, BEAR);
+    assert!(!g.legal_actions().contains(&Action::CastAlternative(c)));
+    graveyard(&mut g, 0, "Opt");
+    assert!(g.legal_actions().contains(&Action::CastAlternative(c)));
+}
+
+#[test]
+fn agility_bobblehead() {
+    let board = [
+        (0, "Agility Bobblehead"),
+        (0, "Strength Bobblehead"),
+        (2, BEAR),
+        (0, BEAR),
+    ];
+    let (mut g, v) = table(4, &board);
+    let late: Vec<ObjId> = (0..3).map(|_| cast_new(&mut g, "Memnite", first)).collect();
+    act(&mut g, Action::Activate(v[0], 0));
+    assert!(!object_targets(&g).contains(&v[2])); // yours only
+    let mut chosen = 0;
+    while matches!(g.pending, Pending::ChooseTarget(_)) {
+        let a = object_targets(&g).into_iter().find(|x| late.contains(x));
+        match a {
+            Some(x) => {
+                chosen += 1;
+                act(&mut g, Action::Target(obj(x)));
+            }
+            None => {
+                let l = g.legal_actions();
+                assert_eq!(l.len(), 1, "no third target: {l:?}");
+                act(&mut g, l[0]);
+            }
+        }
+    }
+    assert_eq!(chosen, 2); // two Bobbleheads
+    run(&mut g, first);
+    let l = attacks_on(&mut g, 3, 0);
+    let hasty: Vec<ObjId> = late.iter().copied().filter(|&x| can(&l, x)).collect();
+    assert_eq!(hasty.len(), 2);
+    declare(&mut g, &[at(hasty[0], 2), at(v[3], 2)]);
+    let l = blocks_of(&mut g, 2);
+    assert!(!l.contains(&block(v[2], hasty[0])) && l.contains(&block(v[2], v[3])));
+}
+
+#[test]
+fn hazezon_shaper_of_sand() {
+    let board = [
+        (0, "Hazezon, Shaper of Sand"),
+        (2, "Desert"),
+        (2, BEAR),
+        (1, BEAR),
+    ];
+    let (mut g, v) = table(4, &board);
+    let desert = graveyard(&mut g, 0, "Desert");
+    let plains = graveyard(&mut g, 0, "Plains");
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::PlayLand(desert)) && !l.contains(&Action::PlayLand(plains)));
+    act(&mut g, Action::PlayLand(desert));
+    settle(&mut g);
+    let sand = tokens(&g, 0, "Sand Warrior");
+    assert_eq!(sand.len(), 2);
+    assert_eq!(g.colors_of(sand[0]), [true, false, false, true, true]);
+    // Seat 2 controls a Desert, seat 1 doesn't.
+    attacks_on(&mut g, 3, 0);
+    declare(&mut g, &[at(v[0], 2)]);
+    never_blocks(&mut g, v[2], v[0]);
+    attacks_on(&mut g, 7, 0);
+    declare(&mut g, &[at(v[0], 1)]);
+    assert!(blocks_of(&mut g, 1).contains(&block(v[3], v[0])));
+}
+
+#[test]
+fn maccready_lamplight_mayor() {
+    let board = [
+        (0, "MacCready, Lamplight Mayor"),
+        (0, BEAR),
+        (0, BIG),
+        (2, BIG),
+        (2, BEAR),
+    ];
+    let (mut g, v) = table(4, &board);
+    let jace = walker(&mut g, 0);
+    attacks_on(&mut g, 3, 0);
+    declare(&mut g, &[at(v[1], 2), at(v[2], 2)]);
+    let l = blocks_of(&mut g, 2);
+    assert!(!l.contains(&block(v[3], v[1])) && l.contains(&block(v[4], v[1]))); // skulk
+    assert!(l.contains(&block(v[3], v[2])) && l.contains(&block(v[4], v[2]))); // power 6: none
+    on_until(&mut g, |g| g.step == Step::Main2);
+    let before = life(&g);
+    // Seat 2's Dreadmaw attacks seat 0; its Bear is too small. Read before damage.
+    attacks_on(&mut g, 5, 2);
+    declare(&mut g, &[at(v[3], 0), at(v[4], 0)]);
+    quiet(&mut g);
+    let mut want = before.clone();
+    want[0] += 2;
+    want[2] -= 2;
+    assert_eq!(life(&g), want);
+    // Attacking seat 1, or seat 0's planeswalker, isn't attacking seat 0.
+    for (turn, a) in [(9, at(v[3], 1)), (13, Action::AttackPlaneswalker(v[3], jace))] {
+        attacks_on(&mut g, turn, 2);
+        let before = life(&g);
+        declare(&mut g, &[a]);
+        quiet(&mut g);
+        assert_eq!(life(&g), before);
+    }
+}
+
+#[test]
+fn the_motherlode_excavator() {
+    let tower = "Reliquary Tower";
+    let board = [
+        (2, tower),
+        (2, tower),
+        (2, tower),
+        (2, tower),
+        (1, tower),
+        (2, BEAR),
+        (2, HAWK),
+        (1, BEAR),
+    ];
+    let (mut g, v) = table(4, &board);
+    let c = cast_new(&mut g, "The Motherlode, Excavator", aim(vec![Target::Player(2)]));
+    assert_eq!(g.players[0].energy, 4);
+    attacks_on(&mut g, 7, 0);
+    declare(&mut g, &[at(c, 2)]);
+    let mut seen = Vec::new();
+    let mut f = aim(vec![obj(v[4]), obj(v[0])]);
+    run(&mut g, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            seen = object_targets(g);
+        }
+        f(g)
+    });
+    seen.sort_unstable();
+    assert_eq!(seen, v[..4]); // seat 2's nonbasic lands
+    assert_eq!((g.players[0].energy, g.obj(v[0]).zone), (0, Zone::Graveyard));
+    let l = blocks_of(&mut g, 2);
+    assert!(!l.contains(&block(v[5], c)) && l.contains(&block(v[6], c)));
+    // Without the energy nothing happens, and the next turn the Bear can block.
+    attacks_on(&mut g, 11, 0);
+    declare(&mut g, &[at(c, 2)]);
+    quiet(&mut g);
+    assert!(blocks_of(&mut g, 2).contains(&block(v[5], c)));
+}
+
+#[test]
+fn assault_formation() {
+    let (mut g, v) = table(4, &[(0, "Assault Formation"), (0, WALL), (0, BIG), (0, WALL)]);
+    activate(&mut g, v[0], 0, vec![obj(v[1])]);
+    activate(&mut g, v[0], 1, vec![]);
+    assert_eq!((g.power(v[1]), g.toughness(v[1])), (0, 5));
+    let l = attacks_on(&mut g, 3, 0);
+    assert!(can(&l, v[1]) && !can(&l, v[3]));
+    declare(&mut g, &[at(v[1], 2)]);
+    on_until(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g), [40, 40, 35, 40]);
+}
+
+#[test]
+fn baldin_century_herdmaster() {
+    let board = [(0, "Baldin, Century Herdmaster"), (0, HAWK), (2, FLIER), (2, WALL)];
+    let (mut g, v) = table(4, &board);
+    let theirs = &v[2..];
+    while g.players[0].hand.len() > 3 {
+        g.players[0].hand.pop();
+    }
+    let x = g.players[0].hand.len() as i32;
+    attacks_on(&mut g, 3, 0);
+    declare(&mut g, &[at(v[0], 1), at(v[1], 2)]);
+    // Two targets, then stop.
+    let mut want = vec![v[0], v[1]];
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        while let Some(&t) = want.first() {
+            want.remove(0);
+            if l.contains(&Action::Target(obj(t))) {
+                return Action::Target(obj(t));
+            }
+        }
+        l.iter()
+            .copied()
+            .find(|a| !matches!(a, Action::Target(_)))
+            .unwrap_or(l[0])
+    });
+    assert_eq!((g.toughness(v[0]), g.toughness(v[1])), (7 + x, 1 + x));
+    assert_eq!(g.toughness(theirs[0]), 4);
+    on_until(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g), [40, 40 - 7 - x, 40 - 1 - x, 40]);
+    // Not on seat 2's turn: the Angel deals 4, by power.
+    let before = g.players[3].life;
+    attacks_on(&mut g, 5, 2);
+    declare(&mut g, &[at(theirs[0], 3)]);
+    on_until(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.players[3].life, before - 4);
+}
+
 // ---------------------------------------------------------------- the rest
 
 #[test]
@@ -1072,8 +1332,15 @@ fn every_lane_w4_c_restrict2_card_is_supported() {
     // the rules exist (CantBlock(THIS), MustAttack(YOURS)); only the token is missing.
     // Doomed Artisan: [needs:token=colorless Sculpture artifact creature with "This token's power and toughness are each equal to the number of Sculptures you control."]
     // the rules exist (CantAttack and CantBlock for Which::Subtype("Sculpture")); only the token is missing.
-    // Gwafa Hazid, Profiteer: [needs:counters] bribery counters: a new kind that proliferate, removal and moving
-    // counters all see.
+    // Ace's Baseball Bat: [needs:other] "must be blocked by a Dalek if able": the block solver counts "blocked by
+    // someone", not by one of a kind.
+    // Last Night Together: [needs:other] "Only the chosen creatures can attack during that combat phase", with
+    // lane phases' additional combat.
+    // Plasma Caster: [needs:other] a target filter "creature that's blocking equipped creature", then a coin flip.
+    // Ghost of Ramirez DePietro: [needs:other] a target "card in a graveyard that was discarded or put there from a
+    // library this turn" (its evasion only needs a toughness test).
+    // Forge of Heroes, Groundskeeper: [needs:other] target filters only (lane p11): "commander that entered this turn",
+    // "basic land card from your graveyard".
     // Summon: Yojimbo: [needs:other] waits for lane p11's target filter "artifact, enchantment, or tapped creature"
     // (origin/core-w4-p11); the tax and the count of opponents exist.
 }

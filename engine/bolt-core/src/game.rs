@@ -16251,6 +16251,9 @@ impl Game {
         if let (true, Some(v)) = (self.activated_of(id, n).x_from_victim_mana_value, victim) {
             item.x = self.def_of(v).cost.mana_value().min(255) as u8; // Kozilek: "with mana value X"
         }
+        if self.w4rs.on {
+            self.w4rs2_activation_x(&mut item); // Agility Bobblehead (game/w4c_restrict2.rs)
+        }
         if self.is_mana_ability(id, n) {
             if self.lpec_may_ask(p, id, n)
                 && self.lpec_ask_activation_pips(lp_ec::AbilityResume::new(p, id, n, victim, 0, &item, true))
@@ -17623,6 +17626,9 @@ impl Game {
         self.lpn_creature_attacks(c);
         // Kindred Discovery, O-Kagachi (lane U, game/lp_u.rs).
         self.lpu_creature_attacks(c);
+        if self.w4rs.on {
+            self.w4rs2_creature_attacks(c); // MacCready (game/w4c_restrict2.rs)
+        }
         self.mppd_creature_attacks(c); // Port Razer, more than two players (game/mp_pd.rs)
                                        // Grothama: "Other creatures have 'Whenever this creature attacks, ...'", controlled
                                        // by the attacker's controller.

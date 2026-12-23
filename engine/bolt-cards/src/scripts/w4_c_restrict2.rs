@@ -4,8 +4,9 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::effect::{W3cWhen, W3cWhich};
 use bolt_core::game::w3c_a::{
-    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAStat as Stat, W3cAWhat as What, W3cAWho as W,
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAStat as Stat, W3cAWhat as What, W3cAWho as W,
 };
 use bolt_core::{
     LpPbEffect, W4cRestrict2Effect as Two, W4cRestrictBlockers as By, W4cRestrictEffect,
@@ -14,6 +15,7 @@ use bolt_core::{
     W4cRestrictUntil as Until, W4cRestrictWhen as RuleWhen, W4cRestrictWhich as Which,
     W4cRestrictWho as These, W4cRestrictWhom as Whom, W4cRestrictWhose as Whose,
 };
+use bolt_core::{W3cECards, W3cEWay, W3cHCount, W3cHEffect};
 
 const WHITE: u8 = 0;
 const BLACK: u8 = 2;
@@ -64,6 +66,18 @@ fn mentor(d: &mut CardDef) {
         vec![lesser],
         vec![Effect::Counters { slot: 0, n: 1 }],
     );
+}
+
+/// The targets in slots 0 to `n` - 1 each gain haste and can't be blocked except by creatures with
+/// haste, this turn.
+fn hasty_escape(n: u8) -> Vec<Effect> {
+    let slips = Rule::CantBeBlockedBy(These::THIS, By::Without(Keywords::HASTE));
+    let haste = |slot| Effect::Grant {
+        slot,
+        keywords: Keywords::HASTE,
+    };
+    let hard = |slot| makes(slips, OnWhat::Slot(slot), Until::EndOfTurn);
+    (0..n).flat_map(|slot| [haste(slot), hard(slot)]).collect()
 }
 
 const OPPONENT: Filter = Filter {
@@ -315,6 +329,142 @@ pub fn script(name: &str) -> Option<Script> {
                 rule(d, Rule::MustAttack(These::OPPONENTS, Goal::Any));
             },
         ),
+        "Nick Valentine, Private Eye" => s(
+            &[
+                "Nick Valentine can't be blocked except by artifact creatures.",
+                "Whenever Nick Valentine or another artifact creature you control dies, you may investigate.",
+            ],
+            |d, t| {
+                rule(d, Rule::CantBeBlockedBy(These::THIS, By::NotArtifact));
+                let other = W3cWhich { other: true, artifact: true, yours: Some(true), ..W3cWhich::CREATURE };
+                for when in [When::Dies, When::W3cC(W3cWhen::Dies(other))] {
+                    may(d, when, vec![], vec![Effect::Investigate { def: t.clue, n: 1 }]);
+                }
+            },
+        ),
+        "Become the Pilot" => s(
+            &[
+                "Enchant noncommander creature",
+                "You control enchanted creature.",
+                "Enchanted creature gets +2/+2 and can't be blocked unless it's attacking its owner or a permanent its owner controls.",
+            ],
+            |d, _| {
+                d.aura = true;
+                spell(d, vec![Filter { lppa_not_commander: true, ..CREATURE }], vec![]);
+                d.controls_enchanted = true;
+                attached(d, false, 2, 2, Keywords::NONE);
+                let it = These::all(Whose::Attached);
+                rule(d, Rule::CantBeBlockedBy(it, By::AnyUnlessAttackingItsOwner));
+            },
+        ),
+        "Run for Your Life" => s(
+            &[
+                "One or two target creatures each gain haste until end of turn. They can't be blocked this turn except by creatures with haste.",
+                "Escape—{2}{U}{R}, Exile four other cards from your graveyard.",
+            ],
+            |d, _| {
+                let mut a = up_to(vec![CREATURE; 2], hasty_escape(2));
+                a.min_targets = Some(1);
+                d.spell = Some(a);
+                d.mana_ext.escape = Some((ManaCost::parse("{2}{U}{R}").expect("cost"), 4, 0));
+            },
+        ),
+        "Agility Bobblehead" => s(
+            &[
+                "{T}: Add one mana of any color.",
+                "{3}, {T}: Up to X target creatures you control each gain haste until end of turn and can't be blocked this turn except by creatures with haste, where X is the number of Bobbleheads you control as you activate this ability.",
+            ],
+            |d, _| {
+                lane(d);
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                let yours = Filter { up_to_x: true, ..YOUR_CREATURE };
+                let n = activated(d, "{3}", true, vec![yours; 40], hasty_escape(40));
+                d.activated[n].ability.min_targets = Some(0);
+                d.mana_ext.w4c_restrict.activation_x = Some((n as u8, "Bobblehead"));
+            },
+        ),
+        "Hazezon, Shaper of Sand" => s(
+            &[
+                "Desertwalk",
+                "You may play Desert lands from your graveyard.",
+                "Whenever a Desert you control enters, create two 1/1 red, green, and white Sand Warrior creature tokens.",
+            ],
+            |d, t| {
+                rule(d, Rule::CantBeBlockedBy(These::THIS, By::AnyIfDefenderControls("Desert")));
+                // As Titania, Nature's Force (w3_c_e).
+                d.zones.w3c_e.ways = vec![W3cEWay { cards: W3cECards::Subtype("Desert"), lands: true, ..W3cEWay::NONE }];
+                let warriors = Effect::CreateToken { who: Who::You, def: t.grown("sand_warrior_1_1_red_green_white"), n: 2 };
+                on(d, When::SubtypeYouControlEnters("Desert"), vec![], vec![warriors]);
+            },
+        ),
+        "MacCready, Lamplight Mayor" => s(
+            &[
+                "Whenever a creature you control with power 2 or less attacks, it gains skulk until end of turn.",
+                "Whenever a creature with power 4 or greater attacks you, its controller loses 2 life and you gain 2 life.",
+            ],
+            |d, _| {
+                lane(d);
+                let skulk = makes(Rule::Skulk(These::THIS), OnWhat::EventCreature, Until::EndOfTurn);
+                on(d, When::W4cRestrictYourCreatureAttacks(2), vec![], vec![skulk]);
+                let drain = vec![two(Two::EventControllerLoses(2)), Effect::GainLife { who: Who::You, n: 2 }];
+                on(d, When::W4cRestrictCreatureAttacksYou(4), vec![], drain);
+            },
+        ),
+        "The Motherlode, Excavator" => s(
+            &[
+                "When The Motherlode enters, choose target opponent. You get an amount of {E}  equal to the number of nonbasic lands that player controls.",
+                "Whenever The Motherlode attacks, you may pay {E}{E}{E}{E}. When you do, destroy target nonbasic land defending player controls, and creatures that player controls without flying can't block this turn.",
+            ],
+            |d, _| {
+                let theirs = N::Permanents(W::Slot(0), What { nonbasic: true, ..What::LAND });
+                on(d, When::Enters, vec![OPPONENT], vec![W3cAEffect::Run(theirs, Do::Energy).effect()]);
+                let pay = W3cHEffect::MayPayEnergy { n: W3cHCount::Fixed(4), then: &[Effect::Reflexive(2)] };
+                on(d, When::Attacks, vec![], vec![Effect::LaneW3cH(pay)]);
+                let land = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    lands: true,
+                    nonbasic: true,
+                    controller: Controller::Opponent,
+                    mp_that_player: true,
+                    ..Filter::ANY
+                };
+                let grounded = two(Two::SlotsControllerCantBlockWithout { slot: 0, keywords: Keywords::FLYING });
+                on(d, When::Never, vec![land], vec![grounded, Effect::Destroy(0)]); // trigger 2: "when you do"
+            },
+        ),
+        "Assault Formation" => s(
+            &[
+                "Each creature you control assigns combat damage equal to its toughness rather than its power.",
+                "{G}: Target creature with defender can attack this turn as though it didn't have defender.",
+                "{2}{G}: Creatures you control get +0/+1 until end of turn.",
+            ],
+            |d, _| {
+                rule(d, Rule::AssignsByToughness(These::YOURS));
+                let wall = Filter { creature_needs_defender: true, ..CREATURE };
+                activated(d, "{G}", false, vec![wall], vec![this_turn(Rule::IgnoresDefender(These::THIS))]);
+                let on = On::Each(W::You, What::CREATURE);
+                let grow = W3cAEffect::Run(N::Fixed(1), Do::Pump { on, power: 0, toughness: 1 });
+                activated(d, "{2}{G}", false, vec![], vec![grow.effect()]);
+            },
+        ),
+        "Baldin, Century Herdmaster" => s(
+            &[
+                "During your turn, each creature assigns combat damage equal to its toughness rather than its power.",
+                "Whenever Baldin attacks, up to one hundred target creatures each get +0/+X until end of turn, where X is the number of cards in your hand.",
+            ],
+            |d, _| {
+                let tough = Rule::AssignsByToughness(These::ANYONES);
+                d.mana_ext.w4c_restrict.rules.push((RuleWhen::If(Holds::YourTurn), tough));
+                let grow = |slot| {
+                    let pump = Do::Pump { on: On::Slot(slot), power: 0, toughness: 1 };
+                    W3cAEffect::Run(N::Hand(W::You), pump).effect()
+                };
+                let ability = up_to(vec![CREATURE; 100], (0..100).map(grow).collect());
+                d.triggers.push(Trigger { when: When::Attacks, ability });
+            },
+        ),
         // ---- the rest ----
         "Rikku, Resourceful Guardian" => s(
             &[
@@ -384,6 +534,15 @@ pub const W4_C_RESTRICT2_SCRIPTED: &[&str] = &[
     "Stoneshock Giant",
     "Grappling Hook",
     "Fumiko the Lowblood",
+    "Nick Valentine, Private Eye",
+    "Become the Pilot",
+    "Run for Your Life",
+    "Agility Bobblehead",
+    "Hazezon, Shaper of Sand",
+    "MacCready, Lamplight Mayor",
+    "The Motherlode, Excavator",
+    "Assault Formation",
+    "Baldin, Century Herdmaster",
     "Rikku, Resourceful Guardian",
     "Council of Reeds",
     "Furygale Flocking",

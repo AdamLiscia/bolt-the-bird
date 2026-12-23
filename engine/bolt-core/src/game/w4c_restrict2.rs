@@ -14,6 +14,7 @@
 
 use super::*;
 use crate::effect::LpHEffect;
+use crate::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWho};
 
 /// The lane's effects ([`W4cRestrictEffect::Two`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,6 +33,12 @@ pub enum W4cRestrict2Effect {
     Monstrosity(u8),
     /// "Move a counter from [slot] onto [slot]" (CR 122.5): you choose which kind.
     MoveCounter { from: u8, to: u8 },
+    /// The trigger's creature's controller loses this much life.
+    EventControllerLoses(i32),
+    /// Creatures without any of these keywords controlled by the controller of the permanent in `slot`
+    /// can't block this turn (The Motherlode: "destroy target nonbasic land defending player controls,
+    /// and creatures that player controls without flying can't block"; before the land goes).
+    SlotsControllerCantBlockWithout { slot: u8, keywords: Keywords },
 }
 
 impl Game {
@@ -76,6 +83,30 @@ impl Game {
             W4cRestrict2Effect::Monstrosity(n) => {
                 let with_n = StackItem { x: n, ..item.clone() };
                 self.run_effect(&with_n, legal, Effect::LaneLpH(LpHEffect::MonstrosityX));
+            }
+            W4cRestrict2Effect::EventControllerLoses(n) => {
+                let now = self.w4rs2_event(item).map(|x| self.obj(x).controller);
+                let about = StackItem {
+                    about: now.or(item.about),
+                    ..item.clone()
+                };
+                let lose = W3cAEffect::Run(W3cACount::Fixed(n), W3cADo::LoseLife(W3cAWho::About));
+                self.run_effect(&about, legal, lose.effect());
+            }
+            W4cRestrict2Effect::SlotsControllerCantBlockWithout { slot, keywords } => {
+                let Some(x) = Game::slot_object(item, legal, slot) else {
+                    return;
+                };
+                let whose = W4cRestrictWhose::Player(self.obj(x).controller as u8);
+                let who = W4cRestrictWho::that(whose, W4cRestrictWhich::WithNone(keywords));
+                self.w4rs.turn_rules.push(W4cRestrictTurnRule {
+                    rule: W4cRestrictRule::CantBlock(who, W4cRestrictWhom::Anyone),
+                    source: (item.source, self.obj(item.source).zcc),
+                    p,
+                    object: None,
+                    ends: W4cRestrictEnds::Turn(self.turn),
+                    after_odric: None,
+                });
             }
             W4cRestrict2Effect::MoveCounter { from, to } => {
                 let (Some(a), Some(b)) = (
@@ -221,6 +252,50 @@ impl Game {
         }
     }
 
+    /// `c` was declared as an attacker (`Game::declare_attacker`).
+    pub(in crate::game) fn w4rs2_creature_attacks(&mut self, c: ObjId) {
+        let (power, p) = (self.power(c), self.obj(c).controller);
+        let walker = self.attacking_planeswalker
+            || self
+                .combat
+                .as_ref()
+                .is_some_and(|f| f.at_planeswalker.iter().any(|e| e.0 == c));
+        let you = (!walker).then(|| self.defending_player(c));
+        for x in self.battlefield.iter().copied().collect::<Vec<_>>() {
+            let q = self.obj(x).controller;
+            let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
+            for (k, when) in whens.iter().enumerate() {
+                let fires = match *when {
+                    When::W4cRestrictYourCreatureAttacks(n) => q == p && power <= n,
+                    When::W4cRestrictCreatureAttacksYou(n) => you == Some(q) && power >= n,
+                    _ => false,
+                };
+                if !fires || whens[..k].contains(when) {
+                    continue; // `fire_source` fires every trigger with this `when`
+                }
+                let before = self.triggered.len();
+                self.w4rs2_fire(x, *when, c);
+                for t in &mut self.triggered[before..] {
+                    t.about = Some(p);
+                }
+            }
+        }
+    }
+
+    /// The activated ability `item`'s X, counted as it's activated (Agility Bobblehead).
+    pub(in crate::game) fn w4rs2_activation_x(&self, item: &mut StackItem) {
+        let Some((n, sub)) = self.def_of(item.source).mana_ext.w4c_restrict.activation_x else {
+            return;
+        };
+        if item.kind == StackKind::Activated(n as usize) {
+            let x = self
+                .permanents(item.controller)
+                .filter(|&x| self.has_subtype(x, sub))
+                .count();
+            item.x = x.min(255) as u8;
+        }
+    }
+
     fn w4rs2_has_flanking(&self, x: ObjId) -> bool {
         !self.lost_abilities(x)
             && self
@@ -297,6 +372,19 @@ impl Game {
         let n = |q: PlayerId| self.creatures(q).count();
         let theirs = n(self.defending_player(attacker));
         self.seats().into_iter().all(|q| n(q) <= theirs)
+    }
+
+    /// `a` attacks its owner or a permanent its owner controls.
+    pub(in crate::game) fn w4rs2_attacks_its_owner(&self, a: ObjId) -> bool {
+        let walker = self
+            .combat
+            .as_ref()
+            .and_then(|c| c.at_planeswalker.iter().find(|e| e.0 == a));
+        let q = match walker {
+            Some(&(_, w)) => self.obj(w).controller,
+            None => self.defending_player(a),
+        };
+        self.obj(a).owner == q
     }
 
     /// Some "blocks it this turn if able" is live.

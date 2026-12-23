@@ -62,6 +62,8 @@ pub enum W4cRestrictWhose {
     OtherYours,
     Opponents,
     Anyone,
+    /// This player's.
+    Player(u8),
     /// Enchanted by an Aura you control (Eriette of the Charmed Apple).
     EnchantedByYourAura,
     /// The creature the source is attached to.
@@ -105,6 +107,13 @@ pub enum W4cRestrictBlockers {
     /// This color, WUBRG index.
     Color(u8),
     Subtype(&'static str),
+    /// Creatures that aren't artifacts ("except by artifact creatures").
+    NotArtifact,
+    /// Any creature, as long as defending player controls a permanent with this subtype (landwalk).
+    AnyIfDefenderControls(&'static str),
+    /// Any creature, unless the attacker attacks its owner or a permanent its owner controls (Become
+    /// the Pilot).
+    AnyUnlessAttackingItsOwner,
     /// "Except by Spirits".
     NotSubtype(&'static str),
     /// Creatures the monarch controls (Azure Fleet Admiral).
@@ -244,6 +253,8 @@ pub struct W4cRestrictExt {
     pub rules: Vec<(W4cRestrictWhen, W4cRestrictRule)>,
     /// The card makes such rules as it resolves, or has a trigger only this lane fires.
     pub effects: bool,
+    /// "Where X is the number of [subtype]s you control as you activate this ability": which ability.
+    pub activation_x: Option<(u8, &'static str)>,
 }
 
 /// The object an effect's rule is about ([`W4cRestrictWhose::This`]).
@@ -510,6 +521,7 @@ impl Game {
             W4cRestrictWhose::OtherYours => o.controller == r.p && id != r.source,
             W4cRestrictWhose::Opponents => o.controller != r.p,
             W4cRestrictWhose::Anyone => true,
+            W4cRestrictWhose::Player(q) => o.controller == q as PlayerId,
             W4cRestrictWhose::Attached => self.obj(r.source).attached_to == Some((id, o.zcc)),
             W4cRestrictWhose::EnchantedByYourAura => self
                 .permanents(r.p)
@@ -1277,6 +1289,13 @@ impl Game {
                             W4cRestrictBlockers::Color(c) => self.colors_of(blocker)[c as usize],
                             W4cRestrictBlockers::Subtype(sub) => self.has_subtype(blocker, sub),
                             W4cRestrictBlockers::NotSubtype(sub) => !self.has_subtype(blocker, sub),
+                            W4cRestrictBlockers::NotArtifact => !self.types_of(blocker).artifact,
+                            W4cRestrictBlockers::AnyIfDefenderControls(sub) => self
+                                .permanents(self.defending_player(attacker))
+                                .any(|x| self.has_subtype(x, sub)),
+                            W4cRestrictBlockers::AnyUnlessAttackingItsOwner => {
+                                !self.w4rs2_attacks_its_owner(attacker)
+                            }
                             W4cRestrictBlockers::TheMonarchs => {
                                 self.monarch.is_some_and(|m| m.0 == self.obj(blocker).controller)
                             }
