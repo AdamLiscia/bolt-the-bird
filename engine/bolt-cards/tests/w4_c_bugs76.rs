@@ -311,3 +311,30 @@ fn an_entering_equipment_that_became_a_creature_isnt_attached() {
         }
     }
 }
+
+#[test]
+fn contested_war_zone_goes_to_the_last_controller_of_a_creature_that_died() {
+    // (seats, the creature's owner, its controller)
+    for (seats, owner, q) in [(2, 0, 1), (4, 3, 2)] {
+        for dies in [false, true] {
+            let mut g = multi(seats);
+            let zone = put(&mut g, 0, "Contested War Zone");
+            let bears = put(&mut g, owner, "Grizzly Bears");
+            g.objects[bears.0 as usize].controller = q;
+            turn_of(&mut g, 3 + q as u32, q);
+            attack_with(&mut g, &[bears], 0, first);
+            advance(&mut g, |g| {
+                g.items.iter().any(|i| i.source == zone) && g.pending == Pending::Priority(0)
+            });
+            if dies {
+                let murder = hand(&mut g, 0, "Murder");
+                act(&mut g, Action::Cast(murder));
+                act(&mut g, Action::Target(obj(bears)));
+            }
+            settle(&mut g);
+            let gone = g.obj(bears).zone == Zone::Graveyard;
+            assert_eq!(gone, dies, "{seats} seats");
+            assert_eq!(g.obj(zone).controller, q, "{seats} seats, it died: {dies}");
+        }
+    }
+}
