@@ -1528,7 +1528,7 @@ impl Game {
             || h.colorless_or_artifact_flash(p, c)
             || (!d.types.creature && h.lppd_noncreature_flash(p));
         timing
-            && !(!d.types.creature && h.g9_cant_cast_noncreature(p))
+            && (d.types.creature || !h.g9_cant_cast_noncreature(p))
             && !(d.types.creature && h.lppd_cant_cast_creatures(p))
             && !(h.lppb.lock_seen && h.lppb_spell_locked_as(p, d.types.creature))
             && h.mode_affordable(p, c, CastMode::default())
