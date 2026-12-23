@@ -34,13 +34,13 @@ Samwise Gamgee
 Jolene, the Plunder Queen
 Sekki, Seasons' Guide
 
-# Copies that used to keep their targets
+# Copies choosing new targets
 Pyromatics
 Make Disappear
 Cut Your Losses
 Thousand-Year Storm
 
-# Own copies
+# Copy timing: own copies (only with targets and 2+ copies pending)
 Grapeshot
 Flusterstorm
 Brain Freeze
@@ -59,7 +59,7 @@ Plumb the Forbidden
 Sevinne's Reclamation
 Rally the Galadhrim
 
-# Copies of other spells or abilities
+# Copy timing: copies of other spells or abilities (only with targets and 2+ copies pending)
 Prismari, the Inspiration
 Ral, Crackling Wit
 Echoes of Eternity
@@ -98,10 +98,10 @@ Galvanic Iteration
 Reverberate
 Taigam, Master Opportunist
 
-# Equip commander (1)
+# Commander's Plate: which commander (1)
 Commander's Plate
 
-# Ability targeting (17)
+# Which-ability targeting (17)
 Deflecting Swat
 Not of This World
 Voidslime
@@ -149,7 +149,7 @@ Conclave Tribunal
 March of the Multitudes
 Markov Baron
 
-# Remove a counter (5)
+# Counter kind (5)
 Glen Elendra Guardian
 Reaping Willow
 Flitterwing Nuisance
