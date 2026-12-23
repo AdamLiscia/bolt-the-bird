@@ -42047,8 +42047,10 @@ impl Game {
             }
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
+            // "That player", also once `a` isn't attacking any more or they left (lane gaps2).
+            let hit = (self.n_players() > 2).then(|| self.defending_player(a));
             for t in &mut self.triggered[before..] {
-                t.amount = amount;
+                (t.amount, t.about) = (amount, hit);
             }
             let key = (a, self.obj(a).zcc, self.turn);
             if !self.combat_damaged_player.contains(&key) {

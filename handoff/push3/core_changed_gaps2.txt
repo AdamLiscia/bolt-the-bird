@@ -1,0 +1,40 @@
+# Push 4 core, lane gaps2 (branch core-w4-gaps2): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# The ten new cards change nothing. "Whenever [this creature] deals combat damage to a player, ... that player": with more
+# than two seats the trigger remembers the player it hit. Before, once the creature had left combat (killed or returned in
+# response) or that player had lost to the damage, the active player's next opponent was "that player". The list is by a
+# script, from the card texts of every card with that trigger; not run against games. Two seats: nothing changes.
+Aberrant	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Balefire Dragon	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Banshee of the Dread Choir	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Battle Angels of Tyr	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Cavern-Hoard Dragon	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Dazzling Sphinx	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Demon of Loathing	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Demon of Wailing Agonies	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Diviner Spirit	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Emissary of Despair	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Etali, Primal Conqueror // Etali, Primal Sickness	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Graveblade Marauder	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Hellkite Tyrant	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Ink-Eyes, Servant of Oni	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Klaw, Master of Sound	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Komainu Battle Armor	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Kotis, the Fangkeeper	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Liliana's Reaver	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Lord of the Void	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Merfolk Windrobber	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Mirko Vosk, Mind Drinker	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Planet Killer	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Questing Beast	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Ragavan, Nimble Pilferer	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Schema Thief	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Scion of Calamity	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Sergeant John Benton	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Shredder, Shadow Master	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Sunder Shaman	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Tinybones, the Pickpocket	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Unstoppable Slasher	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Vexing Radgull	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Wakka, Devoted Guardian	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Wrexial, the Risen Deep	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Xyris, the Writhing Storm	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
