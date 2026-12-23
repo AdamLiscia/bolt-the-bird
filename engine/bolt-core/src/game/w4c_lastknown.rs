@@ -353,11 +353,37 @@ impl Game {
         just_left().copied()
     }
 
+    /// The emblem whose ability is resolving, if `source` is the card that made it: no color, type or
+    /// ability (CR 114.3), and its owner's, whatever became of that card.
+    fn w4lk_emblem(&self, source: ObjId) -> Option<LastSource> {
+        if self.emblems.is_empty() {
+            return None;
+        }
+        let item = self.resolving.as_ref().map(|r| &r.item)?;
+        if item.source != source || !self.w4c_dmgmod_from_emblem(item) {
+            return None;
+        }
+        Some(LastSource {
+            id: source,
+            zcc: u32::MAX, // no state of the card
+            controller: item.controller,
+            colors: [false; 5],
+            artifact: false,
+            creature: false,
+            plus_counter: false,
+            mana_value: 0,
+            deals: LastDeals {
+                asked: usize::MAX, // no subtype either
+                ..LastDeals::default()
+            },
+        })
+    }
+
     // ---- dealing ----
 
     /// `source` deals `amount` damage to `target` (CR 120), as it is or as it last was.
     pub(super) fn deal_damage(&mut self, source: ObjId, target: Target, amount: i32) {
-        let last = self.w4lk_last(source);
+        let last = self.w4lk_emblem(source).or_else(|| self.w4lk_last(source));
         // Damage can be dealt while other damage is (Comeuppance).
         let outer = std::mem::replace(&mut self.w4c_lastknown.dealing, last);
         self.deal_damage_now(source, target, amount);
@@ -1006,6 +1032,24 @@ mod tests {
         hit(&mut g, t, 1, 2);
         let now = g.obj(t).zcc;
         assert_eq!(targets(&g), Some(vec![Chosen::Object(t, now)]));
+    }
+
+    /// An emblem's damage isn't by the card that made it.
+    #[test]
+    fn an_emblem_has_no_color_or_ability() {
+        let mut g = board();
+        let walker = put(&mut g, 1, TRIGGERS); // red, player 1's
+        g.obj_mut(walker).controller = 0;
+        until_eot(&mut g, walker, Keywords::LIFELINK);
+        let emblem = EmblemKind::OnAnySpellCast { trigger: 0 };
+        g.emblems.push((0, emblem, walker));
+        let zcc = g.obj(walker).zcc;
+        assert_eq!(hit_by(&mut g, walker, 0, zcc), [0, -2]);
+        assert_eq!(hit_by(&mut g, walker, 1, zcc), [2, -2], "its own ability");
+        g.move_to(walker, Zone::Graveyard);
+        g.triggered.clear();
+        put(&mut g, 0, DOUBLER);
+        assert_eq!(hit_by(&mut g, walker, 0, zcc), [0, -6], "player 0's source");
     }
 
     /// Which trigger an entry is, when the card no longer shows it.
