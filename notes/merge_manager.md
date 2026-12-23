@@ -1,4 +1,4 @@
-# Merge notes of the desktop lead session (Session name for Claude Manager), 12-23 17:01
+# Merge notes of the desktop lead session (Session name for Claude Manager), 12-23 17:26
 
 Newer notes are further down and win over older ones. Hashes are pushed core-w4 lanes.
 
@@ -138,6 +138,18 @@ Free, only needs mass: Heaven // Earth (second precon round).
 - eachpick 900d3acd and dmgchange 5e42d082 replace 1590f377 / ed757e2d (effects back in enum Effect). AFTER EVERY MERGE of effect.rs: enumcheck.py; git likes to put LaneW4c... entries into W3cKEffect.
 - bugs46 1ee91c18 on bugs35 e7ea8801: w4b35_affordable takes the permission's number as a third argument. bugs36 on freecast; untilnext changes creature_walker_spell_locked (small conflict); new "can't cast" rules go into W4b36Bans. bugs45 03f4a85d contains freecast2 and bugs35.
 - tokens4 981ba0ae contains dmgtrig 5dee27b7 and c2 964b8e98. fill5 fe8ceb40 contains p11, suspend, restrict.
+- bugs47 b9244f06 on bugs2b 54cd3883: `w3cf_conniving` now returns a bool (true = wait), callers must follow. bugs12 and bugs2 both fix Alhammarret's Archive with declined dredge (game.rs, t9.rs): keep only bugs2's.
+- counters3 240aca74 with counters2 fdddbb37: w4c_counters2.rs:449 (w4c_counters2_put_again) counters3's `(FINALITY..W4C_COUNTERS2_NAMED).contains(&k)` wins; counters2 still has the old line, which clippy refuses.
+- COUNTER KINDS: fill9 8e1d24c4 took 100 (a defense counter that isn't on a battle) and 200 and up (given out during a game). Other lanes keep off both.
+- freecast2 30336e15 (with a timing fix) replaces f5d2249d. bugs34 a08eb371, bugs19 c509f441, bugs-delve ec1f161d, bugs39 825d4e3c (contains bugs16, 16b, 28, 30), bugs43 6c263658 on bugs34 (note for bugs40 in handoff/push3/merge_bugs43.txt).
+- castx a5e55c21 fixes X = 0 for "enters" abilities whose permanent has left. castx's merge steps were read against bugs3 33bd7a1f; bugs3 will change (6 tests failed).
+- TRAP, git shows no conflict: control (also in ones2, ones3, ones4) with bugs-blocked 3f63843d: `w4c_control_out_of_combat` (w4c_control.rs, about line 360) needs `c.w4bugs_removed(x);` BEFORE `c.blocks.retain(...)`. (chat, 17:25)
+- asl 155070b7 can't compile (its merge moved 19 `When` and 2 `StaticCondition` entries into asl's own enums); take 5d87d728 or newer. Repaired in ready2 0ef9036d, last6 cbd0edf7.
+- MERGE CHECKER over all merges of a lane: `python3 -I ~/bolt-w3-tools-d5d8/enumcheck.py LANE|HEAD` inside a worktree (enums, structs, match arms).
+- cmdr3 5954a674: in `spell_cost` the `w4cmdr3_miracle_cost` block must come BEFORE addcost's `w4ac_cost`. ones1's Molecule Man must be added to `w4cmdr3_miracle_modes`.
+- type3 contains counters2 and cycle. fill6 d6fb7acb is on ready4 94470d27 with mana; it contains ready4's enum repair itself.
+- bugs40 daec6bb4: when merged with bugs43, keep `self.w4cb40.placed = Some(i);` directly before Grip of Chaos's `ward_check(&changed)`.
+- Star Trek decks: merge order in precon/trek_merge.md (on the desktop).
 
 # Numbers for kept or own triggers (StackKind::Trigger(n), n is usize), one block [base, end) per lane
 Take the next free block HERE before you use one. ALWAYS test the closed range (`(BASE..END).contains(&n)`) or `==`, NEVER only `n >= BASE`: that also catches every higher block.
