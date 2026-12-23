@@ -443,6 +443,66 @@ fn rise_of_the_witch_king_returns_only_for_a_sacrifice() {
     }
 }
 
+/// The active player leaves while the next one chooses, or while choosing; so does the second player. Everyone
+/// else still chooses, once, the creatures go together, and you may return a card.
+#[test]
+fn rise_of_the_witch_king_goes_on_when_a_player_leaves() {
+    for (who, at) in [(2, 3), (2, 2), (3, 3), (3, 2)] {
+        let case = format!("player {who} leaves as player {at} is asked");
+        let mut g = off_turn(4);
+        let c = hand(&mut g, "Rise of the Witch-king");
+        let mut seen = Seen {
+            events: act(&mut g, Action::Cast(c)),
+            ..Seen::default()
+        };
+        resolve(&mut g, &mut seen, usual, |g| g.pending == Pending::Decide(at));
+        g.concede(who);
+        let back = |g: &Game| matches!(g.decision, Some(Decision::ReturnOtherPermanent { .. }));
+        resolve(&mut g, &mut seen, usual, back);
+        assert!(back(&g) && g.pending == Pending::Decide(0), "{case}");
+        let want: Vec<usize> = everyone(4)
+            .into_iter()
+            .filter(|&q| q != who || (who, at) == (2, 3))
+            .collect();
+        assert_eq!(asked(&seen, "LpPbAsk"), want, "{case}");
+        for q in (0..4).filter(|&q| q != who) {
+            assert_eq!(g.creatures(q).count(), 1, "{case}: player {q} sacrificed one");
+        }
+        resolve(&mut g, &mut seen, usual, |_| false);
+        assert!(!g.is_over() && g.resolving.is_none(), "{case}");
+    }
+}
+
+/// What you sacrificed to an earlier Innocent Blood isn't "a creature this way".
+#[test]
+fn rise_of_the_witch_king_forgets_an_earlier_sacrifice() {
+    let mut g = off_turn(4);
+    let blood = hand(&mut g, "Innocent Blood");
+    play(&mut g, Action::Cast(blood), usual);
+    assert_eq!(g.creatures(0).count(), 1);
+    let last = g.creatures(0).next().expect("a creature");
+    g.move_card(last, Zone::Exile);
+    for q in 1..4 {
+        put(&mut g, q, "Grizzly Bears");
+    }
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    let c = hand(&mut g, "Rise of the Witch-king");
+    let mut seen = Seen {
+        events: act(&mut g, Action::Cast(c)),
+        ..Seen::default()
+    };
+    resolve(&mut g, &mut seen, usual, |g| g.pending == Pending::Decide(2));
+    g.concede(2);
+    resolve(&mut g, &mut seen, usual, |_| false);
+    assert_eq!(asked(&seen, "LpPbAsk"), [3, 1]);
+    assert!(
+        asked(&seen, "ReturnOtherPermanent").is_empty(),
+        "you had no creature"
+    );
+}
+
 // ---- Gleaming Splendor ----
 
 #[test]
