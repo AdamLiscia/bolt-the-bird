@@ -516,6 +516,24 @@ fn level_up_on_another_players_creature_is_that_players_ability() {
     }
 }
 
+#[test]
+fn level_up_uses_the_last_known_power_of_a_creature_that_left() {
+    // Its counters when it dies with the trigger on the stack, and the cards drawn.
+    for (counters, draws) in [(7, 0), (8, 1)] {
+        let mut g = multi(4);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let aura = put(&mut g, 0, "Level Up");
+        wear(&mut g, aura, bear);
+        g.objects[bear.0 as usize].counters = counters;
+        declare(&mut g, &[bear], 1);
+        assert_eq!(g.items.len(), 1, "the trigger");
+        let cards = g.players[0].hand.len();
+        murder(&mut g, bear);
+        assert_eq!(zone(&g, bear), Zone::Graveyard);
+        assert_eq!(g.players[0].hand.len(), cards + draws, "power {}", 2 + counters);
+    }
+}
+
 // ----- Depthshaker Titan -----
 
 #[test]
