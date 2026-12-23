@@ -468,6 +468,10 @@ pub struct Object {
     /// How many of them the object it was before had when it entered as this one (last known
     /// information, CR 608.2h): `Game::w4bugs2_kind_counters`.
     pub w4bugs2_last_kind_counters: i32,
+    /// Its card types as it last was on the battlefield, and who controlled it (CR 608.2h): lane
+    /// bugs18, for what looks back at a permanent that left.
+    pub w4bugs18_last_types: Types,
+    pub w4bugs18_last_controller: PlayerId,
     /// A copy that isn't legendary (Helm of the Host: "except the token isn't legendary").
     pub not_legendary: bool,
     /// A shock land that entered and hasn't had its "pay 2 life" choice yet.
@@ -4496,6 +4500,8 @@ impl Game {
             activated_turn: None,
             kind_counters: 0,
             w4bugs2_last_kind_counters: 0,
+            w4bugs18_last_types: Types::default(),
+            w4bugs18_last_controller: 0,
             not_legendary: false,
             milled_turn: 0,
             activations_stopped_turn: 0,
@@ -8813,6 +8819,11 @@ impl Game {
             Vec::new()
         };
         let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        if from == Zone::Battlefield && to != Zone::Battlefield {
+            let types = self.types_of(id);
+            let o = self.obj_mut(id);
+            (o.w4bugs18_last_types, o.w4bugs18_last_controller) = (types, last_controller);
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);

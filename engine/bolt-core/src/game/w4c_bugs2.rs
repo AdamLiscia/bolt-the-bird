@@ -1,4 +1,5 @@
 //! Push 4, lane bugs2: helpers for rules fixes.
+use super::w4c_bugs18::W4Bugs18Leave;
 use super::*;
 
 /// Arcane Denial's delayed trigger (`StackKind::W4Bugs2UpkeepDraw`): no targets.
@@ -622,47 +623,14 @@ impl Game {
         }
     }
 
-    /// State-based actions put `dies` into their graveyards, all at once (CR 704.3). One after
-    /// another, in this order, is the same unless one that goes earlier matters for a later one:
-    /// it would have seen it die (CR 603.10a), or its static ability still applied. Then they
-    /// leave the way a mass effect's permanents do (`w4cmass_leave`, game/w4c_mass.rs).
+    /// State-based actions put `dies` into their graveyards, all at once (CR 704.3).
     pub(super) fn w4bugs2_die_together(&mut self, dies: Vec<ObjId>) {
-        let earlier = &dies[..dies.len().saturating_sub(1)];
-        // As they last existed: all of them still there (CR 608.2h; "power equal to the number of
-        // creatures you control").
-        let last: Vec<(ObjId, i32, i32)> = match dies.len() {
-            0 | 1 => Vec::new(),
-            _ => dies
-                .iter()
-                .map(|&x| (x, self.power(x), self.toughness(x)))
-                .collect(),
-        };
-        let together = earlier.iter().any(|&x| self.w4cmass_leave_rank(x) > 0).then(|| {
-            let mut g = self.clone();
-            g.w4cmass_leave(dies.clone(), Zone::Graveyard);
-            g
-        });
-        for &id in &dies {
-            self.move_to(id, Zone::Graveyard);
-        }
-        // Where both ways give the same, the order stays as it always was.
-        if let Some(g) = together {
-            if !self.w4bugs2_same_deaths(&g, &dies) {
-                *self = g;
-                return;
-            }
-        }
-        for (x, power, toughness) in last {
-            if self.obj(x).zone != Zone::Battlefield {
-                let o = self.obj_mut(x);
-                (o.last_power, o.last_toughness) = (power, toughness);
-            }
-        }
+        self.w4bugs18_leave_together(dies, W4Bugs18Leave::To(Zone::Graveyard));
     }
 
     /// Whether `dies` went to the same places here and in `g`, last seen the same, and caused the
     /// same triggers, in any order.
-    fn w4bugs2_same_deaths(&self, g: &Game, dies: &[ObjId]) -> bool {
+    pub(super) fn w4bugs2_same_deaths(&self, g: &Game, dies: &[ObjId]) -> bool {
         let same = |x: &ObjId| {
             let (a, b) = (self.obj(*x), g.obj(*x));
             (a.zone, a.last_power, a.last_toughness) == (b.zone, b.last_power, b.last_toughness)

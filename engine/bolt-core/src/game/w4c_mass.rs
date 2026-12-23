@@ -7,6 +7,7 @@
 //! Nothing here runs unless a card's script uses [`Effect::LaneW4cMass`] or one of this lane's two
 //! flags (`LpPbExt::w4c_mass_fresh_kind_counters`, `Activated::w4c_mass_remove_x_kind_counters`).
 
+use super::w4c_bugs18::W4Bugs18Leave;
 use super::*;
 use crate::effect::{
     W4cMassAct, W4cMassCards, W4cMassCmp, W4cMassEffect, W4cMassKind, W4cMassNum, W4cMassTest, W4cMassWho,
@@ -258,11 +259,11 @@ impl Game {
             match act {
                 W4cMassAct::Destroy => {
                     let doomed = self.w4cmass_not_saved(now, true, stripped);
-                    self.w4cmass_leave(doomed, Zone::Graveyard);
+                    self.w4cmass_leave_how(doomed, W4Bugs18Leave::Destroyed);
                 }
                 W4cMassAct::DestroyNoRegeneration => {
                     let doomed = self.w4cmass_not_saved(now, false, stripped);
-                    self.w4cmass_leave(doomed, Zone::Graveyard);
+                    self.w4cmass_leave_how(doomed, W4Bugs18Leave::Destroyed);
                 }
                 W4cMassAct::Exile => self.w4cmass_leave(now, Zone::Exile),
                 W4cMassAct::ExileUntilSourceLeaves => {
@@ -407,7 +408,12 @@ impl Game {
     /// The permanents of `set` a destroy effect really destroys: not the indestructible ones, nor
     /// the ones a shield counter, regeneration or umbra armor saves. With `stripped` they just lost
     /// all abilities, so anything that made one indestructible before is gone.
-    fn w4cmass_not_saved(&mut self, set: Vec<ObjId>, regenerates: bool, stripped: bool) -> Vec<ObjId> {
+    pub(super) fn w4cmass_not_saved(
+        &mut self,
+        set: Vec<ObjId>,
+        regenerates: bool,
+        stripped: bool,
+    ) -> Vec<ObjId> {
         let hit: Vec<ObjId> = set
             .into_iter()
             .filter(|&x| stripped || !self.keywords(x).has(Keywords::INDESTRUCTIBLE))
@@ -429,29 +435,47 @@ impl Game {
     /// go last, and a trigger-holder that already went still gets the triggers for the ones after it:
     /// the same move is made on a copy of the game from before anything left, and the triggers that
     /// watcher has there are taken over (CR 603.10a: leaves-the-battlefield triggers look back).
-    pub(super) fn w4cmass_leave(&mut self, mut set: Vec<ObjId>, to: Zone) {
+    pub(super) fn w4cmass_leave(&mut self, set: Vec<ObjId>, to: Zone) {
+        self.w4cmass_leave_how(set, W4Bugs18Leave::To(to));
+    }
+
+    /// The same, for each way to leave (lane bugs18).
+    pub(super) fn w4cmass_leave_how(&mut self, mut set: Vec<ObjId>, how: W4Bugs18Leave) {
         set.retain(|&x| self.obj(x).zone == Zone::Battlefield);
         set.sort_by_key(|&x| self.w4cmass_leave_rank(x));
         if set.len() < 2 {
             for x in set {
-                self.w4cmass_leave_one(x, to);
+                self.w4cmass_leave_one(x, how);
             }
             return;
         }
         let watchers: Vec<ObjId> = set
             .iter()
             .copied()
-            .filter(|&x| !self.def_of(x).triggers.is_empty() && !self.lost_abilities(x))
+            .filter(|&x| self.w4bugs18_watches(x) && !self.lost_abilities(x))
             .collect();
-        let pre = self.clone();
+        // The game from before is needed only if a watcher goes before another permanent.
+        let early = set[..set.len() - 1].iter().any(|x| watchers.contains(x));
+        let pre = early.then(|| self.w4bugs18_copy());
+        // As they last existed, before any of them left (CR 608.2h).
+        let last: Vec<(ObjId, i32, i32, bool, String)> = set
+            .iter()
+            .map(|&x| {
+                let name = match watchers.contains(&x) {
+                    true => self.def_of(x).name.clone(),
+                    false => String::new(),
+                };
+                (x, self.power(x), self.toughness(x), self.lost_abilities(x), name)
+            })
+            .collect();
         let mut gone: Vec<ObjId> = Vec::new();
-        for &x in &set {
+        for (x, power, toughness, lost_abilities, name) in last {
             if self.obj(x).zone != Zone::Battlefield {
                 continue; // it already went with something else (an Aura's creature)
             }
             let before = self.triggered.len();
-            let look_back = (!gone.is_empty()).then(|| {
-                let mut g = pre.clone();
+            let look_back = pre.as_ref().filter(|_| !gone.is_empty()).map(|pre| {
+                let mut g = pre.w4bugs18_copy();
                 g.triggered = self.triggered.clone();
                 g.triggered_once_turn = self.triggered_once_turn.clone();
                 for &w in &gone {
@@ -460,42 +484,46 @@ impl Game {
                 }
                 g
             });
-            self.w4cmass_leave_one(x, to);
+            self.w4cmass_leave_one(x, how);
             if self.obj(x).zone == Zone::Battlefield {
                 continue;
             }
-            // As it last existed, before any of them left (CR 608.2h).
-            let (power, toughness) = (pre.power(x), pre.toughness(x));
             let o = self.obj_mut(x);
             o.last_power = power;
             o.last_toughness = toughness;
-            if pre.lost_abilities(x) {
+            if lost_abilities {
                 self.w4cmass_drop_own_triggers(x, before);
             }
             if let Some(mut g) = look_back {
-                g.w4cmass_leave_one(x, to);
+                g.w4cmass_leave_one(x, how);
                 self.w4cmass_take_triggers(&g, &gone, before);
                 self.w4bugs2_take_doubled(&g, &gone); // "only once each turn", doubled
             }
             // A permanent that isn't the same card any more once it left (a copy, a back face) has
             // no such trigger to put on the stack.
-            let same = self.def_of(x).name == pre.def_of(x).name;
-            if watchers.contains(&x) && same {
+            if watchers.contains(&x) && self.def_of(x).name == name {
                 gone.push(x);
             }
         }
     }
 
-    /// One permanent of a mass move goes to `to`.
-    fn w4cmass_leave_one(&mut self, x: ObjId, to: Zone) {
-        let before = (self.obj(x).controller, self.types_of(x).creature);
-        if to == Zone::Library {
-            self.put_on_bottom(x);
-        } else {
-            self.move_to(x, to);
-        }
-        if to == Zone::Graveyard {
-            self.fire_destroyed_by_opponent(x, before);
+    /// One permanent of a mass move leaves.
+    pub(super) fn w4cmass_leave_one(&mut self, x: ObjId, how: W4Bugs18Leave) {
+        match how {
+            W4Bugs18Leave::Destroyed => {
+                let before = (self.obj(x).controller, self.types_of(x).creature);
+                self.move_to(x, Zone::Graveyard);
+                self.fire_destroyed_by_opponent(x, before);
+            }
+            W4Bugs18Leave::To(Zone::Library) => self.put_on_bottom(x),
+            W4Bugs18Leave::To(to) => self.move_to(x, to),
+            W4Bugs18Leave::Shuffled { tokens_cease } => {
+                self.move_to(x, Zone::Library);
+                let token = self.is_token(x) || self.obj(x).card_copy;
+                if tokens_cease && token && self.obj(x).zone == Zone::Library {
+                    self.move_to(x, Zone::Gone); // CR 111.7
+                }
+            }
         }
     }
 
