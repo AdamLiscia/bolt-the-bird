@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:58. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:59. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -139,6 +139,17 @@ Tests that show a wrong merge: miirym_copies_a_creature_that_was_a_dragon_by_mas
 **al) turnorder (3652283d) with bugs50:** both change the loop at the end of `brew_chosen` (Deadly Brew). Keep turnorder's function and add bugs50's two lines (`by` and `sacrificed`) to its loop, after the `Zone::Left` check.
 
 **am) oldbugs2 (0d2868d9) with attack2, blockedby and restrict2:** in `is_legal` (game.rs) each has its own arm for `Action::Attack`. Keep all of them, attack2's Blazing Archon arm first. Keep blockedby2's `printed_must_attack`. Only attack2 shows a conflict.
+
+**at) dmgtrig2 and trig3 with lastknown (e04c34cc), and trig3 with dietrig:** from reading and trial merges, not compiled. Longer in each lane's handoff/push4/MERGE_dmgtrig2.md and MERGE_trig3.md.
+- lastknown: nothing to rewrite, both lanes stay correct with and without it. In `move_to` keep the `w4c_dmgtrig_leaving`, `w4c_dmgtrig2_leaving` and `w4c_trig3_leaving` blocks and drop the `w4c_dmgmod_leaving` one: lastknown removed that function. In `deal_damage` (lastknown: `deal_damage_now`) both sides, in this order:
+```
+if let Some((q, _)) = milled {
+    return self.w4c_trig3_mill_instead(source, q, amount);
+}
+if amount > 0 && self.w4lk_there(source) {
+```
+- dietrig, dietrig2 and every lane that contains them: Mathas's bounty counter is dietrig's (kind 16, `w4cdr_counters`). In `counter_kinds_on` take ONE block, `if self.w4dr.on || self.w4c_trig3.on {`; with both blocks proliferate adds two. In `has_counter`: `|| ((self.w4dr.on || self.w4c_trig3.on) && o.w4cdr_counters != [0; 2])`.
+Tests that show a wrong merge: a_creature_that_left_deals_its_last_power_for_its_last_controller; the_red_terror_asks_who_controlled_a_source_that_left; a_bounty_counter_is_a_counter; szadeks_damage_is_prevented_before_it_mills.
 
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
