@@ -390,6 +390,7 @@ fn other_cards_never_switch_the_hooks_on() {
         "Felix Five-Boots", // lane dmgchange, as Wayta and Wulfgar
         "Isshin, Two Heavens as One",
         "Model of Unity",
+        "Panoptic Projektor", // lane dmgchange
         "Splinter, Radical Rat",
         "Wayta, Trainer Prodigy",
         "Wulfgar of Icewind Dale",

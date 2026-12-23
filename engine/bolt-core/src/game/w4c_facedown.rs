@@ -236,11 +236,13 @@ impl Game {
 
     /// `p` turns `id` face up other than for a morph cost.
     fn w4cfd_turn_up(&mut self, id: ObjId, p: PlayerId) {
+        self.w4dc_from(); // Panoptic Projektor (game/w4c_dmgchange.rs)
         self.obj_mut(id).face_down = false;
         self.resync_static_source(id);
         self.w4cfd_turning_up(id, false);
         self.turned_face_up(id);
         self.w4cfd_turned_up(id, p);
+        self.w4dc_turned_up();
     }
 
     /// As `id` turns face up, before anything triggers: its counters (CR 614.1e, 702.37b).

@@ -1265,3 +1265,106 @@ fn the_valeyards_opponents_face_every_villainous_choice_twice() {
         assert_eq!(tokens(&g, 0, "Dalek").len(), 1 + 2 * (n - 2));
     }
 }
+
+// ---- Panoptic Projektor ----
+
+/// Seat `p` (with priority) casts `name` face down for the mana it costs then; the mana it paid.
+fn cast_face_down(g: &mut Game, p: usize, name: &str) -> (ObjId, usize) {
+    let untapped = |g: &Game| g.permanents(p).filter(|&x| !g.obj(x).tapped).count();
+    let c = hand(g, p, name);
+    let before = untapped(g);
+    act(g, Action::CastAlternative(c));
+    let paid = before - untapped(g);
+    settle(g);
+    assert!(g.obj(c).face_down && alive(g, c), "{name}");
+    (c, paid)
+}
+
+#[test]
+fn panoptic_projektor_makes_the_next_face_down_spell_cheaper() {
+    for n in SEATS {
+        let mut g = multi(n);
+        let projektor = put(&mut g, 0, "Panoptic Projektor");
+        act(&mut g, Action::Activate(projektor, 0));
+        settle(&mut g);
+        // Neither a face-up creature spell nor another face-down one after it.
+        let lands = |g: &Game| g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+        let before = lands(&g);
+        let bear = hand(&mut g, 0, "Grizzly Bears");
+        cast_with(&mut g, bear, first);
+        assert_eq!(lands(&g), before + 2);
+        assert_eq!(cast_face_down(&mut g, 0, "Hidden Dragonslayer").1, 0);
+        assert_eq!(cast_face_down(&mut g, 0, "Hidden Dragonslayer").1, 3);
+    }
+}
+
+#[test]
+fn panoptic_projektors_discount_is_for_this_turn_only() {
+    for n in SEATS {
+        let mut g = multi(n);
+        let projektor = put(&mut g, 0, "Panoptic Projektor");
+        act(&mut g, Action::Activate(projektor, 0));
+        settle(&mut g);
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert_eq!(cast_face_down(&mut g, 0, "Hidden Dragonslayer").1, 3);
+    }
+}
+
+#[test]
+fn panoptic_projektor_doubles_what_turning_up_triggers() {
+    for n in SEATS {
+        let mut g = multi(n);
+        put(&mut g, 0, "Panoptic Projektor");
+        put(&mut g, 0, "Secret Plans");
+        let big = [0; 2].map(|_| put(&mut g, n - 1, "Fire Elemental"));
+        let (c, _) = cast_face_down(&mut g, 0, "Hidden Dragonslayer");
+        let before = hand_len(&g, 0);
+        act(&mut g, Action::Activate(c, 0));
+        assert!(!g.obj(c).face_down);
+        // Its own ability twice (a target each) and Secret Plans twice.
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            let t = big.iter().map(|&b| Action::Target(obj(b)));
+            t.rev()
+                .find(|a| l.contains(a) && alive_target(g, a))
+                .unwrap_or(l[0])
+        });
+        assert_eq!(hand_len(&g, 0), before + 2);
+        assert!(big.iter().all(|&b| !alive(&g, b)));
+        assert_eq!(power(&g, c), (3, 2), "one megamorph counter");
+    }
+}
+
+/// Whether nothing on the stack targets it yet.
+fn alive_target(g: &Game, a: &Action) -> bool {
+    let Action::Target(Target::Object(x)) = *a else {
+        return true;
+    };
+    let chosen = bolt_core::Chosen::Object(x, g.obj(x).zcc);
+    !g.items.iter().any(|i| i.targets.contains(&chosen))
+}
+
+#[test]
+fn panoptic_projektor_is_for_your_permanents_alone() {
+    for n in SEATS {
+        // An opponent's Projektor does nothing for your triggers.
+        let mut g = multi(n);
+        put(&mut g, 1, "Panoptic Projektor");
+        put(&mut g, 0, "Secret Plans");
+        let (c, _) = cast_face_down(&mut g, 0, "Hidden Dragonslayer");
+        let before = hand_len(&g, 0);
+        act(&mut g, Action::Activate(c, 0));
+        settle(&mut g);
+        assert_eq!(hand_len(&g, 0), before + 1);
+        // Two of them: two additional times. A spell's draw isn't doubled.
+        let mut g = multi(n);
+        put(&mut g, 0, "Panoptic Projektor");
+        put(&mut g, 0, "Panoptic Projektor");
+        put(&mut g, 0, "Secret Plans");
+        let (c, _) = cast_face_down(&mut g, 0, "Hidden Dragonslayer");
+        let before = hand_len(&g, 0);
+        act(&mut g, Action::Activate(c, 0));
+        settle(&mut g);
+        assert_eq!(hand_len(&g, 0), before + 3);
+    }
+}

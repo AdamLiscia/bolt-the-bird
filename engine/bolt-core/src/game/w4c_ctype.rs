@@ -58,6 +58,8 @@ pub enum W4cCtypeDoubler {
     YourCreatureHitsPlayer,
     /// Lane dmgchange: "If a creature you control being dealt damage causes ..." (Wayta).
     YourCreatureDealtDamage,
+    /// Lane dmgchange: "If turning a face-down permanent face up causes ..." (Panoptic Projektor).
+    TurnedFaceUp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

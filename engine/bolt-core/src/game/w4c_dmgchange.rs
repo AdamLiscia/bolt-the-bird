@@ -6,6 +6,7 @@
 //!   (game/w4c_ctype.rs). Which triggers some damage caused is noted as it's dealt
 //!   ([`Game::w4dc_damaged`], [`Game::w4dc_step`], [`Game::w4dc_hits`]), with the doublers there then;
 //!   loss of life, counters and lifelink that come with the damage are other events and don't count.
+//!   The same for turning a face-down permanent face up ([`Game::w4dc_turned_up`]).
 //! - Villainous choices (CR 701.55) of each opponent, or about each target, in turn: lane P3's choice
 //!   (game/w4c_p3.rs), asked once for each with the ability "about" that player.
 //! - "While voting, you may vote an additional time" (Tivit, The Valeyard; CR 701.38d), in every vote:
@@ -173,6 +174,19 @@ impl Game {
         let x = self.w4cct_ability_of(t)?;
         let o = self.obj(x);
         (o.zone == Zone::Battlefield && o.controller == t.controller).then_some(t.controller)
+    }
+
+    /// The triggers waiting since [`Game::w4dc_from`] were caused by turning a face-down permanent face
+    /// up, the counters it's turned up with included.
+    pub(super) fn w4dc_turned_up(&mut self) {
+        if !self.w4cct.on {
+            return;
+        }
+        for i in self.w4dc.from..self.triggered.len() {
+            let whose = self.w4dc_ability_controller(&self.triggered[i]);
+            let n = whose.map_or(0, |p| self.w4dc_doublers(p, W4cCtypeDoubler::TurnedFaceUp));
+            self.w4dc_again(i, n);
+        }
     }
 
     /// The triggers waiting since [`Game::w4dc_from`] were caused by `source` dealing this damage.

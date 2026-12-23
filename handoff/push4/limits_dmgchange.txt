@@ -1,11 +1,11 @@
-Lane dmgchange, limits and parked cards.
+Lane dmgchange, limits.
 
 Limits:
 - Gallifrey Falls // No More: "any number of target creatures you control" is up to 30 targets.
 - Loamcrafter Faun: "up to that many target" cards is up to 30 targets.
 - Ensnared by the Mara: the cards of all opponents who chose the first option are cast after the spell
   has resolved, in one window (as every other free cast in this engine).
+- Panoptic Projektor: counters a permanent is turned face up with (megamorph) are part of turning it face
+  up, so a trigger for those counters is an additional time too.
 
-Parked:
-- Panoptic Projektor: needs lane facedown (954ebd20), a cost reduction for the next face-down spell, and
-  the triggers a permanent turning face up causes marked for the doubler.
+Parked: none.

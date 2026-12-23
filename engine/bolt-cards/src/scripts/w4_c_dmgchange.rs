@@ -7,8 +7,8 @@ use bolt_core::effect::{W3cObjs, W3cTokens};
 use bolt_core::game::w4c_dmgchange::W4cDmgchangeEffect as Dc;
 use bolt_core::game::w4c_dmgmod::{DmgChange, DmgKind, DmgMod, DmgRecipient, DmgSource};
 use bolt_core::{
-    LpPaEffect, LpPbEffect, T8Effect, W3cDAmount, W3cDCond, W4cCtypeDoubler, W4cP3Effect, W4cP3From,
-    W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who, W4cTargetsCount, W4cTargetsRule,
+    LpPaEffect, LpPbEffect, T8Effect, W3cDAmount, W3cDCond, W3cDEffect, W3cDSpells, W4cCtypeDoubler,
+    W4cP3Effect, W4cP3From, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who, W4cTargetsCount, W4cTargetsRule,
 };
 
 static SAWHORN: &[DmgMod] = &[DmgMod {
@@ -205,6 +205,22 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| on(d, When::Enters, vec![], vec![dc(Dc::DiscardLandsForCountersAndCards)]),
         ),
         // "Partner\u{2014}Character select" is deck building only (CR 702.124).
+        "Panoptic Projektor" => s(
+            &[
+                "{T}: The next face-down creature spell you cast this turn costs {3} less to cast.",
+                "If turning a face-down permanent face up causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.",
+            ],
+            |d, _| {
+                let less = W3cDEffect::SpellsThisTurnLess {
+                    spells: W3cDSpells::FaceDownCreature,
+                    amount: W3cDAmount::Flat(3),
+                    next: true,
+                    fixed: true,
+                };
+                activated(d, "", true, vec![], vec![Effect::LaneW3cD(less)]);
+                d.lp_pb.w4c_ctype.doubles = Some(W4cCtypeDoubler::TurnedFaceUp);
+            },
+        ),
         "Raphael, the Muscle" => s(
             &[
                 "Double all damage that creatures you control with counters on them would deal.",
@@ -329,6 +345,7 @@ pub const W4_C_DMGCHANGE_SCRIPTED: &[&str] = &[
     "Mandate of Peace",
     "Merciful Mandate",
     "Nantuko Cultivator",
+    "Panoptic Projektor",
     "Raphael, the Muscle",
     "Sawhorn Nemesis",
     "Serene Master",

@@ -16374,6 +16374,7 @@ impl Game {
             let cost = d.morph.unwrap_or(d.cost);
             let morph = d.morph.is_some();
             self.pay_mana_for(p, &cost, None, PayFor::Ability(id));
+            self.w4dc_from(); // Panoptic Projektor (game/w4c_dmgchange.rs)
             self.obj_mut(id).face_down = false;
             self.resync_static_source(id);
             if self.w4cfd.on {
@@ -16383,6 +16384,7 @@ impl Game {
             if self.w4cfd.on {
                 self.w4cfd_turned_up(id, p);
             }
+            self.w4dc_turned_up();
             self.passes = 0;
             self.give_priority(p);
             return;
@@ -27317,6 +27319,7 @@ impl Game {
                 }
             }
             (Decision::TurnFaceUp, Action::Pick(c)) => {
+                self.w4dc_from(); // Panoptic Projektor (game/w4c_dmgchange.rs)
                 self.obj_mut(c).face_down = false;
                 self.resync_static_source(c);
                 if self.w4cfd.on {
@@ -27326,6 +27329,7 @@ impl Game {
                 if self.w4cfd.on {
                     self.w4cfd_turned_up(c, p);
                 }
+                self.w4dc_turned_up();
             }
             (Decision::TurnFaceUp, _) => {}
             (Decision::ChooseNewTarget { item, slot }, choice) => {
