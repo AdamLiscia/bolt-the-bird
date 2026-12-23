@@ -1,0 +1,35 @@
+# Push 4 core, lane C2 (core-w4-c2): live cards whose behaviour changes on purpose, with or without one of its cards in the game.
+Lithoform Engine	c2: a copy of a trigger that's about something chooses new targets; more copies than one all get placed
+Strionic Resonator	c2: a copy of a trigger that's about something chooses new targets; more copies than one all get placed
+Weaver of Harmony	c2: a copy of a trigger that's about something chooses new targets; more copies than one all get placed
+Adric, Mathematical Genius	c2: a copy of a trigger that's about something chooses new targets; more copies than one all get placed
+Kirol, Attentive First-Year	c2: a copy of a trigger that's about something chooses new targets; more copies than one all get placed
+Peter Parker's Camera	c2: a copy of a trigger that's about something chooses new targets; more copies than one all get placed
+Return the Favor	c2: a copy of a trigger that's about something chooses new targets; more copies than one all get placed
+Rings of Brighthearth	c2: a copy of a trigger that's about something chooses new targets; more copies than one all get placed
+Illusionist's Bracers	c2: a copy of a trigger that's about something chooses new targets; more copies than one all get placed
+Thousand-Year Storm	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Swarm Intelligence	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Double Vision	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Riku of Two Reflections	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Ral, Storm Conduit	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Jin-Gitaxias, Progress Tyrant	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Wandering Archaic // Explore the Vastlands	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Invasion of Arcavios // Invocation of the Founders	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Galvanic Iteration	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Teach by Example	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Ether	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Tzaangor Shaman	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Sword of Wealth and Power	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Flamehold Grappler	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Hive Mind	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Curse of Echoes	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Double Down	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Thunderclap Drake	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Silverquill, the Disputant	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Taigam, Master Opportunist	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Reflections of Littjara	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Sevinne, the Chronoclasm	c2: a copy of an Adventure or Omen half no longer also makes a token of its card
+Radiate	c2: the copies' controller chooses their order (CR 707.10d); a copy of an Adventure or Omen half no longer also makes a token of its card
+Zada, Hedron Grinder	c2: the copies' controller chooses their order (CR 707.10d); a copy of an Adventure or Omen half no longer also makes a token of its card
+Mirrorwing Dragon	c2: the copies' controller chooses their order (CR 707.10d); a copy of an Adventure or Omen half no longer also makes a token of its card

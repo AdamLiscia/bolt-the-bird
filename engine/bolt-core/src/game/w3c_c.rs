@@ -777,15 +777,11 @@ impl Game {
             })
             .filter(|&t| t != target)
             .collect();
-        for t in others {
-            let copy = StackItem {
-                targets: vec![t; spell.targets.len()],
-                ..fresh.clone()
-            };
-            self.ward_check(&copy);
-            self.push_item(copy);
-            self.copied_or_cast_instant_sorcery(q, spell.source);
-        }
+        let copies = others.into_iter().map(|t| StackItem {
+            targets: vec![t; spell.targets.len()],
+            ..fresh.clone()
+        });
+        self.w4c2_put_in_order(copies.collect()); // game/w4c_c2.rs
     }
 
     fn w3cc_count(&self, item: &StackItem, n: W3cCount) -> u32 {
