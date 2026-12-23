@@ -1116,6 +1116,94 @@ fn do_this_only_once_each_turn_isnt_doubled() {
     }
 }
 
+// ---------------------------------------------------------------- 11. triggers added late
+
+/// The Auras attached to `x`.
+fn auras_on(g: &Game, x: ObjId) -> usize {
+    g.permanents(g.obj(x).controller)
+        .filter(|&a| g.obj(a).attached_to.is_some_and(|(c, _)| c == x))
+        .count()
+}
+
+#[test]
+fn light_paws_trigger_is_doubled_and_stopped_like_any_entering() {
+    const PAWS: &str = "Light-Paws, Emperor's Voice";
+    const NORN: &str = "Elesh Norn, Mother of Machines";
+    supported(PAWS);
+    for n in [2, 4] {
+        for (who, extra, found) in [
+            (0, None, 1),
+            (0, Some("Yarok, the Desecrated"), 2),
+            (0, Some(NORN), 2),
+            (0, Some("Panharmonicon"), 1), // artifacts and creatures only
+            (seat(n), Some("Yarok, the Desecrated"), 1),
+            (seat(n), Some(NORN), 0),
+        ] {
+            let mut g = multi(n);
+            let paws = put(&mut g, 0, PAWS);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            if let Some(x) = extra {
+                supported(x);
+                put(&mut g, who, x);
+            }
+            for aura in ["Hyena Umbra", "Flickering Ward", "Ethereal Armor"] {
+                supported(aura);
+                g.add_card(0, cid(aura), Zone::Library);
+            }
+            let mantle = hand(&mut g, 0, "Spirit Mantle");
+            cast_with(&mut g, mantle, |g: &Game| {
+                let l = g.legal_actions();
+                if l.contains(&at(bears)) {
+                    at(bears)
+                } else {
+                    yes_or_first(g)
+                }
+            });
+            let what = format!("{extra:?} of seat {who}, {n} seats");
+            assert_eq!(auras_on(&g, bears), 1, "{what}");
+            assert_eq!(auras_on(&g, paws), found, "{what}");
+        }
+    }
+}
+
+#[test]
+fn twilight_diviner_entering_with_others_is_doubled_and_stopped() {
+    supported("Rise of the Dark Realms");
+    for n in [2, 4] {
+        for (who, extra, copies) in [
+            (0, None, 1),
+            (0, Some("Panharmonicon"), 2),
+            (0, Some("Yarok, the Desecrated"), 2),
+            (0, Some("Torpor Orb"), 0),
+            (seat(n), Some("Yarok, the Desecrated"), 1),
+            (seat(n), Some("Elesh Norn, Mother of Machines"), 0),
+        ] {
+            // The Diviner moved last, in the middle and first: all of them enter together.
+            for at_ in 0..3 {
+                let mut g = multi(n);
+                if let Some(x) = extra {
+                    supported(x);
+                    put(&mut g, who, x);
+                }
+                for i in 0..3 {
+                    let name = if i == at_ {
+                        "Twilight Diviner"
+                    } else {
+                        "Grizzly Bears"
+                    };
+                    graveyard(&mut g, 0, name);
+                }
+                let rise = hand(&mut g, 0, "Rise of the Dark Realms");
+                cast_with(&mut g, rise, no_or_first);
+                let what = format!("{extra:?} of seat {who}, Diviner at {at_}, {n} seats");
+                assert_eq!(named(&g, 0, "Twilight Diviner").len(), 1, "{what}");
+                assert_eq!(named(&g, 0, "Grizzly Bears").len(), 2 + copies, "{what}");
+                assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), copies, "{what}");
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- 12. dredge and doubled draws
 
 const DRAW_DOUBLERS: [&str; 2] = ["Alhammarret's Archive", "Teferi's Ageless Insight"];

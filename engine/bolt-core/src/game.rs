@@ -7953,7 +7953,9 @@ impl Game {
                     let entered = o.zone == Zone::Battlefield && o.controller == p && o.graveyard_origin;
                     if entered && self.types_of(x).creature {
                         let zcc = o.zcc;
+                        let before = self.triggered.len();
                         self.enter_batch(d, n, p, (x, zcc), true);
+                        self.w4bugs2_also_entering(before, x); // Panharmonicon, Torpor Orb
                     }
                 }
             }
@@ -8937,6 +8939,11 @@ impl Game {
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;
         }
+        self.w4bugs2_entering_triggers_again(before, id);
+    }
+
+    /// The triggers waiting since `before`, caused by `id` entering, trigger again for each doubler.
+    fn w4bugs2_entering_triggers_again(&mut self, before: usize, id: ObjId) {
         // Yarok, Ancient Greenwarden, Traveling Chocobo: the entering's triggers trigger again.
         let land = self.types_of(id).land;
         let doublers: Vec<PlayerId> = self

@@ -393,6 +393,7 @@ impl Game {
             return;
         }
         let p = self.obj(aura).controller;
+        let first = self.triggered.len();
         for x in self.permanents(p).collect::<Vec<_>>() {
             if self.lost_abilities(x) {
                 continue;
@@ -409,6 +410,7 @@ impl Game {
                 }
             }
         }
+        self.w4bugs2_also_entering(first, aura); // Yarok, Elesh Norn
     }
 
     /// Gisa, Glorious Resurrector's upkeep: the creature cards exiled with `src` (this object of

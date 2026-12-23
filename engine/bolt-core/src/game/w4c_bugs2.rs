@@ -380,4 +380,13 @@ impl Game {
         self.copy_until_eot.retain(|e| e.0 != card);
         self.w4bugs2_copy = None;
     }
+
+    /// Triggers caused by `id` entering were added after its other ones (since `before`): what
+    /// stops or doubles the triggers of a permanent entering applies to them too (CR 603.2d).
+    pub(super) fn w4bugs2_also_entering(&mut self, before: usize, id: ObjId) {
+        if self.triggered.len() > before {
+            self.suppress_zone_triggers(before, id, Zone::Stack, Zone::Battlefield);
+            self.w4bugs2_entering_triggers_again(before, id);
+        }
+    }
 }
