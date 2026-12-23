@@ -1797,7 +1797,7 @@ pub const SET_RETINT: &[(&str, usize, &str, [bool; 5])] = &[
 ];
 
 /// How many tokens pool-grow can add (`Tokens::grown`).
-pub const MAX_GROWN_TOKENS: usize = 256;
+pub const MAX_GROWN_TOKENS: usize = 512;
 
 /// Tokens grown into a pool after its existing tokens (pool-grow), by key, append-only. A set lists
 /// one with a `{"token": "<key>"}` row in `assets/{SET}_oracle_ext.json`, which gives it the next

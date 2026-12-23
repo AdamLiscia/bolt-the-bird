@@ -526,6 +526,23 @@ fn every_new_token_is_at_the_end_of_the_pool() {
     assert!(numbers.windows(2).all(|w| w[1] > w[0]), "{numbers:?}");
 }
 
+/// The lookup by key has 512 places: all empty until a set lists a token, the last one usable, and
+/// every key of today's list fits.
+#[test]
+fn the_token_lookup_has_512_places() {
+    use bolt_cards::scripts::{Tokens, GROWN_TOKENS, MAX_GROWN_TOKENS};
+    assert_eq!(MAX_GROWN_TOKENS, 512);
+    assert!(GROWN_TOKENS.len() <= MAX_GROWN_TOKENS);
+    let mut t = Tokens::starting_at(0);
+    assert_eq!(t.grown.len(), 512);
+    assert!(t.grown.iter().all(|&n| n == usize::MAX));
+    t.grown[511] = 7;
+    assert_eq!(t.grown[511], 7);
+    // The Commander pool finds the first and the last key of the list, each under its own number.
+    let (first, last) = (GROWN_TOKENS[0], GROWN_TOKENS[GROWN_TOKENS.len() - 1]);
+    assert_ne!(number(first), number(last));
+}
+
 /// Seat `p`'s creatures attack `q` with `attackers`; the attack triggers resolve with `f`.
 fn attack_with(g: &mut Game, attackers: &[ObjId], q: usize, mut f: impl FnMut(&Game) -> Action) {
     let mut guard = 0;
