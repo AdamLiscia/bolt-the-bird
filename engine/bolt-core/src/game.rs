@@ -43070,6 +43070,8 @@ impl Game {
                 return;
             }
             self.w4bugs2_die_together(dies);
+            // The finished Sagas that left were sacrificed (CR 714.4).
+            finished.retain(|e| self.obj(e.0).zone != Zone::Battlefield);
             if !finished.is_empty() {
                 self.w4cb10_announce(finished);
             }

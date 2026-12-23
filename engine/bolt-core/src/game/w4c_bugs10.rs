@@ -2,6 +2,7 @@
 //! once, as its controller's sacrifice (CR 701.21a), wherever the engine sacrifices one.
 //! Tests in bolt-cards/tests/w4_c_bugs10.rs.
 
+use super::w4c_bugs18::W4Bugs18Leave;
 use super::*;
 
 /// Lane bugs10's state.
@@ -46,10 +47,9 @@ impl Game {
             .filter(|&&c| !self.unsacrificeable(c))
             .map(|&c| (c, self.obj(c).controller))
             .collect();
-        for &(c, _) in &who {
-            self.move_to(c, Zone::Graveyard);
-        }
-        self.w4cb10_announce(who);
+        let set = who.iter().map(|e| e.0).collect();
+        let gone = self.w4bugs18_leave_together(set, W4Bugs18Leave::To(Zone::Graveyard));
+        self.w4cb10_announce(who.into_iter().filter(|e| gone.contains(&e.0)).collect());
     }
 
     /// Permanents sacrificed in one event, which have all left already: each one counts.

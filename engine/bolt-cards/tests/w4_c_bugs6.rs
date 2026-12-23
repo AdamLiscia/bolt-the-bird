@@ -925,7 +925,6 @@ fn what_bontu_takes_is_one_event() {
 }
 
 #[test]
-#[ignore = "needs core-w4-bugs18: creatures that die together see each other die"]
 fn blood_artist_sees_what_is_sacrificed_with_it_die() {
     // "Whenever this creature or another creature dies, target player loses 1 life and you gain 1 life."
     supported("Blood Artist");
