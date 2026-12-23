@@ -204,18 +204,13 @@ impl Game {
                 }
             }
         }
-        // As many as the tokens, which a doubler already multiplied. One for creature tokens only
-        // (Ojer Taq) multiplies a creature that comes with a noncreature.
+        // As many as the tokens, which a doubler already multiplied (CR 616.1: in either order, one
+        // token and a doubler make two of each). One for creature tokens only (Ojer Taq) multiplies a
+        // creature that comes with a noncreature.
         for &t in &c.each {
             let more = self.creature_token_tripling(p, self.defs[t].types.creature);
-            let times = if ordinary {
-                self.token_doubling(p) * more
-            } else {
-                1
-            };
             for &(x, _, creature, _) in &c.made {
-                let n = if ordinary || creature { times } else { more };
-                self.w4b17_extra_tokens(p, x, t, n);
+                self.w4b17_extra_tokens(p, x, t, if creature { 1 } else { more });
             }
         }
         // One for all the tokens created at once.
