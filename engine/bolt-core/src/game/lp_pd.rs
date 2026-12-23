@@ -951,6 +951,9 @@ impl Game {
         let new: Vec<StackItem> = self.triggered[before..end].to_vec();
         for p in gandalfs {
             for t in &new {
+                if self.w4bugs92_is_apart(t) {
+                    continue; // CR 603.2d
+                }
                 let src = self.obj(t.source);
                 if t.controller == p
                     && (t.source == id || src.zone == Zone::Battlefield && src.controller == p)
@@ -1032,6 +1035,9 @@ impl Game {
         let new: Vec<StackItem> = self.triggered[before..end].to_vec();
         for p in teysas {
             for t in &new {
+                if self.w4bugs92_is_apart(t) {
+                    continue; // CR 603.2d
+                }
                 let src = self.obj(t.source);
                 if t.controller == p
                     && (t.source == id || src.zone == Zone::Battlefield && src.controller == p)

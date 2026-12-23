@@ -837,6 +837,7 @@ impl Game {
             .find(|&s| self.def_of(s).gr_pc.instants_sorceries_casualty > 0 && !self.lost_abilities(s));
         if let Some(s) = quill {
             if let Some(n) = self.def_of(s).triggers.iter().position(|t| t.when == When::Never) {
+                self.w4bugs92_apart(s, n); // the spell's own (casualty)
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     extra: Some(card),
@@ -1004,6 +1005,9 @@ impl Game {
         for t in &self.triggered[before..end] {
             if !matches!(t.kind, StackKind::Trigger(_)) {
                 continue;
+            }
+            if self.w4bugs92_is_apart(t) {
+                continue; // CR 603.2d
             }
             let s = t.source;
             let k = self.grpc7_masamunes(s);

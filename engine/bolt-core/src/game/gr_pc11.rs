@@ -369,6 +369,7 @@ impl Game {
                 self.grpc.ask = None;
                 if let Action::Discard(c) = a {
                     self.move_to(c, Zone::Graveyard);
+                    self.w4bugs92_apart(*source, *trigger); // reflexive
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(*trigger),
                         ..Game::casting(*source, p)
@@ -846,6 +847,7 @@ impl Game {
             .copied()
             .collect::<Vec<_>>()
         {
+            self.w4bugs92_apart(card, n as usize); // delayed
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n as usize),
                 ..Game::casting(card, q)
@@ -859,6 +861,7 @@ impl Game {
             }
         }
         for (apple, p) in apples {
+            self.w4bugs92_apart(apple, 1); // delayed
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(1),
                 ..Game::casting(apple, p)
@@ -872,6 +875,7 @@ impl Game {
             let (_, _, apple, _) = self.grpc.apple.remove(i);
             // You play it, so you control it (CR 305.1, 110.2).
             self.obj_mut(c).controller = p;
+            self.w4bugs92_apart(apple, 0); // delayed
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(0),
                 extra: Some(c),

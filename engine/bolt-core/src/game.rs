@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs92: delayed and reflexive triggers aren't doubled: game/w4c_bugs92.rs.
+mod w4c_bugs92;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3007,6 +3009,8 @@ pub struct Game {
     pub rebound: Vec<(ObjId, u32)>,
     /// How many waiting triggers (from the front of `triggered`) Roaming Throne has already looked at.
     pub triggered_scanned: usize,
+    /// Delayed and reflexive triggers, as (definition, trigger number) (game/w4c_bugs92.rs).
+    pub w4bugs92: Vec<(usize, usize)>,
     /// Creatures that have "{1}: This creature fights target creature you don't control." until end
     /// of turn: (object, zcc, turn) (The Grand Evolution). Activated as ability number
     /// `activated.len()` of the creature (see `Game::activated_of`).
@@ -3910,6 +3914,7 @@ impl Game {
             untap_attackers_at_combat: false,
             rebound: Vec::new(),
             triggered_scanned: 0,
+            w4bugs92: Vec::new(),
             granted_fight: Vec::new(),
             lands_milled_pending: [false; MAX_SEATS],
             granted_tapped: Vec::new(),
@@ -7576,6 +7581,7 @@ impl Game {
         let new: Vec<StackItem> = self.triggered[before..]
             .iter()
             .filter(|t| t.controller == p && self.obj(t.source).controller == p)
+            .filter(|t| !self.w4bugs92_is_apart(t)) // CR 603.2d
             .cloned()
             .collect();
         for _ in 0..k {
@@ -8282,6 +8288,7 @@ impl Game {
         let turn = self.turn;
         for (w, src, k, who, t) in self.delayed_this_turn.clone() {
             if w == When::YouGainLife && who == p && t == turn {
+                self.w4bugs92_apart(src, k); // delayed
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(k),
                     ..Game::casting(src, who)
@@ -9120,6 +9127,9 @@ impl Game {
         let new: Vec<StackItem> = self.triggered[before..].to_vec();
         for p in doublers {
             for t in &new {
+                if self.w4bugs92_is_apart(t) {
+                    continue; // CR 603.2d
+                }
                 let src = self.obj(t.source);
                 if t.controller == p && src.controller == p && src.zone == Zone::Battlefield {
                     self.triggered.push(t.clone());
@@ -9256,6 +9266,7 @@ impl Game {
                 .partition(|e| e.0 == id && e.1 == was);
             self.token_linked_exile = rest;
             for (_, _, card, czcc, source, n, p) in links {
+                self.w4bugs92_apart(source, n); // delayed
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     extra: Some(card),
@@ -9454,6 +9465,7 @@ impl Game {
             let turn = self.turn;
             for (w, src, n, who, t) in self.delayed_this_turn.clone() {
                 if w == When::CreatureDiesThisTurn && t == turn {
+                    self.w4bugs92_apart(src, n); // delayed
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, who)
@@ -9472,6 +9484,7 @@ impl Game {
                 .retain(|&(c, z, ..)| !(c == id && z + 1 == zcc));
             for (_, _, src, n, who, _) in hits {
                 let before = self.triggered.len();
+                self.w4bugs92_apart(src, n); // delayed
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     ..Game::casting(src, who)
@@ -9488,6 +9501,7 @@ impl Game {
             self.delayed_slot_dies
                 .retain(|&(c, z, ..)| !(c == id && z + 1 == zcc));
             for (_, _, src, n, who, _) in hits {
+                self.w4bugs92_apart(src, n); // delayed
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     amount: self.obj(id).last_power.max(0),
@@ -9645,6 +9659,7 @@ impl Game {
             let turn = self.turn;
             for (c, z, src, n, controller, t) in self.dies_under_control.clone() {
                 if c == id && z == was && controller == last_controller && t == turn {
+                    self.w4bugs92_apart(src, n); // delayed
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, controller)
@@ -10186,6 +10201,7 @@ impl Game {
                 let turn = self.turn;
                 for (w, src, n, who, t) in self.delayed_this_turn.clone() {
                     if w == When::CreatureYouControlEntersThisTurn && who == controller && t == turn {
+                        self.w4bugs92_apart(src, n); // delayed
                         self.triggered.push(StackItem {
                             kind: StackKind::Trigger(n),
                             ..Game::casting(src, who)
@@ -19326,6 +19342,7 @@ impl Game {
                     let (active, turn) = (self.active, self.turn);
                     for (source, n, controller, t) in self.delayed_on_attack.clone() {
                         if controller == active && t == turn {
+                            self.w4bugs92_apart(source, n); // delayed
                             self.triggered.push(StackItem {
                                 kind: StackKind::Trigger(n),
                                 ..Game::casting(source, controller)
@@ -19338,6 +19355,7 @@ impl Game {
                         .partition(|&(_, _, controller, t)| controller == active && t == turn);
                     self.delayed_on_next_attack = later;
                     for (source, n, controller, _) in now {
+                        self.w4bugs92_apart(source, n); // delayed
                         self.triggered.push(StackItem {
                             kind: StackKind::Trigger(n),
                             ..Game::casting(source, controller)
@@ -19420,6 +19438,7 @@ impl Game {
                         let turn = self.turn;
                         for (w, src, n, who, t) in self.delayed_this_turn.clone() {
                             if w == When::OpponentCreatureBlocks && who != blocking && t == turn {
+                                self.w4bugs92_apart(src, n); // delayed
                                 self.triggered.push(StackItem {
                                     kind: StackKind::Trigger(n),
                                     ..Game::casting(src, who)
@@ -20715,6 +20734,7 @@ impl Game {
             // A delayed "whenever you cast a creature spell this turn" (Glimpse of Nature).
             for (w, src, n, who, t) in self.delayed_this_turn.clone() {
                 if w == When::YouCastCreature && who == p && t == turn {
+                    self.w4bugs92_apart(src, n); // delayed
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         extra: Some(card),
@@ -20723,6 +20743,7 @@ impl Game {
                 }
             }
             for (source, n, q, _) in now {
+                self.w4bugs92_apart(source, n); // delayed
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     extra: Some(card),
@@ -20938,6 +20959,7 @@ impl Game {
             .partition(|&(_, _, q, t)| q == p && t == turn);
         self.copy_next_spell = later;
         for (source, n, controller, _) in now {
+            self.w4bugs92_apart(source, n); // delayed
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 extra: Some(card),
@@ -20952,6 +20974,7 @@ impl Game {
                 .partition(|&(_, _, q, t)| q == p && t == turn);
             self.copy_next_instant_sorcery = later;
             for (source, n, controller, _) in now {
+                self.w4bugs92_apart(source, n); // delayed
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     extra: Some(card),
@@ -20963,6 +20986,7 @@ impl Game {
             let turn = self.turn;
             for (w, src, n, _, t) in self.delayed_this_turn.clone() {
                 if w == When::PlayerCastsInstantOrSorceryThisTurn && t == turn {
+                    self.w4bugs92_apart(src, n); // delayed
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         extra: Some(card),
@@ -21035,6 +21059,7 @@ impl Game {
             let turn = self.turn;
             for (w, src, n, who, t) in self.delayed_this_turn.clone() {
                 if w == When::YouCastNoncreature && who == p && t == turn {
+                    self.w4bugs92_apart(src, n); // delayed
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, who)
@@ -25959,6 +25984,7 @@ impl Game {
             (Decision::DiscardReflexive { source, trigger }, Action::Discard(c)) => {
                 self.move_to(c, Zone::Graveyard);
                 if !self.def_of(c).types.land {
+                    self.w4bugs92_apart(source, trigger); // reflexive
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(trigger),
                         ..Game::casting(source, p)
@@ -34799,6 +34825,7 @@ impl Game {
                 }
             }
             Effect::Reflexive(n) => {
+                self.w4bugs92_apart(src, n); // reflexive
                 self.triggered.push(StackItem {
                     source: src,
                     controller: item.controller,
@@ -40131,6 +40158,9 @@ impl Game {
                 if !matches!(item.kind, StackKind::Trigger(_)) {
                     continue;
                 }
+                if self.w4bugs92_is_apart(&item) {
+                    continue; // CR 603.2d
+                }
                 let s = item.source;
                 let creature = self.def_of(s).types.creature || self.types_of(s).creature;
                 let n = thrones
@@ -40171,6 +40201,9 @@ impl Game {
             let item = self.triggered[i].clone();
             if !matches!(item.kind, StackKind::Trigger(_)) {
                 continue;
+            }
+            if self.w4bugs92_is_apart(&item) {
+                continue; // CR 603.2d
             }
             let s = item.source;
             let on_field = self.obj(s).zone == Zone::Battlefield;
@@ -41197,6 +41230,7 @@ impl Game {
                     .partition(|&(_, _, q, t)| q == a && t < turn);
                 self.delayed_next_upkeep = wait;
                 for (src, n, q, _) in due {
+                    self.w4bugs92_apart(src, n); // delayed
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, q)
@@ -41582,6 +41616,7 @@ impl Game {
                         && who == by
                         && t == turn
                     {
+                        self.w4bugs92_apart(src, n); // delayed
                         self.triggered.push(StackItem {
                             kind: StackKind::Trigger(n),
                             extra: Some(source),
@@ -41924,6 +41959,7 @@ impl Game {
             }
             for (c, z, src, n, who, t) in self.chosen_combat_damage.clone() {
                 if c == a && z == zcc && t == turn {
+                    self.w4bugs92_apart(src, n); // delayed
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         amount,
@@ -42341,6 +42377,7 @@ impl Game {
                     amount -= half;
                 } else {
                     if amount > 0 {
+                        self.w4bugs92_apart(card, n); // reflexive
                         self.triggered.push(StackItem {
                             kind: StackKind::Trigger(n),
                             amount,

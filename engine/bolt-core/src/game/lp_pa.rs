@@ -286,6 +286,9 @@ impl Game {
             if self.obj(t.source).zone != Zone::Battlefield || !matches!(t.kind, StackKind::Trigger(_)) {
                 continue;
             }
+            if self.w4bugs92_is_apart(t) {
+                continue; // CR 603.2d
+            }
             let q = self.obj(t.source).controller;
             let krangs = self
                 .lppa
@@ -803,6 +806,7 @@ impl Game {
                 }
             }
             LpPaEffect::Reflexive(n) => {
+                self.w4bugs92_apart(src, n); // reflexive
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     ..Game::casting(src, p)
@@ -3525,6 +3529,7 @@ impl Game {
             return;
         }
         if let Some(n) = self.def_of(src).lp_pa.earthbend_return_trigger {
+            self.w4bugs92_apart(src, n); // delayed
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 extra: Some(id),
@@ -3695,6 +3700,7 @@ impl Game {
         }
         for (c, zcc, src, n, who) in self.lppa.combat_damage_draws.clone() {
             if dealt.contains(&c) && self.obj(c).zcc == zcc {
+                self.w4bugs92_apart(src, n); // delayed
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     ..Game::casting(src, who)

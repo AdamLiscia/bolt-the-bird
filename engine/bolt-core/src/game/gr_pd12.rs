@@ -273,6 +273,7 @@ impl Game {
         }
         self.grpd.r12.faramir.retain(|e| !(e.3 == a && e.4 < turn));
         for (x, k, c, q, _) in due {
+            self.w4bugs92_apart(x, k as usize); // delayed
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(k as usize),
                 about: Some(q),

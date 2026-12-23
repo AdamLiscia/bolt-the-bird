@@ -465,6 +465,7 @@ impl Game {
                 .iter()
                 .position(|t| t.when == When::LpAReturnAtYourUpkeep);
             if let Some(n) = n {
+                self.w4bugs92_apart(seraph, n); // delayed
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     extra: Some(c),

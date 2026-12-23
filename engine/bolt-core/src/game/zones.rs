@@ -303,6 +303,7 @@ impl Game {
                 .iter()
                 .filter(|&&(c, z)| self.obj(c).zone == Zone::Exile && self.obj(c).zcc == z)
                 .count() as i32;
+            self.w4bugs92_apart(src, n); // delayed
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 amount: 2 * still,

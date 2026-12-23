@@ -158,6 +158,7 @@ impl Game {
                     return;
                 }
                 let mv = self.def_of(c).cost.mana_value() as i32;
+                self.w4bugs92_apart(src, n); // reflexive
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     extra: Some(c),

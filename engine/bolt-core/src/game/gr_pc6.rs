@@ -532,6 +532,7 @@ impl Game {
             else {
                 continue;
             };
+            self.w4bugs92_apart(codie, n); // delayed
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 amount: mv as i32,

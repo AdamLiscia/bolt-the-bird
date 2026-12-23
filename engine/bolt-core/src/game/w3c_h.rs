@@ -1356,6 +1356,7 @@ impl Game {
     /// The end of combat step begins: this lane's delayed triggers (CR 511.2, 603.7).
     pub(super) fn w3ch_end_of_combat(&mut self) {
         for (s, n, p) in std::mem::take(&mut self.w3ch.end_of_combat) {
+            self.w4bugs92_apart(s, n); // delayed
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 ..Game::casting(s, p)

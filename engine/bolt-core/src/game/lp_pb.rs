@@ -729,6 +729,7 @@ impl Game {
             LpPbEffect::G13(g) => self.g13_effect(item, legal, g), // game/grow13.rs
             LpPbEffect::GrowReflexiveSacrificedPower(n) => {
                 let amount = self.lppb.sacrificed_power.max(0);
+                self.w4bugs92_apart(src, n as usize); // reflexive
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n as usize),
                     amount,
@@ -1540,6 +1541,7 @@ impl Game {
     pub(super) fn lppb_end_of_combat(&mut self) {
         for (s, n, id, zcc) in std::mem::take(&mut self.lppb.destroy_at_end_of_combat) {
             let controller = self.obj(s).controller;
+            self.w4bugs92_apart(s, n); // delayed
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 targets: vec![Chosen::Object(id, zcc)],
@@ -2381,6 +2383,7 @@ impl Game {
             };
             if ok {
                 let controller = self.obj(src).controller;
+                self.w4bugs92_apart(src, n); // delayed
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
                     extra: Some(card),

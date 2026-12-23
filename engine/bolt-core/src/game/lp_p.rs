@@ -329,6 +329,7 @@ impl Game {
                 Who::EachOpponent
             };
             let lose = Effect::LoseLife { who, n: 1 };
+            self.w4bugs92_apart(source, OWN_TRIGGERS + self.lpp.next_trigger); // delayed
             self.lpp_push_trigger(source, controller, Ability::new(vec![], vec![lose]), None);
         }
         if !self.def_of(card).types.creature {
