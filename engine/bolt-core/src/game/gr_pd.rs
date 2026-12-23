@@ -1722,6 +1722,7 @@ impl Game {
                 }
             }
             GrowPdEffect::EachPlayerSacrificesCreatureTogether => {
+                self.grpd.each_sacrificed.clear(); // an earlier spell's
                 let mut a = start();
                 a.left = self
                     .grpd_from(self.active)

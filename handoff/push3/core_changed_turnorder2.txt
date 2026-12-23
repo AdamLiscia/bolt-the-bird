@@ -3,3 +3,5 @@ Rise of the Witch-king	turnorder2: every player chooses in turn order from the a
 Wandering Archaic // Explore the Vastlands	turnorder2: every player is asked (before: only the first two); 3 or more seats only
 Mutalith Vortex Beast	turnorder2: a coin stays its opponent's when a player leaves between two flips; 3 or more seats only, with Krark's Thumb
 Gleaming Splendor	turnorder2: the two target players draw in turn order, not in the order they were chosen; 3 or more seats only
+# Rise of the Witch-king also: if a player leaves while choosing, everybody else still chooses, and an earlier Innocent Blood no longer
+# lets you return a card. The lists of turnorder, bugs11, bugs11b and bugs11c apply too.
