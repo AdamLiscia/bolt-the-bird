@@ -350,9 +350,24 @@ impl Game {
             cost.generic = (cost.generic as u32).saturating_sub(less) as u8;
         }
         if o.entered_turn == self.turn {
-            return discounts(&cost, &self.def_of(id).cost);
+            return discounts(&cost, &self.w3cm_mana_cost(id));
         }
         vec![cost]
+    }
+
+    /// The mana cost permanent `id` has now. A transforming card's back face has none, though the
+    /// engine keeps the front's there for its mana value (CR 712.8e); nor has an eternalized token
+    /// (CR 702.129a); a prototyped permanent has its prototype's (CR 718.3b).
+    fn w3cm_mana_cost(&self, id: ObjId) -> ManaCost {
+        let (o, d) = (self.obj(id), self.def_of(id));
+        let card = &self.defs[o.def];
+        if o.eternalized || (o.transformed && card.back.is_some() && !card.modal_back) {
+            return ManaCost::default();
+        }
+        match d.mana_ext.prototype {
+            Some((cost, ..)) if o.prototyped => cost,
+            _ => d.cost,
+        }
     }
 
     /// The activations of power-up ability `n` of `id`, which has {X} in its cost: every X payable
@@ -630,6 +645,42 @@ mod tests {
         for c in costs(&["{C}{W}{R}{G}", "{C}{U}{R}{G}", "{C}{B}{R}{G}"]) {
             assert!(thanos.contains(&c), "{c:?}");
         }
+    }
+
+    /// A card's power-up ability lent to another permanent takes off that permanent's own mana cost.
+    #[test]
+    fn a_permanent_without_a_mana_cost_has_no_discount() {
+        let mut g = game();
+        let mut defs = (*g.defs).clone();
+        let mut two_faced = CardDef::creature("Front", "{2}{R}", 2, 2, Keywords::NONE);
+        two_faced.back = Some(Box::new(CardDef::creature(
+            "Back",
+            "{2}{R}",
+            4,
+            4,
+            Keywords::NONE,
+        )));
+        defs.push(two_faced);
+        let mut small = CardDef::creature("Small", "{7}", 6, 6, Keywords::NONE);
+        small.mana_ext.prototype = Some((cost("{1}{R}"), 2, 2, [false; 5]));
+        defs.push(small);
+        let front = defs.len() - 2;
+        g.defs = std::sync::Arc::new(defs);
+        let c = g.add_card(0, front, Zone::Battlefield);
+        assert_eq!(g.w3cm_mana_cost(c), cost("{2}{R}"));
+        g.obj_mut(c).transformed = true;
+        assert_eq!(g.w3cm_mana_cost(c), ManaCost::default(), "a transforming back");
+        let p = g.add_card(0, front + 1, Zone::Battlefield);
+        assert_eq!(g.w3cm_mana_cost(p), cost("{7}"));
+        g.obj_mut(p).prototyped = true;
+        assert_eq!(g.w3cm_mana_cost(p), cost("{1}{R}"));
+        g.obj_mut(p).eternalized = true;
+        assert_eq!(g.w3cm_mana_cost(p), ManaCost::default());
+        // And it's what the discount uses.
+        g.obj_mut(c).entered_turn = g.turn;
+        assert_eq!(g.w3cm_cost(0, c, cost("{4}{R}")), cost("{4}{R}"));
+        g.obj_mut(c).transformed = false;
+        assert_eq!(g.w3cm_cost(0, c, cost("{4}{R}")), cost("{2}"));
     }
 
     const LAND: usize = 0;

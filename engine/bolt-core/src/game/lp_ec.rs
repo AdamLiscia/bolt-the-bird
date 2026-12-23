@@ -524,5 +524,6 @@ impl Game {
     /// Push 3 core, lane M: goes on with a power-up activation whose price is picked (game/w3c_m.rs).
     pub(super) fn w3cm_resume_activation(&mut self, r: AbilityResume) {
         self.lpec_resume_activation(r);
+        self.lpf.equip_target = None; // as after a payment that isn't paused
     }
 }
