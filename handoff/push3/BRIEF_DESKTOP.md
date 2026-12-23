@@ -1,11 +1,11 @@
-# Cards push 3: desktop lane brief (lanes D1-D8)
+# Cards push 3: desktop lane brief (lanes D1-D16)
 
 Bolt the Bird is an MTG rules engine in Rust (engine/) with Python bindings. Adam asked on 12-23 for card coding as
 fast as possible on both machines. f3 (on the Mac) is the only merger. You code cards and push your lane branch;
 f3 merges, gates and deploys. Mac lanes L1-L16 hold the top 1,100 cards. You hold ranks 1101-2723, so nothing
 overlaps.
 
-## Setup (one clean worktree per lane, N = 1..8)
+## Setup (one clean worktree per lane, N = 1..16)
 
     cd ~/bolt-the-bird && git fetch origin cards-w3
     git worktree add -b lane-w3-dN ~/bolt-w3-dN origin/cards-w3

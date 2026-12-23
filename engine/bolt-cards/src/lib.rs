@@ -1316,6 +1316,14 @@ mod tests {
             scripts::W3_D6_SCRIPTED,
             scripts::W3_D7_SCRIPTED,
             scripts::W3_D8_SCRIPTED,
+            scripts::W3_D9_SCRIPTED,
+            scripts::W3_D10_SCRIPTED,
+            scripts::W3_D11_SCRIPTED,
+            scripts::W3_D12_SCRIPTED,
+            scripts::W3_D13_SCRIPTED,
+            scripts::W3_D14_SCRIPTED,
+            scripts::W3_D15_SCRIPTED,
+            scripts::W3_D16_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
