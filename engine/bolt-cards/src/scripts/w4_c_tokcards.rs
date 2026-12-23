@@ -1,6 +1,9 @@
 //! Cards push 4, core lane tokcards: cards that waited only for a token. Their triggers are lanes
-//! trigcond's and facedown's; two small effects are in bolt-core game/w4c_tokcards.rs.
+//! trigcond's and facedown's; three small effects are in bolt-core game/w4c_tokcards.rs.
 //! Card text: assets/CMD_oracle.json, CMD_oracle_ext.json. Tests: tests/w4_c_tokcards.rs.
+//!
+//! Limit: Namor's and The Fantasticar's "whenever you cast a noncreature spell" still triggers if they
+//! have lost all abilities. The shared `When::YouCastNoncreature` loop doesn't ask (the bugs lanes have it).
 
 use super::*;
 use bolt_core::{
@@ -43,7 +46,8 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever you cast your fourth noncreature spell each turn, you may sacrifice The Fantasticar. If you do, create four 4/4 colorless Construct artifact creature tokens with flying and haste.",
             ],
             |d, t| {
-                may(d, When::YouCastNoncreature, vec![], vec![if_same_source(vec![Effect::CrewedSelf])]);
+                let becomes = Effect::LaneW4cTokcards(W4cTokcardsEffect::BecomesCreature);
+                may(d, When::YouCastNoncreature, vec![], vec![if_same_source(vec![becomes])]);
                 let four = Effect::CreateToken { who: Who::You, def: t.grown("construct_4_4_flying_haste"), n: 4 };
                 // Not `Effect::SacrificeSource`: that goes on to the tokens with nothing sacrificed.
                 let sacrifice = Effect::LaneW3cB(W3cBEffect::May {

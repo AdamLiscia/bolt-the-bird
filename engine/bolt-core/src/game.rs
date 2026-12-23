@@ -190,7 +190,7 @@ pub mod w3c_d;
 pub mod w4c_trigcond;
 // Push 4 core, lane facedown: manifest, megamorph, turned-face-up triggers (game/w4c_facedown.rs).
 pub mod w4c_facedown;
-// Push 4 core, lane tokcards: two effects for cards that waited for a token (game/w4c_tokcards.rs).
+// Push 4 core, lane tokcards: three effects for cards that waited for a token (game/w4c_tokcards.rs).
 pub mod w4c_tokcards;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -3658,6 +3658,8 @@ pub struct Game {
     pub w4ctc: w4c_trigcond::W4cTrigcondState,
     /// Push 4 core, lane facedown: game/w4c_facedown.rs. Untouched without that lane's cards.
     pub w4cfd: w4c_facedown::W4cFacedownState,
+    /// Push 4 core, lane tokcards: game/w4c_tokcards.rs. Untouched without that lane's cards.
+    pub w4ctk: w4c_tokcards::W4cTokcardsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4173,6 +4175,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4ctc: w4c_trigcond::W4cTrigcondState::default(),
             w4cfd: w4c_facedown::W4cFacedownState::default(),
+            w4ctk: w4c_tokcards::W4cTokcardsState::default(),
         }
     }
 
@@ -39928,6 +39931,9 @@ impl Game {
             let id = self.add_card(p, def, Zone::Battlefield);
             self.last_created.push(id);
             self.obj_mut(id).since_turn = self.turn;
+            if self.w4ctk.enters_with > 0 {
+                self.w4ctk_enters(id); // Printlifter Ooze (game/w4c_tokcards.rs)
+            }
             self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);
         }
         // Academy Manufactor: a Clue, Food or Treasure is one of each instead.

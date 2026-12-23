@@ -663,6 +663,25 @@ fn a_stolen_fantasticar_works_for_its_controller() {
     assert!(tokens(&g, 2, "Construct").is_empty());
 }
 
+/// CR 301.7b: what already made it a creature of another size goes on.
+#[test]
+fn the_fantasticar_stays_the_dinosaur_it_became() {
+    let mut g = game_with(4, 8);
+    g.multi_combat = true;
+    put(&mut g, 0, "Displaced Dinosaurs");
+    let car = hand(&mut g, 0, "The Fantasticar");
+    cast_with(&mut g, car, yes_or_first);
+    let is_dinosaur = |g: &Game| {
+        let t = g.types_of(car);
+        t.creature && t.artifact && g.has_subtype(car, "Dinosaur") && pt(g, car) == (7, 7)
+    };
+    assert!(is_dinosaur(&g));
+    cast_saying(&mut g, 0, "Shock", 1, true);
+    assert!(is_dinosaur(&g), "it became an artifact creature, which it was");
+    turn_of(&mut g, 1);
+    assert!(is_dinosaur(&g), "for good");
+}
+
 /// Blinked with both abilities on the stack, it's another object (CR 400.7): the old one's abilities
 /// neither animate nor sacrifice it.
 #[test]
@@ -758,9 +777,37 @@ fn printlifter_ooze_alone_at_resolution_makes_a_token_that_dies() {
     let mut g = game_with(4, 10);
     g.multi_combat = true;
     let o = face_down(&mut g, 0, "Printlifter Ooze");
+    // Sees the token enter: 1 damage to each opponent.
+    put(&mut g, 0, "Impact Tremors");
     turn_up(&mut g, o);
+    assert_eq!(waiting(&g, o), 1);
+    assert_eq!(life(&g), vec![40; 4]);
     // Destroyed with its ability on the stack.
     respond(&mut g, 1, "Murder", o);
     assert_eq!(g.obj(o).zone, Zone::Graveyard);
-    assert!(tokens(&g, 0, "Ooze").is_empty());
+    assert_eq!(life(&g), vec![40, 39, 39, 39], "a token was created");
+    assert!(tokens(&g, 0, "Ooze").is_empty(), "and died");
+}
+
+/// It enters with its counters: abilities that read the power of what enters see them (Garruk's
+/// Uprising's ruling; CR 614.1c).
+#[test]
+fn printlifter_oozes_token_enters_at_its_full_size() {
+    // (Bears beside the Printlifter Ooze, cards drawn): a 1/1, a 3/3 and a 4/4.
+    for (bears, drawn) in [(0, 0), (2, 0), (3, 1)] {
+        let mut g = game_with(4, 10);
+        g.multi_combat = true;
+        put(&mut g, 0, "Garruk's Uprising");
+        for _ in 0..bears {
+            put(&mut g, 0, "Grizzly Bears");
+        }
+        let o = face_down(&mut g, 0, "Printlifter Ooze");
+        let before = hand_len(&g, 0);
+        turn_up(&mut g, o);
+        settle(&mut g);
+        let made = tokens(&g, 0, "Ooze");
+        assert_eq!(made.len(), 1);
+        assert_eq!(pt(&g, made[0]), (bears + 1, bears + 1));
+        assert_eq!(hand_len(&g, 0) - before, drawn, "{bears}");
+    }
 }
