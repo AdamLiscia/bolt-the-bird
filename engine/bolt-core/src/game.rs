@@ -33430,9 +33430,8 @@ impl Game {
                 self.entered_together(&cards);
             }
             Effect::DoubleCountersSelf => {
-                if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).counters *= 2;
-                }
+                // CR 701.10e: that many more are put on it (none if it has none, or has left).
+                self.add_counters(src, self.obj(src).counters);
             }
             Effect::DoublePowerToughness(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
@@ -34160,10 +34159,7 @@ impl Game {
             }
             Effect::DoubleCounters(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    // "each kind of counter": +1/+1 and stun counters.
-                    let c = self.obj(id).counters;
-                    self.obj_mut(id).stun *= 2;
-                    self.add_counters(id, c);
+                    self.add_counters(id, self.obj(id).counters);
                 }
             }
             Effect::GainLifeAmount => {

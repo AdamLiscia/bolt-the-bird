@@ -1,0 +1,15 @@
+# Push 4 core, lane dblcount (core-w4-dblcount): live cards whose behaviour changes on purpose.
+# Doubling +1/+1 counters is putting that many more on (CR 701.10e).
+Ascendant Acolyte	dblcount: doubles by putting that many more counters, so what changes the number applies (Doubling Season, Hardened Scales, Vorinclex, Branching Evolution, ...) and 'whenever you put counters' sees it; -1/-1 counters aren't doubled
+Big Mother Mouser	dblcount: doubles by putting that many more counters, so what changes the number applies (Doubling Season, Hardened Scales, Vorinclex, Branching Evolution, ...) and 'whenever you put counters' sees it; -1/-1 counters aren't doubled
+Mossborn Hydra	dblcount: doubles by putting that many more counters, so what changes the number applies (Doubling Season, Hardened Scales, Vorinclex, Branching Evolution, ...) and 'whenever you put counters' sees it; -1/-1 counters aren't doubled
+Primordial Hydra	dblcount: doubles by putting that many more counters, so what changes the number applies (Doubling Season, Hardened Scales, Vorinclex, Branching Evolution, ...) and 'whenever you put counters' sees it; -1/-1 counters aren't doubled
+Sisterhood of Karn	dblcount: doubles by putting that many more counters, so what changes the number applies (Doubling Season, Hardened Scales, Vorinclex, Branching Evolution, ...) and 'whenever you put counters' sees it; -1/-1 counters aren't doubled
+Voracious Hydra	dblcount: doubles by putting that many more counters, so what changes the number applies (Doubling Season, Hardened Scales, Vorinclex, Branching Evolution, ...) and 'whenever you put counters' sees it; -1/-1 counters aren't doubled
+# These double +1/+1 counters only; the effect doubled stun counters too.
+Biogenic Upgrade	dblcount: doubles only +1/+1 counters; stun counters on the target stay as they are
+Bright-Palm, Soul Awakener	dblcount: doubles only +1/+1 counters; stun counters on the target stay as they are
+Sage of the Fang	dblcount: doubles only +1/+1 counters; stun counters on the target stay as they are
+Sazh Katzroy	dblcount: doubles only +1/+1 counters; stun counters on the target stay as they are
+Solidarity of Heroes	dblcount: doubles only +1/+1 counters; stun counters on the target stay as they are
+Zimone, Paradox Sculptor	dblcount: doubles each kind of counter (loyalty, -1/-1, charge, quest and time too), not only +1/+1 and stun, and All Will Be One sees them all
