@@ -983,6 +983,116 @@ fn clara_keeps_her_color_wherever_she_goes() {
     }
 }
 
+/// A game at `n` seats after the mulligans, the last seat's commander a red Clara.
+fn red_clara(n: usize) -> (Game, ObjId) {
+    let mut cmd: Vec<&[&str]> = vec![&[OTHER]; n];
+    cmd[n - 1] = &[CLARA];
+    let mut g = new_game(&cmd, 0);
+    let clara = g.commanders[n - 1].unwrap();
+    act(&mut g, Action::Mode(3));
+    for _ in 0..n {
+        act(&mut g, Action::Keep);
+    }
+    (g, clara)
+}
+
+/// The games `viewer`'s search imagines. In each, Clara is one card, that one, and red; nothing else
+/// is red because of her.
+fn imagined_with_clara(g: &Game, viewer: usize, clara: ObjId) -> Vec<Game> {
+    let world = |seed| {
+        let mut h = g.clone();
+        h.determinize(viewer, seed);
+        let named = h.objects.iter().filter(|o| h.def_of(o.id).name == CLARA);
+        assert_eq!(
+            named.map(|o| o.id).collect::<Vec<_>>(),
+            [clara],
+            "seat {viewer}, seed {seed}"
+        );
+        assert_eq!(h.colors_of(clara), RED, "seat {viewer}, seed {seed}");
+        assert_eq!(h.def_of(clara).color_identity, RED);
+        let formed = h.objects.iter().filter(|o| o.w3cc.form > 0);
+        assert_eq!(formed.map(|o| o.id).collect::<Vec<_>>(), [clara]);
+        for q in &h.players {
+            assert!(q.hand.iter().all(|&x| h.obj(x).zone == Zone::Hand));
+            assert!(q.library.iter().all(|&x| h.obj(x).zone == Zone::Library));
+        }
+        h
+    };
+    (0..200).map(world).collect()
+}
+
+#[test]
+fn a_hidden_clara_is_red_and_could_be_anywhere_in_a_search() {
+    for n in [2, 4] {
+        for place in [Zone::Hand, Zone::Library] {
+            let ((mut g, clara), p) = (red_clara(n), n - 1);
+            for _ in 0..30 {
+                hand(&mut g, p, "Plains");
+            }
+            // Put there by hand: nobody saw where she went.
+            g.command.retain(|&x| x != clara);
+            g.objects[clara.0 as usize].zone = place;
+            match place {
+                Zone::Hand => g.players[p].hand.push(clara),
+                _ => g.players[p].library.insert(50, clara),
+            }
+            let library_place = |h: &Game| h.players[p].library.iter().position(|&x| x == clara);
+            let different = |worlds: &[Game]| {
+                let places: std::collections::BTreeSet<_> = worlds.iter().filter_map(library_place).collect();
+                places.len()
+            };
+            for viewer in 0..p {
+                let worlds = imagined_with_clara(&g, viewer, clara);
+                // A bit over a quarter of the hidden cards are in the hand, wherever she really is.
+                let k = worlds.iter().filter(|h| h.obj(clara).zone == Zone::Hand).count();
+                assert!(
+                    (25..=90).contains(&k),
+                    "{n} seats, seat {viewer}, really in {place:?}: in hand in {k} of 200"
+                );
+                assert!(different(&worlds) > 30, "{n} seats, really in {place:?}");
+            }
+            // Her owner sees their hand, but not their library's order.
+            let worlds = imagined_with_clara(&g, p, clara);
+            assert!(worlds.iter().all(|h| h.obj(clara).zone == place));
+            if place == Zone::Library {
+                assert!(different(&worlds) > 30, "{n} seats, her owner");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_bounced_clara_that_stays_in_hand_is_red_there_in_a_search() {
+    // CR 903.9b: her owner leaves her in the hand everyone saw her go to.
+    for n in [2, 4] {
+        let ((mut g, clara), p) = (red_clara(n), n - 1);
+        g.commander_choice = true;
+        g.move_card(clara, Zone::Battlefield);
+        put(&mut g, 0, "Island");
+        g.start_turn(n as u32 + 1, 0);
+        advance(&mut g, |g| {
+            g.step == Step::Main1 && g.pending == Pending::Priority(0)
+        });
+        let spell = hand(&mut g, 0, "Unsummon");
+        act(&mut g, Action::Cast(spell));
+        act(&mut g, Action::Target(obj(clara)));
+        let mut guard = 0;
+        while !matches!(g.decision, Some(Decision::CommanderToCommandZone { .. })) {
+            guard += 1;
+            assert!(guard < 10, "stuck at {:?}", g.pending);
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.pending, Pending::Decide(p));
+        act(&mut g, Action::No);
+        assert_eq!((g.obj(clara).zone, g.colors_of(clara)), (Zone::Hand, RED));
+        for viewer in 0..n {
+            for h in imagined_with_clara(&g, viewer, clara) {
+                assert_eq!(h.obj(clara).zone, Zone::Hand, "{n} seats, seat {viewer}");
+            }
+        }
+    }
+}
+
 #[test]
 fn a_copy_of_clara_has_no_color() {
     let mut g = new_game(&[&[CLARA], &[OTHER]], 0);
