@@ -128,3 +128,5 @@ Bender's Waterskin	bugs3 21, 22: its stun counters, and becoming untapped
 # 22: becoming untapped in another player's untap step
 Drumbellower	bugs3 22: becoming untapped in another player's untap step
 Dazzling Theater // Prop Room	bugs3 22: becoming untapped in another player's untap step
+Plaxmanta	bugs3 B: what was convoked or improvised isn't mana spent
+Azorius Herald	bugs3 B: what was convoked or improvised isn't mana spent
