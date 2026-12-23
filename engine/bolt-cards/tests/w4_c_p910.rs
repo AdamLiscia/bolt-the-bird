@@ -2,16 +2,15 @@
 //! game/w4c_p910.rs. Helpers copied from handoff/push4/test_helpers.rs.
 //!
 //! Parked:
-// Flourishing Defenses: [needs:counters] "whenever a -1/-1 counter is put on a creature": they're negative
-//   `Object::counters`, put on in about fifteen places with no single point to hook
-// Crawling Sensation: [needs:token=insect_1_1_green] ready once merged: its trigger is
-//   `W4cP910When::FirstLandsToYourGraveyardEachTurn` (tested in bolt-core/tests/w4c_p910.rs)
+// Flourishing Defenses: scripted by counters2
+// Crawling Sensation: scripted by cond (its trigger is `W4cP910When::FirstLandsToYourGraveyardEachTurn`)
+// Decree of Justice: scripted by pc14
 // Wizened Mentor: [needs:token=1/1 white Zombie] ready with that token: its trigger is
-//   `W4cP910When::OpponentActivates { any_permanent: true, once_each_turn: true }` (tested there too)
+//   `W4cP910When::OpponentActivates { any_permanent: true, once_each_turn: true }` (bolt-core/tests/w4c_p910.rs)
 // Gaea's Blessing: [needs:other] up to three target cards from the target player's graveyard
 // Heiko Yamazaki, the General: [needs:zone-cast] "you may cast target artifact card from your graveyard
 //   this turn"; its trigger is ready (`W4cP910When::AttacksAlone`)
-// Decree of Justice: [needs:token=soldier_1_1_white][needs:cost] a pay-any-{X} choice in a trigger
+
 #![allow(
     dead_code,
     unused_imports,
@@ -1961,4 +1960,129 @@ fn players_who_lost_are_ignored() {
     act(&mut g, Action::Activate(looter, 0));
     run(&mut g, first);
     assert_eq!(g.players[2].life, before - 2);
+}
+
+// ---- Added after the push 3 merge ----
+
+/// Seat `p` casts `name` at `at`, leaving everything on the stack.
+fn aim(g: &mut Game, p: usize, name: &str, at: ObjId) {
+    let c = hand(g, p, name);
+    priority(g, p);
+    act(g, Action::Cast(c));
+    act(g, Action::Target(o(at)));
+}
+
+#[test]
+fn black_bolt_inhuman_king() {
+    // Every seat has a Sol Ring; seat 2's spell targets him: only seat 2's may be destroyed.
+    let mut g = game_n(4);
+    let b = put(&mut g, 0, "Black Bolt, Inhuman King");
+    let rings = [0, 1, 2, 3].map(|p| put(&mut g, p, "Sol Ring"));
+    aim(&mut g, 2, "Shock", b);
+    assert_eq!(g.pending, Pending::ChooseTarget(0), "his controller chooses");
+    assert_eq!(object_targets(&g), [rings[2]], "that player's, and no land");
+    run(&mut g, first);
+    let left = rings.map(|r| zone(&g, r) == Zone::Battlefield);
+    assert_eq!(left, [true, true, false, true]);
+    assert_eq!(g.obj(b).damage, 2, "the spell still resolves");
+    // That player has no nonland permanent now: nothing to target, whatever the others have.
+    aim(&mut g, 2, "Giant Growth", b);
+    assert!(!matches!(g.pending, Pending::ChooseTarget(_)));
+    run(&mut g, first);
+    assert_eq!(pt(&g, b), (6, 6), "an opponent's spell gives no +2/+2");
+    assert_eq!(rings.map(|r| zone(&g, r) == Zone::Battlefield), left);
+    // Seat 3's spell at something else.
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    aim(&mut g, 3, "Giant Growth", bears);
+    run(&mut g, first);
+    assert_eq!(zone(&g, rings[3]), Zone::Battlefield);
+}
+
+#[test]
+fn black_bolt_targeted_by_an_ability() {
+    let mut g = game_n(4);
+    let b = put(&mut g, 0, "Black Bolt, Inhuman King");
+    for p in [1, 2] {
+        put(&mut g, p, "Sol Ring");
+    }
+    let bomb = put(&mut g, 3, "Goblin Bombardment");
+    let fodder = put(&mut g, 3, "Memnite");
+    priority(&mut g, 3);
+    act(&mut g, Action::ActivateWith(bomb, 0, fodder));
+    act(&mut g, Action::Target(o(b)));
+    assert_eq!(object_targets(&g), [bomb]);
+    run(&mut g, first);
+    assert_eq!((zone(&g, bomb), g.obj(b).damage), (Zone::Graveyard, 1));
+}
+
+#[test]
+fn black_bolt_and_your_own_spells() {
+    let mut g = game_n(4);
+    let b = put(&mut g, 0, "Black Bolt, Inhuman King");
+    let ring = put(&mut g, 2, "Sol Ring");
+    cast(&mut g, 0, "Grizzly Bears", &[]);
+    assert_eq!(pt(&g, b), (3, 3), "a creature spell");
+    aim(&mut g, 0, "Giant Growth", b);
+    assert!(!matches!(g.pending, Pending::ChooseTarget(_)), "your own spell");
+    run(&mut g, first);
+    assert_eq!((pt(&g, b), zone(&g, ring)), ((8, 8), Zone::Battlefield));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(pt(&g, b), (3, 3));
+}
+
+#[test]
+fn skyboon_evangelist_supports_six() {
+    for n in [6, 2] {
+        let mut g = game2();
+        let others: Vec<ObjId> = (0..6).map(|k| put(&mut g, k % 2, "Grizzly Bears")).collect();
+        let s = hand(&mut g, 0, "Skyboon Evangelist");
+        act(&mut g, Action::Cast(s));
+        let mut want = others[..n].to_vec();
+        run(&mut g, |g| {
+            assert!(!can(g, Action::Target(o(s))), "other creatures");
+            match want.pop() {
+                Some(x) => Action::Target(o(x)),
+                None => no_or_first(g),
+            }
+        });
+        let got: Vec<i32> = others.iter().map(|&x| counters(&g, x)).collect();
+        let expected: Vec<i32> = (0..6).map(|k| i32::from(k < n)).collect();
+        assert_eq!((got, counters(&g, s)), (expected, 0));
+    }
+}
+
+#[test]
+fn skyboon_evangelist_attackers() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Skyboon Evangelist");
+    let jace = put(&mut g, 1, "Jace Beleren");
+    g.objects[jace.0 as usize].loyalty = 3;
+    let [shield, plus, none, at_you, at_jace] = [0; 5].map(|_| put(&mut g, 2, "Grizzly Bears"));
+    g.objects[shield.0 as usize].shield_counters = 1;
+    for x in [plus, at_you, at_jace] {
+        g.objects[x.0 as usize].counters = 1;
+    }
+    turn_of(&mut g, 5, 2);
+    // Another player's creatures count, whichever kind of counter they have.
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for (x, q) in [(shield, 1), (plus, 3), (none, 1), (at_you, 0)] {
+        act(&mut g, Action::AttackPlayer(x, q));
+    }
+    act(&mut g, Action::AttackPlaneswalker(at_jace, jace));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, first);
+    let flies = |g: &Game| [shield, plus, none, at_you, at_jace].map(|x| g.keywords(x).has(Keywords::FLYING));
+    assert_eq!(flies(&g), [true, true, false, false, false]);
+    turn_of(&mut g, 6, 3);
+    assert_eq!(flies(&g), [false; 5], "until end of turn");
+    // Your own, with a counter and without one.
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let plain = put(&mut g, 0, "Grizzly Bears");
+    g.objects[mine.0 as usize].counters = 1;
+    turn_of(&mut g, 7, 0);
+    attack(&mut g, &[(mine, 2), (plain, 2)]);
+    assert_eq!(
+        [mine, plain].map(|x| g.keywords(x).has(Keywords::FLYING)),
+        [true, false]
+    );
 }

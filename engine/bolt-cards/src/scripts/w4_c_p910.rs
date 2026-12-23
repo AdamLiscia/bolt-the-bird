@@ -765,6 +765,30 @@ pub fn script(name: &str) -> Option<Script> {
                 }
             },
         ),
+        "Black Bolt, Inhuman King" => s(
+            &[
+                "Whenever you cast a noncreature spell, Black Bolt gets +2/+2 until end of turn.",
+                "Lethal Voice — Whenever Black Bolt becomes the target of a spell or ability an opponent controls, destroy target nonland permanent that player controls.",
+            ],
+            |d, _| {
+                on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpSelf { power: 2, toughness: 2 }]);
+                let theirs = Filter { lppa_about_controls: true, ..OPP_NONLAND };
+                on(d, p9(P9When::ThisTargetedByOpponent), vec![theirs], vec![Effect::Destroy(0)]);
+            },
+        ),
+        "Skyboon Evangelist" => s(
+            &[
+                "When this creature enters, support 6.",
+                "Whenever a creature with a counter on it attacks one of your opponents, that creature gains flying until end of turn.",
+            ],
+            |d, _| {
+                let other = Filter { other: true, ..CREATURE };
+                let support = (0..6).map(|slot| Effect::Counters { slot, n: 1 }).collect();
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other; 6], support) });
+                let countered = P9When::Attacks { yours: false, at: P9At::YourOpponent, what: P9What::AnyCounter, another: false };
+                on(d, p9(countered), vec![IT], vec![Effect::Grant { slot: 0, keywords: Keywords::FLYING }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -832,4 +856,6 @@ pub const W4_C_P910_SCRIPTED: &[&str] = &[
     "Inkshape Demonstrator",
     "Forum Necroscribe",
     "Frost Titan",
+    "Black Bolt, Inhuman King",
+    "Skyboon Evangelist",
 ];

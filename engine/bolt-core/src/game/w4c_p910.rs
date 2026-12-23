@@ -157,6 +157,7 @@ impl Game {
             W4cP910What::PowerAtMost(n) => self.power(c) <= n,
             W4cP910What::Color(k) => self.colors_of(c)[k as usize],
             W4cP910What::PlusCounter => self.obj(c).counters > 0,
+            W4cP910What::AnyCounter => !self.w3ch_counters(c).is_empty(),
             W4cP910What::CreatureOf(subs) => {
                 self.types_of(c).creature && subs.iter().any(|s| self.has_subtype(c, s))
             }

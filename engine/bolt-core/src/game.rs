@@ -5399,7 +5399,7 @@ impl Game {
                             }
                             Scope::YourCreaturesWithCounters => mine && creature && o.counters > 0,
                             Scope::W4cP910YourCreaturesWithAnyCounter => {
-                                mine && creature && self.has_counter(id)
+                                mine && creature && !self.w3ch_counters(id).is_empty()
                             }
                             // Kodama of the West Tree (lane H, game/lp_h.rs)
                             Scope::LpHModifiedYourCreatures => mine && creature && self.lph_is_modified(id),

@@ -9918,6 +9918,8 @@ pub enum W4cP910What {
     /// A commander you control.
     Commander,
     CreatureOrPlaneswalker,
+    /// "With a counter on it", of any kind.
+    AnyCounter,
 }
 
 /// Cards push 4, core lane p910's intervening "if" conditions ([`Condition::W4cP910`]).
