@@ -1348,6 +1348,7 @@ mod tests {
             scripts::W3_S22_SCRIPTED,
             scripts::W3_S23_SCRIPTED,
             scripts::W3_S24_SCRIPTED,
+            scripts::W4_C_ONES2_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,

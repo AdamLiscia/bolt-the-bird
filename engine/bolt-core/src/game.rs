@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane ones2: precon cards that each need one small piece (game/w4c_ones2.rs).
+pub mod w4c_ones2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core lane ones2's questions, one value each (game/w4c_ones2.rs).
+    W4cOnes2Pick(w4c_ones2::W4cOnes2Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3574,6 +3578,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core lane ones2's state (game/w4c_ones2.rs).
+    pub w4co2: w4c_ones2::W4cOnes2State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4129,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4co2: w4c_ones2::W4cOnes2State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4351,6 +4358,7 @@ impl Game {
     fn note_def_gates(&mut self, def: usize) {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
+        self.w4c_ones2_note_def(def); // game/w4c_ones2.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
@@ -5590,6 +5598,7 @@ impl Game {
                             Some(StaticCondition::LpPbControlSubtype(sub)) => self
                                 .permanents(so.controller)
                                 .any(|x| self.has_base_subtype(x, sub)),
+                            Some(StaticCondition::W4cOnes2SourceIs(sub)) => self.has_base_subtype(src, sub),
                             Some(StaticCondition::LpPbControlSubtypeAtLeast(sub, n)) => {
                                 self.permanents(so.controller)
                                     .filter(|&x| self.has_base_subtype(x, sub))
@@ -11859,6 +11868,9 @@ impl Game {
             i.kind == StackKind::Spell && (self.def_of(i.source).split_second || self.lppa_split_second(i))
         }) {
             return vec![Action::PassPriority];
+        }
+        if self.w4co2.on && self.items.iter().any(|i| self.w4c_ones2_split_second(i)) {
+            return vec![Action::PassPriority]; // Molten Disaster (game/w4c_ones2.rs)
         }
         let mut v = vec![Action::PassPriority];
         let sorcery_timing =
@@ -18921,6 +18933,7 @@ impl Game {
                 };
                 self.kick_counts.retain(|e| e.0 != c);
                 let max = self.max_kicks(p, c, mode);
+                let max = max.min(self.w4c_ones2_kick_limit(c)); // Molten Disaster (game/w4c_ones2.rs)
                 self.ask(p, Decision::ChooseKickCount { card: c, mode, max });
             }
             (Pending::Priority(p), Action::CastX(c, x))
@@ -24791,6 +24804,7 @@ impl Game {
             let zcc = self.obj(card).zcc;
             self.kick_counts.retain(|e| e.0 != card);
             self.kick_counts.push((card, zcc, k));
+            let mode = self.w4c_ones2_kicked(card, mode, k); // Molten Disaster (game/w4c_ones2.rs)
             return self.cast(p, card, mode);
         }
         if let Decision::Unleash { card } = d {
@@ -35656,6 +35670,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cOnes2(e) => self.w4c_ones2_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40992,6 +41007,9 @@ impl Game {
             }
             Step::End => {
                 self.monarch_end_step(); // the monarch draws (CR 724.2), game/zones.rs
+                if self.w4co2.on {
+                    self.w4c_ones2_end_step(); // Archivist of Gondor (game/w4c_ones2.rs)
+                }
                 if self.w3ce.on {
                     self.w3ce_end_step(); // "until your next end step" (game/w3c_e.rs)
                 }
@@ -41654,6 +41672,9 @@ impl Game {
         self.lpcl_combat_damage(events_before);
         // Sosuke, Son of Seshiro (game/lp_pb.rs).
         self.lppb_combat_damage(events_before);
+        if self.w4co2.on {
+            self.w4c_ones2_combat_damage(events_before); // Archivist of Gondor (game/w4c_ones2.rs)
+        }
         if !self.lppa.combat_damage_draws.is_empty() {
             self.lppa_combat_damage_draws(events_before); // Tamiyo, Field Researcher (game/lp_pa.rs)
         }

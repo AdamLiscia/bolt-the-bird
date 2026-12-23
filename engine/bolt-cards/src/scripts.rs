@@ -4477,6 +4477,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_s22::script(name))
         .or_else(|| w3_s23::script(name))
         .or_else(|| w3_s24::script(name))
+        .or_else(|| w4_c_ones2::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4891,6 +4892,8 @@ mod w3_s23;
 pub use w3_s23::W3_S23_SCRIPTED;
 mod w3_s24;
 pub use w3_s24::W3_S24_SCRIPTED;
+mod w4_c_ones2;
+pub use w4_c_ones2::W4_C_ONES2_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -8772,6 +8775,7 @@ mod one_script_per_card {
             ("w3_s22", W3_S22_SCRIPTED),
             ("w3_s23", W3_S23_SCRIPTED),
             ("w3_s24", W3_S24_SCRIPTED),
+            ("w4_c_ones2", W4_C_ONES2_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),
