@@ -47,6 +47,12 @@ impl Game {
                 let d = self.def_of(c);
                 d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)
             }
+            // Jaya Ballard (game/w4c_leaves2.rs); an Omen half is an instant or sorcery.
+            (RestrictedManaUse::W4cLvInstantOrSorcery, PayFor::Spell(c)) => {
+                let t = self.def_of(c).types;
+                t.instant || t.sorcery
+            }
+            (RestrictedManaUse::W4cLvInstantOrSorcery, PayFor::OmenSpell(_)) => true,
             _ => false,
         }
     }

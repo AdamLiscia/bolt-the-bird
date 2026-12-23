@@ -653,7 +653,7 @@ impl Game {
 
     /// Player `p` rolls `n` dice with `sides` sides (CR 706): the results that count, in the order
     /// rolled.
-    fn w3cg_roll(&mut self, p: PlayerId, n: usize, sides: u32) -> Vec<u32> {
+    pub(super) fn w3cg_roll(&mut self, p: PlayerId, n: usize, sides: u32) -> Vec<u32> {
         if n == 0 {
             return Vec::new();
         }
@@ -679,6 +679,9 @@ impl Game {
             if r == sides {
                 self.w3cg_fire(p, W3cGWhen::YouRollHighest);
             }
+        }
+        if self.w4lv.on {
+            self.w4clv_rolled(p, &rolls); // Mr. House (game/w4c_leaves2.rs)
         }
         rolls
     }
@@ -1139,6 +1142,9 @@ impl Game {
                         .sum(),
                     W3cGPlus::Amount => item.amount.max(0) as u32,
                 };
+                if self.w4lv.on {
+                    self.w4lv.roll_plus = plus; // Mr. House (game/w4c_leaves2.rs)
+                }
                 let total = plus + self.w3cg_roll(p, 1, sides)[0];
                 self.w3cg_set_amount(total as i32);
                 if let Some(row) = rows.iter().rev().find(|r| r.0 <= total) {

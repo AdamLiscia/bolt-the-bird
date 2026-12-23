@@ -373,6 +373,8 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// "ability from an artifact or enchantment source" (Green Slime; lane leaves2).
+    W4cLvAbilityOfArtifactOrEnchantment,
 }
 
 impl Filter {
@@ -4215,6 +4217,8 @@ pub enum RestrictedManaUse {
     CreatureMvFourOrX,
     /// Pool-grow r13: {B} for creature spells (Mudflat Village).
     G13BlackCreatureSpell,
+    /// Instant and sorcery spells (Jaya Ballard; game/w4c_leaves2.rs).
+    W4cLvInstantOrSorcery,
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -5220,6 +5224,12 @@ pub enum EmblemKind {
     G9DomriRade,
     /// "Creatures you control get +N/+0." (Sorin, Lord of Innistrad; game/w4c_dietrig.rs)
     W4cDrPlusPower(i32),
+    /// "You may cast instant and sorcery spells from your graveyard. If a spell cast this way would be
+    /// put into your graveyard, exile it instead." (Jaya Ballard; game/w4c_leaves2.rs)
+    W4cLvCastFromGraveyard,
+    /// "If a source would deal damage to you or a planeswalker you control, prevent all but 1 of that
+    /// damage." (Ajani Steadfast; game/w4c_leaves2.rs)
+    W4cLvAllButOneDamage,
 }
 
 /// Which looked-at card may be picked.

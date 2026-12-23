@@ -4187,6 +4187,10 @@ pub struct LpPdExt {
 /// A card's lane PB pieces (see [`CardDef::lp_pb`]), read in game/lp_pb.rs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LpPbExt {
+    /// Megamorph (CR 702.37b): `morph`'s cost turns it face up with a +1/+1 counter (lane leaves2).
+    pub w4clv_megamorph: bool,
+    /// The trigger (by number) whose targets are "of an opponent's choice" (lane leaves2).
+    pub w4clv_opponent_targets: Option<usize>,
     /// Solphim, Mayhem Dominus: noncombat damage a source you control would deal to an opponent or
     /// a permanent an opponent controls is doubled (CR 614.1a).
     pub doubles_noncombat_damage_to_opponents: bool,

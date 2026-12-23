@@ -945,6 +945,20 @@ impl Game {
                 });
             }
         }
+        if self.w4lv.on && self.w4clv_casts_from_graveyard(p) {
+            // Jaya Ballard's emblem (game/w4c_leaves2.rs)
+            v.push(WayRef {
+                way: W3cEWay {
+                    cards: W3cECards::InstantOrSorcery,
+                    exile_after: true,
+                    ..W3cEWay::NONE
+                },
+                src: None,
+                n: u32::MAX,
+                only: None,
+                single: false,
+            });
+        }
         v.truncate((u8::MAX - W3CE_WAY) as usize);
         v
     }

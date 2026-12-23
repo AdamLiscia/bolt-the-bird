@@ -4,8 +4,9 @@
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_leaves2.rs.
 
 use super::*;
+use bolt_core::effect::{LpPdCheck, LpQEffect};
 use bolt_core::game::w3c_a::{W3cACount, W3cAWho};
-use bolt_core::game::w3c_g::W3cGEffect;
+use bolt_core::game::w3c_g::{W3cGEffect, W3cGWhen};
 use bolt_core::W4cP1Was::*;
 use bolt_core::{
     W3cECards, W3cEEffect, W4cLvEffect, W4cLvSize, W4cLvWhen, W4cP1Event, W4cP1Was, W4cP1When, W4cP1Who,
@@ -32,6 +33,13 @@ fn with_counters(d: &mut CardDef, n: i32, subtype: &'static str, keywords: Keywo
     s.condition = Some(StaticCondition::W4cLvCountersAtLeast(n));
     s.subtype = Some(subtype);
 }
+
+/// "Target activated or triggered ability".
+const ABILITY: Filter = Filter {
+    abilities: true,
+    spells: false,
+    ..SPELL
+};
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -194,6 +202,120 @@ pub fn script(name: &str) -> Option<Script> {
                 loyalty(d, -15, Ability::new(vec![], vec![lv(W4cLvEffect::ExileAllOthers)]));
             },
         ),
+        // ---- counter an ability ----
+        "Green Slime" => s(
+            &[
+                "When this creature enters, counter target activated or triggered ability from an artifact or enchantment source. If a permanent's ability is countered this way, destroy that permanent.",
+                "Foretell {G}",
+            ],
+            |d, _| {
+                let ability = Filter { lp_pd_check: LpPdCheck::W4cLvAbilityOfArtifactOrEnchantment, ..ABILITY };
+                on(d, When::Enters, vec![ability], vec![lv(W4cLvEffect::CounterAbility { slot: 0, destroy: true })]);
+                d.mana_ext.foretell = ManaCost::parse("{G}");
+                let n = activated(d, "{2}", false, vec![], vec![]);
+                d.activated[n].foretell = true;
+                d.activated[n].your_turn_only = true;
+            },
+        ),
+        "Nimble Obstructionist" => s(
+            &["Cycling {2}{U}", "When you cycle this card, counter target activated or triggered ability you don't control."],
+            |d, _| {
+                let n = activated(d, "{2}{U}", false, vec![], vec![draw(1)]);
+                d.activated[n].from_hand_discard = true;
+                let ability = Filter { controller: Controller::Opponent, ..ABILITY };
+                on(d, When::YouCycleThis, vec![ability], vec![lv(W4cLvEffect::CounterAbility { slot: 0, destroy: false })]);
+            },
+        ),
+        "Kadena's Silencer" => s(
+            &["When this creature is turned face up, counter all abilities your opponents control.", "Megamorph {1}{U}"],
+            |d, _| {
+                on(d, When::TurnedFaceUp, vec![], vec![lv(W4cLvEffect::CounterOpponentsAbilities)]);
+                d.morph = ManaCost::parse("{1}{U}");
+                d.lp_pb.w4clv_megamorph = true;
+            },
+        ),
+        "Unsettled Mariner" => s(
+            &[
+                "Changeling",
+                "Whenever you or a permanent you control becomes the target of a spell or ability an opponent controls, counter that spell or ability unless its controller pays {1}.",
+            ],
+            |d, _| {
+                d.changeling = true;
+                let when = When::LaneW4cLv(W4cLvWhen::YouOrYoursTargetedByOpponent);
+                on(d, when, vec![], vec![lv(W4cLvEffect::CounterItUnlessPays(1))]);
+            },
+        ),
+        // ---- emblems ----
+        "Jaya Ballard" => s(
+            &[
+                "+1: Add {R}{R}{R}. Spend this mana only to cast instant or sorcery spells.",
+                "+1: Discard up to three cards, then draw that many cards.",
+                "−8: You get an emblem with \"You may cast instant and sorcery spells from your graveyard. If a spell cast this way would be put into your graveyard, exile it instead.\"",
+            ],
+            |d, _| {
+                loyalty(d, 1, Ability::new(vec![], vec![lv(W4cLvEffect::RedForInstantsAndSorceries(3))]));
+                loyalty(d, 1, Ability::new(vec![], vec![Effect::DiscardUpToThenDrawThatMany(3)]));
+                loyalty(d, -8, Ability::new(vec![], vec![Effect::Emblem(EmblemKind::W4cLvCastFromGraveyard)]));
+            },
+        ),
+        "Ajani Steadfast" => s(
+            &[
+                "+1: Until end of turn, up to one target creature gets +1/+1 and gains first strike, vigilance, and lifelink.",
+                "−2: Put a +1/+1 counter on each creature you control and a loyalty counter on each other planeswalker you control.",
+                "−7: You get an emblem with \"If a source would deal damage to you or a planeswalker you control, prevent all but 1 of that damage.\"",
+            ],
+            |d, _| {
+                let keywords = Keywords::FIRST_STRIKE.with(Keywords::VIGILANCE).with(Keywords::LIFELINK);
+                let pump = Effect::Pump { slot: 0, power: 1, toughness: 1 };
+                loyalty(d, 1, up_to(vec![CREATURE], vec![pump, Effect::Grant { slot: 0, keywords }]));
+                let counters = Effect::CountersAll { who: Who::You, n: 1 };
+                let each = Effect::LaneLpQ(LpQEffect::LoyaltyEachOtherPlaneswalker);
+                loyalty(d, -2, Ability::new(vec![], vec![counters, each]));
+                loyalty(d, -7, Ability::new(vec![], vec![Effect::Emblem(EmblemKind::W4cLvAllButOneDamage)]));
+            },
+        ),
+        // ---- dice and coins ----
+        "Mr. House, President and CEO" => s(
+            &[
+                "Whenever you roll a 4 or higher, create a 3/3 colorless Robot artifact creature token. If you rolled 6 or higher, instead create that token and a Treasure token.",
+                "{4}, {T}: Roll a six-sided die plus an additional six-sided die for each mana from Treasures spent to activate this ability.",
+            ],
+            |d, t| {
+                let robot = Effect::CreateToken { who: Who::You, def: t.grown("robot_3_3_artifact"), n: 1 };
+                let treasure = Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 };
+                // The card pools are built once per process, so this leaks one small list, once.
+                let six = Effect::LaneW3cG(W3cGEffect::IfAmountAtLeast(6, Box::leak(Box::new([treasure]))));
+                on(d, When::LaneW4cLv(W4cLvWhen::YouRollAtLeast(4)), vec![], vec![robot, six]);
+                activated(d, "{4}", true, vec![], vec![lv(W4cLvEffect::RollD6PerTreasureMana)]);
+            },
+        ),
+        // These games have no planar deck, so a planar die's result does nothing (`W3cGEffect::PlanarDie`):
+        // rolling one more and ignoring one leaves the same number of rolls, and nothing else to show.
+        "Ichor Elixir" => s(
+            &["If you would roll one or more planar dice, instead roll that many planar dice plus one and ignore one.", "{T}: Add {C}{C}."],
+            |d, _| {
+                colorless(d);
+                d.mana_amount = 2;
+            },
+        ),
+        "Karplusan Minotaur" => s(
+            &[
+                "Cumulative upkeep—Flip a coin.",
+                "Whenever you win a coin flip, this creature deals 1 damage to any target.",
+                "Whenever you lose a coin flip, this creature deals 1 damage to any target of an opponent's choice.",
+            ],
+            |d, _| {
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![lv(W4cLvEffect::CumulativeUpkeepFlip)]);
+                let hit = damage(1, Recipient::Target(0));
+                on(d, When::W3cG(W3cGWhen::YouWinFlip), vec![Filter::ANY], vec![hit]);
+                on(d, When::W3cG(W3cGWhen::YouLoseFlip), vec![Filter::ANY], vec![hit]);
+                d.lp_pb.w4clv_opponent_targets = Some(2);
+            },
+        ),
+        "Yusri, Fortune's Flame" => s(
+            &["Whenever Yusri attacks, choose a number between 1 and 5. Flip that many coins. For each flip you win, draw a card. For each flip you lose, Yusri deals 2 damage to you. If you won five flips this way, you may cast spells from your hand this turn without paying their mana costs."],
+            |d, _| on(d, When::Attacks, vec![], vec![lv(W4cLvEffect::ChooseFlips)]),
+        ),
         _ => None,
     }
 }
@@ -211,4 +333,14 @@ pub const W4_C_LEAVES2_SCRIPTED: &[&str] = &[
     "Rumor Gatherer",
     "Ebony Fly",
     "Gideon, Champion of Justice",
+    "Green Slime",
+    "Nimble Obstructionist",
+    "Kadena's Silencer",
+    "Unsettled Mariner",
+    "Jaya Ballard",
+    "Ajani Steadfast",
+    "Mr. House, President and CEO",
+    "Ichor Elixir",
+    "Karplusan Minotaur",
+    "Yusri, Fortune's Flame",
 ];

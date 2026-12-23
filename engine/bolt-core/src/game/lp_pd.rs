@@ -1649,6 +1649,9 @@ impl Game {
             C::ArtifactOrEnchantmentSpell => on_stack && (ty.artifact || ty.enchantment),
             C::W3cFSpellWithX => on_stack && self.def_of(x).cost.x > 0,
             C::LegendarySpell => !on_stack || ty.legendary,
+            C::W4cLvAbilityOfArtifactOrEnchantment => {
+                !on_stack && self.w4clv_artifact_or_enchantment_source(x) // game/w4c_leaves2.rs
+            }
             C::Multicolored => self.colors_of(x).iter().filter(|&&c| c).count() >= 2,
             C::NeitherOwnNorControl => self.obj(x).owner != p && self.obj(x).controller != p,
             C::RedOrGreen => {
@@ -2273,6 +2276,11 @@ impl Game {
     /// so legality, hexproof included, is checked against them).
     #[inline]
     pub(super) fn lppd_target_chooser(&self, item: &StackItem) -> PlayerId {
+        if self.w4lv.on {
+            if let Some(q) = self.w4clv_target_chooser(item) {
+                return q; // Karplusan Minotaur (game/w4c_leaves2.rs)
+            }
+        }
         if self.lppd.seen & SEEN_CONFUSION != 0 && self.def_of(item.source).lp_pd.confusion_in_the_ranks {
             if let Some(&Chosen::Object(x, _)) = item.targets.first() {
                 return self.obj(x).controller;

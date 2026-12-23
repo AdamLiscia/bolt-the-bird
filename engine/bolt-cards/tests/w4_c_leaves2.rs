@@ -403,6 +403,9 @@ fn every_lane_c_leaves2_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_LEAVES2_SCRIPTED {
         supported(name);
     }
+    // Card: Garruk, Apex Predator [needs:token=beast_3_3_black_deathtouch] the +1's token, on core-w4-tokens
+    // Card: Sizzling Soloist [needs:other] "attacks during its controller's next combat phase if able", on
+    // core-w4-fight2
 }
 
 // ---- the cards, each with two and with four players ----
@@ -938,6 +941,539 @@ fn gideon_champion_of_justice_counts_fights_and_exiles() {
         assert_eq!(g.permanents(0).collect::<Vec<_>>(), vec![gideon]);
         for p in 1..n {
             assert_eq!(g.permanents(p).count(), 0, "seat {p}");
+        }
+    }
+}
+
+// ---- countering abilities ----
+
+/// Everyone passes until seat `p` has priority.
+fn pass_to(g: &mut Game, p: usize) {
+    let mut guard = 0;
+    while g.pending != Pending::Priority(p) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s first turn after this one (seat 0's turn 3), at its main phase.
+fn their_turn(g: &mut Game) -> usize {
+    let q = far(g);
+    turn_of(g, if q == 1 { 4 } else { 5 }, q);
+    q
+}
+
+#[test]
+fn green_slime_counters_an_artifacts_ability_and_destroys_it() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = their_turn(&mut g);
+        let fly = put(&mut g, q, "Ebony Fly");
+        let whelp = put(&mut g, q, "Dragon Whelp");
+        act(&mut g, Action::Activate(fly, 0));
+        act(&mut g, Action::Activate(whelp, 0));
+        pass_to(&mut g, 0);
+        let base = g.power(whelp);
+        let slime = hand(&mut g, 0, "Green Slime");
+        act(&mut g, Action::Cast(slime));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            assert!(!l.contains(&aim(whelp)), "a creature source");
+            prefer(vec![aim(fly)])(g)
+        });
+        assert_eq!(zone(&g, slime), Zone::Battlefield);
+        assert_eq!(zone(&g, fly), Zone::Graveyard);
+        assert!(g.w3cg.last.is_empty(), "no die was rolled");
+        assert_eq!(g.power(whelp), base + 1, "that one resolved");
+    }
+}
+
+#[test]
+fn green_slime_counters_the_ability_of_an_artifact_that_was_sacrificed() {
+    let mut g = game2();
+    let q = their_turn(&mut g);
+    let stone = put(&mut g, q, "Mind Stone");
+    let held = hand_len(&g, q);
+    act(&mut g, Action::Activate(stone, 0));
+    assert_eq!(zone(&g, stone), Zone::Graveyard);
+    pass_to(&mut g, 0);
+    let slime = hand(&mut g, 0, "Green Slime");
+    act(&mut g, Action::Cast(slime));
+    run(&mut g, prefer(vec![aim(stone)]));
+    assert_eq!(hand_len(&g, q), held, "nothing drawn");
+    assert_eq!(zone(&g, stone), Zone::Graveyard);
+}
+
+#[test]
+fn nimble_obstructionist_counters_an_opponents_ability_as_its_cycled() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = their_turn(&mut g);
+        let theirs = put(&mut g, q, "Dragon Whelp");
+        let mine = put(&mut g, 0, "Dragon Whelp");
+        let (base, held) = (g.power(theirs), hand_len(&g, 0));
+        act(&mut g, Action::Activate(theirs, 0));
+        pass_to(&mut g, 0);
+        act(&mut g, Action::Activate(mine, 0));
+        pass_to(&mut g, 0);
+        let bird = hand(&mut g, 0, "Nimble Obstructionist");
+        act(&mut g, Action::Activate(bird, 0));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            assert!(
+                !l.contains(&aim(mine)) && !l.contains(&aim(bird)),
+                "you control those"
+            );
+            prefer(vec![aim(theirs)])(g)
+        });
+        assert_eq!(zone(&g, bird), Zone::Graveyard);
+        assert_eq!(hand_len(&g, 0), held + 1, "and the cycling draws");
+        assert_eq!((g.power(theirs), g.power(mine)), (base, base + 1));
+        assert_eq!(zone(&g, theirs), Zone::Battlefield);
+    }
+}
+
+#[test]
+fn kadenas_silencer_counters_every_opposing_ability() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        let snake = hand(&mut g, 0, "Kadena's Silencer");
+        act(&mut g, Action::CastAlternative(snake));
+        settle(&mut g);
+        assert_eq!((g.power(snake), g.toughness(snake)), (2, 2));
+        let mine = put(&mut g, 0, "Dragon Whelp");
+        let theirs = put(&mut g, q, "Dragon Whelp");
+        let base = g.power(mine);
+        act(&mut g, Action::Activate(mine, 0));
+        pass_to(&mut g, q);
+        act(&mut g, Action::Activate(theirs, 0));
+        act(&mut g, Action::Activate(theirs, 0));
+        pass_to(&mut g, 0);
+        act(&mut g, Action::Activate(snake, 0)); // face up for {1}{U}
+        assert_eq!(g.obj(snake).counters, 1, "megamorph, as it's turned");
+        assert_eq!((g.power(snake), g.toughness(snake)), (3, 2));
+        settle(&mut g);
+        assert_eq!((g.power(theirs), g.power(mine)), (base, base + 1));
+    }
+}
+
+#[test]
+fn unsettled_mariner_taxes_what_targets_you_and_yours() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let mariner = put(&mut g, 0, "Unsettled Mariner");
+        assert!(g.has_subtype(mariner, "Goblin"), "changeling");
+        let mine = put(&mut g, 0, "Serra Angel");
+        let q = their_turn(&mut g);
+        // You, not paid.
+        let bolt = hand(&mut g, q, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        let mut asked = 0;
+        run(&mut g, |g| {
+            if matches!(g.decision, Some(Decision::PayOrCountered { .. })) {
+                assert_eq!(g.pending, Pending::Decide(q), "its controller pays");
+                asked += 1;
+                return Action::No;
+            }
+            prefer(vec![seat(0)])(g)
+        });
+        assert_eq!((asked, life(&g)[0], zone(&g, bolt)), (1, 40, Zone::Graveyard));
+        // Your permanent, paid.
+        let murder = hand(&mut g, q, "Murder");
+        cast_with(&mut g, murder, prefer(vec![aim(mine), Action::Yes]));
+        assert_eq!(zone(&g, mine), Zone::Graveyard);
+        // An ability.
+        let fanatic = put(&mut g, q, "Mogg Fanatic");
+        act(&mut g, Action::Activate(fanatic, 0));
+        run(&mut g, prefer(vec![seat(0), Action::No]));
+        assert_eq!((zone(&g, fanatic), life(&g)[0]), (Zone::Graveyard, 40));
+        // Theirs, or your own spell: nothing.
+        let bolt = hand(&mut g, q, "Lightning Bolt");
+        cast_with(&mut g, bolt, |g| {
+            assert!(!matches!(g.decision, Some(Decision::PayOrCountered { .. })));
+            prefer(vec![seat(q)])(g)
+        });
+        assert_eq!(life(&g)[q], 37);
+        turn_of(&mut g, 3 + n as u32, 0);
+        cast(&mut g, "Lightning Bolt", vec![seat(0)]);
+        assert_eq!(life(&g)[0], 37);
+    }
+}
+
+#[test]
+fn unsettled_mariner_counters_the_right_one_of_two_abilities_of_one_source() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let mariner = put(&mut g, 0, "Unsettled Mariner");
+        hurt(&mut g, mariner, 3); // it survives the damage
+                                  // On their turn their two triggers go on the stack before the Mariner's.
+        let q = their_turn(&mut g);
+        put(&mut g, q, "Grizzly Bears");
+        put(&mut g, q, "Blood Artist");
+        let sweep = hand(&mut g, q, "Sweltering Suns");
+        act(&mut g, Action::Cast(sweep));
+        let mut asked = Vec::new();
+        run(&mut g, |g| {
+            match g.decision {
+                Some(Decision::PayOrCountered { .. }) => asked.push("top"),
+                Some(Decision::LpPbAsk { .. }) => asked.push("below"),
+                _ => return prefer(vec![seat(0)])(g),
+            }
+            // The top one is paid for, the one below it isn't.
+            if asked.len() == 1 {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        });
+        assert_eq!(asked, ["top", "below"]);
+        assert_eq!((life(&g)[0], life(&g)[q]), (39, 41), "one drain of two");
+    }
+}
+
+// ---- emblems ----
+
+/// Taps every land of seat `p`.
+fn tap_lands(g: &mut Game, p: usize) {
+    for x in g.permanents(p).collect::<Vec<_>>() {
+        if g.types_of(x).land {
+            g.objects[x.0 as usize].tapped = true;
+        }
+    }
+}
+
+/// The way lane E offers to cast `c` from a graveyard.
+fn way(g: &Game, c: ObjId) -> Option<Action> {
+    g.legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::CastFromGraveyardAs(x, k) if x == c && k >= bolt_core::W3CE_WAY))
+}
+
+#[test]
+fn jaya_ballards_mana_is_for_instants_and_sorceries() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        let jaya = put(&mut g, 0, "Jaya Ballard");
+        g.objects[jaya.0 as usize].loyalty = 5;
+        tap_lands(&mut g, 0);
+        let bolts = [0; 4].map(|_| hand(&mut g, 0, "Lightning Bolt"));
+        let fanatic = hand(&mut g, 0, "Mogg Fanatic");
+        assert!(!g.legal_actions().contains(&Action::Cast(bolts[0])));
+        act(&mut g, Action::Loyalty(jaya, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(jaya).loyalty, 6);
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::Cast(bolts[0])) && !l.contains(&Action::Cast(fanatic)));
+        for &b in &bolts[..3] {
+            cast_with(&mut g, b, prefer(vec![seat(q)]));
+        }
+        assert_eq!(life(&g)[q], 31);
+        assert!(!g.legal_actions().contains(&Action::Cast(bolts[3])), "three mana");
+        // The other +1.
+        turn_of(&mut g, 3 + n as u32, 0);
+        let held = hand_len(&g, 0);
+        act(&mut g, Action::Loyalty(jaya, 1));
+        run(
+            &mut g,
+            in_order(vec![Action::Discard(bolts[3]), Action::Discard(fanatic)]),
+        );
+        assert_eq!(hand_len(&g, 0), held, "two discarded, two drawn");
+        assert_eq!(
+            (zone(&g, bolts[3]), zone(&g, fanatic)),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+    }
+}
+
+#[test]
+fn jaya_ballards_emblem_casts_from_the_graveyard_once() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        let jaya = put(&mut g, 0, "Jaya Ballard");
+        g.objects[jaya.0 as usize].loyalty = 8;
+        let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+        let fanatic = graveyard(&mut g, 0, "Mogg Fanatic");
+        let theirs = graveyard(&mut g, q, "Lightning Bolt");
+        assert_eq!(way(&g, bolt), None);
+        act(&mut g, Action::Loyalty(jaya, 2));
+        settle(&mut g);
+        assert_eq!(zone(&g, jaya), Zone::Graveyard);
+        assert_eq!((way(&g, fanatic), way(&g, theirs)), (None, None));
+        let a = way(&g, bolt).expect("the emblem's way");
+        act(&mut g, a);
+        run(&mut g, prefer(vec![seat(q)]));
+        assert_eq!((life(&g)[q], zone(&g, bolt)), (37, Zone::Exile));
+        // Cast from hand, it goes to the graveyard, and then again from there.
+        let shock = cast(&mut g, "Lightning Bolt", vec![seat(q)]);
+        assert_eq!((life(&g)[q], zone(&g, shock)), (34, Zone::Graveyard));
+        assert!(way(&g, shock).is_some());
+        // Not the opponents.
+        their_turn(&mut g);
+        assert_eq!(way(&g, theirs), None);
+    }
+}
+
+#[test]
+fn ajani_steadfast_pumps_and_adds_counters() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let ajani = put(&mut g, 0, "Ajani Steadfast");
+        let jace = put(&mut g, 0, "Jace Beleren");
+        g.objects[ajani.0 as usize].loyalty = 4;
+        g.objects[jace.0 as usize].loyalty = 3;
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, far(&g), "Grizzly Bears");
+        act(&mut g, Action::Loyalty(ajani, 0));
+        run(&mut g, prefer(vec![aim(bear)]));
+        assert_eq!((g.power(bear), g.toughness(bear)), (3, 3));
+        let k = g.keywords(bear);
+        assert!(k.has(Keywords::FIRST_STRIKE) && k.has(Keywords::VIGILANCE) && k.has(Keywords::LIFELINK));
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert_eq!(g.power(bear), 2);
+        act(&mut g, Action::Loyalty(ajani, 1));
+        settle(&mut g);
+        assert_eq!(
+            (g.obj(ajani).loyalty, g.obj(jace).loyalty),
+            (3, 4),
+            "each other planeswalker"
+        );
+        assert_eq!((g.obj(bear).counters, g.obj(theirs).counters), (1, 0));
+    }
+}
+
+#[test]
+fn ajani_steadfasts_emblem_prevents_all_but_one() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let ajani = put(&mut g, 0, "Ajani Steadfast");
+        g.objects[ajani.0 as usize].loyalty = 7;
+        let jace = put(&mut g, 0, "Jace Beleren");
+        g.objects[jace.0 as usize].loyalty = 5;
+        let angel = put(&mut g, 0, "Serra Angel");
+        act(&mut g, Action::Loyalty(ajani, 2));
+        settle(&mut g);
+        assert_eq!(zone(&g, ajani), Zone::Graveyard);
+        let q = their_turn(&mut g);
+        for target in [seat(0), seat(0), aim(jace), aim(angel), seat(q)] {
+            let bolt = hand(&mut g, q, "Lightning Bolt");
+            cast_with(&mut g, bolt, prefer(vec![target]));
+        }
+        assert_eq!(life(&g)[0], 38, "one from each");
+        assert_eq!(g.obj(jace).loyalty, 4);
+        assert_eq!(g.obj(angel).damage, 3, "a creature isn't covered");
+        assert_eq!(life(&g)[q], 37, "nor is an opponent");
+        // Losing life isn't damage.
+        let whisper = hand(&mut g, 0, "Night's Whisper");
+        turn_of(&mut g, 3 + n as u32, 0);
+        cast_with(&mut g, whisper, first);
+        assert_eq!(life(&g)[0], 36);
+    }
+}
+
+// ---- dice and coins ----
+
+/// The game's next random draws are these (numbers below `.0`), through its seed.
+fn force(g: &mut Game, draws: &[(usize, usize)]) {
+    let seed = (0..20_000_000u64)
+        .find(|&s| {
+            let mut r = bolt_core::rng::Rng::new(s);
+            draws.iter().all(|&(n, want)| r.below(n) == want)
+        })
+        .expect("a seed for these draws");
+    g.w3cg_seed(seed);
+}
+
+const WIN: (usize, usize) = (2, 0);
+const LOSE: (usize, usize) = (2, 1);
+
+#[test]
+fn mr_house_rolls_a_die_more_for_each_treasure_mana() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let house = put(&mut g, 0, "Mr. House, President and CEO");
+        let def = g
+            .defs
+            .iter()
+            .position(|d| d.token && d.name == "Treasure")
+            .expect("a Treasure");
+        let treasures = [0; 2].map(|_| g.add_card(0, def, Zone::Battlefield));
+        // Lands only: one die.
+        force(&mut g, &[(6, 2)]);
+        tap_lands(&mut g, 0);
+        for x in g.permanents(0).collect::<Vec<_>>() {
+            if g.def_of(x).name == "Swamp" {
+                g.objects[x.0 as usize].tapped = false;
+            }
+        }
+        g.manual_mana[0] = true;
+        let swamps: Vec<ObjId> = named(&g, 0, "Swamp");
+        for &s in &swamps[..4] {
+            act(&mut g, Action::TapForMana(s, 2));
+        }
+        act(&mut g, Action::Activate(house, 0));
+        settle(&mut g);
+        assert_eq!(g.w3cg.last, [3]);
+        assert_eq!(tokens(&g, 0, "Robot").len(), 0);
+        assert_eq!(tokens(&g, 0, "Treasure").len(), 2);
+        // Two Treasures: three dice, a 4, a 6 and a 1.
+        g.objects[house.0 as usize].tapped = false;
+        for t in treasures {
+            act(&mut g, Action::TapForMana(t, 3));
+        }
+        for &s in &swamps[4..6] {
+            act(&mut g, Action::TapForMana(s, 2));
+        }
+        force(&mut g, &[(6, 3), (6, 5), (6, 0)]);
+        act(&mut g, Action::Activate(house, 0));
+        settle(&mut g);
+        assert_eq!(g.w3cg.last, [3, 4, 6, 1]);
+        let robots = tokens(&g, 0, "Robot");
+        assert_eq!(robots.len(), 2, "for the 4 and the 6");
+        assert!(robots.iter().all(|&r| g.power(r) == 3 && g.types_of(r).artifact));
+        assert_eq!(tokens(&g, 0, "Treasure").len(), 1, "for the 6");
+    }
+}
+
+#[test]
+fn mr_house_sees_other_dice_of_yours_only() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Mr. House, President and CEO");
+        let fly = put(&mut g, 0, "Ebony Fly");
+        force(&mut g, &[(6, 4)]);
+        act(&mut g, Action::Activate(fly, 0));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Robot").len(), 1, "a 5");
+        let q = their_turn(&mut g);
+        let theirs = put(&mut g, q, "Ebony Fly");
+        force(&mut g, &[(6, 5)]);
+        act(&mut g, Action::Activate(theirs, 0));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Robot").len(), 1, "an opponent's 6");
+    }
+}
+
+#[test]
+fn ichor_elixir_makes_two_colorless() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        tap_lands(&mut g, 0);
+        let stone = hand(&mut g, 0, "Mind Stone");
+        assert!(!g.legal_actions().contains(&Action::Cast(stone)));
+        let elixir = put(&mut g, 0, "Ichor Elixir");
+        act(&mut g, Action::Cast(stone));
+        settle(&mut g);
+        assert_eq!(zone(&g, stone), Zone::Battlefield);
+        assert!(g.obj(elixir).tapped);
+    }
+}
+
+/// Seat 0's upkeep of turn `turn`, its cumulative upkeep resolving and asking.
+fn upkeep(g: &mut Game, turn: u32) {
+    advance(g, |g| {
+        (g.turn, g.step) == (turn, Step::Upkeep) && !g.items.is_empty()
+    });
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::Decide(_)) {
+        guard += 1;
+        assert!(guard < 20);
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn karplusan_minotaur_flips_for_its_upkeep() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let minotaur = put(&mut g, 0, "Karplusan Minotaur");
+        let k = n as u32;
+        upkeep(&mut g, 3 + k);
+        assert_eq!(g.obj(minotaur).kind_counters, 1);
+        force(&mut g, &[WIN]);
+        act(&mut g, Action::Yes);
+        run(&mut g, |g| {
+            assert_eq!(g.pending, Pending::ChooseTarget(0), "you choose");
+            seat(n - 1)
+        });
+        let mut want = vec![40; n];
+        want[n - 1] = 39;
+        assert_eq!(life(&g), want);
+        // Two flips, both lost: an opponent chooses, and with more than one you say who.
+        upkeep(&mut g, 3 + 2 * k);
+        force(&mut g, &[LOSE, LOSE]);
+        act(&mut g, Action::Yes);
+        assert_eq!(g.w3cg.last, [1, 0, 0], "all flips before any trigger");
+        let mut asked = 0;
+        run(&mut g, |g| {
+            if g.pending == Pending::Decide(0) {
+                asked += 1;
+                let l = g.legal_actions();
+                assert_eq!(l.len(), n - 1);
+                return Action::ChoosePlayer(n - 1);
+            }
+            assert_eq!(g.pending, Pending::ChooseTarget(n - 1), "the opponent chooses");
+            seat(0)
+        });
+        assert_eq!(asked, if n == 2 { 0 } else { 2 });
+        want[0] = 38;
+        assert_eq!(life(&g), want);
+        assert_eq!(zone(&g, minotaur), Zone::Battlefield);
+        // Not paid: sacrificed, with no flip.
+        upkeep(&mut g, 3 + 3 * k);
+        act(&mut g, Action::No);
+        settle(&mut g);
+        assert_eq!(zone(&g, minotaur), Zone::Graveyard);
+        assert_eq!(g.w3cg.last.len(), 3);
+    }
+}
+
+#[test]
+fn yusri_draws_burns_and_with_five_wins_casts_free() {
+    for n in [2, 4] {
+        // Three flips: won, lost, lost.
+        let mut g = multi(n);
+        let yusri = put(&mut g, 0, "Yusri, Fortune's Flame");
+        let angel = hand(&mut g, 0, "Serra Angel");
+        let held = hand_len(&g, 0);
+        force(&mut g, &[WIN, LOSE, LOSE]);
+        let mut offered = Vec::new();
+        attack(&mut g, &[yusri], |g| {
+            offered = g.legal_actions();
+            Action::Amount(3)
+        });
+        assert_eq!(offered, [1, 2, 3, 4, 5].map(Action::Amount));
+        assert_eq!((hand_len(&g, 0), life(&g)[0]), (held + 1, 36));
+        tap_lands(&mut g, 0);
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert!(!g.legal_actions().contains(&Action::Cast(angel)));
+
+        // Five, all won.
+        let mut g = multi(n);
+        let yusri = put(&mut g, 0, "Yusri, Fortune's Flame");
+        let angel = hand(&mut g, 0, "Serra Angel");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let held = hand_len(&g, 0);
+        force(&mut g, &[WIN; 5]);
+        attack(&mut g, &[yusri], |_| Action::Amount(5));
+        assert_eq!((hand_len(&g, 0), life(&g)[0]), (held + 5, 40));
+        tap_lands(&mut g, 0);
+        advance(&mut g, |g| g.step == Step::Main2);
+        act(&mut g, Action::Cast(angel));
+        settle(&mut g);
+        assert_eq!(zone(&g, angel), Zone::Battlefield);
+        // That turn only.
+        advance(&mut g, |g| g.active == 1 && g.pending == Pending::Priority(0));
+        if zone(&g, bolt) == Zone::Hand {
+            tap_lands(&mut g, 0);
+            assert!(!g.legal_actions().contains(&Action::Cast(bolt)));
         }
     }
 }

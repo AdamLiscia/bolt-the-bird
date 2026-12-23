@@ -11817,6 +11817,9 @@ impl Game {
         if item.source_zcc.is_none() {
             item.source_zcc = Some(self.obj(item.source).zcc);
         }
+        if self.w4lv.on {
+            self.w4clv_pushed(&mut item); // Mr. House (game/w4c_leaves2.rs)
+        }
         if self.w3cf.on && item.kind == StackKind::SpellCopy {
             self.fire(item.controller, When::W3cFYouCopySpell, None); // The Twelfth Doctor (game/w3c_f.rs)
         }
@@ -14277,6 +14280,9 @@ impl Game {
                         self.colorless_paid += 1;
                     }
                     if i < pool_len {
+                        if self.w4lv.on {
+                            self.w4clv_pool_spent(p, i, spell); // game/w4c_leaves2.rs
+                        }
                         self.players[p].pool.remove(i);
                     } else if let (Some(id), _) = all[i] {
                         if self.types_of(id).snow {
@@ -14416,6 +14422,9 @@ impl Game {
                 self.colorless_paid += 1;
             }
             if i < pool.len() {
+                if self.w4lv.on {
+                    self.w4clv_pool_spent(p, i, spell); // game/w4c_leaves2.rs
+                }
                 self.players[p].pool.remove(i);
                 continue;
             }
@@ -14688,6 +14697,9 @@ impl Game {
                 ManaSource::of(&[crate::Color::ALL[c as usize]])
             };
             self.players[p].pool.push(one);
+            if self.w4lv.on {
+                self.w4clv_treasure_mana(id, p, one); // game/w4c_leaves2.rs
+            }
         }
         self.players[p].pool.extend(std::iter::repeat_n(
             ManaSource::of(&[crate::Color::ALL[(c as usize).min(4)]]),
@@ -16237,6 +16249,9 @@ impl Game {
             self.pay_mana_for(p, &cost, None, PayFor::Ability(id));
             self.obj_mut(id).face_down = false;
             self.resync_static_source(id);
+            if self.w4lv.on {
+                self.w4clv_unmorphed(id); // megamorph (game/w4c_leaves2.rs)
+            }
             self.turned_face_up(id);
             self.passes = 0;
             self.give_priority(p);
@@ -18220,6 +18235,11 @@ impl Game {
 
     /// Alchemist's Talent: notes a spell that mana from `source`, a Treasure, pays for.
     fn note_treasure_mana(&mut self, source: ObjId, spell: PayFor) {
+        if let (true, PayFor::Ability(x)) = (self.w4lv.on, spell) {
+            if self.has_subtype(source, "Treasure") {
+                self.w4clv_treasure_paid(x); // Mr. House (game/w4c_leaves2.rs)
+            }
+        }
         if let PayFor::Spell(c) | PayFor::OmenSpell(c) = spell {
             if self.has_subtype(source, "Treasure") && !self.treasure_spent.contains(&c) {
                 self.treasure_spent.push(c);
@@ -21623,6 +21643,9 @@ impl Game {
         if self.w3cf.on {
             self.w3cf_targeted(item); // valiant (game/w3c_f.rs)
         }
+        if self.w4lv.on {
+            self.w4clv_targeted(item); // Unsettled Mariner (game/w4c_leaves2.rs)
+        }
         self.lpw_targeted_by_opponent(item); // Eternal Scourge (lane W)
         self.lpu_targeted_by_opponent(item); // Scalelord Reckoner (lane U)
                                              // Goldspan Dragon: "Whenever this creature becomes the target of a spell".
@@ -22694,6 +22717,9 @@ impl Game {
             Target::Player(p) => p,
             Target::Object(id) => self.obj(id).controller,
         };
+        if self.w4lv.on {
+            amount = self.w4clv_all_but_one(target, amount); // Ajani's emblem (game/w4c_leaves2.rs)
+        }
         let giselas = self
             .permanents(owner)
             .filter(|&x| self.def_of(x).prevents_half_damage_to_you_and_yours && !self.lost_abilities(x))
@@ -25194,6 +25220,15 @@ impl Game {
         ) && self.w3ch_paying_cost()
         {
             return self.w3ch_decide(a); // a cost, before the ability is activated (game/w3c_h.rs)
+        }
+        if matches!(
+            d,
+            Decision::LpPbAsk {
+                why: LpPbWhy::W4cLvPick(w4c_leaves2::W4cLvAsk::WhoChoosesTarget),
+                ..
+            }
+        ) {
+            return self.w4clv_chooser_chosen(a); // nothing is resolving (game/w4c_leaves2.rs)
         }
         if let Decision::RemoveCountersFromOthers { source, n, left } = d {
             // Tekuthal's cost, before the ability is activated (as crew's taps).
@@ -40340,6 +40375,9 @@ impl Game {
             if self.w3cg.on && !self.w3cg_prepare_next_trigger() {
                 continue; // nothing to choose at random (game/w3c_g.rs)
             }
+            if self.w4lv.on && self.w4clv_asks_chooser(then) {
+                return false; // which opponent chooses its target (game/w4c_leaves2.rs)
+            }
             let item = self.triggered.remove(0);
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);
             let ability = self.ability_of(&item).clone();
@@ -40727,6 +40765,9 @@ impl Game {
         }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
+        if self.w4lv.on {
+            self.w4clv_turn_began(); // Yusri (game/w4c_leaves2.rs)
+        }
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
             turn: self.turn,
@@ -40784,6 +40825,9 @@ impl Game {
         self.lpd_birgi_restore(birgi);
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
+        }
+        if self.w4lv.on {
+            self.w4clv_pools_emptied(); // game/w4c_leaves2.rs
         }
         let a = self.active;
         match step {
