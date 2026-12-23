@@ -1032,7 +1032,12 @@ impl Game {
                     // Multiplayer: which player (AttackTarget, Opponent or Player); answered with
                     // ChoosePlayer(seat).
                     D::ChooseOpponent { purpose } | D::ChoosePlayer { purpose } => {
-                        e.set_item("purpose", format!("{purpose:?}"))?
+                        e.set_item("purpose", format!("{purpose:?}"))?;
+                        // Jace, Architect of Thought: the cards revealed, public (game/w4c_attack2.rs).
+                        let revealed = g.w4c_attack2_revealed();
+                        if !revealed.is_empty() {
+                            e.set_item("cards", objs(&revealed))?;
+                        }
                     }
                     // Myriad: the player this copy would attack (seat, 0-based).
                     D::MyriadCopy { to, .. } => e.set_item("player", *to)?,
@@ -1054,7 +1059,12 @@ impl Game {
                         e.set_item("cards", objs(cards))?;
                         e.set_item("x", *x)?;
                     }
-                    D::SplitPiles { rest, a, b, .. } => {
+                    D::SplitPiles { rest, a, b, owner } => {
+                        // Another player's cards are revealed (Jace); your own may be hidden (Curator of
+                        // Destinies looks at them), so only you get the list.
+                        if mine || owner != q {
+                            e.set_item("cards", objs(rest))?;
+                        }
                         if let Some(&c) = rest.first() {
                             e.set_item("card", one(c))?;
                         }
