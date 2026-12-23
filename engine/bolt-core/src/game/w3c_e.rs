@@ -1263,7 +1263,7 @@ impl Game {
     }
 
     /// The way pricing `c` now: one being listed, one being used, or the one it was cast with.
-    fn w3ce_way_of(&self, c: ObjId) -> Option<&W3cEWay> {
+    pub(super) fn w3ce_way_of(&self, c: ObjId) -> Option<&W3cEWay> {
         let zcc = self.obj(c).zcc;
         if let Some(t) = self.w3ce.trial.as_ref().filter(|t| t.cards.contains(&c)) {
             return Some(&t.way);
