@@ -62,10 +62,28 @@ impl Game {
         if self.resolving.is_none() || self.t9.no_defer > 0 {
             return false;
         }
+        if self.cmdhand_waits() && !self.draw_replacing {
+            self.t9.deferred.push_back(p); // after its owner has answered (game/w4c_cmdhand.rs)
+            return true;
+        }
         if self.t9.deferred.is_empty() && !self.t9_draw_needs_choice(p) {
             return false;
         }
         self.t9.deferred.push_back(p);
+        true
+    }
+
+    /// `draws_with_dredge`'s hook while a commander waits for its owner's choice (game/w4c_cmdhand.rs):
+    /// during a resolution, these draws queue (returns true).
+    pub(super) fn t9_queue_draws(&mut self, draws: &[(PlayerId, u32)]) -> bool {
+        if self.resolving.is_none() || self.t9.no_defer > 0 {
+            return false;
+        }
+        for &(p, n) in draws {
+            for _ in 0..n {
+                self.t9.deferred.push_back(p);
+            }
+        }
         true
     }
 
@@ -98,6 +116,9 @@ impl Game {
             }
             if self.is_over() {
                 return true;
+            }
+            if self.cmdhand_waits() {
+                return true; // the commander was drawn: its owner is asked first (game/w4c_cmdhand.rs)
             }
         }
         if let Some((p, d)) = self.t9.stashed.take() {

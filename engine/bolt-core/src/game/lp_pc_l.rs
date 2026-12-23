@@ -59,6 +59,11 @@ impl Game {
                 }
             }
         }
+        self.cmdhand_then(w4c_cmdhand::W4cCmdhandHalf::WarpWorld(counts));
+    }
+
+    /// Warp World once every permanent is in its owner's library: shuffle and reveal.
+    pub(super) fn lpl_warp_reveal(&mut self, counts: Vec<(PlayerId, usize)>) {
         let mut warp = Warp::default();
         let mut first = Vec::new();
         for (p, n) in counts {
@@ -169,7 +174,7 @@ impl Game {
                 .copied()
                 .filter(|&x| self.obj(x).owner == p && self.types_of(x).creature)
                 .collect();
-            let mut nontoken = false;
+            let mut nontoken = Vec::new();
             for x in mine {
                 if self.obj(x).zone != Zone::Battlefield {
                     continue;
@@ -180,15 +185,18 @@ impl Game {
                     if token {
                         self.move_to(x, Zone::Gone);
                     } else {
-                        nontoken = true;
+                        nontoken.push(x);
                     }
                 }
             }
             self.shuffle_library(p);
-            if nontoken {
-                reveal.push(p);
-            }
+            reveal.push((p, nontoken));
         }
+        self.cmdhand_then(w4c_cmdhand::W4cCmdhandHalf::Collision(reveal));
+    }
+
+    /// Collision of Realms once the creatures are shuffled in: each of `reveal` reveals.
+    pub(super) fn lpl_collision_reveal(&mut self, reveal: Vec<PlayerId>) {
         let mut hits = Vec::new();
         for p in reveal {
             let mut rest = Vec::new();

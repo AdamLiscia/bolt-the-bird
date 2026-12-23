@@ -72,11 +72,19 @@ fn the_owner_may_leave_an_exiled_commander_in_exile() {
 
 #[test]
 fn hand_and_library_still_go_to_the_command_zone() {
-    let mut g = commander_game();
-    let lions = g.commanders[1].unwrap();
-    g.move_card(lions, Zone::Battlefield);
-    g.move_card(lions, Zone::Hand);
-    assert_eq!(g.obj(lions).zone, Zone::Command);
+    // If its owner says so: CR 903.9b's choice, asked like the graveyard's (tests/w4_c_cmdhand.rs).
+    for to in [Zone::Hand, Zone::Library] {
+        for yes in [true, false] {
+            let mut g = commander_game();
+            let lions = g.commanders[1].unwrap();
+            g.move_card(lions, Zone::Battlefield);
+            g.move_card(lions, to);
+            act(&mut g, Action::PassPriority); // the next priority check asks
+            assert_eq!(g.pending, Pending::Decide(1), "its owner chooses");
+            act(&mut g, if yes { Action::Yes } else { Action::No });
+            assert_eq!(g.obj(lions).zone, if yes { Zone::Command } else { to });
+        }
+    }
 }
 
 // ---- Partners, per-commander damage, options ----

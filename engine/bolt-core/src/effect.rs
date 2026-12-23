@@ -4211,6 +4211,8 @@ pub enum Effect {
     LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
     /// Push 4 core lane fill4's effects: game/w4c_fill4.rs.
     LaneW4cFill4(crate::game::w4c_fill4::W4cFill4Effect),
+    /// Push 4 core, lane cmdhand (game/w4c_cmdhand.rs): never on a card.
+    LaneW4cCmdhand(crate::game::w4c_cmdhand::W4cCmdhandEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
