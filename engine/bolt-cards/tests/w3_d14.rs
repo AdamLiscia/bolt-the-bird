@@ -431,8 +431,41 @@ fn goblin_burrows_taps_for_colorless() {
     assert!(g.obj(land).tapped);
 }
 
+#[test]
+fn alchemists_greeting_deals_four_and_is_cast_for_madness() {
+    let mut g = game2();
+    let big = put(&mut g, 1, "Colossal Dreadmaw");
+    let c = hand(&mut g, 0, "Alchemist's Greeting");
+    cast_with(&mut g, c, pick(vec![t(big)]));
+    assert_eq!(g.obj(big).damage, 4);
+    assert_eq!(g.obj(big).zone, Zone::Battlefield);
+
+    // Discarded to Faithless Looting: exiled, then cast for {1}{R} at the same moment.
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Alchemist's Greeting");
+    let look = hand(&mut g, 0, "Faithless Looting");
+    act(&mut g, Action::Cast(look));
+    let mut cast = false;
+    run_madness(&mut g, |g| {
+        let l = g.legal_actions();
+        for a in [
+            Action::CastAlternative(c),
+            Action::Discard(c),
+            Action::Target(t(bears)),
+        ] {
+            if l.contains(&a) {
+                cast |= a == Action::CastAlternative(c);
+                return a;
+            }
+        }
+        l[0]
+    });
+    assert!(cast);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
 /// `run`, also answering at the madness window.
-#[allow(dead_code)]
 fn run_madness(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
     let mut guard = 0;
     while !(g.items.is_empty() && g.triggered.is_empty() && matches!(g.pending, Pending::Priority(_))) {

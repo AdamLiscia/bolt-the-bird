@@ -372,6 +372,7 @@ impl Game {
             return;
         };
         o.def = d;
+        o.w3cc.form = 0;
         o.copy_exceptions = false;
         o.copy_changeling = false;
         o.not_legendary = false;
