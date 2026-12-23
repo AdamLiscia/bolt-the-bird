@@ -10,6 +10,7 @@
 //! - Prisoner's Dilemma (game/lp_o.rs): each opponent, silence or snitch.
 //! - Mob Verdict (game/mp_pb.rs), more than two players: each player votes for another player.
 //! - Círdan the Shipwright (game/pd_vote.rs): each player votes for a player.
+//! - Truth or Consequences (game/w3c_g.rs): each player, truth or consequences.
 //! - Wheel of Misfortune (game/lp_pb.rs): each player, a number.
 //! - Malik, Grim Manipulator: that player and you each choose a creature that player controls.
 //! - Stalking Leonin (game/mp_pb.rs), more than two players: the opponent chosen as it enters,
