@@ -2,11 +2,17 @@
 //! assets/CMD_oracle_ext.json. Tests: tests/w4_c_cmdr2.rs.
 
 use super::*;
-use bolt_core::{LpGuCost, SubsystemEffect, W3cFEffect, W3cHEffect, W3cHSet};
+use bolt_core::{LpGuCost, MpPaEffect, SubsystemEffect, W3cFEffect, W3cHEffect, W3cHSet};
 use bolt_core::{W4cCmdr2Effect as Op, W4cCmdr2Ext};
 
 const PLAYER_OR_PLANESWALKER: Filter = Filter {
     creatures: false,
+    ..Filter::ANY
+};
+const ANOTHER_PERMANENT: Filter = Filter {
+    any_permanent: true,
+    players: false,
+    other: true,
     ..Filter::ANY
 };
 const YOUR_CREATURES: W3cHSet = W3cHSet::Filter(&YOUR_CREATURE);
@@ -108,6 +114,50 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::BeginCombatYourTurn, Condition::W4cCmdr2FullParty, vec![], vec![grow, grant]);
             },
         ),
+        "Winter, Cynical Opportunist" => s(
+            &[
+                "Whenever Winter attacks, mill three cards.",
+                "Delirium — At the beginning of your end step, you may exile any number of cards from your graveyard with four or more card types among them. If you do, put a permanent card from among them onto the battlefield with a finality counter on it.",
+            ],
+            |d, _| {
+                on(d, When::Attacks, vec![], vec![Effect::Mill { who: Who::You, n: 3 }]);
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![op(Op::ExileFourTypesPutOne)]);
+            },
+        ),
+        "Estrid, the Masked" => s(
+            &[
+                "+2: Untap each enchanted permanent you control.",
+                "−1: Create a white Aura enchantment token named Mask attached to another target permanent. The token has enchant permanent and umbra armor.",
+                "−7: Mill seven cards. Return all non-Aura enchantment cards from your graveyard to the battlefield, then do the same for Aura cards.",
+                "Estrid, the Masked can be your commander.",
+            ],
+            |d, t| {
+                loyalty(d, 2, Ability::new(vec![], vec![op(Op::UntapEnchanted)]));
+                let mask = op(Op::AuraTokenAttached { def: t.grown("mask_white_aura") });
+                loyalty(d, -1, Ability::new(vec![ANOTHER_PERMANENT], vec![mask]));
+                let mill = Effect::Mill { who: Who::You, n: 7 };
+                let back = [false, true].map(|auras| op(Op::ReturnEnchantments { auras }));
+                loyalty(d, -7, Ability::new(vec![], vec![mill, back[0], back[1]]));
+                // "can be your commander": a deckbuilding permission; the engine takes any commander.
+            },
+        ),
+        "Ob Nixilis of the Black Oath" => s(
+            &[
+                "+2: Each opponent loses 1 life. You gain life equal to the life lost this way.",
+                "−2: Create a 5/5 black Demon creature token with flying. You lose 2 life.",
+                "−8: You get an emblem with \"{1}{B}, Sacrifice a creature: You gain X life and draw X cards, where X is the sacrificed creature's power.\"",
+                "Ob Nixilis of the Black Oath can be your commander.",
+            ],
+            |d, t| {
+                let gain = Effect::LaneMpPa(MpPaEffect::GainLifeLostByEachOpponent(1)); // as Kokusho
+                loyalty(d, 2, Ability::new(vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }, gain]));
+                let demon = Effect::CreateToken { who: Who::You, def: t.grown("demon_5_5_black_flying"), n: 1 };
+                loyalty(d, -2, Ability::new(vec![], vec![demon, Effect::LoseLife { who: Who::You, n: 2 }]));
+                let emblem = op(Op::EmblemWithActivated { def: t.grown("ob_nixilis_emblem") });
+                loyalty(d, -8, Ability::new(vec![], vec![emblem]));
+                // "can be your commander": a deckbuilding permission; the engine takes any commander.
+            },
+        ),
         _ => None,
     }
 }
@@ -119,4 +169,7 @@ pub const W4_C_CMDR2_SCRIPTED: &[&str] = &[
     "Davros, Dalek Creator",
     "Frodo, Adventurous Hobbit",
     "Nalia de'Arnise",
+    "Winter, Cynical Opportunist",
+    "Estrid, the Masked",
+    "Ob Nixilis of the Black Oath",
 ];

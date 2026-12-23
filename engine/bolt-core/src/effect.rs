@@ -5210,6 +5210,9 @@ pub enum EmblemKind {
     /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
     /// pool-grow r9, `Game::g9_keywords`)
     G9DomriRade,
+    /// An emblem with an activated ability (Ob Nixilis of the Black Oath): the ability is on an
+    /// object of its own, `W4cCmdr2State::emblems` (game/w4c_cmdr2.rs).
+    W4cCmdr2Activated,
 }
 
 /// Which looked-at card may be picked.

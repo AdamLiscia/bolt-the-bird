@@ -15470,6 +15470,8 @@ impl Game {
             .chain(hand)
             .chain(command)
             .chain(anyones)
+            .chain(self.w4c_cmdr2_emblems(p))
+        // Ob Nixilis (game/w4c_cmdr2.rs)
         {
             let in_graveyard = self.obj(id).zone == Zone::Graveyard;
             let in_hand = self.obj(id).zone == Zone::Hand;
@@ -35664,7 +35666,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
-            Effect::LaneW4cCmdr2(e) => self.w4c_cmdr2_effect(item, e),
+            Effect::LaneW4cCmdr2(e) => self.w4c_cmdr2_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -42862,6 +42864,7 @@ impl Game {
                         Some(f) if f.with_another_aura && self.auras_attached_except(t, Some(id)) == 0 => {
                             false
                         }
+                        Some(f) if self.def_of(id).aura && f.any_permanent => true, // Estrid's Mask
                         Some(f) if self.def_of(id).aura => {
                             (ty.creature && f.creatures)
                                 || (ty.land && f.lands)

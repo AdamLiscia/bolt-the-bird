@@ -2101,6 +2101,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     "zombie_1_1_white",                        // On Wings of Gold, Wizened Mentor
     "vampire_1_1_black_lifelink",              // Sorin, Lord of Innistrad
     "construct_1_1_artifact",                  // Oni-Cult Anvil
+    // Cards push 4, core lane cmdr2.
+    "mask_white_aura",   // Estrid, the Masked: "a white Aura enchantment token named Mask"
+    "ob_nixilis_emblem", // Ob Nixilis of the Black Oath's emblem (its ability; never a permanent)
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4675,6 +4678,48 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
                 [false, false, false, false, false],
             );
             d.types.artifact = true;
+            Some(d)
+        }
+        // Estrid, the Masked: "a white Aura enchantment token named Mask ... enchant permanent and
+        // umbra armor".
+        "mask_white_aura" => {
+            let mut d = CardDef {
+                name: "Mask".to_string(),
+                types: Types {
+                    enchantment: true,
+                    ..Types::default()
+                },
+                subtypes: vec!["Aura".to_string()],
+                colors: [true, false, false, false, false],
+                token: true,
+                aura: true,
+                umbra_armor: true,
+                ..CardDef::default()
+            };
+            let permanent = Filter {
+                any_permanent: true,
+                players: false,
+                ..Filter::ANY
+            };
+            d.spell = Some(Ability::new(vec![permanent], vec![]));
+            Some(d)
+        }
+        // Ob Nixilis of the Black Oath's emblem (CR 114): an object with only this ability.
+        "ob_nixilis_emblem" => {
+            let mut d = CardDef {
+                name: "Ob Nixilis of the Black Oath Emblem".to_string(),
+                token: true,
+                ..CardDef::default()
+            };
+            let n = activated(
+                &mut d,
+                "{1}{B}",
+                false,
+                vec![],
+                vec![Effect::GainLifeAmount, Effect::DrawAmount],
+            );
+            d.activated[n].sacrifice_other_creature = true; // any creature: it isn't one itself
+            d.activated[n].amount_from_victim_power = true;
             Some(d)
         }
         _ => None,

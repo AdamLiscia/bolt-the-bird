@@ -41,6 +41,20 @@ pub enum W4cCmdr2Effect {
     /// "If [this] is your Ring-bearer and the Ring has tempted you N or more times this game, draw a
     /// card." (Frodo)
     DrawIfRingBearer { tempted: u32 },
+    /// "You may exile any number of cards from your graveyard with four or more card types among
+    /// them. If you do, put a permanent card from among them onto the battlefield with a finality
+    /// counter on it." (Winter)
+    ExileFourTypesPutOne,
+    /// "Untap each enchanted permanent you control." (Estrid)
+    UntapEnchanted,
+    /// "Create a [def] Aura token attached to [the target in slot 0]." (Estrid)
+    AuraTokenAttached { def: usize },
+    /// "Return all non-Aura enchantment cards from your graveyard to the battlefield", or all
+    /// Aura cards. (Estrid)
+    ReturnEnchantments { auras: bool },
+    /// "You get an emblem with '[activated ability]'": the ability is the one of card `def`. (Ob
+    /// Nixilis)
+    EmblemWithActivated { def: usize },
 }
 
 /// What `LpPbWhy::W4cCmdr2` asks.
@@ -50,6 +64,13 @@ pub enum W4cCmdr2Ask {
     TakeMilled,
     /// Davros's villainous choice: `Yes`, Davros's controller draws a card; `No`, you discard one.
     DrawOrDiscard,
+    /// Winter: `Pick` one more card to exile; `Yes`, exile those picked (once they have four card
+    /// types); `No`: exile nothing.
+    ExileMore,
+    /// Winter: `Pick` which exiled card goes onto the battlefield.
+    PutExiled,
+    /// Winter: `Pick` what the Aura card enters attached to.
+    AttachTo,
 }
 
 /// This lane's state on [`Game`].
@@ -60,6 +81,35 @@ pub struct W4cCmdr2State {
     /// The opponents still to face the villainous choice, and who draws.
     pub facing: Vec<PlayerId>,
     pub drawer: PlayerId,
+    /// Winter: the cards picked so far, and the Aura card about to enter.
+    pub picked: Vec<ObjId>,
+    pub aura: Option<ObjId>,
+    /// Emblems with an activated ability: objects outside every zone a card can be in
+    /// (`Zone::Gone`), owned by the emblem's owner (CR 114).
+    pub emblems: Vec<ObjId>,
+}
+
+/// How many card types (CR 205.2a) there are among these cards.
+fn card_types<'a>(cards: impl Iterator<Item = &'a CardDef>) -> u32 {
+    let mut seen = 0u16;
+    for d in cards {
+        let t = d.types;
+        let flags = [
+            t.artifact,
+            t.battle,
+            t.creature,
+            t.enchantment,
+            t.instant,
+            t.land,
+            t.planeswalker,
+            t.sorcery,
+            d.lp_pa.kindred,
+        ];
+        for (i, f) in flags.into_iter().enumerate() {
+            seen |= u16::from(f) << i;
+        }
+    }
+    seen.count_ones()
 }
 
 impl Game {
@@ -81,7 +131,7 @@ impl Game {
 
     // ---- effects ----
 
-    pub(super) fn w4c_cmdr2_effect(&mut self, item: &StackItem, e: W4cCmdr2Effect) {
+    pub(super) fn w4c_cmdr2_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cCmdr2Effect) {
         let (p, src) = (item.controller, item.source);
         match e {
             W4cCmdr2Effect::MillMayTakeArtifactCreatureOrVehicle(n) => {
@@ -120,6 +170,131 @@ impl Game {
                     self.draw(p);
                 }
             }
+            W4cCmdr2Effect::ExileFourTypesPutOne => {
+                self.w4c_cmdr2.picked.clear();
+                if card_types(self.players[p].graveyard.iter().map(|&c| self.def_of(c))) >= 4 {
+                    self.w4c_cmdr2_ask(src, p, W4cCmdr2Ask::ExileMore);
+                }
+            }
+            W4cCmdr2Effect::UntapEnchanted => {
+                let auras: Vec<(ObjId, u32)> = self
+                    .battlefield
+                    .iter()
+                    .filter(|&&a| self.has_subtype(a, "Aura"))
+                    .filter_map(|&a| self.obj(a).attached_to)
+                    .collect();
+                let mine: Vec<ObjId> = self
+                    .permanents(p)
+                    .filter(|&x| auras.contains(&(x, self.obj(x).zcc)))
+                    .collect();
+                for x in mine {
+                    self.untap_by_effect(x);
+                }
+            }
+            W4cCmdr2Effect::AuraTokenAttached { def } => {
+                let Some(c) = Game::slot_object(item, legal, 0) else {
+                    return;
+                };
+                if self.obj(c).zone != Zone::Battlefield {
+                    return;
+                }
+                let zcc = self.obj(c).zcc;
+                self.last_created.clear();
+                self.create_token(p, def);
+                for r in self.last_created.clone() {
+                    if self.obj(r).zone == Zone::Battlefield && self.def_of(r).aura {
+                        self.obj_mut(r).attached_to = Some((c, zcc));
+                    }
+                }
+            }
+            W4cCmdr2Effect::ReturnEnchantments { auras } => {
+                let cards: Vec<ObjId> = self.players[p]
+                    .graveyard
+                    .iter()
+                    .copied()
+                    .filter(|&c| {
+                        let d = self.def_of(c);
+                        d.types.enchantment && (d.aura || d.reanimating_aura) == auras
+                    })
+                    .collect();
+                // Each Aura's host is chosen by its owner, who is `p` (game/lp_t.rs).
+                let (auras, others) = if auras {
+                    (cards, Vec::new())
+                } else {
+                    (Vec::new(), cards)
+                };
+                self.lpt_graveyard_permanents_enter(auras, others, Vec::new(), false);
+            }
+            W4cCmdr2Effect::EmblemWithActivated { def } => {
+                let emblem = self.add_card(p, def, Zone::Gone);
+                self.w4c_cmdr2.emblems.push(emblem);
+                self.emblems.push((p, EmblemKind::W4cCmdr2Activated, src));
+            }
+        }
+    }
+
+    /// `p`'s emblems with an activated ability.
+    pub(super) fn w4c_cmdr2_emblems(&self, p: PlayerId) -> impl Iterator<Item = ObjId> + '_ {
+        self.w4c_cmdr2
+            .emblems
+            .iter()
+            .copied()
+            .filter(move |&e| self.obj(e).owner == p)
+    }
+
+    /// Winter: exiles the cards picked, then one permanent card among them is put onto the
+    /// battlefield. An Aura card that can't enchant anything can't be put there (CR 303.4g), so
+    /// it isn't offered.
+    fn w4c_cmdr2_exile_picked(&mut self, src: ObjId, p: PlayerId) {
+        let picked = std::mem::take(&mut self.w4c_cmdr2.picked);
+        for &c in &picked {
+            if self.obj(c).zone == Zone::Graveyard {
+                self.move_to(c, Zone::Exile);
+            }
+        }
+        let fits = |&c: &ObjId| {
+            let d = self.def_of(c);
+            let t = d.types;
+            self.obj(c).zone == Zone::Exile
+                && !(t.instant || t.sorcery)
+                && (t.artifact || t.battle || t.creature || t.enchantment || t.land || t.planeswalker)
+                && (!d.aura || !self.aura_hosts(c, p).is_empty())
+        };
+        self.w4c_cmdr2.offered = picked.into_iter().filter(fits).collect();
+        match self.w4c_cmdr2.offered[..] {
+            [] => {}
+            [one] => self.w4c_cmdr2_put_exiled(src, p, one),
+            _ => self.w4c_cmdr2_ask(src, p, W4cCmdr2Ask::PutExiled),
+        }
+    }
+
+    fn w4c_cmdr2_put_exiled(&mut self, src: ObjId, p: PlayerId, c: ObjId) {
+        self.w4c_cmdr2.offered.clear();
+        if !self.def_of(c).aura {
+            return self.w4c_cmdr2_enters_with_finality(p, c, None);
+        }
+        let hosts = self.aura_hosts(c, p);
+        if let [one] = hosts[..] {
+            return self.w4c_cmdr2_enters_with_finality(p, c, Some(one));
+        }
+        self.w4c_cmdr2.aura = Some(c);
+        self.w4c_cmdr2.offered = hosts;
+        self.w4c_cmdr2_ask(src, p, W4cCmdr2Ask::AttachTo);
+    }
+
+    fn w4c_cmdr2_enters_with_finality(&mut self, p: PlayerId, c: ObjId, host: Option<ObjId>) {
+        self.obj_mut(c).enters_with_finality = true;
+        match host {
+            Some(x) => {
+                let zcc = self.obj(x).zcc;
+                self.put_aura_attached(c, x, zcc, p);
+            }
+            None => self.move_to_under(c, p),
+        }
+        self.obj_mut(c).enters_with_finality = false;
+        if self.obj(c).zone == Zone::Battlefield {
+            self.obj_mut(c).finality = true;
+            self.counter_put_on(c);
         }
     }
 
@@ -145,8 +320,25 @@ impl Game {
         );
     }
 
-    pub(super) fn w4c_cmdr2_legal(&self, ask: W4cCmdr2Ask) -> Vec<Action> {
+    pub(super) fn w4c_cmdr2_legal(&self, player: PlayerId, ask: W4cCmdr2Ask) -> Vec<Action> {
+        let s = &self.w4c_cmdr2;
         match ask {
+            W4cCmdr2Ask::ExileMore => {
+                let mut v: Vec<Action> = self.players[player]
+                    .graveyard
+                    .iter()
+                    .filter(|c| !s.picked.contains(c))
+                    .map(|&c| Action::Pick(c))
+                    .collect();
+                if card_types(s.picked.iter().map(|&c| self.def_of(c))) >= 4 {
+                    v.push(Action::Yes);
+                }
+                v.push(Action::No);
+                v
+            }
+            W4cCmdr2Ask::PutExiled | W4cCmdr2Ask::AttachTo => {
+                s.offered.iter().map(|&c| Action::Pick(c)).collect()
+            }
             W4cCmdr2Ask::TakeMilled => self
                 .w4c_cmdr2
                 .offered
@@ -159,8 +351,26 @@ impl Game {
         }
     }
 
-    pub(super) fn w4c_cmdr2_decide(&mut self, player: PlayerId, ask: W4cCmdr2Ask, a: Action) {
+    pub(super) fn w4c_cmdr2_decide(&mut self, src: ObjId, player: PlayerId, ask: W4cCmdr2Ask, a: Action) {
+        match (ask, a) {
+            (W4cCmdr2Ask::ExileMore, Action::Pick(c)) => {
+                self.w4c_cmdr2.picked.push(c);
+                return self.w4c_cmdr2_ask(src, player, ask);
+            }
+            (W4cCmdr2Ask::ExileMore, Action::Yes) => return self.w4c_cmdr2_exile_picked(src, player),
+            (W4cCmdr2Ask::PutExiled, Action::Pick(c)) => return self.w4c_cmdr2_put_exiled(src, player, c),
+            (W4cCmdr2Ask::AttachTo, Action::Pick(x)) => {
+                self.w4c_cmdr2.offered.clear();
+                if let Some(c) = self.w4c_cmdr2.aura.take() {
+                    self.w4c_cmdr2_enters_with_finality(player, c, Some(x));
+                }
+                return;
+            }
+            _ => {}
+        }
         match ask {
+            W4cCmdr2Ask::ExileMore => self.w4c_cmdr2.picked.clear(), // `No`
+            W4cCmdr2Ask::PutExiled | W4cCmdr2Ask::AttachTo => {}
             W4cCmdr2Ask::TakeMilled => {
                 self.w4c_cmdr2.offered.clear();
                 if let Action::Pick(c) = a {
