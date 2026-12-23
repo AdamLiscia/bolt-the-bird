@@ -787,6 +787,150 @@ fn smelting_vat_reveals_up_to_two_within_the_total() {
     }
 }
 
+#[test]
+fn curse_of_the_swine_turns_x_creatures_into_boars() {
+    for (mut g, q) in tables() {
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = [0; 3].map(|_| put(&mut g, q, "Serra Angel"));
+        let c = hand(&mut g, 0, "Curse of the Swine");
+        act(&mut g, Action::CastX(c, 3));
+        act(&mut g, target(mine));
+        act(&mut g, target(theirs[0]));
+        assert!(!g.legal_actions().contains(&Action::No), "exactly X");
+        act(&mut g, target(theirs[1]));
+        settle(&mut g);
+        assert!([mine, theirs[0], theirs[1]]
+            .iter()
+            .all(|&x| zone(&g, x) == Zone::Exile));
+        assert_eq!(on_field(&g, &[theirs[2]]), [true]);
+        let boars = (0..g.n_players()).map(|p| tokens(&g, p, "Boar").len());
+        let want = (0..g.n_players()).map(|p| {
+            if p == 0 {
+                1
+            } else if p == q {
+                2
+            } else {
+                0
+            }
+        });
+        assert_eq!(boars.collect::<Vec<_>>(), want.collect::<Vec<_>>());
+        let boar = tokens(&g, q, "Boar")[0];
+        assert_eq!((g.power(boar), g.toughness(boar)), (2, 2));
+        assert_eq!(g.colors_of(boar), [false, false, false, false, true]);
+    }
+}
+
+#[test]
+fn curse_of_the_swine_exiles_tokens_too() {
+    for (mut g, q) in tables() {
+        put(&mut g, q, "Grizzly Bears");
+        let first = hand(&mut g, 0, "Curse of the Swine");
+        let second = hand(&mut g, 0, "Curse of the Swine");
+        act(&mut g, Action::CastX(first, 1));
+        settle(&mut g);
+        let boar = tokens(&g, q, "Boar");
+        assert_eq!(boar.len(), 1);
+        assert!(
+            !g.legal_actions().contains(&Action::CastX(second, 2)),
+            "one creature"
+        );
+        act(&mut g, Action::CastX(second, 1));
+        settle(&mut g);
+        let next = tokens(&g, q, "Boar");
+        assert_eq!(next.len(), 1);
+        assert_ne!(next, boar, "a new Boar for the one exiled");
+    }
+}
+
+/// Guff Rewrites History at `n` seats, each with one creature it can target. The libraries are all
+/// Plains, so the creature shuffled away is the only nonland card in one.
+fn guff(n: usize) -> (Game, ObjId, Vec<ObjId>) {
+    let mut g = multi(n);
+    let lost = (0..n).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    for p in 0..n {
+        put(&mut g, p, "Glorious Anthem");
+    }
+    let c = hand(&mut g, 0, "Guff Rewrites History");
+    (g, c, lost)
+}
+
+#[test]
+fn guff_rewrites_history_shuffles_and_casts_in_turn_order() {
+    for n in [2, 4] {
+        let (mut g, c, lost) = guff(n);
+        act(&mut g, Action::Cast(c));
+        for _ in 0..n {
+            let offered = object_targets(&g);
+            assert!(
+                !offered.is_empty() && offered.iter().all(|x| lost.contains(x)),
+                "{offered:?}"
+            );
+            assert!(!g.legal_actions().contains(&Action::No), "one for each player");
+            act(&mut g, target(offered[0]));
+        }
+        let mut asked = Vec::new();
+        for _ in 0..n * 4 {
+            match g.pending {
+                Pending::FreeCast(p) => {
+                    asked.push(p);
+                    // Each library is Plains but for the Bears: the only nonland card.
+                    assert!(g.legal_actions().contains(&Action::Cast(lost[p])), "seat {p}");
+                    act(
+                        &mut g,
+                        if p == 0 {
+                            Action::PassPriority
+                        } else {
+                            Action::Cast(lost[p])
+                        },
+                    );
+                }
+                Pending::Priority(_) if asked.len() < n => act(&mut g, Action::PassPriority),
+                _ => break,
+            }
+        }
+        assert_eq!(asked, (0..n).collect::<Vec<_>>());
+        assert_eq!(g.items.len(), n - 1, "the spells are on the stack");
+        assert_eq!(zone(&g, lost[0]), Zone::Exile, "not cast: it stays exiled");
+        settle(&mut g);
+        for p in 1..n {
+            assert_eq!(
+                (zone(&g, lost[p]), g.objects[lost[p].0 as usize].controller),
+                (Zone::Battlefield, p)
+            );
+        }
+        for p in 0..n {
+            let exiled = g.exile.iter().filter(|&&x| g.objects[x.0 as usize].owner == p);
+            let want = usize::from(p == 0);
+            assert_eq!(exiled.count(), want, "the lands went to the bottom");
+        }
+    }
+}
+
+#[test]
+fn guff_rewrites_history_skips_a_player_without_a_permanent() {
+    let mut g = multi(4);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    put(&mut g, 1, "Glorious Anthem");
+    let c = hand(&mut g, 0, "Guff Rewrites History");
+    let before: Vec<usize> = (0..4).map(|p| g.players[p].library.len()).collect();
+    act(&mut g, Action::Cast(c));
+    act(&mut g, target(mine));
+    assert_eq!(object_targets(&g), [theirs]);
+    act(&mut g, target(theirs));
+    let mut asked = Vec::new();
+    while asked.len() < 2 {
+        if let Pending::FreeCast(p) = g.pending {
+            asked.push(p);
+        }
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(asked, [0, 2]);
+    let after: Vec<usize> = (0..4).map(|p| g.players[p].library.len()).collect();
+    assert_eq!(after, before);
+    assert_eq!((zone(&g, mine), zone(&g, theirs)), (Zone::Exile, Zone::Exile));
+}
+
 // ---- distributed counters ----
 
 #[test]

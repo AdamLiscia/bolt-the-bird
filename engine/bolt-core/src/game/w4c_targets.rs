@@ -199,6 +199,14 @@ pub enum W4cTargetsEffect {
         n: W4cTargetsNumber,
         may: bool,
     },
+    /// Exile the targets. For each one exiled this way, its controller creates a `def` token (Curse of
+    /// the Swine).
+    ExileTargetsTokenEach(usize),
+    /// The targets' owners shuffle them into their libraries. Each player who controlled one exiles
+    /// cards from the top of their library until a nonland card, puts the rest on the bottom in a
+    /// random order, and may cast that card without paying its mana cost, in turn order (CR 101.4;
+    /// Guff Rewrites History).
+    ShuffleAwayThenFreeCasts,
 }
 
 /// Lane targets' state on [`Game`].
@@ -211,6 +219,9 @@ pub struct W4cTargetsState {
     entered: Vec<(ObjId, u8, u8)>,
     /// The choice being made for one of this lane's effects.
     ask: Option<W4cTargetsAsk>,
+    /// Exiled cards still to be offered, one player after another: (who may cast it, the card, its
+    /// zone-change count).
+    free_casts: Vec<(PlayerId, ObjId, u32)>,
 }
 
 /// Whether `a` has a target slot with a rule, or one of this lane's effects.
@@ -805,7 +816,105 @@ impl Game {
                 let left = left.min(u8::MAX as i32) as u8;
                 self.ask(p, Decision::DistributeCounters { left });
             }
+            W4cTargetsEffect::ExileTargetsTokenEach(def) => {
+                let mut exiled: Vec<PlayerId> = Vec::new();
+                for slot in 0..item.targets.len() as u8 {
+                    let Some(c) = Game::slot_object(item, legal, slot) else {
+                        continue;
+                    };
+                    let (q, token) = (self.obj(c).controller, self.is_token(c));
+                    self.move_to(c, Zone::Exile);
+                    let zone = self.obj(c).zone;
+                    // A token is exiled too, and then ceases to exist (CR 111.7).
+                    if zone == Zone::Exile || (token && zone != Zone::Battlefield) {
+                        exiled.push(q);
+                    }
+                }
+                for q in self.apnap() {
+                    let n = exiled.iter().filter(|&&x| x == q).count();
+                    if n > 0 {
+                        let theirs = StackItem {
+                            targets: vec![Chosen::Player(q)],
+                            ..item.clone()
+                        };
+                        let who = Who::TargetPlayer(0);
+                        self.run_effect(
+                            &theirs,
+                            &[true],
+                            Effect::CreateToken {
+                                who,
+                                def,
+                                n: n.min(u8::MAX as usize) as u8,
+                            },
+                        );
+                    }
+                }
+            }
+            W4cTargetsEffect::ShuffleAwayThenFreeCasts => {
+                let (mut owners, mut had) = (Vec::new(), Vec::new());
+                for slot in 0..item.targets.len() as u8 {
+                    if let Some(c) = Game::slot_object(item, legal, slot) {
+                        owners.push(self.obj(c).owner);
+                        had.push(self.obj(c).controller);
+                        self.move_to(c, Zone::Library);
+                    }
+                }
+                for q in self.apnap() {
+                    if owners.contains(&q) {
+                        self.shuffle_library(q);
+                    }
+                }
+                self.w4ct.free_casts.clear();
+                for q in self.apnap() {
+                    if !had.contains(&q) {
+                        continue;
+                    }
+                    let mut lands = Vec::new();
+                    while let Some(&c) = self.players[q].library.last() {
+                        self.move_to(c, Zone::Exile);
+                        let exiled = self.obj(c).zone == Zone::Exile;
+                        if !self.def_of(c).types.land {
+                            if exiled {
+                                self.w4ct.free_casts.push((q, c, self.obj(c).zcc));
+                            }
+                            break;
+                        }
+                        if exiled {
+                            lands.push(c);
+                        }
+                    }
+                    for &c in &lands {
+                        self.move_to(c, Zone::Library);
+                    }
+                    self.put_among_rest(q, lands, false);
+                }
+                self.w4ct_next_free_cast(); // the window opens as this finishes resolving
+            }
         }
+    }
+
+    /// The next player's card is the one that may be cast now. False if none is left.
+    fn w4ct_next_free_cast(&mut self) -> bool {
+        while !self.w4ct.free_casts.is_empty() {
+            let (q, c, zcc) = self.w4ct.free_casts.remove(0);
+            if self.has_left(q) || self.obj(c).zone != Zone::Exile || self.obj(c).zcc != zcc {
+                continue;
+            }
+            self.obj_mut(c).cast_free = true;
+            self.free_casts.push(c);
+            self.free_caster = q;
+            return true;
+        }
+        false
+    }
+
+    /// A free-cast window closed (`Game::close_free_casts`): the next player's opens, if there is one.
+    pub(super) fn w4ct_opens_free_cast(&mut self) -> bool {
+        let next = self.w4ct_next_free_cast();
+        if next {
+            self.open_free_casts();
+        }
+        next
     }
 
     /// "When you do, ...": `source`'s trigger `n` (CR 603.12a).

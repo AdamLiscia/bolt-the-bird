@@ -237,9 +237,6 @@ fn on_top(g: &mut Game, p: usize, name: &str) -> ObjId {
 
 #[test]
 fn every_lane_w4_c_targets_card_is_supported() {
-    // Parked:
-    // Curse of the Swine: [needs:token=2/2 green Boar creature] exile any number of (X) target creatures; the target list itself is ready (`Filter::up_to_x`)
-    // Guff Rewrites History: [needs:zone-cast] one target for each player is ready (`LpPdSlot::Each`); each owner's "may cast it without paying" is not in this base
     for &name in bolt_cards::scripts::W4_C_TARGETS_SCRIPTED {
         supported(name);
     }

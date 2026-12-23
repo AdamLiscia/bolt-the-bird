@@ -204,6 +204,26 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(ability);
             },
         ),
+        "Curse of the Swine" => s(
+            &["Exile X target creatures. For each creature exiled this way, its controller creates a 2/2 green Boar creature token."],
+            |d, t| {
+                let effect = fx(W4cTargetsEffect::ExileTargetsTokenEach(t.grown("boar_2_2_green")));
+                let mut ability = Ability::new(vec![with(CREATURE, X_TARGETS); MOST_X as usize], vec![effect]);
+                ability.min_targets = Some(0);
+                d.spell = Some(ability);
+            },
+        ),
+        "Guff Rewrites History" => s(
+            &["For each player, choose target nonenchantment, nonland permanent that player controls. Those permanents' owners shuffle them into their libraries. Each player who controlled one of those permanents exiles cards from the top of their library until they exile a nonland card, then puts the rest on the bottom of their library in a random order. Each player may cast the nonland card they exiled without paying its mana cost."],
+            |d, _| {
+                // One target per player who has one, as Blatant Thievery.
+                let f = also(PERMANENT, &[C::Not(&C::Enchantment), C::Not(&C::Land)]);
+                let effect = fx(W4cTargetsEffect::ShuffleAwayThenFreeCasts);
+                let mut ability = Ability::new(per_player(f, bolt_core::LpPdSlot::Each), vec![effect]);
+                ability.min_targets = Some(1);
+                d.spell = Some(ability);
+            },
+        ),
         // Lane p4's look, with looks2's total mana value: X is the sacrificed artifact's.
         "Smelting Vat" => s(
             &["{1}, {T}, Sacrifice another artifact: Reveal the top eight cards of your library. Put up to two noncreature artifact cards with total mana value less than or equal to the sacrificed artifact's mana value from among them onto the battlefield and the rest on the bottom of your library in a random order."],
@@ -304,6 +324,8 @@ pub const W4_C_TARGETS2_SCRIPTED: &[&str] = &[
     "Forge of Heroes",
     "Suffer the Past",
     "Smelting Vat",
+    "Curse of the Swine",
+    "Guff Rewrites History",
     "Elusive Otter // Grove's Bounty",
     "Numa, Joraga Chieftain",
     "Stumpsquall Hydra",

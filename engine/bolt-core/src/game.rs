@@ -21470,6 +21470,9 @@ impl Game {
         if let Some(p) = self.w3ce.on.then(|| self.w3ce_window_closed()).flatten() {
             return self.give_priority(p); // cast from priority (game/w3c_e.rs)
         }
+        if self.w4ct.on && self.w4ct_opens_free_cast() {
+            return; // Guff Rewrites History: the next player's (game/w4c_targets.rs)
+        }
         self.give_priority(self.active);
     }
 

@@ -2018,6 +2018,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    // Cards push 4, lane targets2.
+    "boar_2_2_green", // Curse of the Swine
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3860,6 +3862,14 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             1,
             Keywords::FLYING,
             [false, false, true, false, false],
+        )),
+        "boar_2_2_green" => Some(token(
+            "Boar",
+            "Boar",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, false, false, true],
         )),
         _ => None,
     }
