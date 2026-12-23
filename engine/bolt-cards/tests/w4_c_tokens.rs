@@ -2025,3 +2025,26 @@ fn every_lane_tokens_card_is_supported() {
         supported(name);
     }
 }
+
+#[test]
+fn an_exiled_or_destroyed_creatures_controller_gets_the_token_not_its_owner() {
+    // (seats, the creature's owner, its controller)
+    for (seats, owner, q) in [(2, 0, 1), (4, 1, 2)] {
+        for (card, token) in [
+            ("Amphin Mutineer", "Salamander Warrior"),
+            ("Crib Swap", "Shapeshifter"),
+            ("Beast Within", "Beast"),
+        ] {
+            let mut g = game_n(seats);
+            let bears = put(&mut g, owner, "Grizzly Bears");
+            g.objects[bears.0 as usize].controller = q;
+            let c = hand(&mut g, 0, card);
+            cast_with(&mut g, c, pick(vec![obj(bears)]));
+            assert_ne!(g.obj(bears).zone, Zone::Battlefield, "{card}, {seats} seats");
+            for p in 0..seats {
+                let n = usize::from(p == q);
+                assert_eq!(tokens(&g, p, token).len(), n, "{card}, {seats} seats, player {p}");
+            }
+        }
+    }
+}
