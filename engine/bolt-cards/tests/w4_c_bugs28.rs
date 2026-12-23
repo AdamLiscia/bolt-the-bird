@@ -1250,3 +1250,56 @@ fn a_blinked_treasure_map_gets_no_landmark_counter() {
     does_nothing_to_the_new_object(cases);
     works_while_the_source_stays(cases);
 }
+
+/// Scouring Swarm: "a copy of this creature" is a copy of what it last was once it has left (CR
+/// 608.2h), also when that was a copy of a Swarm (CR 707.2) or a token.
+#[test]
+fn a_scouring_swarm_that_left_is_still_copied() {
+    for n in [2, 4] {
+        for (lands, what) in [(0, "itself"), (7, "itself"), (7, "a clone"), (7, "a token")] {
+            let case = format!("{n} seats, {lands} lands, {what}");
+            supported("Scouring Swarm");
+            supported("Clever Impersonator");
+            let mut g = multi(n);
+            let orb = put(&mut g, 0, "Zuran Orb");
+            for _ in 0..lands {
+                graveyard(&mut g, 0, "Forest");
+            }
+            let swarm = put(
+                &mut g,
+                if what == "a clone" { n - 1 } else { 0 },
+                "Scouring Swarm",
+            );
+            let leaves = match what {
+                "a clone" => {
+                    let c = hand(&mut g, 0, "Clever Impersonator");
+                    cast_with(&mut g, c, answer(vec![swarm]));
+                    c
+                }
+                "a token" => {
+                    activate(&mut g, orb);
+                    settle(&mut g);
+                    tokens(&g, 0, "Scouring Swarm")[0]
+                }
+                _ => swarm,
+            };
+            assert_eq!(g.def_of(leaves).name, "Scouring Swarm", "{case}");
+            activate(&mut g, orb);
+            until_there(&mut g, leaves);
+            respond(&mut g, "Hero's Downfall", answer(vec![leaves]));
+            assert_ne!(g.obj(leaves).zone, Zone::Battlefield, "{case}");
+            settle(&mut g);
+            let made = tokens(&g, 0, "Scouring Swarm");
+            // With the token, the first Swarm is still there and makes one of its own.
+            let want = match (lands, what) {
+                (0, _) => 0,
+                (_, "a token") => 2,
+                _ => 1,
+            };
+            assert_eq!(made.len(), want, "{case}");
+            assert!(made.iter().all(|&x| g.obj(x).tapped), "{case}: tapped");
+            let insects = tokens(&g, 0, "Insect").len();
+            assert_eq!(insects, usize::from(lands == 0), "{case}");
+        }
+    }
+}
