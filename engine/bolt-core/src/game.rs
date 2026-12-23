@@ -190,6 +190,8 @@ pub mod w3c_d;
 pub mod w4c_trigcond;
 // Push 4 core, lane facedown: manifest, megamorph, turned-face-up triggers (game/w4c_facedown.rs).
 pub mod w4c_facedown;
+// Push 4 core, lane tokcards: two effects for cards that waited for a token (game/w4c_tokcards.rs).
+pub mod w4c_tokcards;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -35755,6 +35757,7 @@ impl Game {
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cTrigcond(e) => self.w4ctc_effect(item, legal, e), // game/w4c_trigcond.rs
             Effect::LaneW4cFacedown(e) => self.w4cfd_effect(item, legal, e),
+            Effect::LaneW4cTokcards(e) => self.w4ctk_effect(item, e), // game/w4c_tokcards.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
