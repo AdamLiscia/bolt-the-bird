@@ -5,6 +5,7 @@
 
 use super::*;
 use bolt_core::{LpHEffect, LpPdCheck, SubsystemEffect, W4cOnes2Effect as One, W4cOnes2When};
+use bolt_core::{W4cBecome, W4cTypeEffect, W4cTypeWho};
 use bolt_core::{W4cControlCheck, W4cControlTo as To, W4cControlUntil as Until};
 use bolt_core::{W4cControlDo as Do, W4cControlEffect as Ctl, W4cControlWhat as What};
 use bolt_core::{
@@ -428,7 +429,6 @@ pub fn script(name: &str) -> Option<Script> {
         // The restriction and the requirement are lane restrict2's, the rest lane control's.
         "Alexios, Deimos of Kosmos" => s(
             &[
-                "Trample",
                 "Alexios attacks each combat if able, can't be sacrificed, and can't attack its owner.",
                 "At the beginning of each player's upkeep, that player gains control of Alexios, untaps it, and puts a +1/+1 counter on it. It gains haste until end of turn.",
             ],
@@ -449,6 +449,43 @@ pub fn script(name: &str) -> Option<Script> {
                     each(Do::Gains(Keywords::HASTE)),
                 ];
                 on(d, When::Upkeep { your_turn_only: false }, vec![], effects);
+            },
+        ),
+        // Assimilating a permanent: lane control's control change, lane type's types.
+        "The Best of Both Worlds" => s(
+            &[
+                "I — Assimilate target nonartifact creature an opponent controls.",
+                "II — Artifact creatures you control get +2/+2 until end of turn.",
+                "III — Exile the Borg assimilated with this Saga, then return it to the battlefield under its owner's control.",
+            ],
+            |d, _| {
+                use bolt_core::{W4cMassAct, W4cMassEffect, W4cMassKind, W4cMassTest, W4cMassWho};
+                uses(d);
+                d.mana_ext.w4c_control.effects = true;
+                let borg = W4cBecome {
+                    creature: true,
+                    artifact: true,
+                    only_creature_type: Some("Borg"),
+                    ..W4cBecome::default()
+                };
+                let assimilate = vec![
+                    gain(What::Slot(0), To::You, Until::Forever),
+                    Effect::LaneW4cControl(Ctl::Each(What::Slot(0), Do::PlusCounters(1))),
+                    Effect::LaneW4cType(W4cTypeEffect::Become { who: W4cTypeWho::Slot(0), how: borg, for_good: true }),
+                    lane(One::NoteAssimilated(0)),
+                ];
+                let target = Filter { nonartifact: true, ..OPP_CREATURE };
+                chapter(d, 1, Ability::new(vec![target], assimilate));
+                let pump = Effect::LaneW4cMass(W4cMassEffect::All {
+                    who: W4cMassWho::You,
+                    tests: &[
+                        W4cMassTest::OneOf(&[W4cMassKind::Artifact]),
+                        W4cMassTest::OneOf(&[W4cMassKind::Creature]),
+                    ],
+                    acts: &[W4cMassAct::Pump(2, 2)],
+                });
+                chapter(d, 2, Ability::new(vec![], vec![pump]));
+                chapter(d, 3, Ability::new(vec![], vec![lane(One::ReturnAssimilated)]));
             },
         ),
         _ => None,
@@ -484,4 +521,5 @@ pub const W4_C_ONES2_SCRIPTED: &[&str] = &[
     "Domineering Will",
     "Master Warcraft",
     "Alexios, Deimos of Kosmos",
+    "The Best of Both Worlds",
 ];

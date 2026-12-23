@@ -103,6 +103,11 @@ pub enum W4cOnes2Effect {
     BecomeAuraOnManifested,
     /// Assimilate each target (game/w4c_gaps1.rs).
     AssimilateTargets,
+    /// The permanent in this slot was assimilated with the source, for `ReturnAssimilated`.
+    NoteAssimilated(u8),
+    /// "Exile the Borg assimilated with this Saga, then return it to the battlefield under its owner's
+    /// control." (The Best of Both Worlds)
+    ReturnAssimilated,
     /// "Each tapped creature deals damage to itself equal to its power."
     TappedCreaturesHitThemselves,
 }
@@ -161,6 +166,8 @@ pub struct W4cOnes2State {
     pub on: bool,
     /// (the source, its zcc on the battlefield, a card it exiled, that card's zcc in exile).
     pub linked: Vec<(ObjId, u32, ObjId, u32)>,
+    /// (the source, its zcc, a permanent assimilated with it, that one's zcc).
+    assimilated: Vec<(ObjId, u32, ObjId, u32)>,
     /// Permanents that entered since a player last got priority, with their zcc.
     entered: Vec<(ObjId, u32)>,
     /// First cards of a turn drawn since then: (who may reveal it: the permanent, the card, its zcc).
@@ -944,6 +951,36 @@ impl Game {
                     }
                 }
                 self.entered_together(&entered);
+            }
+            W4cOnes2Effect::NoteAssimilated(slot) => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let entry = (src, szcc, x, self.obj(x).zcc);
+                    self.w4co2.assimilated.push(entry);
+                }
+            }
+            W4cOnes2Effect::ReturnAssimilated => {
+                // The source may have left by now, so its object is the one the ability came from.
+                let (due, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.w4co2.assimilated)
+                    .into_iter()
+                    .partition(|a| (a.0, a.1) == (src, szcc));
+                self.w4co2.assimilated = rest;
+                let mut cards = Vec::new();
+                for (_, _, x, zcc) in due {
+                    let o = self.obj(x);
+                    if o.zone != Zone::Battlefield || o.zcc != zcc || self.phased_out_now(x) {
+                        continue; // CR 400.7, 702.26b
+                    }
+                    // A melded permanent is two cards in exile, and both return (CR 713.8c).
+                    let other = self.lpx.melded.iter().find(|m| m.host == x).map(|m| m.other);
+                    self.move_to(x, Zone::Exile);
+                    cards.push(x);
+                    cards.extend(other);
+                }
+                cards.retain(|&c| self.obj(c).zone == Zone::Exile);
+                for &c in &cards {
+                    self.move_to(c, Zone::Battlefield);
+                }
+                self.entered_together(&cards); // CR 603.6a
             }
             W4cOnes2Effect::TappedCreaturesHitThemselves => {
                 let hits: Vec<(ObjId, i32)> = self

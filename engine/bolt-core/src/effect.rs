@@ -4214,6 +4214,8 @@ pub enum Effect {
     LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
     /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
     LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
+    /// Push 4 core, lane type: type, color and base power/toughness changes (game/w4c_type.rs).
+    LaneW4cType(crate::game::w4c_type::W4cTypeEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

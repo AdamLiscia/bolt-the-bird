@@ -126,6 +126,9 @@ pub use game::w4c_restrict::{
     W4cRestrictHolds, W4cRestrictOn, W4cRestrictPlayers, W4cRestrictRule, W4cRestrictSpells,
     W4cRestrictUntil, W4cRestrictWhen, W4cRestrictWhich, W4cRestrictWho, W4cRestrictWhom, W4cRestrictWhose,
 };
+pub use game::w4c_type::{
+    W4cBecome, W4cPt, W4cTypeDoes, W4cTypeEffect, W4cTypeExt, W4cTypeOf, W4cTypeStatic, W4cTypeWho,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

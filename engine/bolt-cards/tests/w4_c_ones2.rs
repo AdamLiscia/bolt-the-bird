@@ -1984,3 +1984,81 @@ fn alexios_gets_his_counter_from_that_player() {
         assert_eq!((who(&g, v[0]), g.obj(v[0]).counters), (2 % n, 2));
     }
 }
+
+const WORLDS: &str = "The Best of Both Worlds";
+
+fn is_a_borg(g: &Game, x: ObjId) -> bool {
+    let t = g.types_of(x);
+    t.artifact && t.creature && g.has_subtype(x, "Borg") && !g.has_subtype(x, "Bear")
+}
+
+#[test]
+fn the_best_of_both_worlds() {
+    for n in [2, 4] {
+        let (last, around) = (n - 1, n as u32);
+        let board = [
+            (last, BEAR),
+            (1, "Ornithopter of Paradise"),
+            (0, "Ornithopter of Paradise"),
+            (0, BEAR),
+        ];
+        let (mut g, v) = table(n, &board);
+        let c = hand(&mut g, 0, WORLDS);
+        act(&mut g, Action::Cast(c));
+        while g.pending != Pending::ChooseTarget(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(object_targets(&g), [v[0]], "not an artifact, not yours");
+        act(&mut g, Action::Target(obj(v[0])));
+        settle(&mut g);
+        assert_eq!((who(&g, v[0]), g.obj(v[0]).counters), (0, 1));
+        assert!(is_a_borg(&g, v[0]));
+        let sizes = |g: &Game| {
+            v.iter()
+                .map(|&x| (g.power(x), g.toughness(x)))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(sizes(&g), [(3, 3), (0, 2), (0, 2), (2, 2)]);
+        // II
+        turn_of_no(&mut g, 3 + around, 0);
+        assert_eq!(sizes(&g), [(5, 5), (0, 2), (2, 4), (2, 2)]);
+        turn_of_no(&mut g, 4 + around, 1);
+        assert_eq!(sizes(&g), [(3, 3), (0, 2), (0, 2), (2, 2)]);
+        assert!(who(&g, v[0]) == 0 && is_a_borg(&g, v[0]));
+        // III
+        turn_of_no(&mut g, 3 + 2 * around, 0);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard);
+        assert_eq!((g.obj(v[0]).zone, who(&g, v[0])), (Zone::Battlefield, last));
+        assert_eq!(sizes(&g)[0], (2, 2));
+        assert!(!g.types_of(v[0]).artifact && g.has_subtype(v[0], "Bear") && !g.has_subtype(v[0], "Borg"));
+    }
+}
+
+#[test]
+fn the_best_of_both_worlds_without_the_saga_or_the_borg() {
+    for n in [2, 4] {
+        let (last, around) = (n - 1, n as u32);
+        // Gone before III: the Borg is yours for good.
+        let (mut g, v) = table(n, &[(last, BEAR)]);
+        let saga = cast_new(&mut g, 0, WORLDS, pick(vec![obj(v[0])]));
+        cast_new(&mut g, 0, "Disenchant", pick(vec![obj(saga)]));
+        assert_eq!(g.obj(saga).zone, Zone::Graveyard);
+        turn_of_no(&mut g, 3 + 2 * around, 0);
+        assert!(who(&g, v[0]) == 0 && is_a_borg(&g, v[0]));
+        // Gone with III on the stack: III still returns it.
+        let (mut g, v) = table(n, &[(last, BEAR)]);
+        let saga = cast_new(&mut g, 0, WORLDS, pick(vec![obj(v[0])]));
+        on_until(&mut g, |g| {
+            g.turn == 3 + 2 * around && !g.items.is_empty() && g.pending == Pending::Priority(0)
+        });
+        cast_new(&mut g, 0, "Disenchant", pick(vec![obj(saga)]));
+        assert_eq!((g.obj(v[0]).zone, who(&g, v[0])), (Zone::Battlefield, last));
+        assert!(!is_a_borg(&g, v[0]));
+        // The Borg died: III does nothing.
+        let (mut g, v) = table(n, &[(last, BEAR)]);
+        cast_new(&mut g, 0, WORLDS, pick(vec![obj(v[0])]));
+        cast_new(&mut g, 0, "Murder", pick(vec![obj(v[0])]));
+        turn_of_no(&mut g, 3 + 2 * around, 0);
+        assert_eq!(g.obj(v[0]).zone, Zone::Graveyard);
+    }
+}
