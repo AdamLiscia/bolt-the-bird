@@ -1,0 +1,674 @@
+[
+{
+"set": "ecl",
+"name": "Unwelcome Sprite"
+},
+{
+"set": "ecl",
+"name": "Nameless Inversion"
+},
+{
+"set": "ecl",
+"name": "Giantfall"
+},
+{
+"set": "ecl",
+"name": "Warren Torchmaster"
+},
+{
+"set": "ecl",
+"name": "Boggart Cursecrafter"
+},
+{
+"set": "ecl",
+"name": "Thoughtweft Lieutenant"
+},
+{
+"set": "ecl",
+"name": "Liminal Hold"
+},
+{
+"set": "ecl",
+"name": "Glamermite"
+},
+{
+"set": "ecl",
+"name": "Barbed Bloodletter"
+},
+{
+"set": "ecl",
+"name": "Brambleback Brute"
+},
+{
+"set": "ecl",
+"name": "Kulrath Zealot"
+},
+{
+"set": "ecl",
+"name": "Surly Farrier"
+},
+{
+"set": "ecl",
+"name": "Mischievous Sneakling"
+},
+{
+"set": "tla",
+"name": "Secret of Bloodbending"
+},
+{
+"set": "tla",
+"name": "Avatar Aang // Aang, Master of Elements"
+},
+{
+"set": "tla",
+"name": "Spirit Water Revival"
+},
+{
+"set": "tla",
+"name": "Foggy Swamp Visions"
+},
+{
+"set": "tla",
+"name": "Diligent Zookeeper"
+},
+{
+"set": "tla",
+"name": "Earth King's Lieutenant"
+},
+{
+"set": "tla",
+"name": "Sandbender Scavengers"
+},
+{
+"set": "tla",
+"name": "Aang, the Last Airbender"
+},
+{
+"set": "tla",
+"name": "Glider Staff"
+},
+{
+"set": "tla",
+"name": "Benevolent River Spirit"
+},
+{
+"set": "tla",
+"name": "Master Pakku"
+},
+{
+"set": "tla",
+"name": "Buzzard-Wasp Colony"
+},
+{
+"set": "tla",
+"name": "Lo and Li, Twin Tutors"
+},
+{
+"set": "tla",
+"name": "Combustion Man"
+},
+{
+"set": "tla",
+"name": "Mai, Jaded Edge"
+},
+{
+"set": "tla",
+"name": "The Boulder, Ready to Rumble"
+},
+{
+"set": "tla",
+"name": "Leaves from the Vine"
+},
+{
+"set": "tla",
+"name": "Bitter Work"
+},
+{
+"set": "tla",
+"name": "Hermitic Herbalist"
+},
+{
+"set": "tla",
+"name": "Uncle Iroh"
+},
+{
+"set": "tla",
+"name": "Avatar Enthusiasts"
+},
+{
+"set": "tla",
+"name": "Razor Rings"
+},
+{
+"set": "tla",
+"name": "Giant Koi"
+},
+{
+"set": "tla",
+"name": "Watery Grasp"
+},
+{
+"set": "tla",
+"name": "Foggy Swamp Hunters"
+},
+{
+"set": "tla",
+"name": "Cunning Maneuver"
+},
+{
+"set": "tla",
+"name": "Treetop Freedom Fighters"
+},
+{
+"set": "tla",
+"name": "Rocky Rebuke"
+},
+{
+"set": "tla",
+"name": "Messenger Hawk"
+},
+{
+"set": "tla",
+"name": "Boiling Rock Prison"
+},
+{
+"set": "tla",
+"name": "Sun-Blessed Peak"
+},
+{
+"set": "spm",
+"name": "Spider-Verse"
+},
+{
+"set": "spm",
+"name": "Origin of Spider-Man"
+},
+{
+"set": "spm",
+"name": "Mysterio, Master of Illusion"
+},
+{
+"set": "spm",
+"name": "Electro, Assaulting Battery"
+},
+{
+"set": "spm",
+"name": "Sandman, Shifting Scoundrel"
+},
+{
+"set": "spm",
+"name": "Kraven the Hunter"
+},
+{
+"set": "spm",
+"name": "Symbiote Spider-Man"
+},
+{
+"set": "spm",
+"name": "Urban Retreat"
+},
+{
+"set": "spm",
+"name": "Flying Octobot"
+},
+{
+"set": "spm",
+"name": "Scorpion, Seething Striker"
+},
+{
+"set": "spm",
+"name": "Superior Foes of Spider-Man"
+},
+{
+"set": "spm",
+"name": "Wall Crawl"
+},
+{
+"set": "spm",
+"name": "Spider-Girl, Legacy Hero"
+},
+{
+"set": "spm",
+"name": "Spider-Suit"
+},
+{
+"set": "spm",
+"name": "Thwip!"
+},
+{
+"set": "spm",
+"name": "Spider-Man No More"
+},
+{
+"set": "spm",
+"name": "Swarm, Being of Bees"
+},
+{
+"set": "spm",
+"name": "Spider-Gwen, Free Spirit"
+},
+{
+"set": "spm",
+"name": "Lurking Lizards"
+},
+{
+"set": "spm",
+"name": "Skyward Spider"
+},
+{
+"set": "spm",
+"name": "Steel Wrecking Ball"
+},
+{
+"set": "eoe",
+"name": "Weftwalking"
+},
+{
+"set": "eoe",
+"name": "Adagia, Windswept Bastion"
+},
+{
+"set": "eoe",
+"name": "The Seriema"
+},
+{
+"set": "eoe",
+"name": "Synthesizer Labship"
+},
+{
+"set": "eoe",
+"name": "Memorial Vault"
+},
+{
+"set": "eoe",
+"name": "Bioengineered Future"
+},
+{
+"set": "eoe",
+"name": "Pinnacle Emissary"
+},
+{
+"set": "eoe",
+"name": "Dawnstrike Vanguard"
+},
+{
+"set": "eoe",
+"name": "Reroute Systems"
+},
+{
+"set": "eoe",
+"name": "Cerebral Download"
+},
+{
+"set": "eoe",
+"name": "Scour for Scrap"
+},
+{
+"set": "eoe",
+"name": "Dubious Delicacy"
+},
+{
+"set": "eoe",
+"name": "Scrounge for Eternity"
+},
+{
+"set": "eoe",
+"name": "Full Bore"
+},
+{
+"set": "eoe",
+"name": "Roving Actuator"
+},
+{
+"set": "eoe",
+"name": "Close Encounter"
+},
+{
+"set": "eoe",
+"name": "Lashwhip Predator"
+},
+{
+"set": "eoe",
+"name": "Biomechan Engineer"
+},
+{
+"set": "eoe",
+"name": "All-Fates Scroll"
+},
+{
+"set": "eoe",
+"name": "Exosuit Savior"
+},
+{
+"set": "eoe",
+"name": "Starport Security"
+},
+{
+"set": "eoe",
+"name": "Illvoi Light Jammer"
+},
+{
+"set": "eoe",
+"name": "Sinister Cryologist"
+},
+{
+"set": "eoe",
+"name": "Gravblade Heavy"
+},
+{
+"set": "eoe",
+"name": "Virus Beetle"
+},
+{
+"set": "eoe",
+"name": "Nebula Dragon"
+},
+{
+"set": "eoe",
+"name": "Blooming Stinger"
+},
+{
+"set": "eoe",
+"name": "Meltstrider's Gear"
+},
+{
+"set": "eoe",
+"name": "Thaumaton Torpedo"
+},
+{
+"set": "fin",
+"name": "Terra, Magical Adept // Esper Terra"
+},
+{
+"set": "fin",
+"name": "Moogles' Valor"
+},
+{
+"set": "fin",
+"name": "Summon: Leviathan"
+},
+{
+"set": "fin",
+"name": "Summon: Primal Odin"
+},
+{
+"set": "fin",
+"name": "Vaan, Street Thief"
+},
+{
+"set": "fin",
+"name": "Balthier and Fran"
+},
+{
+"set": "fin",
+"name": "Serah Farron // Crystallized Serah"
+},
+{
+"set": "fin",
+"name": "Jidoor, Aristocratic Capital // Overture"
+},
+{
+"set": "fin",
+"name": "Lightning, Security Sergeant"
+},
+{
+"set": "fin",
+"name": "Battle Menu"
+},
+{
+"set": "fin",
+"name": "Snow Villiers"
+},
+{
+"set": "fin",
+"name": "Quistis Trepe"
+},
+{
+"set": "fin",
+"name": "Travel the Overworld"
+},
+{
+"set": "fin",
+"name": "Overkill"
+},
+{
+"set": "fin",
+"name": "Choco-Comet"
+},
+{
+"set": "fin",
+"name": "Sandworm"
+},
+{
+"set": "fin",
+"name": "Diamond Weapon"
+},
+{
+"set": "fin",
+"name": "Cid, Timeless Artificer"
+},
+{
+"set": "fin",
+"name": "Ignis Scientia"
+},
+{
+"set": "fin",
+"name": "Tidus, Blitzball Star"
+},
+{
+"set": "fin",
+"name": "Capital City"
+},
+{
+"set": "fin",
+"name": "Gaelicat"
+},
+{
+"set": "fin",
+"name": "Combat Tutorial"
+},
+{
+"set": "fin",
+"name": "Sahagin"
+},
+{
+"set": "fin",
+"name": "Namazu Trader"
+},
+{
+"set": "fin",
+"name": "Call the Mountain Chocobo"
+},
+{
+"set": "fin",
+"name": "Suplex"
+},
+{
+"set": "fin",
+"name": "Commune with Beavers"
+},
+{
+"set": "fin",
+"name": "Blitzball"
+},
+{
+"set": "fin",
+"name": "Baron, Airship Kingdom"
+},
+{
+"set": "fin",
+"name": "Treno, Dark City"
+},
+{
+"set": "dft",
+"name": "Chandra, Spark Hunter"
+},
+{
+"set": "dft",
+"name": "Oildeep Gearhulk"
+},
+{
+"set": "dft",
+"name": "Perilous Snare"
+},
+{
+"set": "dft",
+"name": "Vnwxt, Verbose Host"
+},
+{
+"set": "dft",
+"name": "Burnout Bashtronaut"
+},
+{
+"set": "dft",
+"name": "Webstrike Elite"
+},
+{
+"set": "dft",
+"name": "Mendicant Core, Guidelight"
+},
+{
+"set": "dft",
+"name": "Alacrian Armory"
+},
+{
+"set": "dft",
+"name": "Pride of the Road"
+},
+{
+"set": "dft",
+"name": "Rangers' Refueler"
+},
+{
+"set": "dft",
+"name": "Back on Track"
+},
+{
+"set": "dft",
+"name": "Risen Necroregent"
+},
+{
+"set": "dft",
+"name": "Greasewrench Goblin"
+},
+{
+"set": "dft",
+"name": "Tyrox, Saurid Tyrant"
+},
+{
+"set": "dft",
+"name": "Molt Tender"
+},
+{
+"set": "dft",
+"name": "Broadside Barrage"
+},
+{
+"set": "dft",
+"name": "Haunt the Network"
+},
+{
+"set": "dft",
+"name": "Marshals' Pathcruiser"
+},
+{
+"set": "dft",
+"name": "Rocky Roads"
+},
+{
+"set": "dft",
+"name": "Leonin Surveyor"
+},
+{
+"set": "dft",
+"name": "Bounce Off"
+},
+{
+"set": "dft",
+"name": "Midnight Mangler"
+},
+{
+"set": "dft",
+"name": "Engine Rat"
+},
+{
+"set": "dft",
+"name": "Spin Out"
+},
+{
+"set": "dft",
+"name": "Endrider Catalyzer"
+},
+{
+"set": "dft",
+"name": "Alacrian Jaguar"
+},
+{
+"set": "dft",
+"name": "Run Over"
+},
+{
+"set": "dft",
+"name": "Scrap Compactor"
+},
+{
+"set": "fdn",
+"name": "Demonic Pact"
+},
+{
+"set": "fdn",
+"name": "Voracious Greatshark"
+},
+{
+"set": "fdn",
+"name": "Wilt-Leaf Liege"
+},
+{
+"set": "fdn",
+"name": "Ingenious Leonin"
+},
+{
+"set": "fdn",
+"name": "Maalfeld Twins"
+},
+{
+"set": "fdn",
+"name": "Stasis Snare"
+},
+{
+"set": "fdn",
+"name": "Knight of Malice"
+},
+{
+"set": "fdn",
+"name": "Mold Adder"
+},
+{
+"set": "fdn",
+"name": "Make a Stand"
+},
+{
+"set": "fdn",
+"name": "Adamant Will"
+},
+{
+"set": "fdn",
+"name": "Cemetery Recruitment"
+},
+{
+"set": "fdn",
+"name": "Vampire Spawn"
+},
+{
+"set": "fdn",
+"name": "Druid of the Cowl"
+},
+{
+"set": "fdn",
+"name": "Ballyrush Banneret"
+},
+{
+"set": "fdn",
+"name": "Crusader of Odric"
+}
+]
