@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:01. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:02. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -259,21 +259,21 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | scope2 | b2428f7f | not compiled |
 | seetypes | e08a6639 | not compiled |
 | everyone | f469b1e3 | not compiled |
-| monarch | 768e8cea | HOLD: fixes from a review are being written |
+| monarch | daa4befb | not compiled |
 | tokpieces | c2e84f67 | not compiled |
 | counters | 45732156 | not compiled |
-| become | b1c17e91 | HOLD: fixes from a review are being written |
-| becomes2 | 142a3d91 | HOLD: fixes from a review are being written |
+| become | 5f383ea4 | not compiled |
+| becomes2 | b990a9f2 | not compiled |
 | singles | df4e7052 | not compiled |
 | singles2 | 8f969d0b | not compiled |
 | types2 | 164e1384 | not compiled |
 | gypick | 785ad3a9 | not compiled |
 | gyback | 01b73bfc | not compiled |
 | table | 5dbf3553 | not compiled |
-| toplib | 70ababfd | HOLD: fixes from a review are being written |
+| toplib | c86ede75 | not compiled |
 | turnorder | 3652283d | not compiled; contains bugs11c 53d71c03 |
 | turnorder2 | ab4a2745 | not compiled; contains bugs11c 53d71c03 |
-| attack2 | 9a88f899 | HOLD: fixes from a review are being written |
+| attack2 | efecd727 | not compiled |
 | extort | 0fc57018 | not compiled |
 | drain | 8a789197 | not compiled |
 | modified | 1bd3268f | not compiled |
@@ -310,7 +310,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | rest2 | 20a7f076 | not compiled |
 | oldbugs | 978bdda5 | not compiled |
 | rest1 | 08a8a528 | not compiled |
-| cmdhand | 8777f241 | not compiled; also covers fill4: Clara Oswald |
+| cmdhand | 8b1aba65 | not compiled |
 | staysblocked | da0ec7bf | not compiled |
 | rest3 | 8f335608 | not compiled |
 | skipslots | f3b4ca0a | not compiled |
