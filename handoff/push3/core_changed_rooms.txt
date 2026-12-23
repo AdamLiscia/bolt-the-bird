@@ -1,0 +1,7 @@
+# Core lane rooms (core-w4-rooms, on core-w4-replace2): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# Not run against games.
+
+# "Return an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control": both are offered in one question (LpPbAsk
+# instead of LookPick), and it can't be declined. Eerie also triggers as a Room is fully unlocked.
+Ghostly Dancers	rooms-1: the return or a door, and neither can't be chosen; eerie also as a Room is fully unlocked
+Entity Tracker	rooms-2: eerie also as a Room is fully unlocked
