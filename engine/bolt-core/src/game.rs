@@ -22,6 +22,8 @@ mod poison;
 // The untapped mana sources, memoized for one `legal_actions` call: game/source_memo.rs.
 mod source_memo;
 mod subtype_depth;
+// Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
+mod w4c_bugs;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -973,6 +975,9 @@ pub struct Combat {
     /// (blocker, attacker) in declaration order.
     pub blocks: Vec<(ObjId, ObjId)>,
     pub first_strike_step: bool,
+    /// With a first-strike damage step: the attackers and blockers that had first strike or double
+    /// strike as it began (CR 510.4, 702.7c). Empty without one.
+    pub first_strikers: Vec<ObjId>,
     /// Attackers attacking a planeswalker instead of the player: (attacker, planeswalker).
     pub at_planeswalker: Vec<(ObjId, ObjId)>,
     /// Blocked attackers assigning their combat damage this step as though they weren't blocked
@@ -40493,7 +40498,14 @@ impl Game {
                 }
             }
             Step::DeclareBlockers => {
-                if self.combat.as_ref().is_some_and(|c| c.first_strike_step) {
+                // CR 510.4: judged as the combat damage step begins, blockers too.
+                let strikers = self.w4bugs_first_strikers();
+                let first = !strikers.is_empty();
+                if let Some(c) = self.combat.as_mut() {
+                    c.first_strike_step = first;
+                    c.first_strikers = strikers;
+                }
+                if first {
                     Step::FirstStrikeDamage
                 } else {
                     Step::CombatDamage
@@ -40857,12 +40869,6 @@ impl Game {
                 }
             }
             Step::DeclareBlockers => {
-                let attackers = self.combat.as_ref().expect("in combat").attackers.clone();
-                let fs = attackers.iter().any(|&id| {
-                    let k = self.keywords(id);
-                    k.has(Keywords::FIRST_STRIKE) || k.has(Keywords::DOUBLE_STRIKE)
-                });
-                self.combat.as_mut().expect("in combat").first_strike_step = fs;
                 if self.multi_combat_now() {
                     if !self.multi_begin_blocks() {
                         self.fire_unblocked_at_player(); // no blocks to declare: all unblocked
@@ -41388,7 +41394,11 @@ impl Game {
         if first_strike_step {
             fs || ds
         } else {
-            ds || !fs
+            // CR 702.7c, 702.4d: whoever had neither as the first step began, or has double strike now.
+            ds || !self
+                .combat
+                .as_ref()
+                .is_some_and(|c| c.first_strikers.contains(&id))
         }
     }
 
