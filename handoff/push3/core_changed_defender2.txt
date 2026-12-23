@@ -1,0 +1,24 @@
+# Push 4 core, lane defender2 (core-w4-defender2, on core-w4-defender): live behaviour that changes on purpose.
+# Three or more players only, and only once a player has left the game.
+
+# The player the trigger is about left before it resolved: no more damage or life loss for them.
+Cindervines	defender2: nothing happens to a player who has left (3+ players)
+Duskmantle Guildmage	defender2: nothing happens to a player who has left (3+ players)
+Emissary of Despair	defender2: nothing happens to a player who has left (3+ players)
+Fate Unraveler	defender2: nothing happens to a player who has left (3+ players)
+Kederekt Parasite	defender2: nothing happens to a player who has left (3+ players)
+Liliana's Caress	defender2: nothing happens to a player who has left (3+ players)
+Megrim	defender2: nothing happens to a player who has left (3+ players)
+Nekusar, the Mindrazer	defender2: nothing happens to a player who has left (3+ players)
+Ob Nixilis, the Hate-Twisted	defender2: nothing happens to a player who has left (3+ players)
+Phyrexian Tyranny	defender2: nothing happens to a player who has left (3+ players)
+Spiteful Visions	defender2: nothing happens to a player who has left (3+ players)
+Underworld Dreams	defender2: nothing happens to a player who has left (3+ players)
+
+# A player accepted the offer, then conceded while another was deciding.
+Tempt with Bunnies	defender2: a player who has left creates and draws nothing (3+ players)
+Tempt with Reflections	defender2: a player who has left creates and draws nothing (3+ players)
+Tempting Contract	defender2: a player who has left creates and draws nothing (3+ players)
+
+# The defending player left: the lands they controlled as they left count, not the next player's.
+Aerial Surveyor	defender2: reads the defending player's own lands once they left (3+ players)
