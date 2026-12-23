@@ -13303,16 +13303,14 @@ impl Game {
             def.flashback.unwrap_or(def.cost).with_x(mode.x)
         } else if let Some(f) = self.lppc_airbend_cost(c) {
             f // airbent: {2} rather than its mana cost, whichever half (game/lp_pc.rs)
+        } else if let Some(f) = self.w4b45_foretell_cost(c, mode.x) {
+            f // foretold: the card's foretell cost, whichever half or face (game/w4c_bugs45.rs)
         } else if mode.mode == Some(OMEN_MODE) {
             def.omen.as_ref().expect("an Omen").cost.with_x(mode.x)
         } else if let Some(left) = def.subsystems.left_cost {
             left.with_x(mode.x) // a split card's left half
-        } else if let (Some(f), true) = (def.mana_ext.foretell, self.foretold_cast(c)) {
-            f.with_x(mode.x) // foretold: its foretell cost
         } else if let Some(f) = self.lpdk_disturb_cost(c) {
             f.with_x(mode.x) // cast with disturb (CR 702.146a; game/lp_dk.rs)
-        } else if let Some(f) = self.lpdk_granted_foretell_cost(c, mode.x) {
-            f // foretold with Dream Devourer's granted foretell (game/lp_dk.rs)
         } else if let Some(f) = self.w3ce.on.then(|| self.w3ce_base_cost(c)).flatten() {
             f.with_x(mode.x) // cast from a graveyard for another cost (game/w3c_e.rs)
         } else {
@@ -16840,11 +16838,16 @@ impl Game {
             let o = &self.objects[c.0 as usize];
             (o.zone == Zone::Exile && o.zcc == z) || (o.zone == Zone::Stack && o.zcc == z + 1)
         });
+        let mut ready = Vec::new();
         for &(c, _) in &self.foretold {
             let o = &mut self.objects[c.0 as usize];
             if o.zone == Zone::Exile {
                 o.playable = Some((o.owner, u32::MAX));
+                ready.push(c);
             }
+        }
+        if !ready.is_empty() {
+            self.w4fc_allow(&ready, FreeLimit::ANY); // "that card" (CR 702.143a)
         }
     }
 
@@ -19837,7 +19840,8 @@ impl Game {
             mode.flashback && def.flashback.is_some_and(|f| f.x > 0)
         };
         let no_x = self.citadel_top(p, card) || self.obj(card).cast_free || (mode.alt && !mode.flashback); // a miracle's half
-        if !has_x || no_x || self.lppc_airbend_cost(card).is_some() {
+        let foretold = self.foretold_cast(card) && !self.w4b45_foretell_x(card);
+        if !has_x || no_x || foretold || self.lppc_airbend_cost(card).is_some() {
             // Without paying its mana cost, or for an alternative cost with no {X}, X is 0 (CR 107.3b).
             return self.cast(p, card, mode);
         }

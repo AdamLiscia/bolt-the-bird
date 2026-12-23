@@ -198,4 +198,22 @@ impl Game {
             _ => d.subsystems.left_cost.unwrap_or(d.cost).mana_value(),
         }
     }
+
+    // ----- Foretold cards -----
+
+    /// The foretell cost of `c`, a foretold card or a spell cast from one, printed or Dream Devourer's: the
+    /// card's, "even if the resulting spell doesn't have foretell" (CR 702.143a, 702.143d).
+    pub(super) fn w4b45_foretell_cost(&self, c: ObjId, x: u8) -> Option<ManaCost> {
+        let printed = self.defs[self.obj(c).def].mana_ext.foretell;
+        match printed.filter(|_| self.foretold_cast(c)) {
+            Some(f) => Some(f.with_x(x)),
+            None => self.lpdk_granted_foretell_cost(c, x),
+        }
+    }
+
+    /// Whether the foretell cost of `c` has {X}. Without it, X is 0 (CR 107.3b).
+    pub(super) fn w4b45_foretell_x(&self, c: ObjId) -> bool {
+        let d = &self.defs[self.obj(c).def];
+        d.mana_ext.foretell.unwrap_or(d.cost).x > 0
+    }
 }
