@@ -1221,6 +1221,26 @@ fn the_wrath_of_khan() {
 }
 
 #[test]
+fn the_wrath_of_khan_and_a_player_who_leaves() {
+    // Seat 2 owns all that seat 1 controls and leaves while seat 1 chooses: nothing left to pick.
+    let (mut g, v) = table(4, &[(2, BIG)]);
+    cast_new(&mut g, 0, "The Wrath of Khan", pick(vec![obj(v[0])]));
+    on_until(&mut g, |g| g.turn == 11 && g.pending == Pending::Decide(1));
+    for x in g.permanents(1).collect::<Vec<_>>() {
+        g.objects[x.0 as usize].owner = 2;
+    }
+    g.concede(2);
+    assert_eq!(g.pending, Pending::Decide(1));
+    assert_eq!(g.legal_actions(), [Action::No]);
+    act(&mut g, Action::No);
+    assert_eq!(g.pending, Pending::Decide(3)); // the next opponent still chooses
+    let x = named(&g, 3, "Forest")[0];
+    act(&mut g, Action::Pick(x));
+    settle(&mut g);
+    assert_eq!(g.obj(x).zone, Zone::Graveyard);
+}
+
+#[test]
 fn the_wrath_of_khan_exiling_nothing() {
     let (mut g, v) = table(2, &[(1, BEAR)]);
     cast_new(&mut g, 0, "The Wrath of Khan", pick(vec![obj(v[0])]));
@@ -1336,7 +1356,6 @@ fn a_creature_you_already_control_keeps_attacking() {
 
 #[test]
 fn a_stolen_blocker_is_out_of_combat() {
-    // That the attacker stays blocked (CR 509.1h) is lane bugs' fix.
     for n in [2, 4] {
         let q = n / 2;
         let (mut g, v) = table(n, &[(0, BEAR), (q, BIG)]);
@@ -1359,6 +1378,36 @@ fn a_stolen_blocker_is_out_of_combat() {
         after_combat(&mut g);
         assert_eq!(g.obj(v[0]).zone, Zone::Battlefield); // the 6/6 dealt it no damage
         assert_eq!(g.obj(v[1]).damage, 0);
+        assert_eq!(life(&g), vec![40; n]); // still blocked (CR 509.1h), and no trample
+    }
+}
+
+#[test]
+fn an_attacked_planeswalker_that_changes_controller() {
+    // CR 506.4c: it's removed from combat, and what attacks it deals no combat damage. Seat 1 has
+    // Jace by Confiscate; the Aura is destroyed while he's attacked.
+    for n in [2, 4] {
+        let owner = if n == 2 { 0 } else { 3 };
+        let (mut g, v) = table(n, &[(0, BEAR), (owner, "Jace Beleren")]);
+        let (bear, jace) = (v[0], v[1]);
+        g.objects[jace.0 as usize].loyalty = 5;
+        turn_of(&mut g, 4, 1);
+        let aura = cast_new(&mut g, 1, "Confiscate", pick(vec![obj(jace)]));
+        assert_eq!(who(&g, jace), 1);
+        let disenchant = hand(&mut g, 0, "Disenchant");
+        let l = attacks_on(&mut g, 3 + n as u32, 0);
+        let at_jace = Action::AttackPlaneswalker(bear, jace);
+        assert!(l.contains(&at_jace), "{n} seats");
+        act(&mut g, at_jace);
+        act(&mut g, Action::FinishAttacks);
+        on_until(&mut g, |g| {
+            g.step == Step::DeclareAttackers && g.pending == Pending::Priority(0)
+        });
+        now(&mut g, Action::Cast(disenchant), vec![obj(aura)]);
+        assert_eq!(who(&g, jace), owner);
+        assert!(in_combat(&g, bear)); // still attacking, but nothing
+        after_combat(&mut g);
+        assert_eq!((g.obj(jace).loyalty, life(&g)), (5, vec![40; n]), "{n} seats");
     }
 }
 
@@ -1571,6 +1620,15 @@ fn crown_of_doom() {
     assert!(l.contains(&Action::Target(Target::Player(2))));
 }
 
+const IRONWORKS: &str = "Krark-Clan Ironworks";
+
+/// Whether seat `p`, at its next priority, is offered `x` to sacrifice to its Krark-Clan Ironworks.
+fn can_sacrifice(g: &mut Game, p: usize, x: ObjId) -> bool {
+    on_until(g, |g| g.pending == Pending::Priority(p));
+    let outlet = named(g, p, IRONWORKS)[0];
+    g.legal_actions().contains(&Action::ActivateWith(outlet, 0, x))
+}
+
 #[test]
 fn stilt_man_towering_terror() {
     let board = [
@@ -1578,7 +1636,8 @@ fn stilt_man_towering_terror() {
         (2, "Sol Ring"),
         (3, "Sol Ring"),
         (2, BEAR),
-        (2, "Viscera Seer"),
+        (0, IRONWORKS),
+        (0, "Mind Stone"),
     ];
     let (mut g, v) = table(4, &board);
     attacks_on(&mut g, 3, 0);
@@ -1589,10 +1648,15 @@ fn stilt_man_towering_terror() {
     settle(&mut g);
     assert_eq!(who(&g, v[1]), 0);
     let kept = |g: &Game| g.w4cl.kept_until.iter().any(|k| k.0 == v[1]);
+    // Seat 0 can sacrifice an artifact, but not that one.
+    assert!(!can_sacrifice(&mut g, 0, v[1]) && can_sacrifice(&mut g, 0, v[5]));
     turn_of(&mut g, 7, 0);
     assert!(who(&g, v[1]) == 0 && kept(&g));
+    assert!(!can_sacrifice(&mut g, 0, v[1]) && can_sacrifice(&mut g, 0, v[5]));
     turn_of(&mut g, 8, 1);
     assert!(who(&g, v[1]) == 2 && !kept(&g));
+    put(&mut g, 2, IRONWORKS);
+    assert!(can_sacrifice(&mut g, 2, v[1]));
 }
 
 #[test]
@@ -1616,10 +1680,49 @@ fn tahngarth_joins_an_opponents_attack() {
     assert_eq!(who(&g, t), 1);
     assert!(in_combat(&g, t));
     let before = life(&g);
+    // CR 511.2: until the combat phase ends, not only until its last step begins.
+    on_until(&mut g, |g| {
+        g.step == Step::EndCombat && matches!(g.pending, Pending::Priority(_))
+    });
+    assert_eq!(who(&g, t), 1);
     after_combat(&mut g);
     let now = life(&g);
     assert_eq!(now, [before[0] - 2, before[1], before[2] - 7, before[3]]);
     assert_eq!(who(&g, t), 0); // until end of combat
+}
+
+#[test]
+fn tahngarths_attacker_leaves_while_you_choose() {
+    let (mut g, v) = table(4, &[(0, "Tahngarth, First Mate"), (1, BEAR), (1, BEAR)]);
+    attacks_on(&mut g, 4, 1);
+    tap(&mut g, v[0]);
+    act(&mut g, Action::AttackPlayer(v[1], 0));
+    act(&mut g, Action::AttackPlayer(v[2], 2));
+    act(&mut g, Action::FinishAttacks);
+    offer(&mut g, 4, 0);
+    act(&mut g, Action::Yes);
+    assert_eq!(g.legal_actions().len(), 2);
+    g.concede(1);
+    assert_eq!(g.pending, Pending::Decide(0));
+    assert_eq!(g.legal_actions(), [Action::No]); // nobody is attacked any more
+    act(&mut g, Action::No);
+    turn_of(&mut g, 5, 2);
+    assert_eq!((who(&g, v[0]), life(&g)[0], life(&g)[2]), (0, 40, 40));
+}
+
+#[test]
+fn rubinias_player_leaves_while_asked() {
+    // The untap step goes on: Seedborn Muse untaps seat 2's permanents, and nobody gets priority
+    // in it (CR 502.4).
+    let (mut g, v) = table(4, &[(0, "Rubinia Soulsinger"), (2, "Seedborn Muse")]);
+    tap(&mut g, v[0]);
+    offer(&mut g, 7, 0);
+    let land = named(&g, 2, "Forest")[0];
+    tap(&mut g, land);
+    g.concede(0);
+    assert!(!g.obj(land).tapped);
+    assert_ne!(g.step, Step::Untap);
+    turn_of(&mut g, 8, 1);
 }
 
 #[test]
@@ -1659,10 +1762,14 @@ fn stilt_mans_cant_be_sacrificed_ends_after_he_leaves() {
     g.concede(0);
     assert_eq!(who(&g, v[1]), 2);
     let kept = |g: &Game| g.w4cl.kept_until.iter().any(|k| k.0 == v[1]);
+    put(&mut g, 2, IRONWORKS);
+    let stone = put(&mut g, 2, "Mind Stone");
     turn_of(&mut g, 6, 3);
     assert!(kept(&g));
+    assert!(!can_sacrifice(&mut g, 2, v[1]) && can_sacrifice(&mut g, 2, stone));
     turn_of(&mut g, 7, 1); // seat 0's turn would have begun
     assert!(!kept(&g));
+    assert!(can_sacrifice(&mut g, 2, v[1]));
 }
 
 #[test]
@@ -2134,6 +2241,9 @@ fn skip_table(n: usize, stasis: bool, board: &[(usize, &str)]) -> (Game, Vec<Obj
     (g, v)
 }
 
+// Stasis phased out under the active player phases in and still stops the untapping, though the step
+// has begun (CR 614.10). What phased out under a player who left waits, when the next player's untap
+// step is skipped, for that player's next one, not anybody's (CR 702.26n).
 #[test]
 fn nothing_phases_in_while_the_untap_step_is_skipped() {
     // CR 702.26m: "If an effect causes a player to skip their untap step, the phasing event simply

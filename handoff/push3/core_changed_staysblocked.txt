@@ -1,0 +1,16 @@
+# Push 4, lane staysblocked (CR 506.4), on top of lane bugs' stay_blocked. Read from the card texts at 3f63843d.
+# Only games change in which one of these happens between attacks and combat damage.
+# An attacking or blocking creature stops being a creature: Gods, impending, 'as long as ... isn't a creature'.
+@text	\bisn't a creature\b	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
+Bello, Bard of the Brambles	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
+Kormus Bell	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
+Titania, Gaea Incarnate	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
+Imprisoned in the Moon	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
+Song of the Dryads	STAYSBLOCKED: a creature that stops being one leaves combat; first difference at the combat damage step
+# An attacked planeswalker or battle that phases out, leaves and returns, or changes controller through lppd_give_control.
+@text	\b[Pp]hases? out\b	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
+@text	\b[Rr]eturn (it|that card|those cards|them|the exiled cards?|that permanent|those permanents)\b[^.\n]*\b(to|onto) the battlefield	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
+Imprisoned in the Moon	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
+Song of the Dryads	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
+Stiltzkin, Moogle Merchant	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step
+Zedruu the Greathearted	STAYSBLOCKED: an attacked planeswalker or battle that is removed from combat takes no combat damage; first difference at the combat damage step

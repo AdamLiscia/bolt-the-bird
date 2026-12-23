@@ -10,7 +10,10 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{
+    Action, CardDef, CommanderOptions, Decision, Event, Filter, Game, Keywords, ObjId, Pending, Step, Target,
+    Zone,
+};
 use common::{act, obj, resolve_all};
 
 fn cid(name: &str) -> usize {
@@ -521,5 +524,1057 @@ fn a_first_striker_given_double_strike_between_the_damage_steps_hits_again() {
         assert_eq!(next_step(&mut g), Step::CombatDamage);
         assert!(!alive(&g, crab));
         assert_eq!(damage(&g, jazal), 1, "one regular hit from the Crab");
+    }
+}
+
+// ---------------------------------------------------------------- modal spells with flashback
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+/// Snapcaster Mage gives `card`, in seat 0's graveyard, flashback.
+fn snapcast(g: &mut Game, card: ObjId) {
+    supported("Snapcaster Mage");
+    let snap = hand(g, 0, "Snapcaster Mage");
+    cast_with(g, snap, pick(vec![obj(card)]));
+    assert_eq!(g.pending, Pending::Priority(0));
+}
+
+#[test]
+fn a_modal_spell_cast_with_flashback_has_its_mode_chosen() {
+    // CR 702.34a, 601.2b: Fissure Vent, "Choose one or both".
+    supported("Fissure Vent");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for mode in 0..3 {
+            let mut g = multi(n);
+            let ring = put(&mut g, q, "Sol Ring");
+            let land = put(&mut g, q, "Command Tower");
+            let vent = graveyard(&mut g, 0, "Fissure Vent");
+            assert!(!can(&g, Action::CastModal(vent, mode)), "no flashback yet");
+            snapcast(&mut g, vent);
+            assert!(!can(&g, Action::CastFlashback(vent)), "not without a mode");
+            act(&mut g, Action::CastModal(vent, mode));
+            run(&mut g, pick(vec![obj(ring), obj(land)]));
+            assert_eq!((!alive(&g, ring), !alive(&g, land)), (mode != 1, mode != 0));
+            assert_eq!(g.obj(vent).zone, Zone::Exile, "exiled after its flashback cast");
+        }
+        // Only modes with legal targets are offered.
+        let mut g = multi(n);
+        put(&mut g, q, "Sol Ring");
+        let vent = graveyard(&mut g, 0, "Fissure Vent");
+        snapcast(&mut g, vent);
+        assert!(can(&g, Action::CastModal(vent, 0)));
+        assert!(!can(&g, Action::CastModal(vent, 1)) && !can(&g, Action::CastModal(vent, 2)));
+        // The grant ends with the turn.
+        turn_of(&mut g, 4, 1);
+        assert!(!can(&g, Action::CastModal(vent, 0)));
+    }
+}
+
+#[test]
+fn past_in_flames_gives_a_modal_spell_a_flashback_with_modes() {
+    supported("Past in Flames");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let charm = graveyard(&mut g, 0, "Boros Charm");
+        let flames = hand(&mut g, 0, "Past in Flames");
+        cast_with(&mut g, flames, first);
+        assert!(
+            (0..3).all(|m| can(&g, Action::CastModal(charm, m)) == (m != 2)),
+            "no creature"
+        );
+        act(&mut g, Action::CastModal(charm, 0));
+        run(&mut g, pick(vec![Target::Player(q)]));
+        assert_eq!(g.players[q].life, 36);
+        assert_eq!(g.obj(charm).zone, Zone::Exile);
+    }
+}
+
+#[test]
+fn a_blight_spell_cast_with_flashback_still_pays_for_its_better_mode() {
+    // CR 118.9d: additional costs apply to an alternative cost too.
+    supported("Cinder Strike");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for blight in [false, true] {
+            let mut g = multi(n);
+            let mine = put(&mut g, 0, "Grizzly Bears");
+            let crab = put(&mut g, q, "Fortress Crab"); // 1/6
+            let strike = graveyard(&mut g, 0, "Cinder Strike");
+            snapcast(&mut g, strike);
+            assert!(!can(&g, Action::CastModal(strike, 1)), "only by blighting");
+            let how = if blight {
+                Action::CastWith(strike, mine)
+            } else {
+                Action::CastModal(strike, 0)
+            };
+            act(&mut g, how);
+            run(&mut g, pick(vec![obj(crab)]));
+            assert_eq!(damage(&g, crab), if blight { 4 } else { 2 });
+            assert_eq!(g.power(mine), if blight { 1 } else { 2 });
+            assert_eq!(g.obj(strike).zone, Zone::Exile);
+        }
+    }
+}
+
+#[test]
+fn a_modal_x_spell_cast_with_flashback_has_its_mode_and_x_chosen() {
+    // Kozilek's Command: {X}{C}{C}, "Choose two". Its flashback cost has the X too.
+    supported("Kozilek's Command");
+    let mut g = multi(2);
+    for _ in 0..4 {
+        put(&mut g, 0, "Wastes");
+    }
+    let command = graveyard(&mut g, 0, "Kozilek's Command");
+    snapcast(&mut g, command);
+    let modal: Vec<Action> = g
+        .legal_actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::CastModal(c, _) if *c == command))
+        .collect();
+    assert!(!modal.is_empty());
+    act(&mut g, modal[0]);
+    assert!(matches!(g.decision, Some(Decision::ChooseCastX { .. })));
+    run(&mut g, first);
+    assert_eq!(g.obj(command).zone, Zone::Exile);
+}
+
+// ---------------------------------------------------------------- a creature that leaves and returns
+
+#[test]
+fn a_blocker_that_left_and_returned_is_no_longer_blocking() {
+    // CR 400.7, 506.4: it's a new object, not in combat; what it blocked stays blocked (CR 509.1h).
+    supported("Cloudshift");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for name in ["Grizzly Bears", "Thalia, Heretic Cathar"] {
+            let mut g = multi(n);
+            let a = put(&mut g, 0, "Grizzly Bears");
+            let b = put(&mut g, q, name);
+            to_blocked(&mut g, &[a], &[(b, a)]);
+            respond(&mut g, q, "Cloudshift", None, b);
+            assert!(alive(&g, b));
+            assert_eq!(
+                next_step(&mut g),
+                Step::CombatDamage,
+                "{name}: no first striker in combat"
+            );
+            assert!(alive(&g, a) && alive(&g, b));
+            assert_eq!((damage(&g, a), damage(&g, b)), (0, 0), "{name}");
+            assert_eq!(life(&g), vec![40; n], "still blocked");
+        }
+    }
+}
+
+#[test]
+fn an_attacker_that_left_and_returned_is_no_longer_attacking() {
+    // CR 400.7, 506.4.
+    for n in [2, 4] {
+        let q = attacked(n);
+        for blocked in [true, false] {
+            let mut g = multi(n);
+            let a = put(&mut g, 0, "Grizzly Bears");
+            let b = put(&mut g, q, "Grizzly Bears");
+            let blocks = if blocked { vec![(b, a)] } else { vec![] };
+            to_blocked(&mut g, &[a], &blocks);
+            respond(&mut g, 0, "Cloudshift", None, a);
+            assert_eq!(next_step(&mut g), Step::CombatDamage);
+            assert!(alive(&g, a) && alive(&g, b));
+            assert_eq!((damage(&g, a), damage(&g, b)), (0, 0));
+            assert_eq!(life(&g), vec![40; n]);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- "that creature is attacking"
+
+/// Seat 0 attacks `attacked(n)`, or its planeswalker `walker`, with `a` alone; seat 0 has priority
+/// with any attack triggers on the stack.
+fn attack_with(g: &mut Game, a: ObjId, walker: Option<ObjId>) {
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(g, Action::PassPriority);
+    }
+    let how = match walker {
+        Some(w) => Action::AttackPlaneswalker(a, w),
+        None if g.n_players() == 2 => Action::Attack(a),
+        None => Action::AttackPlayer(a, attacked(g.n_players())),
+    };
+    act(g, how);
+    act(g, Action::FinishAttacks);
+    assert_eq!(
+        (g.step, g.pending),
+        (Step::DeclareAttackers, Pending::Priority(0))
+    );
+}
+
+/// With priority, seat 0 casts `name` at `target` and only that resolves.
+fn in_response(g: &mut Game, name: &str, target: ObjId) {
+    supported(name);
+    let c = hand(g, 0, name);
+    let under = g.items.len();
+    act(g, Action::Cast(c));
+    act(g, Action::Target(obj(target)));
+    assert_eq!(g.items.len(), under + 1);
+    while g.items.len() > under {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn cavalcade_hits_what_the_attacker_was_attacking_once_it_is_gone() {
+    // CR 608.2h: last known information.
+    supported("Cavalcade of Calamity");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let one_less = |hit: bool| {
+            let mut l = vec![40; n];
+            l[q] -= hit as i32;
+            l
+        };
+        // A player attacked: the attacker killed, or returned as a new object, or still there.
+        for answer in [Some("Murder"), Some("Cloudshift"), None] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Cavalcade of Calamity");
+            let a = put(&mut g, 0, "Memnite"); // 1/1
+            attack_with(&mut g, a, None);
+            assert_eq!(g.items.len(), 1, "Cavalcade's trigger");
+            if let Some(name) = answer {
+                in_response(&mut g, name, a);
+            }
+            settle(&mut g);
+            assert_eq!(g.step, Step::DeclareAttackers);
+            assert_eq!(life(&g), one_less(true), "{answer:?}");
+        }
+        // A planeswalker attacked: it is dealt the damage, not its controller; and if it's gone too,
+        // nothing is.
+        for walker_gone in [false, true] {
+            for attacker_gone in [false, true] {
+                let mut g = multi(n);
+                put(&mut g, 0, "Cavalcade of Calamity");
+                let a = put(&mut g, 0, "Memnite");
+                let jace = put(&mut g, q, "Jace Beleren");
+                g.objects[jace.0 as usize].loyalty = 3;
+                attack_with(&mut g, a, Some(jace));
+                if attacker_gone {
+                    in_response(&mut g, "Murder", a);
+                }
+                if walker_gone {
+                    in_response(&mut g, "Hero's Downfall", jace);
+                }
+                settle(&mut g);
+                assert_eq!(life(&g), one_less(false));
+                assert_eq!(alive(&g, jace), !walker_gone);
+                if !walker_gone {
+                    assert_eq!(g.obj(jace).loyalty, 2, "attacker gone: {attacker_gone}");
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- all graveyards
+
+/// `card` in each seat's graveyard, in seat order.
+fn in_every_graveyard(g: &mut Game, card: &str) -> Vec<ObjId> {
+    (0..g.n_players()).map(|p| graveyard(g, p, card)).collect()
+}
+
+/// `cards` that are on the battlefield, in the order they entered.
+fn entered_order(g: &Game, cards: &[ObjId]) -> Vec<ObjId> {
+    g.battlefield
+        .iter()
+        .copied()
+        .filter(|x| cards.contains(x))
+        .collect()
+}
+
+#[test]
+fn rise_of_the_dark_realms_takes_creatures_from_every_graveyard() {
+    supported("Rise of the Dark Realms");
+    for n in [2, 3, 4] {
+        for gone in [None, Some(n - 1)] {
+            if n == 2 && gone.is_some() {
+                continue; // a two-player game ends instead
+            }
+            let mut g = multi(n);
+            let bears = in_every_graveyard(&mut g, "Grizzly Bears");
+            let rings = in_every_graveyard(&mut g, "Sol Ring");
+            let rise = hand(&mut g, 0, "Rise of the Dark Realms");
+            if let Some(q) = gone {
+                g.concede(q);
+            }
+            cast_with(&mut g, rise, first);
+            for p in 0..n {
+                if gone == Some(p) {
+                    assert!(!alive(&g, bears[p]), "seat {p} left the game");
+                } else {
+                    assert!(alive(&g, bears[p]), "{n} seats: seat {p}'s creature");
+                    assert_eq!(g.obj(bears[p]).controller, 0, "under your control");
+                }
+                assert!(!alive(&g, rings[p]));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_true_scriptures_takes_creatures_from_every_graveyard() {
+    supported("Sheoldred // The True Scriptures");
+    for n in [2, 3, 4] {
+        let mut g = multi(n);
+        let s = put(&mut g, 0, "Sheoldred // The True Scriptures");
+        g.objects[s.0 as usize].transformed = true;
+        g.objects[s.0 as usize].lore = 2;
+        let bears = in_every_graveyard(&mut g, "Grizzly Bears");
+        turn_of(&mut g, 3 + n as u32, 0); // chapter III, then its main phase
+        for p in 0..n {
+            assert!(alive(&g, bears[p]), "{n} seats: seat {p}'s creature");
+            assert_eq!(g.obj(bears[p]).controller, 0);
+        }
+        assert!(alive(&g, s) && !g.obj(s).transformed);
+    }
+}
+
+#[test]
+fn open_the_vaults_returns_cards_from_every_graveyard_to_their_owners() {
+    supported("Open the Vaults");
+    for n in [2, 3, 4] {
+        for gone in [None, Some(n - 1)] {
+            if n == 2 && gone.is_some() {
+                continue;
+            }
+            let mut g = multi(n);
+            let host = put(&mut g, 0, "Grizzly Bears");
+            let rings = in_every_graveyard(&mut g, "Sol Ring");
+            let auras = in_every_graveyard(&mut g, "Rancor");
+            let bears = in_every_graveyard(&mut g, "Grizzly Bears");
+            let vaults = hand(&mut g, 0, "Open the Vaults");
+            if let Some(q) = gone {
+                g.concede(q);
+            }
+            let mut asked = Vec::new();
+            cast_with(&mut g, vaults, |g| {
+                if let Pending::Decide(p) = g.pending {
+                    asked.push(p);
+                }
+                assert!(can(g, Action::Pick(host)));
+                Action::Pick(host)
+            });
+            // CR 101.4: each Aura's owner chooses, the active player first.
+            let there: Vec<usize> = (0..n).filter(|&p| gone != Some(p)).collect();
+            assert_eq!(asked, there);
+            for p in 0..n {
+                for c in [rings[p], auras[p]] {
+                    assert_eq!(alive(&g, c), gone != Some(p), "{n} seats: seat {p}");
+                    if gone != Some(p) {
+                        assert_eq!(g.obj(c).controller, p, "under its owner's control");
+                    }
+                }
+                assert!(!alive(&g, bears[p]), "creature cards stay");
+            }
+        }
+    }
+}
+
+#[test]
+fn with_two_players_seat_0s_cards_still_return_first() {
+    // On seat 1's own turn too, where turn order would start with seat 1.
+    for (name, card) in [
+        ("Rise of the Dark Realms", "Grizzly Bears"),
+        ("Open the Vaults", "Sol Ring"),
+    ] {
+        let mut g = multi(2);
+        turn_of(&mut g, 4, 1);
+        let cards = in_every_graveyard(&mut g, card);
+        let c = hand(&mut g, 1, name);
+        cast_with(&mut g, c, first);
+        assert_eq!(entered_order(&g, &cards), cards, "{name}");
+    }
+}
+
+// ---------------------------------------------------------------- cards exiled face down (CR 406.3)
+
+/// A game with its whole event log, kept as the Python binding keeps it.
+struct Logged {
+    g: Game,
+    log: Vec<Event>,
+}
+
+impl Logged {
+    fn new(n: usize) -> Logged {
+        Logged {
+            g: game_n(n),
+            log: Vec::new(),
+        }
+    }
+
+    fn act(&mut self, a: Action) {
+        self.log.extend(act(&mut self.g, a));
+    }
+
+    /// Resolves everything on the stack, answering with the first of `want` that is legal.
+    fn run(&mut self, want: &[Action]) {
+        let mut guard = 0;
+        while !self.g.items.is_empty()
+            || !self.g.triggered.is_empty()
+            || !matches!(self.g.pending, Pending::Priority(_))
+        {
+            guard += 1;
+            assert!(guard < 500, "stuck at {:?} {:?}", self.g.pending, self.g.decision);
+            let l = self.g.legal_actions();
+            let a = match self.g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => want.iter().copied().find(|a| l.contains(a)).unwrap_or(l[0]),
+            };
+            self.act(a);
+        }
+    }
+
+    /// Passes (no attacks or blocks) until `done`.
+    fn advance(&mut self, done: impl Fn(&Game) -> bool) {
+        let mut guard = 0;
+        while !done(&self.g) {
+            guard += 1;
+            assert!(guard < 2000, "stuck at {:?}", self.g.pending);
+            let a = match self.g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&self.g),
+            };
+            self.act(a);
+        }
+    }
+
+    /// `c`'s moves, and whether the log names it there (what `events()` in bolt-py asks for).
+    fn moves(&self, c: ObjId) -> Vec<(Zone, Zone, bool)> {
+        let secret = self.g.secret_moves(&self.log);
+        let hidden = self.g.obj(c).zone == Zone::Exile && self.g.exiled_face_down(c);
+        let mut v = Vec::new();
+        for (i, e) in self.log.iter().enumerate() {
+            if let Event::Moved { card, from, to } = *e {
+                if card == c {
+                    v.push((from, to, !hidden && !secret.contains(&i)));
+                }
+            }
+        }
+        v
+    }
+
+    /// Only `lookers` may look at `c`, in exile face down: in their own view, and in the search's
+    /// copy of the game, where everyone else's holds a guess in its place.
+    fn only_seen_by(&self, c: ObjId, lookers: &[usize]) {
+        let g = &self.g;
+        assert_eq!(g.obj(c).zone, Zone::Exile);
+        assert!(g.exiled_face_down(c));
+        for p in 0..g.n_players() {
+            let looks = lookers.contains(&p);
+            assert_eq!(g.exile_hidden_from(p, c), !looks, "seat {p}'s view");
+            assert_eq!(g.hidden_face_down(p).iter().any(|e| e.0 == c), !looks);
+            let guessed = (0..30).any(|seed| {
+                let mut h = g.clone();
+                h.determinize(p, seed);
+                h.obj(c).def != g.obj(c).def
+            });
+            assert_eq!(guessed, !looks, "seat {p}'s search");
+        }
+        assert!(g.exile_hidden_from(usize::MAX, c), "a spectator's view");
+    }
+}
+
+/// On top of `p`'s library.
+fn on_top(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Library)
+}
+
+#[test]
+fn a_card_hoarding_broodlord_exiled_is_seen_by_its_controller_alone() {
+    supported("Hoarding Broodlord");
+    for n in [2, 4] {
+        let mut t = Logged::new(n);
+        let ring = on_top(&mut t.g, 0, "Sol Ring");
+        let lord = hand(&mut t.g, 0, "Hoarding Broodlord");
+        t.act(Action::Cast(lord));
+        t.run(&[Action::Pick(ring)]);
+        t.only_seen_by(ring, &[0]);
+        assert_eq!(t.moves(ring), [(Zone::Library, Zone::Exile, false)]);
+        // Public once it's cast.
+        act(&mut t.g, Action::Cast(ring));
+        assert_eq!(t.g.obj(ring).zone, Zone::Stack);
+        assert!((0..n).all(|p| !t.g.exile_hidden_from(p, ring)));
+        assert_eq!(t.moves(ring)[0], (Zone::Library, Zone::Exile, true));
+    }
+}
+
+#[test]
+fn a_foretold_card_is_seen_by_its_owner_alone() {
+    // CR 702.143a: "exile this card from your hand face down".
+    supported("Behold the Multiverse");
+    for n in [2, 4] {
+        let mut t = Logged::new(n);
+        let c = hand(&mut t.g, 0, "Behold the Multiverse");
+        t.act(Action::Activate(c, 0));
+        t.run(&[]);
+        let g = &t.g;
+        assert_eq!(g.obj(c).zone, Zone::Exile);
+        assert!(g.exiled_face_down(c));
+        for p in 0..n {
+            assert_eq!(g.exile_hidden_from(p, c), p != 0);
+            assert_eq!(g.hidden_face_down(p).iter().any(|e| e.0 == c), p != 0);
+        }
+        assert_eq!(t.moves(c), [(Zone::Hand, Zone::Exile, false)]);
+        t.advance(|g| {
+            let mine = g.active == 0 && g.turn > 3;
+            mine && g.step == Step::Main1 && g.pending == Pending::Priority(0)
+        });
+        assert!(t.g.exile_hidden_from(1, c));
+        t.act(Action::Cast(c));
+        assert!(t.moves(c).iter().all(|m| m.2), "public as it's cast");
+    }
+}
+
+#[test]
+fn a_card_hidden_away_is_seen_by_the_permanents_controller() {
+    // CR 702.75a, 406.3: whoever controls the permanent may look, and who has looked still may.
+    supported("Watcher for Tomorrow");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut t = Logged::new(n);
+        let ring = on_top(&mut t.g, 0, "Sol Ring");
+        let watcher = hand(&mut t.g, 0, "Watcher for Tomorrow");
+        t.act(Action::Cast(watcher));
+        t.run(&[Action::Pick(ring)]);
+        t.only_seen_by(ring, &[0]);
+        t.g.objects[watcher.0 as usize].controller = q;
+        t.only_seen_by(ring, &[0, q]);
+        t.g.objects[watcher.0 as usize].controller = 0;
+        // Put into its owner's hand without having been shown: the log names it nowhere.
+        let murder = hand(&mut t.g, 0, "Murder");
+        t.act(Action::Cast(murder));
+        t.run(&[Action::Target(obj(watcher))]);
+        assert_eq!(t.g.obj(ring).zone, Zone::Hand);
+        assert_eq!(
+            t.moves(ring),
+            [
+                (Zone::Library, Zone::Exile, false),
+                (Zone::Exile, Zone::Hand, false)
+            ]
+        );
+    }
+}
+
+#[test]
+fn nobody_sees_what_necropotence_exiled() {
+    supported("Necropotence");
+    for n in [2, 4] {
+        let mut t = Logged::new(n);
+        let ring = on_top(&mut t.g, 0, "Sol Ring");
+        let necro = put(&mut t.g, 0, "Necropotence");
+        t.act(Action::Activate(necro, 0));
+        t.run(&[]);
+        t.only_seen_by(ring, &[]);
+        t.advance(|g| g.obj(ring).zone != Zone::Exile);
+        assert_eq!(t.g.obj(ring).zone, Zone::Hand);
+        assert_eq!(
+            t.moves(ring),
+            [
+                (Zone::Library, Zone::Exile, false),
+                (Zone::Exile, Zone::Hand, false)
+            ]
+        );
+    }
+}
+
+#[test]
+fn an_opponents_card_exiled_face_down_is_hidden_from_its_owner_too() {
+    supported("Praetor's Grasp");
+    supported("Apple of Eden, Isu Relic");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let at = Action::Target(Target::Player(q));
+        let mut t = Logged::new(n);
+        let ring = on_top(&mut t.g, q, "Sol Ring");
+        let grasp = hand(&mut t.g, 0, "Praetor's Grasp");
+        t.act(Action::Cast(grasp));
+        t.run(&[at, Action::Pick(ring)]);
+        t.only_seen_by(ring, &[0]);
+
+        let mut t = Logged::new(n);
+        let ring = hand(&mut t.g, q, "Sol Ring");
+        let apple = put(&mut t.g, 0, "Apple of Eden, Isu Relic");
+        t.act(Action::Activate(apple, 0));
+        t.run(&[at]);
+        t.only_seen_by(ring, &[0]);
+        t.advance(|g| g.obj(ring).zone != Zone::Exile);
+        assert_eq!(
+            t.moves(ring),
+            [(Zone::Hand, Zone::Exile, false), (Zone::Exile, Zone::Hand, false)]
+        );
+    }
+}
+
+#[test]
+fn a_land_rev_exiled_is_still_seen_by_revs_controller() {
+    // Nobody can play it, but Rev's controller looked at it (CR 406.3).
+    supported("Rev, Tithe Extractor");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut t = Logged::new(n);
+        t.g.multi_combat = n > 2;
+        let land = on_top(&mut t.g, q, "Command Tower");
+        let rev = put(&mut t.g, 0, "Rev, Tithe Extractor");
+        t.advance(|g| matches!(g.pending, Pending::DeclareAttackers(0)));
+        t.act(if n == 2 {
+            Action::Attack(rev)
+        } else {
+            Action::AttackPlayer(rev, q)
+        });
+        t.act(Action::FinishAttacks);
+        t.advance(|g| g.step == Step::Main2);
+        t.only_seen_by(land, &[0]);
+    }
+}
+
+#[test]
+fn cards_that_only_pass_through_exile_face_down_stay_secret() {
+    supported("Scroll Rack");
+    supported("Beseech the Mirror");
+    for n in [2, 4] {
+        let mut t = Logged::new(n);
+        let ring = hand(&mut t.g, 0, "Sol Ring");
+        let rack = put(&mut t.g, 0, "Scroll Rack");
+        t.act(Action::Activate(rack, 0));
+        t.advance(|g| matches!(g.decision, Some(Decision::ScrollRackExile { .. })));
+        let other = hand(&mut t.g, 0, "Island");
+        t.act(Action::Pick(ring));
+        t.only_seen_by(ring, &[0]);
+        assert_eq!(t.g.obj(other).zone, Zone::Hand);
+        t.run(&[Action::No]);
+        assert_eq!(t.g.obj(ring).zone, Zone::Library);
+        assert_eq!(
+            t.moves(ring),
+            [
+                (Zone::Hand, Zone::Exile, false),
+                (Zone::Exile, Zone::Library, false)
+            ]
+        );
+
+        let mut t = Logged::new(n);
+        let ring = on_top(&mut t.g, 0, "Sol Ring");
+        let beseech = hand(&mut t.g, 0, "Beseech the Mirror");
+        t.act(Action::Cast(beseech));
+        t.run(&[Action::Pick(ring)]);
+        assert_eq!(t.g.obj(ring).zone, Zone::Hand);
+        assert_eq!(
+            t.moves(ring),
+            [
+                (Zone::Library, Zone::Exile, false),
+                (Zone::Exile, Zone::Hand, false)
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_card_exiled_face_up_is_seen_by_everyone() {
+    // Imprint exiles face up: Chrome Mox.
+    supported("Chrome Mox");
+    for n in [2, 4] {
+        let mut t = Logged::new(n);
+        let bolt = hand(&mut t.g, 0, "Lightning Bolt");
+        let mox = hand(&mut t.g, 0, "Chrome Mox");
+        t.act(Action::Cast(mox));
+        t.run(&[Action::Yes, Action::Pick(bolt)]);
+        assert_eq!(t.g.obj(bolt).zone, Zone::Exile);
+        assert!((0..n).all(|p| !t.g.exile_hidden_from(p, bolt)));
+        assert!((0..n).all(|p| t.g.hidden_face_down(p).is_empty()));
+        assert_eq!(t.moves(bolt), [(Zone::Hand, Zone::Exile, true)]);
+    }
+}
+
+#[test]
+fn lier_gives_a_modal_spell_a_flashback_with_modes() {
+    supported("Lier, Disciple of the Drowned");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Lier, Disciple of the Drowned");
+        let ring = put(&mut g, attacked(n), "Sol Ring");
+        let vent = graveyard(&mut g, 0, "Fissure Vent");
+        let way = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(*a, Action::CastFromGraveyardAs(c, _) if c == vent))
+            .expect("flashback from Lier");
+        act(&mut g, way);
+        act(&mut g, Action::CastModal(vent, 0));
+        run(&mut g, pick(vec![obj(ring)]));
+        assert!(!alive(&g, ring));
+        assert_eq!(g.obj(vent).zone, Zone::Exile);
+    }
+}
+
+// ---------------------------------------------------------------- whose legal moves an observation lists
+
+/// The seats that see the moves on offer; a spectator never does.
+fn told(g: &Game) -> Vec<usize> {
+    assert!(!g.sees_legal_actions(usize::MAX), "a spectator");
+    (0..g.n_players()).filter(|&p| g.sees_legal_actions(p)).collect()
+}
+
+#[test]
+fn only_the_deciding_seat_is_told_the_legal_moves() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        assert_eq!(told(&g), [0]);
+        for p in 1..n {
+            act(&mut g, Action::PassPriority);
+            assert_eq!(g.pending, Pending::Priority(p));
+            assert_eq!(told(&g), [p]);
+        }
+    }
+}
+
+#[test]
+fn a_choice_made_for_another_player_is_told_to_both() {
+    // Opposition Agent: its controller searches for the player searching (CR 722.2).
+    supported("Opposition Agent");
+    supported("Wood Elves");
+    for (n, turn) in [(2, 4), (4, 5)] {
+        let q = attacked(n);
+        let mut g = game_n(n);
+        put(&mut g, 0, "Opposition Agent");
+        turn_of(&mut g, turn, q);
+        assert_eq!(told(&g), [q]);
+        let elves = hand(&mut g, q, "Wood Elves");
+        act(&mut g, Action::Cast(elves));
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::Search { .. })));
+        assert_eq!((g.pending, g.chooser()), (Pending::Decide(q), Some(0)));
+        assert_eq!(told(&g), [0, q]);
+    }
+}
+
+#[test]
+fn ashioks_last_ability_offers_only_face_up_cards() {
+    // Ashiok, Nightmare Muse: "−7: You may cast up to three spells from among face-up cards your
+    // opponents own from exile without paying their mana costs." A foretold card isn't one: CR
+    // 702.143a exiles it "from your hand face down".
+    supported("Ashiok, Nightmare Muse");
+    supported("Behold the Multiverse");
+    for (n, theirs, mine) in [(2, 4, 5), (4, 5, 7)] {
+        let q = attacked(n);
+        let mut g = game_n(n);
+        turn_of(&mut g, theirs, q);
+        let foretold = hand(&mut g, q, "Behold the Multiverse");
+        act(&mut g, Action::Activate(foretold, 0));
+        let face_up = g.add_card(q, cid("Sol Ring"), Zone::Exile);
+        turn_of(&mut g, mine, 0);
+        assert_eq!(g.obj(foretold).zone, Zone::Exile);
+        let ashiok = put(&mut g, 0, "Ashiok, Nightmare Muse");
+        g.objects[ashiok.0 as usize].loyalty = 7;
+        act(&mut g, Action::Loyalty(ashiok, 2));
+        advance(&mut g, |g| g.pending == Pending::FreeCast(0));
+        assert!(can(&g, Action::Cast(face_up)));
+        assert!(!can(&g, Action::Cast(foretold)));
+    }
+}
+
+/// Passes until seat `p` has priority, in this same step.
+fn priority_to(g: &mut Game, p: usize) {
+    let now = g.step;
+    while g.pending != Pending::Priority(p) {
+        act(g, Action::PassPriority);
+    }
+    assert_eq!(g.step, now);
+}
+
+/// Combat is played out to the second main phase.
+fn finish_combat(g: &mut Game) {
+    advance(g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && matches!(g.pending, Pending::Priority(_))
+    });
+}
+
+fn activate(g: &mut Game, x: ObjId, n: usize, target: Option<ObjId>) {
+    let a = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Activate(y, m) if *y == x && *m == n))
+        .expect("the ability");
+    act(g, a);
+    run(g, pick(target.map(obj).into_iter().collect()));
+}
+
+/// A test card for `p` in zone `to`: `base`'s definition changed by `f`, added to the pool's.
+fn custom(g: &mut Game, p: usize, base: &str, to: Zone, f: impl Fn(&mut CardDef)) -> ObjId {
+    let mut defs = (*g.defs).clone();
+    let mut d = defs[cid(base)].clone();
+    d.name = "Test Card".into();
+    f(&mut d);
+    defs.push(d);
+    let k = defs.len() - 1;
+    g.defs = std::sync::Arc::new(defs);
+    let c = g.add_card(p, k, to);
+    g.objects[c.0 as usize].since_turn = 0;
+    c
+}
+
+// ---------------------------------------------------------------- a blocker leaves combat
+//
+// CR 509.1h: "A creature remains blocked even if all the creatures blocking it are removed from
+// combat." CR 506.4: a permanent is removed from combat if its controller changes, if it phases
+// out, or if an effect removes it (regeneration, CR 701.15). `Combat::is_blocked` reads the list of
+// blocks, so whatever drops the pair makes the attacker unblocked.
+
+#[test]
+fn an_attacker_stays_blocked_when_its_blocker_changes_controller() {
+    // Beguiler of Wills: "{T}: Gain control of target creature with power less than or equal to the
+    // number of creatures you control."
+    supported("Beguiler of Wills");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let beguiler = put(&mut g, 0, "Beguiler of Wills");
+        let wall = put(&mut g, attacked(n), "Aegis Turtle"); // 0/5
+        to_blocked(&mut g, &[bears], &[(wall, bears)]);
+        activate(&mut g, beguiler, 0, Some(wall));
+        assert_eq!(g.obj(wall).controller, 0);
+        finish_combat(&mut g);
+        assert_eq!(damage(&g, wall), 0, "{n} seats: the Turtle left combat");
+        assert_eq!(life(&g), vec![40; n], "{n} seats: the Bears are still blocked");
+    }
+}
+
+#[test]
+fn a_double_striker_stays_blocked_when_kharn_changes_sides() {
+    // "If damage would be dealt to Khârn the Betrayer, prevent that damage and an opponent of your
+    // choice gains control of it." The first hit moves him; the second has nobody to hit.
+    supported("Khârn the Betrayer");
+    supported("Raging Redcap");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let redcap = put(&mut g, 0, "Raging Redcap"); // 1/2 double strike
+        let kharn = put(&mut g, attacked(n), "Khârn the Betrayer");
+        to_blocked(&mut g, &[redcap], &[(kharn, redcap)]);
+        finish_combat(&mut g);
+        assert_ne!(g.obj(kharn).controller, attacked(n), "{n} seats: betrayed");
+        assert!(alive(&g, redcap), "{n} seats: Khârn left combat before he hit");
+        assert_eq!(life(&g), vec![40; n], "{n} seats: the Redcap is still blocked");
+    }
+}
+
+#[test]
+fn an_attacker_stays_blocked_when_its_blocker_phases_out() {
+    // March of Swirling Mist: "Up to X target creatures phase out."
+    supported("March of Swirling Mist");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let wall = put(&mut g, attacked(n), "Aegis Turtle");
+        to_blocked(&mut g, &[bears], &[(wall, bears)]);
+        let march = hand(&mut g, 0, "March of Swirling Mist");
+        act(&mut g, Action::CastX(march, 1));
+        run(&mut g, pick(vec![obj(wall)]));
+        assert!(!g.battlefield.contains(&wall), "phased out");
+        finish_combat(&mut g);
+        assert_eq!(life(&g), vec![40; n], "{n} seats: the Bears are still blocked");
+    }
+}
+
+#[test]
+fn an_attacker_stays_blocked_when_its_blocker_regenerates() {
+    // Twisted Abomination: "{B}: Regenerate this creature."
+    supported("Twisted Abomination");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let zombie = put(&mut g, q, "Twisted Abomination"); // 5/3
+        to_blocked(&mut g, &[bears], &[(zombie, bears)]);
+        priority_to(&mut g, q);
+        activate(&mut g, zombie, 0, None);
+        priority_to(&mut g, 0);
+        let murder = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, murder, pick(vec![obj(zombie)]));
+        assert!(alive(&g, zombie) && g.obj(zombie).tapped, "regenerated");
+        finish_combat(&mut g);
+        assert!(alive(&g, bears), "{n} seats: the Abomination left combat");
+        assert_eq!(life(&g), vec![40; n], "{n} seats: the Bears are still blocked");
+    }
+}
+
+/// Takes blocker `x`, seat `q`'s, off the battlefield (Cloudshift brings it back) or phases it out.
+fn take_away(g: &mut Game, q: usize, x: ObjId, how: &str) {
+    if how == "Viscera Seer" {
+        // "Sacrifice a creature: Scry 1."
+        supported(how);
+        let seer = put(g, q, how);
+        priority_to(g, q);
+        act(g, Action::ActivateWith(seer, 0, x));
+        settle(g);
+    } else {
+        respond(g, q, how, None, x);
+    }
+    let there = match how {
+        "Cloudshift" => alive(g, x),
+        _ => !g.battlefield.contains(&x),
+    };
+    assert!(there, "{how}");
+    let c = g.combat.as_ref().expect("in combat");
+    assert!(!c.is_blocking(x), "{how}: no longer blocking (CR 506.4)");
+}
+
+const GONE: [&str; 5] = [
+    "Cloudshift",
+    "Murder",
+    "Unsummon",
+    "Viscera Seer",
+    "Slip Out the Back",
+];
+
+#[test]
+fn an_attacker_stays_blocked_without_its_only_blocker() {
+    // CR 510.1c: "If no creatures are currently blocking it (if, for example, they were destroyed or
+    // removed from combat), it assigns no combat damage." CR 702.19e: with trample it "assigns all
+    // its damage to the player". Each in both damage steps with double strike (CR 510.4).
+    let double = Keywords::DOUBLE_STRIKE;
+    for n in [2, 4] {
+        let q = attacked(n);
+        for how in GONE {
+            for (with, lost) in [
+                (Keywords::NONE, 0),
+                (Keywords::FIRST_STRIKE, 0),
+                (double, 0),
+                (Keywords::TRAMPLE, 4),
+                (double.with(Keywords::TRAMPLE), 8),
+            ] {
+                let mut g = multi(n);
+                let bear = put(&mut g, 0, "Ordinary Bear"); // 4/5
+                g.objects[bear.0 as usize].keyword_counters = with;
+                let crab = put(&mut g, q, "Fortress Crab"); // 1/6
+                to_blocked(&mut g, &[bear], &[(crab, bear)]);
+                take_away(&mut g, q, crab, how);
+                assert!(g.combat.as_ref().expect("in combat").is_blocked(bear), "{how}");
+                finish_combat(&mut g);
+                let mut want = vec![40; n];
+                want[q] -= lost;
+                assert_eq!(life(&g), want, "{how}, {with:?}");
+                assert_eq!((damage(&g, bear), damage(&g, crab)), (0, 0), "{how}, {with:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn one_of_two_blockers_gone_leaves_the_other_to_take_the_damage() {
+    // CR 510.1c: "If exactly one creature is blocking it, it assigns all its combat damage to that
+    // creature." With trample, lethal damage to it and the rest to the player (CR 702.19b).
+    for n in [2, 4] {
+        let q = attacked(n);
+        for how in GONE {
+            for first_goes in [true, false] {
+                for trample in [false, true] {
+                    let mut g = multi(n);
+                    let bear = put(&mut g, 0, "Ordinary Bear"); // 4/5
+                    if trample {
+                        g.objects[bear.0 as usize].keyword_counters = Keywords::TRAMPLE;
+                    }
+                    let goes = put(&mut g, q, "Fortress Crab");
+                    let stays = put(&mut g, q, "Raging Redcap"); // 1/2 double strike
+                    let mut blocks = vec![(goes, bear), (stays, bear)];
+                    if !first_goes {
+                        blocks.reverse();
+                    }
+                    to_blocked(&mut g, &[bear], &blocks);
+                    take_away(&mut g, q, goes, how);
+                    finish_combat(&mut g);
+                    assert_eq!(damage(&g, bear), 2, "{how}: only the Redcap's two hits");
+                    assert!(!alive(&g, stays), "{how}");
+                    let mut want = vec![40; n];
+                    want[q] -= if trample { 2 } else { 0 };
+                    assert_eq!(life(&g), want, "{how}, first {first_goes}, trample {trample}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_double_striker_stays_blocked_when_its_blocker_goes_between_the_damage_steps() {
+    // CR 509.1h, 510.4.
+    for n in [2, 4] {
+        let q = attacked(n);
+        for how in GONE {
+            for trample in [false, true] {
+                let mut g = multi(n);
+                let bear = put(&mut g, 0, "Ordinary Bear"); // 4/5
+                let k = if trample {
+                    Keywords::TRAMPLE
+                } else {
+                    Keywords::NONE
+                };
+                g.objects[bear.0 as usize].keyword_counters = k.with(Keywords::DOUBLE_STRIKE);
+                let crab = put(&mut g, q, "Fortress Crab"); // 1/6
+                to_blocked(&mut g, &[bear], &[(crab, bear)]);
+                assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+                assert_eq!((damage(&g, crab), life(&g)), (4, vec![40; n]));
+                take_away(&mut g, q, crab, how);
+                finish_combat(&mut g);
+                assert_eq!(damage(&g, bear), 0);
+                let mut want = vec![40; n];
+                want[q] -= if trample { 4 } else { 0 };
+                assert_eq!(life(&g), want, "{how}, trample {trample}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_attacker_stays_blocked_when_an_effect_removes_its_blocker_from_combat() {
+    supported("Labyrinth of Skophos");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for untap in [false, true] {
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let crab = put(&mut g, q, "Fortress Crab");
+            to_blocked(&mut g, &[bears], &[(crab, bears)]);
+            // Labyrinth of Skophos: "Remove target attacking or blocking creature from combat." "Remove
+            // from combat and untap" on a test card: the live ones take only attackers.
+            let by = if untap {
+                custom(&mut g, q, "Reconnaissance", Zone::Battlefield, |d| {
+                    d.activated[0].ability.targets = vec![Filter::CREATURE];
+                })
+            } else {
+                put(&mut g, q, "Labyrinth of Skophos")
+            };
+            priority_to(&mut g, q);
+            activate(&mut g, by, 0, Some(crab));
+            assert!(!g.combat.as_ref().expect("in combat").is_blocking(crab));
+            finish_combat(&mut g);
+            assert_eq!(life(&g), vec![40; n], "untap: {untap}");
+            assert_eq!((damage(&g, bears), damage(&g, crab)), (0, 0));
+        }
+    }
+}
+
+#[test]
+fn an_attacker_that_left_after_its_blocker_is_no_longer_blocked() {
+    // CR 400.7: back on the battlefield it's a new object, which nothing blocked.
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let crab = put(&mut g, q, "Fortress Crab");
+        to_blocked(&mut g, &[bears], &[(crab, bears)]);
+        take_away(&mut g, q, crab, "Slip Out the Back");
+        priority_to(&mut g, 0);
+        in_response(&mut g, "Cloudshift", bears);
+        let c = g.combat.as_ref().expect("in combat");
+        assert!(!c.attackers.contains(&bears) && !c.is_blocked(bears));
+        finish_combat(&mut g);
+        assert_eq!(life(&g), vec![40; n]);
     }
 }

@@ -1386,6 +1386,7 @@ impl Game {
         }
         let zcc = self.obj(c).zcc;
         self.face_down_exiled.push((c, zcc));
+        self.w4bugs_exiled_face_down(c, Some(p), None);
         if !self.def_of(c).types.land {
             self.obj_mut(c).playable = Some((p, u32::MAX));
         }
@@ -1852,6 +1853,7 @@ impl Game {
         if self.obj(c).zone == Zone::Exile {
             let zcc = self.obj(c).zcc;
             self.face_down_exiled.push((c, zcc));
+            self.w4bugs_exiled_face_down(c, Some(p), None);
             let o = self.obj_mut(c);
             o.playable = Some((p, u32::MAX));
             o.any_color_mana = true;

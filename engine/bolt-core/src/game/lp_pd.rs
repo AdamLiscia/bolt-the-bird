@@ -1317,6 +1317,8 @@ impl Game {
         if let Some(c) = self.combat.as_mut() {
             // CR 506.4: a permanent that changes controller is removed from combat.
             c.attackers.retain(|&a| a != x);
+            c.w4bugs_removed(x);
+            c.w4sb_not_attacked(x);
             c.blocks.retain(|b| b.0 != x && b.1 != x);
             c.at_planeswalker.retain(|e| e.0 != x);
             c.attacked.retain(|e| e.0 != x);
