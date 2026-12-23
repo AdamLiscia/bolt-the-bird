@@ -183,6 +183,8 @@ pub mod w4c_dmgmod;
 pub mod w4c_prevent;
 // Push 4 core, lane restrict: rules on attacking, blocking, casting and drawing.
 pub mod w4c_restrict;
+// Push 4 core: triggers on damage, with its amount (game/w4c_dmgtrig.rs).
+pub mod w4c_dmgtrig;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3678,6 +3680,8 @@ pub struct Game {
     pub w4c_prevent: w4c_prevent::W4cPreventState,
     /// Push 4 core lane restrict's rules and state: game/w4c_restrict.rs.
     pub w4rs: w4c_restrict::W4cRestrictState,
+    /// Push 4 core, dmgtrig: game/w4c_dmgtrig.rs. Untouched in games without its cards.
+    pub w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4210,6 +4214,7 @@ impl Game {
             w4c_dmgmod: w4c_dmgmod::W4cDmgmodState::default(),
             w4c_prevent: w4c_prevent::W4cPreventState::default(),
             w4rs: w4c_restrict::W4cRestrictState::default(),
+            w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4420,6 +4425,7 @@ impl Game {
         self.grpd_note_def(def); // game/gr_pd.rs
         self.w4c_dmgmod_note_def(def); // game/w4c_dmgmod.rs
         self.w4c_prevent_note_def(def); // game/w4c_prevent.rs
+        self.w4c_dmgtrig_note_def(def); // game/w4c_dmgtrig.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
@@ -8839,6 +8845,9 @@ impl Game {
         if self.w4c_dmgmod.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w4c_dmgmod_leaving(id); // game/w4c_dmgmod.rs
         }
+        if self.w4c_dmgtrig.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4c_dmgtrig_leaving(id); // game/w4c_dmgtrig.rs
+        }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
             self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
@@ -9154,6 +9163,9 @@ impl Game {
             let turn = self.turn;
             self.obj_mut(id).entered_turn = turn;
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
+            if self.w4c_dmgtrig.on {
+                self.w4c_dmgtrig_entered(id); // Stuffy Doll (game/w4c_dmgtrig.rs)
+            }
         }
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
@@ -22236,6 +22248,9 @@ impl Game {
             let (item, legal) = (r.item.clone(), r.legal.clone());
             if self.w4cbatch.on {
                 self.w4cbatch_next_effect(); // game/w4c_batch.rs
+            }
+            if self.w4c_dmgtrig.on {
+                self.w4c_dmgtrig.steps += 1; // game/w4c_dmgtrig.rs
             }
             self.run_effect(&item, &legal, e);
         }
@@ -37481,6 +37496,7 @@ impl Game {
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW4cDmgmod(e) => self.w4c_dmgmod_effect(item, legal, e), // game/w4c_dmgmod.rs
             Effect::LaneW4cPrevent(e) => self.w4c_prevent_effect(item, legal, e), // game/w4c_prevent.rs
+            Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
@@ -40701,6 +40717,9 @@ impl Game {
         if !self.lppd.enter_choices.is_empty() && !self.is_over() && self.lppd_ask_enter_choice(p) {
             return; // "as this enters, choose" however it entered (game/lp_pd.rs)
         }
+        if self.w4c_dmgtrig.on && !self.is_over() && self.w4c_dmgtrig_ask_player(p) {
+            return; // Stuffy Doll: "choose a player" (game/w4c_dmgtrig.rs)
+        }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.
         if !self.is_over() {
@@ -41931,6 +41950,9 @@ impl Game {
         if self.w4cbatch.on {
             self.w4cbatch_before_combat_damage(&assigned); // game/w4c_batch.rs
         }
+        if self.w4c_dmgtrig.on {
+            self.w4c_dmgtrig_combat_begins(); // game/w4c_dmgtrig.rs
+        }
         self.in_combat_damage = true;
         for (source, target, amount) in assigned {
             // Redirected here too, so damage redirected away from a player isn't combat damage to
@@ -43101,6 +43123,9 @@ impl Game {
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
         self.w4c_p11_damaged(target, amount); // Needle Drop (game/w4c_p11.rs)
+        if self.w4c_dmgtrig.on {
+            self.w4c_dmgtrig_dealt(source, target, amount); // game/w4c_dmgtrig.rs
+        }
         self.events.push(Event::Damage {
             source,
             target,

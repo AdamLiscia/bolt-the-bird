@@ -3441,6 +3441,9 @@ pub struct ZonesExt {
     pub lpn_creatures_you_control_have: Vec<Activated>,
     /// Push 4 core, dmgmod: effects that change damage, and its other statics (game/w4c_dmgmod.rs).
     pub w4c_dmgmod: crate::game::w4c_dmgmod::W4cDmgmodExt,
+    /// Push 4 core, dmgtrig: "As this creature enters, choose a player." (Stuffy Doll,
+    /// game/w4c_dmgtrig.rs)
+    pub w4c_dmgtrig_choose_player: bool,
     /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
     pub w3c_e: crate::game::w3c_e::W3cEExt,
 }

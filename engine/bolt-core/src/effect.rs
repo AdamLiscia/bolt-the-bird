@@ -4178,6 +4178,9 @@ pub enum Effect {
     LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
     /// Push 4, lane P11's effects: game/w4c_p11.rs.
     LaneW4cP11(W4cP11Effect),
+    /// Push 4 core, dmgtrig: what its damage triggers do, and "if a creature is dealt damage this way"
+    /// (game/w4c_dmgtrig.rs).
+    LaneW4cDmgtrig(crate::game::w4c_dmgtrig::W4cDmgtrigEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -6638,6 +6641,9 @@ pub enum When {
     /// "Whenever a creature with power N or greater attacks you" (MacCready): it, as `extra`, and its
     /// controller as `about`.
     W4cRestrictCreatureAttacksYou(i32),
+    /// Push 4 core, dmgtrig: a creature deals or is dealt damage, combat or not, once for each damage
+    /// event, with the amount (game/w4c_dmgtrig.rs).
+    LaneW4cDmgtrig(crate::game::w4c_dmgtrig::DmgTrig),
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
