@@ -230,9 +230,21 @@ fn creatures(g: &Game, p: usize) -> Vec<String> {
     v
 }
 
+/// Plays on (no attacks or blocks) through cleanup to the next turn's first main phase.
+fn next_turn(g: &mut Game) {
+    let turn = g.turn;
+    advance(g, |g| {
+        g.turn > turn
+            && g.step == Step::Main1
+            && g.items.is_empty()
+            && matches!(g.pending, Pending::Priority(_))
+    });
+}
+
 #[test]
 fn every_lane_w3_d10_card_is_supported() {
     // Parked (each needs a bolt-core piece or an ungrown token):
+    // Sam, Loyal Attendant: needs target-player choice for Partner with (no hard-wired "you"); also no cost reduction for Foods' activated abilities
     for name in bolt_cards::scripts::W3_D10_SCRIPTED {
         supported(name);
     }
@@ -267,7 +279,7 @@ fn dominate_takes_a_creature_with_mana_value_x_or_less() {
     );
     run(&mut g, pick(vec![on(bear)]));
     assert_eq!(g.obj(bear).controller, 0);
-    turn_of(&mut g, 4, 1);
+    next_turn(&mut g);
     assert_eq!(g.obj(bear).controller, 0, "for good");
 }
 
@@ -356,4 +368,179 @@ fn run_lesson(g: &mut Game, c: ObjId, yes: bool) {
         assert_eq!(g.obj(x).zone, Zone::Battlefield);
         assert!(g.obj(x).tapped);
     }
+}
+
+#[test]
+fn fight_for_the_throne_makes_you_the_monarch_if_your_commander_is_out() {
+    for commander in [true, false] {
+        let mut g = game2();
+        if commander {
+            let bello = g.commanders[0].unwrap();
+            cast_with(&mut g, bello, first);
+            assert_eq!(g.obj(bello).zone, Zone::Battlefield);
+            turn_of(&mut g, 5, 0);
+        }
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Fight for the Throne");
+        act(&mut g, Action::Cast(c));
+        let offered = object_targets(&g);
+        assert!(offered.contains(&mine) && !offered.contains(&theirs));
+        act(&mut g, Action::Target(on(mine)));
+        run(&mut g, pick(vec![on(theirs)]));
+        assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+        assert_eq!(
+            (g.obj(mine).zone, g.obj(mine).counters),
+            (Zone::Battlefield, 1),
+            "3/3 by then"
+        );
+        assert_eq!(g.monarch.map(|m| m.0), commander.then_some(0));
+    }
+}
+
+#[test]
+fn fight_for_the_throne_waits_for_the_creature_to_die_later_this_turn() {
+    let mut g = game2();
+    let bello = g.commanders[0].unwrap();
+    cast_with(&mut g, bello, first);
+    turn_of(&mut g, 5, 0);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Fight for the Throne");
+    cast_with(&mut g, c, pick(vec![on(mine), on(angel)]));
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard, "4 damage to a 3/3");
+    assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+    assert_eq!(g.monarch, None, "yours dying isn't enough");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![on(angel)]));
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+    assert_eq!(g.monarch.map(|m| m.0), Some(0));
+}
+
+#[test]
+fn honor_troll_gains_one_more_life_and_grows_at_twenty_five() {
+    let mut g = game2();
+    let troll = put(&mut g, 0, "Honor Troll");
+    put(&mut g, 0, "Soul Warden");
+    g.players[0].life = 21;
+    let a = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, a, first);
+    assert_eq!(g.players[0].life, 23, "1 plus 1");
+    assert_eq!((g.power(troll), g.toughness(troll)), (2, 3));
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(g.players[0].life, 25);
+    assert_eq!((g.power(troll), g.toughness(troll)), (4, 4));
+}
+
+#[test]
+fn abzan_battle_priest_outlasts_and_gives_lifelink_to_yours_with_counters() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Abzan Battle Priest");
+    let with = put(&mut g, 0, "Grizzly Bears");
+    let without = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    g.objects[with.0 as usize].counters = 1;
+    g.objects[theirs.0 as usize].counters = 1;
+    let link = |g: &Game, x: ObjId| g.keywords(x).has(Keywords::LIFELINK);
+    assert!(link(&g, with));
+    assert!(!link(&g, p) && !link(&g, without) && !link(&g, theirs));
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    assert_eq!((g.obj(p).counters, g.obj(p).tapped), (1, true));
+    assert!(link(&g, p));
+    declare(&mut g, &[with], 1);
+    assert!(!g.legal_actions().contains(&Action::Activate(p, 0)));
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g), vec![43, 37]);
+}
+
+#[test]
+fn artistic_refusal_counters_and_loots_or_does_either() {
+    // (mode, whether the spell is countered, cards drawn, cards discarded)
+    for (mode, countered, drawn, discarded) in [(0, true, 0, 0), (1, false, 2, 1), (2, true, 2, 1)] {
+        let mut g = game2();
+        let bear = hand(&mut g, 1, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Artistic Refusal");
+        turn_of(&mut g, 4, 1);
+        let (cards, bin) = (hand_len(&g, 0), g.players[0].graveyard.len());
+        act(&mut g, Action::Cast(bear));
+        act(&mut g, Action::PassPriority);
+        act(&mut g, Action::CastModal(c, mode));
+        run(&mut g, pick(vec![on(bear)]));
+        let zone = if countered {
+            Zone::Graveyard
+        } else {
+            Zone::Battlefield
+        };
+        assert_eq!(g.obj(bear).zone, zone);
+        assert_eq!(hand_len(&g, 0), cards - 1 + drawn - discarded);
+        assert_eq!(
+            g.players[0].graveyard.len(),
+            bin + 1 + discarded,
+            "itself and the discard"
+        );
+    }
+}
+
+#[test]
+fn artistic_refusal_convokes() {
+    let mut g = game_with(2, 0);
+    for _ in 0..2 {
+        put(&mut g, 0, "Island");
+    }
+    let c = hand(&mut g, 0, "Artistic Refusal");
+    let mut bears: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+    assert!(!g.legal_actions().contains(&Action::CastModal(c, 1)), "five mana");
+    bears.push(put(&mut g, 0, "Grizzly Bears"));
+    act(&mut g, Action::CastModal(c, 1));
+    settle(&mut g);
+    assert!(bears.iter().all(|&b| g.obj(b).tapped));
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn red_death_goads_gives_a_card_and_adds_red() {
+    let mut g = multi(3);
+    let red = put(&mut g, 0, "Red Death, Shipwrecker");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let other = put(&mut g, 2, "Grizzly Bears");
+    let before: Vec<usize> = (0..3).map(|p| hand_len(&g, p)).collect();
+    act(&mut g, Action::Activate(red, 0));
+    let offered = object_targets(&g);
+    assert!(offered.contains(&theirs) && !offered.contains(&mine) && !offered.contains(&red));
+    act(&mut g, Action::Target(on(theirs)));
+    assert!(g.obj(red).tapped && !g.items.is_empty(), "it uses the stack");
+    settle(&mut g);
+    assert!(g.is_goaded(theirs) && !g.is_goaded(other));
+    let after: Vec<usize> = (0..3).map(|p| hand_len(&g, p)).collect();
+    assert_eq!(after, vec![before[0], before[1], before[2] + 1]);
+    assert_eq!(g.players[0].pool.len(), 1);
+    assert!(g.players[0].pool[0].colors[3]);
+}
+
+#[test]
+fn act_of_aggression_borrows_a_creature_and_takes_phyrexian_mana() {
+    let mut g = game_with(2, 0);
+    for _ in 0..3 {
+        put(&mut g, 0, "Plains");
+    }
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    g.objects[angel.0 as usize].tapped = true;
+    let c = hand(&mut g, 0, "Act of Aggression");
+    assert!(!g.legal_actions().contains(&Action::Cast(c)), "no red mana");
+    act(&mut g, Action::CastAlternative(c)); // the Phyrexian mana in life
+    let offered = object_targets(&g);
+    assert!(offered.contains(&angel) && !offered.contains(&mine));
+    run(&mut g, pick(vec![on(angel)]));
+    assert_eq!(g.players[0].life, 36, "2 life for each {{R/P}}");
+    assert_eq!((g.obj(angel).controller, g.obj(angel).tapped), (0, false));
+    assert!(g.keywords(angel).has(Keywords::HASTE));
+    declare(&mut g, &[angel], 1);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.players[1].life, 36);
+    next_turn(&mut g);
+    assert_eq!(g.obj(angel).controller, 1, "only until end of turn");
 }
