@@ -1,0 +1,24 @@
+# Push 4 core, lane votes: for the merge
+Base a3fa55aa. Own file engine/bolt-core/src/game/w4c_votes.rs, one state field `Game::w4cv`.
+
+bugs16 (e337ba0f) hides Truth or Consequences' votes from the log by opening lane MD's vote for it. It doesn't touch
+`determinize`. This lane needs who cast each vote, so without bugs16 it notes them itself (`W4cVotesState::truth`); once
+bugs16 is in, `mpmd_is_open` is true, nothing is noted here and lane MD's vote is used. No line of w3c_g.rs that bugs16
+changes is changed here. `truth` and `w4cv_truth` can then go, but do no harm.
+
+dmgchange (e2c53653; has ctype and bugs16 in it):
+1. A voter who concedes: their votes stand and the next player is asked. The guess goes by the entries of lane MD's vote,
+   not by who is still asked, so a departed voter's vote is guessed too, among the players still in the game.
+   A vote whose caster concedes is closed there; nothing is resolving any more, so nothing is guessed here.
+2. Additional votes: one player has several entries. Each is guessed by itself; all of the viewer's own stay. While "vote
+   an additional time?" is asked the votes are guessed as well (`w4cv_open` doesn't look at the question).
+3. TO DO when both are in: ctype keeps every vote once more (`w4cct.votes`, for Erestor). At the end of `w4cv_set`:
+       let mut votes = self.w4cct.votes.iter_mut();
+       if let Some(v) = votes.find(|v| **v == (source, p, was)) {
+           v.2 = now;
+       }
+4. TO DO when both are in: ctype's own secret votes (Elrond of the White Council, Trap the Trespassers, Vault 11) are
+   counted in its private `Ballot`, so a guess has to change `words` / `objects` there, and `w4cv_could` needs their
+   choices (the two words; `w4cct_candidates`, for Vault 11 also "no creature"). Until then `w4cv_could` must answer
+   nothing for them: it does for the words, but for Trap and Vault 11's creatures it depends on the question, which
+   isn't Malik's, so nothing either. They stay known to a search, as now.

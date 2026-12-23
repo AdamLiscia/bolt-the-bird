@@ -167,6 +167,8 @@ pub mod gr_pd12;
 pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
 pub mod mp_md;
+// Push 4 core, lane votes: `determinize` guesses secret choices (game/w4c_votes.rs).
+pub mod w4c_votes;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
@@ -3585,6 +3587,8 @@ pub struct Game {
     pub mpma: mp_ma::MpMaState,
     /// Lane MD: the secret choice being made (game/mp_md.rs).
     pub mpmd: mp_md::MpMdState,
+    /// Push 4 core, lane votes: who secretly chose what (game/w4c_votes.rs).
+    pub w4cv: w4c_votes::W4cVotesState,
     /// Lane PD's state for The Goat (game/lp_pd.rs).
     pub lppd: lp_pd::LpPdState,
     /// Lane Q (Counter Proliferation): Predator Ooze's damaged creatures: game/lp_q.rs.
@@ -4128,6 +4132,7 @@ impl Game {
             mppd: mp_pd::MpPdState::default(),
             mpma: mp_ma::MpMaState::default(),
             mpmd: mp_md::MpMdState::default(),
+            w4cv: w4c_votes::W4cVotesState::default(),
             lppd: lp_pd::LpPdState::default(),
             lpq: lp_q::LpQState::default(),
             lpv: lp_v::LpVState::default(),
@@ -8323,6 +8328,9 @@ impl Game {
     /// numbers are reseeded. Everything `viewer` can see stays as it is (hand sizes, library sizes,
     /// every public zone). Cards that were revealed earlier are redealt too.
     ///
+    /// So is what the others secretly chose, until it's revealed: each such vote is any that player could
+    /// have cast, equally likely (game/w4c_votes.rs).
+    ///
     /// A face-down card `viewer` can't look at (the opponent's morph or manifest, a card face down
     /// in exile, the opponent's foretold card) is redealt as well, from its owner's hidden cards
     /// that could be in its place: a morph card for a morph, a foretell card for a foretold card,
@@ -8418,6 +8426,7 @@ impl Game {
         }
         let mine = self.players[viewer].library.clone();
         redeal(self, mine);
+        self.w4cv_guess(viewer, &mut rng); // secret votes (game/w4c_votes.rs)
         self.rng = Rng::new(rng.next_u64());
     }
 
@@ -27807,7 +27816,7 @@ impl Game {
             (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
                 self.lppb_decide(p, d, a)
             }
-            (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
+            (Decision::LaneW3cG(k), a) => self.w4cv_answer(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }

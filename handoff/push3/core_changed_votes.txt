@@ -1,0 +1,9 @@
+# Push 4 core, lane votes (branch core-w4-votes): what changes on purpose. Formats: core_changed_cards.txt.
+# Only games in which someone searches (Game::determinize): the search no longer knows these choices of other players before they're revealed.
+Círdan the Shipwright	votes: another player's unrevealed vote is guessed, uniformly among the players
+Truth or Consequences	votes: another player's unrevealed vote is guessed, truth or consequences
+Mob Verdict	votes: more than two players: another player's unrevealed vote is guessed, uniformly among that voter's opponents
+Prisoner's Dilemma	votes: more than two players: another player's unrevealed choice is guessed, silence or snitch
+Wheel of Misfortune	votes: another player's unrevealed number is guessed, uniformly from 0 to the most offered
+Malik, Grim Manipulator	votes: the target player's unrevealed choice is guessed, uniformly among their creatures
+Stalking Leonin	votes: more than two players: the opponent another player's Leonin chose is guessed, until its ability reveals them

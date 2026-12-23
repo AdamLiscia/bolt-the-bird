@@ -170,6 +170,7 @@ impl Game {
                 let zcc = self.obj(src).zcc;
                 self.mppb.chosen.retain(|x| x.0 != src);
                 self.mppb.chosen.push((src, zcc, q));
+                self.w4cv_opponent_chosen(src, p); // game/w4c_votes.rs
             }
             MpPbEffect::ExileSlotIfChosenPlayers(slot) => {
                 // "Reveal the player you chose": revealed as the ability resolves (game/mp_md.rs).
@@ -177,6 +178,7 @@ impl Game {
                     let zcc = self.obj(src).zcc;
                     if let Some(&(_, _, q)) = self.mppb.chosen.iter().find(|x| x.0 == src && x.1 == zcc) {
                         self.mpmd_reveal_one(src, p, SecretChoice::Player(q));
+                        self.w4cv_opponent_revealed(src); // game/w4c_votes.rs
                     }
                 }
                 if let Some(x) = Game::slot_object(item, legal, slot) {
