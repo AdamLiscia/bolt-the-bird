@@ -1,0 +1,15 @@
+Lane leaves2 (core-w4-leaves2): merge notes
+
+- bugs29, bugs40, bugs54 (core-w4-bugs54 d9b82cb4 has all three): in Game::ward_check their lines come
+  first, then `w4clv_targeted(item)` with the `item` they made. That is the review's fault 5: an ability
+  that's the target isn't its source, "that creature" isn't a target, and each target counts once, for
+  ward, Kira, Phantasmal Image and Unsettled Mariner in one place. git merges it that way by itself.
+  Still to write once both are in: Unsettled Mariner and a Stifle aimed at the ability of your permanent
+  (it doesn't trigger), like `ward_ignores_a_spell_that_targets_the_creatures_ability` in w4_c_bugs29.rs.
+- bugs3: `w4clv_signets_fed` goes directly before `for i in paid {` in the payment through Signets, after
+  bugs3's own lines there. It needs `used`, `all` and `paid` only.
+- legend: its line in `Game::after_concede` and this lane's (`w4clv_conceded`) are independent; both come
+  before `if !self.has_left(q)`.
+- Known limit, not this lane's (review's fault 8, w3c_e.rs, `W3cECards::InstantOrSorcery`): Jaya Ballard's
+  emblem doesn't offer the instant or sorcery half of an adventurer card in your graveyard (CR 716.3a).
+  Lane E's older users of that value have the same gap.
