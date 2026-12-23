@@ -266,7 +266,6 @@ fn every_lane_w3_s1_card_is_supported() {
     // Arcane Omens: [needs:count] converge — target player discards a card for each color of mana spent
     // Poisoner's Apprentice: [needs:branch] "if you gained life this turn" checked only on resolution — core checks a trigger's condition as it triggers too
     // Zimone's Experiment: [needs:other] look at five, reveal up to two creature and/or land cards, lands to the battlefield tapped and creatures to hand
-    // Growth Curve: [needs:counters] double only the +1/+1 counters on a target — core's `DoubleCounters` doubles stun counters too
     // Practiced Scrollsmith: [needs:multiplayer] needs 4-player fix — `ExileGraveyardCardPlayableUntilYourNextTurn` ends two turns ahead, before your next turn with 3+ players
     // Social Snub: [needs:copy] may copy this spell as you cast it, if you control a creature
     // Textbook Tabulator: [needs:choice] needs surveil order choice

@@ -24,3 +24,6 @@ Solidarity of Heroes	bugs27 d: stun counters are not doubled
 
 # Gallia's counter is part of entering, one event with another card's.
 Gallia, Tragic Host	bugs27: her counter is one she enters with
+
+# New card, scripted here because d makes it right (claimed by scales2; it was parked in tests/w3_s1.rs).
+Growth Curve	new card

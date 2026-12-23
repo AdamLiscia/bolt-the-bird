@@ -633,3 +633,47 @@ fn gallias_counter_is_part_of_entering() {
         }
     }
 }
+
+// ---- Growth Curve ----
+
+/// "Put a +1/+1 counter on target creature you control, then double the number of +1/+1 counters on
+/// that creature." Two events (All Will Be One triggers for each), each with its own replacements;
+/// a stun counter stays one.
+#[test]
+fn growth_curve_adds_one_then_doubles() {
+    supported("Growth Curve");
+    for n in [2, 4] {
+        for (others, before, want) in [
+            (vec![], 0, 2),
+            (vec![], 2, 6),
+            (vec![SCALES], 0, 5),  // 1 + 1, then 2 + 1 more
+            (vec![SCALES], 2, 9),  // 2 + 2, then 4 + 1 more
+            (vec![SEASON], 0, 6),  // 2, then 4 more
+            (vec![SEASON], 2, 12), // 2 + 2, then 8 more
+        ] {
+            let mut g = table(n, &others);
+            let will = put(&mut g, 0, ALL_WILL_BE_ONE);
+            let v = put(&mut g, 0, V);
+            plus(&mut g, v, before);
+            g.objects[v.0 as usize].stun = 1;
+            clear_log();
+            zap(&mut g, "Growth Curve", v, pick(vec![Target::Player(far(n))]));
+            let at = format!("{n} seats, {others:?}, {before} before");
+            assert_eq!((counters(&g, v), o(&g, v).stun), (want, 1), "{at}");
+            assert_eq!(triggered(will), 2, "{at}");
+            assert_eq!(g.players[far(n)].life, 40 - (want - before), "{at}");
+        }
+    }
+}
+
+#[test]
+fn growth_curve_targets_only_your_creatures() {
+    for n in [2, 4] {
+        let mut g = table(n, &[SCALES]);
+        let v = put(&mut g, 0, V);
+        put(&mut g, far(n), V);
+        let spell = hand(&mut g, 0, "Growth Curve");
+        act(&mut g, Action::Cast(spell));
+        assert_eq!(object_targets(&g), vec![v], "{n} seats");
+    }
+}
