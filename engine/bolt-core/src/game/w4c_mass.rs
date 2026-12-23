@@ -627,8 +627,17 @@ impl Game {
     /// `tapped`, and returns the ones that entered. The ones that make triggers happen again
     /// or not at all go first and the ones with statics last; a trigger-holder that entered after another card still
     /// gets its triggers for it, found on a copy of the game where it entered first.
-    fn w4cmass_enter(&mut self, mut cards: Vec<ObjId>, p: PlayerId, tapped: bool) -> Vec<ObjId> {
-        cards.sort_by_key(|&c| {
+    fn w4cmass_enter(&mut self, cards: Vec<ObjId>, p: PlayerId, tapped: bool) -> Vec<ObjId> {
+        self.w4cmass_enter_each(cards.into_iter().map(|c| (c, p)).collect(), tapped)
+    }
+
+    /// The same with a player for each card.
+    pub(super) fn w4cmass_enter_each(
+        &mut self,
+        mut cards: Vec<(ObjId, PlayerId)>,
+        tapped: bool,
+    ) -> Vec<ObjId> {
+        cards.sort_by_key(|&(c, _)| {
             let d = self.def_of(c);
             if d.entering_triggers_again.is_some() || d.suppresses_triggers.is_some() {
                 0
@@ -640,7 +649,11 @@ impl Game {
                 3
             }
         });
+        let under = cards.clone();
         let enter = |g: &mut Game, c: ObjId| {
+            let Some(&(_, p)) = under.iter().find(|e| e.0 == c) else {
+                return false;
+            };
             if tapped {
                 g.grpd.enter_tapped.push(c);
             }
@@ -654,9 +667,9 @@ impl Game {
             let own = [When::Enters, When::Dies, When::Attacks];
             g.def_of(c).triggers.iter().any(|t| !own.contains(&t.when))
         };
-        let pre = (cards.len() > 1 && cards.iter().any(|&c| watches(self, c))).then(|| self.clone());
+        let pre = (cards.len() > 1 && cards.iter().any(|e| watches(self, e.0))).then(|| self.clone());
         let mut entered = Vec::new();
-        for &c in &cards {
+        for &(c, _) in &cards {
             if enter(self, c) {
                 entered.push(c);
             }

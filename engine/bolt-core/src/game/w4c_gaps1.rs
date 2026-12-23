@@ -1018,11 +1018,8 @@ impl Game {
         for (q, x) in doomed {
             self.sacrificed(x, q);
         }
-        for (q, c) in exiled {
-            if self.obj(c).zone == Zone::Exile {
-                self.move_to_under(c, q);
-            }
-        }
+        exiled.retain(|&(_, c)| self.obj(c).zone == Zone::Exile);
+        self.w4cmass_enter_each(exiled.into_iter().map(|(q, c)| (c, q)).collect(), false);
     }
 
     fn w4c_gaps1_attach(&mut self, x: ObjId, to: ObjId) {
