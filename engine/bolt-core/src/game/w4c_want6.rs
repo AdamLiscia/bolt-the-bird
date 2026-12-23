@@ -10,8 +10,9 @@
 //!   cards" ([`LpPbWhy::W4cWant6MaySearch`]).
 //! - `ZonesExt::w4c_want6_top_while_attached`: "as long as this is attached to a creature, you may play
 //!   lands and cast spells from the top of your library".
-//! - Modes "that haven't been chosen" are remembered by the card whose ability it was: a permanent that
-//!   becomes a copy of another card with such an ability can choose all of its modes.
+//! - Modes "that haven't been chosen" are remembered with the ability they were chosen for: a permanent
+//!   that becomes a copy of a card with another such ability can choose all of its modes. Not by name,
+//!   which a copy can keep (Lazav, the Multifarious).
 //!
 //! Every hook is behind [`W4cWant6State::on`], set only by a card with one of these pieces.
 
@@ -104,8 +105,15 @@ pub struct W4cWant6State {
     waiting: Vec<Waiting>,
     /// The card entering now gets a +1/+1 counter if it's a creature.
     entering: Option<ObjId>,
-    /// Modes chosen for a `modes_once_ever` trigger: (source, its zone-change count, mode, its card).
-    modes: Vec<(ObjId, u32, u8, usize)>,
+    /// Modes chosen for a `modes_once_ever` trigger: (source, its zone-change count, mode, the ability's
+    /// modes).
+    modes: Vec<(ObjId, u32, u8, Vec<Ability>)>,
+}
+
+/// The modes of a card's `modes_once_ever` ability.
+fn modes_once(d: &CardDef) -> &[Ability] {
+    let mut modal = d.triggers.iter().filter(|t| !t.ability.modes.is_empty());
+    modal.next().map_or(&[], |t| &t.ability.modes)
 }
 
 fn uses_lane(a: &Ability) -> bool {
@@ -168,20 +176,20 @@ impl Game {
 
     /// `source`'s trigger, one that uses each mode once, chose mode `m`.
     pub(super) fn w4cwant6_mode_chosen(&mut self, source: ObjId, m: u8) {
-        let (zcc, def) = (self.obj(source).zcc, self.obj(source).def);
-        self.w4cwant6.modes.push((source, zcc, m, def));
+        let (zcc, modes) = (self.obj(source).zcc, modes_once(self.def_of(source)).to_vec());
+        self.w4cwant6.modes.push((source, zcc, m, modes));
     }
 
-    /// Whether mode `m`, which `source` has chosen, was chosen for the card it is now.
+    /// Whether mode `m`, which `source` has chosen, was chosen for the ability it has now.
     pub(super) fn w4cwant6_mode_of_this_card(&self, source: ObjId, m: u8) -> bool {
-        let (zcc, name) = (self.obj(source).zcc, &self.def_of(source).name);
+        let (zcc, modes) = (self.obj(source).zcc, modes_once(self.def_of(source)));
         let mut noted = self
             .w4cwant6
             .modes
             .iter()
             .filter(|e| (e.0, e.1, e.2) == (source, zcc, m))
             .peekable();
-        noted.peek().is_none() || noted.any(|e| self.defs[e.3].name == *name)
+        noted.peek().is_none() || noted.any(|e| e.3 == modes)
     }
 
     // ---- the top of the library ----
