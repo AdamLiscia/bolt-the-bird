@@ -1034,12 +1034,10 @@ impl Game {
             if !d.types.is_permanent() || d.cost.mana_value() > 3 || !timing {
                 continue;
             }
-            if let Some(ability) = &d.spell {
-                if !self.trigger_can_target(&Game::casting(c, p), ability) {
-                    continue; // an Aura needs something to enchant
-                }
+            if !self.w4b46_has_targets(p, c) {
+                continue; // an Aura needs something to enchant
             }
-            if self.w4b35_affordable(p, c) {
+            if self.w4b35_affordable(p, c, PARAGON_CAST) {
                 v.push(Action::CastFromGraveyardAs(c, PARAGON_CAST));
             }
         }
@@ -1370,7 +1368,7 @@ impl Game {
             if !(sorcery_timing || flash_all || d.keywords.has(Keywords::FLASH)) {
                 continue;
             }
-            if self.w4b35_affordable(p, c) {
+            if self.w4b35_affordable(p, c, TOMB_CAST) {
                 v.push(Action::CastFromGraveyardAs(c, TOMB_CAST));
             }
         }

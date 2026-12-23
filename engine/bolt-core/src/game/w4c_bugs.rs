@@ -927,6 +927,7 @@ impl Game {
                 }
             }
         }
+        v.extend(self.w4b46_kicked_way(p, c, base)); // an {X} spell (game/w4c_bugs46.rs)
         v.extend(self.w4b35_casualty_ways(p, c, base)); // Silverquill (game/w4c_bugs35.rs)
         v.retain(|&m| self.mode_can_target(p, c, m) && self.mode_affordable(p, c, m));
         v

@@ -1,0 +1,15 @@
+# Cards push 4, core lane bugs46: live cards whose behaviour changes.
+# A nonmodal {X} spell cast with another card's permission asks for X (`ChooseCastX`; it was 0), then for its additional
+# costs, buyback, offspring or kicks (CR 107.3a, 118.8, 601.2b). It is offered if some X can be cast.
+Muldrotha, the Gravetide	bugs46: {X} spells cast with it ask for X and pay their additional costs
+Karador, Ghost Chieftain	bugs46: {X} spells cast with it ask for X and pay their additional costs
+Kess, Dissident Mage	bugs46: {X} spells cast with it ask for X and pay their additional costs
+Yawgmoth's Will	bugs46: {X} spells cast with it ask for X and pay their additional costs
+Dawnhand Dissident	bugs46: {X} spells cast with it ask for X and pay their additional costs
+Rivaz of the Claw	bugs46: {X} spells cast with it ask for X and pay their additional costs
+Tarrian's Journal // The Tomb of Aclazotz	bugs46: {X} spells cast with it ask for X and pay their additional costs
+Serra Paragon	bugs46: {X} spells cast with it ask for X; the mana value (3 or less) counts it (CR 202.3e)
+# Underworld Breach asked for X before; now buyback, the kicks of Comet Storm and convoke for X as well.
+Underworld Breach	bugs46: {X} spells cast with it pay their additional costs
+# Its blue cards could be exiled only when it was cast from hand.
+March of Swirling Mist	bugs46: blue cards exiled when it's cast from a graveyard too

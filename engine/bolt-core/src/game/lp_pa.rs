@@ -331,11 +331,8 @@ impl Game {
             if (def.types.instant || def.types.sorcery)
                 && def.modes.is_empty()
                 && timing
-                && self.w4b35_affordable(p, c)
-                && def
-                    .spell
-                    .as_ref()
-                    .is_none_or(|a| self.trigger_can_target(&Game::casting(c, p), a))
+                && self.w4b35_affordable(p, c, KESS_CAST)
+                && self.w4b46_has_targets(p, c)
             {
                 v.push(Action::CastFromGraveyardAs(c, KESS_CAST));
             }
@@ -358,7 +355,7 @@ impl Game {
             if def.types.creature
                 && def.subtypes.iter().any(|s| s == "Dragon")
                 && timing
-                && self.w4b35_affordable(p, c)
+                && self.w4b35_affordable(p, c, RIVAZ_CAST)
             {
                 v.push(Action::CastFromGraveyardAs(c, RIVAZ_CAST));
             }

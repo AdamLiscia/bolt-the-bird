@@ -178,7 +178,9 @@ impl Game {
     /// The most generic mana exiling blue cards could pay for `card` (two per blue card in hand):
     /// for pricing its cast choices.
     pub(super) fn lpc_blue_discount_available(&self, p: PlayerId, card: ObjId) -> u8 {
-        if !self.def_of(card).mana_ext.exile_blue_cards_for_two_less || self.obj(card).zone != Zone::Hand {
+        if !self.def_of(card).mana_ext.exile_blue_cards_for_two_less
+            || !matches!(self.obj(card).zone, Zone::Hand | Zone::Graveyard)
+        {
             return 0;
         }
         (self.lpc_blue_in_hand(p, card).len() * 2).min(255) as u8

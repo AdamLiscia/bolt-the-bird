@@ -25,6 +25,7 @@ mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
 mod w4c_bugs35;
+mod w4c_bugs46;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -12239,12 +12240,10 @@ impl Game {
                 if def.types.land || !def.types.is_permanent() || !timing {
                     continue;
                 }
-                if let Some(ability) = &def.spell {
-                    if !self.trigger_can_target(&Game::casting(c, p), ability) {
-                        continue; // an Aura needs something to enchant
-                    }
+                if !self.w4b46_has_targets(p, c) {
+                    continue; // an Aura needs something to enchant
                 }
-                if !self.w4b35_affordable(p, c) {
+                if !self.w4b35_affordable(p, c, 0) {
                     continue;
                 }
                 for t in [0u8, 1, 2, 4] {
@@ -12265,7 +12264,11 @@ impl Game {
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
                 let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
-                if def.types.creature && !def.types.land && timing && self.w4b35_affordable(p, c) {
+                if def.types.creature
+                    && !def.types.land
+                    && timing
+                    && self.w4b35_affordable(p, c, KARADOR_CAST)
+                {
                     v.push(Action::CastFromGraveyardAs(c, KARADOR_CAST));
                 }
             }
@@ -12284,12 +12287,9 @@ impl Game {
                     && !def.zones.no_mana_cost
                     && def.modes.is_empty()
                     && timing
-                    && self.w4b35_affordable(p, c)
+                    && self.w4b35_affordable(p, c, YAWGMOTH_CAST)
                     // CR 601.2c: a spell with a required target needs a legal one.
-                    && def
-                        .spell
-                        .as_ref()
-                        .is_none_or(|a| self.trigger_can_target(&Game::casting(c, p), a))
+                    && self.w4b46_has_targets(p, c)
                 {
                     v.push(Action::CastFromGraveyardAs(c, YAWGMOTH_CAST));
                 }
@@ -12330,7 +12330,7 @@ impl Game {
             if n > 0
                 && (sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH))
                 && available >= n as i32
-                && self.w4b35_affordable(p, c)
+                && self.w4b35_affordable(p, c, DISSIDENT_CAST)
             {
                 v.push(Action::CastFromGraveyardAs(c, DISSIDENT_CAST));
             }
@@ -12366,10 +12366,8 @@ impl Game {
                     }
                     continue;
                 }
-                if let Some(ability) = &def.spell {
-                    if !self.trigger_can_target(&Game::casting(c, p), ability) {
-                        continue;
-                    }
+                if !self.w4b46_has_targets(p, c) {
+                    continue;
                 }
                 if self.w4b35_escape_affordable(p, c, breach) && !v.contains(&Action::CastFromGraveyard(c)) {
                     v.push(Action::CastFromGraveyard(c));
@@ -12423,10 +12421,10 @@ impl Game {
                 | Action::CastFlashback(c)
                 | Action::CastModal(c, _)
                 | Action::CastAlternative(c)
-                | Action::CastFromGraveyard(c)
-                | Action::CastFromGraveyardAs(c, _)
                 | Action::CastHarmonize(c, _)
                 | Action::CastOmen(c) => !self.lppd_prelate_forbids(c, 0),
+                Action::CastFromGraveyard(c) => !self.w4b46_prelate_forbids(c, w4c_bugs35::BREACH_ESCAPE),
+                Action::CastFromGraveyardAs(c, t) => !self.w4b46_prelate_forbids(c, t),
                 _ => true,
             });
         }
@@ -13899,6 +13897,9 @@ impl Game {
     /// on X (Kozilek's Command) has a legal choice at it. `Decision::ChooseCastX`'s answers, and
     /// what a modal X spell's offer checks (`some_x_castable`), so the two can't drift.
     fn x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode, x: u8) -> bool {
+        if let Some(ok) = self.w4b46_x_castable(p, card, CastMode { x, ..mode }) {
+            return ok; // cast with another card's permission (game/w4c_bugs46.rs)
+        }
         if x == 0 && self.def_of(card).zones.lpn_x_cant_be_zero {
             return false; // "X can't be 0." (Mind Grind, lane N)
         }
@@ -24883,7 +24884,7 @@ impl Game {
         }
         if let (Decision::ChooseCastX { card, mode, .. }, Action::Amount(x)) = (&d, a) {
             let (card, mode) = (*card, *mode);
-            return self.w4b35_cast_asking_casualty(p, card, CastMode { x, ..mode });
+            return self.w4b46_x_chosen(p, card, CastMode { x, ..mode }); // game/w4c_bugs46.rs
         }
         if let Decision::LpPbAsk {
             source,
@@ -25037,7 +25038,7 @@ impl Game {
                         for &(c, k) in &chosen {
                             after.remove_counter_kind(c, k);
                         }
-                        if !after.w4b35_affordable(p, card) {
+                        if !after.w4b35_affordable(p, card, DISSIDENT_CAST) {
                             self.give_priority(p);
                             return;
                         }
@@ -25120,7 +25121,7 @@ impl Game {
                         for c in chosen {
                             self.move_to(c, Zone::Exile);
                         }
-                        if self.def_of(card).cost.x > 0 {
+                        if self.def_of(card).cost.x > 0 && !self.w4b46_chooses_x(card) {
                             // The player's X, as for a modal X spell (CR 601.2b).
                             let max = self.cast_x_max(p);
                             self.ask(p, Decision::ChooseCastX { card, mode, max });
