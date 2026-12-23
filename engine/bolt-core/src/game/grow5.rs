@@ -532,14 +532,12 @@ impl Game {
         };
         match k.kind {
             G5PickKind::LibraryToBattlefield => {
-                if self.w4cacttrig.on {
-                    self.w4cacttrig_searching(k.controller); // game/w4c_acttrig.rs
-                }
                 for c in k.chosen {
                     if self.obj(c).zone == Zone::Library {
                         self.move_to(c, Zone::Battlefield);
                     }
                 }
+                self.w4b5_search_finished(k.controller);
                 self.shuffle_library(k.controller);
             }
             G5PickKind::HandToBattlefield | G5PickKind::ShowAndTell => {
@@ -569,10 +567,8 @@ impl Game {
                 }
             }
             G5PickKind::IntuitionSearch => {
-                if self.w4cacttrig.on {
-                    self.w4cacttrig_searching(k.controller); // game/w4c_acttrig.rs
-                }
                 if k.chosen.is_empty() {
+                    self.w4b5_search_finished(k.controller);
                     self.shuffle_library(k.controller);
                     return;
                 }

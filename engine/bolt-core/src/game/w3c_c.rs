@@ -560,6 +560,10 @@ impl Game {
     pub(super) fn w3cc_spell_cast(&mut self, item: &StackItem) {
         let (card, p) = (item.source, item.controller);
         let d = self.def_of(card);
+        // An Adventure, Omen or split half has its own characteristics (game/w4c_bugs5.rs).
+        let t = self.w3ck_cast_types(card, item.mode);
+        let inset = self.w4b5_inset(item);
+        let cost = self.w4b5_spell_cost(item);
         let mut objects = item.targets.iter().map(|t| match t {
             Chosen::Object(x, _) => Some(*x),
             Chosen::Player(_) => None,
@@ -571,13 +575,10 @@ impl Game {
             zcc: self.obj(card).zcc,
             from: self.w3cc.cast_from,
             own: self.obj(card).owner == p,
-            instant_or_sorcery: self.types_of(card).instant || self.types_of(card).sorcery,
-            creature: self.types_of(card).creature,
-            legendary: self.types_of(card).legendary,
-            historic: {
-                let t = self.types_of(card);
-                t.artifact || t.legendary || self.has_subtype(card, "Saga")
-            },
+            instant_or_sorcery: t.instant || t.sorcery,
+            creature: t.creature,
+            legendary: t.legendary,
+            historic: t.artifact || t.legendary || (!inset && self.has_subtype(card, "Saga")),
             targets_artifact_or_land: item.targets.iter().any(|t| match t {
                 Chosen::Object(x, _) => {
                     let t = self.types_of(*x);
@@ -585,12 +586,12 @@ impl Game {
                 }
                 Chosen::Player(_) => false,
             }),
-            subtypes: d.subtypes.clone(),
-            changeling: d.changeling,
-            has_x: d.cost.x > 0,
-            flying: d.keywords.has(Keywords::FLYING),
+            subtypes: if inset { Vec::new() } else { d.subtypes.clone() },
+            changeling: d.changeling && !inset,
+            has_x: cost.x > 0,
+            flying: d.keywords.has(Keywords::FLYING) && !inset,
             copy: self.obj(card).card_copy,
-            mana_value: d.cost.mana_value() + d.cost.x as u32 * item.x as u32,
+            mana_value: cost.mana_value() + cost.x as u32 * item.x as u32,
             only_target: only.filter(|_| objects.all(|x| x == only)),
         };
         self.w3cc.casts.push(cast.clone());

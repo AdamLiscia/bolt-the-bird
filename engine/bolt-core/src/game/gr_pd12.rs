@@ -704,7 +704,10 @@ impl Game {
             }
             GrowPdEffect::ReturnTappedStunnedIfNoCounters => {
                 let o = self.obj(src);
-                if o.zone != Zone::Graveyard || o.last_counters != (0, 0, Keywords::NONE) {
+                if !self.still_same_source(item)
+                    || o.zone != Zone::Graveyard
+                    || o.last_counters != (0, 0, Keywords::NONE)
+                {
                     return;
                 }
                 self.grpd.enter_tapped.push(src);

@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, core lane bugs5: rules faults in live cards: game/w4c_bugs5.rs.
+pub mod w4c_bugs5;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -2686,6 +2688,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Combat Celebrant (core lane bugs5): exert the attacking `source` as attackers are declared?
+    W4cB5Exert,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3641,6 +3645,8 @@ pub struct Game {
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
     pub w3cb: w3c_b::W3cBState,
+    /// Push 4, core lane bugs5 (game/w4c_bugs5.rs).
+    pub w4b5: w4c_bugs5::W4cB5State,
     /// Push 3 core, lane A (game/w3c_a.rs).
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
@@ -4160,6 +4166,7 @@ impl Game {
             oa: oa::OaState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
+            w4b5: w4c_bugs5::W4cB5State::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
@@ -8909,6 +8916,9 @@ impl Game {
                 o.milled_turn = turn;
             }
         }
+        if !matches!(to, Zone::Stack | Zone::Battlefield) {
+            o.enters_with_finality = false; // that cast or return is over (CR 400.7)
+        }
         if from == Zone::Battlefield {
             o.last_counters = (o.counters, o.stun, o.keyword_counters);
             o.last_slime = o.slime;
@@ -9558,6 +9568,9 @@ impl Game {
                 if g == id || self.obj(g).owner != last_controller {
                     continue;
                 }
+                if self.w4b5.died_now.contains(&g) {
+                    continue; // it died at the same time (CR 603.10a)
+                }
                 let whens: Vec<When> = self.def_of(g).triggers.iter().map(|tr| tr.when).collect();
                 for (n, w) in whens.into_iter().enumerate() {
                     if w == When::CreatureYouControlDiesFromGraveyard {
@@ -9580,6 +9593,7 @@ impl Game {
                     }
                 }
             }
+            self.w4b5.died_now.push(id);
             let before = self.triggered.len();
             self.fire(last_controller, When::CreatureYouControlDies, Some(id));
             if self.lppb.talent_seen {
@@ -10229,10 +10243,11 @@ impl Game {
                         self.triggered[i].targets = vec![Chosen::Object(id, zcc)];
                     }
                 }
-                // Soulbond (CR 702.95a): "Whenever another unpaired creature enters under your
-                // control, if this creature is unpaired, you may pair ..." is an intervening "if"
-                // (CR 603.4): a paired soulbond creature doesn't trigger at all. (Scute Swarm
-                // doubling beside a paired Deadeye Navigator asked hundreds of empty "may"s.)
+                self.w4b5_evolve_triggers(before, id); // game/w4c_bugs5.rs
+                                                       // Soulbond (CR 702.95a): "Whenever another unpaired creature enters under your
+                                                       // control, if this creature is unpaired, you may pair ..." is an intervening "if"
+                                                       // (CR 603.4): a paired soulbond creature doesn't trigger at all. (Scute Swarm
+                                                       // doubling beside a paired Deadeye Navigator asked hundreds of empty "may"s.)
                 let mut i = before;
                 while i < self.triggered.len() {
                     let t = &self.triggered[i];
@@ -10623,6 +10638,9 @@ impl Game {
         }
         if self.lppd.arbiter_refused.is_some() {
             self.lppd_arbiter_filter(&mut v); // Leonin Arbiter, not paid (game/lp_pd.rs)
+        }
+        if self.w4b5.search.is_some() {
+            self.w4b5_search_legal(&mut v); // "you may search" (game/w4c_bugs5.rs)
         }
         if self.w3cg.on_attack() && matches!(self.pending, Pending::DeclareAttackers(_)) {
             self.w3cg_attack_filter(&mut v); // game/w3c_g.rs
@@ -18552,6 +18570,7 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        self.w4b5.died_now.clear();
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
@@ -19249,6 +19268,9 @@ impl Game {
                     }
                     self.declare_attacker(c);
                 }
+            }
+            (Pending::DeclareAttackers(p), Action::FinishAttacks) if self.w4b5_exert_next().is_some() => {
+                self.w4b5_ask_exert(p); // Combat Celebrant (game/w4c_bugs5.rs)
             }
             (Pending::DeclareAttackers(_), Action::FinishAttacks) => {
                 let before = self.triggered.len();
@@ -21457,6 +21479,9 @@ impl Game {
         let Some(f) = self.ability_of(item).targets.get(slot) else {
             return true;
         };
+        if f.triggering && self.w4b5_evolves(item) {
+            return true; // evolve's creature may be gone (game/w4c_bugs5.rs)
+        }
         if let Some(ok) = self.w3cp_ability_still_legal(item, slot) {
             return ok; // a picked ability (game/w3c_p.rs)
         }
@@ -21796,7 +21821,7 @@ impl Game {
             return;
         }
         if self.w4cacttrig.on {
-            self.w4cacttrig_resolving(); // a new search from here on (game/w4c_acttrig.rs)
+            self.w4cacttrig_resolving(); // nothing explored yet (game/w4c_acttrig.rs)
         }
         let source = item.source;
         if let StackKind::WardDiscard { against } = item.kind {
@@ -21951,6 +21976,7 @@ impl Game {
     /// Runs effects until one needs a decision, or until done.
     fn continue_resolving(&mut self) {
         loop {
+            self.w4b5.died_now.clear();
             if self.decision.is_some() || self.is_over() {
                 return;
             }
@@ -22694,9 +22720,7 @@ impl Game {
         if self.lppb.lock_seen && self.lppb_censor_search(p, &d) {
             self.lppb_search_asked(p); // Aven Mindcensor's top four (game/lp_pb.rs)
         }
-        if self.w4cacttrig.on && self.lppb_censor_search(p, &d) {
-            self.w4cacttrig_searching(p); // River Song (game/w4c_acttrig.rs)
-        }
+        self.w4b5_search_asked(p, &d); // game/w4c_bugs5.rs
         self.decision = Some(d);
         self.pending = Pending::Decide(p);
         self.oa_note_ask(p); // Opposition Agent (game/oa.rs)
@@ -24557,6 +24581,9 @@ impl Game {
     }
 
     fn shuffle_library(&mut self, p: PlayerId) {
+        if self.w4b5.search.is_some() && self.w4b5_no_shuffle(p) {
+            return; // game/w4c_bugs5.rs
+        }
         let mut lib = std::mem::take(&mut self.players[p].library);
         self.rng.shuffle(&mut lib);
         self.players[p].library = lib;
@@ -24566,6 +24593,7 @@ impl Game {
     }
 
     fn decide(&mut self, p: PlayerId, a: Action) {
+        let a = self.w4b5_search_answer(p, a); // "you may search" (game/w4c_bugs5.rs)
         let d = self.decision.take().expect("a decision");
         if self.w3cb.pending.is_some() && self.w3cb_decide(p, &d, a) {
             // Push 3 core lane B: a branch's "may" (game/w3c_b.rs).
@@ -24812,6 +24840,14 @@ impl Game {
         if let (Decision::ChooseCastX { card, mode, .. }, Action::Amount(x)) = (&d, a) {
             let (card, mode) = (*card, *mode);
             return self.cast(p, card, CastMode { x, ..mode });
+        }
+        if let Decision::LpPbAsk {
+            source,
+            why: LpPbWhy::W4cB5Exert,
+            ..
+        } = d
+        {
+            return self.w4b5_exert_answered(p, source, a); // game/w4c_bugs5.rs
         }
         if let Decision::LpPbAsk {
             source,
@@ -25903,6 +25939,7 @@ impl Game {
                 self.counter_from(against)
             }
             (Decision::May, Action::Yes) => {
+                self.w4b5_said_yes(); // game/w4c_bugs5.rs
                 self.lppc_may_answered(true); // lane PC's `No` path (game/lp_pc.rs)
             }
             (Decision::May, Action::No) => {
@@ -27918,10 +27955,7 @@ impl Game {
 
     /// CR 701.19: shuffle after searching. A card found "to the top" goes on top after the shuffle.
     fn finish_search(&mut self, p: PlayerId, to: SearchTo, found: Option<ObjId>) {
-        if self.w4cacttrig.on {
-            self.w4cacttrig_searching(p); // unless its asking said so (game/w4c_acttrig.rs)
-        }
-        self.fire_opponents_of(p, When::OpponentSearchesLibrary, None);
+        self.w4b5_search_finished(p); // "whenever an opponent searches their library"
         self.shuffle_library(p);
         if let (SearchTo::Top, Some(c)) = (to, found) {
             let lib = &mut self.players[p].library;
@@ -30126,9 +30160,7 @@ impl Game {
                 {
                     self.ask(p, Decision::SearchMonoNames { picked: Vec::new() });
                 } else {
-                    if self.w4cacttrig.on {
-                        self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
-                    }
+                    self.w4b5_search_finished(p);
                     self.shuffle_library(p);
                 }
             }
@@ -30606,7 +30638,10 @@ impl Game {
                 }
             }
             Effect::ReturnSelfTappedTransformed => {
-                if self.obj(src).zone == Zone::Graveyard && self.defs[self.obj(src).def].back.is_some() {
+                if self.obj(src).zone == Zone::Graveyard
+                    && self.still_same_source(item)
+                    && self.defs[self.obj(src).def].back.is_some()
+                {
                     self.obj_mut(src).transformed = true;
                     self.move_to(src, Zone::Battlefield);
                     if self.obj(src).zone == Zone::Battlefield {
@@ -31160,9 +31195,7 @@ impl Game {
                 if any {
                     self.ask(p, Decision::HulkSearch { budget: n });
                 } else {
-                    if self.w4cacttrig.on {
-                        self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
-                    }
+                    self.w4b5_search_finished(p);
                     self.shuffle_library(p);
                 }
             }
@@ -31780,7 +31813,7 @@ impl Game {
                 self.next_upkeep_draws.push((item.controller, yours));
             }
             Effect::Unearth => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Battlefield);
                     if self.obj(src).zone == Zone::Battlefield {
                         let o = self.obj_mut(src);
@@ -31922,7 +31955,7 @@ impl Game {
             }
             Effect::ReturnSelfAsEnchantment => {
                 let o = self.obj(src);
-                if o.zone == Zone::Graveyard && !o.last_enchantment_only {
+                if self.still_same_source(item) && o.zone == Zone::Graveyard && !o.last_enchantment_only {
                     let owner = o.owner;
                     self.obj_mut(src).copy_enchantment_only = true;
                     self.move_to_under(src, owner);
@@ -32786,7 +32819,9 @@ impl Game {
                     .first()
                     .copied()
                 {
-                    self.fire(q, When::YouScryOrSurveil, None);
+                    if item.x > 0 {
+                        self.fire(q, When::YouScryOrSurveil, None); // CR 701.22b: scry 0 is no scry
+                    }
                     let cards: Vec<ObjId> = self.players[q]
                         .library
                         .iter()
@@ -33600,18 +33635,18 @@ impl Game {
                 self.endure_token(p, x.min(255) as u8, spirit);
             }
             Effect::ReturnSelfToHand => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Hand);
                 }
             }
             Effect::ReturnSelfTapped => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Battlefield);
                     self.obj_mut(src).tapped = true;
                 }
             }
             Effect::ReturnSelfFromGraveyard => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Battlefield);
                 }
             }
@@ -33822,7 +33857,7 @@ impl Game {
                 }
             }
             Effect::ReturnSelfFromGraveyardToHandAtNextEnd => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     let zcc = self.obj(src).zcc;
                     self.return_to_hand_at_end.push((src, zcc));
                 }
@@ -34418,7 +34453,7 @@ impl Game {
             }
             Effect::ReturnNextEndStepWithFewerRevival => {
                 let o = self.obj(src);
-                if o.zone == Zone::Graveyard && o.last_revival > 0 {
+                if self.still_same_source(item) && o.zone == Zone::Graveyard && o.last_revival > 0 {
                     self.delayed_returns.push((src, o.zcc, o.last_revival - 1));
                 }
             }
@@ -35229,7 +35264,7 @@ impl Game {
                 }
             }
             Effect::ShuffleSourceFromGraveyardIntoLibrary => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     let owner = self.obj(src).owner;
                     self.move_to(src, Zone::Library);
                     self.shuffle_library(owner);
@@ -35341,7 +35376,7 @@ impl Game {
             }
             Effect::ReturnSelfAtNextEndStepUnderYourControl => {
                 let o = self.obj(src);
-                if o.zone == Zone::Graveyard && !self.is_token(src) {
+                if self.still_same_source(item) && o.zone == Zone::Graveyard && !self.is_token(src) {
                     self.delayed_returns_yours.push((src, o.zcc, item.controller));
                 }
             }
@@ -35598,12 +35633,7 @@ impl Game {
                 }
             }
             Effect::ExertSelfUntapOthers => {
-                if self.obj(src).zone == Zone::Battlefield {
-                    let turn = self.turn;
-                    let o = self.obj_mut(src);
-                    o.exerted_turn = Some(turn);
-                    o.skip_untap = true;
-                }
+                // Exerted as it attacked (game/w4c_bugs5.rs).
                 for c in self.creatures(item.controller).collect::<Vec<_>>() {
                     if c != src {
                         self.untap_by_effect(c);
@@ -35839,22 +35869,12 @@ impl Game {
                 self.gain_life(p, n);
             }
             Effect::ExileSourceFromGraveyard => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Exile);
                 }
             }
             Effect::Evolve(slot) => {
-                if let Some(c) = Game::slot_object(item, legal, slot) {
-                    if self.obj(src).zone == Zone::Battlefield
-                        && (self.power(c) > self.power(src) || self.toughness(c) > self.toughness(src))
-                    {
-                        let had = self.obj(src).counters;
-                        self.add_counters(src, 1);
-                        if self.w4cacttrig.on && self.obj(src).counters > had {
-                            self.w4cacttrig_evolved(src); // game/w4c_acttrig.rs
-                        }
-                    }
-                }
+                self.w4b5_evolve(item, slot); // game/w4c_bugs5.rs
             }
             Effect::KindCounterSelf(n) => {
                 if self.obj(src).zone == Zone::Battlefield {
@@ -35992,7 +36012,7 @@ impl Game {
                 let (net, _, _) = self.obj(src).last_counters;
                 let undying = e == Effect::Undying;
                 let had_none = if undying { net <= 0 } else { net >= 0 };
-                if had_none && self.obj(src).zone == Zone::Graveyard {
+                if had_none && self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     let owner = self.obj(src).owner;
                     self.move_to_under(src, owner);
                     if self.obj(src).zone == Zone::Battlefield {
@@ -36301,7 +36321,7 @@ impl Game {
                 }
             }
             Effect::ExileSourceFromGraveyardOrStop => {
-                if self.obj(src).zone == Zone::Graveyard {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
                     self.move_to(src, Zone::Exile);
                 } else {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
@@ -37353,58 +37373,14 @@ impl Game {
                 }
             }
             Effect::NonHumanCreatureFromLibraryOrGraveyardMvAtMostSourceX => {
-                let p = item.controller;
-                self.lppd_searching(p); // Leonin Arbiter (game/lp_pd.rs)
                 let pick = Pick::NonHumanCreatureManaValueAtMost(self.obj(item.source).x as u32);
-                self.shuffle_library(p);
-                let cards: Vec<ObjId> = self.players[p]
-                    .library
-                    .iter()
-                    .chain(&self.players[p].graveyard)
-                    .copied()
-                    .filter(|&c| self.picks(c, pick))
-                    .collect();
-                if self.w4cacttrig.on && cards.is_empty() {
-                    self.w4cacttrig_searching(p); // not asked (game/w4c_acttrig.rs)
-                }
-                if !cards.is_empty() {
-                    self.ask(
-                        p,
-                        Decision::LookPick {
-                            cards,
-                            pick,
-                            to: LookTo::Battlefield,
-                            rest: None,
-                        },
-                    );
-                }
+                self.w4b5_ask_zones(item.controller, src, pick, LookTo::Battlefield);
+                // game/w4c_bugs5.rs
             }
             Effect::CreatureFromLibraryOrGraveyardMvAtMostX => {
-                let p = item.controller;
-                self.lppd_searching(p); // Leonin Arbiter (game/lp_pd.rs)
                 let pick = Pick::CreatureManaValueAtMost(item.x as u32);
-                self.shuffle_library(p);
-                let cards: Vec<ObjId> = self.players[p]
-                    .library
-                    .iter()
-                    .chain(&self.players[p].graveyard)
-                    .copied()
-                    .filter(|&c| self.picks(c, pick))
-                    .collect();
-                if self.w4cacttrig.on && cards.is_empty() {
-                    self.w4cacttrig_searching(p); // not asked (game/w4c_acttrig.rs)
-                }
-                if !cards.is_empty() {
-                    self.ask(
-                        p,
-                        Decision::LookPick {
-                            cards,
-                            pick,
-                            to: LookTo::Battlefield,
-                            rest: None,
-                        },
-                    );
-                }
+                self.w4b5_ask_zones(item.controller, src, pick, LookTo::Battlefield);
+                // game/w4c_bugs5.rs
             }
             Effect::PumpAllX { who } => {
                 let x = item.x as i32;
@@ -38511,10 +38487,8 @@ impl Game {
                 }
             }
             Effect::SearchLibraryOrGraveyardInstantOrSorcery => {
-                self.ask(
-                    item.controller,
-                    Decision::SearchLibraryOrGraveyardInstantOrSorcery,
-                );
+                let pick = Pick::InstantOrSorcery;
+                self.w4b5_ask_zones(item.controller, src, pick, LookTo::Hand); // game/w4c_bugs5.rs
             }
             Effect::CreateTokensPerTokenCreatedThisTurn { def } => {
                 let p = item.controller;
@@ -40806,6 +40780,9 @@ impl Game {
                 if self.w3cg.stay_tapped != 0 {
                     self.w3cg_untap_step(a); // Pollen Lullaby (game/w3c_g.rs)
                 }
+                let skipped =
+                    self.skip_next_untap[a] || (!self.lppa.watch.is_empty() && self.lppa_skip_untap());
+                self.w4b5_untap_begins(a, skipped); // exerted permanents (game/w4c_bugs5.rs)
                 let savor = std::mem::take(&mut self.skip_next_untap[a]);
                 if savor || (!self.lppa.watch.is_empty() && self.lppa_skip_untap()) {
                     for id in self.permanents(a).collect::<Vec<_>>() {
@@ -40896,6 +40873,7 @@ impl Game {
                         }
                     }
                 }
+                self.w4b5_untap_done(a); // game/w4c_bugs5.rs
                 self.players[a].lands_played = 0;
                 if moon_lands.len() > 1 {
                     // Winter Moon / Winter Orb: the player picks the one to untap (CR 502.3); then the upkeep.
@@ -42823,6 +42801,7 @@ impl Game {
             self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
+            self.w4b5.died_now.clear();
             self.work();
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
@@ -42882,6 +42861,9 @@ impl Game {
                 }
             }
             dies.extend(self.legend_rule_losers());
+            if self.n_players() > 2 {
+                self.w4b5_auras_on_left_players(&mut dies); // CR 704.5m (game/w4c_bugs5.rs)
+            }
             // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
             // of it waiting or on the stack, is sacrificed.
             for &id in &self.battlefield {

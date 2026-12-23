@@ -314,10 +314,7 @@ impl Game {
             }
             LpPcEffect::ExertSelfHasteRed => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    let turn = self.turn;
-                    let o = self.obj_mut(src);
-                    o.exerted_turn = Some(turn);
-                    o.skip_untap = true; // CR 701.43a: it won't untap during your next untap step
+                    self.w4b5_exert(src, p); // CR 701.43a: it won't untap during your next untap step
                 }
                 let (turn, step) = (self.turn, self.step);
                 self.lppc.haste_red.retain(|e| (e.1, e.2) == (turn, step));

@@ -162,7 +162,7 @@ impl Game {
                 }
             }
             LpAEffect::RollD4ReturnSourceOn1 => {
-                if self.obj(src).zone != Zone::Graveyard {
+                if self.obj(src).zone != Zone::Graveyard || !self.still_same_source(item) {
                     return;
                 }
                 if self.roll_die(4) == 1 && self.obj(src).zone == Zone::Graveyard {

@@ -8,10 +8,9 @@
 //!   surveil with an empty library is one; surveil 0 isn't.
 //! - **Scry** (CR 701.22), [`Game::w4cacttrig_scried`]: `Effect::Scry`, `Effect::ScryXTargetPlayer`
 //!   and `Game::scry_now`, with the number of cards looked at.
-//! - **Search** (CR 701.23), [`Game::w4cacttrig_searching`]: a player searching their own library.
-//!   `Game::ask` reports every library-search decision; `finish_search` and the searches that can
-//!   finish without asking report themselves. One resolution's search is one event until that
-//!   library is shuffled. A player who can't search (Stranglehold, an unpaid Leonin Arbiter) didn't.
+//! - **Search** (CR 701.23), [`Game::w4cacttrig_searched`]: `Game::w4b5_searches`
+//!   (game/w4c_bugs5.rs), once for each time a player really searches their own library. One who
+//!   can't (Stranglehold, an unpaid Leonin Arbiter), or who declines a "may search", didn't.
 //! - **Shuffle** (CR 701.24), [`Game::w4cacttrig_shuffled_own`], when the player who shuffles also
 //!   controls the ability that caused it. `Game::shuffle_library` is only ever called by the spell or
 //!   ability resolving, so that one's controller; a spell that shuffles itself in once resolved, its
@@ -38,42 +37,20 @@
 //! in the one place a card is drawn.
 //!
 //! # Caps
-//! - "Search your library and/or graveyard" (Finale of Devastation, Invasion of Ikoria) counts as
-//!   searching the library even if the player only wants the graveyard: the engine always searches
-//!   the library and shuffles. River Song then triggers when it shouldn't.
-//! - Leonin Arbiter: a search that would find nothing can finish without asking, and then the {2}
-//!   isn't offered, so an unpaid search there still counts. River Song then triggers when it
-//!   shouldn't. (Offered and refused, it doesn't count.)
-//! - "You may search" asked as one question with what to find (Remembrance, Light-Paws, Sovereigns of
-//!   Lost Alara) counts even if the answer is to find nothing, since declining to search and failing
-//!   to find are the same answer. River Song triggers for the player who declined.
+//! - Leonin Arbiter: a search with nothing to find can finish without asking, and then the {2} isn't
+//!   offered. It doesn't count as a search, so River Song misses one the player would have paid for.
 //! - A creature that left before it would explore doesn't (`Effect::Explore` needs it there), so
 //!   Merfolk Cave-Diver and Nicanzil don't trigger, though by their rulings it still explores.
 //!
 //! Every hook does nothing unless a card with one of these pieces is in the game
 //! ([`W4cActtrigState::on`]), so every other game runs exactly as before.
 //!
-//! # Merging lane bugs5 (delete this section once done)
-//! Written from reading core-w4-bugs5 at 04a317fb, neither side compiled. Its `w4b5_searches`
-//! (game/w4c_bugs5.rs) is the one place that knows a player really searched their own library.
-//! - Add there, after its `fire_opponents_of`: `if self.w4cacttrig.on { self.fire_opponents_of(p,
-//!   When::W4cActtrig(W4cActtrigWhen::OpponentScriesSurveilsOrSearches), None); }`.
-//! - Where the two conflict over a search (`ask`, `finish_search`, the searches with nothing to ask,
-//!   the two "library and/or graveyard" effects), take bugs5's side whole.
-//! - Delete `w4cacttrig_searching`, all its calls, `W4cActtrigState::searching` with the lines that
-//!   clear it, and this lane's `if` in `lppd_searching`. The calls in d3.rs, grow5.rs, grow13.rs,
-//!   lp_g.rs and lp_h.rs merge without a conflict: left in, those searches trigger River Song twice.
-//! - Keep `w4cacttrig_shuffled` at the end of `shuffle_library`, after bugs5's early return: a
-//!   declined search doesn't shuffle, so Widespread Panic doesn't trigger.
-//! - Not a search, but it conflicts too: `Effect::Evolve`. Take bugs5's `w4b5_evolve`, and call
-//!   `w4cacttrig_evolved(src)` in it if the counters went up, or "evolves" is never seen there.
-//! - Caps: the first goes (the player says if the library is searched). The third goes for the cards
-//!   in bugs5's `MAY_SEARCH`. The second turns around: an unpaid search with nothing to find doesn't
-//!   count, but the {2} still isn't offered, so River Song can miss one the player would have paid for.
-//! - Tests (bolt-cards/tests/w4_c_acttrig.rs): with nothing to find, Sovereigns of Lost Alara,
-//!   Remembrance and Doubling Chant now offer `No` (decline) before `Yes` (search), so
-//!   `searches_once` must answer `Yes` there to keep its one trigger. Add: `No` gives no trigger and
-//!   no shuffle, and the same for Finale of Devastation with only the graveyard searched.
+//! # Merged with lane bugs5
+//! On top of core-w4-bugs5 at 891d80b6. bugs5's side was taken wherever both reported a search, and
+//! this lane's own tracking of searches is gone. Two calls were added to game/w4c_bugs5.rs:
+//! [`Game::w4cacttrig_searched`] in `w4b5_searches`, and [`Game::w4cacttrig_evolved`] in
+//! `w4b5_evolve`, which now resolves `Effect::Evolve`. `shuffle_library` returns early for a search
+//! that never happened, before it reports a shuffle here.
 
 use super::*;
 
@@ -160,8 +137,6 @@ pub struct W4cActtrigState {
     pub on: bool,
     /// The turn each player last surveiled.
     surveiled: [u32; MAX_SEATS],
-    /// The search going on: its player, the turn and the source of the spell or ability resolving.
-    searching: Option<(PlayerId, u32, Option<ObjId>)>,
     /// Exerted permanents: each with its zone-change count and the player whose next untap step it
     /// doesn't untap in.
     exerted: Vec<(ObjId, u32, PlayerId)>,
@@ -227,39 +202,19 @@ impl Game {
 
     // ---- searching and shuffling ----
 
-    /// `p` searches their own library. The same search asked again, or finishing, isn't another one.
-    pub(super) fn w4cacttrig_searching(&mut self, p: PlayerId) {
-        if self.lppd.arbiter_refused == Some(self.lppd_search_key(p)) {
-            return; // they can't search (Stranglehold, Leonin Arbiter): nothing was searched
-        }
-        let barred = self.opponents(p).any(|q| {
-            self.permanents(q)
-                .any(|x| self.def_of(x).gr_pc.opponents_cant_search && !self.lost_abilities(x))
-        });
-        if barred {
-            return; // Stranglehold again: a search that finished without asking
-        }
-        let source = self.resolving.as_ref().map(|r| r.item.source);
-        let search = Some((p, self.turn, source));
-        if self.w4cacttrig.searching == search {
-            return;
-        }
-        self.w4cacttrig.searching = search;
+    /// `p` really searched their own library: once for each search (game/w4c_bugs5.rs).
+    pub(super) fn w4cacttrig_searched(&mut self, p: PlayerId) {
         let theirs = when(W4cActtrigWhen::OpponentScriesSurveilsOrSearches);
         self.fire_opponents_of(p, theirs, None);
     }
 
-    /// A spell or ability starts to resolve: any search it does is a new one, also by the same source.
+    /// A spell or ability starts to resolve: nothing has explored in it yet.
     pub(super) fn w4cacttrig_resolving(&mut self) {
-        self.w4cacttrig.searching = None;
         self.w4cacttrig.explored = false;
     }
 
     /// `p`'s library was just shuffled by the spell or ability resolving.
     pub(super) fn w4cacttrig_shuffled(&mut self, p: PlayerId) {
-        if self.w4cacttrig.searching.is_some_and(|s| s.0 == p) {
-            self.w4cacttrig.searching = None;
-        }
         if self.resolving.as_ref().is_some_and(|r| r.item.controller == p) {
             self.w4cacttrig_shuffled_own(p);
         }

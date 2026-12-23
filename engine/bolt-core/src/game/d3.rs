@@ -588,12 +588,10 @@ impl Game {
         picks: u8,
         to_hand: bool,
     ) {
-        if self.w4cacttrig.on {
-            self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
-        }
         if self.grpc.on && self.grpc7_different_names_finish(p, &found) {
             return; // Omenpath Journey: exiled with it (game/gr_pc7.rs)
         }
+        self.w4b5_search_finished(p);
         self.shuffle_library(p);
         if found.is_empty() || (exactly && found.len() < max as usize) {
             return; // Burning-Rune Demon: exactly two, or nothing

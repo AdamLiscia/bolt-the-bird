@@ -216,6 +216,12 @@ impl Game {
         };
         let more = match k.kind {
             G13PickKind::ChooseType | G13PickKind::PayLife => true,
+            // "You may search" is asked even with nothing to find (game/w4c_bugs5.rs).
+            G13PickKind::LibraryToHand | G13PickKind::LibraryToBattlefield
+                if k.chosen.is_empty() && self.w4b5_may_search(k.player) =>
+            {
+                true
+            }
             _ => (k.chosen.len() as u8) < k.max && !self.g13_offer(k).is_empty(),
         };
         if more {
@@ -364,25 +370,21 @@ impl Game {
                 self.put_among_rest(p, rest, false);
             }
             G13PickKind::LibraryToHand => {
-                if self.w4cacttrig.on {
-                    self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
-                }
                 for c in k.chosen {
                     if self.obj(c).zone == Zone::Library {
                         self.move_to(c, Zone::Hand);
                     }
                 }
+                self.w4b5_search_finished(p);
                 self.shuffle_library(p);
             }
             G13PickKind::LibraryToBattlefield => {
-                if self.w4cacttrig.on {
-                    self.w4cacttrig_searching(p); // game/w4c_acttrig.rs
-                }
                 for c in k.chosen {
                     if self.obj(c).zone == Zone::Library {
                         self.move_to(c, Zone::Battlefield);
                     }
                 }
+                self.w4b5_search_finished(p);
                 self.shuffle_library(p);
             }
             G13PickKind::HandToBattlefield => {
@@ -720,7 +722,7 @@ impl Game {
                 self.g13_start(k);
             }
             G13Effect::ReturnSelfAttacking => {
-                if self.obj(src).zone != Zone::Graveyard {
+                if self.obj(src).zone != Zone::Graveyard || !self.still_same_source(item) {
                     return;
                 }
                 self.move_to_under(src, p);

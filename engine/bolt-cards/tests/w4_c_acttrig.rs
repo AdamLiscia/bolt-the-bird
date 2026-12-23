@@ -11,7 +11,7 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::MAX_SEATS;
+use bolt_core::game::{LpPbWhy, MAX_SEATS};
 use bolt_core::{
     Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, Step, Target, W4cActtrigAsk,
     Zone,
@@ -886,33 +886,158 @@ fn the_hooks_are_inert_without_the_cards() {
 
 // ---- Every search hook, once each ----
 
-/// Seat 2 searches its library with `search` while seat 0 has River Song: one trigger, for seat 2,
-/// with nothing to find (`found` left out) and with `found` in the library.
+/// The first legal answer, but a "may search" with nothing to find is searched (`Yes`), not declined.
+fn searching(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l == [Action::No, Action::Yes] {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+/// Seat 2 searches its library with `search` while seat 0 has River Song and seat 3 Archivist of
+/// Oghma ("whenever an opponent searches their library, you gain 1 life and draw a card"): one trigger
+/// of each, for seat 2, with nothing to find (`found` left out) and with `found` in the library.
 fn searches_once(label: &str, found: &[&str], search: impl Fn(&mut Game)) {
     for lib in [&[][..], found] {
         let mut g = multi(4);
         let river = put(&mut g, 0, "River Song");
+        put(&mut g, 3, "Archivist of Oghma");
         turn_of(&mut g, 4, 2);
         for name in lib {
             g.add_card(2, cid(name), Zone::Library);
         }
+        let cards = g.players[3].hand.len();
         search(&mut g);
-        settle(&mut g);
+        run(&mut g, searching);
         assert_eq!(counters(&g, river), 1, "{label}, {lib:?}: one search");
-        assert_eq!(life(&g), [40, 40, 37, 40], "{label}, {lib:?}: seat 2's");
+        assert_eq!(
+            life(&g),
+            [40, 40, 37, 41],
+            "{label}, {lib:?}: seat 2's, once each"
+        );
+        assert_eq!(g.players[3].hand.len(), cards + 1, "{label}, {lib:?}: Archivist");
     }
 }
 
-/// `ask_attach_aura`. The attack is on hold: nobody has been dealt combat damage yet.
+/// Cards whose "you may search" is one question with what to find, each with a card it finds.
+const MAY_SEARCH: [(&str, &str); 3] = [
+    ("Sovereigns of Lost Alara", "Wingspan Stride"),
+    ("Remembrance", "Grizzly Bears"),
+    ("Doubling Chant", "Grizzly Bears"),
+];
+
+/// Seat 2 has `name` ask its "may search" once what's on the stack resolves.
+fn start_may_search(g: &mut Game, name: &str) {
+    let bears = put(g, 2, "Grizzly Bears");
+    match name {
+        // The attack is on hold: nobody has been dealt combat damage yet.
+        "Sovereigns of Lost Alara" => {
+            put(g, 2, name);
+            to_attackers(g);
+            attack(g, bears, 1);
+            act(g, Action::FinishAttacks);
+        }
+        "Remembrance" => {
+            put(g, 2, name);
+            let c = hand(g, 2, "Murder");
+            act(g, Action::Cast(c));
+            act(g, Action::Target(Target::Object(bears)));
+        }
+        _ => {
+            let c = hand(g, 2, name);
+            act(g, Action::Cast(c));
+        }
+    }
+}
+
+/// `Game::finish_search`, the search most cards use.
+#[test]
+fn river_song_and_archivist_see_a_land_search_once() {
+    searches_once("Rampant Growth", &["Forest"], |g| {
+        let c = hand(g, 2, "Rampant Growth");
+        act(g, Action::Cast(c));
+    });
+}
+
+/// `ask_attach_aura`.
 #[test]
 fn river_song_sees_the_aura_search_once() {
-    searches_once("Sovereigns of Lost Alara", &["Wingspan Stride"], |g| {
-        put(g, 2, "Sovereigns of Lost Alara");
-        let bears = put(g, 2, "Grizzly Bears");
-        to_attackers(g);
-        attack(g, bears, 1);
-        act(g, Action::FinishAttacks);
+    let (name, aura) = MAY_SEARCH[0];
+    searches_once(name, &[aura], |g| start_may_search(g, name));
+}
+
+/// CR 701.23: declining a "may search" isn't searching, and nothing is shuffled. Searching and finding
+/// nothing is a search, and shuffles.
+#[test]
+fn a_declined_search_is_no_search_and_no_shuffle() {
+    for (name, card) in MAY_SEARCH {
+        for (answer, n) in [(Action::No, 0), (Action::Yes, 1)] {
+            let mut g = multi(4);
+            let river = put(&mut g, 0, "River Song");
+            put(&mut g, 0, "Widespread Panic");
+            put(&mut g, 3, "Archivist of Oghma");
+            turn_of(&mut g, 4, 2);
+            let found = g.add_card(2, cid(card), Zone::Library);
+            start_may_search(&mut g, name);
+            let order = g.players[2].library.clone();
+            let mut offered = 0;
+            let panic = panicked(&mut g, |g| {
+                let l = g.legal_actions();
+                if l.contains(&Action::Pick(found)) && l.contains(&Action::Yes) {
+                    offered += 1;
+                    assert!(l.contains(&answer), "{name}: {l:?}");
+                    return answer;
+                }
+                l[0]
+            });
+            assert_eq!(offered, 1, "{name}, {answer:?}: asked once");
+            assert_eq!(g.obj(found).zone, Zone::Library, "{name}, {answer:?}");
+            assert_eq!(counters(&g, river), n, "{name}, {answer:?}: River Song");
+            assert_eq!(life(&g), [40, 40, 40 - 3 * n, 40 + n], "{name}, {answer:?}");
+            assert_eq!(panic, vec![2; n as usize], "{name}, {answer:?}: Widespread Panic");
+            if n == 0 {
+                assert_eq!(g.players[2].library, order, "{name}: not shuffled");
+            }
+        }
+    }
+}
+
+/// "Search your library and/or graveyard": only the graveyard is searched, so the library isn't
+/// shuffled and nobody sees a library search.
+#[test]
+fn finale_of_devastation_searching_only_the_graveyard_is_no_library_search() {
+    let mut g = multi(4);
+    let river = put(&mut g, 0, "River Song");
+    put(&mut g, 0, "Widespread Panic");
+    put(&mut g, 3, "Archivist of Oghma");
+    turn_of(&mut g, 4, 2);
+    let deep = g.add_card(2, cid("Grizzly Bears"), Zone::Library);
+    let dead = graveyard(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 2, "Finale of Devastation");
+    let order = g.players[2].library.clone();
+    act(&mut g, Action::CastX(c, 2));
+    let mut asked = 0;
+    let panic = panicked(&mut g, |g| {
+        if let Some(Decision::LpPbAsk {
+            why: LpPbWhy::SearchLibraryToo,
+            ..
+        }) = g.decision
+        {
+            asked += 1;
+            return Action::No;
+        }
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::Pick(deep)), "the library isn't searched");
+        l[0]
     });
+    assert_eq!(asked, 1);
+    assert_eq!(g.obj(dead).zone, Zone::Battlefield);
+    assert_eq!(g.players[2].library, order, "not shuffled");
+    assert_eq!(counters(&g, river), 0);
+    assert_eq!(life(&g), [40; 4]);
+    assert!(panic.is_empty(), "Widespread Panic");
 }
 
 #[test]
@@ -955,15 +1080,9 @@ fn river_song_sees_the_different_names_search_once() {
 /// game/grow13.rs: a card to hand (Remembrance), cards onto the battlefield (Doubling Chant).
 #[test]
 fn river_song_sees_the_grow13_searches_once() {
-    searches_once("Remembrance", &["Grizzly Bears"], |g| {
-        put(g, 2, "Remembrance");
-        let bears = put(g, 2, "Grizzly Bears");
-        play(g, 2, "Murder", pick(vec![Target::Object(bears)]));
-    });
-    searches_once("Doubling Chant", &["Grizzly Bears"], |g| {
-        put(g, 2, "Grizzly Bears");
-        play(g, 2, "Doubling Chant", first);
-    });
+    for &(name, card) in &MAY_SEARCH[1..] {
+        searches_once(name, &[card], |g| start_may_search(g, name));
+    }
 }
 
 /// game/grow5.rs: any number of Dragons onto the battlefield.
@@ -976,8 +1095,7 @@ fn river_song_sees_sarkhans_search_once() {
     });
 }
 
-/// "Search your library and/or graveyard": the engine always searches the library (a cap listed in
-/// game/w4c_acttrig.rs).
+/// "Search your library and/or graveyard", with the library searched too (the first answer, `Yes`).
 #[test]
 fn river_song_sees_the_library_or_graveyard_searches_once() {
     for name in [

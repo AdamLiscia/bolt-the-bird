@@ -1,0 +1,209 @@
+# core lane bugs5 (branch core-w4-bugs5, base a3fa55aa): live cards whose behaviour changes.
+Sycorax Commander	opponents face the villainous choice in APNAP order (three or more players, not on its controller's turn)
+Kozilek's Command	with X = 0, "scries X" is no scry: "whenever you scry" doesn't trigger
+# "Enters with a finality counter" no longer stays with the card once that cast or return is over.
+Meathook Massacre II	a creature it returned, bounced and cast again, has no finality counter
+Scavenger's Talent	a creature it returned, bounced and cast again, has no finality counter
+Hundred-Battle Veteran	countered after a cast from the graveyard, then cast from the hand: no finality counter
+Storied Veteran	countered after a cast from the graveyard, then cast from the hand: no finality counter
+Tarrian's Journal // The Tomb of Aclazotz	a creature spell cast with it and countered has no finality counter when cast again
+# Three or more players: an Aura enchanting a player who left goes to its owner's graveyard.
+Curse of Disturbance	leaves the battlefield when the enchanted player leaves the game
+Curse of Echoes	leaves the battlefield when the enchanted player leaves the game
+Curse of Opulence	leaves the battlefield when the enchanted player leaves the game
+Curse of Verbosity	leaves the battlefield when the enchanted player leaves the game
+Maddening Hex	leaves the battlefield when the enchanted player leaves the game
+Paradox Haze	leaves the battlefield when the enchanted player leaves the game
+Tenuous Truce	leaves the battlefield when the enchanted player leaves the game
+# An ability that moves its own card out of the graveyard only finds the object it was about (CR 400.7).
+Abzan Devotee	its ability can't find the card once it left the graveyard and came back
+Academy Rector	its ability can't find the card once it left the graveyard and came back
+Aclazotz, Deepest Betrayal // Temple of the Dead	its ability can't find the card once it left the graveyard and came back
+Advanced Reconstruction	its ability can't find the card once it left the graveyard and came back
+Altar of the Wretched // Wretched Bonemass	its ability can't find the card once it left the graveyard and came back
+Anathemancer	its ability can't find the card once it left the graveyard and came back
+Angelic Destiny	its ability can't find the card once it left the graveyard and came back
+Arden Angel	its ability can't find the card once it left the graveyard and came back
+Aspect of Mongoose	its ability can't find the card once it left the graveyard and came back
+Avacyn, Angel of Horror	its ability can't find the card once it left the graveyard and came back
+Blessed Ghoul	its ability can't find the card once it left the graveyard and came back
+Bloodghast	its ability can't find the card once it left the graveyard and came back
+Bloodsoaked Champion	its ability can't find the card once it left the graveyard and came back
+Cauldron Familiar	its ability can't find the card once it left the graveyard and came back
+Cavalier of Thorns	its ability can't find the card once it left the graveyard and came back
+Chronomancer	its ability can't find the card once it left the graveyard and came back
+Cityscape Leveler	its ability can't find the card once it left the graveyard and came back
+Crown of Skemfar	its ability can't find the card once it left the graveyard and came back
+Deathless Pilot	its ability can't find the card once it left the graveyard and came back
+Dread	its ability can't find the card once it left the graveyard and came back
+Drownyard Temple	its ability can't find the card once it left the graveyard and came back
+Endless Cockroaches	its ability can't find the card once it left the graveyard and came back
+Endless Evil	its ability can't find the card once it left the graveyard and came back
+Enduring Courage	its ability can't find the card once it left the graveyard and came back
+Enduring Innocence	its ability can't find the card once it left the graveyard and came back
+Enduring Tenacity	its ability can't find the card once it left the graveyard and came back
+Enduring Vitality	its ability can't find the card once it left the graveyard and came back
+Epochrasite	its ability can't find the card once it left the graveyard and came back
+Eternal Dragon	its ability can't find the card once it left the graveyard and came back
+Evershrike's Gift	its ability can't find the card once it left the graveyard and came back
+Fantastic Elasticity	its ability can't find the card once it left the graveyard and came back
+First-Sphere Gargantua	its ability can't find the card once it left the graveyard and came back
+Fool's Demise	its ability can't find the card once it left the graveyard and came back
+Forsaken Miner	its ability can't find the card once it left the graveyard and came back
+Fortitude	its ability can't find the card once it left the graveyard and came back
+Furious Forebear	its ability can't find the card once it left the graveyard and came back
+Gallia, Tragic Host	its ability can't find the card once it left the graveyard and came back
+Glen Elendra Archmage	its ability can't find the card once it left the graveyard and came back
+Gollum the Abandoned	its ability can't find the card once it left the graveyard and came back
+Gollum, Patient Plotter	its ability can't find the card once it left the graveyard and came back
+Grafted Butcher	its ability can't find the card once it left the graveyard and came back
+Greenwarden of Murasa	its ability can't find the card once it left the graveyard and came back
+Gryff's Boon	its ability can't find the card once it left the graveyard and came back
+Hexmark Destroyer	its ability can't find the card once it left the graveyard and came back
+Hormagaunt Horde	its ability can't find the card once it left the graveyard and came back
+Jarad, Golgari Lich Lord	its ability can't find the card once it left the graveyard and came back
+Kitchen Finks	its ability can't find the card once it left the graveyard and came back
+Kogla and Yidaro	its ability can't find the card once it left the graveyard and came back
+Krosan Warchief	its ability can't find the card once it left the graveyard and came back
+Lembas	its ability can't find the card once it left the graveyard and came back
+Lesser Masticore	its ability can't find the card once it left the graveyard and came back
+Lokhust Heavy Destroyer	its ability can't find the card once it left the graveyard and came back
+Merchant of Many Hats	its ability can't find the card once it left the graveyard and came back
+Moldgraf Monstrosity	its ability can't find the card once it left the graveyard and came back
+Nether Traitor	its ability can't find the card once it left the graveyard and came back
+Nine-Lives Familiar	its ability can't find the card once it left the graveyard and came back
+Nurgle's Rot	its ability can't find the card once it left the graveyard and came back
+Ojer Axonil, Deepest Might // Temple of Power	its ability can't find the card once it left the graveyard and came back
+Ojer Kaslem, Deepest Growth // Temple of Cultivation	its ability can't find the card once it left the graveyard and came back
+Ojer Taq, Deepest Foundation // Temple of Civilization	its ability can't find the card once it left the graveyard and came back
+Otharri, Suns' Glory	its ability can't find the card once it left the graveyard and came back
+Otherworldly Escort	its ability can't find the card once it left the graveyard and came back
+Paramecia Coloniex	its ability can't find the card once it left the graveyard and came back
+Perennial Behemoth	its ability can't find the card once it left the graveyard and came back
+Persistent Marshstalker	its ability can't find the card once it left the graveyard and came back
+Phyrexian Gargantua	its ability can't find the card once it left the graveyard and came back
+Poxwalkers	its ability can't find the card once it left the graveyard and came back
+Priest of Fell Rites	its ability can't find the card once it left the graveyard and came back
+Project Deathlok Soldier	its ability can't find the card once it left the graveyard and came back
+Puppeteer Clique	its ability can't find the card once it left the graveyard and came back
+Putrid Goblin	its ability can't find the card once it left the graveyard and came back
+Rancor	its ability can't find the card once it left the graveyard and came back
+Reassembling Skeleton	its ability can't find the card once it left the graveyard and came back
+Relentless Dead	its ability can't find the card once it left the graveyard and came back
+Royal Warden	its ability can't find the card once it left the graveyard and came back
+Salvation Colossus	its ability can't find the card once it left the graveyard and came back
+Sandbender Scavengers	its ability can't find the card once it left the graveyard and came back
+Sandman, Shifting Scoundrel	its ability can't find the card once it left the graveyard and came back
+Sanitarium Skeleton	its ability can't find the card once it left the graveyard and came back
+Sekki, Seasons' Guide	its ability can't find the card once it left the graveyard and came back
+Serra Avatar	its ability can't find the card once it left the graveyard and came back
+Skorpekh Lord	its ability can't find the card once it left the graveyard and came back
+Skyfisher Spider	its ability can't find the card once it left the graveyard and came back
+Solemn Doomguide	its ability can't find the card once it left the graveyard and came back
+Spine of Ish Sah	its ability can't find the card once it left the graveyard and came back
+Spit Flame	its ability can't find the card once it left the graveyard and came back
+Squee, Goblin Nabob	its ability can't find the card once it left the graveyard and came back
+Summoned Dromedary	its ability can't find the card once it left the graveyard and came back
+Teacher's Pest	its ability can't find the card once it left the graveyard and came back
+Terisian Mindbreaker	its ability can't find the card once it left the graveyard and came back
+The Balrog of Moria	its ability can't find the card once it left the graveyard and came back
+The Locust God	its ability can't find the card once it left the graveyard and came back
+The Scarab God	its ability can't find the card once it left the graveyard and came back
+Tri-Sentinel, Act of Vengeance	its ability can't find the card once it left the graveyard and came back
+Tunnel Rats	its ability can't find the card once it left the graveyard and came back
+Unshakable Tail	its ability can't find the card once it left the graveyard and came back
+Unstoppable Slasher	its ability can't find the card once it left the graveyard and came back
+Urza's Factory	its ability can't find the card once it left the graveyard and came back
+Vigor	its ability can't find the card once it left the graveyard and came back
+Voidwing Hybrid	its ability can't find the card once it left the graveyard and came back
+Winter Soldier, Reborn Avenger	its ability can't find the card once it left the graveyard and came back
+Woodfall Primus	its ability can't find the card once it left the graveyard and came back
+World Breaker	its ability can't find the card once it left the graveyard and came back
+Worldspine Wurm	its ability can't find the card once it left the graveyard and came back
+@text	(?i)\b(undying|persist|unearth)\b	its ability can't find the card once it left the graveyard and came back
+Furious Forebear	doesn't trigger for creatures that die at the same time as it
+# Watch spells being cast; an Adventure, Omen or split half counts with its own type, cost and mana value.
+Arcane Bombardment	sees an Adventure, Omen or split half as that half, not as the card's other face
+Colorstorm Stallion	sees an Adventure, Omen or split half as that half, not as the card's other face
+Curse of Echoes	sees an Adventure, Omen or split half as that half, not as the card's other face
+Donal, Herald of Wings	sees an Adventure, Omen or split half as that half, not as the card's other face
+Double Down	sees an Adventure, Omen or split half as that half, not as the card's other face
+Double Vision	sees an Adventure, Omen or split half as that half, not as the card's other face
+Eye of the Storm	sees an Adventure, Omen or split half as that half, not as the card's other face
+Fin Fang Foom	sees an Adventure, Omen or split half as that half, not as the card's other face
+Jackal, Genius Geneticist	sees an Adventure, Omen or split half as that half, not as the card's other face
+Mirrorwing Dragon	sees an Adventure, Omen or split half as that half, not as the card's other face
+Muddle, the Ever-Changing	sees an Adventure, Omen or split half as that half, not as the card's other face
+Nalfeshnee	sees an Adventure, Omen or split half as that half, not as the card's other face
+Owlin Spiralmancer	sees an Adventure, Omen or split half as that half, not as the card's other face
+Sevinne, the Chronoclasm	sees an Adventure, Omen or split half as that half, not as the card's other face
+The Sixth Doctor	sees an Adventure, Omen or split half as that half, not as the card's other face
+Zada, Hedron Grinder	sees an Adventure, Omen or split half as that half, not as the card's other face
+# Evolve: no trigger for a creature that isn't bigger; last known power and toughness if it left.
+Dinosaur Egg	evolve only triggers for a bigger creature, and still counts one that left
+Experiment One	evolve only triggers for a bigger creature, and still counts one that left
+Fathom Mage	evolve only triggers for a bigger creature, and still counts one that left
+Gyre Sage	evolve only triggers for a bigger creature, and still counts one that left
+Hulkling, Burgeoning Bruiser	evolve only triggers for a bigger creature, and still counts one that left
+Pollywog Prodigy	evolve only triggers for a bigger creature, and still counts one that left
+Ray Fillet, Wave Warrior	evolve only triggers for a bigger creature, and still counts one that left
+Scurry Oak	evolve only triggers for a bigger creature, and still counts one that left
+Combat Celebrant	exerted (or not) as attackers are declared, not as a trigger resolves; exerted, it misses only the exerting player's next untap step
+Arena of Glory	exerted, it misses only the exerting player's next untap step
+# "Whenever an opponent searches their library": every search, and only one that happened. A player who can't
+# search (Stranglehold, Leonin Arbiter unpaid) doesn't, and with "you may search ... then shuffle" doesn't shuffle.
+Archivist of Oghma	triggers for every search of an opponent's own library, not for one that couldn't happen
+Wan Shi Tong, Librarian	triggers for every search of an opponent's own library, not for one that couldn't happen
+Leonin Arbiter	unpaid, a "you may search" doesn't shuffle; more searches ask for the {2}
+Stranglehold	a "you may search" that can't happen doesn't shuffle; more searches are stopped
+Aven Mindcensor	more searches are kept to the top four cards
+Opposition Agent	more searches are controlled
+Doubling Chant	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Intuition	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Praetor's Grasp	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Remembrance	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Sarkhan Unbroken	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Sarkhan, Dragonsoul	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Transmute Artifact	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+# "Your library and/or graveyard": the player says which zones are searched; the library is only shuffled if searched.
+Finale of Devastation	asks whether the library is searched too
+Invasion of Arcavios // Invocation of the Founders	asks whether the library is searched too
+Invasion of Ikoria // Zilortha, Apex of Ikoria	asks whether the library is searched too
+Sanctum of All	its library search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+# "May search": declining (No) and searching but finding nothing (Yes) are two answers; declining neither shuffles nor counts as a search.
+Arcum Dagsson	declining its search is its own answer: no shuffle, no search
+Assassin's Trophy	declining its search is its own answer: no shuffle, no search
+Avengers Disassembled	declining its search is its own answer: no shuffle, no search
+Boseiju, Who Endures	declining its search is its own answer: no shuffle, no search
+Burning-Rune Demon	declining its search is its own answer: no shuffle, no search
+Changeling Wayfinder	declining its search is its own answer: no shuffle, no search
+Claim Jumper	declining its search is its own answer: no shuffle, no search
+Demolition Field	declining its search is its own answer: no shuffle, no search
+Doubling Chant	declining its search is its own answer: no shuffle, no search
+Erode	declining its search is its own answer: no shuffle, no search
+Farhaven Elf	declining its search is its own answer: no shuffle, no search
+Ghost Quarter	declining its search is its own answer: no shuffle, no search
+Goblin Engineer	declining its search is its own answer: no shuffle, no search
+Knight of the White Orchid	declining its search is its own answer: no shuffle, no search
+Krosan Tusker	declining its search is its own answer: no shuffle, no search
+Light-Paws, Emperor's Voice	declining its search is its own answer: no shuffle, no search
+Mycosynth Wellspring	declining its search is its own answer: no shuffle, no search
+Path to Exile	declining its search is its own answer: no shuffle, no search
+Pattern of Rebirth	declining its search is its own answer: no shuffle, no search
+Pilgrim's Eye	declining its search is its own answer: no shuffle, no search
+Price of Freedom	declining its search is its own answer: no shuffle, no search
+Ratcatcher	declining its search is its own answer: no shuffle, no search
+Remembrance	declining its search is its own answer: no shuffle, no search
+Sandworm	declining its search is its own answer: no shuffle, no search
+Sovereigns of Lost Alara	declining its search is its own answer: no shuffle, no search
+Space Marine Scout	declining its search is its own answer: no shuffle, no search
+Strixhaven Skycoach	declining its search is its own answer: no shuffle, no search
+Sundering Eruption // Volcanic Fissure	declining its search is its own answer: no shuffle, no search
+Sylvan Ranger	declining its search is its own answer: no shuffle, no search
+Veteran Explorer	declining its search is its own answer: no shuffle, no search
+Viridian Emissary	declining its search is its own answer: no shuffle, no search
+Volatile Fault	declining its search is its own answer: no shuffle, no search
+Wave of Vitriol	declining its search is its own answer: no shuffle, no search
+Weird Harvest	declining its search is its own answer: no shuffle, no search
+White Orchid Phantom	declining its search is its own answer: no shuffle, no search
+Woodland Bellower	declining its search is its own answer: no shuffle, no search
