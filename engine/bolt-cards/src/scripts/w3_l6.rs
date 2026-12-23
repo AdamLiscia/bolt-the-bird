@@ -135,6 +135,19 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{5}", true, vec![], vec![tokens]);
             },
         ),
+        // The copy as Naga Fleshcrafter's; the counters as Hydras' "enters with X" (read off the
+        // card itself, so they're kept on the copy).
+        "Altered Ego" => s(
+            &[
+                "This spell can't be countered.",
+                "You may have this creature enter as a copy of any creature on the battlefield, except it enters with X additional +1/+1 counters on it.",
+            ],
+            |d, _| {
+                d.uncounterable = true;
+                d.enter_as_copy = true;
+                d.enters_with_x_counters = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -149,4 +162,5 @@ pub const W3_L6_SCRIPTED: &[&str] = &[
     "Ainok Bond-Kin",
     "Seraph of the Masses",
     "Orochi Hatchery",
+    "Altered Ego",
 ];

@@ -214,7 +214,46 @@ fn attack_with(g: &mut Game, attackers: &[ObjId]) {
 
 #[test]
 fn every_lane_w3_l6_card_is_supported() {
-    // Parked: see the report.
+    // Parked (each needs a bolt-core piece or a new token):
+    // Goblin Welder (no simultaneous swap of an artifact and an artifact card), Clavileño (no
+    // granted Demon type + dies trigger; token "4/3 white and black Vampire Demon, flying"), Aerith
+    // (no hand-or-battlefield-instead return by life gained), Overcharged Amalgam (no exploit),
+    // Terrasymbiosis (no +1/+1-only once-a-turn trigger carrying the amount), Flowerfoot Swordmaster
+    // (no valiant: targeted by your spell or ability), Chiss-Goria (no exile-five cast-artifact
+    // with affinity), Doubling Cube (no doubling of unspent mana), Alexios (no upkeep control
+    // passing, can't be sacrificed, can't attack its owner), Combat Research (no granted
+    // combat-damage draw, no legendary-only rider), Divine Intervention (no card-driven draw),
+    // Thranduil's Decree (no counter-to-exile castable for free), Crackling Drake (no P/T scale over
+    // graveyard and exile), TARDIS (no cascade/planeswalk), Killer Service (no end-step pay {2} and
+    // sacrifice a token), Guardian Scalelord (no backup), Phabine (no parley tokens + pump),
+    // Aboleth Spawn (no copy of an opponent's ETB trigger), Bitter Feud (no chosen-pair damage
+    // doubling), Shifting Shadow (no granted upkeep destroy-and-reattach), Scourge of Fleets (no
+    // bounce by toughness <= Islands), Healing Technique (no demonstrate), The Akroan War (no
+    // saga-duration control, forced attack, self-damage), Smirking Spelljacker (no exile-a-spell
+    // cast-later), Promise of Bunrei (no sacrifice-this-if-you-do gate: a second simultaneous death
+    // would make tokens without the sacrifice), Mass Diminish (no target player's creatures base 1/1
+    // until your next turn), Heartless Conscription (no exile-all playable with any mana), Sorin,
+    // Lord of Innistrad (no -6 destroy-and-steal; token "1/1 black Vampire, lifelink" missing),
+    // Dihada (no reveal-four legendary split + Treasures, no -11), Mirrorwing Dragon and Zada (no
+    // instant/sorcery targets-only-this copy per creature; Feather's trigger is noncreature),
+    // Prismari Pianist (token "1/1 blue and red Elemental"), Heron's Grace Champion (PumpSubtypeGrant
+    // includes itself; needs "other Humans"), Titania (no granted melee), Wibbly-wobbly (no time
+    // travel), Fathom Seer (morph cost isn't mana), The Binding of the Titans (no exile-two from
+    // graveyards gaining per creature), The Fifth Doctor (no didn't-attack-or-enter counters),
+    // Nightkin Ambusher (no unblockable while defender has rad), Sproutback Trudge (no cost less by
+    // life gained, no end-step cast from graveyard), Emmara Tandris (no prevention for creature
+    // tokens), Kurn (no X = opponents attacked), Dune Chanter (no Desert type grant + granted any
+    // mana), Fiery Justice (divided damage spans every slot, so the opponent slot can't be separate),
+    // Conversion Apparatus (no energy-paid mana ability), Caller of the Claw (Gadrak's count is every
+    // player's nontoken deaths, not yours), Geist of Saint Traft (no attacking token exiled at end of
+    // combat), Azor's Gateway (no distinct-mana-value exile tracking + transform), Sek'Kuar (token
+    // "3/1 black and red Graveborn, haste"), Vengeful Rebirth (no damage by the returned card's
+    // mana value), Grove of the Guardian (token "8/8 green and white Elemental, vigilance"), Read the
+    // Runes (no discard-unless-sacrifice per card), Tomb Blade (no lose-life-unless-sacrifice),
+    // Unquenchable Fury (no granted attack damage by hand size, no return-to-hand Aura), Flourishing
+    // Defenses (no -1/-1-counter-put trigger), Rayami (no blood-counter exile replacement + keyword
+    // borrowing), Faldorn (YouPlayCardFromExile misses lands put onto the battlefield from exile),
+    // Neheb (no discard-any-number draw-and-add-R), Me, the Immortal (no counters kept across zones).
     for name in bolt_cards::scripts::W3_L6_SCRIPTED {
         supported(name);
     }
@@ -332,4 +371,23 @@ fn orochi_hatchery_makes_a_snake_per_charge_counter() {
     act(&mut g, Action::Activate(h, 0));
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Snake").len(), 2);
+}
+
+#[test]
+fn altered_ego_copies_a_creature_with_x_counters() {
+    let mut g = game2();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let e = hand(&mut g, 0, "Altered Ego");
+    act(&mut g, Action::CastX(e, 2));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(bears)) {
+            Action::Pick(bears)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.def_of(e).name, "Grizzly Bears");
+    assert_eq!(g.obj(e).counters, 2);
+    assert_eq!(g.power(e), 4);
 }
