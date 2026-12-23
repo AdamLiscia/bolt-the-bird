@@ -931,20 +931,60 @@ fn a_card_returned_with_a_finality_counter() {
         },
         |g, x| g.obj(x).finality,
     );
-    check_mark(
-        true,
-        |g, q| {
-            let talent = put(g, 0, "Scavenger's Talent");
-            use_ability(g, talent, 0, aim(q, vec![]));
-            use_ability(g, talent, 1, aim(q, vec![]));
-            let bear = graveyard(g, 0, "Grizzly Bears");
-            let mut want: Vec<Action> = (0..3).map(|_| Action::Pick(put(g, 0, "Mind Stone"))).collect();
-            want.push(Action::Pick(bear));
-            drive(g, Step::End, aim(q, want));
-            bear
-        },
-        |g, x| g.obj(x).finality,
-    );
+    check_mark(true, talent_returns, |g, x| g.obj(x).finality);
+}
+
+/// Scavenger's Talent at its third level returns a Grizzly Bears at seat 0's end step.
+fn talent_returns(g: &mut Game, q: usize) -> ObjId {
+    let talent = put(g, 0, "Scavenger's Talent");
+    use_ability(g, talent, 0, aim(q, vec![]));
+    use_ability(g, talent, 1, aim(q, vec![]));
+    let bear = graveyard(g, 0, "Grizzly Bears");
+    let mut want: Vec<Action> = (0..3).map(|_| Action::Pick(put(g, 0, "Mind Stone"))).collect();
+    want.push(Action::Pick(bear));
+    drive(g, Step::End, aim(q, want));
+    bear
+}
+
+#[test]
+fn a_card_that_had_a_finality_counter_is_cast_again_without_one() {
+    // An object that changes zones is a new object (CR 400.7).
+    for (n, q) in TABLES {
+        // Meathook Massacre II, cast again the same turn.
+        let mut g = multi(n);
+        put(&mut g, 0, "Meathook Massacre II");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        zap(&mut g, "Murder", bear, aim(q, vec![]));
+        assert!(g.obj(bear).finality);
+        zap(&mut g, "Unsummon", bear, first);
+        assert_eq!(g.obj(bear).zone, Zone::Hand);
+        untap_basics(&mut g);
+        cast_with(&mut g, bear, first);
+        assert_eq!(
+            (g.obj(bear).zone, g.obj(bear).finality),
+            (Zone::Battlefield, false)
+        );
+
+        // Scavenger's Talent returns it at the end step, so it's cast on the next turn.
+        let mut g = multi(n);
+        let bear = talent_returns(&mut g, q);
+        assert!(g.obj(bear).finality);
+        zap(&mut g, "Unsummon", bear, first);
+        turn_of(&mut g, 3 + n as u32, 0);
+        untap_basics(&mut g);
+        cast_with(&mut g, bear, first);
+        assert_eq!(
+            (g.obj(bear).zone, g.obj(bear).finality),
+            (Zone::Battlefield, false)
+        );
+
+        // One cast to enter with it still does.
+        let veteran = graveyard(&mut g, 0, "Hundred-Battle Veteran");
+        untap_basics(&mut g);
+        act(&mut g, Action::CastFromGraveyard(veteran));
+        settle(&mut g);
+        assert!(g.obj(veteran).finality);
+    }
 }
 
 #[test]

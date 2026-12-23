@@ -9026,6 +9026,9 @@ impl Game {
         } else if to != Zone::Stack {
             o.graveyard_origin = false;
         }
+        if to != Zone::Stack && to != Zone::Battlefield {
+            o.enters_with_finality = false; // a new object (CR 400.7)
+        }
         if from == Zone::Stack {
             o.cast_uncounterable = false;
         } else if to != Zone::Stack {

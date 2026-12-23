@@ -61,3 +61,5 @@ Volt Charge	counters3: proliferating a player also adds experience and rad count
 Vraska, Betrayal's Sting	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
 Yawgmoth, Thran Physician	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
 Gisa, Glorious Resurrector	counters3: her creatures gain decayed without a decayed counter, so they no longer count as creatures with a counter
+Meathook Massacre II	counters3: a card it returned, back in hand and cast again, no longer enters with a finality counter (CR 400.7)
+Scavenger's Talent	counters3: a card it returned, back in hand and cast again, no longer enters with a finality counter (CR 400.7)
