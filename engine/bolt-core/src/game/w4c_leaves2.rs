@@ -867,6 +867,12 @@ impl Game {
         self.ask(player, Decision::LpPbAsk { source, player, why });
     }
 
+    /// Whether `q` can still sacrifice `c`: what a player who left owned is gone, and what they only
+    /// controlled went back to its owner (CR 800.4a, 701.21a).
+    fn w4clv_still(&self, q: PlayerId, c: ObjId) -> bool {
+        self.obj(c).zone == Zone::Battlefield && self.obj(c).controller == q
+    }
+
     /// Asks the next player what they sacrifice; once all have chosen, it's sacrificed together.
     fn w4clv_sacrifices(&mut self, mut k: W4cLvPick) {
         while !k.left.is_empty() {
@@ -885,6 +891,7 @@ impl Game {
                 }
             }
         }
+        k.chosen.retain(|&(q, c)| self.w4clv_still(q, c));
         for &(_, c) in &k.chosen {
             self.move_to(c, Zone::Graveyard);
         }
@@ -896,12 +903,14 @@ impl Game {
     /// A player conceded while `q` was asked something (`Game::after_concede`). If that was one of this
     /// lane's questions that can't stay as it is, the game goes on from here. Returns whether it did.
     pub(super) fn w4clv_conceded(&mut self, q: PlayerId) -> bool {
-        if !self.has_left(q) {
-            return false;
-        }
-        let Some(k) = self.w4lv.pick.take() else {
+        let Some(mut k) = self.w4lv.pick.take() else {
             return false;
         };
+        k.options.retain(|&x| self.w4clv_still(q, x));
+        if !self.has_left(q) && !k.options.is_empty() {
+            self.w4lv.pick = Some(k); // they still have something to choose
+            return false;
+        }
         // The others still choose, and then all of it is sacrificed (CR 101.4).
         self.decision = None;
         self.w4clv_sacrifices(k);
