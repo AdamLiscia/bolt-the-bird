@@ -354,7 +354,7 @@ fn vault_21_pays_for_matching_mana_values() {
     let cards: Vec<ObjId> = names.iter().map(|n| hand(&mut g, 0, n)).collect();
     let land = hand(&mut g, 0, "Forest");
     advance(&mut g, |g| matches!(g.decision, Some(Decision::LpPbAsk { .. })));
-    assert_eq!((g.turn, g.pending.clone()), (11, Pending::Decide(0)));
+    assert_eq!((g.turn, g.pending), (11, Pending::Decide(0)));
     assert!(can(&g, Action::No) && !can(&g, Action::Pick(land)));
     for &c in &cards[..5] {
         act(&mut g, Action::Pick(c)); // 1, 1, 2, 2 and 5; five at most
