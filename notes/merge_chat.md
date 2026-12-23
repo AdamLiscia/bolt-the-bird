@@ -230,7 +230,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | scope2 | b2428f7f | not compiled |
 | seetypes | c3cc33f5 | HOLD: fixes from a review are being written |
 | everyone | 5b8df197 | HOLD: fixes from a review are being written |
-| monarch | 768e8cea | not compiled |
+| monarch | 768e8cea | HOLD: fixes from a review are being written |
 | tokpieces | c2e84f67 | not compiled |
 | counters | 45732156 | not compiled |
 | become | b1c17e91 | HOLD: fixes from a review are being written |
@@ -244,7 +244,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | toplib | 70ababfd | HOLD: fixes from a review are being written |
 | turnorder | 3652283d | not compiled; contains bugs11c 53d71c03 |
 | turnorder2 | ab4a2745 | not compiled; contains bugs11c 53d71c03 |
-| attack2 | 9a88f899 | not compiled |
+| attack2 | 9a88f899 | HOLD: fixes from a review are being written |
 | extort | 94bb0255 | not compiled |
 | drain | 8a789197 | not compiled |
 | modified | 1bd3268f | not compiled |
