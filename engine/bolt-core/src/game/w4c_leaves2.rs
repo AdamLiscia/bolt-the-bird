@@ -550,6 +550,33 @@ impl Game {
         self.decision.is_some()
     }
 
+    /// A player conceded while `q` chose the target of a trigger with "of an opponent's choice". If its
+    /// controller left, it's gone (CR 800.4a); if `q` left, its controller chooses another opponent (CR
+    /// 800.4g). Returns whether the game went on.
+    fn w4clv_chooser_left(&mut self, q: PlayerId) -> bool {
+        let Some(item) = self.choosing.as_ref().map(|c| &c.item) else {
+            return false;
+        };
+        let gone = self.has_left(item.controller);
+        if self.w4clv_target_chooser(item).is_none() || !(gone || self.has_left(q)) {
+            return false;
+        }
+        let Some(c) = self.choosing.take() else {
+            return false;
+        };
+        if !gone {
+            let again = StackItem {
+                about: None,
+                targets: Vec::new(),
+                ..c.item
+            };
+            self.triggered.insert(0, again); // it was the next one to go on the stack
+            self.triggered_scanned += 1;
+        }
+        self.give_priority(c.then);
+        true
+    }
+
     /// The answer to that: back to putting triggers on the stack.
     pub(super) fn w4clv_chooser_chosen(&mut self, a: Action) {
         if let (Action::ChoosePlayer(q), Some(t)) = (a, self.triggered.first_mut()) {
@@ -904,6 +931,9 @@ impl Game {
     /// A player conceded while `q` was asked something (`Game::after_concede`). If that was one of this
     /// lane's questions that can't stay as it is, the game goes on from here. Returns whether it did.
     pub(super) fn w4clv_conceded(&mut self, q: PlayerId) -> bool {
+        if matches!(self.pending, Pending::ChooseTarget(_)) {
+            return self.w4clv_chooser_left(q);
+        }
         let Some(mut k) = self.w4lv.pick.take() else {
             return false;
         };
