@@ -1565,7 +1565,7 @@ impl W3cDAbilityCost {
     /// two cards' channel abilities do just that, so they're told apart by name.)
     pub fn is_cycling(card: &CardDef, a: &Activated) -> bool {
         a.from_hand_discard
-            && !["Mnemonic Sphere", "Greater Tanuki"].contains(&card.name.as_str())
+            && !["Mnemonic Sphere", "Greater Tanuki", "The Masters of Evil"].contains(&card.name.as_str())
             && !a.sorcery
             && a.ability.targets.is_empty()
             && a.ability.effects.len() == 1

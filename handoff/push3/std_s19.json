@@ -1,0 +1,338 @@
+[
+{
+"set": "eoe",
+"name": "Exosuit Savior"
+},
+{
+"set": "eoe",
+"name": "Starport Security"
+},
+{
+"set": "eoe",
+"name": "Illvoi Light Jammer"
+},
+{
+"set": "eoe",
+"name": "Sinister Cryologist"
+},
+{
+"set": "eoe",
+"name": "Gravblade Heavy"
+},
+{
+"set": "eoe",
+"name": "Virus Beetle"
+},
+{
+"set": "eoe",
+"name": "Nebula Dragon"
+},
+{
+"set": "eoe",
+"name": "Blooming Stinger"
+},
+{
+"set": "eoe",
+"name": "Meltstrider's Gear"
+},
+{
+"set": "eoe",
+"name": "Thaumaton Torpedo"
+},
+{
+"set": "fin",
+"name": "Terra, Magical Adept // Esper Terra"
+},
+{
+"set": "fin",
+"name": "Moogles' Valor"
+},
+{
+"set": "fin",
+"name": "Summon: Leviathan"
+},
+{
+"set": "fin",
+"name": "Summon: Primal Odin"
+},
+{
+"set": "fin",
+"name": "Vaan, Street Thief"
+},
+{
+"set": "fin",
+"name": "Balthier and Fran"
+},
+{
+"set": "fin",
+"name": "Serah Farron // Crystallized Serah"
+},
+{
+"set": "fin",
+"name": "Jidoor, Aristocratic Capital // Overture"
+},
+{
+"set": "fin",
+"name": "Lightning, Security Sergeant"
+},
+{
+"set": "fin",
+"name": "Battle Menu"
+},
+{
+"set": "fin",
+"name": "Snow Villiers"
+},
+{
+"set": "fin",
+"name": "Quistis Trepe"
+},
+{
+"set": "fin",
+"name": "Travel the Overworld"
+},
+{
+"set": "fin",
+"name": "Overkill"
+},
+{
+"set": "fin",
+"name": "Choco-Comet"
+},
+{
+"set": "fin",
+"name": "Sandworm"
+},
+{
+"set": "fin",
+"name": "Diamond Weapon"
+},
+{
+"set": "fin",
+"name": "Cid, Timeless Artificer"
+},
+{
+"set": "fin",
+"name": "Ignis Scientia"
+},
+{
+"set": "fin",
+"name": "Tidus, Blitzball Star"
+},
+{
+"set": "fin",
+"name": "Capital City"
+},
+{
+"set": "fin",
+"name": "Gaelicat"
+},
+{
+"set": "fin",
+"name": "Combat Tutorial"
+},
+{
+"set": "fin",
+"name": "Sahagin"
+},
+{
+"set": "fin",
+"name": "Namazu Trader"
+},
+{
+"set": "fin",
+"name": "Call the Mountain Chocobo"
+},
+{
+"set": "fin",
+"name": "Suplex"
+},
+{
+"set": "fin",
+"name": "Commune with Beavers"
+},
+{
+"set": "fin",
+"name": "Blitzball"
+},
+{
+"set": "fin",
+"name": "Baron, Airship Kingdom"
+},
+{
+"set": "fin",
+"name": "Treno, Dark City"
+},
+{
+"set": "dft",
+"name": "Chandra, Spark Hunter"
+},
+{
+"set": "dft",
+"name": "Oildeep Gearhulk"
+},
+{
+"set": "dft",
+"name": "Perilous Snare"
+},
+{
+"set": "dft",
+"name": "Vnwxt, Verbose Host"
+},
+{
+"set": "dft",
+"name": "Burnout Bashtronaut"
+},
+{
+"set": "dft",
+"name": "Webstrike Elite"
+},
+{
+"set": "dft",
+"name": "Mendicant Core, Guidelight"
+},
+{
+"set": "dft",
+"name": "Alacrian Armory"
+},
+{
+"set": "dft",
+"name": "Pride of the Road"
+},
+{
+"set": "dft",
+"name": "Rangers' Refueler"
+},
+{
+"set": "dft",
+"name": "Back on Track"
+},
+{
+"set": "dft",
+"name": "Risen Necroregent"
+},
+{
+"set": "dft",
+"name": "Greasewrench Goblin"
+},
+{
+"set": "dft",
+"name": "Tyrox, Saurid Tyrant"
+},
+{
+"set": "dft",
+"name": "Molt Tender"
+},
+{
+"set": "dft",
+"name": "Broadside Barrage"
+},
+{
+"set": "dft",
+"name": "Haunt the Network"
+},
+{
+"set": "dft",
+"name": "Marshals' Pathcruiser"
+},
+{
+"set": "dft",
+"name": "Rocky Roads"
+},
+{
+"set": "dft",
+"name": "Leonin Surveyor"
+},
+{
+"set": "dft",
+"name": "Bounce Off"
+},
+{
+"set": "dft",
+"name": "Midnight Mangler"
+},
+{
+"set": "dft",
+"name": "Engine Rat"
+},
+{
+"set": "dft",
+"name": "Spin Out"
+},
+{
+"set": "dft",
+"name": "Endrider Catalyzer"
+},
+{
+"set": "dft",
+"name": "Alacrian Jaguar"
+},
+{
+"set": "dft",
+"name": "Run Over"
+},
+{
+"set": "dft",
+"name": "Scrap Compactor"
+},
+{
+"set": "fdn",
+"name": "Demonic Pact"
+},
+{
+"set": "fdn",
+"name": "Voracious Greatshark"
+},
+{
+"set": "fdn",
+"name": "Wilt-Leaf Liege"
+},
+{
+"set": "fdn",
+"name": "Ingenious Leonin"
+},
+{
+"set": "fdn",
+"name": "Maalfeld Twins"
+},
+{
+"set": "fdn",
+"name": "Stasis Snare"
+},
+{
+"set": "fdn",
+"name": "Knight of Malice"
+},
+{
+"set": "fdn",
+"name": "Mold Adder"
+},
+{
+"set": "fdn",
+"name": "Make a Stand"
+},
+{
+"set": "fdn",
+"name": "Adamant Will"
+},
+{
+"set": "fdn",
+"name": "Cemetery Recruitment"
+},
+{
+"set": "fdn",
+"name": "Vampire Spawn"
+},
+{
+"set": "fdn",
+"name": "Druid of the Cowl"
+},
+{
+"set": "fdn",
+"name": "Ballyrush Banneret"
+},
+{
+"set": "fdn",
+"name": "Crusader of Odric"
+}
+]

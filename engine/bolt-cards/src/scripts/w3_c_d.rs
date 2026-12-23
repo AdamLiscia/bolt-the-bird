@@ -97,7 +97,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 less_if(d, 3, W3cDCond::CreatureWithPower(4));
                 let one = Filter { single_target: true, abilities: true, ..SPELL };
-                spell(d, vec![one], vec![Effect::ChangeTheTarget(0)]);
+                spell(d, vec![one], vec![Effect::W3cPChangeTarget(0)]); // must change if it can (CR 115.7a, lane P)
             },
         ),
         "Walking Skyscraper" => s(

@@ -1,0 +1,338 @@
+[
+{
+"set": "eoe",
+"name": "Virulent Silencer"
+},
+{
+"set": "eoe",
+"name": "Luxknight Breacher"
+},
+{
+"set": "eoe",
+"name": "Cryogen Relic"
+},
+{
+"set": "eoe",
+"name": "Mechanozoa"
+},
+{
+"set": "eoe",
+"name": "Dark Endurance"
+},
+{
+"set": "eoe",
+"name": "Insatiable Skittermaw"
+},
+{
+"set": "eoe",
+"name": "Kav Landseeker"
+},
+{
+"set": "eoe",
+"name": "Red Tiger Mechan"
+},
+{
+"set": "eoe",
+"name": "Galactic Wayfarer"
+},
+{
+"set": "eoe",
+"name": "Thawbringer"
+},
+{
+"set": "fin",
+"name": "Nibelheim Aflame"
+},
+{
+"set": "fin",
+"name": "Dion, Bahamut's Dominant // Bahamut, Warden of Light"
+},
+{
+"set": "fin",
+"name": "Jill, Shiva's Dominant // Shiva, Warden of Ice"
+},
+{
+"set": "fin",
+"name": "The Darkness Crystal"
+},
+{
+"set": "fin",
+"name": "Seifer Almasy"
+},
+{
+"set": "fin",
+"name": "A Realm Reborn"
+},
+{
+"set": "fin",
+"name": "Jenova, Ancient Calamity"
+},
+{
+"set": "fin",
+"name": "The Wandering Minstrel"
+},
+{
+"set": "fin",
+"name": "Rosa, Resolute White Mage"
+},
+{
+"set": "fin",
+"name": "Adelbert Steiner"
+},
+{
+"set": "fin",
+"name": "Dragoon's Lance"
+},
+{
+"set": "fin",
+"name": "Eject"
+},
+{
+"set": "fin",
+"name": "Stolen Uniform"
+},
+{
+"set": "fin",
+"name": "Demon Wall"
+},
+{
+"set": "fin",
+"name": "Shambling Cie'th"
+},
+{
+"set": "fin",
+"name": "Opera Love Song"
+},
+{
+"set": "fin",
+"name": "Summon: Esper Ramuh"
+},
+{
+"set": "fin",
+"name": "Summon: Fenrir"
+},
+{
+"set": "fin",
+"name": "Garland, Knight of Cornelia // Chaos, the Endless"
+},
+{
+"set": "fin",
+"name": "Rinoa Heartilly"
+},
+{
+"set": "fin",
+"name": "Lion Heart"
+},
+{
+"set": "fin",
+"name": "Cloudbound Moogle"
+},
+{
+"set": "fin",
+"name": "Summon: Choco/Mog"
+},
+{
+"set": "fin",
+"name": "Ice Magic"
+},
+{
+"set": "fin",
+"name": "Ahriman"
+},
+{
+"set": "fin",
+"name": "Undercity Dire Rat"
+},
+{
+"set": "fin",
+"name": "Light of Judgment"
+},
+{
+"set": "fin",
+"name": "Balamb T-Rexaur"
+},
+{
+"set": "fin",
+"name": "Loporrit Scout"
+},
+{
+"set": "fin",
+"name": "Magic Pot"
+},
+{
+"set": "fin",
+"name": "Guadosalam, Farplane Gateway"
+},
+{
+"set": "dft",
+"name": "Valor's Flagship"
+},
+{
+"set": "dft",
+"name": "Coalstoke Gearhulk"
+},
+{
+"set": "dft",
+"name": "Radiant Lotus"
+},
+{
+"set": "dft",
+"name": "Mindspring Merfolk"
+},
+{
+"set": "dft",
+"name": "Gas Guzzler"
+},
+{
+"set": "dft",
+"name": "Gastal Thrillroller"
+},
+{
+"set": "dft",
+"name": "Explosive Getaway"
+},
+{
+"set": "dft",
+"name": "Zahur, Glory's Past"
+},
+{
+"set": "dft",
+"name": "Gallant Strike"
+},
+{
+"set": "dft",
+"name": "Unswerving Sloth"
+},
+{
+"set": "dft",
+"name": "Slick Imitator"
+},
+{
+"set": "dft",
+"name": "Hour of Victory"
+},
+{
+"set": "dft",
+"name": "Adrenaline Jockey"
+},
+{
+"set": "dft",
+"name": "Reckless Velocitaur"
+},
+{
+"set": "dft",
+"name": "Elvish Refueler"
+},
+{
+"set": "dft",
+"name": "Rise from the Wreck"
+},
+{
+"set": "dft",
+"name": "Dune Drifter"
+},
+{
+"set": "dft",
+"name": "Rocketeer Boostbuggy"
+},
+{
+"set": "dft",
+"name": "Amonkhet Raceway"
+},
+{
+"set": "dft",
+"name": "Broadcast Rambler"
+},
+{
+"set": "dft",
+"name": "Ride's End"
+},
+{
+"set": "dft",
+"name": "Guidelight Optimizer"
+},
+{
+"set": "dft",
+"name": "Stall Out"
+},
+{
+"set": "dft",
+"name": "Mutant Surveyor"
+},
+{
+"set": "dft",
+"name": "Burner Rocket"
+},
+{
+"set": "dft",
+"name": "Kickoff Celebrations"
+},
+{
+"set": "dft",
+"name": "Jibbirik Omnivore"
+},
+{
+"set": "dft",
+"name": "Venomsac Lagac"
+},
+{
+"set": "dft",
+"name": "Walking Sarcophagus"
+},
+{
+"set": "fdn",
+"name": "Mystic Archaeologist"
+},
+{
+"set": "fdn",
+"name": "Wildborn Preserver"
+},
+{
+"set": "fdn",
+"name": "Tempest Djinn"
+},
+{
+"set": "fdn",
+"name": "Eaten by Piranhas"
+},
+{
+"set": "fdn",
+"name": "Archway Angel"
+},
+{
+"set": "fdn",
+"name": "Gateway Sneak"
+},
+{
+"set": "fdn",
+"name": "Mindsparker"
+},
+{
+"set": "fdn",
+"name": "Teach by Example"
+},
+{
+"set": "fdn",
+"name": "Bloodtithe Collector"
+},
+{
+"set": "fdn",
+"name": "Moment of Triumph"
+},
+{
+"set": "fdn",
+"name": "Skeleton Archer"
+},
+{
+"set": "fdn",
+"name": "Raging Redcap"
+},
+{
+"set": "fdn",
+"name": "Wildheart Invoker"
+},
+{
+"set": "fdn",
+"name": "Duress"
+}
+]

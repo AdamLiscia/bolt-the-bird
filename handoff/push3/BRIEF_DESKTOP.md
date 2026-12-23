@@ -104,3 +104,34 @@ want each one; work roughly in that order.
     expect more parks for new mechanics. Name the mechanic in the park line, so one core piece can unlock a batch.
   - Universes Beyond cards (Marvel, TMNT, Spider-Man, Avatar, Final Fantasy, Hobbit, Star Trek) are ordinary cards
     here. Use their oracle text from the pool.
+
+## Park tags (from 12-23, Adam's go) and the 4-player test rule
+**Park tags.** Every new park line starts with one or more tags, then free text:
+`// Card Name: [needs:count][needs:token=1/1 W Soldier] what's missing`
+Tags (fixed list): `count` (equal to / for each / per), `branch` (if/else, unless, if you do), `random` (coin, dice, random,
+clash), `copy`, `zone-cast` (cast/play from graveyard or exile, free casts), `keyword-trigger` (valiant, backup, squad,
+encore, exploit, celebration, revolt, power-up ...), `cost` (reductions, alt costs, convoke, odd payments), `counters`
+(any kind, remove/move, named kinds), `choice` (the engine would choose for the player: amass Army, surveil order,
+delve/escape exile, replacement order ...), `token=<exact token>`, `madness`, `multiplayer` (wrong or untested at 3+
+seats), `other`. Old parks need no re-tagging.
+
+**4-player test rule (Adam).** A card whose text depends on the players needs a 4-seat test: "each opponent", "each
+player", "defending player", "target player/opponent", "player of your choice", "any number of opponents", "for each
+opponent", voting, a combat-damage-to-a-player trigger, or "until your next turn". The test runs at 4 seats, points the
+choice at a NON-adjacent opponent, and checks the right player (or every player) is affected. If it fails, park the
+card with `[needs:multiplayer]`.
+
+League-slot cards (do first) are listed in `handoff/push3/league_slot_cards.txt`, most-wanted first.
+
+## 4-player sweep lanes X1-X4 (test-only, from 12-23)
+`handoff/push3/sweep_4p.json` lists 107 finished push-3 cards whose text depends on players but whose tests are 2-seat only,
+by lane. Groups: **X1** = d1-d8, **X2** = d9-d16, **X3** = s4-s14, **X4** = l2-l16 (Mac lanes, branches `cards-w3-lN` on origin).
+- Setup: `git worktree add -b sweep-w3-xN ~/bolt-w3-xN origin/cards-w3`, then `git merge --no-edit` every lane branch of your
+  group (all final, lane-files-only, so no conflicts): `origin/lane-w3-dN` / `origin/lane-w3-sN` / `origin/cards-w3-lN`.
+- Write ONE new file `engine/bolt-cards/tests/w3_sweep_xN.rs` (copy the helpers at the top of a lane test file; use
+  `game_n(4)`). Per card: one test at 4 seats, aimed at a NON-adjacent opponent (seat 2), checking the right player (or every
+  player) is affected. Edit nothing else: no script changes, even if a test fails.
+- A card whose 4-seat test fails: keep the test out (or delete it), and report `// Card: [needs:multiplayer] what went wrong`.
+  f3 parks it at merge. A card whose existing tests already cover 4 seats: report it as "already covered".
+- Check: `cargo fmt --all --check && cargo clippy -p bolt-cards --all-targets -- -D warnings && cargo test -p bolt-cards --test w3_sweep_xN`.
+  Push `sweep-w3-xN` after a green check. Report: tests added, failures with tags, already covered.

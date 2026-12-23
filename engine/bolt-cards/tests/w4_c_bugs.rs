@@ -1,0 +1,525 @@
+//! Push 4, lane bugs: rules fixes. Helpers copied from handoff/push4/test_helpers.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+// ---------------------------------------------------------------- first strike (CR 510.4)
+
+/// The seat attacked: the only opponent, or seat 2 of four.
+fn attacked(n: usize) -> usize {
+    if n == 2 {
+        1
+    } else {
+        2
+    }
+}
+
+/// Seat 0 attacks `attacked(n)` with `attackers`; `blocks` are (blocker, attacker). Ends with seat
+/// 0's priority in the declare blockers step.
+fn to_blocked(g: &mut Game, attackers: &[ObjId], blocks: &[(ObjId, ObjId)]) {
+    let q = attacked(g.n_players());
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(g, Action::PassPriority);
+    }
+    for &a in attackers {
+        if g.n_players() == 2 {
+            act(g, Action::Attack(a));
+        } else {
+            act(g, Action::AttackPlayer(a, q));
+        }
+    }
+    act(g, Action::FinishAttacks);
+    while g.step != Step::DeclareBlockers {
+        act(g, Action::PassPriority);
+    }
+    if !blocks.is_empty() {
+        assert_eq!(g.pending, Pending::DeclareBlockers(q));
+        for &(blocker, attacker) in blocks {
+            act(g, Action::Block { blocker, attacker });
+        }
+    }
+    if g.pending == Pending::DeclareBlockers(q) {
+        act(g, Action::FinishBlocks);
+    }
+    assert_eq!((g.step, g.pending), (Step::DeclareBlockers, Pending::Priority(0)));
+}
+
+/// Everyone passes until the next step, which is returned.
+fn next_step(g: &mut Game) -> Step {
+    let now = g.step;
+    while g.step == now {
+        act(g, Action::PassPriority);
+    }
+    g.step
+}
+
+/// Passes until `p` has priority in this step, then casts `name` (mode `mode`) at `target`.
+fn respond(g: &mut Game, p: usize, name: &str, mode: Option<u8>, target: ObjId) {
+    supported(name);
+    let now = g.step;
+    while g.pending != Pending::Priority(p) {
+        act(g, Action::PassPriority);
+    }
+    let c = hand(g, p, name);
+    match mode {
+        Some(m) => act(g, Action::CastModal(c, m)),
+        None => act(g, Action::Cast(c)),
+    };
+    run(g, pick(vec![obj(target)]));
+    assert_eq!(g.step, now);
+}
+
+/// Seat 0's Urborg: "Target creature loses first strike or swampwalk until end of turn."
+fn urborg(g: &mut Game, u: ObjId, target: ObjId) {
+    let n = g
+        .legal_actions()
+        .into_iter()
+        .find_map(|a| match a {
+            Action::Activate(x, n) if x == u => Some(n),
+            _ => None,
+        })
+        .expect("Urborg's ability");
+    act(g, Action::Activate(u, n));
+    run(g, pick(vec![obj(target)]));
+    assert!(!g.keywords(target).has(Keywords::FIRST_STRIKE));
+}
+
+fn alive(g: &Game, x: ObjId) -> bool {
+    g.obj(x).zone == Zone::Battlefield
+}
+
+fn damage(g: &Game, x: ObjId) -> i32 {
+    g.obj(x).damage
+}
+
+#[test]
+fn a_first_strike_blocker_deals_its_damage_first() {
+    // CR 510.4: blockers count too.
+    supported("Thalia, Heretic Cathar");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let striker = put(&mut g, attacked(n), "Thalia, Heretic Cathar"); // 3/2 first strike
+        to_blocked(&mut g, &[bears], &[(striker, bears)]);
+        assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+        assert!(!alive(&g, bears));
+        assert_eq!(next_step(&mut g), Step::CombatDamage);
+        assert!(alive(&g, striker));
+        assert_eq!(damage(&g, striker), 0, "the Bears died first");
+        assert_eq!(life(&g), vec![40; n]);
+    }
+}
+
+#[test]
+fn a_double_strike_blocker_deals_both_hits() {
+    supported("Raging Redcap");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let turtle = put(&mut g, 0, "Aegis Turtle"); // 0/5
+        let redcap = put(&mut g, attacked(n), "Raging Redcap"); // 1/2 double strike
+        to_blocked(&mut g, &[turtle], &[(redcap, turtle)]);
+        assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+        assert_eq!(damage(&g, turtle), 1);
+        assert_eq!(next_step(&mut g), Step::CombatDamage);
+        assert_eq!(damage(&g, turtle), 2);
+    }
+}
+
+#[test]
+fn a_first_striker_and_another_creature_block_together() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let big = put(&mut g, 0, "Ordinary Bear"); // 4/5
+        let striker = put(&mut g, attacked(n), "Thalia, Heretic Cathar");
+        let bears = put(&mut g, attacked(n), "Grizzly Bears");
+        to_blocked(&mut g, &[big], &[(striker, big), (bears, big)]);
+        assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+        assert_eq!(damage(&g, big), 3, "only Thalia's");
+        assert!(alive(&g, striker) && alive(&g, bears));
+        assert_eq!(next_step(&mut g), Step::CombatDamage);
+        assert!(!alive(&g, big), "3, then the Bears' 2");
+        assert!(!alive(&g, striker) && !alive(&g, bears), "2 each");
+    }
+}
+
+#[test]
+fn first_strike_given_after_blocks_counts() {
+    for n in [2, 4] {
+        for to_attacker in [true, false] {
+            let q = attacked(n);
+            let mut g = multi(n);
+            let a = put(&mut g, 0, "Grizzly Bears");
+            let b = put(&mut g, q, "Grizzly Bears");
+            to_blocked(&mut g, &[a], &[(b, a)]);
+            let (p, on, dies) = if to_attacker { (0, a, b) } else { (q, b, a) };
+            respond(&mut g, p, "Kindled Fury", None, on);
+            assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+            assert!(!alive(&g, dies));
+            assert_eq!(next_step(&mut g), Step::CombatDamage);
+            assert!(alive(&g, on));
+            assert_eq!(damage(&g, on), 0);
+        }
+    }
+}
+
+#[test]
+fn no_first_strike_step_once_the_only_first_striker_is_gone() {
+    for n in [2, 4] {
+        let q = attacked(n);
+        // A blocker.
+        let mut g = multi(n);
+        let big = put(&mut g, 0, "Ordinary Bear");
+        let striker = put(&mut g, q, "Thalia, Heretic Cathar");
+        to_blocked(&mut g, &[big], &[(striker, big)]);
+        respond(&mut g, 0, "Lightning Bolt", None, striker);
+        assert!(!alive(&g, striker));
+        assert_eq!(next_step(&mut g), Step::CombatDamage);
+        assert_eq!(damage(&g, big), 0);
+        assert_eq!(life(&g), vec![40; n], "still blocked (CR 509.1h)");
+
+        // An attacker.
+        let mut g = multi(n);
+        let striker = put(&mut g, 0, "Thalia, Heretic Cathar");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        to_blocked(&mut g, &[striker, bears], &[]);
+        respond(&mut g, q, "Lightning Bolt", None, striker);
+        assert!(!alive(&g, striker));
+        assert_eq!(next_step(&mut g), Step::CombatDamage);
+        assert_eq!(g.players[q].life, 38);
+    }
+}
+
+#[test]
+fn a_first_strike_blocker_still_counts_once_its_attacker_is_gone() {
+    // CR 509.1g: it stays a blocking creature.
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let striker = put(&mut g, q, "Thalia, Heretic Cathar");
+        to_blocked(&mut g, &[bears, lions], &[(striker, bears)]);
+        respond(&mut g, 0, "Lightning Bolt", None, bears);
+        assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+        assert_eq!(g.players[q].life, 40);
+        assert_eq!(next_step(&mut g), Step::CombatDamage);
+        assert_eq!(g.players[q].life, 38);
+        assert!(alive(&g, striker) && alive(&g, lions));
+    }
+}
+
+#[test]
+fn without_first_strike_there_is_one_damage_step() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let a = put(&mut g, 0, "Grizzly Bears");
+        let b = put(&mut g, attacked(n), "Grizzly Bears");
+        to_blocked(&mut g, &[a], &[(b, a)]);
+        assert_eq!(next_step(&mut g), Step::CombatDamage);
+        assert!(!alive(&g, a) && !alive(&g, b));
+    }
+}
+
+#[test]
+fn losing_first_strike_between_the_damage_steps_gives_no_second_hit() {
+    // CR 702.7c.
+    supported("Urborg");
+    for n in [2, 4] {
+        for attacking in [true, false] {
+            let q = attacked(n);
+            let mut g = multi(n);
+            let u = put(&mut g, 0, "Urborg");
+            let (p, r) = if attacking { (0, q) } else { (q, 0) };
+            let jazal = put(&mut g, p, "Jazal Goldmane"); // 4/4 first strike
+            let crab = put(&mut g, r, "Fortress Crab"); // 1/6
+            let (a, b) = if attacking { (jazal, crab) } else { (crab, jazal) };
+            to_blocked(&mut g, &[a], &[(b, a)]);
+            assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+            assert_eq!((damage(&g, crab), damage(&g, jazal)), (4, 0));
+            urborg(&mut g, u, jazal);
+            assert_eq!(next_step(&mut g), Step::CombatDamage);
+            assert_eq!((damage(&g, crab), damage(&g, jazal)), (4, 1));
+        }
+    }
+}
+
+#[test]
+fn losing_double_strike_between_the_damage_steps_gives_no_second_hit() {
+    // CR 702.4c.
+    supported("Fireshrieker");
+    for n in [2, 4] {
+        for attacking in [true, false] {
+            let q = attacked(n);
+            let mut g = multi(n);
+            let (p, r) = if attacking { (0, q) } else { (q, 0) };
+            let bears = put(&mut g, p, "Grizzly Bears");
+            let crab = put(&mut g, r, "Fortress Crab");
+            let shrieker = put(&mut g, p, "Fireshrieker"); // equipped creature has double strike
+            g.objects[shrieker.0 as usize].attached_to = Some((bears, g.obj(bears).zcc));
+            assert!(g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
+            let (a, b) = if attacking { (bears, crab) } else { (crab, bears) };
+            to_blocked(&mut g, &[a], &[(b, a)]);
+            assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+            assert_eq!((damage(&g, crab), damage(&g, bears)), (2, 0));
+            respond(&mut g, 0, "Naturalize", None, shrieker);
+            assert!(!g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
+            assert_eq!(next_step(&mut g), Step::CombatDamage);
+            assert_eq!((damage(&g, crab), damage(&g, bears)), (2, 1));
+        }
+    }
+}
+
+#[test]
+fn gaining_first_strike_between_the_damage_steps_keeps_the_regular_hit() {
+    // CR 702.7c.
+    for n in [2, 4] {
+        let q = attacked(n);
+        // An attacker.
+        let mut g = multi(n);
+        let jazal = put(&mut g, 0, "Jazal Goldmane");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        to_blocked(&mut g, &[jazal, bears], &[]);
+        assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+        assert_eq!(g.players[q].life, 36);
+        respond(&mut g, 0, "Kindled Fury", None, bears);
+        assert_eq!(next_step(&mut g), Step::CombatDamage);
+        assert_eq!(g.players[q].life, 33, "the Bears' 3, and Jazal no more");
+
+        // A blocker.
+        let mut g = multi(n);
+        let jazal = put(&mut g, 0, "Jazal Goldmane");
+        let crab = put(&mut g, 0, "Fortress Crab");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        to_blocked(&mut g, &[jazal, crab], &[(bears, crab)]);
+        assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+        assert_eq!(damage(&g, crab), 0);
+        respond(&mut g, q, "Kindled Fury", None, bears);
+        assert_eq!(next_step(&mut g), Step::CombatDamage);
+        assert_eq!((damage(&g, crab), damage(&g, bears)), (3, 1));
+    }
+}
+
+#[test]
+fn a_first_striker_given_double_strike_between_the_damage_steps_hits_again() {
+    // CR 702.4d.
+    for n in [2, 4] {
+        let q = attacked(n);
+        // An attacker.
+        let mut g = multi(n);
+        let jazal = put(&mut g, 0, "Jazal Goldmane");
+        to_blocked(&mut g, &[jazal], &[]);
+        assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+        assert_eq!(g.players[q].life, 36);
+        respond(&mut g, 0, "Boros Charm", Some(2), jazal);
+        assert_eq!(next_step(&mut g), Step::CombatDamage);
+        assert_eq!(g.players[q].life, 32);
+
+        // A blocker.
+        let mut g = multi(n);
+        let crab = put(&mut g, 0, "Fortress Crab");
+        let jazal = put(&mut g, q, "Jazal Goldmane");
+        to_blocked(&mut g, &[crab], &[(jazal, crab)]);
+        assert_eq!(next_step(&mut g), Step::FirstStrikeDamage);
+        assert_eq!(damage(&g, crab), 4);
+        respond(&mut g, q, "Boros Charm", Some(2), jazal);
+        assert_eq!(next_step(&mut g), Step::CombatDamage);
+        assert!(!alive(&g, crab));
+        assert_eq!(damage(&g, jazal), 1, "one regular hit from the Crab");
+    }
+}
