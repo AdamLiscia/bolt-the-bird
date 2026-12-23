@@ -1,0 +1,522 @@
+//! Lane bugs9: storm at more than two seats, cards exiled "with" a permanent staying exiled as it
+//! leaves, Planar Nexus as a Planet, and conspire on every way to cast. The engine piece is
+//! bolt-core/src/game/w4c_bugs9.rs. Helpers copied from handoff/push4/test_helpers.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::act;
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+/// Seat `q` casts `name` from hand the next time they have priority; everything resolves.
+fn cast_by(g: &mut Game, q: usize, name: &str) {
+    let c = hand(g, q, name);
+    while g.pending != Pending::Priority(q) {
+        act(g, Action::PassPriority);
+    }
+    cast_with(g, c, first);
+    assert_eq!(g.step, Step::Main1);
+}
+
+/// Seat 0 destroys `x` with Reclamation Sage (no instant or sorcery is cast).
+fn sage(g: &mut Game, x: ObjId) {
+    let c = hand(g, 0, "Reclamation Sage");
+    let mut at = pick(vec![Target::Object(x)]);
+    cast_with(g, c, |g| {
+        if g.legal_actions().contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            at(g)
+        }
+    });
+    assert_eq!(g.obj(x).zone, Zone::Graveyard);
+}
+
+// ---- Storm (CR 702.40a): every spell cast before it this turn, whoever cast it ----
+
+#[test]
+fn printed_storm_counts_both_players_at_two_seats() {
+    let mut g = multi(2);
+    cast_by(&mut g, 1, "Opt");
+    cast_by(&mut g, 0, "Opt");
+    cast_by(&mut g, 0, "Chatterstorm");
+    assert_eq!(tokens(&g, 0, "Squirrel").len(), 3);
+}
+
+#[test]
+fn printed_storm_counts_every_seat_at_four_seats() {
+    let mut g = multi(4);
+    for q in [1, 2, 3] {
+        cast_by(&mut g, q, "Opt");
+    }
+    let shot = hand(&mut g, 0, "Grapeshot");
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    cast_with(&mut g, shot, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), [40, 40, 36, 40], "three copies");
+}
+
+#[test]
+fn printed_storm_of_seat_two_counts_at_four_seats() {
+    let mut g = multi(4);
+    turn_of(&mut g, 5, 2);
+    cast_by(&mut g, 3, "Opt");
+    cast_by(&mut g, 2, "Opt");
+    cast_by(&mut g, 2, "Chatterstorm");
+    assert_eq!(tokens(&g, 2, "Squirrel").len(), 3);
+}
+
+#[test]
+fn printed_storm_is_new_each_turn_at_four_seats() {
+    let mut g = multi(4);
+    for q in [1, 3] {
+        cast_by(&mut g, q, "Opt");
+    }
+    turn_of(&mut g, 4, 1);
+    cast_by(&mut g, 1, "Chatterstorm");
+    assert_eq!(tokens(&g, 1, "Squirrel").len(), 1);
+}
+
+#[test]
+fn printed_storm_counts_the_spells_of_a_player_who_left() {
+    let mut g = multi(4);
+    cast_by(&mut g, 3, "Opt");
+    g.concede(3);
+    cast_by(&mut g, 0, "Chatterstorm");
+    assert_eq!(tokens(&g, 0, "Squirrel").len(), 2);
+}
+
+#[test]
+fn granted_storm_counts_the_spells_of_a_player_who_left() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Prismari, the Inspiration");
+    cast_by(&mut g, 3, "Opt");
+    g.concede(3);
+    let before = g.players[0].hand.len();
+    cast_by(&mut g, 0, "Divination");
+    assert_eq!(g.players[0].hand.len(), before + 4, "one copy");
+}
+
+// ---- Cards exiled "with" a permanent: no "until", so they stay exiled ----
+
+#[test]
+fn arcane_bombardment_leaving_returns_nothing() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bomb = put(&mut g, 0, "Arcane Bombardment");
+        let shock = graveyard(&mut g, 0, "Shock");
+        cast_by(&mut g, 0, "Divination");
+        assert_eq!(g.obj(shock).zone, Zone::Exile);
+        sage(&mut g, bomb);
+        assert_eq!(g.obj(shock).zone, Zone::Exile, "{n} seats");
+    }
+}
+
+#[test]
+fn eye_of_the_storm_leaving_returns_nothing() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let eye = put(&mut g, 0, "Eye of the Storm");
+        let shock = hand(&mut g, 0, "Shock");
+        cast_with(&mut g, shock, pick(vec![Target::Player(n - 1)]));
+        assert_eq!(g.obj(shock).zone, Zone::Exile);
+        sage(&mut g, eye);
+        assert_eq!(g.obj(shock).zone, Zone::Exile, "{n} seats");
+    }
+}
+
+#[test]
+fn arcane_bombardment_gone_with_its_trigger_on_the_stack_still_copies_all() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bomb = put(&mut g, 0, "Arcane Bombardment");
+        let shock = graveyard(&mut g, 0, "Shock");
+        cast_by(&mut g, 0, "Divination");
+        assert_eq!(g.obj(shock).zone, Zone::Exile);
+        turn_of(&mut g, 3 + n as u32, 0);
+        // Its trigger exiles Divination (the only other card there) and copies both.
+        let opt = hand(&mut g, 0, "Opt");
+        act(&mut g, Action::Cast(opt));
+        while g.pending != Pending::Priority(1) {
+            act(&mut g, Action::PassPriority);
+        }
+        let answer = hand(&mut g, 1, "Disenchant");
+        act(&mut g, Action::Cast(answer));
+        act(&mut g, Action::Target(Target::Object(bomb)));
+        while !matches!(g.pending, Pending::FreeCast(_)) {
+            assert!(!g.items.is_empty(), "no copies offered");
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(g.obj(bomb).zone, Zone::Graveyard);
+        let offered: Vec<String> = g
+            .legal_actions()
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::Cast(c) => Some(g.def_of(c).name.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offered, ["Shock", "Divination"], "{n} seats");
+    }
+}
+
+#[test]
+fn cards_exiled_until_a_permanent_leaves_still_come_back() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bear = put(&mut g, n - 1, "Grizzly Bears");
+        let ring = hand(&mut g, 0, "Banishing Light");
+        cast_with(&mut g, ring, pick(vec![Target::Object(bear)]));
+        assert_eq!(g.obj(bear).zone, Zone::Exile);
+        sage(&mut g, ring);
+        assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+    }
+}
+
+// ---- Planar Nexus is every nonbasic land type (CR 205.3i) ----
+
+#[test]
+fn planar_nexus_is_every_nonbasic_land_type() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let nexus = put(&mut g, n - 1, "Planar Nexus");
+        for t in [
+            "Cave",
+            "Cloud",
+            "Desert",
+            "Gate",
+            "Lair",
+            "Locus",
+            "Mine",
+            "Planet",
+            "Power-Plant",
+            "Sphere",
+            "Tower",
+            "Town",
+            "Urza's",
+        ] {
+            assert!(g.has_subtype(nexus, t), "{t}");
+        }
+        for t in ["Plains", "Island", "Swamp", "Mountain", "Forest", "Bear"] {
+            assert!(!g.has_subtype(nexus, t), "{t}");
+        }
+        put(&mut g, 0, "Blood Moon");
+        assert!(!g.has_subtype(nexus, "Planet"));
+        assert!(g.has_subtype(nexus, "Mountain"));
+    }
+}
+
+#[test]
+fn drill_too_deep_charges_planar_nexus() {
+    let mut g = multi(2);
+    let nexus = put(&mut g, 0, "Planar Nexus");
+    let drill = hand(&mut g, 0, "Drill Too Deep");
+    let cast = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::CastModal(c, 0) if *c == drill));
+    act(&mut g, cast.expect("a Planet to target"));
+    assert_eq!(object_targets(&g), [nexus]);
+}
+
+// ---- Conspire (CR 702.78a) is an additional cost of any cast ----
+
+/// Seat 0's Bears and Elves, both sharing a color with Rally the Galadhrim.
+fn conspirators(g: &mut Game) -> (ObjId, ObjId) {
+    (put(g, 0, "Grizzly Bears"), put(g, 0, "Llanowar Elves"))
+}
+
+/// Answers everything about a Rally cast: taps `two` for conspire when asked if `yes`, targets the
+/// first of them, and passes otherwise. Returns whether conspire was asked.
+fn rally(g: &mut Game, two: (ObjId, ObjId), yes: bool) -> bool {
+    let mut asked = false;
+    run(g, |g| {
+        let l = g.legal_actions();
+        let picks = [Action::Pick(two.0), Action::Pick(two.1)];
+        if l.contains(&Action::No) && l.iter().any(|a| picks.contains(a)) {
+            asked = true;
+            if !yes {
+                return Action::No;
+            }
+            return *l.iter().find(|a| picks.contains(a)).unwrap();
+        }
+        pick(vec![Target::Object(two.0)])(g)
+    });
+    asked
+}
+
+fn check_conspired(g: &Game, two: (ObjId, ObjId)) {
+    assert!(g.obj(two.0).tapped && g.obj(two.1).tapped);
+    assert_eq!(tokens(g, 0, "Grizzly Bears").len(), 2, "the spell and its copy");
+}
+
+#[test]
+fn conspire_with_flashback() {
+    for n in [2, 4] {
+        for yes in [true, false] {
+            let mut g = multi(n);
+            let two = conspirators(&mut g);
+            let card = graveyard(&mut g, 0, "Rally the Galadhrim");
+            let snap = hand(&mut g, 0, "Snapcaster Mage");
+            cast_with(&mut g, snap, pick(vec![Target::Object(card)]));
+            act(&mut g, Action::CastFlashback(card));
+            assert!(rally(&mut g, two, yes), "conspire was offered");
+            if yes {
+                check_conspired(&g, two);
+            } else {
+                assert!(!g.obj(two.0).tapped && !g.obj(two.1).tapped);
+                assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
+            }
+            assert_eq!(g.obj(card).zone, Zone::Exile);
+        }
+    }
+}
+
+#[test]
+fn conspire_from_the_graveyard() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let two = conspirators(&mut g);
+        let card = graveyard(&mut g, 0, "Rally the Galadhrim");
+        let will = hand(&mut g, 0, "Yawgmoth's Will");
+        cast_with(&mut g, will, first);
+        let cast = g.legal_actions().into_iter().find(|a| {
+            matches!(a, Action::Cast(c) | Action::CastFromGraveyard(c) | Action::CastFromGraveyardAs(c, _)
+                if *c == card)
+        });
+        act(&mut g, cast.expect("castable from the graveyard"));
+        assert!(rally(&mut g, two, true), "conspire was offered");
+        check_conspired(&g, two);
+    }
+}
+
+#[test]
+fn conspire_without_paying_the_mana_cost() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let two = conspirators(&mut g);
+        let card = hand(&mut g, 0, "Rally the Galadhrim");
+        let free = hand(&mut g, 0, "Rishkar's Expertise");
+        act(&mut g, Action::Cast(free));
+        while !matches!(g.pending, Pending::FreeCast(_)) {
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        act(&mut g, Action::Cast(card));
+        assert!(rally(&mut g, two, true), "conspire was offered");
+        check_conspired(&g, two);
+    }
+}
+
+#[test]
+fn a_plain_cast_from_hand_asks_nothing_more() {
+    let mut g = multi(2);
+    let two = conspirators(&mut g);
+    let card = hand(&mut g, 0, "Rally the Galadhrim");
+    assert!(g.legal_actions().contains(&Action::CastWith(card, two.0)));
+    act(&mut g, Action::Cast(card));
+    assert!(matches!(g.pending, Pending::ChooseTarget(_)));
+    assert!(!rally(&mut g, two, true));
+    assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
+}
