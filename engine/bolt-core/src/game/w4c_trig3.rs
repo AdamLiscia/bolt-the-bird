@@ -98,6 +98,8 @@ pub struct W4cTrig3State {
 /// The numbers of the triggers no definition lists: the bounty's and the end of combat's.
 const BOUNTY_TRIGGER: usize = 1 << 27;
 const DOOM_TRIGGER: usize = 1 << 28;
+/// Both, for `w4c_dmgtrig2::unlisted`: triggers that stay when their source is its own card again.
+pub(super) const UNLISTED: [usize; 2] = [BOUNTY_TRIGGER, DOOM_TRIGGER];
 
 static DESTROY: Effect = Effect::Destroy(0);
 

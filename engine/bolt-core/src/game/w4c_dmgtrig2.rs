@@ -134,7 +134,7 @@ const REBUKE_TRIGGER: usize = 1 << 31;
 /// a number exists only in games with the piece on. Other places that read `triggers[n]` see only
 /// triggers their own `fire` has just added.
 pub(super) fn unlisted(n: usize) -> bool {
-    n == REBUKE_TRIGGER
+    n == REBUKE_TRIGGER || w4c_trig3::UNLISTED.contains(&n)
 }
 
 fn is_red(m: &ManaSource) -> bool {

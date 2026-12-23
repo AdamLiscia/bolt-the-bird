@@ -505,6 +505,59 @@ fn mathas_pays_the_opponents_of_the_creatures_controller() {
     assert_eq!(drawn, [1, 0, 1, 1]);
 }
 
+/// Puts a bounty counter's ability on `creature`.
+fn bounty_on(g: &mut Game, creature: ObjId) {
+    let zcc = g.obj(creature).zcc;
+    g.w4c_trig3.on = true;
+    g.w4c_trig3.bounties.push((creature, zcc));
+}
+
+#[test]
+fn a_bountied_creature_sacrificed_to_cast_a_spell_pays() {
+    // The bounty's trigger waits while the cast looks up Raggadragga's by its number.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 1, "Raggadragga, Goreguts Boss");
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        turn_of(&mut g, 4, 1);
+        bounty_on(&mut g, bear);
+        let rites = hand(&mut g, 1, "Village Rites");
+        let c = change(&mut g, |g| {
+            act(g, Action::CastWith(rites, bear));
+            settle(g);
+        });
+        assert!(!alive(&g, bear));
+        let want: Vec<i32> = (0..n).map(|p| if p == 1 { 0 } else { 2 }).collect();
+        assert_eq!(c, want);
+    }
+}
+
+#[test]
+fn bountied_creatures_pay_when_they_die_with_others() {
+    // As themselves, as copies, or with their other faces up; Kokusho's trigger waits beside theirs.
+    for n in [2, 4] {
+        for how in 0..3 {
+            let mut g = multi(n);
+            put(&mut g, 1, "Kokusho, the Evening Star");
+            for _ in 0..2 {
+                let bear = put(&mut g, 1, "Grizzly Bears");
+                match how {
+                    1 => g.objects[bear.0 as usize].printed_def = Some(cid("Memnite")),
+                    2 => g.objects[bear.0 as usize].transformed = true,
+                    _ => {}
+                }
+                bounty_on(&mut g, bear);
+            }
+            let wipe = hand(&mut g, 0, "Damnation");
+            let c = change(&mut g, |g| cast_with(g, wipe, first));
+            // Two bounties, and 5 life drained from each of seat 1's opponents.
+            let drained = 5 * (n as i32 - 1);
+            let want: Vec<i32> = (0..n).map(|p| if p == 1 { drained } else { 4 - 5 }).collect();
+            assert_eq!(c, want, "{n} seats, case {how}");
+        }
+    }
+}
+
 #[test]
 fn blood_tyrant_feeds_on_every_player() {
     let mut g = multi(4);
