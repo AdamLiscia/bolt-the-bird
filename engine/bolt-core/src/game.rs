@@ -40744,9 +40744,7 @@ impl Game {
             }
         }
         self.lpd_birgi_restore(birgi);
-        if self.w4ctrek.on {
-            self.w4c_trek_mana_emptied(); // restricted mana that becomes colorless (game/w4c_trek.rs)
-        }
+        self.w4c_trek_mana_emptied(&kruphix); // restricted mana becomes colorless too (game/w4c_trek.rs)
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
         }

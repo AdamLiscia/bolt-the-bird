@@ -4213,6 +4213,19 @@ pub enum RestrictedManaUse {
     G13BlackCreatureSpell,
     /// Lane trek: this player's commander (Queen's Diamond).
     W4cTrekYourCommander(u8),
+    // Lane trek: mana that Kruphix or Horizon Stone made colorless, its restriction kept.
+    /// Creature spells (Food Chain, Somberwald Sage).
+    W4cTrekCreatureSpell,
+    /// Creature spells and abilities of creatures (Castle Garenbrig).
+    W4cTrekCreatureSpellOrAbility,
+    /// Spells with this mana value or greater (Ashling, Rimebound).
+    W4cTrekSpellOfManaValue(u32),
+    /// Abilities (Redshift).
+    W4cTrekAbility,
+    /// Spells that are one or more colors, without {X} (Titans' Nest).
+    W4cTrekColoredSpell,
+    /// Spells (Klauth).
+    W4cTrekSpell,
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.

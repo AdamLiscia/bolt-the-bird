@@ -46,6 +46,21 @@ impl Game {
             (RestrictedManaUse::W4cTrekYourCommander(p), PayFor::Spell(c) | PayFor::OmenSpell(c)) => {
                 self.w4c_trek_own_commander(p, c)
             }
+            (
+                RestrictedManaUse::W4cTrekCreatureSpell | RestrictedManaUse::W4cTrekCreatureSpellOrAbility,
+                PayFor::Spell(c),
+            ) => self.def_of(c).types.creature,
+            (RestrictedManaUse::W4cTrekCreatureSpellOrAbility, PayFor::Ability(s)) => {
+                self.types_of(s).creature
+            }
+            (RestrictedManaUse::W4cTrekSpellOfManaValue(mv), PayFor::Spell(c)) => {
+                self.w4c_trek_spell_mana_value(c) >= mv
+            }
+            (RestrictedManaUse::W4cTrekAbility, PayFor::Ability(_)) => true,
+            (RestrictedManaUse::W4cTrekColoredSpell, PayFor::Spell(c)) => {
+                self.colors_of(c).iter().any(|&b| b) && self.def_of(c).cost.x == 0
+            }
+            (RestrictedManaUse::W4cTrekSpell, PayFor::Spell(_) | PayFor::OmenSpell(_)) => true,
             (RestrictedManaUse::CreatureMvFourOrX, PayFor::Spell(c)) => {
                 let d = self.def_of(c);
                 d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)
@@ -80,6 +95,7 @@ impl Game {
             for (k, pips) in cost.twobrid.iter_mut().enumerate() {
                 take(pips, mask[k]);
             }
+            take(&mut cost.colorless, mask == [false; 5]); // colorless mana (game/w4c_trek.rs)
             take(&mut cost.generic, true);
             used[i] = e.3 - left;
         }

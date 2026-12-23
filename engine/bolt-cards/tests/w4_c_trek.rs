@@ -1474,6 +1474,175 @@ fn absolute_virtue_takes_opponents_auras_off_you() {
     }
 }
 
+/// Whether `p`'s card or permanent `id` can be cast or activated now.
+fn payable(g: &Game, id: ObjId) -> bool {
+    let me = format!("{id:?}");
+    g.legal_actions().iter().any(|a| {
+        let a = format!("{a:?}");
+        (a.starts_with("Cast") || a.starts_with("Activate")) && a.contains(&me)
+    })
+}
+
+/// Kruphix, ruling of 2014-04-26: "If unspent mana has any restrictions or riders associated with it
+/// (for example, if it was produced by Cavern of Souls), those restrictions or riders will remain
+/// associated with that mana when it becomes colorless." (Horizon Stone's, 2020-11-10, says the same.)
+#[test]
+fn restricted_mana_becomes_colorless_and_stays_restricted() {
+    for keeper in [None, Some("Kruphix, God of Horizons"), Some("Horizon Stone")] {
+        let mut g = game2();
+        if let Some(name) = keeper {
+            put(&mut g, 0, name);
+        }
+        cast(&mut g, "Desolation of Smaug", first); // four mana for Dragon spells
+        tap_lands(&mut g, 0);
+        let shivan = hand(&mut g, 0, "Shivan Dragon"); // {4}{R}{R}
+        let regent = hand(&mut g, 0, "Thunderbreak Regent"); // {2}{R}{R}
+        let solemn = hand(&mut g, 0, "Solemn Simulacrum"); // {4}, no Dragon
+        assert!(payable(&g, regent) && !payable(&g, solemn), "of any color so far");
+        drive(&mut g, Step::Main2, first);
+        assert!(!g.w4ctrek.on, "no lane trek card");
+        assert!(!payable(&g, regent), "colorless, or gone");
+        assert!(!payable(&g, solemn), "only for Dragon spells");
+        for id in named(&g, 0, "Mountain").into_iter().take(2) {
+            g.objects[id.0 as usize].tapped = false;
+        }
+        assert_eq!(payable(&g, shivan), keeper.is_some(), "{keeper:?}: {{4}} of it");
+        assert!(!payable(&g, solemn));
+        if keeper.is_some() {
+            cast_with(&mut g, shivan, first);
+            assert_eq!(zone(&g, shivan), Zone::Battlefield);
+            for id in named(&g, 0, "Mountain").into_iter().take(2) {
+                g.objects[id.0 as usize].tapped = false;
+            }
+            let second = hand(&mut g, 0, "Shivan Dragon");
+            assert!(!payable(&g, second), "spent");
+        }
+    }
+}
+
+/// Kruphix, ruling of 2014-04-26: "Once Kruphix leaves the battlefield, you have until the end of the
+/// current step or phase to use the mana before it disappears."
+#[test]
+fn restricted_mana_is_lost_once_the_stone_is_gone() {
+    for early in [true, false] {
+        let mut g = game2();
+        let stone = put(&mut g, 0, "Horizon Stone");
+        cast(&mut g, "Desolation of Smaug", first);
+        if !early {
+            drive(&mut g, Step::Main2, first);
+        }
+        zap(&mut g, "Disenchant", stone, first);
+        assert_eq!(zone(&g, stone), Zone::Graveyard);
+        if early {
+            drive(&mut g, Step::Main2, first);
+        }
+        tap_lands(&mut g, 0);
+        for id in named(&g, 0, "Mountain").into_iter().take(2) {
+            g.objects[id.0 as usize].tapped = false;
+        }
+        let shivan = hand(&mut g, 0, "Shivan Dragon");
+        assert_eq!(payable(&g, shivan), !early);
+    }
+}
+
+/// The restricted mana the engine keeps elsewhere: each with something its restriction allows and
+/// something it doesn't, in the step after the one it was made in.
+#[test]
+fn every_kind_of_restricted_mana_becomes_colorless() {
+    type Add = fn(&mut Game);
+    // What it's from, the mana, a Forest to add, what it pays for, what it doesn't.
+    let kinds: [(&str, Add, bool, &str, &str); 6] = [
+        (
+            "Food Chain",
+            |g| g.creature_spell_mana[0] = (2, g.turn, g.step),
+            false,
+            "It That Heralds the End", // {1}{C}, a creature
+            "Warping Wail",            // {1}{C}, an instant
+        ),
+        (
+            "Somberwald Sage",
+            |g| g.creature_color_mana[0] = ([0, 0, 0, 0, 2], g.turn, g.step),
+            false,
+            "It That Heralds the End",
+            "Warping Wail",
+        ),
+        (
+            "Castle Garenbrig",
+            |g| g.creature_ability_color_mana[0] = ([0, 0, 0, 0, 2], g.turn, g.step),
+            false,
+            "It That Heralds the End",
+            "Warping Wail",
+        ),
+        (
+            "Ashling, Rimebound",
+            |g| g.big_spell_color_mana[0] = ([4, 0, 0, 0, 0], g.turn, g.step, 4),
+            false,
+            "Solemn Simulacrum",       // {4}
+            "It That Heralds the End", // mana value 2
+        ),
+        (
+            "Redshift",
+            |g| g.s13.ability_mana[0] = ([0, 0, 0, 1, 0], g.turn, g.step),
+            false,
+            "Mind Stone", // on the battlefield: {1}, {T}, sacrifice it
+            "Mind Stone", // {2}: this and the other Stone's {C}
+        ),
+        (
+            "Titans' Nest",
+            |g| g.s16.colored_spell_mana[0] = (1, g.turn, g.step),
+            true,
+            "Bear Cub",   // {1}{G}
+            "Mind Stone", // {2}, no color
+        ),
+    ];
+    for (from, add, forest, yes, no) in kinds {
+        for keeper in [false, true] {
+            let mut g = game2();
+            if keeper {
+                put(&mut g, 0, "Horizon Stone");
+            }
+            tap_lands(&mut g, 0);
+            add(&mut g);
+            let yes = if from == "Redshift" {
+                put(&mut g, 0, yes)
+            } else {
+                hand(&mut g, 0, yes)
+            };
+            let no = hand(&mut g, 0, no);
+            drive(&mut g, Step::Main2, first);
+            if forest {
+                let id = named(&g, 0, "Forest")[0];
+                g.objects[id.0 as usize].tapped = false;
+            }
+            assert_eq!(payable(&g, yes), keeper, "{from}, kept {keeper}");
+            assert!(!payable(&g, no), "{from}: its restriction stays");
+        }
+    }
+}
+
+/// "Until end of turn, you don't lose this mana as steps and phases end" (Klauth): of any color this
+/// turn, colorless from the next one on.
+#[test]
+fn klauths_mana_becomes_colorless_as_the_turn_ends() {
+    for keeper in [false, true] {
+        let mut g = game2();
+        if keeper {
+            put(&mut g, 0, "Horizon Stone");
+        }
+        tap_lands(&mut g, 0);
+        g.spell_mana_eot[0] = (2, g.turn);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let wail = hand(&mut g, 0, "Warping Wail"); // {1}{C}
+        drive(&mut g, Step::Main2, first);
+        assert!(payable(&g, bolt) && !payable(&g, wail), "still of any color");
+        turn_of(&mut g, 4, 1);
+        act(&mut g, Action::PassPriority);
+        assert_eq!(g.pending, Pending::Priority(0));
+        assert!(!payable(&g, bolt), "no longer red");
+        assert_eq!(payable(&g, wail), keeper);
+    }
+}
+
 // ---- games without a lane trek card ----
 
 #[test]

@@ -7,3 +7,7 @@ The One Ring	trek: Auras on its protected player go to the graveyard
 
 # Absolute Virtue: an opponent's Aura on you goes to the graveyard (CR 702.16c, 704.5m)
 Absolute Virtue	trek: opponents' Auras on its controller go to the graveyard
+
+# Restricted mana becomes colorless instead of being lost, its restriction kept (rulings of 2014-04-26, 2020-11-10)
+Kruphix, God of Horizons	trek: restricted mana is kept as colorless mana with its restriction
+Horizon Stone	trek: restricted mana is kept as colorless mana with its restriction

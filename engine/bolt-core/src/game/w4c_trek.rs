@@ -1117,25 +1117,77 @@ impl Game {
         self.players[p].pool.len() + special as usize
     }
 
-    /// Mana just emptied into this step (hook in `enter`). "If you would lose unspent mana, that mana
-    /// becomes colorless instead": restricted mana too, its restriction kept.
-    pub(super) fn w4c_trek_mana_emptied(&mut self) {
+    /// Mana just emptied into this step (hook in `enter`, in every game). Kruphix, Horizon Stone, "If
+    /// you would lose unspent mana, that mana becomes colorless instead": for each player of `keeps`
+    /// the mana with a restriction too, which keeps it. What waited outside `rmana` (Food Chain's,
+    /// Somberwald Sage's, ...) moves there, as colorless mana of the same use.
+    pub(super) fn w4c_trek_mana_emptied(&mut self, keeps: &[bool]) {
         let now = (self.turn, self.step);
-        let before = self.w4ctrek.mana_step.replace(now);
-        if self.rmana.pool.is_empty() {
+        let Some(last) = self.w4ctrek.mana_step.replace(now) else {
+            return;
+        };
+        if !keeps.contains(&true) {
             return;
         }
-        let keeps: Vec<bool> = (0..self.n_players())
-            .map(|q| {
-                self.permanents(q)
-                    .any(|x| self.def_of(x).unspent_mana_becomes_colorless && !self.lost_abilities(x))
-            })
-            .collect();
         for e in self.rmana.pool.iter_mut() {
-            if e.3 > 0 && keeps[e.0] && before == Some((e.4, e.5)) {
+            if e.3 > 0 && keeps[e.0] && (e.4, e.5) == last {
                 e.2 = [false; 5];
                 (e.4, e.5) = now;
             }
         }
+        let sum = |v: [u32; 5]| v.iter().sum::<u32>();
+        for p in (0..self.n_players()).filter(|&p| keeps[p]) {
+            let mut kept: Vec<(RestrictedManaUse, u32)> = Vec::new();
+            // Food Chain, Somberwald Sage.
+            let (n, turn, step) = self.creature_spell_mana[p];
+            if (turn, step) == last {
+                kept.push((RestrictedManaUse::W4cTrekCreatureSpell, n));
+                self.creature_spell_mana[p].0 = 0;
+            }
+            let (v, turn, step) = self.creature_color_mana[p];
+            if (turn, step) == last {
+                kept.push((RestrictedManaUse::W4cTrekCreatureSpell, sum(v)));
+                self.creature_color_mana[p].0 = [0; 5];
+            }
+            // Castle Garenbrig.
+            let (v, turn, step) = self.creature_ability_color_mana[p];
+            if (turn, step) == last {
+                kept.push((RestrictedManaUse::W4cTrekCreatureSpellOrAbility, sum(v)));
+                self.creature_ability_color_mana[p].0 = [0; 5];
+            }
+            // Ashling, Rimebound.
+            let (v, turn, step, mv) = self.big_spell_color_mana[p];
+            if (turn, step) == last {
+                kept.push((RestrictedManaUse::W4cTrekSpellOfManaValue(mv), sum(v)));
+                self.big_spell_color_mana[p].0 = [0; 5];
+            }
+            // Redshift.
+            let (v, turn, step) = self.s13.ability_mana[p];
+            if (turn, step) == last {
+                kept.push((RestrictedManaUse::W4cTrekAbility, sum(v)));
+                self.s13.ability_mana[p].0 = [0; 5];
+            }
+            // Titans' Nest.
+            let (n, turn, step) = self.s16.colored_spell_mana[p];
+            if (turn, step) == last {
+                kept.push((RestrictedManaUse::W4cTrekColoredSpell, n));
+                self.s16.colored_spell_mana[p].0 = 0;
+            }
+            // Klauth's isn't lost before the turn ends.
+            let (n, turn) = self.spell_mana_eot[p];
+            if turn == last.0 && turn != now.0 {
+                kept.push((RestrictedManaUse::W4cTrekSpell, n));
+                self.spell_mana_eot[p].0 = 0;
+            }
+            for (use_, n) in kept {
+                self.add_restricted_mana(p, use_, [false; 5], n);
+            }
+        }
+    }
+
+    /// The mana value of the spell `c`, its X included.
+    pub(super) fn w4c_trek_spell_mana_value(&self, c: ObjId) -> u32 {
+        let cost = &self.def_of(c).cost;
+        cost.mana_value() + cost.x as u32 * self.obj(c).x as u32
     }
 }
