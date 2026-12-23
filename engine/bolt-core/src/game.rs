@@ -11760,6 +11760,9 @@ impl Game {
         if f.w4c_cond_activated_or_tapped && !self.w4c_cond_activated_or_tapped(x) {
             return false; // Cut Short (game/w4c_cond.rs)
         }
+        if f.w4c_set3_other_planeswalker && x == item.source && !self.types_of(x).creature {
+            return false; // Sorin, Lord of Innistrad: "other planeswalkers"
+        }
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
         }

@@ -324,6 +324,9 @@ pub struct Filter {
     /// Push 4 core lane cond: a planeswalker with a loyalty ability activated this turn, or a tapped
     /// creature (Cut Short). In `Game::slot_ok`.
     pub w4c_cond_activated_or_tapped: bool,
+    /// Push 4 core lane set3: "creatures and/or other planeswalkers": not the source, unless it's a
+    /// creature (Sorin, Lord of Innistrad). In `Game::slot_ok`.
+    pub w4c_set3_other_planeswalker: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -512,6 +515,7 @@ impl Filter {
         lppa_not_commander: false,
         w4c_cond_cycling: false,
         w4c_cond_activated_or_tapped: false,
+        w4c_set3_other_planeswalker: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c_phases_swap: 0,
     };
