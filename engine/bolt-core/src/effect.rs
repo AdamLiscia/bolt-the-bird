@@ -5483,6 +5483,8 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 3 core, lane E: you've cast this many or more spells this turn.
+    W3cESpellsCastThisTurnAtLeast(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

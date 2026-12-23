@@ -9755,7 +9755,7 @@ impl Game {
                 self.grpc_entered(id); // Slumbering Trudge (game/gr_pc.rs)
             }
             if self.w3ce.on {
-                self.w3ce_entered(id); // game/w3c_e.rs
+                self.w3ce_entered(id, from); // game/w3c_e.rs
             }
             if self.prepare.on {
                 self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
@@ -21880,9 +21880,6 @@ impl Game {
     /// A spell leaves the stack: to the graveyard, or to exile if it was cast with flashback.
     fn leave_stack(&mut self, id: ObjId, flashback: bool) {
         let flashback = flashback || self.take_any_graveyard_cast(id); // The Great Work
-        if self.w3ce.on && !flashback && self.w3ce_to_bottom(id) {
-            return; // Quintorius, Loremaster (game/w3c_e.rs)
-        }
         self.move_to(id, if flashback { Zone::Exile } else { Zone::Graveyard });
     }
 
@@ -39273,6 +39270,9 @@ impl Game {
                     .iter()
                     .any(|&(p, c, t)| p == controller && c != source && t == last)
             }
+            Some(Condition::W3cESpellsCastThisTurnAtLeast(n)) => {
+                self.spells_cast[controller] as usize >= *n as usize
+            } // game/w3c_e.rs
         }
     }
 

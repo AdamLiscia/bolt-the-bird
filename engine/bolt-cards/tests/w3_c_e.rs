@@ -1404,3 +1404,522 @@ fn hedonists_trove_plays_lands_and_one_spell_each_turn() {
     turn_of(&mut g, 11, 0);
     assert!(way(&g, cards[2]).is_some());
 }
+
+// ----- Second batch -----
+
+#[test]
+fn abandoned_sarcophagus_casts_cycling_cards_and_exiles_the_uncycled() {
+    let mut g = game2();
+    put(&mut g, 0, "Abandoned Sarcophagus");
+    let moloch = graveyard(&mut g, 0, "Rooting Moloch");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let land = graveyard(&mut g, 0, "Tranquil Thicket");
+    assert!(can(&g, Action::Cast(moloch)));
+    assert!(!castable(&g, bears) && !castable(&g, land), "spells only");
+    act(&mut g, Action::Cast(moloch));
+    run(&mut g, first);
+    murder(&mut g, moloch);
+    assert_eq!(zone(&g, moloch), Zone::Exile, "it wasn't cycled");
+    // Cycled: it goes to the graveyard.
+    let cycled = hand(&mut g, 0, "Rooting Moloch");
+    let a = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::Activate(x, _) if x == cycled))
+        .expect("cycling");
+    act(&mut g, a);
+    settle(&mut g);
+    assert_eq!(zone(&g, cycled), Zone::Graveyard);
+    // Another player's cards aren't affected.
+    let theirs = put(&mut g, 1, "Rooting Moloch");
+    murder(&mut g, theirs);
+    assert_eq!(zone(&g, theirs), Zone::Graveyard);
+}
+
+#[test]
+fn thalias_geistcaller_makes_spirits_and_sacrifices_them() {
+    let mut g = game2();
+    let caller = put(&mut g, 0, "Thalia's Geistcaller");
+    let spell = graveyard(&mut g, 0, "Think Twice");
+    let held = hand(&mut g, 0, "Think Twice");
+    act(&mut g, Action::Cast(held));
+    settle(&mut g);
+    assert!(tokens(&g, 0, "Spirit").is_empty());
+    act(&mut g, Action::CastFlashback(spell));
+    settle(&mut g);
+    let spirit = tokens(&g, 0, "Spirit")[0];
+    assert!(g.keywords(spirit).has(Keywords::FLYING));
+    act(&mut g, Action::ActivateWith(caller, 0, spirit));
+    settle(&mut g);
+    assert!(tokens(&g, 0, "Spirit").is_empty());
+    assert!(g.keywords(caller).has(Keywords::INDESTRUCTIBLE));
+    next_turn(&mut g);
+    assert!(!g.keywords(caller).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn poxwalkers_return_tapped_for_a_spell_not_from_hand() {
+    let mut g = game2();
+    let pox = graveyard(&mut g, 0, "Poxwalkers");
+    let spell = graveyard(&mut g, 0, "Think Twice");
+    let held = hand(&mut g, 0, "Think Twice");
+    act(&mut g, Action::Cast(held));
+    settle(&mut g);
+    assert_eq!(zone(&g, pox), Zone::Graveyard);
+    act(&mut g, Action::CastFlashback(spell));
+    settle(&mut g);
+    assert_eq!(zone(&g, pox), Zone::Battlefield);
+    assert!(g.obj(pox).tapped);
+}
+
+#[test]
+fn raul_mills_everyone_and_casts_one_milled_spell() {
+    let mut g = multi(4);
+    let raul = put(&mut g, 0, "Raul, Trouble Shooter");
+    let old = graveyard(&mut g, 0, "Lightning Bolt");
+    let bolt = library(&mut g, 0, "Lightning Bolt");
+    let tops: Vec<ObjId> = (1..4).map(|q| library(&mut g, q, "Lightning Bolt")).collect();
+    act(&mut g, Action::Activate(raul, 0));
+    settle(&mut g);
+    assert!(tops.iter().all(|&c| zone(&g, c) == Zone::Graveyard));
+    assert!(!castable(&g, old), "not milled this turn");
+    assert!(tops.iter().all(|&c| !castable(&g, c)), "your graveyard");
+    let mut late = g.clone();
+    next_turn(&mut late);
+    act(&mut late, Action::PassPriority);
+    assert!(!castable(&late, bolt), "your turns only");
+    use_way(&mut g, bolt);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(2)));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 40, 37, 40]);
+    assert!(!castable(&g, bolt), "once");
+}
+
+#[test]
+fn skyclave_shade_is_cast_from_the_graveyard_after_landfall() {
+    let mut g = game2();
+    let shade = graveyard(&mut g, 0, "Skyclave Shade");
+    assert!(!castable(&g, shade));
+    let land = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g);
+    assert!(can(&g, Action::Cast(shade)));
+    let mut late = g.clone();
+    next_turn(&mut late);
+    next_turn(&mut late);
+    assert!(!castable(&late, shade), "this turn only");
+    act(&mut g, Action::CastKicked(shade));
+    settle(&mut g);
+    assert_eq!(zone(&g, shade), Zone::Battlefield);
+    assert_eq!((g.obj(shade).counters, g.power(shade)), (2, 5));
+}
+
+#[test]
+fn smirking_spelljacker_takes_a_spell_and_casts_it() {
+    let mut g = multi(4);
+    turn_of(&mut g, 5, 2);
+    let giant = hand(&mut g, 2, "Highborn Vampire");
+    let jacker = hand(&mut g, 0, "Smirking Spelljacker");
+    act(&mut g, Action::Cast(giant));
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Cast(jacker));
+    run(&mut g, pick(vec![Target::Object(giant)]));
+    assert_eq!(zone(&g, jacker), Zone::Battlefield);
+    assert_eq!(zone(&g, giant), Zone::Exile);
+    turn_of(&mut g, 7, 0);
+    assert!(!castable(&g, giant));
+    attack(&mut g, jacker, 2);
+    to_window(&mut g, vec![]);
+    act(&mut g, Action::Cast(giant));
+    settle(&mut g);
+    assert_eq!((zone(&g, giant), g.obj(giant).controller), (Zone::Battlefield, 0));
+    assert_eq!(tapped_lands(&g, 0), 0);
+}
+
+#[test]
+fn dazzling_sphinx_digs_in_the_damaged_players_library() {
+    let mut g = multi(4);
+    let sphinx = put(&mut g, 0, "Dazzling Sphinx");
+    let deep = library(&mut g, 2, "Lightning Bolt");
+    let bolt = library(&mut g, 2, "Lightning Bolt");
+    let bears = library(&mut g, 2, "Grizzly Bears");
+    let other = library(&mut g, 1, "Lightning Bolt");
+    let sizes: Vec<usize> = (0..4).map(|q| g.players[q].library.len()).collect();
+    attack(&mut g, sphinx, 2);
+    while g.step != Step::CombatDamage {
+        let a = if matches!(g.pending, Pending::DeclareBlockers(_)) {
+            Action::FinishBlocks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    to_window(&mut g, vec![]);
+    assert_eq!((zone(&g, deep), zone(&g, other)), (Zone::Library, Zone::Library));
+    assert!(!castable(&g, bears));
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(3)));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 40, 36, 37]);
+    assert_eq!(
+        g.players[2].library[0], bears,
+        "its owner's library, at the bottom"
+    );
+    let after: Vec<usize> = (0..4).map(|q| g.players[q].library.len()).collect();
+    assert_eq!(after, vec![sizes[0], sizes[1], sizes[2] - 1, sizes[3]]);
+}
+
+#[test]
+fn aven_interrupter_plots_a_spell_and_taxes_opponents() {
+    let mut g = multi(4);
+    turn_of(&mut g, 5, 2);
+    let giant = hand(&mut g, 2, "Highborn Vampire");
+    let theirs = graveyard(&mut g, 2, "Think Twice");
+    let mine = graveyard(&mut g, 0, "Think Twice");
+    let bird = hand(&mut g, 0, "Aven Interrupter");
+    act(&mut g, Action::Cast(giant));
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Cast(bird));
+    run(&mut g, pick(vec![Target::Object(giant)]));
+    assert_eq!(zone(&g, giant), Zone::Exile);
+    assert!(!castable(&g, giant), "a later turn");
+    turn_of(&mut g, 7, 0);
+    assert!(!castable(&g, giant), "its owner's");
+    act(&mut g, Action::CastFlashback(mine)); // {2}{U}
+    settle(&mut g);
+    assert_eq!(tapped_lands(&g, 0), 3, "your own aren't taxed");
+    turn_of(&mut g, 9, 2);
+    act(&mut g, Action::Cast(giant));
+    settle(&mut g);
+    assert_eq!((zone(&g, giant), g.obj(giant).controller), (Zone::Battlefield, 2));
+    assert_eq!(tapped_lands(&g, 2), 2, "free, plus the tax");
+    act(&mut g, Action::CastFlashback(theirs));
+    settle(&mut g);
+    assert_eq!(tapped_lands(&g, 2), 2 + 5);
+}
+
+#[test]
+fn gonti_canny_acquisitor_steals_from_each_damaged_player_for_less() {
+    let mut g = multi(4);
+    let gonti = put(&mut g, 0, "Gonti, Canny Acquisitor");
+    let tops: Vec<ObjId> = (0..4).map(|q| library(&mut g, q, "Highborn Vampire")).collect();
+    attack(&mut g, gonti, 2);
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    assert_eq!(zone(&g, tops[2]), Zone::Exile);
+    for q in [0, 1, 3] {
+        assert_eq!(zone(&g, tops[q]), Zone::Library);
+    }
+    assert!(g.hidden_face_down(2).iter().any(|e| e.0 == tops[2]));
+    turn_of(&mut g, 7, 0);
+    act(&mut g, Action::Cast(tops[2]));
+    settle(&mut g);
+    assert_eq!(g.obj(tops[2]).controller, 0);
+    assert_eq!(tapped_lands(&g, 0), 3, "{{3}}{{B}} for {{1}} less");
+    let own = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(own));
+    settle(&mut g);
+    assert_eq!(tapped_lands(&g, 0), 5, "your own cost the same");
+}
+
+#[test]
+fn florian_looks_at_as_many_cards_as_opponents_lost_life() {
+    let mut g = multi(4);
+    let florian = put(&mut g, 0, "Florian, Voldaren Scion");
+    let bolts = [
+        hand(&mut g, 0, "Lightning Bolt"),
+        hand(&mut g, 0, "Lightning Bolt"),
+    ];
+    for (c, q) in bolts.into_iter().zip([1, 3]) {
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Target(Target::Player(q)));
+        settle(&mut g);
+    }
+    let land = library(&mut g, 0, "Forest");
+    attack(&mut g, florian, 2);
+    until_asked(&mut g, first);
+    assert_eq!(g.step, Step::Main2);
+    assert_eq!(asked(&g, 0).len(), 9, "3 + 3 + 3 life lost");
+    act(&mut g, Action::Pick(land));
+    settle(&mut g);
+    assert_eq!(zone(&g, land), Zone::Exile);
+    assert!(g.hidden_face_down(1).iter().all(|e| e.0 != land), "face up");
+    let mut late = g.clone();
+    next_turn(&mut late);
+    assert_eq!(late.obj(land).playable, None);
+    act(&mut g, Action::PlayLand(land));
+    assert_eq!(zone(&g, land), Zone::Battlefield);
+}
+
+#[test]
+fn devils_play_flashes_back_for_x() {
+    let mut g = game2();
+    let spell = hand(&mut g, 0, "Devil's Play");
+    act(&mut g, Action::CastX(spell, 1));
+    run(&mut g, target_player(1));
+    assert_eq!(g.players[1].life, 39);
+    turn_of(&mut g, 5, 0);
+    use_way(&mut g, spell);
+    act(&mut g, Action::CastX(spell, 4));
+    run(&mut g, target_player(1));
+    assert_eq!(g.players[1].life, 35);
+    assert_eq!(tapped_lands(&g, 0), 7, "{{X}}{{R}}{{R}}{{R}}");
+    assert_eq!(zone(&g, spell), Zone::Exile);
+}
+
+#[test]
+fn stella_lee_exiles_on_the_second_spell_and_copies_after_three() {
+    let mut g = multi(4);
+    let stella = put(&mut g, 0, "Stella Lee, Wild Card");
+    let card = library(&mut g, 0, "Grizzly Bears");
+    let bolts: Vec<ObjId> = (0..3).map(|_| hand(&mut g, 0, "Lightning Bolt")).collect();
+    for (i, &c) in bolts.iter().enumerate() {
+        assert_eq!(zone(&g, card) == Zone::Exile, i == 2);
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Target(Target::Player(1)));
+        assert_eq!(
+            can(&g, Action::Activate(stella, 0)),
+            i == 2,
+            "three or more spells"
+        );
+        if i < 2 {
+            settle(&mut g);
+        }
+    }
+    act(&mut g, Action::Activate(stella, 0));
+    let mut new = false;
+    run(&mut g, |g| {
+        for a in [
+            Action::Target(Target::Object(bolts[2])),
+            Action::Yes,
+            Action::Target(Target::Player(2)),
+        ] {
+            if can(g, a) {
+                new |= a == Action::Target(Target::Player(2));
+                return a;
+            }
+        }
+        first(g)
+    });
+    assert!(new, "a new target for the copy");
+    assert_eq!(life(&g), vec![40, 31, 37, 40]);
+    for _ in 0..4 {
+        next_turn(&mut g);
+    }
+    assert!(can(&g, Action::Cast(card)), "your next turn");
+    next_turn(&mut g);
+    assert_eq!(g.obj(card).playable, None);
+}
+
+#[test]
+fn cosmic_cube_casts_from_the_top_six_by_attacking_power() {
+    let mut g = multi(4);
+    let cube = put(&mut g, 0, "Cosmic Cube");
+    assert!(g.def_of(cube).ward.is_some());
+    let deep = library(&mut g, 0, "Lightning Bolt");
+    let six: Vec<ObjId> = [
+        "Forest",
+        "Forest",
+        "Forest",
+        "Lightning Bolt",
+        "Highborn Vampire",
+        "Grizzly Bears",
+    ]
+    .iter()
+    .map(|n| library(&mut g, 0, n))
+    .collect();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Highborn Vampire"); // stays home
+    attack(&mut g, bears, 2);
+    to_window(&mut g, vec![]);
+    assert!(castable(&g, six[3]) && castable(&g, six[5]));
+    assert!(!castable(&g, six[4]) && !castable(&g, six[0]) && !castable(&g, deep));
+    act(&mut g, Action::Cast(six[3]));
+    act(&mut g, Action::Target(Target::Player(3)));
+    settle(&mut g);
+    assert_eq!(g.players[3].life, 37);
+    assert_eq!(*g.players[0].library.last().unwrap(), deep);
+    let bottom = &g.players[0].library[..5];
+    assert!(six.iter().all(|c| *c == six[3] || bottom.contains(c)));
+    assert_eq!(tapped_lands(&g, 0), 0);
+}
+
+#[test]
+fn knowledge_pool_swaps_spells_cast_from_hand() {
+    let mut g = multi(4);
+    let pool = hand(&mut g, 0, "Knowledge Pool");
+    act(&mut g, Action::Cast(pool));
+    settle(&mut g);
+    assert_eq!(g.exile.len(), 12, "three from each player");
+    turn_of(&mut g, 5, 2);
+    let giant = hand(&mut g, 2, "Highborn Vampire");
+    act(&mut g, Action::Cast(giant));
+    settle(&mut g);
+    assert_eq!(zone(&g, giant), Zone::Exile, "only Plains there: nothing to cast");
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(0)));
+    to_window(&mut g, vec![]);
+    assert_eq!(g.pending, Pending::FreeCast(2));
+    assert!(!castable(&g, bolt), "another card");
+    act(&mut g, Action::Cast(giant));
+    settle(&mut g);
+    assert_eq!((zone(&g, giant), g.obj(giant).controller), (Zone::Battlefield, 2));
+    assert_eq!(zone(&g, bolt), Zone::Exile);
+    assert_eq!(life(&g), vec![40; 4]);
+    // From exile or a graveyard: no trigger.
+    let think = graveyard(&mut g, 2, "Think Twice");
+    let held = hand_len(&g, 2);
+    act(&mut g, Action::CastFlashback(think));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 2), held + 1);
+}
+
+#[test]
+fn the_master_of_keys_mills_and_gives_enchantments_escape() {
+    let mut g = game2();
+    let keys = hand(&mut g, 0, "The Master of Keys");
+    act(&mut g, Action::CastX(keys, 2));
+    settle(&mut g);
+    assert_eq!((g.obj(keys).counters, g.power(keys)), (2, 5));
+    assert_eq!(g.players[0].graveyard.len(), 4, "twice X");
+    let trove = graveyard(&mut g, 0, "Secrets of the Dead");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    use_way(&mut g, trove);
+    for _ in 0..3 {
+        let a = asked(&g, 0)[0];
+        act(&mut g, a);
+    }
+    act(&mut g, Action::Cast(trove));
+    settle(&mut g);
+    assert_eq!(zone(&g, trove), Zone::Battlefield);
+    assert_eq!(g.players[0].graveyard.len(), 2);
+    assert!(!castable(&g, bears));
+}
+
+#[test]
+fn scarlet_witch_exiles_two_and_casts_from_all_she_exiled() {
+    let mut g = multi(4);
+    let witch = put(&mut g, 0, "Scarlet Witch, Chaotic Avenger");
+    let bolt = library(&mut g, 0, "Lightning Bolt");
+    let bears = library(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, witch, 2);
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        let a = if matches!(g.pending, Pending::DeclareBlockers(_)) {
+            Action::FinishBlocks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    assert!(!castable(&g, bears), "a creature that's no Hero");
+    assert!(g.hidden_face_down(2).iter().any(|e| e.0 == bears));
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(3)));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 40, 37, 37]);
+    assert_eq!(zone(&g, bears), Zone::Exile);
+}
+
+#[test]
+fn riveteers_charm_modes_at_four_seats() {
+    let mut g = multi(4);
+    let small = put(&mut g, 2, "Grizzly Bears");
+    let a = put(&mut g, 2, "Highborn Vampire");
+    let b = put(&mut g, 2, "Highborn Vampire");
+    let other = put(&mut g, 1, "Highborn Vampire");
+    let theirs = graveyard(&mut g, 2, "Forest");
+    let kept = graveyard(&mut g, 3, "Forest");
+    let mut two = g.clone();
+    let mut three = g.clone();
+    let charm = hand(&mut g, 0, "Riveteers Charm");
+    act(&mut g, Action::CastModal(charm, 0));
+    act(&mut g, Action::Target(Target::Player(2)));
+    while g.pending != Pending::Decide(2) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.legal_actions().len(), 2, "their choice between the two");
+    act(&mut g, Action::Pick(b));
+    settle(&mut g);
+    assert_eq!(zone(&g, b), Zone::Graveyard);
+    assert!([small, a, other]
+        .iter()
+        .all(|&c| zone(&g, c) == Zone::Battlefield));
+
+    let top = library(&mut two, 0, "Forest");
+    let charm = hand(&mut two, 0, "Riveteers Charm");
+    act(&mut two, Action::CastModal(charm, 1));
+    settle(&mut two);
+    assert_eq!(two.exile.len(), 3);
+    assert!(can(&two, Action::PlayLand(top)));
+
+    let charm = hand(&mut three, 0, "Riveteers Charm");
+    act(&mut three, Action::CastModal(charm, 2));
+    act(&mut three, Action::Target(Target::Player(2)));
+    settle(&mut three);
+    assert_eq!(
+        (zone(&three, theirs), zone(&three, kept)),
+        (Zone::Exile, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn banon_rummages_and_casts_the_discarded_creature() {
+    let mut g = game2();
+    let banon = put(&mut g, 0, "Banon, the Returners' Leader");
+    let old = put(&mut g, 0, "Grizzly Bears");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    murder(&mut g, old);
+    assert!(!castable(&g, old), "it died");
+    let mut empty = g.clone();
+    empty.players[0].hand.clear();
+    attack(&mut empty, banon, 1);
+    settle(&mut empty);
+    assert_eq!(hand_len(&empty, 0), 0, "nothing to discard");
+    attack(&mut g, banon, 1);
+    run(&mut g, |g| {
+        let discard = Action::Discard(bears);
+        match (can(g, Action::Yes), can(g, discard)) {
+            (true, _) => Action::Yes,
+            (_, true) => discard,
+            _ => first(g),
+        }
+    });
+    assert_eq!(zone(&g, bears), Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), 1);
+    assert_eq!(tapped_lands(&g, 0), 3 + 1);
+    advance(&mut g, |g| g.step == Step::Main2);
+    use_way(&mut g, bears);
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g);
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+}
+
+#[test]
+fn faldorn_makes_wolves_for_spells_and_lands_from_exile() {
+    let mut g = game2();
+    let faldorn = put(&mut g, 0, "Faldorn, Dread Wolf Herald");
+    let land = library(&mut g, 0, "Forest");
+    let cost = hand(&mut g, 0, "Lightning Bolt");
+    let held = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(faldorn, 0, cost));
+    settle(&mut g);
+    assert_eq!(zone(&g, cost), Zone::Graveyard);
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Wolf").len(), 1);
+    act(&mut g, Action::Cast(held));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Wolf").len(), 1, "from hand");
+    let top = library(&mut g, 0, "Grizzly Bears");
+    let gaze = hand(&mut g, 0, "Lidless Gaze");
+    act(&mut g, Action::Cast(gaze));
+    settle(&mut g);
+    act(&mut g, Action::Cast(top));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Wolf").len(), 2);
+}

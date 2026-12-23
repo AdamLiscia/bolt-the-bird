@@ -314,6 +314,10 @@ pub struct W3cEExt {
     pub exiles_uncycled: bool,
     /// "Spells can't be countered." (anyone's; Lier)
     pub spells_uncounterable: bool,
+    /// "Spells your opponents cast from graveyards or from exile cost {N} more to cast."
+    pub opponents_graveyard_exile_tax: u8,
+    /// "Spells you cast but don't own cost {N} less to cast."
+    pub not_owned_less: u8,
 }
 
 /// Whose library cards are exiled from.
@@ -351,6 +355,9 @@ pub enum W3cEPool {
     JustExiled,
     /// The source, in its owner's graveyard.
     Source,
+    /// The top cards of your library, which you look at; those not cast go to the bottom of it in a
+    /// random order.
+    TopOfLibrary(u8),
 }
 
 /// A cap on the mana value of a `CastNow` spell.
@@ -363,6 +370,8 @@ pub enum W3cEMv {
     AtMostSubtypeYouControl(&'static str),
     /// At most the mana value the spell in slot 0 had as `W3cEEffect::CounterNoting` countered it.
     AtMostNoted,
+    /// At most the greatest power among attacking creatures you control.
+    AtMostGreatestAttackingPower,
 }
 
 /// What a grant to one or more graveyard cards gives, until end of turn.
@@ -446,6 +455,27 @@ pub enum W3cEEffect {
     DrawMoreFromGraveyard { n: u8, from_graveyard: u8 },
     /// Create `n` tokens, or `from_graveyard` if this spell was cast from a graveyard.
     TokensMoreFromGraveyard { def: usize, n: u8, from_graveyard: u8 },
+    /// Exile the spell in `slot`; it's "exiled with" the source.
+    ExileSpellWithSource(u8),
+    /// Exile the spell in `slot`. It becomes plotted (CR 702.170).
+    PlotSpell(u8),
+    /// Those players each exile cards from the top of their library until they exile one of `cards`
+    /// (for `CastNow` with `JustExiled`).
+    ExileUntil { who: W3cEWho, cards: W3cECards },
+    /// Look at the top X cards of your library, X the total life your opponents lost this turn; exile
+    /// one of them and put the rest on the bottom in a random order (Florian, Voldaren Scion).
+    LookExileOneOpponentsLifeLost { play: W3cEPlay },
+    /// The player who cast the trigger's spell exiles it. If they do, they may cast a spell from
+    /// among other cards exiled with the source free (Knowledge Pool).
+    ExileSpellCastAnother,
+    /// Put X +1/+1 counters on the source and mill twice X cards, X as it was cast (The Master of
+    /// Keys).
+    CountersAndMillTwiceX,
+    /// The player in `slot` sacrifices a creature or planeswalker they control with the greatest mana
+    /// value among creatures and planeswalkers they control (their choice among ties).
+    SacrificesGreatestMv { slot: u8 },
+    /// The rest only if you have a card in hand (before "you may pay ... and discard a card").
+    StopUnlessCardInHand,
 }
 
 /// Where a spell cast with `W3cEEffect::CastNow` goes if it would be put into a graveyard.
@@ -454,7 +484,6 @@ pub enum W3cEAfter {
     #[default]
     Graveyard,
     Exile,
-    LibraryBottom,
 }
 
 /// What a cast with `W3cEEffect::CastNow` also does.
@@ -473,10 +502,13 @@ pub enum W3cEThen {
 pub enum W3cEWhen {
     /// "Whenever you cast a spell from your graveyard."
     YouCastFromYourGraveyard,
-    /// "Whenever you cast your first instant or sorcery spell from your graveyard each turn."
-    YouCastFirstInstantOrSorceryFromYourGraveyard,
     /// "Whenever you cast a spell from anywhere other than your hand", from your graveyard.
     InGraveyardYouCastNotFromHand,
+    /// "Whenever a player casts a spell from their hand": the spell is the trigger's `extra`, the
+    /// player it's `about`.
+    PlayerCastsFromHand,
+    /// "Whenever a land you control enters from exile."
+    LandYouControlEntersFromExile,
 }
 
 /// A permission held for one exiled card.
@@ -575,9 +607,6 @@ pub struct W3cEState {
     /// Limited ways used: (source, its zone-change count, the way's number, the turn).
     used: Vec<(ObjId, u32, u32, u32)>,
     rides: Vec<Ride>,
-    /// Spells that go to the bottom of their owner's library instead of a graveyard: (the spell,
-    /// its zone-change count on the stack).
-    bottoms: Vec<(ObjId, u32)>,
     ask: Option<Ask>,
     window: Option<Window>,
     just_exiled: Vec<(ObjId, u32)>,
@@ -586,8 +615,6 @@ pub struct W3cEState {
     any_type: Vec<(ObjId, u32)>,
     /// Face-down exiled cards and who may look at them.
     looks: Vec<(ObjId, u32, PlayerId)>,
-    /// The last turn each player cast an instant or sorcery spell from their graveyard.
-    grave_spell_turn: Seats<u32>,
     /// A card's power as its graveyard ability was activated: (the card, the power).
     powers: Vec<(ObjId, i32)>,
     /// The card last discarded to cycle it, and its zone-change count in hand.
@@ -826,7 +853,6 @@ impl Game {
         self.w3ce.looks.retain(|e| zcc(e.0) == e.1);
         self.w3ce.casting.retain(|u| zcc(u.card) == u.zcc);
         self.w3ce.any_type.retain(|e| zcc(e.0) == e.1);
-        self.w3ce.bottoms.retain(|e| zcc(e.0) == e.1);
         self.w3ce.rides.retain(|e| zcc(e.0) <= e.1);
     }
 
@@ -1269,6 +1295,24 @@ impl Game {
             }
             any_type |= e.play.mana == W3cEMana::AnyType;
         }
+        let p = self.w3ce_caster(c);
+        let from_there = match o.zone {
+            Zone::Stack => o.graveyard_origin || o.from_exile,
+            zone => matches!(zone, Zone::Graveyard | Zone::Exile),
+        };
+        for x in self.battlefield.iter().copied() {
+            let e = &self.def_of(x).zones.w3c_e;
+            if e.opponents_graveyard_exile_tax == 0 && e.not_owned_less == 0 || self.lost_abilities(x) {
+                continue;
+            }
+            if self.obj(x).controller == p {
+                if o.owner != p {
+                    cost.generic = cost.generic.saturating_sub(e.not_owned_less);
+                }
+            } else if from_there {
+                cost.generic = cost.generic.saturating_add(e.opponents_graveyard_exile_tax);
+            }
+        }
         if any_type {
             cost = any_type_cost(cost);
         }
@@ -1324,7 +1368,6 @@ impl Game {
         match after {
             W3cEAfter::Graveyard => {}
             W3cEAfter::Exile => exiled = true,
-            W3cEAfter::LibraryBottom => self.w3ce.bottoms.push((card, zcc + 1)),
         }
         match then {
             W3cEThen::Nothing => {}
@@ -1399,7 +1442,11 @@ impl Game {
     }
 
     /// A permanent has just entered: what the way it was cast or played with does to it.
-    pub(super) fn w3ce_entered(&mut self, id: ObjId) {
+    pub(super) fn w3ce_entered(&mut self, id: ObjId, from: Zone) {
+        if from == Zone::Exile && self.types_of(id).land {
+            let when = When::LaneW3cE(W3cEWhen::LandYouControlEntersFromExile);
+            self.fire(self.obj(id).controller, when, None);
+        }
         let zcc = self.obj(id).zcc;
         let Some(i) = self.w3ce.rides.iter().position(|e| e.0 == id && e.1 == zcc) else {
             return;
@@ -1408,21 +1455,6 @@ impl Game {
         let o = self.obj_mut(id);
         o.tapped |= tapped;
         o.corpse_counter |= exiled;
-    }
-
-    /// A spell that goes to the bottom of its owner's library instead of a graveyard.
-    pub(super) fn w3ce_to_bottom(&mut self, id: ObjId) -> bool {
-        let key = (id, self.obj(id).zcc);
-        if !self.w3ce.bottoms.contains(&key) {
-            return false;
-        }
-        self.w3ce.bottoms.retain(|&e| e != key);
-        let owner = self.obj(id).owner;
-        self.move_to(id, Zone::Library);
-        if self.obj(id).zone == Zone::Library {
-            self.put_among_rest(owner, vec![id], false);
-        }
-        true
     }
 
     /// Drops the casts this lane's permissions and ways don't allow.
@@ -1441,7 +1473,9 @@ impl Game {
             }
             // Without paying its mana cost: X is 0 (CR 107.3b), and no other alternative cost.
             let window = self.w3ce.window.as_ref();
-            let ours = window.is_some_and(|w| w.cards.contains(&c)) || self.w3ce_perm(c).is_some();
+            let ours = window.is_some_and(|w| w.cards.contains(&c))
+                || self.w3ce_perm(c).is_some()
+                || o.plotted.is_some_and(|e| e.1 == o.zcc);
             if ours && o.cast_free && matches!(*a, Action::CastX(_, 1..) | Action::CastAlternative(_)) {
                 return false;
             }
@@ -1463,15 +1497,26 @@ impl Game {
     fn w3ce_rest_to_bottom(&mut self, p: PlayerId, rest: Vec<(ObjId, u32)>) {
         let mut there = Vec::new();
         for (c, z) in rest {
-            if self.obj(c).zone == Zone::Exile && self.obj(c).zcc == z {
-                self.move_to(c, Zone::Library);
+            if matches!(self.obj(c).zone, Zone::Exile | Zone::Library) && self.obj(c).zcc == z {
+                if self.obj(c).zone == Zone::Exile {
+                    self.move_to(c, Zone::Library);
+                }
                 if self.obj(c).zone == Zone::Library {
                     there.push(c);
                 }
             }
         }
-        if !there.is_empty() {
-            self.put_among_rest(p, there, false);
+        // Each goes to its owner's library, `p`'s first.
+        let n = self.n_players();
+        for q in (0..n).map(|k| (p + k) % n) {
+            let theirs: Vec<ObjId> = there
+                .iter()
+                .copied()
+                .filter(|&c| self.obj(c).owner == q)
+                .collect();
+            if !theirs.is_empty() {
+                self.put_among_rest(q, theirs, false);
+            }
         }
     }
 
@@ -1481,13 +1526,28 @@ impl Game {
     pub(super) fn w3ce_spell_cast(&mut self, p: PlayerId, card: ObjId) {
         let o = self.obj(card);
         let (grave, not_hand) = (o.graveyard_origin && o.owner == p, !o.from_hand);
-        let t = self.types_of(card);
         if grave {
             self.fire_with_extra(p, When::LaneW3cE(W3cEWhen::YouCastFromYourGraveyard), card);
-            if (t.instant || t.sorcery) && self.w3ce.grave_spell_turn[p] != self.turn {
-                self.w3ce.grave_spell_turn[p] = self.turn;
-                let first = W3cEWhen::YouCastFirstInstantOrSorceryFromYourGraveyard;
-                self.fire_with_extra(p, When::LaneW3cE(first), card);
+        }
+        if !not_hand {
+            let when = When::LaneW3cE(W3cEWhen::PlayerCastsFromHand);
+            for x in self.battlefield.clone() {
+                let triggers = &self.def_of(x).triggers;
+                let hits: Vec<usize> = (0..triggers.len())
+                    .filter(|&n| triggers[n].when == when)
+                    .collect();
+                if hits.is_empty() || self.lost_abilities(x) {
+                    continue;
+                }
+                let k = self.obj(x).controller;
+                for n in hits {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n as _),
+                        extra: Some(card),
+                        about: Some(p),
+                        ..Game::casting(x, k)
+                    });
+                }
             }
         }
         if not_hand {
@@ -1665,6 +1725,83 @@ impl Game {
                 }
             }
             W3cEEffect::Shuffle => self.shuffle_library(p),
+            W3cEEffect::CountersAndMillTwiceX => {
+                let x = self.obj(src).x as usize;
+                let there = self.obj(src).zone == Zone::Battlefield && self.obj(src).zcc == source.1;
+                if x > 0 {
+                    if there {
+                        self.run_effect(item, legal, Effect::CountersSelf { n: x as i32 });
+                    }
+                    self.mill(p, 2 * x);
+                }
+            }
+            W3cEEffect::SacrificesGreatestMv { slot } => {
+                for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
+                    if !self.greatest_mv_sacrifice_options(q).is_empty() {
+                        self.ask(q, Decision::SacrificeGreatestMv);
+                    }
+                }
+            }
+            W3cEEffect::StopUnlessCardInHand => {
+                if self.players[p].hand.is_empty() {
+                    if let Some(r) = self.resolving.as_mut() {
+                        r.remaining.clear();
+                    }
+                }
+            }
+            W3cEEffect::ExileSpellCastAnother => {
+                let (Some(spell), Some(q)) = (item.extra, item.about) else {
+                    return;
+                };
+                let at = |i: &StackItem| i.kind == StackKind::Spell && i.source == spell;
+                let Some(pos) = self.items.iter().position(at) else {
+                    return; // it has left the stack: the player doesn't exile it
+                };
+                self.items.remove(pos);
+                self.move_to(spell, Zone::Exile);
+                let mut others = self.w3ce_exiled_with(source);
+                others.retain(|&c| c != spell && !self.def_of(c).types.land);
+                if self.obj(spell).zone == Zone::Exile {
+                    self.w3ce_link(source, spell);
+                }
+                self.w3ce_offer_one(q, source, others, Vec::new());
+            }
+            W3cEEffect::ExileSpellWithSource(slot) => {
+                if let Some(c) = self.w3ce_exile_spell(item, legal, slot) {
+                    self.w3ce_link(source, c);
+                }
+            }
+            W3cEEffect::PlotSpell(slot) => {
+                if let Some(c) = self.w3ce_exile_spell(item, legal, slot) {
+                    let turn = self.turn;
+                    let o = self.obj_mut(c);
+                    o.plotted = Some((turn, o.zcc));
+                    o.cast_free = true; // as plotting it from hand does
+                }
+            }
+            W3cEEffect::ExileUntil { who, cards } => {
+                let mut exiled = Vec::new();
+                for q in self.w3ce_players(item, legal, who) {
+                    while !self.players[q].library.is_empty() {
+                        let Some(c) = self.w3ce_exile_top(q) else {
+                            continue; // a commander
+                        };
+                        exiled.push((c, self.obj(c).zcc));
+                        if self.w3ce_matches(cards, c) {
+                            break;
+                        }
+                    }
+                }
+                self.w3ce.just_exiled = exiled;
+            }
+            W3cEEffect::LookExileOneOpponentsLifeLost { play } => {
+                let lost = |q: PlayerId| match self.life_lost_turn[q] {
+                    (t, n) if t == self.turn => n.max(0) as usize,
+                    _ => 0,
+                };
+                let n = self.opponents(p).map(lost).sum();
+                self.w3ce_look_one(p, src, p, n, play);
+            }
             W3cEEffect::ExileSlot { slot, play } => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     self.move_to(c, Zone::Exile);
@@ -1699,20 +1836,7 @@ impl Game {
                 let Some(q) = self.players_for(item, legal, who).first().copied() else {
                     return;
                 };
-                let library = self.players[q].library.iter().rev();
-                let cards: Vec<ObjId> = library.take(n as usize).copied().collect();
-                match cards.as_slice() {
-                    [] => {}
-                    &[c] => self.w3ce_exile_one(p, q, &[c], c, play),
-                    _ => {
-                        self.w3ce.ask = Some(Ask::ExileOne {
-                            owner: q,
-                            cards,
-                            play,
-                        });
-                        self.w3ce_ask(p, src);
-                    }
-                }
+                self.w3ce_look_one(p, src, q, n as usize, play);
             }
             W3cEEffect::LookExileWithSource { may } => {
                 let Some(&card) = self.players[p].library.last() else {
@@ -1777,10 +1901,13 @@ impl Game {
                 rest_to_bottom,
                 then,
             } => {
-                let rest = if rest_to_bottom {
-                    self.w3ce.just_exiled.clone()
-                } else {
-                    Vec::new()
+                let rest = match pool {
+                    W3cEPool::TopOfLibrary(n) => {
+                        let library = self.players[p].library.iter().rev();
+                        library.take(n as usize).map(|&c| (c, self.obj(c).zcc)).collect()
+                    }
+                    _ if rest_to_bottom => self.w3ce.just_exiled.clone(),
+                    _ => Vec::new(),
                 };
                 let mark = (source.0, source.1, u32::MAX, self.turn);
                 let castable = if then == W3cEThen::OnceEachTurn && self.w3ce.used.contains(&mark) {
@@ -1797,6 +1924,7 @@ impl Game {
                 self.free_casts = castable.clone();
                 self.free_caster = p;
                 self.free_casts_one = one;
+                self.free_casts_from_library = matches!(pool, W3cEPool::TopOfLibrary(_));
                 self.w3ce.window = Some(Window {
                     cards: castable,
                     any_type,
@@ -1943,6 +2071,10 @@ impl Game {
                 .filter(|&&(c, z)| self.obj(c).zone == Zone::Exile && self.obj(c).zcc == z)
                 .map(|e| e.0)
                 .collect(),
+            W3cEPool::TopOfLibrary(n) => {
+                let library = self.players[p].library.iter().rev();
+                library.take(n as usize).copied().collect()
+            }
             W3cEPool::Source => Some(src)
                 .filter(|&c| self.obj(c).zone == Zone::Graveyard && self.obj(c).zcc == source.1)
                 .into_iter()
@@ -1955,6 +2087,15 @@ impl Game {
                 self.permanents(p).filter(|&x| self.has_subtype(x, s)).count() as u32
             }
             W3cEMv::AtMostNoted => self.w3ce.noted_mv,
+            W3cEMv::AtMostGreatestAttackingPower => self
+                .permanents(p)
+                .filter(|&x| {
+                    self.combat.as_ref().is_some_and(|c| c.attackers.contains(&x))
+                        && self.types_of(x).creature
+                })
+                .map(|x| self.power(x).max(0) as u32)
+                .max()
+                .unwrap_or(0),
         };
         from.into_iter()
             .filter(|&c| {
@@ -1993,6 +2134,76 @@ impl Game {
             }
             (Some(Ask::MayExile { source, card }), Action::Yes) => self.w3ce_exile_with(p, source, card),
             (Some(Ask::ExileOne { .. } | Ask::MayExile { .. }) | None, _) => {}
+        }
+    }
+
+    /// As the ability resolves, `p` may cast one of these cards free; `rest` as `Window::rest`.
+    fn w3ce_offer_one(
+        &mut self,
+        p: PlayerId,
+        source: (ObjId, u32),
+        cards: Vec<ObjId>,
+        rest: Vec<(ObjId, u32)>,
+    ) {
+        if cards.is_empty() {
+            return self.w3ce_rest_to_bottom(p, rest);
+        }
+        for &c in &cards {
+            self.obj_mut(c).cast_free = true;
+        }
+        self.free_casts = cards.clone();
+        self.free_caster = p;
+        self.free_casts_one = true;
+        self.w3ce.window = Some(Window {
+            cards,
+            any_type: false,
+            after: W3cEAfter::Graveyard,
+            then: W3cEThen::Nothing,
+            source,
+            rest,
+            player: p,
+            way: false,
+        });
+    }
+
+    /// `p` looks at the top `n` cards of `q`'s library and exiles one of them.
+    fn w3ce_look_one(&mut self, p: PlayerId, src: ObjId, q: PlayerId, n: usize, play: W3cEPlay) {
+        let cards: Vec<ObjId> = self.players[q].library.iter().rev().take(n).copied().collect();
+        match cards.as_slice() {
+            [] => {}
+            &[c] => self.w3ce_exile_one(p, q, &[c], c, play),
+            _ => {
+                let owner = q;
+                self.w3ce.ask = Some(Ask::ExileOne { owner, cards, play });
+                self.w3ce_ask(p, src);
+            }
+        }
+    }
+
+    /// Exiles the spell in `slot`. Its card, if it's one (not a copy) and it's in exile now.
+    fn w3ce_exile_spell(&mut self, item: &StackItem, legal: &[bool], slot: u8) -> Option<ObjId> {
+        let c = Game::slot_object(item, legal, slot)?;
+        let at = |i: &StackItem| i.kind == StackKind::Spell && i.source == c;
+        let pos = self.items.iter().position(at)?;
+        self.items.remove(pos);
+        self.move_to(c, Zone::Exile);
+        (self.obj(c).zone == Zone::Exile && !self.is_token(c) && !self.obj(c).card_copy).then_some(c)
+    }
+
+    /// Who casts `c`, if it's cast from where it is, or is on the stack.
+    fn w3ce_caster(&self, c: ObjId) -> PlayerId {
+        let o = self.obj(c);
+        if o.zone == Zone::Stack {
+            return o.controller;
+        }
+        match (&self.w3ce.window, self.w3ce_perm(c)) {
+            (Some(w), _) if w.cards.contains(&c) => w.player,
+            (_, Some(e)) => e.player,
+            _ if self.free_casts.contains(&c) => self.free_caster,
+            _ => match o.playable {
+                Some((q, until)) if self.turn <= until => q,
+                _ => o.owner,
+            },
         }
     }
 

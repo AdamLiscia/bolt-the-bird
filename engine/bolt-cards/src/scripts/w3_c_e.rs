@@ -538,6 +538,251 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![card], vec![cast]);
             },
         ),
+        // ----- Second batch -----
+        "Abandoned Sarcophagus" => s(
+            &[
+                "You may cast spells that have a cycling ability from your graveyard.",
+                "If a card that has a cycling ability would be put into your graveyard from anywhere and it wasn't cycled, exile it instead.",
+            ],
+            |d, _| {
+                d.zones.w3c_e.ways = vec![W3cEWay { cards: W3cECards::Cycling, ..W3cEWay::NONE }];
+                d.zones.w3c_e.exiles_uncycled = true;
+            },
+        ),
+        "Thalia's Geistcaller" => s(
+            &[
+                "Whenever you cast a spell from your graveyard, create a 1/1 white Spirit creature token with flying.",
+                "Sacrifice a Spirit: This creature gains indestructible until end of turn.",
+            ],
+            |d, t| {
+                let spirit = Effect::CreateToken { who: Who::You, def: t.spirit, n: 1 };
+                on(d, When::LaneW3cE(W3cEWhen::YouCastFromYourGraveyard), vec![], vec![spirit]);
+                let n = activated(d, "", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::INDESTRUCTIBLE }]);
+                d.activated[n].sacrifice_subtype = Some("Spirit");
+            },
+        ),
+        "Poxwalkers" => s(
+            &["Curse of the Walking Pox — Whenever you cast a spell from anywhere other than your hand, return this card from your graveyard to the battlefield tapped."],
+            |d, _| {
+                let when = When::LaneW3cE(W3cEWhen::InGraveyardYouCastNotFromHand);
+                on(d, when, vec![], vec![Effect::ReturnSelfTapped]);
+            },
+        ),
+        "Raul, Trouble Shooter" => s(
+            &[
+                "Once during each of your turns, you may cast a spell from among cards in your graveyard that were milled this turn.",
+                "{T}: Each player mills a card.",
+            ],
+            |d, _| {
+                let once = W3cEOnce::EachYourTurn;
+                d.zones.w3c_e.ways = vec![W3cEWay { cards: W3cECards::MilledThisTurn, once, ..W3cEWay::NONE }];
+                let mill = |who| Effect::Mill { who, n: 1 };
+                activated(d, "", true, vec![], vec![mill(Who::You), mill(Who::EachOpponent)]);
+            },
+        ),
+        "Skyclave Shade" => s(
+            &[
+                "Kicker {2}{B}",
+                "This creature can't block.",
+                "If this creature was kicked, it enters with two +1/+1 counters on it.",
+                "Landfall — Whenever a land you control enters, if this card is in your graveyard and it's your turn, you may cast it from your graveyard this turn.",
+            ],
+            |d, _| {
+                d.kicker = ManaCost::parse("{2}{B}");
+                d.cant_block = true;
+                d.enters_counters = Some((2, Condition::Kicked));
+                d.gr_pc.graveyard_triggers = true;
+                let grant = W3cEGrant::Way(W3cEWay::NONE);
+                let when = When::GrPcGraveyardLandYouControlEnters;
+                conditional(d, when, Condition::YourTurn, vec![], vec![lane(W3cEEffect::GrantSource { grant })]);
+            },
+        ),
+        "Smirking Spelljacker" => s(
+            &[
+                "When this creature enters, exile target spell an opponent controls.",
+                "Whenever this creature attacks, if a card is exiled with it, you may cast the exiled card without paying its mana cost.",
+            ],
+            |d, _| {
+                let theirs = Filter { controller: Controller::Opponent, ..ANY_SPELL };
+                on(d, When::Enters, vec![theirs], vec![lane(W3cEEffect::ExileSpellWithSource(0))]);
+                let cast = cast_free(W3cEPool::ExiledWithSource, W3cECards::Any, W3cEMv::Any, W3cEAfter::Graveyard);
+                on(d, When::Attacks, vec![], vec![cast]);
+            },
+        ),
+        "Dazzling Sphinx" => s(
+            &["Whenever this creature deals combat damage to a player, that player exiles cards from the top of their library until they exile an instant or sorcery card. You may cast that card without paying its mana cost. Then that player puts the exiled cards that weren't cast this way on the bottom of their library in a random order."],
+            |d, _| {
+                let cards = W3cECards::InstantOrSorcery;
+                let exile = lane(W3cEEffect::ExileUntil { who: W3cEWho::DamagedPlayer, cards });
+                let cast = lane(W3cEEffect::CastNow {
+                    pool: W3cEPool::JustExiled,
+                    cards,
+                    mv: W3cEMv::Any,
+                    one: true,
+                    free: true,
+                    any_type: false,
+                    after: W3cEAfter::Graveyard,
+                    rest_to_bottom: true,
+                    then: W3cEThen::Nothing,
+                });
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![exile, cast]);
+            },
+        ),
+        "Aven Interrupter" => s(
+            &[
+                "When this creature enters, exile target spell. It becomes plotted.",
+                "Spells your opponents cast from graveyards or from exile cost {2} more to cast.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![ANY_SPELL], vec![lane(W3cEEffect::PlotSpell(0))]);
+                d.zones.w3c_e.opponents_graveyard_exile_tax = 2;
+            },
+        ),
+        "Gonti, Canny Acquisitor" => s(
+            &[
+                "Spells you cast but don't own cost {1} less to cast.",
+                "Whenever one or more creatures you control deal combat damage to a player, look at the top card of that player's library, then exile it face down. You may play that card for as long as it remains exiled, and mana of any type can be spent to cast that spell.",
+            ],
+            |d, _| {
+                d.zones.w3c_e.not_owned_less = 1;
+                let play = W3cEPlay::play(W3cEUntil::WhileExiled).mana(W3cEMana::AnyType).face_down();
+                let exile = exile_top_of(W3cEWho::DamagedPlayer, 1, play);
+                on(d, When::YourCreaturesDealCombatDamageToPlayer, vec![], vec![exile]);
+            },
+        ),
+        "Florian, Voldaren Scion" => s(
+            &["At the beginning of each of your postcombat main phases, look at the top X cards of your library, where X is the total amount of life your opponents lost this turn. Exile one of those cards and put the rest on the bottom of your library in a random order. You may play the exiled card this turn."],
+            |d, _| {
+                let play = W3cEPlay::play(W3cEUntil::EndOfTurn);
+                let look = lane(W3cEEffect::LookExileOneOpponentsLifeLost { play });
+                on(d, When::PostcombatMainYourTurn, vec![], vec![look]);
+            },
+        ),
+        "Devil's Play" => s(&["Devil's Play deals X damage to any target.", "Flashback {X}{R}{R}{R}"], |d, _| {
+            spell(d, vec![Filter::ANY], vec![Effect::DamageX { to: Recipient::Target(0) }]);
+            let flashback = W3cEWay::flashback(Some(cost("{X}{R}{R}{R}")));
+            d.zones.w3c_e.ways = vec![W3cEWay { from: W3cEFrom::ThisCard, ..flashback }];
+        }),
+        "Stella Lee, Wild Card" => s(
+            &[
+                "Whenever you cast your second spell each turn, exile the top card of your library. Until the end of your next turn, you may play that card.",
+                "{T}: Copy target instant or sorcery spell you control. You may choose new targets for the copy. Activate only if you've cast three or more spells this turn.",
+            ],
+            |d, _| {
+                let exile = exile_top(Who::You, 1, W3cEPlay::play(W3cEUntil::YourNextTurn));
+                on(d, When::YouCastSecondSpell, vec![], vec![exile]);
+                let yours = Filter { controller: Controller::You, spell_instant_or_sorcery: true, ..ANY_SPELL };
+                let copy = Effect::CopyTargetSpellYouControl { slot: 0, permanent: false };
+                let n = activated(d, "", true, vec![yours], vec![copy]);
+                d.activated[n].lpa_only_if = Some(Condition::W3cESpellsCastThisTurnAtLeast(3));
+            },
+        ),
+        "Cosmic Cube" => s(
+            &[
+                "Ward {2}",
+                "Whenever you attack, look at the top six cards of your library. You may cast a spell from among them with mana value less than or equal to the greatest power among attacking creatures you control without paying its mana cost. Put the rest on the bottom of your library in a random order.",
+            ],
+            |d, _| {
+                d.ward = ManaCost::parse("{2}");
+                let mv = W3cEMv::AtMostGreatestAttackingPower;
+                let cast = cast_free(W3cEPool::TopOfLibrary(6), W3cECards::Any, mv, W3cEAfter::Graveyard);
+                on(d, When::YouAttack, vec![], vec![cast]);
+            },
+        ),
+        "Knowledge Pool" => s(
+            &[
+                "Imprint — When this artifact enters, each player exiles the top three cards of their library.",
+                "Whenever a player casts a spell from their hand, that player exiles it. If the player does, they may cast a spell from among other cards exiled with this artifact without paying its mana cost.",
+            ],
+            |d, _| {
+                let exile = lane(W3cEEffect::ExileTop {
+                    who: W3cEWho::EachPlayer,
+                    n: W3cEN::Fixed(3),
+                    play: None,
+                    link: true,
+                    face_down: false,
+                });
+                on(d, When::Enters, vec![], vec![exile]);
+                let when = When::LaneW3cE(W3cEWhen::PlayerCastsFromHand);
+                on(d, when, vec![], vec![lane(W3cEEffect::ExileSpellCastAnother)]);
+            },
+        ),
+        "The Master of Keys" => s(
+            &[
+                "When The Master of Keys enters, put X +1/+1 counters on it and mill twice X cards.",
+                "Each enchantment card in your graveyard has escape. The escape cost is equal to the card's mana cost plus exile three other cards from your graveyard.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![lane(W3cEEffect::CountersAndMillTwiceX)]);
+                d.zones.w3c_e.ways = vec![W3cEWay { cards: W3cECards::Enchantment, ..W3cEWay::escape(3) }];
+            },
+        ),
+        "Scarlet Witch, Chaotic Avenger" => s(
+            &["Whenever Scarlet Witch deals combat damage to a player, look at the top two cards of your library, then exile them face down. Then you may cast a Hero or noncreature spell from among cards exiled with Scarlet Witch without paying its mana cost."],
+            |d, _| {
+                let exile = lane(W3cEEffect::ExileTop {
+                    who: W3cEWho::Who(Who::You),
+                    n: W3cEN::Fixed(2),
+                    play: None,
+                    link: true,
+                    face_down: true,
+                });
+                let cards = W3cECards::SubtypeOrNoncreature("Hero");
+                let cast = cast_free(W3cEPool::ExiledWithSource, cards, W3cEMv::Any, W3cEAfter::Graveyard);
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![exile, cast]);
+            },
+        ),
+        "Riveteers Charm" => s(
+            &[
+                "Choose one —",
+                "• Target opponent sacrifices a creature or planeswalker they control with the greatest mana value among creatures and planeswalkers they control.",
+                "• Exile the top three cards of your library. Until your next end step, you may play those cards.",
+                "• Exile target player's graveyard.",
+            ],
+            |d, _| {
+                let sacrifice = lane(W3cEEffect::SacrificesGreatestMv { slot: 0 });
+                let exile = exile_top(Who::You, 3, W3cEPlay::play(W3cEUntil::YourNextEndStep));
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![OPPONENT], vec![sacrifice]),
+                        Ability::new(vec![], vec![exile]),
+                        Ability::new(vec![Filter::PLAYER], vec![Effect::ExileGraveyard { who: Who::TargetPlayer(0) }]),
+                    ],
+                );
+            },
+        ),
+        "Banon, the Returners' Leader" => s(
+            &[
+                "Pray — Once during each of your turns, you may cast a creature spell from among cards in your graveyard that were put there from anywhere other than the battlefield this turn.",
+                "Whenever you attack, you may pay {1} and discard a card. If you do, draw a card.",
+            ],
+            |d, _| {
+                let cards = W3cECards::CreatureNotFromBattlefieldThisTurn;
+                d.zones.w3c_e.ways = vec![W3cEWay { cards, once: W3cEOnce::EachYourTurn, ..W3cEWay::NONE }];
+                let rummage = vec![
+                    lane(W3cEEffect::StopUnlessCardInHand),
+                    Effect::MayPay(cost("{1}")),
+                    Effect::DiscardThenDraw(1),
+                ];
+                on(d, When::YouAttack, vec![], rummage);
+            },
+        ),
+        "Faldorn, Dread Wolf Herald" => s(
+            &[
+                "Whenever you cast a spell from exile or a land you control enters from exile, create a 2/2 green Wolf creature token.",
+                "{1}, {T}, Discard a card: Exile the top card of your library. You may play it this turn.",
+            ],
+            |d, t| {
+                let wolf = Effect::CreateToken { who: Who::You, def: t.wolf_green, n: 1 };
+                on(d, When::YouCastSpellFromExile, vec![], vec![wolf]);
+                let land = When::LaneW3cE(W3cEWhen::LandYouControlEntersFromExile);
+                on(d, land, vec![], vec![wolf]);
+                let exile = exile_top(Who::You, 1, W3cEPlay::play(W3cEUntil::EndOfTurn));
+                let n = activated(d, "{1}", true, vec![], vec![exile]);
+                d.activated[n].discard_cost = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -583,4 +828,23 @@ pub const W3_C_E_SCRIPTED: &[&str] = &[
     "Rooting Moloch",
     "Desdemona, Freedom's Edge",
     "Helmut Zemo, Mastermind",
+    "Abandoned Sarcophagus",
+    "Thalia's Geistcaller",
+    "Poxwalkers",
+    "Raul, Trouble Shooter",
+    "Skyclave Shade",
+    "Smirking Spelljacker",
+    "Dazzling Sphinx",
+    "Aven Interrupter",
+    "Gonti, Canny Acquisitor",
+    "Florian, Voldaren Scion",
+    "Devil's Play",
+    "Stella Lee, Wild Card",
+    "Cosmic Cube",
+    "Knowledge Pool",
+    "The Master of Keys",
+    "Scarlet Witch, Chaotic Avenger",
+    "Riveteers Charm",
+    "Banon, the Returners' Leader",
+    "Faldorn, Dread Wolf Herald",
 ];
