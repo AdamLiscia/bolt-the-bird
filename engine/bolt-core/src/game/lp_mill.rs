@@ -61,6 +61,9 @@ impl Game {
                 self.move_to(c, Zone::Graveyard);
             }
         }
+        if self.w4cacttrig.on {
+            self.w4cacttrig_milled(&top); // Glowing One (game/w4c_acttrig.rs)
+        }
         top
     }
 }

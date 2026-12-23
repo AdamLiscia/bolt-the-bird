@@ -1,9 +1,10 @@
 //! Cards push 4, core lane acttrig: triggers on what players do (surveil, scry, search, shuffle, get
-//! energy), evolve and exert (game/w4c_acttrig.rs). Card text: assets/CMD_oracle_ext.json. Tests:
-//! tests/w4_c_acttrig.rs.
+//! energy, explore, mill, discard), evolve and exert (game/w4c_acttrig.rs). Card text:
+//! assets/CMD_oracle_ext.json. Tests: tests/w4_c_acttrig.rs.
 
 use super::*;
-use bolt_core::{W4cActtrigEffect, W4cActtrigWhen};
+use bolt_core::effect::W3cHEffect;
+use bolt_core::{LpNEffect, T8Effect, W4cActtrigEffect, W4cActtrigWhen};
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -144,6 +145,146 @@ pub fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
+        "Territorial Aetherkite" => s(
+            &["When this creature enters, you get {E}{E} . Then you may pay one or more {E}. When you do, this creature deals that much damage to each other creature."],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true; // paying energy (game/w3c_h.rs)
+                const PAID: &[Effect] = &[Effect::LaneW4cActtrig(W4cActtrigEffect::ReflexiveEnergyPaid(1))];
+                let pay = Effect::LaneW3cH(W3cHEffect::MayPayAnyEnergy { then: PAID });
+                on(d, When::Enters, vec![], vec![Effect::Energy(2), pay]);
+                let burn = Effect::LaneW4cActtrig(W4cActtrigEffect::AmountDamageToEachOtherCreature);
+                on(d, When::Never, vec![], vec![burn]);
+            },
+        ),
+        "Glowing One" => s(
+            &[
+                "Whenever this creature deals combat damage to a player, they get four rad counters.",
+                "Whenever a player mills a nonland card, you gain 1 life.",
+            ],
+            |d, _| {
+                // The rad trigger each player with rad counters gets (this card is its source).
+                on(d, When::Never, vec![], vec![Effect::LaneT8(T8Effect::RadMill)]);
+                let rad = LpNEffect::GetRad {
+                    who: Who::DefendingPlayer,
+                    each_player: false,
+                    n: 4,
+                    trigger: 0,
+                };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::LaneLpN(rad)]);
+                on(
+                    d,
+                    When::W4cActtrig(W4cActtrigWhen::PlayerMillsNonlandCard),
+                    vec![],
+                    vec![Effect::GainLife { who: Who::You, n: 1 }],
+                );
+            },
+        ),
+        "Veronica, Dissident Scribe" => s(
+            &[
+                "Whenever Veronica attacks, you may discard a card. If you do, draw a card.",
+                "Whenever you discard one or more nonland cards for the first time each turn, create a Junk token.",
+            ],
+            |d, t| {
+                on(d, When::Attacks, vec![], vec![Effect::MayDiscardToDraw]);
+                let junk = Effect::CreateToken { who: Who::You, def: t.grown("junk"), n: 1 };
+                on(
+                    d,
+                    When::W4cActtrig(W4cActtrigWhen::YouDiscardNonlandFirstTimeEachTurn),
+                    vec![],
+                    vec![junk],
+                );
+            },
+        ),
+        "Copy Catchers" => s(
+            &["Whenever you surveil, you may pay {1}{U}. If you do, create a token that's a copy of this creature."],
+            |d, _| {
+                on(
+                    d,
+                    When::W4cActtrig(W4cActtrigWhen::YouSurveil),
+                    vec![],
+                    vec![
+                        Effect::MayPay(ManaCost::parse("{1}{U}").expect("cost")),
+                        Effect::LaneW4cActtrig(W4cActtrigEffect::CopySource),
+                    ],
+                );
+            },
+        ),
+        "Dimir Spybug" => s(
+            &["Whenever you surveil, put a +1/+1 counter on this creature."],
+            |d, _| {
+                on(
+                    d,
+                    When::W4cActtrig(W4cActtrigWhen::YouSurveil),
+                    vec![],
+                    vec![Effect::CountersSelf { n: 1 }],
+                );
+            },
+        ),
+        "Disinformation Campaign" => s(
+            &[
+                "When this enchantment enters, you draw a card and each opponent discards a card.",
+                "Whenever you surveil, return this enchantment to its owner's hand.",
+            ],
+            |d, _| {
+                let theirs = Effect::Discard { who: Who::EachOpponent, n: 1 };
+                on(d, When::Enters, vec![], vec![draw(1), theirs]);
+                on(
+                    d,
+                    When::W4cActtrig(W4cActtrigWhen::YouSurveil),
+                    vec![],
+                    vec![Effect::BounceSelf],
+                );
+            },
+        ),
+        "Merfolk Cave-Diver" => s(
+            &["Whenever a creature you control explores, this creature gets +1/+0 until end of turn and can't be blocked this turn."],
+            |d, _| {
+                on(
+                    d,
+                    When::W4cActtrig(W4cActtrigWhen::YourCreatureExplores),
+                    vec![],
+                    vec![
+                        Effect::PumpSelf { power: 1, toughness: 0 },
+                        Effect::GrantSelf { keywords: Keywords::UNBLOCKABLE },
+                    ],
+                );
+            },
+        ),
+        "Nicanzil, Current Conductor" => s(
+            &[
+                "Whenever a creature you control explores a land card, you may put a land card from your hand onto the battlefield tapped.",
+                "Whenever a creature you control explores a nonland card, put a +1/+1 counter on Nicanzil.",
+            ],
+            |d, _| {
+                on(
+                    d,
+                    When::W4cActtrig(W4cActtrigWhen::YourCreatureExploresLand),
+                    vec![],
+                    vec![Effect::MayPutLandFromHandTapped],
+                );
+                on(
+                    d,
+                    When::W4cActtrig(W4cActtrigWhen::YourCreatureExploresNonland),
+                    vec![],
+                    vec![Effect::CountersSelf { n: 1 }],
+                );
+            },
+        ),
+        "Celeborn the Wise" => s(
+            &[
+                "Whenever you attack with one or more Elves, scry 1.",
+                "Whenever you scry, Celeborn gets +1/+1 until end of turn for each card looked at while scrying this way.",
+            ],
+            |d, _| {
+                on(d, When::YouAttackWithSubtype("Elf"), vec![], vec![Effect::Scry { n: 1 }]);
+                on(
+                    d,
+                    When::W4cActtrig(W4cActtrigWhen::YouScry),
+                    vec![],
+                    vec![Effect::LaneW4cActtrig(W4cActtrigEffect::PumpSelfPerAmount)],
+                );
+            },
+        ),
         _ => None,
     }
 }
@@ -158,4 +299,13 @@ pub const W4_C_ACTTRIG_SCRIPTED: &[&str] = &[
     "Glorybringer",
     "Clockwork Droid",
     "Mirko, Obsessive Theorist",
+    "Territorial Aetherkite",
+    "Glowing One",
+    "Veronica, Dissident Scribe",
+    "Copy Catchers",
+    "Dimir Spybug",
+    "Disinformation Campaign",
+    "Merfolk Cave-Diver",
+    "Nicanzil, Current Conductor",
+    "Celeborn the Wise",
 ];

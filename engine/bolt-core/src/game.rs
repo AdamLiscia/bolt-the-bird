@@ -9238,6 +9238,9 @@ impl Game {
             if self.w3cf.on {
                 self.w3cf_discarded(owner, id); // Doctor Doom (game/w3c_f.rs)
             }
+            if self.w4cacttrig.on {
+                self.w4cacttrig_discarded(owner, id); // Veronica (game/w4c_acttrig.rs)
+            }
         }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             let owner = self.obj(id).owner;
@@ -32296,6 +32299,9 @@ impl Game {
             Effect::Explore(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let p = self.obj(id).controller;
+                    if self.w4cacttrig.on {
+                        self.w4cacttrig_explores(p); // Nicanzil (game/w4c_acttrig.rs)
+                    }
                     if let Some(&top) = self.players[p].library.last() {
                         if self.def_of(top).types.land {
                             self.move_to(top, Zone::Hand);

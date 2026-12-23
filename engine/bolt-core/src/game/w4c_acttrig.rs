@@ -20,6 +20,12 @@
 //!   it there: its controller as it moved, or its owner where cards have no controller.
 //! - **Energy** (CR 107.14), [`Game::w4cacttrig_energy`]: once for each time a player gets one or
 //!   more.
+//! - **Explore** (CR 701.44), [`Game::w4cacttrig_explores`]: `Effect::Explore`, with whether the
+//!   top card is a land, a nonland card or missing.
+//! - **Mill** (CR 701.17), [`Game::w4cacttrig_milled`]: `Game::mill`, once for each nonland card. A
+//!   surveil, or an explored card put into the graveyard, isn't milled.
+//! - **Discard** (CR 701.9), [`Game::w4cacttrig_discarded`]: `Game::move_to`, the first time each turn
+//!   a player discards nonland cards, seen by the watching permanent or not.
 //! - **Evolve** (CR 702.100): [`W4cActtrigWhen::Evolve`] compares the creatures as one enters,
 //!   [`W4cActtrigEffect::EvolveCounter`] again as it resolves, with last known values. A creature
 //!   "evolves" only if that put a counter on it.
@@ -41,6 +47,8 @@
 //! - "You may search" asked as one question with what to find (Remembrance, Light-Paws, Sovereigns of
 //!   Lost Alara) counts even if the answer is to find nothing, since declining to search and failing
 //!   to find are the same answer. River Song triggers for the player who declined.
+//! - A creature that left before it would explore doesn't (`Effect::Explore` needs it there), so
+//!   Merfolk Cave-Diver and Nicanzil don't trigger, though by their rulings it still explores.
 //!
 //! Every hook does nothing unless a card with one of these pieces is in the game
 //! ([`W4cActtrigState::on`]), so every other game runs exactly as before.
@@ -70,6 +78,16 @@ pub enum W4cActtrigWhen {
     Evolves,
     /// "You may exert this creature as it attacks. When you do" (CR 701.43d).
     Exerted,
+    /// "Whenever a creature you control explores".
+    YourCreatureExplores,
+    /// "Whenever a creature you control explores a land card".
+    YourCreatureExploresLand,
+    /// "Whenever a creature you control explores a nonland card".
+    YourCreatureExploresNonland,
+    /// "Whenever a player mills a nonland card", once for each.
+    PlayerMillsNonlandCard,
+    /// "Whenever you discard one or more nonland cards for the first time each turn".
+    YouDiscardNonlandFirstTimeEachTurn,
 }
 
 /// Lane acttrig's effects ([`Effect::LaneW4cActtrig`]).
@@ -78,7 +96,7 @@ pub enum W4cActtrigEffect {
     /// Evolve's effect, for the creature in `StackItem::extra`.
     EvolveCounter,
     /// "Create a token that's a copy of [the source]", as it last was if it left the battlefield
-    /// since it triggered [`W4cActtrigWhen::Evolves`].
+    /// since it triggered [`W4cActtrigWhen::Evolves`] or [`W4cActtrigWhen::YouSurveil`].
     CopySource,
     /// "[The source] deals damage to that player equal to its power."
     PowerDamageToThatPlayer,
@@ -89,6 +107,11 @@ pub enum W4cActtrigEffect {
     /// "Return [the card in this slot] to the battlefield with a finality counter on it", under your
     /// control.
     ReturnWithFinality(u8),
+    /// "When you do", after paying one or more {E}: this trigger of the source's triggers now, its
+    /// amount the energy paid.
+    ReflexiveEnergyPaid(u8),
+    /// The source deals damage equal to the trigger's amount to each other creature.
+    AmountDamageToEachOtherCreature,
 }
 
 /// Lane acttrig's static text on a card ([`crate::card::LpPbExt::w4c_acttrig`]).
@@ -123,8 +146,13 @@ pub struct W4cActtrigState {
     /// This turn's evolve triggers: the creature with evolve, the one that entered and its
     /// zone-change count, the turn.
     entered: Vec<(ObjId, ObjId, u32, u32)>,
-    /// The definition each creature had as it evolved, and the turn.
+    /// The definition each creature had as it evolved, or its "whenever you surveil" ability
+    /// triggered, and the turn.
     evolved: Vec<(ObjId, usize, u32)>,
+    /// The turn each player last discarded a nonland card.
+    discarded: [u32; MAX_SEATS],
+    /// A nonland card was explored: `Effect::Mill`, if next, puts it into the graveyard.
+    explored: bool,
 }
 
 const fn when(w: W4cActtrigWhen) -> When {
@@ -150,7 +178,11 @@ impl Game {
     pub(super) fn w4cacttrig_surveiled(&mut self, p: PlayerId) {
         let first = self.w4cacttrig.surveiled[p] != self.turn;
         self.w4cacttrig.surveiled[p] = self.turn;
+        let before = self.triggered.len();
         self.fire(p, when(W4cActtrigWhen::YouSurveil), None);
+        for i in before..self.triggered.len() {
+            self.w4cacttrig_note_copiable(self.triggered[i].source); // Copy Catchers
+        }
         if first {
             self.fire(p, when(W4cActtrigWhen::YouSurveilFirstTimeEachTurn), None);
         }
@@ -196,6 +228,7 @@ impl Game {
     /// A spell or ability starts to resolve: any search it does is a new one, also by the same source.
     pub(super) fn w4cacttrig_resolving(&mut self) {
         self.w4cacttrig.searching = None;
+        self.w4cacttrig.explored = false;
     }
 
     /// `p`'s library was just shuffled by the spell or ability resolving.
@@ -260,10 +293,56 @@ impl Game {
 
     /// Evolve put one or more +1/+1 counters on `id` (CR 702.100b).
     pub(super) fn w4cacttrig_evolved(&mut self, id: ObjId) {
+        self.w4cacttrig_note_copiable(id);
+        self.fire_source(id, when(W4cActtrigWhen::Evolves));
+    }
+
+    /// `id`'s copiable values now, for [`W4cActtrigEffect::CopySource`] once it has left.
+    fn w4cacttrig_note_copiable(&mut self, id: ObjId) {
         let (def, turn) = (self.obj(id).def, self.turn);
         self.w4cacttrig.evolved.retain(|e| e.2 == turn);
         self.w4cacttrig.evolved.push((id, def, turn));
-        self.fire_source(id, when(W4cActtrigWhen::Evolves));
+    }
+
+    // ---- explore, mill, discard ----
+
+    /// A permanent `p` controls explores: `p` reveals the top card of their library, if any. Its
+    /// triggers wait until the process is complete (CR 701.44).
+    pub(super) fn w4cacttrig_explores(&mut self, p: PlayerId) {
+        let land = self.players[p].library.last().map(|&c| self.def_of(c).types.land);
+        self.fire(p, when(W4cActtrigWhen::YourCreatureExplores), None);
+        match land {
+            Some(true) => self.fire(p, when(W4cActtrigWhen::YourCreatureExploresLand), None),
+            Some(false) => {
+                self.fire(p, when(W4cActtrigWhen::YourCreatureExploresNonland), None);
+                self.w4cacttrig.explored = true;
+            }
+            None => {}
+        }
+    }
+
+    /// A player milled `cards`: those that stayed in the library (Blightsteel Colossus) weren't.
+    pub(super) fn w4cacttrig_milled(&mut self, cards: &[ObjId]) {
+        if std::mem::take(&mut self.w4cacttrig.explored) {
+            return; // the explored card, put into the graveyard: not a mill
+        }
+        for &c in cards {
+            if self.def_of(c).types.land || self.obj(c).zone == Zone::Library {
+                continue;
+            }
+            for q in self.seats() {
+                self.fire(q, when(W4cActtrigWhen::PlayerMillsNonlandCard), None);
+            }
+        }
+    }
+
+    /// `p` discarded `id`. Cards discarded together are one time: the first of them triggers it.
+    pub(super) fn w4cacttrig_discarded(&mut self, p: PlayerId, id: ObjId) {
+        if !self.def_of(id).types.land && self.w4cacttrig.discarded[p] != self.turn {
+            self.w4cacttrig.discarded[p] = self.turn;
+            let first = W4cActtrigWhen::YouDiscardNonlandFirstTimeEachTurn;
+            self.fire(p, when(first), None);
+        }
     }
 
     // ---- exert ----
@@ -453,6 +532,27 @@ impl Game {
                 self.move_to_under(c, p);
                 if self.obj(c).zone == Zone::Battlefield {
                     self.obj_mut(c).finality = true;
+                }
+            }
+            W4cActtrigEffect::ReflexiveEnergyPaid(n) => {
+                let paid = self.w3ch.removed;
+                if paid > 0 {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(usize::from(n)),
+                        amount: paid,
+                        ..Game::casting(src, p)
+                    });
+                }
+            }
+            W4cActtrigEffect::AmountDamageToEachOtherCreature => {
+                let others: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| self.types_of(x).creature && !(here && x == src))
+                    .collect();
+                for x in others {
+                    self.deal_damage(src, Target::Object(x), item.amount);
                 }
             }
         }

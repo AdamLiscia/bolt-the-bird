@@ -1201,3 +1201,278 @@ fn brotherhood_scribe_sees_doubled_energy_once() {
         assert_eq!(g.power(theirs), 1);
     }
 }
+
+// ---- Cards the precon lanes parked for this piece ----
+
+/// Pays `n` energy when asked how much, the first legal answer to anything else.
+fn pay_energy(n: u8) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::LpPbAsk { .. })) {
+            if n == 0 {
+                Action::No
+            } else {
+                assert!(l.contains(&Action::Mode(n)) && !l.contains(&Action::Mode(0)));
+                Action::Mode(n)
+            }
+        } else {
+            l[0]
+        }
+    }
+}
+
+#[test]
+fn territorial_aetherkite_deals_the_energy_paid() {
+    for (had, paid) in [(0, 2), (0, 1), (3, 5), (0, 0)] {
+        let mut g = multi(4);
+        g.players[0].energy = had;
+        let mine = put(&mut g, 0, "Colossal Dreadmaw");
+        let far = put(&mut g, 2, "Colossal Dreadmaw");
+        let bears = put(&mut g, 3, "Grizzly Bears");
+        let kite = hand(&mut g, 0, "Territorial Aetherkite");
+        cast_with(&mut g, kite, pay_energy(paid));
+        let n = i32::from(paid);
+        assert_eq!(g.players[0].energy, had + 2 - u32::from(paid), "{had}, {paid}");
+        assert_eq!((g.obj(mine).damage, g.obj(far).damage), (n, n), "{had}, {paid}");
+        assert_eq!(g.obj(kite).damage, 0, "each other creature");
+        let dead = g.obj(bears).zone == Zone::Graveyard;
+        assert_eq!(dead, paid >= 2, "{had}, {paid}");
+        assert_eq!(life(&g), [40; 4], "creatures only");
+    }
+}
+
+#[test]
+fn glowing_one_gains_for_each_nonland_card_anyone_mills() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Glowing One");
+    for name in ["Plains", "Curate", "Opt"] {
+        g.add_card(2, cid(name), Zone::Library); // the last on top
+    }
+    play(&mut g, 0, "Thought Scour", pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), [42, 40, 40, 40], "two nonland cards, one event");
+    play(&mut g, 0, "Thought Scour", pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), [42, 40, 40, 40], "two lands");
+    // A surveil isn't a mill.
+    g.add_card(0, cid("Opt"), Zone::Library);
+    g.add_card(0, cid("Opt"), Zone::Library);
+    let n = g.players[0].graveyard.len();
+    play(&mut g, 0, "Curate", yes_or_first);
+    assert_eq!(
+        g.players[0].graveyard.len(),
+        n + 3,
+        "both surveiled away, and Curate"
+    );
+    assert_eq!(life(&g), [42, 40, 40, 40]);
+}
+
+#[test]
+fn glowing_one_gives_rad_counters_to_the_player_it_hits() {
+    let mut g = multi(4);
+    let one = put(&mut g, 0, "Glowing One");
+    to_attackers(&mut g);
+    attack(&mut g, one, 2);
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    let rad = |g: &Game| [0, 1, 2, 3].map(|q| g.t8.rad[q].0);
+    assert_eq!(rad(&g), [0, 0, 4, 0]);
+    // Seat 2 mills four as its main phase begins: two lands, two nonland cards.
+    for name in ["Plains", "Curate", "Plains", "Opt", "Plains"] {
+        g.add_card(2, cid(name), Zone::Library); // the last is drawn first
+    }
+    turn_of(&mut g, 4, 2);
+    settle(&mut g);
+    assert_eq!(rad(&g), [0, 0, 2, 0], "one comes off for each nonland card");
+    assert_eq!(life(&g), [42, 40, 36, 40], "2 combat damage, 2 from rad");
+}
+
+#[test]
+fn veronica_makes_junk_for_the_first_nonland_discard_each_turn() {
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        let v = put(&mut g, 0, "Veronica, Dissident Scribe");
+        let junk = |g: &Game| tokens(g, 0, "Junk").len();
+        // Attacking: a land first, which doesn't count.
+        let (land, spell) = (hand(&mut g, 0, "Forest"), hand(&mut g, 0, "Opt"));
+        let thrill = hand(&mut g, 0, "Thrill of Possibility");
+        to_attackers(&mut g);
+        attack(&mut g, v, seats - 1);
+        act(&mut g, Action::FinishAttacks);
+        let mut asked = false;
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            let discard = Action::Discard(land);
+            asked |= l.contains(&discard);
+            if l.contains(&discard) {
+                discard
+            } else {
+                l[0]
+            }
+        });
+        assert!(asked, "{seats} seats: you may discard");
+        assert_eq!(g.obj(land).zone, Zone::Graveyard);
+        assert_eq!(junk(&g), 0, "{seats} seats: a land card");
+        act(&mut g, Action::CastWith(thrill, spell));
+        settle(&mut g);
+        assert_eq!(junk(&g), 1, "{seats} seats: the first nonland one");
+        let (again, other) = (hand(&mut g, 0, "Thrill of Possibility"), hand(&mut g, 0, "Opt"));
+        act(&mut g, Action::CastWith(again, other));
+        settle(&mut g);
+        assert_eq!(junk(&g), 1, "{seats} seats: once each turn");
+    }
+}
+
+/// As Whispering Snitch's ruling: what happened before it entered was the first time.
+#[test]
+fn veronica_entering_later_missed_the_first_discard() {
+    let mut g = multi(4);
+    let v = hand(&mut g, 0, "Veronica, Dissident Scribe");
+    for n in 0..2 {
+        let (thrill, opt) = (hand(&mut g, 0, "Thrill of Possibility"), hand(&mut g, 0, "Opt"));
+        act(&mut g, Action::CastWith(thrill, opt));
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Junk").is_empty());
+        if n == 0 {
+            cast_with(&mut g, v, first);
+        }
+    }
+}
+
+#[test]
+fn copy_catchers_copies_itself_for_two_mana() {
+    let mut g = multi(4);
+    let cc = put(&mut g, 0, "Copy Catchers");
+    play(&mut g, 0, "Consider", |g| {
+        if matches!(g.decision, Some(Decision::MayPay { .. })) {
+            Action::No
+        } else {
+            first(g)
+        }
+    });
+    assert!(tokens(&g, 0, "Copy Catchers").is_empty(), "declined");
+    play(&mut g, 0, "Consider", yes_or_first);
+    assert_eq!(tokens(&g, 0, "Copy Catchers").len(), 1);
+    // Ruling: it's still copied if it left before the ability resolved.
+    turn_of(&mut g, 7, 0);
+    let token = tokens(&g, 0, "Copy Catchers")[0];
+    let consider = hand(&mut g, 0, "Consider");
+    let swords = [
+        hand(&mut g, 0, "Swords to Plowshares"),
+        hand(&mut g, 0, "Swords to Plowshares"),
+    ];
+    act(&mut g, Action::Cast(consider));
+    advance(&mut g, |g| {
+        g.obj(consider).zone == Zone::Graveyard && g.items.len() == 2 && g.pending == Pending::Priority(0)
+    });
+    for (s, x) in swords.into_iter().zip([cc, token]) {
+        act(&mut g, Action::Cast(s));
+        act(&mut g, Action::Target(Target::Object(x)));
+    }
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(cc).zone, Zone::Exile);
+    assert_eq!(tokens(&g, 0, "Copy Catchers").len(), 2, "one for each ability");
+}
+
+#[test]
+fn dimir_spybug_grows_with_each_surveil_not_scry() {
+    let mut g = multi(4);
+    let bug = put(&mut g, 0, "Dimir Spybug");
+    let theirs = put(&mut g, 2, "Dimir Spybug");
+    play(&mut g, 0, "Curate", first);
+    play(&mut g, 0, "Consider", first);
+    assert_eq!(counters(&g, bug), 2, "one each time, however many cards");
+    play(&mut g, 0, "Opt", first);
+    assert_eq!(counters(&g, bug), 2, "a scry");
+    assert_eq!(counters(&g, theirs), 0);
+}
+
+#[test]
+fn disinformation_campaign_discards_and_returns_to_its_owner() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Disinformation Campaign");
+    let before: Vec<usize> = (0..4).map(|q| g.players[q].hand.len()).collect();
+    cast_with(&mut g, c, first);
+    let after: Vec<usize> = (0..4).map(|q| g.players[q].hand.len()).collect();
+    assert_eq!(after[0], before[0], "cast, then a card drawn");
+    for q in 1..4 {
+        assert_eq!(after[q], before[q] - 1, "seat {q}");
+    }
+    play(&mut g, 0, "Opt", first);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield, "a scry");
+    play(&mut g, 0, "Consider", first);
+    assert_eq!(g.obj(c).zone, Zone::Hand);
+    // Stolen: its owner's hand, when the player who controls it surveils.
+    let stolen = put(&mut g, 2, "Disinformation Campaign");
+    g.objects[stolen.0 as usize].controller = 0;
+    play(&mut g, 0, "Consider", first);
+    assert!(g.players[2].hand.contains(&stolen));
+}
+
+/// Seat `p` has a creature enter under its Path of Discovery with `top` on its library, and answers
+/// the explore's question with `f`.
+fn explore(g: &mut Game, p: usize, top: &str, f: impl FnMut(&Game) -> Action) -> (ObjId, ObjId) {
+    let card = g.add_card(p, cid(top), Zone::Library);
+    let elves = hand(g, p, "Llanowar Elves");
+    cast_with(g, elves, f);
+    (card, elves)
+}
+
+#[test]
+fn merfolk_cave_diver_and_nicanzil_see_your_creatures_explore() {
+    let mut g = multi(4);
+    let diver = put(&mut g, 0, "Merfolk Cave-Diver");
+    let nic = put(&mut g, 0, "Nicanzil, Current Conductor");
+    put(&mut g, 0, "Path of Discovery");
+    put(&mut g, 2, "Path of Discovery");
+    put(&mut g, 3, "Glowing One");
+    // A nonland card, put into the graveyard: explored, not milled.
+    let (card, elves) = explore(&mut g, 0, "Curate", yes_or_first);
+    assert_eq!(g.obj(card).zone, Zone::Graveyard);
+    assert_eq!(counters(&g, elves), 1);
+    assert_eq!((g.power(diver), g.toughness(diver)), (3, 4));
+    assert!(g.keywords(diver).has(Keywords::UNBLOCKABLE));
+    assert_eq!(counters(&g, nic), 1);
+    assert_eq!(g.players[3].life, 40, "Glowing One");
+    // A land card: to hand, and it may enter tapped.
+    let (land, elves) = explore(&mut g, 0, "Swamp", |g| {
+        let l = g.legal_actions();
+        let swamp = l
+            .iter()
+            .copied()
+            .find(|a| matches!(a, Action::Pick(c) if g.def_of(*c).name == "Swamp"));
+        swamp.unwrap_or(l[0])
+    });
+    assert_eq!(counters(&g, elves), 0);
+    assert_eq!(g.obj(land).zone, Zone::Battlefield);
+    assert!(g.obj(land).tapped);
+    assert_eq!(g.power(diver), 4);
+    assert_eq!(counters(&g, nic), 1, "a land card");
+    // Nothing to reveal: it explored, neither kind of card.
+    g.players[0].library.clear();
+    let elves = hand(&mut g, 0, "Llanowar Elves");
+    cast_with(&mut g, elves, first);
+    assert_eq!(counters(&g, elves), 1);
+    assert_eq!(g.power(diver), 5);
+    assert_eq!(counters(&g, nic), 1);
+    // Another player's creature.
+    turn_of(&mut g, 4, 2);
+    explore(&mut g, 2, "Curate", no_or_first);
+    assert_eq!(g.power(diver), 2);
+    assert_eq!(counters(&g, nic), 1);
+}
+
+#[test]
+fn celeborn_grows_for_each_card_scried() {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Celeborn the Wise");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    play(&mut g, 0, "Preordain", first);
+    assert_eq!((g.power(c), g.toughness(c)), (5, 5), "two cards");
+    play(&mut g, 0, "Curate", first);
+    assert_eq!(g.power(c), 5, "a surveil");
+    to_attackers(&mut g);
+    attack(&mut g, elves, 2);
+    attack(&mut g, c, 3);
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    assert_eq!((g.power(c), g.toughness(c)), (6, 6), "two Elves, one scry 1");
+}
