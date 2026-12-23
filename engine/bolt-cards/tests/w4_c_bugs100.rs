@@ -412,7 +412,9 @@ fn another_player_with_a_jinnie_fay_is_still_asked() {
                         assert_eq!(asks_fay(&g, 1), 1, "still seat 1's question");
                         act(&mut g, Action::Mode(1));
                     }
-                    None => act(&mut g, Action::Mode(1)),
+                    None => {
+                        act(&mut g, Action::Mode(1));
+                    }
                 }
                 if leaves != Some(2) {
                     assert_eq!(asks_fay(&g, 2), 1);
