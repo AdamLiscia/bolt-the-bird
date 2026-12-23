@@ -898,6 +898,7 @@ impl Game {
                     continue;
                 }
                 self.obj_mut(x).tapped = false;
+                self.became_untapped(x);
             }
         }
     }

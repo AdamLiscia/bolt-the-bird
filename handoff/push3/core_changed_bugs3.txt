@@ -104,3 +104,6 @@ Stasis	bugs3 20: a skipped untap step untaps nothing of anyone
 Savor the Moment	bugs3 20: a skipped untap step untaps nothing of anyone
 # 21, 22: its stun counters, and becoming untapped
 Bender's Waterskin	bugs3 21, 22: its stun counters, and becoming untapped
+# 22: becoming untapped in another player's untap step
+Drumbellower	bugs3 22: becoming untapped in another player's untap step
+Dazzling Theater // Prop Room	bugs3 22: becoming untapped in another player's untap step

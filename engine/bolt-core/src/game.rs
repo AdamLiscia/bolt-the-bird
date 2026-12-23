@@ -40816,7 +40816,11 @@ impl Game {
                                 stunned.push(id);
                             } else if !self.w4bugs3_cant_become_untapped(id) {
                                 // Another player's untap step (game/w4c_bugs3.rs)
+                                let was_tapped = self.obj(id).tapped;
                                 self.obj_mut(id).tapped = false;
+                                if was_tapped {
+                                    self.became_untapped(id);
+                                }
                             }
                         }
                     }
