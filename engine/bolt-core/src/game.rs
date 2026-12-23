@@ -42187,8 +42187,10 @@ impl Game {
             }
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
+            // "That player": the one it hit, also once it has left combat.
+            let struck = (self.n_players() > 2).then(|| self.defending_player(a));
             for t in &mut self.triggered[before..] {
-                t.amount = amount;
+                (t.amount, t.about) = (amount, struck);
             }
             let key = (a, self.obj(a).zcc, self.turn);
             if !self.combat_damaged_player.contains(&key) {
@@ -42198,7 +42200,7 @@ impl Game {
                 let before = self.triggered.len();
                 self.fire_source(a, When::DealsCombatDamageToPlayerFirstTimeEachTurn);
                 for t in &mut self.triggered[before..] {
-                    t.amount = amount;
+                    (t.amount, t.about) = (amount, struck);
                 }
             }
             if let Some(bello) = self.bello_for(a) {
