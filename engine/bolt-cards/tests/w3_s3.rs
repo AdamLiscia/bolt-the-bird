@@ -219,7 +219,6 @@ fn every_lane_w3_s3_card_is_supported() {
     // Shields Up!: needs conditional rider — the counter only if the target is a creature
     // Starfleet Spanner Jockey: needs noncreature-spell-this-turn condition — a static that lets it attack despite defender
     // Planetary Bombardment: needs conditional rider — 4 damage instead of 2 if a creature died this turn
-    // Kwia Vigorbloom: needs token — Lotus, colorless artifact, "{T}, Sacrifice this token: Add three mana of any one color."
     // Jace's Machinations: needs loyalty abilities at instant speed for Jaces — until end of turn, on any player's turn
     // Sanctum Lurker: needs 0-loyalty planeswalkers survive — "aren't put into their owners' graveyards for having 0 loyalty"
     // Pyre Rhymer // Molten Tide: needs mana doubling this turn — "until end of turn, whenever you tap a Mountain for mana, add an additional {R}"
@@ -236,8 +235,7 @@ fn every_lane_w3_s3_card_is_supported() {
     // Loot, the Nexus: needs mana per different powers — one chosen colour, amount by different powers you control
     // Edgar, Ancient Bloodlord: needs sacrifice another creature or planeswalker cost
     // Graft Surgeon: needs its own counters moved on death — a dies trigger for the source alone
-    // The Eagles Are Coming!: needs kicked any-number targets — also token: Bird Soldier, white creature, 4/4, flying
-    // Esgaroth Garrison: [needs:token=1/1 W Human Soldier] recruit's token (the shared human_soldier is colourless)
+    // The Eagles Are Coming!: [needs:other][needs:token=4/4 W Bird Soldier with flying] any number of targets instead of one if kicked, and tokens at the next upkeep for each creature returned
     // Balin, Loremaster: needs storied — an enduring story, and discard your hand to draw that many
     // The Notary Hobbits: needs two nonlegendary token copies of the source if it isn't a token
     // Sting, Bilbo's Sword: needs hone — hone counters that each grant +1/+0
@@ -255,11 +253,9 @@ fn every_lane_w3_s3_card_is_supported() {
     // Thirst for Knowledge: needs discard two unless an artifact card — only the creature version exists
     // Evil's Thrall: needs conditional rider — control until the end of your next turn if you control a greater Villain
     // Red Hulk: needs damage by +1/+1 counters — a reflexive "when you do" to any other target
-    // Ka-Zar of the Savage Land: needs token — Zabu, legendary green Cat creature, 2/2, "Landfall — Whenever a land you control enters, put a +1/+1 counter on Zabu."
     // Titania, Rugged Rumbler: needs discard-or-pay cost — as an additional cost and as ward
-    // Borough Backup: needs token — Hero, white creature, 3/2, vigilance
     // Raft Security Officer: needs activation cost by target — {1} less if it targets a creature with power 3 or less
-    // Atlantis Attacks: needs teamwork — also token: Leviathan, blue creature, 6/5, hexproof
+    // Atlantis Attacks: [needs:keyword-trigger][needs:token=6/5 U Leviathan with hexproof] teamwork
     // HYDRA Troopers: needs conditional rider — a tapped token if two creature cards are in your graveyard, otherwise mill two
     // Ultron Drone: needs power-up — also token: Robot Villain, colorless artifact creature, 2/2
     // Emeritus of Truce // Swords to Plowshares: needs conditional rider — "then if an opponent controls more creatures than you"
@@ -268,7 +264,7 @@ fn every_lane_w3_s3_card_is_supported() {
     // Ennis, Debate Moderator: needs exiled-this-turn condition — if one or more cards were put into exile this turn
     // Fractalize: needs becomes-Fractal effect — colours, types and base X plus 1 until end of turn
     // Kirol, History Buff // Pack a Punch: [needs:other] engine fix — a resolved copy of a prepare spell counts as a card leaving your graveyard, so Kirol prepares itself again
-    // Living History: needs token — Spirit, red and white creature, 2/2
+    // Living History: [needs:branch] "if a card left your graveyard this turn" as a trigger condition (the red and white Spirit token now exists)
     // Abstract Paintmage: needs restricted mana — {U}{R} for instant and sorcery spells only
     // Rancorous Archaic: needs converge counters — enters with a +1/+1 counter for each colour of mana spent
     // Hydro-Channeler: needs restricted mana — for instant or sorcery spells only
@@ -279,9 +275,7 @@ fn every_lane_w3_s3_card_is_supported() {
     // Leatherhead, Swamp Stalker: needs removable keyword counter — remove any counter, then a reflexive destroy
     // Don & Raph, Hard Science: needs next noncreature spell has affinity for artifacts
     // Turtle Van: needs crewed-it-this-turn target — also doubling counters if it's a Mutant, Ninja, or Turtle
-    // Ooze Spill: needs token — Mutagen, colorless artifact, "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery."
     // Shredder's Technique: needs conditional rider — lose 2 life only if an enchantment was destroyed
-    // Baxter Stockman: needs token — Robot, colorless artifact creature, 1/1
     // Tainted Treats: needs conditional rider — a Food only if its mana value was 4 or less
     // Mind Transfer Protocol: needs becomes-artifact-creature effect — base 4/5 until end of turn on a target
     // Insectoid Exterminator: needs disappear — scry 1 if a permanent left the battlefield under your control this turn
@@ -1855,4 +1849,191 @@ fn keyword_only_cards_were_already_supported() {
     let (m, b) = (g.keywords(m), g.keywords(b));
     assert!(m.has(Keywords::REACH) && m.has(Keywords::VIGILANCE) && m.has(Keywords::DEATHTOUCH));
     assert!(b.has(Keywords::REACH) && b.has(Keywords::TRAMPLE) && b.has(Keywords::HASTE));
+}
+
+// ---- Token sweep Y3 ----
+
+/// Plays on, with no attacks or blocks, to seat `q`'s turn `turn`, at its first main phase. Unlike
+/// `turn_of` it plays the turns in between, so "until end of turn" really ends.
+fn play_to(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// The only `name` token `p` controls.
+fn token_of(g: &Game, p: usize, name: &str) -> ObjId {
+    let t = tokens(g, p, name);
+    assert_eq!(t.len(), 1, "one {name}");
+    t[0]
+}
+
+/// Its power, toughness and colours.
+fn looks(g: &Game, x: ObjId) -> (i32, i32, [bool; 5]) {
+    (g.power(x), g.toughness(x), g.colors_of(x))
+}
+
+#[test]
+fn esgaroth_garrison_counts_creatures_and_recruits() {
+    for (card, soldiers) in [("Llanowar Elves", 1), ("Island", 0)] {
+        let mut g = game2();
+        put(&mut g, 0, "Grizzly Bears");
+        put(&mut g, 1, "Grizzly Bears");
+        let x = hand(&mut g, 0, card);
+        let c = hand(&mut g, 0, "Esgaroth Garrison");
+        let h = hand_len(&g, 0);
+        cast_with(&mut g, c, want(vec![Action::Pick(x)]));
+        assert_eq!(zone(&g, x), Zone::Graveyard);
+        assert_eq!(hand_len(&g, 0), h - 1, "cast one, drew one, discarded one");
+        assert_eq!(tokens(&g, 0, "Human Soldier").len(), soldiers);
+        assert_eq!(pt(&g, c), (2 + soldiers as i32, 5));
+        if soldiers == 1 {
+            let t = token_of(&g, 0, "Human Soldier");
+            assert_eq!(looks(&g, t), (1, 1, [true, false, false, false, false]));
+        }
+    }
+}
+
+#[test]
+fn ooze_spill_counters_and_leaves_a_mutagen() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Ooze Spill");
+    turn_of(&mut g, 4, 1);
+    let x = hand(&mut g, 1, "Serra Angel");
+    act(&mut g, Action::Cast(x));
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    cast_with(&mut g, c, pick(vec![Target::Object(x)]));
+    assert_eq!(zone(&g, x), Zone::Graveyard);
+    let m = token_of(&g, 0, "Mutagen");
+    assert!(g.types_of(m).artifact && !g.types_of(m).creature);
+}
+
+#[test]
+fn baxter_stockman_arms_an_artifact_creature() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Baxter Stockman");
+    cast_with(&mut g, c, first);
+    let r = token_of(&g, 0, "Robot");
+    assert_eq!(looks(&g, r), (1, 1, [false; 5]));
+    let o = put(&mut g, 0, "Ornithopter");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Ornithopter");
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    assert_eq!(g.step, Step::BeginCombat);
+    let l = object_targets(&g);
+    assert!(l.contains(&r) && l.contains(&o));
+    assert!(!l.contains(&bears) && !l.contains(&ring) && !l.contains(&theirs));
+    run(&mut g, pick(vec![Target::Object(r)]));
+    let both = Keywords::FIRST_STRIKE.with(Keywords::VIGILANCE);
+    assert_eq!(pt(&g, r), (4, 1));
+    assert!(g.keywords(r).has(both));
+    play_to(&mut g, 4, 1);
+    assert_eq!(pt(&g, r), (1, 1));
+    assert!(!g.keywords(r).has(Keywords::FIRST_STRIKE) && !g.keywords(r).has(Keywords::VIGILANCE));
+}
+
+// ---- Token lane T4 ----
+
+#[test]
+fn kwia_vigorbloom_makes_one_lotus_each_turn() {
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kwia Vigorbloom");
+    let kw = Keywords::FLYING
+        .with(Keywords::VIGILANCE)
+        .with(Keywords::LIFELINK);
+    assert!(g.keywords(k).has(kw) && g.def_of(k).ward.is_some());
+    gain_three(&mut g);
+    let l = token_of(&g, 0, "Lotus");
+    let t = g.types_of(l);
+    assert!(t.artifact && !t.creature && g.def_of(l).subtypes.is_empty());
+    gain_three(&mut g);
+    assert_eq!(tokens(&g, 0, "Lotus").len(), 1, "once each turn");
+    play_to(&mut g, 4, 1);
+    play_to(&mut g, 5, 0);
+    assert_eq!(tokens(&g, 0, "Lotus").len(), 1);
+    gain_three(&mut g);
+    assert_eq!(tokens(&g, 0, "Lotus").len(), 2);
+    // Its own lifelink gains life as well.
+    let mut g = game2();
+    let k = put(&mut g, 0, "Kwia Vigorbloom");
+    attack(&mut g, &[k], 1, first);
+    to_main2(&mut g, first);
+    assert_eq!(life(&g), vec![46, 34]);
+    token_of(&g, 0, "Lotus");
+}
+
+#[test]
+fn ka_zar_plays_lands_from_the_top_and_zabu_grows() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Ka-Zar of the Savage Land");
+    cast_with(&mut g, c, first);
+    let z = token_of(&g, 0, "Zabu");
+    assert_eq!(looks(&g, z), (2, 2, [false, false, false, false, true]));
+    assert!(g.types_of(z).legendary && g.has_subtype(z, "Cat"));
+    let land = g.add_card(0, cid("Forest"), Zone::Library);
+    let elf = g.add_card(0, cid("Llanowar Elves"), Zone::Library);
+    assert!(!can(&g, Action::PlayLand(land)), "it isn't on top");
+    assert!(!can(&g, Action::Cast(elf)), "lands only");
+    g.players[0].library.pop();
+    act(&mut g, Action::PlayLand(land));
+    settle(&mut g);
+    assert_eq!(zone(&g, land), Zone::Battlefield);
+    assert_eq!(pt(&g, z), (3, 3));
+}
+
+#[test]
+fn borough_backup_makes_two_heroes_or_landcycles() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Borough Backup");
+    cast_with(&mut g, c, first);
+    let h = tokens(&g, 0, "Hero");
+    assert_eq!(h.len(), 2);
+    for x in h {
+        assert_eq!(looks(&g, x), (3, 2, [true, false, false, false, false]));
+        assert!(g.keywords(x).has(Keywords::VIGILANCE));
+    }
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Borough Backup");
+    landcycle(&mut g, c, 0, "Island");
+}
+
+#[test]
+fn kwia_vigorbloom_wards_for_two_mana() {
+    for pay in [true, false] {
+        let mut g = game2();
+        let k = put(&mut g, 0, "Kwia Vigorbloom");
+        turn_of(&mut g, 4, 1);
+        let m = hand(&mut g, 1, "Murder");
+        let lands = untapped_lands(&g, 1);
+        let mut asked = 0;
+        cast_with(&mut g, m, |g| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                return at(k);
+            }
+            assert_eq!(g.pending, Pending::Decide(1), "Murder's controller");
+            asked += 1;
+            if pay {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        });
+        assert_eq!(asked, 1);
+        let spent = lands - untapped_lands(&g, 1);
+        assert_eq!(
+            spent,
+            if pay { 5 } else { 3 },
+            "Murder's {{1}}{{B}}{{B}}, and ward {{2}}"
+        );
+        let left = if pay { Zone::Graveyard } else { Zone::Battlefield };
+        assert_eq!(zone(&g, k), left);
+        assert_eq!(zone(&g, m), Zone::Graveyard);
+        assert_eq!(life(&g), vec![40, 40]);
+    }
 }
