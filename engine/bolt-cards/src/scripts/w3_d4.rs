@@ -148,6 +148,132 @@ pub fn script(name: &str) -> Option<Script> {
                 may(d, When::Enters, vec![flier], vec![Effect::Destroy(0)]);
             },
         ),
+        "Bretagard Stronghold" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {G}.",
+                "{G}{W}{W}, {T}, Sacrifice this land: Put a +1/+1 counter on each of up to two target creatures you control. They gain vigilance and lifelink until end of turn. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                let keywords = Keywords::VIGILANCE.with(Keywords::LIFELINK);
+                let effects = vec![
+                    Effect::Counters { slot: 0, n: 1 },
+                    Effect::Counters { slot: 1, n: 1 },
+                    Effect::Grant { slot: 0, keywords },
+                    Effect::Grant { slot: 1, keywords },
+                ];
+                let n = activated(d, "{G}{W}{W}", true, vec![], vec![]);
+                d.activated[n].ability = up_to(vec![YOUR_CREATURE, YOUR_CREATURE], effects);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        // As Voidslime's target, its spells instants and sorceries only.
+        "Sister of Silence" => s(
+            &["Psychic Abomination — When this creature enters, counter target instant spell, sorcery spell, activated ability, or triggered ability."],
+            |d, _| {
+                let f = Filter { abilities: true, spell_instant_or_sorcery: true, ..SPELL };
+                on(d, When::Enters, vec![f], vec![Effect::CounterSpellOrAbility(0)]);
+            },
+        ),
+        "Combine Chrysalis" => s(
+            &[
+                "Creature tokens you control have flying.",
+                "{2}{G}{U}, {T}, Sacrifice a token: Create a 4/4 green Beast creature token. Activate only as a sorcery.",
+            ],
+            |d, t| {
+                static_on(d, Scope::YourCreatureTokens, false, Keywords::FLYING);
+                let n = activated(d, "{2}{G}{U}", true, vec![], vec![token(t.grown("beast_4_4_green"), 1)]);
+                d.activated[n].sacrifice_token = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        // As Ral, Storm Conduit's −2.
+        "Tzaangor Shaman" => s(
+            &["Sorcerous Elixir — Whenever this creature deals combat damage to a player, copy the next instant or sorcery spell you cast this turn when you cast it. You may choose new targets for the copy."],
+            |d, _| {
+                let n = d.triggers.len() + 1;
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::CopyNextInstantOrSorceryThisTurn(n)]);
+                on(d, When::Never, vec![], vec![Effect::CopySpellNewTargets]);
+            },
+        ),
+        // Strive as Solidarity of Heroes': one mode per number of targets, up to five.
+        "Consign to Dust" => s(
+            &[
+                "Strive — This spell costs {2}{G} more to cast for each target beyond the first.",
+                "Destroy any number of target artifacts and/or enchantments.",
+            ],
+            |d, _| {
+                d.modes = (1..=5u8)
+                    .map(|k| Ability::new(vec![ARTIFACT_OR_ENCHANTMENT; k as usize], (0..k).map(Effect::Destroy).collect()))
+                    .collect();
+                d.mode_costs = ["{0}", "{2}{G}", "{4}{G}{G}", "{6}{G}{G}{G}", "{8}{G}{G}{G}{G}"]
+                    .map(|c| ManaCost::parse(c).expect("cost"))
+                    .to_vec();
+            },
+        ),
+        "Bandit's Haul" => s(
+            &[
+                "Whenever you commit a crime, put a loot counter on this artifact. This ability triggers only once each turn.",
+                "{T}: Add one mana of any color.",
+                "{2}, {T}, Remove two loot counters from this artifact: Draw a card.",
+            ],
+            |d, _| {
+                on(d, When::LpPYouCommitCrimeOnceEachTurn, vec![], vec![Effect::KindCounterSelf(1)]);
+                d.mana = Some(ManaSource::of(&Color::ALL));
+                let n = activated(d, "{2}", true, vec![], vec![draw(1)]);
+                d.activated[n].remove_kind_counters = 2;
+            },
+        ),
+        // The second trigger as Zodiark's ("another creature": Thraximundar sacrificed gets no counter
+        // either way, since he's gone).
+        "Thraximundar" => s(
+            &[
+                "Whenever Thraximundar attacks, defending player sacrifices a creature of their choice.",
+                "Whenever a player sacrifices a creature, you may put a +1/+1 counter on Thraximundar.",
+            ],
+            |d, _| {
+                on(d, When::Attacks, vec![], vec![Effect::SacrificeCreatures { who: Who::DefendingPlayer, n: 1 }]);
+                d.gr_pc.round7_state = true; // turns on the hook that fires the next trigger
+                may(d, When::GrPcPlayerSacrificesAnotherCreature, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        "Schema Thief" => s(
+            &["Whenever this creature deals combat damage to a player, create a token that's a copy of target artifact that player controls."],
+            |d, _| {
+                let theirs = Filter { mp_that_player: true, controller: Controller::Opponent, ..ARTIFACT };
+                let copy = Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: false };
+                on(d, When::DealsCombatDamageToPlayer, vec![theirs], vec![copy]);
+            },
+        ),
+        "Plan for All Outcomes" => s(
+            &[
+                "When this enchantment enters, the owner of up to one other target nonland permanent puts it on their choice of the top or bottom of their library.",
+                "Whenever you cast your first noncreature spell each turn, empower Jace 1.",
+            ],
+            |d, t| {
+                let other = Filter { other: true, controller: Controller::Any, ..OPP_NONLAND };
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other], vec![Effect::Tuck(0)]) });
+                let jace = Effect::LaneLpPb(LpPbEffect::G13(bolt_core::G13Effect::EmpowerJace { n: 1, def: t.grown("jace_empower") }));
+                on(d, When::YouCastFirstNoncreature, vec![], vec![jace]);
+            },
+        ),
+        // Crew as Great Gilded Boat's, lent to each Vehicle as The Odd Acorn Gang lends to Squirrels.
+        "Kotori, Pilot Prodigy" => s(
+            &[
+                "Vehicles you control have crew 2.",
+                "At the beginning of combat on your turn, target artifact creature you control gains lifelink and vigilance until end of turn.",
+            ],
+            |d, _| {
+                let crew = Activated { crew: 2, ability: Ability::new(vec![], vec![Effect::CrewedSelf]), ..Activated::default() };
+                d.subtype_you_control_has = Some(("Vehicle", vec![crew]));
+                let yours = Filter { artifact_cards: true, ..YOUR_CREATURE };
+                let keywords = Keywords::LIFELINK.with(Keywords::VIGILANCE);
+                on(d, When::BeginCombatYourTurn, vec![yours], vec![Effect::Grant { slot: 0, keywords }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -168,4 +294,14 @@ pub const W3_D4_SCRIPTED: &[&str] = &[
     "Sliver Hivelord",
     "Skorpekh Lord",
     "Stingerfling Spider",
+    "Bretagard Stronghold",
+    "Sister of Silence",
+    "Combine Chrysalis",
+    "Tzaangor Shaman",
+    "Consign to Dust",
+    "Bandit's Haul",
+    "Thraximundar",
+    "Schema Thief",
+    "Plan for All Outcomes",
+    "Kotori, Pilot Prodigy",
 ];

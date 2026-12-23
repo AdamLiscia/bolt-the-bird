@@ -248,6 +248,83 @@ fn yes_pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w3_d4_card_is_supported() {
     // Parked, in list order:
+    // Aetherstorm Roc: needs a trigger effect "you may pay {E}{E}; if you do" (energy payments exist only as an activated ability's cost)
+    // Heroes' Bane: needs an effect that puts +1/+1 counters on the source equal to its own power (CountersEqualPower takes a target slot only)
+    // Sandsteppe War Riders: needs bolster X, X the differently named artifact tokens you control (Bolster is a fixed number)
+    // Benthic Anomaly: needs a cast trigger that chooses a creature per opponent and copies one with the chosen creatures' total power and toughness, as a colorless Eldrazi
+    // Abandoned Sarcophagus: needs casting cards with cycling from your graveyard, and exiling cards with cycling that would go there uncycled
+    // Slurrk, All-Ingesting: needs an effect that puts a +1/+1 counter on each creature you control that has one
+    // T'Pring, Never Parted: needs the "dies this turn, draw" triggers set up only for creatures that really fought (no gate for a fight that didn't happen because one target became illegal)
+    // Edgar, Master Machinist: needs a once-each-turn artifact spell cast from your graveyard that enters tapped
+    // Idolized: needs an "attacks alone" trigger and a pump of X, X the nonland permanents you control
+    // Arcanist's Owl: needs an artifact-or-enchantment Pick for looking at the top cards
+    // Cosmic Intervention: needs a this-turn replacement that exiles your permanents instead of the graveyard and returns them at the next end step
+    // Cult of Skaro: needs a mode chosen at random, and the token Dalek, black, artifact creature, 3/3, menace
+    // Kor, Cause of Vengeance: needs a +2/+2 until end of turn for creatures you control that are Klingons and/or Warriors (each once)
+    // T'Chaka, Venerable King: needs "you may put an artifact or land card from among the milled cards into your hand"
+    // Disinformation Campaign: needs a surveil-only trigger (YouScryOrSurveil also fires on scry)
+    // Malakir Blood-Priest: needs a drain for the number of creatures in your party
+    // Parhelion II: needs tokens created attacking but not tapped (every attacking-token effect taps them)
+    // Call for Unity: needs revolt as an end step condition (a permanent left the battlefield under your control this turn) for a counter on the source
+    // Sudden Salvation: needs a draw for each opponent who controls one or more of the permanents returned this way
+    // Chandra, Fire of Kaladesh: needs damage dealt by the source this turn tracked for "if Chandra has dealt 3 or more damage this turn"
+    // Fleetfoot Panther: needs returning a green or white creature you control (ReturnCreatureOfColorYouControl takes one color)
+    // Wonderscape Sage: needs "return a land you control to its owner's hand" as an activation cost, and a discard unless that land had a nonbasic land type
+    // Firewake Sliver: needs an activated ability given to all Slivers, whoever controls them (subtype_you_control_has covers only yours)
+    // The Beacon of Kahless: needs mana of a chosen color equal to the number of opponents you attacked this turn
+    // Nova Flame: needs a creature dealing damage equal to its power to each other creature only (Chandra's Ignition's effect hits opponents too)
+    // Shuri's Fabricator: needs returning an artifact card from your graveyard to the battlefield with a finality counter
+    // Ezuri, Claw of Progress: needs X +1/+1 counters, X your experience counters
+    // Heidegger, Shinra Executive: needs the token Soldier, white, creature, 1/1, and a token count of opponents who control more creatures than you
+    // Spiked Corridor // Torture Pit: needs the token Devil, red, creature, 1/1, "When this token dies, it deals 1 damage to any target."
+    // First Family: needs X counted from colors among your permanents and spells you've cast this turn
+    // Falkenrath Exterminator: needs damage to a target creature equal to the +1/+1 counters on the source
+    // Otharri, Suns' Glory: needs attacking tokens equal to your experience counters, and tapping an untapped Rebel as a cost from the graveyard
+    // SOLDIER Military Program: needs the token Soldier, white, creature, 1/1, and "choose both instead" on a trigger if you control a commander
+    // Thalia's Geistcaller: needs a "you cast a spell from your graveyard" trigger (LpPbYouCastNotFromHand also counts exile and the command zone)
+    // War Machine, Avenging Arsenal: needs double strike until end of turn for attacking modified creatures you control
+    // Hunting Wilds: needs the kicked half, untapping the Forests found and making them 3/3 green creatures with haste
+    // Flood of Tears: needs returning all nonland permanents, counting your nontoken ones returned, and putting a permanent card from hand onto the battlefield
+    // Sphinx of the Revelation: needs energy equal to the life gained, and "pay X {E}: draw X cards"
+    // Ruthless Radrat: needs squad (paid any number of times, with an exile-four-cards cost)
+    // Elusive Otter // Grove's Bounty: needs X +1/+1 counters distributed among any number of targets (DistributeCountersX isn't targeted)
+    // Negative Zone Portal: needs a count of creature cards exiled with the source, and a coin flip that returns one of them at random
+    // Dirgur Focusmage: needs a trigger for an instant or sorcery spell cast from your hand with mana value 5 or greater
+    // Conclave Sledge-Captain: needs backup
+    // Hawkeye, Avenging Archer: needs "a creature an opponent controls dies" limited to those the source damaged (LpQCreatureDealtDamageByThisDies counts yours too)
+    // Shadow, Mysterious Assassin: needs a may-sacrifice of another nonland permanent, then a life loss equal to its mana value
+    // Druid's Deliverance: needs preventing all combat damage to you only this turn (existing shields cover all damage, everyone, planeswalkers, or make tokens)
+    // Shaper Parasite: needs +2/-2 or -2/+2 chosen on resolution
+    // Prototype Portal: needs imprinting an artifact card from hand, and a {X} ability copying the exiled card with X its mana value
+    // Crisis of Conscience: needs an effect that destroys all tokens
+    // Old One Eye: needs the token Tyranid, green, creature, 5/5, and a first main phase trigger from the graveyard with "discard two cards"
+    // Guinan, Ancient Advisor: needs a counter on each creature you control that entered this turn, then a draw if two or more were put
+    // Cybernetica Datasmith: needs the token Robot, colorless, artifact creature, 4/4, "This token can't block."
+    // Elderfang Venom: needs deathtouch for attacking Elves you control (no attacking-subtype scope)
+    // Jace, Multiverse Architect: needs an opponent's {2} payment at their combat to attack Jaces, and a reveal until a creature or planeswalker card
+    // Kamiz, Obscura Oculus: needs a target creature conniving, then a choice of another attacking creature with lesser power
+    // Alharu, Solemn Ritualist: needs a nontoken-only version of the "creature with a +1/+1 counter dies" trigger
+    // Nyssa of Traken: needs sacrificing any number of artifacts, then a reflexive trigger that taps and draws that many
+    // Tenured Inkcaster: needs a "creature you control with a +1/+1 counter attacks" trigger
+    // Voice of the Woods: needs the token Elemental, green, creature, 7/7, trample
+    // Gallifrey Stands: needs returning all Doctor cards to hand, a Doctor card put from hand onto the battlefield, and a thirteen-Doctors win
+    // Phenomenon Investigators: needs the token Horror, black, enchantment creature, 2/2, and returning a nonland permanent you own to hand
+    // Syrix, Carrier of the Flame: needs an end step condition for a creature card leaving your graveyard, and a cast from the graveyard when a Phoenix dies
+    // Rory Williams: needs target-player choice for Partner with (no hard-wired "you"), and a cast trigger that exiles the spell with time counters and suspend
+    // Old Stickfingers: needs a cast trigger that reveals until X creature cards and puts them into the graveyard
+    // Reaver Titan: needs protection from mana value 3 or less
+    // The War in Heaven: needs up to three targets with total mana value 8 or less, returned with necrodermis counters as artifacts
+    // Kate Stewart: needs the token Soldier, white, creature, 1/1, and a trigger for time counters put on your permanents
+    // Vivien, Champion of the Wilds: needs flash for your creature spells, and an exiled face-down card castable only if it's a creature spell
+    // Lt. Arex, Ever-Adapting: needs power and toughness equal to the differently named lands you control
+    // Dimension X Pizzasaur: needs a reflexive destroy limited by the number of counters among permanents you control
+    // Plea for Power: needs a time-or-knowledge vote (votes are per card)
+    // Trazyn the Infinite: needs the activated abilities of all artifact cards in your graveyard
+    // The Sound of Drums: needs only the enchanted creature's combat damage doubled
+    // Osgir, the Reconstructor: needs exiling an artifact card with mana value X from your graveyard as a cost, and two token copies of it
+    // Swift Demise: needs destroying each creature you don't control that was dealt damage this turn
+    // Bell Borca, Spectral Sergeant: needs the greatest mana value put into exile this turn noted, as its power
+    // Ox of Agonas: needs the player to choose the eight cards exiled for escape (the engine picks them)
     for name in bolt_cards::scripts::W3_D4_SCRIPTED {
         supported(name);
     }
@@ -476,4 +553,309 @@ fn stingerfling_spider_may_kill_a_flier() {
         });
         assert_eq!(zone(&g, bird) == Zone::Graveyard, yes);
     }
+}
+
+/// Passes priority until a target is asked for.
+fn to_targets(g: &mut Game) {
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        guard += 1;
+        assert!(guard < 50, "no targets asked: {:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn bretagard_stronghold_counters_up_to_two() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let l = put(&mut g, 0, "Bretagard Stronghold");
+    act(&mut g, Action::Activate(l, 0));
+    assert!(!object_targets(&g).contains(&theirs));
+    run(&mut g, pick(vec![Target::Object(a), Target::Object(b)]));
+    assert_eq!((g.power(a), g.power(b), g.power(c)), (3, 3, 2));
+    for x in [a, b] {
+        assert!(g.keywords(x).has(Keywords::VIGILANCE) && g.keywords(x).has(Keywords::LIFELINK));
+    }
+    assert!(!g.keywords(c).has(Keywords::VIGILANCE));
+    assert_eq!(zone(&g, l), Zone::Graveyard);
+    let h = hand(&mut g, 0, "Bretagard Stronghold");
+    act(&mut g, Action::PlayLand(h));
+    assert!(g.obj(h).tapped);
+    g.objects[h.0 as usize].tapped = false;
+    act(&mut g, Action::PassPriority);
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(h, 0)),
+        "only as a sorcery"
+    );
+}
+
+#[test]
+fn sister_of_silence_counters_instants_sorceries_and_abilities() {
+    let mut g = game2();
+    let o = put(&mut g, 0, "Steel Overseer");
+    let d = hand(&mut g, 0, "Divination");
+    let other = hand(&mut g, 0, "Sister of Silence");
+    let s = hand(&mut g, 0, "Sister of Silence");
+    let n = hand_len(&g, 0) - 3;
+    act(&mut g, Action::Cast(d));
+    act(&mut g, Action::Activate(o, 0));
+    act(&mut g, Action::Cast(other));
+    act(&mut g, Action::Cast(s));
+    to_targets(&mut g);
+    let t = object_targets(&g);
+    assert!(t.contains(&d) && t.contains(&o));
+    assert!(!t.contains(&other), "a creature spell");
+    act(&mut g, Action::Target(Target::Object(o)));
+    // The second Sister counters Divination.
+    run(&mut g, pick(vec![Target::Object(d)]));
+    assert_eq!(g.obj(o).counters, 0, "the ability was countered");
+    assert_eq!(zone(&g, o), Zone::Battlefield);
+    assert_eq!(zone(&g, d), Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), n, "no cards drawn");
+}
+
+#[test]
+fn combine_chrysalis_lifts_creature_tokens_and_makes_a_beast() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Combine Chrysalis");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::ActivateWith(x, ..) if *x == c)),
+        "no token"
+    );
+    let r = hand(&mut g, 0, "Goblin Rally");
+    cast_with(&mut g, r, first);
+    let gob = tokens(&g, 0, "Goblin");
+    assert_eq!(gob.len(), 4);
+    assert!(g.keywords(gob[0]).has(Keywords::FLYING));
+    assert!(!g.keywords(bear).has(Keywords::FLYING));
+    let legal = g.legal_actions();
+    assert!(!legal.contains(&Action::ActivateWith(c, 0, bear)), "not a token");
+    act(&mut g, Action::ActivateWith(c, 0, gob[0]));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Goblin").len(), 3);
+    let b = tokens(&g, 0, "Beast");
+    assert_eq!(b.len(), 1);
+    assert_eq!((g.power(b[0]), g.toughness(b[0])), (4, 4));
+    assert!(g.keywords(b[0]).has(Keywords::FLYING));
+}
+
+#[test]
+fn tzaangor_shaman_copies_the_next_instant_once() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Tzaangor Shaman");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let bolt = hand(&mut g, 0, "Shock");
+    let bolt2 = hand(&mut g, 0, "Shock");
+    attack(&mut g, &[t]);
+    finish_combat(&mut g);
+    assert_eq!(life(&g)[1], 37);
+    // The copy (asked for second) may take a new target.
+    let mut asked = 0;
+    cast_with(&mut g, bolt, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            return Action::Yes;
+        }
+        asked += 1;
+        let want = if asked == 1 {
+            Action::Target(Target::Object(bear))
+        } else {
+            Action::Target(Target::Player(1))
+        };
+        if l.contains(&want) {
+            want
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(zone(&g, bear), Zone::Graveyard);
+    assert_eq!(life(&g)[1], 35);
+    cast_with(&mut g, bolt2, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], 33, "only the next one");
+}
+
+#[test]
+fn consign_to_dust_strives() {
+    let mut g = game2();
+    let a = put(&mut g, 1, "Sol Ring");
+    let b = put(&mut g, 1, "Glorious Anthem");
+    let keep = put(&mut g, 1, "Mind Stone");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Consign to Dust");
+    let untapped = |g: &Game| g.permanents(0).filter(|&x| !g.obj(x).tapped).count();
+    let before = untapped(&g);
+    act(&mut g, Action::CastModal(c, 1));
+    assert!(!object_targets(&g).contains(&bear));
+    run(&mut g, pick(vec![Target::Object(a), Target::Object(b)]));
+    assert_eq!(zone(&g, a), Zone::Graveyard);
+    assert_eq!(zone(&g, b), Zone::Graveyard);
+    assert_eq!(zone(&g, keep), Zone::Battlefield);
+    assert_eq!(before - untapped(&g), 6, "{{2}}{{G}} plus {{2}}{{G}}");
+}
+
+#[test]
+fn bandits_haul_counts_one_crime_a_turn() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Bandit's Haul");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    for (target, want) in [
+        (Target::Object(mine), 0),
+        (Target::Player(1), 1),
+        (Target::Player(1), 1),
+    ] {
+        let s = hand(&mut g, 0, "Shock");
+        cast_with(&mut g, s, pick(vec![target]));
+        assert_eq!(g.obj(h).kind_counters, want);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(h, 0)),
+        "one counter"
+    );
+    turn_of(&mut g, 5, 0);
+    let s = hand(&mut g, 0, "Shock");
+    cast_with(&mut g, s, pick(vec![Target::Player(1)]));
+    assert_eq!(g.obj(h).kind_counters, 2);
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Activate(h, 0));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), n + 1);
+    assert_eq!(g.obj(h).kind_counters, 0);
+}
+
+#[test]
+fn thraximundar_makes_them_sacrifice_and_grows() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Thraximundar");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Sliver Hivelord");
+    attack(&mut g, &[t]);
+    let mut chooser = None;
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Yes) {
+            return Action::Yes;
+        }
+        if let Pending::Decide(p) = g.pending {
+            chooser = Some(p);
+        }
+        l.iter().copied().find(|x| *x == Action::Pick(a)).unwrap_or(l[0])
+    });
+    assert_eq!(chooser, Some(1), "the defending player chooses");
+    assert_eq!(zone(&g, a), Zone::Graveyard);
+    assert_eq!(zone(&g, b), Zone::Battlefield);
+    assert_eq!(g.power(t), 7);
+    finish_combat(&mut g);
+    // Any player's sacrifice counts, and the counter is a "may".
+    let seer = put(&mut g, 0, "Viscera Seer");
+    act(&mut g, Action::ActivateWith(seer, 0, mine));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.power(t), 8);
+    act(&mut g, Action::ActivateWith(seer, 0, seer));
+    run(&mut g, no_or_first);
+    assert_eq!(g.power(t), 8);
+}
+
+#[test]
+fn schema_thief_copies_their_artifact() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Schema Thief");
+    let mine = put(&mut g, 0, "Mind Stone");
+    let theirs = put(&mut g, 1, "Sol Ring");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    attack(&mut g, &[t]);
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        let a = if matches!(g.pending, Pending::DeclareBlockers(_)) {
+            Action::FinishBlocks
+        } else {
+            Action::PassPriority
+        };
+        act(&mut g, a);
+    }
+    let t = object_targets(&g);
+    assert!(t.contains(&theirs) && !t.contains(&mine) && !t.contains(&bear));
+    run(&mut g, pick(vec![Target::Object(theirs)]));
+    assert_eq!(tokens(&g, 0, "Sol Ring").len(), 1);
+    assert_eq!(zone(&g, theirs), Zone::Battlefield);
+}
+
+#[test]
+fn plan_for_all_outcomes_tucks_and_empowers_jace() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let land = named(&g, 1, "Island")[0];
+    let p = hand(&mut g, 0, "Plan for All Outcomes");
+    act(&mut g, Action::Cast(p));
+    to_targets(&mut g);
+    let t = object_targets(&g);
+    assert!(t.contains(&bear) && !t.contains(&p) && !t.contains(&land));
+    let mut owner = None;
+    run(&mut g, |g| {
+        if matches!(g.decision, Some(Decision::Tuck { .. })) {
+            if let Pending::Decide(q) = g.pending {
+                owner = Some(q);
+            }
+            return Action::No; // the bottom
+        }
+        pick(vec![Target::Object(bear)])(g)
+    });
+    assert_eq!(owner, Some(1), "its owner chooses");
+    assert_eq!(zone(&g, bear), Zone::Library);
+    assert_eq!(g.players[1].library[0], bear);
+    assert!(
+        tokens(&g, 0, "Jace").is_empty(),
+        "it was cast before it could trigger"
+    );
+    turn_of(&mut g, 5, 0);
+    let c = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, c, first);
+    assert!(tokens(&g, 0, "Jace").is_empty(), "a creature spell");
+    for _ in 0..2 {
+        let s = hand(&mut g, 0, "Shock");
+        cast_with(&mut g, s, pick(vec![Target::Player(1)]));
+        let j = tokens(&g, 0, "Jace");
+        assert_eq!(j.len(), 1);
+        assert_eq!(g.obj(j[0]).loyalty, 1, "only the first each turn");
+    }
+    turn_of(&mut g, 7, 0);
+    let s = hand(&mut g, 0, "Shock");
+    cast_with(&mut g, s, pick(vec![Target::Player(1)]));
+    let j = tokens(&g, 0, "Jace");
+    assert_eq!((j.len(), g.obj(j[0]).loyalty), (1, 2));
+}
+
+#[test]
+fn kotori_gives_your_vehicles_crew_two() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let v = put(&mut g, 0, "Cultivator's Caravan"); // Crew 3
+    let theirs = put(&mut g, 1, "Cultivator's Caravan");
+    put(&mut g, 1, "Grizzly Bears");
+    let crews = |g: &Game, v: ObjId| {
+        g.legal_actions()
+            .into_iter()
+            .find(|a| matches!(a, Action::ActivateWith(x, ..) if *x == v))
+    };
+    assert_eq!(crews(&g, v), None, "power 2 can't crew 3");
+    let k = put(&mut g, 0, "Kotori, Pilot Prodigy");
+    g.objects[k.0 as usize].tapped = true; // the Bears crew alone
+    let c = crews(&g, v).expect("crew 2");
+    act(&mut g, c);
+    settle(&mut g);
+    assert!(g.types_of(v).creature && g.obj(bear).tapped);
+    act(&mut g, Action::PassPriority);
+    if g.pending == Pending::Priority(1) {
+        assert_eq!(crews(&g, theirs), None, "only your Vehicles");
+    }
+    to_targets(&mut g);
+    assert_eq!(object_targets(&g), vec![v], "an artifact creature you control");
+    run(&mut g, pick(vec![Target::Object(v)]));
+    assert!(g.keywords(v).has(Keywords::LIFELINK) && g.keywords(v).has(Keywords::VIGILANCE));
 }
