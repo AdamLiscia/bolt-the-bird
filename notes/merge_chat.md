@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:59. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:01. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -150,6 +150,22 @@ if amount > 0 && self.w4lk_there(source) {
 ```
 - dietrig, dietrig2 and every lane that contains them: Mathas's bounty counter is dietrig's (kind 16, `w4cdr_counters`). In `counter_kinds_on` take ONE block, `if self.w4dr.on || self.w4c_trig3.on {`; with both blocks proliferate adds two. In `has_counter`: `|| ((self.w4dr.on || self.w4c_trig3.on) && o.w4cdr_counters != [0; 2])`.
 Tests that show a wrong merge: a_creature_that_left_deals_its_last_power_for_its_last_controller; the_red_terror_asks_who_controlled_a_source_that_left; a_bounty_counter_is_a_counter; szadeks_damage_is_prevented_before_it_mills.
+
+**au) asl with every lane merged after it: new `When` entries land in the wrong enum.** asl's `W4cAslWhen` stands right behind `When` in effect.rs. When both sides are kept, entries that belong at the end of `When` go to the end of `W4cAslWhen`. No conflict marker shows it, and `enumfix.py` doesn't cover it. Seen with toplib, counters, become and becomes2 (11 entries). `W4cAslWhen` has two entries of its own; everything behind `AttachedDealsCombatDamageToPlayer,` goes back to the end of `When`. trialcheck.py reports it as "BAD lost: enum When ...".
+
+**av) sunburst with bugs3, `pay_mana_for_inner` in game.rs.** One conflict; both parts are needed, `w4c_sunburst_paid` first (bugs3's call takes `painless`). Then one more change: bugs3 passes `&with_life` to `w4bugs3_direct_spent`, but with sunburst the bill has the chosen colors as pips. Before `let mut fixed = *cost;` add `let billed = cost;`, and pass `billed` instead of `&with_life`. Otherwise a Devotee's changed color goes unnoticed and converge can be counted wrong. Without sunburst the two are the same.
+
+**aw) attack2 with ruxa (also in skipslots): Siege Behemoth.** No conflict. In `unblocked_damage_candidates` ruxa's `if self.w4c_ruxa.on { return .. }` ends up before attack2's block, so with a Ruxa in the game Siege Behemoth does nothing. Put attack2's block first; it covers every attacker of that player.
+
+**ax) Reconstruct History is scripted twice, in p11 and in skipslots.** p11's comes first and wins. skipslots' is the better one: the same card may be chosen for two of the words (CR 115.3), and its tests need it. Remove the script, the list entry and the two tests `reconstruct_history_...` from p11. The card-text list in bolt-cards/src/lib.rs lacks `W4_C_TARGETS_SCRIPTED` (from lane targets, inside skipslots).
+
+**ay) skipslots with bugs26, Grip of Chaos (lp_pc.rs, `lppc_grip_reselect`).** Take skipslots' side with `slot`, and add `self.w4cb26_retargeted_topmost(i, slot);`, not `(i, 0)`. In `new_target_options` keep bugs26's filter and add only the `w4ct_new_target_ok` line.
+
+**az) blockedby with becomes2: decayed.** `is_decayed`: becomes2's `if` first, then blockedby's expression. For `Condition::ControlNoCreatureWithDecayed`, blockedby's version alone is enough, because `is_decayed` already asks becomes2.
+
+**ba) turnorder with bugs3 and bugs21.** `next_turn_pt`: bugs21's side (it stores the player, not a turn number). Mob Verdict: turnorder's side twice; `w4bugs3_next_voter` then has no user and goes. Truth or Consequences and `w3ca_players`: the bug lane's side. With untilnext in as well, `w4c_bugs11_your_next_turn` and `w4c_bugs11_echo_due` have no user left.
+
+All points from au) to ba) come from reading a trial merge; that merge is not compiled yet.
 
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
