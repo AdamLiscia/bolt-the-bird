@@ -770,6 +770,13 @@ impl Game {
         }
     }
 
+    /// Lane GYRETURN: `p` may cast the exiled card, still in exile, this turn without paying its mana
+    /// cost (game/w4c_gyreturn.rs).
+    pub(super) fn w3ce_permit_free_this_turn(&mut self, p: PlayerId, card: ObjId) {
+        let play = W3cEPlay::cast(W3cEUntil::EndOfTurn).mana(W3cEMana::Free);
+        self.w3ce_permit(p, &[card], play);
+    }
+
     /// The exiled card is face down, and `p` may look at it.
     fn w3ce_face_down(&mut self, p: PlayerId, card: ObjId) {
         let zcc = self.obj(card).zcc;

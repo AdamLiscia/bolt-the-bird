@@ -4450,6 +4450,8 @@ pub struct LpPbExt {
     pub w4c_fromexile: crate::game::w4c_fromexile::W4cFromexileExt,
     /// Push 4 core, lane SINGLES (game/w4c_singles.rs).
     pub w4c_singles: crate::game::w4c_singles::W4cSinglesExt,
+    /// Push 4 core, lane GYRETURN (game/w4c_gyreturn.rs).
+    pub w4c_gyreturn: crate::game::w4c_gyreturn::W4cGyreturnExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
