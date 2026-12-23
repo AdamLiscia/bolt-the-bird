@@ -93,10 +93,6 @@ struct Pick {
 #[derive(Clone, Debug, Default)]
 pub struct W4cL2State {
     pick: Option<Pick>,
-    /// Who attacked which player (not their planeswalkers or a battle), and the turn.
-    attacked: Vec<(PlayerId, PlayerId, u32)>,
-    /// The players attacked in the last combat with attackers.
-    this_combat: Vec<PlayerId>,
     /// The base power and toughness of the tokens `Game::create_token` makes next, if they're this
     /// definition's.
     pub(super) token_xx: Option<(usize, (i32, i32))>,
@@ -221,17 +217,8 @@ impl Game {
                 }
             }
             W4cL2Effect::MeleeOfSlot(n) => {
-                // The opponents attacked as attackers were declared, even one who has left since.
-                let n_attacked = self.w4cl2.this_combat.iter().filter(|&&q| q != p).count() as i32;
-                if let Some(c) = slot(n).filter(|_| n_attacked > 0) {
-                    self.until_eot.push(Modifier {
-                        obj: c,
-                        zcc: self.obj(c).zcc,
-                        power: n_attacked,
-                        toughness: n_attacked,
-                        keywords: Keywords::NONE,
-                        dies: None,
-                    });
+                if let Some(c) = slot(n) {
+                    self.w4c_bugs20_melee(p, c); // game/w4c_bugs20.rs
                 }
             }
             W4cL2Effect::DrawPerPlayerDealtCombatDamage => {
@@ -285,9 +272,14 @@ impl Game {
                 self.w4cat_tokens_attacking(src, p, cards.len(), def, W4cAtktrigAfter::Stays, true);
             }
             W4cL2Effect::TokenAttackingPerOpponentYouAttacked { def } => {
-                // Even one who has left the game since, as with melee.
-                let yours = |e: &&(PlayerId, PlayerId, u32)| (e.0, e.2) == (p, self.turn) && e.1 != p;
-                let n = self.w4cl2.attacked.iter().filter(yours).count();
+                // As W3cACount::OpponentsAttacked: even one who has left the game since, as with melee.
+                let turn = self.turn;
+                let n = if self.n_players() == 2 {
+                    usize::from(self.lpu.attacked_player_turn[p] == turn)
+                } else {
+                    let yours = |e: &&(PlayerId, PlayerId, u32)| (e.0, e.2) == (p, turn) && e.1 != p;
+                    self.lpu.attacked_whom.iter().filter(yours).count()
+                };
                 self.w4cat_tokens_attacking(src, p, n, def, W4cAtktrigAfter::Stays, true);
             }
             W4cL2Effect::AttackerCreatesTokenAttackingThem { def } => {
@@ -450,21 +442,11 @@ impl Game {
         v
     }
 
-    /// Attackers were just declared: remembers which players were attacked (CR 508.6), and each
-    /// "whenever a player attacks one of your opponents" triggers once for each such opponent.
+    /// Attackers were just declared: each "whenever a player attacks one of your opponents" triggers
+    /// once for each such opponent.
     fn w4cl2_players_attacked(&mut self) {
-        let Some(c) = self.combat.as_ref() else { return };
-        let attacked: Vec<PlayerId> = c
-            .attackers
-            .iter()
-            .filter(|&&a| !c.at_planeswalker.iter().any(|w| w.0 == a))
-            .map(|&a| self.defending_player(a))
-            .collect();
-        let (active, turn, seats) = (self.active, self.turn, self.n_players());
-        self.w4cl2.attacked.retain(|e| e.2 == turn);
-        self.w4cl2.this_combat = attacked.clone();
-        self.w4cl2.this_combat.sort_unstable();
-        self.w4cl2.this_combat.dedup();
+        let attacked = self.w4c_bugs20_attacked().to_vec();
+        let (active, seats) = (self.active, self.n_players());
         let mut watchers = Vec::new();
         for p in self.seats() {
             for x in self.permanents(p) {
@@ -478,9 +460,6 @@ impl Game {
         for q in (0..seats).map(|k| (active + k) % seats) {
             if !attacked.contains(&q) {
                 continue;
-            }
-            if !self.w4cl2.attacked.contains(&(active, q, turn)) {
-                self.w4cl2.attacked.push((active, q, turn));
             }
             for &(x, p, n) in watchers.iter().filter(|w| w.1 != q) {
                 self.triggered.push(StackItem {
