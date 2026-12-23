@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane count3: life totals, the most lands (game/w4c_count3.rs).
+    LaneW4cCount3(&'static crate::game::w4c_count3::W4cCount3Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4820,6 +4822,9 @@ pub enum SearchFor {
     /// Pool-grow round 8 (lane PD): an artifact card with exactly this mana value (Oswald
     /// Fiddlebender).
     GrPdArtifactMvExactly(u32),
+    /// Push 4 core, lane count3: a legendary permanent card with mana value less than this (Sisay,
+    /// Weatherlight Captain).
+    W4cCount3LegendaryPermanentMvBelow(i32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5562,6 +5567,8 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Push 4 core, lane count3 (game/w4c_count3.rs).
+    LaneW4cCount3(&'static crate::game::w4c_count3::W4cCount3Cond),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

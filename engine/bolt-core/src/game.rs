@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane count3: life totals, the most lands (game/w4c_count3.rs).
+pub mod w4c_count3;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3642,6 +3644,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane count3 (game/w4c_count3.rs).
+    pub w4c_count3: w4c_count3::W4cCount3State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4159,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4c_count3: w4c_count3::W4cCount3State::default(),
         }
     }
 
@@ -22798,6 +22803,10 @@ impl Game {
                     SearchFor::GrPdLegendary => d.types.legendary, // Captain Sisay
                     SearchFor::G5BlueInstant => d.types.instant && d.colors[1],
                     SearchFor::GrPdArtifactMvExactly(mv) => d.types.artifact && d.cost.mana_value() == mv,
+                    // Sisay, Weatherlight Captain (game/w4c_count3.rs)
+                    SearchFor::W4cCount3LegendaryPermanentMvBelow(n) => {
+                        d.types.legendary && d.types.is_permanent() && (d.cost.mana_value() as i32) < n
+                    }
                     SearchFor::GrPdBasicPlainsOrCreatureMvAtMostOne => {
                         // Starfield Shepherd
                         (d.types.basic && d.subtypes.iter().any(|s| s == "Plains"))
@@ -24330,6 +24339,9 @@ impl Game {
                 v
             }
             Decision::ExileCardFromHand => hand.iter().copied().map(Action::Pick).collect(),
+            Decision::SacrificeLands { .. } if self.w4c_count3.picks.is_some() => {
+                self.w4c_count3_pick_actions(p) // Tectonic Hellion (game/w4c_count3.rs)
+            }
             Decision::SacrificeLands { .. } => self
                 .permanents(p)
                 .filter(|&x| self.types_of(x).land && !self.cant_be_sacrificed(x))
@@ -27529,6 +27541,9 @@ impl Game {
                 }
             }
             (Decision::ExileCardFromHand, Action::Pick(c)) => self.move_to(c, Zone::Exile),
+            (Decision::SacrificeLands { left }, Action::Pick(c)) if self.w4c_count3.picks.is_some() => {
+                self.w4c_count3_picked(p, c, left); // Tectonic Hellion (game/w4c_count3.rs)
+            }
             (Decision::SacrificeLands { left }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
@@ -35656,6 +35671,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cCount3(e) => self.w4c_count3_effect(item, legal, e), // game/w4c_count3.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39594,6 +39610,7 @@ impl Game {
             }
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
+            Some(Condition::LaneW4cCount3(c)) => self.w4c_count3_condition(c, controller),
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
