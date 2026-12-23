@@ -399,7 +399,9 @@ fn splinters_technique_sneaks_in_returning_an_unblocked_attacker() {
         assert!(!can(&g, Action::Cast(tech)), "a sorcery otherwise");
         let lands = untapped_lands(&g, 0);
         let h = hands(&g)[0];
+        let life0 = g.players[0].life;
         play(&mut g, Action::CastWith(tech, elf), &[]);
+        assert_eq!(g.players[0].life, life0, "sneak costs no life");
         assert_eq!(g.obj(elf).zone, Zone::Hand, "the attacker returned");
         assert_eq!(g.obj(tech).zone, Zone::Graveyard);
         assert_eq!(untapped_lands(&g, 0), lands - 2, "paid {{1}}{{B}}");
