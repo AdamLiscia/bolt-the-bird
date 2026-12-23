@@ -1362,6 +1362,42 @@ fn staff_room_turns_a_creature_up_or_grows_it() {
     }
 }
 
+/// CR 400.7: a creature that hit, left and came back is a new object, which didn't deal the damage.
+#[test]
+fn staff_room_does_nothing_for_a_blinked_creature() {
+    for (n, q) in TABLES {
+        for blink in [true, false] {
+            let mut g = multi(n);
+            on_top(&mut g, 0, "Savannah Lions");
+            let hidden = on_top(&mut g, 0, "Grizzly Bears");
+            let mine = put(&mut g, 0, "Llanowar Elves");
+            let want = answers(vec![Action::Pick(hidden)]);
+            let room = cast(&mut g, "Experimental Lab // Staff Room", want);
+            untap_basics(&mut g);
+            act(&mut g, Action::Activate(room, bolt_core::ROOM_UNLOCK + 1));
+            settle(&mut g);
+            untap_basics(&mut g);
+            attack(&mut g, &[(mine, q)], first);
+            let mut guard = 0;
+            while g.items.is_empty() {
+                guard += 1;
+                assert!(guard < 50, "stuck at {:?}", g.pending);
+                let a = match g.pending {
+                    Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                    _ => Action::PassPriority,
+                };
+                act(&mut g, a);
+            }
+            if blink {
+                zap(&mut g, "Cloudshift", mine, first);
+            }
+            settle(&mut g);
+            assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+            assert_eq!(g.obj(mine).counters, i32::from(!blink), "{n} seats");
+        }
+    }
+}
+
 #[test]
 fn staff_room_cannot_turn_an_instant_face_up() {
     // CR 701.40c: a manifested instant or sorcery card stays face down, so it gets the counter.

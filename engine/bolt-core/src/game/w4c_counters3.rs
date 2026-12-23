@@ -728,7 +728,12 @@ impl Game {
                 }
             }
             W4cCounters3Effect::TurnFaceUpOrPlus => {
-                let Some(x) = item.extra.filter(|&x| self.obj(x).zone == Zone::Battlefield) else {
+                // The same object, not one that left and came back (`w3ch_hits` notes which it was).
+                let here = |x: &ObjId| {
+                    let o = self.obj(*x);
+                    o.zone == Zone::Battlefield && o.zcc as i32 == item.amount
+                };
+                let Some(x) = item.extra.filter(here) else {
                     return;
                 };
                 if self.can_turn_face_up(x) {

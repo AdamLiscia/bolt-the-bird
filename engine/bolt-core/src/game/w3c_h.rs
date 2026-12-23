@@ -378,7 +378,15 @@ impl Game {
             W3cHCount::OnSlot(s, k) => {
                 Game::slot_object(item, legal, s).map_or(0, |x| self.w3ch_count_on(x, k))
             }
-            W3cHCount::OnEventObject(k) => item.extra.map_or(0, |x| self.w3ch_count_on(x, k)),
+            W3cHCount::OnEventObject(k) => match item.extra {
+                Some(x) if self.obj(x).zcc as i32 != item.amount => {
+                    // It left, and may be back as a new object (CR 400.7): as it last was.
+                    let last = self.w3ch.last.iter().find(|l| l.id == x);
+                    last.map_or(0, |l| total(&l.counters, k))
+                }
+                Some(x) => self.w3ch_count_on(x, k),
+                None => 0,
+            },
             W3cHCount::SourcePower => {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.power(src)
@@ -442,7 +450,11 @@ impl Game {
             let n = self.w4c_doublers_effect_puts(p, id, n);
             return self.w4c_doublers_put_lore(p, id, n); // each chapter reached triggers (CR 715.2b)
         }
-        let n = self.w4c_doublers_effect_puts(p, id, n);
+        let n = if self.w4cc2.on && k == 9 {
+            self.w4c_counters2_own_puts(p, id, n) // Optimization Annex (game/w4c_counters2.rs)
+        } else {
+            self.w4c_doublers_effect_puts(p, id, n)
+        };
         if n <= 0 {
             return; // an opponent's Vorinclex: half of one is none, for a keyword counter too
         }
@@ -567,7 +579,12 @@ impl Game {
             W3cHFrom::Source => vec![item.source],
             W3cHFrom::Slot(s) => Game::slot_object(item, legal, s).into_iter().collect(),
             W3cHFrom::Among(set) => self.w3ch_set(set, item.controller, item.source),
-            W3cHFrom::EventObject => item.extra.into_iter().collect(),
+            // The same object still (CR 400.7), as `DestroyEventObject`.
+            W3cHFrom::EventObject => item
+                .extra
+                .into_iter()
+                .filter(|&x| self.obj(x).zcc as i32 == item.amount)
+                .collect(),
             W3cHFrom::Attached => self
                 .obj(item.source)
                 .attached_to
@@ -980,12 +997,12 @@ impl Game {
                 self.run_effect(item, legal, Effect::GrowPc(e));
             }
             W3cHEffect::ActiveMayPutOrRemoveOwn => {
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
                     self.w3ch_start(W3cHPick::new(W3cHOp::PutOrRemove, src, self.active));
                 }
             }
             W3cHEffect::SacrificeSourceThen(n) => {
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
                     self.run_effect(item, legal, Effect::SacrificeSource);
                     if self.obj(src).zone != Zone::Battlefield {
                         self.run_effect(item, legal, Effect::Reflexive(n));
@@ -1415,8 +1432,10 @@ impl Game {
                 let before = self.triggered.len();
                 let w = When::W3cH(W3cHWhen::YourCreatureHitsPlayer);
                 self.fire(self.obj(a).controller, w, None);
+                let zcc = self.obj(a).zcc as i32;
                 for t in &mut self.triggered[before..] {
                     t.extra = Some(a);
+                    t.amount = zcc; // which object it was
                 }
             }
         }

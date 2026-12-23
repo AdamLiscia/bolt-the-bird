@@ -7258,7 +7258,12 @@ impl Game {
                 self.w4c_doublers_put_lore(p, id, m); // one event
                 continue;
             }
-            for _ in 0..if k == 0 { 1 } else { m } {
+            let m = match k {
+                0 => 1,
+                9 if self.w4cc2.on => self.w4c_counters2_own_puts(p, id, 1), // Optimization Annex
+                _ => m,
+            };
+            for _ in 0..m {
                 n += self.add_counter_kind(id, k);
             }
         }
@@ -9101,6 +9106,9 @@ impl Game {
             self.rng.shuffle(&mut lib);
             self.players[owner].library = lib;
         }
+        if self.w4cc2.on {
+            self.w4c_counters2_drop_old(id); // Me, the Immortal, now in a hand or library
+        }
         if let Some(on) = w4c_counters2_kept {
             self.w4c_counters2_moved(id, on);
         }
@@ -10157,7 +10165,12 @@ impl Game {
             // Multikicker: "enters with a charge counter on it for each time it was kicked."
             if def.mana_ext.charge_per_kick && def.mana_ext.multikicker.is_some() {
                 let x = self.obj(id).x as i32;
-                let x = self.w4c_doublers_effect_puts(self.obj(id).controller, id, x);
+                let x = if self.w4cc2.on {
+                    // Optimization Annex (game/w4c_counters2.rs)
+                    self.w4c_counters2_own_puts(self.obj(id).controller, id, x)
+                } else {
+                    self.w4c_doublers_effect_puts(self.obj(id).controller, id, x)
+                };
                 self.obj_mut(id).kind_counters += x;
                 self.counters_placed(self.obj(id).controller, x);
             }
@@ -10168,7 +10181,12 @@ impl Game {
             // Lane T: "This artifact enters with X charge counters on it." (Astral Cornucopia)
             if def.mana_ext.enters_with_x_kind_counters {
                 let x = self.obj(id).x as i32;
-                let x = self.w4c_doublers_effect_puts(self.obj(id).controller, id, x);
+                let x = if self.w4cc2.on {
+                    // Optimization Annex (game/w4c_counters2.rs)
+                    self.w4c_counters2_own_puts(self.obj(id).controller, id, x)
+                } else {
+                    self.w4c_doublers_effect_puts(self.obj(id).controller, id, x)
+                };
                 self.obj_mut(id).kind_counters += x;
                 self.counters_placed(self.obj(id).controller, x);
             }
@@ -13863,7 +13881,9 @@ impl Game {
             if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
                 n += e.instant_sorcery_discount as usize; // Case of the Ransacked Lab
             }
-            if (t.instant || t.sorcery) && self.def_of(x).lp_pb.w3c_h.instant_sorcery_less_per_experience {
+            if (t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room))
+                && self.def_of(x).lp_pb.w3c_h.instant_sorcery_less_per_experience
+            {
                 n += self.grpd.experience[p] as usize; // Mizzix (game/w3c_h.rs)
             }
             if !creature {
@@ -16717,6 +16737,9 @@ impl Game {
                 if self.obj(v).zone == Zone::Battlefield {
                     let n = self.w4c_doublers_cost_puts(p, v, a.blight as i32);
                     let n = self.minus_counters_for(v, n); // Vizier, Melira
+                    if self.w4cc2.on {
+                        self.w4c_counters2_minus(p, v, n); // Hapatra (game/w4c_counters2.rs)
+                    }
                     self.obj_mut(v).counters -= n; // -1/-1 counters
                     self.w4c_doublers_report(p, n);
                 }
@@ -20655,6 +20678,9 @@ impl Game {
             if self.obj(x).zone == Zone::Battlefield {
                 let n = self.w4c_doublers_cost_puts(p, x, n as i32);
                 let n = self.minus_counters_for(x, n); // Vizier of Remedies, Melira
+                if self.w4cc2.on {
+                    self.w4c_counters2_minus(p, x, n); // Hapatra (game/w4c_counters2.rs)
+                }
                 self.obj_mut(x).counters -= n;
                 self.w4c_doublers_report(p, n);
             }
@@ -26202,6 +26228,9 @@ impl Game {
             (Decision::PutCreatureAttacking, Action::No) => {}
             (Decision::BlightCreature { n }, Action::Pick(c)) => {
                 let n = self.w4c_doublers_minus_puts(p, c, n as i32);
+                if self.w4cc2.on {
+                    self.w4c_counters2_minus(p, c, n); // Hapatra (game/w4c_counters2.rs)
+                }
                 self.obj_mut(c).counters -= n; // -1/-1 counters
                 self.w4c_doublers_report(p, n);
             }
@@ -37797,6 +37826,9 @@ impl Game {
                     for id in ids {
                         n += self.w4c_doublers_effect_puts(item.controller, id, 1);
                         let m = self.w4c_doublers_minus_puts(item.controller, id, 1);
+                        if self.w4cc2.on {
+                            self.w4c_counters2_minus(item.controller, id, m); // Hapatra (game/w4c_counters2.rs)
+                        }
                         self.obj_mut(id).counters -= m;
                     }
                     if n > 0 {
