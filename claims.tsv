@@ -8849,19 +8849,16 @@ Satoru, the Infiltrator	enters	2026-12-23 11:47:04
 Flayer of the Hatebound	enters	2026-12-23 11:47:04
 Éomer, King of Rohan	enters	2026-12-23 11:47:04
 Trespasser's Curse	enters	2026-12-23 11:47:04
-Brainstealer Dragon	enters	2026-12-23 11:47:04
 Divine Visitation	replace	2026-12-23 11:47:05
 Abundance	replace	2026-12-23 11:47:05
 Loading Zone	replace	2026-12-23 11:47:05
 Eruth, Tormented Prophet	replace	2026-12-23 11:47:05
 Kalitas, Traitor of Ghet	replace	2026-12-23 11:47:05
 Syncopate	replace	2026-12-23 11:47:05
-Twinning Staff	replace	2026-12-23 11:47:05
 Benevolent Hydra	replace	2026-12-23 11:47:05
 Esix, Fractal Bloom	replace	2026-12-23 11:47:05
 Donatello, the Brains	replace	2026-12-23 11:47:05
 Enhanced Surveillance	replace	2026-12-23 11:47:05
-Fear of Sleep Paralysis	replace	2026-12-23 11:47:05
 Curse of the Swine	targets	2026-12-23 11:47:05
 Fire Covenant	targets	2026-12-23 11:47:05
 Rampaging Yao Guai	targets	2026-12-23 11:47:05
@@ -9935,7 +9932,6 @@ Noble Benefactor	group	2026-12-23 15:14:43
 Cruel Ultimatum	pc8	2026-12-23 15:16:33
 Gríma, Saruman's Footman	pc11	2026-12-23 15:17:12
 Legolas Greenleaf	pc11	2026-12-23 15:17:12
-Radagast, Wizard of Wilds	pc11	2026-12-23 15:17:12
 Song of Eärendil	pc11	2026-12-23 15:17:12
 Acclaimed Contender	pc11	2026-12-23 15:17:12
 Elenda and Azor	pc11	2026-12-23 15:17:12
@@ -9950,7 +9946,6 @@ Chrome Courier	pc11	2026-12-23 15:17:12
 Farid, Enterprising Salvager	pc11	2026-12-23 15:17:12
 Machine God's Effigy	pc11	2026-12-23 15:17:12
 Thopter Shop	pc11	2026-12-23 15:17:12
-Wondrous Crucible	pc11	2026-12-23 15:17:12
 Birth of the Imperium	pc11	2026-12-23 15:17:12
 Deny the Witch	pc11	2026-12-23 15:17:12
 Exocrine	pc11	2026-12-23 15:17:12
@@ -9969,7 +9964,6 @@ New Horizons	pc12	2026-12-23 15:20:29
 Shard of the Nightbringer	pc12	2026-12-23 15:20:29
 Sporocyst	pc12	2026-12-23 15:20:29
 Thunderhawk Gunship	pc12	2026-12-23 15:20:29
-Tomb Blade	pc12	2026-12-23 15:20:29
 Ashling the Pilgrim	pc12	2026-12-23 15:20:29
 Echoing Truth	pc12	2026-12-23 15:20:29
 Jenson Carthalion, Druid Exile	pc12	2026-12-23 15:20:29
@@ -10241,8 +10235,6 @@ Grim Reaper, Lethal Legionnaire	gyreturn	2026-12-23 15:33:21
 Knights of the Black Rose	monarch	2026-12-23 15:33:22
 Love Song of Night and Day	small	2026-12-23 15:33:45
 Hakbal of the Surging Soul	small	2026-12-23 15:33:45
-Saruman, the White Hand	pc11	2026-12-23 15:34:31
-Vizier of the Scorpion	pc11	2026-12-23 15:34:31
 Motivated Pony	cond	2026-12-23 15:34:47
 Laboratory Drudge	cond	2026-12-23 15:34:47
 Cut Short	cond	2026-12-23 15:34:47
@@ -10291,10 +10283,7 @@ Aven Courier	counters2	2026-12-23 15:36:23
 Bribe Taker	counters2	2026-12-23 15:36:23
 Contractual Safeguard	counters2	2026-12-23 15:36:23
 Kasla, the Broken Halo	convoke	2026-12-23 15:36:23
-Saint Traft and Rem Karolus	convoke	2026-12-23 15:36:23
 Fallaji Wayfarer	convoke	2026-12-23 15:36:23
-We Ride at Dawn	convoke	2026-12-23 15:36:23
-Eirdu, Carrier of Dawn	convoke	2026-12-23 15:36:23
 Astral Drift	cycle	2026-12-23 15:36:36
 Lightning Rift	cycle	2026-12-23 15:36:36
 Valiant Rescuer	cycle	2026-12-23 15:36:36
@@ -10422,3 +10411,457 @@ Shadow Kin	copy4	2026-12-23 15:47:14
 Surge to Victory	copy4	2026-12-23 15:47:14
 Arcane Artisan	copy4	2026-12-23 15:47:14
 Vesuvan Drifter	copy4	2026-12-23 15:47:14
+Brainstealer Dragon	enters2	2026-12-23 15:48:57
+Heiko Yamazaki, the General	p910	2026-12-23 15:49:20
+Gaea's Blessing	p910	2026-12-23 15:49:20
+Vexilus Praetor	scope2	2026-12-23 15:51:39
+Reaver Titan	scope2	2026-12-23 15:51:39
+Tyranid Prime	scope2	2026-12-23 15:51:39
+Sludge Monster	scope2	2026-12-23 15:51:39
+Archelos, Lagoon Mystic	scope2	2026-12-23 15:51:39
+Bess, Soul Nourisher	scope2	2026-12-23 15:51:39
+Eight-and-a-Half-Tails	scope2	2026-12-23 15:51:39
+Curse of Conformity	scope2	2026-12-23 15:51:39
+Kaima, the Fractured Calm	scope2	2026-12-23 15:51:39
+Riders of Gavony	scope2	2026-12-23 15:51:39
+In Too Deep	scope2	2026-12-23 15:51:39
+Armed and Armored	scope2	2026-12-23 15:51:39
+Ruxa, Patient Professor	scope2	2026-12-23 15:51:39
+Arlinn Kord	scope2	2026-12-23 15:51:39
+Frenetic Sliver	scope2	2026-12-23 15:51:39
+Lair of the Hydra	become	2026-12-23 15:53:01
+Sage of the Maze	become	2026-12-23 15:53:01
+Cacophony Unleashed	become	2026-12-23 15:53:01
+Sarkhan the Masterless	become	2026-12-23 15:53:01
+Sparkshaper Visionary	become	2026-12-23 15:53:01
+Depthshaker Titan	become	2026-12-23 15:53:01
+Weeping Angel	become	2026-12-23 15:53:01
+Interplanar Beacon	become	2026-12-23 15:53:01
+Corrupted Crossroads	become	2026-12-23 15:53:01
+Discreet Retreat	become	2026-12-23 15:53:01
+Unbound Flourishing	copy4	2026-12-23 15:54:06
+Phenomenon Investigators	singles	2026-12-23 15:54:42
+Thirst for Meaning	singles	2026-12-23 15:54:42
+Grist, the Hunger Tide	singles	2026-12-23 15:54:42
+Oblivion Sower	singles	2026-12-23 15:54:42
+Inversion Behemoth	singles	2026-12-23 15:54:42
+Summary Dismissal	singles	2026-12-23 15:54:42
+Feasting Hobbit	singles	2026-12-23 15:54:42
+Chandra, Awakened Inferno	singles	2026-12-23 15:54:42
+Liberated Livestock	singles	2026-12-23 15:54:42
+The Master, Transcendent	singles	2026-12-23 15:54:42
+Promise of Aclazotz // Foul Rebirth	singles	2026-12-23 15:54:42
+Fealty to the Realm	singles	2026-12-23 15:54:42
+Aether Refinery	singles	2026-12-23 15:54:42
+Myr Galvanizer	scope2	2026-12-23 15:54:57
+Elvish Champion	scope2	2026-12-23 15:54:57
+Mistmeadow Skulk	scope2	2026-12-23 15:54:57
+Lavabrink Venturer	scope2	2026-12-23 15:54:57
+K-9, Mark I	scope2	2026-12-23 15:54:57
+Shanid, Sleepers' Scourge	scope2	2026-12-23 15:54:57
+Splinter, the Mentor	dietrig	2026-12-23 15:55:44
+Tokka & Rahzar, Unsupervised	dietrig	2026-12-23 15:55:44
+Screams from Within	dietrig	2026-12-23 15:55:44
+Yuna, Grand Summoner	dietrig	2026-12-23 15:55:44
+Vengeful Regrowth	tokens	2026-12-23 15:55:51
+Gylwain, Casting Director	tokens	2026-12-23 15:55:51
+Nettling Nuisance	tokens	2026-12-23 15:55:51
+Replicating Ring	tokens	2026-12-23 15:55:51
+Wharf Infiltrator	tokens	2026-12-23 15:55:51
+Squad Commander	tokens	2026-12-23 15:55:51
+T'Chaka, Venerable King	looks2	2026-12-23 15:55:52
+Mole Module	looks2	2026-12-23 15:55:52
+Gamekeeper	looks2	2026-12-23 15:55:52
+Ao, the Dawn Sky	looks2	2026-12-23 15:55:52
+For the Ancestors	looks2	2026-12-23 15:55:52
+Selective Adaptation	looks2	2026-12-23 15:55:52
+Ancient Stirrings	looks2	2026-12-23 15:55:52
+Soothsaying	looks2	2026-12-23 15:55:52
+Gandalf, Westward Voyager	looks2	2026-12-23 15:55:52
+Conjurer's Mantle	looks2	2026-12-23 15:55:52
+Audacious Reshapers	looks2	2026-12-23 15:55:52
+Aspiring Champion	looks2	2026-12-23 15:55:52
+Empty the Laboratory	looks2	2026-12-23 15:55:52
+Industrial Advancement	looks2	2026-12-23 15:55:52
+Sapling of Colfenor	looks2	2026-12-23 15:55:52
+Dream Cache	looks2	2026-12-23 15:55:52
+Gix, Yawgmoth Praetor	actcost3	2026-12-23 15:55:54
+Tawnos, Solemn Survivor	actcost3	2026-12-23 15:55:54
+Kang Dynasty	later2	2026-12-23 15:55:54
+Summon: Good King Mog XII	later2	2026-12-23 15:55:54
+Nuka-Nuke Launcher	later2	2026-12-23 15:55:54
+Electric Seaweed	later2	2026-12-23 15:55:54
+Infested Thrinax	later2	2026-12-23 15:55:54
+Nahiri, the Harbinger	later2	2026-12-23 15:55:54
+Vronos, Masked Inquisitor	later2	2026-12-23 15:55:54
+Gilraen, Dúnedain Protector	later2	2026-12-23 15:55:54
+Vivien's Stampede	later2	2026-12-23 15:55:54
+Jailbreak	later2	2026-12-23 15:55:54
+Tiana, Ship's Caretaker	later2	2026-12-23 15:55:54
+Ghired's Belligerence	later2	2026-12-23 15:55:54
+Great Train Heist	later2	2026-12-23 15:55:54
+Kessig Cagebreakers	later2	2026-12-23 15:55:54
+Rite of Ascension	later2	2026-12-23 15:55:54
+Sigiled Sword of Valeron	later2	2026-12-23 15:55:54
+Combat Calligrapher	later2	2026-12-23 15:55:54
+Brimaz, King of Oreskos	later2	2026-12-23 15:55:54
+Ghalta and Mavren	later2	2026-12-23 15:55:54
+Belisarius Cawl	actcost3	2026-12-23 15:55:55
+Necron Overlord	actcost3	2026-12-23 15:55:55
+Gluttonous Troll	actcost3	2026-12-23 15:55:55
+Kitt Kanto, Mayhem Diva	actcost3	2026-12-23 15:55:55
+Krile Baldesion	targets2	2026-12-23 15:55:56
+Tato Farmer	targets2	2026-12-23 15:55:56
+Armed with Proof	p2b	2026-12-23 15:55:56
+Ironwill Forger	p2b	2026-12-23 15:55:56
+Idolized	p2b	2026-12-23 15:55:56
+Power Fist	p2b	2026-12-23 15:55:56
+Cyberman Patrol	p2b	2026-12-23 15:55:56
+Sticky Fingers	p2b	2026-12-23 15:55:56
+Verdant Embrace	p2b	2026-12-23 15:55:56
+Clot Sliver	p2b	2026-12-23 15:55:56
+Constricting Sliver	p2b	2026-12-23 15:55:56
+Firewake Sliver	p2b	2026-12-23 15:55:56
+Lavabelly Sliver	p2b	2026-12-23 15:55:56
+Lazotep Sliver	p2b	2026-12-23 15:55:56
+Plasma Caster	targets2	2026-12-23 15:55:56
+Heliod's Intervention	targets2	2026-12-23 15:55:57
+Midnight Arsonist	targets2	2026-12-23 15:55:57
+Dimension X Pizzasaur	targets2	2026-12-23 15:55:57
+Fiery Justice	targets2	2026-12-23 15:55:57
+Spurnmage Advocate	targets2	2026-12-23 15:55:57
+Smelting Vat	targets2	2026-12-23 15:55:57
+Witch's Clinic	targets2	2026-12-23 15:55:57
+Forge of Heroes	targets2	2026-12-23 15:55:57
+Suffer the Past	targets2	2026-12-23 15:55:57
+Elusive Otter // Grove's Bounty	targets2	2026-12-23 15:55:58
+Numa, Joraga Chieftain	targets2	2026-12-23 15:55:58
+Stumpsquall Hydra	targets2	2026-12-23 15:55:58
+Vastwood Hydra	targets2	2026-12-23 15:55:58
+Lathiel, the Bounteous Dawn	targets2	2026-12-23 15:55:58
+Yannik, Scavenging Sentinel	targets2	2026-12-23 15:55:58
+Serra Avenger	cond2	2026-12-23 15:56:03
+Intermediate Chirography	cond2	2026-12-23 15:56:03
+Lorehold Archivist	cond2	2026-12-23 15:56:03
+Zimone, All-Questioning	cond2	2026-12-23 15:56:03
+Twice Upon a Time // Unlikely Meeting	cond2	2026-12-23 15:56:03
+The Warring Triad	cond2	2026-12-23 15:56:03
+Arvinox, the Mind Flail	cond2	2026-12-23 15:56:03
+Jason Bright, Glowing Prophet	cond2	2026-12-23 15:56:03
+Rose, Cutthroat Raider	cond2	2026-12-23 15:56:03
+Kefnet the Mindful	cond2	2026-12-23 15:56:03
+Wonderscape Sage	cond2	2026-12-23 15:56:03
+Djinn of Infinite Deceits	cond2	2026-12-23 15:56:03
+Timber Paladin	cond2	2026-12-23 15:56:03
+Yavimaya Bloomsage	cond2	2026-12-23 15:56:03
+Multiclass Baldric	cond2	2026-12-23 15:56:03
+Odric, Lunarch Marshal	cond2	2026-12-23 15:56:03
+Kosei, Penitent Warlord	cond2	2026-12-23 15:56:03
+Ring of Thune	cond2	2026-12-23 15:56:03
+Ring of Valkas	cond2	2026-12-23 15:56:03
+Chandra, Fire of Kaladesh	cond2	2026-12-23 15:56:03
+Happily Ever After	cond2	2026-12-23 15:56:03
+Jace, Vryn's Prodigy	cond2	2026-12-23 15:56:03
+First Family	count4	2026-12-23 15:56:04
+Titan of Littjara	count4	2026-12-23 15:56:04
+Rampant Frogantua	count4	2026-12-23 15:56:04
+Wojek Investigator	count4	2026-12-23 15:56:04
+The First Tyrannic War	count4	2026-12-23 15:56:04
+Junk Jet	count4	2026-12-23 15:56:04
+Genesis of the Daleks	count4	2026-12-23 15:56:04
+Conformer Shuriken	count4	2026-12-23 15:56:04
+Estinien Varlineau	count4	2026-12-23 15:56:04
+Observed Stasis	count4	2026-12-23 15:56:04
+Shriekwood Devourer	count4	2026-12-23 15:56:04
+Shaile, Dean of Radiance	count4	2026-12-23 15:56:04
+Serene Sleuth	count4	2026-12-23 15:56:04
+Aura Gnarlid	count4	2026-12-23 15:56:04
+Eidolon of Countless Battles	count4	2026-12-23 15:56:04
+Sandsteppe War Riders	count4	2026-12-23 15:56:04
+Sudden Salvation	count4	2026-12-23 15:56:04
+Gyome, Master Chef	count4	2026-12-23 15:56:04
+Skemfar Shadowsage	count4	2026-12-23 15:56:04
+Notorious Throng	count4	2026-12-23 15:56:04
+Puppet Master, String Puller	dmgtrig2	2026-12-23 15:56:04
+Donna Noble	dmgtrig2	2026-12-23 15:56:04
+The Beast, Deathless Prince	dmgtrig2	2026-12-23 15:56:04
+The Master, Mesmerist	dmgtrig2	2026-12-23 15:56:04
+The Red Terror	dmgtrig2	2026-12-23 15:56:04
+Strax, Sontaran Nurse	dmgtrig2	2026-12-23 15:56:04
+The Rani	dmgtrig2	2026-12-23 15:56:04
+Foot Chopper	dmgtrig2	2026-12-23 15:56:04
+Blazing Sunsteel	dmgtrig2	2026-12-23 15:56:04
+Hellish Rebuke	dmgtrig2	2026-12-23 15:56:04
+Sword of Hours	dmgtrig2	2026-12-23 15:56:04
+Bottle-Cap Blast	dmgtrig2	2026-12-23 15:56:04
+Overclocked Electromancer	dmgtrig2	2026-12-23 15:56:04
+Windswift Slice	dmgtrig2	2026-12-23 15:56:04
+Thelonite Hermit	p5b	2026-12-23 15:56:04
+Preston Garvey, Minuteman	p5b	2026-12-23 15:56:04
+Hancock, Ghoulish Mayor	p5b	2026-12-23 15:56:04
+Crossway Troublemakers	p5b	2026-12-23 15:56:04
+Riveteers Confluence	asl	2026-12-23 15:56:04
+Eldrazi Displacer	asl	2026-12-23 15:56:04
+Zombie Master	p5b	2026-12-23 15:56:04
+Cathedral Acolyte	p5b	2026-12-23 15:56:04
+On Wings of Gold	p5b	2026-12-23 15:56:04
+Ominous Harvest	copy4	2026-12-23 15:56:04
+Speed, Young Avenger	fight2	2026-12-23 15:56:15
+Shielding Plax	fight2	2026-12-23 15:56:15
+Angler Turtle	fight2	2026-12-23 15:56:15
+Power Pack	exilecast	2026-12-23 15:56:15
+Conspiracy Theorist	exilecast	2026-12-23 15:56:15
+Heaven Sent	exilecast	2026-12-23 15:56:15
+Kheru Spellsnatcher	exilecast	2026-12-23 15:56:15
+Bismuth Mindrender	exilecast	2026-12-23 15:56:15
+Dire Fleet Daredevil	exilecast	2026-12-23 15:56:15
+Synth Eradicator	exilecast	2026-12-23 15:56:15
+Aerial Extortionist	exilecast	2026-12-23 15:56:15
+Breeches, Brazen Plunderer	exilecast	2026-12-23 15:56:15
+King Narfi's Betrayal	exilecast	2026-12-23 15:56:15
+Blightwing Bandit	exilecast	2026-12-23 15:56:15
+Summons of Saruman	exilecast	2026-12-23 15:56:15
+Dead Man's Chest	exilecast	2026-12-23 15:56:15
+Author of Shadows	exilecast	2026-12-23 15:56:15
+Living Lore	exilecast	2026-12-23 15:56:15
+Rod of Absorption	exilecast	2026-12-23 15:56:15
+Planeswalker's Mischief	exilecast	2026-12-23 15:56:15
+Abstract Performance	exilecast	2026-12-23 15:56:15
+Kefka, Dancing Mad	exilecast	2026-12-23 15:56:15
+Locke, Treasure Hunter	exilecast	2026-12-23 15:56:15
+Strago and Relm	exilecast	2026-12-23 15:56:15
+Vault 112	exilecast	2026-12-23 15:56:15
+Chandra, Torch of Defiance	exilecast	2026-12-23 15:56:15
+Dance with Calamity	exilecast	2026-12-23 15:56:15
+Rashmi and Ragavan	exilecast	2026-12-23 15:56:15
+Muse Vortex	exilecast	2026-12-23 15:56:15
+Plargg, Dean of Chaos	exilecast	2026-12-23 15:56:15
+Shifting Sliver	fight2	2026-12-23 15:56:15
+Deluxe Dragster	fight2	2026-12-23 15:56:15
+Willie Lumpkin, Postman	fight2	2026-12-23 15:56:15
+Leitmotif Composer	fight2	2026-12-23 15:56:15
+Onakke Oathkeeper	fight2	2026-12-23 15:56:15
+Call for Aid	fight2	2026-12-23 15:56:15
+Trench Behemoth	fight2	2026-12-23 15:56:15
+Lockjaw, Slobbering Teleporter	cond2	2026-12-23 15:56:29
+Brotherhood Outcast	cond2	2026-12-23 15:56:29
+Cartographer's Hawk	cond2	2026-12-23 15:56:29
+Gunner Conscript	dmgdies	2026-12-23 15:56:38
+Thijarian Witness	dmgdies	2026-12-23 15:56:38
+Massacre Girl, Known Killer	dmgdies	2026-12-23 15:56:38
+Azlask, the Swelling Scourge	dmgdies	2026-12-23 15:56:38
+Kothophed, Soul Hoarder	dmgdies	2026-12-23 15:56:38
+Caldaia Guardian	dmgdies	2026-12-23 15:56:38
+Cryptic Pursuit	dmgdies	2026-12-23 15:56:38
+Genestealer Patriarch	dmgdies	2026-12-23 15:56:38
+Wave of Rats	dmgdies	2026-12-23 15:56:38
+Death Tyrant	dmgdies	2026-12-23 15:56:38
+Archangel Avacyn	dmgdies	2026-12-23 15:56:38
+Killian, Ink Duelist	costrep	2026-12-23 15:56:39
+Razorlash Transmogrant	costrep	2026-12-23 15:56:39
+Grim Reaper's Sprint	costrep	2026-12-23 15:56:39
+Mariposa Military Base	costrep	2026-12-23 15:56:39
+Banish to Another Universe	costrep	2026-12-23 15:56:39
+New Perspectives	costrep	2026-12-23 15:56:39
+Tezzeret, Betrayer of Flesh	costrep	2026-12-23 15:56:39
+Visions of Glory	costrep	2026-12-23 15:56:39
+Hamza, Guardian of Arashin	costrep	2026-12-23 15:56:39
+Valiant Changeling	costrep	2026-12-23 15:56:39
+Primeval Protector	costrep	2026-12-23 15:56:39
+Oskar, Rubbish Reclaimer	costrep	2026-12-23 15:56:39
+Mortality Spear	costrep	2026-12-23 15:56:39
+Don't Blink	costrep	2026-12-23 15:56:39
+The Master, Multiplied	costrep	2026-12-23 15:56:39
+Crafty Cutpurse	costrep	2026-12-23 15:56:39
+Alms Collector	costrep	2026-12-23 15:56:39
+Rayami, First of the Fallen	costrep	2026-12-23 15:56:39
+Thought Reflection	costrep	2026-12-23 15:56:39
+Topography Tracker	costrep	2026-12-23 15:56:39
+Bilbo, Birthday Celebrant	costrep	2026-12-23 15:56:39
+Honor Troll	costrep	2026-12-23 15:56:39
+Cosmic Intervention	costrep	2026-12-23 15:56:39
+Valentin, Dean of the Vein	costrep	2026-12-23 15:56:39
+Welcome the Dead	dmgdies	2026-12-23 15:56:47
+Fraying Sanity	dmgdies	2026-12-23 15:56:47
+Infesting Radroach	dmgdies	2026-12-23 15:56:47
+Centaur Vinecrasher	dmgdies	2026-12-23 15:56:47
+Polluted Cistern // Dim Oubliette	dmgdies	2026-12-23 15:56:47
+Undead Alchemist	dmgdies	2026-12-23 15:56:47
+Lorcan, Warlock Collector	dmgdies	2026-12-23 15:56:47
+Astrologian's Planisphere	dmgdies	2026-12-23 15:56:47
+Akim, the Soaring Wind	dmgdies	2026-12-23 15:56:47
+Avalanche of Sector 7	dmgdies	2026-12-23 15:56:47
+Mila, Crafty Companion	dmgdies	2026-12-23 15:56:47
+Prowling Geistcatcher	dmgdies	2026-12-23 15:56:47
+Szarel, Genesis Shepherd	dmgdies	2026-12-23 15:56:47
+Desert Warfare	dmgdies	2026-12-23 15:56:47
+Bag of Devouring	dmgdies	2026-12-23 15:56:47
+Cyan, Vengeful Samurai	dmgdies	2026-12-23 15:56:47
+Skeleton Crew	dmgdies	2026-12-23 15:56:47
+Imotekh the Stormlord	dmgdies	2026-12-23 15:56:47
+Syrix, Carrier of the Flame	dmgdies	2026-12-23 15:56:47
+Spectral Searchlight	mana	2026-12-23 15:56:47
+Singer of Swift Rivers	casting	2026-12-23 15:56:48
+Ominous Cemetery	group	2026-12-23 15:56:48
+Ghost Ark	p910	2026-12-23 15:56:48
+Wizened Mentor	p910	2026-12-23 15:56:49
+Everquill Phoenix	mutate	2026-12-23 15:56:49
+Twinning Staff	replace2	2026-12-23 15:56:49
+Printlifter Ooze	facedown	2026-12-23 15:56:49
+Fear of Sleep Paralysis	replace2	2026-12-23 15:56:50
+Fugitive of the Judoon	pay2	2026-12-23 15:57:38
+Shadow, Mysterious Assassin	pay2	2026-12-23 15:57:38
+Jötun Grunt	pay2	2026-12-23 15:57:38
+Shelob, Dread Weaver	pay2	2026-12-23 15:57:38
+Mortarion, Daemon Primarch	pay2	2026-12-23 15:57:38
+Clay Golem	pay2	2026-12-23 15:57:38
+Tivash, Gloom Summoner	pay2	2026-12-23 15:57:38
+Phyrexian Processor	pay2	2026-12-23 15:57:38
+Soul Foundry	pay2	2026-12-23 15:57:38
+Lord of the Forsaken	pay2	2026-12-23 15:57:38
+Galazeth Prismari	pay2	2026-12-23 15:57:38
+Narset of the Ancient Way	pay2	2026-12-23 15:57:38
+Elementalist's Palette	pay2	2026-12-23 15:57:38
+Forger's Foundry	pay2	2026-12-23 15:57:38
+Biophagus	pay2	2026-12-23 15:57:38
+Photon, Mighty Marvel	pay2	2026-12-23 15:57:38
+Leyline Tyrant	pay2	2026-12-23 15:57:38
+Plasm Capture	pay2	2026-12-23 15:57:38
+Tanuki Transplanter	pay2	2026-12-23 15:57:38
+Branch of Vitu-Ghazi	pay2	2026-12-23 15:57:38
+Bane of the Living	pay2	2026-12-23 15:57:38
+Fathom Seer	pay2	2026-12-23 15:57:38
+Gift of Doom	pay2	2026-12-23 15:57:38
+Hit the Mother Lode	fromexile	2026-12-23 15:57:54
+Excise the Imperfect	fromexile	2026-12-23 15:57:54
+Entrapment Maneuver	fromexile	2026-12-23 15:57:54
+Cait Sith, Fortune Teller	fromexile	2026-12-23 15:57:54
+Jace, Mirror Mage	fromexile	2026-12-23 15:57:54
+Vengeful Rebirth	fromexile	2026-12-23 15:57:54
+Grishnákh, Brash Instigator	fromexile	2026-12-23 15:57:54
+Drach'Nyen	fromexile	2026-12-23 15:57:54
+Daxos of Meletis	fromexile	2026-12-23 15:57:54
+Colfenor's Urn	fromexile	2026-12-23 15:57:54
+Vault 13	fromexile	2026-12-23 15:57:54
+Calix, Destiny's Hand	fromexile	2026-12-23 15:57:54
+Lucius the Eternal	fromexile	2026-12-23 15:57:54
+Glorious Protector	fromexile	2026-12-23 15:57:54
+Bell Borca, Spectral Sergeant	fromexile	2026-12-23 15:57:54
+Wall of Mourning	fromexile	2026-12-23 15:57:54
+Cosima, God of the Voyage	fromexile	2026-12-23 15:57:54
+Valki, God of Lies	fromexile	2026-12-23 15:57:54
+Ulamog's Nullifier	fromexile	2026-12-23 15:57:54
+Void Attendant	fromexile	2026-12-23 15:57:54
+Time Reaper	fromexile	2026-12-23 15:57:54
+Zack Fair	counters3	2026-12-23 15:57:55
+Bloatfly Swarm	counters3	2026-12-23 15:57:55
+Sin, Unending Cataclysm	counters3	2026-12-23 15:57:55
+Strong, the Brutish Thespian	counters3	2026-12-23 15:57:55
+Winding Constrictor	counters3	2026-12-23 15:57:55
+Investigator's Journal	counters3	2026-12-23 15:57:55
+Myriad Construct	counters3	2026-12-23 15:57:55
+Omarthis, Ghostfire Initiate	counters3	2026-12-23 15:57:55
+Slippery Bogbonder	counters3	2026-12-23 15:57:55
+Experimental Lab // Staff Room	counters3	2026-12-23 15:57:55
+Wakanda Forever!	counters3	2026-12-23 15:57:55
+Moira Brown, Guide Author	counters3	2026-12-23 15:57:55
+Veiled Ascension	counters3	2026-12-23 15:57:55
+Mari, the Killing Quill	counters3	2026-12-23 15:57:55
+The Flood of Mars	counters3	2026-12-23 15:57:55
+Assemble the Entmoot	counters3	2026-12-23 15:57:55
+The War in Heaven	counters3	2026-12-23 15:57:55
+Blitzball Stadium	counters3	2026-12-23 15:57:55
+Denry Klin, Editor in Chief	counters3	2026-12-23 15:57:55
+Exotic Pets	counters3	2026-12-23 15:57:55
+Skyship Plunderer	counters3	2026-12-23 15:57:55
+Storm of Forms	counters3	2026-12-23 15:57:55
+Garruk Relentless	counters3	2026-12-23 15:57:55
+Dark Depths	counters3	2026-12-23 15:57:55
+Curator Beastie	counters3	2026-12-23 15:57:55
+Dearly Departed	counters3	2026-12-23 15:57:55
+Tayam, Luminous Enigma	counters3	2026-12-23 15:57:55
+Tanazir Quandrix	becomes2	2026-12-23 15:57:55
+Duplicant	becomes2	2026-12-23 15:57:55
+Swift Reconfiguration	becomes2	2026-12-23 15:57:55
+Ghouls' Night Out	becomes2	2026-12-23 15:57:55
+Dan Lewis	becomes2	2026-12-23 15:57:55
+The Curse of Fenric	becomes2	2026-12-23 15:57:55
+Sephiroth, Fallen Hero	becomes2	2026-12-23 15:57:55
+Don Andres, the Renegade	becomes2	2026-12-23 15:57:55
+Rukarumel, Biologist	becomes2	2026-12-23 15:57:55
+Assimilation Assessor	becomes2	2026-12-23 15:57:55
+Stormtide Leviathan	becomes2	2026-12-23 15:57:55
+Hunting Wilds	becomes2	2026-12-23 15:57:55
+Grave Upheaval	eachpick	2026-12-23 15:58:39
+Constable of the Realm	eachpick	2026-12-23 15:58:39
+Heaven // Earth	eachpick	2026-12-23 15:58:39
+Oros, the Avenger	eachpick	2026-12-23 15:58:39
+Oona's Blackguard	eachpick	2026-12-23 15:58:39
+Tempt with Vengeance	eachpick	2026-12-23 15:58:39
+Augusta, Order Returned	eachpick	2026-12-23 15:58:39
+Struggle // Survive	eachpick	2026-12-23 15:58:39
+Legate Lanius, Caesar's Ace	eachpick	2026-12-23 15:58:39
+Mog, Moogle Warrior	eachpick	2026-12-23 15:58:39
+Selective Obliteration	eachpick	2026-12-23 15:58:39
+Death by Dragons	eachpick	2026-12-23 15:58:39
+Discovery // Dispersal	eachpick	2026-12-23 15:58:39
+Foreboding Steamboat	eachpick	2026-12-23 15:58:39
+Harsh Mercy	eachpick	2026-12-23 15:58:39
+Sylvan Offering	eachpick	2026-12-23 15:58:39
+Reign of the Pit	eachpick	2026-12-23 15:58:39
+Scythe Specter	eachpick	2026-12-23 15:58:39
+Protection Racket	eachpick	2026-12-23 15:58:39
+Infernal Offering	eachpick	2026-12-23 15:58:39
+Duskmantle Seer	eachpick	2026-12-23 15:58:39
+Killmonger, Ruthless Usurper	p3	2026-12-23 15:59:18
+Shuri's Fabricator	acttrig	2026-12-23 15:59:18
+Vizier of Many Faces	copy4	2026-12-23 15:59:57
+Overencumbered	fight2	2026-12-23 16:00:37
+Champions of Minas Tirith	fight2	2026-12-23 16:00:37
+Nils, Discipline Enforcer	fight2	2026-12-23 16:00:37
+Teyo, Geometric Tactician	fight2	2026-12-23 16:00:37
+Goblin Cadets	fight2	2026-12-23 16:00:38
+Berserker's Frenzy	fight2	2026-12-23 16:00:38
+Master Warcraft	fight2	2026-12-23 16:00:38
+Nacatl War-Pride	fight2	2026-12-23 16:00:38
+The Eternal Wanderer	fight2	2026-12-23 16:00:38
+Razor Rings	dmgtrig2	2026-12-23 16:00:50
+Pain for All	dmgtrig2	2026-12-23 16:00:50
+The Last Agni Kai	dmgtrig2	2026-12-23 16:00:51
+Archaic's Agony	dmgtrig2	2026-12-23 16:00:51
+James, Wandering Dad // Follow Him	mana	2026-12-23 16:01:18
+Obuun, Mul Daya Ancestor	become	2026-12-23 16:01:21
+I Am Iron Man	become	2026-12-23 16:01:21
+Mind Transfer Protocol	become	2026-12-23 16:01:21
+Sydri, Galvanic Genius	become	2026-12-23 16:01:21
+Sarkhan, the Dragonspeaker	become	2026-12-23 16:01:21
+Port of Karfell	gypick	2026-12-23 16:02:01
+Thrilling Encore	gypick	2026-12-23 16:02:01
+Roots of Wisdom	gypick	2026-12-23 16:02:01
+Journey to Eternity	gypick	2026-12-23 16:02:01
+Gerrard, Weatherlight Hero	gypick	2026-12-23 16:02:01
+Desecrator Hag	gypick	2026-12-23 16:02:01
+The Promise of Kahless	gypick	2026-12-23 16:02:01
+Cass, Hand of Vengeance	gypick	2026-12-23 16:02:01
+Three Dog, Galaxy News DJ	gypick	2026-12-23 16:02:01
+Armored Skyhunter	gypick	2026-12-23 16:02:01
+Goldwardens' Gambit	gypick	2026-12-23 16:02:01
+Next of Kin	gypick	2026-12-23 16:02:01
+Lost to Legend	gypick	2026-12-23 16:02:01
+Triumph of Saint Katherine	gypick	2026-12-23 16:02:01
+Unexpectedly Absent	gypick	2026-12-23 16:02:01
+Spell Crumple	gypick	2026-12-23 16:02:01
+Gomazoa	gypick	2026-12-23 16:02:01
+Quickling	gypick	2026-12-23 16:02:01
+Living Twister	gypick	2026-12-23 16:02:01
+Fleetfoot Panther	gypick	2026-12-23 16:02:01
+Aquamoeba	singles	2026-12-23 16:02:09
+Wandering Fumarole	singles	2026-12-23 16:02:10
+Reverse the Polarity	singles	2026-12-23 16:02:10
+Alpharael, Dreaming Acolyte	singles	2026-12-23 16:02:10
+Radagast, Wizard of Wilds	p5b	2026-12-23 16:02:26
+Wondrous Crucible	p5b	2026-12-23 16:02:26
+Saruman, the White Hand	p5b	2026-12-23 16:02:26
+Vizier of the Scorpion	p5b	2026-12-23 16:02:26
+Tomb Blade	p5b	2026-12-23 16:02:26
+An Unexpected Party // At the Door	mana	2026-12-23 16:02:43
