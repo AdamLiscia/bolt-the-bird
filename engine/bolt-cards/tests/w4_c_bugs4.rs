@@ -490,7 +490,12 @@ fn a_granted_cast_trigger_is_for_the_creatures_controllers_spells() {
             // The creature's controller casts one.
             let opt = hand(&mut g, 0, "Opt");
             act(&mut g, Action::Cast(opt));
-            assert_eq!(controllers(&g, gear), [0], "{name} at {n} seats");
+            // The Staff doubles the prowess it gives: "If a triggered ability of equipped creature
+            // triggers, that ability triggers an additional time." CR 702.108a: "Prowess is a triggered
+            // ability." CR 603.2d: "determine how many times it should trigger, then that ability
+            // triggers that many times."
+            let times = if name == "Wizard's Staff" { 2 } else { 1 };
+            assert_eq!(controllers(&g, gear), vec![0; times], "{name} at {n} seats");
             let c = change(&mut g, settle);
             let mut want = vec![0; n];
             if name == "Black Mage's Rod" {
