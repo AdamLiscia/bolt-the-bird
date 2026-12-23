@@ -49,9 +49,6 @@ pub struct W4cFromexileExt {
 /// This lane's triggers (`When::W4cFromexile`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cFromexileWhen {
-    /// "Whenever a creature with toughness N or greater is put into your graveyard from the
-    /// battlefield": the card is `StackItem::extra`, its zone-change count there the amount.
-    ToughCreatureIntoYourGraveyard(i32),
     /// The ability a card exiled by [`W4cFromexileEffect::ExileSelfOnVoyage`] gained: "Whenever a land
     /// you control enters, if this is exiled". The amount is its zone-change count in exile.
     YourLandEntersWhileOnVoyage,
@@ -105,7 +102,8 @@ pub enum W4cFromexileEffect {
     },
     /// "Exile [slot]", with the source.
     ExileWithSource(u8),
-    /// "You may exile it": the trigger's `extra`, still where it was put, exiled with the source.
+    /// "You may exile it": the trigger's `extra`, still where it was put (`W4cP1Amount::ZoneChangeCount`),
+    /// exiled with the source.
     ExileExtraWithSource,
     /// "Sacrifice it. If you do, return those cards to the battlefield under their owner's control":
     /// the cards exiled with the source.
@@ -542,9 +540,6 @@ impl Game {
                     mana_value,
                 }));
         }
-        if from == Zone::Battlefield && to == Zone::Graveyard && self.types_of(id).creature {
-            self.w4fe_creature_died(id);
-        }
         if from == Zone::Battlefield && to != Zone::Battlefield {
             let was = (id, zcc - 1);
             let (gone, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.w4fe.watches)
@@ -566,32 +561,6 @@ impl Game {
             }
             if self.types_of(id).land {
                 self.w4fe_land_entered(p);
-            }
-        }
-    }
-
-    /// Creature `id` was put into its owner's graveyard from the battlefield, a token too.
-    fn w4fe_creature_died(&mut self, id: ObjId) {
-        let (owner, zcc, tough) = {
-            let o = self.obj(id);
-            (o.owner, o.zcc, o.last_toughness)
-        };
-        for x in self.permanents(owner).collect::<Vec<_>>() {
-            if self.lost_abilities(x) {
-                continue;
-            }
-            for n in 0..self.def_of(x).triggers.len() {
-                let when = self.def_of(x).triggers[n].when;
-                if let When::W4cFromexile(W4cFromexileWhen::ToughCreatureIntoYourGraveyard(least)) = when {
-                    if tough >= least {
-                        self.triggered.push(StackItem {
-                            kind: StackKind::Trigger(n),
-                            extra: Some(id),
-                            amount: zcc as i32,
-                            ..Game::casting(x, owner)
-                        });
-                    }
-                }
             }
         }
     }

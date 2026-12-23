@@ -5,6 +5,7 @@
 use super::*;
 use bolt_core::effect::{W3cCEffect, W3cObjs, W3cRider, W3cTokens};
 use bolt_core::{LpPbEffect, W4cFromexileEffect, W4cFromexileIf, W4cFromexileTargets, W4cFromexileWhen};
+use bolt_core::{W4cP1Amount, W4cP1Event, W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose};
 
 fn fx(e: W4cFromexileEffect) -> Effect {
     Effect::LaneW4cFromexile(e)
@@ -143,8 +144,12 @@ pub fn script(name: &str) -> Option<Script> {
                 "At the beginning of the end step, if three or more cards have been exiled with this artifact, sacrifice it. If you do, return those cards to the battlefield under their owner's control.",
             ],
             |d, _| {
-                let tough = When::W4cFromexile(W4cFromexileWhen::ToughCreatureIntoYourGraveyard(4));
-                may(d, tough, vec![], vec![fx(W4cFromexileEffect::ExileExtraWithSource)]);
+                // As it left, together with this or not (CR 603.10a).
+                const TOUGH: &[W4cP1Was] = &[W4cP1Was::ToughnessAtLeast(4)];
+                let (who, whose) = (W4cP1Who::Any, W4cP1Whose::YourGraveyard);
+                let tough = W4cP1When::new(W4cP1Event::Dies, who, whose, TOUGH).amount(W4cP1Amount::ZoneChangeCount);
+                may(d, When::LaneW4cP1(tough), vec![], vec![fx(W4cFromexileEffect::ExileExtraWithSource)]);
+                d.lp_pb.w4c_fromexile.on = true;
                 on(d, When::EndStep { your_turn_only: false }, vec![], vec![fx(W4cFromexileEffect::SacrificeReturnExiled)]);
                 let end = d.triggers.last_mut().expect("just added");
                 end.ability.condition = Some(Condition::W4cFromexile(W4cFromexileIf::ExiledWithAtLeast(3)));

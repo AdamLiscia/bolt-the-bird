@@ -83,6 +83,8 @@ pub enum W4cP1Was {
     /// attached to it (CR 700.9).
     Modified,
     PowerOrToughnessAtMost(i32),
+    /// A creature with toughness this or greater.
+    ToughnessAtLeast(i32),
     /// No creature its controller controlled had greater power.
     GreatestPowerOfItsControllers,
 }
@@ -95,6 +97,8 @@ pub enum W4cP1Amount {
     Power,
     /// The Auras you controlled that were attached to it.
     YourAurasOnIt,
+    /// Its zone-change count where it went, to know it again there (CR 400.7).
+    ZoneChangeCount,
     /// Not an amount: the trigger's X is 1 less than the permanent's mana value, for a
     /// `mana_value_at_most_x` target ("with lesser mana value"). With mana value 0 nothing could be
     /// a target, so it doesn't go on the stack (CR 603.3d).
@@ -742,6 +746,7 @@ impl Game {
             W4cP1Was::Enchanted => self.w4cp1_auras_on(v).next().is_some(),
             W4cP1Was::Modified => v.modified,
             W4cP1Was::PowerOrToughnessAtMost(n) => v.power <= n || v.toughness <= n,
+            W4cP1Was::ToughnessAtLeast(n) => v.types.creature && v.toughness >= n,
             W4cP1Was::GreatestPowerOfItsControllers => {
                 v.types.creature
                     && !self
@@ -775,6 +780,7 @@ impl Game {
                 let yours = self.w4cp1_auras_on(v).filter(|a| a.controller == w.controller);
                 item.amount = yours.count() as i32;
             }
+            W4cP1Amount::ZoneChangeCount => item.amount = self.obj(v.id).zcc as i32,
             W4cP1Amount::XBelowManaValue => match v.mana_value.checked_sub(1) {
                 Some(x) => item.x = x.min(u8::MAX as u32) as u8,
                 None => return,
