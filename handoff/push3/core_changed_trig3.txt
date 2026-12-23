@@ -1,0 +1,2 @@
+# Push 4 core, lane trig3: live cards that change on purpose. Formats: core_changed_cards.txt.
+# None of its own: every change is behind the lane's cards. The merged lanes have their own lists: core_changed_tokens.txt, core_changed_bugs11.txt, core_changed_bugs11b.txt, core_changed_bugs11c.txt.
