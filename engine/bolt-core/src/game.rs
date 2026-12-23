@@ -11315,7 +11315,7 @@ impl Game {
                 return false;
             }
             if let Some(m) = f.spell_min_mana_value {
-                let cost = &self.def_of(id).cost;
+                let cost = self.stack_mana_cost(id);
                 let x = self
                     .items
                     .iter()

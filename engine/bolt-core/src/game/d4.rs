@@ -770,10 +770,10 @@ impl Game {
     }
 
     /// A split card's mana cost now (CR 709.3b, 709.4): on the stack, only the half being cast;
-    /// anywhere else (and for every other card), its `cost`. Mana value checks on spells read this.
+    /// likewise an Adventure or Omen (CR 716.3b); anywhere else (and for every other card), its `cost`. Mana value checks on spells read this.
     pub fn stack_mana_cost(&self, id: ObjId) -> ManaCost {
         let def = self.def_of(id);
-        if def.subsystems.split_card && self.obj(id).zone == Zone::Stack {
+        if (def.subsystems.split_card || def.omen.is_some()) && self.obj(id).zone == Zone::Stack {
             if let Some(half) = self.split_half_cost(id) {
                 return half;
             }
@@ -785,7 +785,7 @@ impl Game {
     /// stack yet): a split card's cast half, by `item.mode` (CR 709.3b).
     pub(super) fn cast_mana_cost(&self, item: &StackItem) -> ManaCost {
         let def = self.def_of(item.source);
-        if def.subsystems.split_card {
+        if def.subsystems.split_card || def.omen.is_some() {
             if item.kicked && def.lp_pc.fuse {
                 return def.cost; // fused: both halves (CR 702.102c)
             }

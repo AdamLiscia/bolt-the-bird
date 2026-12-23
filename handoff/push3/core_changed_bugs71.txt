@@ -1,0 +1,73 @@
+# Lane bugs71. Card name TAB what changes.
+#
+# 1. What a permanent is as it enters is asked in one place, Game::types_of (game/w4c_bugs71.rs), never
+#    of the printed card. Triggers: what it is on the battlefield (CR 603.6a). Replacement effects: what it
+#    would be there (CR 614.12); for a Theros God without its own mana cost in the devotion (its ruling).
+#    So a permanent that enters as a noncreature no longer
+#    - triggers "whenever a creature enters" (Soul Warden, Impact Tremors, Purphoros, every other one),
+#    - enters tapped (Authority of the Consuls, Blind Obedience), gets riot (Rhythm of the Wild, Spider-Punk)
+#      or a counter (Metallic Mimic), or is exiled by Containment Priest;
+#    and one that enters as a creature or land though it isn't printed as one now does.
+#    Typed triggers ("whenever another Elf enters") also use the types it has there (changelings, Maskwood
+#    Nexus) instead of the printed ones.
+#    An ordinary creature, land or other permanent enters as before.
+# 2. An Adventure or Omen on the stack has its own mana value, not its card's (CR 716.3b): d4.rs
+#    stack_mana_cost and cast_mana_cost, and "mana value N or greater" targets. Changes every card that
+#    counts or targets by a spell's mana value (Disdainful Stroke, Minor Misstep, Spell Snare, ...).
+#
+# Merging:
+# - bugs59/bugs5 (evolve): both change the block "if def.types.creature {" with
+#   AnotherCreatureYouControlEnters. Keep this lane's condition (entered_as.creature) and bugs5's line
+#   self.w4b5_evolve_triggers(before, id) inside it. w4b5_bigger already asks types_of, so its own check
+#   and this one agree; nothing to remove.
+# - p1 (34a830aa6): "let mut def" and w4cp1_entering(id, &mut def) stay, before enters_as. The hook only
+#   copies types_of into def.types, so it does no harm; this lane reads types_of itself.
+# - bugs5's w4b5_spell_cost gives the same cost as cast_mana_cost now does, except a Room's left half.
+# - p2 (1ced6389a): w4cp2_note_spell_value names the Adventure's cost itself; same result.
+# - A lane that adds a read of def.types to the enters block: use enters_as or entered_as.
+#
+# Not changed on purpose: Emergent Sequence ("put it onto the battlefield tapped, then shuffle. That land
+# becomes a 0/0 ... creature"): it enters as a land.
+Athreos, Shroud-Veiled	enters as a creature only with enough devotion (each God below too)
+Ephara, God of the Polis	God
+Erebos, Bleak-Hearted	God
+Erebos, God of the Dead	God
+Heliod, God of the Sun	God
+Heliod, Sun-Crowned	God
+Iroas, God of Victory	God
+Karametra, God of Harvests	God
+Keranos, God of Storms	God
+Klothys, God of Destiny	God
+Kruphix, God of Horizons	God
+Mogis, God of Slaughter	God
+Nylea, God of the Hunt	God
+Nylea, Keen-Eyed	God
+Phenax, God of Deception	God
+Purphoros, God of the Forge	God
+Thassa, Deep-Dwelling	God
+Thassa, God of the Sea	God
+Xenagos, God of Revels	God
+Boon Satyr	bestowed, it enters as an Aura, not a creature (each card with bestow below too)
+Celestial Archon	bestow
+Chromanticore	bestow
+Eidolon of Countless Battles	bestow
+Ghostblade Eidolon	bestow
+Kestia, the Cultivator	bestow
+Nighthowler	bestow
+Noble Quarry	bestow
+Springheart Nantuko	bestow
+Overlord of the Boilerbilges	impending: enters as a noncreature
+Overlord of the Hauntwoods	impending: enters as a noncreature
+Overlord of the Mistmoors	impending: enters as a noncreature
+Enduring Courage	returns as an enchantment that isn't a creature
+Enduring Innocence	returns as an enchantment that isn't a creature
+Enduring Tenacity	returns as an enchantment that isn't a creature
+Enduring Vitality	returns as an enchantment that isn't a creature
+Myrkul, Lord of Bones	his tokens enter as enchantments, not creatures
+Dance of the Manse	X 6 or more: they enter as 4/4 creatures
+Storm of Souls	they enter as 1/1 Spirits
+Displaced Dinosaurs	a historic permanent enters as a 7/7 Dinosaur creature
+Bello, Bard of the Brambles	on your turn, an artifact or enchantment with mana value 4 or greater enters as a creature
+Kormus Bell	a Swamp enters as a creature
+Ashaya, Soul of the Wild	a nontoken creature enters as a land too
+Containment Priest	looks at what the card would be on the battlefield
