@@ -147,6 +147,8 @@ pub mod restricted_mana;
 pub mod grow9;
 // pool-grow round 13 (pf): game/grow13.rs.
 pub mod grow13;
+// Cards push 4, core lane actcost: unusual costs and payments on resolution: game/w4c_actcost.rs.
+pub mod w4c_actcost;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
@@ -2686,6 +2688,8 @@ pub enum LpPbWhy {
     /// pool-grow round 13 (game/grow13.rs): `Pick` one of the cards on offer, `No` to stop, or
     /// `Mode(i)` of the options (a creature type, an amount of life); `G13State::pick`.
     G13Pick,
+    /// Cards push 4, lane actcost (game/w4c_actcost.rs): see [`w4c_actcost::W4cActcostAsk`].
+    W4cActcostPick(w4c_actcost::W4cActcostAsk),
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
@@ -3585,6 +3589,8 @@ pub struct Game {
     pub mppb: mp_pb::MpPbState,
     /// Lane PB's state (game/lp_pb.rs).
     pub lppb: lp_pb::LpPbState,
+    /// Cards push 4, lane actcost's state (game/w4c_actcost.rs).
+    pub w4ca: w4c_actcost::W4cActcostState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
@@ -4141,6 +4147,7 @@ impl Game {
             lpo: lp_o::LpOState::default(),
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
+            w4ca: w4c_actcost::W4cActcostState::default(),
             w3ch: w3c_h::W3cHState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
@@ -4382,6 +4389,7 @@ impl Game {
         self.w3cf_note_def(def); // game/w3c_f.rs
         self.w4cp910_note_def(def); // game/w4c_p910.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4ca_note(def); // game/w4c_actcost.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w4zc2_note_def(def); // game/w4c_zonecast2.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
@@ -15710,6 +15718,7 @@ impl Game {
                     || (a.lppb_min_red_noncombat_damage > 0
                         && self.lppb_red_noncombat_this_turn(p) < a.lppb_min_red_noncombat_damage as i32)
                     || self.lpv_activation_blocked(p, id, &a.lp_v) // lane V
+                    || (self.w4ca.on && !self.w4ca_cost_ok(p, id, a)) // game/w4c_actcost.rs
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
                         p,
@@ -15758,6 +15767,10 @@ impl Game {
                             &a.ability,
                         ))
                 {
+                    continue;
+                }
+                if self.w4ca.on && self.w4ca_asks(id, n) {
+                    v.extend(self.w4ca_offers(p, id, n)); // game/w4c_actcost.rs
                     continue;
                 }
                 if a.w3c_h.takes_x() {
@@ -16301,6 +16314,9 @@ impl Game {
             about: None,
         };
         let mut item = item;
+        if self.w4ca.on {
+            item.amount = self.w4ca_amount(id, n).unwrap_or(0); // game/w4c_actcost.rs
+        }
         self.w3cp_equip_target(&mut item); // the commander chosen (game/w3c_p.rs)
         if let (true, Some(v)) = (self.activated_of(id, n).amount_from_victim_toughness, victim) {
             item.amount = self.toughness(v); // Miren: the toughness as it was sacrificed
@@ -16572,6 +16588,9 @@ impl Game {
         {
             self.become_tapped(v);
         }
+        if self.w4ca.on {
+            self.w4ca_before_mana(p, id, n); // game/w4c_actcost.rs
+        }
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
         self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
@@ -16777,6 +16796,9 @@ impl Game {
         }
         if a.tap {
             self.become_tapped(id);
+        }
+        if self.w4ca.on {
+            self.w4ca_pay(p, id, n, x); // game/w4c_actcost.rs
         }
         self.obj_mut(id).incubation -= a.remove_incubation;
         if a.once {
@@ -19065,6 +19087,11 @@ impl Game {
                 },
             ),
             (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
+                if self.w4ca.on && self.w4ca_asks(id, n) =>
+            {
+                self.w4ca_begin(p, id, n, None, x) // game/w4c_actcost.rs
+            }
+            (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
                 if self.activated_of(id, n).grow_sacrifice_x_artifacts =>
             {
                 // Ruthless Technomancer: the artifacts are chosen first, as Westvale Abbey's.
@@ -19175,6 +19202,9 @@ impl Game {
             {
                 self.unlock_door_paid(p, id, (n - ROOM_UNLOCK) as u8);
             }
+            (Pending::Priority(p), Action::Activate(id, n)) if self.w4ca.on && self.w4ca_asks(id, n) => {
+                self.w4ca_begin(p, id, n, None, 0) // game/w4c_actcost.rs
+            }
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_commander(p, id, n) => {} // "Equip commander" with two
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_counters(p, id, n) => {} // which kinds
             (Pending::Priority(p), Action::Activate(id, n)) => {
@@ -19198,6 +19228,11 @@ impl Game {
                 } else {
                     self.activate(p, id, n, None)
                 }
+            }
+            (Pending::Priority(p), Action::ActivateWith(id, n, x))
+                if self.w4ca.on && self.w4ca_asks(id, n) =>
+            {
+                self.w4ca_begin(p, id, n, Some(x), 0) // game/w4c_actcost.rs
             }
             (Pending::Priority(p), Action::ActivateWith(id, n, victim))
                 if self.w3cp_asks_sacrifices(p, id, n, victim) => {} // the rest are picked too
@@ -19720,6 +19755,7 @@ impl Game {
             && !a.forage
             && a.blight == 0
             && !a.lpq_remove_plus_counter_from_yours
+            && a.w4c_actcost == w4c_actcost::W4cActcostCost::default() // game/w4c_actcost.rs
             && a.w3c_h == crate::card::W3cHCost::default()
     }
 
@@ -20157,6 +20193,9 @@ impl Game {
     /// permanents only for Valgavoth (`ward_sacrifice_nonland`), permanents with a subtype only for
     /// Ygra (`ManaExt::ward_sacrifice_subtype`: Food).
     fn ward_sacrifice_candidate(&self, source: ObjId, x: ObjId) -> bool {
+        if self.w4ca.on && self.w4ca_ward_refuses(source, x) {
+            return false; // game/w4c_actcost.rs
+        }
         let d = self.def_of(source);
         !(self.cant_be_sacrificed(x)
             || (d.ward_sacrifice_nonland && self.types_of(x).land)
@@ -21821,6 +21860,9 @@ impl Game {
                         about: None,
                     });
                 }
+                if self.w4ca.on {
+                    self.w4ca_ward(id, controller, item.source); // game/w4c_actcost.rs
+                }
                 if self.def_of(id).ward_discard {
                     self.triggered.push(StackItem {
                         kind: StackKind::WardDiscard { against: item.source },
@@ -21931,6 +21973,9 @@ impl Game {
             self.result = Some(Outcome::Draw);
             self.pending = Pending::GameOver;
             return;
+        }
+        if self.w4ca.on && self.w4ca_ward_resolves(&item) {
+            return; // game/w4c_actcost.rs
         }
         let source = item.source;
         if let StackKind::WardDiscard { against } = item.kind {
@@ -22958,6 +23003,10 @@ impl Game {
                         false // resolved first
                     }
                     SearchFor::LpPdLegendaryCreature => d.types.legendary && d.types.creature,
+                    SearchFor::W4cActcostInstant { colors, mv } => {
+                        let any = colors.iter().zip(d.colors).any(|(&want, has)| want && has);
+                        d.types.instant && any && d.cost.mana_value() <= mv // game/w4c_actcost.rs
+                    }
                     SearchFor::LpPdCreatureInstantSorceryMvAtMost(n) => {
                         (d.types.creature || d.types.instant || d.types.sorcery) && d.cost.mana_value() <= n
                     }
@@ -23096,6 +23145,9 @@ impl Game {
                     || (self.grpc.on && self.grpc7_craft_cost(*source, *cost))
                 {
                     v.push(Action::Yes); // Baba Lysaga: done picking (game/lp_pa.rs)
+                }
+                if self.w4ca.on && self.w4ca_done_ok(p, *source, *cost, chosen) {
+                    v.push(Action::Yes); // done picking (game/w4c_actcost.rs)
                 }
                 if self.grpc_waterbend_done_ok(p, *cost, chosen) {
                     v.push(Action::Yes); // waterbend: mana pays the rest (game/gr_pc.rs)
@@ -35856,6 +35908,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cActcost(e) => self.w4ca_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),

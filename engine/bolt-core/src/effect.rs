@@ -4165,6 +4165,8 @@ pub enum Effect {
     },
     /// Cards push 4, core lane p910's effects: game/w4c_p910.rs.
     LaneW4cP910(W4cP910Effect),
+    /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
+    LaneW4cActcost(crate::game::w4c_actcost::W4cActcostEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -4830,6 +4832,12 @@ pub enum SearchFor {
     /// Pool-grow round 8 (lane PD): an artifact card with exactly this mana value (Oswald
     /// Fiddlebender).
     GrPdArtifactMvExactly(u32),
+    /// Cards push 4, lane actcost: an instant card of any of these colors (WUBRG) with mana value at
+    /// most `mv` (Sunforger).
+    W4cActcostInstant {
+        colors: [bool; 5],
+        mv: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
