@@ -86,6 +86,9 @@ pub struct W4cCmdr2State {
     /// Winter: the cards picked so far, and the one put onto the battlefield.
     pub picked: Vec<ObjId>,
     pub returned: Option<ObjId>,
+    /// Yuma: each one that saw a Desert card go to the graveyard in the event happening now, and how
+    /// many such triggers he had waiting before it.
+    deserts: Vec<(ObjId, usize)>,
     /// Emblems with an activated ability: objects outside every zone a card can be in
     /// (`Zone::Gone`), owned by the emblem's owner (CR 114).
     pub emblems: Vec<ObjId>,
@@ -138,8 +141,60 @@ impl Game {
         let d = &self.defs[o.printed_def.unwrap_or(o.def)];
         // Planar Nexus is every nonbasic land type, in every zone (CR 205.3i, 604.3).
         if d.zones.every_nonbasic_land_type || d.subtypes.iter().any(|s| s == "Desert") {
+            for y in self.permanents(p).collect::<Vec<_>>() {
+                let watches = |t: &crate::Trigger| t.when == When::W4cCmdr2DesertToYourGraveyard;
+                if self.def_of(y).triggers.iter().any(watches)
+                    && !self.w4c_cmdr2.deserts.iter().any(|e| e.0 == y)
+                {
+                    let n = self.w4c_cmdr2_desert_triggers(y);
+                    self.w4c_cmdr2.deserts.push((y, n));
+                }
+            }
             self.fire(p, When::W4cCmdr2DesertToYourGraveyard, None);
         }
+    }
+
+    /// How many triggers about a Desert card `y` has waiting.
+    fn w4c_cmdr2_desert_triggers(&self, y: ObjId) -> usize {
+        self.triggered
+            .iter()
+            .filter(|t| t.source == y && self.w4c_cmdr2_about_a_desert(t))
+            .count()
+    }
+
+    fn w4c_cmdr2_about_a_desert(&self, t: &StackItem) -> bool {
+        let StackKind::Trigger(n) = t.kind else {
+            return false;
+        };
+        let tr = self.def_of(t.source).triggers.get(n);
+        tr.is_some_and(|tr| tr.when == When::W4cCmdr2DesertToYourGraveyard)
+    }
+
+    /// Something new happens: an action is taken, the next effect of a spell or ability, a check of
+    /// state-based actions. What moved before that and what moves now didn't move together.
+    #[inline]
+    pub(super) fn w4c_cmdr2_next_event(&mut self) {
+        self.w4c_cmdr2.deserts.clear();
+    }
+
+    /// `id` left the battlefield. "Whenever [a card] is put into your graveyard from anywhere" never
+    /// looks back (CR 603.6c, 603.10), so a Desert card that went in the same event makes nothing,
+    /// though the engine moved it first and Yuma was still there.
+    pub(super) fn w4c_cmdr2_left(&mut self, id: ObjId) {
+        let Some(k) = self.w4c_cmdr2.deserts.iter().position(|e| e.0 == id) else {
+            return;
+        };
+        let (_, mut earlier) = self.w4c_cmdr2.deserts.remove(k);
+        let mut waiting = std::mem::take(&mut self.triggered);
+        waiting.retain(|t| {
+            if t.source != id || !self.w4c_cmdr2_about_a_desert(t) {
+                return true;
+            }
+            let keep = earlier > 0;
+            earlier = earlier.saturating_sub(1);
+            keep
+        });
+        self.triggered = waiting;
     }
 
     // ---- effects ----

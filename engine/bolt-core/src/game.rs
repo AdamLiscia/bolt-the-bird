@@ -9246,6 +9246,9 @@ impl Game {
                 self.w3cf_discarded(owner, id); // Doctor Doom (game/w3c_f.rs)
             }
         }
+        if from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4c_cmdr2_left(id); // Yuma, with a Desert (game/w4c_cmdr2.rs)
+        }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             let owner = self.obj(id).owner;
             self.fire_opponents_of(owner, When::CardToOpponentsGraveyard, None);
@@ -18573,6 +18576,7 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        self.w4c_cmdr2_next_event(); // game/w4c_cmdr2.rs
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
@@ -29015,6 +29019,7 @@ impl Game {
     /// CR 608.2c: effects happen in the order written; illegal targets are skipped (CR 608.2b).
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
+        self.w4c_cmdr2_next_event(); // game/w4c_cmdr2.rs
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
             return; // lane PC's cards at more than two players (game/mp_pc.rs)
@@ -42801,6 +42806,7 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        self.w4c_cmdr2_next_event(); // game/w4c_cmdr2.rs
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
         }
