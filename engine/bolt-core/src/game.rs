@@ -176,6 +176,8 @@ pub mod w3c_k;
 pub mod w3c_b;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
 pub mod w3c_p;
+// Push 4 core, lane bugs42: granted alternative costs (game/w4c_bugs42.rs).
+pub mod w4c_bugs42;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
 pub mod w3c_a;
 // Push 3, core lane C: copy effects (game/w3c_c.rs).
@@ -3604,6 +3606,8 @@ pub struct Game {
     pub lpns: lp_ns::LpNsState,
     /// Push 3 core, lane P: picks for costs and targets in progress: game/w3c_p.rs.
     pub w3cp: w3c_p::W3cPState,
+    /// Push 4 core, lane bugs42's state (granted alternative costs): game/w4c_bugs42.rs.
+    pub w4b42: w4c_bugs42::W4cBugs42State,
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
@@ -4137,6 +4141,7 @@ impl Game {
             lpjn: lp_jn::LpJnState::default(),
             lpns: lp_ns::LpNsState::default(),
             w3cp: w3c_p::W3cPState::default(),
+            w4b42: w4c_bugs42::W4cBugs42State::default(),
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
@@ -12504,6 +12509,7 @@ impl Game {
         if self.lppb.g5.alt_seen
             && self.obj(c).zone == Zone::Hand
             && !v.iter().any(|(a, _)| matches!(a, Action::CastAlternative(_)))
+            && !self.lpns.miracle_casts.contains(&c) // cast for its miracle cost only (CR 702.94a)
             && self.g5_grant_cost(p, c).is_some()
         {
             v.push((
@@ -12524,8 +12530,12 @@ impl Game {
         from_graveyard: bool,
     ) -> Vec<(Action, CastMode)> {
         let def = self.def_of(c);
+        let granted_miracle = self.g5_miracle_cast(c);
+        if granted_miracle && self.obj(c).zone == Zone::Hand && !self.w4b42.listing {
+            return self.w4b42_miracle_modes(p, c); // Lorehold (game/w4c_bugs42.rs)
+        }
         // Miracle (game/lp_ns.rs): in its trigger's cast window, only for its miracle cost.
-        if self.lpns.miracle_casts.contains(&c) && self.obj(c).zone == Zone::Hand {
+        if self.lpns.miracle_casts.contains(&c) && self.obj(c).zone == Zone::Hand && !granted_miracle {
             return vec![(
                 Action::CastAlternative(c),
                 CastMode {
@@ -13182,16 +13192,12 @@ impl Game {
             && mode
                 .extra
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
-        let mut cost = if free || pitched || energized {
+        let mut cost = if let Some(granted) = self.w4b42_granted_cost(c, mode) {
+            granted // game/w4c_bugs42.rs
+        } else if free || pitched || energized {
             ManaCost::default()
         } else if mode.alt && self.lppb.g5.alt_seen && self.g5_alt_cost_for(p, c).is_some() {
             self.g5_alt_cost_for(p, c).expect("granted alternative cost") // game/grow5.rs
-        } else if mode.alt
-            && self.lppb.g5.miracle_seen
-            && self.lpns.miracle_casts.contains(&c)
-            && def.lp_ns.miracle.is_none()
-        {
-            ManaCost::parse("{2}").expect("miracle {2}") // Lorehold's granted miracle (game/grow5.rs)
         } else if mode.alt {
             match def.alt_cost {
                 Some((c, _)) => c,
@@ -13265,7 +13271,8 @@ impl Game {
                 cost = add_costs(&cost, &e);
             }
         }
-        if mode.kicked {
+        // A fused spell's `kicker` is its right half's mana cost, which a miracle {2} is paid instead of.
+        if mode.kicked && !(def.lp_pc.fuse && self.g5_miracle_cast(c)) {
             if let Some(k) = def.kicker {
                 cost = add_costs(&cost, &k);
             } else if let Some(k) = self.offspring_cost(p, c) {
@@ -13853,7 +13860,8 @@ impl Game {
     /// Whether `Decision::ChooseCastX` for `card` in `mode` would have an answer: some X from 0 to
     /// `cast_x_max` passes `x_castable`.
     fn some_x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode) -> bool {
-        (0..=self.cast_x_max(p)).any(|x| self.x_castable(p, card, mode, x))
+        let max = self.w4b42_x_max(card, self.cast_x_max(p));
+        (0..=max).any(|x| self.x_castable(p, card, mode, x))
     }
 
     /// Whether some legal choice of targets makes the spell affordable in `mode`.
@@ -18535,6 +18543,7 @@ impl Game {
             self.cast_snapshot = Some((Box::new(self.clone()), action));
         }
         let action = self.w3ce_land_action(action); // does nothing unless `w3ce.on` (game/w3c_e.rs)
+        let action = self.w4b42_miracle_action(action); // Lorehold (game/w4c_bugs42.rs)
 
         // In a free-cast window, casting works as it does with priority.
         let pending = match (self.pending, action) {
@@ -18998,7 +19007,7 @@ impl Game {
             }
             (Pending::Priority(p), Action::CastModal(c, m)) if self.def_of(c).cost.x > 0 => {
                 // A modal X spell (Kozilek's Command): X is chosen first, then its targets.
-                let max = self.cast_x_max(p);
+                let max = self.w4b42_x_max(c, self.cast_x_max(p));
                 let mode = CastMode {
                     mode: Some(m),
                     ..CastMode::default()
@@ -19765,7 +19774,7 @@ impl Game {
         if !has_x {
             return self.cast(p, card, mode);
         }
-        let max = self.cast_x_max(p);
+        let max = self.w4b42_x_max(card, self.cast_x_max(p));
         self.ask(p, Decision::ChooseCastX { card, mode, max });
     }
 
@@ -20383,9 +20392,6 @@ impl Game {
             self.pay_life(p, life as i32); // Redirect Lightning's additional cost (game/gr_pc11.rs)
         } else if item.alt
             && self.lppb.g5.alt_cast != Some(card) // Tannuk, Leyline of Mutation (game/grow5.rs)
-            && !(self.lppb.g5.miracle_seen // Lorehold's granted miracle (game/grow5.rs)
-                && self.def_of(card).lp_ns.miracle.is_none()
-                && self.lpns.miracle_casts.contains(&card))
             && self.def_of(card).alt_cost.is_none()
             && self.def_of(card).warp.is_none()
             && self.def_of(card).morph.is_none()

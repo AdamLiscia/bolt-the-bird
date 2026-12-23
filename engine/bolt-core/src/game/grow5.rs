@@ -398,8 +398,8 @@ impl Game {
                 if let Some(i) = revealed {
                     self.lpns.miracle_revealed.remove(i);
                 }
-                if zone != Zone::Hand || revealed.is_none() || !self.g5_miracle_granted(c) {
-                    return; // it left the hand (or lost the grant): nothing to cast
+                if zone != Zone::Hand || revealed.is_none() {
+                    return; // it left the hand; Lorehold may have left by now (CR 113.7a)
                 }
                 self.lpns.miracle_casts.push(c);
                 self.free_casts.push(c);
