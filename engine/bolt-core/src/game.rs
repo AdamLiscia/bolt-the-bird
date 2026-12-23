@@ -10497,8 +10497,9 @@ impl Game {
             self.w3cc_left(id); // sets its leave triggers apart, if core lane C made the copy
             if let Some(d) = self.obj_mut(id).printed_def.take() {
                 self.obj_mut(id).def = d;
-                self.triggered
-                    .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
+                self.triggered.retain(|t| {
+                    !(t.source == id && matches!(t.kind, StackKind::Trigger(n) if !w4c_dmgtrig2::unlisted(n)))
+                });
             }
             self.w3cc_left_triggers();
             // CR 711.8: a transformed permanent that leaves is front face up again; leave triggers
@@ -10514,8 +10515,9 @@ impl Game {
             self.obj_mut(id).prototyped = false;
             if self.obj(id).transformed {
                 self.obj_mut(id).transformed = false;
-                self.triggered
-                    .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
+                self.triggered.retain(|t| {
+                    !(t.source == id && matches!(t.kind, StackKind::Trigger(n) if !w4c_dmgtrig2::unlisted(n)))
+                });
                 if dies {
                     self.lph_died_transformed(id, last_controller); // Polukranos (game/lp_h.rs)
                 }

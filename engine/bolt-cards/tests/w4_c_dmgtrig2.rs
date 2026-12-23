@@ -647,6 +647,56 @@ fn hellish_rebuke_sacrifices_what_damages_its_caster() {
     assert_eq!(life(&g), [37, 38, 38, 40], "its controller loses 2 life");
 }
 
+/// Seat 1's turn: Hellish Rebuke from seat 0, then `attacker` attacks seat 0.
+fn rebuked_attack(g: &mut Game, attacker: ObjId, blocks: &[(ObjId, ObjId)]) {
+    priority_to(g, 0);
+    let rebuke = hand(g, 0, "Hellish Rebuke");
+    cast_with(g, rebuke, first);
+    fight(g, 0, &[attacker], blocks, yes_or_first);
+}
+
+#[test]
+fn hellish_rebuke_still_costs_life_if_the_creature_dies_in_the_same_combat() {
+    // The trigger waits while its source dies: as itself, as a copy, or with its other face up.
+    for n in [2, 4] {
+        for how in 0..3 {
+            let mut g = multi(n);
+            let trampler = put(&mut g, 1, "Colossal Dreadmaw");
+            let rats = put(&mut g, 0, "Typhoid Rats");
+            match how {
+                1 => g.objects[trampler.0 as usize].printed_def = Some(cid("Memnite")),
+                2 => g.objects[trampler.0 as usize].transformed = true,
+                _ => {}
+            }
+            turn_of(&mut g, 4, 1);
+            rebuked_attack(&mut g, trampler, &[(rats, trampler)]);
+            assert!(!alive(&g, trampler), "deathtouch");
+            assert_eq!(life(&g)[..2], [35, 38], "{n} seats, case {how}");
+        }
+    }
+}
+
+#[test]
+fn hellish_rebukes_trigger_waits_beside_a_batched_damage_trigger() {
+    // Broodcaller Scourge's trigger is looked up by its number while the Rebuke's waits.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 1, "Broodcaller Scourge");
+        let dragon = put(&mut g, 1, "Shivan Dragon");
+        turn_of(&mut g, 4, 1);
+        hand(&mut g, 1, "Memnite");
+        let before = cards(&g, 1);
+        rebuked_attack(&mut g, dragon, &[]);
+        assert!(!alive(&g, dragon), "sacrificed");
+        assert_eq!(life(&g)[..2], [35, 38], "{n} seats");
+        assert_eq!(
+            cards(&g, 1),
+            before - 1,
+            "Broodcaller Scourge put one onto the battlefield"
+        );
+    }
+}
+
 #[test]
 fn sword_of_hours_doubles_counters_on_a_high_roll() {
     // 7 damage: a roll of 8 or more. 17 damage: only a 12.
