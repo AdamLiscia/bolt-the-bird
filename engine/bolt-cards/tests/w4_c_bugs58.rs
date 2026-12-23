@@ -1033,3 +1033,97 @@ fn a_cards_own_graveyard_cast_keeps_the_flash_other_cards_give() {
         }
     }
 }
+
+// ----- The spell while its targets are checked, and a prototyped permanent -----
+
+/// Seat 0 casts Twinmaw Stormbrood (a white creature) as its Omen (Charring Bite, a red sorcery: 5 damage)
+/// at `q`'s bears. In response `q`'s `protector` gives them protection, `Mode(choice)`. Returns the Omen and
+/// the bears once everything has resolved.
+fn bitten(n: usize, protector: &str, choice: u8) -> (Game, ObjId, ObjId) {
+    let mut g = multi(n);
+    let q = foe(n);
+    let bears = put(&mut g, q, BEARS);
+    let protector = put(&mut g, q, protector);
+    let c = hand(&mut g, 0, TWINMAW);
+    act(&mut g, by(c, Half));
+    act(&mut g, Action::Target(obj(bears)));
+    while g.pending != Pending::Priority(q) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Activate(protector, 0));
+    act(&mut g, Action::Target(obj(bears)));
+    let mut asked = false;
+    run(&mut g, |g| match g.decision {
+        Some(Decision::ProtectionColor { .. } | Decision::ProtectionCardType { .. }) => {
+            asked = true;
+            Action::Mode(choice)
+        }
+        _ => first(g),
+    });
+    assert!(asked, "{n} seats: what the bears are protected from");
+    (g, c, bears)
+}
+
+/// CR 608.2b: targets are checked again as the spell resolves; 721.3b: it's still only an Omen then. One with
+/// an illegal target goes to the graveyard, any other is shuffled into the library (721.3d).
+#[test]
+fn a_resolving_half_has_its_own_color_as_its_targets_are_checked() {
+    for n in [2, 4] {
+        let (g, c, bears) = bitten(n, "Mother of Runes", 0);
+        assert_eq!(zone(&g, bears), Zone::Graveyard, "{n} seats: from white");
+        assert_eq!(zone(&g, c), Zone::Library, "{n} seats: from white");
+        let (g, c, bears) = bitten(n, "Mother of Runes", 3);
+        assert_eq!(zone(&g, bears), Zone::Battlefield, "{n} seats: from red");
+        assert_eq!(zone(&g, c), Zone::Graveyard, "{n} seats: from red");
+    }
+}
+
+/// The same for its card types.
+#[test]
+fn a_resolving_half_has_its_own_types_as_its_targets_are_checked() {
+    for n in [2, 4] {
+        let (g, c, bears) = bitten(n, "Pippin, Guard of the Citadel", 1);
+        assert_eq!(zone(&g, bears), Zone::Graveyard, "{n} seats: from creatures");
+        assert_eq!(zone(&g, c), Zone::Library, "{n} seats: from creatures");
+        let (g, c, bears) = bitten(n, "Pippin, Guard of the Citadel", 6);
+        assert_eq!(zone(&g, bears), Zone::Battlefield, "{n} seats: from sorceries");
+        assert_eq!(zone(&g, c), Zone::Graveyard, "{n} seats: from sorceries");
+    }
+}
+
+/// CR 719.3b: "Both a prototyped spell and the permanent it becomes have only its alternative set of power,
+/// toughness, and mana cost characteristics." Entrancing Melody: "target creature with mana value X".
+#[test]
+fn a_prototyped_permanent_has_its_prototypes_mana_value_as_a_target() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let whole = put(&mut g, foe(n), CLEARCUTTER); // {6}
+        let small = hand(&mut g, 0, CLEARCUTTER);
+        cast_as(&mut g, small, Alternative); // {2}{G}
+        assert_eq!(zone(&g, small), Zone::Battlefield);
+        for (x, target) in [(3, small), (6, whole)] {
+            let mut g = g.clone();
+            let melody = hand(&mut g, 0, "Entrancing Melody");
+            act(&mut g, Action::CastX(melody, x));
+            assert_eq!(object_targets(&g), [target], "{n} seats, X {x}");
+        }
+    }
+}
+
+/// The same for a count: One with the Machine, "the greatest mana value among artifacts you control".
+#[test]
+fn a_prototyped_permanent_has_its_prototypes_mana_value_in_a_count() {
+    for n in [2, 4] {
+        for (way, drawn) in [(Alternative, 3), (Front, 6)] {
+            let mut g = game_with(n, 4);
+            g.multi_combat = n > 2;
+            put(&mut g, foe(n), "Steel Hellkite"); // not seat 0's
+            let c = hand(&mut g, 0, CLEARCUTTER);
+            cast_as(&mut g, c, way);
+            let machine = hand(&mut g, 0, "One with the Machine");
+            let before = hand_len(&g, 0);
+            cast_as(&mut g, machine, Front);
+            assert_eq!(hand_len(&g, 0) + 1 - before, drawn, "{n} seats, {way:?}");
+        }
+    }
+}
