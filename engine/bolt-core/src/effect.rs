@@ -4164,6 +4164,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
+    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -5159,6 +5161,8 @@ pub enum StaticCondition {
     /// Lane PB: you control at least `.1` permanents with printed subtype `.0` (Gatebreaker Ram:
     /// two or more Gates).
     LpPbControlSubtypeAtLeast(&'static str, u8),
+    /// The source isn't attacking or blocking (Tromokratis: hexproof; game/w4c_restrict.rs).
+    W4cRestrictNotInCombat,
     /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
     /// control this turn" (game/w3c_f.rs).
     W3cFCelebration,
@@ -6598,6 +6602,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// "Whenever an attacking creature dies", anyone's (Kardur, Doomscourge; game/w4c_restrict.rs): the
+    /// creature as `extra`.
+    W4cRestrictAttackingCreatureDies,
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).

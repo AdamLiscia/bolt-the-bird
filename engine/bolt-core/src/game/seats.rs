@@ -996,6 +996,9 @@ impl Game {
     /// able" (CR 701.15b). FinishAttacks while no attack requirement can still be met for free
     /// (CR 508.1d).
     pub(super) fn multi_attack_actions(&self, p: PlayerId) -> Vec<Action> {
+        if self.w4rs.on && self.w4rs_steers_attacks() {
+            return self.w4rs_attack_actions(p); // game/w4c_restrict.rs
+        }
         let forced = self.must_attack_turn[p] == self.turn && self.turn > 0;
         let mut v: Vec<Action> = Vec::new();
         let mut finish = true;
