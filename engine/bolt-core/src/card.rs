@@ -4848,9 +4848,6 @@ pub struct W3cHExt {
     /// "Enters with a [kind] counter on it if you cast it from your hand."
     pub enters_with_if_cast_from_hand: Option<crate::effect::W3cHKinds>,
     /// "Enters with N +1/+1 counters on it if you didn't cast it from your hand."
-    /// "As long as an opponent lost life this turn, each other [subtype] you control enters with an
-    /// additional +1/+1 counter on it."
-    pub others_enter_plus_if_opponent_lost_life: Option<&'static str>,
     pub enters_plus_unless_cast_from_hand: u8,
     /// "As this enters, remove all counters from all permanents. It enters with a +1/+1 counter on
     /// it for each counter removed this way."

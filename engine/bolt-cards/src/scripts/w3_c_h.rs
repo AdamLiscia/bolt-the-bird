@@ -994,19 +994,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].w3c_h.from_any_permanent = true;
             },
         ),
-        "Vampire Socialite" => s(
-            &[
-                "When this creature enters, if an opponent lost life this turn, put a +1/+1 counter on each other Vampire you control.",
-                "As long as an opponent lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.",
-            ],
-            |d, _| {
-                lane(d);
-                const VAMPIRES: Filter = Filter { subtype: Some("Vampire"), ..OTHER_YOURS };
-                let grow = grow_each(W3cHSet::Filter(&VAMPIRES), 1);
-                conditional(d, When::Enters, Condition::OpponentLostLifeThisTurn, vec![], vec![grow]);
-                d.lp_pb.w3c_h.others_enter_plus_if_opponent_lost_life = Some("Vampire");
-            },
-        ),
         "Aetherstorm Roc" => s(
             &[
                 "Whenever this creature or another creature you control enters, you get {E} .",
@@ -1148,7 +1135,6 @@ pub const W3_C_H_SCRIPTED: &[&str] = &[
     "Nexus Mentality",
     "Wakka, Devoted Guardian",
     "Scholar of New Horizons",
-    "Vampire Socialite",
     "Aetherstorm Roc",
     "Localized Destruction",
     "Arcbound Ravager",

@@ -9946,7 +9946,7 @@ impl Game {
             let lpq = self.lpq_enter_bonus(id, controller); // Master Biomancer, Custodi (game/lp_q.rs)
             let lppa = self.lppa_enter_bonus(id); // Academy Elite (game/lp_pa.rs)
             let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
-            let bonus = if self.w3ch.on {
+            let bonus = if def.lp_pb.w3c_h.on {
                 bonus + self.w3ch_enters(id, from) // game/w3c_h.rs
             } else {
                 bonus

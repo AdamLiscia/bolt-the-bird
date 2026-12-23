@@ -1399,14 +1399,6 @@ impl Game {
         if !from_hand {
             plus += i32::from(x.enters_plus_unless_cast_from_hand);
         }
-        if self.types_of(id).creature && self.opponents(p).any(|q| self.life_lost_this_turn[q]) {
-            plus += self
-                .permanents(p)
-                .filter(|&y| y != id && !self.lost_abilities(y))
-                .filter_map(|y| self.def_of(y).lp_pb.w3c_h.others_enter_plus_if_opponent_lost_life)
-                .filter(|sub| self.has_subtype(id, sub))
-                .count() as i32;
-        }
         if x.enters_taking_all_counters {
             let all = self.battlefield.clone();
             for y in all.into_iter().filter(|&y| y != id) {

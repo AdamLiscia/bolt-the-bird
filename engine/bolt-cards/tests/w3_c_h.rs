@@ -322,6 +322,8 @@ fn hands(g: &Game) -> Vec<usize> {
 fn every_lane_w3_c_h_card_is_supported() {
     // Parked:
     // Basri's Lieutenant: [needs:other] protection from multicolored.
+    // Vampire Socialite: [needs:counters] "enters with an additional +1/+1 counter" counted in one event
+    // with the counters of bloodthirst, undying, reanimation and so on: Hardened Scales adds one twice.
     for name in bolt_cards::scripts::W3_C_H_SCRIPTED {
         supported(name);
         assert!(
@@ -2094,33 +2096,6 @@ fn scholar_spends_any_counter_for_a_plains() {
             assert_eq!(now.len(), b + usize::from(out));
             assert_eq!(g.players[0].hand.len(), h + usize::from(!out));
             assert_eq!(now.iter().filter(|&&x| g.obj(x).tapped).count(), usize::from(out));
-        }
-    }
-}
-
-#[test]
-fn vampire_socialite_grows_vampires_after_an_opponent_lost_life() {
-    for (n, q) in [(2, 1), (4, 2)] {
-        for hurt in [false, true] {
-            let mut g = multi(n);
-            let v = put(&mut g, 0, "Vampire Nighthawk");
-            let bear = put(&mut g, 0, "Grizzly Bears");
-            let theirs = put(&mut g, q, "Vampire Nighthawk");
-            if hurt {
-                let bolt = hand(&mut g, 0, "Lightning Bolt");
-                cast_with(&mut g, bolt, pick(vec![Target::Player(q)]));
-            }
-            let s = cast(&mut g, "Vampire Socialite", first);
-            let k = i32::from(hurt);
-            assert_eq!((g.obj(v).counters, g.obj(s).counters), (k, 0));
-            assert_eq!((g.obj(bear).counters, g.obj(theirs).counters), (0, 0));
-            let new = cast(&mut g, "Vampire Nighthawk", first);
-            let elf = cast(&mut g, "Llanowar Elves", first);
-            assert_eq!(
-                (g.obj(new).counters, g.obj(elf).counters),
-                (k, 0),
-                "enters with it"
-            );
         }
     }
 }
