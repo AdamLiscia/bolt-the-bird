@@ -760,6 +760,43 @@ fn moonlit_meditation_copying_a_face_down_creature_doesnt_show_the_card() {
     }
 }
 
+/// CR 707.8a: a token copying a permanent with its back face up has its back face up.
+#[test]
+fn esix_and_moonlit_meditation_copy_a_transformed_permanent_as_it_is() {
+    const FRONT: &str = "Polukranos Reborn // Polukranos, Engine of Ruin";
+    const BACK: &str = "Polukranos, Engine of Ruin";
+    for (n, q) in [(2, 1), (4, 2)] {
+        for esix in [true, false] {
+            for transformed in [true, false] {
+                let mut g = multi(n);
+                let pk = put(&mut g, if esix { q } else { 0 }, FRONT);
+                g.objects[pk.0 as usize].transformed = transformed;
+                if esix {
+                    put(&mut g, 0, "Esix, Fractal Bloom");
+                } else {
+                    let aura = hand(&mut g, 0, "Moonlit Meditation");
+                    cast_at(&mut g, aura, Target::Object(pk));
+                    settle(&mut g);
+                }
+                let warriors = hand(&mut g, 0, "Secure the Wastes");
+                act(&mut g, Action::CastX(warriors, 1));
+                go(&mut g);
+                assert_eq!(asked(&g), Some((0, Ask::TokenCopy)));
+                act(&mut g, Action::Pick(pk));
+                // Your own Polukranos and the token: the legend rule may ask now, both are still there.
+                let made: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+                assert_eq!(made.len(), 1, "{n} seats");
+                let t = made[0];
+                assert_eq!(g.obj(t).transformed, transformed);
+                assert_eq!(g.def_of(t).name, g.def_of(pk).name);
+                assert_eq!(g.def_of(t).name == BACK, transformed);
+                assert_eq!((g.power(t), g.toughness(t)), (g.power(pk), g.toughness(pk)));
+                assert_eq!(g.keywords(t).has(Keywords::LIFELINK), transformed);
+            }
+        }
+    }
+}
+
 #[test]
 fn esix_copies_with_jinnie_fay_in_play() {
     let mut g = game2();

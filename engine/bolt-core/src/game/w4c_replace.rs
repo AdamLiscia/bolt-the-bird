@@ -543,6 +543,8 @@ impl Game {
             self.w3cc_intern(shown)
         });
         let copied = copied.filter(|_| hidden.is_none());
+        // CR 707.8a: a copy of a permanent with its back face up has its back face up.
+        let back = copied.is_some_and(|c| self.obj(c).transformed) && !self.defs[def].modal_back;
         let (copy, base, enchantment, nonlegendary, artifact) = match copied.map(|c| self.obj(c)) {
             Some(c) => (
                 c.copy_token || !self.defs[def].token,
@@ -572,7 +574,7 @@ impl Game {
         // Its copy exceptions and form were the other token's (game/w3c_c.rs); a copy's own form
         // comes with `inherit_copy_grants` below.
         o.w3cc.form = form;
-        o.transformed = false;
+        o.transformed = back;
         o.lost_soulbond = false;
         o.copy_exceptions = false;
         o.sacrifice_when_targeted = None;
