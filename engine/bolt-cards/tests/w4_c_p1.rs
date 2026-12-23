@@ -1375,3 +1375,37 @@ fn what_comes_then_is_another_event() {
         assert_eq!(hand_len(&g, q), before, "{n} seats");
     }
 }
+
+/// Seat 0's end step comes; how many Treasures Hunt the Mark made.
+fn hunted(g: &mut Game) -> usize {
+    end_step(g);
+    settle(g);
+    tokens(g, 0, "Treasure").len()
+}
+
+const HUNT: &str = "Sidequest: Hunt the Mark // Yiazmat, Ultimate Mark";
+
+/// CR 903.9a: a commander is put into the graveyard first, so an opponent's that goes to the command zone
+/// died. One that would be exiled didn't.
+#[test]
+fn hunt_the_mark_counts_a_commander_that_died() {
+    for n in [2, 4] {
+        for (kill, treasures) in [("Murder", 1), ("Swords to Plowshares", 0)] {
+            let mut g = multi(n);
+            let q = far(&g);
+            put(&mut g, 0, HUNT);
+            let c = g.commanders[q].expect("a commander");
+            g.move_card(c, Zone::Battlefield);
+            cast(&mut g, kill, vec![aim(c)]);
+            assert_eq!(zone(&g, c), Zone::Command);
+            assert_eq!(hunted(&mut g), treasures, "{n} seats, {kill}");
+        }
+        // Your own commander isn't an opponent's creature.
+        let mut g = multi(n);
+        put(&mut g, 0, HUNT);
+        let c = g.commanders[0].expect("a commander");
+        g.move_card(c, Zone::Battlefield);
+        murder(&mut g, c, vec![]);
+        assert_eq!(hunted(&mut g), 0, "{n} seats");
+    }
+}
