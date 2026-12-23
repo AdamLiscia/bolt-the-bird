@@ -403,6 +403,16 @@ impl Game {
         }
     }
 
+    /// Hidden cards the question being asked has shown `viewer`, which `Game::determinize` keeps as they
+    /// are: those looked at, for the player looking; a revealed Aura, for everyone.
+    pub(super) fn w4cw11_pinned(&self, viewer: PlayerId) -> Vec<ObjId> {
+        match &self.w4cw11.ask {
+            Some(Ask::ExileOne { you, cards }) if *you == viewer => cards.clone(),
+            Some(Ask::Host { aura, .. }) => vec![*aura],
+            _ => Vec::new(),
+        }
+    }
+
     /// `LpPbWhy::W4cWant11Pick`'s answers.
     pub(super) fn w4cw11_legal(&self) -> Vec<Action> {
         let pick = |v: &[ObjId]| v.iter().map(|&c| Action::Pick(c)).collect::<Vec<_>>();
