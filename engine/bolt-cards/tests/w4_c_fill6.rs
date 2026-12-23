@@ -1078,15 +1078,8 @@ fn two_sunken_palaces_mana_on_one_spell_makes_two_copies() {
     for n in SEATS {
         let mut g = multi(n);
         palace_mana(&mut g);
-        // The second one is paid for with other mana, floating already.
+        // The second one is paid for with lands: the first one's mana would copy nothing here.
         let second = put(&mut g, 0, "Sunken Palace");
-        g.manual_mana[0] = true;
-        for (name, color) in [("Island", 1), ("Swamp", 2)] {
-            let mut lands = named(&g, 0, name).into_iter();
-            let land = lands.find(|&x| !tapped(&g, x)).unwrap();
-            act(&mut g, Action::TapForMana(land, color));
-        }
-        g.manual_mana[0] = false;
         for _ in 0..7 {
             graveyard(&mut g, 0, "Plains");
         }
@@ -1110,9 +1103,10 @@ fn plotting_or_foretelling_with_sunken_palaces_mana_copies_nothing() {
     // CR 116.2: both are special actions, not abilities.
     for n in SEATS {
         // Plot {3}{U}; foretell for {2}.
-        for name in ["Loan Shark", "Demon Bolt"] {
+        for (name, swamps) in [("Loan Shark", 3), ("Demon Bolt", 1)] {
             let mut g = multi(n);
             palace_mana(&mut g);
+            leave(&mut g, &[("Swamp", swamps)]); // not enough without the Palace's mana
             let card = hand(&mut g, 0, name);
             act(&mut g, Action::Activate(card, 0));
             assert!(g.w4cmana.pool.is_empty(), "{name}: the mana was spent");
@@ -1121,9 +1115,54 @@ fn plotting_or_foretelling_with_sunken_palaces_mana_copies_nothing() {
             assert_eq!((g.items.len(), g.triggered.len()), (1, 0), "{name}");
             settle(&mut g);
             // Nor does it wait for the next spell.
+            leave(&mut g, &[("Island", 1)]);
             let opt = hand(&mut g, 0, "Opt");
             act(&mut g, Action::Cast(opt));
             assert_eq!(g.items.len(), 1, "{name}");
+        }
+    }
+}
+
+#[test]
+fn sunken_palaces_mana_waits_while_other_mana_pays_for_what_it_wouldnt_copy() {
+    for n in SEATS {
+        for name in ["Loan Shark", "Demon Bolt"] {
+            let mut g = multi(n);
+            palace_mana(&mut g);
+            let card = hand(&mut g, 0, name);
+            act(&mut g, Action::Activate(card, 0));
+            assert_eq!(at(&g, card), Zone::Exile, "{name}");
+            settle(&mut g);
+            assert_eq!(g.w4cmana.pool.len(), 1, "{name}: lands paid");
+            // It's there for the next spell, and goes first.
+            let bears = hand(&mut g, 0, "Grizzly Bears");
+            let before = lands_untapped(&g);
+            act(&mut g, Action::Cast(bears));
+            assert!(g.w4cmana.pool.is_empty(), "{name}");
+            assert_eq!((before - lands_untapped(&g), g.items.len()), (1, 2), "{name}");
+        }
+    }
+}
+
+/// Another card's floating mana is spent as before: ahead of untapped lands, though it copies nothing.
+#[test]
+fn other_rider_mana_is_still_spent_before_lands() {
+    for n in SEATS {
+        for with_palace in [false, true] {
+            let mut g = multi(n);
+            let goggles = put(&mut g, 0, "Pyromancer's Goggles"); // {R}, for a red instant or sorcery
+            if with_palace {
+                palace_mana(&mut g);
+            }
+            act(&mut g, Action::Activate(goggles, 0));
+            assert_eq!(g.w4cmana.pool.len(), 1 + usize::from(with_palace));
+            let shark = hand(&mut g, 0, "Loan Shark"); // plot {3}{U}
+            let before = lands_untapped(&g);
+            act(&mut g, Action::Activate(shark, 0));
+            assert_eq!(before - lands_untapped(&g), 3, "the Goggles' {{R}} paid 1");
+            let left: Vec<ObjId> = g.w4cmana.pool.iter().map(|u| u.source).collect();
+            assert!(!left.contains(&goggles));
+            assert_eq!(left.len(), usize::from(with_palace), "the Palace's waits");
         }
     }
 }

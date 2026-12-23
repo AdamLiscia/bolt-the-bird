@@ -15,6 +15,7 @@
 //! The hooks read a field that is empty on every other card, or sit behind [`W4cFill6State::on`].
 
 use super::*;
+use crate::effect::W4cManaRider;
 
 /// The rest of an activated ability's cost (`Activated::w4c_fill6`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -335,6 +336,12 @@ impl Game {
     /// Whether what's paid for with `PayFor::Ability` now is an ability the rider copies.
     pub(super) fn w4c_fill6_pays_ability(&self) -> bool {
         self.w4c_fill6.paying.is_some()
+    }
+
+    /// `Game::w4cmana_plan`: `u` is this lane's rider mana, and spent on `spell` it would copy nothing.
+    pub(super) fn w4c_fill6_holds(&self, p: PlayerId, u: &w4c_mana::W4cManaUnit, spell: PayFor) -> bool {
+        let rider = W4cManaRider::LaneW4cFill6Copy;
+        u.player == p && u.rider == Some(rider) && self.w4cmana_rider_applies(p, rider, spell).is_none()
     }
 
     /// One rider mana from `source` was spent on `spell`.

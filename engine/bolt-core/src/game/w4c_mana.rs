@@ -409,7 +409,12 @@ impl Game {
 
     /// Whether spending mana with this rider, made for `p`, on `spell` does something. Returns the
     /// spell's card.
-    fn w4cmana_rider_applies(&self, p: PlayerId, rider: W4cManaRider, spell: PayFor) -> Option<ObjId> {
+    pub(super) fn w4cmana_rider_applies(
+        &self,
+        p: PlayerId,
+        rider: W4cManaRider,
+        spell: PayFor,
+    ) -> Option<ObjId> {
         if let (W4cManaRider::LaneW4cFill6Copy, PayFor::Ability(s)) = (rider, spell) {
             return self.w4c_fill6_pays_ability().then_some(s); // game/w4c_fill6.rs
         }
@@ -446,9 +451,33 @@ impl Game {
         exclude: Option<ObjId>,
         spell: PayFor,
     ) -> Option<Part> {
+        // Sunken Palace's mana isn't spent on what it wouldn't copy while other mana can pay.
+        let held: Vec<usize> = (0..self.w4cmana.pool.len())
+            .filter(|&i| self.w4c_fill6_holds(p, &self.w4cmana.pool[i], spell))
+            .collect();
+        if !held.is_empty() {
+            let part = self.w4cmana_plan_without(p, cost, exclude, spell, &held);
+            let rest = part.as_ref().map_or(*cost, |w| w.rest);
+            if self.can_pay_mana(p, &rest, exclude, spell) {
+                return part;
+            }
+        }
+        self.w4cmana_plan_without(p, cost, exclude, spell, &[])
+    }
+
+    /// [`Game::w4cmana_plan`] with the units `held` left out.
+    fn w4cmana_plan_without(
+        &self,
+        p: PlayerId,
+        cost: &ManaCost,
+        exclude: Option<ObjId>,
+        spell: PayFor,
+        held: &[usize],
+    ) -> Option<Part> {
         let (mut first, mut second) = (Vec::new(), Vec::new());
         for (i, u) in self.w4cmana.pool.iter().enumerate() {
             if u.player != p
+                || held.contains(&i)
                 || u.use_
                     .is_some_and(|w| !self.w4cmana_may_pay(p, u.source, w, spell))
             {
