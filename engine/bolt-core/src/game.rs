@@ -170,6 +170,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane convoke: spells given convoke, and "a spell that has convoke".
+pub mod w4c_convoke;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3642,6 +3644,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core lane convoke's state: game/w4c_convoke.rs.
+    pub w4c_convoke: w4c_convoke::W4cConvokeState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4159,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4c_convoke: w4c_convoke::W4cConvokeState::default(),
         }
     }
 
@@ -4362,6 +4367,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_convoke_note_def(def); // game/w4c_convoke.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -13972,6 +13978,11 @@ impl Game {
     }
 
     fn mode_affordable_now(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if self.w4c_convoke.on {
+            if let Some(h) = self.w4c_convoke_priced(p, c, mode) {
+                return h.mode_affordable_now(p, c, mode); // game/w4c_convoke.rs
+            }
+        }
         // CR 601.2a, 601.2f: the card is on the stack before its cost is locked in, so a cost that
         // reads the board is priced without the card where it is now (The Great Henge with Psychosis
         // Crawler, whose power is the hand Henge is leaving).
@@ -14908,12 +14919,13 @@ impl Game {
         spell: PayFor,
     ) -> Vec<(ObjId, ManaSource)> {
         let PayFor::Spell(c) = spell else {
-            return Vec::new();
+            return self.w4c_convoke_half_sources(p, exclude, spell); // game/w4c_convoke.rs
         };
         let improvise = self.has_improvise(p, c);
         let convoke = self.def_of(c).mana_ext.convoke
             || (self.grpc.on && self.grpc_room_convoke(p, c)) // Dazzling Theater (game/gr_pc.rs)
             || self.exile_spell_convoke(p, c)
+            || self.w4c_convoke_given(p, spell) // game/w4c_convoke.rs
             || self.lpgu_artifact_convoke(p, c); // Chief Engineer (game/lp_gu.rs)
         if !convoke && !improvise {
             return Vec::new();
@@ -20189,6 +20201,9 @@ impl Game {
             source_zcc: None,
             about: None,
         };
+        if self.w4c_convoke.on {
+            self.w4c_convoke_casting(&item); // game/w4c_convoke.rs
+        }
         let def = self.def_of(card);
         let ability = match mode.mode {
             Some(OMEN_MODE) => def.omen.as_ref().map(|o| &o.spell),
@@ -20636,6 +20651,9 @@ impl Game {
         }
         self.spells_cast[p] += 1;
         self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
+        if self.w4c_convoke.on {
+            self.w4c_convoke_spell_cast(&item); // game/w4c_convoke.rs
+        }
         self.w3cd_spell_cast(&item); // the next spell's discount (game/w3c_d.rs)
         self.s13_spell_cast(p, card); // Approach of the Second Sun
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
@@ -35653,6 +35671,7 @@ impl Game {
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
+            Effect::LaneW4cConvoke(e) => self.w4c_convoke_effect(item, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
