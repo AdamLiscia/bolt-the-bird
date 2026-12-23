@@ -33,6 +33,9 @@ impl Game {
         let paid = n > 0 && !self.life_locked(p);
         self.lose_life(p, n);
         if paid {
+            if self.w4c2.on {
+                self.w4c2_cost_life(n); // game/w4c_c2.rs
+            }
             let before = self.triggered.len();
             self.fire(p, When::YouPayLife, None);
             for t in &mut self.triggered[before..] {
