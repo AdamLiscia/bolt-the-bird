@@ -2312,3 +2312,94 @@ fn firestorm_burns_x_different_targets() {
         assert_eq!(g.players[0].hand.len(), 4);
     }
 }
+
+// ---- Older reductions under the other increases ----
+
+#[test]
+fn reductions_cover_redirect_lightnings_additional_cost() {
+    // {R}, and 5 life or {2}.
+    for n in [2, 4] {
+        for (medallions, price) in [(0, 3), (1, 2), (2, 1), (3, 1)] {
+            let mut g = multi(n);
+            for _ in 0..medallions {
+                put(&mut g, 0, "Ruby Medallion");
+            }
+            let angel = put(&mut g, 0, "Serra Angel");
+            let strike = hand(&mut g, far(n), "Lightning Strike");
+            let c = hand(&mut g, 0, "Redirect Lightning");
+            until_priority(&mut g, far(n));
+            act(&mut g, Action::Cast(strike));
+            act(&mut g, Action::Target(obj(angel)));
+            until_priority(&mut g, 0);
+            costs_at(&g, 0, c, strike, &[("Mountain", price)]);
+            let mut h = g.clone();
+            act(&mut h, Action::Cast(c));
+            act(&mut h, Action::Target(obj(strike)));
+            assert_eq!(life(&h), vec![40; n], "no life paid");
+        }
+    }
+}
+
+#[test]
+fn reductions_cover_dragons_prey_on_a_dragon() {
+    // {2}{B}, {2} more for a Dragon.
+    for (medallions, dragon, other) in [(0, 5, 3), (1, 4, 2), (3, 2, 1), (4, 1, 1)] {
+        let mut g = multi(4);
+        for _ in 0..medallions {
+            put(&mut g, 0, "Jet Medallion");
+        }
+        let (d, o) = (put(&mut g, 2, "Shivan Dragon"), put(&mut g, 2, "Merfolk Looter"));
+        let c = hand(&mut g, 0, "Dragon's Prey");
+        costs_at(&g, 0, c, d, &[("Swamp", dragon)]);
+        costs_at(&g, 0, c, o, &[("Swamp", other)]);
+    }
+}
+
+#[test]
+fn reductions_cover_tithe_taker_on_its_controllers_turn() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let taker = put(&mut g, q, "Tithe Taker");
+        let c = hand(&mut g, 0, "Lightning Strike");
+        costs_at(&g, 0, c, taker, &[("Mountain", 2)]); // your turn: no tax
+        turn_of(&mut g, q);
+        until_priority(&mut g, 0);
+        costs_at(&g, 0, c, taker, &[("Mountain", 3)]);
+        for _ in 0..2 {
+            put(&mut g, 0, "Ruby Medallion");
+        }
+        costs_at(&g, 0, c, taker, &[("Mountain", 1)]); // 1 + 1 - 2, and {R}
+    }
+}
+
+#[test]
+fn reductions_cover_lane_ds_increases() {
+    for n in [2, 4] {
+        let q = far(n);
+        for (taxer, tax) in [
+            ("Kopala, Warden of Waves", 2),
+            ("Elderwood Scion", 2),
+            ("Thalia, the Survivor", 1),
+        ] {
+            let mut g = multi(n);
+            let t = put(&mut g, q, taxer);
+            let c = hand(&mut g, 0, "Lightning Strike");
+            costs_at(&g, 0, c, t, &[("Mountain", 2 + tax)]);
+            put(&mut g, 0, "Ruby Medallion");
+            costs_at(&g, 0, c, t, &[("Mountain", 1 + tax)]); // smaller than the generic mana
+            for _ in 0..tax {
+                put(&mut g, 0, "Ruby Medallion");
+            }
+            costs_at(&g, 0, c, t, &[("Mountain", 1)]);
+        }
+        // Mind Stone {2}, {2} more under their Aura of Silence; Etherium Sculptor: artifacts {1} less.
+        let mut g = multi(n);
+        put(&mut g, q, "Aura of Silence");
+        let c = hand(&mut g, 0, "Mind Stone");
+        for sculptors in 0..5 {
+            costs(&g, 0, c, &[("Plains", 4 - sculptors)]);
+            put(&mut g, 0, "Etherium Sculptor");
+        }
+    }
+}
