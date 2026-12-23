@@ -864,3 +864,29 @@ fn an_older_card_empowers_jace_before_its_next_line() {
         assert_eq!(loyalty(&g, tokens(&g, 0, "Jace")[0]), 12, "{seats}");
     }
 }
+
+#[test]
+fn no_loyalty_counters_are_no_counters_put() {
+    // An opponent's Vorinclex halves 1 to 0: nothing was put on the Jace token, here a creature too.
+    for seats in [2, 4] {
+        for (vorinclex, drawn) in [(false, 1), (true, 0)] {
+            let mut g = game_n(seats);
+            let card = hand(&mut g, 0, "Jace's Machinations");
+            cast_with(&mut g, card, first);
+            let jace = tokens(&g, 0, "Jace")[0];
+            turn_of(&mut g, 3 + seats as u32, 0);
+            put(&mut g, 0, "Danny Pink"); // draws for a creature's first counters each turn
+            if vorinclex {
+                put(&mut g, far(seats), "Vorinclex, Monstrous Raider");
+            }
+            let turn = g.turn;
+            g.objects[jace.0 as usize].eot_creature = Some((turn, 1, 9, "Construct", Keywords::NONE));
+            let before = loyalty(&g, jace);
+            let card = hand(&mut g, 0, "No Admittance");
+            let cards = g.players[0].hand.len() - 1;
+            cast_with(&mut g, card, pick(vec![Target::Player(far(seats))]));
+            assert_eq!(loyalty(&g, jace), before + drawn, "{seats}");
+            assert_eq!(g.players[0].hand.len(), cards + drawn as usize, "{seats}");
+        }
+    }
+}
