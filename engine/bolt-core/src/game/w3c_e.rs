@@ -695,7 +695,7 @@ impl Game {
     }
 
     /// Whether the card `c` is one of `cards`, by its printed characteristics.
-    fn w3ce_matches(&self, cards: W3cECards, c: ObjId) -> bool {
+    pub(super) fn w3ce_matches(&self, cards: W3cECards, c: ObjId) -> bool {
         let d = self.def_of(c);
         let t = d.types;
         let o = self.obj(c);
@@ -755,8 +755,16 @@ impl Game {
             if play.face_down {
                 self.w3ce_face_down(p, card);
             }
-            if !self.w3ce_matches(play.cards, card) || (self.def_of(card).types.land && !play.lands) {
+            // "You may cast noncreature spells from among them" without paying: a half or face that
+            // is one will do (game/w4c_freecast.rs).
+            let limit = FreeLimit::new(u32::MAX, play.cards);
+            let half = play.mana == W3cEMana::Free && self.w4fc_any(card, limit);
+            let fits = self.w3ce_matches(play.cards, card) && (play.lands || !self.def_of(card).types.land);
+            if !fits && !half {
                 continue;
+            }
+            if play.mana == W3cEMana::Free {
+                self.w4fc_allow(&[card], limit);
             }
             self.w3ce.perms.push(Perm {
                 card,
@@ -1760,7 +1768,7 @@ impl Game {
                 self.items.remove(pos);
                 self.move_to(spell, Zone::Exile);
                 let mut others = self.w3ce_exiled_with(source);
-                others.retain(|&c| c != spell && !self.def_of(c).types.land);
+                others.retain(|&c| c != spell && self.w4fc_any(c, FreeLimit::ANY));
                 if self.obj(spell).zone == Zone::Exile {
                     self.w3ce_link(source, spell);
                 }
@@ -1793,6 +1801,7 @@ impl Game {
                     }
                 }
                 self.w3ce.just_exiled = exiled;
+                self.w4fc.that_card = true;
             }
             W3cEEffect::LookExileOneOpponentsLifeLost { play } => {
                 let lost = |q: PlayerId| match self.life_lost_turn[q] {
@@ -1910,16 +1919,30 @@ impl Game {
                     _ => Vec::new(),
                 };
                 let mark = (source.0, source.1, u32::MAX, self.turn);
+                // "That card", "target instant card": the card is one of `cards`, cast in any of its
+                // ways. "A spell from among them": the half or face being cast is (game/w4c_freecast.rs).
+                let until = std::mem::take(&mut self.w4fc.that_card);
+                let that_card =
+                    matches!(pool, W3cEPool::Slot(_)) || (until && matches!(pool, W3cEPool::JustExiled));
+                let spells = free && !that_card;
+                let limit = if spells {
+                    FreeLimit::new(self.w3ce_max_mv(item, mv), cards)
+                } else {
+                    FreeLimit::ANY
+                };
                 let castable = if then == W3cEThen::OnceEachTurn && self.w3ce.used.contains(&mark) {
                     Vec::new()
                 } else {
-                    self.w3ce_pool(item, legal, pool, cards, mv)
+                    self.w3ce_pool(item, legal, pool, cards, mv, spells)
                 };
                 if castable.is_empty() {
                     return self.w3ce_rest_to_bottom(p, rest);
                 }
                 for &c in &castable {
                     self.obj_mut(c).cast_free = free;
+                }
+                if free {
+                    self.w4fc_allow(&castable, limit);
                 }
                 self.free_casts = castable.clone();
                 self.free_caster = p;
@@ -2049,6 +2072,7 @@ impl Game {
         pool: W3cEPool,
         cards: W3cECards,
         mv: W3cEMv,
+        spells: bool,
     ) -> Vec<ObjId> {
         let p = item.controller;
         let src = item.source;
@@ -2080,7 +2104,23 @@ impl Game {
                 .into_iter()
                 .collect(),
         };
-        let max = match mv {
+        let max = self.w3ce_max_mv(item, mv);
+        if spells {
+            let limit = FreeLimit::new(max, cards);
+            return from.into_iter().filter(|&c| self.w4fc_any(c, limit)).collect();
+        }
+        from.into_iter()
+            .filter(|&c| {
+                let d = self.def_of(c);
+                !d.types.land && self.w3ce_matches(cards, c) && d.cost.mana_value() <= max
+            })
+            .collect()
+    }
+
+    /// The mana value `mv` allows.
+    fn w3ce_max_mv(&self, item: &StackItem, mv: W3cEMv) -> u32 {
+        let p = item.controller;
+        match mv {
             W3cEMv::Any => u32::MAX,
             W3cEMv::AtMostX => item.x as u32,
             W3cEMv::AtMostSubtypeYouControl(s) => {
@@ -2096,13 +2136,7 @@ impl Game {
                 .map(|x| self.power(x).max(0) as u32)
                 .max()
                 .unwrap_or(0),
-        };
-        from.into_iter()
-            .filter(|&c| {
-                let d = self.def_of(c);
-                !d.types.land && self.w3ce_matches(cards, c) && d.cost.mana_value() <= max
-            })
-            .collect()
+        }
     }
 
     fn w3ce_ask(&mut self, p: PlayerId, source: ObjId) {
@@ -2151,6 +2185,7 @@ impl Game {
         for &c in &cards {
             self.obj_mut(c).cast_free = true;
         }
+        self.w4fc_allow(&cards, FreeLimit::ANY);
         self.free_casts = cards.clone();
         self.free_caster = p;
         self.free_casts_one = true;

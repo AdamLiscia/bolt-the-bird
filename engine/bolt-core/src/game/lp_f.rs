@@ -115,16 +115,18 @@ impl Game {
             }
             LpFEffect::CastFromHandFreeMvAtMostAmount => {
                 let max_mv = item.amount.max(0) as u32;
+                let limit = FreeLimit::new(max_mv, w3c_e::W3cECards::Any);
                 let cards: Vec<ObjId> = self.players[p]
                     .hand
                     .iter()
                     .copied()
-                    .filter(|&c| !self.types_of(c).land && self.def_of(c).cost.mana_value() <= max_mv)
+                    .filter(|&c| self.w4fc_any(c, limit))
                     .collect();
                 if !cards.is_empty() {
                     for &c in &cards {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&cards, limit);
                     self.free_casts.extend(cards);
                     self.free_caster = p;
                     self.free_casts_one = true;

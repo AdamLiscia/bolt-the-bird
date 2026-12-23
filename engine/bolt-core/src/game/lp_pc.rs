@@ -357,6 +357,7 @@ impl Game {
                         // "casts it without paying its mana cost if able" (CR 608.2g): a one-spell
                         // window with no pass while it can be cast.
                         self.obj_mut(c).cast_free = true;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.free_casts.push(c);
                         self.free_caster = q;
                         self.free_casts_one = true;
@@ -473,11 +474,12 @@ impl Game {
                     return;
                 };
                 // Revealed (CR 701.20a): the top card is public from here.
-                let d = self.def_of(c);
-                let spell =
-                    !d.types.land && (d.spell.is_some() || d.types.is_permanent() || !d.modes.is_empty());
-                if spell && (d.cost.mana_value() as i32) < item.amount {
+                // "if it's a spell with lesser mana value": the half or face being cast.
+                let less = item.amount > 0;
+                let limit = FreeLimit::new((item.amount - 1).max(0) as u32, w3c_e::W3cECards::Any);
+                if less && self.w4fc_any(c, limit) {
                     self.obj_mut(c).cast_free = true;
+                    self.w4fc_allow(&[c], limit);
                     self.free_casts.push(c);
                     self.free_caster = p;
                     self.free_casts_one = true;
@@ -844,6 +846,7 @@ impl Game {
         self.put_among_rest(q, mine, false);
         if let Some(c) = hit {
             self.obj_mut(c).cast_free = true;
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             self.free_casts.push(c);
             self.free_caster = caster;
             self.free_casts_one = true;
