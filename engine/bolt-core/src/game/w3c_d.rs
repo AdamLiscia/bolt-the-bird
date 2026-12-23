@@ -182,6 +182,8 @@ pub enum W3cDAbilities {
     TargetsYour(&'static str),
     /// Plotting a card from hand (Doc Aurlock).
     Plotting,
+    /// Boast abilities (CR 702.142; lane ready4, Dragonkin Berserker).
+    Boast,
 }
 
 /// "[Abilities] [whose] activate cost {N} less (`more`: more) to activate", a permanent's static
@@ -976,6 +978,7 @@ impl Game {
                     && self.has_subtype(source, sub)
                     && targets.contains(&Chosen::Object(from, self.obj(from).zcc))
             }
+            W3cDAbilities::Boast => a.w4c_actcost2.boast,
             W3cDAbilities::OfGraveyardCards => self.obj(source).zone == Zone::Graveyard,
             W3cDAbilities::TargetsYour(sub) => {
                 let you = self.obj(from).controller;

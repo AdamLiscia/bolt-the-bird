@@ -297,6 +297,7 @@ impl Game {
                 W4cC2Source::Any => true,
                 W4cC2Source::Artifact => self.w4c2_source_types(i).artifact,
                 W4cC2Source::Creature => self.w4c2_source_types(i).creature,
+                W4cC2Source::Colorless => self.w4r4_colorless_source(i), // game/w4c_ready4.rs
                 W4cC2Source::OtherLegendaryNotCommander => {
                     self.w4c2_source_types(i).legendary && !self.is_commander(i.source)
                 }

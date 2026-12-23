@@ -9796,6 +9796,8 @@ pub enum W4cC2Source {
     Any,
     Artifact,
     Creature,
+    /// No color (lane ready4, game/w4c_ready4.rs).
+    Colorless,
     /// "Another legendary source that's not a commander."
     OtherLegendaryNotCommander,
 }

@@ -1424,6 +1424,7 @@ mod tests {
             scripts::W4_C_ACTCOST2_SCRIPTED,
             scripts::W4_C_P2_SCRIPTED,
             scripts::W4_C_TOKENS_SCRIPTED,
+            scripts::W4_C_READY4_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,

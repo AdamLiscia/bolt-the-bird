@@ -198,6 +198,8 @@ pub mod w3c_a;
 // Push 3, core lane C: copy effects (game/w3c_c.rs).
 pub mod w3c_c;
 pub mod w4c_c2;
+// Push 4 core, lane ready4: abilities from a colorless source (game/w4c_ready4.rs).
+pub mod w4c_ready4;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
 // Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
@@ -3704,6 +3706,8 @@ pub struct Game {
     pub w3cc: w3c_c::W3cCState,
     /// Core lane C2: copied abilities, "whenever you copy" (game/w4c_c2.rs).
     pub w4c2: w4c_c2::W4cC2State,
+    /// Push 4 core, lane ready4 (game/w4c_ready4.rs).
+    pub w4r4: w4c_ready4::W4cReady4State,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4235,6 +4239,7 @@ impl Game {
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
             w4c2: w4c_c2::W4cC2State::default(),
+            w4r4: w4c_ready4::W4cReady4State::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4bugs: w4c_bugs::W4BugsState::default(),
@@ -4453,6 +4458,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w4c2_note_def(def); // game/w4c_c2.rs
+        self.w4r4_note_def(def); // game/w4c_ready4.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4fe_note_def(def); // game/w4c_fromexile.rs
         self.w4ac_note_def(def); // game/w4c_addcost.rs
@@ -8881,6 +8887,9 @@ impl Game {
         }
         if self.w4c2.on && from == Zone::Battlefield {
             self.w4c2_leaving(id); // game/w4c_c2.rs
+        }
+        if self.w4r4.on && from == Zone::Battlefield {
+            self.w4r4_leaving(id); // game/w4c_ready4.rs
         }
         if from == Zone::Battlefield {
             let p = self.power(id);
