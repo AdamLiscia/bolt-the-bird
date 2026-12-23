@@ -319,6 +319,9 @@ fn a_mixed_card_turned_face_up_is_itself() {
     for k in 3..=PILE.len() {
         let mut g = game2();
         let knight = put(&mut g, 0, "Knight Exemplar");
+        for _ in 0..3 {
+            put(&mut g, 0, "Plains");
+        }
         let was = graveyard(&mut g, 1, "Knight Exemplar");
         for c in &PILE[..k] {
             graveyard(&mut g, 1, c);
@@ -355,6 +358,9 @@ fn a_trigger_on_the_stack_keeps_its_ability() {
         for k in 3..=PILE.len() {
             let mut g = multi(n);
             put(&mut g, 0, "Leyline of Anticipation"); // flash
+            for _ in 0..3 {
+                put(&mut g, 0, "Swamp");
+            }
             let wurm = put(&mut g, q, "Wurmcoil Engine");
             for c in &PILE[..k] {
                 graveyard(&mut g, q, c);

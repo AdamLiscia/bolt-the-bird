@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane bugs57: shuffling a face-down pile: game/w4c_bugs57.rs.
+pub mod w4c_bugs57;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3632,6 +3634,8 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
+    /// Push 4 core, lane bugs57 (game/w4c_bugs57.rs). Untouched until a face-down pile is shuffled.
+    pub w4cbugs57: w4c_bugs57::W4cBugs57State,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
     pub w3cb: w3c_b::W3cBState,
     /// Push 3 core, lane A (game/w3c_a.rs).
@@ -4151,6 +4155,7 @@ impl Game {
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
             w3ck: w3c_k::W3cKState::default(),
+            w4cbugs57: w4c_bugs57::W4cBugs57State::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
@@ -11011,7 +11016,7 @@ impl Game {
                 if let Some(e) = copied {
                     return mode_of(&e.3, item.mode);
                 }
-                let printed = &self.defs[self.obj(item.source).def];
+                let printed = &self.defs[self.w4c_bugs57_printed(item.source)];
                 let trigger = def
                     .triggers
                     .get(n)
