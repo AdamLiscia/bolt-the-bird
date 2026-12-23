@@ -138,14 +138,24 @@ pub struct W4cTrigcondCast {
 }
 
 /// "Whenever that creature deals combat damage to a player this combat".
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct W4cTrigcondHit {
     creature: ObjId,
     zcc: u32,
+    watch: W4cTrigcondKept,
+    combat: (u32, u8),
+}
+
+/// A trigger that may still trigger once its source has left. The ability is kept as it was: a copy
+/// that left is its own card again, without it.
+#[derive(Clone, Debug)]
+pub struct W4cTrigcondKept {
     source: ObjId,
+    /// The source's zone-change count while it had the ability.
+    zcc: u32,
     trigger: usize,
     controller: PlayerId,
-    combat: (u32, u8),
+    ability: Ability,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -165,12 +175,15 @@ pub struct W4cTrigcondState {
     pub attacks: Vec<W4cTrigcondAttack>,
     /// The latest declaration of blockers: (blocker, its zone-change count, attacker).
     blocks: Vec<(ObjId, u32, ObjId)>,
-    /// Watchers of [`W4cTrigcondWhen::DamagedByThisDies`] that left in the current event: (source,
-    /// its zone-change count then, its last controller, trigger, whether only opponents').
-    left: Vec<(ObjId, u32, PlayerId, usize, bool)>,
+    /// Watchers of [`W4cTrigcondWhen::DamagedByThisDies`] that left in the current event, with
+    /// whether they watch only opponents' creatures.
+    left: Vec<(W4cTrigcondKept, bool)>,
     hits: Vec<W4cTrigcondHit>,
-    /// (source, trigger, controller, the turn it ends) of "whenever a creature becomes tapped".
-    taps: Vec<(ObjId, usize, PlayerId, u32)>,
+    /// "Until your next turn, whenever a creature becomes tapped": until the controller's next turn
+    /// begins, whatever turns are added or skipped before it.
+    taps: Vec<W4cTrigcondKept>,
+    /// Triggers of a copy that is leaving, while its other ones are dropped.
+    kept: Vec<StackItem>,
 }
 
 /// An ability that watches: its source, that one's controller, the trigger's index, its event.
@@ -221,17 +234,36 @@ impl Game {
         v
     }
 
+    /// Trigger `n` of `x`, as it is now, for `p`.
+    fn w4ctc_keep(&self, x: ObjId, p: PlayerId, n: usize) -> Option<W4cTrigcondKept> {
+        let t = self.def_of(x).triggers.get(n)?;
+        Some(W4cTrigcondKept {
+            source: x,
+            zcc: self.obj(x).zcc,
+            trigger: n,
+            controller: p,
+            ability: t.ability.clone(),
+        })
+    }
+
     /// `x`'s trigger `n`, controlled by `p`, about the object `it` (as it is now) and the player
     /// `about`, if its intervening "if" holds.
     fn w4ctc_push(&mut self, x: ObjId, p: PlayerId, n: usize, it: Option<ObjId>, about: Option<PlayerId>) {
-        // A copy that left is its own card again, which may not have that ability.
-        let fits = self
-            .def_of(x)
-            .triggers
-            .get(n)
-            .is_some_and(|t| self.condition_holds(&t.ability, p, x));
-        if !fits || self.has_left(p) {
+        if let Some(k) = self.w4ctc_keep(x, p, n) {
+            self.w4ctc_push_kept(k, it, about);
+        }
+    }
+
+    /// `w4ctc_push`, for an ability kept from before: its source may have left.
+    fn w4ctc_push_kept(&mut self, k: W4cTrigcondKept, it: Option<ObjId>, about: Option<PlayerId>) {
+        let (x, p, n) = (k.source, k.controller, k.trigger);
+        if self.has_left(p) || !self.condition_holds(&k.ability, p, x) {
             return;
+        }
+        let mut source_zcc = None;
+        if self.obj(x).zcc != k.zcc {
+            source_zcc = Some(k.zcc);
+            self.w4ctc_snapshot(x, k.zcc, n, k.ability);
         }
         let amount = it.map_or(0, |c| self.obj(c).zcc as i32);
         self.triggered.push(StackItem {
@@ -239,8 +271,81 @@ impl Game {
             extra: it,
             amount,
             about,
+            source_zcc,
             ..Game::casting(x, p)
         });
+    }
+
+    /// `Game::ability_of` finds trigger `n` of `x` as it was with this zone-change count.
+    fn w4ctc_snapshot(&mut self, x: ObjId, zcc: u32, n: usize, ability: Ability) {
+        self.trigger_snapshots
+            .retain(|e| !(e.0 == x && e.1 == zcc && e.2 == n));
+        self.trigger_snapshots.push((x, zcc, n, ability));
+    }
+
+    /// The copy `id` has left and is about to be its own card again, which drops its waiting
+    /// triggers: this lane's are set apart, each with the ability it had.
+    pub(super) fn w4ctc_copy_left(&mut self, id: ObjId) {
+        if self.obj(id).printed_def.is_none() {
+            return;
+        }
+        let zcc = self.obj(id).zcc.wrapping_sub(1); // as it was on the battlefield
+        let later: Vec<(usize, Ability)> = self
+            .def_of(id)
+            .triggers
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.when == When::W4cTrigcond(W4cTrigcondWhen::Delayed))
+            .map(|(n, t)| (n, t.ability.clone()))
+            .collect();
+        for (n, ability) in later {
+            self.w4ctc_snapshot(id, zcc, n, ability); // for `w4ctc_delayed`
+        }
+        for mut t in std::mem::take(&mut self.triggered) {
+            let mine = match t.kind {
+                StackKind::Trigger(n) if t.source == id && t.source_zcc.is_none() => self
+                    .def_of(id)
+                    .triggers
+                    .get(n)
+                    .filter(|x| matches!(x.when, When::W4cTrigcond(_)))
+                    .map(|x| (n, x.ability.clone())),
+                _ => None,
+            };
+            if let Some((n, ability)) = mine {
+                t.source_zcc = Some(zcc);
+                self.w4ctc_snapshot(id, zcc, n, ability);
+                self.w4ctc.kept.push(t);
+            } else {
+                self.triggered.push(t);
+            }
+        }
+    }
+
+    /// The source's trigger number `trigger`, for the ability `item` to set up. A copy's is the copied
+    /// card's, even if it has left.
+    fn w4ctc_delayed(&self, item: &StackItem, trigger: u8) -> Option<W4cTrigcondKept> {
+        let (x, n) = (item.source, trigger as usize);
+        let zcc = item.source_zcc.unwrap_or(self.obj(x).zcc);
+        let kept = self
+            .trigger_snapshots
+            .iter()
+            .rev()
+            .find(|e| e.0 == x && e.1 == zcc && e.2 == n)
+            .map(|e| e.3.clone());
+        let ability = kept.or_else(|| self.def_of(x).triggers.get(n).map(|t| t.ability.clone()))?;
+        Some(W4cTrigcondKept {
+            source: x,
+            zcc,
+            trigger: n,
+            controller: item.controller,
+            ability,
+        })
+    }
+
+    /// Those go on the stack with the others.
+    pub(super) fn w4ctc_copy_left_triggers(&mut self) {
+        let kept = std::mem::take(&mut self.w4ctc.kept);
+        self.triggered.extend(kept);
     }
 
     /// Yesterday's history goes.
@@ -270,7 +375,7 @@ impl Game {
         if !self.types_of(id).creature {
             return;
         }
-        let (p, turn) = (self.obj(id).controller, self.turn);
+        let p = self.obj(id).controller;
         for (x, q, n, w) in self.w4ctc_watchers() {
             let fires = match w {
                 W4cTrigcondWhen::YourCreatureFirstTappedOnYourTurn => first && q == p && q == self.active,
@@ -281,10 +386,14 @@ impl Game {
                 self.w4ctc_push(x, q, n, Some(id), Some(p));
             }
         }
-        self.w4ctc.taps.retain(|e| turn < e.3);
-        for (x, n, q, _) in self.w4ctc.taps.clone() {
-            self.w4ctc_push(x, q, n, Some(id), Some(p));
+        for k in self.w4ctc.taps.clone() {
+            self.w4ctc_push_kept(k, Some(id), Some(p));
         }
+    }
+
+    /// `active`'s turn began: "until your next turn" ends. (Nothing of a player who left triggers.)
+    pub(super) fn w4ctc_turn_began(&mut self, active: PlayerId) {
+        self.w4ctc.taps.retain(|k| k.controller != active);
     }
 
     /// `source` dealt damage to `victim`, more than none.
@@ -294,7 +403,14 @@ impl Game {
         }
         self.w4ctc_today();
         let me = (victim, self.obj(victim).zcc);
-        let entry = (source, self.obj(source).zcc, me.0, me.1);
+        // An ability of a permanent that has left since is that one's, not the new object's (CR 400.7).
+        let zcc = self
+            .resolving
+            .as_ref()
+            .filter(|r| r.item.source == source)
+            .and_then(|r| r.item.source_zcc)
+            .unwrap_or(self.obj(source).zcc);
+        let entry = (source, zcc, me.0, me.1);
         if !self.w4ctc.damaged.contains(&entry) {
             self.w4ctc.damaged.push(entry);
         }
@@ -331,9 +447,11 @@ impl Game {
         if watches.is_empty() || self.lost_abilities(id) {
             return;
         }
-        let (zcc, p) = (self.obj(id).zcc, self.obj(id).controller);
+        let p = self.obj(id).controller;
         for (n, opponents) in watches {
-            self.w4ctc.left.push((id, zcc, p, n, opponents));
+            if let Some(k) = self.w4ctc_keep(id, p, n) {
+                self.w4ctc.left.push((k, opponents));
+            }
         }
     }
 
@@ -354,13 +472,13 @@ impl Game {
         let mut who = Vec::new();
         for (x, q, n, w) in self.w4ctc_watchers() {
             if let W4cTrigcondWhen::DamagedByThisDies { opponents } = w {
-                who.push((x, self.obj(x).zcc, q, n, opponents));
+                who.extend(self.w4ctc_keep(x, q, n).map(|k| (k, opponents)));
             }
         }
-        who.extend(self.w4ctc.left.iter().copied());
-        for (x, zcc, q, n, opponents) in who {
-            if by.contains(&(x, zcc)) && !(opponents && q == last) {
-                self.w4ctc_push(x, q, n, Some(id), Some(last));
+        who.extend(self.w4ctc.left.iter().cloned());
+        for (k, opponents) in who {
+            if by.contains(&(k.source, k.zcc)) && !(opponents && k.controller == last) {
+                self.w4ctc_push_kept(k, Some(id), Some(last));
             }
         }
     }
@@ -446,7 +564,7 @@ impl Game {
         let zcc = self.obj(a).zcc;
         for h in self.w4ctc.hits.clone() {
             if h.creature == a && h.zcc == zcc && h.combat == now {
-                self.w4ctc_push(h.source, h.controller, h.trigger, Some(a), None);
+                self.w4ctc_push_kept(h.watch, Some(a), None);
             }
         }
     }
@@ -462,6 +580,23 @@ impl Game {
         for (x, q, n, w) in self.w4ctc_watchers() {
             if w == W4cTrigcondWhen::YourCommanderEnters && q == owner {
                 self.w4ctc_push(x, q, n, Some(id), None);
+            }
+        }
+    }
+
+    /// `cards` entered at the same time, moved one by one in this order: each watcher among them also
+    /// sees the commanders moved before it (CR 603.6a).
+    pub(super) fn w4ctc_entered_together(&mut self, cards: &[ObjId]) {
+        for (x, q, n, w) in self.w4ctc_watchers() {
+            let at = cards.iter().position(|&c| c == x);
+            let (W4cTrigcondWhen::YourCommanderEnters, Some(i)) = (w, at) else {
+                continue;
+            };
+            for &c in &cards[..i] {
+                let o = self.obj(c);
+                if o.zone == Zone::Battlefield && o.owner == q && self.is_commander(c) {
+                    self.w4ctc_push(x, q, n, Some(c), None);
+                }
             }
         }
     }
@@ -642,15 +777,16 @@ impl Game {
             }
             W4cTrigcondEffect::WatchAttackersHits { trigger } => {
                 self.w4ctc_today();
+                let Some(watch) = self.w4ctc_delayed(item, trigger) else {
+                    return;
+                };
                 let combat = (self.turn, self.combats_this_turn);
                 for c in self.w4ctc_declared(|_| true) {
                     let zcc = self.obj(c).zcc;
                     self.w4ctc.hits.push(W4cTrigcondHit {
                         creature: c,
                         zcc,
-                        source: src,
-                        trigger: trigger as usize,
-                        controller: p,
+                        watch: watch.clone(),
                         combat,
                     });
                 }
@@ -677,8 +813,8 @@ impl Game {
                 }
             }
             W4cTrigcondEffect::WatchTapsUntilYourNextTurn { trigger } => {
-                let until = self.next_turn_of(p);
-                self.w4ctc.taps.push((src, trigger as usize, p, until));
+                let watch = self.w4ctc_delayed(item, trigger);
+                self.w4ctc.taps.extend(watch);
             }
             W4cTrigcondEffect::ExileItForNextNonland => self.w4ctc_loki(item),
         }

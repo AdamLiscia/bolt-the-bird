@@ -558,6 +558,74 @@ fn hawkeye_draws_for_a_creature_dying_with_him() {
     assert_eq!(hand_len(&g, 0), n + 1, "he saw it die (CR 603.10a)");
 }
 
+/// `name` ("enter as a copy"), cast by seat 0 as a copy of `of`; it can attack and tap at once.
+fn copy_of(g: &mut Game, name: &str, of: ObjId) -> ObjId {
+    let c = hand(g, 0, name);
+    cast_with(g, c, |g| {
+        if g.legal_actions().contains(&Action::Pick(of)) {
+            Action::Pick(of)
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.def_of(c).name, g.def_of(of).name);
+    g.objects[c.0 as usize].since_turn = 0;
+    c
+}
+
+/// CR 400.7: the new Hawkeye or Vein Drinker isn't the one whose ability deals the damage.
+#[test]
+fn a_blinked_source_isnt_credited_with_its_old_abilitys_damage() {
+    for (name, blinked) in [
+        ("Hawkeye, Avenging Archer", false),
+        ("Hawkeye, Avenging Archer", true),
+        ("Vein Drinker", false),
+        ("Vein Drinker", true),
+    ] {
+        let mut g = multi(4);
+        let x = put(&mut g, 0, name);
+        let elves = put(&mut g, 2, "Llanowar Elves");
+        priority_to(&mut g, 0);
+        act(&mut g, Action::Activate(x, 0));
+        act(&mut g, Action::Target(obj(elves)));
+        let before = hand_len(&g, 0);
+        if blinked {
+            respond(&mut g, 0, "Cloudshift", x);
+        } else {
+            settle(&mut g);
+        }
+        assert_eq!(g.obj(elves).zone, Zone::Graveyard);
+        assert_eq!(g.obj(x).zone, Zone::Battlefield);
+        let got = hand_len(&g, 0) - before + g.obj(x).counters as usize;
+        assert_eq!(got, usize::from(!blinked), "{name}, blinked: {blinked}");
+    }
+}
+
+/// A copy that dies at the same time as the creature it damaged still sees it (CR 603.10a),
+/// whichever of them is moved first.
+#[test]
+fn a_copy_of_hawkeye_dying_with_its_victim_draws() {
+    for (copier, victims) in [(0, 2), (3, 2), (1, 0)] {
+        let mut g = multi(4);
+        let hawk = put(&mut g, 2, "Hawkeye, Avenging Archer");
+        let copy = copy_of(&mut g, "Clever Impersonator", hawk);
+        steal(&mut g, copy, copier);
+        let angel = put(&mut g, victims, "Serra Angel");
+        activate(&mut g, copier, copy, 0, obj(angel));
+        assert_eq!(g.obj(angel).zone, Zone::Battlefield);
+        let wrath = hand(&mut g, 0, "Wrath of God");
+        act(&mut g, Action::Cast(wrath));
+        let before: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+        settle(&mut g);
+        assert_eq!(g.obj(copy).zone, Zone::Graveyard);
+        assert_eq!(g.def_of(copy).name, "Clever Impersonator");
+        for p in 0..4 {
+            let drawn = hand_len(&g, p) - before[p];
+            assert_eq!(drawn, usize::from(p == copier), "{copier} {victims}: {p}");
+        }
+    }
+}
+
 // ---- She-Hulk, Wallbreaker ----
 
 #[test]
@@ -712,6 +780,27 @@ fn love_on_the_battlefield_only_for_those_that_hit_a_player() {
     assert_eq!((g.obj(a).counters, g.obj(b).counters), (1, 0));
 }
 
+/// The second ability works though the copy that made it is its own card again (CR 603.7e), whether
+/// it left before or after the first one resolved.
+#[test]
+fn a_copy_of_love_on_the_battlefield_may_leave() {
+    for early in [true, false] {
+        let mut g = multi(4);
+        let love = put(&mut g, 1, "Love on the Battlefield");
+        let copy = copy_of(&mut g, "Copy Enchantment", love);
+        let (a, b) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears"));
+        declare(&mut g, &[(a, At::P(2)), (b, At::P(3))]);
+        assert_eq!(waiting(&g, copy), 1);
+        if !early {
+            settle(&mut g);
+        }
+        respond(&mut g, 1, "Disenchant", copy);
+        assert_eq!(g.obj(copy).zone, Zone::Graveyard);
+        to_main2(&mut g);
+        assert_eq!((g.obj(a).counters, g.obj(b).counters), (1, 1), "{early}");
+    }
+}
+
 // ---- Lady Loki, Agent of Chaos ----
 
 /// Lady Loki for seat 0, whose library is Grizzly Bears under a Forest. Returns (Loki, bears,
@@ -793,6 +882,38 @@ fn lady_loki_counts_only_instants_sorceries_and_villains() {
     cast_with(&mut g, div, first);
     assert_eq!(g.obj(div).zone, Zone::Graveyard);
     assert_eq!(hand_len(&g, 0), n + 2, "Divination resolved");
+}
+
+/// Only your own spells count, from the start of each turn (another player's turn is one too).
+#[test]
+fn lady_loki_counts_your_spells_of_this_turn() {
+    let (mut g, l, _, _) = loki(4);
+    let shock = |g: &mut Game, p: usize| {
+        let s = hand(g, p, "Shock");
+        priority_to(g, p);
+        act(g, Action::Cast(s));
+        act(g, Action::Target(Target::Player(3)));
+    };
+    for p in [1, 2] {
+        shock(&mut g, p);
+        assert_eq!(waiting(&g, l), 0, "seat {p}'s");
+        settle(&mut g);
+    }
+    shock(&mut g, 0);
+    assert_eq!(waiting(&g, l), 1, "your first");
+    run(&mut g, first);
+    if g.pending == Pending::FreeCast(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    shock(&mut g, 0);
+    assert_eq!(waiting(&g, l), 0, "your second");
+    settle(&mut g);
+    turn_of(&mut g, 1);
+    shock(&mut g, 1);
+    assert_eq!(waiting(&g, l), 0);
+    settle(&mut g);
+    shock(&mut g, 0);
+    assert_eq!(waiting(&g, l), 1, "your first in seat 1's turn");
 }
 
 #[test]
@@ -879,6 +1000,36 @@ fn nakia_grows_a_vehicle_too() {
         !g.legal_actions().contains(&Action::Activate(nakia, 0)),
         "as a sorcery"
     );
+}
+
+/// They see each other enter, whichever is moved first (CR 603.6a).
+#[test]
+fn nakia_sees_a_commander_entering_with_her() {
+    for commander_first in [true, false] {
+        for mine in [true, false] {
+            let mut g = multi(4);
+            let mut c = None;
+            for bears in [commander_first, !commander_first] {
+                let name = if bears {
+                    "Grizzly Bears"
+                } else {
+                    "Nakia, Wakandan Operative"
+                };
+                let id = graveyard(&mut g, 0, name);
+                if bears {
+                    c = Some(id);
+                }
+            }
+            if mine {
+                g.commanders[0] = c;
+            }
+            let rise = hand(&mut g, 0, "Rise of the Dark Realms");
+            cast_with(&mut g, rise, first);
+            assert_eq!(g.obj(c.unwrap()).zone, Zone::Battlefield);
+            let want = mine.then_some(0);
+            assert_eq!(g.monarch.map(|m| m.0), want, "{commander_first} {mine}");
+        }
+    }
 }
 
 // ---- W'Kabi, Shield of the Nation ----
@@ -1046,6 +1197,94 @@ fn dont_move_lasts_until_your_next_turn() {
     assert_eq!(g.obj(mine).zone, Zone::Battlefield, "your next turn began");
 }
 
+/// Plays on to seat `q`'s next turn, at its first main phase: `turn_of` for a game with extra turns
+/// or without some seats.
+fn next_main_of(g: &mut Game, q: usize) {
+    let now = g.turn;
+    advance(g, |g| {
+        (g.turn > now && g.active == q && g.step == Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Whether a creature of the active player's survives becoming tapped to attack seat `at`.
+fn survives_tapping(g: &mut Game, at: usize) -> bool {
+    let p = g.active;
+    let c = put(g, p, "Grizzly Bears");
+    declare(g, &[(c, At::P(at))]);
+    assert!(g.obj(c).tapped);
+    settle(g);
+    g.obj(c).zone == Zone::Battlefield
+}
+
+fn time_warp(g: &mut Game, p: usize) {
+    let c = hand(g, p, "Time Warp");
+    cast_with(g, c, pick(vec![Target::Player(p)]));
+}
+
+#[test]
+fn dont_move_ends_with_your_own_extra_turn() {
+    let mut g = multi(2);
+    // Ten lands of each: both spells this turn.
+    for land in ["Plains", "Island"] {
+        for _ in 0..5 {
+            put(&mut g, 0, land);
+        }
+    }
+    let c = hand(&mut g, 0, "Don't Move");
+    cast_with(&mut g, c, first);
+    time_warp(&mut g, 0);
+    let now = g.turn;
+    next_main_of(&mut g, 0);
+    assert_eq!(g.turn, now + 1, "the extra turn");
+    assert!(survives_tapping(&mut g, 1));
+    next_main_of(&mut g, 1);
+    assert!(survives_tapping(&mut g, 0), "it doesn't start again");
+}
+
+#[test]
+fn dont_move_lasts_through_an_opponents_extra_turn() {
+    let mut g = multi(2);
+    let c = hand(&mut g, 0, "Don't Move");
+    cast_with(&mut g, c, first);
+    next_main_of(&mut g, 1);
+    time_warp(&mut g, 1);
+    assert!(!survives_tapping(&mut g, 0));
+    let now = g.turn;
+    next_main_of(&mut g, 1);
+    assert_eq!(g.turn, now + 1, "the extra turn");
+    assert!(!survives_tapping(&mut g, 0), "not your turn yet");
+    next_main_of(&mut g, 0);
+    assert!(survives_tapping(&mut g, 1));
+}
+
+#[test]
+fn dont_move_ends_on_your_turn_though_a_player_left() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Don't Move");
+    cast_with(&mut g, c, first);
+    let now = g.turn;
+    next_main_of(&mut g, 1);
+    g.concede(2);
+    assert!(!survives_tapping(&mut g, 3));
+    next_main_of(&mut g, 3);
+    assert!(!survives_tapping(&mut g, 1));
+    next_main_of(&mut g, 0);
+    assert_eq!(g.turn, now + 3);
+    assert!(survives_tapping(&mut g, 1));
+}
+
+#[test]
+fn dont_move_does_nothing_once_its_caster_left() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Don't Move");
+    cast_with(&mut g, c, first);
+    next_main_of(&mut g, 1);
+    g.concede(0);
+    assert!(survives_tapping(&mut g, 3), "CR 800.4d");
+}
+
 // ---- Events whose cards wait for a token, on made-up cards ----
 
 /// The CMD pool with two made-up cards after it: (the pool, Namor's attack ability, The
@@ -1130,4 +1369,31 @@ fn the_fourth_noncreature_spell_counts_those_from_before() {
     assert_eq!(g.obj(c).counters, 1, "the fourth");
     zap(&mut g);
     assert_eq!(g.obj(c).counters, 1, "the fifth");
+}
+
+#[test]
+fn the_fourth_noncreature_spell_is_your_own_and_of_this_turn() {
+    let (defs, _, car) = made_up();
+    let mut g = game_defs(defs, 4, 8);
+    g.multi_combat = true;
+    let c = put_def(&mut g, 0, car);
+    let zap = |g: &mut Game, p: usize| {
+        let s = hand(g, p, "Shock");
+        priority_to(g, p);
+        cast_with(g, s, pick(vec![Target::Player(3)]));
+    };
+    for p in [0, 1, 0, 2, 1, 0, 1, 1] {
+        zap(&mut g, p); // three of yours, four of seat 1's
+    }
+    assert_eq!(g.obj(c).counters, 0, "other players' spells don't count");
+    turn_of(&mut g, 1);
+    zap(&mut g, 0);
+    assert_eq!(g.obj(c).counters, 0, "the first of this turn");
+    for _ in 0..2 {
+        zap(&mut g, 0);
+        zap(&mut g, 1);
+    }
+    assert_eq!(g.obj(c).counters, 0, "the third");
+    zap(&mut g, 0);
+    assert_eq!(g.obj(c).counters, 1, "the fourth, in seat 1's turn");
 }
