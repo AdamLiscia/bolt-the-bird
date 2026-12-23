@@ -360,6 +360,13 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Dies, vec![], vec![c3(Do::ManifestPerCounter)]);
             },
         ),
+        "Wakanda Forever!" => s(
+            &["Reveal the top six cards of your library. You may put a permanent card from among them onto the battlefield with an indestructible counter on it. You may put a permanent card from among them into your hand. Put the rest into your graveyard."],
+            |d, _| {
+                let both = Do::RevealTopFieldAndHand { n: 6, keyword: Keywords::INDESTRUCTIBLE };
+                spell(d, vec![], vec![c3(both)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -387,4 +394,5 @@ pub const W4_C_COUNTERS3_SCRIPTED: &[&str] = &[
     "Garruk Relentless",
     "Myriad Construct",
     "Omarthis, Ghostfire Initiate",
+    "Wakanda Forever!",
 ];

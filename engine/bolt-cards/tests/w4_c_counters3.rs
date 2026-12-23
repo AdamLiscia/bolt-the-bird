@@ -1968,3 +1968,99 @@ fn omarthis_manifests_a_card_for_each_counter_as_it_dies() {
         assert!(down.iter().all(|&x| (g.power(x), g.toughness(x)) == (2, 2)));
     }
 }
+
+// ---- Wakanda Forever! ----
+
+#[test]
+fn wakanda_forever_puts_one_onto_the_battlefield_and_one_in_hand() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let deep = on_top(&mut g, 0, "Llanowar Elves"); // the seventh card
+        let names = [
+            "Colossal Dreadmaw",
+            "Shock",
+            "Grizzly Bears",
+            "Memnite",
+            "Murder",
+            "Command Tower",
+        ];
+        let cards = names.map(|c| on_top(&mut g, 0, c));
+        let [dino, shock, bear, memnite, murder, tower] = cards;
+        let mut asks = Vec::new();
+        cast(&mut g, "Wakanda Forever!", |g| {
+            let l = g.legal_actions();
+            asks.push((asked(g), l.clone()));
+            let want = if asks.len() == 1 { dino } else { bear };
+            assert!(l.contains(&Action::Pick(want)));
+            Action::Pick(want)
+        });
+        assert_eq!(asks.len(), 2, "{n} seats");
+        assert_eq!(asks[0].0, Some(W4cCounters3Ask::RevealedToField));
+        assert_eq!(asks[1].0, Some(W4cCounters3Ask::RevealedToHand));
+        for (ask, offered) in &asks {
+            assert!(offered.contains(&Action::No), "{n} seats, {ask:?}: you may");
+            for no in [shock, murder, deep] {
+                assert!(!offered.contains(&Action::Pick(no)), "{n} seats, {ask:?}");
+            }
+            assert!(
+                offered.contains(&Action::Pick(tower)),
+                "{n} seats: a land is a permanent card"
+            );
+        }
+        assert!(!asks[1].1.contains(&Action::Pick(dino)));
+        assert_eq!(
+            (g.obj(dino).zone, g.obj(bear).zone),
+            (Zone::Battlefield, Zone::Hand)
+        );
+        assert!(
+            g.obj(dino).keyword_counters.has(Keywords::INDESTRUCTIBLE),
+            "{n} seats"
+        );
+        for c in [shock, memnite, murder, tower] {
+            assert_eq!(g.obj(c).zone, Zone::Graveyard, "{n} seats");
+        }
+        assert_eq!(g.obj(deep).zone, Zone::Library);
+    }
+}
+
+#[test]
+fn wakanda_forever_may_take_nothing_and_asks_an_auras_host() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let bear = on_top(&mut g, 0, "Grizzly Bears");
+        let before = g.players[0].graveyard.len();
+        cast(&mut g, "Wakanda Forever!", no_or_first);
+        assert_eq!(g.obj(bear).zone, Zone::Graveyard, "{n} seats");
+        assert_eq!(
+            g.players[0].graveyard.len() - before,
+            7,
+            "{n} seats: six and the spell"
+        );
+        assert!(g.players[0].hand.is_empty());
+
+        // An Aura: only once there's something to enchant, and you say what.
+        let mut g = multi(n);
+        let aura = on_top(&mut g, 0, "Rancor");
+        cast(&mut g, "Wakanda Forever!", |g| {
+            if asked(g) == Some(W4cCounters3Ask::RevealedToField) {
+                assert!(!g.legal_actions().contains(&Action::Pick(aura)), "{n} seats");
+            }
+            no_or_first(g)
+        });
+        let mut g = multi(n);
+        put(&mut g, 0, "Grizzly Bears");
+        let host = put(&mut g, 0, "Memnite");
+        let aura = on_top(&mut g, 0, "Rancor");
+        cast(&mut g, "Wakanda Forever!", |g| match asked(g) {
+            Some(W4cCounters3Ask::RevealedToField) => Action::Pick(aura),
+            Some(W4cCounters3Ask::RevealedAuraHost) => Action::Pick(host),
+            _ => no_or_first(g),
+        });
+        assert_eq!(g.obj(aura).attached_to.map(|a| a.0), Some(host), "{n} seats");
+        assert!(
+            g.obj(aura).keyword_counters.has(Keywords::INDESTRUCTIBLE),
+            "{n} seats"
+        );
+        assert_eq!(g.power(host), 3);
+    }
+}

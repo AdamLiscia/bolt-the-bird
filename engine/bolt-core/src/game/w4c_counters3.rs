@@ -131,6 +131,10 @@ pub enum W4cCounters3Effect {
     /// "Manifest a number of cards from the top of your library equal to the number of counters on" the
     /// source, as it last was on the battlefield.
     ManifestPerCounter,
+    /// "Reveal the top `n` cards of your library. You may put a permanent card from among them onto the
+    /// battlefield with a [keyword] counter on it. You may put a permanent card from among them into
+    /// your hand. Put the rest into your graveyard."
+    RevealTopFieldAndHand { n: u8, keyword: Keywords },
 }
 
 /// What `LpPbWhy::W4cCounters3` asks, with what each answer means.
@@ -146,6 +150,12 @@ pub enum W4cCounters3Ask {
     WhichEquipment,
     /// `Pick` the card that returns to the battlefield.
     ReturnCard,
+    /// `Pick` the revealed card to put onto the battlefield, or `No`.
+    RevealedToField,
+    /// `Pick` what the revealed Aura enters attached to.
+    RevealedAuraHost,
+    /// `Pick` the revealed card to put into your hand, or `No`.
+    RevealedToHand,
 }
 
 /// A question of this lane in progress.
@@ -173,6 +183,28 @@ pub enum W4cCounters3Pick {
         to: ObjId,
     },
     Return {
+        from: Vec<ObjId>,
+    },
+    /// Of the revealed `cards`, one of `from` goes onto the battlefield.
+    ToField {
+        player: PlayerId,
+        src: ObjId,
+        cards: Vec<ObjId>,
+        from: Vec<ObjId>,
+        keyword: Keywords,
+    },
+    /// The Aura `aura` of the revealed `cards` enters attached to one of `hosts`.
+    AuraHost {
+        player: PlayerId,
+        src: ObjId,
+        cards: Vec<ObjId>,
+        aura: ObjId,
+        hosts: Vec<ObjId>,
+        keyword: Keywords,
+    },
+    /// Of the revealed `cards`, one of `from` goes to the player's hand, the rest to the graveyard.
+    ToHand {
+        cards: Vec<ObjId>,
         from: Vec<ObjId>,
     },
 }
@@ -732,6 +764,28 @@ impl Game {
                     }
                 }
             }
+            W4cCounters3Effect::RevealTopFieldAndHand { n, keyword } => {
+                let library = self.players[p].library.iter().rev();
+                let cards: Vec<ObjId> = library.take(n as usize).copied().collect();
+                // An Aura that could enchant nothing can't be put there (CR 303.4g).
+                let from: Vec<ObjId> = self
+                    .w4c_counters3_revealed_permanents(&cards)
+                    .into_iter()
+                    .filter(|&c| !self.def_of(c).aura || !self.aura_hosts(c, p).is_empty())
+                    .collect();
+                if from.is_empty() {
+                    self.w4c_counters3_revealed_to_hand(p, src, cards);
+                } else {
+                    let pick = W4cCounters3Pick::ToField {
+                        player: p,
+                        src,
+                        cards,
+                        from,
+                        keyword,
+                    };
+                    self.w4c_counters3_ask(p, src, W4cCounters3Ask::RevealedToField, pick);
+                }
+            }
         }
     }
 
@@ -785,6 +839,35 @@ impl Game {
             put += n;
         }
         put
+    }
+
+    /// The permanent cards among the revealed `cards` that are still in the library.
+    fn w4c_counters3_revealed_permanents(&self, cards: &[ObjId]) -> Vec<ObjId> {
+        let there = cards
+            .iter()
+            .copied()
+            .filter(|&c| self.obj(c).zone == Zone::Library);
+        there.filter(|&c| self.def_of(c).types.is_permanent()).collect()
+    }
+
+    /// The second half of `RevealTopFieldAndHand`.
+    fn w4c_counters3_revealed_to_hand(&mut self, p: PlayerId, src: ObjId, cards: Vec<ObjId>) {
+        let from = self.w4c_counters3_revealed_permanents(&cards);
+        if from.is_empty() {
+            self.w4c_counters3_revealed_rest(cards);
+        } else {
+            let pick = W4cCounters3Pick::ToHand { cards, from };
+            self.w4c_counters3_ask(p, src, W4cCounters3Ask::RevealedToHand, pick);
+        }
+    }
+
+    /// "Put the rest into your graveyard."
+    fn w4c_counters3_revealed_rest(&mut self, cards: Vec<ObjId>) {
+        for c in cards {
+            if self.obj(c).zone == Zone::Library {
+                self.move_to(c, Zone::Graveyard);
+            }
+        }
     }
 
     // ---- the questions ----
@@ -846,6 +929,13 @@ impl Game {
             Some(W4cCounters3Pick::Equipment { from, .. } | W4cCounters3Pick::Return { from }) => {
                 from.iter().map(|&x| Action::Pick(x)).collect()
             }
+            Some(W4cCounters3Pick::ToField { from, .. } | W4cCounters3Pick::ToHand { from, .. }) => {
+                let picks = from.iter().map(|&x| Action::Pick(x));
+                picks.chain([Action::No]).collect()
+            }
+            Some(W4cCounters3Pick::AuraHost { hosts, .. }) => {
+                hosts.iter().map(|&x| Action::Pick(x)).collect()
+            }
             None => vec![Action::No],
         }
     }
@@ -868,6 +958,57 @@ impl Game {
                 self.w4c_counters3_attach(e, to)
             }
             (Some(W4cCounters3Pick::Return { .. }), Action::Pick(c)) => self.w4c_counters3_return(c),
+            (
+                Some(W4cCounters3Pick::ToField {
+                    player,
+                    src,
+                    cards,
+                    keyword,
+                    ..
+                }),
+                a,
+            ) => {
+                if let Action::Pick(c) = a {
+                    if self.def_of(c).aura {
+                        let hosts = self.aura_hosts(c, player);
+                        let pick = W4cCounters3Pick::AuraHost {
+                            player,
+                            src,
+                            cards,
+                            aura: c,
+                            hosts,
+                            keyword,
+                        };
+                        return self.w4c_counters3_ask(player, src, W4cCounters3Ask::RevealedAuraHost, pick);
+                    }
+                    self.move_to_under(c, player);
+                    self.w4c_counters3_put_marks(player, c, &keyword_kinds(keyword));
+                }
+                self.w4c_counters3_revealed_to_hand(player, src, cards);
+            }
+            (
+                Some(W4cCounters3Pick::AuraHost {
+                    player,
+                    src,
+                    cards,
+                    aura,
+                    keyword,
+                    ..
+                }),
+                Action::Pick(x),
+            ) => {
+                let zcc = self.obj(x).zcc;
+                if self.put_aura_attached(aura, x, zcc, player) {
+                    self.w4c_counters3_put_marks(player, aura, &keyword_kinds(keyword));
+                }
+                self.w4c_counters3_revealed_to_hand(player, src, cards);
+            }
+            (Some(W4cCounters3Pick::ToHand { cards, .. }), a) => {
+                if let Action::Pick(c) = a {
+                    self.move_to(c, Zone::Hand);
+                }
+                self.w4c_counters3_revealed_rest(cards);
+            }
             _ => {}
         }
     }
