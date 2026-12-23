@@ -14249,11 +14249,13 @@ impl Game {
             if k > 0 {
                 self.pay_life(p, 2 * k as i32);
                 with_life.colored[2] -= k;
+                self.w4c_cond_not_mana(k.into()); // game/w4c_cond.rs
             }
         } else if !self.can_pay_mana(p, cost, exclude, spell) {
             if let Some(k) = self.black_pips_as_life(p, cost, exclude, spell) {
                 self.pay_life(p, 2 * k as i32);
                 with_life.colored[2] -= k;
+                self.w4c_cond_not_mana(k.into()); // game/w4c_cond.rs
             }
         }
         let cost = &with_life;
@@ -14278,6 +14280,9 @@ impl Game {
                 if self.grpd.on {
                     self.grpd_palace_spent(&used, spell); // Opal Palace (game/gr_pd.rs)
                 }
+                let used = paid.iter().filter(|&&i| i >= pool_len);
+                let used = used.filter_map(|&i| Some((all[i].0?, all[i].1)));
+                self.w4c_cond_payers(p, exclude, spell, used); // game/w4c_cond.rs
                 for i in paid {
                     self.paid_now.push(all[i].1);
                     if Game::only_colorless(&all[i].1) {
@@ -14417,6 +14422,10 @@ impl Game {
                 self.deal_damage(land, Target::Player(p), n);
             }
         }
+        let used = paid
+            .iter()
+            .filter_map(|&i| sources.get(i.checked_sub(pool.len())?));
+        self.w4c_cond_payers(p, exclude, spell, used.copied()); // game/w4c_cond.rs
         for i in paid {
             self.paid_now.push(all[i]);
             if Game::only_colorless(&all[i]) {
@@ -20377,6 +20386,7 @@ impl Game {
         self.snow_paid = 0;
         self.colorless_paid = 0;
         self.paid_now.clear();
+        self.w4c_cond_paying();
         self.spent_mana_now = (Vec::new(), 0);
         self.treasure_spent.retain(|&x| x != card); // Alchemist's Talent: this cast's mana only
                                                     // Darksteel Monolith: its {0} is used up for the turn as the cost is paid.

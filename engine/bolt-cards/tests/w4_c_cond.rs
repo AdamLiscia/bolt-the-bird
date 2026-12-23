@@ -1897,3 +1897,67 @@ fn older_blocks_and_tapped_targets_are_unchanged() {
         assert_eq!(life(g)[1], 35, "afflict 3, and the Ghoul's 2");
     });
 }
+
+// ---- After the review of 4ccd99c2 ----
+
+/// "Rather than pay that mana" (CR 702.51a, 702.126a): what's convoked or improvised isn't mana spent.
+#[test]
+fn ancient_cellarspawn_counts_only_mana() {
+    supported("Ancient Cellarspawn");
+    for (n, q) in [(2, 1), (4, 2)] {
+        // Scatter the Seeds ({3}{G}{G}): two Forests and all three creatures.
+        let mut g = game_n(n);
+        put(&mut g, 0, "Ancient Cellarspawn");
+        let cubs = [put(&mut g, 0, "Bear Cub"), put(&mut g, 0, "Bear Cub")];
+        let full = g.clone();
+        leave_untapped(&mut g, &["Forest", "Forest"]);
+        let c = hand(&mut g, 0, "Scatter the Seeds");
+        cast_with(&mut g, c, pick(vec![Target::Player(q)]));
+        assert_eq!(tokens(&g, 0, "Saproling").len(), 3);
+        assert_eq!((life(&g)[0], life(&g)[q]), (40, 37), "three creatures");
+
+        // The player picks two, and pays the rest with lands.
+        let mut g = full.clone();
+        let c = hand(&mut g, 0, "Scatter the Seeds");
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Pick(cubs[0]));
+        act(&mut g, Action::Pick(cubs[1]));
+        act(&mut g, Action::Yes);
+        run(&mut g, pick(vec![Target::Player(q)]));
+        assert_eq!(life(&g)[q], 38, "two creatures");
+
+        // None: all of it is mana.
+        let mut g = full;
+        let c = hand(&mut g, 0, "Scatter the Seeds");
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Yes);
+        run(&mut g, pick(vec![Target::Player(q)]));
+        assert_eq!(life(&g)[q], 40);
+
+        // Herald of Anguish, a Demon: {4}{B}{B} of its {5}{B}{B}, two of it improvised.
+        let mut g = game_n(n);
+        put(&mut g, 0, "Ancient Cellarspawn");
+        for _ in 0..2 {
+            put(&mut g, 0, "Memnite");
+        }
+        leave_untapped(&mut g, &["Swamp", "Swamp", "Plains", "Plains"]);
+        let c = hand(&mut g, 0, "Herald of Anguish");
+        cast_with(&mut g, c, pick(vec![Target::Player(q)]));
+        assert_eq!(zone(&g, c), Zone::Battlefield);
+        assert_eq!(life(&g)[q], 37, "7 - 4");
+    }
+}
+
+/// K'rrik: "For each {B} in a cost, you may pay 2 life rather than pay that mana."
+#[test]
+fn ancient_cellarspawn_counts_no_life() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Ancient Cellarspawn");
+        put(&mut g, 0, "K'rrik, Son of Yawgmoth");
+        leave_untapped(&mut g, &[]);
+        let c = hand(&mut g, 0, "Dark Ritual");
+        cast_with(&mut g, c, pick(vec![Target::Player(q)]));
+        assert_eq!((life(&g)[0], life(&g)[q]), (38, 39));
+    }
+}

@@ -287,6 +287,8 @@ pub struct W4cCondState {
     /// creatures: until triggers are next put on the stack.
     batch: Vec<(ObjId, usize)>,
     asked: Option<Asked>,
+    /// How much of the cost of the spell being paid for was paid with something else than mana.
+    not_mana: u32,
     /// The Aura whose enchanted player is being chosen.
     aura_for_player: Option<ObjId>,
     /// Lane cond2's (game/w4c_cond2.rs).
@@ -632,6 +634,32 @@ impl Game {
         }
     }
 
+    /// A spell's cost starts being paid.
+    pub(super) fn w4c_cond_paying(&mut self) {
+        self.w4ccond.not_mana = 0;
+    }
+
+    /// `n` mana of the cost of the spell being paid for was paid "rather than pay that mana": a creature
+    /// tapped for convoke (CR 702.51a), an artifact for improvise (CR 702.126a), 2 life with K'rrik.
+    pub(super) fn w4c_cond_not_mana(&mut self, n: u32) {
+        self.w4ccond.not_mana += n;
+    }
+
+    /// `used`, none of them tapped yet, pay for `spell`: those that convoke or improvise make no mana.
+    pub(super) fn w4c_cond_payers(
+        &mut self,
+        p: PlayerId,
+        exclude: Option<ObjId>,
+        spell: PayFor,
+        used: impl Iterator<Item = (ObjId, ManaSource)>,
+    ) {
+        if self.w4ccond.on {
+            let tapped = self.convoke_sources(p, exclude, spell);
+            let n = used.filter(|u| tapped.contains(u)).count();
+            self.w4c_cond_not_mana(n as u32);
+        }
+    }
+
     /// Spell `item` was cast.
     pub(super) fn w4c_cond_spell_cast(&mut self, item: &StackItem) {
         let (card, p) = (item.source, item.controller);
@@ -640,7 +668,8 @@ impl Game {
         }
         let cost = self.cast_mana_cost(item);
         let value = cost.mana_value() + cost.x as u32 * item.x as u32;
-        let spent = self.obj(card).mana_spent;
+        // `mana_spent` is the whole cost that was paid, convoked or not.
+        let spent = self.obj(card).mana_spent.saturating_sub(self.w4ccond.not_mana);
         if spent < value {
             let before = self.triggered.len();
             self.fire(p, When::W4cCondYouCastForLess, None);

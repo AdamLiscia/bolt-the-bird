@@ -5,3 +5,9 @@
 # The same for `W4cCondCount::GraveyardCards` (Soaring Thought-Thief, Case of the Shifting Visage, Jace, Vryn's Prodigy).
 # Merge with core-w4-bugs61: keep its `w4c_bugs61_graveyard_types`, delete `w4c_cond2_graveyard_types` (same bits), and
 # call the kept one from w4c_cond.rs and w4c_cond2.rs.
+#
+# Ancient Cellarspawn counts only mana (`W4cCondState::not_mana`): not live, new with this train.
+# Merge with core-w4-bugs3: there `Object::mana_spent` itself leaves out what was convoked, improvised or paid with life.
+# Then take this out again, or it is subtracted twice: the field `not_mana`, `w4c_cond_paying`, `w4c_cond_not_mana`,
+# `w4c_cond_payers` and their calls (five in game.rs, one in w3c_p.rs), and read `mana_spent` alone in
+# `w4c_cond_spell_cast`. The tests `ancient_cellarspawn_counts_only_mana` and `_counts_no_life` have to pass either way.

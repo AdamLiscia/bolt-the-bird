@@ -752,6 +752,7 @@ impl Game {
         }
         // What they paid is noted as the payer notes the creatures it convokes with.
         self.paid_now.extend(units.iter().copied());
+        self.w4c_cond_not_mana(units.len() as u32); // game/w4c_cond.rs
         if !units.is_empty() {
             self.spent_mana_now.0.push((paid, units));
         }
