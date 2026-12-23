@@ -40414,7 +40414,13 @@ impl Game {
             if item.mode.is_none() {
                 self.events.push(Event::Triggered { source: item.source });
             }
-            if item.targets.len() >= ability.targets.len() {
+            // "Up to" with fewer chosen as it was set up: the slots left are for more of "those", which
+            // nobody chooses now (CR 603.7c; Vronos).
+            let have = item.targets.len();
+            let all_there = have > 0
+                && ability.min_targets.is_some_and(|m| m <= have)
+                && ability.targets.iter().skip(have).all(|f| f.triggering);
+            if all_there || have >= ability.targets.len() {
                 // A granted "when this dies" trigger comes with the creature that died as its first
                 // target; an ability with no slot for it (Jaxis's and blitz's "draw a card") drops it.
                 let mut item = item;

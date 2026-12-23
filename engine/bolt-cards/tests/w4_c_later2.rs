@@ -361,6 +361,31 @@ fn to_step(g: &mut Game, turn: u32, step: Step) {
     }
 }
 
+/// `to_step` where nobody has anything to choose: a question fails the test instead of being answered.
+fn to_step_unasked(g: &mut Game, turn: u32, step: Step) {
+    let mut guard = 0;
+    while (g.turn, g.step) != (turn, step)
+        || !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || !matches!(g.pending, Pending::Priority(_))
+    {
+        guard += 1;
+        assert!(guard < 3000 && g.turn <= turn, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => panic!(
+                "a question: {:?} {:?}: {:?}",
+                g.pending,
+                g.decision,
+                g.legal_actions()
+            ),
+        };
+        act(g, a);
+    }
+}
+
 fn murder(g: &mut Game, x: ObjId) {
     let card = hand(g, 0, "Murder");
     cast_with(g, card, pick(vec![obj(x)]));
@@ -907,19 +932,50 @@ fn vronos_phases_out_other_planeswalkers_at_the_end_step() {
         run(&mut g, pick(vec![obj(ajani), obj(jace)]));
         assert!(alive(&g, ajani) && !g.phased_out_now(ajani));
         assert_eq!(g.w4c_delay_waiting(), 1, "one trigger about both");
-        to_step(&mut g, 3, Step::End);
+        to_step_unasked(&mut g, 3, Step::End);
         assert!(g.phased_out_now(ajani) && g.phased_out_now(jace) && !g.phased_out_now(vronos));
-        to_step(&mut g, 2 + n as u32, Step::Upkeep);
+        to_step_unasked(&mut g, 2 + n as u32, Step::Upkeep);
         assert!(g.phased_out_now(ajani));
-        to_step(&mut g, 3 + n as u32, Step::Upkeep);
+        to_step_unasked(&mut g, 3 + n as u32, Step::Upkeep);
         assert!(!g.phased_out_now(ajani) && !g.phased_out_now(jace));
         // Up to two: only one.
         act(&mut g, Action::PassPriority);
-        to_step(&mut g, 3 + n as u32, Step::Main1);
+        to_step_unasked(&mut g, 3 + n as u32, Step::Main1);
         act(&mut g, Action::Loyalty(vronos, 0));
         run(&mut g, choose(vec![obj(jace)]));
-        to_step(&mut g, 3 + n as u32, Step::End);
+        to_step_unasked(&mut g, 3 + n as u32, Step::End);
         assert!(!g.phased_out_now(ajani) && g.phased_out_now(jace));
+    }
+}
+
+#[test]
+fn vronos_phases_out_only_the_one_planeswalker_chosen() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let vronos = walker(&mut g, 0, "Vronos, Masked Inquisitor", 5);
+        walker(&mut g, 0, "Ajani Goldmane", 4);
+        let jace = walker(&mut g, 0, "Jace Beleren", 3);
+        walker(&mut g, aim(n), "Ajani Goldmane", 4);
+        act(&mut g, Action::Loyalty(vronos, 0));
+        run(&mut g, choose(vec![obj(jace)]));
+        // "Those", chosen already: nothing to choose at the end step.
+        to_step_unasked(&mut g, 3, Step::End);
+        let gone: Vec<ObjId> = g
+            .objects
+            .iter()
+            .map(|o| o.id)
+            .filter(|&x| g.phased_out_now(x))
+            .collect();
+        assert_eq!(gone, [jace], "{n} seats");
+        // None chosen: nothing happens then.
+        let mut g = multi(n);
+        let vronos = walker(&mut g, 0, "Vronos, Masked Inquisitor", 5);
+        let ajani = walker(&mut g, 0, "Ajani Goldmane", 4);
+        act(&mut g, Action::Loyalty(vronos, 0));
+        run(&mut g, no_or_first);
+        assert_eq!(g.w4c_delay_waiting(), 0);
+        to_step_unasked(&mut g, 3, Step::End);
+        assert!(alive(&g, ajani) && !g.phased_out_now(ajani));
     }
 }
 
