@@ -669,3 +669,227 @@ fn a_lich_coming_back_from_palace_jailer_was_not_there_to_trigger() {
     settle(&mut g);
     assert_eq!(monarch(&g), Some(1));
 }
+
+// ---- After the review of 768e8cea ----
+
+/// Passes until seat `p` has priority.
+fn until_priority(g: &mut Game, p: usize) {
+    while g.pending != Pending::Priority(p) {
+        act(g, Action::PassPriority);
+    }
+}
+
+/// A player is asked what a permanent enters as a copy of.
+fn enters_as_copy(g: &Game) -> bool {
+    matches!(g.decision, Some(Decision::EnterAsCopy { .. }))
+}
+
+/// CR 610.3b: an opponent who becomes the monarch before the exile has ended it already.
+#[test]
+fn palace_jailer_exiles_nothing_once_an_opponent_became_the_monarch_in_response() {
+    // Cast, or as what a Synth Infiltrator enters as a copy of.
+    for copied in [false, true] {
+        let mut g = multi(4);
+        let x = put(&mut g, 1, "Grizzly Bears");
+        let thrones = [0, 1].map(|q| put(&mut g, q, "Throne of the High City"));
+        if copied {
+            let original = put(&mut g, 2, "Palace Jailer");
+            let clone = graveyard(&mut g, 0, "Synth Infiltrator");
+            let zombify = hand(&mut g, 0, "Zombify");
+            act(&mut g, Action::Cast(zombify));
+            act(&mut g, Action::Target(obj(clone)));
+            advance(&mut g, enters_as_copy);
+            act(&mut g, Action::Pick(original));
+        } else {
+            let jailer = hand(&mut g, 0, "Palace Jailer");
+            act(&mut g, Action::Cast(jailer));
+        }
+        advance(&mut g, |g| g.pending == Pending::ChooseTarget(0));
+        act(&mut g, Action::Target(obj(x)));
+        assert_eq!(g.items.len(), 2, "both triggers");
+        for (q, stays) in [(0, false), (1, true)] {
+            let mut g = g.clone();
+            until_priority(&mut g, q);
+            let zcc = g.obj(x).zcc;
+            act(&mut g, Action::Activate(thrones[q], 0));
+            // It resolves first.
+            while g.items.len() > 2 {
+                act(&mut g, Action::PassPriority);
+            }
+            settle(&mut g);
+            assert_eq!(monarch(&g), Some(0));
+            assert_eq!(alive(&g, x), stays, "seat {q}'s Throne, copied: {copied}");
+            assert_eq!(g.obj(x).zcc == zcc, stays, "it never moved");
+            // Exiled, it comes back the next time.
+            g.monarch = Some((3, x));
+            act(&mut g, Action::PassPriority);
+            assert!(alive(&g, x));
+        }
+    }
+}
+
+/// Seat 0's `clone` enters as a copy of `of`, cast or put onto the battlefield; how many triggers of
+/// `watcher` were on the stack at once.
+fn enters_as(g: &mut Game, clone: &str, cast: bool, of: ObjId, watcher: ObjId) -> usize {
+    if cast {
+        let clone = hand(g, 0, clone);
+        act(g, Action::Cast(clone));
+    } else {
+        let clone = graveyard(g, 0, clone);
+        let zombify = hand(g, 0, "Zombify");
+        act(g, Action::Cast(zombify));
+        act(g, Action::Target(obj(clone)));
+    }
+    advance(g, enters_as_copy);
+    act(g, Action::Pick(of));
+    let mut most = 0;
+    while !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        most = most.max(g.items.iter().filter(|i| i.source == watcher).count());
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    most
+}
+
+#[test]
+fn crown_of_gondor_sees_what_a_permanent_enters_as_a_copy_of() {
+    for (clone, cast) in [
+        ("Synth Infiltrator", false),
+        ("Synth Infiltrator", true),
+        ("Phantasmal Image", true),
+    ] {
+        for (with, triggers) in [(None, 1), (Some("Torpor Orb"), 0), (Some("Panharmonicon"), 2)] {
+            let mut g = multi(4);
+            let crown = put(&mut g, 0, "Crown of Gondor");
+            if let Some(name) = with {
+                put(&mut g, 0, name);
+            }
+            let legend = put(&mut g, 1, "Thalia, Guardian of Thraben");
+            let got = enters_as(&mut g, clone, cast, legend, crown);
+            assert_eq!(got, triggers, "{clone}, cast: {cast}, {with:?}");
+            assert_eq!(named(&g, 0, "Thalia, Guardian of Thraben").len(), 1);
+            assert_eq!(monarch(&g), (triggers > 0).then_some(0));
+        }
+        // A copy of a creature that isn't legendary.
+        let mut g = multi(4);
+        let crown = put(&mut g, 0, "Crown of Gondor");
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        assert_eq!(enters_as(&mut g, clone, cast, bear, crown), 0);
+        assert_eq!(monarch(&g), None);
+    }
+}
+
+#[test]
+fn faramir_sees_the_mana_value_of_the_copy() {
+    // The Synth Infiltrator's own is 5, which doesn't count.
+    for (of, crowned) in [
+        ("Thalia, Guardian of Thraben", false),
+        ("Kiki-Jiki, Mirror Breaker", true),
+    ] {
+        let mut g = multi(4);
+        let faramir = put(&mut g, 0, "Faramir, Steward of Gondor");
+        let legend = put(&mut g, 1, of);
+        let got = enters_as(&mut g, "Synth Infiltrator", false, legend, faramir);
+        assert_eq!(got, usize::from(crowned), "{of}");
+        assert_eq!(monarch(&g), crowned.then_some(0));
+    }
+}
+
+#[test]
+fn custodi_lich_triggers_once_for_two_attackers_and_as_the_monarch_leaves() {
+    let mut g = multi(4);
+    let lich = put(&mut g, 1, "Custodi Lich");
+    let bears = [0, 1].map(|_| put(&mut g, 1, "Grizzly Bears"));
+    let theirs = [0, 1].map(|_| put(&mut g, 2, "Grizzly Bears"));
+    g.monarch = Some((0, lich));
+    let left = |g: &Game| theirs.iter().filter(|&&x| alive(g, x)).count();
+    // Seat 1's turn. Seat 0 leaves: the active player is the monarch.
+    turn_of(&mut g, 4, 1);
+    let mut heir = g.clone();
+    heir.concede(0);
+    assert_eq!(monarch(&heir), Some(1));
+    advance(&mut heir, |g| g.pending == Pending::ChooseTarget(1));
+    act(&mut heir, target(2));
+    settle(&mut heir);
+    assert_eq!(left(&heir), 1);
+    // Both creatures hit seat 0 at once: the second hit is by the monarch's creature.
+    let mut asked = 0;
+    fight(&mut g, 0, &bears, &[], |g| {
+        if g.pending == Pending::ChooseTarget(1) {
+            asked += 1;
+            return target(2);
+        }
+        first(g)
+    });
+    assert_eq!(monarch(&g), Some(1));
+    assert_eq!((asked, left(&g)), (1, 1));
+}
+
+#[test]
+fn a_goaded_creature_goes_around_ramonda() {
+    for n in [3, 4] {
+        let mut g = multi(n);
+        let ramonda = put(&mut g, 1, "Queen Mother Ramonda");
+        let bear = put(&mut g, 2, "Grizzly Bears");
+        let decorum = hand(&mut g, 0, "Disrupt Decorum");
+        cast_with(&mut g, decorum, first);
+        assert!(g.is_goaded(bear));
+        g.monarch = Some((1, ramonda));
+        attacks_of(&mut g, 5, 2);
+        // Not seat 0, who goaded it, unless there's nobody else.
+        let only = if n == 3 { 0 } else { 3 };
+        assert_eq!(g.legal_actions(), [Action::AttackPlayer(bear, only)], "{n} seats");
+        // Without a monarch, seat 1 it may be.
+        g.monarch = None;
+        assert!(g.legal_actions().contains(&Action::AttackPlayer(bear, 1)));
+    }
+}
+
+#[test]
+fn an_encore_token_that_cant_attack_the_monarch_is_free_to_attack_others() {
+    let mut g = multi(4);
+    let ramonda = put(&mut g, 2, "Queen Mother Ramonda");
+    g.monarch = Some((2, ramonda));
+    let card = graveyard(&mut g, 0, "Kangee's Lieutenant");
+    act(&mut g, Action::Activate(card, 0));
+    settle(&mut g);
+    let made = tokens(&g, 0, "Kangee's Lieutenant");
+    assert_eq!(made.len(), 3);
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    let at = |g: &Game, c: ObjId| -> Vec<usize> {
+        let legal = g.legal_actions();
+        (1..4)
+            .filter(|&q| legal.contains(&Action::AttackPlayer(c, q)))
+            .collect()
+    };
+    assert_eq!(at(&g, made[0]), [1]);
+    assert_eq!(at(&g, made[1]), [1, 3], "the one for seat 2");
+    assert_eq!(at(&g, made[2]), [3]);
+    act(&mut g, Action::AttackPlayer(made[0], 1));
+    assert!(!g.legal_actions().contains(&Action::FinishAttacks));
+    act(&mut g, Action::AttackPlayer(made[2], 3));
+    assert!(g.legal_actions().contains(&Action::FinishAttacks));
+}
+
+#[test]
+fn a_commanders_damage_that_costs_no_life_is_counted_once() {
+    let mut g = multi(4);
+    let archon = put(&mut g, 0, "Archon of Coronation");
+    let boss = put(&mut g, 2, "Grizzly Bears");
+    g.commanders[2] = Some(boss);
+    g.monarch = Some((0, archon));
+    attacks_of(&mut g, 5, 2);
+    assert_eq!(change(&mut g, |g| fight(g, 0, &[boss], &[], first)), [0; 4]);
+    assert_eq!(g.commander_damage[0], 2);
+    // Seat 2 is the monarch by then: this damage costs life, and counts as ever.
+    attacks_of(&mut g, 9, 2);
+    assert_eq!(
+        change(&mut g, |g| fight(g, 0, &[boss], &[], first)),
+        [-2, 0, 0, 0]
+    );
+    assert_eq!(g.commander_damage[0], 4);
+    assert!(g.commander_damage_from.contains(&(boss, 0, 4)));
+}
