@@ -172,6 +172,10 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 lane P5: statics and effects for groups of permanents (game/w4c_p5.rs).
+pub mod w4c_p5;
+// Push 4 lane "scope": more for groups of permanents (game/w4c_scope.rs).
+pub mod w4c_scope;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3634,6 +3638,10 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Push 4, lane counters (game/w4c_counters.rs).
     pub w4c_counters: w4c_counters::W4cCountersState,
+    /// Push 4 lane P5: group statics (game/w4c_p5.rs).
+    pub w4c_p5: w4c_p5::W4cP5State,
+    /// Push 4 lane "scope" (game/w4c_scope.rs).
+    pub w4c_scope: w4c_scope::W4cScopeState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4155,6 +4163,8 @@ impl Game {
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
             w4c_counters: w4c_counters::W4cCountersState::default(),
+            w4c_p5: w4c_p5::W4cP5State::default(),
+            w4c_scope: w4c_scope::W4cScopeState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4364,6 +4374,8 @@ impl Game {
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4c_p5_note_def(def); // game/w4c_p5.rs
+        self.w4c_scope_note_def(def); // game/w4c_scope.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
@@ -5507,6 +5519,7 @@ impl Game {
                                         .as_deref()
                                         .is_some_and(|t| self.has_base_subtype(id, t))
                             }
+                            Scope::W4cP5(g) => self.w4c_p5_applies(&g, src, id), // game/w4c_p5.rs
                         };
                         if !applies {
                             // The condition only matters where the scope does; reading it anyway
@@ -5875,6 +5888,11 @@ impl Game {
         } else {
             k
         };
+        let k = if self.w4c_scope_hexless(id) {
+            k.without(Keywords::HEXPROOF.with(Keywords::SHROUD))
+        } else {
+            k
+        }; // Arcane Lighthouse: "can't have", so after everything that gives them (game/w4c_scope.rs)
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -5918,6 +5936,9 @@ impl Game {
             for (i, x) in s.protection.iter().enumerate() {
                 p[i] |= *x;
             }
+        }
+        if self.w4c_scope.protects {
+            self.w4c_scope_protection_colors(id, &mut p); // Voice of All (game/w4c_scope.rs)
         }
         p
     }
@@ -5988,6 +6009,12 @@ impl Game {
         }
         if self.attached_type_protected(id, source) {
             return true; // Unquestioned Authority: protection from creatures
+        }
+        if self.w4c_p5.guards && self.w4c_p5_protected(id, source) {
+            return true; // Feline Sovereign: protection from Dogs (game/w4c_p5.rs)
+        }
+        if self.w4c_scope.protects && self.w4c_scope_protected(id, source) {
+            return true; // Pristine Angel: protection from artifacts (game/w4c_scope.rs)
         }
         if self.lpdk_aura_subtype_protected(id, source) {
             return true; // Katilda's Rising Dawn: protection from Vampires (game/lp_dk.rs)
@@ -7276,6 +7303,9 @@ impl Game {
         let o = self.obj(x);
         if o.zone != Zone::Battlefield || o.controller == item.controller || self.turn == 0 {
             return false;
+        }
+        if self.w4c_scope_hexless(x) {
+            return false; // Arcane Lighthouse (game/w4c_scope.rs)
         }
         let c = self.colors_of(item.source);
         self.hexproof_from_colors_eot
@@ -9879,6 +9909,7 @@ impl Game {
                 || self.lpf_enters_tapped(id, controller_now)
                 || (!self.lppa.watch.is_empty() && self.lppa_censor_taps(id))
             // Phyrexian Censor
+                || self.w4c_scope_enters_tapped(id)
                 || self.lppb_enters_tapped(id, controller_now)
             // Archon of Emeria (game/lp_pb.rs)
                 || (!self.lppb.g5.inquisitor.is_empty()
@@ -11649,6 +11680,7 @@ impl Game {
         }
         let from_instant = matches!(item.kind, StackKind::Spell | StackKind::SpellCopy)
             && self.types_of(item.source).instant;
+        let from_instant = from_instant && !self.w4c_scope_hexless(x); // Arcane Lighthouse
         if from_instant && self.def_of(x).hexproof_from_instants && self.obj(x).controller != item.controller
         {
             return false;
@@ -11670,6 +11702,7 @@ impl Game {
         if o.zone == Zone::Battlefield
             && o.controller != item.controller
             && self.colors_of(item.source).iter().filter(|&&b| b).count() == 1
+            && !self.w4c_scope_hexless(x)
             && self.battlefield.iter().any(|&e| {
                 self.def_of(e).equipped_hexproof_from_monocolored
                     && self.obj(e).attached_to == Some((x, o.zcc))
@@ -17853,6 +17886,7 @@ impl Game {
                 && self
                     .permanents(self.obj(blocker).controller)
                     .any(|x| self.types_of(x).land && self.has_subtype(x, "Island")))
+            || (self.w4c_p5.walks && self.w4c_p5_landwalk(attacker, blocker)) // Goblin King (game/w4c_p5.rs)
             || (self.lppa_nonbasic_landwalk(attacker)
                 && self.permanents(self.obj(blocker).controller).any(|x| {
                     let t = self.types_of(x);
@@ -19413,6 +19447,9 @@ impl Game {
                 }
                 if self.w3cf.on {
                     self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
+                }
+                if self.w4c_scope.attacks {
+                    self.w4c_scope_attacks_declared(); // Duskana (game/w4c_scope.rs)
                 }
                 self.attack_triggers_again(before);
                 self.passes = 0;
@@ -21757,6 +21794,9 @@ impl Game {
                         },
                         ..Game::casting(id, controller)
                     });
+                }
+                if self.w4c_p5.on {
+                    self.w4c_p5_ward(id, item.source); // Flowering of the White Tree (game/w4c_p5.rs)
                 }
                 if let Some(cost) = self.def_of(id).ward {
                     self.triggered.push(StackItem {
@@ -39554,8 +39594,10 @@ impl Game {
                 }
                 self.draw(p);
             }
-            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
-            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW4cP5(e) => self.w4c_p5_effect(item, legal, e), // game/w4c_p5.rs
+            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e),    // game/w3c_k.rs
+            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e),    // game/w3c_g.rs
+            Effect::LaneW4cScope(e) => self.w4c_scope_effect(item, legal, e), // game/w4c_scope.rs
         }
     }
 
@@ -40069,6 +40111,9 @@ impl Game {
 
     /// CR 701.8: destroy moves a permanent to its owner's graveyard, unless it is indestructible.
     fn destroy(&mut self, id: ObjId) {
+        if self.w4c_p5.shields && self.w4c_p5_spared(id) {
+            return; // Bastion Protector destroyed by the same effect (game/w4c_p5.rs)
+        }
         if self.keywords(id).has(Keywords::INDESTRUCTIBLE) {
             return;
         }
@@ -40118,6 +40163,9 @@ impl Game {
 
     /// "Destroy ... It can't be regenerated."
     fn destroy_no_regen(&mut self, id: ObjId) {
+        if self.w4c_p5.shields && self.w4c_p5_spared(id) {
+            return; // Bastion Protector destroyed by the same effect (game/w4c_p5.rs)
+        }
         if !self.keywords(id).has(Keywords::INDESTRUCTIBLE) && self.use_shield_counter(id) {
             return;
         }
@@ -41932,6 +41980,9 @@ impl Game {
                     t.about = q; // "that player" (Angel of Destiny)
                 }
             }
+        }
+        if self.w4c_p5.hits {
+            self.w4c_p5_group_hits(events_before); // Feline Sovereign (game/w4c_p5.rs)
         }
         self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
         self.mppd_hit_players(&hit_player); // Hydra Omnivore, more than two players (game/mp_pd.rs)
