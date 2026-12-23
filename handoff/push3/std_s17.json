@@ -1,0 +1,450 @@
+[
+{
+"set": "msh",
+"name": "Los Diablos Missile Base"
+},
+{
+"set": "sos",
+"name": "Ral Zarek, Guest Lecturer"
+},
+{
+"set": "sos",
+"name": "Practiced Offense"
+},
+{
+"set": "sos",
+"name": "Grave Researcher // Reanimate"
+},
+{
+"set": "sos",
+"name": "Molten-Core Maestro"
+},
+{
+"set": "sos",
+"name": "Berta, Wise Extrapolator"
+},
+{
+"set": "sos",
+"name": "Resonating Lute"
+},
+{
+"set": "sos",
+"name": "Sundering Archaic"
+},
+{
+"set": "sos",
+"name": "Quill-Blade Laureate // Twofold Intent"
+},
+{
+"set": "sos",
+"name": "Encouraging Aviator // Jump"
+},
+{
+"set": "sos",
+"name": "Tester of the Tangential"
+},
+{
+"set": "sos",
+"name": "Lecturing Scornmage"
+},
+{
+"set": "sos",
+"name": "Duel Tactics"
+},
+{
+"set": "sos",
+"name": "Aberrant Manawurm"
+},
+{
+"set": "sos",
+"name": "Thornfist Striker"
+},
+{
+"set": "sos",
+"name": "Fractal Tender"
+},
+{
+"set": "sos",
+"name": "Paradox Surveyor"
+},
+{
+"set": "sos",
+"name": "Snooping Page"
+},
+{
+"set": "sos",
+"name": "Diary of Dreams"
+},
+{
+"set": "sos",
+"name": "Elite Interceptor // Rejoinder"
+},
+{
+"set": "sos",
+"name": "Banishing Betrayal"
+},
+{
+"set": "sos",
+"name": "Spellbook Seeker // Careful Study"
+},
+{
+"set": "sos",
+"name": "Pull from the Grave"
+},
+{
+"set": "sos",
+"name": "Rearing Embermare"
+},
+{
+"set": "sos",
+"name": "Efflorescence"
+},
+{
+"set": "sos",
+"name": "Wild Hypothesis"
+},
+{
+"set": "sos",
+"name": "Pest Mascot"
+},
+{
+"set": "sos",
+"name": "Biblioplex Tomekeeper"
+},
+{
+"set": "tmt",
+"name": "Turtles in Time"
+},
+{
+"set": "tmt",
+"name": "Krang, Utrom Warlord"
+},
+{
+"set": "tmt",
+"name": "April O'Neil, Hacktivist"
+},
+{
+"set": "tmt",
+"name": "Madame Null, Power Broker"
+},
+{
+"set": "tmt",
+"name": "Raphael, the Nightwatcher"
+},
+{
+"set": "tmt",
+"name": "Turtle Power!"
+},
+{
+"set": "tmt",
+"name": "Tokka & Rahzar, Terrible Twos"
+},
+{
+"set": "tmt",
+"name": "Koya, Death from Above"
+},
+{
+"set": "tmt",
+"name": "Donatello's Technique"
+},
+{
+"set": "tmt",
+"name": "Paramecia Coloniex"
+},
+{
+"set": "tmt",
+"name": "Jennika's Technique"
+},
+{
+"set": "tmt",
+"name": "Saved by the Shell"
+},
+{
+"set": "tmt",
+"name": "Karai's Technique"
+},
+{
+"set": "tmt",
+"name": "April O'Neil, Kunoichi Trainee"
+},
+{
+"set": "tmt",
+"name": "Buzz Bots"
+},
+{
+"set": "tmt",
+"name": "Anchovy & Banana Pizza"
+},
+{
+"set": "tmt",
+"name": "Stomped by the Foot"
+},
+{
+"set": "tmt",
+"name": "Purple Dragon Punks"
+},
+{
+"set": "tmt",
+"name": "Primordial Pachyderm"
+},
+{
+"set": "tmt",
+"name": "Ice Cream Kitty"
+},
+{
+"set": "tmt",
+"name": "Dimension X"
+},
+{
+"set": "ecl",
+"name": "Soul Immolation"
+},
+{
+"set": "ecl",
+"name": "Rhys, the Evermore"
+},
+{
+"set": "ecl",
+"name": "Mornsong Aria"
+},
+{
+"set": "ecl",
+"name": "Ashling's Command"
+},
+{
+"set": "ecl",
+"name": "Raiding Schemes"
+},
+{
+"set": "ecl",
+"name": "Flock Impostor"
+},
+{
+"set": "ecl",
+"name": "Glamer Gifter"
+},
+{
+"set": "ecl",
+"name": "Tanufel Rimespeaker"
+},
+{
+"set": "ecl",
+"name": "Mudbutton Cursetosser"
+},
+{
+"set": "ecl",
+"name": "Explosive Prodigy"
+},
+{
+"set": "ecl",
+"name": "Sting-Slinger"
+},
+{
+"set": "ecl",
+"name": "Thoughtweft Charge"
+},
+{
+"set": "ecl",
+"name": "Noggle Robber"
+},
+{
+"set": "ecl",
+"name": "Goldmeadow Nomad"
+},
+{
+"set": "ecl",
+"name": "Wanderbrine Preacher"
+},
+{
+"set": "ecl",
+"name": "Auntie's Sentence"
+},
+{
+"set": "ecl",
+"name": "Boneclub Berserker"
+},
+{
+"set": "ecl",
+"name": "Gristle Glutton"
+},
+{
+"set": "ecl",
+"name": "Safewright Cavalry"
+},
+{
+"set": "ecl",
+"name": "Merrow Skyswimmer"
+},
+{
+"set": "tla",
+"name": "The Legend of Kuruk // Avatar Kuruk"
+},
+{
+"set": "tla",
+"name": "The Legend of Kyoshi // Avatar Kyoshi"
+},
+{
+"set": "tla",
+"name": "The Mechanist, Aerial Artisan"
+},
+{
+"set": "tla",
+"name": "The Fire Nation Drill"
+},
+{
+"set": "tla",
+"name": "Avatar Destiny"
+},
+{
+"set": "tla",
+"name": "Beifong's Bounty Hunters"
+},
+{
+"set": "tla",
+"name": "The Lion-Turtle"
+},
+{
+"set": "tla",
+"name": "Energybending"
+},
+{
+"set": "tla",
+"name": "Gather the White Lotus"
+},
+{
+"set": "tla",
+"name": "Water Tribe Rallier"
+},
+{
+"set": "tla",
+"name": "Knowledge Seeker"
+},
+{
+"set": "tla",
+"name": "Azula, On the Hunt"
+},
+{
+"set": "tla",
+"name": "June, Bounty Hunter"
+},
+{
+"set": "tla",
+"name": "The Cave of Two Lovers"
+},
+{
+"set": "tla",
+"name": "Jet's Brainwashing"
+},
+{
+"set": "tla",
+"name": "Allies at Last"
+},
+{
+"set": "tla",
+"name": "Kyoshi Island Plaza"
+},
+{
+"set": "tla",
+"name": "Air Nomad Legacy"
+},
+{
+"set": "tla",
+"name": "Hei Bai, Spirit of Balance"
+},
+{
+"set": "tla",
+"name": "Tolls of War"
+},
+{
+"set": "tla",
+"name": "Airbending Lesson"
+},
+{
+"set": "tla",
+"name": "Rabaroo Troop"
+},
+{
+"set": "tla",
+"name": "Geyser Leaper"
+},
+{
+"set": "tla",
+"name": "Waterbending Lesson"
+},
+{
+"set": "tla",
+"name": "Deadly Precision"
+},
+{
+"set": "tla",
+"name": "Bumi Bash"
+},
+{
+"set": "tla",
+"name": "Rough Rhino Cavalry"
+},
+{
+"set": "tla",
+"name": "Rebellious Captives"
+},
+{
+"set": "tla",
+"name": "Earth Village Ruffians"
+},
+{
+"set": "tla",
+"name": "Airship Engine Room"
+},
+{
+"set": "tla",
+"name": "Serpent's Pass"
+},
+{
+"set": "spm",
+"name": "Gwen Stacy // Ghost-Spider"
+},
+{
+"set": "spm",
+"name": "Friendly Neighborhood"
+},
+{
+"set": "spm",
+"name": "Lady Octopus, Inspired Inventor"
+},
+{
+"set": "spm",
+"name": "Villainous Wrath"
+},
+{
+"set": "spm",
+"name": "Radioactive Spider"
+},
+{
+"set": "spm",
+"name": "Jackal, Genius Geneticist"
+},
+{
+"set": "spm",
+"name": "Superior Spider-Man"
+},
+{
+"set": "spm",
+"name": "Oscorp Industries"
+},
+{
+"set": "spm",
+"name": "Web-Shooters"
+},
+{
+"set": "spm",
+"name": "Sandman's Quicksand"
+},
+{
+"set": "spm",
+"name": "Shocker, Unshakable"
+},
+{
+"set": "spm",
+"name": "Terrific Team-Up"
+}
+]

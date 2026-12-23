@@ -1,0 +1,450 @@
+[
+{
+"set": "spm",
+"name": "SP//dr, Piloted by Peni"
+},
+{
+"set": "spm",
+"name": "Spider-Slayer, Hatred Honed"
+},
+{
+"set": "spm",
+"name": "Starling, Aerial Ally"
+},
+{
+"set": "spm",
+"name": "Oscorp Research Team"
+},
+{
+"set": "spm",
+"name": "Scorpion's Sting"
+},
+{
+"set": "spm",
+"name": "Romantic Rendezvous"
+},
+{
+"set": "spm",
+"name": "Kraven's Cats"
+},
+{
+"set": "spm",
+"name": "Pumpkin Bombardment"
+},
+{
+"set": "spm",
+"name": "Spider-Bot"
+},
+{
+"set": "eoe",
+"name": "Quantum Riddler"
+},
+{
+"set": "eoe",
+"name": "The Endstone"
+},
+{
+"set": "eoe",
+"name": "Pinnacle Starcage"
+},
+{
+"set": "eoe",
+"name": "Starwinder"
+},
+{
+"set": "eoe",
+"name": "Zero Point Ballad"
+},
+{
+"set": "eoe",
+"name": "Weapons Manufacturing"
+},
+{
+"set": "eoe",
+"name": "Mutinous Massacre"
+},
+{
+"set": "eoe",
+"name": "All-Fates Stalker"
+},
+{
+"set": "eoe",
+"name": "Rayblade Trooper"
+},
+{
+"set": "eoe",
+"name": "Atomic Microsizer"
+},
+{
+"set": "eoe",
+"name": "Mouth of the Storm"
+},
+{
+"set": "eoe",
+"name": "Blade of the Swarm"
+},
+{
+"set": "eoe",
+"name": "Monoist Sentry"
+},
+{
+"set": "eoe",
+"name": "Debris Field Crusher"
+},
+{
+"set": "eoe",
+"name": "Remnant Elemental"
+},
+{
+"set": "eoe",
+"name": "Broodguard Elite"
+},
+{
+"set": "eoe",
+"name": "Larval Scoutlander"
+},
+{
+"set": "eoe",
+"name": "Alpharael, Dreaming Acolyte"
+},
+{
+"set": "eoe",
+"name": "Syr Vondam, the Lucent"
+},
+{
+"set": "eoe",
+"name": "Dockworker Drone"
+},
+{
+"set": "eoe",
+"name": "Starfighter Pilot"
+},
+{
+"set": "eoe",
+"name": "Illvoi Galeblade"
+},
+{
+"set": "eoe",
+"name": "Selfcraft Mechan"
+},
+{
+"set": "eoe",
+"name": "Embrace Oblivion"
+},
+{
+"set": "eoe",
+"name": "Temporal Intervention"
+},
+{
+"set": "eoe",
+"name": "Melded Moxite"
+},
+{
+"set": "eoe",
+"name": "Biosynthic Burst"
+},
+{
+"set": "eoe",
+"name": "Intrepid Tenderfoot"
+},
+{
+"set": "eoe",
+"name": "Pinnacle Kill-Ship"
+},
+{
+"set": "fin",
+"name": "Kefka, Court Mage // Kefka, Ruler of Ruin"
+},
+{
+"set": "fin",
+"name": "Minwu, White Mage"
+},
+{
+"set": "fin",
+"name": "Memories Returning"
+},
+{
+"set": "fin",
+"name": "Ninja's Blades"
+},
+{
+"set": "fin",
+"name": "Triple Triad"
+},
+{
+"set": "fin",
+"name": "Summoner's Grimoire"
+},
+{
+"set": "fin",
+"name": "Noctis, Prince of Lucis"
+},
+{
+"set": "fin",
+"name": "Clive's Hideaway"
+},
+{
+"set": "fin",
+"name": "Seymour Flux"
+},
+{
+"set": "fin",
+"name": "Auron's Inspiration"
+},
+{
+"set": "fin",
+"name": "Sidequest: Catch a Fish // Cooking Campsite"
+},
+{
+"set": "fin",
+"name": "The Prima Vista"
+},
+{
+"set": "fin",
+"name": "Thief's Knife"
+},
+{
+"set": "fin",
+"name": "The Final Days"
+},
+{
+"set": "fin",
+"name": "Tonberry"
+},
+{
+"set": "fin",
+"name": "Samurai's Katana"
+},
+{
+"set": "fin",
+"name": "Coliseum Behemoth"
+},
+{
+"set": "fin",
+"name": "Black Waltz No. 3"
+},
+{
+"set": "fin",
+"name": "Gladiolus Amicitia"
+},
+{
+"set": "fin",
+"name": "Shantotto, Tactician Magician"
+},
+{
+"set": "fin",
+"name": "Ring of the Lucii"
+},
+{
+"set": "fin",
+"name": "Fate of the Sun-Cryst"
+},
+{
+"set": "fin",
+"name": "You're Not Alone"
+},
+{
+"set": "fin",
+"name": "Rook Turret"
+},
+{
+"set": "fin",
+"name": "Malboro"
+},
+{
+"set": "fin",
+"name": "Blazing Bomb"
+},
+{
+"set": "fin",
+"name": "Summon: G.F. Ifrit"
+},
+{
+"set": "fin",
+"name": "Chocobo Kick"
+},
+{
+"set": "fin",
+"name": "Adventurer's Airship"
+},
+{
+"set": "fin",
+"name": "Adventurer's Inn"
+},
+{
+"set": "fin",
+"name": "Sharlayan, Nation of Scholars"
+},
+{
+"set": "dft",
+"name": "The Speed Demon"
+},
+{
+"set": "dft",
+"name": "Mimeoplasm, Revered One"
+},
+{
+"set": "dft",
+"name": "Guardian Sunmare"
+},
+{
+"set": "dft",
+"name": "Unstoppable Plan"
+},
+{
+"set": "dft",
+"name": "Boommobile"
+},
+{
+"set": "dft",
+"name": "Lumbering Worldwagon"
+},
+{
+"set": "dft",
+"name": "Kolodin, Triumph Caster"
+},
+{
+"set": "dft",
+"name": "Air Response Unit"
+},
+{
+"set": "dft",
+"name": "Nesting Bot"
+},
+{
+"set": "dft",
+"name": "Diversion Unit"
+},
+{
+"set": "dft",
+"name": "Ancient Vendetta"
+},
+{
+"set": "dft",
+"name": "Momentum Breaker"
+},
+{
+"set": "dft",
+"name": "Fuel the Flames"
+},
+{
+"set": "dft",
+"name": "Spire Mechcycle"
+},
+{
+"set": "dft",
+"name": "Greenbelt Guardian"
+},
+{
+"set": "dft",
+"name": "Boosted Sloop"
+},
+{
+"set": "dft",
+"name": "Guidelight Pathmaker"
+},
+{
+"set": "dft",
+"name": "Veteran Beastrider"
+},
+{
+"set": "dft",
+"name": "Reef Roads"
+},
+{
+"set": "dft",
+"name": "Interface Ace"
+},
+{
+"set": "dft",
+"name": "Voyager Quickwelder"
+},
+{
+"set": "dft",
+"name": "Keen Buccaneer"
+},
+{
+"set": "dft",
+"name": "Deathless Pilot"
+},
+{
+"set": "dft",
+"name": "Risky Shortcut"
+},
+{
+"set": "dft",
+"name": "Dynamite Diver"
+},
+{
+"set": "dft",
+"name": "Thunderhead Gunner"
+},
+{
+"set": "dft",
+"name": "Pothole Mole"
+},
+{
+"set": "dft",
+"name": "Guidelight Matrix"
+},
+{
+"set": "fdn",
+"name": "Finale of Revelation"
+},
+{
+"set": "fdn",
+"name": "Aggressive Mammoth"
+},
+{
+"set": "fdn",
+"name": "Ovika, Enigma Goliath"
+},
+{
+"set": "fdn",
+"name": "Elspeth's Smite"
+},
+{
+"set": "fdn",
+"name": "Deadly Plot"
+},
+{
+"set": "fdn",
+"name": "Knight of Grace"
+},
+{
+"set": "fdn",
+"name": "Deathmark"
+},
+{
+"set": "fdn",
+"name": "Gnarlback Rhino"
+},
+{
+"set": "fdn",
+"name": "Sorcerous Spyglass"
+},
+{
+"set": "fdn",
+"name": "Diamond Mare"
+},
+{
+"set": "fdn",
+"name": "Starlight Snare"
+},
+{
+"set": "fdn",
+"name": "Vampire Neonate"
+},
+{
+"set": "fdn",
+"name": "Swab Goblin"
+},
+{
+"set": "fdn",
+"name": "Uncharted Haven"
+},
+{
+"set": "fdn",
+"name": "Viashino Pyromancer"
+}
+]

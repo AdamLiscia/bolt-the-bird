@@ -3304,6 +3304,21 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_s12::script(name))
         .or_else(|| w3_s13::script(name))
         .or_else(|| w3_s14::script(name))
+        .or_else(|| w3_s15::script(name))
+        .or_else(|| w3_s16::script(name))
+        .or_else(|| w3_s17::script(name))
+        .or_else(|| w3_s18::script(name))
+        .or_else(|| w3_tok::script(name))
+        .or_else(|| w3_c_k::script(name))
+        .or_else(|| w3_c_p::script(name))
+        .or_else(|| w3_c_b::script(name))
+        .or_else(|| w3_c_a::script(name))
+        .or_else(|| w3_c_c::script(name))
+        .or_else(|| w3_c_d::script(name))
+        .or_else(|| w3_c_e::script(name))
+        .or_else(|| w3_c_f::script(name))
+        .or_else(|| w3_c_g::script(name))
+        .or_else(|| w3_c_h::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -3687,6 +3702,36 @@ mod w3_s13;
 pub use w3_s13::W3_S13_SCRIPTED;
 mod w3_s14;
 pub use w3_s14::W3_S14_SCRIPTED;
+mod w3_s15;
+pub use w3_s15::W3_S15_SCRIPTED;
+mod w3_s16;
+pub use w3_s16::W3_S16_SCRIPTED;
+mod w3_s17;
+pub use w3_s17::W3_S17_SCRIPTED;
+mod w3_s18;
+pub use w3_s18::W3_S18_SCRIPTED;
+mod w3_tok;
+pub use w3_tok::W3_TOK_SCRIPTED;
+mod w3_c_k;
+pub use w3_c_k::W3_C_K_SCRIPTED;
+mod w3_c_p;
+pub use w3_c_p::W3_C_P_SCRIPTED;
+mod w3_c_b;
+pub use w3_c_b::W3_C_B_SCRIPTED;
+mod w3_c_a;
+pub use w3_c_a::W3_C_A_SCRIPTED;
+mod w3_c_c;
+pub use w3_c_c::W3_C_C_SCRIPTED;
+mod w3_c_d;
+pub use w3_c_d::W3_C_D_SCRIPTED;
+mod w3_c_e;
+pub use w3_c_e::W3_C_E_SCRIPTED;
+mod w3_c_f;
+pub use w3_c_f::W3_C_F_SCRIPTED;
+mod w3_c_g;
+pub use w3_c_g::W3_C_G_SCRIPTED;
+mod w3_c_h;
+pub use w3_c_h::W3_C_H_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -7536,6 +7581,21 @@ mod one_script_per_card {
             ("w3_s12", W3_S12_SCRIPTED),
             ("w3_s13", W3_S13_SCRIPTED),
             ("w3_s14", W3_S14_SCRIPTED),
+            ("w3_s15", W3_S15_SCRIPTED),
+            ("w3_s16", W3_S16_SCRIPTED),
+            ("w3_s17", W3_S17_SCRIPTED),
+            ("w3_s18", W3_S18_SCRIPTED),
+            ("w3_tok", W3_TOK_SCRIPTED),
+            ("w3_c_k", W3_C_K_SCRIPTED),
+            ("w3_c_p", W3_C_P_SCRIPTED),
+            ("w3_c_b", W3_C_B_SCRIPTED),
+            ("w3_c_a", W3_C_A_SCRIPTED),
+            ("w3_c_c", W3_C_C_SCRIPTED),
+            ("w3_c_d", W3_C_D_SCRIPTED),
+            ("w3_c_e", W3_C_E_SCRIPTED),
+            ("w3_c_f", W3_C_F_SCRIPTED),
+            ("w3_c_g", W3_C_G_SCRIPTED),
+            ("w3_c_h", W3_C_H_SCRIPTED),
         ]
     }
 

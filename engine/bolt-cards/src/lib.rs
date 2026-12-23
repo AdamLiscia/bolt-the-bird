@@ -1338,6 +1338,21 @@ mod tests {
             scripts::W3_S12_SCRIPTED,
             scripts::W3_S13_SCRIPTED,
             scripts::W3_S14_SCRIPTED,
+            scripts::W3_S15_SCRIPTED,
+            scripts::W3_S16_SCRIPTED,
+            scripts::W3_S17_SCRIPTED,
+            scripts::W3_S18_SCRIPTED,
+            scripts::W3_TOK_SCRIPTED,
+            scripts::W3_C_K_SCRIPTED,
+            scripts::W3_C_P_SCRIPTED,
+            scripts::W3_C_B_SCRIPTED,
+            scripts::W3_C_A_SCRIPTED,
+            scripts::W3_C_C_SCRIPTED,
+            scripts::W3_C_D_SCRIPTED,
+            scripts::W3_C_E_SCRIPTED,
+            scripts::W3_C_F_SCRIPTED,
+            scripts::W3_C_G_SCRIPTED,
+            scripts::W3_C_H_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
