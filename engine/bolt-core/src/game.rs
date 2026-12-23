@@ -12529,6 +12529,9 @@ impl Game {
                 },
             ));
         }
+        if self.obj(c).cast_free && !from_graveyard {
+            self.w4c_bugs14_free_modes(p, c, &mut v); // game/w4c_bugs14.rs
+        }
         v
     }
 
@@ -13182,8 +13185,9 @@ impl Game {
             || (in_hand
                 && (self.lppa.cast_from_hand_free[p]
                     || self.permanents(p).any(|x| self.def_of(x).free_from_hand))))
-            && mode.x == 0
-            && !mode.alt
+            && (mode.x == 0 || Game::w4c_bugs14_x_is_a_count(def, mode)) // game/w4c_bugs14.rs
+            && (!mode.alt || self.w4c_bugs14_prototype(p, c, mode))
+            && !(mode.kicked && def.zones.w4b14_overload)
             && !mode.flashback;
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
@@ -13849,6 +13853,9 @@ impl Game {
     fn x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode, x: u8) -> bool {
         if x == 0 && self.def_of(card).zones.lpn_x_cant_be_zero {
             return false; // "X can't be 0." (Mind Grind, lane N)
+        }
+        if x > 0 && self.obj(card).cast_free && self.def_of(card).cost.x > 0 {
+            return false; // CR 107.3b (lane bugs14)
         }
         if !self.mode_affordable(p, card, CastMode { x, ..mode }) {
             return false;

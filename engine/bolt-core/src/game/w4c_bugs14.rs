@@ -4,6 +4,7 @@
 //!   creature that has left still explores.
 //! - Only `Game::mill` mills: "whenever ... milled" doesn't see a surveil (CR 701.25a).
 //! - A Saga's chapters don't trigger from it entering, so Yarok and the like don't double them.
+//! - A card cast without paying its mana cost has X = 0 and no alternative cost.
 
 use super::*;
 
@@ -28,6 +29,47 @@ impl Game {
         };
         let when = self.def_of(item.source).triggers.get(k).map(|t| t.when);
         matches!(when, Some(When::Chapter(_)))
+    }
+
+    // ---- Cast without paying its mana cost ----
+
+    /// Whether `mode.x` counts an additional cost (multikicker, squad, "pay X life") and isn't the
+    /// {X} of a mana cost: those stay possible for a spell cast free (CR 118.9d).
+    pub(super) fn w4c_bugs14_x_is_a_count(def: &CardDef, mode: CastMode) -> bool {
+        def.cost.x == 0 && mode.mode != Some(OMEN_MODE)
+    }
+
+    /// Whether `mode` casts `c` prototyped: a choice, not an alternative cost (CR 719.3a), so it can
+    /// be cast free that way.
+    pub(super) fn w4c_bugs14_prototype(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        let def = self.def_of(c);
+        mode.alt
+            && mode.extra.is_none()
+            && def.mana_ext.prototype.is_some()
+            && def.alt_cost.is_none()
+            && !self.lpns.miracle_casts.contains(&c)
+            && !(self.lppb.g5.alt_seen && self.g5_alt_cost_for(p, c).is_some())
+    }
+
+    /// The ways to cast `c` without paying its mana cost: X is 0 (CR 107.3b), and no other
+    /// alternative cost (CR 118.9a).
+    pub(super) fn w4c_bugs14_free_modes(&self, p: PlayerId, c: ObjId, v: &mut Vec<(Action, CastMode)>) {
+        let def = self.def_of(c);
+        // The cards whose `mode.extra` pays an alternative cost (`Game::spell_cost`'s `pitched`).
+        let pitch = def.pitch_not_your_turn.is_some()
+            || def.mana_ext.pitch_with_life.is_some()
+            || def.gr_pc.pitch_blue > 0
+            || def.mana_ext.alt_sacrifice_nontoken_color.is_some();
+        v.retain(|&(_, m)| {
+            (!m.alt || self.w4c_bugs14_prototype(p, c, m))
+                && !(pitch && m.extra.is_some())
+                && !(m.kicked && def.zones.w4b14_overload)
+                && (m.x == 0 || Game::w4c_bugs14_x_is_a_count(def, m))
+        });
+        if v.is_empty() && self.lppb_mayhem_ok(p, c) {
+            // `cast_modes_base` offers only the mayhem cost for a card discarded this turn.
+            v.push((Action::Cast(c), CastMode::default()));
+        }
     }
 
     // ---- Explore ----

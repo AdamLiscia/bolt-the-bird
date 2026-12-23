@@ -804,6 +804,9 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     if let Some(s) = scripts::script(&o.name) {
         if s.lines == rest.as_slice() {
             (s.build)(&mut def, tokens);
+            // Lane bugs14: overload scripted as a kicker is still an alternative cost.
+            def.zones.w4b14_overload =
+                def.kicker.is_some() && s.lines.iter().any(|l| l.starts_with("Overload"));
             claimed = true;
             if let (Some(face), Some(half)) = (&o.omen, def.omen.as_mut()) {
                 half.name = face.name.clone();

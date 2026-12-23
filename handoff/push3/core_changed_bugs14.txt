@@ -11,3 +11,9 @@ Raul, Trouble Shooter	bugs14: a surveilled card wasn't milled this turn
 
 # 2. A Saga's first chapter isn't doubled by "a permanent entering causes ... to trigger"
 @text	(permanent|land|artifact|creature|Bird you control|Wizard you control)[^.]* entering[^.]* causes a triggered ability	bugs14: doesn't double a Saga's chapters any more
+
+# 3. A spell cast without paying its mana cost: X is 0, no alternative cost; additional costs cost only themselves
+@text	(spells?|cards?|it|them|copy|copies)[^.]* without paying (its|their) mana costs?	bugs14: no X above 0 and no alternative cost for a card cast free; prototype, multikicker and "pay X life" are free but for themselves
+@text	\b(Cascade|Discover|Suspend|Rebound)\b	bugs14: no X above 0 and no alternative cost for a card cast free
+Omniscience	bugs14: overload costs its full cost, multikicker and "pay X life" spells cost no mana of their own, prototype is free
+Dracogenesis	bugs14: multikicker, "pay X life" and prototype spells are free but for the additional costs

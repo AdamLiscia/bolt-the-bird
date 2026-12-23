@@ -3424,6 +3424,10 @@ pub struct ZonesExt {
     pub lpn_creatures_you_control_have: Vec<Activated>,
     /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
     pub w3c_e: crate::game::w3c_e::W3cEExt,
+    /// Push 4 core, lane bugs14: overload (CR 702.96a, an alternative cost) scripted as a kicker of
+    /// the difference (Cyclonic Rift), so `kicked` isn't an additional cost. Set for every card with
+    /// an "Overload" line and a kicker as the card is built.
+    pub w4b14_overload: bool,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove
