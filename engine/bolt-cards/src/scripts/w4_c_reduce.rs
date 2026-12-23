@@ -3,8 +3,10 @@
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_reduce.rs.
 
 use super::*;
+use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWho};
 use bolt_core::{
-    LpHEffect, W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W4cReduceEffect,
+    LpHEffect, W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDSpellCost, W3cDSpells, W3cHCount, W3cHEffect,
+    W4cReduceEffect,
 };
 
 pub fn script(name: &str) -> Option<Script> {
@@ -88,6 +90,74 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].w3c_d_less = Some(W3cDAmount::If(W3cDCond::CardsInYourHandAtMost(1), 2));
             },
         ),
+        "Sentry Bot" => s(
+            &[
+                "Flash",
+                "This spell costs {1} less to cast for each creature attacking you.",
+                "When this creature enters, you get {E} for each creature attacking you.",
+                "At the beginning of combat on your turn, you may pay {E}{E}{E}. If you do, put a +1/+1 counter on each creature you control.",
+            ],
+            |d, _| {
+                d.keywords = d.keywords.with(Keywords::FLASH);
+                d.mana_ext.w3c_d.reduction = Some(W3cDAmount::Per(W3cDCount::CreaturesAttackingYou, 1));
+                let energy = W3cAEffect::Run(W3cACount::AttackersOf(W3cAWho::You), W3cADo::Energy).effect();
+                on(d, When::Enters, vec![], vec![energy]);
+                const THEN: &[Effect] = &[Effect::CountersAll { who: Who::You, n: 1 }];
+                let pay = Effect::LaneW3cH(W3cHEffect::MayPayEnergy { n: W3cHCount::Fixed(3), then: THEN });
+                on(d, When::BeginCombatYourTurn, vec![], vec![pay]);
+            },
+        ),
+        "Strong Back" => s(
+            &[
+                "Enchant creature",
+                "Equip abilities you activate that target enchanted creature cost {3} less to activate.",
+                "Aura spells you cast that target enchanted creature cost {3} less to cast.",
+                "Enchanted creature gets +2/+2 for each Aura and Equipment attached to it.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                let three = W3cDAmount::Flat(3);
+                let equips = W3cDAbilityCost::less(W3cDAbilities::EquipTargetingAttached, three);
+                d.mana_ext.w3c_d.ability_costs.push(equips);
+                let auras = W3cDSpellCost::less(W3cDSpells::AuraTargetingAttached, three);
+                d.mana_ext.w3c_d.spell_costs.push(auras);
+                attached(d, false, 2, 2, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(Scale::PerAuraOrEquipmentAttachedToIt);
+            },
+        ),
+        "Ephara's Dispersal" => s(
+            &[
+                "This spell costs {2} less to cast if it targets an attacking creature.",
+                "Return target creature to its owner's hand. Surveil 2.",
+            ],
+            |d, _| {
+                d.mana_ext.w3c_d.reduction = Some(W3cDAmount::If(W3cDCond::TargetsAttackingCreature, 2));
+                spell(d, vec![CREATURE], vec![Effect::Bounce(0), Effect::Surveil { n: 2 }]);
+            },
+        ),
+        "Price of Fame" => s(
+            &[
+                "This spell costs {2} less to cast if it targets a legendary creature.",
+                "Destroy target creature.",
+                "Surveil 2.",
+            ],
+            |d, _| {
+                d.mana_ext.w3c_d.reduction = Some(W3cDAmount::If(W3cDCond::TargetsLegendaryCreature, 2));
+                spell(d, vec![CREATURE], vec![Effect::Destroy(0), Effect::Surveil { n: 2 }]);
+            },
+        ),
+        "Savage Stomp" => s(
+            &[
+                "This spell costs {2} less to cast if it targets a Dinosaur you control.",
+                "Put a +1/+1 counter on target creature you control. Then that creature fights target creature you don't control.",
+            ],
+            |d, _| {
+                d.mana_ext.w3c_d.reduction = Some(W3cDAmount::If(W3cDCond::TargetsYour("Dinosaur"), 2));
+                let effects = vec![Effect::Counters { slot: 0, n: 1 }, Effect::FightBetween { a: 0, b: 1 }];
+                spell(d, vec![YOUR_CREATURE, OPP_CREATURE], effects);
+            },
+        ),
         _ => None,
     }
 }
@@ -100,4 +170,9 @@ pub const W4_C_REDUCE_SCRIPTED: &[&str] = &[
     "Blood for the Blood God!",
     "Hour of Revelation",
     "Arm-Mounted Anchor",
+    "Sentry Bot",
+    "Strong Back",
+    "Ephara's Dispersal",
+    "Price of Fame",
+    "Savage Stomp",
 ];

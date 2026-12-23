@@ -4,6 +4,10 @@
 //! Not here yet:
 //! Dragonkin Berserker: [needs:cost] boast ("activate only if this creature attacked this turn"), lane
 //! actcost2's; then its "boast abilities cost {1} less for each Dragon you control" is lane D's.
+//! Tezzeret, Betrayer of Flesh: [needs:cost] "the first activated ability of an artifact you activate
+//! each turn costs {2} less" counts mana abilities too, and those with a cost (Dimir Signet, Prismatic
+//! Lens: `CardDef::paid_mana`) are paid for in the mana solver, which has no cost changes. Also his -2:
+//! an artifact becomes a creature for good, a Vehicle keeping its own power and toughness.
 #![allow(
     dead_code,
     unused_imports,
@@ -556,5 +560,176 @@ fn arm_mounted_anchor_lets_you_keep_a_card_for_a_pirate() {
         act(&mut g, other);
         assert_eq!((zone(&g, opt), zone(&g, pirate)), (Zone::Graveyard, Zone::Hand));
         assert_eq!(cards_in_hand(&g, 0), 2);
+    }
+}
+
+/// Casts `card` at these targets and resolves everything.
+fn cast_at(g: &mut Game, card: ObjId, targets: &[ObjId]) {
+    act(g, Action::Cast(card));
+    for &t in targets {
+        act(g, Action::Target(obj(t)));
+    }
+    settle(g);
+}
+
+#[test]
+fn sentry_bot_counts_the_creatures_attacking_you() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bot = hand(&mut g, 0, "Sentry Bot");
+        costs(&g, 0, bot, &[("Plains", 5)]);
+        let q = far(n);
+        let mut attackers: Vec<(ObjId, usize)> = (0..2).map(|_| (put(&mut g, q, "Serra Angel"), 0)).collect();
+        if n > 2 {
+            attackers.push((put(&mut g, q, "Serra Angel"), 1)); // attacks someone else
+        }
+        turn_of(&mut g, q);
+        attack(&mut g, &attackers);
+        until_priority(&mut g, 0);
+        let before = g.players[0].energy;
+        costs(&g, 0, bot, &[("Plains", 3)]);
+        cast_with(&mut g, bot, first);
+        assert_eq!(zone(&g, bot), Zone::Battlefield);
+        assert_eq!(g.players[0].energy, before + 2);
+    }
+}
+
+#[test]
+fn sentry_bot_pays_three_energy_for_counters() {
+    let mut g = game2();
+    let bot = put(&mut g, 0, "Sentry Bot");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    for (energy, answer, counters) in [(2, None, 0), (3, Some(Action::No), 0), (4, Some(Action::Yes), 1)] {
+        let mut h = g.clone();
+        h.players[0].energy = energy;
+        while !matches!(h.pending, Pending::Decide(_) | Pending::DeclareAttackers(_)) {
+            act(&mut h, Action::PassPriority);
+        }
+        if let Some(a) = answer {
+            act(&mut h, a);
+        } else {
+            assert!(!can(&h, Action::Yes), "two aren't enough");
+        }
+        assert_eq!(h.players[0].energy, energy - 3 * counters as u32);
+        assert_eq!((h.obj(bot).counters, h.obj(elves).counters), (counters, counters));
+        assert_eq!(h.obj(theirs).counters, 0);
+    }
+}
+
+#[test]
+fn strong_back_helps_auras_and_equip_at_its_creature() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        let other = put(&mut g, 0, "Serra Angel");
+        let hammer = put(&mut g, 0, "Loxodon Warhammer"); // equip {3}
+        let wings = hand(&mut g, 0, "Almost Perfect"); // {4}{G}{W}
+        let shock = hand(&mut g, 0, "Shock");
+        let equip = Action::Activate(hammer, 0);
+        assert_eq!(paid(&g, 0, Action::Cast(wings), &[elves]), 6);
+        let back = hand(&mut g, 0, "Strong Back");
+        assert_eq!(paid(&g, 0, Action::Cast(back), &[elves]), 3);
+        cast_at(&mut g, back, &[elves]);
+        assert_eq!((g.power(elves), g.toughness(elves)), (3, 3), "it counts itself");
+        untap(&mut g, 0);
+        assert_eq!(paid(&g, 0, Action::Cast(wings), &[elves]), 3);
+        assert_eq!(paid(&g, 0, Action::Cast(wings), &[other]), 6);
+        assert_eq!(paid(&g, 0, Action::Cast(shock), &[elves]), 1);
+        assert_eq!(paid(&g, 0, equip, &[elves]), 0);
+        assert_eq!(paid(&g, 0, equip, &[other]), 3);
+        let mut h = g.clone();
+        leave(&mut h, 0, &[("Plains", 2), ("Forest", 1)]);
+        act(&mut h, Action::Cast(wings));
+        assert_eq!(object_targets(&h), vec![elves]);
+        leave(&mut g, 0, &[]);
+        act(&mut g, equip);
+        assert_eq!(object_targets(&g), vec![elves]);
+        act(&mut g, Action::Target(obj(elves)));
+        settle(&mut g);
+        assert_eq!(
+            (g.power(elves), g.toughness(elves)),
+            (8, 5),
+            "two attached, and the Warhammer's +3/+0"
+        );
+        // Another player's Aura gets nothing off.
+        let theirs = hand(&mut g, far(n), "Almost Perfect");
+        turn_of(&mut g, far(n));
+        assert_eq!(paid(&g, far(n), Action::Cast(theirs), &[elves]), 6);
+    }
+}
+
+#[test]
+fn epharas_dispersal_is_cheap_at_an_attacker() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(n);
+        let attacker = put(&mut g, q, "Serra Angel");
+        let home = put(&mut g, q, "Llanowar Elves");
+        let spell = hand(&mut g, 0, "Ephara's Dispersal");
+        assert_eq!(paid(&g, 0, Action::Cast(spell), &[attacker]), 4);
+        turn_of(&mut g, q);
+        // It attacks another player at four seats: attacking is enough.
+        attack(&mut g, &[(attacker, if n == 2 { 0 } else { 1 })]);
+        until_priority(&mut g, 0);
+        assert_eq!(paid(&g, 0, Action::Cast(spell), &[home]), 4);
+        assert_eq!(paid(&g, 0, Action::Cast(spell), &[attacker]), 2);
+        leave(&mut g, 0, &[("Plains", 1)]);
+        assert!(!can(&g, Action::Cast(spell)));
+        leave(&mut g, 0, &[("Island", 1), ("Plains", 1)]);
+        act(&mut g, Action::Cast(spell));
+        assert_eq!(object_targets(&g), vec![attacker]);
+        act(&mut g, Action::Target(obj(attacker)));
+        settle(&mut g);
+        assert_eq!(zone(&g, attacker), Zone::Hand);
+    }
+}
+
+#[test]
+fn price_of_fame_is_cheap_at_a_legend() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(n);
+        let azami = put(&mut g, q, "Azami, Lady of Scrolls");
+        let angel = put(&mut g, q, "Serra Angel");
+        let spell = hand(&mut g, 0, "Price of Fame");
+        assert_eq!(paid(&g, 0, Action::Cast(spell), &[angel]), 4);
+        assert_eq!(paid(&g, 0, Action::Cast(spell), &[azami]), 2);
+        leave(&mut g, 0, &[("Swamp", 1), ("Plains", 2)]);
+        act(&mut g, Action::Cast(spell));
+        assert_eq!(object_targets(&g), vec![azami]);
+        act(&mut g, Action::Target(obj(azami)));
+        settle(&mut g);
+        assert_eq!(
+            (zone(&g, azami), zone(&g, angel)),
+            (Zone::Graveyard, Zone::Battlefield)
+        );
+    }
+}
+
+#[test]
+fn savage_stomp_is_cheap_with_your_dinosaur() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(n);
+        let dino = put(&mut g, 0, "Thrashing Brontodon"); // 3/4
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        let theirs = put(&mut g, q, "Serra Angel"); // 4/4
+        let their_dino = put(&mut g, q, "Thrashing Brontodon");
+        let spell = hand(&mut g, 0, "Savage Stomp");
+        assert_eq!(
+            paid(&g, 0, Action::Cast(spell), &[elves, their_dino]),
+            3,
+            "not yours"
+        );
+        assert_eq!(paid(&g, 0, Action::Cast(spell), &[dino, theirs]), 1);
+        leave(&mut g, 0, &[("Forest", 1), ("Plains", 1)]);
+        act(&mut g, Action::Cast(spell));
+        assert_eq!(object_targets(&g), vec![dino]);
+        act(&mut g, Action::Target(obj(dino)));
+        act(&mut g, Action::Target(obj(theirs)));
+        settle(&mut g);
+        assert_eq!((g.power(dino), g.toughness(dino), g.obj(dino).damage), (4, 5, 4));
+        assert_eq!(zone(&g, theirs), Zone::Graveyard, "4 damage kills it");
     }
 }

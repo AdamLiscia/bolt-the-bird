@@ -62,6 +62,12 @@ pub enum W3cDCond {
     NonlandPermanents(u8),
     /// You have N or fewer cards in hand (Arm-Mounted Anchor).
     CardsInYourHandAtMost(u8),
+    /// It targets an attacking creature (Ephara's Dispersal).
+    TargetsAttackingCreature,
+    /// It targets a legendary creature (Price of Fame).
+    TargetsLegendaryCreature,
+    /// It targets a permanent with this subtype you control (Savage Stomp).
+    TargetsYour(&'static str),
 }
 
 /// "... for each ..." (see [`W3cDAmount::Per`]). "You" is the player casting the spell.
@@ -97,6 +103,8 @@ pub enum W3cDCount {
     CreaturesDiedThisTurn,
     /// Each other artifact you control (Tamiyo's Logbook).
     OtherArtifactsYouControl,
+    /// Each creature attacking you, not a planeswalker or battle (Sentry Bot).
+    CreaturesAttackingYou,
 }
 
 /// Permanents a lane D count counts.
@@ -140,6 +148,8 @@ pub enum W3cDSpells {
     TargetsSource,
     /// Spells that target a permanent with this subtype the change's controller controls (Kopala).
     TargetsYour(&'static str),
+    /// Aura spells that target the permanent the change's source is attached to (Strong Back).
+    AuraTargetingAttached,
 }
 
 /// Whose spells a permanent's lane D cost change is about, from its controller's side.
@@ -207,6 +217,8 @@ pub enum W3cDAbilities {
     /// The first one you activate during your turn that targets a creature you control (Professor
     /// Hojo).
     FirstTargetingYourCreature,
+    /// Equip abilities that target the permanent the change's source is attached to (Strong Back).
+    EquipTargetingAttached,
 }
 
 /// "[Abilities] [whose] activate cost {N} less (`more`: more) to activate", a permanent's static
@@ -296,6 +308,8 @@ struct W3cDSpell {
     half: bool,
     x: bool,
     colors: [bool; 5],
+    /// An Aura spell, one cast bestowed included (CR 702.103b).
+    aura: bool,
 }
 
 /// Lane D's state on [`Game`].
@@ -442,7 +456,10 @@ fn w3cd_cost_colors(cost: &ManaCost) -> [bool; 5] {
 impl W3cDSpells {
     /// Whether a spell's being one of these depends on its targets.
     fn by_target(self) -> bool {
-        matches!(self, W3cDSpells::TargetsSource | W3cDSpells::TargetsYour(_))
+        matches!(
+            self,
+            W3cDSpells::TargetsSource | W3cDSpells::TargetsYour(_) | W3cDSpells::AuraTargetingAttached
+        )
     }
 }
 
@@ -451,8 +468,13 @@ impl W3cDAmount {
     fn by_target(self) -> bool {
         matches!(
             self,
-            W3cDAmount::If(W3cDCond::TargetsDamagedCreature, _)
-                | W3cDAmount::Per(W3cDCount::PowerOfTarget, _)
+            W3cDAmount::If(
+                W3cDCond::TargetsDamagedCreature
+                    | W3cDCond::TargetsAttackingCreature
+                    | W3cDCond::TargetsLegendaryCreature
+                    | W3cDCond::TargetsYour(_),
+                _
+            ) | W3cDAmount::Per(W3cDCount::PowerOfTarget, _)
         )
     }
 }
@@ -571,6 +593,24 @@ impl Game {
         }
     }
 
+    /// Whether one of these targets is a permanent `is` holds for.
+    fn w3cd_targets_a(&self, targets: &[Chosen], is: impl Fn(ObjId) -> bool) -> bool {
+        targets.iter().any(|t| match *t {
+            Chosen::Object(x, z) => {
+                let o = self.obj(x);
+                o.zone == Zone::Battlefield && o.zcc == z && is(x)
+            }
+            Chosen::Player(_) => false,
+        })
+    }
+
+    /// Whether one of these targets is what `source` is attached to.
+    fn w3cd_targets_attached(&self, source: ObjId, targets: &[Chosen]) -> bool {
+        self.obj(source)
+            .attached_to
+            .is_some_and(|(x, z)| targets.contains(&Chosen::Object(x, z)))
+    }
+
     /// `amount` for player `p`, from permanent (or spell) `source`, with these targets.
     fn w3cd_amount(&self, p: PlayerId, amount: W3cDAmount, source: ObjId, targets: &[Chosen]) -> u32 {
         match amount {
@@ -638,6 +678,16 @@ impl Game {
                 self.opponents_permanents(p).any(|x| self.has_subtype(x, theirs))
                     && self.permanents(p).any(|x| self.has_subtype(x, yours))
             }
+            W3cDCond::TargetsAttackingCreature => self.w3cd_targets_a(targets, |x| {
+                self.combat.as_ref().is_some_and(|c| c.attackers.contains(&x))
+            }),
+            W3cDCond::TargetsLegendaryCreature => self.w3cd_targets_a(targets, |x| {
+                let t = self.types_of(x);
+                t.creature && t.legendary
+            }),
+            W3cDCond::TargetsYour(sub) => self.w3cd_targets_a(targets, |x| {
+                self.obj(x).controller == p && self.has_subtype(x, sub)
+            }),
             W3cDCond::NonlandPermanents(n) => {
                 self.battlefield
                     .iter()
@@ -726,6 +776,13 @@ impl Game {
                 (turn, n) if turn == self.turn => n as usize,
                 _ => 0,
             },
+            W3cDCount::CreaturesAttackingYou => self.combat.as_ref().map_or(0, |c| {
+                c.attackers
+                    .iter()
+                    .filter(|&&x| !c.at_planeswalker.iter().any(|e| e.0 == x))
+                    .filter(|&&x| self.defending_player(x) == p)
+                    .count()
+            }),
             W3cDCount::OtherArtifactsYouControl => self
                 .permanents(p)
                 .filter(|&x| x != source && self.types_of(x).artifact)
@@ -770,6 +827,7 @@ impl Game {
             half: false,
             x: d.cost.x > 0,
             colors: self.colors_of(c),
+            aura: self.has_base_subtype(c, "Aura") || (mode.alt && d.mana_ext.bestow),
         };
         if mode.mode == Some(OMEN_MODE) {
             s.half = true;
@@ -832,6 +890,9 @@ impl Game {
                     || (o.zone == Zone::Stack && (o.graveyard_origin || o.from_exile))
             }
             W3cDSpells::NotFromHand => !(o.zone == Zone::Hand || (o.zone == Zone::Stack && o.from_hand)),
+            W3cDSpells::AuraTargetingAttached => {
+                s.aura && !s.half && !s.face_down && self.w3cd_targets_attached(source, targets)
+            }
             W3cDSpells::TargetsSource => {
                 let z = self.obj(source).zcc;
                 targets.contains(&Chosen::Object(source, z))
@@ -1495,6 +1556,11 @@ impl Game {
                     Chosen::Player(_) => false,
                 })
             }
+            W3cDAbilities::EquipTargetingAttached => {
+                self.obj(source).zone == Zone::Battlefield
+                    && self.lpf_is_equip(source, a)
+                    && self.w3cd_targets_attached(from, targets)
+            }
             W3cDAbilities::FirstTargetingYourCreature => {
                 let you = self.obj(from).controller;
                 self.w4c_reduce_first(you) && self.w4c_reduce_own_creature(you, targets)
@@ -1588,6 +1654,7 @@ impl Game {
                             W3cDAbilities::OfSubtypeTargetingSource(_)
                                 | W3cDAbilities::TargetsYour(_)
                                 | W3cDAbilities::FirstTargetingYourCreature
+                                | W3cDAbilities::EquipTargetingAttached
                         ) || c.amount.by_target()
                     })
                 }))
