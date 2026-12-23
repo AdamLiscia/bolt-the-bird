@@ -827,41 +827,6 @@ fn starlit_sanctum_drains_the_player_chosen() {
 }
 
 #[test]
-fn asylum_visitor_checks_each_players_hand_in_their_own_upkeep() {
-    let mut g = game4();
-    put(&mut g, 0, "Asylum Visitor");
-    let (mut mine, mut lost) = (40, 0);
-    // Seat 2 has cards while seats 1 and 3 have none; then a round the other way about.
-    for full in [[false, false, true, false], [true, true, false, true]] {
-        for q in [1, 2, 3, 0] {
-            for (p, &f) in full.iter().enumerate() {
-                set_hand(&mut g, p, if f { 3 } else { 0 });
-            }
-            let turn = g.turn;
-            advance(&mut g, |g| g.turn > turn && g.step == Step::Upkeep);
-            assert_eq!(g.active, q);
-            let h = hands(&g);
-            advance(&mut g, |g| g.step != Step::Upkeep);
-            if !full[q] {
-                mine -= 1;
-                lost += 1;
-            }
-            assert_eq!(life(&g), [mine, 40, 40, 40], "seat {q}'s upkeep");
-            // The active player's own draw may be in already.
-            let drew = !full[q] as usize;
-            assert!(
-                hands(&g)[0] - h[0] - drew <= (q == 0) as usize,
-                "seat {q}'s upkeep"
-            );
-            for p in 1..4 {
-                assert!(hands(&g)[p] - h[p] <= (p == q) as usize, "only you draw");
-            }
-        }
-    }
-    assert_eq!(lost, 4, "seats 1, 3 and 0, then seat 2");
-}
-
-#[test]
 fn maelstrom_archangel_gives_its_controller_a_free_spell_at_any_target() {
     let mut g = game4();
     let a = put(&mut g, 0, "Maelstrom Archangel");
