@@ -342,6 +342,20 @@ fn which(g: &Game) -> Option<usize> {
     }
 }
 
+/// Answers with `f` (passing priority) until `done`.
+fn run_until(g: &mut Game, mut f: impl FnMut(&Game) -> Action, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
 /// Seat 0 casts `clone` as a copy of `of`, and gets priority with it on the battlefield: its own
 /// triggers are on the stack.
 fn copying(g: &mut Game, clone: &str, of: ObjId, want: Vec<Action>) -> ObjId {
@@ -555,4 +569,143 @@ fn irma_dying_as_the_balrog_exiles_for_each_opponent() {
         assert_eq!(zone(&g, theirs), Zone::Exile);
         assert_eq!(zone(&g, balrog), Zone::Battlefield);
     }
+}
+
+// ---- fault 2: Grip of Chaos and entries that have moved ----
+
+/// A game with this seed and Grip of Chaos out.
+fn grip(n: usize, seed: u64) -> Game {
+    supported("Grip of Chaos");
+    let mut g = game_seeded(n, 12, seed);
+    g.multi_combat = n > 2;
+    put(&mut g, 0, "Grip of Chaos");
+    g
+}
+
+fn targets_of(g: &Game, i: usize) -> Chosen {
+    assert_eq!(g.items[i].targets.len(), 1);
+    g.items[i].targets[0]
+}
+
+fn differ(all: &[Chosen]) -> bool {
+    all.iter().any(|c| *c != all[0])
+}
+
+/// Night's Whisper, and Lightning Bolt above it, for which Grip of Chaos has triggered. The Whisper is
+/// countered: the Bolt is one place lower, and still gets a random target. (Counterspell gets one too, so
+/// only the games count in which it ends up on the Whisper.)
+#[test]
+fn grip_of_chaos_finds_a_spell_after_one_below_it_has_left() {
+    for n in [2, 4] {
+        let mut picks = Vec::new();
+        for seed in 0..60 {
+            let mut g = grip(n, seed);
+            let q = far(&g);
+            let whisper = hand(&mut g, 0, "Night's Whisper");
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            let counter = hand(&mut g, 0, "Counterspell");
+            act(&mut g, Action::Cast(whisper));
+            act(&mut g, Action::Cast(bolt));
+            act(&mut g, seat(q));
+            advance(&mut g, |g| g.items.len() == 3);
+            act(&mut g, Action::Cast(counter));
+            act(&mut g, aim(whisper));
+            advance(&mut g, |g| g.items.len() == 5);
+            advance(&mut g, |g| g.items.len() == 4);
+            advance(&mut g, |g| g.items.len() < 4);
+            assert_eq!(g.items.len(), 2, "one spell and the Bolt's Grip");
+            if g.items[0].source != bolt {
+                continue;
+            }
+            assert_eq!(targets_of(&g, 0), Chosen::Player(q));
+            advance(&mut g, |g| g.items.len() == 1);
+            assert_eq!(g.items[0].source, bolt);
+            picks.push(targets_of(&g, 0));
+        }
+        assert!(picks.len() > 10, "{}", picks.len());
+        assert!(differ(&picks), "{picks:?}");
+    }
+}
+
+/// Two triggers of one Blood Artist, with a Grip of Chaos trigger for each. The lower one is countered: its
+/// Grip does nothing, and the upper one's still finds it.
+#[test]
+fn grip_of_chaos_leaves_another_ability_of_the_source_alone() {
+    for n in [2, 4] {
+        supported("Volcanic Fallout");
+        let mut picks = Vec::new();
+        for seed in 0..100 {
+            let mut g = grip(n, seed);
+            let q = far(&g);
+            let artist = put(&mut g, 0, "Blood Artist");
+            g.objects[artist.0 as usize].counters = 3;
+            put(&mut g, q, "Savannah Lions");
+            put(&mut g, q, "Grizzly Bears");
+            let fallout = hand(&mut g, 0, "Volcanic Fallout");
+            let stifle = hand(&mut g, 0, "Stifle");
+            act(&mut g, Action::Cast(fallout));
+            // The first trigger is aimed at seat 0, the second at seat `q`.
+            let mut aimed = 0;
+            let mut guard = 0;
+            while g.items.len() != 4 || g.pending != Pending::Priority(0) {
+                guard += 1;
+                assert!(guard < 100, "stuck at {:?}", g.pending);
+                let a = match g.pending {
+                    Pending::ChooseTarget(_) => {
+                        aimed += 1;
+                        seat(if aimed == 1 { 0 } else { q })
+                    }
+                    Pending::Priority(_) => Action::PassPriority,
+                    _ => first(&g),
+                };
+                act(&mut g, a);
+            }
+            assert_eq!(aimed, 2);
+            assert_eq!((g.items[0].source, g.items[1].source), (artist, artist));
+            let upper = Chosen::Player(q);
+            assert_eq!(targets_of(&g, 1), upper);
+            act(&mut g, Action::Cast(stifle));
+            run_until(&mut g, prefer(vec![aim(artist)]), |g| g.items.len() == 6);
+            advance(&mut g, |g| g.items.len() == 5);
+            advance(&mut g, |g| g.items.len() < 5);
+            assert_eq!(g.items.len(), 3, "Stifle took one of the four");
+            let lower_left = g.items[1].source != artist && targets_of(&g, 0) == upper;
+            if g.items[0].source != artist || !lower_left {
+                continue;
+            }
+            advance(&mut g, |g| g.items.len() == 2);
+            let picked = targets_of(&g, 0);
+            advance(&mut g, |g| g.items.len() == 1);
+            assert_eq!(targets_of(&g, 0), picked, "seed {seed}: not chosen for this one");
+            picks.push(picked);
+        }
+        assert!(picks.len() > 10, "{}", picks.len());
+        assert!(differ(&picks), "{picks:?}");
+    }
+}
+
+/// A player leaves the game, and their spell with them (CR 800.4a): what was above it is found.
+#[test]
+fn grip_of_chaos_finds_a_spell_after_a_player_has_left() {
+    let mut picks = Vec::new();
+    for seed in 0..30 {
+        let mut g = grip(4, seed);
+        let opt = hand(&mut g, 1, "Opt");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        pass_to(&mut g, 1);
+        act(&mut g, Action::Cast(opt));
+        pass_to(&mut g, 0);
+        assert_eq!(g.items.len(), 1);
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, seat(2));
+        advance(&mut g, |g| g.items.len() == 3);
+        g.players[1].life = 0;
+        advance(&mut g, |g| g.items.len() == 2);
+        assert_eq!(g.items[0].source, bolt, "the Opt has gone");
+        advance(&mut g, |g| g.items.len() == 1);
+        assert_eq!(g.items[0].source, bolt);
+        assert_ne!(targets_of(&g, 0), Chosen::Player(1));
+        picks.push(targets_of(&g, 0));
+    }
+    assert!(differ(&picks), "{picks:?}");
 }
