@@ -284,6 +284,105 @@ pub struct W3cDState {
     paying: Option<(ObjId, Vec<Chosen>)>,
 }
 
+/// A search through the targets an ability can still be given, for one whose cost depends on them. It
+/// looks at every combination, except those that can't cost less than what's asked for or found.
+struct W3cDSearch<'a> {
+    /// The ability, with the targets chosen so far.
+    item: StackItem,
+    slots: &'a [Filter],
+    /// How many targets were chosen before the search.
+    from: usize,
+    required: usize,
+    /// For each slot from `from` on: its candidates and what each takes off the cost, most first.
+    lists: Vec<Vec<(Target, Chosen, u32)>>,
+    /// Every candidate once, most taken off first.
+    all: Vec<(Chosen, u32)>,
+    price: &'a dyn Fn(&[Chosen]) -> ManaCost,
+    /// Stop at the first combination with a cost this accepts, and take no other. None: the cheapest.
+    enough: Option<&'a dyn Fn(&ManaCost) -> bool>,
+    /// What else a whole combination needs. Nothing is skipped for it, so such a search ends after
+    /// `left` steps.
+    fits: Option<&'a dyn Fn(&[Chosen]) -> bool>,
+    left: u32,
+    best: Option<(u32, Vec<Chosen>)>,
+}
+
+impl W3cDSearch<'_> {
+    /// The most the targets still to choose can take off. Each discount counts once however many
+    /// targets give it, so this is never too small.
+    fn still_off(&self) -> u32 {
+        let have = &self.item.targets;
+        let left = self.slots.len() - have.len();
+        let by_slot: u32 = self.lists[have.len() - self.from..]
+            .iter()
+            .filter_map(|l| l.iter().find(|e| !have.contains(&e.1)).map(|e| e.2))
+            .sum();
+        let by_target: u32 = self
+            .all
+            .iter()
+            .filter(|e| !have.contains(&e.0))
+            .take(left)
+            .map(|e| e.1)
+            .sum();
+        by_slot.min(by_target)
+    }
+
+    /// Goes through the choices from here on; true once nothing better can be found.
+    fn run(&mut self, g: &Game) -> bool {
+        let k = self.item.targets.len();
+        let now = (self.price)(&self.item.targets);
+        let better = self.best.as_ref().is_none_or(|b| now.mana_value() < b.0);
+        if self.fits.is_some() {
+            self.left -= 1;
+            if self.left == 0 {
+                return true;
+            }
+        }
+        if k >= self.required
+            && self.enough.map_or(better, |e| e(&now))
+            && self.fits.is_none_or(|f| f(&self.item.targets))
+        {
+            self.best = Some((now.mana_value(), self.item.targets.clone()));
+            if self.enough.is_some() {
+                return true;
+            }
+        }
+        if k == self.slots.len() {
+            return false;
+        }
+        let mut least = now;
+        least.generic -= self.still_off().min(now.generic as u32) as u8;
+        let hopeless = match self.enough {
+            Some(e) => !e(&least),
+            None => self.best.as_ref().is_some_and(|b| b.0 <= least.mana_value()),
+        };
+        if hopeless {
+            return false;
+        }
+        let same_word = Game::same_word_slots(self.slots, k);
+        for n in 0..self.lists[k - self.from].len() {
+            let (t, chosen, _) = self.lists[k - self.from][n];
+            if same_word
+                .iter()
+                .any(|&i| self.item.targets.get(i) == Some(&chosen))
+                || !g.slot_ok(&self.item, &self.slots[k], t)
+            {
+                continue;
+            }
+            self.item.targets.push(chosen);
+            let done = self.run(g);
+            self.item.targets.pop();
+            if done {
+                return true;
+            }
+            if self.enough.is_none() && self.best.as_ref().is_some_and(|b| b.0 <= least.mana_value()) {
+                return false; // nothing from here on costs less
+            }
+        }
+        false
+    }
+}
+
 /// The colors of the mana symbols in a mana cost (CR 202.2).
 fn w3cd_cost_colors(cost: &ManaCost) -> [bool; 5] {
     let mut v: [bool; 5] = std::array::from_fn(|i| cost.colored[i] > 0 || cost.twobrid[i] > 0);
@@ -786,7 +885,9 @@ impl Game {
         if !c.cast && self.w3cd.abilities {
             return self.w3cd_ability_target_options(c, options, can_stop);
         }
-        if !c.cast || !self.w3cd_priced_by_target(c.item.controller, c.item.source) {
+        let (p, card) = (c.item.controller, c.item.source);
+        let delved = c.cast && self.obj(card).delve > 0 && self.w3cd_any_by_target(p, card);
+        if !c.cast || !(delved || self.w3cd_priced_by_target(p, card)) {
             return can_stop;
         }
         options.retain(|&t| {
@@ -840,6 +941,216 @@ impl Game {
             }
         }
         Some(it.targets)
+    }
+
+    /// The targets to finish `item`'s with (its chosen ones first): with `enough`, the first whole
+    /// combination it accepts the cost of; without, the cheapest one. None if there's none. `less` is
+    /// what those targets take off the cost.
+    fn w3cd_find_targets(
+        &self,
+        item: &StackItem,
+        ability: &Ability,
+        price: &dyn Fn(&[Chosen]) -> ManaCost,
+        less: &dyn Fn(&[Chosen]) -> u32,
+        enough: Option<&dyn Fn(&ManaCost) -> bool>,
+        fits: Option<&dyn Fn(&[Chosen]) -> bool>,
+    ) -> Option<Vec<Chosen>> {
+        let slots = &ability.targets;
+        let required = ability.min_targets.unwrap_or(slots.len()).min(slots.len());
+        let from = item.targets.len().min(slots.len());
+        let before = less(&item.targets);
+        let mut lists: Vec<Vec<(Target, Chosen, u32)>> = Vec::new();
+        for k in from..slots.len() {
+            if k > from && slots[k] == slots[k - 1] {
+                lists.push(lists[k - from - 1].clone());
+                continue;
+            }
+            let mut list: Vec<(Target, Chosen, u32)> = self
+                .candidates(&slots[k], item.controller)
+                .into_iter()
+                .map(|t| {
+                    let chosen = match t {
+                        Target::Player(q) => Chosen::Player(q),
+                        Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
+                    };
+                    let mut with = item.targets.clone();
+                    with.push(chosen);
+                    (t, chosen, less(&with).saturating_sub(before))
+                })
+                .collect();
+            if list.is_empty() && k < required {
+                return None;
+            }
+            list.sort_by_key(|e| std::cmp::Reverse(e.2));
+            lists.push(list);
+        }
+        let mut all: Vec<(Chosen, u32)> = Vec::new();
+        for &(_, chosen, off) in lists.iter().flatten() {
+            if off > 0 && !all.iter().any(|e| e.0 == chosen) {
+                all.push((chosen, off));
+            }
+        }
+        all.sort_by_key(|e| std::cmp::Reverse(e.1));
+        let mut search = W3cDSearch {
+            item: item.clone(),
+            slots,
+            from,
+            required,
+            lists,
+            all,
+            price,
+            enough,
+            fits,
+            left: 2000,
+            best: None,
+        };
+        search.run(self);
+        search.best.map(|b| b.1)
+    }
+
+    /// What these targets, and everything else, take off the cost of the spell `c`. The older
+    /// reductions that read the target count in full, so it's never too little.
+    fn w3cd_spell_less(&self, p: PlayerId, c: ObjId, mode: CastMode, targets: &[Chosen]) -> u32 {
+        let older = match self.def_of(c).reduction {
+            Some(
+                Reduction::IfTargetsTapped(n)
+                | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(_, n)
+                | Reduction::LpPaIfTargetsBlueSpell(n),
+            ) if !targets.is_empty() => n as u32,
+            _ => 0,
+        };
+        self.w3cd_spell_change(p, c, mode, targets)
+            .less
+            .saturating_add(older)
+    }
+
+    /// Whether an older reduction lowers `c`'s cost for its target, so a tax for another target (Charix,
+    /// Jubilant Skybonder) needs each target priced.
+    pub(super) fn w3cd_older_by_target(&self, c: ObjId) -> bool {
+        matches!(
+            self.def_of(c).reduction,
+            Some(
+                Reduction::IfTargetsTapped(_)
+                    | Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(..)
+                    | Reduction::LpPaIfTargetsBlueSpell(_)
+            )
+        )
+    }
+
+    /// Whether anything makes what `c` costs depend on its targets.
+    pub(super) fn w3cd_any_by_target(&self, p: PlayerId, c: ObjId) -> bool {
+        self.w3cd_older_by_target(c)
+            || matches!(
+                self.def_of(c).reduction,
+                Some(Reduction::MoreIfTargetsSubtype(..))
+            )
+            || self.w3cd_priced_by_target(p, c)
+            || self.targeted_tax_possible(p)
+    }
+
+    /// `Game::w3cd_spell_ability`, with what an overloaded or bestowed spell has instead (as
+    /// `Game::cast_now`).
+    fn w3cd_delve_ability(&self, c: ObjId, mode: CastMode) -> Option<&Ability> {
+        let kicked = mode.kicked && self.def_of(c).kicked_spell.is_some();
+        if mode.alt && mode.mode.is_none() && !kicked && self.def_of(c).overload_spell.is_some() {
+            return self.def_of(c).overload_spell.as_ref();
+        }
+        self.w3cd_spell_ability(c, mode)
+    }
+
+    /// How many cards `p` can exile with delve for `c`, whose cost depends on its targets: asked before
+    /// they're chosen (CR 702.66a), so each count is one some whole choice of targets can be paid for with.
+    pub(super) fn w3cd_delve_counts(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Vec<u8> {
+        self.w3cd_delve_count_works(p, c, mode).collect()
+    }
+
+    fn w3cd_delve_count_works(&self, p: PlayerId, c: ObjId, mode: CastMode) -> impl Iterator<Item = u8> + '_ {
+        let item = StackItem {
+            x: mode.x,
+            alt: mode.alt,
+            kicked: mode.kicked,
+            flashback: mode.flashback,
+            extra: mode.extra,
+            mode: mode.mode,
+            ..Game::casting(c, p)
+        };
+        // More than the generic mana can't be exiled; 20 is beyond what any targets add to it.
+        let most = self.spell_cost(p, c, mode, &[]).generic.saturating_add(20);
+        (0..=self.delve_available(p, c).min(most))
+            .filter(move |&n| self.w3cd_delve_works(&item, Vec::new(), n, false))
+    }
+
+    /// Whether `item` can be paid for with `n` cards exiled with delve, each of them paying for {1}, and
+    /// these targets (`stop`: no more than these).
+    fn w3cd_delve_works(&self, item: &StackItem, targets: Vec<Chosen>, n: u8, stop: bool) -> bool {
+        let (p, c) = (item.controller, item.source);
+        let mode = CastMode {
+            x: item.x,
+            alt: item.alt,
+            kicked: item.kicked,
+            flashback: item.flashback,
+            extra: item.extra,
+            mode: item.mode,
+        };
+        let (mut with, mut fewer) = (self.clone(), self.clone());
+        with.obj_mut(c).delve = n;
+        fewer.obj_mut(c).delve = n.saturating_sub(1);
+        let price = |t: &[Chosen]| with.spell_cost(p, c, mode, t);
+        let fits = |t: &[Chosen]| {
+            n == 0
+                || fewer.spell_cost(p, c, mode, t).mana_value() > with.spell_cost(p, c, mode, t).mana_value()
+        };
+        let exclude = with.harmonize_creature(c, mode);
+        let pays = |cost: &ManaCost| with.can_pay_for(p, cost, exclude, pay_for_spell(c, mode.mode));
+        if stop {
+            return pays(&price(&targets)) && fits(&targets);
+        }
+        let none = Ability::new(Vec::new(), Vec::new());
+        let ability = with.w3cd_delve_ability(c, mode).unwrap_or(&none);
+        let less = |t: &[Chosen]| with.w3cd_spell_less(p, c, mode, t);
+        let it = StackItem {
+            targets,
+            ..item.clone()
+        };
+        with.w3cd_find_targets(&it, ability, &price, &less, Some(&pays), Some(&fits))
+            .is_some()
+    }
+
+    /// `Game::mode_affordable_now` for a spell with delve whose cost depends on its targets: some legal
+    /// targets leave it payable, and `Decision::ChooseDelve`, asked before them, will have an answer.
+    pub(super) fn w3cd_delve_affordable(
+        &self,
+        p: PlayerId,
+        c: ObjId,
+        mode: CastMode,
+        exclude: Option<ObjId>,
+    ) -> bool {
+        // With all the delve there could be, without asking what each card pays for: never too little.
+        let most = |t: &[Chosen]| {
+            let mut cost = self.spell_cost(p, c, mode, t);
+            cost.generic = cost.generic.saturating_sub(self.delve_available(p, c));
+            cost
+        };
+        let item = StackItem {
+            x: mode.x,
+            alt: mode.alt,
+            kicked: mode.kicked,
+            flashback: mode.flashback,
+            extra: mode.extra,
+            mode: mode.mode,
+            ..Game::casting(c, p)
+        };
+        let none = Ability::new(Vec::new(), Vec::new());
+        let ability = self.w3cd_delve_ability(c, mode).unwrap_or(&none);
+        let less = |t: &[Chosen]| self.w3cd_spell_less(p, c, mode, t);
+        let pays = |cost: &ManaCost| self.can_pay_for(p, cost, exclude, pay_for_spell(c, mode.mode));
+        let maybe = self.w3cd_find_targets(&item, ability, &most, &less, Some(&pays), None);
+        if maybe.is_some() && self.w3cd_delve_count_works(p, c, mode).next().is_some() {
+            return true;
+        }
+        // Exiled blue cards and assist are asked about too (game/lp_c.rs, game/lp_pb.rs).
+        (self.lpc_blue_discount_available(p, c) > 0 || self.lppb_assist_available(p, c, 1) > 0)
+            && self.w3cd_affordable_for_targets(p, c, mode, exclude)
     }
 
     /// `Game::mode_affordable_now` for a spell whose cost depends on its targets: whether some legal
@@ -898,6 +1209,9 @@ impl Game {
             mode: item.mode,
         };
         let (p, c) = (item.controller, item.source);
+        if self.obj(c).delve > 0 {
+            return self.w3cd_delve_works(item, targets, self.obj(c).delve, stop);
+        }
         let price = |t: &[Chosen]| self.spell_cost(p, c, mode, t);
         let targets = if stop {
             Some(targets)

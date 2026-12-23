@@ -1,0 +1,5 @@
+# Lane bugs-delve: live behaviour that changes on purpose. Format: CORE_CHANGED.md.
+# How many cards to delve is asked before targets. For a spell whose price depends on its target, only counts some target can be paid for
+# with are offered, and a cast is offered only if there is one. Before, the question could have no legal answer and the game stopped.
+# Teval is the only live card that gives such a spell delve. The three live cards that have delve themselves have no targets: as before.
+@needs	Teval, Arbiter of Virtue	bugs-delve: delve for a spell its target prices	Luminous Rebuke;Mystical Dispute;Not of This World;Fate of the Sun-Cryst;Grounded for Life;Ajani's Response;Magnificent End;Dragon's Prey;Bitter Downfall;Elderwood Scion;Kopala, Warden of Waves;Charix, the Raging Isle;Jubilant Skybonder;Syr Elenora, the Discerning

@@ -14000,6 +14000,9 @@ impl Game {
             .generic
             .saturating_sub(self.lppb_assist_available(p, c, cost.generic));
         let exclude = self.harmonize_creature(c, mode);
+        if self.delve_available(p, c) > 0 && self.w3cd_any_by_target(p, c) {
+            return self.w3cd_delve_affordable(p, c, mode, exclude); // game/w3c_d.rs
+        }
         if self.w3cd_priced_by_target(p, c) {
             return self.w3cd_affordable_for_targets(p, c, mode, exclude); // game/w3c_d.rs
         }
@@ -19893,7 +19896,12 @@ impl Game {
         let avail = self.delve_available(p, card);
         if avail > 0 && self.obj(card).delve == 0 {
             let generic = self.spell_cost(p, card, mode, &[]).generic;
-            let max = avail.min(generic);
+            let max = if self.w3cd_any_by_target(p, card) {
+                let counts = self.w3cd_delve_counts(p, card, mode); // game/w3c_d.rs
+                counts.last().copied().unwrap_or(0)
+            } else {
+                avail.min(generic)
+            };
             if max > 0 {
                 self.ask(p, Decision::ChooseDelve { card, mode, max });
                 return;
@@ -23135,6 +23143,10 @@ impl Game {
                     .collect();
                 v.push(Action::No);
                 v
+            }
+            Decision::ChooseDelve { card, mode, .. } if self.w3cd_any_by_target(p, *card) => {
+                let counts = self.w3cd_delve_counts(p, *card, *mode); // game/w3c_d.rs
+                counts.into_iter().map(Action::Amount).collect()
             }
             Decision::ChooseDelve { card, mode, max } => (0..=*max)
                 .filter(|&n| {
