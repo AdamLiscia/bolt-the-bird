@@ -187,6 +187,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Firestorm" => s(
             &["As an additional cost to cast this spell, discard X cards.", "Firestorm deals X damage to each of X targets."],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 // X is chosen as it's cast (one `CastX` per X up to the other cards in hand); "each
                 // of X targets": a slot per possible target, exactly X of them filled.
                 d.gr_pc.x_is_discard_count = true;

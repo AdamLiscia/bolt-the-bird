@@ -28,6 +28,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Burning Sun's Avatar" => s(
             &["When this creature enters, it deals 3 damage to target opponent or planeswalker and 3 damage to up to one target creature."],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 let opp_or_pw = Filter { creatures: false, ..Filter::ANY }.controlled_by(Controller::Opponent);
                 let mut ability = Ability::new(
                     vec![opp_or_pw, CREATURE],

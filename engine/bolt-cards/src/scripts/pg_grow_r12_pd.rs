@@ -378,6 +378,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "When this creature dies, it deals 1 damage to each creature and each player.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 let each = vec![damage(1, Recipient::EachCreature { without_flying: false }), damage(1, Recipient::EachPlayer)];
                 on(d, When::Upkeep { your_turn_only: true }, vec![], each.clone());
                 on(d, When::Dies, vec![], each);

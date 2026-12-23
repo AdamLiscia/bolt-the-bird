@@ -454,6 +454,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Evincar's Justice" => s(
             &["Buyback {3}", "Evincar's Justice deals 2 damage to each creature and each player."],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 d.kicker = ManaCost::parse("{3}");
                 d.zones.buyback_mana = true;
                 spell(d, vec![], vec![damage(2, Recipient::EachCreature { without_flying: false }), damage(2, Recipient::EachPlayer)]);

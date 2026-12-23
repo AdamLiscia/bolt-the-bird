@@ -1937,11 +1937,13 @@ impl Game {
                 let hi = r.chosen.iter().map(|e| e.1).max().unwrap_or(0);
                 let lo = r.chosen.iter().map(|e| e.1).min().unwrap_or(0);
                 if hi > 0 {
-                    for &(q, n) in &r.chosen {
-                        if n == hi {
-                            self.deal_damage(r.card, Target::Player(q), hi as i32);
+                    self.w4b4_together(|g| {
+                        for &(q, n) in &r.chosen {
+                            if n == hi {
+                                g.deal_damage(r.card, Target::Player(q), hi as i32);
+                            }
                         }
-                    }
+                    });
                 }
                 let wheel: Vec<PlayerId> = r.chosen.iter().filter(|e| e.1 != lo).map(|e| e.0).collect();
                 for &q in &wheel {

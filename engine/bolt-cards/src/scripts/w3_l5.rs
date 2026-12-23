@@ -41,6 +41,7 @@ pub fn script(name: &str) -> Option<Script> {
         // "Each of X targets" as Firestorm's: a slot per possible target (12, Firestorm's cap),
         // exactly X of them filled.
         "Meteor Blast" => s(&["Meteor Blast deals 4 damage to each of X targets."], |d, _| {
+            d.mana_ext.w4c_bugs4.damage_at_once = true;
             let mut a = Ability::new(vec![Filter::ANY; 12], (0..12).map(|i| damage(4, Recipient::Target(i))).collect());
             a.min_targets = Some(0);
             a.targets_exactly_x = true;

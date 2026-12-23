@@ -6351,6 +6351,7 @@ fn script_core(name: &str) -> Option<Script> {
         "Drakuseth, Maw of Flames" => s(
             &["Whenever Drakuseth attacks, Drakuseth deals 4 damage to any target and 3 damage to each of up to two other targets."],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 let mut ability = Ability::new(
                     vec![Filter::ANY, Filter::ANY, Filter::ANY],
                     vec![damage(4, Recipient::Target(0)), damage(3, Recipient::Target(1)), damage(3, Recipient::Target(2))],

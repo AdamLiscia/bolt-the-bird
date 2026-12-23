@@ -433,6 +433,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Earthquake" => s(&["Earthquake deals X damage to each creature without flying and each player."], |d, _| {
+            d.mana_ext.w4c_bugs4.damage_at_once = true;
             let creatures = Effect::DamageX { to: Recipient::EachCreature { without_flying: true } };
             spell(d, vec![], vec![creatures, Effect::DamageX { to: Recipient::EachPlayer }]);
         }),

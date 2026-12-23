@@ -225,6 +225,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Jaya's Immolating Inferno" => s(
             &["Jaya's Immolating Inferno deals X damage to each of up to three targets."],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 // The legendary sorcery's restriction is the engine's (CR 205.4e).
                 let damage = (0..3).map(|k| Effect::DamageX { to: Recipient::Target(k) }).collect();
                 d.spell = Some(up_to(vec![Filter::ANY; 3], damage));

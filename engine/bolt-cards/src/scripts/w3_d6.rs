@@ -219,6 +219,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Volcanic Salvo deals 6 damage to each of up to two target creatures and/or planeswalkers.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 d.reduction = Some(Reduction::TotalPowerOfYourCreatures);
                 let each = vec![damage(6, Recipient::Target(0)), damage(6, Recipient::Target(1))];
                 d.spell = Some(up_to(vec![CREATURE_OR_PLANESWALKER; 2], each));

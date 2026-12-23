@@ -345,6 +345,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "• Return target nonland permanent to its owner's hand.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 let mut ping = up_to(
                     vec![Filter::ANY, Filter::ANY],
                     vec![damage(1, Recipient::Target(0)), damage(1, Recipient::Target(1))],

@@ -269,6 +269,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Common Goal" => s(
             &["One or two target creatures you control each deal damage equal to their power to target creature an opponent controls."],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 let bites = vec![Effect::Bite { from: 1, to: 0 }, Effect::Bite { from: 2, to: 0 }];
                 let mut a = Ability::new(vec![OPP_CREATURE, YOUR_CREATURE, YOUR_CREATURE], bites);
                 a.min_targets = Some(2);
@@ -820,6 +821,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "{2}, {T}, Sacrifice this artifact: You gain 3 life.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 let burn = vec![damage(4, Recipient::Target(0)), damage(3, Recipient::You)];
                 on(d, When::Enters, vec![Filter::ANY], burn);
                 let n = activated(d, "{2}", true, vec![], vec![gain(3)]);

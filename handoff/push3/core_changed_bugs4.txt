@@ -152,3 +152,40 @@ Twinflame Travelers	bugs4: looks at the creature that has the trigger
 Katara, the Fearless	bugs4: looks at the creature that has the trigger
 Sanctum of All	bugs4: looks at the creature that has the trigger
 Veyran, Voice of Duality	bugs4: looks at the creature that has the trigger
+# 5b: damage from several sources (or to several recipients, gathered on one permanent) dealt at the same time outside
+# combat takes one shield counter, not one each (CR 122.1c, 615.13). Differs only with a shield counter in play;
+# damage effects one after the other still take one each. Except for the first two, only with a redirection.
+Common Goal	bugs4: damage dealt at the same time takes one shield counter
+Allies at Last	bugs4: damage dealt at the same time takes one shield counter
+Avengers: Under Siege	bugs4: damage dealt at the same time takes one shield counter
+Boulder Dash	bugs4: damage dealt at the same time takes one shield counter
+Breath of Darigaaz	bugs4: damage dealt at the same time takes one shield counter
+Burning Sun's Avatar	bugs4: damage dealt at the same time takes one shield counter
+Cast into the Fire	bugs4: damage dealt at the same time takes one shield counter
+Comet Storm	bugs4: damage dealt at the same time takes one shield counter
+Conduct Electricity	bugs4: damage dealt at the same time takes one shield counter
+Drakuseth, Maw of Flames	bugs4: damage dealt at the same time takes one shield counter
+Earthquake	bugs4: damage dealt at the same time takes one shield counter
+Encounter the Unknown	bugs4: damage dealt at the same time takes one shield counter
+Evincar's Justice	bugs4: damage dealt at the same time takes one shield counter
+Firestorm	bugs4: damage dealt at the same time takes one shield counter
+Hammerfist Giant	bugs4: damage dealt at the same time takes one shield counter
+Jaya's Immolating Inferno	bugs4: damage dealt at the same time takes one shield counter
+Judgment Bolt	bugs4: damage dealt at the same time takes one shield counter
+Magma Giant	bugs4: damage dealt at the same time takes one shield counter
+Meteor Blast	bugs4: damage dealt at the same time takes one shield counter
+Pestilence Demon	bugs4: damage dealt at the same time takes one shield counter
+Plague Spitter	bugs4: damage dealt at the same time takes one shield counter
+Prismari Charm	bugs4: damage dealt at the same time takes one shield counter
+Pyrohemia	bugs4: damage dealt at the same time takes one shield counter
+Spicy Oatmeal Pizza	bugs4: damage dealt at the same time takes one shield counter
+Volcanic Fallout	bugs4: damage dealt at the same time takes one shield counter
+Volcanic Salvo	bugs4: damage dealt at the same time takes one shield counter
+Way of the Warlord	bugs4: damage dealt at the same time takes one shield counter
+Rakdos Charm	bugs4: damage dealt at the same time takes one shield counter
+Reckless Endeavor	bugs4: damage dealt at the same time takes one shield counter
+Wheel of Misfortune	bugs4: damage dealt at the same time takes one shield counter
+Prisoner's Dilemma	bugs4: damage dealt at the same time takes one shield counter
+Pariah	bugs4: damage dealt at the same time takes one shield counter
+Saving Grace	bugs4: damage dealt at the same time takes one shield counter
+Gideon's Sacrifice	bugs4: damage dealt at the same time takes one shield counter

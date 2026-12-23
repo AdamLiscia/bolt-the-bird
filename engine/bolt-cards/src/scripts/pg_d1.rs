@@ -2012,6 +2012,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Choose any target, then choose another target for each time this spell was kicked. Comet Storm deals X damage to each of them.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 // Up to seven kicks (eight targets): more than a 1v1 board offers.
                 d.mana_ext.multikicker = ManaCost::parse("{1}");
                 let mut a = Ability::new(

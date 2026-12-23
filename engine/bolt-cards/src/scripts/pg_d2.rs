@@ -1017,6 +1017,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "{R}: This enchantment deals 1 damage to each creature and each player.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 let end = When::EndStep { your_turn_only: false };
                 conditional(d, end, Condition::NoCreaturesOnBattlefield, vec![], vec![Effect::SacrificeSource]);
                 let each = vec![damage(1, Recipient::EachCreature { without_flying: false }), damage(1, Recipient::EachPlayer)];
@@ -1222,6 +1223,7 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![f], vec![Effect::Destroy(0)])
         }),
         "Pestilence Demon" => s(&["{B}: This creature deals 1 damage to each creature and each player."], |d, _| {
+            d.mana_ext.w4c_bugs4.damage_at_once = true;
             let each = vec![damage(1, Recipient::EachCreature { without_flying: false }), damage(1, Recipient::EachPlayer)];
             activated(d, "{B}", false, vec![], each);
         }),

@@ -160,6 +160,7 @@ pub fn script(name: &str) -> Option<Script> {
             d.activated[n].your_turn_only = true;
         }),
         "Way of the Warlord" => s(&["When Way of the Warlord enters, empower Jace 5.", "Planeswalkers you control have \"[−4]: This planeswalker deals 2 damage to up to one target creature or planeswalker and 2 damage to target player.\""], |d, t| {
+            d.mana_ext.w4c_bugs4.damage_at_once = true;
             on(d, When::Enters, vec![], vec![empower_jace(5, t)]);
             // The player is the required target, so it's slot 0; the creature or planeswalker is optional.
             let mut shot = Ability::new(

@@ -113,6 +113,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "• Shoot to Kill — Encounter the Unknown deals 2 damage to each creature and each player.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 modes(
                     d,
                     vec![
@@ -514,6 +515,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "III — Create a Treasure token for each Villain you control.",
             ],
             |d, t| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 let villains = Effect::CreateToken { who: Who::You, def: t.grown("villain_2_1_black_menace"), n: 2 };
                 chapter(d, 1, Ability::new(vec![], vec![villains]));
                 let burn = Effect::LaneLpPb(LpPbEffect::G5(G5Effect::DamageEachCreatureExceptSubtype(2, "Villain")));

@@ -108,12 +108,14 @@ pub fn script(name: &str) -> Option<Script> {
         "Judgment Bolt" => s(&[
                 "Judgment Bolt deals 5 damage to target creature and X damage to that creature's controller, where X is the number of Equipment you control.",
             ], |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
             let x = LpPdEffect::DamageSlotControllerPerYourSubtype { slot: 0, subtype: "Equipment" };
             spell(d, vec![CREATURE], vec![damage(5, Recipient::Target(0)), lane(x)]);
         }),
         "Conduct Electricity" => s(&[
                 "Conduct Electricity deals 6 damage to target creature and 2 damage to up to one target creature token.",
             ], |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
             let token = Filter { tokens_only: true, ..CREATURE };
             let mut a = Ability::new(
                 vec![CREATURE, token],

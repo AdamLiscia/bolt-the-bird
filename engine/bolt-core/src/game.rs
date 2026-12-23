@@ -6904,9 +6904,11 @@ impl Game {
             .copied()
             .filter(|&c| self.types_of(c).creature)
             .collect();
-        for c in all {
-            self.deal_damage(source, Target::Object(c), damage as i32);
-        }
+        self.w4b4_together(|g| {
+            for c in all {
+                g.deal_damage(source, Target::Object(c), damage as i32);
+            }
+        });
         for _ in 0..tokens {
             self.create_token(p, def);
         }
@@ -21960,6 +21962,7 @@ impl Game {
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
+        self.w4c_bugs4.hit_so_far.clear();
         let source = r.item.source;
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
         if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
@@ -28951,7 +28954,8 @@ impl Game {
     }
 
     /// CR 608.2c: effects happen in the order written; illegal targets are skipped (CR 608.2b).
-    fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
+    /// Called through `run_effect` (game/w4c_bugs4.rs).
+    fn w4b4_run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
@@ -41569,7 +41573,7 @@ impl Game {
         self.hit_players_step.clear();
         let events_before = self.events.len();
         self.in_combat_damage = true;
-        self.w4c_bugs4.shield_hit.clear();
+        self.w4c_bugs4.event.shield_hit.clear();
         for (source, target, amount) in assigned {
             // Redirected here too, so damage redirected away from a player isn't combat damage to
             // that player (commander damage, "deals combat damage to a player"; game/lp_e.rs).

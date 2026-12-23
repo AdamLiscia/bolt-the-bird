@@ -86,6 +86,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Volcanic Fallout" => s(
             &["This spell can't be countered.", "Volcanic Fallout deals 2 damage to each creature and each player."],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 d.uncounterable = true;
                 spell(d, vec![], vec![damage(2, Recipient::EachCreature { without_flying: false }), damage(2, Recipient::EachPlayer)]);
             },

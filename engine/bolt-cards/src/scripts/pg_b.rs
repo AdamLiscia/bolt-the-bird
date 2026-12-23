@@ -1487,6 +1487,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "• Exile target artifact.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 let artifact = Filter { players: false, creatures: false, planeswalkers: false, artifacts: true, ..Filter::ANY };
                 modes(
                     d,

@@ -298,6 +298,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Allies at Last" => s(&["Affinity for Allies", "Up to two target creatures you control each deal damage equal to their power to target creature an opponent controls."], |d, _| {
+            d.mana_ext.w4c_bugs4.damage_at_once = true;
             d.reduction = Some(Reduction::PerYouControl("Ally"));
             // The opponent's creature is the required target, so it's slot 0.
             let bite = |from| Effect::Bite { from, to: 0 };

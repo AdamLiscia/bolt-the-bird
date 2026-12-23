@@ -66,6 +66,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Breath of Darigaaz deals 1 damage to each creature without flying and each player. If this spell was kicked, it deals 4 damage to each creature without flying and each player instead.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 d.kicker = ManaCost::parse("{2}");
                 spell(
                     d,

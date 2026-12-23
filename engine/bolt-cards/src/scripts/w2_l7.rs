@@ -66,6 +66,7 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         // As Evincar's Justice.
         "Magma Giant" => s(&["When this creature enters, it deals 2 damage to each creature and each player."], |d, _| {
+            d.mana_ext.w4c_bugs4.damage_at_once = true;
             on(
                 d,
                 When::Enters,
@@ -76,6 +77,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Hammerfist Giant" => s(
             &["{T}: This creature deals 4 damage to each creature without flying and each player."],
             |d, _| {
+                d.mana_ext.w4c_bugs4.damage_at_once = true;
                 activated(
                     d,
                     "",
