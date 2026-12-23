@@ -630,3 +630,144 @@ fn betor_counts_the_creature_out_of_the_tombs_returned() {
         assert!(!g.obj(bears[0]).tapped, "{n} seats");
     }
 }
+// ---- the review's weak tests: the other ways to connive, two cards at once, other waits, a leaving player
+
+/// An empty hand, five Bears on top of the library and `how`'s Loam: whatever connives discards what it
+/// drew, or Loam and the cards after it: nonland cards all.
+fn bears_on_top(g: &mut Game, how: Option<bool>) {
+    empty_hand(g, 0);
+    on_top(g, 0, &["Grizzly Bears"; 6]);
+    if how.is_some() {
+        loam(g, 0);
+    }
+}
+
+fn dredge_first(how: Option<bool>) -> impl Fn(usize, usize) -> bool {
+    move |_, i| how == Some(true) && i == 0
+}
+
+/// Raffine: "target attacking creature connives X, where X is the number of attacking creatures."
+#[test]
+fn raffine_connives_two() {
+    supported("Raffine, Scheming Seer");
+    for n in [2, 4] {
+        for how in LOAM {
+            let mut g = table(n);
+            let raffine = put(&mut g, 0, "Raffine, Scheming Seer");
+            let elves = put(&mut g, 0, "Llanowar Elves");
+            while g.pending != Pending::DeclareAttackers(0) {
+                act(&mut g, Action::PassPriority);
+            }
+            bears_on_top(&mut g, how);
+            for x in [raffine, elves] {
+                let a = if n > 2 {
+                    Action::AttackPlayer(x, 1)
+                } else {
+                    Action::Attack(x)
+                };
+                act(&mut g, a);
+            }
+            act(&mut g, Action::FinishAttacks);
+            let target = |g: &Game| or_first(g, Action::Target(obj(elves)));
+            let asked = drive(&mut g, settled, dredge_first(how), target);
+            assert_eq!(asked[0], questions(how, 2));
+            assert_eq!((held(&g)[0], g.obj(elves).counters), (0, 2), "{n} seats, {how:?}");
+        }
+    }
+}
+
+/// Spymaster's Vault: "connives X, where X is the number of creatures that died this turn."
+#[test]
+fn spymasters_vault_connives_two() {
+    supported("Spymaster's Vault");
+    for n in [2, 4] {
+        for how in LOAM {
+            let mut g = table(n);
+            let elves = put(&mut g, 0, "Llanowar Elves");
+            let vault = put(&mut g, 0, "Spymaster's Vault");
+            g.creatures_died = (g.turn, 2);
+            bears_on_top(&mut g, how);
+            act(&mut g, Action::Activate(vault, 0));
+            let target = |g: &Game| or_first(g, Action::Target(obj(elves)));
+            let asked = drive(&mut g, settled, dredge_first(how), target);
+            assert_eq!(asked[0], questions(how, 2));
+            assert_eq!((held(&g)[0], g.obj(elves).counters), (0, 2), "{n} seats, {how:?}");
+        }
+    }
+}
+
+/// Mask of the Schemer: "it connives X, where X is the amount of damage it dealt to that player."
+#[test]
+fn mask_of_the_schemer_connives_for_the_damage() {
+    supported("Mask of the Schemer");
+    for n in [2, 4] {
+        for how in LOAM {
+            let mut g = table(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let mask = put(&mut g, 0, "Mask of the Schemer");
+            act(&mut g, Action::Activate(mask, 0));
+            run(&mut g, |g| or_first(g, Action::Target(obj(bears))));
+            attack(&mut g, 0, bears, 1);
+            bears_on_top(&mut g, how);
+            let done = |g: &Game| g.step == Step::Main2 && settled(g);
+            let asked = drive(&mut g, done, dredge_first(how), first);
+            let x = 40 - life(&g)[1];
+            assert_eq!(x, 2);
+            assert_eq!(asked[0], questions(how, 2));
+            assert_eq!((held(&g)[0], g.obj(bears).counters), (0, 2), "{n} seats, {how:?}");
+        }
+    }
+}
+
+/// Seat 0 casts Khorvath's Fury, itself the only friend, and is asked about its first draw.
+fn fury(g: &mut Game) {
+    supported("Khorvath's Fury");
+    for q in 0..4 {
+        for _ in 0..2 {
+            hand(g, q, "Plains");
+        }
+    }
+    let c = hand(g, 0, "Khorvath's Fury");
+    act(g, Action::Cast(c));
+    let mut guard = 0;
+    while !matches!(
+        g.decision,
+        Some(Decision::Dredge { .. } | Decision::MaNotionThief { .. })
+    ) {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.decision {
+            Some(Decision::LpPbAsk { player: 0, .. }) => Action::Yes,
+            Some(Decision::LpPbAsk { .. }) => Action::No,
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+/// The foes' hands are counted after the friend's three draws, which wait for the choice of a Notion Thief.
+#[test]
+fn khorvaths_fury_waits_for_two_notion_thieves() {
+    let mut g = table(4);
+    put(&mut g, 1, "Notion Thief");
+    put(&mut g, 3, "Notion Thief");
+    fury(&mut g);
+    settle(&mut g);
+    let h = held(&g);
+    assert_eq!((h[0], h[1] + h[3]), (0, 2 + 2 + 3));
+    for q in 1..4 {
+        assert_eq!(life(&g)[q], 40 - h[q] as i32, "seat {q}");
+    }
+}
+
+/// A foe leaves while the damage waits for the friend's draws: the other foes are dealt theirs.
+#[test]
+fn khorvaths_fury_goes_on_as_a_foe_leaves() {
+    let mut g = table(4);
+    loam(&mut g, 0);
+    fury(&mut g);
+    g.concede(3);
+    drive(&mut g, settled, |_, _| false, first);
+    assert_eq!(held(&g)[0], 3);
+    assert_eq!(life(&g)[..3], [40, 38, 38]);
+}
