@@ -502,3 +502,24 @@ fn kirtars_wrath_reads_threshold_before_it_destroys() {
         }
     }
 }
+
+/// "[Its] power is equal to the number of card types among cards in all graveyards and its toughness is
+/// equal to that number plus 1."
+#[test]
+fn goyfs_count_kindred_and_no_dead_token() {
+    for name in ["Tarmogoyf", "Barrowgoyf", "Polygoyf"] {
+        supported(name);
+        for n in [2, 4] {
+            let mut g = multi(n);
+            let goyf = put(&mut g, 0, name);
+            fill(&mut g, &["Opt", "Strip Mine"]);
+            assert_eq!(pt(&g, goyf), (2, 3), "{name}");
+            graveyard(&mut g, n - 1, "Lignify"); // kindred, enchantment
+            assert_eq!(pt(&g, goyf), (4, 5), "{name}");
+            dead_treasure(&mut g);
+            assert_eq!(pt(&g, goyf), (4, 5), "{name}: no artifact card");
+            graveyard(&mut g, n - 1, "Sol Ring");
+            assert_eq!(pt(&g, goyf), (5, 6), "{name}");
+        }
+    }
+}

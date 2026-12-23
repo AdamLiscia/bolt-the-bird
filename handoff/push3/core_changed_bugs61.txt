@@ -22,3 +22,8 @@ Scavenger's Talent	bugs61: a creature token sacrificed to it is no longer offere
 #
 # "instead" (CR 614.1a, 614.15): threshold is read before the creatures are destroyed.
 Kirtar's Wrath	bugs61: no Spirits when only the creatures it destroys bring the graveyard to seven cards
+#
+# The other counts of card types in graveyards: kindred is one (CR 205.2a), a dead token has none.
+Tarmogoyf	bugs61: kindred counts as a card type in the graveyards, a dead token does not
+Barrowgoyf	bugs61: kindred counts as a card type in the graveyards, a dead token does not
+Polygoyf	bugs61: kindred counts as a card type in the graveyards, a dead token does not

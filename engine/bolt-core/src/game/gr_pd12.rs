@@ -38,29 +38,6 @@ pub struct GrowPd12State {
 /// `GrPdAsk::defs[0]` for a discard that makes no token (Aclazotz's).
 const NO_TOKEN: usize = usize::MAX;
 
-/// The card types (CR 300.1) for Barrowgoyf.
-fn card_types(t: crate::card::Types) -> u16 {
-    let mut m = 0u16;
-    for (i, b) in [
-        t.artifact,
-        t.battle,
-        t.creature,
-        t.enchantment,
-        t.instant,
-        t.land,
-        t.planeswalker,
-        t.sorcery,
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        if b {
-            m |= 1 << i;
-        }
-    }
-    m
-}
-
 impl Game {
     // ---- static hooks (each call site checks `self.grpd.on` first) ----
 
@@ -71,8 +48,7 @@ impl Game {
         }
         let m = self
             .seats()
-            .flat_map(|q| self.players[q].graveyard.iter())
-            .fold(0u16, |m, &c| m | card_types(self.def_of(c).types));
+            .fold(0u16, |m, q| m | self.w4c_bugs61_graveyard_types(q));
         m.count_ones() as i32
     }
 
