@@ -564,6 +564,19 @@ fn shuris_fabricator_works_only_as_a_sorcery_and_with_a_target() {
     assert!(!g.legal_actions().contains(&ability), "another player's turn");
 }
 
+/// CR 122.6: counters an object is given as it enters are put on it. All Will Be One: "Whenever you put one
+/// or more counters on a permanent or player, this enchantment deals that much damage to target opponent, ..."
+#[test]
+fn shuris_fabricator_puts_the_finality_counter() {
+    let mut g = multi(4);
+    let fabricator = put(&mut g, 0, "Shuri's Fabricator");
+    put(&mut g, 0, "All Will Be One");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    fabricate(&mut g, 0, fabricator, ring);
+    assert_eq!(life(&g)[0], 40);
+    assert_eq!(life(&g).iter().sum::<i32>(), 159, "one counter, one damage");
+}
+
 // ---- Time counters ----
 
 fn answer(g: &mut Game, a: Action) {
