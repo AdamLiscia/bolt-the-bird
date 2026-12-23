@@ -174,9 +174,12 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
 
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -200,7 +203,6 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 #[test]
 fn every_lane_w3_d13_card_is_supported() {
     // Parked, one line each (what is missing in bolt-core, or the exact token).
-    // Tyranid Harridan: token "1/1 blue Tyranid Gargoyle creature token with flying"
     // Gwafa Hazid, Profiteer: bribery counters, and "creatures with bribery counters can't attack or block"
     // The Beast, Deathless Prince: "creature deals combat damage to its owner" trigger; enters with stun counters
     // Sacred Mesa: "sacrifice this unless you sacrifice a [subtype]" choice
@@ -208,8 +210,7 @@ fn every_lane_w3_d13_card_is_supported() {
     // Ryan Sinclair: exile-until-nonland free cast capped by the source's power, uncast cards to the bottom
     // Lidless Gaze: each player's top card playable until the end of your next turn with any mana
     // Summon: Magus Sisters: a mode chosen at random; a shield counter on a target
-    // Sand Scout: token "1/1 red, green, and white Sand Warrior creature token"
-    // Desert Warfare: the same Sand Warrior token; Desert sacrifice/hand/library graveyard trigger
+    // Desert Warfare: [needs:other] Desert sacrifice/hand/library graveyard trigger (sand_warrior_1_1_red_green_white exists)
     // Aetherflux Conduit: energy equal to the mana spent; "Pay fifty {E}"; free casts from hand
     // Tegan Jovanka: a historic filter for permanents (`grpd_historic_cards` is for graveyard cards only)
     // Crooked Scales: coin flip with "pay {3} and repeat this process"
@@ -243,21 +244,20 @@ fn every_lane_w3_d13_card_is_supported() {
     // Wulfgar of Icewind Dale: the attack-trigger doubler exists only as a Siege's chosen mode
     // Orcish Siegemaster: self +X/+0, X the greatest power among creatures you control
     // Canoptek Tomb Sentinel: "when this enters from a graveyard" condition
-    // Gylwain, Casting Director: Royal, Sorcerer and Monster Role tokens
+    // Gylwain, Casting Director: [needs:token=Sorcerer Role, "Whenever this creature attacks, scry 1."] an Aura's granted attack trigger goes to the Role's controller, not the creature's (monster_role and royal_role exist)
     // Sunken Palace: "exile seven cards from your graveyard" for mana that copies what it's spent on
-    // Fathom Fleet Captain: token "2/2 black Pirate creature token with menace"
-    // Nahiri, the Lithomancer: token "Stoneforged Blade" (indestructible, +5/+5 and double strike, equip {0})
+    // Fathom Fleet Captain: [needs:other] attack trigger condition "if you control another nontoken Pirate" — ControlAnother counts tokens (pirate_2_2_black_menace exists)
+    // Nahiri, the Lithomancer: [needs:choice] put an Equipment card from hand or graveyard onto the battlefield (only from hand exists); attach an Equipment you choose to the new token (stoneforged_blade and kor_soldier_1_1_white exist)
     // Insatiable Hemophage: mutate
     // Duggan, Private Detective: damage equal to twice the source's power
     // Altar of the Pantheon: devotion increased by one
     // Armored Skyhunter: an Aura or Equipment from the top six, attached to a creature of your choice
     // The Sea Devils: token "2/2 green Alien Salamander creature token with islandwalk"
-    // Tervigon: token "1/1 green Tyranid creature token"
     // Gau, Feral Youth: "if a card left your graveyard this turn" as a trigger condition
     // Donna Noble: trigger for damage to it or its soulbond pair
     // MacCready, Lamplight Mayor: skulk; "a creature with power 4 or greater attacks you" trigger
     // Mandate of Abaddon: destroy all creatures with power less than a target's
-    // Raphael, the Muscle: damage doubling only for creatures with counters; Mutagen token
+    // Raphael, the Muscle: [needs:counters] damage doubling only for creatures with counters
     // Pia Nalaar, Chief Mechanic: pay any amount of energy; Nalaar Aetherjet X/X Vehicle token
     // Locke, Treasure Hunter: not blocked by greater power; casting one of the cards just milled
     // The Master, Mesmerist: skulk
@@ -272,7 +272,7 @@ fn every_lane_w3_d13_card_is_supported() {
     // Raving Dead: an opponent chosen at random that it must attack; half life rounded down
     // Crafty Cutpurse: opponents' tokens created under your control instead
     // Pouncing Shoreshark: mutate
-    // Angelic Aberration: token "4/4 colorless Eldrazi Angel creature token with flying and vigilance"
+    // Angelic Aberration: [needs:choice] sacrifice any number of creatures with base power or toughness 1 or less, then that many tokens (eldrazi_angel_4_4_flying_vigilance exists)
     // Dark Depths: token "Marit Lage" (legendary 20/20 black Avatar, flying, indestructible); ice-counter lands
     // Graaz, Unstoppable Juggernaut: your Juggernauts must attack and can't be blocked by Walls
     // Okoye, Mighty and Adored: "whenever that creature attacks the monarch this turn"
@@ -280,7 +280,7 @@ fn every_lane_w3_d13_card_is_supported() {
     // Nissa's Pilgrimage: spell mastery on a search (up to three instead of two)
     // Blowfly Infestation: dies trigger for a creature that had a -1/-1 counter
     // Curse of Unbinding: enchanted player reveals until a creature card, onto your battlefield
-    // Genesis of the Daleks: Dalek token "3/3 black Dalek artifact creature token with menace"; villainous choice
+    // Genesis of the Daleks: [needs:choice] villainous choice
     // Venerated Loxodon: counters on each creature that convoked it
     for name in bolt_cards::scripts::W3_D13_SCRIPTED {
         supported(name);
@@ -390,6 +390,43 @@ fn chartooth_cougar_pumps_and_mountaincycles() {
     });
     assert_eq!(g.obj(in_hand).zone, Zone::Graveyard);
     assert_eq!(g.obj(m).zone, Zone::Hand);
+}
+
+#[test]
+fn big_game_hunter_kills_big_game_and_has_madness() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let big = put(&mut g, 1, "Chartooth Cougar");
+    let fodder = put(&mut g, 1, "Llanowar Elves");
+    let hunter = hand(&mut g, 0, "Big Game Hunter");
+    let triumph = hand(&mut g, 0, "Bitter Triumph");
+    act(&mut g, Action::CastWith(triumph, hunter)); // discards the Hunter
+    let mut offered = vec![];
+    let mut cast = false;
+    for _ in 0..60 {
+        let l = g.legal_actions();
+        if l.contains(&Action::CastAlternative(hunter)) {
+            assert_eq!(g.obj(hunter).zone, Zone::Exile);
+            act(&mut g, Action::CastAlternative(hunter));
+            cast = true;
+        } else if g.pending == Pending::ChooseTarget(0) {
+            let t = object_targets(&g);
+            if t.contains(&fodder) {
+                act(&mut g, Action::Target(Target::Object(fodder)));
+            } else {
+                offered = t;
+                act(&mut g, Action::Target(Target::Object(big)));
+            }
+        } else if !g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::FreeCast(_))
+        {
+            act(&mut g, Action::PassPriority);
+        }
+    }
+    assert!(cast, "madness {{B}}");
+    assert_eq!(offered, vec![big], "power 4 or greater only");
+    assert_eq!(g.obj(hunter).zone, Zone::Battlefield);
+    assert_eq!(g.obj(big).zone, Zone::Graveyard);
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield);
 }
 
 #[test]
@@ -736,4 +773,185 @@ fn raffines_guidance_comes_back_from_the_graveyard() {
         .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
         .count();
     assert_eq!(untapped, 24);
+}
+
+#[test]
+fn tervigon_is_ravenous() {
+    for (x, drawn) in [(5, 1), (4, 0)] {
+        let mut g = game2();
+        let t = hand(&mut g, 0, "Tervigon");
+        let h = hand_len(&g, 0);
+        act(&mut g, Action::CastX(t, x));
+        settle(&mut g);
+        assert_eq!(pt(&g, t), (x as i32, x as i32));
+        assert_eq!(hand_len(&g, 0), h - 1 + drawn, "X is {x}");
+    }
+}
+
+#[test]
+fn tervigon_spawns_as_many_tyranids_as_the_damage_it_dealt() {
+    // Four seats, attacking seat 2: its controller gets the Tyranids.
+    let mut g = multi(4);
+    let t = put(&mut g, 0, "Tervigon");
+    g.objects[t.0 as usize].counters = 4;
+    let before = life(&g);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(t, 2));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    let after = life(&g);
+    assert_eq!(after, [before[0], before[1], before[2] - 4, before[3]]);
+    let made: Vec<usize> = (0..4).map(|p| tokens(&g, p, "Tyranid").len()).collect();
+    assert_eq!(made, [4, 0, 0, 0]);
+    let one = tokens(&g, 0, "Tyranid")[0];
+    assert_eq!(pt(&g, one), (1, 1));
+    assert_eq!(g.colors_of(one), [false, false, false, false, true]);
+}
+
+#[test]
+fn tervigon_tramples_and_counts_only_damage_to_the_player() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Tervigon");
+    g.objects[t.0 as usize].counters = 5;
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let before = life(&g);
+    attack(&mut g, &[t]);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(
+        &mut g,
+        Action::Block {
+            blocker: bears,
+            attacker: t,
+        },
+    );
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    assert_eq!(life(&g)[1], before[1] - 3);
+    assert_eq!(tokens(&g, 0, "Tyranid").len(), 3);
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn play_to_turn(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Player 0's `who` attack seat 2, unblocked, up to the second main phase.
+fn hit_seat_2(g: &mut Game, who: &[ObjId]) {
+    advance(g, |g| g.pending == Pending::DeclareAttackers(0));
+    for &a in who {
+        act(g, Action::AttackPlayer(a, 2));
+    }
+    act(g, Action::FinishAttacks);
+    advance(g, |g| g.step == Step::Main2 && g.items.is_empty());
+}
+
+#[test]
+fn four_players_tyranid_harridan_spawns_a_gargoyle_per_tyranid_that_connects() {
+    let mut g = multi(4);
+    let h = put(&mut g, 0, "Tyranid Harridan");
+    let guard = put(&mut g, 0, "Tyrant Guard");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 2, "Tyranid Harridan");
+    assert!(g.keywords(h).has(Keywords::FLYING));
+    hit_seat_2(&mut g, &[h, guard, bear]);
+    let damage: i32 = [h, guard, bear].iter().map(|&x| g.power(x)).sum();
+    assert_eq!(life(&g), vec![40, 40, 40 - damage, 40]);
+    let made = tokens(&g, 0, "Tyranid Gargoyle");
+    assert_eq!(made.len(), 2, "itself and the Guard, not the Bears");
+    assert_eq!(pt(&g, made[0]), (1, 1));
+    assert!(g.keywords(made[0]).has(Keywords::FLYING));
+    assert!((1..4).all(|p| tokens(&g, p, "Tyranid Gargoyle").is_empty()));
+    // The Gargoyles are Tyranids too.
+    play_to_turn(&mut g, 7, 0);
+    hit_seat_2(&mut g, &[made[0]]);
+    assert_eq!(tokens(&g, 0, "Tyranid Gargoyle").len(), 3);
+}
+
+#[test]
+fn tyranid_harridan_has_ward_four() {
+    for pays in [false, true] {
+        let mut g = game2();
+        let h = put(&mut g, 0, "Tyranid Harridan");
+        act(&mut g, Action::PassPriority);
+        let bolt = hand(&mut g, 1, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(obj(h)));
+        let mut asked = 0;
+        run(&mut g, |g| {
+            if let Some(Decision::PayWard { cost, .. }) = &g.decision {
+                asked = cost.mana_value();
+            }
+            if pays {
+                yes_or_first(g)
+            } else {
+                no_or_first(g)
+            }
+        });
+        assert_eq!(asked, 4);
+        assert_eq!(g.obj(h).damage, if pays { 3 } else { 0 });
+    }
+}
+
+#[test]
+fn four_players_sand_scout_fetches_a_desert_if_any_opponent_has_more_lands() {
+    for behind in [true, false] {
+        let mut g = game_n(4);
+        if behind {
+            put(&mut g, 2, "Plains");
+        }
+        let desert = g.add_card(0, cid("Desert"), Zone::Library);
+        let scout = hand(&mut g, 0, "Sand Scout");
+        cast_with(&mut g, scout, |g| {
+            let picks: Vec<Action> = g
+                .legal_actions()
+                .into_iter()
+                .filter(|a| matches!(a, Action::Pick(_)))
+                .collect();
+            assert_eq!(picks, vec![Action::Pick(desert)], "only a Desert card");
+            picks[0]
+        });
+        let o = g.obj(desert);
+        if behind {
+            assert!(o.zone == Zone::Battlefield && o.tapped && o.controller == 0);
+        } else {
+            assert_eq!(o.zone, Zone::Library, "nobody has more lands");
+        }
+    }
+}
+
+#[test]
+fn sand_scout_makes_one_warrior_a_turn_as_your_lands_hit_the_graveyard() {
+    let mut g = game2();
+    put(&mut g, 0, "Sand Scout");
+    let scour = |g: &mut Game, p: usize, card: &str| {
+        on_top(g, p, card);
+        on_top(g, p, card);
+        let c = hand(g, 0, "Thought Scour");
+        cast_with(g, c, pick(vec![Target::Player(p)]));
+    };
+    scour(&mut g, 1, "Plains");
+    scour(&mut g, 0, "Grizzly Bears");
+    assert!(
+        tokens(&g, 0, "Sand Warrior").is_empty(),
+        "their lands, or no land"
+    );
+    scour(&mut g, 0, "Plains");
+    let w = tokens(&g, 0, "Sand Warrior");
+    assert_eq!(w.len(), 1, "one for both lands");
+    assert_eq!(pt(&g, w[0]), (1, 1));
+    assert_eq!(g.def_of(w[0]).colors, [true, false, false, true, true]);
+    scour(&mut g, 0, "Plains");
+    assert_eq!(tokens(&g, 0, "Sand Warrior").len(), 1, "once each turn");
+    // On the next turn, an opponent's.
+    play_to_turn(&mut g, 4, 1);
+    act(&mut g, Action::PassPriority);
+    scour(&mut g, 0, "Plains");
+    assert_eq!(tokens(&g, 0, "Sand Warrior").len(), 2);
 }
