@@ -1,0 +1,4 @@
+# Push 4 core, lane cycle: live behaviour that changes on purpose.
+# W3cECards::Cycling counted every card discarded from hand for an effect; now only cycling and typecycling count.
+Rooting Moloch	a channel, transmute or bloodrush card in the graveyard is no longer a card with a cycling ability
+Abandoned Sarcophagus	a channel, transmute or bloodrush card is no longer cast from the graveyard or exiled instead
