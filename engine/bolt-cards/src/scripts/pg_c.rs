@@ -1399,8 +1399,16 @@ pub fn script(name: &str) -> Option<Script> {
                 "Exile Teferi's Protection.",
             ],
             |d, _| {
-                // Protection from everything for a player: damage to you can't change your life either.
-                spell(d, vec![], vec![Effect::LifeLockedUntilYourNextTurn, Effect::PhaseOut { all: true }, Effect::ExileSourceSpell]);
+                spell(
+                    d,
+                    vec![],
+                    vec![
+                        Effect::LifeLockedUntilYourNextTurn,
+                        Effect::YouGainProtectionUntilYourNextTurn,
+                        Effect::PhaseOut { all: true },
+                        Effect::ExileSourceSpell,
+                    ],
+                );
             },
         ),
         "Clever Concealment" => s(&["Convoke", "Any number of target nonland permanents you control phase out."], |d, _| {

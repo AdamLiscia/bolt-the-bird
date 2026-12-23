@@ -1643,6 +1643,87 @@ fn klauths_mana_becomes_colorless_as_the_turn_ends() {
     }
 }
 
+/// The players seat `p`, which has priority, can target with a Lightning Bolt; it goes to `p`.
+fn bolt_targets(g: &mut Game, p: usize) -> Vec<usize> {
+    assert_eq!(g.pending, Pending::Priority(p));
+    for id in named(g, p, "Mountain") {
+        g.objects[id.0 as usize].tapped = false;
+    }
+    let bolt = hand(g, p, "Lightning Bolt");
+    act(g, Action::Cast(bolt));
+    let mut v: Vec<usize> = g
+        .legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Player(q)) => Some(q),
+            _ => None,
+        })
+        .collect();
+    v.sort();
+    act(g, Action::Target(Target::Player(p)));
+    v
+}
+
+/// To `step` of turn `turn`, seat 1 with priority.
+fn to_seat_one(g: &mut Game, turn: u32, step: Step) {
+    advance(g, |g| {
+        (g.turn, g.step) == (turn, step) && g.pending == Pending::Priority(1)
+    });
+}
+
+/// "Until your next turn, your life total can't change and you gain protection from everything."
+#[test]
+fn teferis_protection_shields_you_until_your_next_turn_at_four_seats() {
+    let mut g = multi(4);
+    let curse = put(&mut g, 1, "Curse of Opulence");
+    let own = put(&mut g, 0, "Paradox Haze");
+    enchant(&mut g, curse, 0);
+    enchant(&mut g, own, 0);
+    cast(&mut g, "Teferi's Protection", first);
+    assert!(!g.w4ctrek.on, "no lane trek card");
+    assert_eq!(zone(&g, curse), Zone::Graveyard, "CR 702.16c");
+    assert!(g.phased_out_now(own), "phased out before it could fall off");
+    turn_of(&mut g, 4, 1);
+    assert_eq!(bolt_targets(&mut g, 1), [1, 2, 3], "seat 0 has protection");
+    to_seat_one(&mut g, 6, Step::End); // the last turn before seat 0's
+    assert_eq!(bolt_targets(&mut g, 1), [1, 2, 3]);
+    to_seat_one(&mut g, 7, Step::Upkeep);
+    assert_eq!(
+        bolt_targets(&mut g, 1),
+        [0, 1, 2, 3],
+        "it ended as the turn began"
+    );
+    assert_eq!((zone(&g, own), g.phased_out_now(own)), (Zone::Battlefield, false));
+}
+
+/// "If the gift was promised, ... until your next turn, your life total can't change and you gain
+/// protection from everything": seat 1's extra turn comes first, so your next turn is turn 8.
+#[test]
+fn perch_protection_shields_you_past_the_gifted_turn_at_four_seats() {
+    let mut g = multi(4);
+    let perch = hand(&mut g, 0, "Perch Protection");
+    act(&mut g, Action::CastKicked(perch));
+    run(&mut g, first);
+    assert_eq!(g.extra_turns.len(), 1);
+    let gifted = g.extra_turns[0];
+    turn_of(&mut g, 4, gifted);
+    turn_of(&mut g, 5, 1);
+    assert_eq!(bolt_targets(&mut g, 1), [1, 2, 3]);
+    to_seat_one(&mut g, 7, Step::End);
+    assert_eq!(bolt_targets(&mut g, 1), [1, 2, 3], "turn 7 is seat 3's");
+    to_seat_one(&mut g, 8, Step::Upkeep);
+    assert_eq!(g.active, 0);
+    assert_eq!(bolt_targets(&mut g, 1), [0, 1, 2, 3]);
+
+    // No gift, no protection.
+    let mut g = multi(4);
+    let perch = hand(&mut g, 0, "Perch Protection");
+    act(&mut g, Action::Cast(perch));
+    run(&mut g, first);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(bolt_targets(&mut g, 1), [0, 1, 2, 3]);
+}
+
 // ---- games without a lane trek card ----
 
 #[test]

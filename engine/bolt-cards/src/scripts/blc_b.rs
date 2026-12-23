@@ -1198,6 +1198,7 @@ pub fn script(name: &str) -> Option<Script> {
                         birds,
                         Effect::PhaseOut { all: true },
                         Effect::LifeLockedUntilYourNextTurn,
+                        Effect::YouGainProtectionUntilYourNextTurn,
                         Effect::ExileSourceSpell,
                     ],
                 ));

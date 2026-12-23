@@ -11,3 +11,7 @@ Absolute Virtue	trek: opponents' Auras on its controller go to the graveyard
 # Restricted mana becomes colorless instead of being lost, its restriction kept (rulings of 2014-04-26, 2020-11-10)
 Kruphix, God of Horizons	trek: restricted mana is kept as colorless mana with its restriction
 Horizon Stone	trek: restricted mana is kept as colorless mana with its restriction
+
+# "You gain protection from everything" is now built: no targeting, no damage, no Auras
+Teferi's Protection	trek: gives its caster protection from everything until their next turn
+Perch Protection	trek: with the gift, gives its caster protection from everything until their next turn
