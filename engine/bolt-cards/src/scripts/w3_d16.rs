@@ -256,6 +256,26 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         // Undying is a keyword the engine carries out (as Mikaeus grants it): nothing to script.
         "Vorapede" => s(&[], |_, _| {}),
+        // As Henrika: each mode once for this object; returned by the Prime Bead, it's a new one.
+        "Kimoyo Beads" => s(
+            &[
+                "At the beginning of your end step, choose one that hasn't been chosen \u{2014}",
+                "\u{2022} AV Bead \u{2014} Draw a card.",
+                "\u{2022} Communication Bead \u{2014} Create two 1/1 white Soldier creature tokens.",
+                "\u{2022} Prime Bead \u{2014} You gain 3 life. Exile this artifact, then return it to the battlefield under its owner's control.",
+            ],
+            |d, t| {
+                let soldiers = Effect::CreateToken { who: Who::You, def: t.grown("soldier_1_1_white"), n: 2 };
+                let prime = vec![Effect::GainLife { who: Who::You, n: 3 }, Effect::ExileSelfReturn { transformed: false }];
+                let modes = vec![
+                    Ability::new(vec![], vec![draw(1)]),
+                    Ability::new(vec![], vec![soldiers]),
+                    Ability::new(vec![], prime),
+                ];
+                on_modal(d, When::EndStep { your_turn_only: true }, None, modes);
+                d.modes_once_ever = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -287,4 +307,5 @@ pub const W3_D16_SCRIPTED: &[&str] = &[
     "Gift of Paradise",
     "Advanced Reconstruction",
     "Vorapede",
+    "Kimoyo Beads",
 ];

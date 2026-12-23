@@ -260,7 +260,7 @@ fn every_lane_w3_d10_card_is_supported() {
     // Unbreathing Horde: no "prevent that damage and remove one +1/+1 counter" (Protean Hydra's removes one for each damage); no entry counters for other Zombies plus Zombie cards in your graveyard
     // Exchange of Words: no exchange of text boxes
     // Plargg, Dean of Chaos: no reveal until a nonlegendary, nonland card with mana value 3 or less that may be cast free; back face Augusta: no pump for tapped/untapped others
-    // Commander Sofia Daguerre: Junk token ("{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery.")
+    // Commander Sofia Daguerre: [needs:multiplayer] a destroyed permanent's last controller: Who::ControllerOf after Effect::Destroy gives a stolen permanent's Junk to its owner. The rest works: Beast Within's recipe with up_to, legendary_only and the junk token
     // Cosima, God of the Voyage: no landfall ability that works while the source is exiled, no voyage counters
     // The Fourth Doctor: no once-a-turn historic play from the top of the library
     // The Night of the Doctor: no choice of keyword counter on a permanent as an effect resolves (tokens only)
@@ -281,12 +281,12 @@ fn every_lane_w3_d10_card_is_supported() {
     // Landroval, Horizon Witness: no "two or more creatures attack a player" trigger counted per player (only "attack with N or more")
     // Thantis, the Warweaver: no "all creatures attack each combat if able"
     // Vanguard of the Restless: no pump per commander cast from the command zone; no Spirit-enters trigger from the graveyard
-    // Demonic Covenant: no "Demons attack a player" trigger, no shares-all-card-types mill check; token "5/5 black Demon with flying"
+    // Demonic Covenant: [needs:other] no "Demons attack a player" trigger, no shares-all-card-types mill check
     // Verrak, Warped Sengir: no ability-with-life-paid trigger that copies it
     // Fealty to the Realm: no "the monarch controls enchanted creature"
     // Taigam, Ojutai Master: no granted rebound
     // Nazahn, Revered Bladesmith: no search that puts a card named Hammer of Nazahn onto the battlefield and any other Equipment into hand
-    // Roadkill Rodney: no squad; Mutagen token
+    // Roadkill Rodney: [needs:keyword-trigger] no squad
     // Twins of Discord: no "creatures of the chosen parity can't block this turn"; no bloodthirst for other colorless creatures
     // Gwaihir, Greatest of the Eagles: no "gained 3 or more life this turn" condition; token "3/3 white Bird, flying, with the attack trigger"
     // Bast, Panther Goddess: no "can't attack or block unless you control three or more creatures"
@@ -321,7 +321,7 @@ fn every_lane_w3_d10_card_is_supported() {
     // Protection Magic: no plain shield counter effect (only Shield Broker's, with control)
     // Sicarian Infiltrator: no squad
     // Scurry of Gremlins: no energy per creature you control; token "1/1 red Gremlin"
-    // Davros, Dalek Creator: no villainous choice for each opponent who lost 3 or more life; token "3/3 black Dalek artifact creature with menace"
+    // Davros, Dalek Creator: [needs:choice][needs:multiplayer] no villainous choice for each opponent who lost 3 or more life
     // Wilfred Mott: no look at X cards by the source's time counters
     // Necron Overlord: no "tap X untapped artifacts" cost (tokens only)
     // Foster: no reveal until a creature card with the rest into your graveyard

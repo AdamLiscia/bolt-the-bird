@@ -243,7 +243,7 @@ fn every_lane_w3_d13_card_is_supported() {
     // Wulfgar of Icewind Dale: the attack-trigger doubler exists only as a Siege's chosen mode
     // Orcish Siegemaster: self +X/+0, X the greatest power among creatures you control
     // Canoptek Tomb Sentinel: "when this enters from a graveyard" condition
-    // Gylwain, Casting Director: Royal, Sorcerer and Monster Role tokens
+    // Gylwain, Casting Director: [needs:token=Royal Role][needs:token=Sorcerer Role] the Monster Role exists (monster_role)
     // Sunken Palace: "exile seven cards from your graveyard" for mana that copies what it's spent on
     // Fathom Fleet Captain: token "2/2 black Pirate creature token with menace"
     // Nahiri, the Lithomancer: token "Stoneforged Blade" (indestructible, +5/+5 and double strike, equip {0})
@@ -252,12 +252,11 @@ fn every_lane_w3_d13_card_is_supported() {
     // Altar of the Pantheon: devotion increased by one
     // Armored Skyhunter: an Aura or Equipment from the top six, attached to a creature of your choice
     // The Sea Devils: token "2/2 green Alien Salamander creature token with islandwalk"
-    // Tervigon: token "1/1 green Tyranid creature token"
     // Gau, Feral Youth: "if a card left your graveyard this turn" as a trigger condition
     // Donna Noble: trigger for damage to it or its soulbond pair
     // MacCready, Lamplight Mayor: skulk; "a creature with power 4 or greater attacks you" trigger
     // Mandate of Abaddon: destroy all creatures with power less than a target's
-    // Raphael, the Muscle: damage doubling only for creatures with counters; Mutagen token
+    // Raphael, the Muscle: [needs:counters] damage doubling only for creatures with counters
     // Pia Nalaar, Chief Mechanic: pay any amount of energy; Nalaar Aetherjet X/X Vehicle token
     // Locke, Treasure Hunter: not blocked by greater power; casting one of the cards just milled
     // The Master, Mesmerist: skulk
@@ -280,7 +279,7 @@ fn every_lane_w3_d13_card_is_supported() {
     // Nissa's Pilgrimage: spell mastery on a search (up to three instead of two)
     // Blowfly Infestation: dies trigger for a creature that had a -1/-1 counter
     // Curse of Unbinding: enchanted player reveals until a creature card, onto your battlefield
-    // Genesis of the Daleks: Dalek token "3/3 black Dalek artifact creature token with menace"; villainous choice
+    // Genesis of the Daleks: [needs:choice] villainous choice
     // Venerated Loxodon: counters on each creature that convoked it
     for name in bolt_cards::scripts::W3_D13_SCRIPTED {
         supported(name);
@@ -736,4 +735,60 @@ fn raffines_guidance_comes_back_from_the_graveyard() {
         .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
         .count();
     assert_eq!(untapped, 24);
+}
+
+#[test]
+fn tervigon_is_ravenous() {
+    for (x, drawn) in [(5, 1), (4, 0)] {
+        let mut g = game2();
+        let t = hand(&mut g, 0, "Tervigon");
+        let h = hand_len(&g, 0);
+        act(&mut g, Action::CastX(t, x));
+        settle(&mut g);
+        assert_eq!(pt(&g, t), (x as i32, x as i32));
+        assert_eq!(hand_len(&g, 0), h - 1 + drawn, "X is {x}");
+    }
+}
+
+#[test]
+fn tervigon_spawns_as_many_tyranids_as_the_damage_it_dealt() {
+    // Four seats, attacking seat 2: its controller gets the Tyranids.
+    let mut g = multi(4);
+    let t = put(&mut g, 0, "Tervigon");
+    g.objects[t.0 as usize].counters = 4;
+    let before = life(&g);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(t, 2));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    let after = life(&g);
+    assert_eq!(after, [before[0], before[1], before[2] - 4, before[3]]);
+    let made: Vec<usize> = (0..4).map(|p| tokens(&g, p, "Tyranid").len()).collect();
+    assert_eq!(made, [4, 0, 0, 0]);
+    let one = tokens(&g, 0, "Tyranid")[0];
+    assert_eq!(pt(&g, one), (1, 1));
+    assert_eq!(g.colors_of(one), [false, false, false, false, true]);
+}
+
+#[test]
+fn tervigon_tramples_and_counts_only_damage_to_the_player() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Tervigon");
+    g.objects[t.0 as usize].counters = 5;
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let before = life(&g);
+    attack(&mut g, &[t]);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(
+        &mut g,
+        Action::Block {
+            blocker: bears,
+            attacker: t,
+        },
+    );
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    assert_eq!(life(&g)[1], before[1] - 3);
+    assert_eq!(tokens(&g, 0, "Tyranid").len(), 3);
 }
