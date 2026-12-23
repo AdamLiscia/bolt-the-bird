@@ -64,6 +64,12 @@ fn cycling(d: &mut CardDef, cost: &str) {
     d.activated[n].from_hand_discard = true;
 }
 
+const CREATURE_OR_VEHICLE: Filter = Filter {
+    artifacts: true,
+    grpc_creature_or_vehicle: true,
+    ..CREATURE
+};
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -666,6 +672,77 @@ pub fn script(name: &str) -> Option<Script> {
             d.activated[n].crew = 2;
             cycling(d, "{2}");
         }),
+        "Nimble Thopterist" => s(
+            &["When this creature enters, create a 1/1 colorless Thopter artifact creature token with flying."],
+            |d, t| on(d, When::Enters, vec![], vec![token(t.thopter)]),
+        ),
+        "Beastrider Vanguard" => s(
+            &["{4}{G}: Look at the top three cards of your library. You may reveal a permanent card from among them and put it into your hand. Put the rest on the bottom of your library in any order."],
+            |d, _| {
+                let look = Effect::LookAtTop {
+                    n: 3,
+                    pick: Pick::Permanent,
+                    chosen_to: LookTo::Hand,
+                    rest_to: LookRest::LpGuBottomAnyOrder,
+                };
+                activated(d, "{4}{G}", false, vec![], vec![look]);
+            },
+        ),
+        "Silken Strength" => s(
+            &[
+                "Enchant creature or Vehicle",
+                "When this Aura enters, untap enchanted permanent.",
+                "Enchanted permanent gets +1/+2 and has reach.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE_OR_VEHICLE], vec![]));
+                on(d, When::Enters, vec![], vec![Effect::UntapAttached]);
+                attached(d, false, 1, 2, Keywords::REACH);
+            },
+        ),
+        "Roadside Assistance" => s(
+            &[
+                "Enchant creature or Vehicle",
+                "When this Aura enters, create a 1/1 colorless Pilot creature token with \"This token saddles Mounts and crews Vehicles as though its power were 2 greater.\"",
+                "Enchanted permanent gets +1/+1 and has lifelink.",
+            ],
+            |d, t| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE_OR_VEHICLE], vec![]));
+                on(d, When::Enters, vec![], vec![token(t.pilot)]);
+                attached(d, false, 1, 1, Keywords::LIFELINK);
+            },
+        ),
+        "Flood the Engine" => s(
+            &[
+                "Enchant creature or Vehicle",
+                "When this Aura enters, tap enchanted permanent.",
+                "Enchanted permanent loses all abilities and doesn't untap during its controller's untap step.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE_OR_VEHICLE], vec![]));
+                on(d, When::Enters, vec![], vec![Effect::TapAttached]);
+                attached(d, false, 0, 0, Keywords::NONE);
+                d.statics.last_mut().expect("just added").lose_abilities = true;
+                d.enchanted_doesnt_untap = true;
+            },
+        ),
+        "Wild Roads" => s(
+            &[
+                "This land enters tapped unless you control a Mount or Vehicle.",
+                "{T}: Add {G}.",
+                "{1}{G}, {T}, Sacrifice this land: Create a 1/1 colorless Pilot creature token with \"This token saddles Mounts and crews Vehicles as though its power were 2 greater.\" Activate only as a sorcery.",
+            ],
+            |d, t| {
+                d.enters_tapped_unless = Some(["Mount", "Vehicle"]);
+                d.mana = Some(ManaSource::of(&[Color::Green]));
+                let n = activated(d, "{1}{G}", true, vec![], vec![token(t.pilot)]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -743,4 +820,10 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Haunted Hellride",
     "Lightshield Parry",
     "Skybox Ferry",
+    "Nimble Thopterist",
+    "Beastrider Vanguard",
+    "Silken Strength",
+    "Roadside Assistance",
+    "Flood the Engine",
+    "Wild Roads",
 ];

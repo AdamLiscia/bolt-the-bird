@@ -397,6 +397,17 @@ fn every_lane_w3_s10_card_is_supported() {
     // Aatchik, Emerald Radian: [needs:count] tokens per artifact and/or creature card in your graveyard — no such count
     // Samut, the Driving Force: [needs:keyword-trigger] start your engines and max speed — no speed in the engine
     // Canyon Vaulter: [needs:keyword-trigger] trigger for saddling a Mount or crewing a Vehicle — no When for the crewing creature
+    // Mary Jane Watson: [needs:other] "triggers only once each turn" on an enters-with-subtype trigger — OnlyOnceEachTurn is checked on resolution, so a countered first trigger would leave the next one live
+    // Roadside Blowout: [needs:cost] cost reduction by the target's mana value — Reduction has no such case
+    // Carrion Cruiser: [needs:other] returning a creature-or-Vehicle card of your choice from your graveyard as it resolves — no such effect
+    // Outpace Oblivion: [needs:keyword-trigger] start your engines and max speed — no speed in the engine
+    // Autarch Mammoth: [needs:keyword-trigger] "attacks while saddled" trigger — no such When
+    // Ooze Patrol: [needs:count] count of artifact and/or creature cards in your graveyard — no such effect
+    // Broodheart Engine: [needs:other] creature-or-Vehicle card graveyard filter — Filter's creature or Vehicle covers permanents only
+    // Pit Automaton: [needs:copy] mana only for activating abilities and copying an exhaust ability — neither exists
+    // Grim Bauble: [needs:choice] surveil order choice
+    // Streaking Oilgorger: [needs:keyword-trigger] start your engines and max speed — no speed in the engine
+    // Gastal Blockbuster: [needs:branch] optional sacrifice of a creature or Vehicle on resolution — MaySacrificeArtifactOrCreature takes any artifact
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -1823,4 +1834,131 @@ fn skybox_ferry_is_crewed_by_two_power_or_cycled() {
     assert_eq!(pt(&g, f), (4, 4));
     let c = hand(&mut g, 0, "Skybox Ferry");
     cycles(&mut g, c);
+}
+#[test]
+fn nimble_thopterist_makes_a_flying_thopter() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Nimble Thopterist");
+    cast_with(&mut g, c, first);
+    let t = tokens(&g, 0, "Thopter");
+    assert_eq!(
+        (t.len(), pt(&g, t[0]), g.colors_of(t[0])),
+        (1, (1, 1), [false; 5])
+    );
+    assert!(g.keywords(t[0]).has(Keywords::FLYING) && g.types_of(t[0]).artifact);
+}
+
+#[test]
+fn beastrider_vanguard_may_take_a_permanent_card() {
+    for take in [true, false] {
+        let mut g = game2();
+        let v = put(&mut g, 0, "Beastrider Vanguard");
+        let deep = g.add_card(0, cid("Forest"), Zone::Library);
+        let a = g.add_card(0, cid("Forest"), Zone::Library);
+        let b = g.add_card(0, cid("Shock"), Zone::Library);
+        let c = g.add_card(0, cid("Glorious Anthem"), Zone::Library);
+        let l = lib(&g, 0);
+        act(&mut g, Action::Activate(v, 0));
+        while !g.legal_actions().contains(&Action::Pick(c)) {
+            act(&mut g, Action::PassPriority);
+        }
+        let offered = g.legal_actions();
+        assert!(offered.contains(&Action::Pick(a)) && offered.contains(&Action::Pick(c)));
+        assert!(!offered.contains(&Action::Pick(b)) && !offered.contains(&Action::Pick(deep)));
+        assert!(offered.contains(&Action::No), "you may");
+        act(&mut g, if take { Action::Pick(c) } else { Action::No });
+        settle(&mut g);
+        assert_eq!(g.obj(c).zone == Zone::Hand, take);
+        assert_eq!(lib(&g, 0), l - usize::from(take));
+        assert_eq!(
+            *g.players[0].library.last().unwrap(),
+            deep,
+            "the rest went to the bottom"
+        );
+    }
+}
+
+#[test]
+fn silken_strength_untaps_a_creature_or_vehicle() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let v = put(&mut g, 0, "Skybox Ferry");
+    let rock = put(&mut g, 0, "Sol Ring");
+    for x in [b, v] {
+        g.objects[x.0 as usize].tapped = true;
+        let a = hand(&mut g, 0, "Silken Strength");
+        act(&mut g, Action::Cast(a));
+        assert!(!object_targets(&g).contains(&rock), "neither");
+        run(&mut g, only(vec![obj(x)]));
+        assert_eq!(g.obj(a).zone, Zone::Battlefield);
+        assert!(!g.obj(x).tapped);
+    }
+    assert_eq!(pt(&g, b), (3, 4));
+    assert!(g.keywords(b).has(Keywords::REACH) && g.keywords(v).has(Keywords::REACH));
+}
+
+#[test]
+fn roadside_assistance_brings_a_pilot_that_crews_for_three() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let v = put(&mut g, 0, "Skybox Ferry"); // crew 2
+    g.objects[b.0 as usize].tapped = true;
+    assert_eq!(crew_action(&g, v), None);
+    let a = hand(&mut g, 0, "Roadside Assistance");
+    cast_with(&mut g, a, only(vec![obj(b)]));
+    assert_eq!(pt(&g, b), (3, 3));
+    assert!(g.keywords(b).has(Keywords::LIFELINK));
+    let p = tokens(&g, 0, "Pilot");
+    assert_eq!(
+        (p.len(), pt(&g, p[0]), g.colors_of(p[0])),
+        (1, (1, 1), [false; 5])
+    );
+    let c = crew_action(&g, v).expect("the Pilot alone");
+    act(&mut g, c);
+    settle(&mut g);
+    assert!(g.types_of(v).creature && g.obj(p[0]).tapped);
+}
+
+#[test]
+fn flood_the_engine_shuts_a_creature_or_vehicle_down() {
+    let mut g = game2();
+    let x = put(&mut g, 1, "Serra Angel");
+    let v = put(&mut g, 1, "Skybox Ferry");
+    let free = put(&mut g, 1, "Grizzly Bears");
+    for t in [x, v] {
+        let a = hand(&mut g, 0, "Flood the Engine");
+        cast_with(&mut g, a, only(vec![obj(t)]));
+        assert!(g.obj(t).tapped, "tapped as it enters");
+    }
+    g.objects[free.0 as usize].tapped = true;
+    assert!(!g.keywords(x).has(Keywords::FLYING) && !g.keywords(x).has(Keywords::VIGILANCE));
+    turn_of(&mut g, 4, 1);
+    assert!(g.obj(x).tapped && g.obj(v).tapped && !g.obj(free).tapped);
+    assert_eq!(crew_action(&g, v), None, "no crew ability");
+}
+
+#[test]
+fn wild_roads_wants_a_mount_or_vehicle_and_becomes_a_pilot() {
+    let mut g = game_with(2, 1);
+    put(&mut g, 1, "Skybox Ferry");
+    let r = hand(&mut g, 0, "Wild Roads");
+    act(&mut g, Action::PlayLand(r));
+    assert!(g.obj(r).tapped, "only theirs");
+    turn_of(&mut g, 5, 0);
+    put(&mut g, 0, "Skybox Ferry");
+    let r2 = hand(&mut g, 0, "Wild Roads");
+    act(&mut g, Action::PlayLand(r2));
+    assert!(!g.obj(r2).tapped);
+    act(&mut g, Action::Activate(r2, 0));
+    settle(&mut g);
+    assert_eq!(
+        (g.obj(r2).zone, tokens(&g, 0, "Pilot").len()),
+        (Zone::Graveyard, 1)
+    );
+    turn_of(&mut g, 6, 1);
+    act(&mut g, Action::PassPriority);
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(r, 0)),
+        "only as a sorcery"
+    );
 }
