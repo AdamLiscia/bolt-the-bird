@@ -933,6 +933,17 @@ impl Game {
         });
     }
 
+    /// Whether an attack rule of this combat bars `c` from attacking `q` and their planeswalkers.
+    pub(super) fn w3cg_barred(&self, c: ObjId, q: PlayerId) -> bool {
+        let now = (self.turn, self.combats_this_turn);
+        self.w3cg.rules.iter().any(|r| {
+            (r.turn, r.combat) == now
+                && r.creature == c
+                && r.zcc == self.obj(c).zcc
+                && r.barred & (1 << q) != 0
+        })
+    }
+
     /// The attack moves with this lane's rules applied: a creature that must attack a player it can
     /// attack without paying (CR 508.1d) attacks no one else, and combat can't start without it; a
     /// creature that can't attack a player has no such move.

@@ -161,7 +161,9 @@ impl Game {
             }
             let free = w.is_some_and(|w| self.types_of(w).battle)
                 || self.as_defender(q, |g| {
-                    g.attack_tax(q, w.is_some()) == 0 && g.lptax_attack_pips(p, w.is_some()) == 0
+                    g.attack_tax(q, w.is_some()) == 0
+                        && g.lptax_attack_pips(p, w.is_some()) == 0
+                        && g.g5_life_tax() == 0 // Sivitri (game/grow5.rs)
                 });
             targets.push((q, w, self.want2_places_left(q, w), free));
         }
@@ -179,6 +181,8 @@ impl Game {
                 .iter()
                 .filter_map(of)
                 .filter(|m| m.0 == c)
+                // Chaos Dragon's bar comes off the list only after this (game/w3c_g.rs).
+                .filter(|&(_, q, w)| w.is_some_and(|w| self.types_of(w).battle) || !self.w3cg_barred(c, q))
                 .filter_map(|(_, q, w)| target(q, w))
                 .filter(|&t| targets[t].3)
                 .collect();
