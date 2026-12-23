@@ -254,7 +254,7 @@ fn at(x: ObjId) -> Target {
 
 /// Casts `card` in mode `mode`, taking the targets in `want` when offered (else the first answer).
 fn modal(g: &mut Game, card: ObjId, mode: u8, want: Vec<Target>) {
-    act(g, Action::CastModal(card, mode as _));
+    act(g, Action::CastModal(card, mode));
     run(g, pick(want));
 }
 
@@ -282,7 +282,7 @@ fn next_turn(g: &mut Game) {
 }
 
 fn counters(g: &Game, x: ObjId) -> i32 {
-    g.obj(x).counters as i32
+    g.obj(x).counters
 }
 
 #[test]
@@ -858,4 +858,116 @@ fn ferocity_of_the_hunt_returns_the_dead_creature_tapped() {
         (Zone::Battlefield, 1, true)
     );
     assert_eq!(zone(&g, f), Zone::Graveyard);
+}
+
+// ---- 4 players ----
+
+#[test]
+fn encounter_the_unknown_four_players() {
+    let mut g = game_n(4);
+    let bears: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+    let c = hand(&mut g, 0, "Encounter the Unknown");
+    modal(&mut g, c, 1, vec![]);
+    assert_eq!(life(&g), vec![38; 4]);
+    assert!(bears.iter().all(|&b| zone(&g, b) == Zone::Graveyard));
+    // The exiled cards last through the others' turns, to the end of my next one.
+    let mut g = game_n(4);
+    let a = on_top(&mut g, 0, "Plains");
+    let c = hand(&mut g, 0, "Encounter the Unknown");
+    modal(&mut g, c, 0, vec![]);
+    for turn in 4..=7 {
+        next_turn(&mut g);
+        assert_eq!(g.turn, turn);
+        assert_eq!(
+            g.legal_actions().contains(&Action::PlayLand(a)),
+            turn == 7,
+            "turn {turn}"
+        );
+    }
+    for _ in 0..4 {
+        next_turn(&mut g);
+    }
+    assert!(
+        !g.legal_actions().contains(&Action::PlayLand(a)),
+        "the turn after next is too late"
+    );
+}
+
+#[test]
+fn test_of_conviction_four_players() {
+    let mut g = game_n(4);
+    let c = hand(&mut g, 0, "Test of Conviction");
+    let before: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    modal(&mut g, c, 1, vec![Target::Player(2)]);
+    let after: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    assert_eq!(after, vec![before[0] + 1, before[1], before[2] + 1, before[3]]);
+}
+
+#[test]
+fn dghor_four_players_each_sacrifice() {
+    let mut g = game_n(4);
+    for p in 0..4 {
+        put(&mut g, p, "Grizzly Bears");
+        put(&mut g, p, "Horta");
+    }
+    let d = hand(&mut g, 0, "D'Ghor Bloodletter");
+    let mut askers = vec![];
+    act(&mut g, Action::Cast(d));
+    let mut choose = mode_pick(1, vec![]);
+    run(&mut g, |g: &Game| {
+        if let (Pending::Decide(p), false) = (&g.pending, g.legal_actions().contains(&Action::Mode(1))) {
+            askers.push(*p);
+        }
+        choose(g)
+    });
+    assert_eq!(askers, vec![0, 1, 2, 3], "each player chooses their own");
+    let left: Vec<usize> = (0..4).map(|p| g.creatures(p).count()).collect();
+    assert_eq!(left, vec![2, 1, 1, 1]);
+}
+
+#[test]
+fn tal_shiar_analyst_four_players() {
+    let mut g = game_n(4);
+    let t = put(&mut g, 0, "Tal Shiar Analyst");
+    act(&mut g, Action::Activate(t, 0));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40, 39, 39, 39]);
+}
+
+#[test]
+fn lichs_relic_four_players_one_target_each() {
+    let mut g = game_n(4);
+    let all: Vec<(ObjId, ObjId)> = (0..4)
+        .map(|p| (put(&mut g, p, "Grizzly Bears"), put(&mut g, p, "Horta")))
+        .collect();
+    let r = hand(&mut g, 0, "Lich's Relic");
+    act(&mut g, Action::Cast(r));
+    // Seats 2 and 1 lose their Horta; seat 3 is left alone ("up to one").
+    let mut want = vec![all[2].1, all[1].1];
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            let t = object_targets(g);
+            assert!(!t.contains(&all[0].0) && !t.contains(&all[0].1));
+            if want.is_empty() {
+                assert!(
+                    t.iter().all(|x| *x == all[3].0 || *x == all[3].1),
+                    "one for each player"
+                );
+                return Action::No;
+            }
+            return Action::Target(at(want.remove(0)));
+        }
+        if l.contains(&Action::Yes) {
+            Action::Yes
+        } else {
+            l[0]
+        }
+    });
+    let left: Vec<usize> = (0..4).map(|p| g.creatures(p).count()).collect();
+    assert_eq!(left, vec![2, 1, 1, 2]);
+    assert_eq!(
+        (zone(&g, all[2].1), zone(&g, all[2].0)),
+        (Zone::Graveyard, Zone::Battlefield)
+    );
 }

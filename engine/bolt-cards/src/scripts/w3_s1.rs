@@ -33,6 +33,14 @@ fn basic_landcycling(d: &mut CardDef, cost: &str) {
     d.activated[n].from_hand_discard = true;
 }
 
+/// "Exile the top card of your library. Until the end of your next turn, you may play it": your own
+/// next turn with any number of players (`ExileTopToPlayAll` counts two turns ahead).
+fn exile_top_until_next_turn() -> Effect {
+    Effect::LaneLpPb(LpPbEffect::ExileTopPlayableUntilYourNextTurn {
+        creature_subtype: None,
+    })
+}
+
 /// "that creature": the object that caused the trigger.
 const THAT: Filter = Filter {
     triggering: true,
@@ -93,7 +101,7 @@ pub fn script(name: &str) -> Option<Script> {
                 modes(
                     d,
                     vec![
-                        Ability::new(vec![], vec![Effect::ExileTopToPlayAll(2)]),
+                        Ability::new(vec![], vec![exile_top_until_next_turn(), exile_top_until_next_turn()]),
                         Ability::new(
                             vec![],
                             vec![damage(2, Recipient::EachCreature { without_flying: false }), damage(2, Recipient::EachPlayer)],
