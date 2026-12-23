@@ -73,6 +73,8 @@ pub enum W4cP1Was {
     Creature,
     Artifact,
     Enchantment,
+    /// Two or more colors.
+    Multicolored,
     Token,
     Nontoken,
     Subtype(&'static str),
@@ -288,6 +290,7 @@ pub struct W4cP1Seen {
     aura: bool,
     saga: bool,
     decayed: bool,
+    multicolored: bool,
     attacking: bool,
     modified: bool,
     power: i32,
@@ -508,6 +511,7 @@ impl Game {
             enchanted_player: o.enchanted_player,
             counters: self.w4cdr_counters(id),
             keywords: self.w4cdr_keywords(id),
+            multicolored: self.colors_of(id).iter().filter(|&&c| c).count() >= 2,
             subtypes: subtypes
                 .iter()
                 .copied()
@@ -716,6 +720,7 @@ impl Game {
             W4cP1Was::Creature => v.types.creature,
             W4cP1Was::Artifact => v.types.artifact,
             W4cP1Was::Enchantment => v.types.enchantment,
+            W4cP1Was::Multicolored => v.multicolored,
             W4cP1Was::Token => v.token,
             W4cP1Was::Nontoken => !v.token,
             W4cP1Was::Subtype(s) => v.subtypes.contains(&s),

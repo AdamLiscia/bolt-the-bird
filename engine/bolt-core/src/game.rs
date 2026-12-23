@@ -200,6 +200,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Push 4 core, lane casttrig: cast triggers, and triggers from a graveyard (game/w4c_casttrig.rs).
 pub mod w4c_casttrig;
+// Push 4 core, lane rest2: pieces for the last precon cards (game/w4c_rest2.rs).
+pub mod w4c_rest2;
 // Push 4 core, lane count2: more counts (game/w4c_count2.rs).
 pub mod w4c_count2;
 // Push 4 core, lane small: several small mechanics, behind `W4cSmallState::on` (game/w4c_small.rs).
@@ -3686,6 +3688,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core, lane casttrig: game/w4c_casttrig.rs. Untouched in games without its cards.
     pub w4ccasttrig: w4c_casttrig::W4cCasttrigState,
+    /// Push 4 core, lane rest2 (game/w4c_rest2.rs).
+    pub rest2: w4c_rest2::W4cRest2State,
     /// Push 4 core, lane count2 (game/w4c_count2.rs).
     pub w4c_count2: w4c_count2::W4cCount2State,
     /// Push 4 core, lane small's state (game/w4c_small.rs).
@@ -4212,6 +4216,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4ccasttrig: w4c_casttrig::W4cCasttrigState::default(),
+            rest2: w4c_rest2::W4cRest2State::default(),
             w4c_count2: w4c_count2::W4cCount2State::default(),
             w4cs: w4c_small::W4cSmallState::default(),
             w4ty: w4c_type::W4cTypeState::default(),
@@ -36062,6 +36067,7 @@ impl Game {
             Effect::LaneW4cCasttrig(e) => self.w4ccasttrig_effect(item, legal, e),
             Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e), // game/w4c_small.rs
             Effect::LaneW4cType(e) => self.w4ty_effect(item, legal, e),  // game/w4c_type.rs
+            Effect::LaneW4cRest2(e) => self.rest2_effect(item, legal, e), // game/w4c_rest2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
