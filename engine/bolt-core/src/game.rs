@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane bugs94: what can stay attached: game/w4c_bugs94.rs.
+mod w4c_bugs94;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -42878,7 +42880,7 @@ impl Game {
                                 || (ty.planeswalker && f.planeswalkers)
                                 || (ty.artifact && f.artifacts) // Mechanized Production
                         }
-                        _ => ty.creature,
+                        _ => ty.creature && self.w4b94_can_stay_attached(id), // game/w4c_bugs94.rs
                     };
                     let ok = o.zone == Zone::Battlefield && o.zcc == z && fits;
                     // CR 702.16d: protection from it removes it, except where a chosen-color

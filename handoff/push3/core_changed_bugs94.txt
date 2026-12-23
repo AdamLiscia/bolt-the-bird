@@ -1,0 +1,18 @@
+# Push 4 core, lane bugs94 (from 8a544f92): live behaviour that changes on purpose.
+# Format: 'Card<TAB>cause', as core_changed_cards.txt.
+
+# The live cards that can make an attached Equipment a creature, or no Equipment any more. It now becomes unattached
+# (CR 301.5c, 704.5n, 704.5p); before, it stayed attached. Only games that also have an Equipment change.
+Cyberdrive Awakener	bugs94: an attached Equipment it makes a creature falls off
+Does Machines	bugs94: an attached Equipment it makes a creature falls off
+Karn, the Great Creator	bugs94: an attached Equipment it makes a creature falls off
+Masterful Replication	bugs94: an attached permanent that is no longer an Equipment falls off
+Mirage Mirror	bugs94: an attached permanent that is no longer an Equipment falls off
+Mirrorform	bugs94: an attached permanent that is no longer an Equipment falls off
+Oko, Thief of Crowns	bugs94: an attached Equipment it makes a creature falls off
+Rise and Shine	bugs94: an attached Equipment it makes a creature falls off
+Saheeli, Sublime Artificer	bugs94: an attached permanent that is no longer an Equipment falls off
+Shuri, Wakandan Inventor	bugs94: an attached permanent that is no longer an Equipment falls off
+Song of the Dryads	bugs94: an attached permanent that is no longer an Equipment falls off
+Synthesizer Labship	bugs94: an attached Equipment it makes a creature falls off
+The Mechanist, Aerial Artisan	bugs94: an attached Equipment it makes a creature falls off
