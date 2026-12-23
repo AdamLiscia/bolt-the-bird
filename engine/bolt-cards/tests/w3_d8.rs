@@ -329,6 +329,7 @@ fn every_lane_w3_d8_card_is_supported() {
     // Wharf Infiltrator: no skulk; also needs the token "a 3/2 colorless Eldrazi Horror creature token"
     // Denethor, Stone Seer: no "target player becomes the monarch"
     // Jenson Carthalion, Druid Exile: no "if that spell was all colors" check.
+    // Showdown of the Skalds: needs "until the end of your next turn" that holds with 3+ players — ExileTopToPlayAll closes after a fixed two turns
     for name in bolt_cards::scripts::W3_D8_SCRIPTED {
         supported(name);
     }
@@ -735,56 +736,6 @@ fn dalek_drone_destroys_and_drains_that_player() {
     });
     assert_eq!(g.obj(angel).zone, Zone::Graveyard);
     assert_eq!(life(&g), vec![40, 40, 37], "its controller only");
-}
-
-#[test]
-fn showdown_of_the_skalds_exiles_four_and_grows_for_each_spell() {
-    let mut g = game2();
-    let top: Vec<ObjId> = (0..4)
-        .map(|_| g.add_card(0, cid("Grizzly Bears"), Zone::Library))
-        .collect();
-    let bear = put(&mut g, 0, "Serra Angel");
-    let s = hand(&mut g, 0, "Showdown of the Skalds");
-    cast_with(&mut g, s, first);
-    for &c in &top {
-        assert_eq!(g.obj(c).zone, Zone::Exile);
-        assert!(g.legal_actions().contains(&Action::Cast(c)));
-    }
-    cast_with(&mut g, top[0], first);
-    assert_eq!(g.obj(bear).counters, 0, "chapter I has no such trigger");
-    // Chapter II on the next own turn: a creature spell, then a noncreature one.
-    advance(&mut g, |g| {
-        g.turn == 5 && g.step == Step::Main1 && g.items.is_empty()
-    });
-    assert_eq!(g.obj(s).lore, 2);
-    let want = || pick(vec![Target::Object(bear)]);
-    cast_with(&mut g, top[1], want());
-    assert_eq!(g.obj(bear).counters, 1, "once for a creature spell");
-    let ring = hand(&mut g, 0, "Sol Ring");
-    cast_with(&mut g, ring, want());
-    assert_eq!(g.obj(bear).counters, 2, "once for a noncreature spell");
-    // Only that turn, and only the first two of the four turns' cards are castable now.
-    advance(&mut g, |g| {
-        g.turn == 7 && g.step == Step::Main1 && g.pending == Pending::Priority(0)
-    });
-    assert!(
-        !g.legal_actions().contains(&Action::Cast(top[2])),
-        "past the next turn"
-    );
-    // Chapter III resolved; the Saga is gone, its trigger still works.
-    settle(&mut g);
-    assert_eq!(g.obj(s).zone, Zone::Graveyard);
-    let bolt = hand(&mut g, 0, "Lightning Bolt");
-    let mut answer = pick(vec![Target::Player(1), Target::Object(bear)]);
-    cast_with(&mut g, bolt, |g| {
-        let o = g.legal_actions();
-        if o.contains(&Action::Target(Target::Player(1))) {
-            answer(g)
-        } else {
-            Action::Target(Target::Object(bear))
-        }
-    });
-    assert_eq!(g.obj(bear).counters, 3);
 }
 
 #[test]
