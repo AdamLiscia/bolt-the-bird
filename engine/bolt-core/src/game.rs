@@ -12574,8 +12574,8 @@ impl Game {
         from_graveyard: bool,
     ) -> Vec<(Action, CastMode)> {
         let def = self.def_of(c);
-        if self.w4cmdr3_miracle_cast(c) {
-            return self.w4cmdr3_miracle_modes(c); // Aminatou (game/w4c_cmdr3.rs)
+        if self.w4cmdr3_miracle_cast(c) && !self.w4cmdr3.listing {
+            return self.w4cmdr3_miracle_modes(p, c); // Aminatou (game/w4c_cmdr3.rs)
         }
         // Miracle (game/lp_ns.rs): in its trigger's cast window, only for its miracle cost.
         if self.lpns.miracle_casts.contains(&c) && self.obj(c).zone == Zone::Hand {
@@ -19030,8 +19030,13 @@ impl Game {
             (Pending::Priority(p), Action::ActivateX { id, n, victim, x }) => {
                 self.activate_x(p, id, n, victim, x)
             }
-            (Pending::Priority(p), Action::CastAlternative(c)) if self.w4cmdr3_miracle_cast(c) => {
-                self.w4cmdr3_cast_miracle(p, c); // Aminatou (game/w4c_cmdr3.rs)
+            (Pending::Priority(p), Action::CastAlternative(c)) if self.w4cmdr3_life_for_mana(p, c) => {
+                // Aminatou's miracle, paying life for some of it (game/w4c_cmdr3.rs).
+                let mode = CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                };
+                self.cast(p, c, mode)
             }
             (Pending::Priority(p), Action::CastAlternative(c)) if self.lpec_alt_asks(p, c) => {
                 // Demon of Death's Gate, Sephara, Gush: the player picks the creatures to sacrifice

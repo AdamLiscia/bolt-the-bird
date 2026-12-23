@@ -6,7 +6,8 @@
 //!   [`W4cCmdr3When`].
 //! - Granted miracle for less (Aminatou, Veil Piercer), on lane NS's miracle (game/lp_ns.rs): the card
 //!   is cast for its own cost, so it's cast as itself, not with its card's alternative cost (an
-//!   impending creature is a creature). Kicker and other optional additional costs aren't offered.
+//!   impending creature is a creature), with any additional costs (CR 118.9d). A card with a miracle
+//!   of its own too may be cast for either cost.
 //!
 //! Every hook in the rest of the engine sits behind [`W4cCmdr3State::on`], set only when a card with a
 //! piece that a hook reads is added to the game, or behind [`W4cCmdr3State::miracle`], so any other
@@ -107,6 +108,8 @@ pub struct W4cCmdr3State {
     pub kathril: Option<Kathril>,
     /// The card that may be cast now for Aminatou's miracle cost.
     pub miracle: Option<ObjId>,
+    /// In a copy of the game made to list how that card could be cast otherwise.
+    pub listing: bool,
 }
 
 impl Game {
@@ -412,13 +415,12 @@ impl Game {
             .find_map(|x| Some((x, self.w4cmdr3_ext(x)?.miracle_trigger?)))
     }
 
-    /// Whether the card `c` in its owner's hand has Aminatou's miracle. One with its own miracle, or
-    /// with no mana cost to reduce (CR 118.6), is left alone.
+    /// Whether the card `c` in its owner's hand has Aminatou's miracle. One with no mana cost has none
+    /// to reduce (CR 118.6).
     fn w4cmdr3_miracle_granted(&self, c: ObjId) -> bool {
         let (d, o) = (self.def_of(c), self.obj(c));
         o.zone == Zone::Hand
             && d.types.enchantment
-            && d.lp_ns.miracle.is_none()
             && !d.zones.no_mana_cost
             && self.w4cmdr3_aminatou(o.owner).is_some()
     }
@@ -481,10 +483,44 @@ impl Game {
         self.w4cmdr3.miracle == Some(c)
     }
 
-    /// The ways to cast it: a Room's halves each for their own cost (CR 709.3a), or else itself.
-    pub(super) fn w4cmdr3_miracle_modes(&self, c: ObjId) -> Vec<(Action, CastMode)> {
-        let mut v = vec![(Action::CastAlternative(c), CastMode::default())];
+    /// The ways to cast it: those of casting it for its mana cost, additional costs included (CR
+    /// 118.9d), but none for another alternative cost (CR 118.9a) except a miracle of its own, whose
+    /// cost the player may choose instead (`Action::CastAlternative`). Either half of a Room.
+    pub(super) fn w4cmdr3_miracle_modes(&self, p: PlayerId, c: ObjId) -> Vec<(Action, CastMode)> {
+        // As it's cast from the hand at any other time, but priced for the miracle cost.
+        let mut g = self.clone();
+        g.w4cmdr3.listing = true;
+        g.lpns.miracle_casts.clear();
         let d = self.def_of(c);
+        // An alternative cost whose objects the action names (Force of Will's kind).
+        let pitch = d.pitch_not_your_turn.is_some()
+            || d.mana_ext.pitch_with_life.is_some()
+            || d.gr_pc.pitch_blue > 0
+            || d.mana_ext.alt_sacrifice_nontoken_color.is_some();
+        let mut v = g.cast_modes_base(p, c, false);
+        v.retain(|(a, m)| {
+            !m.alt
+                && match a {
+                    Action::Cast(_) | Action::CastX(..) | Action::CastKicked(_) | Action::CastModal(..) => {
+                        true
+                    }
+                    Action::CastWith(..) => !pitch,
+                    _ => false,
+                }
+        });
+        if let (true, Some(m)) = (d.cost.x > 0, v.iter().map(|(_, m)| m.x).max()) {
+            // The {4} pays for some of X: more than the mana there is.
+            for x in m + 1..=m + 4 {
+                let mode = CastMode {
+                    x,
+                    ..CastMode::default()
+                };
+                v.push((Action::CastX(c, x), mode));
+            }
+        }
+        if v.is_empty() {
+            return v; // something stops it from being cast
+        }
         if d.zones.room && d.omen.is_some() {
             let right = CastMode {
                 mode: Some(OMEN_MODE),
@@ -492,15 +528,49 @@ impl Game {
             };
             v.push((Action::CastOmen(c), right));
         }
+        if d.lp_ns.miracle.is_some() || self.w4cmdr3_life_for_mana(p, c) {
+            let alt = CastMode {
+                alt: true,
+                ..CastMode::default()
+            };
+            v.push((Action::CastAlternative(c), alt));
+        }
         v
+    }
+
+    /// Whether the spell being offered for Aminatou's miracle cost can be cast paying 2 life for each
+    /// Phyrexian mana symbol, or a Defiler of Vigor's 2 life for {G}: neither is an alternative cost.
+    /// Not for a card with an alternative cost or miracle of its own, whose action this would be.
+    pub(super) fn w4cmdr3_life_for_mana(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        if !self.w4cmdr3_miracle_cast(c)
+            || d.lp_ns.miracle.is_some()
+            || d.alt_cost.is_some()
+            || d.warp.is_some()
+            || d.morph.is_some()
+            || d.cost.x > 0
+        {
+            return false;
+        }
+        let (life, pips) = (self.players[p].life, i32::from(Game::phyrexian_pips(d)));
+        if pips > 0 {
+            return life >= 2 * pips;
+        }
+        life >= 2
+            && d.types.is_permanent()
+            && d.colors[4]
+            && d.cost.colored[4] > 0
+            && self
+                .permanents(p)
+                .any(|x| self.def_of(x).green_permanents_pay_life_for_g && !self.lost_abilities(x))
     }
 
     /// `Game::spell_cost`'s base for it: the mana cost, X chosen, reduced by {4}.
     pub(super) fn w4cmdr3_miracle_cost(&self, c: ObjId, mode: CastMode) -> Option<ManaCost> {
-        if !self.w4cmdr3_miracle_cast(c) {
-            return None;
-        }
         let d = self.def_of(c);
+        if !self.w4cmdr3_miracle_cast(c) || (mode.alt && d.lp_ns.miracle.is_some()) {
+            return None; // or cast for the miracle cost it has itself
+        }
         let printed = match (&d.omen, d.subsystems.left_cost) {
             (Some(right), _) if mode.mode == Some(OMEN_MODE) => right.cost,
             (_, Some(left)) => left,
@@ -508,17 +578,16 @@ impl Game {
         };
         let mut cost = printed.with_x(mode.x);
         cost.generic = cost.generic.saturating_sub(4);
-        Some(cost)
-    }
-
-    /// `Action::CastAlternative` for it. With {X}, X is chosen first: the {4} pays for some of it.
-    pub(super) fn w4cmdr3_cast_miracle(&mut self, p: PlayerId, c: ObjId) {
-        let mode = CastMode::default();
-        if self.def_of(c).cost.x > 0 {
-            let max = self.cast_x_max(p) + 4;
-            self.ask(p, Decision::ChooseCastX { card: c, mode, max });
-        } else {
-            self.cast(p, c, mode);
+        if mode.alt && Game::phyrexian_pips(d) > 0 {
+            for (k, &n) in d.phyrexian.iter().enumerate() {
+                cost.colored[k] = cost.colored[k].saturating_sub(n);
+            }
+            for (k, &n) in d.mana_ext.phyrexian_hybrid.iter().enumerate() {
+                cost.hybrid[k] = cost.hybrid[k].saturating_sub(n);
+            }
+        } else if mode.alt {
+            cost.colored[4] = cost.colored[4].saturating_sub(1); // Defiler of Vigor
         }
+        Some(cost)
     }
 }

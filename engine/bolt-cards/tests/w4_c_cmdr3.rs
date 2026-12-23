@@ -711,7 +711,7 @@ fn aminatou_miracle_obeys_what_stops_spells() {
     put(&mut g, 0, "Aminatou, Veil Piercer");
     put(&mut g, 2, "Gaddock Teeg");
     step_of(&mut g, 0, Step::Upkeep);
-    let c = g.add_card(0, cid("Enchanted Evening"), Zone::Library); // mana value 5
+    let c = g.add_card(0, cid("Doubling Season"), Zone::Library); // mana value 5
     while g.step == Step::Upkeep && matches!(g.pending, Pending::Priority(_)) {
         act(&mut g, Action::PassPriority);
     }
