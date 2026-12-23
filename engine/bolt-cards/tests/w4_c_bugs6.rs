@@ -1,5 +1,5 @@
-//! Push 4, lane bugs6: suspected engine faults noted by the card lanes while reading. Only the tests
-//! that show a live card going wrong; no fix is here, so those tests fail until the engine changes.
+//! Push 4, lane bugs6: suspected engine faults noted by the card lanes while reading. Only the
+//! ones a live card shows, each fixed here.
 //! Helpers copied from w4_c_bugs.rs.
 //!
 //! Tested where they are fixed: a blocker that leaves combat (`Combat::blocks`, w4_c_bugs.rs) and
@@ -298,8 +298,7 @@ fn activate_picking(g: &mut Game, land: ObjId, want: ObjId) {
 //
 // CR 702.103b: a spell cast bestowed "becomes an Aura enchantment spell with enchant creature". The
 // cost is worked out for that spell, so what makes Aura spells cheaper, or pays only for them,
-// applies. `lpf_spell_discount_from`, `lpf_mana_may_pay` (both through `has_base_subtype`) and
-// `subtype_spell_discount` (the printed types) see no Aura.
+// applies.
 
 /// The lands seat 0 taps to cast Boon Satyr ({1}{G}{G}, bestow {3}{G}{G}) with `helper` in play.
 fn satyr_cost(helper: &str, bestow: bool) -> usize {
@@ -391,9 +390,7 @@ fn a_copy_of_unbreakable_formation_has_no_addendum() {
 // ---------------------------------------------------------------- "whenever you sacrifice" looks back
 //
 // CR 603.10a: leaves-the-battlefield abilities look back in time, so a permanent sees itself and
-// everything sacrificed at the same time leave. `sacrificed` fires `YouSacrificeNontoken` only for
-// permanents still on the battlefield. (`w3ck_sacrificed`, Mayhem Devil's, adds the permanent's own,
-// but not the ones sacrificed after it in the same event.)
+// everything sacrificed at the same time leave (`Game::sacrificed_watchers`).
 
 #[test]
 fn skittering_precursor_sees_itself_sacrificed() {
