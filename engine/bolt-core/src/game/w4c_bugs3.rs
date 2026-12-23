@@ -420,14 +420,18 @@ impl Game {
     // ---- Item B: what was convoked isn't mana spent ----
 
     /// The amount of mana spent to cast `card` for `cost`: all of it but what creatures convoked and
-    /// artifacts improvised, one mana each ("rather than pay that mana", CR 702.51a, 702.126a).
+    /// artifacts improvised, one mana each ("rather than pay that mana", CR 702.51a, 702.126a), and
+    /// each {B} paid with life (K'rrik: "you may pay 2 life rather than pay that mana").
     /// Remembers them for `w4bugs3_convoked_could_include`.
     pub(super) fn w4bugs3_mana_spent(&mut self, card: ObjId, cost: &ManaCost) -> u32 {
         self.w4bugs3_convoked.retain(|e| e.0 != card);
         let convoked = std::mem::take(&mut self.w4bugs3_convoked_now);
-        let n = convoked.len() as u32;
+        let life = std::mem::take(&mut self.w4bugs3_life_now);
+        let n = convoked.len() as u32 + u32::from(life);
         if n > 0 {
-            self.w4bugs3_convoked.push((card, *cost, convoked));
+            let mut by_mana = *cost;
+            by_mana.colored[2] = by_mana.colored[2].saturating_sub(life);
+            self.w4bugs3_convoked.push((card, by_mana, convoked));
         }
         cost.mana_value().saturating_sub(n)
     }

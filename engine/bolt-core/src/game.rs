@@ -3465,6 +3465,8 @@ pub struct Game {
     /// What convoked or improvised for the spell being cast (its colors), each in place of one mana
     /// (CR 702.51a, 702.126a), and a convoked spell's cost with them (game/w4c_bugs3.rs).
     w4bugs3_convoked_now: Vec<[bool; 5]>,
+    /// The {B} of the spell being cast paid with 2 life each instead of mana (K'rrik).
+    w4bugs3_life_now: u8,
     w4bugs3_convoked: Vec<(ObjId, ManaCost, Vec<[bool; 5]>)>,
     /// Paradigm: (player, the exiled card, its zone change count in exile), one per player and name,
     /// from the first time that player resolved a spell with the name.
@@ -4033,6 +4035,7 @@ impl Game {
             spent_mana_now: (Vec::new(), 0),
             spent_mana: Vec::new(),
             w4bugs3_convoked_now: Vec::new(),
+            w4bugs3_life_now: 0,
             w4bugs3_convoked: Vec::new(),
             paradigms: Vec::new(),
             loyalty_uses: Vec::new(),
@@ -14205,11 +14208,13 @@ impl Game {
             if k > 0 {
                 self.pay_life(p, 2 * k as i32);
                 with_life.colored[2] -= k;
+                self.w4bugs3_life_now += k; // not mana (game/w4c_bugs3.rs)
             }
         } else if !self.can_pay_mana(p, cost, exclude, spell) {
             if let Some(k) = self.black_pips_as_life(p, cost, exclude, spell) {
                 self.pay_life(p, 2 * k as i32);
                 with_life.colored[2] -= k;
+                self.w4bugs3_life_now += k; // not mana (game/w4c_bugs3.rs)
             }
         }
         let cost = &with_life;
@@ -20330,6 +20335,7 @@ impl Game {
         self.colorless_paid = 0;
         self.paid_now.clear();
         self.w4bugs3_convoked_now.clear();
+        self.w4bugs3_life_now = 0;
         self.spent_mana_now = (Vec::new(), 0);
         self.treasure_spent.retain(|&x| x != card); // Alchemist's Talent: this cast's mana only
                                                     // Darksteel Monolith: its {0} is used up for the turn as the cost is paid.

@@ -93,3 +93,5 @@ The Fifth Doctor	bugs3 Time Lord is one creature type (CR 205.3m)
 Susan Foreman	bugs3 Time Lord is one creature type (CR 205.3m)
 The Twelfth Doctor	bugs3 Time Lord is one creature type (CR 205.3m)
 The Sixth Doctor	bugs3 Time Lord is one creature type (CR 205.3m)
+# B: {B} paid with life isn't mana spent
+K'rrik, Son of Yawgmoth	bugs3 B: {B} paid with life isn't mana spent
