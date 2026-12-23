@@ -1408,6 +1408,21 @@ impl Game {
 
     // ---- delayed triggers ----
 
+    /// Hook of the untap step, for every game, before anything in it: whether the active player skips
+    /// it (Stasis, Savor the Moment). Then nothing of it happens: nothing phases in (CR 702.26m) or
+    /// untaps, whoever's, and what waits for a player's next untap step goes on waiting (CR 614.10a).
+    /// Only what the engine does here because the turn began is done.
+    pub(super) fn w4c_control_untap_step_skipped(&mut self) -> bool {
+        let a = self.active;
+        if !self.skip_next_untap[a] && (self.lppa.watch.is_empty() || !self.lppa_skip_untap()) {
+            return false;
+        }
+        self.skip_next_untap[a] = false;
+        self.lppa.combat_damage_draws.retain(|e| e.4 != a); // Tamiyo: "until your next turn"
+        self.players[a].lands_played = 0;
+        true
+    }
+
     /// Hook of `Game::enter`: this step's delayed triggers, once each.
     pub(super) fn w4c_control_step(&mut self, step: Step) {
         let turn = self.turn;

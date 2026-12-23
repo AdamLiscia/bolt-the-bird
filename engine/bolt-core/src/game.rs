@@ -40776,6 +40776,9 @@ impl Game {
         match step {
             Step::PreGame => unreachable!("the game never returns to pre-game"),
             Step::Untap => {
+                if self.w4c_control_untap_step_skipped() {
+                    return self.enter(Step::Upkeep); // CR 614.10, 702.26m (game/w4c_control.rs)
+                }
                 // Phasing (CR 502.1): the active player's phased-out permanents phase in first.
                 let (back, still): (Vec<_>, Vec<_>) = std::mem::take(&mut self.phased_out)
                     .into_iter()

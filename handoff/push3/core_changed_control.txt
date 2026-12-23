@@ -142,3 +142,8 @@ Control Magic	control: a newer control effect beats the Aura
 Corrupted Conscience	control: a newer control effect beats the Aura
 Steal Enchantment	control: a newer control effect beats the Aura
 Treachery	control: a newer control effect beats the Aura
+
+# Two-player games too. First difference: an untap step one of these skips. Nothing phases in (CR 702.26m), nobody's
+# permanents untap, and "doesn't untap during its controller's next untap step" waits for the next one (CR 614.10a).
+Savor the Moment	control: a skipped untap step doesn't happen
+Stasis	control: a skipped untap step doesn't happen
