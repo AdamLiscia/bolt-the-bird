@@ -29383,7 +29383,9 @@ impl Game {
                 }
             }
             Effect::CountersSelf { n } => {
-                self.add_counters(src, n);
+                if self.still_same_source(item) {
+                    self.add_counters(src, n);
+                }
             }
             Effect::AdaptSelf(n) => {
                 // Biomancer's Familiar: as though it had no +1/+1 counters.
@@ -33527,6 +33529,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Graveyard {
                     self.move_to(src, Zone::Battlefield);
                     self.obj_mut(src).tapped = true;
+                    self.w4bugs16_source_moved(src); // Gallia's counter
                 }
             }
             Effect::ReturnSelfFromGraveyard => {

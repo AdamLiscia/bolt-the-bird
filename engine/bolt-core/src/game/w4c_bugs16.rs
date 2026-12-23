@@ -71,6 +71,15 @@ impl Game {
         }
     }
 
+    /// The ability that's resolving put its own source `src` onto the battlefield: the rest of it
+    /// finds the object that became (CR 400.7).
+    pub(super) fn w4bugs16_source_moved(&mut self, src: ObjId) {
+        let zcc = self.obj(src).zcc;
+        if let Some(r) = self.resolving.as_mut().filter(|r| r.item.source == src) {
+            r.item.source_zcc = Some(zcc);
+        }
+    }
+
     /// The target in `slot`, a player or an object, if it's still legal (CR 608.2b).
     pub(super) fn w4bugs16_target(item: &StackItem, legal: &[bool], slot: u8) -> Option<Target> {
         match item.targets.get(slot as usize) {
