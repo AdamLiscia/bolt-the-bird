@@ -271,6 +271,13 @@ fn every_lane_w3_s10_card_is_supported() {
     // Bumi, Unleashed: needs an extra combat phase only land creatures can attack in — AdditionalCombat has no attacker restriction
     // Obsessive Pursuit: needs a count of permanents you've sacrificed this turn — no such X or condition
     // Fire Lord Azula: needs a cast trigger while the source is attacking — no Condition for the source attacking
+    // White Lotus Reinforcements: needs a lord scope that counts changelings — Scope::OtherYourSubtype reads has_base_subtype, so changelings miss the bonus
+    // Boomerang Basics: needs a draw if you controlled the returned permanent — no bounce effect checks who controlled the target
+    // North Pole Patrol: needs waterbend costs — no activated cost lets you tap artifacts and creatures to help pay
+    // Combustion Technique: needs a count of Lesson cards in your graveyard — no damage effect counts a subtype in your graveyard
+    // Solstice Revelations: needs an exile-until-nonland free cast limited by the number of Mountains you control — no effect compares the spell's mana value with a land count
+    // Bumi, King of Three Trials: needs a count of Lesson cards in your graveyard — no "choose up to X" modes for a trigger
+    // Cruel Administrator: needs a 2/2 red Soldier token with firebending 1 — no such token (key would be soldier_2_2_red_firebending_1)
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -487,4 +494,89 @@ fn airbenders_reversal_destroys_an_attacker_or_airbends() {
     settle(&mut g);
     assert_eq!(g.obj(att).zone, Zone::Graveyard);
     assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
+}
+
+#[test]
+fn invasion_reinforcements_makes_a_white_ally() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Invasion Reinforcements");
+    cast_with(&mut g, c, first);
+    let a = tokens(&g, 0, "Ally");
+    assert_eq!((a.len(), pt(&g, a[0])), (1, (1, 1)));
+    assert_eq!(g.colors_of(a[0]), [true, false, false, false, false]);
+}
+
+#[test]
+fn cat_gator_burns_for_your_swamps() {
+    let mut g = game2();
+    put(&mut g, 0, "Swamp");
+    let before = life(&g);
+    let c = hand(&mut g, 0, "Cat-Gator");
+    cast_with(&mut g, c, pick(vec![Target::Player(1)]));
+    assert_eq!(
+        life(&g),
+        vec![before[0] + 6, before[1] - 6],
+        "six Swamps, and its lifelink"
+    );
+}
+
+#[test]
+fn northern_air_temple_drains_for_shrines_then_for_each_new_one() {
+    let mut g = game_with(3, 9);
+    put(&mut g, 0, "Honden of Cleansing Fire");
+    put(&mut g, 1, "Honden of Cleansing Fire");
+    let c = hand(&mut g, 0, "Northern Air Temple");
+    cast_with(&mut g, c, first);
+    assert_eq!(life(&g), vec![42, 38, 38], "two Shrines; you gain X once");
+    let h = hand(&mut g, 0, "Honden of Seeing Winds");
+    cast_with(&mut g, h, first);
+    assert_eq!(life(&g), vec![43, 37, 37]);
+    let o = hand(&mut g, 0, "Glorious Anthem");
+    cast_with(&mut g, o, first);
+    assert_eq!(life(&g), vec![43, 37, 37], "not a Shrine");
+}
+
+#[test]
+fn rockalanche_earthbends_for_your_forests_and_the_land_comes_back() {
+    let mut g = game2();
+    let p = named(&g, 0, "Plains")[0];
+    let c = hand(&mut g, 0, "Rockalanche");
+    act(&mut g, Action::Cast(c));
+    assert!(object_targets(&g)
+        .iter()
+        .all(|&x| g.types_of(x).land && g.obj(x).controller == 0));
+    act(&mut g, Action::Target(obj(p)));
+    settle(&mut g);
+    assert_eq!((pt(&g, p), g.obj(p).counters), ((5, 5), 5), "five Forests");
+    assert!(g.types_of(p).land && g.types_of(p).creature && g.keywords(p).has(Keywords::HASTE));
+    let k = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, k, only(vec![obj(p)]));
+    assert_eq!(g.obj(p).zone, Zone::Battlefield, "returned");
+    assert!(g.obj(p).tapped && !g.types_of(p).creature);
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::CastFlashback(c));
+    let i = named(&g, 0, "Island")[0];
+    run(&mut g, only(vec![obj(i)]));
+    assert_eq!((pt(&g, i), g.obj(c).zone), ((5, 5), Zone::Exile));
+}
+
+#[test]
+fn jet_burns_for_your_creatures_and_leaves_counters() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Llanowar Elves");
+    let x = put(&mut g, 1, "Aegis Turtle");
+    let j = hand(&mut g, 0, "Jet, Freedom Fighter");
+    act(&mut g, Action::Cast(j));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(object_targets(&g), vec![x], "an opponent's creature");
+    settle(&mut g);
+    assert_eq!(g.obj(x).damage, 3, "three creatures");
+    let k = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(k));
+    act(&mut g, Action::Target(obj(j)));
+    run(&mut g, only(vec![obj(a), obj(b)]));
+    assert_eq!((pt(&g, a), pt(&g, b)), ((3, 3), (2, 2)));
 }

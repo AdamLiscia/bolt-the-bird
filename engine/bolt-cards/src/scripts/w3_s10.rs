@@ -132,6 +132,48 @@ pub fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
+        "Invasion Reinforcements" => s(&["When this creature enters, create a 1/1 white Ally creature token."], |d, t| {
+            on(d, When::Enters, vec![], vec![token(t.grown("ally_1_1_white"))]);
+        }),
+        "Cat-Gator" => s(
+            &["When this creature enters, it deals damage equal to the number of Swamps you control to any target."],
+            |d, _| {
+                let hit = Effect::SourceDamagePerSubtypeYouControl { to: 0, sub: "Swamp" };
+                on(d, When::Enters, vec![Filter::ANY], vec![hit]);
+            },
+        ),
+        "Northern Air Temple" => s(
+            &[
+                "When Northern Air Temple enters, each opponent loses X life and you gain X life, where X is the number of Shrines you control.",
+                "Whenever another Shrine you control enters, each opponent loses 1 life and you gain 1 life.",
+            ],
+            |d, _| {
+                // As Sanctum of Stone Fangs.
+                const DRAIN: &Effect = &Effect::LaneLpPb(LpPbEffect::EachOpponentLosesXYouGainX);
+                let shrines = Effect::LaneLpPb(LpPbEffect::PerSubtypeYouControl { sub: "Shrine", mult: 1, e: DRAIN });
+                on(d, When::Enters, vec![], vec![shrines]);
+                let one = vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }, Effect::GainLife { who: Who::You, n: 1 }];
+                on(d, When::AnotherYouControlEntersWithAnySubtype(&["Shrine"]), vec![], one);
+            },
+        ),
+        "Rockalanche" => s(&["Earthbend X, where X is the number of Forests you control.", "Flashback {5}{G}"], |d, _| {
+            const GROW: &Effect = &Effect::Counters { slot: 0, n: 0 };
+            let forests = Effect::LaneLpPb(LpPbEffect::PerSubtypeYouControl { sub: "Forest", mult: 1, e: GROW });
+            spell(d, vec![YOUR_LAND], vec![earth(LpPaEffect::Earthbend { slot: 0, n: 0 }), forests]);
+            d.flashback = ManaCost::parse("{5}{G}");
+            earthbend_return(d);
+        }),
+        "Jet, Freedom Fighter" => s(
+            &[
+                "When Jet enters, he deals damage equal to the number of creatures you control to target creature an opponent controls.",
+                "When Jet dies, put a +1/+1 counter on each of up to two target creatures.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![OPP_CREATURE], vec![Effect::DamageEqualCreaturesYouControl(0)]);
+                let grow = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Counters { slot: 1, n: 1 }];
+                d.triggers.push(Trigger { when: When::Dies, ability: up_to(vec![CREATURE; 2], grow) });
+            },
+        ),
         _ => None,
     }
 }
@@ -148,4 +190,9 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Earthbender Ascension",
     "Sokka, Bold Boomeranger",
     "Airbender's Reversal",
+    "Invasion Reinforcements",
+    "Cat-Gator",
+    "Northern Air Temple",
+    "Rockalanche",
+    "Jet, Freedom Fighter",
 ];
