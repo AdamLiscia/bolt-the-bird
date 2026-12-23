@@ -220,6 +220,57 @@ fn each_vorinclex_adds_one_mana_to_a_lands() {
     }
 }
 
+/// CR 106.12a: a land is "tapped for mana" only when its ability makes mana. Serra's Sanctum makes {W} for
+/// each enchantment you control, Gaea's Cradle {G} for each creature.
+#[test]
+fn a_land_that_makes_no_mana_gets_none_added() {
+    let count = |g: &Game, x: ObjId| g.mana_sources(0).iter().filter(|e| e.0 == x).count();
+    for n in [2, 4] {
+        for adder in [
+            "Vorinclex, Voice of Hunger",
+            "Regal Behemoth",
+            "Groundchuck & Dirtbag",
+        ] {
+            let mut g = game_with(n, 0);
+            let land = put(&mut g, 0, "Serra's Sanctum");
+            let forest = put(&mut g, 0, "Forest");
+            let x = put(&mut g, 0, adder);
+            g.monarch = Some((0, x)); // Regal Behemoth's condition
+            assert_eq!((count(&g, land), count(&g, forest)), (0, 2), "{adder}");
+            put(&mut g, n - 1, "Crawlspace");
+            put(&mut g, n - 1, "Mirari's Wake");
+            assert_eq!(count(&g, land), 0, "{adder}: another player's enchantment");
+            put(&mut g, 0, "Propaganda");
+            assert_eq!(count(&g, land), 2, "{adder}: one enchantment");
+            put(&mut g, 0, "Propaganda");
+            assert_eq!(count(&g, land), 3, "{adder}: one mana more, not twice as much");
+        }
+        for adder in ["Mirari's Wake", "Dictate of Karametra"] {
+            let mut g = game_with(n, 0);
+            let land = put(&mut g, 0, "Gaea's Cradle");
+            put(&mut g, 0, adder);
+            assert_eq!(count(&g, land), 0, "{adder}");
+            put(&mut g, 0, "Grizzly Bears");
+            assert_eq!(count(&g, land), 2, "{adder}: one creature");
+        }
+    }
+}
+
+#[test]
+fn a_vorinclex_without_abilities_adds_no_mana() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        let land = put(&mut g, 0, "Ancient Tomb");
+        let v = put(&mut g, 0, "Vorinclex, Voice of Hunger");
+        let made = |g: &Game| g.mana_sources(0).iter().filter(|e| e.0 == land).count();
+        assert_eq!(made(&g), 3);
+        let aura = put(&mut g, n - 1, "Noggle the Mind");
+        let zcc = g.obj(v).zcc;
+        g.objects[aura.0 as usize].attached_to = Some((v, zcc));
+        assert_eq!(made(&g), 2, "{n} seats");
+    }
+}
+
 // ---------------------------------------------------------------- Crawlspace
 
 fn at(g: &Game, c: ObjId, q: usize) -> Action {
@@ -395,4 +446,45 @@ fn two_crawlspaces_share_the_creatures_that_must_attack() {
         act(&mut g, Action::AttackPlayer(c, q));
     }
     assert_eq!(g.legal_actions(), [Action::FinishAttacks]);
+}
+
+/// Two creatures goaded by seat 1, whose own Crawlspace is full: they can't attack there any more, so all of
+/// what they must obey needs the two places at seat 2, and the last Juggernaut gets none.
+#[test]
+fn a_goaded_creature_has_no_way_out_at_a_full_crawlspace() {
+    for n in [3, 4] {
+        let mut g = game_with(n, 0);
+        for q in 1..n {
+            put(&mut g, q, "Crawlspace");
+        }
+        let goaded = [0; 2].map(|_| put(&mut g, 0, "Grizzly Bears"));
+        for c in goaded {
+            let zcc = g.obj(c).zcc;
+            g.goaded.push((c, zcc, u32::MAX, 1));
+        }
+        let last = put(&mut g, 0, "Juggernaut");
+        let others: Vec<usize> = (1..n).filter(|&q| q != 2).flat_map(|q| [q, q]).collect();
+        let must: Vec<ObjId> = others.iter().map(|_| put(&mut g, 0, "Juggernaut")).collect();
+        to_attacks(&mut g);
+        if n == 4 {
+            // Seat 3 would do as well for the goaded ones while it has a place.
+            assert!(can(&g, Action::AttackPlayer(goaded[0], 3)));
+        }
+        for (&c, &q) in must.iter().zip(&others) {
+            assert!(
+                can(&g, Action::AttackPlayer(c, q)),
+                "{n} seats: seat {q} has a place"
+            );
+            act(&mut g, Action::AttackPlayer(c, q));
+        }
+        assert!(
+            (1..n).all(|q| !can(&g, Action::AttackPlayer(last, q))),
+            "{n} seats: seat 2's places are the goaded creatures'"
+        );
+        for c in goaded {
+            assert!(!can(&g, Action::AttackPlayer(c, 1)));
+            act(&mut g, Action::AttackPlayer(c, 2));
+        }
+        assert_eq!(g.legal_actions(), [Action::FinishAttacks]);
+    }
 }
