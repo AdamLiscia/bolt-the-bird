@@ -406,7 +406,7 @@ fn a_one_or_more_trigger_sees_the_whole_batch_once() {
 }
 
 #[test]
-fn a_trigger_suppressor_or_exiler_leaving_too_still_applies() {
+fn a_trigger_suppressor_doubler_or_exiler_leaving_too_still_applies() {
     // Hushbringer: creatures dying don't cause abilities to trigger, even as it dies with them.
     let mut g = table4();
     put(&mut g, 1, "Hushbringer");
@@ -414,6 +414,14 @@ fn a_trigger_suppressor_or_exiler_leaving_too_still_applies() {
     put(&mut g, 3, "Grizzly Bears");
     cast(&mut g, "Iridian Maelstrom");
     assert_eq!(life(&g), [40; 4]);
+    // Teysa Karlov: every trigger a creature dying causes happens twice, as she dies with them.
+    let mut g = table4();
+    put(&mut g, 1, "Teysa Karlov");
+    put(&mut g, 1, "Blood Artist");
+    put(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Iridian Maelstrom");
+    go(&mut g, Action::Cast(c), pick(vec![Target::Player(0)]));
+    assert_eq!(life(&g), [34, 46, 40, 40]);
     // Dauthi Voidwalker exiles its controller's opponents' cards that die with it, not its owner's.
     let mut g = table4();
     let walker = put(&mut g, 2, "Dauthi Voidwalker");
@@ -826,12 +834,12 @@ fn hourglass_of_the_lost_taps_for_white_and_works_only_as_a_sorcery() {
             .any(|a| matches!(a, Action::ActivateX { id, .. } if *id == glass))
     };
     assert!(!off(&g));
-    if can(&g, Action::Activate(glass, 0)) {
-        go(&mut g, Action::Activate(glass, 0), first);
-        assert_eq!(g.obj(glass).kind_counters, 1);
-        assert!(g.obj(glass).tapped);
-        g.objects[glass.0 as usize].tapped = false;
-    }
+    go(&mut g, Action::Activate(glass, 0), first);
+    assert_eq!(g.obj(glass).kind_counters, 1);
+    assert!(g.obj(glass).tapped);
+    assert_eq!(g.players[0].pool.len(), 1, "one white mana");
+    assert!(g.players[0].pool[0].colors[0]);
+    g.objects[glass.0 as usize].tapped = false;
     advance(&mut g, |g| {
         g.step == Step::Upkeep && g.active == 1 && g.pending == Pending::Priority(0)
     });
