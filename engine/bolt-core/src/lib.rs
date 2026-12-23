@@ -94,6 +94,7 @@ pub use effect::{LpEEffect, LpSEffect, MpPaEffect, OneTypeMana, S13Effect, S15Ef
 pub use effect::{LpPaCount, LpPaEffect};
 pub use effect::{W3cBAct, W3cBCond, W3cBEffect, W3cBWho};
 pub use effect::{W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds, W3cHSet, W3cHWhen};
+pub use effect::{W4cAslStatic, W4cAslWhen};
 pub use game::mp_md::SecretChoice;
 pub use game::w3c_d::{
     W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents,
@@ -103,18 +104,19 @@ pub use game::w3c_e::{
     W3cEAfter, W3cECards, W3cEEffect, W3cEExt, W3cEFrom, W3cEGrant, W3cEGranted, W3cEMana, W3cEMv, W3cEN,
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
+pub use game::w4c_asl::{W4cAslEffect, W4cAslExt, W4cAslFrom, W4cAslHaste, W4cAslKind, W4cAslPut, W4cAslWhy};
 pub use game::w4c_ctype::{W4cCtypeDoubler, W4cCtypeEffect, W4cCtypeExt, W4cCtypeThen, W4cCtypeVote};
 pub use game::w4c_facedown::{W4cFacedownEffect, W4cFacedownExt, W4cFacedownWhen, W4cFacedownWho};
-pub use game::w4c_p3::{W4cP3Effect, W4cP3From, W4cP3Keep, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
-pub use game::w4c_targets::{
-    W4cTargetsCount, W4cTargetsDivide, W4cTargetsEffect, W4cTargetsRule, W4cTargetsTotal,
-};
 pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
+pub use game::w4c_p3::{W4cP3Effect, W4cP3From, W4cP3Keep, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
 pub use game::w4c_restrict::w4c_restrict2::W4cRestrict2Effect;
 pub use game::w4c_restrict::{
     W4cRestrictAsk, W4cRestrictBlockers, W4cRestrictEffect, W4cRestrictExt, W4cRestrictGoal,
     W4cRestrictHolds, W4cRestrictOn, W4cRestrictPlayers, W4cRestrictRule, W4cRestrictSpells,
     W4cRestrictUntil, W4cRestrictWhen, W4cRestrictWhich, W4cRestrictWho, W4cRestrictWhom, W4cRestrictWhose,
+};
+pub use game::w4c_targets::{
+    W4cTargetsCount, W4cTargetsDivide, W4cTargetsEffect, W4cTargetsRule, W4cTargetsTotal,
 };
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};

@@ -1228,8 +1228,8 @@ impl Game {
                 LpPbWhy::W4cPreventColor(w) => self.w4c_prevent_color_chosen(player, w, a),
                 LpPbWhy::W4cDmgchangePick(ask) => self.w4dc_decide(source, player, ask, a),
                 LpPbWhy::W4cRestrictPick(_) => self.w4rs_decide(a), // game/w4c_restrict.rs
-                LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
-                LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
+                LpPbWhy::W3cFPick(_) => self.w3cf_decide(a),        // game/w3c_f.rs
+                LpPbWhy::W3cHPick(_) => self.w3ch_decide(a),        // game/w3c_h.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
