@@ -1038,12 +1038,17 @@ impl Game {
                     D::MyriadCopy { to, .. } => e.set_item("player", *to)?,
                     // Portal Mage (lane PA): the attacker whose attack may be reselected.
                     D::LpPaReselectAttack { attacker } => e.set_item("card", one(*attacker))?,
+                    // The options come from the chooser's own cards, hidden ones included
+                    // (`creature_types_known_to`), so only the chooser sees them.
                     D::ChooseCreatureType { card, options } => {
                         e.set_item("card", one(*card))?;
-                        e.set_item("options", options.clone())?;
+                        if mine {
+                            e.set_item("options", options.clone())?;
+                        }
                     }
-                    // Pact of the Serpent (lane V): the creature types it may name.
-                    D::LpVPactCreatureType { options, .. } => e.set_item("options", options.clone())?,
+                    // Pact of the Serpent (lane V): the creature types it may name (the chooser's own
+                    // cards, hidden ones included): the chooser alone.
+                    D::LpVPactCreatureType { options, .. } if mine => e.set_item("options", options.clone())?,
                     D::Surveil { cards } | D::Scry { cards, .. } if mine => {
                         e.set_item("cards", objs(cards))?
                     }

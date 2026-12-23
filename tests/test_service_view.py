@@ -216,3 +216,27 @@ def test_the_view_lists_each_players_emblems(monkeypatch):
         {"source": "Tamiyo, Field Researcher", "card_id": 7, "kind": "CastFromHandFree",
          "text": "You may cast spells from your hand without paying their mana costs."}
     ]  # fmt: skip
+
+
+def test_only_the_chooser_sees_the_creature_types_it_may_name():
+    # The options come from the chooser's own cards, hidden ones included (hand, library), so another seat
+    # sees only that a type is being chosen, and for which card.
+    names = be.card_names("CMD")
+    idx = {n: i for i, n in reversed(list(enumerate(names)))}
+    deck = [idx["Cavern of Souls"]] * 40 + [idx["Llanowar Elves"]] * 30 + [idx["Goblin Guide"]] * 29
+    g = be.Game.commander(deck, deck, [idx["Atraxa, Praetors' Voice"]], [idx["Atraxa, Praetors' Voice"]], 3, 0)
+    seen = 0
+    for _ in range(3000):
+        if g.is_over() or seen >= 2:
+            break
+        pend = g.observation(0)["pending"]
+        if pend[0] == "Decide":
+            p = pend[1]
+            mine, theirs = g.observation(p).get("decision") or {}, g.observation(1 - p).get("decision") or {}
+            if mine.get("kind") == "ChooseCreatureType":
+                assert mine["options"], "the chooser sees what it may name"
+                assert theirs.get("kind") == "ChooseCreatureType" and theirs.get("card") == mine.get("card")
+                assert "options" not in theirs, "the other seat doesn't learn the types in the chooser's hand"
+                seen += 1
+        g.step(g.baseline())
+    assert seen, "a Cavern of Souls entered and asked for a creature type"
