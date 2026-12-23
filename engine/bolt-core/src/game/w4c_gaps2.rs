@@ -568,19 +568,32 @@ impl Game {
         }
     }
 
-    /// The answers to `W4cGaps2Ask::ExiledBy`: those still on the battlefield.
+    /// The answers to `W4cGaps2Ask::ExiledBy`: all of them, also one that left at the same time or
+    /// since (CR 616.1), but not the ones of a player who left the game.
     fn w4cg2_exilers_left(&self) -> Vec<ObjId> {
         let by = self.w4cg2.asks.first().map_or(&[][..], |e| e.by.as_slice());
         by.iter()
-            .filter(|&&(x, z)| self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == z)
             .map(|e| e.0)
+            .filter(|&x| self.obj(x).zone != Zone::Left)
             .collect()
+    }
+
+    /// Whether the first question's answer changes anything: a Slime that's gone gets no counters. A
+    /// Gisa that's gone may still have her ability on the stack.
+    fn w4cg2_answer_matters(&self) -> bool {
+        self.w4cg2.asks.first().is_some_and(|e| {
+            e.by.iter().any(|&(x, z)| {
+                let o = self.obj(x);
+                o.zone == Zone::Battlefield && o.zcc == z
+                    || o.zone != Zone::Left && self.def_of(x).opponents_creatures_die_exiled
+            })
+        })
     }
 
     /// Before `p` gets priority: asks the first of `asks`. True if asked.
     pub(super) fn w4cg2_ask_before_priority(&mut self, p: PlayerId) -> bool {
         while !self.is_over() && !self.w4cg2.asks.is_empty() {
-            if self.w4cg2_exilers_left().is_empty() {
+            if !self.w4cg2_answer_matters() {
                 self.w4cg2.asks.remove(0);
                 continue;
             }
