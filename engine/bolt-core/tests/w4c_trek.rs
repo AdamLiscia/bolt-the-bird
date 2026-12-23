@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use bolt_core::{
-    Ability, Action, CardDef, Color, CommanderOptions, Effect, Filter, Game, Keywords, ObjId, Pending, Step,
-    Target, Trigger, W4cTrekEffect, When, Zone,
+    Ability, Action, CardDef, Color, CommanderOptions, Effect, Filter, Game, Keywords, LpPaEffect, ObjId,
+    Pending, Step, Target, Trigger, W4cTrekEffect, When, Zone,
 };
 
 const MOUNTAIN: usize = 0;
@@ -37,7 +37,10 @@ fn defs() -> Vec<CardDef> {
         CardDef::basic_land("Mountain", Color::Red),
         CardDef::creature("Bear", "{R}", 2, 2, k),
         spell("Zap", Effect::Destroy(0)),
-        spell("Wither", Effect::Counters { slot: 0, n: -1 }),
+        spell(
+            "Wither",
+            Effect::LaneLpPa(LpPaEffect::MinusCounters { slot: 0, n: 1 }),
+        ),
         CardDef::creature("Chief", "{W}{W}", 2, 2, k),
         captain,
         angel,
