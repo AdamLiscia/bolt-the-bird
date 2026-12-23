@@ -412,11 +412,15 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Hex" => s(&["Destroy six target creatures."], |d, _| {
+            d.mana_ext.w4c_bugs18.leaves_at_once = true;
             spell(d, vec![CREATURE; 6], (0..6).map(Effect::Destroy).collect());
         }),
         "Peel from Reality" => s(
             &["Return target creature you control and target creature you don't control to their owners' hands."],
-            |d, _| spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]),
+            |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
+                spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]);
+            },
         ),
         "Spatial Contortion" => s(&["Target creature gets +3/-3 until end of turn."], |d, _| {
             spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 3, toughness: -3 }]);

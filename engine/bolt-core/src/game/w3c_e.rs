@@ -1816,9 +1816,7 @@ impl Game {
                     .filter(|&c| self.types_of(c).creature)
                     .collect();
                 let cards: Vec<ObjId> = all.iter().copied().filter(|&c| !self.is_token(c)).collect();
-                for c in all {
-                    self.move_to(c, Zone::Exile);
-                }
+                self.w4bugs18_exile_all(all);
                 self.w3ce_permit(p, &cards, play);
             }
             W3cEEffect::ExileTopTokenIfLand { def, play } => {

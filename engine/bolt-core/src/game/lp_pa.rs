@@ -462,14 +462,7 @@ impl Game {
             .copied()
             .filter(|&c| self.types_of(c).creature)
             .collect();
-        let mut n = 0;
-        for c in all {
-            self.destroy(c);
-            if self.obj(c).zone != Zone::Battlefield {
-                n += 1;
-            }
-        }
-        n
+        self.w4bugs18_destroy_all(all, true).len() as i32
     }
 
     /// Phyrexian Vindicator: damage that would be dealt to `id` is prevented; "When damage is
@@ -1518,9 +1511,7 @@ impl Game {
                         kind && self.def_of(c).cost.mana_value() <= x
                     })
                     .collect();
-                for c in doomed {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             LpPaEffect::DestroyAllCreaturesGainPerDestroyed => {
                 let n = self.lppa_destroy_all_creatures();
@@ -1667,8 +1658,8 @@ impl Game {
                 }
             }
             LpPaEffect::ExileYourCreaturesUntilNextCombat => {
-                for c in self.creatures(p).collect::<Vec<_>>() {
-                    self.move_to(c, Zone::Exile);
+                let mine: Vec<ObjId> = self.creatures(p).collect();
+                for c in self.w4bugs18_exile_all(mine) {
                     if self.obj(c).zone == Zone::Exile {
                         let zcc = self.obj(c).zcc;
                         self.lppa.legion.push((c, zcc));
@@ -1737,7 +1728,7 @@ impl Game {
                 }
             }
             LpPaEffect::MayPutCreatureFromHandMvChargeCounters => {
-                let mv = self.obj(src).kind_counters.max(0) as u32;
+                let mv = self.w4bugs2_kind_counters(item).max(0) as u32;
                 let fits = |x: ObjId| self.def_of(x).types.creature && self.def_of(x).cost.mana_value() == mv;
                 if self.players[p].hand.iter().any(|&x| fits(x)) {
                     self.lppa.vial_mv = Some(mv);
@@ -1802,11 +1793,7 @@ impl Game {
                         !t.artifact && !t.land && !self.has_subtype(x, "Phyrexian")
                     })
                     .collect();
-                for x in doomed {
-                    if self.obj(x).zone == Zone::Battlefield {
-                        self.destroy(x);
-                    }
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             LpPaEffect::ReconfigureUnattach => {
                 let src = item.source;
@@ -1880,8 +1867,7 @@ impl Game {
                     .filter(|&x| self.types_of(x).creature)
                     .collect();
                 let mut n = 0;
-                for x in all {
-                    self.move_to(x, Zone::Exile);
+                for x in self.w4bugs18_exile_all(all) {
                     if self.obj(x).zone == Zone::Exile || self.is_token(x) {
                         n += 1;
                     }

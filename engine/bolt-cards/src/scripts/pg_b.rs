@@ -112,6 +112,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Hull Breach" => s(
             &["Choose one —", "• Destroy target artifact.", "• Destroy target enchantment.", "• Destroy target artifact and target enchantment."],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 let enchantment = Filter { players: false, creatures: false, planeswalkers: false, enchantments: true, ..Filter::ANY };
                 modes(
                     d,
@@ -1670,6 +1671,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Ulamog, the Ceaseless Hunger" => s(
             &["When you cast this spell, exile two target permanents.", "Whenever Ulamog attacks, defending player exiles the top twenty cards of their library."],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 let perm = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, ..Filter::ANY };
                 on(d, When::CastThisSpell, vec![perm, perm], vec![Effect::Exile(0), Effect::Exile(1)]);
                 on(d, When::Attacks, vec![], vec![Effect::DefendingPlayerExilesTop(20)]);
@@ -2331,6 +2333,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Exile Morningtide's Light.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 // "Any number": up to twelve, one "target" word (different creatures).
                 const UP_TO: u8 = 12;
                 let mut effects: Vec<Effect> = (0..UP_TO).map(Effect::ExileSlotReturnTappedAtEnd).collect();

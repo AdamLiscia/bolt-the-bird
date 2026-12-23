@@ -1,0 +1,218 @@
+# Core lane bugs2 (core-w4-bugs2): live behaviour that changes on purpose. Formats as in core_changed_cards.txt:
+# 'Card<TAB>cause' | '@text<TAB>regex on oracle text<TAB>cause' | '@needs<TAB>watcher;watcher<TAB>cause<TAB>card;card'.
+# How the lists were made: every script whose code uses the changed effect, `When` or card field. Not run against games.
+
+# 1: a permanent's own-kind counters are gone when it enters again, and an ability already on the stack still counts the old ones
+Hoofprints of the Stag	bugs2-1: own-kind counters after leaving and entering again
+Chitterspitter	bugs2-1: own-kind counters after leaving and entering again
+Communal Brewing	bugs2-1: own-kind counters after leaving and entering again
+Khalni Heart Expedition	bugs2-1: own-kind counters after leaving and entering again
+Tendo Ice Bridge	bugs2-1: own-kind counters after leaving and entering again
+Otherworld Atlas	bugs2-1: own-kind counters after leaving and entering again
+The One Ring	bugs2-1: own-kind counters after leaving and entering again
+City of Shadows	bugs2-1: own-kind counters after leaving and entering again
+Wishclaw Talisman	bugs2-1: own-kind counters after leaving and entering again
+Druids' Repository	bugs2-1: own-kind counters after leaving and entering again
+Everflowing Chalice	bugs2-1: own-kind counters after leaving and entering again
+Gemstone Caverns	bugs2-1: own-kind counters after leaving and entering again
+Joraga Treespeaker	bugs2-1: own-kind counters after leaving and entering again
+Palantír of Orthanc	bugs2-1: own-kind counters after leaving and entering again
+Claim the Kingdom	bugs2-1: own-kind counters after leaving and entering again
+Simic Ascendancy	bugs2-1: own-kind counters after leaving and entering again
+Spawning Pit	bugs2-1: own-kind counters after leaving and entering again
+Malcolm, Alluring Scoundrel	bugs2-1: own-kind counters after leaving and entering again
+Hearthhull, the Worldseed	bugs2-1: own-kind counters after leaving and entering again
+Blast Zone	bugs2-1: own-kind counters after leaving and entering again
+Aether Vial	bugs2-1: own-kind counters after leaving and entering again
+Armored Scrapgorger	bugs2-1: own-kind counters after leaving and entering again
+Entropic Battlecruiser	bugs2-1: own-kind counters after leaving and entering again
+Crucible of the Spirit Dragon	bugs2-1: own-kind counters after leaving and entering again
+Eumidian Hatchery	bugs2-1: own-kind counters after leaving and entering again
+Evendo, Waking Haven	bugs2-1: own-kind counters after leaving and entering again
+Twitching Doll	bugs2-1: own-kind counters after leaving and entering again
+Inspirit, Flagship Vessel	bugs2-1: own-kind counters after leaving and entering again
+Uthros Research Craft	bugs2-1: own-kind counters after leaving and entering again
+Mazemind Tome	bugs2-1: own-kind counters after leaving and entering again
+Tome of Legends	bugs2-1: own-kind counters after leaving and entering again
+Black Market	bugs2-1: own-kind counters after leaving and entering again
+Assemble the Legion	bugs2-1: own-kind counters after leaving and entering again
+Font of Agonies	bugs2-1: own-kind counters after leaving and entering again
+Otherworldly Escort	bugs2-1: own-kind counters after leaving and entering again
+Rimefire Torque	bugs2-1: own-kind counters after leaving and entering again
+Ominous Seas	bugs2-1: own-kind counters after leaving and entering again
+Woolly Razorback	bugs2-1: own-kind counters after leaving and entering again
+Jinxed Choker	bugs2-1: own-kind counters after leaving and entering again
+Coalition Relic	bugs2-1: own-kind counters after leaving and entering again
+Darksteel Reactor	bugs2-1: own-kind counters after leaving and entering again
+Yisan, the Wanderer Bard	bugs2-1: own-kind counters after leaving and entering again
+Myojin of Night's Reach	bugs2-1: own-kind counters after leaving and entering again
+Heliod's Punishment	bugs2-1: own-kind counters after leaving and entering again
+Dragon's Hoard	bugs2-1: own-kind counters after leaving and entering again
+Door of Destinies	bugs2-1: own-kind counters after leaving and entering again
+Guul Draz Assassin	bugs2-1: own-kind counters after leaving and entering again
+Deep Space 9	bugs2-1: own-kind counters after leaving and entering again
+Borg Scout Sphere	bugs2-1: own-kind counters after leaving and entering again
+Astral Cornucopia	bugs2-1: own-kind counters after leaving and entering again
+Out of the Tombs	bugs2-1: own-kind counters after leaving and entering again
+Dreadship Reef	bugs2-1: own-kind counters after leaving and entering again
+Ior Ruin Expedition	bugs2-1: own-kind counters after leaving and entering again
+Mage-Ring Network	bugs2-1: own-kind counters after leaving and entering again
+Lux Cannon	bugs2-1: own-kind counters after leaving and entering again
+Golem Foundry	bugs2-1: own-kind counters after leaving and entering again
+Titan Forge	bugs2-1: own-kind counters after leaving and entering again
+Coretapper	bugs2-1: own-kind counters after leaving and entering again
+Molten Slagheap	bugs2-1: own-kind counters after leaving and entering again
+Kazandu Tuskcaller	bugs2-1: own-kind counters after leaving and entering again
+Saltcrusted Steppe	bugs2-1: own-kind counters after leaving and entering again
+Starship Enterprise	bugs2-1: own-kind counters after leaving and entering again
+U.S.S. Prometheus, Prototype	bugs2-1: own-kind counters after leaving and entering again
+Class-4 Tactical Cube	bugs2-1: own-kind counters after leaving and entering again
+Type-03 Borg Vessel	bugs2-1: own-kind counters after leaving and entering again
+Maturation Chamber	bugs2-1: own-kind counters after leaving and entering again
+Reconnaissance Partition	bugs2-1: own-kind counters after leaving and entering again
+Shuttlecraft Galileo	bugs2-1: own-kind counters after leaving and entering again
+Mace of the Valiant	bugs2-1: own-kind counters after leaving and entering again
+Sledge-Class Seedship	bugs2-1: own-kind counters after leaving and entering again
+Crowded Crypt	bugs2-1: own-kind counters after leaving and entering again
+Descent into Avernus	bugs2-1: own-kind counters after leaving and entering again
+Glittering Stockpile	bugs2-1: own-kind counters after leaving and entering again
+Insight Engine	bugs2-1: own-kind counters after leaving and entering again
+Empowered Autogenerator	bugs2-1: own-kind counters after leaving and entering again
+Boon of the Spirit Realm	bugs2-1: own-kind counters after leaving and entering again
+Aid from the Cowl	bugs2-1: own-kind counters after leaving and entering again
+Call for Unity	bugs2-1: own-kind counters after leaving and entering again
+Doctor Doom, King of Latveria	bugs2-1: own-kind counters after leaving and entering again
+Glorious Purpose	bugs2-1: own-kind counters after leaving and entering again
+Chance Encounter	bugs2-1: own-kind counters after leaving and entering again
+Midnight Clock	bugs2-1: own-kind counters after leaving and entering again
+Divine Intervention	bugs2-1: own-kind counters after leaving and entering again
+Peter Parker's Camera	bugs2-1: own-kind counters after leaving and entering again
+Echo Mage	bugs2-1: own-kind counters after leaving and entering again
+Bandit's Haul	bugs2-1: own-kind counters after leaving and entering again
+U.S.S. Enterprise-C, Time-Tossed	bugs2-1: own-kind counters after leaving and entering again
+Vat of Rebirth	bugs2-1: own-kind counters after leaving and entering again
+The Eternity Elevator	bugs2-1: own-kind counters after leaving and entering again
+Orochi Hatchery	bugs2-1: own-kind counters after leaving and entering again
+Kavaron, Memorial World	bugs2-1: own-kind counters after leaving and entering again
+Susur Secundi, Void Altar	bugs2-1: own-kind counters after leaving and entering again
+War Balloon	bugs2-1: own-kind counters after leaving and entering again
+Dawnsire, Sunstar Dreadnought	bugs2-1: own-kind counters after leaving and entering again
+Excalibur II	bugs2-1: own-kind counters after leaving and entering again
+Lumen-Class Frigate	bugs2-1: own-kind counters after leaving and entering again
+Debris Field Crusher	bugs2-1: own-kind counters after leaving and entering again
+Death to Our Enemies	bugs2-1: own-kind counters after leaving and entering again
+Political Triumph	bugs2-1: own-kind counters after leaving and entering again
+Comforting Counsel	bugs2-1: own-kind counters after leaving and entering again
+Warp Core	bugs2-1: own-kind counters after leaving and entering again
+Kitsune's Technique	bugs2-1: own-kind counters after leaving and entering again
+Weather Maker	bugs2-1: own-kind counters after leaving and entering again
+Gardenize	bugs2-1: own-kind counters after leaving and entering again
+D-7 Battle Cruiser	bugs2-1: own-kind counters after leaving and entering again
+Synthesizer Labship	bugs2-1: own-kind counters after leaving and entering again
+Grimoire of the Dead	bugs2-1: own-kind counters after leaving and entering again
+Hourglass of the Lost	bugs2-1: own-kind counters after leaving and entering again
+Mirrodin Avenged	bugs2-1: own-kind counters after leaving and entering again
+You Are Already Dead	bugs2-1: own-kind counters after leaving and entering again
+Sawblade Scamp	bugs2-1: own-kind counters after leaving and entering again
+
+# 2: 'double each kind of counter' doubles every kind; 'double the +1/+1 counters' leaves stun counters alone
+Zimone, Paradox Sculptor	bugs2-2: which counters are doubled
+Sage of the Fang	bugs2-2: which counters are doubled
+Deepglow Skate	bugs2-2: which counters are doubled
+Vorel of the Hull Clade	bugs2-2: which counters are doubled
+Solidarity of Heroes	bugs2-2: which counters are doubled
+Chief Miles O'Brien	bugs2-2: which counters are doubled
+Bright-Palm, Soul Awakener	bugs2-2: which counters are doubled
+Arcade Cabinet	bugs2-2: which counters are doubled
+Biogenic Upgrade	bugs2-2: which counters are doubled
+Sazh Katzroy	bugs2-2: which counters are doubled
+
+# 3: damage equal to the source's power hits a player too
+Heartfire Immolator	bugs2-3: damage equal to its power to a player
+Leafkin Avenger	bugs2-3: damage equal to its power to a player
+Jagged-Scar Archers	bugs2-3: damage equal to its power to a player
+Blazing Bomb	bugs2-3: damage equal to its power to a player
+
+# 4: populate with nothing to copy leaves no 'token created this way' behind
+Trostani, Selesnya's Voice	bugs2-4: populate with no token
+Sundering Growth	bugs2-4: populate with no token
+Trostani's Judgment	bugs2-4: populate with no token
+Rootborn Defenses	bugs2-4: populate with no token
+Song of the Worldsoul	bugs2-4: populate with no token
+Growing Ranks	bugs2-4: populate with no token
+Selesnya Eulogist	bugs2-4: populate with no token
+Wayfaring Temple	bugs2-4: populate with no token
+Vitu-Ghazi Guildmage	bugs2-4: populate with no token
+
+# 5: creature types of a spell being cast count changelings in cost reductions and flash permission
+Dragonspeaker Shaman	bugs2-5: changeling spells are of every type
+Undead Warchief	bugs2-5: changeling spells are of every type
+Goblin Warchief	bugs2-5: changeling spells are of every type
+Krosan Warchief	bugs2-5: changeling spells are of every type
+Stinkdrinker Daredevil	bugs2-5: changeling spells are of every type
+Starnheim Aspirant	bugs2-5: changeling spells are of every type
+Herald of Slaanesh	bugs2-5: changeling spells are of every type
+Dragonlord's Servant	bugs2-5: changeling spells are of every type
+Nogi, Draco-Zealot	bugs2-5: changeling spells are of every type
+Sarkhan, Soul Aflame	bugs2-5: changeling spells are of every type
+Gargos, Vicious Watcher	bugs2-5: changeling spells are of every type
+Herald of War	bugs2-5: changeling spells are of every type
+Eye of Ugin	bugs2-5: changeling spells are of every type
+Momo, Friendly Flier	bugs2-5: changeling spells are of every type
+
+# 6: an Aura card put onto the battlefield by a 'return' effect: its controller chooses what it enchants, or it stays
+@text	[Rr]eturn[^.]*(permanent|enchantment|Aura|historic)[^.]*battlefield	bugs2-6: a returned Aura's host is chosen
+
+# 7 (own commit): what a clone copies is chosen while it's still a spell, and it enters as that.
+# In a recorded game the first difference must be where a clone spell resolves: the question "enters as a copy of" now comes
+# before the clone enters (it used to come just after). A difference before the first such spot is a real fault.
+# A clone that wasn't cast (returned, blinked, a token, a copy of the spell) is now asked about too: there the first difference is
+# that question, right after the effect that put it onto the battlefield, where nothing was asked before.
+Naga Fleshcrafter	bugs2-7: the clone enters as the copy
+Clever Impersonator	bugs2-7: the clone enters as the copy
+Phyrexian Metamorph	bugs2-7: the clone enters as the copy
+Sakashima of a Thousand Faces	bugs2-7: the clone enters as the copy
+Sakashima the Impostor	bugs2-7: the clone enters as the copy
+Cursed Mirror	bugs2-7: the clone enters as the copy
+Phantasmal Image	bugs2-7: the clone enters as the copy
+Mockingbird	bugs2-7: the clone enters as the copy
+Glasspool Mimic // Glasspool Shore	bugs2-7: the clone enters as the copy
+Mirrormade	bugs2-7: the clone enters as the copy
+Spark Double	bugs2-7: the clone enters as the copy
+Sculpting Steel	bugs2-7: the clone enters as the copy
+Masterwork of Ingenuity	bugs2-7: the clone enters as the copy
+Omni-Changeling	bugs2-7: the clone enters as the copy
+Copy Artifact	bugs2-7: the clone enters as the copy
+Copy Enchantment	bugs2-7: the clone enters as the copy
+Flesh Duplicate	bugs2-7: the clone enters as the copy
+Imposter Mech	bugs2-7: the clone enters as the copy
+Activated Sleeper	bugs2-7: the clone enters as the copy
+Body Double	bugs2-7: the clone enters as the copy
+Progenitor Mimic	bugs2-7: the clone enters as the copy
+Chameleon, Master of Disguise	bugs2-7: the clone enters as the copy
+The Mimeoplasm	bugs2-7: the clone enters as the copy
+Voq, Torchbearer	bugs2-7: the clone enters as the copy
+Altered Ego	bugs2-7: the clone enters as the copy
+
+# 8: permanents that die in one check of state-based actions see each other die, and doublers, suppressors and lords dying too still apply
+@text	\b(dies|die|leaves? the battlefield|put into (a|your|their|an opponent's|its owner's) graveyards?)\b	bugs2-8: deaths at the same time
+@text	[Cc]reatures? (tokens )?(you|your opponents|an opponent) controls? [^.]*(get|gets|have|has|gain)\b|[Oo]ther [^.]*(get|have)\b|power[^.]* equal to\b|\benter(s|ing)? or dying\b	bugs2-8: statics of a creature dying with others
+
+# 10: a doubled 'this ability triggers only once each turn' acts once for each instance the first time
+@needs	Roaming Throne;Echoes of Eternity;Traveling Chocobo;Ancient Greenwarden;Yarok, the Desecrated;Elesh Norn, Mother of Machines;Harmonic Prodigy;Panharmonicon;Delney, Streetwise Lookout;Wizard's Staff;Veyran, Voice of Duality;The Masamune;Cloud, Midgar Mercenary;Sanctum of All;Gandalf the White;Naban, Dean of Iteration;Teysa Karlov;Twinflame Travelers;Katara, the Fearless;Starfield Vocalist	bugs2-10: once-each-turn ability doubled	Ingenious Smith;The Sixth Doctor;Sand Scout;Elvish Warmaster;Sarah Jane Smith;Hologram Stalker;Mary Jane Watson;G'raha Tia;Fang, Fearless l'Cie;Tolls of War;Kwia Vigorbloom;Vash, Freelance Archaeologist;Bloombrute;Prudent Fateseer // Peer Review;Saheeli, Consul of Oversight;Crossbones, Malicious Mercenary;Moon Girl and Devil Dinosaur;Flying Octobot
+
+# 11: Light-Paws' trigger, and Twilight Diviner's for creatures entering with it, are doubled and stopped like others
+@needs	Yarok, the Desecrated;Elesh Norn, Mother of Machines;Panharmonicon;Torpor Orb;Hushbringer;Hushwing Gryff;Tocatli Honor Guard;Doorkeeper Thrull;Karn, Argent Defender;Naban, Dean of Iteration;Starfield Vocalist;Gandalf the White	bugs2-11: entering trigger doubled or stopped	Light-Paws, Emperor's Voice;Twilight Diviner
+
+# 12: a draw doubled by Alhammarret's Archive or Teferi's Ageless Insight is doubled once by each, dredge refused or not
+Alhammarret's Archive	bugs2-12: each draw doubler applies once to a draw
+Teferi's Ageless Insight	bugs2-12: each draw doubler applies once to a draw
+
+# 13: Arcane Denial's and Urza's Bauble's draws are a delayed trigger, on the stack in the next upkeep, and the countered
+# spell's controller chooses 0, 1 or 2 cards. In a log, the first difference is that upkeep: the trigger, or a priority before it.
+Arcane Denial	bugs2-13: the draw is a trigger in the next upkeep
+Urza's Bauble	bugs2-13: the draw is a trigger in the next upkeep
+
+# 13: draws that dredge couldn't replace before
+@needs	Life from the Loam;Dakmor Salvage;The Necrobloom;Out of the Tombs;Notion Thief	bugs2-13: dredge can replace this draw	Notion Thief;Sokrates, Athenian Teacher;Sensei's Divining Top;Communal Brewing
+@text	[Vv]enture into|the initiative	bugs2-13: Mad Wizard's Lair counts the cards really drawn

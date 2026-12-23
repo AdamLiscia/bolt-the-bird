@@ -415,9 +415,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).creature && (t.is_empty() || !self.has_subtype(x, &t)))
                     .collect();
-                for x in doomed {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             G13PickKind::PayLife => {
                 for q in self.g13_turn_order_from(p) {
@@ -480,16 +478,14 @@ impl Game {
             G13Effect::DestroyMvEqualCounters => {
                 // Sacrificed as the cost: its charge counters as it last existed (kept on the card
                 // until it enters the battlefield again).
-                let n = self.obj(src).kind_counters.max(0) as u32;
+                let n = self.w4bugs2_kind_counters(item).max(0) as u32;
                 let doomed: Vec<ObjId> = self
                     .battlefield
                     .iter()
                     .copied()
                     .filter(|&x| !self.types_of(x).land && self.def_of(x).cost.mana_value() == n)
                     .collect();
-                for x in doomed {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             G13Effect::ReturnSpellNameFromGraveyards => {
                 let Some(spell) = item.extra else { return };

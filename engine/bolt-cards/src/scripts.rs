@@ -4477,6 +4477,16 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_s22::script(name))
         .or_else(|| w3_s23::script(name))
         .or_else(|| w3_s24::script(name))
+        .or_else(|| w4_u1::script(name))
+        .or_else(|| w4_u2::script(name))
+        .or_else(|| w4_u3::script(name))
+        .or_else(|| w4_u4::script(name))
+        .or_else(|| w4_u5::script(name))
+        .or_else(|| w4_u6::script(name))
+        .or_else(|| w4_u7::script(name))
+        .or_else(|| w4_u8::script(name))
+        .or_else(|| w4_u9::script(name))
+        .or_else(|| w4_u10::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4488,6 +4498,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_f::script(name))
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
+        .or_else(|| w4_c_mass::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4891,6 +4902,26 @@ mod w3_s23;
 pub use w3_s23::W3_S23_SCRIPTED;
 mod w3_s24;
 pub use w3_s24::W3_S24_SCRIPTED;
+mod w4_u1;
+pub use w4_u1::W4_U1_SCRIPTED;
+mod w4_u2;
+pub use w4_u2::W4_U2_SCRIPTED;
+mod w4_u3;
+pub use w4_u3::W4_U3_SCRIPTED;
+mod w4_u4;
+pub use w4_u4::W4_U4_SCRIPTED;
+mod w4_u5;
+pub use w4_u5::W4_U5_SCRIPTED;
+mod w4_u6;
+pub use w4_u6::W4_U6_SCRIPTED;
+mod w4_u7;
+pub use w4_u7::W4_U7_SCRIPTED;
+mod w4_u8;
+pub use w4_u8::W4_U8_SCRIPTED;
+mod w4_u9;
+pub use w4_u9::W4_U9_SCRIPTED;
+mod w4_u10;
+pub use w4_u10::W4_U10_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -4913,6 +4944,8 @@ mod w3_c_g;
 pub use w3_c_g::W3_C_G_SCRIPTED;
 mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
+mod w4_c_mass;
+pub use w4_c_mass::W4_C_MASS_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5552,7 +5585,10 @@ fn script_core(name: &str) -> Option<Script> {
         ),
         "Run Away Together" => s(
             &["Choose two target creatures controlled by different players. Return those creatures to their owners' hands."],
-            |d, _| spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]),
+            |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
+                spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]);
+            },
         ),
         "Goldvein Pick" => s(
             &[
@@ -6398,7 +6434,7 @@ fn script_core(name: &str) -> Option<Script> {
                 d.activated.push(Activated {
                     mana: ManaCost::parse("{G}{U}").expect("cost"),
                     tap: true,
-                    ability: up_to(vec![f, f], vec![Effect::DoubleCounters(0), Effect::DoubleCounters(1)]),
+                    ability: up_to(vec![f, f], vec![Effect::DoubleEachCounter(0), Effect::DoubleEachCounter(1)]),
                     ..Activated::default()
                 });
             },
@@ -7968,6 +8004,7 @@ fn script_core(name: &str) -> Option<Script> {
                 "Omen: Draw three cards, then discard a card.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 let other = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, other: true, ..Filter::ANY };
                 d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other, other], vec![Effect::Bounce(0), Effect::Bounce(1)]) });
                 omen(d, Ability::new(vec![], vec![draw(3), discard(1)]));
@@ -8772,6 +8809,16 @@ mod one_script_per_card {
             ("w3_s22", W3_S22_SCRIPTED),
             ("w3_s23", W3_S23_SCRIPTED),
             ("w3_s24", W3_S24_SCRIPTED),
+            ("w4_u1", W4_U1_SCRIPTED),
+            ("w4_u2", W4_U2_SCRIPTED),
+            ("w4_u3", W4_U3_SCRIPTED),
+            ("w4_u4", W4_U4_SCRIPTED),
+            ("w4_u5", W4_U5_SCRIPTED),
+            ("w4_u6", W4_U6_SCRIPTED),
+            ("w4_u7", W4_U7_SCRIPTED),
+            ("w4_u8", W4_U8_SCRIPTED),
+            ("w4_u9", W4_U9_SCRIPTED),
+            ("w4_u10", W4_U10_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),
@@ -8783,6 +8830,7 @@ mod one_script_per_card {
             ("w3_c_f", W3_C_F_SCRIPTED),
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
+            ("w4_c_mass", W4_C_MASS_SCRIPTED),
         ]
     }
 
