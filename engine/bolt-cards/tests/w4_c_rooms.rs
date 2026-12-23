@@ -319,7 +319,7 @@ fn ghostly_dancers_does_the_only_thing_it_can() {
         let mut g = multi(n);
         graveyard(&mut g, 0, "Grizzly Bears");
         put(&mut g, far(n), "Dazzling Theater // Prop Room");
-        assert_eq!(dancers_choice(&mut g), []);
+        assert!(dancers_choice(&mut g).is_empty());
         assert_eq!(g.pending, Pending::Priority(0));
         assert!(tokens(&g, 0, "Spirit").is_empty());
     }

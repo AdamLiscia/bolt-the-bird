@@ -4,6 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::W4cReplaceEffect;
 
 /// "a Forest card" (any land with the Forest type).
 fn forest() -> SearchFor {
