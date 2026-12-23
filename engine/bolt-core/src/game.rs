@@ -34340,7 +34340,8 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
                     self.move_to(src, Zone::Exile);
                     let zcc = self.obj(src).zcc;
-                    self.delayed_returns.push((src, zcc, 0));
+                    self.delayed_returns_yours.push((src, zcc, item.controller));
+                    // lane bugs24
                 }
             }
             Effect::Flicker(n) => {

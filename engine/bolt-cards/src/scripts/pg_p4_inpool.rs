@@ -93,7 +93,7 @@ pub fn script(name: &str) -> Option<Script> {
                     other: true,
                     ..Filter::ANY
                 };
-                let mut ability = Ability::new(vec![other], vec![Effect::BlinkSlot(0)]);
+                let mut ability = Ability::new(vec![other], vec![Effect::BlinkSlotToOwner(0)]);
                 ability.condition = Some(Condition::LpPbHarnessed);
                 ability.min_targets = Some(0);
                 d.triggers.push(Trigger { when: When::EndStep { your_turn_only: true }, ability });

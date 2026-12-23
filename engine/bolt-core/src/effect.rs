@@ -3015,8 +3015,8 @@ pub enum Effect {
     /// Sage: 3, one ability per color): N mana of that color held for creature spells
     /// (`Game::creature_color_mana`); it pays that color's pips, hybrid pips with it, and generic.
     AddCreatureSpellMana(u8, crate::Color),
-    /// Exile the source; return it to the battlefield under its owner's control at the beginning
-    /// of the next end step (Argent Sphinx), as `Flicker`.
+    /// Exile the source; return it to the battlefield under your control at the beginning of the
+    /// next end step (Argent Sphinx).
     FlickerSelf,
     /// Increment (Topiary Lecturer): if the mana spent on the spell in `extra` is greater than the
     /// source's power or toughness, put a +1/+1 counter on the source.

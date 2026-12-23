@@ -1649,7 +1649,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["At the beginning of your end step, exile up to one target artifact or creature you control, then return that card to the battlefield under its owner's control."],
             |d, _| {
                 let yours = Filter { players: false, planeswalkers: false, artifacts: true, controller: Controller::You, ..Filter::ANY };
-                on(d, When::EndStep { your_turn_only: true }, vec![yours], vec![Effect::BlinkSlot(0)]);
+                on(d, When::EndStep { your_turn_only: true }, vec![yours], vec![Effect::BlinkSlotToOwner(0)]);
                 d.triggers.last_mut().expect("the trigger").ability.min_targets = Some(0);
             },
         ),
@@ -1665,8 +1665,8 @@ pub fn script(name: &str) -> Option<Script> {
                 "• Exile another target creature you own. Return it to the battlefield under your control at the beginning of the next end step.",
             ],
             |d, _| {
-                // "You own": your creatures (the ones you control and own in a two-player game).
-                let another = Filter { other: true, ..YOUR_CREATURE };
+                // "You own", whoever controls it (lane bugs24): it returns under your control.
+                let another = Filter { owned_by_you: true, other: true, ..CREATURE };
                 on_modal(
                     d,
                     When::Enters,
@@ -1681,7 +1681,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Ephemerate" => s(
             &["Exile target creature you control, then return it to the battlefield under its owner's control.", "Rebound"],
-            |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::BlinkSlot(0), Effect::Rebound]),
+            |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::BlinkSlotToOwner(0), Effect::Rebound]),
         ),
         "Treasure Vault" => s(&["{T}: Add {C}.", "{X}{X}, {T}, Sacrifice this land: Create X Treasure tokens."], |d, t| {
             d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });

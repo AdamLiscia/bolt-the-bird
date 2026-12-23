@@ -536,7 +536,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Displace" => s(
             &["Exile up to two target creatures you control, then return those cards to the battlefield under their owner's control."],
-            |d, _| d.spell = Some(up_to(vec![YOUR_CREATURE, YOUR_CREATURE], vec![Effect::BlinkSlot(0), Effect::BlinkSlot(1)])),
+            |d, _| d.spell = Some(up_to(vec![YOUR_CREATURE; 2], vec![Effect::BlinkSlotToOwner(0), Effect::BlinkSlotToOwner(1)])),
         ),
         "Ghostly Flicker" => s(
             &["Exile two target artifacts, creatures, and/or lands you control, then return those cards to the battlefield under your control."],
@@ -557,7 +557,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Exile target creature you control, then return that card to the battlefield under its owner's control.",
                 "Draw a card.",
             ],
-            |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::BlinkSlot(0), draw(1)]),
+            |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::BlinkSlotToOwner(0), draw(1)]),
         ),
         "Botanical Sanctum" => s(
             &["This land enters tapped unless you control two or fewer other lands.", "{T}: Add {G} or {U}."],
@@ -617,7 +617,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let yours = Filter { controller: Controller::Any, ..OPP_NONLAND }.controlled_by(Controller::You);
                 d.triggers.push(Trigger {
                     when: When::YouCastNoncreature,
-                    ability: up_to(vec![yours], vec![Effect::BlinkSlot(0)]),
+                    ability: up_to(vec![yours], vec![Effect::BlinkSlotToOwner(0)]),
                 });
             },
         ),
@@ -3239,11 +3239,10 @@ pub fn script(name: &str) -> Option<Script> {
                 "−8: You get an emblem with \"Whenever you cast a spell, exile target permanent.\"",
             ],
             |d, _| {
-                // Trigger 0 belongs to the emblem. "A permanent you own": one you control (a
-                // simplification: your permanents an opponent controls aren't offered).
+                // Trigger 0 belongs to the emblem. "A permanent you own", whoever controls it (lane bugs24).
                 let n = d.triggers.len();
                 on(d, When::Never, vec![PERMANENT], vec![Effect::Exile(0)]);
-                let yours = Filter { controller: Controller::You, ..PERMANENT };
+                let yours = Filter { owned_by_you: true, ..PERMANENT };
                 loyalty(d, 2, Ability::new(vec![yours], vec![Effect::Exile(0), Effect::ReturnSlotAtNextEndStep(0)]));
                 loyalty(d, -1, Ability::new(vec![], vec![Effect::CreaturesUnblockableThisTurn]));
                 let emblem = Effect::Emblem(EmblemKind::Triggered { when: When::YouCast, trigger: n });
