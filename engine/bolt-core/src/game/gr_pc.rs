@@ -83,8 +83,8 @@ pub struct GrowPcState {
     pub tinybones: Vec<ObjId>,
     /// Zodiark's "sacrifices half" in progress (the Zodiark).
     pub zodiark: Option<ObjId>,
-    /// Dragon's Approach's "you may exile" being answered (the spell).
-    pub approach: Option<ObjId>,
+    /// Dragon's Approach's "you may exile" being answered (the spell; whether a copy of it asks).
+    pub approach: Option<(ObjId, bool)>,
     /// Knollspine Dragon's "you may discard your hand" being answered (cards to draw).
     pub knollspine: Option<i32>,
     /// Craft paid: (the crafted card, the total power, the keywords of the exiled cards).

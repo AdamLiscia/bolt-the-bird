@@ -1,0 +1,70 @@
+# Push 4 core, lane bugs15 (core-w4-bugs15): live behaviour that changes on purpose. Formats as core_changed_cards.txt.
+# 1: a spell cast with flashback or jump-start is exiled, not put into the library (CR 702.34a)
+Commit // Memory	bugs15 1: a spell cast with flashback or jump-start is exiled, not put into the library
+# 2: a spell cast with flashback or jump-start is exiled, not returned to hand (Effect::BounceSpellOrPermanent, CR 702.34a)
+Bilbo's Gambit	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Fatehold Charm	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Hullbreaker Horror	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Jeskai Revelation	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Narset's Reversal	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Reprieve	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Sink into Stupor // Soporific Springs	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Spellscorn Coven // Take It Back	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Venser, Shaper Savant	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+# 3: a spell cast with flashback or jump-start is exiled, not put into the library, and its owner is not asked (GrowPcEffect::TuckSpell, CR 702.34a)
+Subtlety	bugs15 3: a spell cast with flashback or jump-start is exiled, not put into the library, and its owner is not asked
+# 4: on a lost flip, a spell cast with flashback or jump-start is exiled, not returned to hand (W3cGEffect::ReturnTriggeringSpellToHand, CR 702.34a)
+Krark, the Thumbless	bugs15 4: on a lost flip, a spell cast with flashback or jump-start is exiled, not returned to hand
+# 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves (Effect::ExileSourceSpell, CR 704.5e)
+All Suns' Dawn	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Alrund's Epiphany	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Avatar's Wrath	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Bygone Marvels	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Divergent Equation	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Ecological Appreciation	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Eldritch Evolution	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Emergent Ultimatum	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Expropriate	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Flood of Recollection	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Game Plan	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Genesis Ultimatum	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Heartless Conscription	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Karn's Temporal Sundering	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Mizzix's Mastery	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Mnemonic Betrayal	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Morningtide's Light	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Perch Protection	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Rise of the Eldrazi	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Rite of Renewal	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Seeds of Renewal	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Storm of Souls	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Teferi's Protection	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Temporal Trespass	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+The Needs of the Many	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Travel Through Caradhras	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Ultima	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Volcanic Vision	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Wisdom of Ages	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+# 6: a copy can not win the game and does not put the original into the library; it only gains 7 life (S13Effect::ApproachOfTheSecondSun, CR 707.10)
+Approach of the Second Sun	bugs15 6: a copy can not win the game and does not put the original into the library; it only gains 7 life
+# 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself (Effect::Rebound, CR 702.88a)
+Distortion Strike	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Ephemerate	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Fantastic Elasticity	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Fevered Suspicion	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Flame On!	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Into the Time Vortex	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+It's Clobberin' Time!	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Nomads' Assembly	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Quantum Misalignment	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Recurring Insight	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Surreal Memoir	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Terramorph	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+Transpose	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+World at War	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
+# 8: a resolving copy no longer exiles the original spell (G13Effect::PairODice, CR 704.5e)
+Pair o' Dice Lost	bugs15 8: a resolving copy no longer exiles the original spell
+# 9: a copy exiles itself and four cards from the graveyard, not the original, and may do so after the original has left the stack (GrowPcEffect::ExileNamesakesForDragon, the card's ruling of 2021-04-16)
+Dragon's Approach	bugs15 9: a copy exiles itself and four cards from the graveyard, not the original, and may do so after the original has left the stack
+# 10: a countered spell cast with jump-start or one of the flashback ways of w3c_e.rs is exiled, not returned to hand (GrowPcEffect::CounterToHand, CR 702.133a)
+Remand	bugs15 10: a countered spell cast with jump-start or one of the flashback ways of w3c_e.rs is exiled, not returned to hand

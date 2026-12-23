@@ -705,7 +705,8 @@ impl Game {
             }
             G13Effect::PairODice => {
                 let x = self.roll_die(6) + self.roll_die(6);
-                if self.obj(src).zone == Zone::Stack {
+                // A copy ceases to exist (CR 704.5e); `src` is the spell it copied, which stays.
+                if item.kind != StackKind::SpellCopy && self.obj(src).zone == Zone::Stack {
                     self.move_to(src, Zone::Exile); // "Exile Pair o' Dice Lost."
                 }
                 let cards: Vec<ObjId> = self.players[p].graveyard.clone();

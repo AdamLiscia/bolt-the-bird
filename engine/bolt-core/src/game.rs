@@ -29666,7 +29666,8 @@ impl Game {
                 }
             }
             Effect::ExileSourceSpell => {
-                if self.obj(src).zone == Zone::Stack {
+                // A copy ceases to exist (CR 704.5e); `src` is the spell it copied, which stays.
+                if item.kind != StackKind::SpellCopy && self.obj(src).zone == Zone::Stack {
                     self.move_to(src, Zone::Exile);
                 }
             }
@@ -33292,7 +33293,12 @@ impl Game {
                         .iter()
                         .position(|i| i.kind == StackKind::Spell && i.source == id)
                     {
-                        self.items.remove(pos);
+                        // Cast with flashback or jump-start: exiled instead (CR 702.34a, 702.133a).
+                        let spell = self.items.remove(pos);
+                        if spell.flashback || self.w3ce_exiled_leaving_stack(id) {
+                            self.move_to(id, Zone::Exile);
+                            return;
+                        }
                     }
                     self.move_to(id, Zone::Hand);
                 }
@@ -35491,7 +35497,9 @@ impl Game {
                 self.combats_after_main2 = self.combats_after_main2.saturating_add(1);
             }
             Effect::Rebound => {
-                if self.obj(src).zone == Zone::Stack && self.obj(src).from_hand {
+                // A copy wasn't cast from a hand (CR 702.88a); `src` is the spell it copied.
+                let copy = item.kind == StackKind::SpellCopy;
+                if !copy && self.obj(src).zone == Zone::Stack && self.obj(src).from_hand {
                     self.move_to(src, Zone::Exile);
                     let zcc = self.obj(src).zcc;
                     self.rebound.push((src, zcc));

@@ -287,7 +287,9 @@ impl Game {
             S13Effect::ApproachOfTheSecondSun => {
                 // "If this spell was cast from your hand and you've cast another spell named
                 // Approach of the Second Sun this game, you win the game."
-                let on_stack = self.obj(src).zone == Zone::Stack;
+                // A copy isn't cast, so it can't win. It isn't put anywhere either: it ceases to exist
+                // (CR 704.5e), and `src` is the spell it copied, still on the stack.
+                let on_stack = item.kind != StackKind::SpellCopy && self.obj(src).zone == Zone::Stack;
                 if on_stack && self.obj(src).from_hand && self.s13.approach_casts[p] >= 2 {
                     self.s13_win(p);
                     return;

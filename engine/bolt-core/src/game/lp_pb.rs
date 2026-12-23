@@ -409,7 +409,13 @@ impl Game {
                         .iter()
                         .position(|i| i.kind == StackKind::Spell && i.source == id)
                     {
-                        self.items.remove(pos);
+                        let spell = self.items.remove(pos);
+                        if spell.flashback || self.w3ce_exiled_leaving_stack(id) {
+                            // CR 702.34a: exiled "instead of putting it anywhere else any time it would
+                            // leave the stack".
+                            self.move_to(id, Zone::Exile);
+                            return;
+                        }
                     }
                     let owner = self.obj(id).owner;
                     self.move_to(id, Zone::Library);
