@@ -246,7 +246,8 @@ impl Game {
         );
     }
 
-    /// Attackers were declared.
+    /// Attackers were declared. (After `attack_triggers_again`: Windcrag Siege's is only for the triggers
+    /// "of a permanent you control", and these are of cards in a graveyard.)
     pub(super) fn w4clv_attackers_declared(&mut self) {
         let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
         if attackers

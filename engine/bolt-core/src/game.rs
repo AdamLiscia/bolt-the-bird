@@ -19466,10 +19466,10 @@ impl Game {
                 if self.w3cf.on {
                     self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
                 }
+                self.attack_triggers_again(before);
                 if self.w4lv.on {
                     self.w4clv_attackers_declared(); // game/w4c_leaves2.rs
                 }
-                self.attack_triggers_again(before);
                 self.passes = 0;
                 self.give_priority(self.active);
             }
