@@ -22063,6 +22063,9 @@ impl Game {
             }
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
+            // CR 707.10g: with its back face up if the spell's was.
+            self.obj_mut(id).transformed =
+                self.obj(source).transformed && self.obj(source).zone == Zone::Stack;
             if self.w3cc.on {
                 self.w3cc_spell_copy_resolved(source, id); // game/w3c_c.rs
             }

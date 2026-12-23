@@ -46,12 +46,14 @@ impl Game {
     }
 
     /// Gives the copy `item` an object of its own on the stack, if the spell was cast as something its card's
-    /// front doesn't say: a half, a prototype or face down. Any other copy keeps the card as its source.
+    /// front doesn't say: a half, its back face, a prototype or face down. Any other copy keeps the card as its source.
     fn w4b69_own_object(&mut self, item: &mut StackItem) {
         let card = self.w4b69_card(item.source);
         let d = &self.defs[card];
         let half = d.omen.is_some() || d.subsystems.split_card || d.subsystems.left_cost.is_some();
-        if !(half || (item.alt && (d.morph.is_some() || d.mana_ext.prototype.is_some()))) {
+        let o = self.obj(item.source);
+        let back = o.transformed && o.zone == Zone::Stack; // CR 707.10g
+        if !(half || back || (item.alt && (d.morph.is_some() || d.mana_ext.prototype.is_some()))) {
             return;
         }
         let (mut def, mut form) = (card, 0);
@@ -62,6 +64,7 @@ impl Game {
             (def, form) = (self.w4b69_blank(card), self.w3cc_blank_form());
         }
         let id = self.w3cc_copy_object(item.controller, def, form, item.kicked, item.x);
+        self.obj_mut(id).transformed = back;
         item.source = id;
         item.source_zcc = Some(self.obj(id).zcc);
     }

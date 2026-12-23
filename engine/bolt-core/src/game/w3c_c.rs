@@ -677,7 +677,10 @@ impl Game {
             });
         }
         let (kicked, x) = (self.obj(card).kicked, self.obj(card).x);
-        self.w3cc_copy_object(p, def, form, kicked, x)
+        let back = self.obj(card).transformed && self.obj(card).zone == Zone::Stack;
+        let id = self.w3cc_copy_object(p, def, form, kicked, x);
+        self.obj_mut(id).transformed = back; // CR 707.10g
+        id
     }
 
     /// A new object on the stack for a copy of a spell for `p`; it ceases to exist once nothing on the stack
