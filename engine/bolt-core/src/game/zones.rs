@@ -431,18 +431,17 @@ impl Game {
         }
     }
 
-    /// Whether `p` may cast the modal double-faced card `c` from hand as its back face now: a
-    /// nonland permanent back (not an Aura) with no {X}, at its timing (`timing_ok` is sorcery timing
-    /// or flash for everything; a back with flash ignores it), with its mana cost affordable. Offered
-    /// as `Action::CastModal(c, 1)` (the front has no modes).
+    /// Whether `p` may cast the modal double-faced card `c`, in hand or their commander in the command
+    /// zone (CR 903.8), as its back face now: a nonland permanent back (not an Aura) with no {X}, at
+    /// its timing (`timing_ok` is sorcery timing or flash for everything; a back with flash ignores
+    /// it), with its cost affordable, priced as the spell it would be (CR 712.8c): the commander tax
+    /// and cost changes too. Offered as `Action::CastModal(c, 1)` (the front has no modes).
     pub(super) fn back_face_castable(&self, p: PlayerId, c: ObjId, timing_ok: bool) -> bool {
         let d = &self.defs[self.obj(c).def];
         let Some(b) = d.back.as_ref() else {
             return false;
         };
-        d.modal_back
-            && d.modes.is_empty()
-            && self.obj(c).zone == Zone::Hand
+        let castable = self.casts_back_face(c)
             && !self.obj(c).transformed
             && !b.types.land
             && (b.types.is_permanent() || b.spell.is_some()) // Explore the Vastlands: a sorcery back
@@ -450,15 +449,23 @@ impl Game {
             && b.cost.x == 0
             && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
             && !self.cant_cast_now(p)
-            && !(self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature)) // Deafening Silence
-            && self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
+            && !(self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature)); // Deafening Silence
+        if !castable {
+            return false;
+        }
+        let mut h = self.clone();
+        h.obj_mut(c).transformed = true;
+        h.mode_affordable(p, c, CastMode::default())
     }
 
     /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand
-    /// whose front has no modes.
+    /// or the command zone whose front has no modes.
     pub(super) fn casts_back_face(&self, c: ObjId) -> bool {
         let d = &self.defs[self.obj(c).def];
-        d.modal_back && d.modes.is_empty() && self.obj(c).zone == Zone::Hand && d.back.is_some()
+        d.modal_back
+            && d.modes.is_empty()
+            && matches!(self.obj(c).zone, Zone::Hand | Zone::Command)
+            && d.back.is_some()
     }
 
     /// The creatures `p` controls that the Aura `aura` could be moved onto (Breath of Fury).
