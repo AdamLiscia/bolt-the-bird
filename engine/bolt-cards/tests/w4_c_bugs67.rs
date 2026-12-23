@@ -587,3 +587,95 @@ fn communal_brewings_last_counters_still_count() {
         assert_eq!((zone(&g, mystic), o(&g, mystic).counters), (Zone::Battlefield, 2));
     }
 }
+
+// ---- Fault 6: a changeling spell is a spell of every creature type (CR 702.73a) ----
+
+#[test]
+fn casting_a_changeling_is_casting_a_spell_of_each_creature_type() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Worthy Knight");
+        cast(&mut g, "Universal Automaton", yes_or_first);
+        assert_eq!(token_count(&g, 0), 1, "a Knight spell");
+        cast(&mut g, "Elvish Mystic", yes_or_first);
+        assert_eq!(token_count(&g, 0), 1, "not a Knight");
+
+        // A kindred instant with changeling.
+        let mut g = multi(n);
+        put(&mut g, 0, "Lys Alana Huntmaster");
+        let theirs = put(&mut g, q, "Elvish Mystic");
+        zap(&mut g, "Crib Swap", theirs, yes_or_first);
+        assert_eq!(token_count(&g, 0), 1, "an Elf spell");
+        assert_eq!(token_count(&g, q), 1);
+    }
+}
+
+#[test]
+fn a_changeling_isnt_an_aura_equipment_or_arcane_spell() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Sram, Senior Edificer");
+        cast(&mut g, "Universal Automaton", yes_or_first);
+        assert_eq!(hands(&g)[0], 0);
+
+        let mut g = multi(n);
+        put(&mut g, 0, "Sire of the Storm"); // "a Spirit or Arcane spell"
+        cast(&mut g, "Universal Automaton", yes_or_first);
+        assert_eq!(hands(&g)[0], 1, "once, as a Spirit");
+    }
+}
+
+#[test]
+fn maskwood_nexus_makes_a_creature_spell_every_type() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Worthy Knight");
+        put(&mut g, 0, "Maskwood Nexus");
+        cast(&mut g, "Elvish Mystic", yes_or_first);
+        assert_eq!(token_count(&g, 0), 1);
+        let mystic = named(&g, 0, "Elvish Mystic")[0];
+        zap(&mut g, "Unsummon", mystic, first);
+        assert_eq!(token_count(&g, 0), 1, "an instant isn't a creature spell");
+    }
+}
+
+#[test]
+fn a_changeling_is_cast_from_the_top_as_a_dragon() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Korlessa, Scale Singer");
+        let knight = library(&mut g, 0, "Worthy Knight");
+        assert!(!can(&g, Action::Cast(knight)));
+        let top = library(&mut g, 0, "Universal Automaton");
+        cast_with(&mut g, top, first);
+        assert_eq!(zone(&g, top), Zone::Battlefield);
+    }
+}
+
+#[test]
+fn a_changeling_spell_gets_its_types_discount_and_mana() {
+    for (n, _) in TABLES {
+        for warchief in [false, true] {
+            let mut g = multi(n);
+            if warchief {
+                put(&mut g, 0, "Goblin Warchief"); // Goblin spells cost {1} less
+            }
+            tap_lands(&mut g);
+            let plains = named(&g, 0, "Plains")[0];
+            g.objects[plains.0 as usize].tapped = false;
+            let changeling = hand(&mut g, 0, "Impostor of the Sixth Pride"); // {1}{W}
+            let knight = hand(&mut g, 0, "Worthy Knight"); // {1}{W}
+            assert_eq!(can(&g, Action::Cast(changeling)), warchief);
+            assert!(!can(&g, Action::Cast(knight)));
+        }
+        // "Spend this mana only to cast a Dragon creature spell."
+        let mut g = multi(n);
+        tap_lands(&mut g);
+        put(&mut g, 0, "Haven of the Spirit Dragon");
+        put(&mut g, 0, "Island");
+        let changeling = hand(&mut g, 0, "Impostor of the Sixth Pride");
+        let knight = hand(&mut g, 0, "Worthy Knight");
+        assert!(can(&g, Action::Cast(changeling)));
+        assert!(!can(&g, Action::Cast(knight)));
+    }
+}
