@@ -14556,6 +14556,9 @@ impl Game {
                 }
             }
         }
+        if let Some(only) = &self.w3cq.pay_only {
+            v.retain(|s| only.contains(&s.0)); // while firebending mana is set aside (game/w3c_q.rs)
+        }
         v
     }
 

@@ -55,6 +55,12 @@ const THREATEN: usize = 20;
 const MUTE: usize = 21;
 /// "{1}: Add {U}{R}", as a Signet.
 const SIGNET: usize = 22;
+/// 1/1: enters, 1 damage to each opponent.
+const HERALD: usize = 23;
+/// 1/1: another creature you control enters, 1 damage to each opponent.
+const GREETER: usize = 24;
+/// {0}: exile target creature, then return it under your control.
+const BLINK: usize = 25;
 
 fn w(e: W3cQEffect) -> Effect {
     Effect::LaneW3cQ(e)
@@ -174,6 +180,9 @@ fn defs() -> Arc<Vec<CardDef>> {
         instant("Threaten", "{0}", vec![any], threaten),
         instant("Mute", "{0}", vec![Filter::PLAYER], vec![mute]),
         signet,
+        attacker("Herald", 1, 1, k, When::Enters, ping()),
+        attacker("Greeter", 1, 1, k, When::AnotherCreatureYouControlEnters, ping()),
+        instant("Blink", "{0}", vec![any], vec![Effect::BlinkSlot(0)]),
     ])
 }
 
@@ -595,15 +604,22 @@ fn played(extra: usize) -> (bool, Vec<String>) {
         note(&g);
         cast(&mut g, def, &[]);
     }
+    // Few enough cards that the cleanup step has nothing to discard and nobody dies.
+    let pings: Vec<ObjId> = (0..5).map(|_| g.add_card(0, PING, Zone::Hand)).collect();
+    let mut cast_now = 0;
     while g.turn == 3 {
         note(&g);
-        let ping = g.add_card(0, PING, Zone::Hand);
-        if g.step == Step::CombatDamage && g.legal_actions().contains(&Action::Cast(ping)) {
-            act(&mut g, Action::Cast(ping));
-        } else {
-            one(&mut g);
+        let next = pings.iter().map(|&c| Action::Cast(c));
+        let next = next.filter(|a| g.legal_actions().contains(a)).last();
+        match next {
+            Some(a) if g.step == Step::CombatDamage => {
+                act(&mut g, a);
+                cast_now += 1;
+            }
+            _ => one(&mut g),
         }
     }
+    assert_eq!(cast_now, 5, "all were cast with what was left by then");
     (g.w3cq.on, log)
 }
 
@@ -611,6 +627,35 @@ fn played(extra: usize) -> (bool, Vec<String>) {
 fn a_firebender_elsewhere_changes_no_other_mana() {
     let (off, plain) = played(FILLER);
     let (on, gated) = played(BENDER);
+    assert!(!off && on);
+    assert_eq!(plain, gated);
+}
+
+/// Creatures with enters triggers return from exile, one of them from the other player's side: the
+/// stack and life totals after every action.
+fn blinked(extra: usize) -> (bool, Vec<String>) {
+    let (mut g, c) = game(2, &[HERALD, GREETER, GREETER]);
+    let theirs = put(&mut g, 1, HERALD);
+    g.add_card(1, extra, Zone::Graveyard);
+    let mut log = Vec::new();
+    for id in [c[0], c[1], theirs] {
+        begin_cast(&mut g, BLINK, &[Target::Object(id)]);
+        while !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+            let stack: Vec<_> = g.items.iter().map(|i| (i.kind, i.source)).collect();
+            let life = (g.players[0].life, g.players[1].life);
+            log.push(format!("{:?} {stack:?} {life:?}", g.pending));
+            one(&mut g);
+        }
+    }
+    // The Herald and both Greeters; one Greeter; the other Herald, now yours, and both Greeters.
+    assert_eq!((g.players[0].life, g.players[1].life), (20, 13));
+    (g.w3cq.on, log)
+}
+
+#[test]
+fn a_firebender_elsewhere_changes_no_return_from_exile() {
+    let (off, plain) = blinked(FILLER);
+    let (on, gated) = blinked(BENDER);
     assert!(!off && on);
     assert_eq!(plain, gated);
 }

@@ -27,6 +27,9 @@ pub struct W3cQState {
     pub end_attackers: Vec<(ObjId, u32, PlayerId)>,
     /// "When you next cast a Lesson spell this turn, copy it": (source, its trigger, who, turn).
     pub next_lesson: Vec<(ObjId, usize, PlayerId, u32)>,
+    /// During a payment with mana set aside: the only sources it may tap, the ones it would have
+    /// tapped anyway. (Else it could tap a land rather than spend floating mana of any color.)
+    pub pay_only: Option<Vec<ObjId>>,
     /// The turn `casts` are from.
     pub casts_turn: u32,
     /// Spells as they were cast, for a copy made after the spell itself has left the stack.
@@ -273,44 +276,39 @@ impl Game {
             }
             return Some(aside);
         }
-        let sources: Vec<ManaSource> = self
-            .payment_sources(p, exclude, spell)
+        let sources = self.payment_sources(p, exclude, spell);
+        let mut pool = self.players[p].pool.clone();
+        let all: Vec<ManaSource> = pool.iter().copied().chain(sources.iter().map(|s| s.1)).collect();
+        let paid = if self.smart_pay {
+            let keep = self.keep_weights(p, &all, spell);
+            mana::pay_ranked(&bill, &all, pool.len(), &keep)
+        } else {
+            mana::pay(&bill, &all)
+        };
+        let Some(paid) = paid else { return Some(aside) };
+        // What it would tap: all it may tap once mana is set aside.
+        let tapped: Vec<ObjId> = paid
             .into_iter()
+            .filter_map(|i| i.checked_sub(pool.len()))
+            .map(|i| sources[i].0)
+            .collect();
+        let usable: Vec<ManaSource> = sources
+            .iter()
+            .filter(|s| tapped.contains(&s.0))
             .map(|s| s.1)
             .collect();
-        let mut pool = self.players[p].pool.clone();
-        let keep: Vec<u32> = if self.smart_pay {
-            let all: Vec<ManaSource> = pool.iter().chain(&sources).copied().collect();
-            self.keep_weights(p, &all, spell).split_off(pool.len())
-        } else {
-            Vec::new()
-        };
-        // Which sources paying with `pool` taps.
-        let taps = |pool: &[ManaSource]| -> Option<Vec<usize>> {
-            let all: Vec<ManaSource> = pool.iter().chain(&sources).copied().collect();
-            let paid = if self.smart_pay {
-                let mut weights = vec![0; pool.len()];
-                weights.extend(&keep);
-                mana::pay_ranked(&bill, &all, pool.len(), &weights)
-            } else {
-                mana::pay(&bill, &all)
-            };
-            let paid = paid?.into_iter();
-            Some(paid.filter_map(|i| i.checked_sub(pool.len())).collect())
-        };
-        let Some(most) = taps(&pool) else {
-            return Some(aside);
-        };
         let lasting = longer.into_iter().chain([(red(), fire)]);
         for m in lasting.flat_map(|(m, n)| std::iter::repeat_n(m, n as usize)) {
             let mut without = pool.clone();
             take_last(&mut without, m, 1);
-            if without.len() < pool.len()
-                && taps(&without).is_some_and(|t| t.iter().all(|i| most.contains(i)))
-            {
+            let all: Vec<ManaSource> = without.iter().chain(&usable).copied().collect();
+            if without.len() < pool.len() && mana::pay(&bill, &all).is_some() {
                 pool = without;
                 aside.mana.push(m);
             }
+        }
+        if !aside.mana.is_empty() {
+            self.w3cq.pay_only = Some(tapped);
         }
         self.players[p].pool = pool;
         Some(aside)
@@ -331,6 +329,7 @@ impl Game {
     /// After that payment: puts the mana set aside back, and counts the firebending mana left.
     pub(super) fn w3cq_after_payment(&mut self, p: PlayerId, aside: Option<W3cQAside>) {
         let Some(a) = aside else { return };
+        self.w3cq.pay_only = None;
         self.players[p].pool.extend(a.mana);
         let left = count(&self.players[p].pool, red()).saturating_sub(a.spare_red);
         self.w3cq.fire[p] = self.w3cq.fire[p].min(left.saturating_sub(a.longer_red));
