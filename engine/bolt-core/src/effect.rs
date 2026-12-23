@@ -5171,6 +5171,12 @@ pub enum StaticCondition {
     LpPbControlSubtypeAtLeast(&'static str, u8),
     /// Push 4 core, lane ASL (game/w4c_asl.rs).
     W4cAsl(W4cAslStatic),
+    /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
+    /// control this turn" (game/w3c_f.rs).
+    W3cFCelebration,
+    /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
+    /// Lyons; game/w3c_f.rs).
+    W3cFArtifactEntered,
 }
 
 /// Push 4 core, lane ASL's "as long as" conditions (`Game::asl_condition`).
@@ -5180,12 +5186,6 @@ pub enum W4cAslStatic {
     AttachedIsLegendary,
     /// The source was declared as an attacker this turn (Agent Frank Horrigan).
     AttackedThisTurn,
-    /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
-    /// control this turn" (game/w3c_f.rs).
-    W3cFCelebration,
-    /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
-    /// Lyons; game/w3c_f.rs).
-    W3cFArtifactEntered,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -6622,17 +6622,6 @@ pub enum When {
     GrPcNontokenCreaturesYouControlDie,
     /// Push 4 core, lane ASL (game/w4c_asl.rs).
     W4cAsl(W4cAslWhen),
-}
-
-/// Push 4 core, lane ASL's trigger events.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum W4cAslWhen {
-    /// "Whenever this creature deals damage to a player", combat damage or not, any player (Goblin
-    /// Lackey): `about` is the player.
-    DealsDamageToPlayer,
-    /// An Aura's or Equipment's grant "Whenever this creature deals combat damage to a player" on the
-    /// creature it's attached to, controlled by that creature's controller (Combat Research).
-    AttachedDealsCombatDamageToPlayer,
     /// Push 4 core, dmgtrig: a creature deals or is dealt damage, combat or not, once for each damage
     /// event, with the amount (game/w4c_dmgtrig.rs).
     LaneW4cDmgtrig(crate::game::w4c_dmgtrig::DmgTrig),
@@ -6689,6 +6678,17 @@ pub enum W4cAslWhen {
     W3cH(W3cHWhen),
     /// Cards push 4, core lane p910's trigger events: game/w4c_p910.rs.
     W4cP910(W4cP910When),
+}
+
+/// Push 4 core, lane ASL's trigger events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cAslWhen {
+    /// "Whenever this creature deals damage to a player", combat damage or not, any player (Goblin
+    /// Lackey): `about` is the player.
+    DealsDamageToPlayer,
+    /// An Aura's or Equipment's grant "Whenever this creature deals combat damage to a player" on the
+    /// creature it's attached to, controlled by that creature's controller (Combat Research).
+    AttachedDealsCombatDamageToPlayer,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
