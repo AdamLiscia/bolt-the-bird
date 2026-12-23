@@ -1418,6 +1418,7 @@ mod tests {
             scripts::W4_U19_SCRIPTED,
             scripts::W4_U20_SCRIPTED,
             scripts::W4_C_TOKENS_SCRIPTED,
+            scripts::W4_C_P4_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,
@@ -1435,6 +1436,7 @@ mod tests {
             scripts::W4_C_ACTTRIG_SCRIPTED,
             scripts::W4_C_CASTING_SCRIPTED,
             scripts::W4_C_SUSPEND_SCRIPTED,
+            scripts::W4_C_SET2_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
