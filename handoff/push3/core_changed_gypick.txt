@@ -1,0 +1,9 @@
+# Push 4 core, lane gypick (core-w4-gypick): live behaviour that changes on purpose. The lane's own cards are new.
+# A permanent that died as a creature died, though its card isn't a creature card (an animated land), and one that
+# wasn't a creature there didn't, though its card is (CR 603.10a). At any number of players.
+Necrogen Communion	gypick: returns an animated land that died enchanted
+Fool's Demise	gypick: returns an animated land that died enchanted
+Ferocity of the Hunt	gypick: returns an animated land that died enchanted
+Minion's Return	gypick: returns an animated land that died enchanted
+Gift of Immortality	gypick: returns an animated land that died enchanted
+Not Dead After All	gypick: returns an animated land that died this turn

@@ -8,8 +8,9 @@
 //!   a card that left and came back another way doesn't count (CR 400.7).
 //! - Cards go to their owner's library, whoever controlled them (CR 400.3).
 //!
-//! The one hook, on creatures dying, is behind [`W4cGypickState::deaths`], set by the first card with
-//! [`When::LaneW4cGypickDiedWithAttachments`].
+//! The hook on creatures dying is behind [`W4cGypickState::deaths`], set by the first card with
+//! [`When::LaneW4cGypickDiedWithAttachments`]; the one on permanents leaving is behind
+//! [`W4cGypickState::mana_values`], set by the first with [`W4cGypickEffect::PutLesserCreatureThenAura`].
 
 use super::*;
 
@@ -178,6 +179,11 @@ pub struct W4cGypickState {
     /// A card with [`When::LaneW4cGypickDiedWithAttachments`] is in the game.
     pub deaths: bool,
     pub died: Vec<W4cGypickDeath>,
+    /// A card with [`W4cGypickEffect::PutLesserCreatureThenAura`] is in the game.
+    pub mana_values: bool,
+    /// The mana value each permanent that left this turn had there (CR 608.2h: a copy's is what it
+    /// copied): the turn, the object with its zone-change count once it left, and the value.
+    pub left: Vec<(u32, ObjId, u32, u32)>,
     /// The creatures an effect still goes through, one by one.
     pub hosts: VecDeque<ObjId>,
 }
@@ -198,8 +204,8 @@ impl Game {
                         }
                 });
                 if what == W4cGypickCard::GreatestPowerCreature {
-                    let most = cards.iter().map(|&c| self.base_pt(c).0).max();
-                    cards.retain(|&c| Some(self.base_pt(c).0) == most);
+                    let most = cards.iter().map(|&c| self.w4c_gypick_card_power(c)).max();
+                    cards.retain(|&c| Some(self.w4c_gypick_card_power(c)) == most);
                 }
                 cards
             }
@@ -258,6 +264,60 @@ impl Game {
                 .filter(|&x| self.lpf_can_attach(x, to, p) && !self.w4c_gypick_attached(x, to))
                 .collect(),
         }
+    }
+
+    /// The power of `c`, a card in a graveyard: what's printed, and for a `*` what it counts, which
+    /// works in every zone (CR 604.3). "Gets +1/+0 for each" works only on the battlefield (CR 113.6).
+    fn w4c_gypick_card_power(&self, c: ObjId) -> i32 {
+        let printed = self.base_pt(c).0;
+        let d = self.def_of(c);
+        if !d.subsystems.w3c_a.star_power || d.subsystems.w3c_a.cda.is_some() {
+            return printed; // `base_pt` has counted a `cda`
+        }
+        let mut n = self.opponents_graveyard_bonus(c) + self.lpv_power_bonus(c);
+        if self.grpc.on {
+            n += self.grpc11_power_bonus(c) - self.grpc7_pt_bonus(c); // not Gisa's to her Zombies
+        }
+        for s in d.statics.iter().filter(|s| s.scope == Scope::This) {
+            if let Some(scale) = s.scale {
+                n += s.power * self.w4c_gypick_star(scale, c);
+            }
+        }
+        printed + n
+    }
+
+    /// What a `*` kept as a static with this scale is for `c`, a card in a graveyard ("you" is its owner).
+    fn w4c_gypick_star(&self, scale: Scale, c: ObjId) -> i32 {
+        let p = self.obj(c).owner;
+        let mine = |f: &dyn Fn(ObjId) -> bool| self.permanents(p).filter(|&x| f(x)).count();
+        let buried = |f: &dyn Fn(ObjId) -> bool| {
+            let cards = self.players.iter().flat_map(|pl| pl.graveyard.iter());
+            cards.filter(|&&x| f(x)).count()
+        };
+        let n = match scale {
+            Scale::PerCreatureYouControl => self.creatures(p).count(),
+            Scale::PerArtifactYouControl => mine(&|x| self.types_of(x).artifact),
+            Scale::PerLandYouControl => mine(&|x| self.types_of(x).land),
+            Scale::PerYouControlSubtype(sub) => mine(&|x| self.has_subtype(x, sub)),
+            Scale::PerColorAmongYourPermanents => (0..5)
+                .filter(|&k| self.permanents(p).any(|x| self.colors_of(x)[k]))
+                .count(),
+            Scale::PerCardInAllHands => self.players.iter().map(|pl| pl.hand.len()).sum(),
+            Scale::PerCardInAllGraveyards => buried(&|_| true),
+            Scale::PerCreatureCardInAllGraveyards | Scale::LpNCreatureCardsInAllGraveyards => {
+                buried(&|x| self.types_of(x).creature)
+            }
+            Scale::LpNCrabsOozesHorrorsYouControl => self.lpn_scale(scale, c),
+            Scale::LpPaInstantSorceryInYourGraveyard => self.players[p]
+                .graveyard
+                .iter()
+                .filter(|&&x| self.types_of(x).instant || self.types_of(x).sorcery)
+                .count(),
+            Scale::LpDkSpiritsOrEnchantmentsYouControl => self.lpdk_spirits_or_enchantments(c),
+            Scale::W3cA(count) => return self.w3ca_scale(count, c, c),
+            _ => 0, // Sewer Nemesis: no player is chosen for a card that isn't on the battlefield
+        };
+        n as i32
     }
 
     fn w4c_gypick_klingon_or_warrior(&self, x: ObjId) -> bool {
@@ -479,6 +539,25 @@ impl Game {
             .triggers
             .iter()
             .any(|t| t.when == When::LaneW4cGypickDiedWithAttachments);
+        let lesser = Effect::LaneW4cGypick(&W4cGypickEffect::PutLesserCreatureThenAura);
+        self.w4c_gypick.mana_values |= self.defs[def]
+            .triggers
+            .iter()
+            .any(|t| t.ability.effects.contains(&lesser));
+    }
+
+    /// Permanent `id` is about to leave the battlefield.
+    #[cold]
+    pub(super) fn w4c_gypick_note_leaving(&mut self, id: ObjId) {
+        let o = self.obj(id);
+        let value = if o.eternalized {
+            0 // no mana cost
+        } else {
+            self.def_of(id).cost.mana_value()
+        };
+        let (turn, zcc) = (self.turn, o.zcc + 1);
+        self.w4c_gypick.left.retain(|l| l.0 == turn);
+        self.w4c_gypick.left.push((turn, id, zcc, value));
     }
 
     /// Creature `id`, `p`'s, just died; what was attached to it hasn't moved yet.
@@ -625,7 +704,10 @@ impl Game {
             }
             W4cGypickEffect::PutLesserCreatureThenAura => {
                 if let Some(dead) = item.extra {
-                    let below = self.def_of(dead).cost.mana_value();
+                    // As it last was on the battlefield (CR 608.2h).
+                    let died = |l: &&(u32, ObjId, u32, u32)| l.1 == dead && l.2 == item.amount as u32;
+                    let left = self.w4c_gypick.left.iter().rev().find(died);
+                    let below = left.map_or_else(|| self.def_of(dead).cost.mana_value(), |l| l.3);
                     self.w4c_gypick_ask(
                         p,
                         W4cGypickAsk::PutLesserCreature {
@@ -718,11 +800,14 @@ impl Game {
                 }
             }
             W4cGypickEffect::ThisAndBlockedShuffledAway => {
-                let blocks = self.combat.as_ref().map_or(Vec::new(), |c| c.blocks.clone());
                 let here = self.obj(src).zone == Zone::Battlefield && self.still_same_source(item);
                 let mut gone: Vec<ObjId> = here.then_some(src).into_iter().collect();
-                // If the source is gone, what it was blocking as it left (CR 608.2h).
-                gone.extend(blocks.iter().filter(|b| b.0 == src).map(|b| b.1));
+                if let Some(k) = &self.combat {
+                    // If the source is gone, what it was blocking as it left (CR 608.2h). A creature that
+                    // left combat isn't being blocked, even if its card is back (CR 506.4, 400.7).
+                    let blocked = k.blocks.iter().filter(|b| b.0 == src).map(|b| b.1);
+                    gone.extend(blocked.filter(|x| k.attackers.contains(x)));
+                }
                 gone.retain(|&x| self.obj(x).zone == Zone::Battlefield);
                 let mut owners: Vec<PlayerId> = Vec::new();
                 for x in gone {

@@ -99,6 +99,17 @@ fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
     g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
 }
 
+/// How many lands each seat controls.
+fn lands(g: &Game) -> Vec<usize> {
+    (0..g.n_players())
+        .map(|p| g.permanents(p).filter(|&x| g.types_of(x).land).count())
+        .collect()
+}
+
+fn hand_size(g: &Game, p: usize) -> usize {
+    g.players[p].hand.len()
+}
+
 /// Resolves everything on the stack, answering targets and decisions with `f`.
 fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
     let mut guard = 0;
@@ -475,6 +486,42 @@ fn desecrator_hag_returns_the_greatest_power() {
 }
 
 #[test]
+fn desecrator_hag_counts_a_star_in_the_graveyard() {
+    // A `*` counts in every zone (CR 604.3): seven cards are in graveyards.
+    let mut g = multi(4);
+    let lord = graveyard(&mut g, 0, "Lord of Extinction");
+    let elemental = graveyard(&mut g, 0, "Fire Elemental");
+    for p in [1, 2, 3, 3, 3] {
+        graveyard(&mut g, p, "Island");
+    }
+    cast(&mut g, "Desecrator Hag", &[]);
+    assert_eq!(
+        (zone(&g, lord), zone(&g, elemental)),
+        (Zone::Hand, Zone::Graveyard)
+    );
+
+    // Creature, land, instant and artifact.
+    let mut g = multi(4);
+    let goyf = graveyard(&mut g, 0, "Tarmogoyf");
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    for (p, name) in [(1, "Island"), (2, "Shock"), (3, "Bonesplitter")] {
+        graveyard(&mut g, p, name);
+    }
+    cast(&mut g, "Desecrator Hag", &[]);
+    assert_eq!((zone(&g, goyf), zone(&g, bear)), (Zone::Hand, Zone::Graveyard));
+
+    // "Rielle gets +1/+0 for each" works only on the battlefield: she's a 0/3 card.
+    let mut g = multi(4);
+    let rielle = graveyard(&mut g, 0, "Rielle, the Everwise");
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    for _ in 0..4 {
+        graveyard(&mut g, 0, "Shock");
+    }
+    cast(&mut g, "Desecrator Hag", &[]);
+    assert_eq!((zone(&g, rielle), zone(&g, bear)), (Zone::Graveyard, Zone::Hand));
+}
+
+#[test]
 fn the_mending_of_dominaria_returns_creatures_then_lands() {
     let mut g = multi(4);
     put(&mut g, 0, "Reliquary Tower"); // no discarding
@@ -601,6 +648,28 @@ fn journey_to_eternity_returns_both_and_atzal_reanimates() {
     );
 }
 
+/// A land that died as a creature did die (CR 603.10a), though its card isn't a creature card.
+#[test]
+fn an_animated_land_that_dies_comes_back() {
+    for spell in ["Journey to Eternity", "Necrogen Communion", "Not Dead After All"] {
+        let mut g = multi(4);
+        let den = put(&mut g, 0, "Den of the Bugbear");
+        act(&mut g, Action::Activate(den, 0));
+        settle(&mut g);
+        assert!(g.types_of(den).creature);
+        let card = cast(&mut g, spell, &[den]);
+        let before = g.obj(den).zcc;
+        cast(&mut g, "Murder", &[den]);
+        assert_eq!(
+            (zone(&g, den), g.obj(den).zcc),
+            (Zone::Battlefield, before + 2),
+            "{spell}"
+        );
+        assert!(!g.types_of(den).creature, "a new object");
+        assert_eq!(g.obj(card).transformed, spell == "Journey to Eternity");
+    }
+}
+
 #[test]
 fn next_of_kin_puts_a_lesser_creature_and_follows_it() {
     let mut g = multi(4);
@@ -637,6 +706,41 @@ fn next_of_kin_puts_a_lesser_creature_and_follows_it() {
     advance(&mut g, |g| g.turn == 5);
     assert_eq!(zone(&g, kin), Zone::Graveyard);
     assert_eq!(zone(&g, lions), Zone::Battlefield);
+}
+
+/// The dead creature's mana value is a copy's: Spark Double itself costs 4.
+#[test]
+fn next_of_kin_on_a_copy_reads_what_it_copied() {
+    for (copied, offered) in [
+        ("Fire Elemental", ["Savannah Lions", "Desecrator Hag"].as_slice()),
+        ("Grizzly Bears", ["Savannah Lions"].as_slice()),
+    ] {
+        let mut g = multi(4);
+        let original = put(&mut g, 0, copied);
+        let spark = hand(&mut g, 0, "Spark Double");
+        act(&mut g, Action::Cast(spark));
+        while !matches!(g.pending, Pending::Decide(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Pick(original));
+        settle(&mut g);
+        assert_eq!(g.def_of(spark).name, copied);
+        cast(&mut g, "Next of Kin", &[spark]);
+        let cards = [
+            "Savannah Lions",
+            "Grizzly Bears",
+            "Desecrator Hag",
+            "Fire Elemental",
+        ];
+        let cards = cards.map(|name| (name, hand(&mut g, 0, name)));
+        let murder = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(murder));
+        let asked = until_asked(&mut g, &[spark]);
+        for (name, card) in cards {
+            let lesser = offered.contains(&name) || (copied == "Fire Elemental" && name == "Grizzly Bears");
+            assert_eq!(asked.contains(&card), lesser, "{name} for a copy of {copied}");
+        }
+    }
 }
 
 #[test]
@@ -885,15 +989,14 @@ fn spell_crumple_puts_both_on_the_bottom() {
     assert_eq!(g.players[0].library[0], mine);
 }
 
-#[test]
-fn gomazoa_shuffles_itself_and_what_it_blocks_away() {
+/// Seat 1 attacks seat 0 with two creatures and Gomazoa blocks the first, with seat 0 to act: Gomazoa, the
+/// creature it blocks and the other one.
+fn gomazoa_blocks() -> (Game, ObjId, ObjId, ObjId) {
     let mut g = multi(4);
     let gomazoa = put(&mut g, 0, "Gomazoa");
     let attacker = put(&mut g, 1, "Fire Elemental");
     let other = put(&mut g, 1, "Grizzly Bears");
     turn_of(&mut g, 4, 1);
-    let sizes = |g: &Game| -> Vec<usize> { (0..4).map(|p| g.players[p].library.len()).collect() };
-    let before = sizes(&g);
     advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
     act(&mut g, Action::AttackPlayer(attacker, 0));
     act(&mut g, Action::AttackPlayer(other, 0));
@@ -906,11 +1009,25 @@ fn gomazoa_shuffles_itself_and_what_it_blocks_away() {
         assert!(guard < 50, "{:?}", g.pending);
         act(&mut g, Action::PassPriority);
     }
-    act(&mut g, Action::Block(gomazoa, attacker));
+    act(
+        &mut g,
+        Action::Block {
+            blocker: gomazoa,
+            attacker,
+        },
+    );
     if matches!(g.pending, Pending::DeclareBlockers(0)) {
         act(&mut g, Action::FinishBlocks);
     }
     priority_to(&mut g, 0);
+    (g, gomazoa, attacker, other)
+}
+
+#[test]
+fn gomazoa_shuffles_itself_and_what_it_blocks_away() {
+    let (mut g, gomazoa, attacker, other) = gomazoa_blocks();
+    let sizes = |g: &Game| -> Vec<usize> { (0..4).map(|p| g.players[p].library.len()).collect() };
+    let before = sizes(&g);
     act(&mut g, Action::Activate(gomazoa, 0));
     settle(&mut g);
     assert_eq!(
@@ -921,6 +1038,24 @@ fn gomazoa_shuffles_itself_and_what_it_blocks_away() {
     assert_eq!(
         sizes(&g),
         vec![before[0] + 1, before[1] + 1, before[2], before[3]]
+    );
+
+    // The attacker blinked in response is a new object it isn't blocking (CR 400.7).
+    let (mut g, gomazoa, attacker, _) = gomazoa_blocks();
+    act(&mut g, Action::Activate(gomazoa, 0));
+    cast(&mut g, "Flicker of Fate", &[attacker]);
+    assert_eq!(
+        (zone(&g, gomazoa), zone(&g, attacker)),
+        (Zone::Library, Zone::Battlefield)
+    );
+
+    // Gomazoa gone in response: what it was blocking still goes (CR 608.2h).
+    let (mut g, gomazoa, attacker, other) = gomazoa_blocks();
+    act(&mut g, Action::Activate(gomazoa, 0));
+    cast(&mut g, "Swords to Plowshares", &[gomazoa]);
+    assert_eq!(
+        (zone(&g, gomazoa), zone(&g, attacker), zone(&g, other)),
+        (Zone::Exile, Zone::Library, Zone::Battlefield)
     );
 
     // Outside combat, only itself.
