@@ -1951,3 +1951,124 @@ fn an_aura_that_changes_controller_takes_its_creature_along() {
     cast_new(&mut g, 2, "Disenchant", pick(vec![obj(magic)]));
     assert_eq!(who(&g, v[0]), 2);
 }
+
+// ---------------------------------------------------------------- existing cards at the later hooks
+
+/// `play` with and without a card of this lane in the game (in seat 0's library, never seen).
+fn with_and_without(n: usize, board: &[(usize, &str)], play: impl Fn(&mut Game, &[ObjId])) {
+    for on in [false, true] {
+        let (mut g, v) = table(n, board);
+        if on {
+            let x = g.add_card(0, cid(SLICER), Zone::Library);
+            g.players[0].library.retain(|&c| c != x);
+            g.players[0].library.insert(0, x);
+        }
+        assert_eq!(g.w4cl.on, on);
+        play(&mut g, &v);
+    }
+}
+
+#[test]
+fn unchanged_untap_step_and_its_one_choice() {
+    // The hooks at the top of `enter` and of `decide`: Winter Orb asks for one land, as before.
+    with_and_without(2, &[(1, "Winter Orb"), (0, BEAR)], |g, v| {
+        let lands = named(g, 0, "Forest");
+        tap(g, lands[0]);
+        tap(g, lands[1]);
+        tap(g, v[1]);
+        on_until(g, |g| g.turn == 5 && g.pending == Pending::Decide(0));
+        assert_eq!(g.step, Step::Untap);
+        assert_eq!(
+            g.legal_actions(),
+            [Action::Pick(lands[0]), Action::Pick(lands[1])]
+        );
+        act(g, Action::Pick(lands[1]));
+        turn_of(g, 5, 0);
+        assert!(g.obj(lands[0]).tapped && !g.obj(lands[1]).tapped && !g.obj(v[1]).tapped);
+    });
+}
+
+#[test]
+fn unchanged_creatures_that_dont_untap() {
+    // The hook of `enchanted_doesnt_untap`: Starlight Snare's creature stays tapped, others untap.
+    with_and_without(2, &[(1, BIG), (1, BEAR), (0, "Starlight Snare")], |g, v| {
+        attach(g, v[2], v[0]);
+        tap(g, v[0]);
+        tap(g, v[1]);
+        turn_of(g, 4, 1);
+        assert!(g.obj(v[0]).tapped && !g.obj(v[1]).tapped);
+    });
+}
+
+#[test]
+fn unchanged_target_restrictions() {
+    // The hook of `slot_ok`: The Lord of Pain's "choose another target player".
+    with_and_without(4, &[(0, "The Lord of Pain")], |g, _| {
+        let ring = hand(g, 0, "Sol Ring");
+        act(g, Action::Cast(ring));
+        on_until(g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+        let others: Vec<Action> = (1..4).map(|q| Action::Target(Target::Player(q))).collect();
+        assert_eq!(g.legal_actions(), others);
+        act(g, others[1]);
+        settle(g);
+        assert_eq!(life(g), [40, 40, 39, 40]);
+    });
+}
+
+#[test]
+fn unchanged_attack_triggers() {
+    // The hook once attackers are declared: Riddlekeeper, once for each creature attacking its
+    // controller.
+    with_and_without(
+        4,
+        &[(1, "Riddlekeeper"), (0, BEAR), (0, BIG), (0, BEAR)],
+        |g, v| {
+            attacks_on(g, 3, 0);
+            let before = g.players[0].graveyard.len();
+            act(g, Action::AttackPlayer(v[1], 1));
+            act(g, Action::AttackPlayer(v[2], 1));
+            act(g, Action::AttackPlayer(v[3], 2));
+            act(g, Action::FinishAttacks);
+            assert_eq!(g.items.len() + g.triggered.len(), 2);
+            settle(g);
+            assert_eq!(g.players[0].graveyard.len(), before + 4);
+        },
+    );
+}
+
+#[test]
+fn unchanged_end_of_combat() {
+    // The hook as combat ends: Clockwork Dragon loses a counter then, and the combat is over.
+    with_and_without(2, &[(0, "Clockwork Dragon")], |g, v| {
+        g.objects[v[0].0 as usize].counters = 6;
+        attacks_on(g, 3, 0);
+        fight(g, &[Action::Attack(v[0])]);
+        assert_eq!((g.obj(v[0]).counters, g.players[1].life), (5, 34));
+        assert!(g.combat.is_none());
+        assert_eq!(who(g, v[0]), 0);
+    });
+}
+
+#[test]
+fn existing_cards_play_the_same_at_the_later_hooks() {
+    let board = [
+        (0, "Winter Orb"),
+        (0, "Riddlekeeper"),
+        (0, "Clockwork Dragon"),
+        (0, "Drumbellower"),
+        (1, "The Lord of Pain"),
+        (1, "Sosuke, Son of Seshiro"),
+        (1, "Isperia, Supreme Judge"),
+        (1, BIG),
+    ];
+    let hands = [
+        (0, "Starlight Snare"),
+        (0, "Act of Aggression"),
+        (0, "Lightning Bolt"),
+        (1, "Slip Out the Back"),
+        (1, "Control Magic"),
+        (1, "Zealous Conscripts"),
+    ];
+    same_with_the_lane_on(2, &board, &hands, 8);
+    same_with_the_lane_on(4, &board, &hands, 8);
+}
