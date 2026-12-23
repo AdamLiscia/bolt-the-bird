@@ -78,7 +78,7 @@ First difference: at the sacrifice, unless another place is named. Without a lis
 [own trigger on the stack] the token's sacrifice is now a trigger the players can respond to. First difference: priority in the end step
     Electroduplicate; Chandra, Flameshaper
 
-[own trigger, taken or blinked meanwhile] every SacrificeSource, evoke, escape and Gitrog card above stays. First difference: that trigger resolving.
+[own trigger, taken or blinked meanwhile] every SacrificeSource, evoke, escape and Gitrog card above, and every card under C (upkeep not paid), stays. First difference: that trigger resolving.
 
     and
     Phantasmal Image
