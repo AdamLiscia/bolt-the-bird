@@ -480,7 +480,10 @@ fn endless_detour_exiles_a_spell_cast_with_flashback() {
     let library = g.players[0].library.clone();
     run(&mut g, yes_or_first);
     assert_eq!(zone(&g, spell), Zone::Exile);
-    assert_eq!(g.players[0].library, library, "it isn't there, and it drew nothing");
+    assert_eq!(
+        g.players[0].library, library,
+        "it isn't there, and it drew nothing"
+    );
 }
 
 #[test]
