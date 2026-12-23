@@ -7,8 +7,8 @@
 //! - [`W4cTokExt::crews_plus`]: "crews Vehicles as though its power were N greater", without saddling
 //!   Mounts that way (`ZonesExt::crews_as_power_plus` does both).
 //! - [`W4cTokExt::wants`]: the name of the cards its `W3cOnly::NamedAsWanted` targets have.
-//! - [`W4cTokEffect`]: an Aura token on each target, a dead creature's damage to its controller, and
-//!   a sacrifice that returns a card with haste until end of turn.
+//! - [`W4cTokEffect`]: an Aura token on each target, a dead creature's damage to its controller, that
+//!   controller's search, and a sacrifice that returns a card with haste until end of turn.
 //!
 //! The hooks wait for a flag in [`W4cTokState`], set only by a card or token that uses them.
 
@@ -42,8 +42,11 @@ pub enum W4cTokEffect {
     /// For each target still legal, create an Aura token `def` attached to it.
     AuraOnEachTarget { def: usize },
     /// Of an Aura's `When::EnchantedCreatureDies` (the creature in `extra`, the player who controlled
-    /// it in slot 0): that creature deals `n` damage to that player.
+    /// it in `about`: not a target): that creature deals `n` damage to that player.
     DeadCreatureHitsItsController(i32),
+    /// Of the same trigger: the player in `about` may search their library for `what` and put it `to`,
+    /// then shuffles (Pattern of Rebirth).
+    ItsControllerSearches { what: SearchFor, to: SearchTo },
     /// Create the set's Treasure token. A grown token can't name another token's number.
     Treasure,
     /// Sacrifice the source, and return the card in this slot from your graveyard to the battlefield.
@@ -153,10 +156,15 @@ impl Game {
                 }
             }
             W4cTokEffect::DeadCreatureHitsItsController(n) => {
-                if let (Some(c), Some(&Chosen::Player(q))) = (item.extra, item.targets.first()) {
+                if let (Some(c), Some(q)) = (item.extra, item.about) {
                     if !self.has_left(q) {
                         self.deal_damage(c, Target::Player(q), n);
                     }
+                }
+            }
+            W4cTokEffect::ItsControllerSearches { what, to } => {
+                if let Some(q) = item.about {
+                    self.ask(q, Decision::Search { what, to, left: 1 }); // no one, if they left
                 }
             }
             W4cTokEffect::Treasure => {

@@ -6249,8 +6249,9 @@ pub enum When {
     /// Madness (CR 702.35a): this card was discarded and exiled instead (fired from exile).
     MadnessExiled,
     /// "When enchanted creature dies" (Pattern of Rebirth): on an Aura attached to the creature as
-    /// it died; slot 0 (a `triggering` filter) is that creature's controller as it died (last
-    /// known information, `Chosen::Player`), and `extra` is the creature.
+    /// it died; `about` is that creature's controller as it died (last known information), and
+    /// `extra` is the creature. That player isn't a target: with a `triggering` filter they'd be in
+    /// slot 0 too, but then hexproof, protection or having left would stop the whole ability.
     EnchantedCreatureDies,
     /// "Whenever equipped creature deals combat damage to a creature" (Kaldra Compleat's granted
     /// "exile that creature"): fires on the Equipment, with that creature as the triggering object.

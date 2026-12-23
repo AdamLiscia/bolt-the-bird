@@ -9422,6 +9422,7 @@ impl Game {
                 for t in &mut self.triggered[before..] {
                     t.targets = vec![Chosen::Player(last_controller)];
                     t.extra = Some(id);
+                    t.about = Some(last_controller); // for an ability without the slot (`targets` go)
                 }
             }
             self.lpa_creature_died(id, last_controller); // Breathkeeper Seraph (game/lp_a.rs)

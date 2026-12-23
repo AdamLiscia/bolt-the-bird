@@ -392,8 +392,8 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(Ability::new(vec![CREATURE], vec![]));
                 let what = SearchFor::CreatureMvAtLeast(0);
                 let to = SearchTo::Battlefield { tapped: false };
-                let controller = Filter { triggering: true, ..Filter::ANY };
-                on(d, When::EnchantedCreatureDies, vec![controller], vec![Effect::SlotPlayerSearches { slot: 0, what, to }]);
+                let search = bolt_core::W4cTokEffect::ItsControllerSearches { what, to };
+                on(d, When::EnchantedCreatureDies, vec![], vec![Effect::LaneW4cTok(search)]);
             },
         ),
         "Vinebred Brawler" => s(

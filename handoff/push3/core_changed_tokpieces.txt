@@ -1,0 +1,6 @@
+# Push 4 core, lane tokpieces: live behaviour that changes on purpose (formats: core_changed_cards.txt).
+# "When enchanted creature dies": that creature's controller was in a target slot of the trigger, so with hexproof or
+# protection, or after leaving the game, nothing happened at all. They aren't a target (CR 115.10a).
+Angelic Destiny	the trigger works whatever protects the creature's controller
+Nurgle's Rot	the trigger works whatever protects the creature's controller
+Pattern of Rebirth	the trigger works whatever protects the creature's controller

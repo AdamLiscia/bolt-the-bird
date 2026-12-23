@@ -76,10 +76,8 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(Ability::new(vec![CREATURE], vec![]));
                 attached(d, false, 4, 4, Keywords::FLYING.with(Keywords::FIRST_STRIKE));
                 d.statics.last_mut().expect("just added").subtype = Some("Angel");
-                // The trigger carries the creature's controller in a triggering slot (as Pattern of
-                // Rebirth); the card goes back to its owner's hand from the graveyard.
-                let controller = Filter { triggering: true, ..Filter::ANY };
-                on(d, When::EnchantedCreatureDies, vec![controller], vec![Effect::ReturnSelfToHand]);
+                // The card goes back to its owner's hand from the graveyard.
+                on(d, When::EnchantedCreatureDies, vec![], vec![Effect::ReturnSelfToHand]);
             },
         ),
         "Sunbond" => s(

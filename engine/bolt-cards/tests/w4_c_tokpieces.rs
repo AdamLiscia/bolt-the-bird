@@ -409,10 +409,9 @@ fn rekindling_phoenix_comes_back_for_its_elemental() {
         advance(&mut g, |g| {
             g.active == 0 && (matches!(g.pending, Pending::ChooseTarget(_)) || g.step == Step::Main1)
         });
-        if matches!(g.pending, Pending::ChooseTarget(_)) {
-            assert_eq!(object_targets(&g), [phoenix], "only your card with that name");
-            settle(&mut g);
-        }
+        assert!(matches!(g.pending, Pending::ChooseTarget(0)), "{:?}", g.pending);
+        assert_eq!(object_targets(&g), [phoenix], "only your card with that name");
+        settle(&mut g);
         assert_eq!(g.obj(phoenix).zone, Zone::Battlefield, "{n} seats");
         assert!(g.keywords(phoenix).has(Keywords::HASTE));
         assert!(tokens(&g, 0, "Elemental").is_empty(), "sacrificed");
@@ -423,6 +422,20 @@ fn rekindling_phoenix_comes_back_for_its_elemental() {
         advance(&mut g, |g| g.active == 1 && g.step == Step::Main1);
         assert!(!g.keywords(phoenix).has(Keywords::HASTE));
     }
+}
+
+#[test]
+fn rekindling_phoenix_comes_back_even_if_the_elemental_is_killed_in_response() {
+    let mut g = multi(4);
+    let phoenix = graveyard(&mut g, 0, "Rekindling Phoenix");
+    let elemental = put_token(&mut g, 0, "elemental_0_1_red_returns_rekindling_phoenix");
+    to_upkeep_target(&mut g, 7, 0);
+    act(&mut g, Action::Target(Target::Object(phoenix)));
+    assert_eq!(g.items.len(), 1, "its trigger, on the stack");
+    murder(&mut g, elemental, first);
+    assert!(tokens(&g, 0, "Elemental").is_empty());
+    assert_eq!(g.obj(phoenix).zone, Zone::Battlefield);
+    assert!(g.keywords(phoenix).has(Keywords::HASTE));
 }
 
 #[test]
@@ -546,6 +559,140 @@ fn smoke_spirits_aid_takes_fewer_targets_than_x() {
 }
 
 #[test]
+fn smoke_spirits_aid_offers_no_more_targets_than_x() {
+    let mut g = multi(4);
+    let lions: Vec<ObjId> = (0..3).map(|p| put(&mut g, p, "Savannah Lions")).collect();
+    let aid = hand(&mut g, 0, "Smoke Spirits' Aid");
+    act(&mut g, Action::CastX(aid, 2));
+    for (i, &c) in lions.iter().enumerate() {
+        let offered = object_targets(&g);
+        assert_eq!(offered.contains(&c), i < 2, "target {i} of X = 2");
+        if i < 2 {
+            act(&mut g, Action::Target(Target::Object(c)));
+        }
+    }
+    run(&mut g, no_or_first);
+    assert_eq!(tokens(&g, 0, "Smoke Blessing").len(), 2);
+}
+
+/// Seat `q`'s Lions with player 0's Smoke Blessing on them, and that Aura.
+fn blessed(g: &mut Game, q: usize) -> (ObjId, ObjId) {
+    let lions = put(g, q, "Savannah Lions");
+    smoke(g, 1, &[lions]);
+    (lions, tokens(g, 0, "Smoke Blessing")[0])
+}
+
+/// The creature's controller isn't a target (CR 115.10a), so hexproof doesn't matter.
+#[test]
+fn smoke_blessing_burns_a_player_with_hexproof() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        put(&mut g, q, "Spirit of the Hearth"); // "You have hexproof."
+        let (lions, _) = blessed(&mut g, q);
+        let mut want = life(&g);
+        murder(&mut g, lions, first);
+        want[q] -= 1;
+        assert_eq!(life(&g), want, "{n} seats");
+        assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    }
+}
+
+/// Protection from everything prevents the damage (CR 702.16e), and nothing else.
+#[test]
+fn smoke_blessing_pays_you_if_the_damage_is_prevented() {
+    let mut g = multi(4);
+    let (lions, _) = blessed(&mut g, 2);
+    g.player_protected_until[2] = Some(g.turn + 4); // The One Ring
+    let want = life(&g);
+    murder(&mut g, lions, first);
+    assert_eq!(life(&g), want);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+}
+
+#[test]
+fn smoke_blessing_pays_you_if_the_controller_left() {
+    let mut g = multi(4);
+    let (lions, aura) = blessed(&mut g, 2);
+    let kill = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(kill));
+    act(&mut g, Action::Target(Target::Object(lions)));
+    let mut guard = 0;
+    while !g.items.iter().any(|i| i.source == aura) {
+        guard += 1;
+        assert!(guard < 20, "no trigger: {:?}", g.pending);
+        act(&mut g, Action::PassPriority);
+    }
+    g.concede(2);
+    let want = life(&g);
+    settle(&mut g);
+    assert_eq!(life(&g), want);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+}
+
+#[test]
+fn smoke_blessing_burns_the_controller_not_the_owner() {
+    let mut g = multi(4);
+    let (lions, _) = blessed(&mut g, 2);
+    let magic = hand(&mut g, 0, "Control Magic");
+    cast_with(&mut g, magic, pick(vec![Target::Object(lions)]));
+    assert_eq!(g.obj(lions).controller, 0);
+    let mut want = life(&g);
+    murder(&mut g, lions, first);
+    want[0] -= 1;
+    assert_eq!(life(&g), want);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+}
+
+/// Older cards with the same trigger (Angelic Destiny, Nurgle's Rot, Pattern of Rebirth) on the
+/// creature of a player with hexproof: `aura` cast on seat `q`'s Lions, which die.
+fn aura_dies_with_a_hexproof_players_creature(n: usize, q: usize, aura: &str) -> (Game, ObjId, ObjId) {
+    let mut g = multi(n);
+    put(&mut g, q, "Spirit of the Hearth");
+    let lions = put(&mut g, q, "Savannah Lions");
+    let bears = g.add_card(q, cid("Grizzly Bears"), Zone::Library);
+    let aura = hand(&mut g, 0, aura);
+    cast_with(&mut g, aura, pick(vec![Target::Object(lions)]));
+    assert_eq!(g.obj(aura).attached_to.map(|e| e.0), Some(lions));
+    murder(&mut g, lions, |g| {
+        let l = g.legal_actions();
+        let found = Action::Pick(bears);
+        if l.contains(&found) {
+            found
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(lions).zone, Zone::Graveyard);
+    (g, aura, bears)
+}
+
+#[test]
+fn angelic_destiny_returns_from_a_hexproof_players_creature() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let (g, aura, _) = aura_dies_with_a_hexproof_players_creature(n, q, "Angelic Destiny");
+        assert_eq!(g.obj(aura).zone, Zone::Hand, "{n} seats");
+    }
+}
+
+#[test]
+fn nurgles_rot_returns_from_a_hexproof_players_creature() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let (g, aura, _) = aura_dies_with_a_hexproof_players_creature(n, q, "Nurgle's Rot");
+        assert_eq!(g.obj(aura).zone, Zone::Hand, "{n} seats");
+        assert_eq!(tokens(&g, 0, "Plaguebearer of Nurgle").len(), 1);
+    }
+}
+
+#[test]
+fn pattern_of_rebirth_lets_a_hexproof_player_search() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let (g, _, bears) = aura_dies_with_a_hexproof_players_creature(n, q, "Pattern of Rebirth");
+        let o = g.obj(bears);
+        assert_eq!((o.zone, o.controller), (Zone::Battlefield, q), "{n} seats");
+    }
+}
+
+#[test]
 fn thantis_makes_everyone_attack_and_grows_when_attacked() {
     let mut g = multi(4);
     let thantis = put(&mut g, 0, "Thantis, the Warweaver");
@@ -565,6 +712,28 @@ fn thantis_makes_everyone_attack_and_grows_when_attacked() {
     }
     settle(&mut g);
     assert_eq!(g.power(thantis), 6, "a +1/+1 counter");
+}
+
+#[test]
+fn thantis_grows_for_an_attack_on_your_planeswalker_only() {
+    let mut g = multi(4);
+    let thantis = put(&mut g, 0, "Thantis, the Warweaver");
+    let walkers = [0, 1].map(|p| put(&mut g, p, "Ugin, the Ineffable"));
+    for w in walkers {
+        g.objects[w.0 as usize].loyalty = 9;
+    }
+    let lions = put(&mut g, 2, "Savannah Lions");
+    g.start_turn(5, 2);
+    to_attackers(&mut g, 2);
+    for (w, power) in [(walkers[0], 6), (walkers[1], 5)] {
+        let mut g = g.clone();
+        act(&mut g, Action::AttackPlaneswalker(lions, w));
+        if g.pending == Pending::DeclareAttackers(2) {
+            act(&mut g, Action::FinishAttacks);
+        }
+        settle(&mut g);
+        assert_eq!(g.power(thantis), power);
+    }
 }
 
 #[test]

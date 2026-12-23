@@ -447,9 +447,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 d.aura = true;
                 d.spell = Some(Ability::new(vec![OPP_CREATURE], vec![]));
-                let controller = Filter { triggering: true, ..Filter::ANY };
                 let plaguebearer = Effect::CreateToken { who: Who::You, def: t.grown("plaguebearer_of_nurgle"), n: 1 };
-                on(d, When::EnchantedCreatureDies, vec![controller], vec![Effect::ReturnSelfToHand, plaguebearer]);
+                on(d, When::EnchantedCreatureDies, vec![], vec![Effect::ReturnSelfToHand, plaguebearer]);
             },
         ),
         // Crystal Vein's sacrifice ability, at priority (the automatic payer taps it for one).

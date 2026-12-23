@@ -3929,14 +3929,10 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
                 ..CardDef::default()
             };
             d.spell = Some(Ability::new(vec![CREATURE], vec![]));
-            let controller = Filter {
-                triggering: true,
-                ..Filter::ANY
-            };
             let hit = bolt_core::W4cTokEffect::DeadCreatureHitsItsController(1);
             let treasure = bolt_core::W4cTokEffect::Treasure;
             let effects = vec![Effect::LaneW4cTok(hit), Effect::LaneW4cTok(treasure)];
-            on(&mut d, When::EnchantedCreatureDies, vec![controller], effects);
+            on(&mut d, When::EnchantedCreatureDies, vec![], effects);
             Some(d)
         }
         _ => None,
