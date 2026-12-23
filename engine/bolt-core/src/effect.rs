@@ -4145,6 +4145,9 @@ pub enum Effect {
     },
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
+    /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
+    /// game/w3c_b.rs.
+    LaneW3cB(W3cBEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -8803,4 +8806,101 @@ pub enum LpPcEffect {
     /// Cruel Entertainment: target player (slot 0) controls target player (slot 1) during the
     /// second's next turn, and the second controls the first during the first's next turn (CR 722).
     ControlEachOthersNextTurn,
+}
+
+/// Push 3 core lane B ([`Effect::LaneW3cB`], game/w3c_b.rs): a branch taken as the effect resolves
+/// (CR 608.2c). The chosen branch's effects run next, in order, before the rest of the ability,
+/// with the same targets. Every choice is the player's: "may" asks `Decision::May` (or
+/// `Decision::MayPay` for mana), and a sacrifice or discard picks with the usual decisions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cBEffect {
+    /// "If `cond`, `then`. Otherwise, `otherwise`." `cond` is checked now; a negated condition is
+    /// [`W3cBCond::Not`].
+    If {
+        cond: &'static W3cBCond,
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    },
+    /// "`who` may `act`. If they do, `then`. If they don't, `otherwise`." "Unless `who` `act`s,
+    /// `otherwise`" is this with `then` empty. If `who` can't `act` now (can't pay, nothing to
+    /// sacrifice), there is no question: `otherwise` runs.
+    May {
+        who: W3cBWho,
+        act: W3cBAct,
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    },
+    /// "`who` `act`s. If they do, `then`." (no choice whether): `act` happens if it can, then
+    /// `then`; if it can't, `otherwise`.
+    Must {
+        who: W3cBWho,
+        act: W3cBAct,
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    },
+    /// "Put X +1/+1 counters on the creature in `slot`", X the item's X (Repulsive Mutation).
+    CountersX(u8),
+}
+
+/// A condition for [`W3cBEffect::If`], checked as it resolves.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum W3cBCond {
+    /// An existing [`Condition`], as `Game::condition_holds` reads it for the source and its
+    /// controller.
+    Holds(Condition),
+    /// The negation ("unless", "if ... didn't", "if not").
+    Not(&'static W3cBCond),
+    /// The controller is the monarch (CR 724).
+    YouAreMonarch,
+    /// The object in target slot `slot` (a legal target) has this subtype.
+    SlotHasSubtype { slot: u8, sub: &'static str },
+    /// The object in target slot `slot` is a creature (card or permanent).
+    SlotIsCreature(u8),
+    /// The object in target slot `slot` is a land (card or permanent).
+    SlotIsLand(u8),
+    /// The top card of the controller's library has this subtype ("if it's a Zombie card").
+    TopOfLibraryHasSubtype(&'static str),
+    /// The controller's graveyard has at least `n` cards with subtype `sub` ("three or more Lesson
+    /// cards in your graveyard").
+    GraveyardSubtypeAtLeast { sub: &'static str, n: u8 },
+}
+
+/// Who answers a [`W3cBEffect::May`] or does a [`W3cBEffect::Must`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cBWho {
+    /// The ability's controller.
+    You,
+    /// The controller of the object in target slot `.0` (a spell's or a permanent's).
+    ControllerOfSlot(u8),
+    /// "That player" of a triggered ability (`Game::that_player`: the player it's about; two
+    /// players: the opponent).
+    ThatPlayer,
+    /// The player in target slot `.0`.
+    TargetPlayer(u8),
+}
+
+/// What a player may (or must) do for a [`W3cBEffect`] branch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cBAct {
+    /// Nothing to pay: the choice itself ("you may reveal it and put it into your hand").
+    Choose,
+    /// Pay this mana cost.
+    PayMana(crate::mana::ManaCost),
+    /// Pay this much life (only with at least that much, CR 119.4).
+    PayLife(i32),
+    /// Pay {N}, N the greatest power among creatures the ability's controller controls (Repulsive
+    /// Mutation; 0 with none).
+    PayGenericGreatestPowerYouControl,
+    /// Pay {N}, N the mana value of the card in target slot `.0` ("pay {X} ... with mana value X":
+    /// only X equal to it does anything, so that's the X offered).
+    PayGenericSlotManaValue(u8),
+    /// Sacrifice the source.
+    SacrificeSource,
+    /// Sacrifice the permanent in target slot `.0`.
+    SacrificeSlot(u8),
+    /// Sacrifice a creature of their choice (`Decision::SacrificeOneOf`), one with this subtype
+    /// if `Some` ("unless you sacrifice a Pegasus").
+    SacrificeCreature(Option<&'static str>),
+    /// Discard this many cards of their choice (`Decision::Discard`).
+    Discard(u8),
 }

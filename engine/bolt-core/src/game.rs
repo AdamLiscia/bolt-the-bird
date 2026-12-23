@@ -167,6 +167,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
+// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
+pub mod w3c_b;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3550,6 +3552,8 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
+    /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
+    pub w3cb: w3c_b::W3cBState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4054,6 +4058,7 @@ impl Game {
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
             w3ck: w3c_k::W3cKState::default(),
+            w3cb: w3c_b::W3cBState::default(),
         }
     }
 
@@ -24047,6 +24052,13 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if self.w3cb.pending.is_some() && self.w3cb_decide(p, &d, a) {
+            // Push 3 core lane B: a branch's "may" (game/w3c_b.rs).
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
         if let (
             Decision::ChooseOpponent { purpose } | Decision::ChoosePlayer { purpose },
             Action::ChoosePlayer(q),
@@ -35123,6 +35135,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
