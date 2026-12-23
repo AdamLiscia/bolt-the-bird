@@ -516,6 +516,60 @@ fn sizzling_soloist_stops_blocks_and_the_second_time_lures() {
     }
 }
 
+/// NEEDS BUGS87 (core-w4-bugs87): until it's merged, `Object::resolved_this_turn` stays with the card and
+/// this test fails. CR 400.7: "An object that moves from one zone to another becomes a new object with no
+/// memory of, or relation to, its previous existence."
+#[test]
+fn a_blinked_sizzling_soloist_counts_from_the_start() {
+    for n in [2, 4] {
+        let q = far(n);
+        // Blinked after its ability resolved, or with it still on the stack.
+        for waiting in [false, true] {
+            let mut g = multi(n);
+            let soloist = put(&mut g, 0, "Sizzling Soloist");
+            let foes = [
+                put(&mut g, q, "Grizzly Bears"),
+                put(&mut g, q, "Serra Angel"),
+                put(&mut g, q, "Sundial, Dawn Tyrant"),
+            ];
+            let memnite = hand(&mut g, 0, "Memnite");
+            act(&mut g, Action::Cast(memnite));
+            while g.pending != Pending::ChooseTarget(0) {
+                act(&mut g, Action::PassPriority);
+            }
+            act(&mut g, Action::Target(obj(foes[0])));
+            if !waiting {
+                settle(&mut g);
+            }
+            assert_eq!(g.items.len(), usize::from(waiting));
+            let zcc = g.obj(soloist).zcc;
+            let shift = hand(&mut g, 0, "Cloudshift");
+            act(&mut g, Action::Cast(shift));
+            act(&mut g, Action::Target(obj(soloist)));
+            settle(&mut g);
+            assert_eq!(zone(&g, soloist), Zone::Battlefield);
+            assert_ne!(g.obj(soloist).zcc, zcc, "a new object");
+            // The new Soloist's first time: nothing has to attack.
+            enters(&mut g, 0, "Memnite", pick(vec![obj(foes[1])]));
+            let turn = turn_after(q);
+            let l = attacks_on(&mut g.clone(), turn, q);
+            assert!(
+                l.contains(&Action::FinishAttacks),
+                "{n} seats, {waiting}: the first time"
+            );
+            // Its second time.
+            enters(&mut g, 0, "Memnite", pick(vec![obj(foes[2])]));
+            let l = attacks_on(&mut g, turn, q);
+            assert!(
+                !l.contains(&Action::FinishAttacks),
+                "{n} seats, {waiting}: the second"
+            );
+            act(&mut g, attack_of(&l, foes[2]).unwrap());
+            assert!(can(&g, Action::FinishAttacks), "only that creature has to");
+        }
+    }
+}
+
 #[test]
 fn prison_term_locks_a_creature_and_may_move() {
     // CR 303.4j: "If an effect attempts to attach an Aura on the battlefield to an object or player it
