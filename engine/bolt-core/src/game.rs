@@ -8921,6 +8921,7 @@ impl Game {
         o.counters = 0;
         o.class_level = 0; // a new object: a Class enters at level 1
         o.shield_counters = 0;
+        o.time_counters = 0; // CR 122.2, 400.7: from exile (suspend) and the stack too
         o.citadel_cast = false;
         o.incubation = 0;
         if from == Zone::Battlefield {
