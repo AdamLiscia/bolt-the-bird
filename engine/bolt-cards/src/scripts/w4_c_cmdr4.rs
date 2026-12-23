@@ -5,7 +5,7 @@ use super::*;
 use bolt_core::effect::{W3cCEffect, W3cObjs, W3cOnly, W3cRider, W3cTokens};
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cAStat};
 use bolt_core::game::w3c_c::{w3c_also, w3c_only_color, w3c_set_pt};
-use bolt_core::W4cCmdr4Effect;
+use bolt_core::{W4cCmdr4Effect, W4cP2Gives, W4cP2Who};
 
 fn lane(e: W4cCmdr4Effect) -> Effect {
     Effect::LaneW4cCmdr4(e)
@@ -120,7 +120,8 @@ pub(super) fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.mana = Some(ManaSource::of(&Color::ALL));
                 static_on(d, Scope::W4cOtherYourLegendaryCreatures, false, Keywords::VIGILANCE);
-                d.mana_ext.w4c_cmdr4.other_legends_tap_any_color = true;
+                let legends = W4cP2Who { legendary: true, ..W4cP2Who::YOUR_OTHER_CREATURES };
+                d.mana_ext.w4c_p2.grant(legends, W4cP2Gives::any_color()); // game/w4c_p2.rs
                 d.modal_back = true;
                 let b = d.back.as_mut().expect("The Prismatic Bridge");
                 on(b, When::Upkeep { your_turn_only: true }, vec![], vec![lane(W4cCmdr4Effect::RevealUntilCreatureOrPlaneswalker)]);

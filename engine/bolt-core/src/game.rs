@@ -17558,10 +17558,6 @@ impl Game {
                 {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Enduring Vitality
                 }
-                let esika = self.w4cm.on && self.w4cm_taps_any_color(p, id); // game/w4c_cmdr4.rs
-                if d.mana.is_none() && esika {
-                    return Some((id, ManaSource::of(&crate::Color::ALL)));
-                }
                 if d.mana.is_none() && self.grpc.on && self.types_of(id).creature && self.grpc11_mantled(id) {
                     return Some((id, ManaSource::of(&crate::Color::ALL))); // Paradise Mantle
                 }
@@ -17624,9 +17620,6 @@ impl Game {
                     d.mana
                 };
                 mana.map(|mut m| {
-                    if esika && d.mana_amount <= 1 && d.ferocious_mana_amount == 0 {
-                        m.colors = [true; 5]; // one mana either way: its own ability or Esika's
-                    }
                     if forests {
                         m.colors[crate::Color::Green as usize] = true; // Yavimaya: "{T}: Add {G}"
                     }

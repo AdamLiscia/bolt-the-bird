@@ -15,8 +15,6 @@ use crate::card::{Activated, CardDef};
 /// A card's pieces of this lane.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct W4cCmdr4Ext {
-    /// Esika: "Other legendary creatures you control have ... '{T}: Add one mana of any color.'"
-    pub other_legends_tap_any_color: bool,
     /// Gavi: "You may pay {0} rather than pay the cycling cost of the first card you cycle each turn."
     pub first_cycling_free: bool,
     /// Ulalek: how many of each color's pips in its cost are {C/W}, {C/U}, ... (CR 107.4e): each can
@@ -489,18 +487,6 @@ impl Game {
                 self.fire(self.active, When::W4cEnchantedOrEquippedCreatureAttacks, None);
             }
         }
-    }
-
-    /// Esika: whether `id` has "{T}: Add one mana of any color" from another permanent of `p`'s.
-    pub(super) fn w4cm_taps_any_color(&self, p: PlayerId, id: ObjId) -> bool {
-        let t = self.types_of(id);
-        t.legendary
-            && t.creature
-            && self.permanents(p).any(|x| {
-                x != id
-                    && self.def_of(x).mana_ext.w4c_cmdr4.other_legends_tap_any_color
-                    && !self.lost_abilities(x)
-            })
     }
 
     /// Whether `c` is a modal double-faced commander in the command zone whose back face can be cast
