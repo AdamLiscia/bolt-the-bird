@@ -300,6 +300,9 @@ impl Game {
         let n = self.minus_counters_for(id, n); // Vizier of Remedies
         self.obj_mut(id).counters -= n;
         self.counters_placed(by, n);
+        if self.w3ch.on && n > 0 {
+            self.w3ch_put_on_creature(by, id); // game/w3c_h.rs
+        }
         let turn = self.turn;
         let o = self.obj_mut(id);
         if o.damage_by.0 != turn {

@@ -8,6 +8,23 @@ use bolt_core::LpPaEffect;
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
+        // Life from the Loam's three up-to slots (identical slots pick different cards); the graveyard copy as Soul of Zendikar's.
+        "Soul of Innistrad" => s(
+            &[
+                "{3}{B}{B}: Return up to three target creature cards from your graveyard to your hand.",
+                "{3}{B}{B}, Exile this card from your graveyard: Return up to three target creature cards from your graveyard to your hand.",
+            ],
+            |d, _| {
+                let f = graveyard_cards(true, Controller::You);
+                let back = vec![Effect::Bounce(0), Effect::Bounce(1), Effect::Bounce(2)];
+                let n = activated(d, "{3}{B}{B}", false, vec![f, f, f], back.clone());
+                d.activated[n].ability.min_targets = Some(0);
+                let n = activated(d, "{3}{B}{B}", false, vec![f, f, f], back);
+                d.activated[n].ability.min_targets = Some(0);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].exile_self = true;
+            },
+        ),
         // Growing Rites' look (any permanent card); landfall as Gateway Shade's pump.
         "Boughside Wanderers" => s(
             &[
@@ -130,6 +147,7 @@ pub fn script(name: &str) -> Option<Script> {
 }
 
 pub const W3_L4_SCRIPTED: &[&str] = &[
+    "Soul of Innistrad",
     "Boughside Wanderers",
     "Skinrender",
     "Vessel of Endless Rest",
