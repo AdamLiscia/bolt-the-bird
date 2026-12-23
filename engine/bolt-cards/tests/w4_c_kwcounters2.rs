@@ -1060,3 +1060,214 @@ fn a_creature_that_left_with_any_counter_had_one() {
         }
     }
 }
+
+// ---- "whenever you put one or more counters" ----
+
+/// Resolves everything, answering with `f`: for each of `sources`, the most of its abilities that
+/// waited or were on the stack at one time.
+fn most_waiting(g: &mut Game, sources: &[ObjId], mut f: impl FnMut(&Game) -> Action) -> Vec<usize> {
+    let mut most = vec![0; sources.len()];
+    let mut guard = 0;
+    loop {
+        for (i, &s) in sources.iter().enumerate() {
+            let now = g
+                .items
+                .iter()
+                .chain(&g.triggered)
+                .filter(|t| t.source == s)
+                .count();
+            most[i] = most[i].max(now);
+        }
+        let asks = matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        );
+        if g.items.is_empty() && g.triggered.is_empty() && !asks {
+            return most;
+        }
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = if asks { f(g) } else { Action::PassPriority };
+        act(g, a);
+    }
+}
+
+/// CR 603.2c: "an ability triggers only once each time its trigger event occurs". Host of the Hereafter
+/// puts every kind in one instruction, so All Will Be One triggers once, for all of them.
+#[test]
+fn counters_of_several_kinds_put_at_once_are_one_event() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Host of the Hereafter");
+        let dead = lifelinked(&mut g, 0, 2);
+        plus(&mut g, dead, 1);
+        g.objects[dead.0 as usize].stun = 1;
+        let to = put(&mut g, 0, "Serra Angel");
+        let one = put(&mut g, 0, "All Will Be One");
+        g.move_card(dead, Zone::Graveyard);
+        let want = pick(vec![Target::Player(q), obj(to)]);
+        assert_eq!(most_waiting(&mut g, &[one], want), vec![1], "{n} seats");
+        assert_eq!((all(&g, to), life(&g)[q]), (4, 36), "that much damage: all four");
+    }
+}
+
+/// The Ozolith's two abilities: "put those counters" and "move all counters".
+#[test]
+fn the_ozolith_puts_all_its_counters_in_one_event() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let oz = put(&mut g, 0, "The Ozolith");
+        let dead = lifelinked(&mut g, 0, 2);
+        g.objects[dead.0 as usize].stun = 1;
+        let one = put(&mut g, 0, "All Will Be One");
+        g.move_card(dead, Zone::Graveyard);
+        let most = most_waiting(&mut g, &[one], pick(vec![Target::Player(q)]));
+        assert_eq!((most, all(&g, oz), life(&g)[q]), (vec![1], 3, 37));
+        let turn = g.turn + n as u32;
+        turn_of(&mut g, turn, 0);
+        // A creature that isn't yours: Generous Patron draws one card.
+        let theirs = put(&mut g, q, "Serra Angel");
+        put(&mut g, 0, "Generous Patron");
+        let had = hands(&g)[0];
+        while g.step != Step::BeginCombat {
+            act(&mut g, Action::PassPriority);
+        }
+        let mut to = pick(vec![Target::Player(q), obj(theirs)]);
+        let most = most_waiting(&mut g, &[one], |g| {
+            if can(g, Action::Yes) {
+                Action::Yes
+            } else {
+                to(g)
+            }
+        });
+        assert_eq!((most, all(&g, theirs), life(&g)[q]), (vec![1], 3, 34));
+        assert_eq!(hands(&g)[0], had + 1);
+    }
+}
+
+/// Proliferating gives each permanent its counters at once (CR 701.34a): one trigger for each permanent,
+/// however many kinds it has.
+#[test]
+fn proliferate_is_one_event_for_each_permanent() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let bastion = put(&mut g, 0, "Karn's Bastion");
+        let patron = put(&mut g, 0, "Generous Patron");
+        let boss = put(&mut g, 0, "The Great Goblin");
+        let one = put(&mut g, 0, "All Will Be One");
+        let whacker = put(&mut g, 0, "Goblin Bushwhacker");
+        let foes = [put(&mut g, q, "Serra Angel"), put(&mut g, 1, "Serra Angel")];
+        for c in [whacker, foes[0], foes[1]] {
+            for k in [0, STUN, 12] {
+                one_of(&mut g, c, k);
+            }
+        }
+        let had = hands(&g)[0];
+        act(&mut g, Action::Activate(bastion, 0));
+        let mut left = vec![whacker, foes[0], foes[1]];
+        let most = most_waiting(&mut g, &[patron, boss, one], |g| {
+            if matches!(g.decision, Some(Decision::Proliferate { .. })) {
+                return left.pop().map_or(Action::Yes, Action::Pick);
+            }
+            pick(vec![Target::Player(q)])(g)
+        });
+        assert_eq!(most, vec![2, 1, 3], "{n} seats");
+        assert_eq!(hands(&g)[0], had + 2);
+        assert_eq!(life(&g)[q], 40 - 2 - 9);
+        for c in [whacker, foes[0], foes[1]] {
+            assert_eq!(all(&g, c), 6);
+        }
+    }
+}
+
+/// Entering with counters is one event too (CR 122.6), whatever gives it the counters.
+#[test]
+fn entering_with_several_counters_is_one_event() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let one = put(&mut g, 0, "All Will Be One");
+        untap_basics(&mut g);
+        let kit = hand(&mut g, 0, "Agent's Toolkit");
+        act(&mut g, Action::Cast(kit));
+        let most = most_waiting(&mut g, &[one], pick(vec![Target::Player(q)]));
+        assert_eq!((most, life(&g)[q]), (vec![1], 36), "four kinds");
+        // X +1/+1 counters of its own and one from Metallic Mimic.
+        let mimic = put(&mut g, 0, "Metallic Mimic");
+        g.objects[mimic.0 as usize].chosen_type = Some("Hydra".to_string());
+        let shalai = put(&mut g, 0, "Shalai and Hallar");
+        untap_basics(&mut g);
+        let hydra = hand(&mut g, 0, "Hungering Hydra");
+        act(&mut g, Action::CastX(hydra, 3));
+        let most = most_waiting(&mut g, &[one, shalai], pick(vec![Target::Player(q)]));
+        assert_eq!(g.obj(hydra).counters, 4);
+        assert_eq!((most, life(&g)[q]), (vec![1, 1], 28));
+    }
+}
+
+/// "Put two +1/+1 counters and a flying counter on": Captain Marvel is asked once, for all three.
+#[test]
+fn guide_of_souls_puts_both_kinds_in_one_event() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Guide of Souls");
+        put(&mut g, q, "Serra Angel");
+        let cap = put(&mut g, 0, "Captain Marvel, Apex Avenger");
+        put(&mut g, 0, "All Will Be One");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        g.players[0].energy = 3;
+        let (mut marvel, mut one) = (0, 0);
+        attack(&mut g, &[(bear, q)], |g| {
+            if matches!(g.decision, Some(Decision::LpPbAsk { source, .. }) if source == cap) {
+                marvel += 1;
+            }
+            if can(g, Action::Target(Target::Player(q))) {
+                one += 1;
+                return Action::Target(Target::Player(q));
+            }
+            yes_or_first(g)
+        });
+        for c in [bear, cap] {
+            assert_eq!(
+                (g.obj(c).counters, on(&g, c, code(Keywords::FLYING)), all(&g, c)),
+                (2, 1, 3)
+            );
+        }
+        assert!(g.has_subtype(bear, "Angel"));
+        assert_eq!((marvel, one, life(&g)[q]), (1, 2, 34), "Guide's three, then hers");
+    }
+}
+
+/// Two instructions stay two events, and "whenever a +1/+1 counter is put" still counts each one.
+#[test]
+fn separate_events_still_trigger_separately() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let one = put(&mut g, 0, "All Will Be One");
+        let mage = put(&mut g, 0, "Fathom Mage");
+        put(&mut g, 0, "Doubling Season");
+        g.objects[mage.0 as usize].counters = 1;
+        g.objects[mage.0 as usize].stun = 1;
+        let bastion = put(&mut g, 0, "Karn's Bastion");
+        for _ in 0..2 {
+            untap_basics(&mut g);
+            g.objects[bastion.0 as usize].tapped = false;
+            act(&mut g, Action::Activate(bastion, 0));
+            let mut left = vec![mage];
+            let most = most_waiting(&mut g, &[one, mage], |g| {
+                if matches!(g.decision, Some(Decision::Proliferate { .. })) {
+                    return left.pop().map_or(Action::Yes, Action::Pick);
+                }
+                if can(g, Action::Target(Target::Player(q))) {
+                    return Action::Target(Target::Player(q));
+                }
+                yes_or_first(g)
+            });
+            assert_eq!(
+                most,
+                vec![1, 2],
+                "two of each kind: one event, two +1/+1 counters"
+            );
+        }
+        assert_eq!((all(&g, mage), life(&g)[q], hands(&g)[0]), (10, 32, 4));
+    }
+}
