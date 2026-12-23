@@ -22,3 +22,5 @@ Spell Snare	bugs3 1: X, and the half cast, in that spell's mana value
 Minor Misstep	bugs3 1: X, and the half cast, in that spell's mana value
 Highly Illogical	bugs3 1: X, and the half cast, in that spell's mana value
 Hypnotic Sprite // Mesmeric Glare	bugs3 1: X, and the half cast, in that spell's mana value
+# 1b
+@text	\b[Cc]ascade\b|\b[Dd]iscover(s)? (X|\d)	bugs3 1b: the spell cast by cascade or discover is within the limit

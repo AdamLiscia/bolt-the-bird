@@ -3095,6 +3095,9 @@ pub struct Game {
     /// The open free-cast window allows one spell: it closes once one of [`Game::free_casts`] is
     /// cast (Rishkar's Expertise: "a spell ... from your hand").
     pub free_casts_one: bool,
+    /// The greatest mana value the spell cast from a free-cast window may have, per card (cascade,
+    /// discover; `Game::w4bugs3_free_cast_ok`).
+    pub w4bugs3_free_cast_max: Vec<(ObjId, u32)>,
     /// Permanents that entered since triggers were last put on the stack, with their zcc: "enters
     /// tapped" triggers check them then (Amulet of Vigor).
     pub entered_pending: Vec<(ObjId, u32)>,
@@ -3950,6 +3953,7 @@ impl Game {
             next_turn_pt: Vec::new(),
             escaped: Vec::new(),
             free_casts_one: false,
+            w4bugs3_free_cast_max: Vec::new(),
             entered_pending: Vec::new(),
             creature_cards_to_graveyard_pending: [false; MAX_SEATS],
             cast_a_spell_this_game: [false; MAX_SEATS],
@@ -7701,6 +7705,7 @@ impl Game {
             self.free_casts.push(c);
             self.free_caster = p;
             self.free_casts_to_hand = true;
+            self.w4bugs3_limit_free_cast(c, x); // the spell cast too (CR 701.57a)
         }
     }
 
@@ -21247,7 +21252,10 @@ impl Game {
             // CR 601.2c: each way of casting needs a legal choice for every target it has (a
             // promised gift's "target creature you control", Sazacap's Brew).
             for (action, mode) in self.cast_modes(p, c, false) {
-                if self.mode_can_target(p, c, mode) && self.mode_affordable(p, c, mode) {
+                if self.mode_can_target(p, c, mode)
+                    && self.mode_affordable(p, c, mode)
+                    && self.w4bugs3_free_cast_ok(p, c, mode)
+                {
                     v.push(action);
                 }
             }
@@ -21277,6 +21285,7 @@ impl Game {
         let to_hand = std::mem::take(&mut self.free_casts_to_hand);
         let to_bottom = std::mem::take(&mut self.free_casts_to_bottom);
         self.free_casts_one = false;
+        self.w4bugs3_free_cast_max.clear();
         self.grpc.finale_window = false;
         self.lppc.must_free_cast = false;
         self.free_casts_from_hand = false;
@@ -35680,6 +35689,7 @@ impl Game {
                     self.free_casts.push(c);
                     self.free_caster = p;
                     self.free_casts_to_bottom = true;
+                    self.w4bugs3_limit_free_cast(c, mv - 1); // the spell cast too (CR 702.85a)
                 }
             }
             Effect::RevealTopMvMayCastOneFree => {
