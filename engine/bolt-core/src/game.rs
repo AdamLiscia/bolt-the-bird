@@ -16780,7 +16780,7 @@ impl Game {
             self.move_to(id, Zone::Graveyard); // cycling: "Discard this card"
             let before = self.triggered.len();
             self.fire_source(id, When::YouCycleThis);
-            if self.w4c2.on && w4c_c2::is_cycling(self.def_of(id), &a) {
+            if self.w4c2.on && crate::W3cDAbilityCost::is_cycling(self.def_of(id), &a) {
                 self.w4c2_cycled(p); // game/w4c_c2.rs
             }
             if x > 0 {
