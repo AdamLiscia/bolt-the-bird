@@ -1274,6 +1274,25 @@ fn aven_mindcensor_shows_cultivate_the_same_four_cards() {
             .any(|a| matches!(a, Action::Pick(x) if top.contains(x))));
     }
 }
+
+#[test]
+fn a_kicked_aangs_journey_searches_once() {
+    supported("Aang's Journey");
+    supported("Go-Shintai of Ancient Wars");
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let shrine = on_top(&mut g, 0, "Go-Shintai of Ancient Wars");
+        let forest = on_top(&mut g, 0, "Forest");
+        let c = hand(&mut g, 0, "Aang's Journey");
+        let r = searches(&mut g, seat(n), Action::CastKicked(c));
+        assert_eq!(r, (1, 2), "{n} seats: one search, two cards");
+        assert_eq!(g.obj(shrine).zone, Zone::Hand);
+        assert!(
+            g.obj(forest).zone == Zone::Hand || hand_size(&g, 0) == 2,
+            "{n} seats"
+        );
+    }
+}
 // ---------------------------------------------------------------- 17. the colors spent
 
 /// `p`'s lands are tapped, but for new ones: `names`, untapped (mana rocks and creatures too).
