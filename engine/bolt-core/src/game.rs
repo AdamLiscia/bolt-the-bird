@@ -14281,6 +14281,9 @@ impl Game {
                 if self.grpd.on {
                     self.grpd_palace_spent(&used, spell); // Opal Palace (game/gr_pd.rs)
                 }
+                if self.w4lv.on {
+                    self.w4clv_signets_fed((p, spell), &used, &all, &paid); // game/w4c_leaves2.rs
+                }
                 for i in paid {
                     self.paid_now.push(all[i].1);
                     if Game::only_colorless(&all[i].1) {

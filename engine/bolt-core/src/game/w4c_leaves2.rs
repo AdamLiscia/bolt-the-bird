@@ -178,6 +178,46 @@ fn uses_lane(a: &Ability) -> bool {
     })
 }
 
+/// The fewest Treasures among `units` (the mana, and whether it's a Treasure's) that pay for all of
+/// `signets` (what each costs, one mana or none, and what it makes), in the best order: one's mana can pay
+/// for the next. `None`: they can't be paid for.
+fn treasures_needed(units: &[(ManaSource, bool)], signets: &[(ManaCost, [ManaSource; 2])]) -> Option<i32> {
+    if signets.is_empty() {
+        return Some(0);
+    }
+    let mut best: Option<i32> = None;
+    for (k, (input, makes)) in signets.iter().enumerate() {
+        if signets[..k].contains(&(*input, *makes)) {
+            continue; // the same as an earlier one
+        }
+        let mut rest = signets.to_vec();
+        rest.remove(k);
+        let made = makes.iter().filter(|m| **m != ManaSource::default());
+        let made: Vec<(ManaSource, bool)> = made.map(|&m| (m, false)).collect();
+        if mana::pay(input, &[]).is_some() {
+            // It costs nothing but the tap: best used first.
+            return treasures_needed(&[units, &made[..]].concat(), &rest);
+        }
+        for (i, u) in units.iter().enumerate() {
+            if units[..i].contains(u) || mana::pay(input, &[u.0]).is_none() {
+                continue;
+            }
+            let mut left = units.to_vec();
+            left.remove(i);
+            left.extend(&made);
+            if let Some(n) = treasures_needed(&left, &rest) {
+                let n = n + i32::from(u.1);
+                best = Some(best.map_or(n, |b| b.min(n)));
+            }
+            // With nothing but Treasures' mana, one of them has to pay.
+            if best.is_some_and(|b| b <= i32::from(units.iter().all(|u| u.1))) {
+                return best;
+            }
+        }
+    }
+    best
+}
+
 impl Game {
     /// Card `def` is in the game (`Game::w4cp1_note_def`); whether it uses this lane.
     pub(super) fn w4clv_note_def(&mut self, def: usize) -> bool {
@@ -498,6 +538,52 @@ impl Game {
             }
         } else {
             self.w4clv_treasure_in_pool(p, m, there - 1);
+        }
+    }
+
+    /// Mana number `paid` of `all` is about to pay for `spell` through the Signets and the like in `used`
+    /// (`Game::paid_mana_plan`). What pays for theirs isn't spent on `spell` (CR 605.3a): as few Treasures
+    /// as can be do that, and they're taken off the count here.
+    pub(super) fn w4clv_signets_fed(
+        &mut self,
+        (p, spell): (PlayerId, PayFor),
+        used: &[ObjId],
+        all: &[(Option<ObjId>, ManaSource)],
+        paid: &[usize],
+    ) {
+        let PayFor::Ability(source) = spell else {
+            return;
+        };
+        let pool = self.players[p].pool.clone();
+        let mut floating: Vec<ManaSource> = Vec::new();
+        let mut units: Vec<(ManaSource, bool)> = Vec::new();
+        for &i in paid {
+            let (id, m) = all[i];
+            let treasure = match id {
+                Some(x) => self.has_subtype(x, "Treasure"),
+                None if i < pool.len() => {
+                    // Among equal mana, a Treasure's goes first (`w4clv_pool_spent`).
+                    let there = pool.iter().filter(|&&x| x == m).count();
+                    let before = floating.iter().filter(|&&x| x == m).count();
+                    floating.push(m);
+                    before < self.w4clv_treasure_in_pool(p, m, there)
+                }
+                None => continue, // made by one of them
+            };
+            units.push((m, treasure));
+        }
+        let mut signets = Vec::new();
+        for &f in used {
+            if let Some((input, mut makes)) = self.def_of(f).paid_mana {
+                if self.grpd.on && self.def_of(f).gr_pd.commander_identity_mana {
+                    makes = [self.grpd_palace_output(p), ManaSource::default()];
+                }
+                signets.push((input, makes));
+            }
+        }
+        let fed = treasures_needed(&units, &signets).unwrap_or(0);
+        if fed > 0 {
+            self.w4lv.treasure_paid = Some((source, -fed));
         }
     }
 
