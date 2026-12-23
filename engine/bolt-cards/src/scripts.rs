@@ -4506,6 +4506,12 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_pc7::script(name))
         .or_else(|| w4_pc8::script(name))
         .or_else(|| w4_pc9::script(name))
+        .or_else(|| w4_pc11::script(name))
+        .or_else(|| w4_pc12::script(name))
+        .or_else(|| w4_pc13::script(name))
+        .or_else(|| w4_pc14::script(name))
+        .or_else(|| w4_pc15::script(name))
+        .or_else(|| w4_pc16::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4978,6 +4984,18 @@ mod w4_pc8;
 pub use w4_pc8::W4_PC8_SCRIPTED;
 mod w4_pc9;
 pub use w4_pc9::W4_PC9_SCRIPTED;
+mod w4_pc11;
+pub use w4_pc11::W4_PC11_SCRIPTED;
+mod w4_pc12;
+pub use w4_pc12::W4_PC12_SCRIPTED;
+mod w4_pc13;
+pub use w4_pc13::W4_PC13_SCRIPTED;
+mod w4_pc14;
+pub use w4_pc14::W4_PC14_SCRIPTED;
+mod w4_pc15;
+pub use w4_pc15::W4_PC15_SCRIPTED;
+mod w4_pc16;
+pub use w4_pc16::W4_PC16_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -8888,6 +8906,12 @@ mod one_script_per_card {
             ("w4_pc7", W4_PC7_SCRIPTED),
             ("w4_pc8", W4_PC8_SCRIPTED),
             ("w4_pc9", W4_PC9_SCRIPTED),
+            ("w4_pc11", W4_PC11_SCRIPTED),
+            ("w4_pc12", W4_PC12_SCRIPTED),
+            ("w4_pc13", W4_PC13_SCRIPTED),
+            ("w4_pc14", W4_PC14_SCRIPTED),
+            ("w4_pc15", W4_PC15_SCRIPTED),
+            ("w4_pc16", W4_PC16_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),
