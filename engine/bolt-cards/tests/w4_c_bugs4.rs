@@ -737,3 +737,407 @@ fn twinflame_tyrant_that_lost_its_abilities_doubles_nothing() {
         assert_eq!(lost(&mut g, q, |g| bolt(g, 0, Target::Player(q))), 6);
     }
 }
+
+// ---- 5: shield counters (CR 122.1c, 615.12) ----
+
+/// Seat `p`'s `name` with `n` shield counters.
+fn shielded(g: &mut Game, p: usize, name: &str, n: u8) -> ObjId {
+    let id = put(g, p, name);
+    g.objects[id.0 as usize].shield_counters = n;
+    id
+}
+
+/// The damage on `id` and its shield counters.
+fn marks(g: &Game, id: ObjId) -> (i32, u8) {
+    assert!(alive(g, id));
+    (g.obj(id).damage, g.obj(id).shield_counters)
+}
+
+#[test]
+fn a_shield_counter_prevents_damage_and_stops_destruction() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let angel = shielded(&mut g, q, "Serra Angel", 2);
+        bolt(&mut g, 0, obj(angel));
+        assert_eq!(marks(&g, angel), (0, 1), "{n} seats");
+        let blade = hand(&mut g, 0, "Doom Blade");
+        cast_with(&mut g, blade, pick(vec![obj(angel)]));
+        assert_eq!(marks(&g, angel), (0, 0));
+        bolt(&mut g, 0, obj(angel));
+        assert_eq!(marks(&g, angel), (3, 0), "nothing left to prevent it");
+    }
+}
+
+#[test]
+fn unpreventable_damage_is_dealt_and_a_shield_counter_goes() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        put(&mut g, 0, "Leyline of Punishment");
+        let angel = shielded(&mut g, q, "Serra Angel", 3);
+        bolt(&mut g, 0, obj(angel));
+        assert_eq!(marks(&g, angel), (3, 2), "{n} seats");
+        // Lethal damage destroys it as a state-based action, not an effect: a shield counter is no help.
+        bolt(&mut g, 0, obj(angel));
+        assert!(!alive(&g, angel));
+    }
+}
+
+/// Seat 0's Bears, 5/5 with `shields` shield counters, attack seat `q` and are blocked by `blockers`.
+fn shielded_attack(g: &mut Game, q: usize, shields: u8, blockers: &[ObjId]) -> (i32, u8) {
+    let bears = shielded(g, 0, "Grizzly Bears", shields);
+    g.objects[bears.0 as usize].counters = 3;
+    let blocks: Vec<_> = blockers.iter().map(|&b| (b, bears)).collect();
+    fight(g, q, &[bears], &blocks, first);
+    marks(g, bears)
+}
+
+#[test]
+fn damage_dealt_at_the_same_time_takes_one_shield_counter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let blockers = [put(&mut g, q, "Grizzly Bears"), put(&mut g, q, "Grizzly Bears")];
+        assert_eq!(shielded_attack(&mut g, q, 2, &blockers), (0, 1), "{n} seats");
+        // The last one prevents all of it too.
+        let mut g = multi(n);
+        let blockers = [put(&mut g, q, "Grizzly Bears"), put(&mut g, q, "Grizzly Bears")];
+        assert_eq!(shielded_attack(&mut g, q, 1, &blockers), (0, 0), "{n} seats");
+    }
+}
+
+#[test]
+fn first_strike_damage_and_regular_damage_take_a_shield_counter_each() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let quick = put(&mut g, q, "Grizzly Bears");
+        g.objects[quick.0 as usize].keyword_counters = Keywords::FIRST_STRIKE;
+        let blockers = [quick, put(&mut g, q, "Grizzly Bears")];
+        assert_eq!(shielded_attack(&mut g, q, 3, &blockers), (0, 1), "{n} seats");
+    }
+}
+
+#[test]
+fn only_the_unpreventable_part_of_combat_damage_is_dealt_to_a_shielded_creature() {
+    for n in [2, 4] {
+        for malignus_first in [true, false] {
+            let mut g = multi(n);
+            let q = n / 2;
+            for p in 0..n {
+                g.players[p].life = 4; // Malignus is 2/2
+            }
+            let mut blockers = vec![put(&mut g, q, "Malignus"), put(&mut g, q, "Grizzly Bears")];
+            if !malignus_first {
+                blockers.reverse();
+            }
+            assert_eq!(shielded_attack(&mut g, q, 3, &blockers), (2, 2), "{n} seats");
+        }
+    }
+}
+
+#[test]
+fn a_planeswalkers_shield_counter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let ajani = shielded(&mut g, q, "Ajani Goldmane", 2);
+        g.objects[ajani.0 as usize].loyalty = 4;
+        bolt(&mut g, 0, obj(ajani));
+        assert_eq!((g.obj(ajani).loyalty, g.obj(ajani).shield_counters), (4, 1));
+        put(&mut g, 0, "Leyline of Punishment");
+        bolt(&mut g, 0, obj(ajani));
+        assert_eq!(
+            (g.obj(ajani).loyalty, g.obj(ajani).shield_counters),
+            (1, 0),
+            "{n} seats"
+        );
+    }
+}
+
+// ---- 7: "whenever you cast" on a creature without its abilities (CR 613.1f) ----
+
+#[test]
+fn a_creature_that_lost_its_abilities_has_no_prowess_or_cast_trigger() {
+    for n in [2, 4] {
+        // Prowess and "whenever you cast a noncreature spell"; "whenever you cast an Aura, Equipment,
+        // or Vehicle spell".
+        for (name, spell, count) in [
+            ("Monastery Mentor", "Opt", 2),
+            ("Sram, Senior Edificer", "Medic's Kitesail", 1),
+        ] {
+            let mut g = multi(n);
+            let x = put(&mut g, 0, name);
+            let card = hand(&mut g, 0, spell);
+            act(&mut g, Action::Cast(card));
+            assert_eq!(controllers(&g, x).len(), count, "{name}");
+            settle(&mut g);
+            put_on(&mut g, n / 2, "Frozen in Ice", x);
+            let card = hand(&mut g, 0, spell);
+            act(&mut g, Action::Cast(card));
+            assert!(controllers(&g, x).is_empty(), "{name} at {n} seats");
+        }
+    }
+}
+
+// ---- 8: player hexproof, Doubling Season and Windcrag Siege without their abilities ----
+
+#[test]
+fn a_permanent_that_lost_its_abilities_gives_its_player_no_hexproof() {
+    for n in [2, 4] {
+        for name in [
+            "Crystal Barricade",
+            "Sigarda, Heron's Grace",
+            "Spirit of the Hearth",
+            "Metropolis Reformer",
+            "Shalai, Voice of Plenty",
+        ] {
+            let mut g = multi(n);
+            let q = n / 2;
+            let x = put(&mut g, q, name);
+            let card = hand(&mut g, 0, "Lightning Bolt");
+            act(&mut g, Action::Cast(card));
+            assert!(
+                !g.legal_actions().contains(&Action::Target(Target::Player(q))),
+                "{name}"
+            );
+            run(&mut g, pick(vec![Target::Player(0)]));
+            put_on(&mut g, 0, "Frozen in Ice", x);
+            let card = hand(&mut g, 0, "Lightning Bolt");
+            act(&mut g, Action::Cast(card));
+            assert!(
+                g.legal_actions().contains(&Action::Target(Target::Player(q))),
+                "{name} at {n} seats"
+            );
+            assert_eq!(
+                lost(&mut g, q, |g| run(g, pick(vec![Target::Player(q)]))),
+                3,
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn doubling_season_that_is_a_forest_doubles_nothing() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Monastery Mentor");
+        let season = put(&mut g, 0, "Doubling Season");
+        let opt = hand(&mut g, 0, "Opt");
+        cast_with(&mut g, opt, first);
+        assert_eq!(tokens(&g, 0, "Monk").len(), 2);
+        put_on(&mut g, n / 2, "Song of the Dryads", season);
+        let opt = hand(&mut g, 0, "Opt");
+        cast_with(&mut g, opt, first);
+        assert_eq!(tokens(&g, 0, "Monk").len(), 3, "{n} seats");
+    }
+}
+
+/// The life seat 0 gains as `attacker` attacks seat `q` (Medic's Kitesail: 1 each time it triggers).
+fn attack_gain(g: &mut Game, q: usize, attacker: ObjId) -> i32 {
+    -lost(g, 0, |g| {
+        declare(g, q, &[attacker]);
+        settle(g);
+    })
+}
+
+/// Seat `p`'s Windcrag Siege, Mardu.
+fn mardu(g: &mut Game, p: usize) -> ObjId {
+    let siege = put(g, p, "Windcrag Siege");
+    g.objects[siege.0 as usize].chosen_mode = Some(0);
+    siege
+}
+
+#[test]
+fn windcrag_siege_that_is_a_forest_repeats_nothing() {
+    for n in [2, 4] {
+        for forest in [false, true] {
+            let mut g = multi(n);
+            let siege = mardu(&mut g, 0);
+            if forest {
+                put_on(&mut g, n / 2, "Song of the Dryads", siege);
+            }
+            let (bears, _) = bears_with(&mut g, 0, "Medic's Kitesail");
+            let want = if forest { 1 } else { 2 };
+            assert_eq!(attack_gain(&mut g, n / 2, bears), want, "{n} seats");
+        }
+    }
+}
+
+// ---- 9: "triggers an additional time" and a trigger the creature was given ----
+
+/// Seat 0's `creature` with seat `q`'s or its own Medic's Kitesail, and the doubler `other` makes:
+/// the life one attack gains seat 0.
+fn doubled_gain(n: usize, creature: &str, own: bool, other: impl Fn(&mut Game)) -> i32 {
+    let mut g = multi(n);
+    let q = n / 2;
+    let c = put(&mut g, 0, creature);
+    put_on(&mut g, if own { 0 } else { q }, "Medic's Kitesail", c);
+    other(&mut g);
+    attack_gain(&mut g, q, c)
+}
+
+#[test]
+fn windcrag_siege_repeats_a_trigger_your_creature_was_given() {
+    for n in [2, 4] {
+        for own in [true, false] {
+            let gain = doubled_gain(n, "Grizzly Bears", own, |g| {
+                mardu(g, 0);
+            });
+            assert_eq!(gain, 2, "{n} seats, own Kitesail: {own}");
+            // Another player's Siege doesn't.
+            let gain = doubled_gain(n, "Grizzly Bears", own, |g| {
+                mardu(g, n / 2);
+            });
+            assert_eq!(gain, 1, "{n} seats, own Kitesail: {own}");
+        }
+    }
+}
+
+#[test]
+fn windcrag_siege_repeats_the_trigger_another_players_grothama_gives() {
+    for n in [2, 4] {
+        for q in [0, n / 2] {
+            let mut g = multi(n);
+            let wurm = put(&mut g, q, "Grothama, All-Devouring");
+            mardu(&mut g, 0);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            declare(&mut g, n / 2, &[bears]);
+            assert_eq!(controllers(&g, wurm), [0, 0], "{n} seats, Grothama is seat {q}'s");
+        }
+    }
+}
+
+#[test]
+fn windcrag_siege_repeats_your_auras_whenever_enchanted_creature_attacks() {
+    // Martial Impetus's own ability: its controller's, and only their Siege repeats it.
+    for n in [2, 4] {
+        for (q, want) in [(0, vec![0, 0]), (n / 2, vec![n / 2])] {
+            let mut g = multi(n);
+            mardu(&mut g, 0);
+            let (bears, impetus) = bears_with(&mut g, q, "Martial Impetus");
+            declare(&mut g, 1, &[bears]); // not seat 2, which goads it
+            assert_eq!(controllers(&g, impetus), want, "{n} seats, seat {q}'s Aura");
+        }
+    }
+}
+
+#[test]
+fn trigger_doublers_look_at_the_creature_that_has_the_trigger() {
+    let throne = |g: &mut Game| {
+        let t = put(g, 0, "Roaming Throne");
+        g.objects[t.0 as usize].chosen_type = Some("Bear".into());
+    };
+    let delney = |g: &mut Game| {
+        put(g, 0, "Delney, Streetwise Lookout");
+    };
+    let prodigy = |g: &mut Game| {
+        put(g, 0, "Harmonic Prodigy");
+    };
+    let echoes = |g: &mut Game| {
+        put(g, 0, "Echoes of Eternity");
+    };
+    for n in [2, 4] {
+        for own in [true, false] {
+            let gain = |creature: &str, other: &dyn Fn(&mut Game)| doubled_gain(n, creature, own, other);
+            // Roaming Throne: of the chosen type, or not.
+            assert_eq!(gain("Grizzly Bears", &throne), 2, "{n} seats, own {own}");
+            assert_eq!(gain("Llanowar Elves", &throne), 1, "{n} seats, own {own}");
+            // Delney: power 2 (with the Kitesail), or 3.
+            assert_eq!(gain("Llanowar Elves", &delney), 2, "{n} seats, own {own}");
+            assert_eq!(gain("Grizzly Bears", &delney), 1, "{n} seats, own {own}");
+            // Harmonic Prodigy: another Wizard, or no Wizard.
+            assert_eq!(gain("Undead Augur", &prodigy), 2, "{n} seats, own {own}");
+            assert_eq!(gain("Grizzly Bears", &prodigy), 1, "{n} seats, own {own}");
+            // Echoes of Eternity: a colorless creature; not a green one with a colorless Equipment.
+            assert_eq!(gain("Ornithopter", &echoes), 2, "{n} seats, own {own}");
+            assert_eq!(gain("Llanowar Elves", &echoes), 1, "{n} seats, own {own}");
+        }
+    }
+}
+
+#[test]
+fn another_players_delney_doesnt_double_your_creatures_trigger() {
+    for n in [2, 4] {
+        for own in [true, false] {
+            let gain = doubled_gain(n, "Llanowar Elves", own, |g| {
+                put(g, n / 2, "Delney, Streetwise Lookout");
+            });
+            assert_eq!(gain, 1, "{n} seats, own Kitesail: {own}");
+        }
+    }
+}
+
+#[test]
+fn wizards_staff_doubles_the_equipped_creatures_triggers_whoever_controls_it() {
+    for n in [2, 4] {
+        for q in [0, n / 2] {
+            let mut g = multi(n);
+            let (bears, staff) = bears_with(&mut g, q, "Wizard's Staff");
+            put_on(&mut g, n / 2, "Medic's Kitesail", bears);
+            let opt = hand(&mut g, 0, "Opt");
+            act(&mut g, Action::Cast(opt));
+            assert_eq!(controllers(&g, staff), [0, 0], "{n} seats, seat {q}'s Staff");
+            settle(&mut g);
+            assert_eq!(g.toughness(bears), 4, "prowess twice");
+            assert_eq!(
+                attack_gain(&mut g, n / 2, bears),
+                2,
+                "{n} seats, seat {q}'s Staff"
+            );
+        }
+    }
+}
+
+#[test]
+fn delney_doubles_the_life_gain_trigger_light_of_promise_gives() {
+    for n in [2, 4] {
+        for q in [0, n / 2] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Delney, Streetwise Lookout");
+            let elves = put(&mut g, 0, "Llanowar Elves");
+            put_on(&mut g, q, "Light of Promise", elves);
+            let bears = put(&mut g, 0, "Grizzly Bears"); // power 3 with the Kitesail: one life
+            put_on(&mut g, 0, "Medic's Kitesail", bears);
+            assert_eq!(attack_gain(&mut g, n / 2, bears), 1);
+            assert_eq!(g.obj(elves).counters, 2, "{n} seats, seat {q}'s Aura");
+        }
+    }
+}
+
+#[test]
+fn delney_doubles_a_trigger_gained_until_end_of_turn() {
+    // Subterfuge: "target creature gains flying and 'Whenever this creature deals combat damage to a
+    // player, draw that many cards' until end of turn."
+    for n in [2, 4] {
+        for delney in [false, true] {
+            let mut g = multi(n);
+            let elves = put(&mut g, 0, "Llanowar Elves");
+            let source = hand(&mut g, 0, "Subterfuge");
+            cast_with(&mut g, source, pick(vec![obj(elves)]));
+            if delney {
+                put(&mut g, 0, "Delney, Streetwise Lookout");
+            }
+            let before = hand_size(&g, 0);
+            fight(&mut g, n / 2, &[elves], &[], first);
+            assert_eq!(hand_size(&g, 0) - before, if delney { 2 } else { 1 }, "{n} seats");
+        }
+    }
+}
+
+#[test]
+fn cloud_doubles_the_triggers_of_equipment_attached_to_it_whoever_controls_it() {
+    // "a triggered ability of Cloud or an Equipment attached to it": not only yours.
+    for n in [2, 4] {
+        for q in [0, n / 2] {
+            let mut g = multi(n);
+            let cloud = put(&mut g, 0, "Cloud, Midgar Mercenary");
+            put_on(&mut g, q, "Moonsilver Spear", cloud);
+            declare(&mut g, n / 2, &[cloud]);
+            settle(&mut g);
+            assert_eq!(tokens(&g, q, "Angel").len(), 2, "{n} seats, seat {q}'s Spear");
+        }
+    }
+}
