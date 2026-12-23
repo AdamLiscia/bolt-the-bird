@@ -10036,8 +10036,8 @@ impl Game {
             // Multikicker: "enters with a charge counter on it for each time it was kicked."
             if def.mana_ext.charge_per_kick && def.mana_ext.multikicker.is_some() {
                 let x = self.obj(id).x as i32;
-                let x = self.vorinclex_scale(self.obj(id).controller, x); // lane T: Vorinclex
-                self.obj_mut(id).kind_counters += x;
+                self.w4b93_put(self.obj(id).controller, id, w4c_bugs93::KIND, x);
+                // game/w4c_bugs93.rs
             }
             // Lane R: "enters with a divinity counter on it if you cast it from your hand." (Myojin)
             if def.lp_r.enters_with_kind_counter_if_cast_from_hand {
@@ -10046,9 +10046,7 @@ impl Game {
             // Lane T: "This artifact enters with X charge counters on it." (Astral Cornucopia)
             if def.mana_ext.enters_with_x_kind_counters {
                 let x = self.obj(id).x as i32;
-                let x = self.vorinclex_scale(self.obj(id).controller, x);
-                self.obj_mut(id).kind_counters += x;
-                self.counters_placed(self.obj(id).controller, x);
+                self.w4b93_put(self.obj(id).controller, id, w4c_bugs93::KIND, x);
             }
             // Displaced Dinosaurs: a historic permanent you control becomes a 7/7 Dinosaur.
             let historic =
@@ -24822,7 +24820,7 @@ impl Game {
             match (exile, a) {
                 (false, Action::Yes) => {
                     self.move_to(card, Zone::Battlefield);
-                    self.obj_mut(card).kind_counters = 1;
+                    self.w4b93_put(p, card, w4c_bugs93::KIND, 1); // game/w4c_bugs93.rs
                     if !self.players[p].hand.is_empty() {
                         return self.ask(p, Decision::GemstoneCaverns { card, exile: true });
                     }
@@ -31687,8 +31685,7 @@ impl Game {
             }
             Effect::CumulativeUpkeep(n) => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).kind_counters += 1; // an age counter
-                    self.counters_placed(item.controller, 1);
+                    self.w4b93_put(item.controller, src, w4c_bugs93::KIND, 1); // an age counter
                     let age = self.obj(src).kind_counters.clamp(0, 255) as u8;
                     let cost = ManaCost {
                         generic: n.saturating_mul(age),
@@ -32780,9 +32777,7 @@ impl Game {
                     n += self.players[q].hand.len().saturating_sub(before) as i32;
                 }
                 if self.obj(src).zone == Zone::Battlefield {
-                    let n = n * self.doubling(self.obj(src).controller);
-                    self.obj_mut(src).kind_counters += n;
-                    self.counters_placed(item.controller, n);
+                    self.w4b93_put(item.controller, src, w4c_bugs93::KIND, n); // game/w4c_bugs93.rs
                 }
             }
             Effect::CastSpellEntersWithCountersPerKindCounter => {
@@ -33692,12 +33687,8 @@ impl Game {
                 self.run_effect(item, legal, Effect::Grant { slot, keywords });
             }
             Effect::KindCountersSelfAmount => {
-                if self.obj(src).zone == Zone::Battlefield && item.amount > 0 {
-                    let before = self.obj(src).kind_counters;
-                    self.obj_mut(src).kind_counters += item.amount;
-                    self.counters_placed(item.controller, item.amount);
-                    self.kind_counters_reached(src, before);
-                }
+                self.w4b93_put(item.controller, src, w4c_bugs93::KIND, item.amount);
+                // game/w4c_bugs93.rs
             }
             Effect::BounceThenMaySacrificeLandToCopy(n) => {
                 self.bounce_then_may_sacrifice_land_to_copy(item, legal, n)
@@ -35770,13 +35761,7 @@ impl Game {
                 }
             }
             Effect::KindCounterSelf(n) => {
-                if self.obj(src).zone == Zone::Battlefield {
-                    let n = n * self.doubling(self.obj(src).controller);
-                    let before = self.obj(src).kind_counters;
-                    self.obj_mut(src).kind_counters += n;
-                    self.counters_placed(item.controller, n);
-                    self.kind_counters_reached(src, before);
-                }
+                self.w4b93_put(item.controller, src, w4c_bugs93::KIND, n); // game/w4c_bugs93.rs
             }
             Effect::MayBlightThen(n) => {
                 let p = item.controller;
@@ -37995,7 +37980,7 @@ impl Game {
             }
             Effect::LandmarkTransformTreasures { def } => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).kind_counters += 1;
+                    self.w4b93_put(item.controller, src, w4c_bugs93::KIND, 1); // game/w4c_bugs93.rs
                     if self.obj(src).kind_counters >= 3 && self.defs[self.obj(src).def].back.is_some() {
                         let o = self.obj_mut(src);
                         o.kind_counters -= 3;
@@ -38504,8 +38489,7 @@ impl Game {
             }
             Effect::CumulativeUpkeepAddMana(color) => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).kind_counters += 1; // an age counter
-                    self.counters_placed(item.controller, 1);
+                    self.w4b93_put(item.controller, src, w4c_bugs93::KIND, 1); // an age counter
                     let n = self.obj(src).kind_counters.clamp(0, 255) as u8;
                     self.ask(
                         item.controller,
@@ -38519,8 +38503,7 @@ impl Game {
             }
             Effect::CumulativeUpkeepGainLand => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).kind_counters += 1; // an age counter
-                    self.counters_placed(item.controller, 1);
+                    self.w4b93_put(item.controller, src, w4c_bugs93::KIND, 1); // an age counter
                     let need = self.obj(src).kind_counters.clamp(0, 255) as u8;
                     self.ask(
                         item.controller,

@@ -221,8 +221,7 @@ impl Game {
                 if self.obj(src).zone != Zone::Battlefield || !self.still_same_source(item) {
                     return;
                 }
-                self.obj_mut(src).kind_counters += 1; // an age counter
-                self.counters_placed(p, 1);
+                self.w4b93_put(p, src, w4c_bugs93::KIND, 1); // an age counter
                 let age = self.obj(src).kind_counters.clamp(0, 255) as usize;
                 if self.creatures(p).count() < age {
                     self.lppc_sacrifice_self(src, p);

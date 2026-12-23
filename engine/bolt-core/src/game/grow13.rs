@@ -473,9 +473,7 @@ impl Game {
                 }
             }
             G13Effect::KindCountersSelfX => {
-                if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).kind_counters += item.x as i32;
-                }
+                self.w4b93_put(p, src, w4c_bugs93::KIND, item.x as i32); // game/w4c_bugs93.rs
             }
             G13Effect::DestroyMvEqualCounters => {
                 // Sacrificed as the cost: its charge counters as it last existed (kept on the card

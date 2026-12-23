@@ -425,11 +425,7 @@ impl Game {
     /// Mazemind Tome's cost: "Put a page counter on this artifact."
     pub(super) fn lpa_put_kind_counter(&mut self, id: ObjId) {
         let controller = self.obj(id).controller;
-        let n = self.doubling(controller);
-        let before = self.obj(id).kind_counters;
-        self.obj_mut(id).kind_counters += n;
-        self.counters_placed(controller, n);
-        self.kind_counters_reached(id, before);
+        self.w4b93_put(controller, id, w4c_bugs93::KIND, 1); // game/w4c_bugs93.rs
     }
 
     /// Landfall with the land known (Emeria Shepherd): `land` entered under `p`'s control.

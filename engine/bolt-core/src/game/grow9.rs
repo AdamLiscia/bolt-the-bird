@@ -125,9 +125,7 @@ impl Game {
             }
             G9Effect::KindCountersOn(slot, n) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
-                    if self.obj(c).zone == Zone::Battlefield {
-                        self.obj_mut(c).kind_counters += n as i32;
-                    }
+                    self.w4b93_put(p, c, w4c_bugs93::KIND, n as i32); // game/w4c_bugs93.rs
                 }
             }
             G9Effect::StopUnlessTopCreature => {

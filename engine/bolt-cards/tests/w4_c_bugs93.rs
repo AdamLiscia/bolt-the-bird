@@ -7,7 +7,7 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
 use common::act;
 
 fn cid(name: &str) -> usize {
@@ -266,4 +266,58 @@ fn an_experience_counter() {
         assert_eq!(g.grpd.experience[0] as i32, times(1));
         assert_eq!(tokens(g, 0, "Rebel").len() as i32, times(1));
     });
+}
+
+// ---------------------------------------------------------------- charge and other named counters
+
+#[test]
+fn charge_counters_by_abilities() {
+    tables(|g, far, times| {
+        let relic = put(g, 0, "Coalition Relic");
+        act(g, Action::Activate(relic, 0));
+        settle(g);
+        assert_eq!(g.obj(relic).kind_counters, times(1));
+        // On an opponent's permanent: who puts them counts.
+        let ring = put(g, far, "Sol Ring");
+        let tapper = put(g, 0, "Coretapper");
+        act(g, Action::Activate(tapper, 1));
+        settle_at(g, Target::Object(ring));
+        assert_eq!(g.obj(ring).kind_counters, times(2));
+    });
+}
+
+#[test]
+fn counters_an_artifact_enters_with() {
+    tables(|g, _, times| {
+        let tome = cast(g, "Tome of Legends");
+        settle(g);
+        assert_eq!(g.obj(tome).kind_counters, times(1));
+        // Doubling Season sees these too (CR 614.16), before Vorinclex halves them.
+        put(g, 0, SEASON);
+        let horn = hand(g, 0, "Astral Cornucopia");
+        act(g, Action::CastX(horn, 1));
+        settle(g);
+        assert_eq!(g.obj(horn).kind_counters, times(2));
+        let relic = put(g, 0, "Coalition Relic");
+        act(g, Action::Activate(relic, 0));
+        settle(g);
+        assert_eq!(g.obj(relic).kind_counters, times(2));
+    });
+}
+
+#[test]
+fn age_counters() {
+    tables(|g, _, times| {
+        let remora = put(g, 0, "Mystic Remora");
+        let next = 3 + g.n_players() as u32;
+        advance(g, |g| {
+            matches!(g.decision, Some(Decision::PayUpkeep { .. })) || (g.turn, g.step) == (next, Step::Draw)
+        });
+        assert_eq!((g.turn, zone(g, remora)), (next, Zone::Battlefield));
+        assert_eq!(g.obj(remora).kind_counters, times(1));
+    });
+}
+
+fn zone(g: &Game, x: ObjId) -> Zone {
+    g.obj(x).zone
 }

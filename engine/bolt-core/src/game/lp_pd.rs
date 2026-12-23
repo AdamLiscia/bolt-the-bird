@@ -369,9 +369,7 @@ impl Game {
                     }
                 }
                 if self.obj(src).zone == Zone::Battlefield {
-                    let n = n * self.doubling(self.obj(src).controller);
-                    self.obj_mut(src).kind_counters += n;
-                    self.counters_placed(item.controller, n);
+                    self.w4b93_put(item.controller, src, w4c_bugs93::KIND, n); // game/w4c_bugs93.rs
                 }
             }
             LpPdEffect::DoctorMayDraw(k) => {
@@ -1346,11 +1344,7 @@ impl Game {
 
     /// A charge or fuse counter on `src` (doubled as counters are, CR 122.6).
     fn lppd_add_kind_counter(&mut self, src: ObjId, by: PlayerId) {
-        let n = self.doubling(by);
-        let before = self.obj(src).kind_counters;
-        self.obj_mut(src).kind_counters += n;
-        self.counters_placed(by, n);
-        self.kind_counters_reached(src, before);
+        self.w4b93_put(by, src, w4c_bugs93::KIND, 1); // game/w4c_bugs93.rs
     }
 
     /// An object is now card `def` (created, or a copy/meld/become): notes it for the

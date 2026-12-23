@@ -208,9 +208,9 @@ impl Game {
                 let owner = o.owner;
                 self.move_to_under(src, owner);
                 if self.obj(src).zone == Zone::Battlefield {
+                    self.w4b93_put(p, src, w4c_bugs93::KIND, 4); // charge counters (game/w4c_bugs93.rs)
                     let o = self.obj_mut(src);
-                    o.kind_counters = 4; // charge counters
-                                         // Kept as the override too, so it's remembered as a Spirit when it leaves.
+                    // Kept as the override too, so it's remembered as a Spirit when it leaves.
                     o.subtype_override = Some("Spirit");
                     let zcc = o.zcc;
                     self.lpo.spirit_detectives.push((src, zcc));
