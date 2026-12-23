@@ -81,6 +81,12 @@ fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
     g.add_card(p, cid(name), Zone::Hand)
 }
 
+/// Seat `p` has cast its commander from the command zone `n` times.
+fn commander_cast(g: &mut Game, p: usize, n: u8) {
+    let c = g.commanders[p].expect("a commander");
+    g.objects[c.0 as usize].command_zone_casts = n;
+}
+
 fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
     g.add_card(p, cid(name), Zone::Graveyard)
 }
@@ -378,8 +384,8 @@ fn tangleweave_armor_reads_only_your_commander() {
 #[test]
 fn jyoti_makes_dryads_and_pumps_in_every_combat() {
     let mut g = multi(4);
-    g.commander_casts[0] = 2;
-    g.commander_casts[1] = 5;
+    commander_cast(&mut g, 0, 2);
+    commander_cast(&mut g, 1, 5);
     let jyoti = play(&mut g, "Jyoti, Moag Ancient", first);
     let dryads = tokens(&g, 0, "Forest Dryad");
     assert_eq!(dryads.len(), 2);
@@ -914,7 +920,7 @@ fn vanish_into_memory_returns_it_to_its_owner_and_discards() {
 fn vanish_into_memory_on_a_token_only_draws() {
     let mut g = game2();
     let jyoti = put(&mut g, 0, "Jyoti, Moag Ancient");
-    g.commander_casts[0] = 1;
+    commander_cast(&mut g, 0, 1);
     play(&mut g, "Cloudshift", pick(vec![Target::Object(jyoti)]));
     let dryad = tokens(&g, 0, "Forest Dryad")[0];
     let n = library(&g, 0);
