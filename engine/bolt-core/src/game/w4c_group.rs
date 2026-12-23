@@ -4,6 +4,9 @@
 //!   [`W4cGroupEffect::Continue`] is queued in front of the resolving entry's other effects, so the
 //!   answer is always in before anything else happens, and a player who leaves while they choose
 //!   (CR 800.4a) is passed over.
+//! - If the controller leaves, what has begun to resolve finishes (CR 608.2m): the others still choose
+//!   and their parts happen. The one who left chooses nothing, gets nothing and isn't affected
+//!   ([`W4cGroupEffect::yours_alone`]).
 //! - The seats choose in turn order from the active player (CR 101.4), or from the player the card
 //!   names. What they chose is public ([`W4cGroupState::choices`]) except a card to discard, of which
 //!   the others only know that there is one ([`W4cGroupState::discarding`]). With exactly one legal
@@ -354,6 +357,25 @@ impl W4cGroupState {
 }
 
 impl W4cGroupEffect {
+    /// Whether only the controller chooses, does or gets anything here: nothing happens once they've
+    /// left the game.
+    fn yours_alone(self) -> bool {
+        matches!(
+            self,
+            W4cGroupEffect::TakeWhileSourceRemains
+                | W4cGroupEffect::TakeWhileYouControlSource(_)
+                | W4cGroupEffect::TapForEachOpponent { .. }
+                | W4cGroupEffect::GiveGoaded { .. }
+                | W4cGroupEffect::ReturnExiledCreatures
+                | W4cGroupEffect::NameAndGoad
+                | W4cGroupEffect::ReturnType(_)
+                | W4cGroupEffect::PutFromHand(_)
+                | W4cGroupEffect::WinWith { .. }
+                | W4cGroupEffect::WithAnOpponent(_)
+                | W4cGroupEffect::ReturnCreaturesPutThisTurn
+        )
+    }
+
     fn picks_in_hand(self) -> bool {
         matches!(
             self,
@@ -522,8 +544,12 @@ impl Game {
         }
     }
 
-    /// Asks `p`, with the run kept and `Continue` queued behind the answer.
+    /// Asks `p`, with the run kept and `Continue` queued behind the answer. The run ends if `p` has
+    /// left: `Continue` would only ask again.
     fn w4cg_ask(&mut self, r: Box<Run>, p: PlayerId, d: Decision) {
+        if self.has_left(p) {
+            return;
+        }
         self.w4cgroup.run = Some(r);
         self.w4cg_queue(vec![W4cGroupEffect::Continue]);
         self.ask(p, d);
@@ -537,8 +563,8 @@ impl Game {
 
     pub(super) fn w4cg_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cGroupEffect) {
         let (you, src) = (item.controller, item.source);
-        if self.has_left(you) {
-            return self.w4cg_drop_run(); // CR 800.4a: it left the game with its controller
+        if self.has_left(you) && e.yours_alone() {
+            return;
         }
         let seats = match e {
             W4cGroupEffect::Continue => {
@@ -693,8 +719,12 @@ impl Game {
     }
 
     /// The only opponent who was to choose for `you` has left: you choose another one, who does
-    /// (CR 800.4g). Gives the run back if there's no choice of who that is.
+    /// (CR 800.4g). Gives the run back if there's no choice of who that is, or you have left too: then
+    /// nobody chooses.
     fn w4cg_another_chooses(&mut self, mut r: Box<Run>, you: PlayerId) -> Option<Box<Run>> {
+        if self.has_left(you) {
+            return Some(r);
+        }
         r.instead = true;
         let from: Vec<PlayerId> = self.opponents(you).collect();
         if from.len() > 1 {
@@ -714,6 +744,10 @@ impl Game {
         r.said.retain(|&q| !self.has_left(q));
         // What a player who left owned went with them (CR 800.4a), chosen or not.
         r.picks.retain(|&(_, c, zcc)| self.obj(c).zcc == zcc);
+        let you_left = self.has_left(you);
+        if you_left && r.task.yours_alone() {
+            return;
+        }
         match r.task {
             W4cGroupEffect::Pick(k) => {
                 // Not for "each player": one who has left isn't one of them.
@@ -741,6 +775,11 @@ impl Game {
                 self.w4cg_picked(item, &r, k.then);
             }
             W4cGroupEffect::FriendOrFoe { friend, foe } => {
+                if you_left {
+                    // Those not chosen for by now are neither.
+                    let rest = std::mem::take(&mut r.left);
+                    r.seats.retain(|q| !rest.contains(q));
+                }
                 if let Some(&player) = r.left.first() {
                     return self.w4cg_ask(r, you, Decision::W4cGroupFriendOrFoe { player });
                 }
@@ -885,6 +924,9 @@ impl Game {
             }
             W4cGroupEffect::Villain { life, or, .. } => {
                 if !r.searching {
+                    if you_left {
+                        return; // nobody was chosen
+                    }
                     let most = self.opponents(you).map(|q| self.players[q].life).max();
                     let from: Vec<PlayerId> = self
                         .opponents(you)
@@ -913,6 +955,7 @@ impl Game {
                     (Some((q, _)), _) if self.has_left(q) => {}
                     (Some((_, 0)), _) if r.instead => {} // "they" have left
                     (Some((q, 0)), _) => self.lose_life(q, life),
+                    (Some(_), W4cGroupOr::YouCopyThatCard) if you_left => {} // no token (CR 800.4b)
                     (Some(_), W4cGroupOr::YouCopyThatCard) => {
                         let copy = crate::effect::W3cTokens::of(crate::effect::W3cObjs::Found).effect();
                         if let Some(s) = self.resolving.as_mut() {
@@ -1568,20 +1611,6 @@ impl Game {
 
     // ---- players who leave (CR 800.4a) ----
 
-    /// The resolving spell or ability ends: its controller has left. Nothing it had still to ask, now
-    /// or after draws that wait for a question of their own (game/t9.rs), is asked.
-    fn w4cg_drop_run(&mut self) {
-        if self.w4cgroup.run.take().is_some() {
-            self.lppd.held.clear();
-        }
-        self.t9.deferred.clear();
-        self.t9.stashed = None;
-        self.lpjn.stashed.retain(|e| !Game::w4cg_is_question(&e.1));
-        if let Some(r) = self.resolving.as_mut() {
-            r.remaining.clear();
-        }
-    }
-
     /// A player conceded while this lane's targets were being chosen or its question was open. True
     /// if that was dealt with here.
     pub(super) fn w4cg_after_concede(&mut self) -> bool {
@@ -1594,18 +1623,6 @@ impl Game {
                 self.w4cg_left_while_choosing(active_chooses);
                 return true;
             }
-        }
-        // Its controller left: a spell or ability of this lane's cards ends at once, whatever it was
-        // asking and whoever it asked (a search or a dredge too, with no run open).
-        let ends = matches!(self.pending, Pending::Decide(_))
-            && self.resolving.as_ref().is_some_and(|r| {
-                let ours = self.def_of(r.item.source).lp_pb.w4c_group || self.w4cgroup.run.is_some();
-                ours && self.has_left(r.item.controller)
-            });
-        if ends {
-            self.w4cg_drop_run();
-            self.w4cg_question_gone();
-            return true;
         }
         let asked = self.pending.player().filter(|&q| !self.has_left(q));
         if matches!(
@@ -1635,6 +1652,17 @@ impl Game {
         if !open || !matches!(self.pending, Pending::Decide(_)) {
             return false;
         }
+        // A question of this lane's that waits for another one (game/t9.rs, game/lp_jn.rs) may offer
+        // what just left: `Continue` asks it anew.
+        if self
+            .t9
+            .stashed
+            .as_ref()
+            .is_some_and(|e| Game::w4cg_is_question(&e.1))
+        {
+            self.t9.stashed = None;
+        }
+        self.lpjn.stashed.retain(|e| !Game::w4cg_is_question(&e.1));
         let asked_left = self.pending.player().is_some_and(|q| self.has_left(q));
         if !asked_left && !self.decision.as_ref().is_some_and(Game::w4cg_is_question) {
             return false; // a search goes on

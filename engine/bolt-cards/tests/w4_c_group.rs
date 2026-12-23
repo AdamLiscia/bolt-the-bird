@@ -477,7 +477,7 @@ fn valefor_goes_on_without_a_player_who_leaves_while_choosing() {
 }
 
 #[test]
-fn valefor_does_nothing_more_once_its_controller_has_left() {
+fn valefor_finishes_after_its_controller_has_left() {
     let mut g = multi(4);
     for q in 1..4 {
         put(&mut g, q, "Grizzly Bears");
@@ -488,11 +488,17 @@ fn valefor_does_nothing_more_once_its_controller_has_left() {
     act(&mut g, a);
     assert_eq!(who(&g), 2);
     g.concede(0);
-    assert!(!asked(&g), "{:?}", g.decision);
-    until(&mut g, |g| g.turn == 4);
-    for q in 1..4 {
-        assert_eq!(named(&g, q, "Grizzly Bears").len(), 2);
+    // The others still choose, and what seat 1 chose counts.
+    for q in [2, 3] {
+        assert_eq!((who(&g), g.w4cgroup.choices().len()), (q, q - 1));
+        let a = first(&g);
+        act(&mut g, a);
     }
+    assert!(!asked(&g), "{:?}", g.decision);
+    for q in 1..4 {
+        assert_eq!((named(&g, q, "Grizzly Bears").len(), hands(&g)[q]), (1, 1));
+    }
+    until(&mut g, |g| g.turn == 4);
 }
 
 #[test]
@@ -2151,7 +2157,7 @@ fn two_seats_the_master_the_one_opponent_faces_the_choice() {
     }
 }
 
-// ---- players who leave: the count stays, and an effect ends with its controller ----
+// ---- players who leave: the count stays, and an effect finishes without its controller ----
 
 #[test]
 fn magus_of_the_balance_keeps_the_number_when_the_player_with_the_fewest_leaves() {
@@ -2191,7 +2197,7 @@ fn magus_of_the_balance_keeps_the_number_when_the_player_with_the_fewest_leaves(
 }
 
 #[test]
-fn oath_of_lieges_the_search_ends_when_its_controller_leaves() {
+fn oath_of_lieges_the_search_goes_on_when_its_controller_leaves() {
     let mut g = multi(4);
     put(&mut g, 0, "Oath of Lieges");
     put(&mut g, 3, "Island");
@@ -2204,25 +2210,157 @@ fn oath_of_lieges_the_search_ends_when_its_controller_leaves() {
     act(&mut g, Action::Yes);
     assert_eq!((who(&g), can(&g, Action::Pick(land))), (2, true));
     g.concede(0);
+    assert_eq!((who(&g), can(&g, Action::Pick(land))), (2, true));
+    act(&mut g, Action::Pick(land));
+    assert_eq!((zone(&g, land), controller(&g, land)), (Zone::Battlefield, 2));
     assert_eq!(g.pending, Pending::Priority(2));
-    assert_eq!(zone(&g, land), Zone::Library);
     until(&mut g, |g| g.turn == 6);
 }
 
 #[test]
-fn cait_the_defending_players_dredge_isnt_asked_any_more_once_her_controller_left() {
+fn oath_of_lieges_may_still_be_answered_when_its_controller_leaves() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Oath of Lieges");
+    put(&mut g, 3, "Island");
+    let land = top(&mut g, 2, "Island");
+    until(&mut g, |g| {
+        g.turn == 5 && matches!(g.pending, Pending::ChooseTarget(_))
+    });
+    act(&mut g, Action::Target(Target::Player(3)));
+    until(&mut g, asked);
+    g.concede(0);
+    assert!(matches!(g.decision, Some(Decision::W4cGroupMay { .. })) && who(&g) == 2);
+    act(&mut g, Action::Yes);
+    act(&mut g, Action::Pick(land));
+    assert_eq!((zone(&g, land), controller(&g, land)), (Zone::Battlefield, 2));
+}
+
+#[test]
+fn cait_the_defending_player_still_draws_and_discards_once_her_controller_left() {
     let mut g = multi(4);
     let cait = put(&mut g, 0, "Cait, Cage Brawler");
+    let murder = hand(&mut g, 2, "Murder");
     let loam = graveyard(&mut g, 2, "Life from the Loam");
     until(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
     act(&mut g, Action::AttackPlayer(cait, 2));
     act(&mut g, Action::FinishAttacks);
     until(&mut g, asked);
     assert!(matches!(g.decision, Some(Decision::Dredge { .. })));
+    g.concede(0);
+    // Dredge or draw is still seat 2's choice, and then the discard.
+    assert!(matches!(g.decision, Some(Decision::Dredge { .. })) && who(&g) == 2);
+    act(&mut g, Action::No);
+    assert_eq!((who(&g), hands(&g)[2]), (2, 2));
+    act(&mut g, Action::Discard(murder));
+    assert_eq!(
+        (zone(&g, murder), zone(&g, loam)),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(hands(&g)[2], 1);
+    assert!(!asked(&g) && who(&g) != 0, "{:?}", g.pending);
+    until(&mut g, |g| g.turn == 4);
+}
+
+#[test]
+fn cait_the_defending_player_still_discards_if_her_controller_leaves_after_choosing() {
+    let mut g = multi(4);
+    let cait = put(&mut g, 0, "Cait, Cage Brawler");
+    let (a, b) = (hand(&mut g, 0, "Serra Angel"), hand(&mut g, 2, "Murder"));
+    until(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(cait, 2));
+    act(&mut g, Action::FinishAttacks);
+    until(&mut g, asked);
+    act(&mut g, Action::Discard(a));
     assert_eq!(who(&g), 2);
     g.concede(0);
+    assert_eq!((who(&g), g.w4cgroup.discarding()), (2, vec![]));
+    act(&mut g, Action::Discard(b));
+    assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Left, Zone::Graveyard));
+    assert_eq!(hands(&g)[2], 1);
     assert!(!asked(&g) && who(&g) != 0, "{:?}", g.pending);
-    assert_eq!((hands(&g)[2], zone(&g, loam)), (0, Zone::Graveyard));
+}
+
+#[test]
+fn zndrsplts_judgment_whoever_was_chosen_for_still_acts_when_its_caster_leaves() {
+    let mut g = multi(4);
+    for q in 0..4 {
+        put(&mut g, q, "Grizzly Bears");
+    }
+    cast_until_asked(&mut g, "Zndrsplt's Judgment");
+    act(&mut g, Action::Mode(0)); // seat 0 itself
+    act(&mut g, Action::Mode(0)); // seat 1: a friend
+    act(&mut g, Action::Mode(1)); // seat 2: a foe
+    assert_eq!(g.decision, Some(Decision::W4cGroupFriendOrFoe { player: 3 }));
+    g.concede(0);
+    assert!(!asked(&g) && who(&g) != 0, "{:?}", g.decision);
+    let bears = [1, 2, 3].map(|q| named(&g, q, "Grizzly Bears").len());
+    assert_eq!((bears, hands(&g)[2]), ([2, 0, 1], 1), "seat 3 is neither");
+}
+
+#[test]
+fn the_master_the_choice_is_still_faced_once_his_controller_left() {
+    // Either half, or whoever faces it leaves as well.
+    for half in [Some(0), Some(1), None] {
+        let mut g = multi(4);
+        put(&mut g, 0, "The Master, Gallifrey's End");
+        let memnite = put(&mut g, 0, "Memnite");
+        g.players[2].life = 50;
+        untap_basics(&mut g);
+        let murder = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(murder));
+        act(&mut g, Action::Target(obj(memnite)));
+        until_question(&mut g, |d| matches!(d, Decision::W4cGroupVillain { .. }));
+        g.concede(0);
+        assert_eq!(who(&g), 2);
+        match half {
+            Some(m) => {
+                act(&mut g, Action::Mode(m));
+                assert_eq!(g.players[2].life, if m == 0 { 46 } else { 50 });
+            }
+            None => g.concede(2),
+        }
+        assert!(!asked(&g) && who(&g) != 0, "{:?}", g.decision);
+        assert!((0..4).all(|q| tokens(&g, q, "Memnite").is_empty()));
+    }
+}
+
+#[test]
+fn neyam_shai_murad_nothing_is_left_to_choose_once_your_graveyard_is_gone() {
+    let mut g = multi(4);
+    graveyard(&mut g, 0, "Serra Angel");
+    graveyard(&mut g, 0, "Wasteland");
+    neyam_hits_seat_2(&mut g);
+    g.concede(0);
+    assert!(!asked(&g) && who(&g) != 0, "{:?}", g.decision);
+    assert_eq!(hands(&g)[2], 1, "their own card stays returned");
     until(&mut g, |g| g.turn == 4);
-    assert_eq!(hands(&g)[2], 0, "neither drew nor discarded");
+}
+
+#[test]
+fn questions_only_for_the_controller_go_with_them() {
+    // Benevolent Offering: no opponent was chosen.
+    let mut g = multi(4);
+    cast_until_asked(&mut g, "Benevolent Offering");
+    g.concede(0);
+    assert!(!asked(&g) && who(&g) != 0, "{:?}", g.decision);
+    assert!((1..4).all(|q| tokens(&g, q, "Spirit").is_empty()));
+    assert_eq!(life(&g)[1..], [40; 3]);
+    // Day of the Moon: no name.
+    let mut g = multi(4);
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    cast_until_asked(&mut g, "Day of the Moon");
+    g.concede(0);
+    assert!(!asked(&g) && who(&g) != 0, "{:?}", g.decision);
+    assert!(!g.is_goaded(bears));
+    // Nihiloor: a borrowed creature was chosen, but isn't tapped.
+    let mut g = multi(4);
+    let stolen = put(&mut g, 3, "Serra Angel");
+    g.objects[stolen.0 as usize].controller = 0;
+    put(&mut g, 1, "Grizzly Bears");
+    cast_until_asked(&mut g, "Nihiloor");
+    act(&mut g, Action::Pick(stolen));
+    assert!(asked(&g));
+    g.concede(0);
+    assert!(!asked(&g) && who(&g) != 0, "{:?}", g.decision);
+    assert_eq!((controller(&g, stolen), o(&g, stolen).tapped), (3, false));
 }
