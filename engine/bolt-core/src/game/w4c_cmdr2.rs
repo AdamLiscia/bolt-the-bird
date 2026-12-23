@@ -131,9 +131,12 @@ impl Game {
         e.costs.iter().find(|c| c.0 == n).map(|c| c.1)
     }
 
-    /// The card `id` was put into its owner `p`'s graveyard, from anywhere (Yuma).
+    /// The card `id` was put into its owner `p`'s graveyard, from anywhere (Yuma). A permanent that
+    /// was a copy is asked for its own card: that's what is in the graveyard now (CR 400.7, 707.2).
     pub(super) fn w4c_cmdr2_card_to_graveyard(&mut self, id: ObjId, p: PlayerId) {
-        if self.def_of(id).subtypes.iter().any(|s| s == "Desert") {
+        let o = self.obj(id);
+        let d = &self.defs[o.printed_def.unwrap_or(o.def)];
+        if d.subtypes.iter().any(|s| s == "Desert") {
             self.fire(p, When::W4cCmdr2DesertToYourGraveyard, None);
         }
     }
