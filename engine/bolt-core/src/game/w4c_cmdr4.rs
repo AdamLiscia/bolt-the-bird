@@ -21,6 +21,9 @@ pub struct W4cCmdr4Ext {
     pub back_from_command_zone: bool,
     /// Gavi: "You may pay {0} rather than pay the cycling cost of the first card you cycle each turn."
     pub first_cycling_free: bool,
+    /// Ulalek: how many of each color's pips in its cost are {C/W}, {C/U}, ... (CR 107.4e): each can
+    /// be paid with one colorless mana instead.
+    pub colorless_hybrid: [u8; 5],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +51,9 @@ pub enum W4cCmdr4Effect {
     /// Jared: return the card in slot 0 to its owner's hand. If it was all colors, draw a card and
     /// create two of this token.
     ReturnThenRewardAllColors { treasure: usize },
+    /// Ulalek: "copy all spells you control, then copy all other activated and triggered abilities
+    /// you control. You may choose new targets for the copies."
+    CopyAllSpellsThenAbilities,
 }
 
 /// What this lane asks. No kind names a card that the other players can't see.
@@ -73,6 +79,9 @@ pub enum W4cCmdr4Ask {
     Discard,
     /// `Yes` pays {0} rather than the cycling cost, `No` pays that cost.
     FreeCycling,
+    /// Which copy goes onto the stack next, under the later ones (CR 405.3): `Mode(i)` is
+    /// `Game::w4cm_to_copy()[i]`.
+    CopyNext,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -88,6 +97,9 @@ pub struct W4cCmdr4State {
     /// The cycling ability `FreeCycling` asks about, or the one being activated for {0}.
     cycling: Option<(ObjId, usize)>,
     free: bool,
+    /// What Ulalek has still to copy: the spells, then the abilities.
+    spells: Vec<StackItem>,
+    abilities: Vec<StackItem>,
 }
 
 impl Game {
@@ -97,6 +109,9 @@ impl Game {
             || d.triggers
                 .iter()
                 .any(|t| t.when == When::W4cEnchantedOrEquippedCreatureAttacks);
+        let copies = Effect::LaneW4cCmdr4(W4cCmdr4Effect::CopyAllSpellsThenAbilities);
+        self.w4c2.on |= d.triggers.iter().any(|t| t.ability.effects.contains(&copies));
+        // its copies: game/w4c_c2.rs
     }
 
     // ---- questions ----
@@ -168,6 +183,10 @@ impl Game {
             }
             W4cCmdr4Ask::Discard => (self.players[p].hand.clone(), false),
             W4cCmdr4Ask::FreeCycling => return vec![Action::Yes, Action::No],
+            W4cCmdr4Ask::CopyNext => {
+                let n = self.w4cm_to_copy().len().min(256);
+                return (0..n).map(|i| Action::Mode(i as u8)).collect();
+            }
         };
         cards
             .into_iter()
@@ -236,6 +255,10 @@ impl Game {
             (W4cCmdr4Ask::Discard, Action::Pick(c)) => {
                 self.w4cm.land_discarded = self.def_of(c).types.land;
                 self.move_to(c, Zone::Graveyard);
+            }
+            (W4cCmdr4Ask::CopyNext, Action::Mode(i)) => {
+                self.w4cm_copy(p, i as usize);
+                self.w4cm_copy_rest(p, src);
             }
             (W4cCmdr4Ask::FreeCycling, a) => {
                 let Some((id, n)) = self.w4cm.cycling.take() else {
@@ -355,6 +378,15 @@ impl Game {
                 }
             }
             W4cCmdr4Effect::RevealUntilCreatureOrPlaneswalker => self.w4cm_reveal_until(p),
+            W4cCmdr4Effect::CopyAllSpellsThenAbilities => {
+                // This ability has left the stack to resolve, so all there are "other" ones.
+                let mine = self.items.iter().rev().filter(|i| i.controller == p).cloned();
+                let (spells, abilities) =
+                    mine.partition(|i| matches!(i.kind, StackKind::Spell | StackKind::SpellCopy));
+                self.w4cm.spells = spells;
+                self.w4cm.abilities = abilities;
+                self.w4cm_copy_rest(p, src);
+            }
             W4cCmdr4Effect::ReturnThenRewardAllColors { treasure } => {
                 let Some(c) = Game::slot_object(item, legal, 0) else {
                     return;
@@ -397,7 +429,59 @@ impl Game {
         }
     }
 
+    /// What `W4cCmdr4Ask::CopyNext` chooses among, the topmost on the stack first.
+    pub fn w4cm_to_copy(&self) -> &[StackItem] {
+        if self.w4cm.spells.is_empty() {
+            &self.w4cm.abilities
+        } else {
+            &self.w4cm.spells
+        }
+    }
+
+    /// Copies the rest, asking for the order wherever it can matter.
+    fn w4cm_copy_rest(&mut self, p: PlayerId, src: ObjId) {
+        while let Some(first) = self.w4cm_to_copy().first() {
+            if self.w4cm_to_copy().iter().any(|i| i != first) {
+                return self.w4cm_ask(p, src, W4cCmdr4Ask::CopyNext);
+            }
+            self.w4cm_copy(p, 0);
+        }
+    }
+
+    fn w4cm_copy(&mut self, p: PlayerId, i: usize) {
+        if !self.w4cm.spells.is_empty() {
+            let spell = self.w4cm.spells.remove(i);
+            if !self.def_of(spell.source).zones.cant_be_copied {
+                self.w4c2_copy_spell(p, &spell, None);
+            }
+        } else {
+            let ability = self.w4cm.abilities.remove(i);
+            self.w4c2_copy_ability(p, &ability, 1);
+        }
+    }
+
     // ---- hooks ----
+
+    /// `cost`, what the spell `c` costs, with its {C/W}-like pips (now plain colored ones) each paid
+    /// with colorless or colored mana: the first way `p` can pay, as few colorless as possible.
+    pub(super) fn w4cm_colorless_hybrid(&self, p: PlayerId, c: ObjId, cost: ManaCost) -> ManaCost {
+        let hybrid = self.def_of(c).mana_ext.w4c_cmdr4.colorless_hybrid;
+        let pips: Vec<usize> = (0..5)
+            .flat_map(|k| std::iter::repeat_n(k, hybrid[k].min(cost.colored[k]) as usize))
+            .collect();
+        let mut ways: Vec<u32> = (0..1 << pips.len()).collect();
+        ways.sort_by_key(|w| w.count_ones());
+        let priced = ways.into_iter().map(|w| {
+            let mut way = cost;
+            for (_, &k) in pips.iter().enumerate().filter(|(n, _)| w & (1 << n) != 0) {
+                way.colored[k] -= 1;
+                way.colorless += 1;
+            }
+            way
+        });
+        let mut payable = priced.filter(|way| self.can_pay_for(p, way, None, PayFor::Spell(c)));
+        payable.next().unwrap_or(cost)
+    }
 
     /// Dogmeat: once for each creature just declared as an attacker that's enchanted or equipped.
     pub(super) fn w4cm_attackers_declared(&mut self) {

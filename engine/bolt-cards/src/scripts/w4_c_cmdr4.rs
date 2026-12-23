@@ -158,12 +158,20 @@ pub(super) fn script(name: &str) -> Option<Script> {
             &["The first instant or sorcery spell you cast each turn has casualty 2."],
             |d, _| d.mana_ext.w4c_addcost.castcost.first_instant_sorcery_casualty = 2, // game/w4c_castcost.rs
         ),
+        "Ulalek, Fused Atrocity" => s(
+            &[
+                "Devoid",
+                "Whenever you cast an Eldrazi spell, you may pay {C}{C}. If you do, copy all spells you control, then copy all other activated and triggered abilities you control. You may choose new targets for the copies.",
+            ],
+            |d, _| {
+                // Devoid: the card's colors are already none (CR 702.114a). Its {C/W}...{C/G} cost: lib.rs.
+                let pay = Effect::MayPay(ManaCost::parse("{C}{C}").expect("cost"));
+                on(d, When::YouCastSubtype("Eldrazi"), vec![], vec![pay, lane(W4cCmdr4Effect::CopyAllSpellsThenAbilities)]);
+            },
+        ),
         _ => None,
     }
 }
-
-// Not here yet:
-// Ulalek, Fused Atrocity: [needs:copy_abilities] lane c2 (branch core-w4-c2) copies activated and triggered abilities
 
 #[rustfmt::skip]
 pub const W4_C_CMDR4_SCRIPTED: &[&str] = &[
@@ -177,4 +185,5 @@ pub const W4_C_CMDR4_SCRIPTED: &[&str] = &[
     "Jared Carthalion",
     "Gavi, Nest Warden",
     "Anhelo, the Painter",
+    "Ulalek, Fused Atrocity",
 ];

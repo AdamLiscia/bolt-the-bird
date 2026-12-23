@@ -13764,6 +13764,9 @@ impl Game {
         if def.mana_ext.w3c_f.offering.is_some() {
             self.w3cf_offered(mode, &mut cost); // game/w3c_f.rs
         }
+        if def.mana_ext.w4c_cmdr4.colorless_hybrid != [0; 5] {
+            cost = self.w4cm_colorless_hybrid(p, c, cost); // Ulalek (game/w4c_cmdr4.rs)
+        }
         cost
     }
 

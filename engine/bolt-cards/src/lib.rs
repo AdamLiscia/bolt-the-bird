@@ -335,6 +335,8 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     // Hybrid Phyrexian pips ({G/W/P}, CR 107.4g) parse as hybrid pips; `ManaExt::phyrexian_hybrid`
     // remembers them (lane T).
     let mut phyrexian_hybrid = [0u8; 10];
+    // So do colorless hybrid pips ({C/W}, CR 107.4e): `W4cCmdr4Ext::colorless_hybrid`.
+    let mut colorless_hybrid = [0u8; 5];
     let plain_cost = o.mana_cost.as_deref().map(|c| {
         let mut out = c.to_string();
         for a in 0..5 {
@@ -351,6 +353,9 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         for (i, sym) in ["W", "U", "B", "R", "G"].iter().enumerate() {
             let p = format!("{{{sym}/P}}");
             phyrexian[i] = out.matches(&p).count() as u8;
+            out = out.replace(&p, &format!("{{{sym}}}"));
+            let p = format!("{{C/{sym}}}");
+            colorless_hybrid[i] = out.matches(&p).count() as u8;
             out = out.replace(&p, &format!("{{{sym}}}"));
         }
         out
@@ -746,6 +751,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     def.lp_pa.kindred = o.type_line.contains("Kindred") || o.type_line.contains("Tribal");
     def.phyrexian = phyrexian;
     def.mana_ext.phyrexian_hybrid = phyrexian_hybrid;
+    def.mana_ext.w4c_cmdr4.colorless_hybrid = colorless_hybrid;
     // An Omen's spell half: its lines must be claimed too, written "Omen: <line>" in the script.
     if let Some(face) = &o.omen {
         rest.extend(
