@@ -252,7 +252,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | prevent2 | cb2f391e | HOLD: review faults are being fixed |
 | castx2 | fd5e18f8 | not compiled |
 | defender2 | f7cbc311 | not compiled; contains defender |
-| p5b | 49e9cdf5 | not compiled |
+| p5b | 49e9cdf5 | not compiled; reviewed, no faults; merge p5 feb7d7f8 as well (it contains an older p5) |
 | dmgtrig2 | 55b5631e | not compiled; contains dmgmod 66b7c847 |
 | trig3 | afd3dc90 | not compiled; contains dmgtrig2 |
 | copy2 | 868ec13a | not compiled |
