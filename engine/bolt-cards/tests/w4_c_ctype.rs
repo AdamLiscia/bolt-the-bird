@@ -377,7 +377,7 @@ fn every_lane_w4_c_ctype_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_CTYPE_SCRIPTED {
         supported(name);
     }
-    assert_eq!(bolt_cards::scripts::W4_C_CTYPE_SCRIPTED.len(), 18);
+    assert_eq!(bolt_cards::scripts::W4_C_CTYPE_SCRIPTED.len(), 19);
 }
 
 // The hooks need `w4cct.on`, which only these cards' static abilities set.
@@ -607,13 +607,33 @@ fn made_by_effects(d: &bolt_core::CardDef) -> Vec<(usize, String)> {
         }
         for (i, _) in s.match_indices(&format!("({n})")) {
             let name = ident_before(i);
-            if ["Reflexive", "Delayed", "Next"].iter().any(|w| name.contains(w)) {
+            let creates = ["Reflexive", "Delayed", "Next"].iter().any(|w| name.contains(w));
+            if creates && !NOT_A_TRIGGER.contains(&name.as_str()) {
                 out.push((n, name));
             }
         }
     }
     out
 }
+
+/// Effects with such a name whose number is a target slot or an amount, not a trigger.
+const NOT_A_TRIGGER: &[&str] = &[
+    "CantAttackUntilYourNextTurn",
+    "CounterThenColorlessAtYourNextMain",
+    "ExileGraveyardCardPlayableUntilYourNextTurn",
+    "ExileReturnNextEndStepWithCounter",
+    "ExileSlotCastableUntilNextTurnAnyColor",
+    "ExileTopToPlayUntilNextTurnFreeIfCastFromGraveyard",
+    "GainControlUntilEndOfYourNextTurn",
+    "InstantSorceryDiscountUntilYourNextTurn",
+    "NextAdaptIgnoresCounters",
+    "ReturnAtNextEndStepAsBlackZombie",
+    "ReturnAtNextEndStepUnderYou",
+    "ReturnSlotAtNextEndStep",
+    "ReturnSlotAtNextEndStepUnderYourControl",
+    "ReturnSlotToHandAtNextEnd",
+    "SkipNextUntap",
+];
 
 /// Effects that create or grant their card's trigger `n`, each read to end at a place in bolt-core
 /// that calls `w4cct_apart`.
@@ -679,7 +699,8 @@ const PRINTED: &[(&str, usize)] = &[("Share the Spoils", 2)];
 // that reaches the stack without its mark (a new place that creates one, or a mark that got lost).
 //
 // Neither catches: a trigger no effect names by number (engine code that finds it by a card flag or
-// a `When`, as Codie's, Imoti's or Breathkeeper Seraph's, marked by hand); a trigger the random
+// a `When`, as Codie's, Imoti's or Breathkeeper Seraph's, or lane C's `PayRepeatedly` and lane H's
+// `AtEndOfCombat`, marked by hand); a trigger the random
 // games never create (the second test prints those cards); or a card's own ability marked by mistake,
 // except those in `PRINTED`.
 #[test]
@@ -1445,5 +1466,71 @@ fn vault_11_shows_nothing_until_every_vote_is_in() {
         }
         assert_eq!(*first_seen.get_or_insert_with(|| seen.clone()), seen);
         assert_eq!(reveals(&act(&mut g, Action::No)), 4);
+    }
+}
+
+// ---- Custodi Squire ----
+
+#[test]
+fn custodi_squire_returns_the_cards_with_the_most_votes() {
+    let mut start = multi(4);
+    let fish = graveyard(&mut start, 0, "Mulldrifter");
+    let ring = graveyard(&mut start, 0, "Sol Ring");
+    let key = graveyard(&mut start, 0, "Annie Joins Up");
+    let shock = graveyard(&mut start, 0, "Shock");
+    let theirs = graveyard(&mut start, 1, "Mulldrifter");
+    let zones = |g: &Game| [fish, ring, key, shock, theirs].map(|c| g.obj(c).zone);
+    let (h, gy) = (Zone::Hand, Zone::Graveyard);
+    // A tie: both, and nothing else.
+    let mut g = start.clone();
+    let votes = [(0, Pick(ring)), (1, Pick(fish)), (2, Pick(ring)), (3, Pick(fish))];
+    let log = cast(&mut g, "Custodi Squire", &votes);
+    assert_eq!(seats_asked(&log, "W4cCtypeVoteCardInGraveyard"), [0, 1, 2, 3]);
+    assert!(log.iter().all(|a| a.legal == [fish, ring, key].map(Pick)));
+    assert_eq!(zones(&g), [h, h, gy, gy, gy]);
+    // One with more than the others.
+    let mut g = start.clone();
+    let votes = [(0, Pick(key)), (1, Pick(fish)), (2, Pick(ring)), (3, Pick(key))];
+    cast(&mut g, "Custodi Squire", &votes);
+    assert_eq!(zones(&g), [gy, gy, h, gy, gy]);
+    // Seat 2 leaves instead of voting: seat 3 is next, and three votes count.
+    let mut g = start.clone();
+    let c = hand(&mut g, 0, "Custodi Squire");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g);
+    act(&mut g, Pick(fish));
+    act(&mut g, Pick(ring));
+    g.concede(2);
+    assert_eq!(g.pending, Pending::Decide(3));
+    act(&mut g, Pick(ring));
+    settle(&mut g);
+    assert_eq!(zones(&g), [gy, h, gy, gy, gy]);
+    // Nothing to vote for: nobody is asked.
+    let mut g = multi(4);
+    graveyard(&mut g, 0, "Shock");
+    assert!(cast(&mut g, "Custodi Squire", &[]).is_empty());
+}
+
+// A card that has gone by the count stays where it is, and keeps its votes: with the most of them,
+// it leaves nothing for the runner-up.
+#[test]
+fn custodi_squire_leaves_a_card_that_left_the_graveyard() {
+    for (tied, zone) in [(false, Zone::Graveyard), (true, Zone::Hand)] {
+        let mut g = multi(4);
+        let fish = graveyard(&mut g, 0, "Mulldrifter");
+        let ring = graveyard(&mut g, 0, "Sol Ring");
+        let c = hand(&mut g, 0, "Custodi Squire");
+        act(&mut g, Action::Cast(c));
+        until_asked(&mut g);
+        for v in [fish, fish, if tied { ring } else { fish }] {
+            act(&mut g, Pick(v));
+        }
+        g.players[0].graveyard.retain(|&x| x != fish);
+        g.exile.push(fish);
+        g.objects[fish.0 as usize].zone = Zone::Exile;
+        g.objects[fish.0 as usize].zcc += 1; // a new object
+        act(&mut g, Pick(ring));
+        settle(&mut g);
+        assert_eq!((g.obj(fish).zone, g.obj(ring).zone), (Zone::Exile, zone));
     }
 }

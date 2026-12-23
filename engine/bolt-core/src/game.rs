@@ -2588,6 +2588,8 @@ pub enum Decision {
     W4cCtypeReturnFromGraveyard { source: ObjId, left: u8 },
     /// Sail into the West: `Yes` to discard your hand and draw seven cards, `No` not to.
     W4cCtypeMayDiscardHandDrawSeven { source: ObjId },
+    /// Custodi Squire's vote: `Pick` a card in its controller's graveyard.
+    W4cCtypeVoteCardInGraveyard { source: ObjId, from: Vec<ObjId> },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -24602,7 +24604,8 @@ impl Game {
             | Decision::W4cCtypeVoteUpToOneCreature { .. }
             | Decision::W4cCtypeMayScry { .. }
             | Decision::W4cCtypeReturnFromGraveyard { .. }
-            | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }) => self.w4cct_legal(d), // game/w4c_ctype.rs
+            | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }
+            | Decision::W4cCtypeVoteCardInGraveyard { .. }) => self.w4cct_legal(d), // game/w4c_ctype.rs
         }
     }
 
@@ -27925,7 +27928,8 @@ impl Game {
                 | Decision::W4cCtypeVoteUpToOneCreature { .. }
                 | Decision::W4cCtypeMayScry { .. }
                 | Decision::W4cCtypeReturnFromGraveyard { .. }
-                | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }),
+                | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }
+                | Decision::W4cCtypeVoteCardInGraveyard { .. }),
                 a,
             ) => self.w4cct_decide(p, d, a), // game/w4c_ctype.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),

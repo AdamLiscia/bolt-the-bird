@@ -54,6 +54,13 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| spell(d, vec![], vec![vote(W4cCtypeVote::PermanentToExile)]),
         ),
+        "Custodi Squire" => s(
+            &[
+                "Flying",
+                "Will of the council \u{2014} When this creature enters, starting with you, each player votes for an artifact, creature, or enchantment card in your graveyard. Return each card with the most votes or tied for most votes to your hand.",
+            ],
+            |d, _| on(d, When::Enters, vec![], vec![vote(W4cCtypeVote::CardInYourGraveyard)]),
+        ),
         "Elrond of the White Council" => s(
             &[
                 "Secret council \u{2014} When Elrond enters, each player secretly votes for fellowship or aid, then those votes are revealed. For each fellowship vote, the voter chooses a creature they control. You gain control of each creature chosen this way, and they gain \"This creature can't attack its owner.\" Then for each aid vote, put a +1/+1 counter on each creature you control.",
@@ -205,6 +212,7 @@ pub const W4_C_CTYPE_SCRIPTED: &[&str] = &[
     "Annie Joins Up",
     "Cloud Key",
     "Council's Judgment",
+    "Custodi Squire",
     "Elrond of the White Council",
     "Erestor of the Council",
     "Fateful Tempest",

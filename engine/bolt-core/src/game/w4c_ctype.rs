@@ -13,7 +13,7 @@
 //!   `amount` keeps, by seat, which opponents agreed and disagreed with its controller. Two votes
 //!   are missing, as the engine never holds them: a planechase vote (it changes nothing without a
 //!   planar deck) and one there was nothing to vote for in (Council's Judgment, Trap the
-//!   Trespassers).
+//!   Trespassers, Custodi Squire).
 //! - **"That ability triggers an additional time"** ([`W4cCtypeDoubler`], CR 603.2d): added to what
 //!   the other doublers give, once per doubler, and only for the permanent's own abilities. Where
 //!   the engine creates a delayed or reflexive trigger, an emblem's, or one an effect granted to
@@ -102,6 +102,8 @@ pub enum W4cCtypeVote {
     InnocentOrGuilty,
     /// Vault 11: Voter's Dilemma (secret): up to one creature.
     UpToOneCreature,
+    /// Custodi Squire: an artifact, creature, or enchantment card in your graveyard.
+    CardInYourGraveyard,
 }
 
 impl W4cCtypeVote {
@@ -112,11 +114,11 @@ impl W4cCtypeVote {
         )
     }
 
-    /// Everyone must vote for a permanent, so without any there's no vote.
-    fn for_a_permanent(self) -> bool {
+    /// Everyone must vote for a permanent or card, so without any there's no vote.
+    fn for_an_object(self) -> bool {
         matches!(
             self,
-            W4cCtypeVote::CreatureToTrap | W4cCtypeVote::PermanentToExile
+            W4cCtypeVote::CreatureToTrap | W4cCtypeVote::PermanentToExile | W4cCtypeVote::CardInYourGraveyard
         )
     }
 
@@ -130,9 +132,10 @@ impl W4cCtypeVote {
             W4cCtypeVote::ReturnOrEmbark => ["return", "embark"],
             W4cCtypeVote::PastOrPresent => ["past", "present"],
             W4cCtypeVote::InnocentOrGuilty => ["innocent", "guilty"],
-            W4cCtypeVote::CreatureToTrap | W4cCtypeVote::PermanentToExile | W4cCtypeVote::UpToOneCreature => {
-                ["", ""]
-            }
+            W4cCtypeVote::CreatureToTrap
+            | W4cCtypeVote::PermanentToExile
+            | W4cCtypeVote::UpToOneCreature
+            | W4cCtypeVote::CardInYourGraveyard => ["", ""],
         }
     }
 }
@@ -170,7 +173,7 @@ struct Ballot {
     left: Vec<PlayerId>,
     /// Votes so far: for the card's first and second word.
     words: [Vec<PlayerId>; 2],
-    /// Votes so far for permanents (with their zone-change counts), one entry per vote.
+    /// Votes so far for permanents or cards (with their zone-change counts), one entry per vote.
     objects: Vec<(ObjId, u32)>,
     /// The votes are counted; Elrond's fellowship voters are choosing creatures (`objects`).
     giving: bool,
@@ -234,7 +237,7 @@ impl Game {
                 }
             }
             W4cCtypeEffect::Vote(kind) => {
-                if kind.for_a_permanent() && self.w4cct_candidates(p, kind).is_empty() {
+                if kind.for_an_object() && self.w4cct_candidates(p, kind).is_empty() {
                     return; // nothing to vote for
                 }
                 self.w4cct.each = None;
@@ -536,6 +539,15 @@ impl Game {
 
     /// What can be voted for in `p`'s vote now.
     fn w4cct_candidates(&self, p: PlayerId, kind: W4cCtypeVote) -> Vec<ObjId> {
+        if kind == W4cCtypeVote::CardInYourGraveyard {
+            let cards = self.players[p].graveyard.iter().copied();
+            return cards
+                .filter(|&c| {
+                    let t = self.def_of(c).types;
+                    t.artifact || t.creature || t.enchantment
+                })
+                .collect();
+        }
         self.battlefield
             .iter()
             .copied()
@@ -593,6 +605,13 @@ impl Game {
                         continue; // they can only vote for none
                     }
                     Decision::W4cCtypeVoteUpToOneCreature { source, from }
+                }
+                W4cCtypeVote::CardInYourGraveyard => {
+                    let from = self.w4cct_candidates(p, kind);
+                    if from.is_empty() {
+                        continue;
+                    }
+                    Decision::W4cCtypeVoteCardInGraveyard { source, from }
                 }
             };
             self.w4cct_queue_continue();
@@ -660,12 +679,13 @@ impl Game {
                 }
             }
             W4cCtypeVote::PermanentToExile => {
-                let votes = self.w4cct_tally(&b.objects);
-                let most = votes.iter().map(|e| e.1).max().unwrap_or(0);
-                for (x, n) in votes {
-                    if n == most {
-                        self.move_to(x, Zone::Exile);
-                    }
+                for x in self.w4cct_most_voted(&b.objects) {
+                    self.move_to(x, Zone::Exile);
+                }
+            }
+            W4cCtypeVote::CardInYourGraveyard => {
+                for x in self.w4cct_most_voted(&b.objects) {
+                    self.move_to(x, Zone::Hand);
                 }
             }
             W4cCtypeVote::FellowshipOrAid if !b.giving => {
@@ -730,12 +750,8 @@ impl Game {
                 }
             }
             W4cCtypeVote::UpToOneCreature => {
-                let votes = self.w4cct_tally(&b.objects);
-                let most = votes.iter().map(|e| e.1).max().unwrap_or(0);
-                for (x, n) in votes {
-                    if n == most {
-                        self.destroy(x);
-                    }
+                for x in self.w4cct_most_voted(&b.objects) {
+                    self.destroy(x);
                 }
             }
         }
@@ -773,6 +789,21 @@ impl Game {
         }
     }
 
+    /// The permanents or cards with the most votes or tied for most, those still where they were.
+    /// One that has gone keeps its votes, so the next one down doesn't move up.
+    fn w4cct_most_voted(&self, votes: &[(ObjId, u32)]) -> Vec<ObjId> {
+        let count = |v: &(ObjId, u32)| votes.iter().filter(|w| *w == v).count();
+        let most = votes.iter().map(count).max().unwrap_or(0);
+        let mut out = Vec::new();
+        for v in votes {
+            // Any zone change raises the count.
+            if count(v) == most && self.obj(v.0).zcc == v.1 && !out.contains(&v.0) {
+                out.push(v.0);
+            }
+        }
+        out
+    }
+
     /// Each permanent voted for that's still there, with its votes.
     fn w4cct_tally(&self, votes: &[(ObjId, u32)]) -> Vec<(ObjId, usize)> {
         let mut out: Vec<(ObjId, usize)> = Vec::new();
@@ -804,9 +835,9 @@ impl Game {
                 vec![Action::Yes, Action::No]
             }
             Decision::W4cCtypeCardType { .. } => (0..5).map(Action::Mode).collect(),
-            Decision::W4cCtypeVotePermanent { from, .. } | Decision::W4cCtypeGiveCreature { from } => {
-                from.iter().copied().map(Action::Pick).collect()
-            }
+            Decision::W4cCtypeVotePermanent { from, .. }
+            | Decision::W4cCtypeVoteCardInGraveyard { from, .. }
+            | Decision::W4cCtypeGiveCreature { from } => from.iter().copied().map(Action::Pick).collect(),
             _ => vec![Action::Mode(0), Action::Mode(1)],
         }
     }
@@ -888,6 +919,7 @@ impl Game {
                     | Decision::W4cCtypeVotePastOrPresent { .. }
                     | Decision::W4cCtypeVoteInnocentOrGuilty { .. }
                     | Decision::W4cCtypeVoteUpToOneCreature { .. }
+                    | Decision::W4cCtypeVoteCardInGraveyard { .. }
                     | Decision::W4cCtypeMayScry { .. }
                     | Decision::W4cCtypeReturnFromGraveyard { .. }
                     | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }
