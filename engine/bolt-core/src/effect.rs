@@ -4217,6 +4217,8 @@ pub enum Effect {
     LaneW4cFromexile(crate::game::w4c_fromexile::W4cFromexileEffect),
     /// Push 4 core, lane SINGLES: pieces one card each needs (game/w4c_singles.rs).
     LaneW4cSingles(crate::game::w4c_singles::W4cSinglesEffect),
+    /// Push 4 lane "tokpieces" (game/w4c_tokpieces.rs).
+    LaneW4cTok(crate::game::w4c_tokpieces::W4cTokEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6733,6 +6735,9 @@ pub enum When {
     /// Lane p2: "Whenever you cast a spell that shares a creature type with this creature, ... This
     /// ability triggers only once each turn." (Folk Hero; game/w4c_p2.rs)
     W4cP2YouCastSharingTypeOnceEachTurn,
+    /// "At the beginning of your first main phase", of a card in your graveyard (Old One Eye;
+    /// game/w4c_tokpieces.rs).
+    W4cTokFirstMainFromGraveyard,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9427,6 +9432,8 @@ pub enum W3cOnly {
     WithACounter,
     /// "With the same name as this creature."
     SameName,
+    /// "Named [a name]", the one in the source's `W4cTokExt::wants` (game/w4c_tokpieces.rs).
+    NamedAsWanted,
 }
 
 /// What happens to a token later.

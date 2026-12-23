@@ -132,6 +132,7 @@ pub use game::w4c_restrict::{
     W4cRestrictUntil, W4cRestrictWhen, W4cRestrictWhich, W4cRestrictWho, W4cRestrictWhom, W4cRestrictWhose,
 };
 pub use game::w4c_singles::{W4cSinglesAsk, W4cSinglesEffect, W4cSinglesExt, W4cSinglesKind};
+pub use game::w4c_tokpieces::{W4cRally, W4cTokEffect, W4cTokExt};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

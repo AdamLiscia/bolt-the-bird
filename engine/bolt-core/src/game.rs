@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 lane "tokpieces": what tokens' own abilities need (game/w4c_tokpieces.rs).
+pub mod w4c_tokpieces;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3700,6 +3702,8 @@ pub struct Game {
     pub w4rs: w4c_restrict::W4cRestrictState,
     /// Push 4 core, dmgtrig: game/w4c_dmgtrig.rs. Untouched in games without its cards.
     pub w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState,
+    /// Push 4 lane "tokpieces" (game/w4c_tokpieces.rs).
+    pub w4c_tok: w4c_tokpieces::W4cTokState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4241,6 +4245,7 @@ impl Game {
             w4c_prevent: w4c_prevent::W4cPreventState::default(),
             w4rs: w4c_restrict::W4cRestrictState::default(),
             w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState::default(),
+            w4c_tok: w4c_tokpieces::W4cTokState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4472,6 +4477,7 @@ impl Game {
         self.w4ac_note_def(def); // game/w4c_addcost.rs
         self.w4cbatch_note_def(def); // game/w4c_batch.rs
         self.w4cp2_note_def(def); // game/w4c_p2.rs
+        self.w4c_tok_note_def(def); // game/w4c_tokpieces.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -16321,6 +16327,11 @@ impl Game {
                     // N or more, as a sorcery; the rest picked with `Decision::CrewTap`, as crew.
                     let riders: Vec<ObjId> = self.crew_candidates(p, id, &[]);
                     let total: i32 = riders.iter().map(|&c| self.crew_power(c)).sum();
+                    let total = if self.w4c_tok.crews {
+                        total - self.w4c_tok_not_for_saddling(&riders) // game/w4c_tokpieces.rs
+                    } else {
+                        total
+                    };
                     if total >= a.saddle as i32 {
                         v.extend(riders.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     }
@@ -19527,6 +19538,11 @@ impl Game {
             (Pending::Priority(p), Action::ActivateWith(id, n, victim)) => {
                 let a = self.activated_of(id, n);
                 let crew = a.crew.max(a.saddle) as i32; // saddle uses the same summed-power cost
+                let crew = if self.w4c_tok.crews && a.saddle > 0 {
+                    crew + self.w4c_tok_not_for_saddling(&[victim]) // game/w4c_tokpieces.rs
+                } else {
+                    crew
+                };
                 if self.grpc.on && self.grpc7_is_craft(id, n) {
                     // Craft: more materials, then `Yes` (game/gr_pc7.rs).
                     self.ask(
@@ -23551,6 +23567,11 @@ impl Game {
                 let a = self.activated_of(*source, *n);
                 let need = a.crew.max(a.saddle) as i32;
                 let have: i32 = chosen.iter().map(|&c| self.crew_power(c)).sum();
+                let have = if self.w4c_tok.crews && a.saddle > 0 {
+                    have - self.w4c_tok_not_for_saddling(chosen) // game/w4c_tokpieces.rs
+                } else {
+                    have
+                };
                 let mut v: Vec<Action> = self
                     .crew_candidates(p, *source, chosen)
                     .into_iter()
@@ -36237,6 +36258,7 @@ impl Game {
             Effect::LaneW4cC2(e) => self.w4c2_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
+            Effect::LaneW4cTok(e) => self.w4c_tok_effect(item, legal, e), // game/w4c_tokpieces.rs
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cFromexile(e) => self.w4fe_effect(item, legal, e),
             Effect::LaneW4cAddcost(e) => self.w4ac_effect(item, legal, e),
@@ -41915,6 +41937,9 @@ impl Game {
                 }
                 self.t8_rad_trigger(a); // rad counters (Nuclear Fallout)
                 self.fire(a, When::FirstMainPhaseYourTurn, None); // Black Market Connections
+                if self.w4c_tok.first_main {
+                    self.w4c_tok_first_main(a); // Old One Eye, in the graveyard (game/w4c_tokpieces.rs)
+                }
                 self.lpgu_first_main(); // Blinkmoth Urn (game/lp_gu.rs)
                 match self.paradigm_offer(a, Vec::new()) {
                     Some(d) => self.ask(a, d),

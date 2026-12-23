@@ -1283,6 +1283,7 @@ impl Game {
             W3cOnly::NonAura => !self.def_of(x).aura && !self.has_subtype(x, "Aura"),
             W3cOnly::WithACounter => self.has_counter(x),
             W3cOnly::SameName => self.def_of(x).name == self.def_of(source).name,
+            W3cOnly::NamedAsWanted => self.w4c_tok_wanted(source, x),
         }
     }
 

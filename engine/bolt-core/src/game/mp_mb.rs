@@ -89,6 +89,9 @@ impl Game {
 
     /// Illusionist's Gambit: `id` attacks this turn's combat if able (CR 508.1d).
     pub(super) fn mpmb_must_attack(&self, id: ObjId) -> bool {
+        if self.w4c_tok.rally && self.w4c_tok_must_attack(id) {
+            return true; // Goblin Spymaster's Goblin (game/w4c_tokpieces.rs)
+        }
         let (zcc, turn) = (self.obj(id).zcc, self.turn);
         self.mpmb
             .must_attack
