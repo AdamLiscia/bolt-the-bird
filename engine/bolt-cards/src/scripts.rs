@@ -3258,6 +3258,18 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w2_l5::script(name))
         .or_else(|| w2_l7::script(name))
         .or_else(|| w2_l8::script(name))
+        .or_else(|| w3_l1::script(name))
+        .or_else(|| w3_l2::script(name))
+        .or_else(|| w3_l3::script(name))
+        .or_else(|| w3_l4::script(name))
+        .or_else(|| w3_l5::script(name))
+        .or_else(|| w3_l6::script(name))
+        .or_else(|| w3_l7::script(name))
+        .or_else(|| w3_l8::script(name))
+        .or_else(|| w3_l9::script(name))
+        .or_else(|| w3_l10::script(name))
+        .or_else(|| w3_l11::script(name))
+        .or_else(|| w3_l12::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -3549,6 +3561,30 @@ mod w2_l7;
 pub use w2_l7::W2_L7_SCRIPTED;
 mod w2_l8;
 pub use w2_l8::W2_L8_SCRIPTED;
+mod w3_l1;
+pub use w3_l1::W3_L1_SCRIPTED;
+mod w3_l2;
+pub use w3_l2::W3_L2_SCRIPTED;
+mod w3_l3;
+pub use w3_l3::W3_L3_SCRIPTED;
+mod w3_l4;
+pub use w3_l4::W3_L4_SCRIPTED;
+mod w3_l5;
+pub use w3_l5::W3_L5_SCRIPTED;
+mod w3_l6;
+pub use w3_l6::W3_L6_SCRIPTED;
+mod w3_l7;
+pub use w3_l7::W3_L7_SCRIPTED;
+mod w3_l8;
+pub use w3_l8::W3_L8_SCRIPTED;
+mod w3_l9;
+pub use w3_l9::W3_L9_SCRIPTED;
+mod w3_l10;
+pub use w3_l10::W3_L10_SCRIPTED;
+mod w3_l11;
+pub use w3_l11::W3_L11_SCRIPTED;
+mod w3_l12;
+pub use w3_l12::W3_L12_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -7352,6 +7388,18 @@ mod one_script_per_card {
             ("w2_l5", W2_L5_SCRIPTED),
             ("w2_l7", W2_L7_SCRIPTED),
             ("w2_l8", W2_L8_SCRIPTED),
+            ("w3_l1", W3_L1_SCRIPTED),
+            ("w3_l2", W3_L2_SCRIPTED),
+            ("w3_l3", W3_L3_SCRIPTED),
+            ("w3_l4", W3_L4_SCRIPTED),
+            ("w3_l5", W3_L5_SCRIPTED),
+            ("w3_l6", W3_L6_SCRIPTED),
+            ("w3_l7", W3_L7_SCRIPTED),
+            ("w3_l8", W3_L8_SCRIPTED),
+            ("w3_l9", W3_L9_SCRIPTED),
+            ("w3_l10", W3_L10_SCRIPTED),
+            ("w3_l11", W3_L11_SCRIPTED),
+            ("w3_l12", W3_L12_SCRIPTED),
         ]
     }
 
