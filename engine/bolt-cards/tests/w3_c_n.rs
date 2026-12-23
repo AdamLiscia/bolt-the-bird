@@ -436,13 +436,10 @@ fn speed_outlives_the_permanent_and_several_engines_are_one_speed() {
     let a = put(&mut g, 0, "Walking Sarcophagus");
     put(&mut g, 0, "Walking Sarcophagus");
     shock(&mut g, 0, 1);
-    assert_eq!(
-        speeds(&g)[0],
-        1,
-        "it started after the damage, as a state-based action"
-    );
-    shock(&mut g, 0, 1);
+    // Speed 1 as a state-based action before the Shock resolved, then one increase from it.
     assert_eq!(speeds(&g)[0], 2, "one trigger, whatever the number of engines");
+    shock(&mut g, 0, 1);
+    assert_eq!(speeds(&g)[0], 2, "once each turn, whatever the number of engines");
     murder(&mut g, a);
     for x in named(&g, 0, "Walking Sarcophagus") {
         murder(&mut g, x);
@@ -514,13 +511,13 @@ fn a_player_leaving_keeps_everyone_elses_speed() {
     g.concede(1);
     assert!(g.keywords(b).has(Keywords::DOUBLE_STRIKE));
     assert_eq!(g.speed(0), 4);
-    turn_of(&mut g, 5, 2);
+    turn_of(&mut g, 4, 2); // seat 1 is skipped
     assert!(g.keywords(b).has(Keywords::DOUBLE_STRIKE));
     // The active player leaves with their speed trigger on the stack: it goes with them.
     put(&mut g, 2, "Walking Sarcophagus");
     act(&mut g, Action::PassPriority);
     settle(&mut g);
-    turn_of(&mut g, 8, 2);
+    turn_of(&mut g, 7, 2);
     let c = hand(&mut g, 2, "Shock");
     act(&mut g, Action::Cast(c));
     act(&mut g, Action::Target(Target::Player(3)));
@@ -565,7 +562,7 @@ fn losing_all_abilities_loses_both_halves() {
     cast_with(&mut g, w, first);
     g.set_speed(0, 4);
     assert_eq!(pt(&g, w), (3, 3));
-    let f = hand(&mut g, 0, "Turn to Frog");
+    let f = hand(&mut g, 0, "Witness Protection");
     cast_with(&mut g, f, pick(t(w)));
     assert_eq!(pt(&g, w), (1, 1), "a 1/1 with no max speed bonus");
 }
@@ -1077,16 +1074,16 @@ fn lightwheel_enhancements_rides_and_comes_back() {
     shock(&mut g, 0, 0);
     assert_eq!(g.obj(e).zone, Zone::Graveyard);
     g.set_speed(0, 3);
-    assert!(!can(&g, Action::CastFromGraveyard(e)));
+    assert!(!can(&g, Action::Cast(e)));
     g.set_speed(0, 4);
-    act(&mut g, Action::CastFromGraveyard(e));
+    act(&mut g, Action::Cast(e));
     run(&mut g, pick(t(bear)));
     assert_eq!(g.obj(e).zone, Zone::Battlefield);
     assert_eq!(pt(&g, bear), (3, 3));
     // It isn't exiled afterwards: it can be cast again.
     murder(&mut g, bear);
     assert_eq!(g.obj(e).zone, Zone::Graveyard);
-    assert!(can(&g, Action::CastFromGraveyard(e)));
+    assert!(can(&g, Action::Cast(e)));
 }
 
 #[test]
@@ -1579,9 +1576,10 @@ fn zahur_raises_your_nontoken_dead() {
     let v = tokens(&g, 0, "Zombie");
     assert_eq!(v.len(), 1);
     assert!(g.obj(v[0]).tapped);
-    murder(&mut g, v[0]);
+    shock_creature(&mut g, v[0]);
     assert!(tokens(&g, 0, "Zombie").is_empty(), "a token");
-    murder(&mut g, z);
+    shock_creature(&mut g, z);
+    assert_eq!(g.obj(z).zone, Zone::Graveyard);
     assert_eq!(
         tokens(&g, 0, "Zombie").len(),
         1,
