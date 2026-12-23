@@ -731,3 +731,81 @@ fn an_opponents_vorinclex_halves_semesters_ends_loyalty_once() {
         assert!(g.lphs.enter_loyalty.is_none());
     }
 }
+
+// ---- Spark Double and other copies of a planeswalker ----
+
+/// Seat 0 casts `clone` and copies `of`. All Will Be One's damage goes to the far opponent.
+fn copy_of(g: &mut Game, clone: &str, of: ObjId) -> ObjId {
+    let player = Action::Target(Target::Player(far(g.n_players())));
+    cast(g, clone, move |g| {
+        let l = g.legal_actions();
+        [Action::Pick(of), player]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    })
+}
+
+/// Spark Double: "it enters with an additional loyalty counter on it if it's a planeswalker". One
+/// event with Venser's three (CR 306.5b, 707.5), so a replacement applies once to all four and All
+/// Will Be One triggers once. Clever Impersonator adds none, but its three are put the same way.
+#[test]
+fn a_copied_planeswalker_enters_with_all_its_loyalty_at_once() {
+    for n in [2, 4] {
+        for (clone, others, loyalty) in [
+            ("Spark Double", vec![], 4),
+            ("Spark Double", vec![LAEZEL], 5),
+            ("Spark Double", vec![SEASON], 8),
+            ("Spark Double", vec![VORINCLEX], 8),
+            ("Spark Double", vec![LAEZEL, SEASON], 10),
+            ("Clever Impersonator", vec![], 3),
+            ("Clever Impersonator", vec![SEASON], 6),
+        ] {
+            let mut g = table(n, &others);
+            let will = put(&mut g, 0, ALL_WILL_BE_ONE);
+            // Clever Impersonator's copy is legendary: it copies an opponent's.
+            let whose = if clone == "Spark Double" { 0 } else { far(n) };
+            let venser = put(&mut g, whose, "Venser, the Sojourner");
+            g.objects[venser.0 as usize].loyalty = 1;
+            clear_log();
+            let copy = copy_of(&mut g, clone, venser);
+            let at = format!("{clone}, {n} seats, {others:?}");
+            assert_eq!(g.def_of(copy).name, "Venser, the Sojourner", "{at}");
+            assert_eq!(o(&g, copy).loyalty, loyalty, "{at}");
+            assert_eq!(triggered(will), 1, "{at}: one event");
+            assert_eq!(g.players[far(n)].life, 40 - loyalty, "{at}");
+        }
+    }
+}
+
+/// An opponent's Vorinclex halves Ajani's four and Spark Double's one at once: two, not three.
+#[test]
+fn an_opponents_vorinclex_halves_spark_doubles_loyalty_once() {
+    for n in [2, 4] {
+        let mut g = table(n, &[]);
+        put(&mut g, far(n), VORINCLEX);
+        let ajani = put(&mut g, 0, "Ajani Goldmane");
+        g.objects[ajani.0 as usize].loyalty = 1;
+        let copy = copy_of(&mut g, "Spark Double", ajani);
+        assert_eq!((o(&g, copy).loyalty, o(&g, ajani).loyalty), (2, 1), "{n} seats");
+        assert_eq!(
+            o(&g, ajani).zone,
+            Zone::Battlefield,
+            "{n} seats: the copy isn't legendary"
+        );
+    }
+}
+
+/// Spark Double as a creature gets the +1/+1 counter and no loyalty, and leaves nothing for the
+/// next planeswalker.
+#[test]
+fn spark_double_as_a_creature_gets_no_loyalty() {
+    for n in [2, 4] {
+        let mut g = table(n, &[]);
+        let v = put(&mut g, 0, V);
+        let copy = copy_of(&mut g, "Spark Double", v);
+        assert_eq!((counters(&g, copy), o(&g, copy).loyalty), (1, 0), "{n} seats");
+        let ajani = cast(&mut g, "Ajani Goldmane", first);
+        assert_eq!(o(&g, ajani).loyalty, 4, "{n} seats");
+    }
+}

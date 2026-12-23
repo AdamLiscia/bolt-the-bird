@@ -9884,38 +9884,7 @@ impl Game {
             // The counters it enters with, to the end of `enters_counters`: its controller puts them.
             let putter = self.lphs.enter_putter.replace(self.obj(id).controller);
             if let Some(l) = def.loyalty {
-                // Compleated: two fewer for each Phyrexian pip paid with life.
-                let zcc = self.obj(id).zcc;
-                let fewer = self
-                    .compleated_life
-                    .iter()
-                    .find(|e| e.0 == id && e.1 == zcc)
-                    .map_or(0, |e| 2 * e.2 as i32);
-                // Ral, Leyline Prodigy: one more for each instant and sorcery cast this turn.
-                let more = if def.loyalty_plus_instants_sorceries_cast {
-                    self.instants_sorceries_cast[self.obj(id).controller] as i32
-                } else {
-                    0
-                };
-                // Semester's End: an additional loyalty counter (game/d3.rs).
-                let extra = match self.lphs.enter_loyalty {
-                    Some((x, n)) if x == id => {
-                        self.lphs.enter_loyalty = None;
-                        n
-                    }
-                    _ => 0,
-                };
-                let l = (l - fewer + more + extra).max(0);
-                let l = if l > 0 {
-                    l + self.s16_laezel_plus(self.obj(id).controller, id) // Lae'zel (lane S16)
-                } else {
-                    l
-                };
-                let l = l * self.doubling(self.obj(id).controller);
-                let l = self.vorinclex_scale(self.obj(id).controller, l); // lane T: Vorinclex
-                self.obj_mut(id).loyalty = l; // CR 306.5b
-                let controller = self.obj(id).controller;
-                self.counters_placed(controller, l);
+                self.w4c_enter_loyalty(id, l); // game/w4c_bugs27.rs
             }
             if def.types.battle {
                 // CR 310: a battle enters with its printed defense in defense counters.
@@ -24747,8 +24716,11 @@ impl Game {
                         dies: None,
                     });
                 }
+                if self.defs[printed].zones.copy_spark_double {
+                    self.lphs.enter_loyalty = Some((card, 1)); // if it's a planeswalker
+                }
                 if let Some(l) = self.defs[def].loyalty {
-                    self.obj_mut(card).loyalty = l; // a copied planeswalker enters with its loyalty
+                    self.w4c_enter_loyalty(card, l); // a copied planeswalker enters with its loyalty
                 }
                 self.spark_double_exceptions(card, printed); // game/zones.rs
                 if extra > 0 {

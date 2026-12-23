@@ -1754,7 +1754,8 @@ impl Game {
         if t.creature {
             self.enter_add_counters(card, 1);
         }
-        if t.planeswalker {
+        // Still there if no loyalty was put (`w4c_enter_loyalty`): a creature, or no printed loyalty.
+        if self.lphs.enter_loyalty.take().is_some() && t.planeswalker {
             self.obj_mut(card).loyalty += 1;
         }
     }

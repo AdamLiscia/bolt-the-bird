@@ -30,3 +30,8 @@ Growth Curve	new card
 
 # Semester's End's additional loyalty counter is one event with the loyalty a planeswalker enters with.
 Semester's End	bugs27: its loyalty counter is part of entering (doublers, All Will Be One)
+
+# A copied planeswalker's loyalty counters, with Spark Double's additional one, are one event that every counter
+# replacement and All Will Be One see. Seen only when a planeswalker is copied.
+Spark Double	bugs27: its loyalty counter is part of entering (doublers, All Will Be One)
+Clever Impersonator	bugs27: a copied planeswalker's loyalty is put as counters (doublers, All Will Be One)
