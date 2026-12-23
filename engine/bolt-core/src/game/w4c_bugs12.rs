@@ -76,4 +76,28 @@ mod tests {
             assert_eq!(g.obj(bear).counters, 1);
         }
     }
+
+    #[test]
+    fn return_to_hand_at_most_counts_what_it_returned_this_way() {
+        for n in [2, 4] {
+            let mut g = game(n);
+            let src = put(&mut g, 0, BEAR);
+            let far = n / 2;
+            let small = [put(&mut g, far, BEAR), put(&mut g, far, BEAR)];
+            let big = put(&mut g, n - 1, BEAR);
+            g.obj_mut(big).counters = 3;
+            let item = StackItem {
+                kind: StackKind::Trigger(0),
+                ..Game::casting(src, 0)
+            };
+            let bounce =
+                W3cADo::ReturnToHandAtMost(W3cAStat::Toughness, W3cAWho::Opponents, W3cAWhat::CREATURE);
+            g.w3ca_effect(&item, &[], &W3cAEffect::Run(W3cACount::Fixed(2), bounce));
+            assert!(small.iter().all(|&x| g.obj(x).zone == Zone::Hand));
+            assert_eq!(g.obj(big).zone, Zone::Battlefield);
+            let this_way = W3cACount::ThisWay(W3cAWho::Opponents, W3cAWhat::CREATURE);
+            g.w3ca_effect(&item, &[], &W3cAEffect::Keep(this_way));
+            assert_eq!(g.w3ca.kept, 2);
+        }
+    }
 } // tests
