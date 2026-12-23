@@ -25,6 +25,7 @@ mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
 mod w4c_bugs26;
+mod w4c_bugs34;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -20740,10 +20741,7 @@ impl Game {
             }
             for mut t in new {
                 t.extra = Some(card); // "that spell" (Sarkhan's Unsealing)
-                let cond = match t.kind {
-                    StackKind::Trigger(n) => self.def_of(t.source).triggers[n].ability.condition.clone(),
-                    _ => None,
-                };
+                let cond = self.w4cb34_trigger_condition(&t); // game/w4c_bugs34.rs
                 if let Some(Condition::CastPowerBetween(lo, hi)) = cond {
                     if power < lo || power > hi {
                         continue;
@@ -20832,13 +20830,7 @@ impl Game {
         let spent = self.obj(card).mana_spent;
         let mut i = before;
         while i < self.triggered.len() {
-            let cond = match self.triggered[i].kind {
-                StackKind::Trigger(n) => self.def_of(self.triggered[i].source).triggers[n]
-                    .ability
-                    .condition
-                    .clone(),
-                _ => None,
-            };
+            let cond = self.w4cb34_trigger_condition(&self.triggered[i]); // game/w4c_bugs34.rs
             match cond {
                 Some(Condition::ManaSpentToCastAtLeast(k)) if spent < k => {
                     self.triggered.remove(i);
@@ -23892,10 +23884,7 @@ impl Game {
             }
             Decision::ChooseMode => {
                 let (item, _) = self.mode_pending.as_ref().expect("a modal trigger");
-                let StackKind::Trigger(n) = item.kind else {
-                    unreachable!("only triggers are modal here")
-                };
-                let modes = &self.def_of(item.source).triggers[n].ability.modes;
+                let modes = &self.ability_of(item).modes; // as it was asked (its mode isn't set yet)
                 (0..modes.len())
                     .filter(|&m| self.trigger_can_target(item, &modes[m]))
                     .filter(|&m| !self.mode_chosen_this_turn(item.source, m as u8))
