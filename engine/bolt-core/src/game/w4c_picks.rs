@@ -17,6 +17,10 @@
 //!   two of those may not both see the other leave.
 //! - A Vampire creature card with madness of its own and Falkenrath Gorger's: which of the two costs
 //!   applies is chosen as the madness trigger resolves, not as the card is discarded.
+//! - Celestial Judgment, for the merge: its creatures are destroyed one after another, so one that has
+//!   indestructible only from another of them (Timber Protector's Treefolk) dies too. The shared
+//!   `Effect::DestroyAllCreatures` does the same. Lanes mass and umbra are changing how several are
+//!   destroyed at once: `KeepOneOfEachPower` in `w4c_picks_done` should call theirs once it's in.
 //! - Up to [`W4C_PICKS_TARGETS`] targets for "any number of targets" (the script's slots).
 //!
 //! The madness hooks outside this file read [`W4cPicksState::on`], set once a card with something in
@@ -198,7 +202,11 @@ impl Game {
     pub(super) fn w4c_picks_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cPicksEffect) {
         let you = item.controller;
         if self.has_left(you) {
-            self.w4cpicks.run = None; // CR 800.4a: it left the game with its controller
+            // It goes on resolving without its controller (CR 608.2m), but only the others choose.
+            let run = self.w4cpicks.run.take();
+            if let Some(r) = run.filter(|r| r.task == W4cPicksEffect::SacrificeGreatestPowerGain) {
+                self.w4c_picks_step(item, r);
+            }
             return;
         }
         let left = match e {
@@ -212,7 +220,7 @@ impl Game {
                 return self.w4c_picks_same_name(item, legal, slot, what);
             }
             W4cPicksEffect::IfMadnessPaid(b) => {
-                let paid = self.w4c_picks_madness_paid(item.source);
+                let paid = self.w4c_picks_spell_paid(item);
                 return self.w4c_picks_queue(if paid { b.paid } else { b.otherwise });
             }
             W4cPicksEffect::GrantedMadnessWindow => return self.w4c_picks_granted_window(item),
@@ -324,8 +332,11 @@ impl Game {
                 (from.collect(), W4cPicksAsk::TapForCounter)
             }
             W4cPicksEffect::ExileOnePerTypeForCounters => {
-                // The attack is remembered even if the source has left combat since.
+                // Remembered as it attacked (`w4c_picks_attacked`): they may have left since.
                 let them = item.about.unwrap_or_else(|| self.defending_player(src));
+                if self.has_left(them) {
+                    return (Vec::new(), W4cPicksAsk::ExileOfType);
+                }
                 let chosen: Vec<u16> = r.picks.iter().map(|e| self.w4c_picks_types(e.1)).collect();
                 let cards = self.players[them].graveyard.iter().copied();
                 let from = cards.filter(|&c| {
@@ -444,7 +455,7 @@ impl Game {
                         most = most.max(power);
                     }
                 }
-                if most > 0 {
+                if most > 0 && !self.has_left(you) {
                     self.gain_life(you, most);
                 }
             }
@@ -698,12 +709,35 @@ impl Game {
         }
     }
 
-    /// Whether the spell `src`, or the permanent it became, was cast for its madness cost. A
-    /// permanent that has left since still counts for its own triggers.
+    /// Whether the permanent `src` was a spell cast for its madness cost. One that has left since still
+    /// counts for its own trigger; the card's next object doesn't (CR 400.7: countered, then reanimated).
     fn w4c_picks_madness_paid(&self, src: ObjId) -> bool {
-        let now = self.obj(src).zcc;
+        let o = self.obj(src);
         let paid = &self.w4cpicks.paid;
-        paid.iter().any(|&(c, z)| c == src && now >= z && now - z <= 2)
+        // It entered with the zone change after the one onto the stack.
+        paid.iter().any(|&(c, z)| {
+            c == src
+                && if o.zone == Zone::Battlefield {
+                    o.zcc == z + 1
+                } else {
+                    o.zcc > z + 1
+                }
+        })
+    }
+
+    /// Whether the spell `item`, or the one it's a copy of (CR 707.10), was cast for its madness cost.
+    fn w4c_picks_spell_paid(&self, item: &StackItem) -> bool {
+        let zcc = item.source_zcc.unwrap_or(self.obj(item.source).zcc);
+        matches!(item.kind, StackKind::Spell | StackKind::SpellCopy)
+            && self.w4cpicks.paid.contains(&(item.source, zcc))
+    }
+
+    /// The player attacked by `c`, for its `When::Attacks` trigger `n` if that is Grime Gorger's: still
+    /// the defending player once they have left the game (CR 508.5). Two players: not needed.
+    pub(super) fn w4c_picks_attacked(&self, c: ObjId, n: usize) -> Option<PlayerId> {
+        let gorger = Effect::LaneW4cPicks(W4cPicksEffect::ExileOnePerTypeForCounters);
+        let its = self.n_players() > 2 && self.def_of(c).triggers[n].ability.effects.contains(&gorger);
+        its.then(|| self.defending_player(c))
     }
 
     pub(super) fn w4c_picks_condition(&self, c: W4cPicksCond, source: ObjId) -> bool {
@@ -712,14 +746,12 @@ impl Game {
         }
     }
 
-    /// Avacyn's Judgment being cast for its madness cost divides X.
+    /// Avacyn's Judgment being cast for its madness cost divides X, and so does a copy of it.
     pub(super) fn w4c_picks_divide(&self, item: &StackItem) -> Option<u8> {
         let c = item.source;
-        (item.kind == StackKind::Spell
-            && item.alt
-            && self.def_of(c).mana_ext.w4c_picks.divides_madness_x
-            && self.madness_casts.contains(&c))
-        .then_some(item.x)
+        let casting = item.kind == StackKind::Spell && item.alt && self.madness_casts.contains(&c);
+        (self.def_of(c).mana_ext.w4c_picks.divides_madness_x && (casting || self.w4c_picks_spell_paid(item)))
+            .then_some(item.x)
     }
 
     /// Whether `item` has as many targets as it has damage to divide (CR 601.2d).

@@ -17654,6 +17654,7 @@ impl Game {
         let whens: Vec<When> = self.def_of(c).triggers.iter().map(|tr| tr.when).collect();
         for (n, w) in whens.into_iter().enumerate() {
             if w == When::Attacks {
+                let about = self.w4c_picks_attacked(c, n); // Grime Gorger (game/w4c_picks.rs)
                 self.triggered.push(StackItem {
                     source: c,
                     controller: self.active,
@@ -17668,7 +17669,7 @@ impl Game {
                     x: 0,
                     division: Vec::new(),
                     source_zcc: None,
-                    about: None,
+                    about,
                 });
             }
         }
