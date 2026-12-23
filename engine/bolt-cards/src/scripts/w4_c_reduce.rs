@@ -175,6 +175,20 @@ pub fn script(name: &str) -> Option<Script> {
                 d.triggers.push(Trigger { when: When::YouCastThis, ability: up_to(vec![target], effects) });
             },
         ),
+        "Nyxborn Behemoth" => s(
+            &[
+                "This spell costs {X} less to cast, where X is the total mana value of noncreature enchantments you control.",
+                "{1}{G}, Sacrifice another enchantment: This creature gains indestructible until end of turn.",
+            ],
+            |d, _| {
+                d.keywords = d.keywords.with(Keywords::TRAMPLE);
+                let count = W3cDCount::ManaValueOfYourNoncreatureEnchantments;
+                d.mana_ext.w3c_d.reduction = Some(W3cDAmount::Per(count, 1));
+                let effects = vec![Effect::GrantSelf { keywords: Keywords::INDESTRUCTIBLE }];
+                let n = activated(d, "{1}{G}", false, vec![], effects);
+                d.activated[n].w4c_sacrifice_enchantment = true; // game/w4c_addcost.rs
+            },
+        ),
         _ => None,
     }
 }
@@ -193,4 +207,5 @@ pub const W4_C_REDUCE_SCRIPTED: &[&str] = &[
     "Price of Fame",
     "Savage Stomp",
     "Mutated Cultist",
+    "Nyxborn Behemoth",
 ];

@@ -2,9 +2,6 @@
 //! game/w3c_d.rs and game/w4c_reduce.rs. Helpers copied from tests/w3_c_d.rs.
 //!
 //! Not here yet:
-//! Dragonkin Berserker: [needs:cost] boast ("activate only if this creature attacked this turn"), lane
-//! actcost2's; then its "boast abilities cost {1} less for each Dragon you control" is lane D's.
-//! Nyxborn Behemoth: [needs:cost] "Sacrifice another enchantment" in an activation cost, lane addcost's.
 //! Tezzeret, Betrayer of Flesh: [needs:cost] "the first activated ability of an artifact you activate
 //! each turn costs {2} less" counts mana abilities too, and those with a cost (Dimir Signet, Prismatic
 //! Lens: `CardDef::paid_mana`) are paid for in the mana solver, which has no cost changes. Also his -2:
@@ -908,5 +905,88 @@ fn mutated_cultist_turns_counters_into_a_discount() {
         h = end(&g, Action::Target(obj(theirs)));
         turn_of(&mut h, 0);
         assert_eq!(paid(&h, 0, Action::Cast(after), &[]), 3);
+    }
+}
+
+#[test]
+fn nyxborn_behemoth_counts_the_mana_value_of_noncreature_enchantments() {
+    supported("Nyxborn Behemoth");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let behemoth = hand(&mut g, 0, "Nyxborn Behemoth"); // {10}{G}{G}
+        costs(&g, 0, behemoth, &[("Forest", 2), ("Plains", 10)]);
+        // Not an opponent's, an enchantment creature, another permanent or a card elsewhere.
+        put(&mut g, far(n), "Rhystic Study");
+        put(&mut g, 0, "Courser of Kruphix");
+        put(&mut g, 0, "Mind Stone");
+        graveyard(&mut g, 0, "Glorious Anthem");
+        for x in named(&g, 0, "Mind Stone") {
+            g.objects[x.0 as usize].tapped = true;
+        }
+        costs(&g, 0, behemoth, &[("Forest", 2), ("Plains", 10)]);
+        put(&mut g, 0, "Rhystic Study"); // 3
+        costs(&g, 0, behemoth, &[("Forest", 2), ("Plains", 7)]);
+        put(&mut g, 0, "Glorious Anthem"); // and 3
+        costs(&g, 0, behemoth, &[("Forest", 2), ("Plains", 4)]);
+        // 11 in all: only the generic mana goes.
+        put(&mut g, 0, "Doubling Season");
+        costs(&g, 0, behemoth, &[("Forest", 2)]);
+        cast_with(&mut g, behemoth, first);
+        assert_eq!(zone(&g, behemoth), Zone::Battlefield);
+        assert!(g.keywords(behemoth).has(Keywords::TRAMPLE));
+        assert_eq!(
+            (g.power(behemoth), g.toughness(behemoth)),
+            (11, 11),
+            "with the Anthem"
+        );
+    }
+}
+
+#[test]
+fn nyxborn_behemoth_sacrifices_another_enchantment_to_be_indestructible() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(n);
+        let behemoth = put(&mut g, 0, "Nyxborn Behemoth");
+        let theirs = put(&mut g, q, "Rhystic Study");
+        let stone = put(&mut g, 0, "Mind Stone");
+        g.objects[stone.0 as usize].tapped = true;
+        let with = |x| Action::ActivateWith(behemoth, 0, x);
+        assert!(!can(&g, with(behemoth)), "another enchantment");
+        let study = put(&mut g, 0, "Rhystic Study");
+        let courser = put(&mut g, 0, "Courser of Kruphix");
+        for (x, offered) in [
+            (study, true),
+            (courser, true),
+            (behemoth, false),
+            (theirs, false),
+            (stone, false),
+        ] {
+            assert_eq!(can(&g, with(x)), offered, "{}", g.def_of(x).name);
+        }
+        assert_eq!(paid(&g, 0, with(study), &[]), 2);
+        let mut h = g.clone();
+        leave(&mut h, 0, &[("Plains", 2)]);
+        assert!(!can(&h, with(study)), "no green mana");
+        act(&mut g, with(study));
+        assert_eq!(zone(&g, study), Zone::Graveyard, "a cost");
+        assert!(
+            !g.keywords(behemoth).has(Keywords::INDESTRUCTIBLE),
+            "not yet resolved"
+        );
+        settle(&mut g);
+        assert!(g.keywords(behemoth).has(Keywords::INDESTRUCTIBLE));
+        untap(&mut g, 0);
+        let wrath = hand(&mut g, 0, "Damnation");
+        cast_with(&mut g, wrath, first);
+        assert_eq!(
+            (zone(&g, behemoth), zone(&g, courser)),
+            (Zone::Battlefield, Zone::Graveyard)
+        );
+        turn_of(&mut g, 0);
+        assert!(
+            !g.keywords(behemoth).has(Keywords::INDESTRUCTIBLE),
+            "until end of turn"
+        );
     }
 }

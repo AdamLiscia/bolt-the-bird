@@ -107,6 +107,8 @@ pub enum W3cDCount {
     CreaturesAttackingYou,
     /// Each counter this resolution removed (Mutated Cultist; `W3cHState::removed`).
     CountersRemoved,
+    /// The total mana value of the noncreature enchantments you control (Nyxborn Behemoth).
+    ManaValueOfYourNoncreatureEnchantments,
 }
 
 /// Permanents a lane D count counts.
@@ -786,6 +788,11 @@ impl Game {
                     .count()
             }),
             W3cDCount::CountersRemoved => self.w3ch.removed.max(0) as usize,
+            W3cDCount::ManaValueOfYourNoncreatureEnchantments => self
+                .permanents(p)
+                .filter(|&x| self.types_of(x).enchantment && !self.types_of(x).creature)
+                .map(|x| self.w3ca_mana_value(x).max(0) as usize)
+                .sum(),
             W3cDCount::OtherArtifactsYouControl => self
                 .permanents(p)
                 .filter(|&x| x != source && self.types_of(x).artifact)
