@@ -5,3 +5,5 @@ Myr Battlesphere	bugs13 1: what it has tapped becomes tapped
 Rust Elemental	bugs13 1: what it has tapped becomes tapped
 @text	\b[Rr]egenerates?\b	bugs13 1: a regenerated permanent becomes tapped
 @text	\bbecomes? tapped\b	bugs13 1: becoming tapped by regeneration, Charismatic Conqueror, Myr Battlesphere, Rust Elemental
+# 2: X is its last known power once it has left
+Ashroot Animist	bugs13 2: X is its last known power once it has left

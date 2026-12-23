@@ -24,6 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+mod w4c_bugs13;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -34661,7 +34662,7 @@ impl Game {
             }
             Effect::ExtraTurn => self.extra_turns.push(item.controller),
             Effect::PumpBySourcePower(n) => {
-                let x = self.power(src);
+                let x = self.w4bugs13_source_power(item); // game/w4c_bugs13.rs
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     let zcc = self.obj(id).zcc;
                     self.until_eot.push(Modifier {
