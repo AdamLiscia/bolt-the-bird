@@ -441,3 +441,30 @@ fn a_granted_ability_keeps_its_sorcery_timing() {
         }
     }
 }
+
+// ---- Fault 5: a granted ability needs a legal target (CR 601.2c, 602.2b) ----
+
+#[test]
+fn a_granted_ability_without_a_target_isnt_offered() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let land = put(&mut g, 0, "Forest");
+        let aura = put(&mut g, 0, "Footfall Crater");
+        attach(&mut g, aura, land);
+        assert!(!can(&g, Action::Activate(aura, 0)), "no creature anywhere");
+        let theirs = put(&mut g, q, "Elvish Mystic");
+        assert!(can(&g, Action::Activate(aura, 0)));
+        act(&mut g, Action::Activate(aura, 0));
+        assert_eq!(object_targets(&g), vec![theirs]);
+        settle(&mut g);
+        assert!(g.keywords(theirs).has(Keywords::TRAMPLE));
+
+        // One that targets nothing needs no creature.
+        let mut g = multi(n);
+        let land = put(&mut g, 0, "Forest");
+        let nest = put(&mut g, 0, "Squirrel Nest");
+        attach(&mut g, nest, land);
+        activate(&mut g, nest, 0, first);
+        assert_eq!(token_count(&g, 0), 1);
+    }
+}
