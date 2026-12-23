@@ -218,14 +218,12 @@ pub(super) fn script(name: &str) -> Option<Script> {
         ),
         "Heroes in a Half Shell" => s(
             &[
-                "Vigilance, menace, trample, haste",
                 "Whenever one or more Mutants, Ninjas, and/or Turtles you control deal combat damage to a player, put a +1/+1 counter on each of those creatures and draw a card.",
             ],
             |d, _| on(d, When::W4cBatch(&HEROES), vec![], vec![g1(E::CounterOnEachOfThose), draw(1)]),
         ),
         "Shiko and Narset, Unified" => s(
             &[
-                "Flying, vigilance",
                 "Flurry — Whenever you cast your second spell each turn, copy that spell if it targets a permanent or player, and you may choose new targets for the copy. If you don't copy a spell this way, draw a card.",
             ],
             |d, _| flurry(d, vec![], vec![g1(E::CopySpellThatTargetsElseDraw)]),
@@ -261,7 +259,6 @@ pub(super) fn script(name: &str) -> Option<Script> {
         ),
         "Satya, Aetherflux Genius" => s(
             &[
-                "Menace, haste",
                 "Whenever Satya attacks, create a tapped and attacking token that's a copy of up to one other target nontoken creature you control. You get {E}{E} . At the beginning of the next end step, sacrifice that token unless you pay an amount of {E} equal to its mana value.",
             ],
             |d, _| {
@@ -322,7 +319,6 @@ pub(super) fn script(name: &str) -> Option<Script> {
         "Sidar Jabari of Zhalfir" => s(
             &[
                 "Eminence — Whenever you attack with one or more Knights, if Sidar Jabari is in the command zone or on the battlefield, draw a card, then discard a card.",
-                "Flying, first strike",
                 "Whenever Sidar Jabari deals combat damage to a player, return target Knight creature card from your graveyard to the battlefield.",
             ],
             |d, _| {
@@ -341,7 +337,6 @@ pub(super) fn script(name: &str) -> Option<Script> {
         ),
         "Éowyn, Shieldmaiden" => s(
             &[
-                "First strike",
                 "At the beginning of combat on your turn, if another Human entered the battlefield under your control this turn, create two 2/2 red Human Knight creature tokens with trample and haste. Then if you control six or more Humans, draw a card.",
             ],
             |d, t| {
@@ -352,7 +347,6 @@ pub(super) fn script(name: &str) -> Option<Script> {
         ),
         "Osgir, the Reconstructor" => s(
             &[
-                "Vigilance",
                 "{1}, Sacrifice an artifact: Target creature you control gets +2/+0 until end of turn.",
                 "{X}, {T}, Exile an artifact card with mana value X from your graveyard: Create two tokens that are copies of the exiled card. Activate only as a sorcery.",
             ],
