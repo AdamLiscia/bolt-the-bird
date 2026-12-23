@@ -4814,4 +4814,47 @@ pub struct W3cFExt {
     /// Squad (CR 702.157): `ManaExt::multikicker` is the squad cost, not a kicker, and the
     /// `When::W3cFSquadEnters` trigger makes the copies.
     pub squad: bool,
+    /// "Other legendary creatures you control have exploit." (Colonel Autumn; CR 702.110)
+    pub legends_exploit: bool,
+    /// "Creature tokens you control have training." (Elder Arthur Maxson; CR 702.149)
+    pub tokens_train: bool,
+    /// "If a creature you control would connive, instead you draw a card, then that creature
+    /// connives." (Leader, Super-Genius)
+    pub connive_draws: bool,
+    /// An Aura or Equipment whose creature connives as it deals combat damage to a player.
+    pub hit_connives: HitConnives,
+    /// "As long as enchanted creature is attacking alone, it can't be blocked." (Security Bypass)
+    pub attached_unblockable_alone: bool,
+    /// "[Quality] offering" (CR 702.48).
+    pub offering: Option<Offering>,
+    /// "Creatures attacking your opponents have double strike." (Blast-Furnace Hellkite)
+    pub attackers_double_strike: bool,
+    /// "Creature spells you cast have demonstrate." (Silverquill Lecturer)
+    pub creatures_demonstrate: bool,
+    /// "The first spell you cast from anywhere other than your hand each turn has demonstrate." (The
+    /// Twelfth Doctor)
+    pub first_elsewhere_demonstrates: bool,
+}
+
+/// What an Aura or Equipment does as its creature deals combat damage to a player
+/// ([`W3cFExt::hit_connives`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HitConnives {
+    #[default]
+    None,
+    /// "Enchanted creature has 'Whenever this creature deals combat damage to a player, it
+    /// connives.'" (Security Bypass): the creature's trigger, its controller's.
+    CreatureHas,
+    /// "Whenever equipped creature deals combat damage to a player, it connives X, where X is the
+    /// amount of damage it dealt to that player." (Mask of the Schemer): the Equipment's trigger.
+    ByAmount,
+}
+
+/// What an offering card may have sacrificed ([`W3cFExt::offering`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Offering {
+    /// "Artifact offering"
+    Artifact,
+    /// "[Subtype] offering"
+    Subtype(&'static str),
 }

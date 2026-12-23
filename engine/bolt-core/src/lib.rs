@@ -36,12 +36,12 @@ pub use card::LpXExt;
 pub use card::MpPbExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
-pub use card::W3cFExt;
 pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
 };
 pub use card::{ChaosHook, GrowPcExt, GrowPdExt, LpPcExt, MpMbExt, MpPcExt, MpPcRole};
+pub use card::{HitConnives, Offering, W3cFExt};
 pub use card::{LpGuCost, LpGuExt, LpPdExt};
 pub use card::{LpPbExt, LpPbGrant, LpPbManaUse};
 pub use card::{LpVActivated, LpVExt};

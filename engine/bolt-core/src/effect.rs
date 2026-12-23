@@ -363,6 +363,8 @@ pub enum LpPdCheck {
     /// "creature that has an activated ability with {T} in its cost" (Magewright's Stone): its
     /// printed activated abilities, mana abilities included.
     HasTapActivatedAbility,
+    /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
+    W3cFSpellWithX,
 }
 
 impl Filter {
@@ -5089,6 +5091,12 @@ pub enum StaticCondition {
     /// Lane PB: you control at least `.1` permanents with printed subtype `.0` (Gatebreaker Ram:
     /// two or more Gates).
     LpPbControlSubtypeAtLeast(&'static str, u8),
+    /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
+    /// control this turn" (game/w3c_f.rs).
+    W3cFCelebration,
+    /// "as long as an artifact entered the battlefield under your control this turn" (Sentinel Sarah
+    /// Lyons; game/w3c_f.rs).
+    W3cFArtifactEntered,
 }
 
 /// A static ability that changes characteristics (CR 604, 613 layers 6 and 7c).
@@ -5480,6 +5488,12 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Celebration (an ability word, CR 207.2c): "if two or more nonland permanents entered the
+    /// battlefield under your control this turn" (game/w3c_f.rs).
+    W3cFCelebration,
+    /// Revolt (an ability word, CR 207.2c): "if a permanent left the battlefield under your control
+    /// this turn" (game/w3c_f.rs).
+    W3cFRevolt,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6504,6 +6518,36 @@ pub enum When {
     /// "Whenever a creature token you control enters" (Securitron Squadron), the source itself
     /// included; with a triggering filter, that token.
     W3cFCreatureTokenYouControlEnters,
+    /// Valiant (an ability word, CR 207.2c): "Whenever this creature becomes the target of a spell
+    /// or ability you control for the first time each turn".
+    W3cFValiant,
+    /// Exploit's "When this creature enters" (CR 702.110a), its source remembered as the object
+    /// that entered.
+    W3cFExploitEnters,
+    /// "When this creature exploits a creature" (CR 702.110b).
+    W3cFExploits,
+    /// "Whenever a creature you control exploits a creature" (Colonel Autumn).
+    W3cFYourCreatureExploits,
+    /// Battalion (an ability word, CR 207.2c): "Whenever this creature and at least two other
+    /// creatures attack".
+    W3cFBattalion,
+    /// Training (CR 702.149a): "Whenever this creature and at least one other creature with power
+    /// greater than this creature's power attack".
+    W3cFTraining,
+    /// "Whenever you sacrifice a Clue or Food" (Jenny Flint), once for a permanent that's both.
+    W3cFYouSacrificeClueOrFood,
+    /// "Whenever a creature you control connives" (CR 701.50f): once the process is complete, that
+    /// creature as the triggering object.
+    W3cFYourCreatureConnives,
+    /// "Whenever another [subtype] you control enters", that permanent as the triggering object.
+    W3cFAnotherYouControlEnters(&'static str),
+    /// "Whenever a permanent is put into an opponent's graveyard" (Patron of the Nezumi), tokens
+    /// included; `about` is that player.
+    W3cFPermanentToOpponentsGraveyard,
+    /// "Whenever you copy a spell" (The Twelfth Doctor), each copy put onto the stack.
+    W3cFYouCopySpell,
+    /// "Whenever you discard one or more land cards" (Doctor Doom), once for a simultaneous batch.
+    W3cFYouDiscardOneOrMoreLands,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -8801,4 +8845,117 @@ pub enum W3cFEffect {
         power: i32,
         toughness: i32,
     },
+    /// Heartfire Hero, as it died: "it deals damage equal to its power to each opponent" (its power
+    /// as it last existed on the battlefield, CR 603.10a).
+    LastPowerToEachOpponent,
+    /// Whiskervale Forerunner: "look at the top five cards of your library. You may reveal a
+    /// creature card with mana value 3 or less from among them. You may put it onto the battlefield
+    /// if it's your turn. If you don't put it onto the battlefield, put it into your hand. Put the
+    /// rest on the bottom of your library in a random order."
+    ForerunnerLook,
+    /// Aid from the Cowl: "reveal the top card of your library. If it's a permanent card, you may put
+    /// it onto the battlefield. Otherwise, you may put it on the bottom of your library." (By its
+    /// ruling, "otherwise" is also a permanent card you choose not to put onto the battlefield.)
+    CowlReveal,
+    /// Exploit (CR 702.110a): "you may sacrifice a creature."
+    Exploit,
+    /// Legion Loyalist: the creatures you control "can't be blocked by creature tokens this turn".
+    YoursCantBeBlockedByTokens,
+    /// "you may put a creature card with mana value X or less from your hand onto the battlefield
+    /// tapped and attacking, where X is [this creature]'s power" (Paladin Elizabeth Taggerdy). You
+    /// choose the player, planeswalker or battle it attacks (CR 508.4).
+    CreatureFromHandAttackingMvAtMostPower,
+    /// The source deals damage equal to the number of artifacts you control to the player in `slot`.
+    DamagePerYourArtifact { slot: u8 },
+    /// Sontaran General: goad the creature in `slot` until your next turn; it can't block this turn.
+    GoadCantBlockThisTurn { slot: u8 },
+    /// Encore (CR 702.141a), an ability of the card in a graveyard (`Activated::from_graveyard`,
+    /// `exile_self`, `sorcery`): "For each opponent, create a token that's a copy of this card that
+    /// attacks that opponent this turn if able. The tokens gain haste. Sacrifice them at the
+    /// beginning of the next end step."
+    Encore,
+    /// Encore's delayed trigger: sacrifice the tokens of the trigger's amount (which activation).
+    EncoreSacrifice,
+    /// Coastline Marauders, attacking: "it gets +1/+0 until end of turn for each land defending
+    /// player controls."
+    PumpSelfPerDefendersLand,
+    /// Kangee's Lieutenant: "attacking creatures with flying get +1/+1 until end of turn", every
+    /// player's.
+    PumpAttackersWithFlying,
+    /// Partner with [name] (CR 702.124j): the player in `slot` "may put [name] into their hand from
+    /// their library, then shuffle."
+    PartnerWith { slot: u8, name: &'static [&'static str] },
+    /// The creature in `slot` connives (CR 701.50a), its controller drawing and discarding.
+    Connive { slot: u8 },
+    /// The creature in the trigger's `extra` connives, or `by_amount` connives the trigger's amount
+    /// (CR 701.50d).
+    ConniveExtra { by_amount: bool },
+    /// "you may have it connive. Do this only once each turn." (Baron Strucker), the one in `slot`.
+    MayConniveOnceEachTurn { slot: u8 },
+    /// Kamiz: "choose another attacking creature with lesser power [than the creature in `slot`].
+    /// That creature gains double strike until end of turn."
+    LesserAttackerDoubleStrike { slot: u8 },
+    /// "The owner of [the creature in `slot`] puts it into their library second from the top or on
+    /// the bottom" (Trickster's Stratagem).
+    OwnerPutsSecondOrBottom { slot: u8 },
+    /// Backup (CR 702.165a): "Put N +1/+1 counters on target creature. If that's another creature,
+    /// it also gains the non-backup abilities of this creature printed below this one until end of
+    /// turn.": `keywords`, and the source's triggered abilities other than backup.
+    Backup {
+        slot: u8,
+        n: i32,
+        keywords: crate::Keywords,
+    },
+    /// "That creature can't be blocked by creatures with power `power` or less this turn."
+    /// (Bright-Palm)
+    CantBeBlockedByPowerAtMost { slot: u8, power: i32 },
+    /// "Look at the top X cards of your library, where X is its power. You may put a permanent card
+    /// with mana value X or less from among them onto the battlefield. Put the rest on the bottom of
+    /// your library in a random order." (Emergent Woodwurm)
+    TopPowerPutPermanent,
+    /// "For each attacking modified creature you control, create a tapped and attacking token that's
+    /// a copy of that creature. Exile those tokens at end of combat." (Mirror-Style Master)
+    CopyAttackingModified,
+    /// Demonstrate (CR 702.144a), as the spell it's on is cast (`When::YouCastThis`): "you may copy
+    /// it and you may choose new targets for the copy. If you copy the spell, choose an opponent. That
+    /// player copies the spell and may choose new targets for that copy."
+    Demonstrate,
+    /// "Return [the card in `slot`] from your graveyard to your hand. You gain life equal to that
+    /// card's mana value. Exile [this spell]." (Healing Technique)
+    ReturnGainManaValueExileThis { slot: u8 },
+    /// "Return a creature card from your graveyard to the battlefield." (Incarnation Technique)
+    ReturnACreatureCard,
+    /// "Shuffle your library, then reveal cards from the top of it until you reveal a nonland card.
+    /// Exile that card and put the rest on the bottom of your library in a random order. You may cast
+    /// the exiled card without paying its mana cost." (Creative Technique)
+    ShuffleRevealNonlandCastFree,
+    /// "Destroy [slot]. If that permanent is destroyed this way, its controller exiles cards from the
+    /// top of their library until they exile a nonland card, then they may cast that card without
+    /// paying its mana cost." (Transforming Flourish)
+    DestroyControllerCastsFree { slot: u8 },
+    /// Each of the targets connives, one at a time in the order their controller chooses (CR
+    /// 701.50c). (Change of Plans)
+    ConniveTargets,
+    /// Each creature that convoked this spell connives, likewise (Lethal Scheme, with
+    /// `GrPcExt::remembers_convokers`).
+    ConniveConvokers,
+    /// Not scripted: the next of the creatures told to connive.
+    ConniveQueued,
+    /// "You may have any number of them phase out.", the targets (Change of Plans).
+    MayPhaseOutTargets,
+    /// "Until end of turn, target creature loses all abilities and has base power and toughness
+    /// `power`/`toughness`." (Obscura Confluence)
+    LoseAbilitiesBasePtEot { slot: u8, power: i32, toughness: i32 },
+    /// "Target player returns a creature card from their graveyard to their hand." (Obscura
+    /// Confluence), their choice.
+    PlayerReturnsCreatureCard { slot: u8 },
+    /// "Sacrifice it. If you do, exile the top N cards of your library. You may cast any number of
+    /// spells from among them without paying their mana costs. Put the rest into your hand."
+    /// (Glorious Purpose)
+    SacrificeThenCastFromTop { n: u8 },
+    /// "Instant and sorcery spells you cast this turn cost {1} less to cast." (Spellbinding Soprano)
+    SpellsCostLessThisTurn,
+    /// "You and defending player each discard a card or sacrifice a permanent. You draw a card for
+    /// each land card put into a graveyard this way." (Eumidian Wastewaker)
+    DiscardOrSacrificeEach,
 }
