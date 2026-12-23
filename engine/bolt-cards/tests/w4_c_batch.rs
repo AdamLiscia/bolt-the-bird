@@ -10,8 +10,25 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
-use common::{act, obj, resolve_all};
+use bolt_core::{
+    Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, Step, Target, Zone,
+};
+use common::{obj, resolve_all};
+
+thread_local! {
+    /// Every event `act` has seen in this test (each test has its own thread).
+    static LOG: std::cell::RefCell<Vec<Event>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The events logged since the last call.
+fn take_log() -> Vec<Event> {
+    LOG.with(|l| std::mem::take(&mut *l.borrow_mut()))
+}
+
+fn act(g: &mut Game, a: Action) {
+    let events = common::act(g, a);
+    LOG.with(|l| l.borrow_mut().extend(events));
+}
 
 fn cid(name: &str) -> usize {
     set("CMD")
@@ -625,12 +642,15 @@ fn same_either_way(n: usize, play: impl Fn(&mut Game)) -> Game {
     let game = |open: bool| {
         let mut g = multi(n);
         g.w4cbatch.on = open;
+        take_log();
         play(&mut g);
+        let log = take_log();
         assert_eq!(g.w4cbatch.on, open, "none of the lane's cards is in the game");
-        g
+        (g, log)
     };
-    let (shut, open) = (game(false), game(true));
-    assert_eq!(shut.events, open.events);
+    let ((shut, events), (open, open_events)) = (game(false), game(true));
+    assert!(!events.is_empty());
+    assert_eq!(events, open_events);
     assert_eq!(shut.legal_actions(), open.legal_actions());
     assert_eq!((life(&shut), hands(&shut)), (life(&open), hands(&open)));
     assert_eq!(shut.battlefield, open.battlefield);

@@ -168,9 +168,21 @@ fn watching(when: &'static W4cBatchWhen, n: usize) -> (Game, ObjId) {
     (g, w)
 }
 
-fn act(g: &mut Game, a: Action) -> Vec<Event> {
-    g.apply(a)
-        .unwrap_or_else(|e| panic!("{e}; legal: {:?}", g.legal_actions()))
+thread_local! {
+    /// Every event `act` has seen in this test (each test has its own thread).
+    static LOG: std::cell::RefCell<Vec<Event>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The events logged since the last call.
+fn take_log() -> Vec<Event> {
+    LOG.with(|l| std::mem::take(&mut *l.borrow_mut()))
+}
+
+fn act(g: &mut Game, a: Action) {
+    let events = g
+        .apply(a)
+        .unwrap_or_else(|e| panic!("{e}; legal: {:?}", g.legal_actions()));
+    LOG.with(|l| l.borrow_mut().extend(events));
 }
 
 fn put(g: &mut Game, p: usize, def: usize) -> ObjId {
@@ -672,20 +684,21 @@ fn existing_cards_are_unchanged_at_every_hook() {
             let other = put(&mut g, 0, OLD);
             let twice = put(&mut g, 0, TWICE);
             let rogue = put(&mut g, 0, ROGUE);
-            let mut log = Vec::new();
-            log.extend(act(&mut g, Action::Activate(old, 0)));
-            log.extend(act(&mut g, Action::Target(Target::Player(far))));
+            take_log();
+            act(&mut g, Action::Activate(old, 0));
+            act(&mut g, Action::Target(Target::Player(far)));
             while !g.items.is_empty() {
-                log.extend(act(&mut g, Action::PassPriority));
+                act(&mut g, Action::PassPriority);
             }
             let last = if n == 2 { 1 } else { 3 };
             let seen = fight(&mut g, &[(other, far), (twice, far), (rogue, last)], &[]);
             let hands: Vec<usize> = (0..n).map(|p| g.players[p].hand.len()).collect();
             let life: Vec<i32> = (0..n).map(|p| g.players[p].life).collect();
-            (log, g.events.clone(), seen, hands, life)
+            (take_log(), seen, hands, life)
         };
         let shut = play(false);
-        assert!(shut.2.len() >= 8, "the old triggers happened");
+        assert!(!shut.0.is_empty());
+        assert!(shut.1.len() >= 8, "the old triggers happened");
         assert_eq!(shut, play(true));
     }
 }
