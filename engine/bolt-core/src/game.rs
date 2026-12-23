@@ -189,6 +189,10 @@ pub mod w4c_prevent;
 pub mod w4c_restrict;
 // Push 4 core: triggers on damage, with its amount (game/w4c_dmgtrig.rs).
 pub mod w4c_dmgtrig;
+// Push 4 core, lane p1: dying and leaving as it last was (game/w4c_p1.rs).
+pub mod w4c_p1;
+// Push 4 core, lane dietrig: more of those triggers (game/w4c_dietrig.rs).
+pub mod w4c_dietrig;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -444,6 +448,8 @@ pub struct Object {
     pub counters_put_turn: u32,
     /// The counters it had when it last left the battlefield: +1/+1, stun and keyword counters.
     pub last_counters: (i32, i32, Keywords),
+    /// Coin and bounty counters on it (game/w4c_dietrig.rs).
+    pub w4cdr_counters: [u8; 2],
     /// The card an ability of this permanent exiled and refers back to (Severance Priest).
     pub linked_card: Option<ObjId>,
     /// A finality counter: if it would die, it's exiled instead.
@@ -663,6 +669,8 @@ pub struct TypeChange {
     /// "Becomes a [color] [subtype] creature" (Oko, Thief of Crowns' +1): it loses all other card
     /// types and creature types (layer 4, CR 205.1b); supertypes and other subtypes stay.
     pub creature_form: Option<&'static str>,
+    /// With `creature_form`: an artifact, and no longer a creature (game/w4c_p1.rs).
+    pub w4cp1_only_artifact: bool,
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
@@ -2724,6 +2732,8 @@ pub enum LpPbWhy {
     W4cRestrictPick(w4c_restrict::W4cRestrictAsk),
     /// Cards push 4, lane actcost (game/w4c_actcost.rs): see [`w4c_actcost::W4cActcostAsk`].
     W4cActcostPick(w4c_actcost::W4cActcostAsk),
+    /// Push 4 core, lane p1 (game/w4c_p1.rs): which question is in the `W4cP1Ask`.
+    W4cP1Pick(w4c_p1::W4cP1Ask),
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
@@ -3707,6 +3717,10 @@ pub struct Game {
     pub w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState,
     /// Push 4 lane "tokpieces" (game/w4c_tokpieces.rs).
     pub w4c_tok: w4c_tokpieces::W4cTokState,
+    /// Push 4 core, lane p1 (game/w4c_p1.rs).
+    pub w4p1: w4c_p1::W4cP1State,
+    /// Push 4 core, lane dietrig (game/w4c_dietrig.rs).
+    pub w4dr: w4c_dietrig::W4cDrState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4251,6 +4265,8 @@ impl Game {
             w4rs: w4c_restrict::W4cRestrictState::default(),
             w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState::default(),
             w4c_tok: w4c_tokpieces::W4cTokState::default(),
+            w4p1: w4c_p1::W4cP1State::default(),
+            w4dr: w4c_dietrig::W4cDrState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4474,6 +4490,7 @@ impl Game {
         self.w4c_p5_note_def(def); // game/w4c_p5.rs
         self.w4rs_note_def(def); // game/w4c_restrict.rs
         self.w4ca_note(def); // game/w4c_actcost.rs
+        self.w4cp1_note_def(def); // game/w4c_p1.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w4c2_note_def(def); // game/w4c_c2.rs
@@ -4569,6 +4586,7 @@ impl Game {
             once_each_turn: 0,
             counters_put_turn: 0,
             last_counters: (0, 0, Keywords::NONE),
+            w4cdr_counters: [0; 2],
             linked_card: None,
             finality: false,
             enters_with_finality: false,
@@ -4833,6 +4851,14 @@ impl Game {
         }
         if self.treasure_form(id) {
             // Vraska's -2: "loses all other card types" (supertypes stay, CR 205.1b).
+            t = Types {
+                artifact: true,
+                legendary: t.legendary,
+                snow: t.snow,
+                ..Types::default()
+            };
+        }
+        if self.w4p1.on && self.w4cp1_only_artifact(id) {
             t = Types {
                 artifact: true,
                 legendary: t.legendary,
@@ -6811,6 +6837,7 @@ impl Game {
             + if self.grpd.on { self.grpd_power_bonus(id) as i64 } else { 0 } // Rising of the Day (game/gr_pd.rs)
             + if self.grpc.on { self.grpc11_power_bonus(id) as i64 } else { 0 } // Rielle
             + if self.w4fe.on { self.w4fe_power_bonus(id) as i64 } else { 0 } // Drach'Nyen (game/w4c_fromexile.rs)
+            + if self.w4dr.on { self.w4cdr_emblem_power(id) as i64 } else { 0 } // Sorin's emblem
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
@@ -7206,6 +7233,10 @@ impl Game {
         if o.lore > 0 {
             v.push(14);
         }
+        if self.w4dr.on {
+            // Coin and bounty counters (game/w4c_dietrig.rs).
+            v.extend((15..=16).filter(|&k: &u8| o.w4cdr_counters[k as usize - 15] > 0));
+        }
         v
     }
 
@@ -7280,6 +7311,7 @@ impl Game {
             12 if o.shield_counters > 0 => o.shield_counters -= 1,
             13 if o.loyalty > 0 => o.loyalty -= 1,
             14 if o.lore > 0 => o.lore -= 1,
+            15 | 16 if o.w4cdr_counters[k as usize - 15] > 0 => o.w4cdr_counters[k as usize - 15] -= 1,
             _ => return false,
         }
         true
@@ -7330,6 +7362,10 @@ impl Game {
             11 => o.time_counters = o.time_counters.saturating_add(1),
             12 => o.shield_counters = o.shield_counters.saturating_add(1),
             13 => o.loyalty += 1,
+            15 | 16 => {
+                let n = &mut o.w4cdr_counters[k as usize - 15];
+                *n = n.saturating_add(1);
+            }
             _ => return 0,
         }
         1
@@ -7366,6 +7402,7 @@ impl Game {
             || o.keyword_counters != Keywords::NONE
             || o.finality
             || o.decayed
+            || (self.w4dr.on && o.w4cdr_counters != [0; 2]) // game/w4c_dietrig.rs
     }
 
     /// "Can't be countered": printed, or from an effect as it was cast.
@@ -8337,6 +8374,9 @@ impl Game {
             let (t, n) = self.clues_sacrificed[p];
             self.clues_sacrificed[p] = (turn, if t == turn { n } else { 0 } + 1);
         }
+        if self.w4p1.on {
+            self.w4cp1_sacrificed(id, p); // game/w4c_p1.rs
+        }
         if self.w3cf.on {
             self.w3cf_sacrificed(id, p); // Jenny Flint (game/w3c_f.rs)
         }
@@ -8936,6 +8976,9 @@ impl Game {
         if self.w4r4.on && from == Zone::Battlefield {
             self.w4r4_leaving(id); // game/w4c_ready4.rs
         }
+        if self.w4p1.on && from == Zone::Battlefield {
+            self.w4cp1_leaving(id, to, lpx_uncommanded); // game/w4c_p1.rs
+        }
         if from == Zone::Battlefield {
             let p = self.power(id);
             self.obj_mut(id).last_power = p;
@@ -9055,6 +9098,9 @@ impl Game {
             {
                 self.lppa.graveyard_triggers.push(id); // Spit Flame (game/lp_pa.rs)
             }
+        }
+        if self.w4dr.on && to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
+            self.w4cdr_card_to_graveyard(id); // game/w4c_dietrig.rs
         }
         if to == Zone::Graveyard && from == Zone::Battlefield {
             self.fire_source(id, When::ThisPutIntoGraveyardFromBattlefield); // the Wicked Role
@@ -10720,6 +10766,9 @@ impl Game {
                     self.lph_died_transformed(id, last_controller); // Polukranos (game/lp_h.rs)
                 }
             }
+        }
+        if self.w4p1.on && from == Zone::Battlefield {
+            self.w4cp1_left(id); // game/w4c_p1.rs
         }
     }
 
@@ -18987,6 +19036,9 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        if self.w4p1.on {
+            self.w4cp1_acts(); // game/w4c_p1.rs
+        }
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
@@ -22506,6 +22558,9 @@ impl Game {
             }
             if self.w4copy2.on {
                 self.w4copy2_next_effect(e); // Spirit of Resilience (game/w4c_copy2.rs)
+            }
+            if self.w4p1.on {
+                self.w4cp1_effect_begins(&item, e); // game/w4c_p1.rs
             }
             self.run_effect(&item, &legal, e);
         }
@@ -36305,6 +36360,8 @@ impl Game {
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::LaneW4cRestrict(e) => self.w4rs_effect(item, legal, e),
             Effect::LaneW4cActcost(e) => self.w4ca_effect(item, legal, e),
+            Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
+            Effect::LaneW4cDr(e) => self.w4cdr_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
@@ -40255,6 +40312,7 @@ impl Game {
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
             }
+            Some(Condition::W4cP1CreatureDiedUnderOpponent) => self.w4cp1_died_under_opponent(controller),
             Some(Condition::GrPdCreatureCardsInYourGraveyardAtLeast(n)) => {
                 self.players[controller]
                     .graveyard
@@ -41832,6 +41890,9 @@ impl Game {
                 }
                 if !self.lppa.end_returns.is_empty() || !self.lppa.end_attach.is_empty() {
                     self.lppa_end_step_returns(); // Marchesa, Gift of Immortality (game/lp_pa.rs)
+                }
+                if self.w4p1.on {
+                    self.w4cp1_end_step(); // game/w4c_p1.rs
                 }
                 if self.w3cf.on {
                     self.w3cf_end_step(); // encore (game/w3c_f.rs)
@@ -43544,6 +43605,9 @@ impl Game {
             if self.w4cp2.on {
                 self.w4cp2_refresh(); // game/w4c_p2.rs
             }
+            if self.w4p1.on {
+                self.w4cp1_before_sbas(); // game/w4c_p1.rs
+            }
             self.work();
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
@@ -43655,6 +43719,8 @@ impl Game {
                         Some(f) if f.with_another_aura && self.auras_attached_except(t, Some(id)) == 0 => {
                             false
                         }
+                        // "Enchant permanent" (Curator's Ward; game/w4c_p1.rs).
+                        Some(f) if self.w4p1.on && f.any_permanent && self.def_of(id).aura => true,
                         Some(f) if self.def_of(id).aura => {
                             (ty.creature && f.creatures)
                                 || (ty.land && f.lands)

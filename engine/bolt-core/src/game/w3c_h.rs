@@ -79,6 +79,8 @@ pub enum W3cHAsk {
     RemoveKind,
     /// `Pick` the permanent to move counters from; `No`: no more.
     MoveFrom,
+    /// `Mode(kind)`: move one counter of this kind from `source`; `No`: no more (lane dietrig).
+    MoveKind,
     /// `Mode(n)`: how many counters move from `source`.
     MoveHowMany,
     /// `Mode(kind)`: the kind of counter to take off `source`, a creature, as a cost.
@@ -278,6 +280,7 @@ impl Game {
                     11 => i32::from(o.time_counters),
                     12 => i32::from(o.shield_counters),
                     13 => o.loyalty,
+                    15 | 16 => i32::from(o.w4cdr_counters[k as usize - 15]),
                     _ => i32::from(o.lore),
                 };
                 (k, n)
@@ -511,6 +514,7 @@ impl Game {
             12 => o.shield_counters -= n as u8,
             13 => o.loyalty -= n,
             14 => o.lore = o.lore.saturating_sub(small(n)),
+            15 | 16 => o.w4cdr_counters[k as usize - 15] -= small(n),
             FINALITY => o.finality = false,
             DECAYED => o.decayed = false,
             CORPSE => o.corpse_counter = false,
@@ -616,6 +620,7 @@ impl Game {
         let ask = match k.op {
             W3cHOp::Remove if named => W3cHAsk::RemoveKind,
             W3cHOp::Remove => W3cHAsk::RemoveFrom,
+            W3cHOp::MoveTo(_) if named && !k.by_number => W3cHAsk::MoveKind,
             W3cHOp::MoveTo(_) if named => W3cHAsk::MoveHowMany,
             W3cHOp::MoveTo(_) => W3cHAsk::MoveFrom,
             W3cHOp::Cost { .. } => W3cHAsk::CostKind,
@@ -1131,6 +1136,19 @@ impl Game {
                 k.may_stop = true;
                 k.by_number = true;
                 self.w3ch_start(k);
+            }
+            W3cHEffect::MoveAnyBetweenSlots { from, to } => {
+                self.w3ch.removed = 0;
+                if let (Some(a), Some(b)) = (
+                    Game::slot_object(item, legal, from),
+                    Game::slot_object(item, legal, to),
+                ) {
+                    let mut k = W3cHPick::new(W3cHOp::MoveTo(b), src, p);
+                    k.from = vec![a];
+                    k.left = i32::MAX;
+                    k.may_stop = true;
+                    self.w3ch_start(k);
+                }
             }
             W3cHEffect::MoveOneFromSource { kind, to, becomes } => {
                 self.w3ch.removed = 0;

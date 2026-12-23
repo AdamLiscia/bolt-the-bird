@@ -4186,6 +4186,10 @@ pub enum Effect {
     LaneW4cDmgtrig(crate::game::w4c_dmgtrig::W4cDmgtrigEffect),
     /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
     LaneW4cActcost(crate::game::w4c_actcost::W4cActcostEffect),
+    /// Push 4 core, lane p1 (game/w4c_p1.rs).
+    LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
+    /// Push 4 core, lane dietrig (game/w4c_dietrig.rs).
+    LaneW4cDr(crate::game::w4c_dietrig::W4cDrEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -5270,6 +5274,8 @@ pub enum EmblemKind {
     /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
     /// pool-grow r9, `Game::g9_keywords`)
     G9DomriRade,
+    /// "Creatures you control get +N/+0." (Sorin, Lord of Innistrad; game/w4c_dietrig.rs)
+    W4cDrPlusPower(i32),
 }
 
 /// Which looked-at card may be picked.
@@ -5604,6 +5610,8 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 4 core, lane p1: a creature died under an opponent's control this turn.
+    W4cP1CreatureDiedUnderOpponent,
     /// Push 3 core, lane K: the defending player of the source (an attacker) controls more lands
     /// than you (Aerial Surveyor; CR 506.2, 508.5). Two players: the opponent, as
     /// `OpponentControlsMoreLands` (game/w3c_k.rs).
@@ -6677,6 +6685,11 @@ pub enum When {
     /// Push 4 core, dmgtrig: a creature deals or is dealt damage, combat or not, once for each damage
     /// event, with the amount (game/w4c_dmgtrig.rs).
     LaneW4cDmgtrig(crate::game::w4c_dmgtrig::DmgTrig),
+    /// Push 4 core, lane p1: a permanent dying or leaving, as it last was (game/w4c_p1.rs).
+    LaneW4cP1(crate::game::w4c_p1::W4cP1When),
+    /// "Whenever a land card is put into your graveyard from anywhere", once for each
+    /// (game/w4c_dietrig.rs).
+    W4cDrLandCardToYourGraveyard,
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
@@ -10000,6 +10013,9 @@ pub enum W3cHEffect {
     RemoveAllBut { kinds: W3cHKinds, keep: i32 },
     /// "Move all counters from [slot] onto [slot]" (CR 122.5).
     MoveAll { from: u8, to: u8 },
+    /// "Move any number of counters from [slot] onto [slot]", one at a time, the kind named each time
+    /// (lane dietrig; Resourceful Defense).
+    MoveAnyBetweenSlots { from: u8, to: u8 },
     /// "Move any number of [kind] counters from [set] onto" the source.
     MoveAnyOntoSource { set: W3cHSet, kind: W3cHKinds },
     /// "Move a [kind] counter from" the source "onto" the slot, where that kind is numbered
