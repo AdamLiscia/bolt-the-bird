@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane TYPES2: changed creature types and lost abilities.
+pub mod w4c_types2;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -3648,6 +3650,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core, lane SINGLES (game/w4c_singles.rs).
     pub w4c_singles: w4c_singles::W4cSinglesState,
+    /// Push 4 core, lane TYPES2 (game/w4c_types2.rs).
+    pub w4c_types2: w4c_types2::W4cTypes2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4162,6 +4166,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4c_singles: w4c_singles::W4cSinglesState::default(),
+            w4c_types2: w4c_types2::W4cTypes2State::default(),
         }
     }
 
@@ -4359,6 +4364,7 @@ impl Game {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
         self.w4c_singles_note_def(def); // game/w4c_singles.rs
+        self.w4c_types2_note_def(def); // game/w4c_types2.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
@@ -4677,6 +4683,9 @@ impl Game {
         }
         if !self.lppa.impending.is_empty() && self.lppa_impending_now(id) {
             t.creature = false; // impending (CR 702.176a; game/lp_pa.rs)
+        }
+        if !self.w4c_types2.not_creatures.is_empty() && self.w4c_types2_not_creature(id) {
+            t.creature = false; // Blink's Alien Angel (game/w4c_types2.rs)
         }
         // The common case: nothing on the battlefield changes types.
         if self.bello_animates(id) {
@@ -5033,6 +5042,7 @@ impl Game {
             .chain(unique)
             .chain(self.lpg_granted_activated(id)) // Rain of Filth (game/lp_g.rs)
             .chain(self.lppa_granted_activated(id)) // Banishing Knack (game/lp_pa.rs)
+            .chain(self.w4c_types2_granted(id)) // Arlinn's emblem (game/w4c_types2.rs)
     }
 
     /// Activated abilities its own card lends a copy that keeps them (`Activated::copy_only`).
@@ -5272,6 +5282,11 @@ impl Game {
             }
             if creature_type {
                 return false;
+            }
+        }
+        if creature_type && !self.w4c_types2.forms.is_empty() {
+            if let Some(has) = self.w4c_types2_has_type(id, s) {
+                return has; // Turn to Frog (game/w4c_types2.rs)
             }
         }
         if creature_type {
@@ -5855,6 +5870,11 @@ impl Game {
             k
         } else {
             self.lppa_keywords(id, k) // Scion of Draco (game/lp_pa.rs)
+        };
+        let k = if self.w4c_types2.on {
+            self.w4c_types2_keywords(id, k) // Arlinn's emblem (game/w4c_types2.rs)
+        } else {
+            k
         };
         // The Archetypes, Domri Rade's emblem (pool-grow r9, game/grow9.rs).
         let k = if self.lppb.g9.kw_seen {
@@ -10684,6 +10704,8 @@ impl Game {
                     .filter(|&w| self.types_of(w).planeswalker)
                     .filter(|&w| !self.lpcl_cant_be_attacked(w)) // The Aetherspark (game/lp_cl.rs)
                     .collect();
+                // The Eternal Wanderer (game/w4c_types2.rs).
+                let walkers = self.w4c_types2_attackable(walkers);
                 // CR 310: a battle can be attacked by anyone but its protector (a Siege's
                 // controller and its allies; 1v1, the battles you control).
                 let battles: Vec<ObjId> = self
@@ -10966,6 +10988,9 @@ impl Game {
         // Its source changed since it was activated: the granted ability it was.
         if let Some(a) = self.lpdk_granted_foretell_was(id, n) {
             return a;
+        }
+        if let Some(a) = self.w4c_types2_granted_before(id) {
+            return a; // Arlinn's emblem (game/w4c_types2.rs)
         }
         if self.granted_fight.iter().any(|e| e.0 == id) {
             granted_fight_ability()
@@ -35696,6 +35721,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cSingles(e) => self.w4c_singles_effect(item, legal, e), // game/w4c_singles.rs
+            Effect::LaneW4cTypes2(e) => self.w4c_types2_effect(item, legal, e), // game/w4c_types2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40768,6 +40794,7 @@ impl Game {
                     self.w3cg_untap_step(a); // Pollen Lullaby (game/w3c_g.rs)
                 }
                 let savor = std::mem::take(&mut self.skip_next_untap[a]);
+                let savor = savor || self.w4c_types2_skips_untap(a); // Brine Elemental (game/w4c_types2.rs)
                 if savor || (!self.lppa.watch.is_empty() && self.lppa_skip_untap()) {
                     for id in self.permanents(a).collect::<Vec<_>>() {
                         self.obj_mut(id).skip_untap = true;
@@ -41168,6 +41195,9 @@ impl Game {
                 }
                 if self.w3cf.on {
                     self.w3cf_end_step(); // encore (game/w3c_f.rs)
+                }
+                if !self.w4c_types2.returns.is_empty() {
+                    self.w4c_types2_end_step(a); // The Eternal Wanderer (game/w4c_types2.rs)
                 }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
@@ -42969,6 +42999,11 @@ impl Game {
                     self.players[p].life = 1;
                     self.players[p].drew_from_empty = false;
                     continue;
+                }
+                if protected && self.w4c_types2.on {
+                    // CR 704.5b looks only at draws since the last check: Abyssal Persecutor leaving
+                    // later doesn't bring this one back (game/w4c_types2.rs).
+                    self.players[p].drew_from_empty = false;
                 }
                 let pl = &self.players[p];
                 if !pl.lost
