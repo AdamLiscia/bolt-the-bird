@@ -8336,7 +8336,6 @@ impl Game {
     /// that could be in its place: a morph card for a morph, a foretell card for a foretold card,
     /// any card for a manifest. It doesn't keep its true identity.
     pub fn determinize(&mut self, viewer: PlayerId, seed: u64) {
-        self.w4zc2_forget_rewind(); // it knows the real cards (game/w4c_zonecast2.rs)
         let mut rng = Rng::new(seed);
         // A hidden card something still refers to (a trigger it put on the stack, a link) keeps its
         // identity: the rules already know which card it is. A face-down spell isn't pinned by its
@@ -8481,7 +8480,6 @@ impl Game {
 
     /// Events since the last call, oldest first.
     pub fn take_events(&mut self) -> Vec<Event> {
-        self.w4zc2_action_done(); // game/w4c_zonecast2.rs
         std::mem::take(&mut self.events)
     }
 
@@ -8578,15 +8576,6 @@ impl Game {
             return;
         }
         let to = if to == Zone::Battlefield && self.lpb_contained(id) {
-            if self.obj(id).zone == Zone::Exile {
-                return;
-            }
-            Zone::Exile
-        } else {
-            to
-        };
-        // Primeval Spawn (game/w4c_zonecast2.rs): "exile it instead".
-        let to = if to == Zone::Battlefield && self.w4zc2.on && self.w4zc2_exiled_instead(id) {
             if self.obj(id).zone == Zone::Exile {
                 return;
             }
@@ -9009,9 +8998,6 @@ impl Game {
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
         self.zone_triggers(id, from, to, last_controller);
-        if to == Zone::Battlefield && self.w4zc2.on {
-            self.w4zc2_entered(id, from); // game/w4c_zonecast2.rs
-        }
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
         if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
@@ -18567,7 +18553,6 @@ impl Game {
         if !self.is_legal(action) {
             return Err(RulesError::Illegal(action));
         }
-        self.w4zc2_before_action(action); // game/w4c_zonecast2.rs
         self.work = 0;
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
@@ -22006,9 +21991,6 @@ impl Game {
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
             self.run_effect(&item, &legal, e);
-            if self.w4zc2.on {
-                self.w4zc2_forget_turned_away(); // game/w4c_zonecast2.rs
-            }
         }
         if self.w4zc2.on && self.w4zc2_effects_done() {
             return; // which River Song's Diary exiles the spell (game/w4c_zonecast2.rs)
@@ -24757,10 +24739,6 @@ impl Game {
                 Some(x) => x,
                 None => return,
             };
-            // As a copy of Primeval Spawn: "exile it instead" (game/w4c_zonecast2.rs).
-            if self.w4zc2.on && self.w4zc2_never_entered(card, a) {
-                return;
-            }
             if let Action::Pick(of) = a {
                 let def = self.obj(of).def;
                 let printed = self.obj(card).def;
@@ -39896,9 +39874,6 @@ impl Game {
             def
         };
         self.last_created.clear();
-        if self.w4zc2.on && self.w4zc2_no_token(def) {
-            return; // a copy of Primeval Spawn never enters (game/w4c_zonecast2.rs)
-        }
         let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
         for _ in 0..times {
             if self.is_over() {

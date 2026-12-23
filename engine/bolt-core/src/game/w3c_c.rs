@@ -1464,10 +1464,6 @@ impl Game {
         let Some(e) = self.w3cc_enter_of(card) else {
             return;
         };
-        // As a copy of Primeval Spawn: "exile it instead" (game/w4c_zonecast2.rs).
-        if self.w4zc2.on && self.w4zc2_never_entered(card, a) {
-            return;
-        }
         let of = match a {
             Action::Pick(of) => Some(of),
             _ => None,

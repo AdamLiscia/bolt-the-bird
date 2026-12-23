@@ -538,19 +538,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].lpa_only_if = Some(Condition::CompletedDungeon);
             },
         ),
-        "Primeval Spawn" => s(
-            &[
-                "If this creature would enter and it wasn't cast or no mana was spent to cast it, exile it instead.",
-                "When this creature leaves the battlefield, exile the top ten cards of your library. You may cast any number of spells with total mana value 10 or less from among them without paying their mana costs.",
-            ],
-            |d, _| {
-                let ext = &mut d.mana_ext.w4c_zonecast2;
-                ext.on = true;
-                ext.enters_only_for_mana = true;
-                let cast = lane(W4cZonecast2Effect::ExileTopCastFreeUpTo { cards: 10, mv: 10 });
-                on(d, When::LeavesBattlefield, vec![], vec![cast]);
-            },
-        ),
         "Great Intelligence's Plan" => s(
             &["Draw three cards. Then target opponent faces a villainous choice — They discard three cards, or you may cast a spell from your hand without paying its mana cost."],
             |d, _| {
@@ -624,7 +611,6 @@ pub const W4_C_ZONECAST2_SCRIPTED: &[&str] = &[
     "Durnan of the Yawning Portal",
     "Audacious Swap",
     "Sarevok's Tome",
-    "Primeval Spawn",
     "Great Intelligence's Plan",
     "Aminatou's Augury",
     "Tlincalli Hunter // Retrieve Prey",
