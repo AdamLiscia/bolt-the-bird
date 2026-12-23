@@ -198,8 +198,12 @@ pub struct W4cCounters2State {
     /// What `kind_counters` counts on an object whose own text names no kind: (object, zone-change
     /// count, name).
     kind_names: Vec<(ObjId, u32, String)>,
+    /// Permanents whose charge counters being put now have Optimization Annex's in them already.
+    annexed: Vec<ObjId>,
     /// Creatures with Aven Mimeomancer's effect.
     feathered: Vec<(ObjId, u32)>,
+    /// Objects off the battlefield that kept their counters (Me, the Immortal).
+    kept: Vec<ObjId>,
     /// `GrantHitTrigger`s: (creature, its zone-change count, source, trigger number, turn).
     granted: Vec<(ObjId, u32, ObjId, usize, u32)>,
 }
@@ -451,6 +455,21 @@ impl Game {
         }
     }
 
+    /// `by` is about to put `n` -1/-1 counters on `id` in a way that reports nothing, or only a total
+    /// over several creatures: they can cancel +1/+1 counters, so the numbers alone don't show it.
+    pub(super) fn w4c_counters2_minus(&mut self, by: PlayerId, id: ObjId, n: i32) {
+        if n <= 0 {
+            return;
+        }
+        self.w4c_counters2_look(None, None, None); // what came before
+        let zcc = self.obj(id).zcc;
+        let seen = self.w4cc2.seen.iter_mut().find(|s| s.0 == id && s.1 == zcc);
+        if let Some((_, _, on)) = seen {
+            on.net -= n;
+            self.w4c_counters2_record(by, id, &[(1, n)]);
+        }
+    }
+
     fn w4c_counters2_record(&mut self, by: PlayerId, id: ObjId, kinds: &[(u8, i32)]) {
         if !self.types_of(id).creature {
             return;
@@ -592,6 +611,38 @@ impl Game {
     /// How many more charge counters Optimization Annex puts with those just put on `x`. "Plus one"
     /// comes before the doublers, then Vorinclex, as `Game::plus_counter_replacements` orders them.
     fn w4c_counters2_annex(&mut self, x: ObjId, by: PlayerId) -> i32 {
+        if let Some(i) = self.w4cc2.annexed.iter().position(|&a| a == x) {
+            self.w4cc2.annexed.swap_remove(i);
+            return 0; // `w4c_counters2_own_puts` counted them
+        }
+        let annexes = self.w4c_counters2_annexes(x);
+        if self.w4cc2.paying {
+            self.vorinclex_scale(by, annexes)
+        } else {
+            self.w4c_doublers_doubled(by, x, annexes)
+        }
+    }
+
+    /// How many of `x`'s own kind of counter `by` puts on it instead of `n`: Optimization Annex's "plus
+    /// one" first, then the doublers (not for a cost), then Vorinclex, all as one event, so that a halving rounds down once.
+    pub(super) fn w4c_counters2_own_puts(&mut self, by: PlayerId, x: ObjId, n: i32) -> i32 {
+        if n <= 0 {
+            return 0;
+        }
+        let more = self.w4c_counters2_annexes(x);
+        let put = if self.w4cc2.paying {
+            self.w4c_doublers_cost_puts(by, x, n + more)
+        } else {
+            self.w4c_doublers_effect_puts(by, x, n + more)
+        };
+        if more > 0 && put > 0 {
+            self.w4cc2.annexed.push(x);
+        }
+        put
+    }
+
+    /// How many Optimization Annexes add one to the charge counters put on `x`.
+    fn w4c_counters2_annexes(&mut self, x: ObjId) -> i32 {
         let controller = self.obj(x).controller;
         let annexes = self
             .permanents(controller)
@@ -600,11 +651,7 @@ impl Game {
         if annexes == 0 || !self.types_of(x).artifact || self.w4c_counters2_kind_name(x) != "charge" {
             return 0;
         }
-        if self.w4cc2.paying {
-            self.vorinclex_scale(by, annexes)
-        } else {
-            self.w4c_doublers_doubled(by, x, annexes)
-        }
+        annexes
     }
 
     /// The name of what `kind_counters` counts on `x`: its own kind; else what the source of the
@@ -635,6 +682,7 @@ impl Game {
     /// event for each creature and player, and "whenever" abilities trigger.
     pub(super) fn w4c_counters2_settle(&mut self) {
         self.w4c_counters2_look(None, None, None);
+        self.w4cc2.annexed.clear();
         if self.w4cc2.put.is_empty() {
             return;
         }
@@ -797,8 +845,39 @@ impl Game {
         stays.then(|| self.w4c_counters2_read(id))
     }
 
+    /// `id` moved from a zone off the battlefield it had kept counters in: it's a new object without
+    /// them (CR 122.2). `Game::move_to` itself clears most kinds only as a permanent leaves.
+    pub(super) fn w4c_counters2_drop_old(&mut self, id: ObjId) {
+        let Some(i) = self.w4cc2.kept.iter().position(|&x| x == id) else {
+            return;
+        };
+        self.w4cc2.kept.swap_remove(i);
+        let o = self.obj_mut(id);
+        o.counters = 0;
+        o.stun = 0;
+        o.incubation = 0;
+        o.soul = 0;
+        o.revival = 0;
+        o.fellowship = 0;
+        o.bait = 0;
+        o.quest = 0;
+        o.kind_counters = 0;
+        o.slime = 0;
+        o.time_counters = 0;
+        o.shield_counters = 0;
+        o.loyalty = 0;
+        o.lore = 0;
+        o.finality = false;
+        o.decayed = false;
+        o.corpse_counter = false;
+        o.keyword_counters = Keywords::NONE;
+    }
+
     /// `id` moved, keeping `on`. They stay: none is put.
     pub(super) fn w4c_counters2_moved(&mut self, id: ObjId, on: W4cCounters2On) {
+        if self.obj(id).zone != Zone::Battlefield {
+            self.w4cc2.kept.push(id);
+        }
         self.w4c_counters2_write(id, &on);
         let zcc = self.obj(id).zcc;
         self.w4cc2.seen.retain(|s| s.0 != id);
@@ -1024,12 +1103,7 @@ impl Game {
 
     /// `p` gains control of `x` for good and untaps it.
     fn w4c_counters2_take(&mut self, p: PlayerId, x: ObjId) {
-        let turn = self.turn;
-        if self.obj(x).controller != p {
-            let o = self.obj_mut(x);
-            o.controller = p;
-            o.since_turn = turn; // CR 302.6
-        }
+        self.lppd_give_control(x, p); // over older control effects, and out of combat (game/lp_pd.rs)
         self.untap_by_effect(x);
     }
 
