@@ -748,6 +748,7 @@ impl Game {
                 }
                 let owner = self.obj(c).owner;
                 self.obj_mut(c).face_down = true;
+                self.obj_mut(c).w4bugs3_put_face_down = true; // returned face down, not cast
                 self.lppa.forests.push(c);
                 self.move_to_under(c, owner);
                 if self.obj(c).zone != Zone::Battlefield {

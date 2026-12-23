@@ -461,6 +461,9 @@ pub struct Object {
     pub activated_turn: Option<u32>,
     /// Counters of the card's own named kind (hoofprint, acorn), which nothing else reads.
     pub kind_counters: i32,
+    /// Face down because an effect put it so (manifested, cloaked, returned by Yedora), not cast
+    /// face down: any card could be under it (CR 708.5), and it isn't a disguised one (CR 702.168).
+    pub w4bugs3_put_face_down: bool,
     /// Its mana value as the spell it was last cast as, X included (`Game::w4bugs3_spell_mv`).
     pub w4bugs3_spell_mv: u32,
     /// A copy that isn't legendary (Helm of the Host: "except the token isn't legendary").
@@ -4475,6 +4478,7 @@ impl Game {
             quest: 0,
             activated_turn: None,
             kind_counters: 0,
+            w4bugs3_put_face_down: false,
             w4bugs3_spell_mv: 0,
             not_legendary: false,
             milled_turn: 0,
@@ -8446,7 +8450,8 @@ impl Game {
             let id = o.id;
             let slot = match o.zone {
                 Zone::Battlefield | Zone::Stack if o.face_down && o.controller != viewer => {
-                    if self.defs[o.def].morph.is_some() {
+                    // Manifested: any card, morph or not, looks the same (CR 708.5).
+                    if self.defs[o.def].morph.is_some() && !o.w4bugs3_put_face_down {
                         FaceDownSlot::Morph
                     } else {
                         FaceDownSlot::Any
@@ -11484,6 +11489,7 @@ impl Game {
     /// Manifest `card` (CR 701.40a): put it onto the battlefield face down as a 2/2 creature.
     fn manifest(&mut self, p: PlayerId, card: ObjId) {
         self.obj_mut(card).face_down = true;
+        self.obj_mut(card).w4bugs3_put_face_down = true; // not cast face down (CR 701.40a)
         self.move_to_under(card, p);
         if self.obj(card).zone != Zone::Battlefield {
             self.obj_mut(card).face_down = false;
@@ -20331,6 +20337,7 @@ impl Game {
         let mut item = item;
         if item.alt && self.def_of(card).morph.is_some() {
             self.obj_mut(card).face_down = true; // morph: a face-down 2/2 spell (CR 702.37c)
+            self.obj_mut(card).w4bugs3_put_face_down = false;
         }
         if self.def_of(card).x_is_snow_spent {
             item.x = self.snow_paid.min(u8::MAX as u32) as u8;
