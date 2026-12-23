@@ -1,0 +1,179 @@
+# Merge notes for the chat session's lanes
+Updated 2026-12-23, 17:00. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+
+## 1. Wrong results that are easy to miss
+**a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
+
+**b) bugs34 (bb5c7092) with dmgtrig2 or trig3: DON'T keep both sides.** Conflicts at three places (`move_to` in game.rs twice, lp_x.rs once). Take only the line with `w4c_bugs34::w4c_bugs34_unlisted(n)` and delete `w4c_dmgtrig2::unlisted`. With both lines, the stricter `retain` still throws away the waiting triggers that bugs34 protects. No conflict with copy2, copy5 and attack2 (trial merges done). Afterwards the tests for lost triggers that stand in comments in copy5 and attack2 can go live.
+
+**c) Trigger numbers.** Overlapping numbers give no conflict. Always test a closed range or `==`, never only `n >= BASE`.
+| Numbers | Used by |
+|---|---|
+| 1<<20 up to 1<<24 | mutate |
+| 1<<24, 1<<25 | live (lp_p.rs, w3c_f.rs) |
+| 1<<26 | p1 |
+| 1<<27, 1<<28 | trig3 |
+| 1<<29 | dmgdies |
+| 1<<30 up to 1<<31 | copy2 to copy5 |
+| 1<<31 (one number) | dmgtrig2 |
+| (1<<31)+1 (one number) | attack2 |
+| 3<<30 up to 1<<32 | bugs34 |
+
+**d) attack2 with blockedby:** delete attack2's extra `is_legal` arm for `Action::Attack`. No conflict shown; harmless if it stays.
+
+**e) modified:** merge bugs2 with it or before it. Otherwise counters of a lane's own kind aren't cleared when a permanent leaves.
+
+**f) dmgtrig2 with restrict and atktrig:** `w4c_dmgtrig2_has_skulk` must also ask `w4rs_has_skulk` (restrict) and `w4c_atktrig.skulk`.
+
+**g) becomes2 with counters3 (e3b4f842):** `is_decayed` keeps both parts. `ControlNoCreatureWithDecayed` takes counters3's version, and becomes2's extra arm for it in game.rs goes. Keep both blocks at the keywords and at the state-based tick, each with its own closing braces.
+
+**h) turnorder with the bug lanes:** Wave of Vitriol: keep `w4cb10_sacrifice_all` together with `self.apnap()`. Winds of Abandon: the bug lane's version with `.apnap_opponents(item.controller)`. Danse Macabre: the bug lane's version, counting `0..self.n_players() as u8`. bugs5's `w4b5_apnap_opponents` is the same helper.
+
+**i) drain with turnorder and extort:** take drain's side in DrainX, DrainDevotion and ExtortDrain, and use `apnap_opponents(p)` inside `drain_opponents`. Once extort is in too, add Crypt Ghast to `DRAINS` and to core_changed_drain. cmdr2's Ob Nixilis of the Black Oath should then be only `DrainEachOpponent(1)`.
+
+**j) untilnext with bugs11 (53d71c03) and bugs21:** take untilnext's version at game.rs 25565, 25770, 29446, 34002 and about 36085 (echo), and lp_d.rs 275. Take bugs21's at game.rs 37566, where the types clash. Keep bugs11's guard in `next_turn_of`. A new "can't attack" or "can't block until your next turn" also needs an entry in `w4cuntilnext2.cant_attack` or `.cant_block`.
+
+**k) count2 once castx is in:** count2 has its own small version of X in enters abilities, marked `[enters-x]` (`grep -rn enters-x`). It can be removed then: Zoanthrope uses `Condition::XAtLeast(5)`. parked2's `ravenous` helper uses it too, so change that at the same time. Rerun the Zoanthrope, Bloodhusk Ritualist, Exocrine and Sporocyst tests.
+
+**l) scope with lane type:** type takes its amounts from scope's `LEFT_OUT` and adds `w4ty_base` to `set` in `w4c_scope_base_pt`, with a test of Kudo and Persistent Marshstalker together. Test Sludge Monster and becomes2 with type as well (order of effects).
+
+**m) cycle with c2:** c2 has its own cycling helper with a shorter exclusion list. Use `W3cDAbilityCost::is_cycling`.
+
+**n) defender and tokens3:** defender replaces tokens3's small record of the player who was hit. defender conflicts with atktrig and group only in bolt-cards/src/scripts.rs; afterwards group's Neyam Shai Murad switches to `StackItem::about`.
+
+**o) A new "can't gain life" rule** in `gain_life` must also go into `w4c_count3_can_gain` (count3).
+
+**p) eachpick (1590f377) doesn't compile as pushed.** `LaneW4cMass` and `LaneW4cBatch` ended up inside `W3cKEffect` in effect.rs. They belong in `Effect`. It happened in the merge with mass and batch, where both sides add a line at what looks like the same place. The same fault is in ready4 (94470d27, only Batch), parked (ebda0066) and parked2 (0da25abd, both only Mass; being fixed). last5 (7d5308c0) has it right. **After every merge that touches effect.rs, check that all `LaneW4c...` entries are still in `enum Effect`.**
+
+**q) untilnext must not go in without untilnext2 (449dedba) or bugs11's guard.** On its own, `next_turn_of` can loop forever for a player who has left. The comment near line 373 of w4_c_bugs11.rs ("known gap") is out of date once untilnext is in: the stored turn number is put right as each turn begins, so an extra turn or a player leaving later also moves the end of the effect.
+
+**r) last1 with prevent2:** both add a step in `deal_damage` just before damage is doubled. Keep both.
+
+## 2. Order
+- **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
+- dmgmod, then prevent, then prevent2
+- dmgmod, dmgtrig, dmgtrig2, trig3 (trig3 contains tokens3, dmgtrig2 contains tokens)
+- c2, copy2, copy3, copy4, copy5 (each contains the one before)
+- castx, then castx2
+- p5, then scope, then scope2. p5, then p5b
+- p11, then p11b
+- everyone alone, then count2, then count4
+- defender, then defender2
+- the bug lanes, then turnorder alone, then turnorder2
+- bugs21, then untilnext, then untilnext2
+- blockedby, then blockedby2
+- delay (with its fixed import of `W3cIf`), then monarch, which doesn't compile without it
+- tokens, then fenric, then names. Or only names, which contains both
+- toplib needs looks2 (12691894). counters contains tok5-w3
+- **Lanes made of waiting cards go last,** because they contain many others:
+  - ready1: dietrig, count2, p4, actcost, phases, p5
+  - ready2: dmgchange, restrict2, asl, p5 and what those contain
+  - ready3: scope, p11, casttrig, count2, small, type
+  - parked: p4, restrict, mass, cond. parked2: parked, count2, actcost2, casttrig, p910
+  - pc13b: cond, restrict, p4, targets
+  - last1: attack2, restrict2 (contains tokens3). last5: eachpick, phases
+  - singles2: tokens3, singles, types2, p3, convoke, tok5-w3, doublers, type
+- sunburst adds a new question kind (`LaneW4cSunburst`) and needs Adam's OK for it.
+
+## 3. Files outside the engine
+- **bolt-py, for flip:** in bolt-py/src/lib.rs, after `transformed`, add `e.set_item("flipped", o.w4c_flipped)?;`. A refresh with fetch_oracle.py would drop the new "flip" halves (Nezumi Graverobber, Budoka Gardener), because of its `flat` step.
+- **bolt-py, for copy4 and copy5:** the app needs `Game::w4copy4_sees_top(p)` (Vesuvan Drifter) and `Game::w4copy5_revealed_top(p)` (Melek) to show the top card.
+- **grist:** please check whether the Python side keeps its own list of allowed commanders.
+- **Pool rows** at the end of CMD_oracle_ext.json, and mostly also CMD_card_info_ext.json and CMD_card_images.json: gyback, counters, toplib, attack2, types2, copy5. They conflict with every other lane that appends rows: keep all rows, existing ones first, none twice.
+- **The script-text check list in bolt-cards/src/lib.rs:** check that every lane's `..._SCRIPTED` list is in it. Known to be missing when last looked at: W3_TOK5_SCRIPTED. To be checked: W4_C_DMGMOD_SCRIPTED, W4_C_P5_SCRIPTED, W4_C_C2_SCRIPTED.
+- **Labels for service_view.py** come with each lane's hash: gypick, table, toplib, prevent2, copy4, copy5, names, scope2, counters, sunburst.
+
+## 4. castx, castx2, bugs3 and bugs16b
+Read against castx a5e55c21, castx2 576fadfa, bugs3 33bd7a1f, bugs16b 3f9d85a2. By reading and pairwise trial merges; the combined result was never compiled.
+bugs16b covers every castx2 case except a kicked creature that is gone BEFORE its enters ability goes on the stack (Elesh Norn). That needs castx2.
+
+1. game.rs, `mod` lines: keep all (w4c_castx, w4c_bugs3, w4c_bugs16).
+2. game.rs, `condition_failed` in `resolve`: bugs16b's line, `self.w4bugs16_condition_still_holds(self.ability_of(&item), &item)`.
+3. game.rs, `Effect::StopUnlessCondition`: bugs3's line, `self.w4bugs3_condition_holds(self.ability_of(item), item)`.
+4. game.rs, putting triggers on the stack (after `self.triggered.remove(0)`): bugs3's line, `self.w4bugs3_condition_holds(&ability, &item)`; keep the `mppa_condition_ok` part.
+5. w3c_b.rs, `W3cBCond::Holds`: change `castx_condition_holds` to `w4bugs3_condition_holds`. GIT SHOWS NO CONFLICT HERE.
+6. w4c_bugs16.rs: both functions end in `self.condition_holds(.., item.controller, item.source)`. In `w4bugs16_condition_still_holds` make it `self.w4bugs3_condition_holds(ability, item)`; in `w4bugs16_held_as_it_left` make it `self.w4bugs3_condition_holds(&ability, item)`.
+7. w4c_bugs3.rs, `w4bugs3_condition_holds`: replace the XAtLeast line with
+   `Some(Condition::XAtLeast(n)) => item.x >= n || self.w4bugs3_source_x(item) >= n,`
+   WITH castx2 also add
+   `Some(Condition::Kicked) => item.kicked || (self.still_same_source(item) && self.obj(item.source).kicked),`
+   and keep castx2's three `kicked` additions (two in game.rs, one in w3c_c.rs).
+8. w4c_castx.rs: delete `castx_condition_holds`. Keep everything else.
+
+Don't use bugs16b's function in steps 3, 4 or 5: once the source has left it answers yes to "was it kicked".
+Before bugs3 is in: steps 1 and 2; in step 6 call `castx_condition_holds`; leave its other calls.
+Before bugs16b is in: steps 1, 3, 4, 5, 7, 8; in step 2 use `self.w4bugs3_condition_holds(self.ability_of(&item), &item)`.
+Tests that show a wrong merge: a_kicked_gatekeeper_dead_before_its_trigger_is_on_the_stack; the_trigger_keeps_x_once_the_permanent_has_left; ravenous_draws_after_the_creature_has_died.
+
+## 5. Hashes and compile state
+Not compiled means: pushed, waiting for its compile check. The full hash comes with each "check" message.
+
+| Lane | Hash | State |
+|---|---|---|
+| dmgmod | 9c7221c3 | compiles |
+| prevent | dfff4912 | compiles |
+| castx | a5e55c21 | compiles |
+| cycle | d7dab864 | compiles |
+| defender | fbfdcac9 | compiles |
+| p5 | b32dfcbf | full run passed |
+| p11 | 5fb28350 | see its check message |
+| c2 | 964b8e98 | own tests, fuzz and clippy passed; full run missing |
+| dmgtrig | 5dee27b7 | see its check message |
+| asl | 155070b7 | see its check message |
+| search | 188c8ad0 | see its check message |
+| gyreturn | 7784f09b | see its check message |
+| p11b | 204f8533 | see its check message |
+| prevent2 | 86a58f03 | not compiled |
+| castx2 | 576fadfa | not compiled |
+| defender2 | 2eb04284 | not compiled |
+| p5b | 49e9cdf5 | not compiled |
+| dmgtrig2 | a3366e10 | not compiled |
+| trig3 | 36a52b07 | not compiled |
+| copy2 | cf3b4712 | see its check message |
+| copy3 | 96d3d9cf | not compiled |
+| copy4 | 9cc95c5d | not compiled |
+| copy5 | 96955fac | not compiled |
+| count2 | da2bb453 | not compiled |
+| count3 | 1ebf8768 | not compiled |
+| count4 | 366db82f | not compiled |
+| scope | ce517340 | not compiled |
+| scope2 | b2428f7f | not compiled |
+| seetypes | c3cc33f5 | not compiled |
+| everyone | 5b8df197 | not compiled |
+| monarch | 768e8cea | not compiled |
+| tokpieces | c2e84f67 | not compiled |
+| counters | 45732156 | not compiled |
+| become | b1c17e91 | not compiled |
+| becomes2 | 142a3d91 | not compiled |
+| singles | df4e7052 | not compiled |
+| singles2 | a1bbad73 | not compiled |
+| types2 | 164e1384 | not compiled |
+| gypick | 785ad3a9 | not compiled |
+| gyback | 01b73bfc | not compiled |
+| table | 5dbf3553 | not compiled |
+| toplib | 70ababfd | not compiled |
+| turnorder | 7cb347b4 | not compiled |
+| turnorder2 | 00ff87d6 | not compiled |
+| attack2 | 9a88f899 | not compiled |
+| extort | 94bb0255 | not compiled |
+| drain | 8a789197 | not compiled |
+| modified | 1bd3268f | not compiled |
+| blockedby | 48e62e2b | not compiled |
+| blockedby2 | 064da9bd | not compiled |
+| flip | 4a4dd995 | not compiled |
+| untilnext | 5117e765 | not compiled |
+| untilnext2 | 449dedba | not compiled |
+| parked | ebda0066 | not compiled |
+| parked2 | 0da25abd | not compiled |
+| pc13b | 2cf24bcc | not compiled |
+| fenric | 9f510300 | not compiled |
+| names | 497f79e9 | not compiled |
+| grist | d6ede949 | not compiled |
+| ready1 | 8494fb2d | not compiled |
+| ready2 | dcfb28ed | not compiled |
+| ready3 | 577bd161 | not compiled |
+| costs2 | 1c537f9a | not compiled |
+| sunburst | 3c156fcb | not compiled |
+| picks | 1838e370 | not compiled |
+| last1 | 3af979fb | not compiled |
+| last5 | 7d5308c0 | not compiled |
