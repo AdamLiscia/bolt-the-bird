@@ -953,3 +953,28 @@ fn both_modes_do_what_they_can() {
     assert_eq!(ob(&g, crab).zone, Zone::Hand);
     assert_eq!(ob(&g, theirs).zone, Zone::Graveyard);
 }
+
+/// A copy of a "choose both" spell does both too.
+#[test]
+fn a_copy_of_both_modes_does_both() {
+    let mut g = game2();
+    let helper = put(&mut g, 0, "Alpine Grizzly");
+    let crab = put(&mut g, 0, "Ancient Crab"); // 1/5
+    let theirs = put(&mut g, 1, "Indomitable Ancients"); // 2/10
+    let bite = hand(&mut g, 0, "Widow's Bite");
+    let twincast = hand(&mut g, 0, "Twincast");
+    using_teamwork(&mut g, bite, &[helper]);
+    aim(&mut g, &[crab, theirs]);
+    act(&mut g, Action::Cast(twincast));
+    aim(&mut g, &[bite]);
+    // The copy, aimed at the other creature each time.
+    let mut aims = vec![crab, theirs];
+    run(&mut g, |g| match aims.pop() {
+        Some(x) if offers(g, Action::Target(Target::Object(x))) => Action::Target(Target::Object(x)),
+        _ => no_or_first(g),
+    });
+    assert!(g.keywords(crab).has(Keywords::DEATHTOUCH));
+    let shrunk = (10 - g.toughness(theirs)) + (5 - g.toughness(crab));
+    assert_eq!(shrunk, 4, "-2/-2 twice");
+    assert!(!tapped(&g, crab));
+}

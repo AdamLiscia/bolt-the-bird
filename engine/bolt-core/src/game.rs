@@ -21448,6 +21448,8 @@ impl Game {
         let has_ability = !matches!(item.kind, StackKind::Spell | StackKind::SpellCopy)
             || self.def_of(source).spell.is_some()
             || item.mode.is_some();
+        // "Choose both instead": a modal teamwork spell has no mode of its own (game/w3c_w.rs).
+        let has_ability = has_ability || (item.kicked && self.def_of(source).zones.w3c_w_teamwork > 0);
         let acts = has_ability && !fizzled && !condition_failed;
         let (remaining, optional) = if acts {
             let a = self.ability_of(&item);
