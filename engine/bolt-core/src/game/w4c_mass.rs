@@ -907,6 +907,9 @@ impl Game {
             if !there(self, x) {
                 continue;
             }
+            if self.w4bugs2_clones.held.iter().any(|h| h.card == x) {
+                continue; // it enters once what it copies is chosen: `w4bugs2_release`
+            }
             #[cfg(test)]
             w4c_bugs19::tests::COPIES.with(|c| c.set(c.get() + 1));
             let mut g = self.clone();
@@ -962,10 +965,16 @@ impl Game {
     /// this enters" abilities each had as it did. One that a later one gives it (two Slivers)
     /// triggers too: all of them were there as they entered (CR 603.6a). Only a lane whose permanents
     /// give others triggered abilities changes a definition this way.
+    ///
+    /// LIMIT: a clone among them that becomes a Harmonic Sliver gives its ability too late for a Sliver
+    /// that entered with it: what it copies is chosen after this.
     fn w4cmass_gained_enters(&mut self, entered: &[ObjId], had: Vec<Vec<(usize, Ability)>>) {
         for (&x, mut had) in entered.iter().zip(had) {
             if self.obj(x).zone != Zone::Battlefield {
                 continue;
+            }
+            if self.w4bugs2_clones.held.iter().any(|h| h.card == x) {
+                continue; // it enters once what it copies is chosen: `w4bugs2_release`
             }
             let mut gained = Vec::new();
             for (n, ability) in self.w4cmass_enters_abilities(x) {
@@ -1178,6 +1187,32 @@ mod tests {
         assert!(g.triggered.is_empty(), "had it already");
         g.w4cmass_gained_enters(&[x], vec![Vec::new()]);
         assert_eq!(g.triggered.iter().filter(|t| t.source == x).count(), 1);
+    }
+
+    /// A clone that still waits for what it copies hasn't had its enters event: an enters ability it
+    /// gained meanwhile triggers in `w4bugs2_release`, not here as well.
+    #[test]
+    fn a_held_clone_doesnt_trigger_before_it_is_a_copy() {
+        for seats in [2, 4] {
+            let mut g = Game::empty(Arc::new(vec![land_with(When::Enters)]), 1, 0);
+            g.n_players = seats;
+            let x = g.add_card(seats / 2, 0, Zone::Battlefield);
+            let zcc = g.obj(x).zcc;
+            g.w4bugs2_clones.held.push(w4c_bugs2::W4Bugs2Held {
+                card: x,
+                zcc,
+                from: Zone::Graveyard,
+                last: seats / 2,
+                tapped: false,
+                of: Vec::new(),
+            });
+            g.triggered.clear();
+            g.w4cmass_gained_enters(&[x], vec![Vec::new()]);
+            assert!(g.triggered.is_empty(), "{seats} seats: held");
+            g.w4bugs2_clones.held.clear();
+            g.w4cmass_gained_enters(&[x], vec![Vec::new()]);
+            assert_eq!(g.triggered.len(), 1, "{seats} seats: not held");
+        }
     }
 
     /// Karmic Justice's event: a mass destruction is one, permanents sacrificed together aren't

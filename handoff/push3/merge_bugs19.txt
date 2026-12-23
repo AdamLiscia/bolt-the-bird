@@ -1,0 +1,44 @@
+NOT CHECKED: nothing has been compiled or run by this lane.
+
+Merge note of core-w4-bugs19. It has core-w4-mass 2a6fb455 in it and lands only together with it.
+
+1. engine/bolt-core/src/game/w4c_mass.rs: take bugs19's. Against mass 2a6fb455 it has
+   - `g.w4bugs2_clones.releasing = true;` in `w4cmass_gained_enters` (and the older one in
+     `w4cmass_see_each_other`): both stay.
+   - in both loops, a clone in `w4bugs2_clones.held` is skipped. It hasn't had its enters event: `w4bugs2_release`
+     runs all of `zone_triggers` for it once what it copies is chosen, with everything that entered with it there.
+     Without this it, and what watches it, would trigger twice.
+   - `self.w4b19_event_over();` in `w4cmass_return`, before `reanimate_attach`.
+2. engine/bolt-cards/tests/w3_c_f.rs: tokens3 9ab1b73a's (the hooks test).
+3. LIMIT: a clone that becomes a Harmonic Sliver gives its ability too late for a Sliver that entered with it (its
+   "When this permanent enters" doesn't trigger for that one). What the clone copies is chosen after the others'
+   enters abilities were compared.
+4. Once core-w4-ready5 is merged as well (Cayth, Famed Mechanist is scripted there and in p2), add this test to
+   engine/bolt-cards/tests/w4_c_bugs19.rs. Until then the same rule is tested in w4c_mass.rs
+   (`a_held_clone_doesnt_trigger_before_it_is_a_copy`), for watchers in w4_c_bugs19.rs
+   (`seeing_each_other_does_nothing_else_a_second_time`).
+
+/// Cayth gives a clone that returns with it fabricate, once, whichever is moved first (CR 603.6a, 702.123a).
+#[test]
+fn a_clone_returning_with_cayth_fabricates_once() {
+    for n in [2, 4] {
+        for order in orders(&["Cayth, Famed Mechanist", "Phantasmal Image"]) {
+            let mut g = game_n(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let cards = yard(&mut g, 0, &order);
+            let mut asked = Vec::new();
+            cast(&mut g, "Return to the Light Realms", |g| match g.decision {
+                Some(Decision::EnterAsCopy { .. }) => Action::Pick(bears),
+                Some(Decision::Fabricate { .. }) => {
+                    asked.push(g.decision.clone());
+                    Action::Yes // a +1/+1 counter
+                }
+                _ => first(g),
+            });
+            all_there(&g, &cards);
+            assert_eq!(asked.len(), 2, "{order:?} at {n} seats: Cayth's own and the clone's");
+            let counters: Vec<i32> = cards.iter().map(|&c| g.obj(c).counters).collect();
+            assert_eq!(counters, [1, 1], "{order:?} at {n} seats");
+        }
+    }
+}
