@@ -18670,7 +18670,8 @@ impl Game {
             {
                 // Scorched Ruins (game/zones.rs): the replacement is chosen before it would enter.
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
-                if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) {
+                let own = self.siege_graveyard_lands(p) || self.w4c_want4_playable(p, c);
+                if self.obj(c).zone == Zone::Graveyard && !own {
                     self.graveyard_types_used[p][3] = true; // Muldrotha's land
                 }
                 self.played_from_exile(p, c); // Prosper's Pact Boon
@@ -18682,7 +18683,8 @@ impl Game {
             (Pending::Priority(p), Action::PlayLand(c)) if self.def_of(c).lp_r.enters_sacrificing_a_swamp => {
                 // Lake of the Dead (game/lp_r.rs): as Scorched Ruins.
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
-                if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) {
+                let own = self.siege_graveyard_lands(p) || self.w4c_want4_playable(p, c);
+                if self.obj(c).zone == Zone::Graveyard && !own {
                     self.graveyard_types_used[p][3] = true; // Muldrotha's land
                 }
                 self.played_from_exile(p, c); // Prosper's Pact Boon
@@ -18698,12 +18700,10 @@ impl Game {
                 // Evercoat Ursine's window: the land play is the one card it allows.
                 let from_window = matches!(self.pending, Pending::FreeCast(_));
                 // Serra Paragon (game/gr_pd.rs): its permission, when nothing else covers the land.
-                let paragon = self.grpd.on && self.grpd_paragon_land(p, c);
-                if self.obj(c).zone == Zone::Graveyard
-                    && !self.siege_graveyard_lands(p)
-                    && !paragon
-                    && !self.w4c_want4_playable(p, c)
-                {
+                // The land Tablet of Discovery milled has a permission of its own (game/w4c_want4.rs).
+                let own = self.w4c_want4_playable(p, c);
+                let paragon = self.grpd.on && !own && self.grpd_paragon_land(p, c);
+                if self.obj(c).zone == Zone::Graveyard && !self.siege_graveyard_lands(p) && !paragon && !own {
                     self.graveyard_types_used[p][3] = true; // Muldrotha's land
                 }
                 if self.def_of(c).modal_back && !self.def_of(c).types.land {
