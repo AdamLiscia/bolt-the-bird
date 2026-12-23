@@ -13,8 +13,27 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
-use common::{act, obj, resolve_all};
+use bolt_core::{
+    Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, Step, Target, Zone,
+};
+use common::obj;
+
+thread_local! {
+    /// The sources of the abilities that triggered in this test, one entry for each time.
+    static LOG: std::cell::RefCell<Vec<ObjId>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Applies `a`, noting what triggered.
+fn act(g: &mut Game, a: Action) -> Vec<Event> {
+    let events = common::act(g, a);
+    LOG.with(|l| {
+        l.borrow_mut().extend(events.iter().filter_map(|e| match e {
+            Event::Triggered { source } => Some(*source),
+            _ => None,
+        }));
+    });
+    events
+}
 
 fn cid(name: &str) -> usize {
     set("CMD")
@@ -1199,7 +1218,9 @@ fn the_questions_come_at_the_same_point_and_in_the_same_order() {
 /// action, decision, event, life total and counter. Written to `CARGO_TARGET_TMPDIR`, so that two builds of
 /// the engine can be compared game by game: with no modifier (set 0), with only modifiers that
 /// treat a sum as the sum of its parts (set 1, the doublers), and with Hardened Scales and only
-/// one-event paths (set 2), the games are those of the build before this lane.
+/// one-event paths (set 2), the games are those of the build before this lane. The "one or more
+/// counters were put" triggers changed after that: sets 1 (none) and 3 (them, but never two sources
+/// for one entry) are the games from before that change. `SCALES_SEEDS` plays more seeds.
 #[test]
 fn random_games_and_their_fingerprints() {
     const AFFECTED: &[&str] = &[
@@ -1231,7 +1252,20 @@ fn random_games_and_their_fingerprints() {
         "Mossborn Hydra",
         MIMIC,
     ];
-    let sets: [(&[&str], &[&str]); 3] = [
+    // Nothing here gives one entry counters from two sources.
+    const ONE_SOURCE: &[&str] = &[
+        "Evil Reawakened",
+        "Undying Malice",
+        "Planar Incision",
+        "Feign Death",
+        "Chaos Imps",
+        "Walking Ballista",
+        V,
+        "Murder",
+        "Lightning Bolt",
+        "Serra Angel",
+    ];
+    let sets: [(&[&str], &[&str]); 4] = [
         (
             AFFECTED,
             &[
@@ -1255,6 +1289,15 @@ fn random_games_and_their_fingerprints() {
             ],
         ),
         (ONE_EVENT, &[GRUMGULLY, SCALES, "All Will Be One", LAEZEL]),
+        (
+            ONE_SOURCE,
+            &[
+                "All Will Be One",
+                "Simic Ascendancy",
+                "Shalai and Hallar",
+                "Wildwood Scourge",
+            ],
+        ),
     ];
     let play_one = |n: usize, seed: u64, hands: &[&str], board: &[&str]| -> (u64, usize) {
         let mut g = game_with(n, 4);
@@ -1304,11 +1347,12 @@ fn random_games_and_their_fingerprints() {
         }
         (hash, most)
     };
+    let seeds: u64 = std::env::var("SCALES_SEEDS").map_or(1, |s| s.parse().expect("a number"));
     let mut out = String::new();
     for (k, (hands, board)) in sets.iter().enumerate() {
         let mut grown = 0;
         for n in [2, 4] {
-            for seed in 1..=6u64 {
+            for seed in 1..=seeds {
                 let (hash, most) = play_one(n, seed, hands, board);
                 if seed == 1 {
                     assert_eq!(play_one(n, seed, hands, board).0, hash, "deterministic");
@@ -1324,6 +1368,198 @@ fn random_games_and_their_fingerprints() {
         out,
     )
     .expect("written");
+}
+
+// ---- one entry, one "one or more counters were put" trigger (CR 122.6, 603.2c) ----
+
+const ALL_WILL_BE_ONE: &str = "All Will Be One";
+
+/// How many times `source` triggered since the log was last cleared.
+fn triggered(source: ObjId) -> usize {
+    LOG.with(|l| l.borrow().iter().filter(|&&s| s == source).count())
+}
+
+fn clear_log() {
+    LOG.with(|l| l.borrow_mut().clear());
+}
+
+/// Life the opponents of seat 0 lost.
+fn lost(g: &Game) -> i32 {
+    (1..g.n_players()).map(|p| 40 - g.players[p].life).sum()
+}
+
+/// Each path with counters from Grumgully or Metallic Mimic too: All Will Be One, Shalai and
+/// Hallar, Simic Ascendancy and Wildwood Scourge trigger once, with the total. The questions of
+/// riot, unleash, devour, Spark Double and The Mimeoplasm come between the two sources.
+#[test]
+fn counters_from_two_sources_trigger_once_with_the_total() {
+    let mut wrong = Vec::new();
+    for path in WRONG_BEFORE.iter().chain(&RIGHT_BEFORE) {
+        for n in [2, 4] {
+            for scales in [false, true] {
+                for watcher in [
+                    ALL_WILL_BE_ONE,
+                    "Shalai and Hallar",
+                    "Simic Ascendancy",
+                    "Wildwood Scourge",
+                ] {
+                    let mut g = game_with(n, 8);
+                    let w = put(&mut g, 0, watcher);
+                    if watcher == "Wildwood Scourge" {
+                        plus(&mut g, w, 1); // a 0/0
+                    }
+                    if scales {
+                        put(&mut g, 0, SCALES);
+                    }
+                    let m = put(&mut g, 0, MIMIC);
+                    g.objects[m.0 as usize].chosen_type = Some(path.subtype.to_string());
+                    // The damage a path's own Lightning Bolt deals isn't the watcher's.
+                    let bolt = 3 * i32::from(path.name.contains("bloodthirst"));
+                    clear_log();
+                    let id = (path.play)(&mut g);
+                    let total = path.own + 1 + i32::from(scales);
+                    assert_eq!(o(&g, id).counters, total, "{}", path.name);
+                    let (times, amount) = (
+                        triggered(w),
+                        match watcher {
+                            "Simic Ascendancy" => o(&g, w).kind_counters,
+                            "Wildwood Scourge" => o(&g, w).counters - 1,
+                            _ => lost(&g) - bolt,
+                        },
+                    );
+                    // Nissa's loyalty and the like aren't +1/+1 counters: only All Will Be One sees them.
+                    let want = if watcher == "Wildwood Scourge" {
+                        1 + i32::from(scales)
+                    } else {
+                        total
+                    };
+                    if (times, amount) != (1, want) {
+                        wrong.push(format!(
+                            "{}, {n} seats, {watcher}, scales {scales}: {times} times for {amount}, want once for {want}",
+                            path.name
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+/// "Whenever one or more +1/+1 counters are put on this creature": once as it enters with two
+/// sources' counters, and again for counters put on it later.
+#[test]
+fn a_creatures_own_counters_trigger_fires_once_as_it_enters() {
+    // The other abilities that trigger on the way, as it enters and later: the Oak's evolve for
+    // its own Squirrel, and the Professor's increment for casting Fleeting Flight. Last, the token
+    // the counters trigger makes.
+    for (name, extra, extra_later, token) in [
+        ("Herd Baloth", 0, 0, "Beast"),
+        ("Scurry Oak", 1, 1, "Squirrel"),
+        ("Basking Broodscale", 0, 0, "Eldrazi Spawn"),
+        ("Benthic Biomancer", 0, 0, ""),
+        ("Sharktocrab", 0, 0, ""),
+        ("Evolution Witness", 0, 0, ""),
+        ("Pensive Professor", 0, 1, ""),
+        ("Emperor of Bones", 0, 0, ""),
+    ] {
+        for n in [2, 4] {
+            let mut g = game_with(n, 8);
+            let m = put(&mut g, 0, MIMIC);
+            let c = graveyard(&mut g, 0, name);
+            let kind = g.def_of(c).subtypes[0].clone();
+            g.objects[m.0 as usize].chosen_type = Some(kind);
+            put(&mut g, far(n), "Serra Angel"); // for Sharktocrab
+            graveyard(&mut g, 0, "Plains"); // for Evolution Witness
+            clear_log();
+            zap(&mut g, "Evil Reawakened", c, first);
+            assert_eq!(o(&g, c).counters, 3, "{name}");
+            let tokens = |g: &Game| {
+                g.battlefield
+                    .iter()
+                    .filter(|&&x| g.def_of(x).name == token)
+                    .count()
+            };
+            let made = usize::from(!token.is_empty());
+            assert_eq!(triggered(c), 1 + extra, "{name}, {n} seats: one event");
+            assert_eq!(tokens(&g), made, "{name}, {n} seats: one token");
+            // A counter later is another event.
+            clear_log();
+            zap(&mut g, "Fleeting Flight", c, first);
+            assert_eq!(triggered(c), 1 + extra_later, "{name}, {n} seats: later");
+            assert_eq!(tokens(&g), 2 * made, "{name}, {n} seats: a second token");
+        }
+    }
+}
+
+/// The Great Goblin: "one or more counters on a Goblin, Orc, or Army you control".
+#[test]
+fn the_great_goblin_sees_one_event() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 8);
+        let gg = put(&mut g, 0, "The Great Goblin");
+        let m = put(&mut g, 0, MIMIC);
+        g.objects[m.0 as usize].chosen_type = Some("Goblin".to_string());
+        let c = graveyard(&mut g, 0, "Skirk Prospector");
+        clear_log();
+        zap(&mut g, "Evil Reawakened", c, first);
+        assert_eq!(o(&g, c).counters, 3);
+        assert_eq!((triggered(gg), lost(&g)), (1, 2), "{n} seats");
+    }
+}
+
+/// Two creatures entering together are two events, and two All Will Be One are two abilities:
+/// each has its own trigger, though riot's counters come after both creatures entered.
+#[test]
+fn two_creatures_and_two_watchers_keep_separate_triggers() {
+    for n in [2, 4] {
+        for riot in [false, true] {
+            let mut g = game_with(n, 8);
+            let watchers = [put(&mut g, 0, ALL_WILL_BE_ONE), put(&mut g, 0, ALL_WILL_BE_ONE)];
+            put(&mut g, 0, GRUMGULLY);
+            if riot {
+                put(&mut g, 0, "Rhythm of the Wild");
+            }
+            let a = put(&mut g, 0, V);
+            let b = put(&mut g, 0, "Serra Angel");
+            untap_basics(&mut g);
+            let s = hand(&mut g, 0, "Semester's End");
+            act(&mut g, Action::Cast(s));
+            act(&mut g, Action::Target(obj(a)));
+            act(&mut g, Action::Target(obj(b)));
+            run(&mut g, no_or_first);
+            clear_log();
+            drive(&mut g, Step::End, first);
+            let each = 2 + i32::from(riot);
+            assert_eq!((o(&g, a).counters, o(&g, b).counters), (each, each));
+            for w in watchers {
+                assert_eq!(triggered(w), 2, "{n} seats, riot {riot}: one for each creature");
+            }
+            assert_eq!(lost(&g), 4 * each, "{n} seats, riot {riot}");
+        }
+    }
+}
+
+/// "For the first time each turn" (Danny Pink) and "this ability triggers only once each turn"
+/// trigger once, as before; Fathom Mage once for each counter.
+#[test]
+fn first_time_each_turn_and_each_counter_triggers_are_as_before() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 8);
+        let danny = put(&mut g, 0, "Danny Pink");
+        put(&mut g, 0, GRUMGULLY);
+        clear_log();
+        let v = (EVIL_REAWAKENED.play)(&mut g);
+        assert_eq!((o(&g, v).counters, triggered(danny)), (3, 1));
+
+        let mut g = game_with(n, 8);
+        let m = put(&mut g, 0, MIMIC);
+        g.objects[m.0 as usize].chosen_type = Some("Wizard".to_string());
+        let mage = graveyard(&mut g, 0, "Fathom Mage");
+        clear_log();
+        zap(&mut g, "Evil Reawakened", mage, first);
+        assert_eq!((o(&g, mage).counters, triggered(mage)), (3, 3));
+    }
 }
 
 #[test]

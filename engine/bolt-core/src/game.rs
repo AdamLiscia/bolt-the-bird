@@ -9936,6 +9936,7 @@ impl Game {
                 self.counter_put_on(id); // CR 122.6: entering with counters counts
                 self.fire_source(id, When::PlusCountersPutOnThis);
                 self.plus_counters_on_your_creature(id, n);
+                self.w4c_one_counters_trigger(id); // game/w4c_scales.rs
             }
             if let Some((n, cond)) = def.enters_counters {
                 let controller = self.obj(id).controller;
@@ -9960,6 +9961,7 @@ impl Game {
                     self.counter_put_on(id);
                     self.fire_source(id, When::PlusCountersPutOnThis);
                     self.plus_counters_on_your_creature(id, n);
+                    self.w4c_one_counters_trigger(id);
                 }
             }
             if def.types.land {
@@ -21854,6 +21856,9 @@ impl Game {
             }
         }
         self.fire_source(id, When::PlusCountersPutOnThis);
+        if entering {
+            self.w4c_one_counters_trigger(id); // game/w4c_scales.rs
+        }
     }
 
     /// Liliana's −9: walk the permanent types in order, asking which one to keep of each.
