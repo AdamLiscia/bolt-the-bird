@@ -333,7 +333,7 @@ fn every_lane_w3_s10_card_is_supported() {
         supported(name);
     }
     // Parked: what each card needs from bolt-core.
-    // Wanderwine Farewell: needs a 1/1 white and blue Merfolk token, one per permanent returned — no such token (key would be merfolk_1_1_white_blue)
+    // Wanderwine Farewell: [needs:count] a Merfolk token for each permanent returned to its owner's hand this way — no effect counts the permanents a bounce returned (merfolk_1_1_white_blue exists now)
     // Bristlebane Outrider: needs a "creature entered this turn" static condition — no StaticCondition for another creature entering under your control this turn
     // Reluctant Dounguard: needs a -1/-1 counter trigger condition — no Condition for the source having a -1/-1 counter as another creature enters
     // Gravelgill Scoundrel: needs a "you may tap another untapped creature" effect — no Decision to pick the creature to tap on resolution
@@ -362,7 +362,6 @@ fn every_lane_w3_s10_card_is_supported() {
     // Spider-Man India: [needs:cost] web-slinging — no alternative cost returns a tapped creature you control
     // Unstable Experiment: [needs:keyword-trigger] connive on a target creature — only the source, the attackers or a morbid X connive
     // Alpharael, Stonechosen: [needs:keyword-trigger] void — nothing records a nonland permanent leaving or a spell warped this turn
-    // Kavaron, Memorial World: [needs:token=2/2 colorless Robot artifact] 2/2 colorless Robot artifact creature token — no such token (key would be robot_2_2)
     // Sunstar Chaplain: [needs:count] count of tapped creatures condition — no Condition for two or more tapped creatures
     // Archenemy's Charm: [needs:other] creature-or-planeswalker card graveyard filter — Filter has none
     // Loading Zone: [needs:counters] counter doubler for creatures, Spacecraft and Planets — no static doubles every kind of counter
@@ -397,7 +396,6 @@ fn every_lane_w3_s10_card_is_supported() {
     // Aatchik, Emerald Radian: [needs:count] tokens per artifact and/or creature card in your graveyard — no such count
     // Samut, the Driving Force: [needs:keyword-trigger] start your engines and max speed — no speed in the engine
     // Canyon Vaulter: [needs:keyword-trigger] trigger for saddling a Mount or crewing a Vehicle — no When for the crewing creature
-    // Mary Jane Watson: [needs:other] "triggers only once each turn" on an enters-with-subtype trigger — OnlyOnceEachTurn is checked on resolution, so a countered first trigger would leave the next one live
     // Roadside Blowout: [needs:cost] cost reduction by the target's mana value — Reduction has no such case
     // Carrion Cruiser: [needs:other] returning a creature-or-Vehicle card of your choice from your graveyard as it resolves — no such effect
     // Outpace Oblivion: [needs:keyword-trigger] start your engines and max speed — no speed in the engine
@@ -2114,4 +2112,94 @@ fn felidar_cub_trades_itself_for_an_enchantment() {
     run(&mut g, only(vec![obj(e)]));
     let zones = [c, e, bears].map(|x| g.obj(x).zone);
     assert_eq!(zones, [Zone::Graveyard, Zone::Graveyard, Zone::Battlefield]);
+}
+
+#[test]
+fn kavaron_stations_to_twelve_then_trades_a_land_for_a_robot_and_a_hasty_team() {
+    let mut g = game2();
+    let k = hand(&mut g, 0, "Kavaron, Memorial World");
+    act(&mut g, Action::PlayLand(k));
+    settle(&mut g);
+    assert!(g.obj(k).tapped);
+    assert_eq!(
+        g.def_of(k).mana.expect("mana").colors,
+        [false, false, false, true, false]
+    );
+    g.objects[k.0 as usize].tapped = false;
+    let (forest, theirs) = (named(&g, 0, "Forest")[0], named(&g, 1, "Forest")[0]);
+    let (a, b) = (
+        put(&mut g, 0, "Colossal Dreadmaw"),
+        put(&mut g, 0, "Colossal Dreadmaw"),
+    );
+    station(&mut g, k, a);
+    assert_eq!(g.obj(k).kind_counters, 6);
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(k, 1, forest)),
+        "12+ only"
+    );
+    station(&mut g, k, b);
+    assert!(!g.types_of(k).creature, "a Planet never becomes one");
+    let (bear, foe) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears"));
+    let l = g.legal_actions();
+    // Any land you control, this one included.
+    assert!(l.contains(&Action::ActivateWith(k, 1, forest)) && l.contains(&Action::ActivateWith(k, 1, k)));
+    assert!(
+        !l.contains(&Action::ActivateWith(k, 1, theirs)) && !l.contains(&Action::ActivateWith(k, 1, bear))
+    );
+    act(&mut g, Action::ActivateWith(k, 1, forest));
+    assert!(
+        g.obj(forest).zone == Zone::Graveyard && g.obj(k).tapped,
+        "the cost"
+    );
+    settle(&mut g);
+    let r = tokens(&g, 0, "Robot");
+    assert_eq!(r.len(), 1);
+    let r = r[0];
+    assert!(g.types_of(r).artifact && g.types_of(r).creature);
+    assert_eq!(g.colors_of(r), [false; 5]);
+    assert_eq!([r, bear, foe].map(|x| pt(&g, x)), [(3, 2), (3, 2), (2, 2)]);
+    assert_eq!(
+        [r, bear, foe].map(|x| g.keywords(x).has(Keywords::HASTE)),
+        [true, true, false]
+    );
+    end_turn(&mut g);
+    assert_eq!([r, bear].map(|x| pt(&g, x)), [(2, 2); 2]);
+    assert!(!g.keywords(r).has(Keywords::HASTE) && !g.keywords(bear).has(Keywords::HASTE));
+}
+
+#[test]
+fn mary_jane_draws_for_the_first_spider_each_turn_only() {
+    let mut g = game2();
+    put(&mut g, 0, "Mary Jane Watson");
+    let drawn = |g: &mut Game, name: &str| {
+        let c = hand(g, 0, name);
+        let n = hand_len(g, 0);
+        cast_with(g, c, first);
+        assert_eq!(g.obj(c).zone, Zone::Battlefield, "{name}");
+        hand_len(g, 0) + 1 - n
+    };
+    assert_eq!(drawn(&mut g, "Grizzly Bears"), 0, "not a Spider");
+    assert_eq!(drawn(&mut g, "Penumbra Spider"), 1);
+    assert_eq!(drawn(&mut g, "Masked Meower"), 0, "the second this turn");
+    end_turn(&mut g);
+    end_turn(&mut g);
+    advance(&mut g, |g| {
+        g.step == Step::Main1 && g.pending == Pending::Priority(0)
+    });
+    assert_eq!(drawn(&mut g, "Stingerfling Spider"), 1, "a new turn");
+    // A token Spider counts; an opponent's Spider doesn't.
+    let mut g = game2();
+    put(&mut g, 0, "Mary Jane Watson");
+    let mine = put(&mut g, 0, "Penumbra Spider");
+    let m = hand(&mut g, 0, "Murder");
+    let n = hand_len(&g, 0);
+    cast_with(&mut g, m, pick(vec![Target::Object(mine)]));
+    assert_eq!((tokens(&g, 0, "Spider").len(), hand_len(&g, 0)), (1, n));
+    let mut g = game2();
+    put(&mut g, 0, "Mary Jane Watson");
+    turn_of(&mut g, 4, 1);
+    let c = hand(&mut g, 1, "Masked Meower");
+    let n = hand_len(&g, 0);
+    cast_with(&mut g, c, first);
+    assert_eq!((g.obj(c).zone, hand_len(&g, 0)), (Zone::Battlefield, n));
 }
