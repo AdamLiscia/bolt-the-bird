@@ -766,6 +766,17 @@ fn ugins_mastery() {
         assert!(face_downs(&g, 0).is_empty(), "not colorless; not a creature");
         cast_at(&mut g, 0, "Ornithopter", &[]);
         assert_eq!(face_downs(&g, 0), [elemental]);
+        // CR 708.4: a spell cast face down has no color, whatever its card is.
+        let mut h = g.clone();
+        let next = on_top(&mut h, 0, "Fire Elemental");
+        let haruspex = hand(&mut h, 0, "Grim Haruspex");
+        act(&mut h, Action::CastAlternative(haruspex));
+        settle(&mut h);
+        let mut down = face_downs(&h, 0);
+        down.sort_unstable();
+        let mut want = vec![elemental, next, haruspex];
+        want.sort_unstable();
+        assert_eq!(down, want);
         let dreadmaw = put(&mut g, 0, "Colossal Dreadmaw");
         let small = put(&mut g, 0, "Fire Elemental");
         let mut h = g.clone();
@@ -803,6 +814,27 @@ fn unexplained_absence_cloaks_for_each_controller() {
         assert!(plain_face_down(&g, mine) && pt(&g, theirs) == (2, 2));
         // Cloaked: ward {2}, and turned up for its mana cost if it's a creature card.
         assert!(can_turn_up(&g, mine));
+        for pays in [true, false] {
+            let mut h = g.clone();
+            until_priority(&mut h, q);
+            let murder = hand(&mut h, q, "Murder");
+            act(&mut h, Action::Cast(murder));
+            act(&mut h, Action::Target(obj(mine)));
+            let mut asked = 0;
+            run(&mut h, |g: &Game| {
+                assert!(matches!(g.decision, Some(Decision::PayWard { .. })));
+                assert_eq!(g.pending, Pending::Decide(q));
+                asked += 1;
+                if pays {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            });
+            assert_eq!((asked, zone(&h, mine) == Zone::Graveyard), (1, pays));
+            let spent = h.permanents(q).filter(|&x| h.obj(x).tapped).count();
+            assert_eq!(spent, if pays { 5 } else { 3 }, "{{2}} more than Murder");
+        }
         assert_eq!(g.hidden_face_down(0), [(theirs, FaceDownSlot::Any)]);
         assert_eq!(g.hidden_face_down(q), [(mine, FaceDownSlot::Any)]);
     }
@@ -1283,6 +1315,49 @@ fn guard_from(g: &mut Game, q: usize, guarded: ObjId) {
     act(g, Action::Activate(archon, 0));
     act(g, Action::Target(obj(guarded)));
     settle(g);
+}
+
+/// CR 702.16k: "can't be enchanted by Auras that player controls", and damage from what they control is
+/// prevented, with a target or without.
+#[test]
+fn guardian_archon_stops_damage_and_auras_of_the_chosen_player() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        // "{T}: This creature deals 1 damage to each opponent."
+        let crews: Vec<(usize, ObjId)> = (1..n).map(|p| (p, put(&mut g, p, "Lobber Crew"))).collect();
+        let curses: Vec<(usize, ObjId)> = (1..n)
+            .map(|p| {
+                let c = put(&mut g, p, "Curse of Opulence");
+                g.objects[c.0 as usize].enchanted_player = Some(0);
+                (p, c)
+            })
+            .collect();
+        let hit = |g: &Game, p: usize, crew: ObjId| {
+            let mut h = g.clone();
+            until_priority(&mut h, p);
+            act(&mut h, Action::Activate(crew, 0));
+            settle(&mut h);
+            life(g)[0] - life(&h)[0]
+        };
+        for &(p, crew) in &crews {
+            assert_eq!(hit(&g, p, crew), 1, "seat {p} of {n}, before");
+        }
+        assert!(curses.iter().all(|&(_, c)| zone(&g, c) == Zone::Battlefield));
+        guard_from(&mut g, q, elves);
+        for &(p, crew) in &crews {
+            assert_eq!(hit(&g, p, crew), i32::from(p != q), "seat {p} of {n}");
+        }
+        for &(p, c) in &curses {
+            let want = if p == q {
+                Zone::Graveyard
+            } else {
+                Zone::Battlefield
+            };
+            assert_eq!(zone(&g, c), want, "seat {p} of {n}");
+        }
+    }
 }
 
 /// CR 702.16k: "All damage that would be dealt to such a permanent or player by sources controlled by
