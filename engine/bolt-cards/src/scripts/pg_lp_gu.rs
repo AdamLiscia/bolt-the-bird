@@ -136,7 +136,7 @@ pub fn script(name: &str) -> Option<Script> {
                         Effect::GrantAll { who: Who::You, keywords: Keywords::VIGILANCE },
                     ],
                 );
-                a.condition = Some(Condition::YourMainPhase);
+                a.condition = Some(Condition::YouCastThisSpellInYourMainPhase);
                 d.spell = Some(a);
             },
         ),

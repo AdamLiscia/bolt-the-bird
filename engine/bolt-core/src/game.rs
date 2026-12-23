@@ -39674,6 +39674,14 @@ impl Game {
             Some(Condition::YourMainPhase) => {
                 self.active == controller && matches!(self.step, Step::Main1 | Step::Main2)
             }
+            Some(Condition::YouCastThisSpellInYourMainPhase) => {
+                self.active == controller
+                    && matches!(self.step, Step::Main1 | Step::Main2)
+                    && self
+                        .resolving
+                        .as_ref()
+                        .is_some_and(|r| r.item.source == source && r.item.kind == StackKind::Spell)
+            }
             Some(Condition::ControlGreatestPower) => {
                 let all: Vec<ObjId> = self
                     .battlefield

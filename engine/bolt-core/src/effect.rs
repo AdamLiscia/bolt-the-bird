@@ -5350,6 +5350,9 @@ pub enum Condition {
     TotalToughnessAtLeast(i32),
     /// It's your main phase.
     YourMainPhase,
+    /// "If you cast this spell during your main phase" (Unbreakable Formation), read as an instant or
+    /// sorcery resolves: `YourMainPhase`, and it isn't a copy, which isn't cast (CR 707.10).
+    YouCastThisSpellInYourMainPhase,
     /// You have exactly this many cards in your hand (Triskaidekaphile).
     HandSizeExactly(u8),
     /// You control a creature with the greatest power, or tied for it, among all creatures.
