@@ -4426,6 +4426,8 @@ pub struct LpPbExt {
     pub w3c_h: W3cHExt,
     /// Cards push 4, lane actcost: its ward costs (game/w4c_actcost.rs).
     pub w4c_actcost: crate::game::w4c_actcost::W4cActcostExt,
+    /// Push 4 core, lane atktrig (game/w4c_atktrig.rs).
+    pub w4c_atktrig: W4cAtktrigExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -5041,4 +5043,11 @@ pub struct W3cHExt {
     /// "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from
     /// this creature."
     pub phantom: bool,
+}
+
+/// Push 4 core, lane atktrig's static text on a card (game/w4c_atktrig.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cAtktrigExt {
+    /// Skulk (CR 702.118): "This creature can't be blocked by creatures with greater power."
+    pub skulk: bool,
 }
