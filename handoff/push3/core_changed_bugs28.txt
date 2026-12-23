@@ -22,3 +22,4 @@ Mantle of the Ancients	bugs39: returns the cards to the creature it last enchant
 Nim Deathmantle	bugs39: the creature returns though the Equipment has left
 Pre-War Formalwear	bugs39: the creature returns though the Equipment has left
 The Gitrog Monster	bugs39: without a land to sacrifice, it's sacrificed (abilities that see a sacrifice trigger)
+Scouring Swarm	bugs39: with seven lands, its token is a copy of it though it has left, not an Insect

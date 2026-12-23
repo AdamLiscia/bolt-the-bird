@@ -833,6 +833,10 @@ impl Game {
                 if lands >= 7 && self.obj(src).zone == Zone::Battlefield {
                     let zcc = self.obj(src).zcc;
                     self.tapped_token_copies(p, vec![(src, zcc)]);
+                } else if lands >= 7 {
+                    for t in self.w4bugs39_token_copies_of_left(p, src) {
+                        self.obj_mut(t).tapped = true;
+                    }
                 } else {
                     self.create_token(p, insect);
                     for t in self.last_created.clone() {

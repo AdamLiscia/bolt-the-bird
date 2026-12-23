@@ -453,6 +453,11 @@ impl Game {
         made
     }
 
+    /// Lane bugs39: the same for `of`, which has left the battlefield, as it last was (CR 608.2h).
+    pub(super) fn w4bugs39_token_copies_of_left(&mut self, p: PlayerId, of: ObjId) -> Vec<ObjId> {
+        self.w3cc_token_copies(p, of, true, None, None)
+    }
+
     /// The objects `w` means.
     fn w3cc_objs(&self, item: &StackItem, legal: &[bool], w: W3cObjs) -> Vec<ObjId> {
         let p = item.controller;
@@ -1165,6 +1170,9 @@ impl Game {
     /// the ability it had (CR 603.10a), so it still works now that the card is itself again.
     pub(super) fn w3cc_left(&mut self, id: ObjId) {
         if !self.w3cc.on && !self.w3cc.watch {
+            // A copy without anything of this lane's: what it copied (Scouring Swarm's token).
+            let o = self.obj_mut(id);
+            o.w3cc.last = o.printed_def.map(|_| (o.zcc - 1, o.def, 0));
             return;
         }
         let o = self.obj(id);
