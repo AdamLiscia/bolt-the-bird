@@ -55,6 +55,8 @@ pub struct W4cCastcostExt {
     pub alt_objects: Option<W4cObjects>,
     /// "The first nonlegendary artifact spell you cast each turn has casualty N."
     pub first_artifact_casualty: u8,
+    /// "The first instant or sorcery spell you cast each turn has casualty N."
+    pub first_instant_sorcery_casualty: u8,
     /// "Each Saga spell you cast has replicate. The replicate cost is equal to its mana cost."
     pub sagas_replicate: bool,
     /// "Each noncreature spell you cast from exile has conspire."
@@ -148,7 +150,7 @@ pub struct W4cCastcostState {
     exiling: Option<(ObjId, Vec<ObjId>)>,
     /// (player, turn, whether it was historic, whether it was a nonlegendary artifact) of each spell
     /// cast this turn.
-    cast: Vec<(PlayerId, u32, bool, bool)>,
+    cast: Vec<(PlayerId, u32, bool, bool, bool)>,
     /// The granted abilities paid for as this card was cast: replicate, casualty, conspire.
     granted: Option<(ObjId, [u8; 3])>,
     /// The spells those copy, as they were cast.
@@ -511,7 +513,11 @@ impl Game {
             .collect()
     }
 
-    fn w4cc_first_this_turn(&self, p: PlayerId, k: impl Fn(&(PlayerId, u32, bool, bool)) -> bool) -> bool {
+    fn w4cc_first_this_turn(
+        &self,
+        p: PlayerId,
+        k: impl Fn(&(PlayerId, u32, bool, bool, bool)) -> bool,
+    ) -> bool {
         !self
             .w4cc()
             .cast
@@ -583,6 +589,11 @@ impl Game {
             if t.artifact && !t.legendary && self.w4cc_first_this_turn(p, |e| e.3) {
                 for x in self.w4cc_granters(p, |e| e.first_artifact_casualty > 0) {
                     powers.push(ext(self.def_of(x)).first_artifact_casualty as i32);
+                }
+            }
+            if (t.instant || t.sorcery) && self.w4cc_first_this_turn(p, |e| e.4) {
+                for x in self.w4cc_granters(p, |e| e.first_instant_sorcery_casualty > 0) {
+                    powers.push(ext(self.def_of(x)).first_instant_sorcery_casualty as i32);
                 }
             }
             if let Some(&power) = powers.get(s.casualty.len()) {
@@ -788,10 +799,13 @@ impl Game {
         let historic = whole && self.lppc_historic(card);
         let turn = self.turn;
         self.w4ac.castcost.cast.retain(|e| e.1 == turn);
-        self.w4ac
-            .castcost
-            .cast
-            .push((p, turn, historic, t.artifact && !t.legendary));
+        self.w4ac.castcost.cast.push((
+            p,
+            turn,
+            historic,
+            t.artifact && !t.legendary,
+            t.instant || t.sorcery,
+        ));
         if kicks > 0 {
             item.kicked = true;
             self.obj_mut(card).kicked = true;

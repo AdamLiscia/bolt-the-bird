@@ -154,12 +154,15 @@ pub(super) fn script(name: &str) -> Option<Script> {
                 on(d, When::YouDrawSecond, vec![], vec![token(t.grown("dinosaur_cat_2_2_red_white"), 1)]);
             },
         ),
+        "Anhelo, the Painter" => s(
+            &["The first instant or sorcery spell you cast each turn has casualty 2."],
+            |d, _| d.mana_ext.w4c_addcost.castcost.first_instant_sorcery_casualty = 2, // game/w4c_castcost.rs
+        ),
         _ => None,
     }
 }
 
 // Not here yet:
-// Anhelo, the Painter: [needs:casualty] on lane castcost's first-spell casualty (branch core-w4-castcost)
 // Ulalek, Fused Atrocity: [needs:copy_abilities] lane c2 (branch core-w4-c2) copies activated and triggered abilities
 
 #[rustfmt::skip]
@@ -173,4 +176,5 @@ pub const W4_C_CMDR4_SCRIPTED: &[&str] = &[
     "Esika, God of the Tree // The Prismatic Bridge",
     "Jared Carthalion",
     "Gavi, Nest Warden",
+    "Anhelo, the Painter",
 ];
