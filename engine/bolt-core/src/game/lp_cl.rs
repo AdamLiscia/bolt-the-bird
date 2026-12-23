@@ -187,7 +187,7 @@ impl Game {
     /// The "blocks it this combat if able" requirements on the defending player in `combat`, as
     /// (blocker, attacker): each blocker still the same object on the battlefield under the
     /// defending player's control, each attacker still attacking.
-    fn lpcl_requirements(&self, combat: &Combat) -> Vec<(ObjId, ObjId)> {
+    pub(super) fn lpcl_requirements(&self, combat: &Combat) -> Vec<(ObjId, ObjId)> {
         // Lane PD: Khârn the Betrayer blocks each combat if able (game/lp_pd.rs).
         let mut v: Vec<(ObjId, ObjId)> = self.lppd_block_requirements(combat);
         if self.lpcl.must_block.is_empty() {
@@ -214,7 +214,7 @@ impl Game {
 
     /// Whether any "blocks it this combat if able" requirement applies in `combat`.
     pub(super) fn lpcl_has_requirements(&self, combat: &Combat) -> bool {
-        !self.lpcl_requirements(combat).is_empty()
+        !self.lpcl_requirements(combat).is_empty() || self.ones1_has_requirements(combat)
     }
 
     /// How many of `reqs` the blocks in `blocks` obey.
@@ -276,6 +276,9 @@ impl Game {
     /// CR 509.1c: the blocks in `combat` obey as many "blocks it this combat if able"
     /// requirements as possible. True when there are none.
     pub(super) fn lpcl_requirements_met(&self, combat: &Combat) -> bool {
+        if let Some(met) = self.ones1_requirements_met(combat) {
+            return met; // Ace's Baseball Bat (game/w4c_ones1.rs)
+        }
         let reqs = self.lpcl_requirements(combat);
         if reqs.is_empty() {
             return true;
@@ -291,6 +294,9 @@ impl Game {
         combat: &Combat,
         blocks: &[(ObjId, ObjId)],
     ) -> bool {
+        if let Some(ok) = self.ones1_blocks_completable(p, combat, blocks) {
+            return ok; // Ace's Baseball Bat (game/w4c_ones1.rs)
+        }
         let trial = Combat {
             blocks: blocks.to_vec(),
             ..combat.clone()

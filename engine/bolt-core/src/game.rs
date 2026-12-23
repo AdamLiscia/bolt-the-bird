@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane ones1: one small piece per card: game/w4c_ones1.rs.
+pub mod w4c_ones1;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -2681,6 +2683,9 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4, lane ones1 (game/w4c_ones1.rs): `Pick` one of the cards or creatures on offer, or `No`;
+    /// the question named by `W4cOnes1Ask`, `W4cOnes1State::pick`.
+    W4cOnes1Pick(w4c_ones1::W4cOnes1Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3632,6 +3637,8 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
+    /// Push 4, lane ones1 (game/w4c_ones1.rs).
+    pub ones1: w4c_ones1::W4cOnes1State,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
     pub w3cb: w3c_b::W3cBState,
     /// Push 3 core, lane A (game/w3c_a.rs).
@@ -4151,6 +4158,7 @@ impl Game {
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
             w3ck: w3c_k::W3cKState::default(),
+            ones1: w4c_ones1::W4cOnes1State::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
@@ -4290,6 +4298,9 @@ impl Game {
         if !self.lppa.watch.is_empty() && self.lppa_goaded(id) {
             return true; // Baeloth Barrityl (game/lp_pa.rs)
         }
+        if self.ones1_goaders(id).next().is_some() {
+            return true; // The War Games (game/w4c_ones1.rs)
+        }
         self.goaded
             .iter()
             .any(|&(x, z, until, _)| x == id && z == zcc && self.turn < until)
@@ -4362,6 +4373,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.ones1_note_def(def); // game/w4c_ones1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5864,6 +5876,11 @@ impl Game {
         } else {
             k
         }; // Blast-Furnace Hellkite
+        let k = if self.ones1.bat {
+            self.ones1_keywords(id, k) // Ace's Baseball Bat (game/w4c_ones1.rs)
+        } else {
+            k
+        };
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -8783,6 +8800,9 @@ impl Game {
             Vec::new()
         };
         let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        if self.ones1.on && from == Zone::Battlefield {
+            self.ones1_leaves(id); // Sally Sparrow (game/w4c_ones1.rs)
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
@@ -9182,6 +9202,9 @@ impl Game {
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
         if self.w3ch.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w3ch_left(id, to, last_controller); // game/w3c_h.rs
+        }
+        if self.ones1.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.ones1_left(id); // Sally Sparrow (game/w4c_ones1.rs)
         }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
@@ -12073,6 +12096,7 @@ impl Game {
                 || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)) // Gandalf
                 || (def.lp_pd.flash_if_graveyard_mana_values > 0
                     && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values) // Graveyard Shift
+                || (self.ones1.on && self.ones1_flash(p, c)) // Sally Sparrow (game/w4c_ones1.rs)
                 || (self.lppb.g9.flash_seen && self.g9_flash(p, c)) // Radagast, Yeva (game/grow9.rs)
                 || (self.grpd.on && self.grpd12_flash(p, c)); // Bard's Company (game/gr_pd12.rs)
 
@@ -14221,6 +14245,7 @@ impl Game {
                         self.note_path_mana(id, spell);
                         if !self.obj(id).tapped {
                             self.lppb_tapped_for_mana(p, id); // Chocobo Camp (game/lp_pb.rs)
+                            self.ones1_tapped_for_mana(p, id); // Barbflare Gremlin
                         }
                         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
                         if life_cost > 0 && !self.obj(id).tapped {
@@ -14392,6 +14417,7 @@ impl Game {
             }
             self.land_tapped_for_mana(p, id);
             if first_unit {
+                self.ones1_tapped_for_mana(p, id); // Barbflare Gremlin (game/w4c_ones1.rs)
                 self.fire_source(id, When::TappedForMana);
                 self.fire_opponent_taps_artifact_for_mana(id);
             }
@@ -14679,6 +14705,8 @@ impl Game {
             self.become_tapped(id);
         }
         self.land_tapped_for_mana(p, id);
+        // Barbflare Gremlin's damage (game/w4c_ones1.rs).
+        self.ones1_tapped_for_mana(p, id);
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
         self.fire_source(id, When::TappedForMana);
         self.fire_opponent_taps_artifact_for_mana(id);
@@ -16839,7 +16867,8 @@ impl Game {
             .battlefield
             .iter()
             .filter(|&&x| self.def_of(x).mana_ext.all_lands_add_same && !self.lost_abilities(x))
-            .count();
+            .count()
+            + self.ones1_lands_add(); // Barbflare Gremlin (game/w4c_ones1.rs)
         let creature_adders: Vec<crate::Color> = self
             .permanents(p)
             .filter(|&x| !self.lost_abilities(x))
@@ -17519,6 +17548,7 @@ impl Game {
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
                 && !self.vowed_against(id, self.defender())
                 && !(self.grpc.on && self.grpc_cant_attack(id, self.defender())) // Sandwurm Convergence
+                && self.ones1_may_attack(id) // Last Night Together (game/w4c_ones1.rs)
                 && !self.lpo_cant_attack(id) // Vow of Duty, Rite of the Raging Storm (game/lp_o.rs)
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
                 // (for the player, or for a planeswalker when there is one).
@@ -19436,6 +19466,9 @@ impl Game {
                     .unwrap_or_default();
                 for a in blocked {
                     self.fire_source(a, When::BecomesBlocked);
+                }
+                if self.ones1.on {
+                    self.ones1_blocks_declared(); // Gorgon Recluse (game/w4c_ones1.rs)
                 }
                 self.fire_unblocked_at_player();
                 self.passes = 0;
@@ -39502,6 +39535,7 @@ impl Game {
             }
             Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
             Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW4cOnes1(e) => self.ones1_effect(item, legal, e), // game/w4c_ones1.rs
         }
     }
 
@@ -40455,7 +40489,23 @@ impl Game {
 
     // ---------------------------------------------------------------- turn structure
 
+    /// The most recently created additional combat phase begins next (CR 500.8).
+    fn next_extra_combat(&mut self) -> Step {
+        self.extra_combat_resume = self.extra_combats.pop();
+        self.extra_main_resume = None;
+        let at = self.extra_combats.len();
+        if let Some(k) = self.extra_combats_untap_only.iter().position(|&i| i == at) {
+            self.extra_combats_untap_only.remove(k);
+            self.combat_untap_only = true;
+        }
+        self.ones1_extra_combat(at); // Last Night Together (game/w4c_ones1.rs)
+        Step::BeginCombat
+    }
+
     fn end_step(&mut self) {
+        if self.step == Step::EndCombat {
+            self.ones1.only = None; // Last Night Together: "during that combat phase"
+        }
         // The active player left (CR 800.4j): the turn goes on to its end without an active
         // player; `enter` skips their turn-based actions (game/seats.rs `no_active_player`).
         let next = match self.step {
@@ -40477,16 +40527,7 @@ impl Game {
             Step::Upkeep => Step::Draw,
             Step::Draw => Step::Main1,
             // CR 500.8: an additional combat phase comes right after this main phase.
-            Step::Main1 | Step::Main2 if !self.extra_combats.is_empty() => {
-                self.extra_combat_resume = self.extra_combats.pop();
-                self.extra_main_resume = None;
-                let at = self.extra_combats.len();
-                if let Some(k) = self.extra_combats_untap_only.iter().position(|&i| i == at) {
-                    self.extra_combats_untap_only.remove(k);
-                    self.combat_untap_only = true;
-                }
-                Step::BeginCombat
-            }
+            Step::Main1 | Step::Main2 if !self.extra_combats.is_empty() => self.next_extra_combat(),
             Step::Main1 => Step::BeginCombat,
             Step::BeginCombat => Step::DeclareAttackers,
             Step::DeclareAttackers => {
@@ -40517,6 +40558,16 @@ impl Game {
                 // Moraug's combat: no additional main phase; on to what came next.
                 self.combat_untap_only = false;
                 self.extra_combat_resume.take().unwrap_or(Step::Main2)
+            }
+            Step::EndCombat if self.ones1.no_main && self.combats_after_this_phase == 0 => {
+                // Last Night Together's (game/w4c_ones1.rs): no main phase after it. Another
+                // additional combat created in the same main phase comes first (CR 500.8).
+                self.ones1.no_main = false;
+                if self.extra_combats.is_empty() {
+                    self.extra_combat_resume.take().unwrap_or(Step::Main2)
+                } else {
+                    self.next_extra_combat()
+                }
             }
             Step::EndCombat if self.combats_after_this_phase > 0 => {
                 self.combats_after_this_phase -= 1;
@@ -40577,6 +40628,7 @@ impl Game {
         self.combats_after_this_phase = 0;
         self.combats_this_turn = 0;
         self.extra_combats_untap_only.clear();
+        self.ones1_new_turn(); // game/w4c_ones1.rs
         self.combat_untap_only = false;
         self.combats_after_main2 = 0;
         self.untap_attackers_at_combat = false;
@@ -40916,6 +40968,7 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                 }
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
+                self.ones1_end_of_combat(); // Gorgon Recluse's (game/w4c_ones1.rs)
                 if self.w3ch.on {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
                 }

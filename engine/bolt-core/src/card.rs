@@ -1597,6 +1597,8 @@ pub struct ManaExt {
     /// Cards push 3, core lane F: keyword-trigger pieces, read in game/w3c_f.rs. Kept here, not in
     /// `CardDef` itself, because bolt-cards builds that struct field by field.
     pub w3c_f: W3cFExt,
+    /// Push 4, lane ones1's pieces (game/w4c_ones1.rs).
+    pub w4c_ones1: W4cOnes1Ext,
     /// Myriad instances (CR 702.116; Scurry of Squirrels: 2). Multiplayer only: no other
     /// opponent exists in a two-player game.
     pub myriad: u8,
@@ -4869,6 +4871,27 @@ pub struct LpPcExt {
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)
     pub lands_extra_any_while_monarch: bool,
+}
+
+/// Lane ones1's pieces (cards push 4; see [`ManaExt::w4c_ones1`]), read in game/w4c_ones1.rs. The
+/// trigger numbers are of `When::Never` triggers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cOnes1Ext {
+    /// "You may cast creature spells as though they had flash." (Sally Sparrow)
+    pub creatures_flash: bool,
+    /// "Whenever one or more other creatures you control leave the battlefield, ... This ability
+    /// triggers only once each turn." (Sally Sparrow)
+    pub others_leave: Option<usize>,
+    /// "Whenever this creature blocks or becomes blocked by a nonblack creature": that creature is
+    /// the trigger's `triggering` first slot. (Gorgon Recluse)
+    pub fights_nonblack: Option<usize>,
+    /// "Whenever a player taps a land for mana, if this creature is tapped, that player adds one
+    /// mana of any type that land produced. Then that land deals 1 damage to that player."
+    /// (Barbflare Gremlin)
+    pub tapped_lands_add_same_and_burn: bool,
+    /// "As long as equipped creature is attacking, it has first strike and must be blocked by a
+    /// Dalek if able." (Ace's Baseball Bat)
+    pub blocked_by_a_dalek: bool,
 }
 
 /// A card's keyword-trigger pieces (cards push 3, core lane F; see [`ManaExt::w3c_f`]), read in

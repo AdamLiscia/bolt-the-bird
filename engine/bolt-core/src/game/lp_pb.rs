@@ -1222,6 +1222,7 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
+                LpPbWhy::W4cOnes1Pick(_) => self.ones1_decide(a), // game/w4c_ones1.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1365,6 +1366,7 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
+                LpPbWhy::W4cOnes1Pick(_) => self.ones1_legal(),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()

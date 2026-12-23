@@ -978,6 +978,7 @@ impl Game {
             }
         }
         v.extend(self.lppa_goaders(id)); // Baeloth Barrityl (game/lp_pa.rs)
+        v.extend(self.ones1_goaders(id)); // The War Games (game/w4c_ones1.rs)
         v
     }
 

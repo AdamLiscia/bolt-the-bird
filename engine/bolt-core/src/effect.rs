@@ -4182,6 +4182,41 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Cards push 4, core lane ones1 (game/w4c_ones1.rs).
+    LaneW4cOnes1(W4cOnes1Effect),
+}
+
+/// Push 4 core, lane ones1's effects (game/w4c_ones1.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cOnes1Effect {
+    /// "You may put a basic land card from your hand onto the battlefield." (Murasa Rootgrazer)
+    MayPutBasicLandFromHand,
+    /// "[The player in the slot] returns each commander they control from the battlefield to the
+    /// command zone." (Leadership Vacuum)
+    CommandersToCommandZone(u8),
+    /// The source's trigger with this number, about the creature in slot 0, at end of combat (CR
+    /// 603.7; Gorgon Recluse).
+    AtEndOfCombatThatCreature(usize),
+    /// "You may reveal X black cards in your hand. If you do, [the creature in the slot] gets -X/-X
+    /// until end of turn." (Nightshade Assassin)
+    MayRevealBlackCardsMinus(u8),
+    /// "After this main phase, there is an additional combat phase. Only the chosen creatures [the
+    /// targets] can attack during that combat phase." (Last Night Together)
+    OnlyTargetsAttackInExtraCombat,
+    /// "Each player mills `n` cards. Exile up to two creature cards put into graveyards this way.
+    /// Create an X/X [`def`], where X is the total power of the cards exiled this way." (Stitcher
+    /// Geralf)
+    EachMillsExileTwoMakeXx { n: u8, def: usize },
+    /// "Each player creates three tapped [`def`]. The tokens are goaded for as long as this Saga
+    /// remains on the battlefield." (The War Games)
+    EachCreatesThreeTappedGoaded { def: usize },
+    /// "Put a +1/+1 counter on each Warrior creature." (The War Games)
+    CounterOnEachWarriorCreature,
+    /// "You may exile a nontoken creature you control. When you do, [the source's trigger with this
+    /// number]." (The War Games)
+    MayExileOwnNontokenCreatureThen(usize),
+    /// "Exile all Warriors." (The War Games)
+    ExileAllWarriors,
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
