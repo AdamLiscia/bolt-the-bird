@@ -39811,6 +39811,7 @@ impl Game {
 
     fn create_token(&mut self, p: PlayerId, def: usize) {
         if self.has_left(p) {
+            self.last_created.clear(); // what follows is about the tokens made now: none
             return; // e.g. they left after their part of a round of choices (CR 800.4a)
         }
         // Mirrormind Crown: any token creation uses up "the first time ... each turn", asked or not.

@@ -12,3 +12,4 @@ Realms Uncharted	bugs11c: when the opponent who chooses leaves the game, you cho
 Ecological Appreciation	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
 Emergent Ultimatum	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
 Dawnbreak Reclaimer	bugs11c: when the opponent who chooses leaves the game, you choose another opponent, who chooses
+Najeela, the Blade-Blossom	bugs11c: when the attacking Warrior's controller has left the game, tokens made earlier no longer become tapped and attacking (nor for any other effect about the tokens it makes)
