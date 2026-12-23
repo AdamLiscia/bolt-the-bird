@@ -295,6 +295,15 @@ impl Game {
         self.close_free_casts();
     }
 
+    /// Whether a player who left had free casts open, which are closed now.
+    pub(super) fn w4permit_free_casts_left_over(&mut self) -> bool {
+        let over = !self.free_casts.is_empty() && self.has_left(self.free_caster);
+        if over {
+            self.w4permit_caster_left();
+        }
+        over
+    }
+
     /// The next card to choose, or the window when they're chosen. A whole hand leaves no choice.
     fn w4permit_show_next(&mut self) {
         let Some(mut s) = self.w4permit.showing.take() else {

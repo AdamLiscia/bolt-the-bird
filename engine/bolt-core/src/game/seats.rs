@@ -247,6 +247,9 @@ impl Game {
             }
             _ => {
                 self.decision = None;
+                if self.resolving.is_none() && self.w4permit_free_casts_left_over() {
+                    return; // their free-cast window closes (game/w4c_permit.rs)
+                }
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {
