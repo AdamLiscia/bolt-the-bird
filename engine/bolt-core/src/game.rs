@@ -42875,6 +42875,8 @@ impl Game {
                         _ => ty.creature,
                     };
                     let ok = o.zone == Zone::Battlefield && o.zcc == z && fits;
+                    // "Enchant creature you control" (game/w4c_bugs12.rs).
+                    let ok = ok && (!self.def_of(id).aura || self.w4b12_enchants_controller(id, t));
                     // CR 702.16d: protection from it removes it, except where a chosen-color
                     // protection Aura says its effect doesn't (game/lp_e.rs).
                     let ok = ok && !self.protected_from_but(t, id, true);

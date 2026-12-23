@@ -433,3 +433,160 @@ fn surveil_asks_for_the_order_of_the_kept_cards() {
         }
     }
 }
+
+// ---------------------------------------------------------------- 7. "Enchant creature you control"
+
+/// Every live Aura whose "enchant" says who controls the permanent; the last one, an opponent.
+const AURAS: [&str; 20] = [
+    "Aquitect's Defenses",
+    "Breath of Fury",
+    "Brilliant Wings",
+    "Cartouche of Knowledge",
+    "Cartouche of Solidarity",
+    "Chains of Custody",
+    "Dimensional Exile",
+    "Emblem of the Warmind",
+    "Endless Evil",
+    "Faith Unbroken",
+    "Hardlight Containment",
+    "Kaya's Ghostform",
+    "Mantle of the Ancients",
+    "Mechanized Production",
+    "Necrogen Communion",
+    "Ossification",
+    "Saving Grace",
+    "Sheltered by Ghosts",
+    "Super State",
+    "Nurgle's Rot",
+];
+
+/// Seat 0's `name` on a permanent it can enchant, which `p` controls.
+fn enchanted(g: &mut Game, name: &str, p: usize) -> (ObjId, ObjId) {
+    let aura = put(g, 0, name);
+    let filter = g.def_of(aura).spell.as_ref().expect("an Aura").targets[0];
+    let on = if filter.creatures {
+        "Grizzly Bears"
+    } else if filter.artifacts {
+        "Sol Ring"
+    } else {
+        "Plains"
+    };
+    let on = put(g, p, on);
+    attach(g, aura, on);
+    (aura, on)
+}
+
+/// CR 303.4c, 704.5m: the enchanted permanent changes control, to a seat that isn't next to its old
+/// controller's.
+#[test]
+fn an_aura_leaves_when_its_permanent_no_longer_has_the_right_controller() {
+    for n in [2, 4] {
+        for name in AURAS {
+            supported(name);
+            let mut g = multi(n);
+            let (from, to) = if name == "Nurgle's Rot" {
+                (far(n), 0)
+            } else {
+                (0, far(n))
+            };
+            let (aura, on) = enchanted(&mut g, name, from);
+            act(&mut g, Action::PassPriority);
+            assert_eq!(g.obj(aura).zone, Zone::Battlefield, "{name}");
+            g.objects[on.0 as usize].controller = to;
+            act(&mut g, Action::PassPriority);
+            assert_eq!(g.obj(aura).zone, Zone::Graveyard, "{name}");
+            assert_eq!(g.obj(on).zone, Zone::Battlefield, "{name}");
+        }
+    }
+}
+
+#[test]
+fn an_aura_leaves_when_its_own_controller_changes() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let (aura, on) = enchanted(&mut g, "Cartouche of Solidarity", 0);
+        g.objects[aura.0 as usize].controller = far(n);
+        act(&mut g, Action::PassPriority);
+        assert_eq!(g.obj(aura).zone, Zone::Graveyard);
+        assert_eq!(g.obj(on).zone, Zone::Battlefield);
+    }
+}
+
+/// Homeward Path gives seat 2 its creature back from seat 0 (four seats: not neighbors).
+#[test]
+fn an_aura_leaves_when_homeward_path_gives_the_creature_back() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let path = put(&mut g, 0, "Homeward Path");
+        let (aura, bears) = enchanted(&mut g, "Cartouche of Solidarity", far(n));
+        g.objects[bears.0 as usize].controller = 0;
+        // A creature that stays seat 0's keeps its own.
+        let (kept, mine) = enchanted(&mut g, "Cartouche of Solidarity", 0);
+        act(&mut g, Action::Activate(path, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(bears).controller, far(n));
+        assert_eq!(g.obj(aura).zone, Zone::Graveyard);
+        assert_eq!((g.power(bears), g.power(mine)), (2, 3));
+        assert_eq!(g.obj(kept).zone, Zone::Battlefield);
+    }
+}
+
+/// "Enchant creature an opponent controls": another opponent's is still an opponent's.
+#[test]
+fn nurgles_rot_stays_when_another_opponent_takes_the_creature() {
+    let mut g = multi(4);
+    let (aura, bears) = enchanted(&mut g, "Nurgle's Rot", 1);
+    g.objects[bears.0 as usize].controller = 3;
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.obj(aura).zone, Zone::Battlefield);
+}
+
+/// Kaya's Ghostform returns the creature while it's on it, and not once it has fallen off.
+#[test]
+fn kayas_ghostform_returns_nothing_after_the_creature_changed_control() {
+    for n in [2, 4] {
+        for taken in [false, true] {
+            let mut g = multi(n);
+            let (aura, bears) = enchanted(&mut g, "Kaya's Ghostform", 0);
+            if taken {
+                g.objects[bears.0 as usize].controller = far(n);
+            }
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            cast_with(&mut g, bolt, pick(vec![Target::Object(bears)]));
+            assert_eq!(g.obj(aura).zone, Zone::Graveyard);
+            assert_eq!(g.obj(bears).zone == Zone::Battlefield, !taken);
+        }
+    }
+}
+
+/// CR 702.11: hexproof stops targeting; it doesn't remove an Aura that's there.
+#[test]
+fn an_opponents_aura_stays_on_a_creature_that_gains_hexproof() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(n);
+        let (rot, bears) = enchanted(&mut g, "Nurgle's Rot", q);
+        let wings = put(&mut g, q, "Brilliant Wings");
+        attach(&mut g, wings, bears);
+        act(&mut g, Action::PassPriority);
+        assert!(g.keywords(bears).has(Keywords::HEXPROOF));
+        assert_eq!(g.obj(rot).zone, Zone::Battlefield);
+        assert_eq!(g.obj(wings).zone, Zone::Battlefield);
+    }
+}
+
+/// CR 702.26g: the Aura phases out and in with the creature.
+#[test]
+fn a_creature_that_phases_out_keeps_its_aura() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let (aura, bears) = enchanted(&mut g, "Cartouche of Solidarity", 0);
+        let slip = hand(&mut g, 0, "Slip Out the Back");
+        cast_with(&mut g, slip, pick(vec![Target::Object(bears)]));
+        assert!(!g.permanents(0).any(|x| x == bears || x == aura), "phased out");
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert!(g.permanents(0).any(|x| x == bears) && g.permanents(0).any(|x| x == aura));
+        assert_eq!(g.obj(aura).attached_to.map(|e| e.0), Some(bears));
+        assert_eq!(g.power(bears), 4, "a counter and the Cartouche");
+    }
+}

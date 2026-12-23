@@ -1,5 +1,6 @@
 //! Push 4, lane bugs12: rules fixes. State and helpers; the hooks are one-liners where each fault was.
 use super::*;
+use crate::effect::Controller;
 
 /// Token copies one player is creating at once, for "those tokens plus ..." (Chatterfang).
 #[derive(Clone, Debug)]
@@ -143,6 +144,17 @@ impl Game {
             self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);
         }
         self.token_replacing = false;
+    }
+    /// CR 303.4c-d: whether the Aura `aura` may enchant `t` as far as "you control" or "an opponent
+    /// controls" goes.
+    pub(super) fn w4b12_enchants_controller(&self, aura: ObjId, t: ObjId) -> bool {
+        let filter = self.def_of(aura).spell.as_ref().and_then(|s| s.targets.first());
+        let same = self.obj(aura).controller == self.obj(t).controller;
+        match filter.map(|f| f.controller) {
+            Some(Controller::You) => same,
+            Some(Controller::Opponent) => !same,
+            _ => true,
+        }
     }
 }
 

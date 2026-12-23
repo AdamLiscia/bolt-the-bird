@@ -16,3 +16,25 @@ Peregrin Took	bugs12-5: "those tokens plus" for token copies
 Quina, Qu Gourmet	bugs12-5: "those tokens plus" for token copies
 Stridehangar Automaton	bugs12-5: "those tokens plus" for token copies
 Xorn	bugs12-5: "those tokens plus" for token copies
+
+# 7: the Aura goes to the graveyard when the permanent's controller, or its own, is no longer the one it says (CR 303.4c, 704.5m)
+Aquitect's Defenses	bugs12-7: leaves when control changes
+Breath of Fury	bugs12-7: leaves when control changes
+Brilliant Wings	bugs12-7: leaves when control changes
+Cartouche of Knowledge	bugs12-7: leaves when control changes
+Cartouche of Solidarity	bugs12-7: leaves when control changes
+Chains of Custody	bugs12-7: leaves when control changes
+Dimensional Exile	bugs12-7: leaves when control changes
+Emblem of the Warmind	bugs12-7: leaves when control changes
+Endless Evil	bugs12-7: leaves when control changes
+Faith Unbroken	bugs12-7: leaves when control changes
+Hardlight Containment	bugs12-7: leaves when control changes
+Kaya's Ghostform	bugs12-7: leaves when control changes
+Mantle of the Ancients	bugs12-7: leaves when control changes
+Mechanized Production	bugs12-7: leaves when control changes
+Necrogen Communion	bugs12-7: leaves when control changes
+Nurgle's Rot	bugs12-7: leaves when control changes
+Ossification	bugs12-7: leaves when control changes
+Saving Grace	bugs12-7: leaves when control changes
+Sheltered by Ghosts	bugs12-7: leaves when control changes
+Super State	bugs12-7: leaves when control changes
