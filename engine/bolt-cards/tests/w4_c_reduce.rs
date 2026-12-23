@@ -224,6 +224,130 @@ fn ability_costs(g: &Game, p: usize, a: Action, n: usize) {
     }
 }
 
+/// The opponent of seat 0 a test looks at: the only one, or seat 2, who isn't next to seat 0.
+fn far(n: usize) -> usize {
+    if n == 2 {
+        1
+    } else {
+        2
+    }
+}
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+fn zone(g: &Game, c: ObjId) -> Zone {
+    g.obj(c).zone
+}
+
+fn lands_untapped(g: &Game, p: usize) -> usize {
+    g.permanents(p)
+        .filter(|&x| g.def_of(x).types.land && !g.obj(x).tapped)
+        .count()
+}
+
+/// Leaves `p` exactly these untapped lands (of the basics `game_n` gives them).
+fn leave(g: &mut Game, p: usize, want: &[(&str, usize)]) {
+    let lands: Vec<ObjId> = g.permanents(p).filter(|&x| g.def_of(x).types.land).collect();
+    for &x in &lands {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    tap_rocks(g, p);
+    for &(name, n) in want {
+        let mut left = n;
+        for &x in &lands {
+            if left > 0 && g.def_of(x).name == name {
+                g.objects[x.0 as usize].tapped = false;
+                left -= 1;
+            }
+        }
+        assert_eq!(left, 0, "{name}");
+    }
+}
+
+/// Taps `p`'s nonland mana sources, which a count of lands doesn't see.
+fn tap_rocks(g: &mut Game, p: usize) {
+    let rocks: Vec<ObjId> = g
+        .permanents(p)
+        .filter(|&x| ["Llanowar Elves", "Sol Ring"].contains(&g.def_of(x).name.as_str()))
+        .collect();
+    for x in rocks {
+        g.objects[x.0 as usize].tapped = true;
+    }
+}
+
+fn untap(g: &mut Game, p: usize) {
+    let lands: Vec<ObjId> = g.permanents(p).filter(|&x| g.def_of(x).types.land).collect();
+    for x in lands {
+        g.objects[x.0 as usize].tapped = false;
+    }
+}
+
+/// The mana it takes to cast `card` with `a` at `targets` (no more than those): what's tapped.
+fn paid(g: &Game, p: usize, a: Action, targets: &[ObjId]) -> usize {
+    let mut h = g.clone();
+    tap_rocks(&mut h, p);
+    let before = lands_untapped(&h, p);
+    act(&mut h, a);
+    for &t in targets {
+        act(&mut h, Action::Target(obj(t)));
+    }
+    if matches!(h.pending, Pending::ChooseTarget(_)) && can(&h, Action::No) {
+        act(&mut h, Action::No);
+    }
+    before - lands_untapped(&h, p)
+}
+
+/// `card`, untargeted, costs `p` exactly `n`: that's what's paid, `exact` lands are enough, and with
+/// one land fewer (any one of them) it can't be cast.
+fn costs(g: &Game, p: usize, card: ObjId, exact: &[(&str, usize)]) {
+    let a = Action::Cast(card);
+    let n: usize = exact.iter().map(|e| e.1).sum();
+    assert_eq!(paid(g, p, a, &[]), n, "the mana paid");
+    let mut h = g.clone();
+    leave(&mut h, p, exact);
+    assert!(can(&h, a), "castable with {exact:?}");
+    for i in 0..exact.len() {
+        if exact[i].1 == 0 {
+            continue;
+        }
+        let mut less = exact.to_vec();
+        less[i].1 -= 1;
+        let mut h = g.clone();
+        leave(&mut h, p, &less);
+        assert!(!can(&h, a), "not castable with {less:?}");
+    }
+}
+
+/// Passes until player `p` has priority.
+fn until_priority(g: &mut Game, p: usize) {
+    while g.pending != Pending::Priority(p) {
+        act(g, Action::PassPriority);
+    }
+}
+
+/// Attacks with `attackers`, each at the player given, from the active player's main phase.
+fn attack(g: &mut Game, attackers: &[(ObjId, usize)]) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::PassPriority);
+    }
+    for &(c, q) in attackers {
+        let a = if g.n_players() == 2 {
+            Action::Attack(c)
+        } else {
+            Action::AttackPlayer(c, q)
+        };
+        act(g, a);
+    }
+    act(g, Action::FinishAttacks);
+}
+
+/// Player `p`'s basic lands named `name`.
+fn basics(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    named(g, p, name)
+}
+
 /// `multi` with ten of each basic land per player.
 fn rich(n: usize) -> Game {
     let mut g = game_with(n, 10);
