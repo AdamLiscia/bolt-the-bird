@@ -1423,9 +1423,7 @@ impl Game {
         self.w3cc_sweep_spell_copies();
         let asked = !self.w3cc.entering.is_empty() && self.w3cc_ask_entering();
         if !asked {
-            if self.w4ctrek.on {
-                self.w4c_trek_life_due(); // Jhoira (game/w4c_trek.rs)
-            }
+            self.w4c_trek_life_due(); // Jhoira (game/w4c_trek.rs); nothing without her
             self.w3cc_check_tapped();
         }
         asked
