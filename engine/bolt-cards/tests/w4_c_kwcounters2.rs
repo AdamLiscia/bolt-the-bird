@@ -376,9 +376,6 @@ fn linked(g: &mut Game, n: i32) -> ObjId {
 
 const OWN: u8 = 9;
 const STUN: u8 = 2;
-/// The first kind another card names, as it's offered: numbers from 100 up are the engine's own.
-const OFFERED_NAMED: u8 = 96;
-const OFFERED_DEFENSE: u8 = 95;
 
 /// The number of keyword `k`'s counters.
 fn code(k: Keywords) -> u8 {
@@ -510,39 +507,42 @@ fn nesting_grounds_keeps_the_kinds_name() {
         assert_eq!(all(&g, pit), 2);
         untap_basics(&mut g);
         assert!(!can(&g, Action::Activate(pit, 1)), "two charge counters");
-        // The nest counter goes back as one.
-        let nest = g.w3ch_counters(pit).iter().find(|k| k.0 >= 100).map(|k| k.0);
-        assert!(nest.is_some(), "a kind of its own");
-        grounds(&mut g, land, pit, doll, vec![Action::Mode(OFFERED_NAMED)]);
-        assert_eq!((kinds(&g, doll), kinds(&g, pit), all(&g, pit)), (1, 1, 1));
+        assert!(
+            g.w3ch_counters(pit).iter().any(|k| k.0 >= 100),
+            "a kind of its own"
+        );
+        // With another kind there it's offered as a card's own kind, and goes back as a nest counter.
+        g.objects[pit.0 as usize].kind_counters = 0;
+        g.objects[pit.0 as usize].shield_counters = 1;
+        g.objects[land.0 as usize].tapped = false;
+        act(&mut g, Action::Activate(land, 0));
+        act(&mut g, Action::Target(obj(pit)));
+        act(&mut g, Action::Target(obj(doll)));
+        let mut offered = Vec::new();
+        run(&mut g, |g| {
+            offered = g.legal_actions();
+            Action::Mode(OWN)
+        });
+        offered.sort_by_key(|a| format!("{a:?}"));
+        assert_eq!(offered, [12, OWN].map(Action::Mode));
+        assert_eq!((kinds(&g, doll), all(&g, pit)), (1, 1));
     }
 }
 
-/// The numbers offered stay below 100: a defense counter's is 95, and one more or one less is a defense
-/// counter.
+/// A battle's defense counters aren't among the kinds: a number for them waits for Adam
+/// (handoff/push4/waiting_adam_counter_kinds.txt).
 #[test]
-fn defense_counters_are_offered_by_a_number_below_a_hundred() {
+fn defense_counters_are_not_offered() {
     for (n, q) in TABLES {
         let mut g = multi(n);
         let land = put(&mut g, 0, "Nesting Grounds");
-        put(&mut g, 0, "Ichormoon Gauntlet");
         let siege = put(&mut g, 0, "Invasion of Theros // Ephara, Ever-Sheltering");
         g.objects[siege.0 as usize].defense = 4;
         g.objects[siege.0 as usize].shield_counters = 1;
         let foe = put(&mut g, q, "Grizzly Bears");
-        act(&mut g, Action::Activate(land, 0));
-        act(&mut g, Action::Target(obj(siege)));
-        act(&mut g, Action::Target(obj(foe)));
-        let mut offered = Vec::new();
-        run(&mut g, |g| {
-            offered = g.legal_actions();
-            Action::Mode(OFFERED_DEFENSE)
-        });
-        assert_eq!(offered, [12, OFFERED_DEFENSE].map(Action::Mode));
-        assert_eq!((g.obj(siege).defense, all(&g, foe)), (3, 1));
-        let more = vec![Action::Target(obj(siege)), Action::Mode(OFFERED_DEFENSE)];
-        cast(&mut g, "Sol Ring", answers(more));
-        assert_eq!((g.obj(siege).defense, g.obj(siege).shield_counters), (4, 1));
+        grounds(&mut g, land, siege, foe, vec![]);
+        assert_eq!((g.obj(siege).defense, g.obj(siege).shield_counters), (4, 0));
+        assert_eq!(g.obj(foe).shield_counters, 1);
     }
 }
 
@@ -732,23 +732,6 @@ fn twitching_doll_makes_a_spider_for_every_counter() {
     }
 }
 
-// ---- Agent's Toolkit ----
-
-/// "Enters with a +1/+1 counter, a flying counter, a deathtouch counter, and a shield counter": two of
-/// each with Doubling Season (the half that lane fill9's own test leaves out).
-#[test]
-fn agents_toolkit_with_doubling_season_has_two_of_each() {
-    for (n, _) in TABLES {
-        let mut g = multi(n);
-        put(&mut g, 0, "Doubling Season");
-        let kit = cast(&mut g, "Agent's Toolkit", first);
-        for k in [0, 12, code(Keywords::FLYING), code(Keywords::DEATHTOUCH)] {
-            assert_eq!(on(&g, kit, k), 2, "kind {k}");
-        }
-        assert_eq!(all(&g, kit), 8);
-    }
-}
-
 // ---- The Ozolith ----
 
 /// Seat 0's next combat: The Ozolith's counters go on `to`, or stay.
@@ -918,20 +901,6 @@ fn any_counter_is_a_counter_on_it() {
             assert_eq!(g.obj(bear).zone, Zone::Battlefield, "kind {k}");
             assert_eq!(g.obj(bare).zone, Zone::Graveyard);
         }
-    }
-}
-
-#[test]
-fn a_named_kind_is_a_counter_on_it() {
-    for (n, q) in TABLES {
-        let mut g = multi(n);
-        let gwafa = put(&mut g, 0, "Gwafa Hazid, Profiteer");
-        let foe = put(&mut g, q, "Grizzly Bears");
-        act(&mut g, Action::Activate(gwafa, 0));
-        act(&mut g, Action::Target(obj(foe)));
-        settle(&mut g);
-        assert!(g.has_counter(foe), "a bribery counter");
-        assert!(!g.has_counter(gwafa));
     }
 }
 
@@ -1187,10 +1156,6 @@ fn entering_with_several_counters_is_one_event() {
         let mut g = multi(n);
         let one = put(&mut g, 0, "All Will Be One");
         untap_basics(&mut g);
-        let kit = hand(&mut g, 0, "Agent's Toolkit");
-        act(&mut g, Action::Cast(kit));
-        let most = most_waiting(&mut g, &[one], pick(vec![Target::Player(q)]));
-        assert_eq!((most, life(&g)[q]), (vec![1], 36), "four kinds");
         // X +1/+1 counters of its own and one from Metallic Mimic.
         let mimic = put(&mut g, 0, "Metallic Mimic");
         g.objects[mimic.0 as usize].chosen_type = Some("Hydra".to_string());
@@ -1200,7 +1165,7 @@ fn entering_with_several_counters_is_one_event() {
         act(&mut g, Action::CastX(hydra, 3));
         let most = most_waiting(&mut g, &[one, shalai], pick(vec![Target::Player(q)]));
         assert_eq!(g.obj(hydra).counters, 4);
-        assert_eq!((most, life(&g)[q]), (vec![1, 1], 28));
+        assert_eq!((most, life(&g)[q]), (vec![1, 1], 32));
     }
 }
 

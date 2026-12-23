@@ -22,12 +22,6 @@ pub const W4C_FILL9_DEFENSE: u8 = 100;
 /// The first number for a kind that another card's text names. (Up to 255: more than the pool's cards
 /// name.)
 const FOREIGN: u8 = 120;
-/// What a defense counter's kind is offered as.
-const OFFERED_DEFENSE: u8 = 95;
-/// What the other kinds numbered 100 and up are offered as, in the order of the list: numbers below
-/// 100 that no lane uses. (The nets' encoding divides an answer's number by 10: none may be larger
-/// than those it has seen.)
-const OFFERED: [std::ops::RangeInclusive<u8>; 2] = [96..=98, 60..=89];
 
 /// A card's static text in this lane.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -133,28 +127,34 @@ fn same(a: &W4cFill9Kind, b: &W4cFill9Kind) -> bool {
     }
 }
 
-/// The `Mode` each of these kinds is offered as, in any question about kinds of counters: its number if
-/// that's below 100, else a free one. More than `OFFERED` holds keep their own numbers, so none is left
-/// out.
+/// The `Mode` each of these kinds is offered as: its number, or `OWN` ("a kind a card's text names") for
+/// one that another card's text names. Numbers of their own for those, and for defense counters, wait for
+/// Adam: the nets have never seen them (handoff/push4/waiting_adam_counter_kinds.txt).
+fn numbers(kinds: &[u8]) -> Vec<u8> {
+    kinds.iter().map(|&k| if k < 100 { k } else { OWN }).collect()
+}
+
+/// The `Mode`s offered in any question about these kinds of counters, each once. Known limit: where a
+/// permanent has counters of two kinds that cards name, only the first of them can be chosen.
 pub(super) fn offered_numbers(kinds: &[u8]) -> Vec<u8> {
-    let mut free = OFFERED.into_iter().flatten();
-    let number = |&k: &u8| match k {
-        W4C_FILL9_DEFENSE => OFFERED_DEFENSE,
-        k if k < 100 => k,
-        k => free.next().unwrap_or(k),
-    };
-    kinds.iter().map(number).collect()
+    let mut v: Vec<u8> = Vec::new();
+    for n in numbers(kinds) {
+        if !v.contains(&n) {
+            v.push(n);
+        }
+    }
+    v
 }
 
 /// The kind that `Mode(m)` means among these.
 pub(super) fn number_meant(kinds: &[u8], m: u8) -> Option<u8> {
-    let i = offered_numbers(kinds).into_iter().position(|n| n == m)?;
+    let i = numbers(kinds).into_iter().position(|n| n == m)?;
     kinds.get(i).copied()
 }
 
-/// `offered_numbers` of `kinds`.
+/// `numbers` of `kinds`.
 fn offered(kinds: &[W4cFill9Kind]) -> Vec<u8> {
-    offered_numbers(&kinds.iter().map(|k| k.0).collect::<Vec<u8>>())
+    numbers(&kinds.iter().map(|k| k.0).collect::<Vec<u8>>())
 }
 
 /// The kind that `Mode(m)` means among `kinds`.
@@ -228,13 +228,11 @@ impl Game {
                 ((k, name), n)
             })
             .collect();
-        // `Game::counter_kinds_on` lists loyalty only on planeswalkers, and no defense counters.
+        // `Game::counter_kinds_on` lists loyalty only on planeswalkers. A battle's defense counters aren't
+        // listed: a number for them waits for Adam (handoff/push4/waiting_adam_counter_kinds.txt).
         let o = self.obj(x);
         if o.loyalty > 0 && !v.iter().any(|e| e.0 .0 == LOYALTY) {
             v.push(((LOYALTY, String::new()), o.loyalty));
-        }
-        if o.defense > 0 {
-            v.push(((W4C_FILL9_DEFENSE, String::new()), o.defense));
         }
         v
     }
@@ -546,5 +544,21 @@ impl Game {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No question offers a number the nets haven't seen, and each answer still means one kind.
+    #[test]
+    fn kinds_other_cards_name_are_offered_as_an_own_kind() {
+        assert_eq!(offered_numbers(&[0, 12, 40]), [0, 12, 40]);
+        assert_eq!(offered_numbers(&[0, FOREIGN, FOREIGN + 1]), [0, OWN]);
+        assert_eq!(number_meant(&[0, FOREIGN, FOREIGN + 1], OWN), Some(FOREIGN));
+        assert_eq!(offered_numbers(&[OWN, FOREIGN]), [OWN]);
+        assert_eq!(number_meant(&[OWN, FOREIGN], OWN), Some(OWN));
+        assert_eq!(number_meant(&[OWN, FOREIGN], 0), None);
     }
 }

@@ -44,7 +44,7 @@ pub struct W4cKwcounters2State {
 
 impl Game {
     /// Every kind of counter on `x` with how many: `Game::w3ch_counters`', and with lane fill9's hooks
-    /// on their names and a battle's defense counters.
+    /// on their names.
     pub(super) fn w4c_kwcounters2_counted(&self, x: ObjId) -> Vec<(W4cFill9Kind, i32)> {
         if self.w4cf9.on {
             return self.w4c_fill9_counted(x);

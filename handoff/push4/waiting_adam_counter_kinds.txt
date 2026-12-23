@@ -10,3 +10,8 @@ Aven Courier	60-98	offers every kind of counter on your permanents, defense and 
 Bribe Taker	60-98	offers every kind of counter on your permanents, defense and other cards' named kinds too	fill9
 Contractual Safeguard	60-98	offers every kind of counter on your permanents, defense and other cards' named kinds too	fill9
 Agent's Toolkit	60-98	offers every kind on itself: old numbers for its own four, new ones for a named kind put on it later	fill9
+#
+# Engine, on core-w4-kwcounters2 c0351ca8dcef522357313c945f40831ac8ee991b and not here (game/w4c_fill9.rs): 95 for a
+# battle's defense counters and 96-98, 60-89 for kinds another card names, in the questions of Nesting Grounds,
+# Ichormoon Gauntlet, Tekuthal and lanes W3-H's and counters2's cards. Here defense counters aren't offered and a
+# kind another card names is offered as 9, "a card's own kind"; of two such kinds only the first can be chosen.
