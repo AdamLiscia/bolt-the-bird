@@ -978,6 +978,9 @@ impl Game {
             }
         }
         v.extend(self.lppa_goaders(id)); // Baeloth Barrityl (game/lp_pa.rs)
+        if self.w4ctrek.on {
+            v.extend(self.w4c_trek_goaders(id)); // Kang, Koloth (game/w4c_trek.rs)
+        }
         v
     }
 

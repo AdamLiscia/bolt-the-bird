@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane trek (game/w4c_trek.rs).
+    LaneW4cTrek(crate::game::w4c_trek::W4cTrekEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4209,6 +4211,8 @@ pub enum RestrictedManaUse {
     CreatureMvFourOrX,
     /// Pool-grow r13: {B} for creature spells (Mudflat Village).
     G13BlackCreatureSpell,
+    /// Lane trek: this player's commander (Queen's Diamond).
+    W4cTrekYourCommander(u8),
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -5058,6 +5062,8 @@ pub enum Scale {
     W3cA(&'static crate::game::w3c_a::W3cACount),
     /// Core lane H: "for each [kind] counter on" the source.
     W3cHPerCounterOnSource(W3cHKinds),
+    /// Lane trek: "for each unspent mana you have" (Omnath, Locus of the Void).
+    W4cTrekUnspentMana,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5250,6 +5256,10 @@ pub enum Pick {
     LpPbHistoric,
     /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
     LpPaSubtypeCreature(&'static str),
+    /// Lane trek: a basic land card or a card with this name (Captain Kirk).
+    W4cTrekBasicLandOrNamed(&'static str),
+    /// Lane trek: a creature card with any of these creature types (The Sword of Kahless).
+    W4cTrekCreatureOfAny(&'static [&'static str]),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5562,6 +5572,8 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Lane trek: "if you're the monarch" (Ginger, Queen of Sweets).
+    W4cTrekYouAreMonarch,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6628,6 +6640,12 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Lane trek: "Whenever one or more goaded creatures attack", anyone's, once for the declaration
+    /// (Kang; game/w4c_trek.rs).
+    W4cTrekGoadedCreaturesAttack,
+    /// Lane trek: "Equipped creature has 'Whenever this creature attacks'": its controller's ability,
+    /// the creature in `StackItem::extra` (The Sword of Kahless; game/w4c_trek.rs).
+    W4cTrekEquippedCreaturesOwnAttack,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

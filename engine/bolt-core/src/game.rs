@@ -170,6 +170,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane trek: the last Star Trek and Reality Fracture cards (game/w4c_trek.rs).
+pub mod w4c_trek;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Lane trek (game/w4c_trek.rs): the question is named by `W4cTrekAsk`; `W4cTrekState::pick`.
+    W4cTrekPick(w4c_trek::W4cTrekAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3630,6 +3634,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, lane trek: game/w4c_trek.rs.
+    pub w4ctrek: w4c_trek::W4cTrekState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4150,6 +4156,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4ctrek: w4c_trek::W4cTrekState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4287,6 +4294,9 @@ impl Game {
         if aura || self.lpo_goaded(id) {
             return true; // lane O: Hot Pursuit, Immortal Obligation (game/lp_o.rs)
         }
+        if self.w4ctrek.on && !self.w4c_trek_goaders(id).is_empty() {
+            return true; // Kang, Koloth (game/w4c_trek.rs)
+        }
         if !self.lppa.watch.is_empty() && self.lppa_goaded(id) {
             return true; // Baeloth Barrityl (game/lp_pa.rs)
         }
@@ -4359,6 +4369,7 @@ impl Game {
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4c_trek_note_def(def); // game/w4c_trek.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
@@ -5801,6 +5812,9 @@ impl Game {
                                 Some(self.mppb_scale(sc, src))
                             }
                             // Strength of the Harvest (pool-grow round 8)
+                            Some(Scale::W4cTrekUnspentMana) => {
+                                Some(self.w4c_trek_unspent_mana(so.controller))
+                            }
                             Some(Scale::GrPdCreatureOrEnchantmentYouControl) => Some(
                                 self.permanents(so.controller)
                                     .filter(|&x| {
@@ -5919,6 +5933,9 @@ impl Game {
     /// `protected_from`, with `spare`: `source` is an Aura or Equipment attached to `id`, and the
     /// chosen-color grants that don't remove it are left out (CR 702.16d; game/lp_e.rs).
     fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
+        if self.w4ctrek.on && self.w4c_trek_protected(id, source) {
+            return true; // Concerted Effort (game/w4c_trek.rs)
+        }
         if self.w3cc.watch && self.w3cc_spell_protected(id, source) {
             return true; // Sword of Wealth and Power (game/w3c_c.rs)
         }
@@ -6834,6 +6851,9 @@ impl Game {
     /// Melira's ruling: "you can't pay a cost that includes putting -1/-1 counters on that
     /// creature"). Vizier of Remedies only lowers the number, so the cost is still paid.
     fn cant_pay_minus_counters_on(&self, id: ObjId) -> bool {
+        if self.w4ctrek.on && self.w4c_trek_no_minus_counters(id) {
+            return true; // Darksteel Angel (game/w4c_trek.rs)
+        }
         self.cant_have_counters(id)
             || (!self.lppa.watch.is_empty() && self.types_of(id).creature && self.lppa_no_minus_counters(id))
     }
@@ -6851,6 +6871,9 @@ impl Game {
         }
         if !self.lppa.watch.is_empty() && self.lppa_no_minus_counters(id) {
             return 0; // Melira (game/lp_pa.rs)
+        }
+        if self.w4ctrek.on && self.w4c_trek_no_minus_counters(id) {
+            return 0; // Darksteel Angel (game/w4c_trek.rs)
         }
         let viziers = self
             .permanents(self.obj(id).controller)
@@ -15400,6 +15423,11 @@ impl Game {
                         | crate::effect::S13Effect::AddAbilityManaPerPower(_))
                 // Lane S: Brigid, Doun's Mind.
                 | Effect::LaneS15(crate::effect::S15Effect::AddPerOtherCreature(_))
+                // Lane trek: Command Chair, Queen's Diamond (game/w4c_trek.rs).
+                | Effect::LaneW4cTrek(
+                    w4c_trek::W4cTrekEffect::ManaGreatestCommanderMv
+                        | w4c_trek::W4cTrekEffect::ManaPerChargeForCommander
+                )
                 // Lane S: Titans' Nest.
                 | Effect::LaneS16(crate::effect::S16Effect::AddColorlessForColoredSpells)
                 // Lane G: Squandered Resources.
@@ -16023,6 +16051,7 @@ impl Game {
                 } else if a.sacrifice_other_creature {
                     v.extend(
                         self.creatures(p)
+                            .filter(|&c| !self.w4ctrek.on || !self.w4c_trek_sacrifice_barred(id, c)) // game/w4c_trek.rs
                             .filter(|&c| c != id && !self.cant_be_sacrificed(c))
                             .filter(|&c| {
                                 a.sacrifice_other_color
@@ -19256,6 +19285,9 @@ impl Game {
                     self.lpo_attacks_declared(); // Curse of Opulence (game/lp_o.rs)
                     self.mppb_attacks_declared(); // Frontier Warmonger, 3+ players (game/mp_pb.rs)
                     self.lppb_attacks_declared(); // Roar of Resistance (game/lp_pb.rs)
+                    if self.w4ctrek.on {
+                        self.w4c_trek_attacks_declared(); // Kang, The Sword of Kahless (game/w4c_trek.rs)
+                    }
                     if self.lppb.g9.attack_seen {
                         self.g9_attacks_declared(); // Alibou (game/grow9.rs)
                     }
@@ -22420,6 +22452,8 @@ impl Game {
                 d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
             }
             Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
+            Pick::W4cTrekBasicLandOrNamed(name) => (d.types.basic && d.types.land) || d.name == name,
+            Pick::W4cTrekCreatureOfAny(subs) => d.types.creature && self.picks(c, Pick::SubtypesAny(subs)),
         }
     }
 
@@ -35650,6 +35684,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cTrek(e) => self.w4c_trek_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
@@ -39509,6 +39544,7 @@ impl Game {
         match &ability.condition {
             None => true,
             Some(Condition::CompletedDungeon) => self.completed_a_dungeon(controller),
+            Some(Condition::W4cTrekYouAreMonarch) => self.monarch.is_some_and(|(q, _)| q == controller),
             Some(Condition::HaveInitiative) => self.initiative.is_some_and(|(q, _)| q == controller),
             Some(Condition::Attacked) => self.attacked_this_turn[controller],
             Some(Condition::StageAtLeast(_)) => true, // checked as it triggered
@@ -40236,6 +40272,9 @@ impl Game {
         if self.lppc.chaos_game {
             self.lppc_control_sweep(); // Risky Move's control trigger (game/lp_pc.rs)
         }
+        if self.w4ctrek.on {
+            self.w4c_trek_before_triggers(); // game/w4c_trek.rs
+        }
         self.flush_graveyard_leaves();
         let (scan_from, scan_to) = (
             self.triggered_scanned.min(self.triggered.len()),
@@ -40259,6 +40298,11 @@ impl Game {
                 continue; // nothing to choose at random (game/w3c_g.rs)
             }
             let item = self.triggered.remove(0);
+            let item = if self.w4ctrek.on {
+                self.w4c_trek_trigger_x(item)
+            } else {
+                item
+            }; // Martok (game/w4c_trek.rs)
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);
             let ability = self.ability_of(&item).clone();
             if !self.condition_holds(&ability, item.controller, item.source)
@@ -40700,6 +40744,9 @@ impl Game {
             }
         }
         self.lpd_birgi_restore(birgi);
+        if self.w4ctrek.on {
+            self.w4c_trek_mana_emptied(); // restricted mana that becomes colorless (game/w4c_trek.rs)
+        }
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
         }
@@ -41125,6 +41172,9 @@ impl Game {
                 }
                 if !self.lppa.end_returns.is_empty() || !self.lppa.end_attach.is_empty() {
                     self.lppa_end_step_returns(); // Marchesa, Gift of Immortality (game/lp_pa.rs)
+                }
+                if self.w4ctrek.on {
+                    self.w4c_trek_end_step(); // U.S.S. Farragut (game/w4c_trek.rs)
                 }
                 if self.w3cf.on {
                     self.w3cf_end_step(); // encore (game/w3c_f.rs)
@@ -42877,6 +42927,9 @@ impl Game {
             }
             if self.lppc.chaos_game {
                 self.lpl_auras_on_protected_players(&mut dies); // Eon Frolicker (game/lp_pc_l.rs)
+            }
+            if self.w4ctrek.on {
+                self.w4c_trek_auras_on_protected_players(&mut dies); // Teferi's Reproach (game/w4c_trek.rs)
             }
             // CR 704.5d: a token outside the battlefield ceases to exist.
             let ceased: Vec<ObjId> = self

@@ -445,6 +445,9 @@ impl Game {
 
     /// Trailblazer's Boots: `id` is equipped by a permanent granting nonbasic landwalk.
     pub(super) fn lppa_nonbasic_landwalk(&self, id: ObjId) -> bool {
+        if self.w4ctrek.on && self.w4c_trek_nonbasic_landwalk(id) {
+            return true; // Concerted Effort (game/w4c_trek.rs)
+        }
         let o = self.obj(id);
         o.zone == Zone::Battlefield
             && self.battlefield.iter().any(|&a| {
