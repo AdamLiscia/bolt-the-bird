@@ -1559,7 +1559,7 @@ fn elspeth_resplendents_shield_counter_is_put_on_the_creature() {
         g.objects[elspeth.0 as usize].loyalty = 5;
         let bear = g.add_card(0, cid(BEAR), Zone::Library);
         let had = g.players[0].hand.len();
-        act(&mut g, Action::Activate(elspeth, 4)); // -3, after four +1s
+        act(&mut g, Action::Loyalty(elspeth, 4)); // -3, after four +1s
         run(&mut g, |g| {
             let l = g.legal_actions();
             let want = Action::Pick(bear);
