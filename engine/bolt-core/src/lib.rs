@@ -107,6 +107,7 @@ pub use game::w4c_dietrig::{W4cDrEffect, W4CDR_BOUNTY, W4CDR_COIN};
 pub use game::w4c_p1::{
     W4cP1Amount, W4cP1Ask, W4cP1Effect, W4cP1Event, W4cP1Group, W4cP1Return, W4cP1Was, W4cP1When, W4cP1Who,
     W4cP1Whose,
+};
 pub use game::w4c_cond::{
     W4cCond, W4cCondAsk, W4cCondCard, W4cCondCount, W4cCondEffect, W4cCondExt, W4cCondWho,
 };
