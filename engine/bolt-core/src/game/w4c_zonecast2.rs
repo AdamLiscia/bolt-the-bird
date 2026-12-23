@@ -116,6 +116,10 @@ pub enum W4zc2Why {
     /// `Pick` which of the permanents that would each exile the resolving spell with themselves does
     /// (two River Song's Diaries). Asked of the spell's controller (CR 616.1).
     ExiledWithWhich,
+    /// This player's hand, shown to the asked player alone: `Pick` the card to cast from it, or `No`.
+    /// Every card is there, so one that can't be cast can be picked, and does nothing (Silent-Blade
+    /// Oni).
+    LookAtHand(PlayerId),
 }
 
 /// "As long as ..." on a card's own way (`W3cEWhile::W4zc2`).
@@ -288,6 +292,8 @@ enum Ask {
     },
     /// The resolving spell, exiled with the permanent picked.
     ExiledWithWhich { spell: ObjId },
+    /// Who looks at a hand (`W4cZonecast2State::looked`) and may cast a spell from it.
+    LookAtHand { caster: PlayerId },
 }
 
 /// The next spell this player casts this turn has cascade.
@@ -319,6 +325,11 @@ pub struct W4cZonecast2State {
     from_hand: Vec<(ObjId, u32)>,
     /// The card last cast, if it was as its other half (Adventure, Omen, right half or door).
     half: Option<ObjId>,
+    /// The card last cast, if it was prototyped.
+    prototyped: Option<ObjId>,
+    /// A hand someone looks at as an ability resolves: who, and the cards, until they've cast a spell
+    /// from it or not.
+    looked: Option<(PlayerId, Vec<(ObjId, u32)>)>,
     /// Copies of cards that cost this much generic mana rather than their mana cost.
     priced: Vec<(ObjId, u8)>,
     /// Who last attacked with a commander, and the turn.
@@ -604,8 +615,13 @@ impl Game {
             }
             W4cZonecast2Effect::CastFromDamagedPlayersHand => {
                 let q = self.damaged_player(item);
-                let cards = self.w4zc2_castable(&self.players[q].hand, FreeLimit::ANY); // "a spell"
-                self.w4zc2_open(p, cards, true, FreeLimit::ANY, Kind::Plain);
+                let hand = self.players[q].hand.iter();
+                let hand: Vec<(ObjId, u32)> = hand.map(|&c| (c, self.obj(c).zcc)).collect();
+                if !hand.is_empty() {
+                    self.w4zc2.looked = Some((p, hand));
+                    self.w4zc2.ask = Some(Ask::LookAtHand { caster: p });
+                    self.w4zc2_ask(p, src, W4zc2Why::LookAtHand(q));
+                }
             }
             W4cZonecast2Effect::TargetExilesUntilNonlandToCastFree { slot } => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
@@ -789,6 +805,7 @@ impl Game {
                 Some(Ask::ExiledWithWhich { spell }) => picks(self.w4zc2_exilers(spell)).collect(),
                 _ => Vec::new(),
             },
+            W4zc2Why::LookAtHand(_) => or_no(self.w4zc2_pinned(player)),
         }
     }
 
@@ -829,6 +846,17 @@ impl Game {
                 self.w3ce_allow(taker, &[card], W3cEPlay::play(W3cEUntil::WhileExiled));
             }
             (&mut Ask::PutLand { player, .. }, Action::Pick(card)) => self.move_to_under(card, player),
+            (&mut Ask::LookAtHand { caster }, a) => {
+                let card = match a {
+                    Action::Pick(c) => vec![c],
+                    _ => Vec::new(),
+                };
+                let cards = self.w4zc2_castable(&card, FreeLimit::ANY); // "a spell"
+                if cards.is_empty() {
+                    self.w4zc2.looked = None;
+                }
+                self.w4zc2_open(caster, cards, true, FreeLimit::ANY, Kind::Plain);
+            }
             (&mut Ask::ExiledWithWhich { spell }, Action::Pick(x)) => {
                 self.w4zc2.inscribed.retain(|e| e.0 != spell || e.2 == x);
             }
@@ -973,9 +1001,43 @@ impl Game {
         }
     }
 
-    /// The open window lets `p` play this library card as a land: on their turn, with a land play
-    /// left (CR 305.2, 305.3).
+    /// The hand `viewer` is looking at: those cards stay as they are in a guess at what's hidden
+    /// (`Game::determinize`).
+    pub(super) fn w4zc2_pinned(&self, viewer: PlayerId) -> Vec<ObjId> {
+        let looked = self.w4zc2.looked.iter().filter(|l| l.0 == viewer);
+        let there = |e: &&(ObjId, u32)| self.obj(e.0).zcc == e.1;
+        looked
+            .flat_map(|l| l.1.iter().filter(there).map(|e| e.0))
+            .collect()
+    }
+
+    /// `c`, not on the battlefield, is a modal double-faced card with a land only on its back.
+    pub(super) fn w4zc2_land_back(&self, c: ObjId) -> bool {
+        let d = &self.defs[self.obj(c).def];
+        d.modal_back && !d.types.land && d.back.as_ref().is_some_and(|b| b.types.land)
+    }
+
+    /// `c` has prototype and is offered by, or was cast from, one of this lane's own windows or ways that
+    /// takes no mana. Prototyped or not, it isn't paid for: that's a choice of characteristics, not an
+    /// alternative cost (CR 702.160a, 719).
+    pub(super) fn w4zc2_prototype(&self, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        if !self.w4zc2.on || d.mana_ext.prototype.is_none() || d.alt_cost.is_some() {
+            return false;
+        }
+        let o = self.obj(c);
+        let zcc = o.zcc.saturating_sub((o.zone == Zone::Stack) as u32); // where it was offered
+        let open = self.w4zc2.open.as_ref();
+        open.is_some_and(|w| w.cards.contains(&(c, zcc)))
+            || self.w3ce_way_on(c).is_some_and(|w| w.free || w.life_for_mana)
+    }
+
+    /// The open window lets `p` play this card as a land: the top card of a library (Djinn of Wishes),
+    /// on their turn, with a land play left (CR 305.2, 305.3); or a way's card, as its land back.
     pub(super) fn w4zc2_window_land(&self, p: PlayerId, c: ObjId) -> bool {
+        if self.w3ce_window_back(p, c) {
+            return true;
+        }
         let open = self.w4zc2.open.as_ref();
         let d = self.def_of(c);
         let back_land = d.modal_back && d.back.as_ref().is_some_and(|b| b.types.land);
@@ -994,7 +1056,9 @@ impl Game {
         let place = |c: ObjId| w.cards.iter().position(|&e| e == (c, self.obj(c).zcc));
         v.retain(|a| {
             let c = match *a {
-                Action::CastX(_, 1..) | Action::CastAlternative(_) => return false,
+                Action::CastX(_, 1..) => return false,
+                Action::CastAlternative(c) if self.w4zc2_prototype(c) => c,
+                Action::CastAlternative(_) => return false,
                 Action::Cast(c)
                 | Action::CastKicked(c)
                 | Action::CastWith(c, _)
@@ -1026,6 +1090,9 @@ impl Game {
         match (a, &d.omen, back) {
             (Action::CastOmen(_), Some(o), _) => o.cost.mana_value(),
             (Action::CastModal(_, 1), _, Some(b)) if self.casts_back_face(c) => b.cost.mana_value(),
+            (Action::CastAlternative(_), ..) if d.mana_ext.prototype.is_some() => {
+                d.mana_ext.prototype.map_or(0, |e| e.0.mana_value())
+            }
             _ => d.subsystems.left_cost.unwrap_or(d.cost).mana_value(),
         }
     }
@@ -1035,6 +1102,9 @@ impl Game {
         let d = self.def_of(card);
         match &d.omen {
             Some(o) if self.w4zc2.half == Some(card) => o.cost.mana_value(),
+            _ if self.w4zc2.prototyped == Some(card) => {
+                d.mana_ext.prototype.map_or(0, |e| e.0.mana_value()) // CR 719: its own mana cost
+            }
             _ => d.subsystems.left_cost.unwrap_or(d.cost).mana_value(),
         }
     }
@@ -1058,8 +1128,10 @@ impl Game {
 
     /// `p` casts the card, still where it was, as `mode` says: noted if it's from the open window, and
     /// its energy paid.
-    pub(super) fn w4zc2_window_cast(&mut self, p: PlayerId, card: ObjId, mode: Option<u8>) {
-        self.w4zc2.half = (mode == Some(OMEN_MODE)).then_some(card);
+    pub(super) fn w4zc2_window_cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        self.w4zc2.half = (mode.mode == Some(OMEN_MODE)).then_some(card);
+        let prototyped = mode.alt && self.def_of(card).mana_ext.prototype.is_some();
+        self.w4zc2.prototyped = prototyped.then_some(card);
         let zcc = self.obj(card).zcc;
         let mana_value = self.w4zc2_spell_mv(card);
         let open = self.w4zc2.open.as_mut();
@@ -1086,6 +1158,7 @@ impl Game {
     /// The window closed. True if the ability went on resolving, which gives priority itself.
     pub(super) fn w4zc2_window_closed(&mut self) -> bool {
         self.w3ce_free_again();
+        self.w4zc2.looked = None;
         let Some(w) = self.w4zc2.open.take() else {
             return false;
         };
@@ -1209,9 +1282,12 @@ impl Game {
             }
         }
         let o = self.obj(card);
-        if o.from_hand && self.def_of(card).mana_ext.w4c_zonecast2.on {
+        // Any permanent spell: it may enter as a copy of Amped Raptor, whose trigger may outlive it.
+        if o.from_hand && types.is_permanent() {
             let entry = (card, o.zcc + 1);
-            self.w4zc2.from_hand.retain(|e| e.0 != card);
+            let objects = &self.objects;
+            let live = |e: &(ObjId, u32)| e.0 != card && objects[e.0 .0 as usize].zcc <= e.1 + 1;
+            self.w4zc2.from_hand.retain(live);
             self.w4zc2.from_hand.push(entry);
         }
         let next = std::mem::take(&mut self.w4zc2.next);
@@ -1400,15 +1476,27 @@ impl Game {
 
     // ----- Ways -----
 
-    /// The mana value of an artifact or Human card fits the quest counters on one of `p`'s permanents
-    /// with that way, with `x` for its {X}.
-    pub(super) fn w4zc2_quest_x(&self, p: PlayerId, c: ObjId, x: u8) -> bool {
-        let cost = self.def_of(c).cost;
-        let mv = cost.mana_value() + x as u32 * cost.x as u32;
-        let quest = |g: &W3cEWay| g.from == W3cEFrom::W4zc2(W4zc2From::QuestGraveyard);
-        self.permanents(p).any(|g| {
-            self.def_of(g).zones.w3c_e.ways.iter().any(quest) && self.obj(g).quest as i64 >= mv as i64
-        })
+    /// Arcade Gannon: the X of this cast keeps the spell's mana value within the quest counters on the
+    /// Gannon whose permission is used, `src`. True for anything that isn't his.
+    pub(super) fn w4zc2_quest_x(&self, way: &W3cEWay, src: Option<(ObjId, u32)>, a: &Action) -> bool {
+        match *a {
+            Action::CastX(c, x) if way.from == W3cEFrom::W4zc2(W4zc2From::QuestGraveyard) => {
+                let cost = self.def_of(c).cost;
+                cost.mana_value() + x as u32 * cost.x as u32 <= self.w4zc2_quest_limit(src).max_mv
+            }
+            _ => true,
+        }
+    }
+
+    /// Those of `casts` that this permission allows (`w4zc2_quest_x`).
+    pub(super) fn w4zc2_within_quest(
+        &self,
+        way: &W3cEWay,
+        src: Option<(ObjId, u32)>,
+        mut casts: Vec<Action>,
+    ) -> Vec<Action> {
+        casts.retain(|a| self.w4zc2_quest_x(way, src, a));
+        casts
     }
 
     /// The cards where a way of this lane finds them; `src`: the permanent it's printed on.
@@ -1437,10 +1525,7 @@ impl Game {
                 self.w4zc2_castable(&self.players[p].graveyard, limit)
             }
             W4zc2From::PlayableFromExile => {
-                let may = |&c: &ObjId| {
-                    let play = self.obj(c).playable;
-                    play.is_some_and(|(q, until)| q == p && self.turn <= until) || self.w3ce_permits(p, c)
-                };
+                let may = |&c: &ObjId| self.w4zc2_castable_from_exile(p, c);
                 // As a creature spell, by what that permission lets be cast ("noncreature spells").
                 let back = |c: ObjId| self.defs[self.obj(c).def].back.as_ref();
                 let creature = |c: &ObjId| {
@@ -1450,6 +1535,32 @@ impl Game {
                 self.exile.iter().copied().filter(may).filter(creature).collect()
             }
         }
+    }
+
+    /// Whether something lets `p` cast the exiled card for its mana cost, as `priority_actions` has it for
+    /// exile. Not plotted, foretold or airbent, nor by Valgavoth: those set another cost, and only one
+    /// can be paid instead of the mana cost (CR 118.9a).
+    fn w4zc2_castable_from_exile(&self, p: PlayerId, c: ObjId) -> bool {
+        if self.foretold_cast(c) || self.lppc_airbend_cost(c).is_some() {
+            return false;
+        }
+        let (o, d) = (self.obj(c), self.def_of(c));
+        let stashed = o.stash
+            && o.owner != p
+            && self.active == p
+            && self.permanents(p).any(|x| self.def_of(x).stash_player);
+        // Squee, the Immortal; Eternal Scourge; Emrakul (game/grow13.rs).
+        let own = o.owner == p
+            && (d.zones.cast_from_graveyard_or_exile
+                || d.zones.cast_from_exile
+                || (!self.lppb.g13.emrakul.is_empty() && self.g13_exile_castable(p, c)));
+        let playable = o.playable.is_some_and(|(q, until)| q == p && self.turn <= until);
+        stashed
+            || own
+            || (playable && self.lppa_maralen_allows(p, c))
+            || self.lpd_theater_playable(p, c)
+            || (self.lppc.chaos_game && self.lppc_exile_playable(p, c))
+            || self.w3ce_permits(p, c)
     }
 
     /// What a card may be cast as with one of this lane's ways, where `W3cEWay::cards` doesn't say it all

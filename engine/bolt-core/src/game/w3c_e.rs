@@ -1044,15 +1044,21 @@ impl Game {
         // Lane zonecast2's ways say what the spell may be themselves (game/w4c_zonecast2.rs).
         let own = self.w4zc2_way_limit(p, &r.way, r.src);
         let (spells, limit) = (spells || own.is_some(), own.unwrap_or(limit));
+        // "From among cards ... you've surveilled this turn": about the card, whatever it's cast as.
+        let surveilled = r.way.cards == W3cECards::W4zc2(W4zc2Cards::SurveilledThisTurn);
         cards
             .into_iter()
             .filter(|&c| {
                 let d = self.def_of(c);
                 let card = (r.way.lands || !d.types.land) && self.w3ce_matches(r.way.cards, c);
+                let back = self.w3ce_plays_back(r, c); // lane zonecast2
+                let card = card || back;
                 (card || (spells && !d.types.land && self.w4fc_any(c, limit)))
+                    && (card || !surveilled) // lane zonecast2
                     && self.w3ce_exile_options(p, c, &r.way).len() >= r.way.exile as usize
                     && self.players[p].hand.len() >= r.way.discard as usize
                     && (!r.way.life_for_mana
+                        || back
                         || own.is_some_and(|l| self.w4fc_any(c, l)) // lane zonecast2
                         || self.players[p].life >= r.way.life + d.cost.mana_value() as i32)
                     && (!r.way.sacrifice_land || !self.w4zc2_lands(p).is_empty())
@@ -1156,6 +1162,7 @@ impl Game {
                 g.w4fc_allow(&cards, limit); // lane zonecast2
             }
             let casts = g.priority_actions(p);
+            let casts = self.w4zc2_within_quest(&r.way, r.src, casts); // Arcade Gannon
             for &c in &cards {
                 let ok = if self.def_of(c).types.land {
                     sorcery_timing && self.land_play_left(p)
@@ -1165,6 +1172,8 @@ impl Game {
                             .iter()
                             .any(|a| cast_card(a) == Some(c) && self.w3ce_way_allows(p, &r.way, &[], &[], a))
                 };
+                // Or played as its land back; which face is asked next (lane zonecast2).
+                let ok = ok || (sorcery_timing && self.land_play_left(p) && self.w3ce_plays_back(r, c));
                 if ok {
                     v.push(Action::CastFromGraveyardAs(c, W3CE_WAY + k as u8));
                 }
@@ -1219,9 +1228,6 @@ impl Game {
         match *a {
             Action::CastAlternative(_) => !way.alternative && !way.life_for_mana,
             Action::CastX(_, 1..) if way.free => false, // lane zonecast2
-            Action::CastX(c, x) if way.from == W3cEFrom::W4zc2(W4zc2From::QuestGraveyard) => {
-                self.w4zc2_quest_x(p, c, x) // Arcade Gannon (game/w4c_zonecast2.rs)
-            }
             Action::CastX(_, x) => x == 0 || !way.life_for_mana,
             Action::CastWith(_, x) if exile.contains(&x) || discard.contains(&x) => false,
             Action::CastWith(c, x) => match self.obj(x).zone {
@@ -1276,6 +1282,22 @@ impl Game {
         let Some(p) = self.pending.player() else {
             return action;
         };
+        // Lane zonecast2: a modal card's land back, from the window that asked which face; the way itself
+        // (`tag`) only opens that window.
+        if !self.def_of(c).types.land {
+            if tag.is_some() {
+                return action;
+            }
+            if let Some(u) = self.w3ce.using.take_if(|u| u.card == c) {
+                self.w3ce_note_use(&u);
+                self.w3ce_ride(&u, u.zcc + 1);
+                self.w3ce.land = Some((c, self.graveyard_types_used[p][3]));
+                if self.obj(c).owner != p {
+                    self.obj_mut(c).playable = Some((p, self.turn)); // whoever plays it controls it
+                }
+                return action;
+            }
+        }
         // A modal double-faced card's land back too (CR 712.12): `PlayLand` plays that face.
         let d = self.def_of(c);
         let back = d.back.as_ref().filter(|_| tag.is_none() && d.modal_back);
@@ -1625,6 +1647,15 @@ impl Game {
             let o = self.obj(c);
             if self.def_of(c).zones.w3c_e.only_from_graveyard && o.zone != Zone::Graveyard {
                 return false; // Haakon
+            }
+            // Prototyped isn't another cost (CR 719), in lane zonecast2's own windows.
+            if matches!(*a, Action::CastAlternative(_)) && self.w4zc2_prototype(c) {
+                return true;
+            }
+            if let Some(u) = self.w3ce.using.as_ref().filter(|u| u.card == c) {
+                if !self.w4zc2_quest_x(&u.from.way, u.from.src, a) {
+                    return false; // Arcade Gannon
+                }
             }
             // Without paying its mana cost: X is 0 (CR 107.3b), and no other alternative cost.
             let window = self.w3ce.window.as_ref();
@@ -2438,6 +2469,34 @@ impl Game {
     pub(super) fn w3ce_way_window(&self, c: ObjId) -> bool {
         let window = self.w3ce.window.as_ref();
         window.is_some_and(|w| w.way && w.cards.contains(&c))
+    }
+
+    /// The way lets `c`, a modal card with a nonland front, be played as its land back: "you may play lands
+    /// ... from among" cards takes any face that fits. A way with nothing to pay or track adds to the
+    /// ordinary actions instead, where the land back is a `PlayLand` already.
+    fn w3ce_plays_back(&self, r: &WayRef, c: ObjId) -> bool {
+        r.way.lands
+            && (!r.way.plain() || r.single)
+            && self.w4zc2_land_back(c)
+            && match r.way.cards {
+                W3cECards::Any | W3cECards::Land => true,
+                W3cECards::W4zc2(W4zc2Cards::LandOrNoncreature) => true,
+                W3cECards::W4zc2(W4zc2Cards::LandMilledThisTurn) => {
+                    self.w3ce_matches(W3cECards::MilledThisTurn, c)
+                }
+                W3cECards::W4zc2(W4zc2Cards::SurveilledThisTurn) => self.w3ce_matches(r.way.cards, c),
+                _ => false,
+            }
+    }
+
+    /// The open window is a way's, for this card, and `p` may play its land back now (CR 305.1, 305.2).
+    pub(super) fn w3ce_window_back(&self, p: PlayerId, c: ObjId) -> bool {
+        let using = self.w3ce.using.as_ref().filter(|u| (u.card, u.player) == (c, p));
+        using.is_some_and(|u| u.zcc == self.obj(c).zcc && self.w3ce_plays_back(&u.from, c))
+            && p == self.active
+            && matches!(self.step, Step::Main1 | Step::Main2)
+            && self.items.is_empty()
+            && self.land_play_left(p)
     }
 
     /// `p` may play the exiled cards as `play` says, from now.
