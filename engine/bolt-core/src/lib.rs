@@ -109,7 +109,7 @@ pub use game::w4c_counters2::{
 };
 pub use game::w4c_counters3::{
     W4cCounters3Ask, W4cCounters3Effect, W4cCounters3Ext, W4cCounters3When, W4cCounters3Whom,
-    W4C_COUNTERS3_FLOOD,
+    W4C_COUNTERS3_FLOOD, W4C_COUNTERS3_NECRODERMIS,
 };
 pub use game::w4c_targets::{
     W4cTargetsCount, W4cTargetsDivide, W4cTargetsEffect, W4cTargetsRule, W4cTargetsTotal,

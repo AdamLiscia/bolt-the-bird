@@ -10,7 +10,7 @@ use bolt_core::game::w3c_a::{
 use bolt_core::{
     LpNEffect, LpOEffect, LpPaEffect, T8Effect, W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds,
     W3cHWhen, W4cCounters2Effect as Do2, W4cCounters3Effect as Do, W4cCounters3When as State,
-    W4cCounters3Whom as Whom,
+    W4cCounters3Whom as Whom, W4cTargetsRule, W4cTargetsTotal, W4C_COUNTERS3_NECRODERMIS,
 };
 
 const DRAW: Effect = Effect::Draw { who: Who::You, n: 1 };
@@ -392,7 +392,6 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Sin, Unending Cataclysm" => s(
             &[
-                "Flying, trample",
                 "As Sin enters, remove all counters from any number of artifacts, creatures, and enchantments. Sin enters with X +1/+1 counters on it, where X is twice the number of counters removed this way.",
                 "When Sin dies, put its counters on target creature you control, then shuffle this card into its owner's library.",
             ],
@@ -407,7 +406,6 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "The Flood of Mars" => s(
             &[
-                "Islandwalk",
                 "Water Always Wins — Whenever this creature attacks, put a flood counter on another target creature or land. If it's a creature, it becomes a copy of this creature. If it's a land, it becomes an Island in addition to its other types.",
             ],
             |d, _| {
@@ -415,6 +413,25 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_pb.w4c_counters2.on = true; // the flood counter is one of its named kinds
                 let other = Filter { creatures: true, other: true, ..LAND };
                 on(d, When::Attacks, vec![other], vec![c3(Do::Flood { slot: 0 })]);
+            },
+        ),
+        "The War in Heaven" => s(
+            &[
+                "I — You draw three cards and you lose 3 life.",
+                "II — Mill three cards.",
+                "III — Choose up to three target creature cards with total mana value 8 or less in your graveyard. Return each of them to the battlefield with a necrodermis counter on it. They're artifacts in addition to their other types.",
+            ],
+            |d, _| {
+                counters3(d);
+                d.lp_pb.w4c_counters2.on = true; // the necrodermis counter is one of its named kinds
+                let lose = Effect::LoseLife { who: Who::You, n: 3 };
+                chapter(d, 1, Ability::new(vec![], vec![draw(3), lose]));
+                chapter(d, 2, Ability::new(vec![], vec![Effect::Mill { who: Who::You, n: 3 }]));
+                let total = W4cTargetsTotal::ManaValueAtMost(8);
+                let w4c = W4cTargetsRule { total, ..W4cTargetsRule::NONE };
+                let card = Filter { w4c, ..graveyard_cards(true, Controller::You) };
+                let back = Do::ReturnTargetsAsArtifacts { counter: W4C_COUNTERS3_NECRODERMIS };
+                chapter(d, 3, up_to(vec![card; 3], vec![c3(back)]));
             },
         ),
         _ => None,
@@ -448,4 +465,5 @@ pub const W4_C_COUNTERS3_SCRIPTED: &[&str] = &[
     "Mari, the Killing Quill",
     "Sin, Unending Cataclysm",
     "The Flood of Mars",
+    "The War in Heaven",
 ];

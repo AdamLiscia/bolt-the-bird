@@ -24,6 +24,8 @@ const KEYWORD: u8 = 32;
 /// A flood counter (The Flood of Mars): one of `game/w4c_counters2.rs`'s named kinds, so it isn't taken
 /// for a counter of the permanent's own kind.
 pub const W4C_COUNTERS3_FLOOD: u8 = 93;
+/// A necrodermis counter (The War in Heaven), another named kind.
+pub const W4C_COUNTERS3_NECRODERMIS: u8 = 94;
 
 /// The kinds of keyword counter (CR 122.1b) for each of `keywords`.
 pub(super) fn keyword_kinds(keywords: Keywords) -> Vec<u8> {
@@ -153,6 +155,9 @@ pub enum W4cCounters3Effect {
     /// "Put a flood counter on [slot]. If it's a creature, it becomes a copy of this creature. If it's a
     /// land, it becomes an Island in addition to its other types."
     Flood { slot: u8 },
+    /// "Return each of [the target cards] to the battlefield with a [named kind, a code of
+    /// `W4C_COUNTERS3_...`] counter on it. They're artifacts in addition to their other types."
+    ReturnTargetsAsArtifacts { counter: u8 },
 }
 
 /// What `LpPbWhy::W4cCounters3` asks, with what each answer means.
@@ -947,6 +952,31 @@ impl Game {
                 if self.types_of(x).land && !self.obj(x).extra_subtypes.contains(&"Island") {
                     self.obj_mut(x).extra_subtypes.push("Island");
                 }
+            }
+            W4cCounters3Effect::ReturnTargetsAsArtifacts { counter } => {
+                let cards: Vec<ObjId> = (0..item.targets.len() as u8)
+                    .filter_map(|n| Game::slot_object(item, legal, n))
+                    .filter(|&c| self.obj(c).zone == Zone::Graveyard && self.def_of(c).types.is_permanent())
+                    .collect();
+                for &c in &cards {
+                    // An artifact already as it enters (CR 611.2e): written for the object it's about to
+                    // be, as lane type's `ReturnAs`.
+                    let change = TypeChange {
+                        zcc: self.obj(c).zcc + 1,
+                        turn: u32::MAX,
+                        artifact: true,
+                        ..TypeChange::default()
+                    };
+                    self.obj_mut(c).type_changes.push(change);
+                    self.move_to_under(c, p);
+                    let o = self.obj_mut(c);
+                    if o.zone == Zone::Battlefield && o.zcc == change.zcc {
+                        self.w3ch_put(p, c, counter, 1);
+                    } else {
+                        o.type_changes.retain(|t| *t != change); // it never entered
+                    }
+                }
+                self.entered_together(&cards);
             }
         }
     }

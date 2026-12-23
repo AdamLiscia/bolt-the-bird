@@ -2307,3 +2307,61 @@ fn the_flood_of_mars_walks_on_the_island_it_made() {
         assert!(!can(&g, block), "{n} seats");
     }
 }
+
+// ---- The War in Heaven ----
+
+const NECRODERMIS: u8 = bolt_core::W4C_COUNTERS3_NECRODERMIS;
+
+#[test]
+fn the_war_in_heaven_draws_then_mills() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let saga = cast(&mut g, "The War in Heaven", first);
+        assert_eq!((hands(&g)[0], g.players[0].life), (3, 37), "{n} seats");
+        let next = g.turn + n as u32;
+        turn_of(&mut g, next, 0);
+        assert_eq!(g.obj(saga).lore, 2, "{n} seats");
+        assert_eq!(g.players[0].graveyard.len(), 3, "{n} seats");
+    }
+}
+
+#[test]
+fn the_war_in_heaven_returns_eight_mana_worth_as_artifacts() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let saga = put(&mut g, 0, "The War in Heaven");
+        g.objects[saga.0 as usize].lore = 2;
+        let dino = graveyard(&mut g, 0, "Colossal Dreadmaw"); // 6
+        let bear = graveyard(&mut g, 0, "Grizzly Bears"); // 2
+        let elf = graveyard(&mut g, 0, "Llanowar Elves"); // 1
+        let memnite = graveyard(&mut g, 0, "Memnite"); // 0
+        let theirs = graveyard(&mut g, q, "Memnite");
+        let mut offered = Vec::new();
+        let next = g.turn + n as u32;
+        turn_with(&mut g, next, 0, |g| {
+            let l = object_targets(g);
+            if !l.is_empty() {
+                offered.push(l);
+            }
+            pick(vec![obj(dino), obj(bear), obj(memnite)])(g)
+        });
+        assert_eq!(offered.len(), 3, "{n} seats");
+        assert!(offered.iter().all(|l| !l.contains(&theirs)), "{n} seats");
+        assert!(offered[1].contains(&elf), "{n} seats: 7 is fine");
+        assert!(!offered[2].contains(&elf), "{n} seats: 9 is too much");
+        for x in [dino, bear, memnite] {
+            assert_eq!(g.obj(x).zone, Zone::Battlefield, "{n} seats");
+            assert!(g.types_of(x).artifact && g.types_of(x).creature, "{n} seats");
+            assert_eq!(g.w4c_counters2_named(x, NECRODERMIS), 1, "{n} seats");
+        }
+        assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+        assert_eq!(
+            g.obj(saga).zone,
+            Zone::Graveyard,
+            "{n} seats: after its last chapter"
+        );
+        // Back in the graveyard it's no artifact any more.
+        zap(&mut g, "Murder", bear, first);
+        assert!(!g.types_of(bear).artifact, "{n} seats");
+    }
+}
