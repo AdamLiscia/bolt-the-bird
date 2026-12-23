@@ -5,6 +5,7 @@ use bolt_core::effect::{W3cObjs, W3cRider, W3cTokens};
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cATo, W3cAWhat, W3cAWho};
 use bolt_core::game::w3c_c::w3c_only_creature_type;
 use bolt_core::game::w3c_g::{W3cGEffect, W3cGWhen};
+use bolt_core::game::w4c_dmgtrig::{DmgTrig, DmgWho};
 use bolt_core::{LpJEffect, LpPbEffect, MpPaEffect, W3cFEffect, W3cHEffect, W3cHSet};
 use bolt_core::{W3cBCond, W3cBEffect, W3cHCount, W3cHFrom, W3cHKinds};
 
@@ -571,6 +572,19 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Upkeep { your_turn_only: true }, vec![], vec![one(t.grown("land_mine")), flip]);
             },
         ),
+        // Enrage from lane dmgtrig: once for all damage dealt to it at the same time.
+        "Vrondiss, Rage of Ancients" => s(
+            &[
+                "Enrage — Whenever Vrondiss is dealt damage, you may create a 5/4 red and green Dragon Spirit creature token with \"When this token deals damage, sacrifice it.\"",
+                "Whenever you roll one or more dice, you may have Vrondiss deal 1 damage to itself.",
+            ],
+            |d, t| {
+                let dealt = DmgTrig::IsDealt { who: DmgWho::This, first_each_turn: false };
+                let spirit = one(t.grown("dragon_spirit_5_4_red_green"));
+                on(d, When::LaneW4cDmgtrig(dealt), vec![], vec![Effect::MayContinue, spirit]);
+                on(d, When::W3cG(W3cGWhen::YouRollDice), vec![], vec![Effect::MayContinue, damage_itself(1)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -619,4 +633,5 @@ pub const W4_C_TOKENS_SCRIPTED: &[&str] = &[
     "Replicating Ring",
     "Vengeful Regrowth",
     "Goblin Kaboomist",
+    "Vrondiss, Rage of Ancients",
 ];
