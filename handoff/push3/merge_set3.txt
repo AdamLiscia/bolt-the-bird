@@ -1,0 +1,6 @@
+Lane set3 (core-w4-set3): notes for the merge.
+
+1. March of the Canonized makes no tokens if it left before its trigger resolves: `LpBEffect::CreateTokensSourceX` reads the X of the
+   permanent, which is 0 by then (CR 107.3m). bugs103 repairs it for all cards. Once it is in, take the `#[ignore = "needs bugs103"]` off
+   `march_of_the_canonized_that_left_still_brings_x_vampires` in tests/w4_c_set3.rs.
+2. Manaform Hellkite and Formless Genesis: their X/X tokens get their size after they enter. bugs101 repairs that for all cards.
