@@ -288,40 +288,42 @@ fn every_script_matches_its_card_text() {
 
 #[test]
 fn kirri_talented_sprout() {
-    let mut g = game2();
-    let kirri = put(&mut g, 0, "Kirri, Talented Sprout");
-    let druid = put(&mut g, 0, "Great Forest Druid");
-    let plant = put(&mut g, 0, "Sylvan Caryatid");
-    let shifter = put(&mut g, 0, "Chomping Changeling"); // both types, one bonus
-    let theirs = put(&mut g, 1, "Sylvan Caryatid");
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    assert_eq!([kirri, druid, plant].map(|x| pt(&g, x)), [(0, 3), (2, 4), (2, 3)]);
-    assert_eq!(
-        [shifter, theirs, bears].map(|x| pt(&g, x)),
-        [(3, 2), (0, 3), (2, 2)]
-    );
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let kirri = put(&mut g, 0, "Kirri, Talented Sprout");
+        let druid = put(&mut g, 0, "Great Forest Druid");
+        let plant = put(&mut g, 0, "Sylvan Caryatid");
+        let shifter = put(&mut g, 0, "Chomping Changeling"); // both types, one bonus
+        let theirs = put(&mut g, n - 1, "Sylvan Caryatid");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        assert_eq!([kirri, druid, plant].map(|x| pt(&g, x)), [(0, 3), (2, 4), (2, 3)]);
+        assert_eq!(
+            [shifter, theirs, bears].map(|x| pt(&g, x)),
+            [(3, 2), (0, 3), (2, 2)]
+        );
 
-    let names = [
-        "Great Forest Druid",
-        "Sylvan Caryatid",
-        "Chomping Changeling",
-        "Forest",
-    ];
-    let mut cards = names.map(|n| graveyard(&mut g, 0, n)).to_vec();
-    graveyard(&mut g, 0, "Grizzly Bears");
-    graveyard(&mut g, 1, "Forest");
-    advance(&mut g, choosing);
-    assert_eq!((g.turn, g.step), (3, Step::Main2));
-    let mut offered = object_targets(&g);
-    offered.sort_by_key(|x| x.0);
-    cards.sort_by_key(|x| x.0);
-    assert_eq!(offered, cards);
-    let forest = cards[3];
-    run(&mut g, pick(vec![Target::Object(forest)]));
-    assert_eq!(zone(&g, forest), Zone::Hand);
-    // Not in another player's turn.
-    advance(&mut g, |g| (g.turn, g.step) == (4, Step::End));
-    assert_eq!(zone(&g, cards[0]), Zone::Graveyard);
+        let names = [
+            "Great Forest Druid",
+            "Sylvan Caryatid",
+            "Chomping Changeling",
+            "Forest",
+        ];
+        let mut cards = names.map(|c| graveyard(&mut g, 0, c)).to_vec();
+        graveyard(&mut g, 0, "Grizzly Bears");
+        graveyard(&mut g, n - 1, "Forest");
+        advance(&mut g, choosing);
+        assert_eq!((g.turn, g.step), (3, Step::Main2));
+        let mut offered = object_targets(&g);
+        offered.sort_by_key(|x| x.0);
+        cards.sort_by_key(|x| x.0);
+        assert_eq!(offered, cards);
+        let forest = cards[3];
+        run(&mut g, pick(vec![Target::Object(forest)]));
+        assert_eq!(zone(&g, forest), Zone::Hand);
+        // Not in another player's turn.
+        advance(&mut g, |g| (g.turn, g.step) == (4, Step::End));
+        assert_eq!(zone(&g, cards[0]), Zone::Graveyard);
+    }
 }
 
 // ---------------------------------------------------------------- Rienne, Angel of Rebirth
@@ -358,6 +360,31 @@ fn rienne_sees_what_dies_with_her() {
     assert_eq!(zone(&g, rienne), Zone::Graveyard);
     for x in theirs {
         assert_eq!(zone(&g, x), Zone::Graveyard);
+    }
+}
+
+/// The delayed trigger is the player's who had her (CR 603.7e), so it's never put on the stack once
+/// they have left (CR 800.4d). Liesa's is the same effect.
+#[test]
+fn a_return_to_hand_ends_with_the_player_it_belongs_to() {
+    for name in ["Rienne, Angel of Rebirth", "Liesa, Forgotten Archangel"] {
+        for leaves in [false, true] {
+            let mut g = multi(4);
+            put(&mut g, 0, name);
+            // Seat 1's card, under seat 0's control.
+            let satyr = put(&mut g, 1, "Satyr Enchanter");
+            g.objects[satyr.0 as usize].controller = 0;
+            zap(&mut g, 0, "Doom Blade", Target::Object(satyr));
+            assert_eq!(zone(&g, satyr), Zone::Graveyard);
+            if leaves {
+                g.concede(0);
+            }
+            turn_of(&mut g, 4, 1);
+            let want = if leaves { Zone::Graveyard } else { Zone::Hand };
+            assert_eq!(zone(&g, satyr), want, "{name}, {leaves}");
+            turn_of(&mut g, 5, 2);
+            assert_eq!(zone(&g, satyr), want, "{name}, {leaves}: nor later");
+        }
     }
 }
 
@@ -409,58 +436,62 @@ fn vihaan_may_leave_the_treasures() {
 
 #[test]
 fn the_bears_of_littjara() {
-    let mut g = game2();
-    let changeling = put(&mut g, 0, "Chomping Changeling");
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    let theirs = put(&mut g, 1, "Chomping Changeling");
-    let dragon = put(&mut g, 1, "Shivan Dragon");
-    let saga = hand(&mut g, 0, "The Bears of Littjara");
-    cast_with(&mut g, saga, first);
-    let made = tokens(&g, 0, "Shapeshifter");
-    assert_eq!(made.len(), 1);
-    let shifter = made[0];
-    assert_eq!(pt(&g, shifter), (2, 2));
-    assert_eq!(g.colors_of(shifter), [false, true, false, false, false]);
-    assert!(g.has_subtype(shifter, "Elf"));
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let changeling = put(&mut g, 0, "Chomping Changeling");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, n - 1, "Chomping Changeling");
+        let dragon = put(&mut g, n - 1, "Shivan Dragon");
+        let saga = hand(&mut g, 0, "The Bears of Littjara");
+        cast_with(&mut g, saga, first);
+        let made = tokens(&g, 0, "Shapeshifter");
+        assert_eq!(made.len(), 1);
+        let shifter = made[0];
+        assert_eq!(pt(&g, shifter), (2, 2));
+        assert_eq!(g.colors_of(shifter), [false, true, false, false, false]);
+        assert!(g.has_subtype(shifter, "Elf"));
 
-    advance(&mut g, choosing);
-    assert_eq!(g.turn, 5);
-    let offered = object_targets(&g);
-    assert!(offered.contains(&shifter) && offered.contains(&changeling));
-    assert!(!offered.contains(&bears) && !offered.contains(&theirs));
-    run(&mut g, pick_all(vec![shifter, changeling]));
-    assert_eq!(
-        [shifter, changeling, bears].map(|x| pt(&g, x)),
-        [(4, 4), (4, 4), (2, 2)]
-    );
+        advance(&mut g, choosing);
+        assert_eq!(g.turn, 3 + n as u32);
+        let offered = object_targets(&g);
+        assert!(offered.contains(&shifter) && offered.contains(&changeling));
+        assert!(!offered.contains(&bears) && !offered.contains(&theirs));
+        run(&mut g, pick_all(vec![shifter, changeling]));
+        assert_eq!(
+            [shifter, changeling, bears].map(|x| pt(&g, x)),
+            [(4, 4), (4, 4), (2, 2)]
+        );
 
-    // For good. Two of power 4 deal 8; the bears nothing.
-    advance(&mut g, choosing);
-    assert_eq!(g.turn, 7);
-    assert_eq!(pt(&g, shifter), (4, 4));
-    let offered = object_targets(&g);
-    assert!(offered.contains(&dragon) && offered.contains(&bears));
-    run(&mut g, pick_all(vec![dragon]));
-    assert_eq!(zone(&g, dragon), Zone::Graveyard);
-    assert_eq!(zone(&g, saga), Zone::Graveyard);
+        // For good. Two of power 4 deal 8; the bears nothing.
+        advance(&mut g, choosing);
+        assert_eq!(g.turn, 3 + 2 * n as u32);
+        assert_eq!(pt(&g, shifter), (4, 4));
+        let offered = object_targets(&g);
+        assert!(offered.contains(&dragon) && offered.contains(&bears));
+        run(&mut g, pick_all(vec![dragon]));
+        assert_eq!(zone(&g, dragon), Zone::Graveyard);
+        assert_eq!(zone(&g, saga), Zone::Graveyard);
+    }
 }
 
 #[test]
 fn the_bears_deal_their_own_power_and_the_weak_none() {
-    let mut g = game2();
-    let mine = put(&mut g, 0, "Shivan Dragon");
-    put(&mut g, 0, "Grizzly Bears");
-    let wall = put(&mut g, 1, "The Walls of Ba Sing Se"); // 0/30
-    let saga = hand(&mut g, 0, "The Bears of Littjara");
-    cast_with(&mut g, saga, first);
-    // No Shapeshifter chosen for II.
-    advance(&mut g, choosing);
-    run(&mut g, no_or_first);
-    assert_eq!(pt(&g, tokens(&g, 0, "Shapeshifter")[0]), (2, 2));
-    advance(&mut g, choosing);
-    run(&mut g, pick_all(vec![wall]));
-    assert_eq!(g.objects[wall.0 as usize].damage, 5);
-    assert_eq!(zone(&g, mine), Zone::Battlefield);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let mine = put(&mut g, 0, "Shivan Dragon");
+        put(&mut g, 0, "Grizzly Bears");
+        let wall = put(&mut g, n - 1, "The Walls of Ba Sing Se"); // 0/30
+        let saga = hand(&mut g, 0, "The Bears of Littjara");
+        cast_with(&mut g, saga, first);
+        // No Shapeshifter chosen for II.
+        advance(&mut g, choosing);
+        run(&mut g, no_or_first);
+        assert_eq!(pt(&g, tokens(&g, 0, "Shapeshifter")[0]), (2, 2));
+        advance(&mut g, choosing);
+        run(&mut g, pick_all(vec![wall]));
+        assert_eq!(g.objects[wall.0 as usize].damage, 5);
+        assert_eq!(zone(&g, mine), Zone::Battlefield);
+    }
 }
 
 // ---------------------------------------------------------------- Dune Chanter
@@ -530,6 +561,82 @@ fn dune_chanter_and_blood_moon_follow_timestamps() {
     assert!(g.has_subtype(citadel, "Mountain") && g.has_subtype(citadel, "Desert"));
 }
 
+/// The colors land `x` of `p` can be tapped for.
+fn taps_for(g: &Game, p: usize, x: ObjId) -> [bool; 5] {
+    let sources = g.mana_sources(p);
+    let mut own = sources.iter().filter(|s| s.0 == x);
+    let m = own.next().expect("it taps for mana").1;
+    assert!(own.next().is_none());
+    m.colors
+}
+
+/// CR 305.7: "Note that this doesn't remove any abilities that were granted to the land by other
+/// effects." Blood Moon applies in layer 4, what gives the ability in layer 6, whichever is older.
+#[test]
+fn a_land_under_blood_moon_keeps_the_mana_ability_it_was_given() {
+    for n in [2, 4] {
+        for giver in [
+            "Dune Chanter",
+            "Chromatic Lantern",
+            "Joiner Adept",
+            "Great Divide Guide",
+        ] {
+            for moon_first in [false, true] {
+                let mut g = multi(n);
+                let citadel = put(&mut g, 0, "Darksteel Citadel");
+                let theirs = put(&mut g, n - 1, "Darksteel Citadel");
+                let order = if moon_first {
+                    ["Blood Moon", giver]
+                } else {
+                    [giver, "Blood Moon"]
+                };
+                for name in order {
+                    let c = hand(&mut g, 0, name);
+                    cast_with(&mut g, c, first);
+                }
+                assert_eq!(taps_for(&g, 0, citadel), [true; 5], "{order:?}");
+                assert_eq!(taps_for(&g, n - 1, theirs), RED, "{order:?}");
+                assert!(g.has_subtype(citadel, "Mountain"));
+                // Gone with what gave it.
+                let gone = named(&g, 0, giver)[0];
+                g.battlefield.retain(|&x| x != gone);
+                g.objects[gone.0 as usize].zone = Zone::Exile;
+                assert_eq!(taps_for(&g, 0, citadel), RED, "{order:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn urban_utopia_on_a_land_under_blood_moon() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let citadel = put(&mut g, 0, "Darksteel Citadel");
+        let other = put(&mut g, 0, "Darksteel Citadel");
+        put(&mut g, 0, "Blood Moon");
+        zap(&mut g, 0, "Urban Utopia", Target::Object(citadel));
+        assert_eq!(taps_for(&g, 0, citadel), [true; 5]);
+        assert_eq!(taps_for(&g, 0, other), RED);
+    }
+}
+
+/// What such a land could produce (CR 106.7), for Fellwar Stone.
+#[test]
+fn a_given_mana_ability_under_blood_moon_counts_for_other_players() {
+    for n in [2, 4] {
+        for (giver, colors) in [(None, RED), (Some("Chromatic Lantern"), [true; 5])] {
+            let mut g = game_with(n, 0);
+            let stone = put(&mut g, 1, "Fellwar Stone");
+            put(&mut g, 0, "Darksteel Citadel");
+            put(&mut g, 0, "Blood Moon");
+            if let Some(name) = giver {
+                put(&mut g, 0, name);
+            }
+            assert_eq!(taps_for(&g, 1, stone), colors, "{n} seats, {giver:?}");
+        }
+    }
+}
+
 // ---------------------------------------------------------------- Exterminatus
 
 #[test]
@@ -569,66 +676,132 @@ fn exterminatus_takes_what_was_given_in_response() {
     assert_eq!([mine, theirs].map(|x| zone(&g, x)), [Zone::Graveyard; 2]);
 }
 
+/// Puts `x` at the end of the battlefield's list, so that everything else comes before it.
+fn newest(g: &mut Game, x: ObjId) {
+    g.battlefield.retain(|&y| y != x);
+    g.battlefield.push(x);
+}
+
+/// All of it is destroyed at once (CR 608.2f), so umbra armor saves the enchanted creature (CR
+/// 702.89a) although its Aura is destroyed as well, in whatever order they entered.
+#[test]
+fn exterminatus_and_umbra_armor() {
+    for n in [2, 4] {
+        for creature_last in [false, true] {
+            let mut g = multi(n);
+            let mine = put(&mut g, 0, "Grizzly Bears");
+            let theirs = put(&mut g, n - 1, "Grizzly Bears");
+            let plain = put(&mut g, n - 1, "Grizzly Bears");
+            for x in [mine, theirs, theirs] {
+                zap(&mut g, 0, "Hyena Umbra", Target::Object(x));
+            }
+            let auras = named(&g, 0, "Hyena Umbra");
+            assert_eq!(auras.len(), 3);
+            if creature_last {
+                newest(&mut g, mine);
+                newest(&mut g, theirs);
+            }
+            g.objects[theirs.0 as usize].damage = 1;
+            let c = hand(&mut g, 0, "Exterminatus");
+            cast_with(&mut g, c, first);
+            assert_eq!(
+                [mine, theirs].map(|x| zone(&g, x)),
+                [Zone::Battlefield; 2],
+                "{n} seats, {creature_last}"
+            );
+            assert_eq!(g.objects[theirs.0 as usize].damage, 0);
+            assert_eq!(zone(&g, plain), Zone::Graveyard);
+            for a in auras {
+                assert_eq!(zone(&g, a), Zone::Graveyard);
+                assert_eq!(g.players[0].graveyard.iter().filter(|&&x| x == a).count(), 1);
+            }
+        }
+    }
+}
+
+/// Umbra Mystic is destroyed at the same time as the creature its ability saves.
+#[test]
+fn exterminatus_and_umbra_mystic() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let mystic = put(&mut g, 0, "Umbra Mystic");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        zap(&mut g, 0, "Stoneskin", Target::Object(bears));
+        newest(&mut g, bears);
+        let c = hand(&mut g, 0, "Exterminatus");
+        cast_with(&mut g, c, first);
+        assert_eq!(zone(&g, bears), Zone::Battlefield);
+        assert_eq!(zone(&g, mystic), Zone::Graveyard);
+        assert!(named(&g, 0, "Stoneskin").is_empty());
+    }
+}
+
 // ---------------------------------------------------------------- Eight-and-a-Half-Tails
 
 #[test]
 fn eight_and_a_half_tails_whitens_a_permanent() {
-    let mut g = game2();
-    let fox = put(&mut g, 0, "Eight-and-a-Half-Tails");
-    let bears = put(&mut g, 1, "Grizzly Bears");
-    activate(&mut g, fox, 1, vec![Target::Object(bears)]);
-    assert_eq!(g.colors_of(bears), WHITE);
-    turn_of(&mut g, 4, 1);
-    assert_eq!(g.colors_of(bears), GREEN);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let fox = put(&mut g, 0, "Eight-and-a-Half-Tails");
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        activate(&mut g, fox, 1, vec![Target::Object(bears)]);
+        assert_eq!(g.colors_of(bears), WHITE);
+        turn_of(&mut g, 4, 1);
+        assert_eq!(g.colors_of(bears), GREEN);
+    }
 }
 
 #[test]
 fn eight_and_a_half_tails_turns_a_spell_away() {
-    let mut g = game2();
-    let fox = put(&mut g, 0, "Eight-and-a-Half-Tails");
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    let theirs = put(&mut g, 1, "Grizzly Bears");
-    // Only a permanent you control.
-    act(&mut g, Action::Activate(fox, 0));
-    assert!(!object_targets(&g).contains(&theirs));
-    run(&mut g, pick(vec![Target::Object(bears)]));
-    // A white spell can't target it.
-    let swords = hand(&mut g, 0, "Swords to Plowshares");
-    act(&mut g, Action::Cast(swords));
-    let offered = object_targets(&g);
-    assert!(offered.contains(&theirs) && !offered.contains(&bears));
-    run(&mut g, pick(vec![Target::Object(theirs)]));
-    // A red one can, until it's white.
-    let bolt = hand(&mut g, 0, "Lightning Bolt");
-    act(&mut g, Action::Cast(bolt));
-    act(&mut g, Action::Target(Target::Object(bears)));
-    assert_eq!(g.colors_of(bolt), RED);
-    act(&mut g, Action::Activate(fox, 1));
-    run(&mut g, pick(vec![Target::Object(bolt)]));
-    assert_eq!(
-        (zone(&g, bears), g.objects[bears.0 as usize].damage),
-        (Zone::Battlefield, 0)
-    );
-    assert_eq!((zone(&g, bolt), g.colors_of(bolt)), (Zone::Graveyard, RED));
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let fox = put(&mut g, 0, "Eight-and-a-Half-Tails");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, n - 1, "Grizzly Bears");
+        // Only a permanent you control.
+        act(&mut g, Action::Activate(fox, 0));
+        assert!(!object_targets(&g).contains(&theirs));
+        run(&mut g, pick(vec![Target::Object(bears)]));
+        // A white spell can't target it.
+        let swords = hand(&mut g, 0, "Swords to Plowshares");
+        act(&mut g, Action::Cast(swords));
+        let offered = object_targets(&g);
+        assert!(offered.contains(&theirs) && !offered.contains(&bears));
+        run(&mut g, pick(vec![Target::Object(theirs)]));
+        // A red one can, until it's white.
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Object(bears)));
+        assert_eq!(g.colors_of(bolt), RED);
+        act(&mut g, Action::Activate(fox, 1));
+        run(&mut g, pick(vec![Target::Object(bolt)]));
+        assert_eq!(
+            (zone(&g, bears), g.objects[bears.0 as usize].damage),
+            (Zone::Battlefield, 0)
+        );
+        assert_eq!((zone(&g, bolt), g.colors_of(bolt)), (Zone::Graveyard, RED));
+    }
 }
 
 #[test]
 fn a_whitened_spell_becomes_a_white_permanent() {
-    let mut g = game2();
-    let fox = put(&mut g, 0, "Eight-and-a-Half-Tails");
-    let bears = hand(&mut g, 0, "Grizzly Bears");
-    act(&mut g, Action::Cast(bears));
-    act(&mut g, Action::Activate(fox, 1));
-    act(&mut g, Action::Target(Target::Object(bears)));
-    while zone(&g, bears) == Zone::Stack {
-        if g.items.len() == 1 {
-            assert_eq!(g.colors_of(bears), WHITE);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let fox = put(&mut g, 0, "Eight-and-a-Half-Tails");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Cast(bears));
+        act(&mut g, Action::Activate(fox, 1));
+        act(&mut g, Action::Target(Target::Object(bears)));
+        while zone(&g, bears) == Zone::Stack {
+            if g.items.len() == 1 {
+                assert_eq!(g.colors_of(bears), WHITE);
+            }
+            act(&mut g, Action::PassPriority);
         }
-        act(&mut g, Action::PassPriority);
+        assert_eq!((zone(&g, bears), g.colors_of(bears)), (Zone::Battlefield, WHITE));
+        turn_of(&mut g, 4, 1);
+        assert_eq!(g.colors_of(bears), GREEN);
     }
-    assert_eq!((zone(&g, bears), g.colors_of(bears)), (Zone::Battlefield, WHITE));
-    turn_of(&mut g, 4, 1);
-    assert_eq!(g.colors_of(bears), GREEN);
 }
 
 // ---------------------------------------------------------------- Curse of Conformity
@@ -673,6 +846,27 @@ fn curse_of_conformity_follows_timestamps() {
         assert_eq!(pt(&g, elf), if newer { (2, 2) } else { (3, 3) });
         assert_eq!(g.has_subtype(elf, "Bear"), newer);
         assert!(!g.has_subtype(elf, "Elf"));
+    }
+}
+
+/// CR 303.4c, 704.5m: an Aura on a player who has left goes to its owner's graveyard, whichever
+/// Aura it is.
+#[test]
+fn a_curse_goes_when_the_enchanted_player_leaves() {
+    for name in ["Curse of Conformity", "Curse of Opulence"] {
+        let mut g = multi(4);
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        zap(&mut g, 0, name, Target::Player(2));
+        let c = named(&g, 0, name)[0];
+        g.concede(1);
+        settle(&mut g);
+        act(&mut g, Action::PassPriority);
+        assert_eq!(zone(&g, c), Zone::Battlefield, "{name}: another player left");
+        assert_ne!(zone(&g, bears), Zone::Battlefield);
+        g.concede(2);
+        advance(&mut g, |g| g.turn == 4);
+        assert_eq!(zone(&g, c), Zone::Graveyard, "{name}");
+        assert!(g.players[0].graveyard.contains(&c));
     }
 }
 
@@ -812,19 +1006,40 @@ fn an_integrants_trigger_outlives_it() {
 
 #[test]
 fn tyranid_prime() {
-    let mut g = multi(4);
-    let prime = put(&mut g, 0, "Tyranid Prime"); // 0/4
-    let elf = put(&mut g, 0, "Llanowar Elves");
-    let theirs = put(&mut g, 1, "Llanowar Elves");
-    let bears = hand(&mut g, 0, "Grizzly Bears");
-    cast_with(&mut g, bears, first);
-    // 2 power beats the Prime's 0 and the Elves' 1; the Bears don't evolve themselves.
-    assert_eq!([prime, elf].map(|x| pt(&g, x)), [(1, 5), (2, 2)]);
-    assert_eq!([bears, theirs].map(|x| pt(&g, x)), [(2, 2), (1, 1)]);
-    let golem = hand(&mut g, 0, "Cathodion"); // 3/3
-    cast_with(&mut g, golem, first);
-    assert_eq!([prime, elf, bears].map(|x| pt(&g, x)), [(2, 6), (3, 3), (3, 3)]);
-    let last = hand(&mut g, 0, "Llanowar Elves"); // smaller than each
-    cast_with(&mut g, last, first);
-    assert_eq!([prime, elf, bears].map(|x| pt(&g, x)), [(2, 6), (3, 3), (3, 3)]);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let prime = put(&mut g, 0, "Tyranid Prime"); // 0/4
+        let elf = put(&mut g, 0, "Llanowar Elves");
+        let theirs = put(&mut g, n - 1, "Llanowar Elves");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        cast_with(&mut g, bears, first);
+        // 2 power beats the Prime's 0 and the Elves' 1; the Bears don't evolve themselves.
+        assert_eq!([prime, elf].map(|x| pt(&g, x)), [(1, 5), (2, 2)]);
+        assert_eq!([bears, theirs].map(|x| pt(&g, x)), [(2, 2), (1, 1)]);
+        let golem = hand(&mut g, 0, "Cathodion"); // 3/3
+        cast_with(&mut g, golem, first);
+        assert_eq!([prime, elf, bears].map(|x| pt(&g, x)), [(2, 6), (3, 3), (3, 3)]);
+        let last = hand(&mut g, 0, "Llanowar Elves"); // smaller than each
+        cast_with(&mut g, last, first);
+        assert_eq!([prime, elf, bears].map(|x| pt(&g, x)), [(2, 6), (3, 3), (3, 3)]);
+    }
+}
+
+/// "Whenever a creature you control enters, if that creature's power is greater ...": no trigger at
+/// all for a smaller one (CR 603.4, 702.100a).
+#[test]
+#[ignore = "every card with evolve: lane bugs59 mends it"]
+fn tyranid_primes_evolve_doesnt_trigger_for_a_smaller_creature() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Tyranid Prime"); // 0/4
+        put(&mut g, 0, "Grizzly Bears");
+        let small = hand(&mut g, 0, "Kirri, Talented Sprout"); // 0/3
+        act(&mut g, Action::Cast(small));
+        while zone(&g, small) == Zone::Stack {
+            act(&mut g, Action::PassPriority);
+        }
+        // Its toughness is greater than the Bears' 2, so they evolve; the Prime doesn't.
+        assert_eq!(g.items.len(), 1, "{n} seats");
+    }
 }
