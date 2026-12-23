@@ -8617,6 +8617,9 @@ impl Game {
             .then(|| self.obj(id).attached_to)
             .flatten();
         let (owner, from) = (self.obj(id).owner, self.obj(id).zone);
+        if from == Zone::Battlefield && !self.triggered.is_empty() {
+            self.w4bugs30_note_sources(id); // its triggers still to be put on the stack
+        }
         // Replacement effects on going to a graveyard (CR 614.6).
         let mut to = to;
         // Dauthi Voidwalker: a card headed for its owner's graveyard while an opponent of that owner

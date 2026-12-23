@@ -138,6 +138,18 @@ fn w4bugs30_lane_only_for_its_source(e: &Effect) -> bool {
 }
 
 impl Game {
+    /// `id` is about to leave the battlefield: its abilities that have triggered but aren't on the
+    /// stack yet are this object's, not those of the one it becomes (CR 603.2, 400.7). What triggers
+    /// because it leaves comes later, and finds the card where it went (CR 603.10a, 400.7d).
+    pub(super) fn w4bugs30_note_sources(&mut self, id: ObjId) {
+        let zcc = self.obj(id).zcc;
+        for t in &mut self.triggered {
+            if t.source == id && t.source_zcc.is_none() {
+                t.source_zcc = Some(zcc);
+            }
+        }
+    }
+
     /// `item` starts to resolve: whether its source has become another object since it went on the
     /// stack. A spell is its own source, on the stack until it has resolved.
     pub(super) fn w4bugs28_mark(&mut self, item: &StackItem) {

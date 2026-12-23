@@ -1177,13 +1177,21 @@ impl Game {
                     self.triggered.push(t);
                     continue;
                 };
-                let own = t.source == id && t.source_zcc.is_none();
+                // Noted as it started to leave (game/w4c_bugs28.rs): it keeps that object's number,
+                // unless it came with an ability of its own.
+                let noted = t.source_zcc.filter(|z| z + 1 == zcc);
+                let given = |e: &(ObjId, u32, usize, Ability)| (e.0, Some(e.1), e.2) == (id, noted, n);
+                let own = t.source == id
+                    && (t.source_zcc.is_none()
+                        || noted.is_some() && !self.trigger_snapshots.iter().any(given));
+                let of = noted.unwrap_or(zcc);
                 let ability = self.def_of(id).triggers.get(n).map(|x| x.ability.clone());
                 match ability {
                     Some(a) if own && a.modes.is_empty() => {
-                        t.source_zcc = Some(zcc);
-                        self.trigger_snapshots.retain(|e| !(e.0 == id && e.2 == n));
-                        self.trigger_snapshots.push((id, zcc, n, a));
+                        t.source_zcc = Some(of);
+                        self.trigger_snapshots
+                            .retain(|e| !(e.0 == id && e.2 == n) || (e.1 != of && e.1 + 1 >= zcc));
+                        self.trigger_snapshots.push((id, of, n, a));
                         kept.push(t);
                     }
                     _ => self.triggered.push(t),

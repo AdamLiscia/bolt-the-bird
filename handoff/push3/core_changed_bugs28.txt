@@ -8,3 +8,5 @@ Angelic Renewal	bugs28: returns nothing when it can't be sacrificed any more
 Sanctum of Ugin	bugs28: searches for nothing when it can't be sacrificed any more
 # Lane bugs30 (branch core-w4-bugs30): the same for the effects in the lanes' own files (Ramos, Blast Zone, Sower of Temptation, reconfigure, "sacrifice
 # it unless you pay"): the same games, the pattern above. No game without a source that left and came back differs.
+# Lane bugs30: a trigger whose source leaves before it's put on the stack is the first object's (CR 603.2). Only games where that happens, and
+# where the source is back when it resolves (one spell or ability that both triggers it and blinks it) or its condition is about the source.
