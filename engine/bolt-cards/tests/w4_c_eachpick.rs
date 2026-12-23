@@ -1107,3 +1107,108 @@ fn a_revealed_card_is_known_to_everyone() {
         }
     }
 }
+
+/// Everything on the stack resolves; seat 0 leaves the game when seat `at` is asked.
+fn seat_0_leaves(g: &mut Game, at: usize, answer: impl Fn(&Game, usize) -> Action) {
+    let mut left = false;
+    for _ in 0..200 {
+        match asked(g) {
+            Some(q) if q == at && !left => {
+                left = true;
+                g.concede(0);
+            }
+            Some(q) => {
+                let a = answer(g, q);
+                act(g, a);
+            }
+            None if g.is_over() || (g.items.is_empty() && g.triggered.is_empty()) => break,
+            None => {
+                act(g, Action::PassPriority);
+            }
+        }
+    }
+    assert!(left, "seat {at} was asked");
+    assert_eq!(g.is_over(), g.n_players() == 2);
+}
+
+fn no_tokens(g: &Game, p: usize) -> bool {
+    !g.permanents(p).any(|x| g.is_token(x))
+}
+
+/// CR 800.4b: "If a token would be created under the control of a player who has left the game, no
+/// token is created." The caster leaves while another player is asked.
+#[test]
+fn a_caster_who_left_gets_no_tokens() {
+    for n in [2, 4] {
+        for at in 1..n {
+            // Reign of the Pit: a Demon.
+            let mut g = multi(n);
+            for p in 0..n {
+                put(&mut g, p, "Grizzly Bears");
+                put(&mut g, p, "Memnite");
+            }
+            let c = hand(&mut g, 0, "Reign of the Pit");
+            act(&mut g, Action::Cast(c));
+            seat_0_leaves(&mut g, at, |g, _| first(g));
+            assert!(no_tokens(&g, 0), "{n} seats, {at}: Reign of the Pit");
+            for q in (1..n).filter(|_| n > 2) {
+                assert_eq!(creatures(&g, q).len(), 1, "seat {q} sacrificed one");
+            }
+
+            // Mog: a Moogle. Seat 1's creature card is discarded.
+            let mut g = multi(n);
+            put(&mut g, 0, "Mog, Moogle Warrior");
+            for p in 0..n {
+                g.players[p].hand.clear();
+                hand(&mut g, p, "Grizzly Bears");
+            }
+            advance(&mut g, |g| g.step == Step::End && !g.items.is_empty());
+            seat_0_leaves(&mut g, at, |g, _| first(g));
+            assert!(no_tokens(&g, 0), "{n} seats, {at}: Mog");
+            for q in (1..n).filter(|_| n > 2) {
+                assert_eq!(g.players[q].graveyard.len(), 1, "seat {q} discarded theirs");
+            }
+
+            // Tempt with Vengeance: Elementals for each opponent who accepted.
+            let mut g = multi(n);
+            let c = hand(&mut g, 0, "Tempt with Vengeance");
+            act(&mut g, Action::CastX(c, 2));
+            seat_0_leaves(&mut g, at, |_, _| Action::Yes);
+            assert!(
+                n == 2 || no_tokens(&g, 0),
+                "{n} seats, {at}: Tempt with Vengeance"
+            );
+            for q in (1..n).filter(|_| n > 2) {
+                assert_eq!(tokens(&g, q, "Elemental").len(), 2, "seat {q} accepted");
+            }
+        }
+    }
+}
+
+/// Rounds that end without tokens go on without their controller too.
+#[test]
+fn other_rounds_go_on_without_their_caster() {
+    for at in 1..4 {
+        let mut g = multi(4);
+        for p in 1..4 {
+            put(&mut g, p, "Grizzly Bears");
+        }
+        let lion = put(&mut g, 1, "Savannah Lions");
+        let c = hand(&mut g, 0, "Harsh Mercy");
+        act(&mut g, Action::Cast(c));
+        seat_0_leaves(&mut g, at, |g, _| {
+            let Some(Decision::ChooseCreatureType { options, .. }) = &g.decision else {
+                panic!("{:?}", g.decision);
+            };
+            Action::Mode(options.iter().position(|o| o == "Bear").expect("a Bear") as u8)
+        });
+        assert_eq!(zone(&g, lion), Zone::Graveyard, "{at}");
+        assert_eq!(named(&g, 1, "Grizzly Bears").len(), 1, "{at}");
+
+        let mut g = multi(4);
+        put(&mut g, 0, "Protection Racket");
+        next_upkeep(&mut g);
+        seat_0_leaves(&mut g, at, |_, _| Action::No);
+        assert_eq!(g.permanents(0).count(), 0, "{at}");
+    }
+}
