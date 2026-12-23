@@ -89,7 +89,8 @@ pub fn script(name: &str) -> Option<Script> {
                     all_creature_types: false,
                 };
                 let prevent = Effect::LaneW4cWant2(W4cWant2Effect::PreventDamageToSource);
-                loyalty(d, 1, Ability::new(vec![], vec![soldier, prevent]));
+                let same = Effect::LaneW4cWant2(W4cWant2Effect::StopIfSourceIsNew);
+                loyalty(d, 1, Ability::new(vec![], vec![same, soldier, prevent]));
                 let knight = Effect::CreateToken { who: Who::You, def: t.grown("knight_ally_2_2_white"), n: 1 };
                 loyalty(d, 0, Ability::new(vec![], vec![knight]));
                 let emblem = Effect::Emblem(EmblemKind::W4cWant2YourCreaturesGet(1));

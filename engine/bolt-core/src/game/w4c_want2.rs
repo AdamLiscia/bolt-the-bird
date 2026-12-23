@@ -39,6 +39,9 @@ pub enum W4cWant2Effect {
     PreventDamageToSource,
     /// "[The source] deals N damage to each creature except for tokens you control."
     DamageEachCreatureExceptYourTokens(i32),
+    /// The rest of the ability does nothing if its source left and came back: "Gideon becomes ..."
+    /// isn't about the new object (CR 400.7).
+    StopIfSourceIsNew,
 }
 
 /// Lane want2's state on [`Game`].
@@ -253,6 +256,11 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
                     let zcc = self.obj(src).zcc;
                     self.want2.prevented.push((src, zcc, turn));
+                }
+            }
+            W4cWant2Effect::StopIfSourceIsNew => {
+                if !self.still_same_source(item) {
+                    self.resolving.as_mut().expect("resolving").remaining.clear();
                 }
             }
             W4cWant2Effect::DamageEachCreatureExceptYourTokens(n) => {
