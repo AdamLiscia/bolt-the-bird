@@ -117,6 +117,7 @@ pub use game::w4c_p1::{
     W4cP1Whose,
 };
 pub use game::w4c_phases::{W4cPhasesAmount, W4cPhasesEffect, W4cPhasesExt, W4cPhasesGroup, W4cPhasesPhase};
+pub use game::w4c_cond2::{W4cCond2, W4cCond2Count, W4cCond2Effect, W4cCond2Ext};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

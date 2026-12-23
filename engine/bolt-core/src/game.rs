@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs21: "until your next turn", emblems as sources: game/w4c_bugs21.rs.
+mod w4c_bugs21;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -180,6 +182,8 @@ pub mod w3c_k;
 pub mod w3c_b;
 // Push 4 core, lane cond: conditions usable everywhere (game/w4c_cond.rs).
 pub mod w4c_cond;
+// Push 4 core, lane cond2: more of them (game/w4c_cond2.rs).
+pub mod w4c_cond2;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
 pub mod w3c_p;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
@@ -654,7 +658,7 @@ pub struct TypeChange {
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
-const NONCREATURE_SUBTYPES: [&str; 27] = [
+const NONCREATURE_SUBTYPES: [&str; 28] = [
     "Plains",
     "Island",
     "Swamp",
@@ -682,17 +686,18 @@ const NONCREATURE_SUBTYPES: [&str; 27] = [
     "Power-Plant",
     "Tower",
     "Urza's",
+    "Planet",
 ];
 
 /// The nonbasic land types (CR 205.3i), for "this land is every nonbasic land type" (Planar Nexus).
 const NONBASIC_LAND_TYPES: [&str; 12] = [
     "Cave",
-    "Cloud",
     "Desert",
     "Gate",
     "Lair",
     "Locus",
     "Mine",
+    "Planet",
     "Power-Plant",
     "Sphere",
     "Tower",
@@ -3108,9 +3113,9 @@ pub struct Game {
     /// Vow counters (Promise of Loyalty): (creature, its zcc, the player it can't attack, nor
     /// that player's planeswalkers).
     pub vows: Vec<(ObjId, u32, PlayerId)>,
-    /// "+P/+T until your next turn": (creature, its zcc, power, toughness, the turn it ends at: the
-    /// controller's next turn in alternating turns) (Fungi Cavern).
-    pub next_turn_pt: Vec<(ObjId, u32, i32, i32, u32)>,
+    /// "+P/+T until your next turn": (creature, its zcc, power, toughness, "you": it ends as that
+    /// player's next turn begins, game/w4c_bugs21.rs) (Fungi Cavern).
+    pub next_turn_pt: Vec<(ObjId, u32, i32, i32, PlayerId)>,
     /// Spells cast with escape: (card, the zone-change count it will have on the battlefield).
     pub escaped: Vec<(ObjId, u32)>,
     /// Phased-out permanents (out of `battlefield`, still zone Battlefield), each with the player
@@ -3685,6 +3690,9 @@ pub struct Game {
     pub w4ac: w4c_addcost::W4cAddcostState,
     /// Push 4 core lane cond's state: game/w4c_cond.rs.
     pub w4ccond: w4c_cond::W4cCondState,
+    /// Push 4, lane bugs21: the objects that emblems with triggered abilities are, as sources
+    /// (game/w4c_bugs21.rs). Untouched in games without such emblems.
+    pub w4cbugs21: w4c_bugs21::W4cBugs21State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4205,6 +4213,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4cphases: w4c_phases::W4cPhasesState::default(),
             w4ac: w4c_addcost::W4cAddcostState::default(),
+            w4cbugs21: w4c_bugs21::W4cBugs21State::default(),
         }
     }
 
@@ -4720,6 +4729,9 @@ impl Game {
             if o.zone == Zone::Battlefield && self.devotion(o.controller, colors) < n as u32 {
                 t.creature = false; // the Theros gods
             }
+        }
+        if self.w4ccond.on && o.zone == Zone::Battlefield && self.w4c_cond2_not_a_creature(id) {
+            t.creature = false; // The Warring Triad (game/w4c_cond2.rs)
         }
         if self.lpb.arcade_seen && self.lpb_arcade_enchantment(id, &t) {
             t.enchantment = true; // Secret Arcade (lane B)
@@ -6692,6 +6704,9 @@ impl Game {
             if let Some((_, pt)) = self.w4c_cond_becomes(id) {
                 return pt; // Goddric, Cloaked Reveler (game/w4c_cond.rs)
             }
+            if let Some(pt) = self.w4c_cond2_base_pt(id) {
+                return pt; // Timber Paladin (game/w4c_cond2.rs)
+            }
         }
         // Level up (CR 711.2): the highest level tier it has reached.
         if let Some(&(_, p, t)) = d
@@ -6762,7 +6777,7 @@ impl Game {
         let o = self.obj(id);
         self.next_turn_pt
             .iter()
-            .filter(|e| e.0 == id && e.1 == o.zcc && o.zone == Zone::Battlefield && self.turn < e.4)
+            .filter(|e| e.0 == id && e.1 == o.zcc && o.zone == Zone::Battlefield)
             .fold((0, 0), |(p, t), e| (p + e.2, t + e.3))
     }
 
@@ -17781,6 +17796,7 @@ impl Game {
                 && !self.cant_attack_until.iter().any(|&(x, zcc, until)| x == id && zcc == o.zcc && self.turn < until)
                 && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
                 && self.g9_fights_ok(id) // Topiary Stomper (game/grow9.rs)
+                && !(self.w4ccond.on && self.w4c_cond2_cant_fight(id)) // Kefnet (game/w4c_cond2.rs)
                 && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
                 && self.t8_descend_ok(id) // The Ancient One
                 && self.lppc_fights_ok(id) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
@@ -18066,6 +18082,7 @@ impl Game {
         }
         if self.def_of(blocker).cant_block
             || !self.g9_fights_ok(blocker) // Topiary Stomper (game/grow9.rs)
+            || (self.w4ccond.on && self.w4c_cond2_cant_fight(blocker)) // Kefnet (game/w4c_cond2.rs)
             || (self.def_of(blocker).fights_only_with_blessing
                 && !self.city_blessing[self.obj(blocker).controller])
             || (self.def_of(blocker).fights_only_if_creature_died
@@ -20941,9 +20958,10 @@ impl Game {
         }
         for (owner, kind, card) in self.emblems.clone() {
             if let EmblemKind::OnAnySpellCast { trigger } = kind {
+                let emblem = self.w4c_bugs21_emblem(owner, kind, card);
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(trigger),
-                    ..Game::casting(card, owner)
+                    ..Game::casting(emblem, owner)
                 });
             }
         }
@@ -22987,6 +23005,9 @@ impl Game {
         if let Target::Object(id) = target {
             if self.attacker_damage_prevented(id) {
                 return 0; // Iroas, God of Victory
+            }
+            if self.w4ccond.on && self.w4c_cond2_no_damage(id) {
+                return 0; // Multiclass Baldric (game/w4c_cond2.rs)
             }
             let (zcc, turn) = (self.obj(id).zcc, self.turn);
             for e in self.damage_shields_on.iter_mut() {
@@ -35172,7 +35193,7 @@ impl Game {
                     self.create_token(item.controller, def);
                 }
             }
-            Effect::Emblem(kind) => self.emblems.push((item.controller, kind, src)),
+            Effect::Emblem(kind) => self.w4c_bugs21_get_emblem(item.controller, kind, src),
             Effect::KeepOneOfEachType => {
                 let Some(opp) = self.effect_each_opponent(item.controller, e) else {
                     return;
@@ -37946,11 +37967,8 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         let zcc = self.obj(id).zcc;
-                        // Your next turn: the next one in alternating turns.
-                        let ends = self.turn + if self.active == item.controller { 2 } else { 1 };
-                        let turn = self.turn;
-                        self.next_turn_pt.retain(|e| turn < e.4);
-                        self.next_turn_pt.push((id, zcc, power, toughness, ends));
+                        self.next_turn_pt
+                            .push((id, zcc, power, toughness, item.controller));
                     }
                 }
             }
@@ -41064,6 +41082,7 @@ impl Game {
         }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
+        self.w4c_bugs21_turn_began(active); // "until your next turn" (game/w4c_bugs21.rs)
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
             turn: self.turn,
@@ -41340,6 +41359,9 @@ impl Game {
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
                 if self.w3ch.on {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
+                }
+                if self.w4ccond.on {
+                    self.w4c_cond2_end_of_combat(); // Rose, Cutthroat Raider (game/w4c_cond2.rs)
                 }
                 self.combat = None;
                 self.give_priority(a);
@@ -42270,6 +42292,7 @@ impl Game {
             self.lpv_combat_damage_to_player(a); // Stensia Masquerade (lane V)
             if self.w4ccond.on {
                 self.w4c_cond_hit_player(a); // Lost Monarch of Ifnir (game/w4c_cond.rs)
+                self.w4c_cond2_hit_player(a, amount); // Kosei (game/w4c_cond2.rs)
             }
         }
         for p in self.seats() {
@@ -42797,6 +42820,9 @@ impl Game {
         }
         if amount > 0 && self.obj(source).zone == Zone::Battlefield {
             self.obj_mut(source).dealt_damage = true;
+        }
+        if self.w4ccond.on && amount > 0 {
+            self.w4c_cond2_dealt(source, target, amount); // Chandra (game/w4c_cond2.rs)
         }
         if amount == 1 {
             // Ghyrson Starn: "Whenever another source you control deals exactly 1 damage to a
