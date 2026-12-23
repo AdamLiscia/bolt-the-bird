@@ -34,6 +34,7 @@ const W4B67_NOT_CREATURE_TYPES: [&str; 28] = [
     "Trap",
 ];
 
+/// Whether `sub` is a creature type. At the merge with core-w4-changeling, its one function for this.
 fn w4b67_creature_type(sub: &str) -> bool {
     !NONCREATURE_SUBTYPES.contains(&sub) && !W4B67_NOT_CREATURE_TYPES.contains(&sub)
 }

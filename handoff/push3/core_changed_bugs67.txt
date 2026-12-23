@@ -154,3 +154,7 @@ Maskwood Nexus	bugs67: creature spells and cards are every creature type for cas
 # Fault 7: a permanent that lost its abilities doesn't trigger on "whenever you cast a noncreature spell" (prowess
 # included) or "a [type] spell".
 @text	[Ll]oses? all (other )?abilities	bugs67: cast triggers of a permanent without abilities
+
+# Merge note: faults 6 and 8 ask only about creature types (w4b67_creature_type, game/w4c_bugs67.rs). has_subtype still
+# counts a changeling as Food, Treasure, Vehicle and so on: core-w4-changeling fixes that. When both are merged,
+# w4b67_creature_type should become that lane's one function, and its own list here goes.
