@@ -4186,6 +4186,8 @@ pub enum Effect {
     LaneW4cSingles(crate::game::w4c_singles::W4cSinglesEffect),
     /// Push 4 core, lane TYPES2 (game/w4c_types2.rs).
     LaneW4cTypes2(crate::game::w4c_types2::W4cTypes2Effect),
+    /// Push 4 core lane convoke's effects: game/w4c_convoke.rs.
+    LaneW4cConvoke(crate::game::w4c_convoke::W4cConvokeEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6640,6 +6642,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// "Whenever you cast a spell that has convoke" (game/w4c_convoke.rs).
+    W4cConvokeYouCastConvokeSpell,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
