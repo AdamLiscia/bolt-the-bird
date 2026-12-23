@@ -6,6 +6,8 @@
 # Sliver Gravemother, Hall of Echoes). In the new game that moment is a `Decision::LpPbAsk` with `LpPbWhy::W4Legend`;
 # in the old one the older permanent goes to the graveyard without a question. A differing game without such a
 # moment is a real fault, although a card of these lists is in nearly every Commander deck.
+# If that moment is in a cleanup step (a legend given back "until end of turn"), the active player then gets priority
+# and another cleanup step follows (CR 514.3a), also when nothing triggered; the old game went on to the next turn.
 #
 # Every legendary permanent card of the pools that has a script, then those without one (live only if the card needs
 # none), then the cards that make legendary tokens.

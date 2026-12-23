@@ -33,6 +33,8 @@ pub struct W4LegendState {
     pub kept: Vec<(ObjId, u32)>,
     /// Set while a player is being asked.
     pub then: Option<W4LegendThen>,
+    /// The cleanup step's checks put a permanent into the graveyard for the "legend rule" (CR 514.3a).
+    pub applied: bool,
 }
 
 impl Game {
@@ -80,7 +82,19 @@ impl Game {
             };
             out.extend(g.into_iter().filter(|&x| x != keep));
         }
+        self.w4legend.applied |= !out.is_empty();
         Some(out)
+    }
+
+    /// Whether the question now is one for the "legend rule".
+    pub(super) fn w4legend_asks(&self) -> bool {
+        matches!(
+            self.decision,
+            Some(Decision::LpPbAsk {
+                why: LpPbWhy::W4Legend,
+                ..
+            })
+        )
     }
 
     /// The next name whose controller hasn't chosen, in turn order.
@@ -132,25 +146,30 @@ impl Game {
         self.w4legend_go_on();
     }
 
-    /// On with what the question interrupted, also when the player asked has just left the game;
-    /// `false` if there was no such question.
-    pub(super) fn w4legend_go_on(&mut self) -> bool {
+    /// On with what the question interrupted, also when a player has just left the game.
+    pub(super) fn w4legend_go_on(&mut self) {
         match self.w4legend.then.take() {
             Some(W4LegendThen::Priority(p)) => self.give_priority(p),
-            Some(W4LegendThen::Cleanup) => self.w4legend_cleanup_checks(),
-            None => return false,
+            Some(W4LegendThen::Cleanup) => self.w4legend_cleanup_go_on(),
+            None => {}
         }
-        true
     }
 
-    /// CR 514.3a: if state-based actions or triggers happen in cleanup (a discard to hand size
-    /// triggering "whenever you discard"), players get priority, then another cleanup step.
+    /// The checks of the cleanup step (CR 514.3a).
     pub(super) fn w4legend_cleanup_checks(&mut self) {
+        self.w4legend.applied = false;
+        self.w4legend_cleanup_go_on();
+    }
+
+    /// CR 514.3a: if the "legend rule" applies or triggers wait in cleanup (a discard to hand size
+    /// triggering "whenever you discard"), the active player gets priority, then another cleanup step.
+    /// Other state-based actions there don't give priority by themselves yet.
+    fn w4legend_cleanup_go_on(&mut self) {
         self.state_based_actions();
         if self.w4legend_ask(W4LegendThen::Cleanup) {
             return;
         }
-        if !self.triggered.is_empty() && !self.is_over() {
+        if (self.w4legend.applied || !self.triggered.is_empty()) && !self.is_over() {
             self.cleanup_again = true;
             self.give_priority(self.active);
             return;

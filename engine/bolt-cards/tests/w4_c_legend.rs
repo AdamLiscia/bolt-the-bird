@@ -430,6 +430,86 @@ fn a_player_who_leaves_while_choosing_doesnt_stop_the_game() {
     }
 }
 
+/// `asked`, after checking that the seat asked has at least two legends to choose from, all its own.
+fn asked_own(g: &Game) -> Option<(usize, Vec<Action>)> {
+    let (q, offered) = asked(g)?;
+    assert!(offered.len() > 1, "a choice of {offered:?}");
+    for &a in &offered {
+        let Action::Pick(x) = a else { panic!("{a:?}") };
+        assert!(on(g, &[x]));
+        assert_eq!(g.obj(x).controller, q, "seat {q} chooses among its own");
+    }
+    Some((q, offered))
+}
+
+/// CR 800.4a: the legend seat 0 took from seat 2 leaves with seat 2 during seat 0's choice.
+#[test]
+fn another_player_leaves_and_takes_one_of_the_legends_along() {
+    for others in [false, true] {
+        let mut g = multi(4);
+        let mine = put(&mut g, 0, LEGEND);
+        let taken = put(&mut g, 2, LEGEND);
+        g.objects[taken.0 as usize].controller = 0;
+        let pair = others.then(|| [put(&mut g, 3, LEGEND), put(&mut g, 3, LEGEND)]);
+        check(&mut g);
+        assert_eq!(
+            asked_own(&g),
+            Some((0, vec![Action::Pick(taken), Action::Pick(mine)]))
+        );
+        g.concede(2);
+        assert!(!g.is_over());
+        if let Some([a, b]) = pair {
+            // Seat 0 has nothing left to choose, seat 3 has.
+            assert_eq!(asked_own(&g), Some((3, vec![Action::Pick(b), Action::Pick(a)])));
+            act(&mut g, Action::Pick(a));
+            assert_eq!((zone(&g, a), zone(&g, b)), (Zone::Battlefield, Zone::Graveyard));
+        }
+        assert_eq!(asked(&g), None);
+        assert_eq!(g.pending, Pending::Priority(0));
+        assert!(!g.legal_actions().is_empty());
+        assert!(on(&g, &[mine]) && !on(&g, &[taken]));
+        let turn = g.turn;
+        advance(&mut g, |g| {
+            g.turn > turn && matches!(g.pending, Pending::Priority(_))
+        });
+    }
+}
+
+/// CR 800.4a: seat 3's control of seat 0's legend ends during seat 2's choice, so seat 0 chooses too,
+/// first in turn order. An answer already given stays.
+#[test]
+fn another_player_leaves_and_gives_a_legend_back() {
+    let konrad = "Syr Konrad, the Grim";
+    let mut g = multi(4);
+    let konrads = [put(&mut g, 0, konrad), put(&mut g, 0, konrad)];
+    let mine = [put(&mut g, 0, LEGEND), put(&mut g, 0, LEGEND)];
+    g.objects[mine[1].0 as usize].controller = 3;
+    let theirs = [put(&mut g, 2, LEGEND), put(&mut g, 2, LEGEND)];
+    check(&mut g);
+    assert_eq!(asked_own(&g).map(|e| e.0), Some(0));
+    act(&mut g, Action::Pick(konrads[0]));
+    assert_eq!(asked_own(&g).map(|e| e.0), Some(2));
+    g.concede(3);
+    assert_eq!(
+        asked_own(&g),
+        Some((0, vec![Action::Pick(mine[1]), Action::Pick(mine[0])]))
+    );
+    act(&mut g, Action::Pick(mine[0]));
+    assert_eq!(
+        asked_own(&g),
+        Some((2, vec![Action::Pick(theirs[1]), Action::Pick(theirs[0])]))
+    );
+    assert!(on(&g, &konrads) && on(&g, &mine) && on(&g, &theirs));
+    act(&mut g, Action::Pick(theirs[0]));
+    assert_eq!(asked(&g), None);
+    for pair in [konrads, mine, theirs] {
+        assert_eq!(
+            (zone(&g, pair[0]), zone(&g, pair[1])),
+            (Zone::Battlefield, Zone::Graveyard)
+        );
+    }
+}
+
 #[test]
 fn a_mirror_box_frees_only_its_controllers_permanents() {
     supported("Mirror Box");
@@ -466,12 +546,55 @@ fn a_legend_given_back_in_the_cleanup_step_is_chosen_there() {
             act(&mut g, Action::Pick(pair[k]));
             assert_eq!(zone(&g, pair[k]), Zone::Battlefield);
             assert_eq!(zone(&g, pair[1 - k]), Zone::Graveyard);
-            advance(&mut g, |g| {
-                g.turn == 4 && matches!(g.pending, Pending::Priority(_))
-            });
-            assert_eq!(g.active, 1);
+            // CR 514.3a: a state-based action was performed, so the active player gets priority,
+            // though nothing triggered, and another cleanup step follows.
+            assert!(g.items.is_empty() && g.triggered.is_empty());
+            assert_eq!(
+                (g.turn, g.step, g.pending),
+                (3, Step::Cleanup, Pending::Priority(0))
+            );
+            assert!(g.cleanup_again, "another cleanup step to come");
+            for _ in 0..n {
+                assert_eq!((g.turn, g.step), (3, Step::Cleanup), "{n} seats");
+                act(&mut g, Action::PassPriority);
+            }
+            // Nothing happened in the second one: nobody gets priority in it.
+            assert!(!g.cleanup_again);
+            assert_eq!((g.turn, g.active), (4, 1));
         }
     }
+}
+
+#[test]
+fn a_cleanup_step_without_a_legend_choice_gives_no_priority() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, LEGEND);
+        put(&mut g, seat(n), LEGEND);
+        advance(&mut g, |g| {
+            assert!((g.step, g.pending) != (Step::Cleanup, Pending::Priority(0)));
+            g.turn == 4
+        });
+        assert_eq!(g.active, 1);
+    }
+}
+
+/// The pair leaves with the player asked: no state-based action is performed, so no priority.
+#[test]
+fn a_player_who_leaves_while_choosing_in_the_cleanup_step() {
+    supported("Claim the Firstborn");
+    let mut g = multi(4);
+    let one = put(&mut g, 2, LEGEND);
+    let claim = hand(&mut g, 0, "Claim the Firstborn");
+    cast_with(&mut g, claim, pick(vec![Target::Object(one)]));
+    put(&mut g, 2, LEGEND);
+    advance(&mut g, |g| asked(g).is_some());
+    assert_eq!((g.turn, g.step), (3, Step::Cleanup));
+    assert_eq!(asked(&g).map(|e| e.0), Some(2));
+    g.concede(2);
+    assert_eq!(asked(&g), None);
+    assert!(!g.is_over() && !g.cleanup_again);
+    assert_eq!((g.turn, g.active), (4, 1));
 }
 
 /// The first check of the combat damage step takes the Sakashima whose static ability kept both, so

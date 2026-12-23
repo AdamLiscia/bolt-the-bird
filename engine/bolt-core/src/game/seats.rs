@@ -227,6 +227,13 @@ impl Game {
         let Some(q) = self.pending.player() else {
             return;
         };
+        // A choice for the "legend rule": the check starts again, whoever left, as the legends of one
+        // name may be fewer now, or another player's turn to choose (game/w4c_legend.rs).
+        if self.w4legend_asks() {
+            self.decision = None;
+            self.w4legend_go_on();
+            return;
+        }
         if !self.has_left(q) {
             return;
         }
@@ -247,9 +254,6 @@ impl Game {
             }
             _ => {
                 self.decision = None;
-                if self.w4legend_go_on() {
-                    return; // they were choosing for the "legend rule" (game/w4c_legend.rs)
-                }
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {
