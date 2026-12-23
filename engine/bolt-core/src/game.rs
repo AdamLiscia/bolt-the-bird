@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane bugs20: who was attacked this combat (game/w4c_bugs20.rs).
+pub mod w4c_bugs20;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3642,6 +3644,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core lane bugs20: who was attacked this combat (game/w4c_bugs20.rs).
+    pub w4c_bugs20: w4c_bugs20::W4cBugs20State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4159,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4c_bugs20: w4c_bugs20::W4cBugs20State::default(),
         }
     }
 
@@ -19230,6 +19235,7 @@ impl Game {
             (Pending::DeclareAttackers(_), Action::FinishAttacks) => {
                 let before = self.triggered.len();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
+                    self.w4c_bugs20_attackers_declared(); // melee (game/w4c_bugs20.rs)
                     self.fire(self.active, When::YouAttack, None);
                     if self.grpc.on {
                         // Ainok Strike Leader (game/gr_pc7.rs).
