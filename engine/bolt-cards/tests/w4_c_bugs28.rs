@@ -36,6 +36,11 @@ fn game_n(n: usize) -> Game {
 
 /// `game_n` with `k` of each basic land per player.
 fn game_with(n: usize, k: usize) -> Game {
+    game_of(set("CMD").unwrap().defs.clone(), n, k)
+}
+
+/// `game_with` on the cards `defs`, the CMD pool's with some changed.
+fn game_of(defs: std::sync::Arc<Vec<bolt_core::card::CardDef>>, n: usize, k: usize) -> Game {
     let plains = vec![cid("Plains"); 99];
     let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
     let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
@@ -45,7 +50,7 @@ fn game_with(n: usize, k: usize) -> Game {
         starting_life: 40,
         auto_command_zone: [false; MAX_SEATS],
     };
-    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    let mut g = Game::new_commander_seats(defs, &decks, &cmd, options, 7, 0);
     g.auto_pass = false;
     for p in 0..n {
         for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
@@ -659,6 +664,38 @@ fn a_blinked_rupture_spire_is_paid_for_once() {
             });
             assert_eq!(asked, 1, "{n} seats, {blinked}");
             assert_eq!(g.obj(spire).zone, Zone::Battlefield, "{n} seats, {blinked}");
+        }
+    }
+}
+
+/// An ability is of the object that was there as it triggered (CR 603.2, 400.7), also when that one
+/// leaves before the trigger is put on the stack: Ageless Entity sees the life gained by a spell
+/// that then blinks it. (Cloudshift with "You gain 2 life" before its own text.)
+#[test]
+fn a_trigger_is_its_first_objects_when_it_leaves_before_the_stack() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            let mut defs = (*set("CMD").unwrap().defs).clone();
+            let spell = defs[cid("Cloudshift")].spell.as_mut().unwrap();
+            spell.effects.insert(
+                0,
+                bolt_core::effect::Effect::GainLife {
+                    who: bolt_core::effect::Who::You,
+                    n: 2,
+                },
+            );
+            let mut g = game_of(std::sync::Arc::new(defs), n, 5);
+            let entity = put(&mut g, 0, "Ageless Entity");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let c = hand(&mut g, 0, "Cloudshift");
+            act(&mut g, Action::Cast(c));
+            let at = if blinked { entity } else { bears };
+            act(&mut g, Action::Target(Target::Object(at)));
+            settle(&mut g);
+            assert_eq!(life(&g)[0], 42, "{n} seats");
+            assert_eq!(g.obj(entity).zone, Zone::Battlefield);
+            let want = if blinked { 0 } else { 2 };
+            assert_eq!(g.obj(entity).counters, want, "{n} seats, {blinked}");
         }
     }
 }
