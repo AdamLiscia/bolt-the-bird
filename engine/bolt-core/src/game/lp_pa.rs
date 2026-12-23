@@ -1847,7 +1847,7 @@ impl Game {
                 self.lppa_incubate(p, def, n.max(0));
             }
             LpPaEffect::IncubateNXTimes { def, n } => {
-                for _ in 0..self.obj(src).x {
+                for _ in 0..self.w4bugs3_source_x(item) {
                     self.lppa_incubate(p, def, n);
                 }
             }

@@ -466,6 +466,8 @@ pub struct Object {
     pub w4bugs3_put_face_down: bool,
     /// Its mana value as the spell it was last cast as, X included (`Game::w4bugs3_spell_mv`).
     pub w4bugs3_spell_mv: u32,
+    /// Its `zcc` as it was last on the battlefield, and its X then (`Game::w4bugs3_source_x`).
+    pub w4bugs3_last_x: (u32, u8),
     /// A copy that isn't legendary (Helm of the Host: "except the token isn't legendary").
     pub not_legendary: bool,
     /// A shock land that entered and hasn't had its "pay 2 life" choice yet.
@@ -4480,6 +4482,7 @@ impl Game {
             kind_counters: 0,
             w4bugs3_put_face_down: false,
             w4bugs3_spell_mv: 0,
+            w4bugs3_last_x: (u32::MAX, 0),
             not_legendary: false,
             milled_turn: 0,
             activations_stopped_turn: 0,
@@ -8983,6 +8986,9 @@ impl Game {
             o.cast_uncounterable = false;
         } else if to != Zone::Stack {
             o.kicked = false;
+            if from == Zone::Battlefield {
+                o.w4bugs3_last_x = (o.zcc - 1, o.x); // last known (CR 608.2h)
+            }
             o.x = 0;
         }
         if from == Zone::Battlefield {
@@ -21920,7 +21926,7 @@ impl Game {
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
-            && !(self.condition_holds(self.ability_of(&item), item.controller, source)
+            && !(self.w4bugs3_condition_holds(self.ability_of(&item), &item)
                 && self.mppa_condition_ok(self.ability_of(&item), &item));
         if fizzled && !condition_failed {
             self.events.push(Event::Fizzled { source });
@@ -37316,7 +37322,7 @@ impl Game {
             Effect::NonHumanCreatureFromLibraryOrGraveyardMvAtMostSourceX => {
                 let p = item.controller;
                 self.lppd_searching(p); // Leonin Arbiter (game/lp_pd.rs)
-                let pick = Pick::NonHumanCreatureManaValueAtMost(self.obj(item.source).x as u32);
+                let pick = Pick::NonHumanCreatureManaValueAtMost(self.w4bugs3_source_x(item) as u32);
                 self.shuffle_library(p);
                 let cards: Vec<ObjId> = self.players[p]
                     .library
@@ -37656,7 +37662,7 @@ impl Game {
                 }
             }
             Effect::AllCreaturesGetMinusSourceX => {
-                let x = self.obj(src).x as i32;
+                let x = self.w4bugs3_source_x(item) as i32;
                 let ids: Vec<ObjId> = self
                     .seats()
                     .flat_map(|p| self.creatures(p).collect::<Vec<_>>())
@@ -37674,8 +37680,10 @@ impl Game {
                 }
             }
             Effect::CountersSelfXDrawHalfX => {
-                let x = self.obj(src).x as i32;
-                self.add_counters(src, x);
+                let x = self.w4bugs3_source_x(item) as i32;
+                if self.still_same_source(item) {
+                    self.add_counters(src, x);
+                }
                 for _ in 0..x / 2 {
                     self.draw(item.controller);
                 }
@@ -40294,9 +40302,7 @@ impl Game {
             let item = self.triggered.remove(0);
             self.triggered_scanned = self.triggered_scanned.saturating_sub(1);
             let ability = self.ability_of(&item).clone();
-            if !self.condition_holds(&ability, item.controller, item.source)
-                || !self.mppa_condition_ok(&ability, &item)
-            {
+            if !self.w4bugs3_condition_holds(&ability, &item) || !self.mppa_condition_ok(&ability, &item) {
                 continue;
             }
             if item.mode.is_none() && !ability.modes.is_empty() {

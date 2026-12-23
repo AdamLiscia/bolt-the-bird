@@ -69,3 +69,16 @@ Party Thrasher	bugs3 17a: a convoking creature's color isn't spent (converge)
 Wurmquake	bugs3 17d: no mana was spent on a copy
 Mythos of Snapdax	bugs3 17d: no mana was spent on a copy
 Desecrate Reality	bugs3 17d: no mana was spent on a copy
+# 23: the X of a source that left before its trigger resolved
+Champions from Beyond	bugs3 23: the X of a source that left before its trigger resolved
+Farmer Cotton	bugs3 23: the X of a source that left before its trigger resolved
+Springleaf Parade	bugs3 23: the X of a source that left before its trigger resolved
+Wildfire Awakener	bugs3 23: the X of a source that left before its trigger resolved
+Progenitor Exarch	bugs3 23: the X of a source that left before its trigger resolved
+Rocco, Cabaretti Caterer	bugs3 23: the X of a source that left before its trigger resolved
+The Master of Keys	bugs3 23: the X of a source that left before its trigger resolved
+The Meathook Massacre	bugs3 23: the X of a source that left before its trigger resolved
+Meathook Massacre II	bugs3 23: the X of a source that left before its trigger resolved
+Wan Shi Tong, Librarian	bugs3 23: the X of a source that left before its trigger resolved
+Invasion of Ikoria // Zilortha, Apex of Ikoria	bugs3 23: the X of a source that left before its trigger resolved
+@text	\bRavenous\b	bugs3 23: the X of a source that left before its trigger resolved

@@ -1726,7 +1726,7 @@ impl Game {
             }
             W3cEEffect::Shuffle => self.shuffle_library(p),
             W3cEEffect::CountersAndMillTwiceX => {
-                let x = self.obj(src).x as usize;
+                let x = self.w4bugs3_source_x(item) as usize;
                 let there = self.obj(src).zone == Zone::Battlefield && self.obj(src).zcc == source.1;
                 if x > 0 {
                     if there {

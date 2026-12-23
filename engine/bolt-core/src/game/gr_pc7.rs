@@ -148,7 +148,7 @@ impl Game {
             }
             GrowPcEffect::EachPlayerSacrificesSourceX => {
                 // CR 107.3m: the X it was cast with.
-                let x = self.obj(src).x;
+                let x = self.w4bugs3_source_x(item);
                 let a = self.active;
                 let next = self.chain_begin(a);
                 self.sacrifice_x_creatures_next(a, x, x, next, src);

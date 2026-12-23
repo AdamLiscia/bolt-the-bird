@@ -434,7 +434,7 @@ impl Game {
                 }
             }
             LpPdEffect::SearchCreatureMvAtMostSourceX => {
-                let x = self.obj(item.source).x as u32;
+                let x = self.w4bugs3_source_x(item) as u32;
                 let to = SearchTo::Battlefield { tapped: false };
                 let what = SearchFor::CreatureMvAtMost(x);
                 self.run_effect(

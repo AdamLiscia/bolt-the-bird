@@ -66,7 +66,7 @@ impl Game {
                 }
             }
             LpBEffect::CreateTokensSourceX(def) => {
-                for _ in 0..self.obj(src).x {
+                for _ in 0..self.w4bugs3_source_x(item) {
                     self.create_token(p, def);
                 }
             }

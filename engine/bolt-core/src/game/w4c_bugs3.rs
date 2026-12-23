@@ -346,7 +346,27 @@ impl Game {
     pub(super) fn w4bugs3_condition_holds(&self, ability: &Ability, item: &StackItem) -> bool {
         match ability.condition {
             Some(Condition::ColorlessSpentAtLeast(n)) if item.kind == StackKind::SpellCopy => n == 0,
+            Some(Condition::XAtLeast(n)) => self.w4bugs3_source_x(item) >= n,
             _ => self.condition_holds(ability, item.controller, item.source),
+        }
+    }
+
+    // ---- Item 23: the X of a source that has left ----
+
+    /// The X that `item`'s source was cast with (CR 107.3m): as it last was on the battlefield if it
+    /// has left since (CR 608.2h), even if it's back as a new object.
+    pub(super) fn w4bugs3_source_x(&self, item: &StackItem) -> u8 {
+        let o = self.obj(item.source);
+        let at = item.source_zcc.unwrap_or(o.zcc);
+        if at == o.zcc && matches!(o.zone, Zone::Battlefield | Zone::Stack) {
+            return o.x;
+        }
+        // (`zcc + 1`: it left before its trigger was put on the stack.)
+        let (zcc, x) = o.w4bugs3_last_x;
+        if zcc == at || (at == o.zcc && zcc.checked_add(1) == Some(at)) {
+            x
+        } else {
+            o.x
         }
     }
 }
