@@ -6,6 +6,8 @@
 //! - **Lorehold's miracle {2}**: in its window (`Game::g5_miracle_cast`) the card is cast as it would
 //!   be from the hand at any other time, additional costs and modes included (CR 118.9d, 601.2b), for
 //!   {2} rather than its mana cost.
+//! - **Web-slinging** (Amazing Spider-Man, game/gr_pd.rs) and **eight {E}** (Nissa, Worldsoul
+//!   Speaker): [`W4cBugs42State::granted`], from the moment the player chose it.
 
 use super::*;
 
@@ -14,6 +16,19 @@ use super::*;
 pub struct W4cBugs42State {
     /// A scratch copy that lists a granted miracle's ways of casting (`w4b42_miracle_modes`).
     pub listing: bool,
+    /// The card last cast for a granted cost, its zone-change count before the cast, and the cost.
+    pub granted: Option<(ObjId, u32, W4cBugs42Cost)>,
+    /// A scratch copy that prices this card for web-slinging (`grpd_web_actions`).
+    pub web_price: Option<ObjId>,
+}
+
+/// An alternative cost another object grants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cBugs42Cost {
+    /// {G}{W}{U}, and a tapped creature returned (CR 702.188a).
+    Web,
+    /// The energy this permanent asks for.
+    Energy(ObjId),
 }
 
 impl Game {
@@ -105,6 +120,43 @@ impl Game {
                 ..ManaCost::default()
             });
         }
-        None
+        if mode.alt || mode.flashback {
+            return None;
+        }
+        if self.w4b42.web_price == Some(c) {
+            return Some(gr_pd::WEB_SLINGING);
+        }
+        self.w4b42_granted(c).map(|k| match k {
+            W4cBugs42Cost::Web => gr_pd::WEB_SLINGING,
+            W4cBugs42Cost::Energy(_) => ManaCost::default(),
+        })
+    }
+
+    /// The granted cost `c` is being cast for: while the cast is made (no longer holding priority), then
+    /// on the stack.
+    pub(super) fn w4b42_granted(&self, c: ObjId) -> Option<W4cBugs42Cost> {
+        let (_, zcc, cost) = self.w4b42.granted.filter(|e| e.0 == c)?;
+        let o = self.obj(c);
+        let now = if o.zone == Zone::Stack {
+            o.zcc == zcc + 1
+        } else {
+            o.zcc == zcc && !matches!(self.pending, Pending::Priority(_) | Pending::FreeCast(_))
+        };
+        now.then_some(cost)
+    }
+
+    /// `p` casts `c` for `cost`.
+    pub(super) fn w4b42_cast_for(&mut self, p: PlayerId, c: ObjId, cost: W4cBugs42Cost) {
+        self.w4b42.granted = Some((c, self.obj(c).zcc, cost));
+        self.pending = Pending::Decide(p); // casting it, no longer holding priority
+        self.cast(p, c, CastMode::default());
+    }
+
+    /// Whether `mode` is the offer to pay Nissa's energy (`Action::CastWith` her).
+    pub(super) fn w4b42_energy_offer(&self, mode: CastMode) -> bool {
+        mode.alt
+            && mode
+                .extra
+                .is_some_and(|x| self.def_of(x).permanents_for_energy > 0)
     }
 }

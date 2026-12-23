@@ -11809,7 +11809,7 @@ impl Game {
         let def = self.def_of(c);
         let ability = if mode.kicked {
             def.kicked_spell.as_ref().or(def.spell.as_ref())
-        } else if mode.alt && def.overload_spell.is_some() {
+        } else if mode.alt && def.overload_spell.is_some() && !self.w4b42_energy_offer(mode) {
             def.overload_spell.as_ref() // overload: no targets
         } else {
             def.spell.as_ref()
@@ -13188,10 +13188,7 @@ impl Game {
             || def.mana_ext.alt_sacrifice_nontoken_color.is_some())
             && mode.extra.is_some()
             && !mode.flashback;
-        let energized = mode.alt
-            && mode
-                .extra
-                .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
+        let energized = self.w4b42_energy_offer(mode);
         let mut cost = if let Some(granted) = self.w4b42_granted_cost(c, mode) {
             granted // game/w4c_bugs42.rs
         } else if free || pitched || energized {
@@ -13202,9 +13199,6 @@ impl Game {
             match def.alt_cost {
                 Some((c, _)) => c,
                 None if def.lp_pb.sneak.is_some() => def.lp_pb.sneak.expect("sneak"), // game/lp_pb.rs
-                None if self.grpd.web && self.grpd_web_cost(p, c).is_some() => {
-                    self.grpd_web_cost(p, c).expect("web-slinging") // game/gr_pd.rs
-                }
                 None if def.lp_pb.mayhem.is_some() => def.lp_pb.mayhem.expect("mayhem"), // game/lp_pb.rs
                 None if def.mana_ext.alt_cost_ext.is_some() => {
                     def.mana_ext.alt_cost_ext.expect("alt cost").mana
@@ -18007,6 +18001,7 @@ impl Game {
             && d.phyrexian.iter().all(|&n| n == 0)
             && d.morph.is_none()
             && d.warp.is_none()
+            && d.mana_ext.prototype.is_none()
             && self.monolith_for(p).is_some()
     }
 
@@ -18838,14 +18833,7 @@ impl Game {
             {
                 // Web-slinging: return the tapped creature as part of the cost (game/gr_pd.rs).
                 self.grpd_pay_web(x);
-                self.cast(
-                    p,
-                    c,
-                    CastMode {
-                        alt: true,
-                        ..CastMode::default()
-                    },
-                )
+                self.w4b42_cast_for(p, c, w4c_bugs42::W4cBugs42Cost::Web);
             }
             (Pending::Priority(p), Action::CastWith(c, x)) if self.lppb_sneaks(c) => {
                 // Sneak: return the unblocked attacker as part of the cost (game/lp_pb.rs).
@@ -18881,20 +18869,23 @@ impl Game {
                 // Nissa, Worldsoul Speaker: casting "with" her pays energy instead of mana.
                 let energy = self.def_of(x).permanents_for_energy > 0
                     && self.obj(x).zone == Zone::Battlefield
+                    && self.def_of(c).types.is_permanent()
                     && self.def_of(c).extra_cost.is_none();
-                let mut mode = CastMode {
-                    alt: energy,
-                    ..CastMode::with(x)
-                };
-                if self.def_of(c).mana_ext.blight_chooses_last_mode {
-                    mode.mode = Some((self.def_of(c).modes.len() - 1) as u8); // Pyrrhic Strike: both
+                if energy {
+                    self.w4b42_cast_for(p, c, w4c_bugs42::W4cBugs42Cost::Energy(x));
+                } else {
+                    let mut mode = CastMode::with(x);
+                    if self.def_of(c).mana_ext.blight_chooses_last_mode {
+                        mode.mode = Some((self.def_of(c).modes.len() - 1) as u8);
+                        // Pyrrhic Strike: both
+                    }
+                    // Primal Growth: "Kicker—Sacrifice a creature."
+                    mode.kicked |= matches!(
+                        self.def_of(c).extra_cost,
+                        Some(ExtraCost::LpPaKickerSacrificeCreature) | Some(ExtraCost::GrPdKickerTapVampire)
+                    );
+                    self.cast(p, c, mode)
                 }
-                // Primal Growth: "Kicker—Sacrifice a creature."
-                mode.kicked |= matches!(
-                    self.def_of(c).extra_cost,
-                    Some(ExtraCost::LpPaKickerSacrificeCreature) | Some(ExtraCost::GrPdKickerTapVampire)
-                );
-                self.cast(p, c, mode)
             }
             (Pending::Priority(p), Action::Loyalty(id, n)) => self.activate_loyalty(p, id, n),
             (Pending::DeclareAttackers(_), Action::AttackPlayer(c, q)) => {
@@ -20172,7 +20163,9 @@ impl Game {
         if mode.alt && self.def_of(card).mana_ext.prowl {
             self.lpd_prowled(card); // lane D: Latchkey Faerie
         }
-        if (mode.alt || pitch_evoked) && self.def_of(card).mana_ext.evoke {
+        // `alt` isn't the evoke cost of a card that evokes only by exiling one (Solitude, Fist of Suns).
+        let evoked = mode.alt && self.def_of(card).alt_cost.is_some();
+        if (evoked || pitch_evoked) && self.def_of(card).mana_ext.evoke {
             // Evoked: remembered for the object it becomes on the battlefield.
             let zcc = self.obj(card).zcc + 1;
             self.evoked.retain(|e| e.0 != card);
@@ -20351,9 +20344,10 @@ impl Game {
                 self.sacrificed(v, p);
             }
         }
-        let energy_by = item
-            .extra
-            .filter(|&x| item.alt && self.def_of(x).permanents_for_energy > 0);
+        let energy_by = match self.w4b42_granted(card) {
+            Some(w4c_bugs42::W4cBugs42Cost::Energy(x)) => Some(x),
+            _ => None,
+        };
         if let Some(x) = energy_by {
             let n = self.def_of(x).permanents_for_energy as u32;
             self.players[p].energy = self.players[p].energy.saturating_sub(n);

@@ -55,7 +55,6 @@ impl Game {
         // Commandeer: two blue cards exiled rather than its mana cost.
         (d.gr_pc.pitch_blue > 0 && item.extra.is_some() && !item.flashback)
             || d.lp_pb.sneak.is_some()
-            || (self.grpd.web && self.grpd_web_cost(p, c).is_some())
             || d.lp_pb.mayhem.is_some()
             || d.mana_ext.madness.is_some()
             || d.lp_ns.miracle.is_some()

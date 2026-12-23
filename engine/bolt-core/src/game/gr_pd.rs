@@ -827,7 +827,7 @@ impl Game {
 }
 
 /// Web-slinging {G}{W}{U}, the cost Amazing Spider-Man gives (CR 702.188a).
-const WEB_SLINGING: ManaCost = ManaCost {
+pub(super) const WEB_SLINGING: ManaCost = ManaCost {
     generic: 0,
     colored: [1, 1, 0, 0, 1],
     hybrid: [0; 10],
@@ -911,11 +911,9 @@ impl Game {
                     continue;
                 }
             }
-            let alt = CastMode {
-                alt: true,
-                ..CastMode::default()
-            };
-            if !self.mode_affordable(p, c, alt) {
+            let mut priced = self.clone();
+            priced.w4b42.web_price = Some(c); // game/w4c_bugs42.rs
+            if !priced.mode_affordable(p, c, CastMode::default()) {
                 continue;
             }
             for &x in &tapped {
