@@ -723,3 +723,412 @@ fn a_game_without_these_cards_keeps_its_timing() {
     assert!(!g.legal_actions().contains(&Action::Loyalty(mine, 0)));
     assert_eq!(g.power(lions), 2);
 }
+
+// ---------------------------------------------------------------- Ways to cast (game/w3c_e.rs)
+
+/// The action that casts or plays `c` in one of lane E's ways (this lane adds the top of the library, and
+/// blitz), if offered.
+fn way(g: &Game, c: ObjId) -> Option<Action> {
+    g.legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::CastFromGraveyardAs(x, k) if x == c && k >= bolt_core::W3CE_WAY))
+}
+
+/// Casts `c` that way (its first mode) and resolves everything.
+fn cast_way(g: &mut Game, c: ObjId, f: impl FnMut(&Game) -> Action) {
+    let a = way(g, c).expect("the way is offered");
+    act(g, a);
+    if matches!(g.pending, Pending::FreeCast(_)) {
+        let a = first(g);
+        assert_ne!(a, Action::PassPriority);
+        act(g, a);
+    }
+    run(g, f);
+}
+
+// ---------------------------------------------------------------- Disa the Restless
+
+#[test]
+fn disa_puts_milled_lhurgoyfs_onto_the_battlefield_but_not_ones_that_died() {
+    for n in [2, 4] {
+        let (mut g, _) = from_command_zone(n, "Disa the Restless", 5);
+        let bear = on_top(&mut g, 0, "Grizzly Bears");
+        let goyf = on_top(&mut g, 0, "Lhurgoyf");
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast_with(&mut g, scour, pick(vec![Target::Player(0)]));
+        assert_eq!(g.obj(goyf).zone, Zone::Battlefield, "{n} seats");
+        assert_eq!(g.obj(goyf).controller, 0);
+        assert_eq!(g.obj(bear).zone, Zone::Graveyard, "no Lhurgoyf");
+
+        // A permanent card, not only a creature card.
+        untap_all(&mut g, 0);
+        on_top(&mut g, 0, "Grizzly Bears");
+        let altar = on_top(&mut g, 0, "Altar of the Goyf");
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast_with(&mut g, scour, pick(vec![Target::Player(0)]));
+        assert_eq!(g.obj(altar).zone, Zone::Battlefield, "{n} seats");
+
+        // From the battlefield: it stays in the graveyard.
+        g.move_card(goyf, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!(g.obj(goyf).zone, Zone::Graveyard, "{n} seats");
+
+        // Into an opponent's graveyard: nothing.
+        untap_all(&mut g, 0);
+        on_top(&mut g, 1, "Grizzly Bears");
+        let theirs = on_top(&mut g, 1, "Lhurgoyf");
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast_with(&mut g, scour, pick(vec![Target::Player(1)]));
+        assert_eq!(g.obj(theirs).zone, Zone::Graveyard, "{n} seats");
+    }
+}
+
+#[test]
+fn disa_loses_track_of_a_lhurgoyf_that_leaves_the_graveyard() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Disa the Restless");
+        on_top(&mut g, 0, "Grizzly Bears");
+        let goyf = on_top(&mut g, 0, "Lhurgoyf");
+        let scour = hand(&mut g, 0, "Thought Scour");
+        act(&mut g, Action::Cast(scour));
+        let mut moved = false;
+        let mut guard = 0;
+        while !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+            guard += 1;
+            assert!(guard < 200);
+            if !moved && g.obj(goyf).zone == Zone::Graveyard && !g.items.is_empty() {
+                g.move_card(goyf, Zone::Exile);
+                moved = true;
+            }
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => pick(vec![Target::Player(0)])(&g),
+            };
+            act(&mut g, a);
+        }
+        assert!(moved, "her ability was on the stack");
+        assert_eq!(g.obj(goyf).zone, Zone::Exile, "{n} seats");
+    }
+}
+
+#[test]
+fn disa_makes_one_tarmogoyf_for_each_player_her_creatures_hit() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let disa = put(&mut g, 0, "Disa the Restless");
+        let angel = put(&mut g, 0, "Serra Angel");
+        attack(&mut g, &[disa, angel], 1, first);
+        to_main2(&mut g);
+        assert_eq!(
+            tokens(&g, 0, "Tarmogoyf").len(),
+            1,
+            "one or more creatures, {n} seats"
+        );
+    }
+    let mut g = multi(4);
+    let disa = put(&mut g, 0, "Disa the Restless");
+    let angel = put(&mut g, 0, "Serra Angel");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(disa, 1));
+    act(&mut g, Action::AttackPlayer(angel, 2));
+    act(&mut g, Action::FinishAttacks);
+    to_main2(&mut g);
+    assert_eq!(tokens(&g, 0, "Tarmogoyf").len(), 2, "two players were hit");
+}
+
+// ---------------------------------------------------------------- Kadena, Slinking Sorcerer
+
+#[test]
+fn kadena_makes_the_first_face_down_creature_each_turn_cost_three_less() {
+    for n in [2, 4] {
+        let (mut g, _) = from_command_zone(n, "Kadena, Slinking Sorcerer", 4);
+        let cards = [
+            hand(&mut g, 0, "Exalted Angel"),
+            hand(&mut g, 0, "Willbender"),
+            hand(&mut g, 0, "Icefeather Aven"),
+        ];
+        let mut cast = |g: &mut Game, c: ObjId, cost: usize| {
+            let (lands, cards) = (untapped_lands(g, 0), g.players[0].hand.len());
+            act(g, Action::CastAlternative(c));
+            settle(g);
+            assert!(g.obj(c).face_down && g.obj(c).zone == Zone::Battlefield);
+            assert_eq!(lands - untapped_lands(g, 0), cost, "{n} seats");
+            assert_eq!(g.players[0].hand.len(), cards, "one cast, one drawn");
+        };
+        cast(&mut g, cards[0], 0);
+        cast(&mut g, cards[1], 3);
+        turn_of(&mut g, 3 + n as u32, 0);
+        cast(&mut g, cards[2], 0);
+    }
+}
+
+#[test]
+fn kadena_doesnt_help_face_up_spells_or_opponents() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Kadena, Slinking Sorcerer");
+        let (lands, cards) = (untapped_lands(&g, 0), g.players[0].hand.len());
+        let bear = hand(&mut g, 0, "Willbender");
+        cast_with(&mut g, bear, first);
+        assert_eq!(
+            lands - untapped_lands(&g, 0),
+            2,
+            "face up: its mana cost, {n} seats"
+        );
+        assert_eq!(g.players[0].hand.len(), cards, "no draw");
+        turn_of(&mut g, 4, 1);
+        let theirs = hand(&mut g, 1, "Willbender");
+        let (lands, mine) = (untapped_lands(&g, 1), g.players[0].hand.len());
+        act(&mut g, Action::CastAlternative(theirs));
+        settle(&mut g);
+        assert_eq!(lands - untapped_lands(&g, 1), 3, "{n} seats");
+        assert_eq!(g.players[0].hand.len(), mine);
+    }
+}
+
+// ---------------------------------------------------------------- The Fourth Doctor
+
+#[test]
+fn the_fourth_doctor_casts_one_historic_spell_a_turn_from_the_top_and_makes_food() {
+    for n in [2, 4] {
+        let (mut g, _) = from_command_zone(n, "The Fourth Doctor", 4);
+        let bear = on_top(&mut g, 0, "Grizzly Bears");
+        assert_eq!(way(&g, bear), None, "not historic");
+        let ingot = on_top(&mut g, 0, "Darksteel Ingot");
+        assert!(
+            !g.legal_actions().contains(&Action::Cast(ingot)),
+            "only once each turn"
+        );
+        let lands = untapped_lands(&g, 0);
+        cast_way(&mut g, ingot, first);
+        assert_eq!(g.obj(ingot).zone, Zone::Battlefield, "{n} seats");
+        assert_eq!(lands - untapped_lands(&g, 0), 3, "for its mana cost");
+        assert_eq!(tokens(&g, 0, "Food").len(), 1);
+
+        let boots = on_top(&mut g, 0, "Swiftfoot Boots");
+        assert_eq!(way(&g, boots), None, "used this turn, {n} seats");
+        let seat = on_top(&mut g, 0, "Seat of the Synod");
+        assert_eq!(way(&g, seat), None, "lands and spells share it");
+
+        turn_of(&mut g, 3 + n as u32, 0);
+        let seat = on_top(&mut g, 0, "Seat of the Synod");
+        let a = way(&g, seat).expect("a historic land");
+        act(&mut g, a);
+        settle(&mut g);
+        assert_eq!(g.obj(seat).zone, Zone::Battlefield);
+        assert_eq!(g.players[0].lands_played, 1);
+        assert_eq!(tokens(&g, 0, "Food").len(), 2, "{n} seats");
+    }
+}
+
+#[test]
+fn the_fourth_doctor_makes_no_food_for_a_card_from_hand() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "The Fourth Doctor");
+        let ingot = hand(&mut g, 0, "Darksteel Ingot");
+        cast_with(&mut g, ingot, first);
+        assert!(tokens(&g, 0, "Food").is_empty(), "{n} seats");
+        let boots = on_top(&mut g, 0, "Swiftfoot Boots");
+        assert!(way(&g, boots).is_some(), "not used up");
+    }
+}
+
+// ---------------------------------------------------------------- Galea, Kindler of Hope
+
+#[test]
+fn galea_casts_auras_and_equipment_from_the_top_and_attaches_the_equipment() {
+    for n in [2, 4] {
+        let (mut g, galea) = from_command_zone(n, "Galea, Kindler of Hope", 4);
+        assert!(g.keywords(galea).has(Keywords::VIGILANCE));
+        let theirs = put(&mut g, 1, "Serra Angel");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let ingot = on_top(&mut g, 0, "Darksteel Ingot");
+        assert_eq!(way(&g, ingot), None, "neither");
+
+        for _ in 0..2 {
+            let axe = on_top(&mut g, 0, "Bonesplitter");
+            let lands = untapped_lands(&g, 0);
+            let mut offered = Vec::new();
+            cast_way(&mut g, axe, |g| {
+                offered.extend(object_targets(g));
+                pick(vec![Target::Object(bear)])(g)
+            });
+            assert_eq!(lands - untapped_lands(&g, 0), 1, "for its mana cost");
+            assert!(!offered.contains(&theirs), "a creature you control");
+            assert_eq!(g.obj(axe).attached_to.map(|e| e.0), Some(bear), "{n} seats");
+        }
+        assert_eq!(g.power(bear), 6, "any number each turn");
+
+        let aura = on_top(&mut g, 0, "Rancor");
+        cast_way(&mut g, aura, pick(vec![Target::Object(galea)]));
+        assert_eq!(g.obj(aura).attached_to.map(|e| e.0), Some(galea), "{n} seats");
+    }
+}
+
+#[test]
+fn galea_doesnt_attach_equipment_cast_from_hand() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Galea, Kindler of Hope");
+        let axe = hand(&mut g, 0, "Bonesplitter");
+        cast_with(&mut g, axe, first);
+        assert_eq!(g.obj(axe).zone, Zone::Battlefield);
+        assert_eq!(g.obj(axe).attached_to, None, "{n} seats");
+    }
+}
+
+// ---------------------------------------------------------------- Firkraag, Cunning Instigator
+
+#[test]
+fn firkraag_goads_once_for_each_opponent_his_dragons_attack() {
+    for n in [2, 4] {
+        let (mut g, firkraag) = from_command_zone(n, "Firkraag, Cunning Instigator", 5);
+        let k = g.keywords(firkraag);
+        assert!(k.has(Keywords::FLYING) && k.has(Keywords::HASTE));
+        let shivan = put(&mut g, 0, "Shivan Dragon");
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put_n(&mut g, 1, "Grizzly Bears", 2);
+        let others: Vec<ObjId> = (2..n).map(|q| put(&mut g, q, "Grizzly Bears")).collect();
+        let mut asked = 0;
+        attack(&mut g, &[firkraag, shivan], 1, |g| {
+            let offered = object_targets(g);
+            assert!(offered.contains(&theirs[0]) && offered.contains(&theirs[1]));
+            assert!(!offered.contains(&mine) && !others.iter().any(|x| offered.contains(x)));
+            asked += 1;
+            Action::Target(Target::Object(theirs[1]))
+        });
+        assert_eq!(asked, 1, "one or more Dragons, {n} seats");
+        assert!(g.is_goaded(theirs[1]) && !g.is_goaded(theirs[0]));
+        let cards = hands(&g);
+        to_main2(&mut g);
+        assert_eq!(hands(&g), cards, "neither Dragon had to attack");
+        assert_eq!(g.power(firkraag), 3);
+    }
+}
+
+#[test]
+fn firkraag_grows_when_a_creature_that_had_to_attack_hits_an_opponent() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let firkraag = put(&mut g, 0, "Firkraag, Cunning Instigator");
+        let juggernaut = put(&mut g, 0, "Juggernaut");
+        let angel = put(&mut g, 0, "Serra Angel");
+        let cards = g.players[0].hand.len();
+        attack(&mut g, &[juggernaut, angel], 1, first);
+        to_main2(&mut g);
+        assert_eq!(g.players[0].hand.len(), cards + 1, "Juggernaut only, {n} seats");
+        assert_eq!(g.power(firkraag), 4);
+    }
+}
+
+#[test]
+fn firkraag_counts_goaded_creatures_of_any_player_but_not_hits_on_you() {
+    // Four seats: seat 1's goaded creature must attack somebody else.
+    let mut g = multi(4);
+    let firkraag = put(&mut g, 0, "Firkraag, Cunning Instigator");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    attack(&mut g, &[firkraag], 1, pick(vec![Target::Object(bear)]));
+    turn_of(&mut g, 4, 1);
+    let cards = g.players[0].hand.len();
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    assert!(!g.legal_actions().contains(&Action::AttackPlayer(bear, 0)));
+    attack(&mut g, &[bear], 2, first);
+    to_main2(&mut g);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+    assert_eq!(g.power(firkraag), 4);
+
+    // Two seats: it can only attack you, which isn't "one of your opponents".
+    let mut g = multi(2);
+    let firkraag = put(&mut g, 0, "Firkraag, Cunning Instigator");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    attack(&mut g, &[firkraag], 1, pick(vec![Target::Object(bear)]));
+    turn_of(&mut g, 4, 1);
+    let cards = g.players[0].hand.len();
+    attack(&mut g, &[bear], 0, first);
+    to_main2(&mut g);
+    assert_eq!(g.players[0].life, 38);
+    assert_eq!(g.players[0].hand.len(), cards);
+    assert_eq!(g.power(firkraag), 3);
+}
+
+// ---------------------------------------------------------------- Henzie "Toolbox" Torre
+
+#[test]
+fn henzie_gives_big_creatures_blitz_for_less_after_each_commander_cast() {
+    for n in [2, 4] {
+        let (mut g, _) = from_command_zone(n, "Henzie \"Toolbox\" Torre", 3);
+        let bear = hand(&mut g, 0, "Grizzly Bears");
+        assert_eq!(way(&g, bear), None, "mana value 2");
+        let ingot = hand(&mut g, 0, "Altar of the Goyf");
+        assert_eq!(way(&g, ingot), None, "not a creature");
+        let maw = hand(&mut g, 0, "Colossal Dreadmaw");
+        assert!(
+            g.legal_actions().contains(&Action::Cast(maw)),
+            "or for its mana cost"
+        );
+        let lands = untapped_lands(&g, 0);
+        cast_way(&mut g, maw, first);
+        assert_eq!(
+            lands - untapped_lands(&g, 0),
+            4,
+            "{{4}}{{G}}{{G}} less {{2}}, {n} seats"
+        );
+        assert!(g.keywords(maw).has(Keywords::HASTE));
+        attack(&mut g, &[maw], 1, first);
+        to_main2(&mut g);
+        assert_eq!(g.players[1].life, 34);
+        let cards = g.players[0].hand.len();
+        to_end_step(&mut g);
+        settle(&mut g);
+        assert_eq!(g.obj(maw).zone, Zone::Graveyard, "sacrificed, {n} seats");
+        assert_eq!(g.players[0].hand.len(), cards + 1, "and drew a card");
+    }
+}
+
+#[test]
+fn a_creature_cast_normally_with_henzie_has_no_blitz() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Henzie \"Toolbox\" Torre");
+        let maw = hand(&mut g, 0, "Colossal Dreadmaw");
+        cast_with(&mut g, maw, first);
+        assert!(!g.keywords(maw).has(Keywords::HASTE));
+        turn_of(&mut g, 4, 1);
+        assert_eq!(g.obj(maw).zone, Zone::Battlefield, "{n} seats");
+    }
+}
+
+#[test]
+fn henzies_blitz_counts_x_and_works_from_the_command_zone_with_the_tax() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Henzie \"Toolbox\" Torre");
+        let hydra = hand(&mut g, 0, "Primordial Hydra");
+        let a = way(&g, hydra).expect("X can make its mana value 4");
+        act(&mut g, a);
+        let xs: Vec<u8> = g
+            .legal_actions()
+            .into_iter()
+            .map(|a| match a {
+                Action::CastX(c, x) if c == hydra => x,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(xs.iter().min(), Some(&2), "{{X}}{{G}}{{G}}, {n} seats");
+
+        let (mut g, disa) = game_as(n, "Disa the Restless");
+        put(&mut g, 0, "Henzie \"Toolbox\" Torre");
+        // {2}{B}{R}{G}; then {1} less for one earlier cast, and {2} commander tax.
+        for cost in [5, 6] {
+            untap_all(&mut g, 0);
+            let lands = untapped_lands(&g, 0);
+            cast_way(&mut g, disa, first);
+            assert_eq!(g.obj(disa).zone, Zone::Battlefield);
+            assert_eq!(lands - untapped_lands(&g, 0), cost, "{n} seats");
+            assert!(g.keywords(disa).has(Keywords::HASTE));
+            g.move_card(disa, Zone::Command);
+        }
+    }
+}
