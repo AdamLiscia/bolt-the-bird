@@ -303,4 +303,30 @@ impl Combat {
         h.obj_mut(c).face_down = true;
         Some(h)
     }
+
+    /// CR 608.2b: whether `item` is stopped as it would resolve, every target it has being illegal.
+    /// A slot marked `Filter::acts_without_it` isn't a target: only real targets count, and with none
+    /// the ability resolves. "Another" still leaves out the source itself.
+    pub(super) fn w4bugs_stopped(&self, item: &StackItem, legal: &[bool]) -> bool {
+        let none = !legal.is_empty() && !legal.iter().any(|&b| b);
+        let slots = &self.ability_of(item).targets;
+        if !slots.iter().any(|f| f.acts_without_it) {
+            return none;
+        }
+        let is_source = |t: Option<&Chosen>| matches!(t, Some(&Chosen::Object(x, _)) if x == item.source);
+        if slots
+            .iter()
+            .enumerate()
+            .any(|(i, f)| f.acts_without_it && f.other && is_source(item.targets.get(i)))
+        {
+            return none;
+        }
+        let mut real = legal
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| !slots.get(i).is_some_and(|f| f.acts_without_it))
+            .map(|(_, &ok)| ok)
+            .peekable();
+        real.peek().is_some() && !real.any(|ok| ok)
+    }
 }

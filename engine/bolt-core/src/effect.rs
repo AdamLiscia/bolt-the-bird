@@ -40,6 +40,9 @@ pub struct Filter {
     /// Not a target: the object that caused the trigger ("that creature"). Filled in when the
     /// ability triggers; hexproof doesn't apply.
     pub triggering: bool,
+    /// With `triggering`: this isn't a target ("that creature", "that card"), so the ability goes on
+    /// without it once it has left (CR 115.10a, 608.2b). Effects on the object itself then do nothing.
+    pub acts_without_it: bool,
     /// Only cards or permanents with this subtype, or without it.
     pub subtype: Option<&'static str>,
     pub not_subtype: Option<&'static str>,
@@ -391,6 +394,7 @@ impl Filter {
         max_mana_value: None,
         permanent_cards: false,
         triggering: false,
+        acts_without_it: false,
         subtype: None,
         not_subtype: None,
         mana_value_at_most_source_power: false,

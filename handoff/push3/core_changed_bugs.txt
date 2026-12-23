@@ -178,3 +178,17 @@ Zodiark, Umbral God	BUGS: counts a sacrificed permanent as what it last was on t
 # While its cost is paid, a card cast face down is a nameless, colorless 2/2 creature spell with no subtypes and mana
 # value 0 (CR 702.37c): mana that depends on the spell looks at that. A game needs a morph card and one of these sources.
 @needs	Akroma, Angel of Fury;Aphetto Alchemist;Broodhatch Nantuko;Exalted Angel;Grim Haruspex;Hunted Bonebrute;Icefeather Aven;Imperial Hellkite;Krosan Cloudscraper;Krosan Colossus;Master of Pearls;Nantuko Vigilante;Nervous Gardener;Rattleclaw Mystic;Riptide Survivor;Root Elemental;Sagu Mauler;Skinthinner;Willbender;Zoetic Cavern	BUGS: mana that may be spent only on some spells sees a face-down spell as face down	Ancient Ziggurat;Arena of Glory;Avengers Tower;Beastcaller Savant;Carnelian Orb of Dragonkind;Castle Garenbrig;Cavern of Souls;Chandra's Embercat;Crucible of the Spirit Dragon;Delighted Halfling;Desolation of Smaug;Eclipsed Realms;Flamebraider;Food Chain;Giada, Font of Hope;Gilanra, Caller of Wirewood;Gwenna, Eyes of Gaea;Hall of the Bandit Lord;Haven of the Spirit Dragon;Helga, Skittish Seer;Herd Heirloom;Humble Naturalist;Ixalli's Lorekeeper;Jasmine Dragon Tea Shop;Maelstrom of the Spirit Dragon;Mudflat Village;Nardole, Resourceful Cyborg;Path of Ancestry;Plaza of Heroes;Primal Beyond;Rivaz of the Claw;Scaled Nurturer;Secluded Courtyard;Shaman of Forgotten Ways;Shrine of the Forsaken Gods;Smokebraider;Somberwald Sage;The Seedcore;Throne of Eldraine;Titans' Nest;Unclaimed Territory;Villainous Hideout
+
+# A trigger about "that creature" or "that card" (not a target) goes on once it has left.
+Aclazotz, Deepest Betrayal // Temple of the Dead	BUGS: its trigger still acts once the creature or card it is about has left
+Cloudstone Curio	BUGS: its trigger still acts once the creature or card it is about has left
+Contested War Zone	BUGS: its trigger still acts once the creature or card it is about has left
+Juniper Order Ranger	BUGS: its trigger still acts once the creature or card it is about has left
+Liliana's Caress	BUGS: its trigger still acts once the creature or card it is about has left
+Machinesmith Automaton	BUGS: its trigger still acts once the creature or card it is about has left
+Megrim	BUGS: its trigger still acts once the creature or card it is about has left
+Sangromancer	BUGS: its trigger still acts once the creature or card it is about has left
+Soul of the Harvest	BUGS: its trigger still acts once the creature or card it is about has left
+The Great Henge	BUGS: its trigger still acts once the creature or card it is about has left
+The Sibsig Ceremony	BUGS: its trigger still acts once the creature or card it is about has left
+Waste Not	BUGS: its trigger still acts once the creature or card it is about has left

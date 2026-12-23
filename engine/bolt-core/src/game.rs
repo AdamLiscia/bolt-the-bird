@@ -21930,7 +21930,7 @@ impl Game {
             item.targets.clear();
             legal.clear();
         }
-        let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
+        let fizzled = self.w4bugs_stopped(&item, &legal);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
             && !(self.condition_holds(self.ability_of(&item), item.controller, source)

@@ -4299,6 +4299,34 @@ fn loyalty(d: &mut CardDef, cost: i32, ability: Ability) {
     d.loyalty_abilities.push((cost, ability));
 }
 
+/// Cards whose trigger says "that creature" or "that card" (not a target) and does something even
+/// once it has left (`Filter::acts_without_it`, CR 608.2b).
+const ACTS_WITHOUT_IT: &[&str] = &[
+    "Aclazotz, Deepest Betrayal // Temple of the Dead",
+    "Cloudstone Curio",
+    "Contested War Zone",
+    "Juniper Order Ranger",
+    "Liliana's Caress",
+    "Machinesmith Automaton",
+    "Megrim",
+    "Sangromancer",
+    "Soul of the Harvest",
+    "The Great Henge",
+    "The Sibsig Ceremony",
+    "Waste Not",
+];
+
+/// Marks the triggering slots of an `ACTS_WITHOUT_IT` card.
+pub fn mark_acts_without_it(name: &str, d: &mut CardDef) {
+    if ACTS_WITHOUT_IT.contains(&name) {
+        for t in &mut d.triggers {
+            for f in t.ability.targets.iter_mut().filter(|f| f.triggering) {
+                f.acts_without_it = true;
+            }
+        }
+    }
+}
+
 /// The script for a card, if one exists.
 /// The script for a card, by name: the core scripts here, then the Tarkir lanes' modules.
 pub fn script(name: &str) -> Option<Script> {
