@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane casttrig's effects: game/w4c_casttrig.rs.
+    LaneW4cCasttrig(crate::game::w4c_casttrig::W4cCasttrigEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6628,6 +6630,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4 core, lane casttrig: cast triggers, and triggers from a graveyard (game/w4c_casttrig.rs).
+    W4cCasttrig(crate::game::w4c_casttrig::W4cCasttrigWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

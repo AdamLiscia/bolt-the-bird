@@ -284,6 +284,9 @@ impl Game {
                 self.pending = Pending::GameOver;
             }
             _ => {
+                if self.w4ccasttrig.on {
+                    self.w4ccasttrig_players_lost(&who); // Curse of Vengeance (game/w4c_casttrig.rs)
+                }
                 self.remove_left_players(&who);
                 if self.lppc.chaos_game {
                     self.lppc_players_left(&who); // Share the Spoils (game/lp_pc.rs)
