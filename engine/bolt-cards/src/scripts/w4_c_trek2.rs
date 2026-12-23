@@ -6,6 +6,7 @@ use bolt_core::W4cTrekEffect;
 
 #[rustfmt::skip]
 pub(super) fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
     match name {
         "Renegade Silent" => s(
             &["At the beginning of your end step, goad up to one target creature you don't control and put a +1/+1 counter on this creature. This creature phases out."],
