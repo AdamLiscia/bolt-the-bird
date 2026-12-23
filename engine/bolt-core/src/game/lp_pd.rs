@@ -1778,6 +1778,11 @@ impl Game {
     /// CR 608.2b: a per-player slot's object is still legal only while it belongs to the player it
     /// was chosen for ("that player controls").
     pub(super) fn lppd_slot_still_ok(&self, item: &StackItem, slot: usize, x: ObjId) -> bool {
+        // Chaos Mutation (game/w4c_reveal.rs).
+        let f = self.ability_of(item).targets.get(slot);
+        if f.is_some_and(|f| f.lp_pd_slot == crate::effect::LpPdSlot::EachDifferentPlayer) {
+            return self.w4c_reveal_only_target_of_its_player(item, x);
+        }
         match item.division.get(slot) {
             Some(&q) if q != 255 && self.lppd_has_slots(item) => {
                 self.lppd_slot_player_of(Target::Object(x)) == q as PlayerId

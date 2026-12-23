@@ -12,6 +12,10 @@ use bolt_core::{
     LpNEffect, T8Effect, W4cTargetsAmong, W4cTargetsCount, W4cTargetsDivide, W4cTargetsEffect,
     W4cTargetsNumber, W4cTargetsRule,
 };
+use bolt_core::{
+    W4cP4Count, W4cP4Effect, W4cP4From, W4cP4How, W4cP4HowMany, W4cP4Look, W4cP4Match as M, W4cP4Rest,
+    W4cP4Take, W4cP4To, W4cP4Who,
+};
 
 /// "Any number of" and "up to X": this many slots, more than a game is likely to have targets for.
 const MANY: u8 = 20;
@@ -200,6 +204,25 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(ability);
             },
         ),
+        // Lane p4's look, with looks2's total mana value: X is the sacrificed artifact's.
+        "Smelting Vat" => s(
+            &["{1}, {T}, Sacrifice another artifact: Reveal the top eight cards of your library. Put up to two noncreature artifact cards with total mana value less than or equal to the sacrificed artifact's mana value from among them onto the battlefield and the rest on the bottom of your library in a random order."],
+            |d, _| {
+                const SMALL: M = M::All(&[M::Artifact, M::Not(&M::Creature), M::ManaValueAtMost(W4cP4Count::X)]);
+                const TWO: W4cP4HowMany = W4cP4HowMany::UpToTotalManaValue(2, W4cP4Count::X);
+                const LOOK: &W4cP4Look = &W4cP4Look {
+                    who: W4cP4Who::You,
+                    from: W4cP4From::Top(W4cP4Count::Fixed(8)),
+                    how: W4cP4How::Reveal,
+                    takes: &[W4cP4Take::new(TWO, SMALL, W4cP4To::Battlefield)],
+                    rest: W4cP4Rest::BottomRandom,
+                };
+                let n = activated(d, "{1}", true, vec![], vec![Effect::LaneW4cP4(W4cP4Effect::Look(LOOK))]);
+                d.activated[n].sacrifice_artifact = true;
+                d.activated[n].sacrifice_another = true;
+                d.activated[n].x_from_victim_mana_value = true;
+            },
+        ),
         // ---- Distributed counters ----
         "Elusive Otter // Grove's Bounty" => s(
             &[
@@ -280,6 +303,7 @@ pub const W4_C_TARGETS2_SCRIPTED: &[&str] = &[
     "Witch's Clinic",
     "Forge of Heroes",
     "Suffer the Past",
+    "Smelting Vat",
     "Elusive Otter // Grove's Bounty",
     "Numa, Joraga Chieftain",
     "Stumpsquall Hydra",

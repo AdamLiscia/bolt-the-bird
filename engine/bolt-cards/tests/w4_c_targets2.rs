@@ -297,8 +297,6 @@ fn block(g: &mut Game, blocker: ObjId, attacker: ObjId) {
 
 #[test]
 fn every_lane_w4_c_targets2_card_is_supported() {
-    // Parked:
-    // Smelting Vat: [needs:look-total] "put up to two noncreature artifact cards with total mana value less than or equal to the sacrificed artifact's mana value from among them onto the battlefield"; lane p4's look has no total
     for &name in bolt_cards::scripts::W4_C_TARGETS2_SCRIPTED {
         supported(name);
     }
@@ -736,6 +734,57 @@ fn suffer_the_past_counts_only_the_cards_it_exiles() {
         (Zone::Graveyard, Zone::Exile)
     );
     assert_eq!(life(&g), [41, 39]);
+}
+
+#[test]
+fn smelting_vat_reveals_up_to_two_within_the_total() {
+    for (mut g, q) in tables() {
+        let vat = put(&mut g, 0, "Smelting Vat");
+        let ingot = put(&mut g, 0, "Darksteel Ingot"); // 3
+        let theirs = put(&mut g, q, "Sol Ring");
+        let deep = on_top(&mut g, 0, "Sol Ring");
+        for _ in 0..2 {
+            on_top(&mut g, 0, "Plains");
+        }
+        let ring = on_top(&mut g, 0, "Sol Ring"); // 1
+        let stone = on_top(&mut g, 0, "Mind Stone"); // 2
+        let boots = on_top(&mut g, 0, "Swiftfoot Boots"); // 2
+        let sun = on_top(&mut g, 0, "Caged Sun"); // 6
+        let thopter = on_top(&mut g, 0, "Ornithopter"); // a creature
+        on_top(&mut g, 0, "Glorious Anthem"); // the eighth card down is a Plains
+        let l = g.legal_actions();
+        assert!(
+            !l.contains(&Action::ActivateWith(vat, 0, vat)),
+            "ANOTHER artifact"
+        );
+        assert!(!l.contains(&Action::ActivateWith(vat, 0, theirs)));
+        act(&mut g, Action::ActivateWith(vat, 0, ingot));
+        assert_eq!(zone(&g, ingot), Zone::Graveyard);
+        to_decision(&mut g);
+        let l = g.legal_actions();
+        assert!([ring, stone, boots].iter().all(|&c| l.contains(&Action::Pick(c))));
+        assert!([deep, sun, thopter]
+            .iter()
+            .all(|&c| !l.contains(&Action::Pick(c))));
+        assert!(l.contains(&Action::No), "up to two");
+        act(&mut g, Action::Pick(stone));
+        let l = g.legal_actions();
+        assert!(
+            l.contains(&Action::Pick(ring)) && !l.contains(&Action::Pick(boots)),
+            "3 in total"
+        );
+        act(&mut g, Action::Pick(ring));
+        settle(&mut g);
+        assert_eq!(on_field(&g, &[stone, ring]), [true, true]);
+        assert!([boots, sun, thopter, deep]
+            .iter()
+            .all(|&c| zone(&g, c) == Zone::Library));
+        assert_eq!(
+            *g.players[0].library.last().unwrap(),
+            deep,
+            "the rest on the bottom"
+        );
+    }
 }
 
 // ---- distributed counters ----

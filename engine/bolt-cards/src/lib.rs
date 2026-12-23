@@ -744,6 +744,12 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     def.color_identity = color_identity(o);
     // The Kindred card type (CR 308), which `Types` doesn't keep (Rendmaw counts it; lane PA).
     def.lp_pa.kindred = o.type_line.contains("Kindred") || o.type_line.contains("Tribal");
+    // Push 4, lane reveal (An Unearthly Child).
+    def.mana_ext.w4c_p4.doctors_companion = o
+        .oracle_text
+        .iter()
+        .flat_map(|t| t.lines())
+        .any(|l| l.starts_with("Doctor's companion"));
     def.phyrexian = phyrexian;
     def.mana_ext.phyrexian_hybrid = phyrexian_hybrid;
     // An Omen's spell half: its lines must be claimed too, written "Omen: <line>" in the script.
@@ -1368,6 +1374,9 @@ mod tests {
             scripts::W4_U18_SCRIPTED,
             scripts::W4_U19_SCRIPTED,
             scripts::W4_U20_SCRIPTED,
+            scripts::W4_C_P4_SCRIPTED,
+            scripts::W4_C_REVEAL_SCRIPTED,
+            scripts::W4_C_LOOKS2_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,

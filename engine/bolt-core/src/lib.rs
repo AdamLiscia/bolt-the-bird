@@ -103,7 +103,13 @@ pub use game::w3c_e::{
     W3cEAfter, W3cECards, W3cEEffect, W3cEExt, W3cEFrom, W3cEGrant, W3cEGranted, W3cEMana, W3cEMv, W3cEN,
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
+pub use game::w4c_looks2::W4cLooks2Effect;
 pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
+pub use game::w4c_p4::{
+    W4cP4Ask, W4cP4Count, W4cP4Effect, W4cP4Ext, W4cP4From, W4cP4How, W4cP4HowMany, W4cP4If, W4cP4Look,
+    W4cP4Match, W4cP4Rest, W4cP4Take, W4cP4To, W4cP4When, W4cP4Who,
+};
+pub use game::w4c_reveal::W4cRevealEffect;
 pub use game::w4c_targets::{
     W4cTargetsAmong, W4cTargetsCount, W4cTargetsDivide, W4cTargetsEffect, W4cTargetsNumber, W4cTargetsRule,
     W4cTargetsTotal,
