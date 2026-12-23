@@ -1436,3 +1436,239 @@ fn encumbered_reejerey_sheds_a_counter_as_it_taps() {
     settle(&mut g);
     assert_eq!((g.power(c), g.toughness(c)), (5, 4), "none to remove");
 }
+
+// ---- Four players (LANE.md rule 7): the choice points from seat 0 at seat 2. ----
+
+/// Hand sizes.
+fn hands(g: &Game) -> Vec<usize> {
+    (0..g.players.len()).map(|p| hand_len(g, p)).collect()
+}
+
+/// `x`'s controllers' zones, in seat order.
+fn zones(g: &Game, x: &[ObjId]) -> Vec<Zone> {
+    x.iter().map(|&x| zone(g, x)).collect()
+}
+
+/// One `name` per seat.
+fn each(g: &mut Game, name: &str) -> Vec<ObjId> {
+    (0..4).map(|p| put(g, p, name)).collect()
+}
+
+const B: Zone = Zone::Battlefield;
+
+#[test]
+fn four_players_blastoneuron_drains_each_opponent_once() {
+    let mut g = game_n(4);
+    graveyard(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Blastoneuron");
+    cast_with(&mut g, c, first);
+    assert_eq!(life(&g), vec![41, 39, 39, 39]);
+}
+
+#[test]
+fn four_players_dream_beavers_drain_each_opponent() {
+    let mut g = game_n(4);
+    let c = hand(&mut g, 0, "Dream Beavers");
+    cast_with(&mut g, c, first);
+    assert_eq!(life(&g), vec![41, 39, 39, 39]);
+}
+
+#[test]
+fn four_players_crossbones_burns_each_opponent() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Crossbones, Malicious Mercenary");
+    let theirs = g.add_card(2, cid("Agents of HYDRA"), Zone::Hand);
+    let v = hand(&mut g, 0, "Agents of HYDRA");
+    cast_with(&mut g, v, first);
+    assert_eq!(life(&g), vec![40, 38, 38, 38]);
+    turn_of(&mut g, 5, 2);
+    cast_with(&mut g, theirs, first);
+    assert_eq!(life(&g), vec![40, 38, 38, 38], "seat 2's Villain isn't yours");
+}
+
+#[test]
+fn four_players_cast_away_doubt_burns_everyone_and_you_draw() {
+    let mut g = game_n(4);
+    let c = hand(&mut g, 0, "Cast Away Doubt");
+    let mut h = hands(&g);
+    cast_with(&mut g, c, first);
+    h[0] += 1;
+    assert_eq!((life(&g), hands(&g)), (vec![38; 4], h));
+}
+
+#[test]
+fn four_players_fulminous_forte_sweeps_every_opponent() {
+    let mut g = game_n(4);
+    let e = each(&mut g, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Fulminous Forte");
+    modal(&mut g, c, 0, first);
+    let dead = Zone::Graveyard;
+    assert_eq!(zones(&g, &e), vec![B, dead, dead, dead]);
+    assert_eq!(life(&g), vec![40; 4]);
+}
+
+#[test]
+fn four_players_gnashing_of_teeth_shrinks_only_the_target_players_creatures() {
+    let mut g = game_n(4);
+    let e = each(&mut g, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Gnashing of Teeth");
+    modal(&mut g, c, 1, pick(vec![Target::Player(2)]));
+    assert_eq!(zones(&g, &e), vec![B, B, Zone::Graveyard, B]);
+}
+
+#[test]
+fn four_players_target_player_draws_two_and_loses_two() {
+    for (name, mode) in [
+        ("Reverent Howl", Some(0)),
+        ("Decorum Dissertation", None),
+        ("Shredder's Revenge", Some(1)),
+    ] {
+        let mut g = game_n(4);
+        let mut h = hands(&g);
+        let c = hand(&mut g, 0, name);
+        match mode {
+            Some(m) => modal(&mut g, c, m, pick(vec![Target::Player(2)])),
+            None => cast_with(&mut g, c, pick(vec![Target::Player(2)])),
+        }
+        h[2] += 2;
+        assert_eq!((life(&g), hands(&g)), (vec![40, 40, 38, 40], h), "{name}");
+    }
+}
+
+#[test]
+fn four_players_shredders_revenge_makes_the_target_player_discard() {
+    let mut g = game_n(4);
+    for p in 0..4 {
+        for _ in 0..3 {
+            hand(&mut g, p, "Forest");
+        }
+    }
+    let mut h = hands(&g);
+    let c = hand(&mut g, 0, "Shredder's Revenge");
+    act(&mut g, Action::CastModal(c, 0));
+    let mut target = pick(vec![Target::Player(2)]);
+    run(&mut g, |g| {
+        if g.legal_actions().iter().any(|a| matches!(a, Action::Discard(_))) {
+            assert!(
+                matches!(g.pending, Pending::Decide(2) | Pending::Discard(2)),
+                "seat 2 chooses: {:?}",
+                g.pending
+            );
+        }
+        target(g)
+    });
+    h[2] -= 2;
+    assert_eq!((hands(&g), life(&g)), (h, vec![40; 4]));
+}
+
+#[test]
+fn four_players_cool_but_rude_burns_each_opponent_on_your_discard() {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Cool but Rude");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    hand(&mut g, 0, "Forest");
+    activate(&mut g, c, 0, first);
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::AttackPlayer(b, 2));
+    act(&mut g, Action::FinishAttacks);
+    run(&mut g, yes_or_first);
+    assert_eq!(life(&g), vec![40, 38, 38, 38]);
+}
+
+#[test]
+fn four_players_foolish_fate_drains_the_creatures_controller() {
+    let mut g = game_n(4);
+    let b = put(&mut g, 2, "Grizzly Bears");
+    let l = hand(&mut g, 0, "Bajor");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    let c = hand(&mut g, 0, "Foolish Fate");
+    cast_with(&mut g, c, pick(vec![Target::Object(b)]));
+    assert_eq!(zone(&g, b), Zone::Graveyard);
+    assert_eq!(life(&g), vec![41, 40, 37, 40]);
+}
+
+#[test]
+fn four_players_tarmogoyf_counts_every_graveyard() {
+    let mut g = game_n(4);
+    let t = put(&mut g, 0, "Tarmogoyf");
+    for (p, name) in ["Memnite", "Lightning Bolt", "Forest", "Opt"]
+        .into_iter()
+        .enumerate()
+    {
+        graveyard(&mut g, p, name);
+    }
+    assert_eq!(
+        (g.power(t), g.toughness(t)),
+        (4, 5),
+        "artifact, creature, instant, land"
+    );
+    graveyard(&mut g, 3, "Divination");
+    assert_eq!((g.power(t), g.toughness(t)), (5, 6));
+}
+
+#[test]
+fn four_players_mass_destruction_reaches_every_seat() {
+    let mut g = game_n(4);
+    let b = each(&mut g, "Grizzly Bears");
+    let m = put(&mut g, 2, "Memnite");
+    let c = hand(&mut g, 0, "Crystalline Entity");
+    cast_with(&mut g, c, first);
+    assert_eq!(zones(&g, &b), vec![Zone::Graveyard; 4]);
+    assert_eq!(zone(&g, m), B);
+    let mut g = game_n(4);
+    let b = each(&mut g, "Grizzly Bears");
+    let e: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Llanowar Elves")).collect();
+    let c = hand(&mut g, 0, "Kindred Judgment");
+    cast_with(&mut g, c, first);
+    assert_eq!(zones(&g, &b), vec![B; 4], "Bear");
+    assert_eq!(zones(&g, &e), vec![Zone::Graveyard; 3]);
+}
+
+#[test]
+fn four_players_opponents_creature_can_be_any_opponents() {
+    // (card, what happened to seat 2's tapped creature)
+    for name in [
+        "Vexing Drone",
+        "Interstellar Effigy",
+        "Super Villain Lockup",
+        "Dimensional Exile",
+        "Amok Time",
+    ] {
+        let mut g = game_n(4);
+        let b = each(&mut g, "Grizzly Bears");
+        for &x in &b {
+            g.objects[x.0 as usize].tapped = name == "Super Villain Lockup";
+        }
+        let c = hand(&mut g, 0, name);
+        act(&mut g, Action::Cast(c));
+        let mut offered = vec![];
+        run(&mut g, |g| {
+            let t = object_targets(g);
+            offered.extend(t.iter().copied());
+            if t.contains(&b[2]) {
+                Action::Target(Target::Object(b[2]))
+            } else {
+                first(g)
+            }
+        });
+        assert!([b[1], b[2], b[3]].iter().all(|x| offered.contains(x)), "{name}");
+        let want = match name {
+            "Vexing Drone" => B,
+            "Interstellar Effigy" => Zone::Hand,
+            "Amok Time" => Zone::Graveyard,
+            _ => Zone::Exile,
+        };
+        assert_eq!(zone(&g, b[2]), want, "{name}");
+        assert_eq!((zone(&g, b[1]), zone(&g, b[3])), (B, B), "{name}");
+        if name == "Vexing Drone" {
+            let tapped: Vec<bool> = b.iter().map(|&x| g.obj(x).tapped).collect();
+            assert_eq!(tapped, [false, false, true, false]);
+        }
+        if name == "Interstellar Effigy" {
+            assert!(g.players[2].hand.contains(&b[2]), "its owner's hand");
+        }
+    }
+}
