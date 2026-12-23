@@ -445,10 +445,13 @@ fn dark_impostor_has_what_it_exiled() {
         let other = put(&mut g, 0, "Dark Impostor");
         assert!(!can_draw(&g, other));
         // It becomes a new object: the card is exiled with the old one (CR 400.7).
+        assert!(can_draw(&g, imp));
         murder(&mut g, imp);
         assert_eq!(g.obj(mage).zone, Zone::Exile);
-        let again = put(&mut g, 0, "Dark Impostor");
-        assert!(!can_draw(&g, again));
+        let back = hand(&mut g, 0, "Reanimate");
+        cast_with(&mut g, back, pick(vec![obj(imp)]));
+        assert_eq!(g.obj(imp).zone, Zone::Battlefield, "the same card");
+        assert!(!can_draw(&g, imp));
     }
 }
 
@@ -625,8 +628,10 @@ fn idris_has_the_artifacts_abilities_and_its_mana_value() {
         assert_eq!(life(&g)[0], before + 2);
         // "Pay 50 life: This deals 50 damage to any target": Idris does.
         g.players[0].life = 60;
-        let k = usable_with(&g, idris, "Damage");
-        assert_eq!(k.len(), 1);
+        g.players[far(n)].life = 100;
+        use_it(&mut g, idris, "Damage", vec![Target::Player(far(n))]);
+        assert_eq!((life(&g)[0], life(&g)[far(n)]), (10, 50));
+        assert_eq!(g.obj(idris).zone, Zone::Battlefield);
         // When it leaves, the artifact comes back.
         murder(&mut g, idris);
         let back = named(&g, 0, "Aetherflux Reservoir");
@@ -900,6 +905,44 @@ fn drana_and_linvala_uses_what_your_opponents_cant() {
         }
         murder(&mut g, mage);
         assert_eq!(usable(&g, d).len(), 0);
+    }
+}
+
+#[test]
+fn drana_and_linvala_taps_for_an_opponents_mana_creatures_mana() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = poor(n, &[]);
+        let elves = put(&mut g, q, "Llanowar Elves");
+        let growth = hand(&mut g, q, "Giant Growth");
+        let mine = hand(&mut g, 0, "Llanowar Elves");
+        assert!(!can(&g, Action::Cast(mine)));
+        let mut without = g.clone();
+        until_priority(&mut without, q);
+        assert!(can(&without, Action::Cast(growth)));
+        let d = put(&mut g, 0, "Drana and Linvala");
+        let mut theirs = g.clone();
+        until_priority(&mut theirs, q);
+        assert!(
+            !can(&theirs, Action::Cast(growth)),
+            "a mana ability is stopped too"
+        );
+        cast_with(&mut g, mine, first);
+        assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+        assert!(g.obj(d).tapped && !g.obj(elves).tapped);
+    }
+}
+
+#[test]
+fn a_summoning_sick_creature_cant_tap_as_another_card() {
+    for n in [2, 4] {
+        let mut g = poor(n, &[]);
+        let m = put(&mut g, 0, "Marvin, Murderous Mimic");
+        put(&mut g, 0, "Circle of Dreams Druid"); // {G} for each creature you control
+        assert_eq!(usable_with(&g, m, "TapAs").len(), 1);
+        g.objects[m.0 as usize].since_turn = g.turn;
+        settle(&mut g);
+        assert!(usable(&g, m).is_empty(), "CR 302.6");
     }
 }
 
@@ -1230,6 +1273,34 @@ fn nicol_bolas_makes_each_opponent_exile_a_card_or_permanent() {
         for q in 1..n {
             assert_eq!(hand_size(&g, q), cards[q] - usize::from(q == 1));
             assert_eq!(g.permanents(q).count(), lands[q] - usize::from(q != 1));
+        }
+    }
+}
+
+#[test]
+fn an_emblem_nicol_bolas_made_works_after_he_and_its_planeswalker_have_left() {
+    for n in [2, 4] {
+        // Professor Dellian Fel, -6: "You get an emblem with 'Whenever you gain life, target opponent
+        // loses that much life.'"
+        let q = far(n);
+        let mut g = multi(n);
+        let staff = put(&mut g, 0, "Staff of Domination");
+        let bolas = walker(&mut g, 0, "Nicol Bolas, Dragon-God", 6);
+        let fel = walker(&mut g, q, "Professor Dellian Fel", 3);
+        let k = (3..g.def_of(bolas).loyalty_abilities.len())
+            .find(|&k| g.def_of(bolas).loyalty_abilities[k].0 == -6)
+            .unwrap();
+        act(&mut g, Action::Loyalty(bolas, k));
+        settle(&mut g);
+        assert_eq!(g.obj(bolas).zone, Zone::Graveyard, "no loyalty left");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(vec![obj(fel)]));
+        assert_eq!(g.obj(fel).zone, Zone::Graveyard);
+        let before = life(&g);
+        use_it(&mut g, staff, "GainLife", vec![Target::Player(q)]);
+        for p in 0..n {
+            let change = i32::from(p == 0) - i32::from(p == q);
+            assert_eq!(life(&g)[p], before[p] + change);
         }
     }
 }
