@@ -176,8 +176,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 aura(d, CREATURE);
-                let done = p1(W4cP1Effect::SacrificeSourceIfAttachedHasPlus(3));
-                on(d, When::EnchantedAttacks, vec![], vec![Effect::CountersOnAttached(1), done]);
+                let done = p1(W4cP1Effect::SacrificeSourceIfAttackerHasPlus(3));
+                on(d, When::EnchantedAttacks, vec![], vec![p1(W4cP1Effect::CountersOnAttacker(1)), done]);
                 let two = Effect::Search {
                     what: SearchFor::BasicLand,
                     to: SearchTo::Battlefield { tapped: true },
