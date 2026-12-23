@@ -3517,6 +3517,10 @@ pub struct Game {
     /// "Creatures without flying can't block this turn" (Sundering Eruption): the turn. A rule of
     /// the turn, not a set of creatures (CR 611.2c).
     pub nonfliers_cant_block_turn: u32,
+    /// Permanents with `When::YouSacrificeNontoken` sacrificed in the event going on, and by whom:
+    /// they see what is sacrificed with them (CR 603.10a). Cleared as the next effect or action
+    /// begins.
+    pub sacrificed_watchers: Vec<(ObjId, PlayerId)>,
     /// Semester's End: (card, its zone-change count) to return under its owner's control at the
     /// beginning of the next end step, with an additional +1/+1 counter if it's a creature and an
     /// additional loyalty counter if it's a planeswalker.
@@ -4102,6 +4106,7 @@ impl Game {
             no_max_hand_turn: [0; MAX_SEATS],
             all_unblockable_turn: 0,
             nonfliers_cant_block_turn: 0,
+            sacrificed_watchers: Vec::new(),
             delayed_returns_plus_counter: Vec::new(),
             s13: s13::S13State::default(),
             s16: s16::S16State::default(),
@@ -8156,6 +8161,24 @@ impl Game {
         }
     }
 
+    /// `When::YouSacrificeNontoken` of the permanents `p` sacrificed in this same event, the one just
+    /// sacrificed included: leaving looks back in time (CR 603.10a).
+    fn fire_sacrificed_watchers(&mut self, p: PlayerId) {
+        for (x, q) in self.sacrificed_watchers.clone() {
+            if q != p || self.obj(x).zone == Zone::Battlefield {
+                continue;
+            }
+            for n in 0..self.def_of(x).triggers.len() {
+                if self.def_of(x).triggers[n].when == When::YouSacrificeNontoken {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        ..Game::casting(x, p)
+                    });
+                }
+            }
+        }
+    }
+
     /// `id` was just sacrificed by `p` (it's already moved): "whenever you sacrifice" and "whenever
     /// a player sacrifices" triggers.
     fn sacrificed(&mut self, id: ObjId, p: PlayerId) {
@@ -8167,6 +8190,10 @@ impl Game {
         }
         if self.w3cf.on {
             self.w3cf_sacrificed(id, p); // Jenny Flint (game/w3c_f.rs)
+        }
+        let watches = |t: &crate::effect::Trigger| t.when == When::YouSacrificeNontoken;
+        if self.def_of(id).triggers.iter().any(watches) {
+            self.sacrificed_watchers.push((id, p));
         }
         self.fire(p, When::YouSacrifice, None);
         if self.types_of(id).land {
@@ -8193,6 +8220,7 @@ impl Game {
         } else {
             let before = self.triggered.len();
             self.fire(p, When::YouSacrificeNontoken, None);
+            self.fire_sacrificed_watchers(p);
             self.fire_opponents_of(p, When::OpponentSacrificesNontoken, None);
             self.fill_triggering(before, id);
         }
@@ -18560,6 +18588,9 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        if matches!(self.pending, Pending::Priority(_)) {
+            self.sacrificed_watchers.clear();
+        }
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
@@ -21965,6 +21996,7 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            self.sacrificed_watchers.clear();
             self.run_effect(&item, &legal, e);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
