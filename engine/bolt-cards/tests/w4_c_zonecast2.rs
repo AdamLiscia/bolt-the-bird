@@ -2471,8 +2471,8 @@ fn trois_opponent_can_cast_a_right_half_or_a_back_face() {
 /// "If it's a spell with mana value less than or equal to Ryan's power" (2): the half or face cast.
 #[test]
 fn ryan_sinclair_measures_the_half_or_face_that_is_cast() {
-    let offer: [(&str, fn(ObjId) -> Action); 2] =
-        [(KNIGHT, Action::Cast), (HALVAR, |c| Action::CastModal(c, 1))];
+    type Offer = (&'static str, fn(ObjId) -> Action);
+    let offer: [Offer; 2] = [(KNIGHT, Action::Cast), (HALVAR, |c| Action::CastModal(c, 1))];
     for (name, only) in offer {
         let mut g = multi(4);
         let ryan = put(&mut g, 0, "Ryan Sinclair");
