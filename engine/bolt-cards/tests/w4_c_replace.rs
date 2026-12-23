@@ -704,6 +704,62 @@ fn moonlit_meditation_copies_the_enchanted_permanent() {
     assert_eq!(tokens(&g, 0, "Sol Ring").len(), 3);
 }
 
+/// `t` is a copy of a face-down creature: a face-up 2/2 with no name or text (CR 708.2). Nothing about it
+/// tells which card is hidden.
+fn is_a_blank(g: &Game, t: ObjId, hidden: &str) {
+    assert_eq!((g.power(t), g.toughness(t)), (2, 2));
+    assert_eq!(g.def_of(t).name, "");
+    assert_eq!(g.colors_of(t), [false; 5]);
+    assert!(g.types_of(t).creature && g.def_of(t).triggers.is_empty());
+    assert!(g.is_token(t) && !g.obj(t).face_down);
+    assert_ne!(g.obj(t).def, cid(hidden));
+}
+
+#[test]
+fn esix_copying_a_face_down_creature_doesnt_show_the_card() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Esix, Fractal Bloom");
+        let titan = put(&mut g, q, "Grave Titan");
+        g.objects[titan.0 as usize].face_down = true;
+        cast_name(&mut g, "Dragon Fodder");
+        assert_eq!(asked(&g), Some((0, Ask::TokenCopy)));
+        act(&mut g, Action::Pick(titan));
+        settle(&mut g);
+        let made = tokens(&g, 0, "");
+        assert_eq!(made.len(), 2, "{n} seats");
+        for t in made {
+            is_a_blank(&g, t, "Grave Titan");
+        }
+        assert!(tokens(&g, 0, "Zombie").is_empty(), "no Grave Titan entered");
+        assert!(tokens(&g, 0, "Goblin").is_empty());
+        assert!(g.obj(titan).face_down && g.obj(titan).def == cid("Grave Titan"));
+    }
+}
+
+#[test]
+fn moonlit_meditation_copying_a_face_down_creature_doesnt_show_the_card() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let titan = put(&mut g, 0, "Grave Titan");
+        g.objects[titan.0 as usize].face_down = true;
+        let aura = hand(&mut g, 0, "Moonlit Meditation");
+        cast_at(&mut g, aura, Target::Object(titan));
+        settle(&mut g);
+        assert_eq!(zone(&g, aura), Zone::Battlefield);
+        cast_name(&mut g, "Dragon Fodder");
+        assert_eq!(asked(&g), Some((0, Ask::TokenCopy)));
+        act(&mut g, Action::Pick(titan));
+        settle(&mut g);
+        let made = tokens(&g, 0, "");
+        assert_eq!(made.len(), 2, "{n} seats");
+        for t in made {
+            is_a_blank(&g, t, "Grave Titan");
+        }
+        assert!(tokens(&g, 0, "Zombie").is_empty());
+    }
+}
+
 #[test]
 fn esix_copies_with_jinnie_fay_in_play() {
     let mut g = game2();

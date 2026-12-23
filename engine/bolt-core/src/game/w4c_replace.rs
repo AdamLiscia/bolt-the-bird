@@ -507,6 +507,24 @@ impl Game {
             .unwrap_or(def)
     }
 
+    /// The card number for a copy of a face-down permanent of card `def`. Its values are a form's (CR 708.2),
+    /// but the number is public: a creature token's, a plain colorless 2/2 if there is one, never the hidden
+    /// card's.
+    fn w4r_blank(&self, def: usize) -> usize {
+        let token = |d: &CardDef| d.token && d.types.creature;
+        let plain = |d: &CardDef| {
+            token(d)
+                && !d.types.artifact
+                && (d.power, d.toughness, d.colors) == (2, 2, [false; 5])
+                && d.keywords == Keywords::NONE
+                && d.triggers.is_empty()
+                && d.activated.is_empty()
+                && d.statics.is_empty()
+        };
+        let place = self.defs.iter().position(plain);
+        place.or_else(|| self.defs.iter().position(token)).unwrap_or(def)
+    }
+
     /// The token `id` is created as `def` instead, or as a copy of `copied` (CR 707.2). It's the same
     /// object, so what the creating effect does to it still applies ("tapped and attacking").
     fn w4r_become(&mut self, id: ObjId, def: usize, copied: Option<ObjId>) {
@@ -518,6 +536,13 @@ impl Game {
         if self.defs[def].lp_b.your_permanents_are_enchantments {
             self.lpb.arcade_seen = true;
         }
+        // A face-down permanent's copiable values are a 2/2's with no name (CR 708.2).
+        let hidden = copied.filter(|&c| self.obj(c).face_down);
+        let form = hidden.map_or(0, |c| {
+            let shown = self.def_of(c).clone();
+            self.w3cc_intern(shown)
+        });
+        let copied = copied.filter(|_| hidden.is_none());
         let (copy, base, enchantment, nonlegendary, artifact) = match copied.map(|c| self.obj(c)) {
             Some(c) => (
                 c.copy_token || !self.defs[def].token,
@@ -526,9 +551,8 @@ impl Game {
                 c.not_legendary,
                 c.also_artifact,
             ),
-            None => (false, None, false, false, false),
+            None => (hidden.is_some(), None, false, false, false),
         };
-        let statics = !self.defs[def].statics.is_empty();
         let o = self.obj_mut(id);
         o.def = def;
         o.printed_def = None;
@@ -547,16 +571,13 @@ impl Game {
         o.land_copy_pending = false;
         // Its copy exceptions and form were the other token's (game/w3c_c.rs); a copy's own form
         // comes with `inherit_copy_grants` below.
-        o.w3cc.form = 0;
+        o.w3cc.form = form;
         o.transformed = false;
         o.lost_soulbond = false;
         o.copy_exceptions = false;
         o.sacrifice_when_targeted = None;
         self.static_sources.retain(|&x| x != id);
-        if statics {
-            self.static_sources.push(id);
-        }
-        self.recount_ability_loss();
+        self.resync_static_source(id);
         self.lppa_watch_enter(id);
         if let Some(c) = copied {
             self.inherit_copy_grants(c, id);
@@ -614,7 +635,10 @@ impl Game {
             match (step, copied) {
                 (TokenStep::Creatures(t) | TokenStep::All(t), _) => self.w4r_become(h.id, t, None),
                 (TokenStep::Copies { .. }, Some(c)) => {
-                    let def = self.obj(c).def;
+                    let mut def = self.obj(c).def;
+                    if self.obj(c).face_down {
+                        def = self.w4r_blank(def);
+                    }
                     self.w4r_become(h.id, def, Some(c));
                 }
                 (TokenStep::Copies { .. }, None) => {}
