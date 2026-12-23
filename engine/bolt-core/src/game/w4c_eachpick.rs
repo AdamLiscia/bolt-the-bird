@@ -621,9 +621,10 @@ impl Game {
         }
     }
 
-    /// Hidden cards the round going on refers to: they keep their identity in `determinize`.
-    pub(super) fn w4c_eachpick_pinned(&self) -> impl Iterator<Item = ObjId> + '_ {
-        let s = &self.w4c_eachpick;
-        s.picks.iter().map(|e| e.1).chain(s.revealed)
+    /// The card revealed to everyone, which keeps its identity in `determinize`. The cards picked so
+    /// far don't: in a hand they're chosen face down (CR 101.4a), and the player who chose one sees
+    /// their own hand anyway.
+    pub(super) fn w4c_eachpick_pinned(&self) -> Option<ObjId> {
+        self.w4c_eachpick.revealed
     }
 }
