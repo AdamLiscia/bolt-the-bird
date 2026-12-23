@@ -59,6 +59,68 @@ pub fn script(name: &str) -> Option<Script> {
                 d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![OPP_NONLAND], effects) });
             },
         ),
+        "Glamermite" => s(
+            &["When this creature enters, choose one —", "• Tap target creature.", "• Untap target creature."],
+            |d, _| {
+                on_modal(
+                    d,
+                    When::Enters,
+                    None,
+                    vec![
+                        Ability::new(vec![CREATURE], vec![Effect::Tap(0)]),
+                        Ability::new(vec![CREATURE], vec![Effect::UntapTarget(0)]),
+                    ],
+                );
+            },
+        ),
+        "Kulrath Zealot" => s(
+            &[
+                "When this creature enters, exile the top card of your library. Until the end of your next turn, you may play that card.",
+                "Basic landcycling {1}{R}",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::ExileTopToPlayAll(1)]);
+                let n = activated(d, "{1}{R}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        "Surly Farrier" => s(
+            &["{T}: Target creature you control gets +1/+1 and gains vigilance until end of turn. Activate only as a sorcery."],
+            |d, _| {
+                let effects = vec![
+                    Effect::Pump { slot: 0, power: 1, toughness: 1 },
+                    Effect::Grant { slot: 0, keywords: Keywords::VIGILANCE },
+                ];
+                let n = activated(d, "", true, vec![YOUR_CREATURE], effects);
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Mischievous Sneakling" => s(&["Changeling"], |d, _| {
+            d.changeling = true;
+        }),
+        "Earth King's Lieutenant" => s(
+            &[
+                "When this creature enters, put a +1/+1 counter on each other Ally creature you control.",
+                "Whenever another Ally you control enters, put a +1/+1 counter on this creature.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::CountersOnOtherYourSubtype("Ally")]);
+                on(d, When::AnotherYouControlEntersWithSubtype("Ally"), vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        // The return: as Ayli's Bear trigger, with the last-known power (CR 608.2h).
+        "Sandbender Scavengers" => s(
+            &[
+                "Whenever you sacrifice another permanent, put a +1/+1 counter on this creature.",
+                "When this creature dies, you may exile it. When you do, return target creature card with mana value less than or equal to this creature's power from your graveyard to the battlefield.",
+            ],
+            |d, _| {
+                on(d, When::YouSacrifice, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                may(d, When::Dies, vec![], vec![Effect::ExileSourceFromGraveyardOrStop, Effect::Reflexive(2)]);
+                let card = Filter { mana_value_at_most_source_power: true, ..graveyard_cards(true, Controller::You) };
+                on(d, When::Never, vec![card], vec![Effect::Reanimate(0)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -70,4 +132,10 @@ pub const W3_S9_SCRIPTED: &[&str] = &[
     "Boggart Cursecrafter",
     "Thoughtweft Lieutenant",
     "Liminal Hold",
+    "Glamermite",
+    "Kulrath Zealot",
+    "Surly Farrier",
+    "Mischievous Sneakling",
+    "Earth King's Lieutenant",
+    "Sandbender Scavengers",
 ];

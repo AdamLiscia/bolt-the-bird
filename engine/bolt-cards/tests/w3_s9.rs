@@ -249,6 +249,12 @@ fn every_lane_w3_s9_card_is_supported() {
     // Nameless Inversion: needs lose creature types until end of turn — the +3/-3 exists, nothing removes all creature types
     // Barbed Bloodletter: needs wither until end of turn — wither is only a printed flag, it can't be granted
     // Brambleback Brute: needs choosing which counter to remove as a cost — the engine picks the kind for "Remove a counter from this creature"
+    // Secret of Bloodbending: needs waterbend — no waterbend spell cost; also no control of a player during one combat phase
+    // Avatar Aang // Aang, Master of Elements: needs waterbend — no "whenever you waterbend, earthbend, firebend, or airbend" trigger; also needs firebending
+    // Spirit Water Revival: needs waterbend — no optional waterbend spell cost
+    // Foggy Swamp Visions: needs waterbend — no waterbend {X} spell cost
+    // Diligent Zookeeper: needs scale by creature types — nothing counts a creature's own types for a static
+    // Benevolent River Spirit: needs waterbend — no waterbend spell cost
     for name in bolt_cards::scripts::W3_S9_SCRIPTED {
         supported(name);
     }
@@ -371,4 +377,124 @@ fn liminal_hold_exiles_until_it_leaves_and_gains_life() {
     let before = life(&g)[0];
     cast_at(&mut g, "Liminal Hold", vec![]);
     assert_eq!(life(&g)[0], before + 2);
+}
+
+#[test]
+fn glamermite_taps_or_untaps() {
+    for m in 0..2u8 {
+        let mut g = game2();
+        let b = put(&mut g, 1, "Grizzly Bears");
+        g.objects[b.0 as usize].tapped = m == 1;
+        let c = hand(&mut g, 0, "Glamermite");
+        cast_with(&mut g, c, |g: &Game| {
+            [Action::Mode(m), Action::Target(Target::Object(b))]
+                .into_iter()
+                .find(|&a| legal(g, a))
+                .unwrap_or_else(|| first(g))
+        });
+        assert_eq!(g.obj(b).tapped, m == 0);
+    }
+}
+
+#[test]
+fn kulrath_zealot_exiles_to_play_and_landcycles() {
+    let mut g = game2();
+    let x = *g.players[0].library.last().unwrap();
+    cast_at(&mut g, "Kulrath Zealot", vec![]);
+    assert_eq!(g.obj(x).zone, Zone::Exile);
+    assert!(legal(&g, Action::PlayLand(x)));
+    turn_of(&mut g, 4, 1);
+    turn_of(&mut g, 5, 0);
+    assert!(legal(&g, Action::PlayLand(x)), "until the end of your next turn");
+    turn_of(&mut g, 6, 1);
+    turn_of(&mut g, 7, 0);
+    assert!(!legal(&g, Action::PlayLand(x)));
+    let z = hand(&mut g, 0, "Kulrath Zealot");
+    let h = hand_len(&g, 0);
+    act(&mut g, Action::Activate(z, 0));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(z).zone, Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), h, "a basic land for the Zealot");
+}
+
+#[test]
+fn surly_farrier_pumps_as_a_sorcery() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Surly Farrier");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(f, 0));
+    assert!(!object_targets(&g).contains(&theirs));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!((g.power(b), g.toughness(b)), (3, 3));
+    assert!(g.keywords(b).has(Keywords::VIGILANCE));
+    assert!(g.obj(f).tapped);
+    turn_of(&mut g, 4, 1);
+    act(&mut g, Action::PassPriority);
+    g.objects[f.0 as usize].tapped = false;
+    assert!(!legal(&g, Action::Activate(f, 0)), "sorcery timing");
+}
+
+#[test]
+fn mischievous_sneakling_is_every_creature_type_at_instant_speed() {
+    let mut g = game2();
+    turn_of(&mut g, 4, 1);
+    act(&mut g, Action::PassPriority);
+    let c = cast_at(&mut g, "Mischievous Sneakling", vec![]);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert!(g.has_subtype(c, "Goblin") && g.has_subtype(c, "Elf"));
+}
+
+#[test]
+fn earth_kings_lieutenant_grows_allies_and_itself() {
+    let mut g = game2();
+    let ally = put(&mut g, 0, "Avatar Enthusiasts");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Zulaport Cutthroat");
+    let c = cast_at(&mut g, "Earth King's Lieutenant", vec![]);
+    assert!(counters(&g, ally) >= 1);
+    assert_eq!(
+        (counters(&g, bear), counters(&g, theirs), counters(&g, c)),
+        (0, 0, 0)
+    );
+    cast_at(&mut g, "Zulaport Cutthroat", vec![]);
+    assert_eq!(counters(&g, c), 1);
+    cast_at(&mut g, "Grizzly Bears", vec![]);
+    assert_eq!(counters(&g, c), 1, "not an Ally");
+}
+
+#[test]
+fn sandbender_scavengers_grow_and_return_a_creature_within_their_power() {
+    for yes in [true, false] {
+        let mut g = game2();
+        let sc = put(&mut g, 0, "Sandbender Scavengers");
+        let seer = put(&mut g, 0, "Viscera Seer");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let big = graveyard(&mut g, 0, "Serra Angel");
+        act(&mut g, Action::ActivateWith(seer, 0, bear));
+        settle(&mut g);
+        assert_eq!(counters(&g, sc), 1);
+        act(&mut g, Action::ActivateWith(seer, 0, sc));
+        let mut offered = vec![];
+        run(&mut g, |g: &Game| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                offered = object_targets(g);
+                return Action::Target(Target::Object(bear));
+            }
+            if yes {
+                yes_or_first(g)
+            } else {
+                no_or_first(g)
+            }
+        });
+        assert_eq!(g.obj(big).zone, Zone::Graveyard);
+        if yes {
+            assert_eq!(g.obj(sc).zone, Zone::Exile);
+            assert_eq!(offered, vec![bear], "power 2: not the Angel");
+            assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+        } else {
+            assert_eq!(g.obj(sc).zone, Zone::Graveyard);
+            assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+        }
+    }
 }
