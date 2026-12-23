@@ -230,8 +230,11 @@ pub enum W4cP1Effect {
     ReturnIt(W4cP1Return),
     /// "Put it on the bottom of its owner's library": the source, still in that graveyard.
     SourceToLibraryBottom,
-    /// "Then if [the attached permanent] has N or more +1/+1 counters on it, sacrifice this."
-    SacrificeSourceIfAttachedHasPlus(i32),
+    /// "Put N +1/+1 counters on it", the enchanted creature that attacked (`When::EnchantedAttacks`), also
+    /// if the Aura has left or moved since (CR 608.2k).
+    CountersOnAttacker(i32),
+    /// "Then if it has N or more +1/+1 counters on it, sacrifice this": that creature.
+    SacrificeSourceIfAttackerHasPlus(i32),
     /// "You may sacrifice a [subtype]. If you do, [effects]."
     MaySacrificeSubtype(&'static str, &'static [Effect]),
     /// "Search your library for up to X [what]", X the trigger's amount.
@@ -337,6 +340,9 @@ pub struct W4cP1State {
     granted: Vec<(ObjId, u32, u32, W4cP1When, Ability)>,
     /// "At the beginning of the next end step": (source, its zcc, trigger, controller, the first turn).
     delayed: Vec<(ObjId, u32, usize, PlayerId, u32)>,
+    /// Creatures that died though they went to the command zone (CR 903.9a), which
+    /// `Game::creature_died_under` doesn't know of: (the player who controlled it, the turn).
+    commanders_died: Vec<(PlayerId, u32)>,
     /// How many `KEPT_TRIGGERS` numbers are used.
     kept: usize,
     /// A "this way" is being recorded.
@@ -352,6 +358,31 @@ pub struct W4cP1State {
 
 fn is_lane(e: &Effect) -> bool {
     matches!(e, Effect::LaneW4cP1(_))
+}
+
+/// Who sacrifices in `e`, and the same effect for you, to compare what is sacrificed.
+fn whose_sacrifice(e: Effect) -> Option<(Who, Effect)> {
+    let you = Who::You;
+    Some(match e {
+        Effect::SacrificeCreatures { who, n } => (who, Effect::SacrificeCreatures { who: you, n }),
+        Effect::SacrificePermanents { who, n } => (who, Effect::SacrificePermanents { who: you, n }),
+        Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who } => (
+            who,
+            Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who: you },
+        ),
+        Effect::SacrificeGreatestPower(who) => (who, Effect::SacrificeGreatestPower(you)),
+        Effect::SacrificeNontokenArtifact(who) => (who, Effect::SacrificeNontokenArtifact(you)),
+        Effect::SacrificeNontokenEnchantment(who) => (who, Effect::SacrificeNontokenEnchantment(you)),
+        Effect::SacrificeNontokenCreature(who) => (who, Effect::SacrificeNontokenCreature(you)),
+        Effect::SacrificeLandsBy(who, n) => (who, Effect::SacrificeLandsBy(you, n)),
+        _ => return None,
+    })
+}
+
+/// The creature a `When::EnchantedAttacks` trigger of this lane is about, with its zone-change count on
+/// the battlefield, kept as the trigger's `extra` and amount (`Game::w4cp1_enchanted_attacks`).
+fn w4cp1_attacker(item: &StackItem) -> Option<(ObjId, u32)> {
+    Some((item.extra?, item.amount as u32))
 }
 
 fn uses_lane(a: &Ability) -> bool {
@@ -439,10 +470,33 @@ impl Game {
                 word_a == word_b || self.w4cp1_per_player(word_a, word_b)
             }
         });
-        if !same {
+        if !same && !self.w4cp1_same_sacrifice(item, e) {
             self.w4cp1_close();
         }
         self.w4p1.effect = Some(e);
+    }
+
+    /// "Each player sacrifices ...", "each opponent sacrifices ..." is one event (CR 101.4: "Then the
+    /// actions happen simultaneously."), in an effect for the active player and one for the others, and
+    /// at more than two players one for each of those (`Game::split_each_opponent`).
+    fn w4cp1_same_sacrifice(&self, item: &StackItem, e: Effect) -> bool {
+        let Some(last) = self.w4p1.effect else {
+            return false;
+        };
+        if self.opponent_cursor.is_some() && last == e {
+            return true; // the same instruction for the next opponent (`Game::effect_each_opponent`)
+        }
+        let (Some((a, was)), Some((b, is))) = (whose_sacrifice(last), whose_sacrifice(e)) else {
+            return false;
+        };
+        let next = match (a, b) {
+            (Who::ActivePlayer, Who::NonActivePlayers) => true,
+            (Who::NonActivePlayers | Who::EachOpponent | Who::Seat(_), Who::Seat(_)) => true,
+            // Its "each player" is you, then each opponent.
+            (Who::You, Who::EachOpponent) => self.ability_of(item).effects.contains(&Effect::DeathCloud),
+            _ => false,
+        };
+        next && was == is
     }
 
     /// "For each opponent, destroy up to one target ...": one instruction too.
@@ -566,6 +620,11 @@ impl Game {
                 }
                 self.w4p1.held.push(t);
             }
+        }
+        if dies && to == Zone::Command && self.types_of(id).creature {
+            let (p, turn) = (self.obj(id).controller, self.turn);
+            self.w4p1.commanders_died.retain(|e| e.1 == turn);
+            self.w4p1.commanders_died.push((p, turn));
         }
         self.w4cp1_open();
         if !self.w4p1.open {
@@ -910,14 +969,22 @@ impl Game {
                     self.put_on_bottom(src);
                 }
             }
-            W4cP1Effect::SacrificeSourceIfAttachedHasPlus(n) => {
+            W4cP1Effect::CountersOnAttacker(n) => {
+                if let Some((c, zcc)) = w4cp1_attacker(item) {
+                    if self.obj(c).zone == Zone::Battlefield && self.obj(c).zcc == zcc {
+                        self.add_counters(c, n);
+                    }
+                }
+            }
+            W4cP1Effect::SacrificeSourceIfAttackerHasPlus(n) => {
                 if self.obj(src).zone != Zone::Battlefield || !self.still_same_source(item) {
                     return;
                 }
-                let has = self
-                    .obj(src)
-                    .attached_to
-                    .is_some_and(|(c, z)| self.obj(c).zcc == z && self.obj(c).counters >= n);
+                // As it last was if it has left the battlefield (CR 608.2h).
+                let has = w4cp1_attacker(item).is_some_and(|(c, zcc)| {
+                    let o = self.obj(c);
+                    (o.zcc == zcc && o.counters >= n) || (o.zcc == zcc + 1 && o.last_counters.0 >= n)
+                });
                 // Only its controller sacrifices it (CR 701.21a).
                 if has && self.obj(src).controller == p && !self.cant_be_sacrificed(src) {
                     self.move_to(src, Zone::Graveyard);
@@ -1034,11 +1101,31 @@ impl Game {
             .partition(|e| e.4 <= turn);
         self.w4p1.delayed = later;
         for (src, zcc, n, p, _) in due {
+            if self.has_left(p) {
+                continue; // CR 800.4d: it isn't put on the stack
+            }
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 source_zcc: Some(zcc),
                 ..Game::casting(src, p)
             });
+        }
+    }
+
+    /// `c` was just declared as an attacker, and what it's enchanted by triggered: this lane's triggers
+    /// remember it. It's no target, so it isn't in a target slot, where protection would matter.
+    pub(super) fn w4cp1_enchanted_attacks(&mut self, c: ObjId) {
+        let zcc = self.obj(c).zcc;
+        for t in 0..self.triggered.len() {
+            let item = &self.triggered[t];
+            let effects = &self.ability_of(item).effects;
+            let about = |e: &Effect| matches!(e, Effect::LaneW4cP1(W4cP1Effect::CountersOnAttacker(_)));
+            let ours = item.extra.is_none() && effects.iter().any(about);
+            if ours && self.obj(item.source).attached_to == Some((c, zcc)) {
+                let item = &mut self.triggered[t];
+                item.extra = Some(c);
+                item.amount = zcc as i32;
+            }
         }
     }
 
@@ -1053,15 +1140,15 @@ impl Game {
 
     /// Returns the card `c` to the battlefield for `p`'s effect.
     pub(super) fn w4cp1_return(&mut self, c: ObjId, p: PlayerId, how: W4cP1Return) {
+        let enters_as = self.obj(c).zcc + 1; // as it enters, so its entering sees the changes
         if how.black || how.only_artifact || !how.subtypes.is_empty() {
             let colors = how.black.then(|| {
                 let mut colors = self.colors_of(c);
                 colors[2] = true;
                 colors
             });
-            let zcc = self.obj(c).zcc + 1; // as it enters, so its entering sees them
             self.obj_mut(c).type_changes.push(TypeChange {
-                zcc,
+                zcc: enters_as,
                 turn: u32::MAX,
                 colors,
                 subtypes: how.subtypes,
@@ -1078,6 +1165,9 @@ impl Game {
             self.move_to(c, Zone::Battlefield);
         }
         let o = self.obj_mut(c);
+        if o.zone != Zone::Battlefield {
+            o.type_changes.retain(|t| t.zcc != enters_as); // it didn't enter
+        }
         o.enters_with_finality = false;
         if o.zone == Zone::Battlefield {
             o.finality |= how.finality;
@@ -1090,9 +1180,28 @@ impl Game {
         self.type_changes(id).any(|c| c.w4cp1_only_artifact)
     }
 
+    /// Whether `id`, about to enter the battlefield, will be one (CR 614.12: "check the characteristics of
+    /// the permanent as it would exist on the battlefield").
+    pub(super) fn w4cp1_will_be_only_artifact(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        let next = |c: &TypeChange| c.w4cp1_only_artifact && c.zcc == o.zcc + 1;
+        o.zone != Zone::Battlefield && o.type_changes.iter().any(next)
+    }
+
+    /// `id` just entered: what asks its card `def` for its types gets those it has as it enters.
+    pub(super) fn w4cp1_entering(&self, id: ObjId, def: &mut CardDef) {
+        if self.w4cp1_only_artifact(id) {
+            def.types = self.types_of(id);
+        }
+    }
+
     /// `Condition::W4cP1CreatureDiedUnderOpponent`.
     pub(super) fn w4cp1_died_under_opponent(&self, p: PlayerId) -> bool {
-        self.opponents(p).any(|q| self.creature_died_under[q])
+        let commander = |q| self.w4p1.commanders_died.contains(&(q, self.turn));
+        // Those who have left the game too (CR 800.4i).
+        (0..self.n_players())
+            .filter(|&q| q != p)
+            .any(|q| self.creature_died_under[q] || commander(q))
     }
 
     // ---- choices ----
