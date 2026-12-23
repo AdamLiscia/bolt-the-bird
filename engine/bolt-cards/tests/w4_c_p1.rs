@@ -1486,3 +1486,47 @@ fn a_return_that_fails_changes_nothing_later() {
         assert!(g.types_of(t).creature, "{n} seats");
     }
 }
+
+/// CR 608.2k: "it" is the creature that attacked, also when the Aura has left or is on another creature as
+/// the trigger resolves.
+#[test]
+fn ordeal_of_nylea_remembers_the_attacker() {
+    for n in [2, 4] {
+        for had in [0, 2] {
+            for moved in [false, true] {
+                let mut g = multi(n);
+                let q = far(&g);
+                let bear = put(&mut g, 0, "Grizzly Bears");
+                let other = put(&mut g, 0, "Grizzly Bears");
+                let ordeal = cast(&mut g, "Ordeal of Nylea", vec![aim(bear)]);
+                g.objects[bear.0 as usize].counters = had;
+                g.objects[other.0 as usize].counters = 3;
+                let lands = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).types.land).count();
+                let before = lands(&g);
+                advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+                let attack = if n > 2 {
+                    Action::AttackPlayer(bear, q)
+                } else {
+                    Action::Attack(bear)
+                };
+                act(&mut g, attack);
+                act(&mut g, Action::FinishAttacks);
+                assert_eq!(g.pending, Pending::Priority(0));
+                assert_eq!(g.items.len(), 1, "the attack trigger");
+                if moved {
+                    attach(&mut g, ordeal, other);
+                    settle(&mut g);
+                } else {
+                    cast(&mut g, "Disenchant", vec![aim(ordeal)]);
+                }
+                assert_eq!(g.obj(bear).counters, had + 1, "{n} seats, moved: {moved}");
+                assert_eq!(g.obj(other).counters, 3);
+                // Sacrificed only if it's there and the attacker has three.
+                let sacrificed = moved && had == 2;
+                assert_eq!(lands(&g) - before, if sacrificed { 2 } else { 0 });
+                let there = zone(&g, ordeal) == Zone::Battlefield;
+                assert_eq!(there, moved && !sacrificed);
+            }
+        }
+    }
+}
