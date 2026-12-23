@@ -305,6 +305,8 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Lane facedown: face-down permanents only (Kaust, Eyes of the Glade).
+    pub w4c_facedown: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -485,6 +487,7 @@ impl Filter {
         lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
         lppa_not_commander: false,
+        w4c_facedown: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4142,6 +4145,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, lane facedown's effects: game/w4c_facedown.rs.
+    LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -4913,6 +4918,8 @@ pub enum Scope {
     G9OtherYourUntappedCreatures,
     /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
     G9OtherYourArtifacts,
+    /// Lane facedown: face-down creatures you control (Secret Plans).
+    W4cFacedownYours,
 }
 
 /// What a scaled static ability counts.
@@ -5478,6 +5485,8 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Lane facedown: you control no face-down permanents (Glitch Interpreter).
+    W4cFacedownNoneFaceDown,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6496,6 +6505,8 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Push 4 core, lane facedown's trigger conditions: game/w4c_facedown.rs.
+    W4cFacedown(crate::game::w4c_facedown::W4cFacedownWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
