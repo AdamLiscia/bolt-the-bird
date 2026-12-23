@@ -10,3 +10,31 @@ One place for every destroy effect: `destroy` and `destroy_no_regen` in game.rs,
 
 Limit: a card that destroys several targets is written as one `Effect::Destroy` for each, and each counts as its own event.
 With the Aura as an earlier target than its creature the creature isn't saved.
+
+Where git stops (trial merges at 8b25acce). Every conflict is two additions at the same place: keep BOTH sides, and drop
+nothing. The order doesn't matter, except where it says so.
+
+core-w4-landtypes (64c5be46): game.rs only, one place, the list of modules after `pub mod w3c_k;`.
+    // Push 4 core, lane umbra: umbra armor and its Aura destroyed at once (game/w4c_umbra.rs).
+    pub mod w4c_umbra;
+    // Push 4 core, lane landtypes: land types set to a basic one (game/w4c_landtypes.rs).
+    mod w4c_landtypes;
+
+core-w4-rest2 (20a7f076): game.rs only, four places.
+1. The fields of `Game`: umbra's `pub w4cum: ...` and all of rest2's.
+2. `Game`'s initializer: umbra's `w4cum: ...::default(),` and all of rest2's.
+3. The end of `note_def_gates`: `self.w4cum_note_def(def);` and all of rest2's.
+4. `continue_resolving`, just before `let r = self.resolving.as_mut()`: both `self.w4cum_next_effect();` and rest2's
+   `if self.w4ccasttrig.on { self.w4ccasttrig.tick += 1; }`.
+`destroy` and `destroy_no_regen` merge by themselves: rest2's `w4c_p5_spared` first, umbra's lines after the shield counter.
+
+core-w4-mass (91601e64): five files. mass starts before core-w3-train a3fa55aa, so the side called HEAD is mostly a3fa55aa's
+own lines, not umbra's. The same places stop when a3fa55aa alone is merged with mass; umbra adds only the three `w4cum`/
+`w4c_umbra` lines in game.rs.
+- game.rs, six places: the modules, `LpPbWhy`, the fields, the initializer, the end of the check on free abilities
+  (`&& a.w3c_h == ...default()` and `&& !a.w4c_mass_remove_x_kind_counters`, both), and `run_effect`'s arms.
+- card.rs, two places: both sides' fields.
+- effect.rs: the first place is inside `enum Effect`. HEAD's side closes the enum and starts `enum W3cKEffect`, so mass's
+  `LaneW4cMass(W4cMassEffect),` goes above that first closing brace, after `LaneW3cH(W3cHEffect),`, not at the end of the
+  hunk. The later place holds whole enums: both, each one closed. Run enumcheck.py afterwards.
+- game/lp_pb.rs (two match arms each) and lib.rs (`pub use`): both.
