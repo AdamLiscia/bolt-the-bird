@@ -1777,7 +1777,9 @@ impl Game {
             }
             LpPaEffect::ChargeCounter(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
-                    self.obj_mut(c).kind_counters += 1;
+                    let n = self.w4c_doublers_effect_puts(item.controller, c, 1);
+                    self.obj_mut(c).kind_counters += n;
+                    self.counters_placed(item.controller, n);
                 }
             }
             LpPaEffect::TransformYourIncubators => {

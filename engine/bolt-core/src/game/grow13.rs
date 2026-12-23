@@ -474,7 +474,9 @@ impl Game {
             }
             G13Effect::KindCountersSelfX => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.obj_mut(src).kind_counters += item.x as i32;
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, item.x as i32);
+                    self.obj_mut(src).kind_counters += n;
+                    self.counters_placed(item.controller, n);
                 }
             }
             G13Effect::DestroyMvEqualCounters => {

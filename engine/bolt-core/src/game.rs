@@ -10038,6 +10038,7 @@ impl Game {
                 let x = self.obj(id).x as i32;
                 let x = self.w4c_doublers_effect_puts(self.obj(id).controller, id, x);
                 self.obj_mut(id).kind_counters += x;
+                self.counters_placed(self.obj(id).controller, x);
             }
             // Lane R: "enters with a divinity counter on it if you cast it from your hand." (Myojin)
             if def.lp_r.enters_with_kind_counter_if_cast_from_hand {
@@ -38016,6 +38017,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield {
                     let n = self.w4c_doublers_effect_puts(item.controller, src, 1);
                     self.obj_mut(src).kind_counters += n;
+                    self.counters_placed(item.controller, n);
                     if self.obj(src).kind_counters >= 3 && self.defs[self.obj(src).def].back.is_some() {
                         let o = self.obj_mut(src);
                         o.kind_counters -= 3;

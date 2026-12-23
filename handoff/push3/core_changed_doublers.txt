@@ -1,0 +1,6 @@
+# Push 4 core, lane doublers (core-w4-doublers): live cards whose behaviour changes on purpose.
+# Counters of a card's own kind (charge, station, age, "enters with", proliferated, ...) are put through one
+# function (game/w4c_doublers.rs). Without one of these three cards in the game nothing changes.
+Doubling Season	doublers: counters other than +1/+1 are doubled everywhere an effect puts them; not when they pay a cost
+Vorinclex, Monstrous Raider	doublers: counters other than +1/+1 are doubled or halved everywhere, after Doubling Season, once for each event
+All Will Be One	doublers: eight places that put charge and like counters are now seen

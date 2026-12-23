@@ -215,6 +215,7 @@ impl Game {
                     o.subtype_override = Some("Spirit");
                     let zcc = o.zcc;
                     self.lpo.spirit_detectives.push((src, zcc));
+                    self.counters_placed(item.controller, n);
                 }
             }
             LpOEffect::SmugglersShare { def } => {
