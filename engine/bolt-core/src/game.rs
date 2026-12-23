@@ -8757,6 +8757,9 @@ impl Game {
         if self.w4c2.on && from == Zone::Battlefield {
             self.w4c2_leaving(id); // game/w4c_c2.rs
         }
+        if self.w4p4.looks2.on && from == Zone::Battlefield {
+            self.w4c_looks2_leaving(id); // game/w4c_looks2.rs
+        }
         if from == Zone::Battlefield {
             let p = self.power(id);
             self.obj_mut(id).last_power = p;

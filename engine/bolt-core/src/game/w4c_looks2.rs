@@ -71,6 +71,20 @@ pub struct W4cLooks2State {
     pub dealt_with: Vec<ObjId>,
     /// How many cards the last look saw.
     pub seen: usize,
+    /// Attackers that left with a trigger about them waiting (`NoteTypesOfAttacker`).
+    left: Vec<LeftAttacker>,
+}
+
+/// An attacker as it last existed on the battlefield (CR 608.2h).
+#[derive(Clone, Debug)]
+struct LeftAttacker {
+    id: ObjId,
+    /// Its zone-change count there, and the turn.
+    zcc: u32,
+    turn: u32,
+    /// The waiting trigger's controller, and what `w4p4_sharing_with` gave for them.
+    p: PlayerId,
+    sharing: Vec<(PlayerId, usize)>,
 }
 
 impl Game {
@@ -123,7 +137,11 @@ impl Game {
             }
             W4cLooks2Effect::NoteTypesOfAttacker => {
                 if let Some(c) = item.extra {
-                    self.w4p4_note_sharing(p, c);
+                    let was = |l: &&LeftAttacker| (l.id, l.zcc as i32, l.p) == (c, item.amount, p);
+                    match self.w4p4.looks2.left.iter().find(was) {
+                        Some(l) => self.w4p4.sharing = l.sharing.clone(), // CR 608.2h
+                        None => self.w4p4_note_sharing(p, c),
+                    }
                 }
             }
             W4cLooks2Effect::DamageYouPerCardSeen => {
@@ -317,7 +335,31 @@ impl Game {
         self.w4p4.looks2.on |= needs(d) || d.back.as_deref().is_some_and(needs);
     }
 
-    /// Creature `c` was declared as an attacker.
+    /// `c` is about to leave the battlefield: what a waiting trigger about it as an attacker needs.
+    pub(super) fn w4c_looks2_leaving(&mut self, c: ObjId) {
+        let (zcc, turn) = (self.obj(c).zcc, self.turn);
+        let mut who: Vec<PlayerId> = Vec::new();
+        for t in self.items.iter().chain(&self.triggered) {
+            let about = t.extra == Some(c) && t.amount == zcc as i32;
+            if about && matches!(t.kind, StackKind::Trigger(_)) && !who.contains(&t.controller) {
+                who.push(t.controller);
+            }
+        }
+        for p in who {
+            let sharing = self.w4p4_sharing_with(p, c);
+            let left = &mut self.w4p4.looks2.left;
+            left.retain(|l| l.turn == turn); // no trigger waits longer
+            left.push(LeftAttacker {
+                id: c,
+                zcc,
+                turn,
+                p,
+                sharing,
+            });
+        }
+    }
+
+    /// Creature `c` was declared as an attacker. The triggers' amount is its zone-change count.
     pub(super) fn w4c_looks2_attacks(&mut self, c: ObjId) {
         let host = Some((c, self.obj(c).zcc));
         for e in self.battlefield.clone() {
@@ -330,6 +372,7 @@ impl Game {
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
                         extra: Some(c),
+                        amount: self.obj(c).zcc as i32,
                         source_zcc: Some(self.obj(e).zcc),
                         ..Game::casting(e, self.obj(e).controller)
                     });

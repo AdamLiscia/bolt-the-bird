@@ -378,8 +378,9 @@ pub struct W4cP4State {
     /// While `MaySacrificeOneThatHit` waits for an answer: its source and amount (which trigger), and
     /// the creatures that could be sacrificed.
     may_sacrifice: Option<(ObjId, i32, Vec<ObjId>)>,
-    /// Library cards that share a creature type with the creature just sacrificed.
-    sharing: Vec<ObjId>,
+    /// The cards, by owner and definition, that share a creature type with the creature just sacrificed.
+    /// Not by object: a guess (`Game::determinize`) deals the hidden ones anew.
+    pub(super) sharing: Vec<(PlayerId, usize)>,
     about: Vec<W4cP4About>,
     next_about: i32,
     /// Delayed "at the beginning of the next end step" triggers: (source, trigger, controller,
@@ -456,7 +457,10 @@ impl Game {
             }
             // A card's mana value counts its X as 0 (CR 202.3e).
             W4cP4Match::ManaValueAtMost(n) => d.cost.mana_value() as usize <= self.w4p4_count(item, n),
-            W4cP4Match::SharesTypeWithSacrificed => self.w4p4.sharing.contains(&c),
+            W4cP4Match::SharesTypeWithSacrificed => {
+                let o = self.obj(c);
+                self.w4p4.sharing.contains(&(o.owner, o.def))
+            }
             W4cP4Match::Not(m) => !self.w4p4_matches(item, c, *m),
             W4cP4Match::All(ms) => ms.iter().all(|&m| self.w4p4_matches(item, c, m)),
             W4cP4Match::AnyOf(ms) => ms.iter().any(|&m| self.w4p4_matches(item, c, m)),
@@ -1277,13 +1281,41 @@ impl Game {
         self.sacrificed(c, p);
     }
 
-    /// Compares creature `c` with `p`'s library now ([`W4cP4Match::SharesTypeWithSacrificed`]).
+    /// Compares creature `c` with `p`'s cards now ([`W4cP4Match::SharesTypeWithSacrificed`]).
     pub(super) fn w4p4_note_sharing(&mut self, p: PlayerId, c: ObjId) {
-        let lib = self.players[p].library.iter().copied();
-        self.w4p4.sharing = lib
-            .chain([c]) // it could go to the library instead of dying
-            .filter(|&x| self.w4p4_shares_creature_type(c, x))
-            .collect();
+        self.w4p4.sharing = self.w4p4_sharing_with(p, c);
+    }
+
+    /// The cards `p` owns, wherever they are, that share a creature type with creature `c` as it is now.
+    pub(super) fn w4p4_sharing_with(&self, p: PlayerId, c: ObjId) -> Vec<(PlayerId, usize)> {
+        let plain = |o: &Object| !o.face_down && !matches!(o.zone, Zone::Battlefield | Zone::Stack);
+        let typed = self.w4p4_shares_creature_type(c, c); // it has a creature type at all
+        let (mut seen, mut sharing) = (Vec::new(), Vec::new());
+        // A card outside the battlefield is asked itself. One that's only there may have other types
+        // there than it would have in the library: its printed ones.
+        for outside in [true, false] {
+            for o in self
+                .objects
+                .iter()
+                .filter(|o| o.owner == p && plain(o) == outside)
+            {
+                if seen.contains(&o.def) {
+                    continue;
+                }
+                seen.push(o.def);
+                let d = &self.defs[o.def];
+                let printed = |s: &String| creature_type(s) && self.has_subtype(c, s);
+                let shares = if outside {
+                    self.w4p4_shares_creature_type(c, o.id)
+                } else {
+                    (d.changeling && typed) || d.subtypes.iter().any(printed)
+                };
+                if shares {
+                    sharing.push((p, o.def));
+                }
+            }
+        }
+        sharing
     }
 
     fn w4p4_shares_creature_type(&self, a: ObjId, b: ObjId) -> bool {
