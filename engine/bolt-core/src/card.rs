@@ -601,6 +601,8 @@ pub struct Activated {
     /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
     /// a permanent": any permanent you control.
     pub lppa_sacrifice_any_permanent: bool,
+    /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
+    pub w3c_h: W3cHCost,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -4313,6 +4315,8 @@ pub struct LpPbExt {
     /// Minn, Wily Illusionist (pool-grow r13): its "Whenever an Illusion you control dies" trigger
     /// learns that creature's power as it last existed (the trigger's amount).
     pub g13_minn: bool,
+    /// Core lane H: counter operations (game/w3c_h.rs).
+    pub w3c_h: W3cHExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -4801,4 +4805,49 @@ pub struct LpPcExt {
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)
     pub lands_extra_any_while_monarch: bool,
+}
+
+/// Core lane H: the counters and energy an activated ability's cost asks for (CR 118.3, 122.1).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct W3cHCost {
+    /// "Remove N [kind] counters from this".
+    pub remove: Option<(crate::effect::W3cHKinds, u8)>,
+    /// "Remove X [kind] counters from this": X from what's there (`Action::ActivateX`).
+    pub remove_x: Option<crate::effect::W3cHKinds>,
+    /// "Remove all [kind] counters from this"; X is how many.
+    pub remove_all: Option<crate::effect::W3cHKinds>,
+    /// "Remove a counter from another creature you control": the creature, then the kind.
+    pub from_another_creature: bool,
+    /// "Pay X {E}" (`Action::ActivateX`).
+    pub energy_x: bool,
+    /// "Costs {1} less to activate for each [kind] counter on this".
+    pub less_per: Option<crate::effect::W3cHKinds>,
+}
+
+impl W3cHCost {
+    /// Whether X is chosen from counters or energy.
+    pub fn takes_x(&self) -> bool {
+        self.remove_x.is_some() || self.remove_all.is_some() || self.energy_x
+    }
+}
+
+/// Core lane H's static text on a card (game/w3c_h.rs).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct W3cHExt {
+    /// Turns the lane's hooks on; every card using the lane sets it.
+    pub on: bool,
+    /// "Enters with N [kind] counters on it."
+    pub enters_with: Option<(crate::effect::W3cHKinds, u8)>,
+    /// "Enters with a [kind] counter on it if you cast it from your hand."
+    pub enters_with_if_cast_from_hand: Option<crate::effect::W3cHKinds>,
+    /// "Enters with N +1/+1 counters on it if you didn't cast it from your hand."
+    pub enters_plus_unless_cast_from_hand: u8,
+    /// "As this enters, remove all counters from all permanents. It enters with a +1/+1 counter on
+    /// it for each counter removed this way."
+    pub enters_taking_all_counters: bool,
+    /// "Can't be blocked as long as defending player has a rad counter."
+    pub unblockable_if_defender_has_rad: bool,
+    /// "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from
+    /// this creature."
+    pub phantom: bool,
 }

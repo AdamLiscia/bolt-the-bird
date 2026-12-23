@@ -302,6 +302,8 @@ pub struct Filter {
     /// pool-grow round 4 (The Lord of Pain): "another target player", a player other than the
     /// trigger's `about` player (the caster), in `Game::slot_ok`.
     pub lppa_not_about: bool,
+    /// Core lane H: a permanent with a counter of this kind on it (Liliana, Death Wielder).
+    pub w3ch_counter: Option<W3cHKinds>,
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
@@ -484,6 +486,7 @@ impl Filter {
         lppa_power_at_most_first_target: false,
         lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
+        w3ch_counter: None,
         lppa_not_commander: false,
     };
 
@@ -4142,6 +4145,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
+    LaneW3cH(W3cHEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -4913,6 +4918,8 @@ pub enum Scope {
     G9OtherYourUntappedCreatures,
     /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
     G9OtherYourArtifacts,
+    /// Core lane H: other creatures you control with a counter of any kind on them.
+    W3cHOtherYourCreaturesWithCounters,
 }
 
 /// What a scaled static ability counts.
@@ -5000,6 +5007,8 @@ pub enum Scale {
     GrPdCreatureOrEnchantmentYouControl,
     /// pool-grow round 10 (Enigma Drake, Haughty Djinn): instant and sorcery cards in your graveyard.
     LpPaInstantSorceryInYourGraveyard,
+    /// Core lane H: "for each [kind] counter on" the source.
+    W3cHPerCounterOnSource(W3cHKinds),
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5478,6 +5487,10 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Core lane H: the count is at least this (game/w3c_h.rs).
+    W3cHAtLeast(W3cHCount, i32),
+    /// Core lane H: the count is less than this (game/w3c_h.rs).
+    W3cHLessThan(W3cHCount, i32),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6496,6 +6509,8 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Core lane H's counter triggers (game/w3c_h.rs).
+    W3cH(W3cHWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -8780,4 +8795,182 @@ pub enum LpPcEffect {
     /// Cruel Entertainment: target player (slot 0) controls target player (slot 1) during the
     /// second's next turn, and the second controls the first during the first's next turn (CR 722).
     ControlEachOthersNextTurn,
+}
+
+/// Core lane H: which kinds of counters (CR 122.1) something means.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHKinds {
+    /// Counters of every kind.
+    Any,
+    /// The kind with this number in `Game::counter_kinds_on`.
+    One(u8),
+    /// A keyword counter (CR 122.1b).
+    Keyword(Keywords),
+}
+
+impl W3cHKinds {
+    pub const PLUS: W3cHKinds = W3cHKinds::One(0);
+    pub const MINUS: W3cHKinds = W3cHKinds::One(1);
+    pub const STUN: W3cHKinds = W3cHKinds::One(2);
+    pub const QUEST: W3cHKinds = W3cHKinds::One(8);
+    /// The card's own named kind (`Object::kind_counters`: charge, corpse, flood, ...).
+    pub const OWN: W3cHKinds = W3cHKinds::One(9);
+    pub const TIME: W3cHKinds = W3cHKinds::One(11);
+    pub const SHIELD: W3cHKinds = W3cHKinds::One(12);
+    pub const LOYALTY: W3cHKinds = W3cHKinds::One(13);
+}
+
+/// Core lane H: a group of permanents an effect names without targeting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHSet {
+    /// Those a filter matches (its `other` leaves out the source).
+    Filter(&'static Filter),
+    /// Modified creatures you control (CR 700.9).
+    YourModifiedCreatures,
+    YourColorlessCreatures,
+    /// Creatures you control that didn't attack or enter this turn.
+    YourCreaturesThatStayedBack,
+}
+
+/// Core lane H: where counters are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHFrom {
+    Source,
+    Slot(u8),
+    Among(W3cHSet),
+}
+
+/// Core lane H: a number an effect or condition reads as it needs it. A permanent that has left the
+/// battlefield counts as it last existed there (CR 608.2h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHCount {
+    OnSource(W3cHKinds),
+    OnSlot(u8, W3cHKinds),
+    /// On the object the trigger is about (`StackItem::extra`).
+    OnEventObject(W3cHKinds),
+    SourcePower,
+    /// Your experience counters.
+    Experience,
+    /// Your energy counters.
+    Energy,
+    /// Rad counters "that player" has.
+    RadOfThatPlayer,
+    /// The spell's or ability's X.
+    X,
+    HalfXRoundedUp,
+    /// The counters removed, moved or paid by this resolution's last such effect.
+    Removed,
+    /// The trigger's amount.
+    EventAmount,
+    /// How many permanents are in the set.
+    Size(W3cHSet),
+    CountersAmong(W3cHSet, W3cHKinds),
+    ManaValueOfSlot(u8),
+    /// The attacking creatures less the quest counters on the source.
+    AttackersPastQuestCounters,
+    /// 1 if a counter was put on the source this turn.
+    CounterPutOnSourceThisTurn,
+    CreaturesEnteredUnderYouThisTurn,
+    /// Always this number.
+    Fixed(i32),
+}
+
+/// Core lane H's triggers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHWhen {
+    /// "Whenever a [nontoken] creature [whose] controls with a [kind] counter on it dies", the
+    /// source included. The creature is `StackItem::extra` (and a `triggering` first slot), the
+    /// number of those counters the amount.
+    CreatureDiesWith {
+        whose: Controller,
+        nontoken: bool,
+        kinds: W3cHKinds,
+    },
+    /// "Whenever another permanent you control leaves the battlefield, if it had counters on it".
+    AnotherPermanentYouControlLeavesWithCounters,
+    /// "Whenever a creature you control with a [kind] counter on it attacks".
+    YourCreatureWithAttacks(W3cHKinds),
+    /// "Whenever an artifact creature you control attacks" ("that creature": a `triggering` slot).
+    YourArtifactCreatureAttacks,
+    /// "Whenever you put one or more +1/+1 counters on a creature you control"; the amount is how
+    /// many, `StackItem::extra` the creature.
+    YouPutPlusCountersOnYourCreature,
+    /// "Whenever a creature you control with power N or less enters", the source included.
+    YourCreatureEntersWithPowerAtMost(i32),
+}
+
+/// Core lane H's effects ([`Effect::LaneW3cH`], game/w3c_h.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cHEffect {
+    /// `e` with its amount (or X) the count as this resolves; nothing if that's zero.
+    With { count: W3cHCount, e: &'static Effect },
+    /// `e`, as many times as the count.
+    Repeat { count: W3cHCount, e: &'static Effect },
+    /// "If [count] is at least N, `then`. Otherwise, `otherwise`."
+    If {
+        count: W3cHCount,
+        at_least: i32,
+        then: &'static [Effect],
+        otherwise: &'static [Effect],
+    },
+    /// "You may [then]", offered while the count is at least N; the effects after go on either way.
+    May {
+        count: W3cHCount,
+        at_least: i32,
+        then: &'static [Effect],
+    },
+    /// "You may pay N {E}. If you do, `then`."
+    MayPayEnergy { n: W3cHCount, then: &'static [Effect] },
+    /// "You may pay one or more {E}. If you do, `then`" (`W3cHCount::Removed`: how much).
+    MayPayAnyEnergy { then: &'static [Effect] },
+    /// Put `n` counters of one kind.
+    Put { on: W3cHFrom, kind: W3cHKinds, n: i32 },
+    /// "Put your choice of a ... counter on" it.
+    PutChoice {
+        on: W3cHFrom,
+        kinds: &'static [W3cHKinds],
+    },
+    /// `n` +1/+1 counters on each permanent in the set; `untap`: then untap those.
+    PutEach { set: W3cHSet, n: i32, untap: bool },
+    /// Each permanent in the set gets +P/+T and gains the keywords until end of turn.
+    PumpEach {
+        set: W3cHSet,
+        power: i32,
+        toughness: i32,
+        keywords: Keywords,
+    },
+    /// Remove all counters of these kinds. A player in the slot loses all of theirs.
+    RemoveAll { from: W3cHFrom, kinds: W3cHKinds },
+    /// Remove `n` counters, or up to `n`: you choose which.
+    Remove {
+        from: W3cHFrom,
+        kinds: W3cHKinds,
+        n: u8,
+        up_to: bool,
+    },
+    /// "Remove a [kind] counter from each of any number of" the set.
+    RemoveOneFromEachOfAny { set: W3cHSet, kinds: W3cHKinds },
+    /// "Remove all but `keep` [kind] counters from" the source.
+    RemoveAllBut { kinds: W3cHKinds, keep: i32 },
+    /// "Move all counters from [slot] onto [slot]" (CR 122.5).
+    MoveAll { from: u8, to: u8 },
+    /// "Move any number of [kind] counters from [set] onto" the source.
+    MoveAnyOntoSource { set: W3cHSet, kind: W3cHKinds },
+    /// "Move a [kind] counter from" the source "onto" the slot, where that kind is numbered
+    /// `becomes` (a loyalty counter on a noncreature artifact is its own named kind).
+    MoveOneFromSource {
+        kind: W3cHKinds,
+        to: u8,
+        becomes: W3cHKinds,
+    },
+    /// "Double the number of each kind of counter on" it.
+    DoubleEachKind { on: W3cHFrom },
+    /// "Double the number of each kind of counter you have."
+    DoubleYourOwn,
+    /// Create that many `def` tokens; `attacking`: tapped and attacking.
+    Tokens {
+        count: W3cHCount,
+        def: usize,
+        attacking: bool,
+    },
 }
