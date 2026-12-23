@@ -40504,6 +40504,18 @@ impl Game {
 
     // ---------------------------------------------------------------- turn structure
 
+    /// The most recently created additional combat phase begins next (CR 500.8).
+    fn next_extra_combat(&mut self) -> Step {
+        self.extra_combat_resume = self.extra_combats.pop();
+        self.extra_main_resume = None;
+        let at = self.extra_combats.len();
+        if let Some(k) = self.extra_combats_untap_only.iter().position(|&i| i == at) {
+            self.extra_combats_untap_only.remove(k);
+            self.combat_untap_only = true;
+        }
+        Step::BeginCombat
+    }
+
     fn end_step(&mut self) {
         // The active player left (CR 800.4j): the turn goes on to its end without an active
         // player; `enter` skips their turn-based actions (game/seats.rs `no_active_player`).
@@ -40526,16 +40538,7 @@ impl Game {
             Step::Upkeep => Step::Draw,
             Step::Draw => Step::Main1,
             // CR 500.8: an additional combat phase comes right after this main phase.
-            Step::Main1 | Step::Main2 if !self.extra_combats.is_empty() => {
-                self.extra_combat_resume = self.extra_combats.pop();
-                self.extra_main_resume = None;
-                let at = self.extra_combats.len();
-                if let Some(k) = self.extra_combats_untap_only.iter().position(|&i| i == at) {
-                    self.extra_combats_untap_only.remove(k);
-                    self.combat_untap_only = true;
-                }
-                Step::BeginCombat
-            }
+            Step::Main1 | Step::Main2 if !self.extra_combats.is_empty() => self.next_extra_combat(),
             Step::Main1 => Step::BeginCombat,
             Step::BeginCombat => Step::DeclareAttackers,
             Step::DeclareAttackers => {
@@ -40563,9 +40566,14 @@ impl Game {
             Step::FirstStrikeDamage => Step::CombatDamage,
             Step::CombatDamage => Step::EndCombat,
             Step::EndCombat if self.combat_untap_only && self.combats_after_this_phase == 0 => {
-                // Moraug's combat: no additional main phase; on to what came next.
+                // Moraug's combat: no additional main phase; on to what came next. That's another
+                // additional combat created in the same main phase, if there's one (CR 500.8).
                 self.combat_untap_only = false;
-                self.extra_combat_resume.take().unwrap_or(Step::Main2)
+                if self.extra_combats.is_empty() {
+                    self.extra_combat_resume.take().unwrap_or(Step::Main2)
+                } else {
+                    self.next_extra_combat()
+                }
             }
             Step::EndCombat if self.combats_after_this_phase > 0 => {
                 self.combats_after_this_phase -= 1;
