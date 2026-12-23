@@ -591,6 +591,137 @@ fn existing_cards_play_the_same_with_the_hooks_on() {
     }
 }
 
+/// Everything on the table and what's offered, as text.
+fn table(g: &Game) -> String {
+    let objects: Vec<_> = g
+        .objects
+        .iter()
+        .map(|o| (o.id, o.def, o.zone, o.controller, o.tapped, o.counters, o.damage))
+        .collect();
+    let live: Vec<_> = (0..g.n_players())
+        .flat_map(|p| g.permanents(p))
+        .map(|c| (c, g.power(c), g.toughness(c), format!("{:?}", g.keywords(c))))
+        .collect();
+    let now = (g.pending, g.step, g.turn, life(g), g.legal_actions());
+    format!("{now:?} {objects:?} {live:?}")
+}
+
+/// Player 0 does `a`, which has to be legal; what follows is answered with `f`, else the first
+/// legal action. Every state on the way goes to `log`.
+fn note(g: &mut Game, log: &mut Vec<String>, a: Action, mut f: impl FnMut(&Game) -> Option<Action>) {
+    assert!(g.legal_actions().contains(&a), "{a:?} at {:?}", g.pending);
+    act(g, a);
+    log.push(table(g));
+    run(g, |g| {
+        log.push(table(g));
+        f(g).filter(|a| g.legal_actions().contains(a)).unwrap_or(first(g))
+    });
+    log.push(table(g));
+}
+
+/// Existing cards that each reach one of this lane's hooks (game/w3c_f.rs), at `n` seats.
+fn tour(n: usize, on: bool) -> Vec<String> {
+    let mut g = game_with(n, 12);
+    g.multi_combat = n > 2;
+    g.w3cf.on = on;
+    let mut log = Vec::new();
+    let at = |t| move |_: &Game| Some(Action::Target(Target::Object(t)));
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let bear = put(&mut g, 0, "Llanowar Elves");
+    let far = far(n);
+    let wall = put(&mut g, far, "Llanowar Elves");
+    // A target chosen (valiant's hook), then a copy of the spell (demonstrate's).
+    let s = hand(&mut g, 0, "Shock");
+    let copy = hand(&mut g, 0, "Twincast");
+    act(&mut g, Action::Cast(s));
+    act(&mut g, Action::Target(Target::Player(far)));
+    note(&mut g, &mut log, Action::Cast(copy), at(s));
+    let s = hand(&mut g, 0, "Expedite");
+    note(&mut g, &mut log, Action::Cast(s), at(bear));
+    // A creature sacrificed and gone; lands discarded.
+    let s = hand(&mut g, 0, "Village Rites");
+    let a = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| *a == Action::CastWith(s, elf) || *a == Action::Cast(s))
+        .unwrap();
+    note(&mut g, &mut log, a, |_| Some(Action::Pick(elf)));
+    let s = hand(&mut g, 0, "Faithless Looting");
+    note(&mut g, &mut log, Action::Cast(s), |_| None);
+    // An additional cost paid any number of times, no squad.
+    let s = hand(&mut g, 0, "Everflowing Chalice");
+    note(&mut g, &mut log, Action::CastX(s, 2), |_| None);
+    // A creature spell copied, its copy a token.
+    let engine = put(&mut g, 0, "Lithoform Engine");
+    let jug = hand(&mut g, 0, "Juggernaut");
+    act(&mut g, Action::Cast(jug));
+    note(&mut g, &mut log, Action::Activate(engine, 2), at(jug));
+    assert_eq!(named(&g, 0, "Juggernaut").len(), 2);
+    // Convoke, an ability of a card in a graveyard, and connive.
+    for land in ["Plains", "Swamp", "Mountain"] {
+        for _ in 0..8 {
+            put(&mut g, 0, land); // the generic costs above may have used up a color
+        }
+    }
+    let s = hand(&mut g, 0, "Conclave Tribunal");
+    note(&mut g, &mut log, Action::Cast(s), at(wall));
+    let bones = graveyard(&mut g, 0, "Reassembling Skeleton");
+    note(&mut g, &mut log, Action::Activate(bones, 0), |_| None);
+    let bird = put(&mut g, 0, "Ledger Shredder");
+    for _ in 0..2 {
+        let s = hand(&mut g, 0, "Expedite");
+        note(&mut g, &mut log, Action::Cast(s), at(bird));
+    }
+    // The legend rule.
+    for _ in 0..2 {
+        put(&mut g, 0, "Ms. Bumbleflower");
+    }
+    let s = hand(&mut g, 0, "Expedite");
+    note(&mut g, &mut log, Action::Cast(s), at(bear));
+    assert_eq!(named(&g, 0, "Ms. Bumbleflower").len(), 1);
+    // What a search guesses for each player.
+    for viewer in 0..n {
+        let mut h = g.clone();
+        h.determinize(viewer, 5);
+        log.push(table(&h));
+    }
+    // Attacks that have to be made, blocks, combat damage, the end step, and the turns after.
+    for _ in 0..n {
+        put(&mut g, far, "Llanowar Elves");
+    }
+    let turn = g.turn;
+    let mut hit = false;
+    while g.turn < turn + n as u32 + 1 {
+        let l = g.legal_actions();
+        let attack = |a: &&Action| match n {
+            2 => matches!(a, Action::Attack(_)),
+            _ => matches!(a, Action::AttackPlayer(_, q) if *q == far),
+        };
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareAttackers(0) => *l.iter().find(attack).unwrap_or(&l[l.len() - 1]),
+            Pending::DeclareAttackers(_) if l.contains(&Action::FinishAttacks) => Action::FinishAttacks,
+            _ => l[0],
+        };
+        act(&mut g, a);
+        log.push(table(&g));
+        hit |= g.players[far].life < 36;
+    }
+    assert!(hit, "combat damage was dealt");
+    log
+}
+
+#[test]
+fn each_hook_leaves_existing_cards_as_they_were() {
+    for n in [2, 4] {
+        let (off, on) = (tour(n, false), tour(n, true));
+        assert_eq!(off.len(), on.len());
+        for (i, (a, b)) in off.iter().zip(&on).enumerate() {
+            assert!(a == b, "{n} seats, state {i}:\n{a}\n{b}");
+        }
+    }
+}
+
 #[test]
 fn only_this_lanes_cards_open_its_gate() {
     let pool = set("CMD").unwrap();

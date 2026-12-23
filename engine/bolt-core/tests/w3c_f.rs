@@ -497,6 +497,59 @@ fn offering_is_optional_reduces_the_cost_and_gives_flash() {
     }
 }
 
+#[test]
+fn offerings_hybrid_symbols_come_off_as_the_half_that_takes_more() {
+    // CR 702.48c, 118.7e: colored mana comes off mana of that color, what's left over off
+    // generic. (the spell's cost, the sacrificed Rat's, lands that pay the rest, lands of
+    // another color that don't)
+    type Case<'a> = (&'a str, &'a str, &'a [Color], Option<&'a [Color]>);
+    let cases: [Case; 5] = [
+        // Only the second half of the pair helps: {B} comes off, {1} is left.
+        ("{1}{B}", "{W/B}", &[Color::White], None),
+        // Only the first does.
+        ("{1}{W}", "{W/B}", &[Color::Black], None),
+        // Nothing generic for the {W} half to take: the {B} half takes it all.
+        ("{B}", "{W/B}", &[], None),
+        // Two symbols, each as the half that helps: {1} is left.
+        ("{1}{W}{B}", "{W/B}{W/B}", &[Color::Red], None),
+        // Neither half is in the cost: generic, and the {R} is still to pay.
+        ("{1}{R}", "{W/B}", &[Color::Red], Some(&[Color::White])),
+    ];
+    let colors = [Color::White, Color::Black, Color::Red];
+    for (cost, offered, pays, short) in cases {
+        let mut patron = CardDef::creature("Patron", cost, 6, 6, Keywords::NONE);
+        patron.mana_ext.w3c_f.offering = Some(bolt_core::Offering::Subtype("Rat"));
+        let mut rat = CardDef::creature("Rat", offered, 1, 1, Keywords::NONE);
+        rat.subtypes = vec!["Rat".into()];
+        let castable = |lands: &[Color]| {
+            let mut extra = vec![patron.clone(), rat.clone()];
+            extra.extend(colors.map(|c| CardDef::basic_land("Land", c)));
+            let mut g = game_of(2, 0, extra);
+            let r = put(&mut g, 0, X + 1);
+            for land in lands {
+                let k = colors.iter().position(|c| c == land).unwrap();
+                put(&mut g, 0, X + 2 + k);
+            }
+            let c = card(&mut g, 0, X, Zone::Hand);
+            let a = Action::CastWith(c, r);
+            if !g.legal_actions().contains(&a) {
+                return false;
+            }
+            act(&mut g, a);
+            run(&mut g, first);
+            assert_eq!(g.obj(c).zone, Zone::Battlefield);
+            true
+        };
+        assert!(castable(pays), "{cost} less {offered}");
+        if let Some((_, fewer)) = pays.split_last() {
+            assert!(!castable(fewer), "{cost} less {offered} isn't free");
+        }
+        if let Some(short) = short {
+            assert!(!castable(short), "{cost} less {offered}: the color stays");
+        }
+    }
+}
+
 // ---- Backup (CR 702.165) ----
 
 #[test]
