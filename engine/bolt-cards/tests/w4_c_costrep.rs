@@ -855,7 +855,8 @@ fn mariposa_is_seen_entering_tapped_or_untapped() {
         assert!(g.items.is_empty() && g.triggered.is_empty(), "nothing saw it yet");
         act(&mut g, if yes { Action::Yes } else { Action::No });
         assert_eq!(g.obj(base).tapped, yes);
-        let saw = !g.items.is_empty() || !g.triggered.is_empty();
+        let saw =
+            !g.items.is_empty() || !g.triggered.is_empty() || matches!(g.pending, Pending::ChooseTarget(_));
         assert_eq!(saw, yes, "Amulet of Vigor sees it enter tapped");
         settle(&mut g);
         assert!(!g.obj(base).tapped);
