@@ -794,6 +794,12 @@ fn empowered_with(seats: usize, card: &str, p: usize, other: &str) -> (Vec<i32>,
     let mut asked = 0;
     cast_with(&mut g, c, |g| {
         assert_eq!(g.pending, Pending::Decide(0), "{card}");
+        let kind = g.lppb.g13.pick.as_ref().map(|k| format!("{:?}", k.kind));
+        assert_eq!(
+            kind.as_deref(),
+            Some("JaceToken"),
+            "{card}: the question players know"
+        );
         asked += 1;
         first(g)
     });

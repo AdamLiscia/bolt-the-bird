@@ -76,6 +76,8 @@ pub enum G13PickKind {
     ChooseType,
     /// Plague of Vermin: `Mode(i)`, how much life `player` pays this time around.
     PayLife,
+    /// Empower Jace: the Jace token you control that gets the loyalty counters.
+    JaceToken,
 }
 
 /// A run of `Pick`s from `cards` (each at most once), up to `max`, with `No` to stop when
@@ -106,6 +108,8 @@ pub struct G13Pick {
     pub paid: Vec<i32>,
     pub any_paid: bool,
     pub next: Vec<PlayerId>,
+    /// Empower Jace: the loyalty counters to put.
+    pub n: i32,
 }
 
 impl G13Pick {
@@ -134,6 +138,7 @@ impl G13Pick {
             paid: Vec::new(),
             any_paid: false,
             next: Vec::new(),
+            n: 0,
         }
     }
 }
@@ -177,6 +182,13 @@ impl Game {
                 why: LpPbWhy::G13Pick,
             },
         );
+    }
+
+    /// Empower Jace (game/w4c_want1.rs): `p` chooses which of `jaces` gets the `n` loyalty counters.
+    pub(super) fn g13_ask_jace(&mut self, src: ObjId, p: PlayerId, jaces: Vec<ObjId>, n: i32) {
+        let mut k = G13Pick::new(G13PickKind::JaceToken, src, p, jaces, 1, false);
+        k.n = n;
+        self.g13_start(k);
     }
 
     /// Starts `k`: asks its first question, or finishes at once when there's nothing to choose.
@@ -422,6 +434,11 @@ impl Game {
                         }
                         self.create_token(q, k.token);
                     }
+                }
+            }
+            G13PickKind::JaceToken => {
+                if let Some(&jace) = k.chosen.first() {
+                    self.w4cw1_loyalty(p, jace, k.n); // game/w4c_want1.rs
                 }
             }
         }

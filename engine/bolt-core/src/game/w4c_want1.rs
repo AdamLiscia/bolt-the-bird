@@ -5,7 +5,7 @@
 //! Chandra, Chill of Compliance's abilities.
 //!
 //! The only question asked is which of several Jace tokens gets the counters: `Decision::LpPbAsk`
-//! with `LpPbWhy::W4cWant1Jace`. Every hook looks at state that only this lane's effects set, or at
+//! with `LpPbWhy::G13Pick` (`G13PickKind::JaceToken`, game/grow13.rs). Every hook looks at state that only this lane's effects set, or at
 //! [`W4cWant1Ext`], so a game without these cards runs as before.
 
 use super::*;
@@ -69,8 +69,6 @@ struct Watch {
 /// Lane want1's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cWant1State {
-    /// Which Jace token gets the counters: (you, the tokens on offer, the counters).
-    pick: Option<(PlayerId, Vec<ObjId>, i32)>,
     /// The turn in which each player may activate their Jaces at instant speed.
     jaces_turn: [u32; MAX_SEATS],
     watches: Vec<Watch>,
@@ -95,18 +93,7 @@ impl Game {
                     [] => {}
                     &[jace] => self.w4cw1_loyalty(p, jace, n),
                     _ if n <= 0 => {}
-                    _ => {
-                        self.w4cw1.pick = Some((p, jaces, n));
-                        let why = LpPbWhy::W4cWant1Jace;
-                        self.ask(
-                            p,
-                            Decision::LpPbAsk {
-                                source: item.source,
-                                player: p,
-                                why,
-                            },
-                        );
-                    }
+                    _ => self.g13_ask_jace(item.source, p, jaces, n), // game/grow13.rs
                 }
             }
             W4cWant1Effect::JacesAtInstantSpeed => self.w4cw1.jaces_turn[p] = self.turn,
@@ -200,7 +187,7 @@ impl Game {
     }
 
     /// `p` puts `n` loyalty counters on `jace`.
-    fn w4cw1_loyalty(&mut self, p: PlayerId, jace: ObjId, n: i32) {
+    pub(super) fn w4cw1_loyalty(&mut self, p: PlayerId, jace: ObjId, n: i32) {
         if n <= 0 || self.obj(jace).zone != Zone::Battlefield || self.cant_have_counters(jace) {
             return;
         }
@@ -209,18 +196,6 @@ impl Game {
         self.obj_mut(jace).loyalty += n;
         self.counters_placed(p, n);
         self.counter_put_on(jace);
-    }
-
-    /// `LpPbWhy::W4cWant1Jace`'s answers.
-    pub(super) fn w4cw1_legal(&self) -> Vec<Action> {
-        let pick = self.w4cw1.pick.as_ref();
-        pick.map_or(Vec::new(), |k| k.1.iter().map(|&j| Action::Pick(j)).collect())
-    }
-
-    pub(super) fn w4cw1_decide(&mut self, a: Action) {
-        if let (Some((p, _, n)), Action::Pick(jace)) = (self.w4cw1.pick.take(), a) {
-            self.w4cw1_loyalty(p, jace, n);
-        }
     }
 
     /// Whether `p` may activate loyalty abilities of their Jaces any time they could cast an instant.

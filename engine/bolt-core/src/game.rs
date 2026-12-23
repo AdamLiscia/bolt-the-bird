@@ -2683,9 +2683,6 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
-    /// Empower Jace (push 4 core lane want1, game/w4c_want1.rs): `Pick` the Jace token that gets the
-    /// loyalty counters.
-    W4cWant1Jace,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,

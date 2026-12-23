@@ -2,8 +2,7 @@
 # Chandra, Chill of Compliance; Loyal Tutor; Countersculpt; Way of the Mind Sculptor). Their hooks read only what
 # these cards set. The live cards that change are the older ones that empower Jace (now the same code as the new
 # ones, game/w4c_want1.rs), and only with Doubling Season, Lae'zel, Vlaakith's Champion or Vorinclex, Monstrous
-# Raider in play, or an effect that stops counters. The question which Jace token is now asked with the reason
-# `W4cWant1Jace` instead of `G13Pick`; the answers are the same.
+# Raider in play, or an effect that stops counters. The question which Jace token is asked as before.
 Fatehold Charm	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
 Plan for All Outcomes	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
 Way of the Necromancer	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
