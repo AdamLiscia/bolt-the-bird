@@ -17508,9 +17508,13 @@ impl Game {
                 // Medomai the Ageless: "can't attack during extra turns."
                 && !(self.in_extra_turn && self.def_of(id).cant_attack_during_extra_turns)
                 && !self.cant_attack_until.iter().any(|&(x, zcc, until)| x == id && zcc == o.zcc && self.turn < until)
-                && (!self.def_of(id).fights_only_with_blessing || self.city_blessing[o.controller])
+                && (!self.def_of(id).fights_only_with_blessing
+                    || self.city_blessing[o.controller]
+                    || self.lost_abilities(id))
                 && self.g9_fights_ok(id) // Topiary Stomper (game/grow9.rs)
-                && (!self.def_of(id).fights_only_if_creature_died || self.creature_died_under[o.controller])
+                && (!self.def_of(id).fights_only_if_creature_died
+                    || self.creature_died_under[o.controller]
+                    || self.lost_abilities(id))
                 && self.t8_descend_ok(id) // The Ancient One
                 && self.lppc_fights_ok(id) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
                 && !self.lps_cant_attack_or_block(id) // Heliod's Punishment (game/lp_s.rs)
@@ -17787,12 +17791,15 @@ impl Game {
         if self.not_blocked_by_color_now(blocker, attacker) {
             return false; // Skrelv, Defector Mite (lane T)
         }
-        if self.def_of(blocker).cant_block
+        // A creature that lost its abilities lost these restrictions too (CR 613.1f).
+        if (self.def_of(blocker).cant_block && !self.lost_abilities(blocker))
             || !self.g9_fights_ok(blocker) // Topiary Stomper (game/grow9.rs)
             || (self.def_of(blocker).fights_only_with_blessing
-                && !self.city_blessing[self.obj(blocker).controller])
+                && !self.city_blessing[self.obj(blocker).controller]
+                && !self.lost_abilities(blocker))
             || (self.def_of(blocker).fights_only_if_creature_died
-                && !self.creature_died_under[self.obj(blocker).controller])
+                && !self.creature_died_under[self.obj(blocker).controller]
+                && !self.lost_abilities(blocker))
             || !self.t8_descend_ok(blocker) // The Ancient One
             || !self.lppc_fights_ok(blocker) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
             || self.is_decayed(blocker)
@@ -17819,7 +17826,7 @@ impl Game {
             || self
                 .def_of(attacker)
                 .not_blocked_by
-                .is_some_and(|sub| self.has_subtype(blocker, sub))
+                .is_some_and(|sub| !self.lost_abilities(attacker) && self.has_subtype(blocker, sub))
             || (self.def_of(attacker).not_blocked_by_lesser_power
                 && !self.lost_abilities(attacker)
                 && self.power(blocker) < self.power(attacker))
@@ -18368,6 +18375,9 @@ impl Game {
             (Pending::DeclareAttackers(p), Action::Attack(c)) => {
                 self.attack_candidates(p).any(|x| x == c)
                     && self.attack_tax_payable(p, self.attacking_planeswalker)
+                    // Crawlspace (game/lp_pb.rs): no third attacker at its controller (CR 508.1c); a
+                    // planeswalker or battle isn't that player.
+                    && (self.attacking_planeswalker || !self.lppb_attack_you_full(self.defender()))
             }
             _ => self.legal_actions().contains(&action),
         }

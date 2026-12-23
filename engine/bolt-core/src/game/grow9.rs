@@ -392,6 +392,7 @@ impl Game {
         n == 0 || {
             let p = self.obj(id).controller;
             self.permanents(p).filter(|&x| self.types_of(x).land).count() >= n as usize
+                || self.lost_abilities(id)
         }
     }
 

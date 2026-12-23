@@ -1,0 +1,43 @@
+# Push 4, lane blockedby
+Juggernaut	having lost its abilities, it can be blocked by the creatures it named
+Stromkirk Noble	having lost its abilities, it can be blocked by the creatures it named
+Arco-Flagellant	having lost its abilities, it can block
+Bloodghast	having lost its abilities, it can block
+Bloodsoaked Champion	having lost its abilities, it can block
+Carrion Feeder	having lost its abilities, it can block
+Forsaken Miner	having lost its abilities, it can block
+Francisco, Fowl Marauder	having lost its abilities, it can block
+Gollum the Abandoned	having lost its abilities, it can block
+Gravecrawler	having lost its abilities, it can block
+Marang River Prowler	having lost its abilities, it can block
+Order of Midnight // Alter Fate	having lost its abilities, it can block
+Rimrock Knight // Boulder Rush	having lost its abilities, it can block
+Skrelv, Defector Mite	having lost its abilities, it can block
+Skyclave Shade	having lost its abilities, it can block
+Starscape Cleric	having lost its abilities, it can block
+Storied Veteran	having lost its abilities, it can block
+Troubling Tribbles	having lost its abilities, it can block
+Vampire Interloper	having lost its abilities, it can block
+Vampire Soulcaller	having lost its abilities, it can block
+Bontu the Glorified	having lost its abilities, it can attack and block without the condition
+Lupine Prototype	having lost its abilities, it can attack and block without the condition
+Relic Golem	having lost its abilities, it can attack and block without the condition
+Topiary Stomper	having lost its abilities, it can attack and block without the condition
+Wayward Swordtooth	having lost its abilities, it can attack and block without the condition
+Cleveland Booker, Empath	its token, having lost its abilities, can block
+Cybernetica Datasmith	its token, having lost its abilities, can block
+Experimental Confectioner	its token, having lost its abilities, can block
+Lord Skitter, Sewer King	its token, having lost its abilities, can block
+Redcap Gutter-Dweller	its token, having lost its abilities, can block
+Ria Ivor, Bane of Bladehold	its token, having lost its abilities, can block
+Skrelv's Hive	its token, having lost its abilities, can block
+Song of Totentanz	its token, having lost its abilities, can block
+Tribble Cluster	its token, having lost its abilities, can block
+Vishgraz, the Doomhive	its token, having lost its abilities, can block
+White Sun's Twilight	its token, having lost its abilities, can block
+Crawlspace	a third attack on its controller is refused by is_legal too (legal_actions already left it out)
+Basilica Shepherd	its token, having lost its abilities, can block
+Mirrex	its token, having lost its abilities, can block
+Mite Overseer	its token, having lost its abilities, can block
+Realm of Koh	its token, having lost its abilities, can block
+Foggy Swamp Spirit Keeper	its token, having lost its abilities, can block

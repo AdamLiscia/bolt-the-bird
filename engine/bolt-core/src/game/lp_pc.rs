@@ -1128,13 +1128,13 @@ impl Game {
     pub(super) fn lppc_fights_ok(&self, id: ObjId) -> bool {
         let x = self.def_of(id).lp_pc;
         if x.fights_only_if_a_hand_is_empty && !self.seats().any(|q| self.players[q].hand.is_empty()) {
-            return false;
+            return self.lost_abilities(id);
         }
         let n = x.fights_only_if_opponent_graveyard_at_least as usize;
         if n > 0 {
             let p = self.obj(id).controller;
             if !self.opponents(p).any(|q| self.players[q].graveyard.len() >= n) {
-                return false;
+                return self.lost_abilities(id);
             }
         }
         true
