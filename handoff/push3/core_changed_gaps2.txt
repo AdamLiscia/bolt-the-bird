@@ -27,6 +27,7 @@ Mirko Vosk, Mind Drinker	gaps2: 3+ seats: that player is the one it hit, also af
 Planet Killer	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
 Questing Beast	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
 Ragavan, Nimble Pilferer	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
+Raving Dead	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
 Schema Thief	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
 Scion of Calamity	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
 Sergeant John Benton	gaps2: 3+ seats: that player is the one it hit, also after it left combat or they left the game
