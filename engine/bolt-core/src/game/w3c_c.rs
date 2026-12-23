@@ -955,6 +955,7 @@ impl Game {
     /// good, so nothing under it can show again.
     fn w3cc_apply(&mut self, id: ObjId, def: usize, form: u32, ends: Option<Ends>) {
         self.w3cc.on = true;
+        self.landtypes_note_def(def); // game/w4c_landtypes.rs
         self.w3cc_open_base(id);
         let zcc = self.obj(id).zcc;
         match ends {

@@ -3626,6 +3626,12 @@ pub struct Game {
     pub w3cf: w3c_f::W3cFState,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
+    /// Push 4 core, lane landtypes: a card like Blood Moon is in the game (game/w4c_landtypes.rs).
+    pub landtypes_moon_seen: bool,
+    /// Something that can take a permanent's own mana ability away is in the game, Blood Moon included.
+    pub landtypes_loss_seen: bool,
+    /// A card like Dryad of the Ilysian Grove is in the game.
+    pub landtypes_basics_seen: bool,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
     /// Multiplayer lane MB: game/mp_mb.rs. Untouched in two-player games.
@@ -4149,6 +4155,9 @@ impl Game {
             w3ca: w3c_a::W3cAState::default(),
             w3cf: w3c_f::W3cFState::default(),
             prepare: prepare::PrepareState::default(),
+            landtypes_moon_seen: false,
+            landtypes_loss_seen: false,
+            landtypes_basics_seen: false,
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
@@ -4354,6 +4363,7 @@ impl Game {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
         self.lppd_note_def(def); // game/lp_pd.rs
+        self.landtypes_note_def(def); // game/w4c_landtypes.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
@@ -4818,6 +4828,7 @@ impl Game {
         o.type_changes
             .retain(|c| c.zcc == zcc && (c.turn == turn || c.turn == u32::MAX));
         o.type_changes.push(TypeChange { zcc, ..change });
+        self.landtypes_loss_seen |= change.lose_abilities; // game/w4c_landtypes.rs
     }
 
     /// Whether a Kormus Bell with its ability is on the battlefield.
@@ -14411,7 +14422,7 @@ impl Game {
     /// Hall of the Bandit Lord: mana from `source` spent on a creature spell gives it haste once it
     /// enters (see [`Game::haste_from_mana`]).
     fn note_haste_mana(&mut self, source: ObjId, spell: PayFor) {
-        if self.lost_abilities(source) {
+        if self.landtypes_lost(source) {
             return; // Blood Moon: not its own mana ability (game/w4c_landtypes.rs)
         }
         self.lppb_note_spent(source, spell); // Scaled Nurturer, Gilanra (game/lp_pb.rs)
@@ -14715,11 +14726,12 @@ impl Game {
     ) -> Vec<(ObjId, ManaSource)> {
         let sources = self.untapped_sources(p);
         // Their own mana abilities are gone, "Spend this mana only ..." too (game/w4c_landtypes.rs).
-        let lost: Vec<ObjId> = sources
-            .iter()
-            .map(|s| s.0)
-            .filter(|&id| self.lost_abilities(id))
-            .collect();
+        let lost: Vec<ObjId> = if self.landtypes_loss_seen {
+            let ids = sources.iter().map(|s| s.0);
+            ids.filter(|&id| self.lost_abilities(id)).collect()
+        } else {
+            Vec::new()
+        };
         let mut v: Vec<(ObjId, ManaSource)> = sources
             .into_iter()
             .filter(|s| Some(s.0) != exclude)

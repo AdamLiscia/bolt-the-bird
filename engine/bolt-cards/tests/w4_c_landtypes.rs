@@ -734,3 +734,41 @@ fn ashayas_creatures_are_mountains_under_blood_moon() {
         }
     }
 }
+
+/// Without a card like Blood Moon in the game nothing is asked about one; with one the flag is on, in
+/// any zone and for a copy too.
+#[test]
+fn the_flags_are_on_only_with_such_a_card() {
+    let flags = |g: &Game| (g.landtypes_moon_seen, g.landtypes_loss_seen);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Ancient Tomb");
+        assert_eq!(flags(&g), (false, false), "{n} seats");
+        assert!(!g.landtypes_basics_seen);
+        put(&mut g, 0, "Prismatic Omen");
+        assert!(g.landtypes_basics_seen);
+        assert_eq!(flags(&g), (false, false));
+        hand(&mut g, 0, "Song of the Dryads");
+        assert_eq!(flags(&g), (false, true));
+
+        // In a library, dealt out anew.
+        let mut g = multi(n);
+        g.add_card(n - 1, cid("Blood Moon"), Zone::Library);
+        assert_eq!(flags(&g), (true, true));
+        g.determinize(0, 5);
+        assert_eq!(flags(&g), (true, true));
+
+        // A copy sets them by itself.
+        let mut g = multi(n);
+        let mirror = put(&mut g, 0, "Mirage Mirror");
+        let moon = put(&mut g, n - 1, "Blood Moon");
+        assert_eq!(flags(&g), (true, true));
+        (g.landtypes_moon_seen, g.landtypes_loss_seen) = (false, false);
+        activate(&mut g, mirror, 0, vec![obj(moon)]);
+        assert_eq!(g.def_of(mirror).name, "Blood Moon");
+        assert_eq!(flags(&g), (true, true), "{n} seats: a copy");
+        gone(&mut g, moon);
+        let tomb = put(&mut g, 0, "Ancient Tomb");
+        assert_eq!(taps_for(&mut g, 0, tomb), RED);
+    }
+}

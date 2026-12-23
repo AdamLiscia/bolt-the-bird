@@ -11,9 +11,35 @@
 use super::*;
 
 impl Game {
+    /// Card `def` is in the game (`Game::note_def_gates`), in any zone: without such a card, no mana
+    /// source is asked whether it lost its abilities. The flags never go off again. Effects that take
+    /// abilities away set `landtypes_loss_seen` where they apply.
+    pub(super) fn landtypes_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        let (mut moon, mut loss, mut basics) = (false, false, false);
+        for f in std::iter::once(d).chain(d.back.as_deref()) {
+            moon |= f.nonbasic_lands_are_mountains;
+            loss |= f.statics.iter().any(|s| s.lose_abilities)
+                || f.lp_pd.toxicrene
+                || f.mana_ext.creatures_lose_all_abilities;
+            basics |= f.lands_every_basic_type;
+        }
+        self.landtypes_moon_seen |= moon;
+        self.landtypes_loss_seen |= moon || loss;
+        self.landtypes_basics_seen |= basics;
+    }
+
+    /// `lost_abilities`, asked only if something in the game can take them away.
+    pub(super) fn landtypes_lost(&self, id: ObjId) -> bool {
+        self.landtypes_loss_seen && self.lost_abilities(id)
+    }
+
     /// A land type `id` is printed with (or copied) that an effect setting its land types to a basic
     /// one has taken away. Its other subtypes aren't land types and stay.
     pub(super) fn landtypes_taken(&self, id: ObjId, s: &str) -> bool {
+        if !self.landtypes_moon_seen {
+            return false;
+        }
         let land_type = LAND_TYPES.contains(&s) || NONBASIC_LAND_TYPES.contains(&s);
         land_type && s != "Mountain" && self.blood_mooned(id)
     }
@@ -39,7 +65,7 @@ impl Game {
     /// from: an empty one if it has lost its abilities. What other effects gave it isn't in there.
     pub(super) fn landtypes_mana_def(&self, id: ObjId) -> &CardDef {
         static NONE: std::sync::OnceLock<CardDef> = std::sync::OnceLock::new();
-        if self.lost_abilities(id) {
+        if self.landtypes_lost(id) {
             NONE.get_or_init(CardDef::default)
         } else {
             self.def_of(id)
@@ -56,6 +82,9 @@ impl Game {
     /// or a permanent that another effect makes a land. Asks neither `types_of` nor `lost_abilities`
     /// about `id`, which ask this.
     pub(super) fn landtypes_mooned(&self, id: ObjId) -> bool {
+        if !self.landtypes_moon_seen {
+            return false;
+        }
         let t = self.def_of(id).types;
         if t.basic {
             return false;
@@ -91,6 +120,9 @@ impl Game {
     /// its controller that's newer than what sets its land type, if anything does. The caller checks
     /// that it's a land on the battlefield.
     pub(super) fn landtypes_every_basic(&self, id: ObjId) -> bool {
+        if !self.landtypes_basics_seen {
+            return false;
+        }
         let p = self.obj(id).controller;
         let newest = self.battlefield.iter().rposition(|&x| {
             self.def_of(x).lands_every_basic_type && self.obj(x).controller == p && !self.lost_abilities(x)

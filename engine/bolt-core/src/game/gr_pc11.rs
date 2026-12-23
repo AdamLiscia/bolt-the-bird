@@ -192,6 +192,7 @@ impl Game {
                 {
                     let (zcc, szcc) = (self.obj(id).zcc, self.obj(src).zcc);
                     self.grpc.tidebound.push((id, zcc, src, szcc));
+                    self.landtypes_loss_seen = true; // game/w4c_landtypes.rs
                 }
             }
             GrowPcEffect::StormdrakeExchange(slot) => {
