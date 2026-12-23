@@ -664,6 +664,158 @@ fn a_commander_shuffled_in_is_anywhere() {
     }
 }
 
+/// In how many different places of its library `c` ends up in these worlds if its owner says `No`.
+fn places_after_no(worlds: Vec<Game>, c: ObjId) -> usize {
+    let no = |mut h: Game| {
+        act(&mut h, Action::No);
+        assert_eq!(zone(&h, c), Zone::Library);
+        h
+    };
+    let after: Vec<Game> = worlds.into_iter().map(no).collect();
+    library_places(&after, c)
+}
+
+/// Its place is hidden from the first and the last seat: while its owner is asked, and after `No`.
+fn is_anywhere(g: &Game, c: ObjId, what: &str) {
+    for viewer in [0, g.n_players() - 1] {
+        let k = places_after_no(imagined(g, viewer, c, 60), c);
+        assert!(k > 20, "{what}, asked, seat {viewer}: {k} places");
+        let mut g = g.clone();
+        act(&mut g, Action::No);
+        assert_eq!(zone(&g, c), Zone::Library);
+        assert!(g.players[g.obj(c).owner].library.contains(&c));
+        let k = library_places(&imagined(&g, viewer, c, 60), c);
+        assert!(k > 20, "{what}, seat {viewer}: {k} places");
+    }
+}
+
+/// Seat `p`'s commander, now `name`, is sacrificed with `left` cards in the library, if that's given:
+/// up to the question.
+fn sacrificed(n: usize, p: usize, name: &str, left: Option<usize>) -> (Game, ObjId) {
+    let mut g = game(n);
+    let c = commander(&g, p);
+    g.objects[c.0 as usize].def = cid(name);
+    while left.is_some_and(|k| g.players[p].library.len() > k) {
+        let top = *g.players[p].library.last().unwrap();
+        g.move_card(top, Zone::Exile);
+    }
+    let edict = hand(&mut g, 0, "Diabolic Edict"); // "Target player sacrifices a creature ..."
+    cast_at(&mut g, edict, &[Target::Player(p)]);
+    for _ in 0..50 {
+        if g.decision == Some(Decision::CommanderToCommandZone { card: c }) {
+            break;
+        }
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => g.legal_actions()[0],
+        };
+        act(&mut g, a);
+    }
+    asked(&g, p, c);
+    waits(&g, p, c);
+    (g, c)
+}
+
+/// "If [this] would be put into a graveyard from anywhere, reveal [it] and shuffle it into its owner's
+/// library instead."
+#[test]
+fn a_commander_shuffled_in_instead_of_dying_is_anywhere() {
+    for name in ["Progenitus", "Blightsteel Colossus"] {
+        for (n, p) in [(2, 0), (2, 1), (4, 0), (4, 2)] {
+            let (g, c) = sacrificed(n, p, name, None);
+            is_anywhere(&g, c, &format!("{name} of seat {p}, {n} seats"));
+        }
+    }
+}
+
+/// Milled, it goes from the library to the library, and is put there all the same (CR 903.9b: "from
+/// anywhere").
+#[test]
+fn a_milled_commander_that_is_shuffled_back_is_asked_about() {
+    for (n, p) in [(2, 0), (2, 1), (4, 0), (4, 2)] {
+        let mut g = game(n);
+        let c = hide(&mut g, p, Zone::Library);
+        g.objects[c.0 as usize].def = cid("Progenitus");
+        g.players[p].library.retain(|&x| x != c);
+        g.players[p].library.push(c); // on top
+        let size = g.players[p].library.len();
+        let mill = hand(&mut g, 0, "Brain Freeze"); // "Target player mills three cards."
+        cast_at(&mut g, mill, &[Target::Player(p)]);
+        run(&mut g);
+        asked(&g, p, c);
+        waits(&g, p, c);
+        is_anywhere(&g, c, &format!("milled, seat {p} of {n}"));
+        for yes in [true, false] {
+            let mut g = g.clone();
+            act(&mut g, if yes { Action::Yes } else { Action::No });
+            assert!(matches!(g.pending, Pending::Priority(_)), "asked once");
+            assert_eq!(zone(&g, c), if yes { Zone::Command } else { Zone::Library });
+            assert_eq!(g.players[p].library.contains(&c), !yes);
+            assert_eq!(g.players[p].library.len(), size - 2 - usize::from(yes));
+        }
+    }
+}
+
+#[test]
+fn a_commander_shuffled_into_an_empty_library_is_all_of_it() {
+    for (n, p) in [(2, 1), (4, 2)] {
+        let (mut g, c) = sacrificed(n, p, "Progenitus", Some(0));
+        for _ in 0..5 {
+            hand(&mut g, p, "Plains");
+        }
+        act(&mut g, Action::No);
+        assert_eq!(g.players[p].library, [c]);
+        assert_eq!(in_hand(&imagined(&g, 0, c, 40), c), 0, "it can't be in hand");
+    }
+}
+
+/// Endurance: "... puts all the cards from their graveyard on the bottom of their library in a random
+/// order."
+#[test]
+fn a_commander_put_on_the_bottom_in_a_random_order_is_anywhere() {
+    for (n, p) in [(2, 1), (4, 2)] {
+        let mut g = game(n);
+        let c = commander(&g, p);
+        g.move_card(c, Zone::Graveyard);
+        stays(&mut g, p, c);
+        while g.pending != Pending::Priority(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        for _ in 0..20 {
+            g.add_card(p, cid("Plains"), Zone::Graveyard);
+        }
+        let endurance = hand(&mut g, 0, "Endurance");
+        cast_at(&mut g, endurance, &[]);
+        run(&mut g);
+        act(&mut g, Action::Target(Target::Player(p)));
+        run(&mut g);
+        asked(&g, p, c);
+        is_anywhere(&g, c, "on the bottom in a random order");
+    }
+}
+
+/// Timetwister: while the first owner is asked, the others' commanders are in their shuffled libraries.
+#[test]
+fn commanders_still_to_be_asked_about_are_anywhere_too() {
+    let mut g = game(4);
+    let all: Vec<ObjId> = (0..4).map(|p| commander(&g, p)).collect();
+    for &c in &all {
+        g.move_card(c, Zone::Graveyard);
+    }
+    let s = hand(&mut g, 0, "Timetwister");
+    cast_at(&mut g, s, &[]);
+    for (p, &c) in all.iter().enumerate() {
+        asked(&g, p, c);
+        act(&mut g, Action::No);
+    }
+    run(&mut g);
+    asked(&g, 0, all[0]);
+    for viewer in [0, 2] {
+        assert!(library_places(&imagined(&g, viewer, all[2], 60), all[2]) > 20);
+        assert!(places_after_no(imagined(&g, viewer, all[0], 60), all[0]) > 20);
+    }
+}
+
 #[test]
 fn two_partners_are_both_themselves() {
     let mut g = game(4);

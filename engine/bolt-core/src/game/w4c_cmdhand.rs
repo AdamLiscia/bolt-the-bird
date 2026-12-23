@@ -43,6 +43,8 @@ pub struct W4cCmdhandState {
     halves: Vec<W4cCmdhandHalf>,
     /// Commanders in a hand or library whose place someone besides the engine knows.
     known: Vec<W4cCmdhandKnown>,
+    /// The random number generator as the running effect began, or else the player's action.
+    began: u64,
 }
 
 /// Where a commander in a hidden zone is known to be.
@@ -75,7 +77,9 @@ struct W4cCmdhandWait {
     add: Vec<StackItem>,
     /// Everyone saw it go there: it came from a public zone.
     public: bool,
-    /// The random number generator as it moved: unchanged, no shuffle has hidden its place.
+    /// The random number generator as what moved it began (`W4cCmdhandState::began`): unchanged, no
+    /// shuffle has hidden its place, whether before the move (cards put on the bottom in a random
+    /// order), with it (Progenitus, instead of a graveyard) or after it (Chaos Warp).
     rng: u64,
 }
 
@@ -129,12 +133,19 @@ impl Game {
 
     /// `move_to`'s hook, before the move's triggers: whether this move is one its owner chooses about,
     /// and if so the game to collect the command zone's triggers on (`cmdhand_note`). A card that stays
-    /// in the same zone isn't put there, and one returned from the command zone to a hand (Command
-    /// Beacon) is where its owner wants it.
-    pub(super) fn cmdhand_other_way(&self, id: ObjId, from: Zone, to: Zone) -> Option<Box<Game>> {
+    /// in the same zone isn't put there, unless it is `shuffled` in instead of going to a graveyard
+    /// (Progenitus, milled: "from anywhere", CR 903.9b), and one returned from the command zone to a
+    /// hand (Command Beacon) is where its owner wants it.
+    pub(super) fn cmdhand_other_way(
+        &self,
+        id: ObjId,
+        from: Zone,
+        to: Zone,
+        shuffled: bool,
+    ) -> Option<Box<Game>> {
         if !self.commander_choice
             || !matches!(to, Zone::Hand | Zone::Library)
-            || from == to
+            || (from == to && !shuffled)
             || (from == Zone::Command && to == Zone::Hand)
             || !self.is_commander(id)
         {
@@ -173,8 +184,14 @@ impl Game {
             drop,
             add,
             public: self.cmdhand_public(id, from),
-            rng: self.rng.state(),
+            rng: self.w4c_cmdhand.began,
         });
+    }
+
+    /// An effect or a player's action begins: what is random from here on hides where it puts a
+    /// commander.
+    pub(super) fn cmdhand_begins(&mut self) {
+        self.w4c_cmdhand.began = self.rng.state();
     }
 
     /// Whether a commander waits for its owner to be asked.
@@ -549,6 +566,35 @@ impl Game {
             self.obj_mut(other).zone = zone;
             self.obj_mut(c).zone = z;
             self.w4c_cmdhand.known.retain(|k| k.card != c);
+        }
+    }
+
+    /// While owners are asked about commanders on their way to a library: for `viewer`'s guess, each
+    /// whose place they don't know goes anywhere in it. The one being asked about would go back there
+    /// on `No` (`above`); the others are in it already.
+    pub(super) fn cmdhand_waiting_place(&mut self, viewer: PlayerId, rng: &mut Rng) {
+        let now = self.rng.state();
+        let hidden =
+            |g: &Game, w: &W4cCmdhandWait| now != w.rng || (!w.public && g.obj(w.card).owner != viewer);
+        if let Some(mut asked) = self.w4c_cmdhand.asked.take() {
+            if asked.above.is_some() && hidden(self, &asked.wait) {
+                let owner = self.obj(asked.wait.card).owner;
+                asked.above = Some(rng.below(self.players[owner].library.len() + 1));
+            }
+            self.w4c_cmdhand.asked = Some(asked);
+        }
+        let waiting = self.w4c_cmdhand.waiting.iter();
+        let cards: Vec<ObjId> = waiting.filter(|w| hidden(self, w)).map(|w| w.card).collect();
+        for c in cards {
+            let owner = self.obj(c).owner;
+            let lib = &self.players[owner].library;
+            let Some(at) = lib.iter().position(|&x| x == c) else {
+                continue;
+            };
+            let free = |&k: &usize| k == at || !self.is_commander(lib[k]);
+            let places: Vec<usize> = (0..lib.len()).filter(free).collect();
+            let k = places[rng.below(places.len())];
+            self.players[owner].library.swap(at, k);
         }
     }
 

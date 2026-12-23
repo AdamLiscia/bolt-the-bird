@@ -8445,6 +8445,7 @@ impl Game {
         if !commanders.is_empty() {
             self.cmdhand_place(viewer, &commanders, &pinned, &shown, &mut rng);
         }
+        self.cmdhand_waiting_place(viewer, &mut rng);
         self.rng = Rng::new(rng.next_u64());
     }
 
@@ -9018,7 +9019,10 @@ impl Game {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
-        let (other_way, triggers) = (self.cmdhand_other_way(id, from, to), self.triggered.len());
+        let (other_way, triggers) = (
+            self.cmdhand_other_way(id, from, to, shuffle),
+            self.triggered.len(),
+        );
         self.zone_triggers(id, from, to, last_controller);
         if let Some(other) = other_way {
             self.cmdhand_note(id, from, last_controller, triggers, other); // game/w4c_cmdhand.rs
@@ -18565,6 +18569,8 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        // What is random from here on hides a commander's place (game/w4c_cmdhand.rs).
+        self.cmdhand_begins();
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
@@ -21976,6 +21982,7 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            self.cmdhand_begins(); // game/w4c_cmdhand.rs
             self.run_effect(&item, &legal, e);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
