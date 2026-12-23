@@ -1007,3 +1007,103 @@ fn other_games_keep_an_empty_round() {
         assert_eq!(format!("{:?}", g.w4c_eachpick), empty);
     }
 }
+
+/// Which cards `viewer`'s imagined worlds have in `card`'s place, over many seeds.
+fn imagined(g: &Game, viewer: usize, card: ObjId) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for seed in 1..=40 {
+        let mut w = g.clone();
+        w.determinize(viewer, seed);
+        let name = w.def_of(card).name.clone();
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names
+}
+
+/// CR 101.4a: cards chosen in hidden zones "may remain face down as they're chosen". Only the player
+/// who chose one knows it, until all are discarded.
+#[test]
+fn a_card_picked_in_a_hand_stays_hidden_from_the_others() {
+    for n in [2, 4] {
+        for asks in 1..n {
+            let mut g = multi(n);
+            put(&mut g, 0, "Mog, Moogle Warrior");
+            let mut picked = Vec::new();
+            for p in 0..n {
+                g.players[p].hand.clear();
+                picked.push(hand(&mut g, p, "Grizzly Bears"));
+                hand(&mut g, p, "Shock");
+            }
+            advance(&mut g, |g| g.step == Step::End && !g.items.is_empty());
+            while asked(&g) != Some(asks) {
+                let a = match asked(&g) {
+                    Some(q) => Action::Pick(picked[q]),
+                    None => Action::PassPriority,
+                };
+                act(&mut g, a);
+            }
+            for q in 0..asks {
+                assert_eq!(zone(&g, picked[q]), Zone::Hand, "not discarded yet");
+                assert_eq!(imagined(&g, q, picked[q]), ["Grizzly Bears"], "their own card");
+                for viewer in (0..n).filter(|&v| v != q) {
+                    let names = imagined(&g, viewer, picked[q]);
+                    assert!(names.len() > 1, "{n} seats: {viewer} knows {q}'s card: {names:?}");
+                }
+            }
+            let mut w = g.clone();
+            w.determinize(asks, 5);
+            assert_eq!(
+                w.legal_actions(),
+                g.legal_actions(),
+                "{n} seats: the same answers"
+            );
+            run(&mut w, no_or_first);
+        }
+    }
+}
+
+/// The only card in a hand is taken without a question; that's as hidden as a choice.
+#[test]
+fn the_only_card_in_a_hand_stays_hidden_too() {
+    let mut g = multi(4);
+    for p in 1..4 {
+        g.players[p].hand.clear();
+    }
+    let only_one = hand(&mut g, 1, "Shock");
+    hand(&mut g, 2, "Shock");
+    hand(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Discovery // Dispersal");
+    act(&mut g, Action::CastOmen(c));
+    while asked(&g).is_none() {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(asked(&g), Some(2));
+    assert_eq!(zone(&g, only_one), Zone::Hand);
+    assert_eq!(imagined(&g, 1, only_one), ["Shock"]);
+    for viewer in [0, 2, 3] {
+        assert!(imagined(&g, viewer, only_one).len() > 1, "seat {viewer}");
+    }
+}
+
+/// Protection Racket's card is revealed: everyone knows it.
+#[test]
+fn a_revealed_card_is_known_to_everyone() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Protection Racket");
+        next_upkeep(&mut g);
+        let angel = library(&mut g, 0, "Serra Angel");
+        while asked(&g).is_none() {
+            act(&mut g, Action::PassPriority);
+        }
+        for viewer in 0..n {
+            assert_eq!(
+                imagined(&g, viewer, angel),
+                ["Serra Angel"],
+                "{n} seats: {viewer}"
+            );
+        }
+    }
+}
