@@ -7860,7 +7860,7 @@ pub enum MpPbEffect {
     /// chosen player." Two players: exiles the target (the chosen player is the only opponent).
     ExileSlotIfChosenPlayers(u8),
     /// Extort (CR 702.101a): each opponent loses 1 life and you gain life equal to the total life
-    /// lost this way; replaces the two-player drain that follows it. Two players: does nothing.
+    /// lost this way, with any number of players; replaces the plain drain that follows it.
     ExtortDrain,
     /// Mob Verdict (secret council, CR 701.38 [CR?]): each player votes for another player, then
     /// 2 damage to each opponent and each creature they control per vote they got, and a card per

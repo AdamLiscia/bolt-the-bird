@@ -65,8 +65,8 @@ fn extort(d: &mut CardDef) {
         vec![],
         vec![
             pay,
-            // More than two players: each opponent loses 1 and you gain the total (replaces the next
-            // two effects, the two-player drain; game/mp_pb.rs).
+            // Each opponent loses 1 and you gain the total really lost (replaces the next
+            // two effects, a plain drain; game/mp_pb.rs).
             Effect::MpPb(bolt_core::MpPbEffect::ExtortDrain),
             Effect::LoseLife {
                 who: Who::EachOpponent,

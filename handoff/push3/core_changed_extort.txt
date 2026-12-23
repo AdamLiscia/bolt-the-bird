@@ -1,1 +1,4 @@
-Crypt Ghast	extort: with more than two players you gain the total life your opponents lost, not 1
+Crypt Ghast	extort: with more than two players you gain the total life your opponents lost, not 1; with two players too you gain the life really lost (none if it can't change, 2 with Bloodletter of Aclazotz), not always 1
+Blind Obedience	extort: with two players too you gain the life really lost (none if it can't change, 2 with Bloodletter of Aclazotz), not always 1
+Tithe Drinker	extort: with two players too you gain the life really lost (none if it can't change, 2 with Bloodletter of Aclazotz), not always 1
+Syndicate Heavy	extort: with two players too you gain the life really lost (none if it can't change, 2 with Bloodletter of Aclazotz), not always 1
