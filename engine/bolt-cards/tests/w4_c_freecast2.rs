@@ -452,6 +452,7 @@ fn an_airbent_card_costs_two_as_any_half_or_face() {
             act(&mut g, Action::Cast(lesson));
             act(&mut g, Action::Target(Target::Object(c)));
             settle(&mut g);
+            g.players[0].pool.clear(); // Birgi's {R} for casting the Lesson
             assert_eq!(zone(&g, c), Zone::Exile);
             assert_eq!(pays(&g, Action::Cast(c)), 2, "{name}");
             assert_eq!(pays(&g, other(c)), 2, "{name}");
@@ -674,23 +675,27 @@ fn nahiri_casts_an_equipment_back_face_free() {
 
 // ----- The bots' search -----
 
-/// Another player's search deals the caster's hidden hand anew. Which imagined cards it treats as castable
-/// free, by mana value, is as it was before lane freecast: every one in the place of a card that was.
+/// Another player's search deals the caster's hidden hand anew, but not the cards of an open window
+/// (`Game::determinize` pins them): every deal offers the same casts.
 #[test]
-fn imagined_cards_in_a_free_cast_window_are_offered_as_before() {
+fn a_search_keeps_the_cards_of_a_free_cast_window() {
     for n in [2, 4] {
         let mut g = multi(n);
         let bears = hand(&mut g, 0, "Grizzly Bears");
+        let unoffered = hand(&mut g, 0, "Shivan Dragon"); // 6
         for _ in 0..150 {
             library(&mut g, 0, "Serra Angel"); // 5
         }
         window_of(&mut g, "Sram's Expertise"); // 3 or less
-        let imagined = (0..200u64).find_map(|seed| {
+        assert_eq!(offered(&g), vec![Action::Cast(bears)]);
+        let mut redealt = false;
+        for seed in 0..200 {
             let mut h = g.clone();
             h.determinize(1, seed);
-            (h.def_of(bears).name == "Serra Angel").then_some(h)
-        });
-        let h = imagined.expect("one of 200 deals puts an Angel there");
-        assert!(can(&h, Action::Cast(bears)));
+            assert_eq!(h.def_of(bears).name, "Grizzly Bears");
+            assert_eq!(offered(&h), offered(&g));
+            redealt |= h.def_of(unoffered).name == "Serra Angel";
+        }
+        assert!(redealt, "the rest of the hand is dealt anew");
     }
 }
