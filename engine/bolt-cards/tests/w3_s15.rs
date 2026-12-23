@@ -701,3 +701,101 @@ fn omni_cheese_pizza_draws_then_makes_mana_or_life() {
     assert_eq!(g.players[0].life, 43);
     assert_eq!(g.players[0].pool.len(), 1, "one mana");
 }
+
+#[test]
+fn forecasting_fortune_teller_makes_a_clue_that_draws() {
+    let mut g = game2();
+    let f = hand(&mut g, 0, "Forecasting Fortune Teller");
+    cast_with(&mut g, f, first);
+    let clue = tokens(&g, 0, "Clue");
+    assert_eq!(clue.len(), 1);
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Activate(clue[0], 0));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), n + 1);
+    assert!(tokens(&g, 0, "Clue").is_empty());
+}
+
+#[test]
+fn rowdy_snowballers_tap_and_stun_an_opponents_creature() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let r = hand(&mut g, 0, "Rowdy Snowballers");
+    act(&mut g, Action::Cast(r));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(object_targets(&g), vec![theirs]);
+    act(&mut g, Action::Target(Target::Object(theirs)));
+    settle(&mut g);
+    assert!(g.obj(theirs).tapped && !g.obj(mine).tapped);
+    turn_of(&mut g, 4, 1);
+    assert!(g.obj(theirs).tapped, "stunned");
+    turn_of(&mut g, 6, 1);
+    assert!(!g.obj(theirs).tapped);
+}
+
+#[test]
+fn boar_q_pine_grows_for_noncreature_spells() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Boar-q-pine");
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bear, first);
+    assert_eq!(g.power(b), 2);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+    assert_eq!((g.power(b), g.toughness(b)), (3, 3));
+}
+
+#[test]
+fn mongoose_lizard_pings_and_mountaincycles() {
+    let mut g = game2();
+    let l = hand(&mut g, 0, "Mongoose Lizard");
+    cast_with(&mut g, l, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g), vec![40, 39]);
+    let mountain = g.add_card(0, cid("Mountain"), Zone::Library);
+    let forest = g.add_card(0, cid("Forest"), Zone::Library);
+    let l = hand(&mut g, 0, "Mongoose Lizard");
+    act(&mut g, Action::Activate(l, 0));
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+    run(&mut g, |g| {
+        assert!(!can(g, Action::Pick(forest)));
+        if can(g, Action::Pick(mountain)) {
+            Action::Pick(mountain)
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(g.obj(mountain).zone, Zone::Hand);
+}
+
+#[test]
+fn pillar_launch_pumps_gives_reach_and_untaps() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    g.objects[bear.0 as usize].tapped = true;
+    let p = hand(&mut g, 0, "Pillar Launch");
+    cast_with(&mut g, p, pick(vec![Target::Object(bear)]));
+    assert!(!g.obj(bear).tapped);
+    assert_eq!((g.power(bear), g.toughness(bear)), (4, 4));
+    assert!(g.keywords(bear).has(Keywords::REACH));
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.power(bear), 2);
+    assert!(!g.keywords(bear).has(Keywords::REACH));
+}
+
+#[test]
+fn kyoshi_battle_fan_arrives_on_an_ally_and_can_move() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let f = hand(&mut g, 0, "Kyoshi Battle Fan");
+    cast_with(&mut g, f, first);
+    let ally = tokens(&g, 0, "Ally");
+    assert_eq!(ally.len(), 1);
+    assert_eq!((g.power(ally[0]), g.toughness(ally[0])), (2, 1));
+    assert_eq!(g.obj(f).attached_to.map(|a| a.0), Some(ally[0]));
+    act(&mut g, Action::Activate(f, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert_eq!((g.power(ally[0]), g.power(bear)), (1, 3));
+}

@@ -177,6 +177,48 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        // ---- batch 7 ----
+        "Forecasting Fortune Teller" => s(&["When this creature enters, create a Clue token."], |d, t| {
+            on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.clue, n: 1 }]);
+        }),
+        "Rowdy Snowballers" => s(
+            &["When this creature enters, tap target creature an opponent controls and put a stun counter on it."],
+            |d, _| on(d, When::Enters, vec![OPP_CREATURE], vec![Effect::TapAndStun(0)]),
+        ),
+        "Boar-q-pine" => s(&["Whenever you cast a noncreature spell, put a +1/+1 counter on this creature."], |d, _| {
+            on(d, When::YouCastNoncreature, vec![], vec![Effect::CountersSelf { n: 1 }]);
+        }),
+        // Landcycling as Angel of the Ruins'.
+        "Mongoose Lizard" => s(
+            &["When this creature enters, it deals 1 damage to any target.", "Mountaincycling {2}"],
+            |d, _| {
+                on(d, When::Enters, vec![Filter::ANY], vec![damage(1, Recipient::Target(0))]);
+                let mountain = SearchFor::LandTypes { types: land_types(&["Mountain"]), basic: false };
+                let n = activated(d, "{2}", false, vec![], vec![search(mountain, SearchTo::Hand)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        "Pillar Launch" => s(&["Target creature gets +2/+2 and gains reach until end of turn. Untap it."], |d, _| {
+            let effects = vec![
+                Effect::Pump { slot: 0, power: 2, toughness: 2 },
+                Effect::Grant { slot: 0, keywords: Keywords::REACH },
+                Effect::UntapTarget(0),
+            ];
+            spell(d, vec![CREATURE], effects);
+        }),
+        "Kyoshi Battle Fan" => s(
+            &[
+                "When this Equipment enters, create a 1/1 white Ally creature token, then attach this Equipment to it.",
+                "Equipped creature gets +1/+0.",
+                "Equip {2}",
+            ],
+            |d, t| {
+                let ally = Effect::CreateToken { who: Who::You, def: t.grown("ally_1_1_white"), n: 1 };
+                on(d, When::Enters, vec![], vec![ally, Effect::AttachToCreated]);
+                attached(d, false, 1, 0, Keywords::NONE);
+                equip(d, "{2}");
+            },
+        ),
         _ => None,
     }
 }
@@ -199,4 +241,10 @@ pub const W3_S15_SCRIPTED: &[&str] = &[
     "Utrom Scientists",
     "Null Group Biological Assets",
     "Omni-Cheese Pizza",
+    "Forecasting Fortune Teller",
+    "Rowdy Snowballers",
+    "Boar-q-pine",
+    "Mongoose Lizard",
+    "Pillar Launch",
+    "Kyoshi Battle Fan",
 ];
