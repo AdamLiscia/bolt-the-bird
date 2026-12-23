@@ -315,7 +315,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | rest1 | 08a8a528 | not compiled |
 | cmdhand | 8b1aba65 | compiles |
 | staysblocked | d022220a | not compiled; being reviewed; same code as da0ec7bf |
-| rest3 | 880f008c | HOLD: contains the old gypick and gyreturn |
+| rest3 | 4ce20c72 | HOLD: the new gypick, gyreturn and types2 are being merged in |
 | skipslots | 129140bb | not compiled |
 | lastcopy | d29586ea | not compiled |
 | landtypes | fca3a0e6 | not compiled; being reviewed; see its merge_landtypes.txt for rest2 and type3 |
@@ -323,5 +323,5 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | oldbugs2 | 0d2868d9 | HOLD: two review faults are being fixed |
 | entercopy | 8d7dab20 | not compiled; not reviewed |
 | changeling | b1d862e2 | HOLD: three review faults are being fixed |
-| consult | f5ef48e8 | compiles; being reviewed; changes one answer in a merged test (pg_d2.rs) |
+| consult | f5ef48e8 | compiles; reviewed, no faults; changes one answer in a merged test (pg_d2.rs) |
 | ready4 | 3eaaca24 | not compiled; not reviewed; contains dmgmod 66b7c847 |
