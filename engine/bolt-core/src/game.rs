@@ -22362,7 +22362,8 @@ impl Game {
     fn put_pending_copies(&mut self, then: PlayerId) {
         while !self.pending_copies.is_empty() {
             let mut copy = self.pending_copies.remove(0);
-            self.w4b69_late_copy(&mut copy); // game/w4c_bugs69.rs
+            // A copy of a spell that has left the stack (game/w4c_bugs69.rs).
+            self.w4b69_late_copy(&mut copy);
             // CR 707.10: "This spell can't be copied." (See Double)
             if copy.kind == StackKind::SpellCopy && self.def_of(copy.source).zones.cant_be_copied {
                 continue;
@@ -29539,8 +29540,7 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     // A copy with an object of its own too (game/w4c_bugs69.rs).
                     let own = self.obj(id).card_copy;
-                    let spell =
-                        |k: StackKind| k == StackKind::Spell || (own && k == StackKind::SpellCopy);
+                    let spell = |k: StackKind| k == StackKind::Spell || (own && k == StackKind::SpellCopy);
                     if let Some(pos) = self.items.iter().position(|i| spell(i.kind) && i.source == id) {
                         if self.uncounterable(id) {
                             return;

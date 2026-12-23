@@ -46,7 +46,8 @@ impl Game {
     }
 
     /// Gives the copy `item` an object of its own on the stack, if the spell was cast as something its card's
-    /// front doesn't say: a half, its back face, a prototype or face down. Any other copy keeps the card as its source.
+    /// front doesn't say: a half, its back face, a prototype or face down. Any other copy keeps the card as
+    /// its source.
     fn w4b69_own_object(&mut self, item: &mut StackItem) {
         let card = self.w4b69_card(item.source);
         let d = &self.defs[card];

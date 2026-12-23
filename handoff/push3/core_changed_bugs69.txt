@@ -1,0 +1,145 @@
+# Core lane bugs69 (core-w4-bugs69, on bugs58): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# Made by a script from the card data, scripted cards only. Except for Lithoform Engine's targets, a game differs only if a
+# COPY of such a spell is made. Not run against games.
+Adventurous Eater // Have a Bite	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Akroma, Angel of Fury	bugs69: a copy of the face-down spell is a nameless 2/2
+Aphetto Alchemist	bugs69: a copy of the face-down spell is a nameless 2/2
+Beanstalk Giant // Fertile Footsteps	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Beorn, Reluctant Host // Till and Tend	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Bilbo Baggins, Burglar // Take a Glance	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Birgi, God of Storytelling // Harnfel, Horn of Bounty	bugs69: a copy of the back face has its back face up
+Blazing Firesinger // Seething Song	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Bloomvine Regent	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Blossom-Blessed Angel // Seed Suture	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Bofur, Reliable Guardian // Concerted Care	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Boom // Bust	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Bottomless Pool // Locker Room	bugs69: a copied Room enters with the door that was cast unlocked
+Bramble Familiar // Fetch Quest	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Brightcap Badger // Fungus Frolic	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Broodhatch Nantuko	bugs69: a copy of the face-down spell is a nameless 2/2
+Cheerful Osteomancer // Raise Dead	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Choreographed Sparks	bugs69: a copied face-down spell is a nameless 2/2 with haste; back faces stay up
+Claim // Fame	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Commit // Memory	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Cradle Clearcutter	bugs69: a copy of the prototyped spell is prototyped
+Cruel Somnophage // Can't Wake Up	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Dazzling Theater // Prop Room	bugs69: a copied Room enters with the door that was cast unlocked
+Decadent Dragon // Expensive Taste	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Defacing Duskmage	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Dirgur Island Dragon	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Disruptive Stormbrood	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Diviner of Victory // Unwind History	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Dollmaker's Shop // Porcelain Gallery	bugs69: a copied Room enters with the door that was cast unlocked
+Double Jump // Flying Kick	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Dusk // Dawn	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Egon, God of Death // Throne of Death	bugs69: a copy of the back face has its back face up
+Elesh Norn // The Argent Etchings	bugs69: a copy of the back face has its back face up
+Elite Interceptor // Rejoinder	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Embereth Shieldbreaker // Battle Display	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Emergency Phytomedic // Seed Suture	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Emeritus of Abundance // Regrowth	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Emeritus of Ideation // Ancestral Recall	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Encouraging Aviator // Jump	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Exalted Angel	bugs69: a copy of the face-down spell is a nameless 2/2
+Expansion // Explosion	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Farm // Market	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Fatehold Chronologist // Peer Review	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Feral Deathgorger	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Fire // Ice	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Foulmire Knight // Profane Insight	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Glóin the Mighty // Easy Pickings	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Goblin Glasswright // Craft with Pride	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Gollum, Silent Slinker // Meager Meal	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Grim Haruspex	bugs69: a copy of the face-down spell is a nameless 2/2
+Hallway Heckler // Vicious Verse	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Halvar, God of Battle // Sword of the Realms	bugs69: a copy of the back face has its back face up
+Harmonized Trio // Brainstorm	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Honorbound Page // Forum's Favor	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Hunted Bonebrute	bugs69: a copy of the face-down spell is a nameless 2/2
+Hypnotic Sprite // Mesmeric Glare	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Icefeather Aven	bugs69: a copy of the face-down spell is a nameless 2/2
+Imperial Hellkite	bugs69: a copy of the face-down spell is a nameless 2/2
+Incubation // Incongruity	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Invasion of Arcavios // Invocation of the Founders	bugs69: a copy of the back face has its back face up
+Invasion of Ikoria // Zilortha, Apex of Ikoria	bugs69: a copy of the back face has its back face up
+Invasion of Theros // Ephara, Ever-Sheltering	bugs69: a copy of the back face has its back face up
+Jecht, Reluctant Guardian // Braska's Final Aeon	bugs69: a copy of the back face has its back face up
+Jennifer Walters // The Sensational She-Hulk	bugs69: a copy of the back face has its back face up
+Jidoor, Aristocratic Capital // Overture	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Jill, Shiva's Dominant // Shiva, Warden of Ice	bugs69: a copy of the back face has its back face up
+Jin-Gitaxias // The Great Synthesis	bugs69: a copy of the back face has its back face up
+Katilda, Dawnhart Martyr // Katilda's Rising Dawn	bugs69: a copy of the back face has its back face up
+Kellan, the Fae-Blooded // Birthright Boon	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+King T'Challa // Black Panther, Hope Enduring	bugs69: a copy of the back face has its back face up
+Konstrari Improviser // Soul Tether	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Krosan Cloudscraper	bugs69: a copy of the face-down spell is a nameless 2/2
+Krosan Colossus	bugs69: a copy of the face-down spell is a nameless 2/2
+Leech Collector // Bloodletting	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Life // Death	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Liliana, Heretical Healer // Liliana, Defiant Necromancer	bugs69: a copy of the back face has its back face up
+Lindblum, Industrial Regency // Mage Siege	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Lithoform Engine	bugs69: "target permanent spell" no longer offers an instant or sorcery spell
+Maelstrom Artisan // Rocket Volley	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Malevolent Hermit // Benevolent Geist	bugs69: a copy of the back face has its back face up
+Marang River Regent	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Master of Pearls	bugs69: a copy of the face-down spell is a nameless 2/2
+Midgar, City of Mako // Reactor Raid	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Monster Manual // Zoological Study	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Naktamun Lorespinner // Wheel of Fortune	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Nantuko Vigilante	bugs69: a copy of the face-down spell is a nameless 2/2
+Nervous Gardener	bugs69: a copy of the face-down spell is a nameless 2/2
+Never // Return	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Nissa, Vastwood Seer // Nissa, Sage Animist	bugs69: a copy of the back face has its back face up
+Order of Midnight // Alter Fate	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Peter Parker // Amazing Spider-Man	bugs69: a copy of the back face has its back face up
+Prudent Fateseer // Peer Review	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Purging Stormbrood	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Quill-Blade Laureate // Twofold Intent	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Ral, Monsoon Mage // Ral, Leyline Prodigy	bugs69: a copy of the back face has its back face up
+Rattleclaw Mystic	bugs69: a copy of the face-down spell is a nameless 2/2
+Realm-Cloaked Giant // Cast Off	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Response // Resurgence	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Riling Dawnbreaker	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Rimrock Knight // Boulder Rush	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Riptide Survivor	bugs69: a copy of the face-down spell is a nameless 2/2
+Root Elemental	bugs69: a copy of the face-down spell is a nameless 2/2
+Runescale Stormbrood	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Sagu Mauler	bugs69: a copy of the face-down spell is a nameless 2/2
+Sagu Wildling	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Scathing Shadelock // Venomous Words	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Scavenger Regent	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Scheming Silvertongue // Sign in Blood	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Secret Arcade // Dusty Parlor	bugs69: a copied Room enters with the door that was cast unlocked
+Semester Foreseer // Peer Review	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Sheoldred // The True Scriptures	bugs69: a copy of the back face has its back face up
+Skinthinner	bugs69: a copy of the face-down spell is a nameless 2/2
+Skitterbeam Battalion	bugs69: a copy of the prototyped spell is prototyped
+Skycoach Conductor // All Aboard	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Smaug, the Great Calamity // Spew Flame	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Smitten Swordmaster // Curry Favor	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Spellbook Seeker // Careful Study	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Spellscorn Coven // Take It Back	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Spiritcall Enthusiast // Scrollboost	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Stensian Sanguinist // Exsanguinate	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Stingerquill Voxmancer // Vicious Verse	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Stormkeld Vanguard // Bear Down	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Stormshriek Feral	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Striding Shotcaller	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Strife Scholar // Awaken the Ages	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Studious First-Year // Rampant Growth	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Tam, Observant Sequencer // Deep Sight	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Tergrid, God of Fright // Tergrid's Lantern	bugs69: a copy of the back face has its back face up
+The Arkenstone // Seek the Heart	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Thousand-Year Storm	bugs69: copying a countered Adventure, Omen or prepared spell triggers magecraft
+Twinmaw Stormbrood	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Urabrask // The Great Work	bugs69: a copy of the back face has its back face up
+Velvetwing Butterflies // Gaze in Wonder	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Virtue of Loyalty // Ardenvale Fealty	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Virtue of Persistence // Locthwain Scorn	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Void Extrapolator // Omit Variables	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Vorinclex // The Grand Evolution	bugs69: a copy of the back face has its back face up
+Walk-In Closet // Forgotten Cellar	bugs69: a copied Room enters with the door that was cast unlocked
+Wear // Tear	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Whirlwing Stormbrood	bugs69: a copy of a half stays that half (types, magecraft, countering) once the original has left the stack
+Willbender	bugs69: a copy of the face-down spell is a nameless 2/2
+Zoetic Cavern	bugs69: a copy of the face-down spell is a nameless 2/2

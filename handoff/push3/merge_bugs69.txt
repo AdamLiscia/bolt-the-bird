@@ -1,0 +1,27 @@
+Lane bugs69 (core-w4-bugs69, from bugs58 cccd7972). NOT CHECKED: nothing has been compiled or run by this lane.
+
+What a copy of a spell is when the spell wasn't cast as its card's front (CR 707.10). One commit each, tests first:
+a) game.rs, "CR 707.10f": the token of a copied prototyped spell is prototyped (CR 719.3c).
+b) The token of a copied face-down spell is a face-up 2/2 with no name and no abilities. CR 707.2 (copiable values "as modified
+   by [...] its face-down status"), 708.2, and 707.2's example: "Clone enters the battlefield as a copy of a face-down Grinning
+   Demon [...] The Clone is a colorless 2/2 creature with no name, no types, no abilities, and no mana cost. It will still be face
+   up. Its controller can't pay {2}{B}{B} to turn it face up." Its values are a form (w3c_c.rs), its public card number a
+   plain 2/2 colorless creature token's (Pincher in the CMD pool), so a view that names it by number says Pincher.
+c) Already right in bugs58, tested here: an Adventure or Omen half can be targeted as an instant or sorcery spell, isn't copied as
+   a permanent spell, and copying it while it's on the stack triggers magecraft. Left, and fixed: Lithoform Engine's {4} offered
+   every spell (new LpPdCheck::W4b69PermanentSpell; its legal-action list changes), and magecraft for a half that was countered
+   before it was copied (Thousand-Year Storm).
+d) As the original leaves the stack (`move_to`), its copies get an object of their own (`w4b69_leaves_stack`; copies made later:
+   `w4b69_late_copy`), as lane C's copies have. Only for halves, back faces, prototypes and face-down spells: any other copy
+   keeps the card as its source, and such games stay identical. Effect::Counter can counter a copy that has its own object;
+   the other counter effects still look for StackKind::Spell only.
+e) The copy and its token have the back face up if the spell had (CR 707.10g; also `w3cc_spell_copy`).
+f) The token of a copied Room enters with the door that was cast unlocked (CR 709.5d), which triggers "when you unlock this door".
+
+With bugs65 (b4cf926b): both change the same `if`. Take bugs58's condition, which this lane keeps.
+With zonecast2 (1efd3898) and c2 (964b8e98): drop their blocks as merge_bugs65.txt says. Findings 1 and 2 of nygaard's zonecast2
+review (back faces, Rooms) are e) and f).
+
+Seen, not fixed: a Clone or a token made as a copy of a face-down PERMANENT keeps the hidden card's number (`w3cc_copiable`), so
+the card number still shows what it is. Bonus Round and other uses of Effect::CopySpellNewTargets copy nothing once the original
+has left the stack.
