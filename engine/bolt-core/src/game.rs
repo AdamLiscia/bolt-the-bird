@@ -41660,14 +41660,14 @@ impl Game {
             let dealt_from = self.events.len();
             self.deal_damage(source, target, amount);
             // The damage actually dealt to a player: none when it was all prevented (CR 615.1), and
-            // less when part of it was; "deals combat damage to a player" reads that (CR 120.3,
-            // 510.3a). Not more than assigned: a doubled hit counts as before.
+            // less when part of it was, more when it was doubled; "deals combat damage to a player"
+            // reads that (CR 120.3, 120.4, 510.3a).
             let dealt_to_player = self.events[dealt_from..].iter().find_map(|e| match *e {
                 Event::Damage {
                     source: s,
                     target: Target::Player(q),
                     amount: n,
-                } if s == source && n > 0 => Some((q, n.min(amount))),
+                } if s == source && n > 0 => Some((q, n)),
                 _ => None,
             });
             // Flitterwing Nuisance's delayed "a creature you control deals combat damage to a player
