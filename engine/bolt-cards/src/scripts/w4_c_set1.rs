@@ -128,6 +128,8 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         // Lane p1's trigger: the creature as it last was, its power as the amount, and it deals the
         // damage (as Wrathful Red Dragon's Dragons).
+        // Cap (engine, `deal_damage`): lifelink or infect that another card gave it doesn't count, and a
+        // creature you don't own gives its lifelink's life to its owner.
         "Stalking Vengeance" => s(
             &["Whenever another creature you control dies, it deals damage equal to its power to target player or planeswalker."],
             |d, _| {
