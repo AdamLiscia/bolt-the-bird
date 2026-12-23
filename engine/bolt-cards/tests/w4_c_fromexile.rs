@@ -1653,3 +1653,41 @@ fn bell_borca_notes_the_card_as_it_is_exiled() {
         assert_eq!(g.power(bell), 0, "face down");
     }
 }
+
+/// CR 603.10a: what it was as it left the battlefield. A crewed Vehicle was a creature, a God without
+/// the devotion wasn't.
+#[test]
+fn colfenors_urn_looks_at_what_was_a_creature() {
+    for (n, _) in TABLES {
+        for crewed in [true, false] {
+            let mut g = game_n(n);
+            put(&mut g, 0, "Colfenor's Urn");
+            let ship = put(&mut g, 0, "Skysovereign, Consul Flagship");
+            if crewed {
+                put(&mut g, 0, "Colossal Dreadmaw");
+                let crew = g
+                    .legal_actions()
+                    .into_iter()
+                    .find(
+                        |a| matches!(a, Action::Activate(x, _) | Action::ActivateWith(x, _, _) if *x == ship),
+                    )
+                    .expect("crew");
+                act(&mut g, crew);
+                run(&mut g, first);
+            }
+            assert_eq!((g.types_of(ship).creature, g.toughness(ship)), (crewed, 5));
+            zap(&mut g, "Disenchant", ship, yes_or_first);
+            let there = if crewed { Zone::Exile } else { Zone::Graveyard };
+            assert_eq!(zone(&g, ship), there);
+        }
+        // The legend rule puts one of two Gods into the graveyard.
+        let mut g = game_n(n);
+        put(&mut g, 0, "Colfenor's Urn");
+        let gods = [0, 1].map(|_| put(&mut g, 0, "Klothys, God of Destiny"));
+        assert!(!g.types_of(gods[0]).creature);
+        cast(&mut g, "Llanowar Elves", yes_or_first);
+        let mut there = gods.map(|c| zone(&g, c));
+        there.sort_by_key(|&z| z == Zone::Graveyard);
+        assert_eq!(there, [Zone::Battlefield, Zone::Graveyard]);
+    }
+}
