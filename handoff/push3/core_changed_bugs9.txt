@@ -71,3 +71,49 @@ Invasion of Theros // Ephara, Ever-Sheltering	bugs9: changeling spells and libra
 Step Through	bugs9: changeling spells and library cards have every creature type
 Vedalken Aethermage	bugs9: changeling spells and library cards have every creature type
 Hobbit Hole	bugs9: changeling spells and library cards have every creature type
+
+# 9A. A changeling (or any creature under your Maskwood Nexus) entering has every creature type
+Avatar Enthusiasts	bugs9: a changeling entering has every creature type
+Earth King's Lieutenant	bugs9: a changeling entering has every creature type
+Haru, Hidden Talent	bugs9: a changeling entering has every creature type
+Ondu Cleric	bugs9: a changeling entering has every creature type
+South Pole Voyager	bugs9: a changeling entering has every creature type
+Youthful Valkyrie	bugs9: a changeling entering has every creature type
+Ayula, Queen Among Bears	bugs9: a changeling entering has every creature type
+Qasali Slingers	bugs9: a changeling entering has every creature type
+Arahbo, the First Fang	bugs9: a changeling entering has every creature type
+Bloomvine Regent	bugs9: a changeling entering has every creature type
+Sarkhan, Dragon Ascendant	bugs9: a changeling entering has every creature type
+Breaching Dragonstorm	bugs9: a changeling entering has every creature type
+Corroding Dragonstorm	bugs9: a changeling entering has every creature type
+Encroaching Dragonstorm	bugs9: a changeling entering has every creature type
+Roiling Dragonstorm	bugs9: a changeling entering has every creature type
+Teeming Dragonstorm	bugs9: a changeling entering has every creature type
+Elvish Warmaster	bugs9: a changeling entering has every creature type
+Marwyn, the Nurturer	bugs9: a changeling entering has every creature type
+Obyra, Dreaming Duelist	bugs9: a changeling entering has every creature type
+Beregond of the Guard	bugs9: a changeling entering has every creature type
+Erkenbrand, Lord of Westfold	bugs9: a changeling entering has every creature type
+Heronblade Elite	bugs9: a changeling entering has every creature type
+Kyler, Sigardian Emissary	bugs9: a changeling entering has every creature type
+Thalia's Lieutenant	bugs9: a changeling entering has every creature type
+Deeproot Elite	bugs9: a changeling entering has every creature type
+Lord Skitter, Sewer King	bugs9: a changeling entering has every creature type
+Mausoleum Wanderer	bugs9: a changeling entering has every creature type
+Nebelgast Herald	bugs9: a changeling entering has every creature type
+Markov Enforcer	bugs9: a changeling entering has every creature type
+Crossbones, Malicious Mercenary	bugs9: a changeling entering has every creature type
+Flying Octobot	bugs9: a changeling entering has every creature type
+Prowler, Clawed Thief	bugs9: a changeling entering has every creature type
+Swordsman, Sharp Scoundrel	bugs9: a changeling entering has every creature type
+Yellowjacket, Heartless Marauder	bugs9: a changeling entering has every creature type
+Binding Mummy	bugs9: a changeling entering has every creature type
+Champion of the Perished	bugs9: a changeling entering has every creature type
+Wayward Servant	bugs9: a changeling entering has every creature type
+Darksteel Splicer	bugs9: a changeling entering has every creature type
+Giada, Font of Hope	bugs9: a changeling entering has every creature type
+Dragonstorm Globe	bugs9: a changeling entering has every creature type
+Sage of Fables	bugs9: a changeling entering has every creature type
+Banner of Kinship	bugs9: a changeling entering has every creature type
+Grumgully, the Generous	bugs9: a changeling entering has every creature type
+Kellan, Planar Trailblazer	bugs9: a changeling entering has every creature type

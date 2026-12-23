@@ -345,4 +345,9 @@ impl Game {
         self.w4c_bugs9.conspire_settled = true;
         self.cast(p, card, CastMode::default());
     }
+
+    /// `w4c_bugs9_is` for a permanent, or a card that isn't a spell.
+    pub(super) fn w4c_bugs9_card(&self, c: ObjId, sub: &str) -> bool {
+        self.w4c_bugs9_is(c, W4cBugs9As::Card, sub)
+    }
 }

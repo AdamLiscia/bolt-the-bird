@@ -10074,10 +10074,10 @@ impl Game {
                 .permanents(controller)
                 .filter(|&x| x != id)
                 .filter_map(|x| self.def_of(x).other_subtype_enter_bonus)
-                .filter(|&sub| self.has_base_subtype(id, sub))
+                .filter(|&sub| self.w4c_bugs9_card(id, sub))
                 .map(|sub| {
                     self.permanents(controller)
-                        .filter(|&x| x != id && self.has_base_subtype(x, sub))
+                        .filter(|&x| x != id && self.w4c_bugs9_card(x, sub))
                         .count() as i32
                 })
                 .sum();
@@ -10086,7 +10086,7 @@ impl Game {
                 .permanents(controller)
                 .filter(|&x| x != id)
                 .filter_map(|x| self.def_of(x).subtype_enters_with_counter)
-                .filter(|&sub| self.has_base_subtype(id, sub))
+                .filter(|&sub| self.w4c_bugs9_card(id, sub))
                 .count() as i32;
             // Grumgully: "Each other non-Human creature you control enters with an additional +1/+1
             // counter on it."
@@ -10094,7 +10094,7 @@ impl Game {
                 self.permanents(controller)
                     .filter(|&x| x != id)
                     .filter_map(|x| self.def_of(x).other_non_subtype_enters_with_counter)
-                    .filter(|&sub| !self.has_base_subtype(id, sub))
+                    .filter(|&sub| !self.w4c_bugs9_card(id, sub))
                     .count() as i32
             } else {
                 0
@@ -10230,7 +10230,6 @@ impl Game {
                         i += 1;
                     }
                 }
-                let subs = def.subtypes.clone();
                 let entering_power = self.power(id);
                 let entering_token = self.is_token(id);
                 for any in self.permanents(controller).collect::<Vec<_>>() {
@@ -10238,7 +10237,7 @@ impl Game {
                     for (n, w) in whens.into_iter().enumerate() {
                         let hit = match w {
                             When::NontokenYouControlEntersWithSubtype(sub) => {
-                                !entering_token && subs.iter().any(|s| s == sub)
+                                !entering_token && self.w4c_bugs9_card(id, sub)
                             }
                             When::YourCreatureEntersWithPowerAtLeast(p) => entering_power >= p,
                             // Core lane H: Ezuri, Overseer of Vault 76.
@@ -10307,7 +10306,7 @@ impl Game {
                     let whens: Vec<When> = self.def_of(other).triggers.iter().map(|tr| tr.when).collect();
                     for (n, w) in whens.into_iter().enumerate() {
                         if let When::AnotherYouControlEntersWithSubtype(sub) = w {
-                            if subs.iter().any(|s| s == sub) {
+                            if self.w4c_bugs9_card(id, sub) {
                                 // "that creature": a first `triggering` slot (Be'lakor; lane K).
                                 let targets = self.w3ck_triggering_slot(other, n, id);
                                 self.triggered.push(StackItem {
@@ -25282,7 +25281,7 @@ impl Game {
             let (card, owner) = (*card, self.obj(*card).controller);
             let n = self
                 .creatures(owner)
-                .filter(|&x| self.has_base_subtype(x, &t))
+                .filter(|&x| self.w4c_bugs9_card(x, &t))
                 .count() as i32;
             let n = n * self.doubling(owner);
             let o = self.obj_mut(card);
@@ -34385,7 +34384,7 @@ impl Game {
                 }
             }
             Effect::AdvanceStage { if_subtype, to } => {
-                if self.obj(src).zone == Zone::Battlefield && self.has_base_subtype(src, if_subtype) {
+                if self.obj(src).zone == Zone::Battlefield && self.w4c_bugs9_card(src, if_subtype) {
                     self.obj_mut(src).stage = to;
                 }
             }
