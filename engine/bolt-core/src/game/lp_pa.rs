@@ -2202,13 +2202,19 @@ impl Game {
                 }
             }
         }
+        if creatures.iter().any(|&c| self.w4c_gaps1_assimilated(c)) {
+            types.push("Borg".to_string()); // game/w4c_gaps1.rs
+        }
         let best = types
             .iter()
             .map(|t| creatures.iter().filter(|&&c| self.has_subtype(c, t)).count())
             .max()
             .unwrap_or(0);
         // Changelings share every type with each other (CR 702.73a).
-        let changelings = creatures.iter().filter(|&&c| self.def_of(c).changeling).count();
+        let changelings = creatures
+            .iter()
+            .filter(|&&c| self.def_of(c).changeling && !self.w4c_gaps1_assimilated(c))
+            .count();
         best.max(changelings) as i32
     }
 

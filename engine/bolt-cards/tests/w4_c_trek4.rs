@@ -768,3 +768,164 @@ fn reactor_leaves_a_mana_creatures_own_ability() {
         assert!(o(&g, myr).tapped && !o(&g, reactor).tapped);
     }
 }
+
+// ---- a changeling assimilated (CR 613.3, 702.73a; game/w4c_gaps1.rs) ----
+
+/// Player 0 assimilates the last opponent's `name` with Gift of Perfection.
+fn assimilate(g: &mut Game, name: &str) -> ObjId {
+    let last = g.n_players() - 1;
+    let c = top(g, last, name);
+    cast(g, "Gift of Perfection", first);
+    assert_eq!((zone(g, c), o(g, c).controller), (Zone::Battlefield, 0));
+    c
+}
+
+/// It loses all other creature types, those of changeling too; any other changeling keeps them all.
+#[test]
+fn an_assimilated_changeling_is_only_a_borg() {
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        let free = put(&mut g, 0, "Changeling Outcast");
+        let c = assimilate(&mut g, "Changeling Outcast");
+        assert!(g.has_subtype(c, "Borg") && g.types_of(c).artifact);
+        for t in ["Shapeshifter", "Elf", "Human", "Zombie"] {
+            assert!(!g.has_subtype(c, t), "{seats} seats: {t}");
+            assert!(g.has_subtype(free, t), "{seats} seats: {t}, not assimilated");
+        }
+        assert!(g.has_subtype(free, "Borg") && !g.types_of(free).artifact);
+        // A type it gets later counts.
+        g.objects[c.0 as usize].extra_subtypes.push("Elf");
+        assert!(g.has_subtype(c, "Elf") && !g.has_subtype(c, "Human"));
+        // In a new zone it's a new object: every creature type again.
+        zap(&mut g, "Murder", c, first);
+        assert_eq!(zone(&g, c), Zone::Graveyard);
+        assert!(g.has_subtype(c, "Human"));
+    }
+}
+
+/// Coat of Arms compares two creatures' types without asking `has_subtype`.
+#[test]
+fn an_assimilated_changeling_shares_only_borg() {
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        let elves = put(&mut g, 0, "Llanowar Elves"); // 1/1
+        let c = assimilate(&mut g, "Changeling Outcast"); // 1/1 and a counter
+        put(&mut g, 0, "Coat of Arms");
+        assert_eq!((g.power(c), g.power(elves)), (2, 1), "{seats} seats: none shared");
+        let free = put(&mut g, 0, "Changeling Outcast"); // an Elf and a Borg
+        assert_eq!(
+            (g.power(c), g.power(elves), g.power(free)),
+            (3, 2, 3),
+            "{seats} seats"
+        );
+        // An assimilated Elf isn't one either: it shares Borg with the two, nothing with the Elf.
+        let borg = assimilate(&mut g, "Llanowar Elves");
+        assert_eq!(
+            (g.power(c), g.power(elves), g.power(free), g.power(borg)),
+            (4, 2, 4, 4),
+            "{seats} seats"
+        );
+    }
+}
+
+/// As it dies it's looked at as it last existed (CR 603.10a): a Borg, no Zombie.
+#[test]
+fn an_assimilated_changeling_dies_as_a_borg() {
+    for seats in [2, 4] {
+        for (kind, sees_borg, sees_free) in [("Zombie", 0, 1), ("Borg", 1, 1)] {
+            let mut g = multi(seats);
+            let free = put(&mut g, 0, "Changeling Outcast");
+            let c = assimilate(&mut g, "Changeling Outcast");
+            let watcher = put(&mut g, 0, "Species Specialist");
+            g.objects[watcher.0 as usize].chosen_type = Some(kind.to_string());
+            put(&mut g, 0, "Plague Belcher"); // another Zombie dies: each opponent loses 1 life
+            for (x, draws, loss) in [(c, sees_borg, 0), (free, sees_free, 1)] {
+                let (held, before) = (hands(&g)[0], life(&g));
+                zap(&mut g, "Murder", x, yes_or_first);
+                assert_eq!(zone(&g, x), Zone::Graveyard);
+                assert_eq!(hands(&g)[0], held + draws, "{seats} seats: {kind}");
+                let after: Vec<i32> = (0..seats).map(|p| before[p] - i32::from(p > 0) * loss).collect();
+                assert_eq!(life(&g), after, "{seats} seats: a Zombie or not");
+            }
+        }
+    }
+}
+
+// ---- Commander Spock's other halves and faces (game/w4c_gaps1.rs with game/w4c_freecast.rs) ----
+
+/// Commander Spock attacks with `lands` as player 0's lands and `card` on top of the library: the
+/// casts he offers.
+fn spock(seats: usize, lands: &[&str], card: &str) -> (Game, ObjId, Vec<Action>) {
+    let mut g = game_with(seats, 0);
+    g.multi_combat = seats > 2;
+    for l in lands {
+        put(&mut g, 0, l);
+    }
+    let s = put(&mut g, 0, "Commander Spock");
+    let c = top(&mut g, 0, card);
+    attack(&mut g, &[(s, seats - 1)], first);
+    let offered = match g.pending {
+        Pending::FreeCast(0) => casts(&g),
+        _ => Vec::new(),
+    };
+    (g, c, offered)
+}
+
+/// "If that spell's mana value is equal to or less than the number of differently named lands you
+/// control": each face is measured by itself (CR 712.8c).
+#[test]
+fn spock_casts_a_back_face_within_his_lands() {
+    const HALVAR: &str = "Halvar, God of Battle // Sword of the Realms"; // {2}{W}{W}, {1}{W}
+    const BIRGI: &str = "Birgi, God of Storytelling // Harnfel, Horn of Bounty"; // {2}{R}, {4}{R}
+    const FIVE: [&str; 5] = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+    for seats in [2, 4] {
+        // Two names: the back only, for nothing.
+        let (mut g, halvar, offered) = spock(seats, &FIVE[..2], HALVAR);
+        assert_eq!(offered, [Action::CastModal(halvar, 1)], "{seats} seats");
+        let held = hands(&g)[0];
+        act(&mut g, Action::CastModal(halvar, 1));
+        settle(&mut g);
+        assert_eq!(zone(&g, halvar), Zone::Battlefield);
+        assert!(g.has_subtype(halvar, "Equipment") && !g.types_of(halvar).creature);
+        assert_eq!(hands(&g)[0], held, "it isn't on top any more");
+        assert!(g.permanents(0).all(|x| !g.types_of(x).land || !o(&g, x).tapped));
+        // Three names, one of them twice: the front only.
+        let lands = ["Plains", "Plains", "Island", "Swamp"];
+        let (_, birgi, offered) = spock(seats, &lands, BIRGI);
+        assert_eq!(offered, [Action::Cast(birgi)], "{seats} seats");
+        // Five: either.
+        let (_, birgi, offered) = spock(seats, &FIVE, BIRGI);
+        assert_eq!(offered.len(), 2, "{seats} seats");
+        assert!(offered.contains(&Action::Cast(birgi)));
+        assert!(offered.contains(&Action::CastModal(birgi, 1)));
+        // One: neither, so it's drawn.
+        let (g, halvar, offered) = spock(seats, &FIVE[..1], HALVAR);
+        assert!(offered.is_empty(), "{seats} seats");
+        assert_eq!(zone(&g, halvar), Zone::Hand);
+        // Not cast though it could be: drawn, front face up.
+        let (mut g, halvar, _) = spock(seats, &FIVE[..2], HALVAR);
+        act(&mut g, Action::PassPriority);
+        settle(&mut g);
+        assert_eq!(zone(&g, halvar), Zone::Hand);
+        assert!(!o(&g, halvar).transformed && !o(&g, halvar).cast_free);
+    }
+}
+
+/// A split card's halves too: Fire and Ice are {1} and one more each.
+#[test]
+fn spock_casts_either_half_of_a_split_card() {
+    for seats in [2, 4] {
+        let (_, split, offered) = spock(seats, &["Island", "Swamp"], "Fire // Ice");
+        assert!(
+            offered.contains(&Action::Cast(split)),
+            "{seats} seats: {offered:?}"
+        );
+        assert!(
+            offered.contains(&Action::CastOmen(split)),
+            "{seats} seats: {offered:?}"
+        );
+        let (g, split, offered) = spock(seats, &["Island"], "Fire // Ice");
+        assert!(offered.is_empty(), "{seats} seats");
+        assert_eq!(zone(&g, split), Zone::Hand);
+    }
+}

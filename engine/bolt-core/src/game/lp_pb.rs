@@ -2745,11 +2745,12 @@ impl Game {
             .permanents(p)
             .filter(|&x| {
                 x != id
-                    && self
-                        .def_of(x)
-                        .lp_pb
-                        .another_dies_subtypes
-                        .is_some_and(|subs| subs.iter().any(|s| self.has_subtype(id, s)))
+                    && self.def_of(x).lp_pb.another_dies_subtypes.is_some_and(|subs| {
+                        subs.iter().any(|s| {
+                            let was = self.w4c_gaps1_was_borg(id, s); // game/w4c_gaps1.rs
+                            was.unwrap_or_else(|| self.has_subtype(id, s))
+                        })
+                    })
                     && !self.lost_abilities(x)
             })
             .collect();

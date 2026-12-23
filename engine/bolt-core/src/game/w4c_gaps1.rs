@@ -17,7 +17,7 @@
 //! tests/w4_c_gaps1.rs.
 
 use super::w3c_a::{W3cACount, W3cAStat};
-use super::w3c_e::{W3cEEffect, W3cEN, W3cEPlay, W3cEUntil, W3cEWho};
+use super::w3c_e::{W3cECards, W3cEEffect, W3cEN, W3cEPlay, W3cEUntil, W3cEWho};
 use super::*;
 use crate::effect::{Ability, W3cCEffect, W3cSpell, W3cTimes};
 
@@ -263,12 +263,33 @@ impl Game {
         });
     }
 
+    /// Whether `id` is an assimilated permanent.
+    pub(super) fn w4c_gaps1_assimilated(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.zone == Zone::Battlefield && self.w4c_gaps1.borgs.contains(&(id, o.zcc))
+    }
+
+    /// Whether changeling, printed or copied, makes `id` every creature type. Not if it's assimilated:
+    /// changeling applies first in its layer (CR 613.3, 702.73a), then it loses all other creature
+    /// types. Whether it has lost its abilities is for the caller to ask.
+    pub(super) fn w4c_gaps1_changeling(&self, id: ObjId) -> bool {
+        (self.def_of(id).changeling || self.obj(id).copy_changeling) && !self.w4c_gaps1_assimilated(id)
+    }
+
+    /// For `id`, which just left the battlefield, if it was assimilated there: whether it had the
+    /// creature type `s` (CR 603.10a). `None` for any other: its card says it.
+    pub(super) fn w4c_gaps1_was_borg(&self, id: ObjId, s: &str) -> Option<bool> {
+        let o = self.obj(id);
+        let was = o.zone != Zone::Battlefield && o.zcc > 0 && self.w4c_gaps1.borgs.contains(&(id, o.zcc - 1));
+        was.then(|| o.last_subtypes.contains(&s))
+    }
+
     /// Whether `id` has the subtype `s`, if it's assimilated: Borg and what isn't a creature type.
     pub(super) fn w4c_gaps1_borg(&self, id: ObjId, s: &str) -> Option<bool> {
-        let o = self.obj(id);
-        if o.zone != Zone::Battlefield || !self.w4c_gaps1.borgs.contains(&(id, o.zcc)) {
+        if !self.w4c_gaps1_assimilated(id) {
             return None;
         }
+        let o = self.obj(id);
         let printed = NONCREATURE_SUBTYPES.contains(&s) && self.def_of(id).subtypes.iter().any(|x| x == s);
         Some(s == "Borg" || printed || o.extra_subtypes.contains(&s))
     }
@@ -804,6 +825,7 @@ impl Game {
         // The window opens once this is done; the rest of the ability follows it
         // (`w4c_gaps1_window_closed`).
         self.w4c_gaps1.window = Some((item.clone(), most));
+        self.w4fc_allow(&[c], FreeLimit::new(most, W3cECards::Any)); // a half or its back face too
         self.obj_mut(c).cast_free = true;
         self.free_casts = vec![c];
         self.free_caster = p;
@@ -825,7 +847,10 @@ impl Game {
             let cost = match a {
                 Action::CastX(_, 1..) | Action::CastAlternative(_) => return false,
                 Action::CastOmen(_) => d.omen.as_ref().map_or(d.cost, |o| o.cost),
-                _ => d.cost,
+                Action::CastModal(_, 1) if self.casts_back_face(c) => {
+                    d.back.as_ref().map_or(d.cost, |b| b.cost) // CR 712.8c
+                }
+                _ => d.subsystems.left_cost.unwrap_or(d.cost), // a split card's left half
             };
             cost.mana_value() <= most
         });

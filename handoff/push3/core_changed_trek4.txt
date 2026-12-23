@@ -11,6 +11,16 @@ Edits to engine files that were there:
 - game.rs, end of payment_sources: hook behind w4ctrek.on (only a game with a card of lane trek looks).
 - tests/w4_c_trek.rs: no_other_card_turns_the_hooks_on also skips this lane's list.
 
+Fixes to lane gaps1's code (game/w4c_gaps1.rs), each a test in tests/w4_c_trek4.rs:
+- An assimilated changeling is only a Borg (CR 613.3: changeling applies first, then it loses its other creature types).
+  w4c_gaps1_changeling(id) replaces "def.changeling || copy_changeling" in has_subtype, lp_v.rs (Coat of Arms), w3c_k.rs
+  (lords) and lp_u.rs (chosen type); lp_pa.rs (Basalt Ravager) leaves assimilated changelings out and counts Borgs.
+  w4c_gaps1_was_borg(id, s) is asked first where a creature that just died is checked for a type: game.rs (chosen type;
+  this or another; nontoken without; to graveyard), w3c_c.rs, lp_pb.rs, lp_h.rs. For a permanent that isn't
+  assimilated each answers as before.
+- Commander Spock says w4fc_allow, so a half or back face within his lands is offered; w4c_gaps1_filter measures a back
+  face and a split card's left half by their own cost.
+
 Labels: none new. Chekov asks lane replace's Draw question (Mode 0 draw, 1 land, 2 nonland).
 
 Limits:
@@ -18,3 +28,5 @@ Limits:
 - Reactor's mana is used automatically, as other restricted mana here; it isn't a manual mana move.
 - An artifact creature whose own mana ability has a cost or sacrifice pays that also when used for {C}.
 - One that lost its abilities has no mana ability, even if the Reactor came later.
+- Maskwood Nexus always gives an assimilated creature every type, also when the Nexus was there first (CR 613.7 would
+  leave only Borg then).

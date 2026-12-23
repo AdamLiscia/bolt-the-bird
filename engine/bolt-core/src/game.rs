@@ -5363,7 +5363,7 @@ impl Game {
                 return true; // Maskwood Nexus
             }
         }
-        if (self.def_of(id).changeling || self.obj(id).copy_changeling)
+        if self.w4c_gaps1_changeling(id) // not if it's assimilated (game/w4c_gaps1.rs)
             && !NOT_CREATURE_TYPES.contains(&s)
             && !self.lost_abilities(id)
         {
@@ -9636,9 +9636,11 @@ impl Game {
                     let Some(chosen) = self.obj(any).chosen_type.clone() else {
                         continue;
                     };
-                    let had = self.def_of(id).subtypes.contains(&chosen)
-                        || last.iter().any(|s| *s == chosen)
-                        || self.def_of(id).changeling;
+                    let had = self.w4c_gaps1_was_borg(id, &chosen).unwrap_or_else(|| {
+                        self.def_of(id).subtypes.contains(&chosen)
+                            || last.iter().any(|s| *s == chosen)
+                            || self.def_of(id).changeling
+                    });
                     if !had {
                         continue;
                     }
@@ -9722,8 +9724,10 @@ impl Game {
                                                                  // "this creature or another [subtype] you control": as it last existed. (Its own
                                                                  // death is collected with its other own triggers below.)
             let last_subs = self.obj(id).last_subtypes.clone();
-            let had =
-                |g: &Game, s: &str| g.def_of(id).subtypes.iter().any(|x| x == s) || last_subs.contains(&s);
+            let had = |g: &Game, s: &str| {
+                g.w4c_gaps1_was_borg(id, s)
+                    .unwrap_or_else(|| g.def_of(id).subtypes.iter().any(|x| x == s) || last_subs.contains(&s))
+            };
             for any in self.permanents(last_controller).collect::<Vec<_>>() {
                 if self.lost_abilities(any) {
                     continue;
@@ -9785,7 +9789,9 @@ impl Game {
             }
             if !self.is_token(id) {
                 let was = |g: &Game, s: &str| {
-                    g.def_of(id).subtypes.iter().any(|x| x == s) || g.obj(id).last_subtypes.contains(&s)
+                    g.w4c_gaps1_was_borg(id, s).unwrap_or_else(|| {
+                        g.def_of(id).subtypes.iter().any(|x| x == s) || g.obj(id).last_subtypes.contains(&s)
+                    })
                 };
                 let now = self.obj(id).zcc;
                 for any in self.permanents(last_controller).collect::<Vec<_>>() {
@@ -9860,7 +9866,10 @@ impl Game {
                     let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
                     for (n, w) in whens.into_iter().enumerate() {
                         if let When::SubtypeToGraveyardFromBattlefield(sub) = w {
-                            if self.has_subtype(id, sub) || self.obj(id).last_subtypes.contains(&sub) {
+                            let had = self.w4c_gaps1_was_borg(id, sub).unwrap_or_else(|| {
+                                self.has_subtype(id, sub) || self.obj(id).last_subtypes.contains(&sub)
+                            });
+                            if had {
                                 let before = self.triggered.len();
                                 self.triggered.push(StackItem {
                                     kind: StackKind::Trigger(n),

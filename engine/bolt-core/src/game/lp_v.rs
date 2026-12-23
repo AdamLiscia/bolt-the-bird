@@ -390,6 +390,9 @@ impl Game {
     fn lpv_creature_types(&self, id: ObjId) -> Vec<&str> {
         let o = self.obj(id);
         let mut v: Vec<&str> = self.def_of(id).subtypes.iter().map(String::as_str).collect();
+        if self.w4c_gaps1_assimilated(id) {
+            v = vec!["Borg"]; // it lost the printed ones (game/w4c_gaps1.rs)
+        }
         v.extend(o.extra_subtypes.iter().copied());
         for c in self.type_changes(id) {
             v.extend(c.subtypes.iter().copied());
@@ -406,10 +409,8 @@ impl Game {
     /// Whether `a` and `b` share a creature type (CR 205.3; changeling, CR 702.73a, is every
     /// creature type). Read without statics, so a static can ask it (Coat of Arms).
     pub(super) fn lpv_shares_creature_type(&self, a: ObjId, b: ObjId) -> bool {
-        let every = |x: ObjId| {
-            (self.def_of(x).changeling || self.obj(x).copy_changeling)
-                || self.type_changes(x).any(|c| c.all_creature_types)
-        };
+        let every =
+            |x: ObjId| self.w4c_gaps1_changeling(x) || self.type_changes(x).any(|c| c.all_creature_types);
         let (ta, tb) = (self.lpv_creature_types(a), self.lpv_creature_types(b));
         if every(a) {
             return every(b) || !tb.is_empty();
