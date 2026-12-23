@@ -10,6 +10,7 @@
 mod common;
 
 use bolt_cards::set;
+use bolt_core::game::LpPbWhy;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
 use common::{act, obj, resolve_all};
@@ -403,6 +404,99 @@ fn sawhorn_nemesis_may_choose_its_controller() {
     }
 }
 
+/// Another player gains control of `x`.
+fn give(g: &mut Game, x: ObjId, to: usize) {
+    g.objects[x.0 as usize].controller = to;
+}
+
+#[test]
+fn sawhorn_nemesis_keeps_the_chosen_player_under_another_controller() {
+    for n in SEATS {
+        for q in [0, 1] {
+            let mut g = multi(n);
+            sawhorn(&mut g, q);
+            let it = named(&g, 0, "Sawhorn Nemesis")[0];
+            for to in [1, n - 1, 0] {
+                give(&mut g, it, to);
+                for p in 0..n {
+                    let want = if p == q { 6 } else { 3 };
+                    let got = lost(&mut g, p, |g| bolt(g, 0, Target::Player(p)));
+                    assert_eq!(got, want, "seat {p}, {q} chosen, {to} controls it");
+                }
+            }
+        }
+    }
+}
+
+/// Answers "choose a player" with seat `q` for a creature of seat 0's.
+fn choosing(q: usize) -> impl Fn(&Game) -> Option<Action> {
+    move |g: &Game| match g.decision {
+        Some(Decision::ChooseEnterMode { .. }) => Some(Action::Mode(u8::from(q == 0))),
+        Some(Decision::ChooseOpponent { .. }) => Some(Action::ChoosePlayer(q)),
+        _ => None,
+    }
+}
+
+#[test]
+fn sewer_nemesis_keeps_the_chosen_player_under_another_controller() {
+    for n in SEATS {
+        for q in [0, 1] {
+            let mut g = multi(n);
+            for p in 0..n {
+                for _ in 0..=p {
+                    graveyard(&mut g, p, "Plains");
+                }
+            }
+            let it = hand(&mut g, 0, "Sewer Nemesis");
+            let choice = choosing(q);
+            cast_with(&mut g, it, |g: &Game| choice(g).unwrap_or_else(|| first(g)));
+            assert_eq!(power(&g, it), (q as i32 + 1, q as i32 + 1));
+            give(&mut g, it, 1);
+            assert_eq!(power(&g, it), (q as i32 + 1, q as i32 + 1), "{q} is still chosen");
+            // Seat 0 casts a spell: it mills only if it's the chosen player.
+            let library = |g: &Game| -> Vec<usize> { (0..n).map(|p| g.players[p].library.len()).collect() };
+            let mut want = library(&g);
+            bolt(&mut g, 0, Target::Player(1));
+            if q == 0 {
+                want[0] -= 1;
+            }
+            assert_eq!(library(&g), want, "{n} seats, {q} chosen");
+        }
+    }
+}
+
+#[test]
+fn sewer_nemesis_that_was_blinked_still_mills_for_the_spells_before() {
+    for n in SEATS {
+        let mut g = multi(n);
+        for p in 0..n {
+            graveyard(&mut g, p, "Plains");
+        }
+        let it = hand(&mut g, 0, "Sewer Nemesis");
+        let you = choosing(0);
+        cast_with(&mut g, it, |g: &Game| you(g).unwrap_or_else(|| first(g)));
+        let before = g.players[0].library.len();
+        // Cloudshift triggers it, and resolves before anything else once its trigger has.
+        let blink = hand(&mut g, 0, "Cloudshift");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_only(&mut g, Action::Cast(bolt), Some(Target::Player(1)));
+        cast_only(&mut g, Action::Cast(blink), Some(obj(it)));
+        let opponent = choosing(1);
+        run(&mut g, |g: &Game| opponent(g).unwrap_or_else(|| first(g)));
+        assert!(alive(&g, it));
+        assert_eq!(
+            g.players[0].library.len(),
+            before - 2,
+            "one for each of the two spells"
+        );
+        assert_eq!(
+            power(&g, it).0 as usize,
+            g.players[1].graveyard.len(),
+            "seat 1 is chosen now"
+        );
+    }
+}
+
 #[test]
 fn torture_pit_adds_two_only_while_unlocked_and_to_players() {
     for n in SEATS {
@@ -642,8 +736,40 @@ fn serene_master_exchanges_power_until_end_of_combat() {
         act(&mut g, Action::FinishBlocks);
         settle(&mut g);
         assert_eq!((g.power(master), g.power(raptor)), (4, 0));
+        advance(&mut g, |g| {
+            g.step == Step::EndCombat && g.pending == Pending::Priority(0)
+        });
+        assert_eq!(
+            (g.power(master), g.power(raptor)),
+            (4, 0),
+            "CR 511.2: until the combat phase ends"
+        );
         advance(&mut g, |g| g.step == Step::Main2);
         assert!(alive(&g, master));
+        assert_eq!((g.power(master), g.power(raptor)), (0, 4));
+    }
+}
+
+#[test]
+fn serene_masters_exchange_ends_with_the_combat_phase_when_main_phases_are_skipped() {
+    for n in SEATS {
+        let mut g = multi(n);
+        put(&mut g, 1, "Fatespinner");
+        let raptor = put(&mut g, 0, "Ripjaw Raptor");
+        let master = put(&mut g, 1, "Serene Master");
+        let turn = g.turn;
+        advance(&mut g, |g| {
+            g.turn > turn && g.active == 0 && g.pending == Pending::Decide(0) && g.step == Step::Upkeep
+        });
+        act(&mut g, Action::Mode(1)); // the main phases
+        declare(&mut g, 1, &[raptor]);
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+        let (blocker, attacker) = (master, raptor);
+        act(&mut g, Action::Block { blocker, attacker });
+        act(&mut g, Action::FinishBlocks);
+        settle(&mut g);
+        assert_eq!((g.power(master), g.power(raptor)), (4, 0));
+        advance(&mut g, |g| g.step == Step::End);
         assert_eq!((g.power(master), g.power(raptor)), (0, 4));
     }
 }
@@ -844,6 +970,48 @@ fn hunted_by_the_family_asks_each_creatures_controller() {
         let copies = tokens(&g, 0, "Serra Angel");
         assert_eq!(copies.len(), 1);
         assert!(g.keywords(copies[0]).has(Keywords::FLYING));
+        assert_eq!(g.colors_of(angels[0]), [true, false, false, false, false]);
+        // It stays a Human after the turn.
+        let turn = g.turn;
+        advance(&mut g, |g| g.turn > turn && g.step == Step::Main1);
+        assert_eq!(power(&g, angels[0]), (1, 1));
+        assert!(!g.keywords(angels[0]).has(Keywords::FLYING) && g.has_subtype(angels[0], "Human"));
+    }
+}
+
+/// CR 701.55d: one player at a time in APNAP order, whatever the order of the targets; one player's
+/// creatures in the targets' order.
+#[test]
+fn hunted_by_the_family_asks_in_turn_order() {
+    for n in SEATS {
+        let mut g = multi(n);
+        let q = n - 1;
+        let theirs = [put(&mut g, q, "Serra Angel"), put(&mut g, q, "Ripjaw Raptor")];
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let card = hand(&mut g, 0, "Hunted by The Family");
+        act(&mut g, Action::Cast(card));
+        let mut target = only(vec![obj(theirs[1]), obj(theirs[0]), obj(bear)]);
+        let mut asked = Vec::new();
+        run(&mut g, |g: &Game| match (&g.decision, g.pending) {
+            (Some(Decision::W4cP3Villainous), Pending::Decide(p)) => {
+                let humans = theirs.iter().filter(|&&x| g.has_subtype(x, "Human"));
+                asked.push((p, humans.count()));
+                // The first and the last asked about become Humans.
+                Action::Mode(u8::from(asked.len() == 2))
+            }
+            _ => target(g),
+        });
+        if n > 2 {
+            assert_eq!(asked, [(1, 0), (3, 0), (3, 0)]);
+            assert!(g.has_subtype(bear, "Human"), "seat 1 was asked first");
+            assert_eq!(tokens(&g, 0, "Ripjaw Raptor").len(), 1);
+            assert_eq!(power(&g, theirs[0]), (1, 1));
+        } else {
+            assert_eq!(asked, [(1, 0), (1, 1), (1, 1)]);
+            assert_eq!(power(&g, theirs[1]), (1, 1), "the first target");
+            assert_eq!(tokens(&g, 0, "Serra Angel").len(), 1);
+            assert_eq!(power(&g, bear), (1, 1));
+        }
     }
 }
 
@@ -930,6 +1098,48 @@ fn mandate_of_peace_ends_the_combat_phase() {
     }
 }
 
+/// Seat 0 attacks with a Grizzly Bears, seat 1 casts Lightning Bolt at seat 0, and seat 0 has priority.
+fn attack_and_bolt(g: &mut Game) -> (ObjId, ObjId) {
+    let bear = put(g, 0, "Grizzly Bears");
+    declare(g, 1, &[bear]);
+    act(g, Action::PassPriority);
+    let theirs = hand(g, 1, "Lightning Bolt");
+    cast_only(g, Action::Cast(theirs), Some(Target::Player(0)));
+    while g.pending != Pending::Priority(0) {
+        act(g, Action::PassPriority);
+    }
+    assert_eq!(g.items.len(), 1);
+    (bear, theirs)
+}
+
+/// CR 725.2: every object on the stack is exiled, and what had triggered before never gets there.
+#[test]
+fn ending_the_combat_phase_exiles_the_stack_and_drops_waiting_triggers() {
+    for n in SEATS {
+        for (name, end) in [
+            ("Mandate of Peace", true),
+            ("Merciful Mandate", true),
+            ("Merciful Mandate", false),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Mesmeric Orb");
+            let card = hand(&mut g, 0, name);
+            let (bear, theirs) = attack_and_bolt(&mut g);
+            let (before, library) = (life(&g), g.players[0].library.len());
+            cast_with(&mut g, card, if end { yes_or_first } else { no_or_first });
+            assert_eq!(g.step == Step::Main2, end, "{name}");
+            let bolted = if end { 0 } else { 3 };
+            assert_eq!(before[0] - life(&g)[0], bolted, "{name}");
+            let there = if end { Zone::Exile } else { Zone::Graveyard };
+            assert_eq!(g.obj(theirs).zone, there, "{name}");
+            // The Orb's trigger for the creature Merciful Mandate untapped.
+            let milled = library - g.players[0].library.len();
+            assert_eq!(milled, usize::from(!end), "{name}");
+            assert_eq!(g.obj(bear).tapped, name == "Mandate of Peace");
+        }
+    }
+}
+
 #[test]
 fn merciful_mandate_untaps_and_may_end_the_combat_phase() {
     for n in SEATS {
@@ -985,6 +1195,44 @@ fn raphael_doubles_damage_of_your_creatures_with_counters() {
         let got = lost(&mut g, 1, |g| fight(g, 1, &[with, without], &[], first));
         assert_eq!(got, 6 + 2);
         assert_eq!(lost(&mut g, 1, |g| bolt(g, 0, Target::Player(1))), 3);
+    }
+}
+
+/// "With counters on them": of any kind, in combat and out of it.
+#[test]
+fn raphael_counts_every_kind_of_counter() {
+    type Put = fn(&mut bolt_core::game::Object);
+    let kinds: [(&str, Put); 10] = [
+        ("+1/+1", |o| o.counters = 1),
+        ("shield", |o| o.shield_counters = 1),
+        ("its own kind", |o| o.kind_counters = 1),
+        ("quest", |o| o.quest = 1),
+        ("time", |o| o.time_counters = 1),
+        ("slime", |o| o.slime = 1),
+        ("lore", |o| o.lore = 1),
+        ("corpse", |o| o.corpse_counter = true),
+        ("stun", |o| o.stun = 1),
+        ("keyword", |o| o.keyword_counters = Keywords::VIGILANCE),
+    ];
+    for n in SEATS {
+        for (kind, put_one) in kinds {
+            let mut g = multi(n);
+            put(&mut g, 0, "Raphael, the Muscle");
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            put_one(&mut g.objects[bear.0 as usize]);
+            let each = g.power(bear);
+            let got = lost(&mut g, 1, |g| fight(g, 1, &[bear], &[], first));
+            assert_eq!(got, 2 * each, "{kind}, combat");
+            let mut g = multi(n);
+            put(&mut g, 0, "Raphael, the Muscle");
+            let archer = put(&mut g, 0, "Goblin Sharpshooter");
+            for want in [1, 2] {
+                g.objects[archer.0 as usize].tapped = false;
+                let got = lost(&mut g, 1, |g| activate(g, archer, pick(vec![Target::Player(1)])));
+                assert_eq!(got, want, "{kind}, noncombat");
+                put_one(&mut g.objects[archer.0 as usize]);
+            }
+        }
     }
 }
 
@@ -1263,6 +1511,173 @@ fn the_valeyards_opponents_face_every_villainous_choice_twice() {
         });
         run(&mut g, villain(|_| 1));
         assert_eq!(tokens(&g, 0, "Dalek").len(), 1 + 2 * (n - 2));
+    }
+}
+
+// ---- a player leaves during a vote ----
+
+/// Whether a vote is being asked (`Some(false)`), or whether to vote an additional time.
+fn asked_to_vote(g: &Game) -> Option<bool> {
+    match g.decision.as_ref()? {
+        Decision::ExpropriateVote { .. } | Decision::WildOrFreeVote { .. } => Some(false),
+        Decision::LpPbAsk { why, .. } => match why {
+            LpPbWhy::GrPdEvidence | LpPbWhy::VoteRedhornOrMoria | LpPbWhy::SecretVotePlayer => Some(false),
+            LpPbWhy::GrPdVoteAgain => Some(true),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Seat 0's card with a vote, everyone's vote, and how many of those votes the result counts.
+type Vote = (&'static str, Action, fn(&Game) -> usize);
+
+const VOTES: [Vote; 5] = [
+    ("Expropriate", Action::Yes, |g| extra_turns(g, 0)),
+    ("Selvala's Stampede", Action::Yes, |g| {
+        named(g, 0, "Grizzly Bears").len()
+    }),
+    ("Tivit, Seller of Secrets", Action::No, |g| {
+        tokens(g, 0, "Treasure").len()
+    }),
+    ("Travel Through Caradhras", Action::No, |g| {
+        let shock = |c: &&ObjId| g.def_of(**c).name == "Shock";
+        g.players[0].hand.iter().filter(shock).count()
+    }),
+    ("C\u{ed}rdan the Shipwright", Action::ChoosePlayer(0), |g| {
+        hand_len(g, 0)
+    }),
+];
+
+/// Seat 0 casts `vote`'s card. The first time `at` is asked (`true`: whether to vote again), `leaver`
+/// concedes. Who was asked, once for each question.
+fn leaves(g: &mut Game, vote: &Vote, at: (usize, bool), leaver: usize) -> Vec<(usize, bool)> {
+    on_top(g, 0, &["Grizzly Bears"; 7]);
+    for _ in 0..7 {
+        graveyard(g, 0, "Shock");
+    }
+    while let Some(&c) = g.players[0].hand.first() {
+        g.players[0].hand.remove(0);
+        g.objects[c.0 as usize].zone = Zone::Library;
+        g.players[0].library.insert(0, c);
+    }
+    let card = hand(g, 0, vote.0);
+    act(g, Action::Cast(card));
+    let (mut asked, mut left) = (Vec::new(), false);
+    let mut guard = 0;
+    while !g.is_over()
+        && (!g.items.is_empty()
+            || !g.triggered.is_empty()
+            || matches!(g.pending, Pending::ChooseTarget(_) | Pending::Decide(_)))
+    {
+        guard += 1;
+        assert!(
+            guard < 500,
+            "{}: stuck at {:?} {:?}",
+            vote.0,
+            g.pending,
+            g.decision
+        );
+        let a = match (g.pending, asked_to_vote(g)) {
+            (Pending::Decide(q), Some(again)) => {
+                if (q, again) == at && !left {
+                    left = true;
+                    g.concede(leaver);
+                    if leaver == q {
+                        asked.push(at);
+                    }
+                    continue;
+                }
+                asked.push((q, again));
+                if again {
+                    Action::No
+                } else {
+                    vote.1
+                }
+            }
+            (Pending::Priority(_), _) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    assert!(left, "{}: {at:?} was never asked", vote.0);
+    asked
+}
+
+/// The questions in a four-player vote for seat 0, without the seats in `gone`. Tivit's controller may
+/// vote again.
+fn questions(vote: &Vote, gone: &[usize]) -> Vec<(usize, bool)> {
+    let mut v: Vec<(usize, bool)> = (0..4).filter(|q| !gone.contains(q)).map(|q| (q, false)).collect();
+    if vote.0.starts_with("Tivit") {
+        v.insert(1, (0, true));
+    }
+    v
+}
+
+#[test]
+fn a_voter_who_concedes_casts_no_vote_and_the_others_still_do() {
+    for vote in &VOTES {
+        for q in 1..4 {
+            let mut g = multi(4);
+            let asked = leaves(&mut g, vote, (q, false), q);
+            assert_eq!(asked, questions(vote, &[]), "{}: seat {q} left", vote.0);
+            assert_eq!((vote.2)(&g), 3, "{}: seat {q} left", vote.0);
+        }
+        // Two players: the game is over.
+        let mut g = multi(2);
+        leaves(&mut g, vote, (1, false), 1);
+        assert!(g.is_over());
+    }
+}
+
+#[test]
+fn a_voter_who_concedes_instead_of_voting_again_keeps_the_vote_they_cast() {
+    for vote in &VOTES {
+        for q in 1..4 {
+            let mut g = multi(4);
+            put(&mut g, q, VALEYARD);
+            let asked = leaves(&mut g, vote, (q, true), q);
+            let mut want = questions(vote, &[]);
+            let i = want.iter().position(|&e| e == (q, false)).unwrap();
+            want.insert(i + 1, (q, true));
+            assert_eq!(asked, want, "{}: seat {q} left", vote.0);
+            assert_eq!((vote.2)(&g), 4, "{}: seat {q} left", vote.0);
+        }
+        let mut g = multi(2);
+        put(&mut g, 1, VALEYARD);
+        leaves(&mut g, vote, (1, true), 1);
+        assert!(g.is_over());
+    }
+}
+
+#[test]
+fn a_player_who_left_before_their_turn_to_vote_is_passed_over() {
+    for vote in &VOTES {
+        for gone in [2, 3] {
+            let mut g = multi(4);
+            let asked = leaves(&mut g, vote, (1, false), gone);
+            assert_eq!(asked, questions(vote, &[gone]), "{}: seat {gone} left", vote.0);
+            assert_eq!((vote.2)(&g), 3, "{}: seat {gone} left", vote.0);
+        }
+    }
+}
+
+/// CR 800.4a: the spell or ability leaves with its controller.
+#[test]
+fn a_vote_ends_when_its_caster_leaves() {
+    for vote in &VOTES {
+        for (at, again) in [(0, false), (1, false), (1, true)] {
+            let mut g = multi(4);
+            if again {
+                put(&mut g, 1, VALEYARD);
+            }
+            let asked = leaves(&mut g, vote, (at, again), 0);
+            assert!(asked.iter().all(|e| e.0 <= at), "{}: {asked:?}", vote.0);
+            assert_eq!(extra_turns(&g, 0), 0);
+            let next = g.pending.player().expect("the game goes on");
+            assert!(next != 0 && !g.is_over(), "{}", vote.0);
+            assert!(g.resolving.is_none(), "{}", vote.0);
+        }
     }
 }
 
