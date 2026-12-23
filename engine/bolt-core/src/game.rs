@@ -170,6 +170,10 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core: continuous effects that change damage (game/w4c_dmgmod.rs).
+pub mod w4c_dmgmod;
+// Push 4 core: triggers on damage, with its amount (game/w4c_dmgtrig.rs).
+pub mod w4c_dmgtrig;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3630,6 +3634,10 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, dmgmod: game/w4c_dmgmod.rs. Untouched in games without its cards.
+    pub w4c_dmgmod: w4c_dmgmod::W4cDmgmodState,
+    /// Push 4 core, dmgtrig: game/w4c_dmgtrig.rs. Untouched in games without its cards.
+    pub w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4150,6 +4158,8 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_dmgmod: w4c_dmgmod::W4cDmgmodState::default(),
+            w4c_dmgtrig: w4c_dmgtrig::W4cDmgtrigState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4355,6 +4365,8 @@ impl Game {
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
+        self.w4c_dmgmod_note_def(def); // game/w4c_dmgmod.rs
+        self.w4c_dmgtrig_note_def(def); // game/w4c_dmgtrig.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
@@ -6059,6 +6071,9 @@ impl Game {
         }
         if let Some((_, _, _, _, kw)) = self.eot_creature(id) {
             k = k.with(kw);
+        }
+        if !self.w4c_dmgmod.hexproof.is_empty() {
+            k = self.w4c_dmgmod_keywords(id, k); // Old Fat Spider Can't See Me (game/w4c_dmgmod.rs)
         }
         if self.bello_animates(id) {
             k = k.with(Keywords::INDESTRUCTIBLE).with(Keywords::HASTE);
@@ -8739,6 +8754,12 @@ impl Game {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
         }
+        if self.w4c_dmgmod.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4c_dmgmod_leaving(id); // game/w4c_dmgmod.rs
+        }
+        if self.w4c_dmgtrig.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4c_dmgtrig_leaving(id); // game/w4c_dmgtrig.rs
+        }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
             self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
@@ -9048,6 +9069,9 @@ impl Game {
             let turn = self.turn;
             self.obj_mut(id).entered_turn = turn;
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
+            if self.w4c_dmgtrig.on {
+                self.w4c_dmgtrig_entered(id); // Stuffy Doll (game/w4c_dmgtrig.rs)
+            }
         }
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
@@ -17490,6 +17514,7 @@ impl Game {
         self.creatures(p).filter(move |&id| {
             let o = self.obj(id);
             let k = self.keywords(id);
+            let k = if self.w4c_dmgmod.on { self.w4c_dmgmod_attack_keywords(id, k) } else { k };
             !o.tapped
                 && !barred
                 && (!k.has(Keywords::DEFENDER) || o.defender_ignored_turn == self.turn)
@@ -21934,6 +21959,9 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            if self.w4c_dmgtrig.on {
+                self.w4c_dmgtrig.steps += 1; // game/w4c_dmgtrig.rs
+            }
             self.run_effect(&item, &legal, e);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
@@ -37141,7 +37169,9 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
-            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
+            Effect::LaneW4cDmgmod(e) => self.w4c_dmgmod_effect(item, legal, e), // game/w4c_dmgmod.rs
+            Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
+            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -40347,6 +40377,9 @@ impl Game {
         if !self.lppd.enter_choices.is_empty() && !self.is_over() && self.lppd_ask_enter_choice(p) {
             return; // "as this enters, choose" however it entered (game/lp_pd.rs)
         }
+        if self.w4c_dmgtrig.on && !self.is_over() && self.w4c_dmgtrig_ask_player(p) {
+            return; // Stuffy Doll: "choose a player" (game/w4c_dmgtrig.rs)
+        }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.
         if !self.is_over() {
@@ -40630,6 +40663,9 @@ impl Game {
             }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_turn_began(active); // Lightning, Army of One (game/w4c_dmgmod.rs)
+        }
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
@@ -40887,10 +40923,20 @@ impl Game {
             Step::FirstStrikeDamage => {
                 // Zilortha: each choice first, then the damage and priority.
                 let left = self.unblocked_damage_candidates(true);
+                let left = if self.w4c_dmgmod.on {
+                    self.w4c_dmgmod_unblocked(left, true)
+                } else {
+                    left
+                };
                 self.ask_unblocked_damage(left, true);
             }
             Step::CombatDamage => {
                 let left = self.unblocked_damage_candidates(false);
+                let left = if self.w4c_dmgmod.on {
+                    self.w4c_dmgmod_unblocked(left, false)
+                } else {
+                    left
+                };
                 self.ask_unblocked_damage(left, false);
             }
             Step::EndCombat => {
@@ -41330,6 +41376,7 @@ impl Game {
     /// CR 514.2: damage wears off. No player gets priority in cleanup (CR 514.3).
     fn finish_cleanup(&mut self) {
         self.until_eot.clear(); // CR 514.2
+        self.w4c_dmgmod.unpreventable_turn = None; // Stomp (game/w4c_dmgmod.rs)
         self.w3cc_cleanup(); // copies until end of turn (game/w3c_c.rs)
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
@@ -41543,6 +41590,12 @@ impl Game {
         let mut hit_whom: Vec<(ObjId, i32, PlayerId)> = Vec::new(); // the player each hit (lane K)
         self.hit_players_step.clear();
         let events_before = self.events.len();
+        if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_combat_begins(); // game/w4c_dmgmod.rs
+        }
+        if self.w4c_dmgtrig.on {
+            self.w4c_dmgtrig_combat_begins(); // game/w4c_dmgtrig.rs
+        }
         self.in_combat_damage = true;
         for (source, target, amount) in assigned {
             // Redirected here too, so damage redirected away from a player isn't combat damage to
@@ -41569,6 +41622,11 @@ impl Game {
                 } if s == source && n > 0 => Some((q, n.min(amount))),
                 _ => None,
             });
+            let dealt_to_player = if self.w4c_dmgmod.on {
+                self.w4c_dmgmod_hit(dealt_from, source, dealt_to_player)
+            } else {
+                dealt_to_player
+            };
             // Flitterwing Nuisance's delayed "a creature you control deals combat damage to a player
             // or planeswalker this turn".
             let at_player_or_walker = match target {
@@ -41951,6 +42009,9 @@ impl Game {
                 }
             }
         }
+        if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_note_hits(events_before); // Lightning's "that player" (game/w4c_dmgmod.rs)
+        }
         self.state_based_actions();
     }
 
@@ -42154,7 +42215,8 @@ impl Game {
                     .permanents(self.obj(source).controller)
                     .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)))
             || (self.grpc.on && self.grpc_unpreventable()); // Leyline of Punishment (game/gr_pc.rs)
-                                                            // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
+        let unpreventable = unpreventable || self.w4c_dmgmod.unpreventable_turn == Some(self.turn); // Stomp
+                                                                                                    // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
@@ -42284,6 +42346,11 @@ impl Game {
             }
         }
         let amount = amount * self.damage_doubling(source, target);
+        let amount = if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_times(source, target, amount) // game/w4c_dmgmod.rs
+        } else {
+            amount
+        };
         // Rankle and Torbran: "If a source would deal damage to a player ... this turn, it deals
         // that much damage plus 2 instead." (each resolved mode adds 2), after the doublers.
         let amount = match (target, self.plus_two_to_players) {
@@ -42305,8 +42372,21 @@ impl Game {
             .filter(|&x| self.def_of(x).prevents_half_damage_to_you_and_yours && !self.lost_abilities(x))
             .count();
         let amount = amount << doublers.min(10);
+        let amount = if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_plus(source, target, amount) // game/w4c_dmgmod.rs
+        } else {
+            amount
+        };
         // Ojer Axonil (game/lp_pb.rs): after the other replacements (CR 616.1, see there).
         let amount = self.lppb_at_least_power(source, target, amount);
+        let amount = if self.w4c_dmgmod.on {
+            match self.w4c_dmgmod_prevent(source, target, amount, unpreventable) {
+                Some(left) => left,
+                None => return, // all of it prevented (game/w4c_dmgmod.rs)
+            }
+        } else {
+            amount
+        };
         let before_prevention = amount;
         let amount = if unpreventable {
             amount
@@ -42666,6 +42746,9 @@ impl Game {
             self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
+        if self.w4c_dmgtrig.on {
+            self.w4c_dmgtrig_dealt(source, target, amount); // game/w4c_dmgtrig.rs
+        }
         self.events.push(Event::Damage {
             source,
             target,
