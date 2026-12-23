@@ -79,6 +79,13 @@ pub fn script(name: &str) -> Option<Script> {
             on(d, When::BeginCombatYourTurn, vec![other], vec![Effect::Grant { slot: 0, keywords: Keywords::DOUBLE_STRIKE }]);
         }),
         "Their Name Is Death" => s(&["Destroy all nonartifact creatures."], |d, _| spell(d, vec![], vec![Effect::DestroyAllNonartifactCreatures])),
+        // Madness as Markov Baron's.
+        "Dark Withering" => s(&["Destroy target nonblack creature.", "Madness {B}"], |d, _| {
+            let nonblack = Filter { not_color: Some(Color::Black as u8), ..CREATURE };
+            spell(d, vec![nonblack], vec![Effect::Destroy(0)]);
+            d.mana_ext.madness = Some(ManaCost::parse("{B}").expect("cost"));
+            on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+        }),
         "Obelisk of Jund" => s(&["{T}: Add {B}, {R}, or {G}."], |d, _| {
             d.mana = Some(ManaSource::of(&[Color::Black, Color::Red, Color::Green]));
         }),
@@ -141,6 +148,13 @@ pub fn script(name: &str) -> Option<Script> {
             let effects = vec![Effect::CountersSelf { n: 1 }, Effect::GrantSelf { keywords: Keywords::INDESTRUCTIBLE }];
             let n = activated(d, "", false, vec![], effects);
             d.activated[n].sacrifice_subtype = Some("Human");
+        }),
+        "Bloodhall Priest" => s(&["Whenever this creature enters or attacks, if you have no cards in hand, this creature deals 2 damage to any target.", "Madness {1}{B}{R}"], |d, _| {
+            for when in [When::Enters, When::Attacks] {
+                conditional(d, when, Condition::HandSizeExactly(0), vec![Filter::ANY], vec![damage(2, Recipient::Target(0))]);
+            }
+            d.mana_ext.madness = Some(ManaCost::parse("{1}{B}{R}").expect("cost"));
+            on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
         }),
         "Unshakable Tail" => s(&["When this creature enters and at the beginning of your upkeep, surveil 1.", "Whenever one or more creature cards are put into your graveyard from your library, investigate.", "{2}, Sacrifice a Clue: Return this card from your graveyard to your hand."], |d, t| {
             for when in [When::Enters, When::Upkeep { your_turn_only: true }] {
@@ -210,6 +224,7 @@ pub const W3_D2_SCRIPTED: &[&str] = &[
     "Turbulent Moor",
     "Chaos Terminator Lord",
     "Their Name Is Death",
+    "Dark Withering",
     "Obelisk of Jund",
     "White Orchid Phantom",
     "Martha Jones",
@@ -219,6 +234,7 @@ pub const W3_D2_SCRIPTED: &[&str] = &[
     "Lorthos, the Tidemaker",
     "Rocksteady, Mutant Marauder",
     "Silvar, Devourer of the Free",
+    "Bloodhall Priest",
     "Unshakable Tail",
     "Fantastic Elasticity",
     "Salvation Colossus",
