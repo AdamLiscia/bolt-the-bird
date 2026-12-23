@@ -98,7 +98,8 @@ pub struct W4cGaps2Sacrifice {
     /// One permanent each, of one of these types.
     pub types: u8,
     pub left: Vec<PlayerId>,
-    pub chosen: Vec<ObjId>,
+    /// (permanent, who sacrifices it)
+    pub chosen: Vec<(ObjId, PlayerId)>,
 }
 
 /// The lane's state.
@@ -167,7 +168,7 @@ impl Game {
         match k {
             W4cGaps2Ask::Sacrifice => {
                 if let Some(s) = self.w4cg2.sacrifice.as_mut() {
-                    s.chosen.push(x);
+                    s.chosen.push((x, p));
                 }
                 self.w4cg2_sacrifice_next();
             }
@@ -360,12 +361,17 @@ impl Game {
                 return self.w4cg2_ask(source, q, W4cGaps2Ask::Sacrifice);
             }
             if let Some(s) = self.w4cg2.sacrifice.as_mut() {
-                s.chosen.extend(options);
+                s.chosen.extend(options.into_iter().map(|x| (x, q)));
             }
         }
         let chosen = self.w4cg2.sacrifice.take().map_or(Vec::new(), |s| s.chosen);
-        let whose: Vec<(ObjId, PlayerId)> = chosen.iter().map(|&x| (x, self.obj(x).controller)).collect();
-        let gone = self.w4bugs18_leave_together(chosen, W4Bugs18Leave::To(Zone::Graveyard));
+        // One a player had stolen is its owner's again if they left since (CR 800.4a).
+        let whose: Vec<(ObjId, PlayerId)> = chosen
+            .into_iter()
+            .filter(|&(x, q)| self.obj(x).zone == Zone::Battlefield && self.obj(x).controller == q)
+            .collect();
+        let set = whose.iter().map(|e| e.0).collect();
+        let gone = self.w4bugs18_leave_together(set, W4Bugs18Leave::To(Zone::Graveyard));
         for (x, q) in whose {
             if gone.contains(&x) {
                 self.sacrificed(x, q);
