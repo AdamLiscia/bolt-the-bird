@@ -217,6 +217,13 @@ impl Game {
             | MpPcRole::EachPlayerAttacked
             | MpPcRole::ChooseTwoPlayers
             | MpPcRole::CantAttackCasterNextCombat => false,
+            // Lane bugs11's roles: `Game::w4c_bugs11_effect`, `w4c_bugs11_per_opponent` and
+            // `mppc_slot_ok` (game/w4c_bugs11.rs).
+            MpPcRole::W4cBugs11InvestigatePerOpponent
+            | MpPcRole::W4cBugs11TokenPerOpponent
+            | MpPcRole::W4cBugs11PerOpponentHit
+            | MpPcRole::W4cBugs11AttackingYouOrYours
+            | MpPcRole::W4cBugs11EachPlayerButCaster => false,
         }
     }
 
