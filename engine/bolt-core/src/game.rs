@@ -4258,16 +4258,8 @@ impl Game {
     }
 
     /// Bolas's Citadel: whether `c` is the top card of `p`'s library while `p` controls one.
-    fn citadel_top(&self, p: PlayerId, c: ObjId) -> bool {
-        if self.valgavoth_exiled(p, c) {
-            return true; // Valgavoth: cast for life equal to its mana value, too
-        }
-        self.obj(c).zone == Zone::Library
-            && self.players[p].library.last() == Some(&c)
-            && (self.w4cw9_top_for_life(p) // Gwenom, Remorseless (game/w4c_want9.rs)
-                || self
-                    .permanents(p)
-                    .any(|x| self.def_of(x).citadel && !self.lost_abilities(x)))
+    fn citadel_top(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        self.w4cw9_for_life(p, c, mode) // game/w4c_want9.rs
     }
 
     /// Valgavoth: `c` is a card in exile exiled with a Valgavoth `p` controls (the same objects),
@@ -11978,39 +11970,8 @@ impl Game {
             .filter(move |&c| self.obj(c).owner == p);
         // The top card of your library (Glarb, Oracle of Mul Daya, Traveling Chocobo).
         let top = self.players[p].library.last().copied().filter(|&c| {
-            let d = self.def_of(c);
-            if self.w4cw9_top_for_life(p)
-                && (d.types.land || self.players[p].life >= d.cost.mana_value() as i32)
-            {
-                return true; // Gwenom, Remorseless (game/w4c_want9.rs): as Bolas's Citadel
-            }
-            self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
-                let s = self.def_of(x);
-                if s.citadel && (d.types.land || self.players[p].life >= d.cost.mana_value() as i32) {
-                    return true; // Bolas's Citadel: it can pay the mana value in life
-                }
-                if self.top_cards_after_a_spell(p, x) {
-                    return true; // Fortune Teller's Talent, level 2: lands and spells
-                }
-                if d.types.land {
-                    s.lands_from_top
-                } else {
-                    s.top_spells_min_mana_value
-                        .is_some_and(|m| d.cost.mana_value() >= m)
-                        || s.top_spells_subtype
-                            .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
-                        || (s.top_spells_creatures && d.types.creature)
-                        // Augur of Autumn's coven (game/grow9.rs)
-                        || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
-                        || (s.gr_pc.top_creatures_power_four_haste && d.types.creature && d.power >= 4)
-                        // Realmwalker (game/grow13.rs)
-                        || (s.lp_pb.g13_top_chosen_type && self.g13_top_ok(p, c))
-                        || (s.zones.top_spells_artifact_or_colorless
-                            && (d.types.artifact || !d.colors.iter().any(|&k| k)))
-                        || (s.zones.top_spells_flash_or_flying
-                            && (d.keywords.has(Keywords::FLASH) || d.keywords.has(Keywords::FLYING)))
-                }
-            })
+            // For life (Bolas's Citadel, Gwenom), or for its own cost (game/w4c_want9.rs).
+            self.w4cw9_top_life(p, c) || self.w4cw9_top_mana(p, c)
         });
         let candidates: Vec<(ObjId, bool)> = hand
             .chain(top.map(|c| (c, false)))
@@ -13208,7 +13169,7 @@ impl Game {
                     .free_subtype_spells
                     .is_some_and(|sub| def.subtypes.iter().any(|s| s == sub))
             });
-        let citadel = self.citadel_top(p, c) || (o.zone == Zone::Stack && o.citadel_cast);
+        let citadel = self.citadel_top(p, c, mode) || (o.zone == Zone::Stack && o.citadel_cast);
         let free = (o.cast_free
             || free_subtype
             || citadel
@@ -13218,6 +13179,8 @@ impl Game {
             && mode.x == 0
             && !mode.alt
             && !mode.flashback;
+        // Bolas's Citadel, Gwenom: also with an X that isn't in the mana cost (game/w4c_want9.rs).
+        let free = free || citadel;
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
         let pitched = (def.pitch_not_your_turn.is_some()
@@ -13955,6 +13918,9 @@ impl Game {
     }
 
     fn mode_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if self.w4cw9_life_refuses(p, c, mode) {
+            return false; // Bolas's Citadel, Gwenom (game/w4c_want9.rs)
+        }
         // Sephara: the creatures tapped for the alternative cost can't also make its mana, so
         // check the mana with them tapped (they're tapped first as it's paid, see `finish_cast`).
         if let Some(alt) = self.alt_ext_tapping(c, mode) {
@@ -13974,7 +13940,7 @@ impl Game {
     /// A copy of the game with card `c` taken out of its zone and onto the stack, as it is when its
     /// cost is paid (CR 601.2a), for pricing a spell whose cost reads the board: one with a cost
     /// reduction. `None` when it's on the stack already or its cost can't depend on where it is.
-    fn lifted_for_pricing(&self, p: PlayerId, c: ObjId) -> Option<Game> {
+    fn lifted_for_pricing(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Option<Game> {
         if self.obj(c).zone == Zone::Stack || self.def_of(c).reduction.is_none() {
             return None;
         }
@@ -13982,7 +13948,7 @@ impl Game {
         let (owner, zone) = (h.obj(c).owner, h.obj(c).zone);
         // What `cast_now` records about where it came from, which `spell_cost` reads once it's on
         // the stack: the commander tax (CR 903.8), cast from hand, cast from the top with Citadel.
-        let citadel = self.citadel_top(p, c);
+        let citadel = self.citadel_top(p, c, mode);
         let o = h.obj_mut(c);
         o.from_hand = zone == Zone::Hand;
         o.from_command = zone == Zone::Command;
@@ -14030,10 +13996,10 @@ impl Game {
         // CR 601.2a, 601.2f: the card is on the stack before its cost is locked in, so a cost that
         // reads the board is priced without the card where it is now (The Great Henge with Psychosis
         // Crawler, whose power is the hand Henge is leaving).
-        if let Some(h) = self.lifted_for_pricing(p, c) {
+        if let Some(h) = self.lifted_for_pricing(p, c, mode) {
             return h.mode_affordable_now(p, c, mode);
         }
-        if let Some(h) = self.w3cd_lifted_for_pricing(p, c) {
+        if let Some(h) = self.w3cd_lifted_for_pricing(p, c, mode) {
             return h.mode_affordable_now(p, c, mode); // game/w3c_d.rs
         }
         if self.w4cw9_bends(c, mode.kicked) {
@@ -20221,7 +20187,7 @@ impl Game {
         if self.grpc.on && self.obj(card).zone == Zone::Library {
             self.grpc_cast_from_library(p, card); // Thundermane Dragon (game/gr_pc6.rs)
         }
-        let citadel = self.citadel_top(p, card);
+        let citadel = self.citadel_top(p, card, mode);
         let from_command = self.obj(card).zone == Zone::Command;
         self.obj_mut(card).from_command = from_command;
         if from_command {
@@ -20557,7 +20523,7 @@ impl Game {
         }
         if std::mem::take(&mut self.obj_mut(card).citadel_cast) {
             // Bolas's Citadel: life equal to its mana value instead of its mana cost.
-            let mv = self.def_of(card).cost.mana_value() as i32;
+            let mv = self.w4cw9_mv_cast(card, item.mode); // the half that is cast
             self.pay_life(p, mv);
         }
         let delved = std::mem::take(&mut self.obj_mut(card).delve);

@@ -1008,3 +1008,78 @@ fn duress_takes_a_noncreature_nonland_card() {
         assert_eq!(hand_len(&none, q), cards, "nothing to choose");
     }
 }
+
+/// Seat 0's second main phase, in which they may play cards from the top of their library for life: with
+/// Gwenom, who attacked, or with Bolas's Citadel. They have 25 untapped lands and this life.
+fn top_for_life(n: usize, gwenom: bool, life: i32) -> Game {
+    let mut g = fresh(n, 5);
+    if gwenom {
+        let w = put(&mut g, 0, "Gwenom, Remorseless");
+        attack(&mut g, 1, &[w]);
+    } else {
+        put(&mut g, 0, "Bolas's Citadel");
+    }
+    advance(&mut g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+    g.players[0].life = life;
+    g
+}
+
+#[test]
+fn a_top_card_for_life_pays_no_other_cost() {
+    for n in SEATS {
+        for gwenom in [true, false] {
+            // {X}{X}: X is 0 when the mana cost isn't paid (CR 107.3b).
+            let mut g = top_for_life(n, gwenom, 20);
+            let ballista = library(&mut g, 0, "Walking Ballista");
+            assert!(!can(&g, Action::CastX(ballista, 1)));
+            act(&mut g, Action::CastX(ballista, 0));
+            settle(&mut g);
+            assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (20, 0));
+            // Evoke is another alternative cost (CR 118.9a).
+            let drifter = library(&mut g, 0, "Mulldrifter");
+            assert!(!can(&g, Action::CastAlternative(drifter)));
+            act(&mut g, Action::Cast(drifter));
+            settle(&mut g);
+            assert_eq!(at(&g, drifter), Zone::Battlefield);
+            assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (15, 0));
+        }
+    }
+}
+
+#[test]
+fn a_half_on_top_costs_its_own_mana_value_in_life() {
+    for n in SEATS {
+        for gwenom in [true, false] {
+            // Smitten Swordmaster {1}{B}, Curry Favor {B}.
+            let mut g = top_for_life(n, gwenom, 20);
+            let c = library(&mut g, 0, "Smitten Swordmaster // Curry Favor");
+            let mut poor = g.clone();
+            poor.players[0].life = 1;
+            assert!(can(&poor, Action::CastOmen(c)) && !can(&poor, Action::Cast(c)));
+            let mut front = g.clone();
+            act(&mut front, Action::Cast(c));
+            settle(&mut front);
+            assert_eq!((front.players[0].life, tapped_lands(&front, 0)), (18, 0));
+            act(&mut g, Action::CastOmen(c));
+            settle(&mut g); // no Knights: X is 0
+            assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (19, 0));
+        }
+    }
+}
+
+#[test]
+fn a_top_card_with_another_permission_keeps_its_own_costs() {
+    for n in SEATS {
+        for gwenom in [true, false] {
+            let mut g = top_for_life(n, gwenom, 4);
+            put(&mut g, 0, "Vizier of the Menagerie"); // creature spells from the top, for their cost
+            let ballista = library(&mut g, 0, "Walking Ballista");
+            act(&mut g, Action::CastX(ballista, 2));
+            settle(&mut g);
+            assert_eq!(pt(&g, ballista), (2, 2));
+            assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (4, 4), "mana, no life");
+        }
+    }
+}

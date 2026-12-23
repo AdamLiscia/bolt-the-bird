@@ -19,6 +19,8 @@
 //! # Caps
 //! - Mathemagics draws at most one card more than all libraries hold together: enough to draw a library
 //!   out and lose for it, however draws are redirected.
+//! - Gwenom, as Bolas's Citadel: if another ability lets the same card be cast from the top for its own cost
+//!   too, a cast that can be for life is; which one isn't asked (bugs45 asks it for the Citadel).
 //! - The Water Crystal beside Bruvac the Grandiloquent: doubled first, then plus four. The player who
 //!   mills should choose the order (CR 616.1).
 
@@ -378,6 +380,119 @@ impl Game {
     /// Whether `p` may play cards from the top of their library for life this turn.
     pub(super) fn w4cw9_top_for_life(&self, p: PlayerId) -> bool {
         self.turn > 0 && self.w4cw9.top_turn[p] == self.turn
+    }
+
+    /// Whether `p` may play cards from the top of their library for life now, with Bolas's Citadel or Gwenom.
+    fn w4cw9_life_there(&self, p: PlayerId) -> bool {
+        self.w4cw9_top_for_life(p)
+            || self
+                .permanents(p)
+                .any(|x| self.def_of(x).citadel && !self.lost_abilities(x))
+    }
+
+    /// The mana value of the spell `c` is as cast: a half's own (CR 709.3b, 715.3b).
+    pub(super) fn w4cw9_mv_cast(&self, c: ObjId, half: Option<u8>) -> i32 {
+        let d = self.def_of(c);
+        let cost = match &d.omen {
+            Some(o) if half == Some(OMEN_MODE) => o.cost,
+            _ => d.subsystems.left_cost.unwrap_or(d.cost),
+        };
+        cost.mana_value() as i32
+    }
+
+    /// Whether `p` has the life for a spell of this mana value (CR 119.4, 119.8).
+    fn w4cw9_has_life(&self, p: PlayerId, mv: i32) -> bool {
+        let locked = self.life_locked(p);
+        mv <= if locked { 0 } else { self.players[p].life.max(0) }
+    }
+
+    /// Whether `p` may play `c`, the top card of their library, for life: a land, or a spell or half they
+    /// have the life for.
+    pub(super) fn w4cw9_top_life(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        let back_land = d.modal_back && d.back.as_ref().is_some_and(|b| b.types.land);
+        self.w4cw9_life_there(p)
+            && (d.types.land
+                || back_land
+                || self.w4cw9_has_life(p, self.w4cw9_mv_cast(c, None))
+                || (d.omen.is_some() && self.w4cw9_has_life(p, self.w4cw9_mv_cast(c, Some(OMEN_MODE)))))
+    }
+
+    /// Whether a permanent of `p` lets them play `c`, the top card of their library, for its own cost.
+    pub(super) fn w4cw9_top_mana(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
+            let s = self.def_of(x);
+            if self.top_cards_after_a_spell(p, x) {
+                return true; // Fortune Teller's Talent, level 2: lands and spells
+            }
+            if d.types.land {
+                s.lands_from_top
+            } else {
+                s.top_spells_min_mana_value
+                    .is_some_and(|m| d.cost.mana_value() >= m)
+                    || s.top_spells_subtype
+                        .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
+                    || (s.top_spells_creatures && d.types.creature)
+                    // Augur of Autumn's coven (game/grow9.rs)
+                    || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
+                    || (s.gr_pc.top_creatures_power_four_haste && d.types.creature && d.power >= 4)
+                    // Realmwalker (game/grow13.rs)
+                    || (s.lp_pb.g13_top_chosen_type && self.g13_top_ok(p, c))
+                    || (s.zones.top_spells_artifact_or_colorless
+                        && (d.types.artifact || !d.colors.iter().any(|&k| k)))
+                    || (s.zones.top_spells_flash_or_flying
+                        && (d.keywords.has(Keywords::FLASH) || d.keywords.has(Keywords::FLYING)))
+            }
+        })
+    }
+
+    /// Whether `mode` pays another alternative cost, or a mana cost with {X} above 0. "Pay life rather than
+    /// pay its mana cost" is an alternative cost, and only one applies (CR 118.9a); without paying the mana
+    /// cost X is 0 (CR 107.3b).
+    fn w4cw9_other_cost(&self, c: ObjId, mode: CastMode) -> bool {
+        let d = self.def_of(c);
+        let pitched = (d.pitch_not_your_turn.is_some()
+            || d.mana_ext.pitch_with_life.is_some()
+            || d.gr_pc.pitch_blue > 0
+            || d.mana_ext.alt_sacrifice_nontoken_color.is_some())
+            && mode.extra.is_some();
+        // (`life_or_generic`: `alt` says how its additional cost is paid.)
+        (mode.alt && d.gr_pc.life_or_generic.is_none())
+            || mode.flashback
+            || pitched
+            || (mode.x > 0 && d.cost.x > 0 && mode.mode != Some(OMEN_MODE))
+    }
+
+    /// Whether Bolas's Citadel, Gwenom or Valgavoth lets `p` cast `c` for life where it is.
+    fn w4cw9_life_allowed(&self, p: PlayerId, c: ObjId) -> bool {
+        let top = self.obj(c).zone == Zone::Library
+            && self.players[p].library.last() == Some(&c)
+            && !self.obj(c).cast_free // (an effect lets it be cast without paying its mana cost)
+            && !self.free_casts.contains(&c);
+        self.valgavoth_exiled(p, c) || (top && self.w4cw9_life_there(p))
+    }
+
+    /// Whether `p` casts `c` in `mode` for life equal to its mana value rather than for its mana cost.
+    pub(super) fn w4cw9_for_life(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        self.w4cw9_life_allowed(p, c)
+            && !self.w4cw9_other_cost(c, mode)
+            && self.w4cw9_has_life(p, self.w4cw9_mv_cast(c, mode.mode))
+    }
+
+    /// Whether `c` can't be cast in `mode`: only for life may `p` cast it, and that isn't what `mode` pays.
+    pub(super) fn w4cw9_life_refuses(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if !self.w4cw9_life_allowed(p, c) || self.w4cw9_for_life(p, c, mode) {
+            return false;
+        }
+        let turn = self.turn;
+        match self.obj(c).zone {
+            Zone::Library => !self.w4cw9_top_mana(p, c),
+            _ => !self
+                .obj(c)
+                .playable
+                .is_some_and(|(q, until)| q == p && turn <= until),
+        }
     }
 
     /// Whether a cast window is over a card in a library that `viewer` can't see.

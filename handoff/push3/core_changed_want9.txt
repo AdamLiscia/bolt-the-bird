@@ -1,0 +1,3 @@
+# Push 4 core, lane want9: live behaviour that changes on purpose (the format of core_changed_cards.txt).
+Bolas's Citadel	WANT9: a cast for life has X 0 and no other alternative cost; a half costs its own mana value
+Valgavoth, Terror Eater	WANT9: a cast for life has X 0 and no other alternative cost; a half costs its own mana value
