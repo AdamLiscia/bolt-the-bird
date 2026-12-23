@@ -188,6 +188,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Core lane W4 mana: restricted and rider mana, doubled and additional land mana (game/w4c_mana.rs).
+pub mod w4c_mana;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3648,6 +3650,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Core lane W4 mana: game/w4c_mana.rs.
+    pub w4cmana: w4c_mana::W4cManaState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4162,6 +4166,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4cmana: w4c_mana::W4cManaState::default(),
         }
     }
 
@@ -4370,6 +4375,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4cmana_note_def(def); // game/w4c_mana.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -12623,6 +12629,7 @@ impl Game {
         if let (Some(k), 0, false) = (def.mana_ext.multikicker, def.cost.x, from_graveyard) {
             // Multikicker: one mode per number of kicks the mana available could pay for.
             let mana = self.untapped_sources(p).len() + self.players[p].pool.len();
+            let mana = mana + self.w4cmana_floating(p); // game/w4c_mana.rs
             let per = (k.mana_value() as usize).max(1);
             let max = (mana / per).min(30) as u8;
             return (0..=max)
@@ -12642,6 +12649,7 @@ impl Game {
             let convoke = self.convoke_sources(p, None, PayFor::Spell(c)).len();
             let blue = self.lpc_blue_discount_available(p, c) as usize; // March of Swirling Mist
             let nexos = self.lppb_x_extra(p); // Nexos (game/lp_pb.rs)
+            let nexos = nexos + self.w4cmana_floating(p); // game/w4c_mana.rs
             let max = (self.untapped_sources(p).len() + self.players[p].pool.len() + convoke + blue + nexos)
                 .min(30) as u8;
             let max = self.w3cd_x_max(p, c, max); // game/w3c_d.rs
@@ -13840,7 +13848,11 @@ impl Game {
     /// the pool (at most 30).
     fn cast_x_max(&self, p: PlayerId) -> u8 {
         // Nexos: each basic land's second {C} for a cost with {X} (game/lp_pb.rs).
-        (self.untapped_sources(p).len() + self.players[p].pool.len() + self.lppb_x_extra(p)).min(30) as u8
+        (self.untapped_sources(p).len()
+            + self.players[p].pool.len()
+            + self.lppb_x_extra(p)
+            + self.w4cmana_floating(p)) // game/w4c_mana.rs
+        .min(30) as u8
     }
 
     /// Whether `card` can be cast in `mode` with this X: affordable, and a mode whose targets depend
@@ -14142,6 +14154,9 @@ impl Game {
             let r = self.apply_restricted_mana(p, &mut after_chain, spell);
             self.spend_restricted_mana(&r);
         }
+        if !self.w4cmana.pool.is_empty() {
+            self.w4cmana_spend(p, &mut after_chain, exclude, spell); // game/w4c_mana.rs
+        }
         if used > 0 {
             self.creature_spell_mana[p].0 -= used;
         }
@@ -14215,6 +14230,11 @@ impl Game {
                 for &f in &used {
                     self.become_tapped(f);
                 }
+                if self.w4cmana.on {
+                    let ids: Vec<Option<ObjId>> = all.iter().map(|s| s.0).collect();
+                    self.w4cmana_float_rest(p, &bill, &ids, &plain, &paid); // game/w4c_mana.rs
+                    self.w4cmana_plan_riders(p, &used, spell);
+                }
                 let units = paid.iter().map(|&i| all[i].1).collect();
                 self.spent_mana_now.0.push((bill, units));
                 if self.grpd.on {
@@ -14282,6 +14302,11 @@ impl Game {
         } else {
             mana::pay(cost, &all)
         };
+        let paid = if self.w4cmana.on {
+            self.w4cmana_choose(p, paid, cost, &all, &sources, spell) // game/w4c_mana.rs
+        } else {
+            paid
+        };
         let paid =
             paid.filter(|_| !(self.cast_snapshot.is_some() && std::mem::take(&mut self.fail_next_payment)));
         let Some(mut paid) = paid else {
@@ -14312,6 +14337,8 @@ impl Game {
         let mut painless: Vec<ManaSource> = paid.iter().map(|&j| all[j]).collect();
         for (k, &i) in paid.iter().enumerate() {
             let src = (i >= pool.len()).then(|| self.def_of(sources[i - pool.len()].0));
+            // Overgrowth's mana isn't the pain land's (game/w4c_mana.rs).
+            let src = src.filter(|_| !self.w4cmana_is_aura_mana(&sources, i - pool.len()));
             let pain_colors = src.map_or([false; 5], |d| d.mana_ext.pain_colors);
             if src.is_some_and(|d| {
                 d.pain_colored
@@ -14358,6 +14385,12 @@ impl Game {
                 let n = if self.grpc.on { self.grpc11_pain(land) } else { 1 }; // Tarnished Citadel
                 self.deal_damage(land, Target::Player(p), n);
             }
+        }
+        if self.w4cmana.on {
+            let ids: Vec<Option<ObjId>> = std::iter::repeat_n(None, pool.len())
+                .chain(sources.iter().map(|s| Some(s.0)))
+                .collect();
+            self.w4cmana_float_rest(p, cost, &ids, &all, &paid); // game/w4c_mana.rs
         }
         for i in paid {
             self.paid_now.push(all[i]);
@@ -14526,6 +14559,8 @@ impl Game {
                 || d.plaza_mana
                 || d.mana_ext.creature_spell_haste
                 || d.lp_u.dragon_spell_haste
+                || d.mana_ext.w4c_mana.use_.is_some()
+                || d.mana_ext.w4c_mana.any_color_for.is_some()
             {
                 continue;
             }
@@ -14595,6 +14630,9 @@ impl Game {
             .filter(|s| s.0 == id)
             .map(|s| s.1)
             .collect();
+        if self.w4cmana.auras {
+            self.w4cmana_tap_extras(p, id, &mut made); // Overgrowth (game/w4c_mana.rs)
+        }
         if self.liliana_swamp(p, id) && c != 6 {
             // The Swamp's own ability, not the emblem's {B}{B}{B}{B}.
             made.truncate(made.len().saturating_sub(3));
@@ -14827,6 +14865,9 @@ impl Game {
             .chain(self.convoke_sources(p, exclude, spell))
             .chain(self.eldrazi_temple_extra(p, exclude, spell))
             .collect();
+        if self.w4cmana.on {
+            self.w4cmana_sources(p, exclude, spell, &mut v); // game/w4c_mana.rs
+        }
         // Sorcerer Class: your creatures tap for its colors, for instants, sorceries and Class levels.
         let for_spells = match spell {
             PayFor::Spell(c) => self.def_of(c).types.instant || self.def_of(c).types.sorcery,
@@ -14984,6 +15025,9 @@ impl Game {
         if !self.rmana.pool.is_empty() {
             self.apply_restricted_mana(p, &mut after_chain, spell); // game/restricted_mana.rs
         }
+        if !self.w4cmana.pool.is_empty() {
+            self.w4cmana_reduce(p, &mut after_chain, exclude, spell); // game/w4c_mana.rs
+        }
         let cost = &after_chain;
         self.can_pay_mana(p, cost, exclude, spell)
             || self.black_pips_as_life(p, cost, exclude, spell).is_some()
@@ -15074,6 +15118,13 @@ impl Game {
                 // An empty second output: a paid ability that makes one mana (The Mycosynth Gardens).
                 let makes = |m: &&ManaSource| m.colorless || m.colors.iter().any(|&c| c);
                 all.extend(outputs.iter().filter(makes).map(|&m| (None, m)));
+                if self.w4cmana.on {
+                    let made = outputs.iter().filter(makes).count();
+                    self.w4cmana_plan_outputs(p, f, made, &mut all); // game/w4c_mana.rs
+                }
+            }
+            if self.w4cmana.doubles {
+                self.w4cmana_same_type(p, &bill, &mut all); // Mana Reflection (game/w4c_mana.rs)
             }
             let plain: Vec<ManaSource> = all.iter().map(|s| s.1).collect();
             if mana::pay(&bill, &plain).is_some() {
@@ -15119,6 +15170,9 @@ impl Game {
     }
 
     fn can_pay_direct(&self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>, spell: PayFor) -> bool {
+        if let Some(ok) = self.w4cmana_can_pay(p, cost, exclude, spell) {
+            return ok; // Mana Reflection (game/w4c_mana.rs)
+        }
         let sources: Vec<ManaSource> = self
             .payment_sources(p, exclude, spell)
             .into_iter()
@@ -15422,6 +15476,12 @@ impl Game {
                 // Lane GU: Metalworker.
                 | Effect::LaneLpGu(crate::effect::LpGuEffect::RevealArtifactsAddTwoColorlessEach)
                 | Effect::LaneW3cA(w3c_a::W3cAEffect::Mana(..)) // game/w3c_a.rs
+                // Core lane W4 mana.
+                | Effect::LaneW4cMana(
+                    crate::effect::W4cManaEffect::Add { .. }
+                        | crate::effect::W4cManaEffect::AddKept(..)
+                        | crate::effect::W4cManaEffect::ChosenPlayerAdds(_)
+                )
         )
     }
 
@@ -15441,6 +15501,9 @@ impl Game {
         }
         self.passes = 0; // an action, so passes before it don't count (CR 117.4)
         self.mana_ability_then = Some(p);
+        if self.w4cmana.on {
+            self.w4cmana_watch(p, &item); // Mana Reflection, Overgrowth (game/w4c_mana.rs)
+        }
         self.resolve(item);
     }
 
@@ -15541,6 +15604,7 @@ impl Game {
                     continue;
                 }
                 let uses_self = a.tap || a.sacrifice_self;
+                self.w4cmana_ability(id, n); // which ability is paid for (game/w4c_mana.rs)
                 let sorcery_ok = !a.sorcery
                     || (p == self.active
                         && matches!(self.step, Step::Main1 | Step::Main2)
@@ -16496,6 +16560,7 @@ impl Game {
         if self.w4ca.on {
             self.w4ca_before_mana(p, id, n); // game/w4c_actcost.rs
         }
+        self.w4cmana_ability(id, n); // game/w4c_mana.rs
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
         self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
@@ -17103,6 +17168,12 @@ impl Game {
             } else {
                 n
             };
+            // Mana Reflection: twice as much (game/w4c_mana.rs).
+            let n = if self.w4cmana.doubles && !untapping {
+                self.w4cmana_times(p, id, n)
+            } else {
+                n
+            };
             out.extend(std::iter::repeat_n((id, m), n));
             // Kinnan: a nonland permanent tapped for mana adds one more of a type it produced.
             if !self.types_of(id).land && !untapping {
@@ -17156,6 +17227,9 @@ impl Game {
                 };
                 out.extend(std::iter::repeat_n((id, c), monuments));
             }
+        }
+        if self.w4cmana.doubles || self.w4cmana.auras {
+            self.w4cmana_more_sources(p, &mut out); // Overgrowth, Mana Reflection (game/w4c_mana.rs)
         }
         out
     }
@@ -20938,6 +21012,8 @@ impl Game {
         self.crime_check(&item);
         let instant_or_sorcery =
             self.w3ck_cast_types(card, cast_mode).instant || self.w3ck_cast_types(card, cast_mode).sorcery;
+        self.w4cmana_cast(card); // "when you spend this mana" (game/w4c_mana.rs)
+        let instant_or_sorcery = self.types_of(card).instant || self.types_of(card).sorcery;
         let casts_this = self
             .def_of(card)
             .triggers
@@ -21993,6 +22069,9 @@ impl Game {
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
             self.run_effect(&item, &legal, e);
+        }
+        if self.w4cmana.on && self.mana_ability_then.is_some() {
+            self.w4cmana_ability_done(); // game/w4c_mana.rs
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
@@ -37208,6 +37287,7 @@ impl Game {
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
+            Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e), // game/w4c_mana.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -40768,6 +40848,9 @@ impl Game {
         self.lpd_birgi_restore(birgi);
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
+        }
+        if self.w4cmana.on {
+            self.w4cmana_empty(&omnath, &kruphix, &ozai); // game/w4c_mana.rs
         }
         let a = self.active;
         match step {

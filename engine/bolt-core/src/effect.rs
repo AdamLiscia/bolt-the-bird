@@ -4157,6 +4157,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Core lane W4 mana (game/w4c_mana.rs).
+    LaneW4cMana(W4cManaEffect),
     /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
     LaneW4cActcost(crate::game::w4c_actcost::W4cActcostEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
@@ -9789,4 +9791,91 @@ pub enum W3cHEffect {
     /// The card a `SearchTo::LpPaHold` search found goes onto the battlefield tapped, or into your
     /// hand.
     PutFound { battlefield: bool },
+}
+
+/// What mana may be spent on ("Spend this mana only to ...", CR 106.6): core lane W4 mana.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cManaUse {
+    /// Spells of any of these subtypes (Turtle Lair, Voldaren Estate, Master of Dark Rites).
+    SubtypeSpells(&'static [&'static str]),
+    /// The same, or abilities of sources of these subtypes (Woodland Weavemaster).
+    SubtypeSpellsOrAbilities(&'static [&'static str]),
+    /// Legendary spells (Great Hall of the Citadel, Untaidake).
+    LegendarySpells,
+    /// "an Equipment spell or activate an equip ability" (Freya Crescent)
+    EquipmentSpellsOrEquip,
+    /// "spells with mana value N or greater or spells with {X} in their mana costs" (Troyan)
+    MvAtLeastOrXSpells(u8),
+    /// Instant and sorcery spells, and spells of these subtypes (Séance Board).
+    InstantSorceryOrSubtypeSpells(&'static [&'static str]),
+    /// "This mana can't be spent to pay generic mana costs." (Jegantha)
+    NotGeneric,
+    /// Artifact spells.
+    ArtifactSpells,
+    /// "an artifact spell or to activate an ability" (Purple Dragon Punks)
+    ArtifactSpellsOrAnyAbility,
+    /// "only to activate abilities" (Cryptic Trilobite)
+    Abilities,
+    /// Abilities of artifact sources (Steelswarm Operator).
+    ArtifactAbilities,
+    /// Abilities of creature sources (Shang-Chi, Master of Kung Fu).
+    CreatureAbilities,
+    /// Planeswalker spells (Gideon's Memorial).
+    PlaneswalkerSpells,
+    /// Multicolored spells (Obsidian Obelisk).
+    MulticoloredSpells,
+    /// "spells you don't own" (Thieving Varmint)
+    SpellsYouDontOwn,
+    /// "a creature spell of the chosen type": the source's (Pillar of Origins).
+    ChosenTypeCreatureSpells,
+}
+
+/// What happens when mana is spent on the right spell. The triggered ones use the source's
+/// `When::LpPbManaSpent` ability, once per mana spent (CR 106.6a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cManaRider {
+    /// "When that mana is spent to cast a red instant or sorcery spell" (Pyromancer's Goggles)
+    CopyRedInstantSorcery,
+    /// "When you spend this mana to cast your commander" (Study Hall)
+    ScryCommanderCasts,
+    /// "If any of that mana is spent on a creature spell, it gains haste until end of turn."
+    /// (Generator Servant; no trigger)
+    CreatureHaste,
+}
+
+/// How much mana [`W4cManaEffect::Add`] adds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cManaCount {
+    Fixed(u8),
+    SourcePower,
+    /// The source's charge, soul ... counters (`Object::kind_counters`).
+    SourceKindCounters,
+    YourArtifacts,
+    /// The trigger's amount ("that much").
+    Amount,
+}
+
+/// Core lane W4 mana's effects ([`Effect::LaneW4cMana`], game/w4c_mana.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cManaEffect {
+    /// Adds `n` mana, each of any type in `mana`. "X mana of any one color" is five abilities.
+    Add {
+        mana: crate::mana::ManaSource,
+        n: W4cManaCount,
+        use_: Option<W4cManaUse>,
+        rider: Option<W4cManaRider>,
+    },
+    /// "add [n mana]. Until end of turn, you don't lose this mana as steps and phases end."
+    AddKept(crate::mana::ManaSource, W4cManaCount),
+    /// "A player of your choice adds [mana]." (Victory Chimes; `Decision::ChoosePlayer`)
+    ChosenPlayerAdds(crate::mana::ManaSource),
+    /// "copy that spell and you may choose new targets for the copy": the trigger's spell, even if
+    /// it has left the stack.
+    CopySpentSpell,
+    /// "scry X, where X is the number of times it's been cast from the command zone this game"
+    ScryCommanderCasts,
+    /// Before "you may discard any number of cards" (Neheb): notes your hand.
+    NoteHand,
+    /// "add that much [mana]. Until end of turn, you don't lose this mana as steps and phases end."
+    AddKeptPerDiscard(crate::mana::ManaSource),
 }
