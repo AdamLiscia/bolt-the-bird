@@ -1008,6 +1008,12 @@ fn firkraag_goads_once_for_each_opponent_his_dragons_attack() {
     }
 }
 
+// "Had to attack": CR 508.1d, "The active player checks each creature they control to see whether it's
+// affected by any requirements (effects that say a creature attacks if able, or that it attacks if some
+// condition is met). [...] If a creature can't attack unless a player pays a cost, that player is not required
+// to pay that cost, even if attacking with that creature would increase the number of requirements being
+// obeyed."
+
 #[test]
 fn firkraag_grows_when_a_creature_that_had_to_attack_hits_an_opponent() {
     for n in [2, 4] {
@@ -1130,5 +1136,296 @@ fn henzies_blitz_counts_x_and_works_from_the_command_zone_with_the_tax() {
             assert!(g.keywords(disa).has(Keywords::HASTE));
             g.move_card(disa, Zone::Command);
         }
+    }
+}
+
+#[test]
+fn firkraag_ignores_a_required_attack_that_had_to_be_paid_for() {
+    // CR 508.1d, quoted above: with Ghostly Prison on every opponent, Juggernaut didn't have to attack.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let firkraag = put(&mut g, 0, "Firkraag, Cunning Instigator");
+        let juggernaut = put(&mut g, 0, "Juggernaut");
+        for q in 1..n {
+            put(&mut g, q, "Ghostly Prison");
+        }
+        let cards = g.players[0].hand.len();
+        attack(&mut g, &[juggernaut], 1, first);
+        to_main2(&mut g);
+        assert_eq!(g.players[1].life, 35, "it hit, {n} seats");
+        assert_eq!(g.players[0].hand.len(), cards);
+        assert_eq!(g.power(firkraag), 3);
+    }
+    // One opponent could be attacked for free, so it had to attack, whoever it then attacked.
+    let mut g = multi(4);
+    let firkraag = put(&mut g, 0, "Firkraag, Cunning Instigator");
+    let juggernaut = put(&mut g, 0, "Juggernaut");
+    put(&mut g, 1, "Ghostly Prison");
+    let cards = g.players[0].hand.len();
+    attack(&mut g, &[juggernaut], 1, first);
+    to_main2(&mut g);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+    assert_eq!(g.power(firkraag), 4);
+}
+
+// ---------------------------------------------------------------- Henzie: where, when, and copies
+
+/// Announces `c` with its way and casts it (its first mode), leaving it on the stack.
+fn announce_way(g: &mut Game, c: ObjId) {
+    let a = way(g, c).expect("the way is offered");
+    act(g, a);
+    let a = first(g);
+    assert_ne!(a, Action::PassPriority);
+    act(g, a);
+    assert_eq!(g.obj(c).zone, Zone::Stack);
+}
+
+#[test]
+fn a_creature_cast_with_blitz_in_an_end_step_stays_until_the_next_one() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Henzie \"Toolbox\" Torre");
+        let cat = hand(&mut g, 0, "Illusory Ambusher");
+        to_end_step(&mut g);
+        cast_way(&mut g, cat, first);
+        assert!(g.keywords(cat).has(Keywords::HASTE));
+        turn_of(&mut g, 4, 1);
+        assert_eq!(g.obj(cat).zone, Zone::Battlefield, "not this end step, {n} seats");
+        assert!(g.keywords(cat).has(Keywords::HASTE), "for as long as it's there");
+        let cards = g.players[0].hand.len();
+        to_end_step(&mut g);
+        settle(&mut g);
+        assert_eq!(g.obj(cat).zone, Zone::Graveyard, "{n} seats");
+        assert_eq!(g.players[0].hand.len(), cards + 1);
+    }
+}
+
+#[test]
+fn henzies_blitz_works_from_exile_a_graveyard_and_the_library() {
+    for n in [2, 4] {
+        let check = |g: &mut Game, c: ObjId, cost: usize, from: Zone| {
+            untap_all(g, 0);
+            assert_eq!(g.obj(c).zone, from);
+            assert!(
+                g.legal_actions().contains(&Action::Cast(c)),
+                "for its mana cost too"
+            );
+            let lands = untapped_lands(g, 0);
+            cast_way(g, c, first);
+            assert_eq!(g.obj(c).zone, Zone::Battlefield, "from {from:?}, {n} seats");
+            assert_eq!(lands - untapped_lands(g, 0), cost, "from {from:?}");
+            assert!(g.keywords(c).has(Keywords::HASTE));
+            to_end_step(g);
+            settle(g);
+            assert_eq!(g.obj(c).zone, Zone::Graveyard, "from {from:?}, {n} seats");
+        };
+        let henzie = "Henzie \"Toolbox\" Torre";
+
+        let mut g = multi(n);
+        put(&mut g, 0, henzie);
+        let maw = on_top(&mut g, 0, "Colossal Dreadmaw");
+        let impulse = hand(&mut g, 0, "Reckless Impulse");
+        cast_with(&mut g, impulse, first);
+        check(&mut g, maw, 6, Zone::Exile);
+
+        let mut g = multi(n);
+        put(&mut g, 0, henzie);
+        let gary = graveyard(&mut g, 0, "Gray Merchant of Asphodel");
+        assert_eq!(way(&g, gary), None, "nothing lets you cast it");
+        let liliana = hand(&mut g, 0, "Liliana, Untouched by Death");
+        cast_with(&mut g, liliana, first);
+        act(&mut g, Action::Loyalty(liliana, 2));
+        settle(&mut g);
+        check(&mut g, gary, 5, Zone::Graveyard);
+
+        let mut g = multi(n);
+        put(&mut g, 0, henzie);
+        put(&mut g, 0, "Vizier of the Menagerie");
+        let maw = on_top(&mut g, 0, "Colossal Dreadmaw");
+        check(&mut g, maw, 6, Zone::Library);
+    }
+}
+
+#[test]
+fn a_copy_of_a_spell_cast_with_blitz_has_blitz() {
+    // CR 707.10: "A copy of a spell or ability copies both the characteristics of the spell or ability and
+    // all decisions made for it, including [...] additional or alternative costs."
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Henzie \"Toolbox\" Torre");
+        let engine = put(&mut g, 0, "Lithoform Engine");
+        let maw = hand(&mut g, 0, "Colossal Dreadmaw");
+        announce_way(&mut g, maw);
+        act(&mut g, Action::Activate(engine, 2));
+        run(&mut g, pick(vec![Target::Object(maw)]));
+        let copies = tokens(&g, 0, "Colossal Dreadmaw");
+        assert_eq!(copies.len(), 1, "{n} seats");
+        for c in [maw, copies[0]] {
+            assert!(g.keywords(c).has(Keywords::HASTE), "{n} seats");
+        }
+        let cards = g.players[0].hand.len();
+        to_end_step(&mut g);
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Colossal Dreadmaw").is_empty(), "{n} seats");
+        assert_eq!(g.obj(maw).zone, Zone::Graveyard);
+        assert_eq!(g.players[0].hand.len(), cards + 2, "one for each");
+
+        // Not for a copy of one cast for its mana cost.
+        let mut g = multi(n);
+        put(&mut g, 0, "Henzie \"Toolbox\" Torre");
+        let engine = put(&mut g, 0, "Lithoform Engine");
+        let maw = hand(&mut g, 0, "Colossal Dreadmaw");
+        act(&mut g, Action::Cast(maw));
+        act(&mut g, Action::Activate(engine, 2));
+        run(&mut g, pick(vec![Target::Object(maw)]));
+        let copies = tokens(&g, 0, "Colossal Dreadmaw");
+        assert!(!g.keywords(copies[0]).has(Keywords::HASTE), "{n} seats");
+    }
+}
+
+#[test]
+fn a_copy_with_an_exception_has_blitz_too() {
+    // Jackal's copies are spells of their own (game/w3c_c.rs), not the card again.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Henzie \"Toolbox\" Torre");
+        let jackal = put(&mut g, 0, "Jackal, Genius Geneticist");
+        let power = g.power(jackal);
+        g.objects[jackal.0 as usize].counters += 6 - power;
+        assert_eq!(g.power(jackal), 6);
+        let maw = hand(&mut g, 0, "Colossal Dreadmaw");
+        cast_way(&mut g, maw, first);
+        let copies = tokens(&g, 0, "Colossal Dreadmaw");
+        assert_eq!(copies.len(), 1, "{n} seats");
+        assert!(g.keywords(copies[0]).has(Keywords::HASTE), "{n} seats");
+        to_end_step(&mut g);
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Colossal Dreadmaw").is_empty(), "{n} seats");
+    }
+}
+
+#[test]
+fn jaxis_printed_blitz_is_kept_beside_henzies_and_costs_less_too() {
+    for n in [2, 4] {
+        // {1}{R}, or {3}{R} with the blitz Henzie gives; {2} less after two casts of the commander.
+        for (given, cost) in [(false, 1), (true, 2)] {
+            let (mut g, _) = from_command_zone(n, "Henzie \"Toolbox\" Torre", 3);
+            let jaxis = hand(&mut g, 0, "Jaxis, the Troublemaker");
+            assert!(g.legal_actions().contains(&Action::CastAlternative(jaxis)));
+            assert!(way(&g, jaxis).is_some());
+            let lands = untapped_lands(&g, 0);
+            if given {
+                cast_way(&mut g, jaxis, first);
+            } else {
+                act(&mut g, Action::CastAlternative(jaxis));
+                settle(&mut g);
+            }
+            assert_eq!(lands - untapped_lands(&g, 0), cost, "given: {given}, {n} seats");
+            assert!(g.keywords(jaxis).has(Keywords::HASTE));
+            let cards = g.players[0].hand.len();
+            to_end_step(&mut g);
+            settle(&mut g);
+            assert_eq!(g.obj(jaxis).zone, Zone::Graveyard, "given: {given}, {n} seats");
+            assert_eq!(g.players[0].hand.len(), cards + 1, "one card, not two");
+        }
+    }
+}
+
+#[test]
+fn a_copy_of_jaxis_cast_with_its_printed_blitz_has_blitz() {
+    // No card of this lane is in the game.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let engine = put(&mut g, 0, "Lithoform Engine");
+        let jaxis = hand(&mut g, 0, "Jaxis, the Troublemaker");
+        act(&mut g, Action::CastAlternative(jaxis));
+        act(&mut g, Action::Activate(engine, 2));
+        let mut guard = 0;
+        while tokens(&g, 0, "Jaxis, the Troublemaker").is_empty() {
+            guard += 1;
+            assert!(guard < 100);
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => pick(vec![Target::Object(jaxis)])(&g),
+            };
+            act(&mut g, a);
+        }
+        let copy = tokens(&g, 0, "Jaxis, the Troublemaker")[0];
+        assert_eq!(g.obj(jaxis).zone, Zone::Stack, "the copy resolved first");
+        assert!(g.keywords(copy).has(Keywords::HASTE), "{n} seats");
+        assert!(g.obj(copy).sacrifice_at_end, "{n} seats");
+    }
+}
+
+// ---------------------------------------------------------------- Galea and bestow
+
+#[test]
+fn galea_casts_a_bestow_card_only_as_an_aura() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Galea, Kindler of Hope");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let archon = on_top(&mut g, 0, "Celestial Archon");
+        let lands = untapped_lands(&g, 0);
+        let a = way(&g, archon).expect("cast with bestow it's an Aura spell");
+        act(&mut g, a);
+        assert_eq!(g.legal_actions(), vec![Action::CastAlternative(archon)]);
+        act(&mut g, Action::CastAlternative(archon));
+        run(&mut g, pick(vec![Target::Object(bear)]));
+        assert_eq!(g.obj(archon).attached_to.map(|e| e.0), Some(bear), "{n} seats");
+        assert_eq!(lands - untapped_lands(&g, 0), 7, "{{5}}{{W}}{{W}}");
+        assert_eq!(g.power(bear), 6);
+    }
+}
+
+// ---------------------------------------------------------------- Beside Bolas's Citadel and Omniscience
+
+#[test]
+fn bolass_citadel_and_these_permissions_stay_apart() {
+    for n in [2, 4] {
+        // The Fourth Doctor and Galea: mana with their permission, life with the Citadel's.
+        for (name, card, mana) in [
+            ("The Fourth Doctor", "Darksteel Ingot", 3),
+            ("Galea, Kindler of Hope", "Bonesplitter", 1),
+        ] {
+            for citadel in [false, true] {
+                let mut g = multi(n);
+                put(&mut g, 0, name);
+                put(&mut g, 0, "Bolas's Citadel");
+                let c = on_top(&mut g, 0, card);
+                let (lands, before) = (untapped_lands(&g, 0), g.players[0].life);
+                if citadel {
+                    cast_with(&mut g, c, first);
+                } else {
+                    cast_way(&mut g, c, first);
+                }
+                assert_eq!(g.obj(c).zone, Zone::Battlefield, "{name}, {n} seats");
+                let paid = (lands - untapped_lands(&g, 0), before - g.players[0].life);
+                let want = if citadel { (0, mana as i32) } else { (mana, 0) };
+                assert_eq!(paid, want, "{name}, {n} seats");
+                assert_eq!(tokens(&g, 0, "Food").len(), usize::from(!citadel && mana == 3));
+            }
+        }
+        // Henzie: the Citadel's own alternative cost can't be blitz too (CR 118.9a).
+        let mut g = multi(n);
+        put(&mut g, 0, "Henzie \"Toolbox\" Torre");
+        put(&mut g, 0, "Bolas's Citadel");
+        let maw = on_top(&mut g, 0, "Colossal Dreadmaw");
+        assert!(g.legal_actions().contains(&Action::Cast(maw)));
+        assert_eq!(way(&g, maw), None, "{n} seats");
+    }
+}
+
+#[test]
+fn blitz_is_paid_for_even_when_the_spell_could_be_free() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Henzie \"Toolbox\" Torre");
+        put(&mut g, 0, "Omniscience");
+        let maw = hand(&mut g, 0, "Colossal Dreadmaw");
+        let lands = untapped_lands(&g, 0);
+        cast_way(&mut g, maw, first);
+        assert_eq!(lands - untapped_lands(&g, 0), 6, "{n} seats");
+        assert!(g.keywords(maw).has(Keywords::HASTE));
     }
 }
