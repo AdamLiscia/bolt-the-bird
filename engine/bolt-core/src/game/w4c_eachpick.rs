@@ -149,7 +149,8 @@ impl Game {
             W4cEachpickEffect::DiscardersDraw => self.w4c_eachpick_doers_draw(1),
             W4cEachpickEffect::SacrificersDraw(n) => self.w4c_eachpick_doers_draw(n),
             W4cEachpickEffect::TokenIfCreatureDiscarded(def) => {
-                if self.w4c_eachpick.done.iter().any(|d| d.creature) {
+                // CR 800.4b: no token for a player who has left.
+                if !self.has_left(p) && self.w4c_eachpick.done.iter().any(|d| d.creature) {
                     self.create_token(p, def);
                 }
             }
@@ -176,7 +177,9 @@ impl Game {
             W4cEachpickEffect::TokenOfSacrificedPower(def) => {
                 // A negative total counts as 0 (CR 107.1b).
                 let x = self.w4c_eachpick.done.iter().map(|d| d.n).sum::<i32>().max(0);
-                self.w4c_eachpick_sized_token(p, def, x);
+                if !self.has_left(p) {
+                    self.w4c_eachpick_sized_token(p, def, x); // CR 800.4b
+                }
             }
             W4cEachpickEffect::TokenForEachOther { slot, def } => {
                 let target = self.players_for(item, legal, Who::TargetPlayer(slot));
@@ -456,7 +459,8 @@ impl Game {
             W::TemptWithTokens(def) => {
                 let mut makers = std::mem::take(&mut self.w4c_eachpick.yes);
                 makers.retain(|&q| !self.has_left(q));
-                let yours = vec![p; makers.len()];
+                // CR 800.4b: none for you if you left while they were asked.
+                let yours = vec![p; if self.has_left(p) { 0 } else { makers.len() }];
                 for q in makers.into_iter().chain(yours) {
                     for _ in 0..item.x {
                         self.create_token(q, def);
