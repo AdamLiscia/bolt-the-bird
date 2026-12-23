@@ -1,3 +1,13 @@
 # Push 4 core, lane bugs15 (core-w4-bugs15): live behaviour that changes on purpose. Formats as core_changed_cards.txt.
 # 1: a spell cast with flashback or jump-start is exiled, not put into the library (CR 702.34a)
 Commit // Memory	bugs15 1: a spell cast with flashback or jump-start is exiled, not put into the library
+# 2: a spell cast with flashback or jump-start is exiled, not returned to hand (Effect::BounceSpellOrPermanent, CR 702.34a)
+Bilbo's Gambit	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Fatehold Charm	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Hullbreaker Horror	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Jeskai Revelation	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Narset's Reversal	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Reprieve	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Sink into Stupor // Soporific Springs	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Spellscorn Coven // Take It Back	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+Venser, Shaper Savant	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand

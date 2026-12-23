@@ -33282,7 +33282,12 @@ impl Game {
                         .iter()
                         .position(|i| i.kind == StackKind::Spell && i.source == id)
                     {
-                        self.items.remove(pos);
+                        // Cast with flashback or jump-start: exiled instead (CR 702.34a, 702.133a).
+                        let spell = self.items.remove(pos);
+                        if spell.flashback || self.w3ce_exiled_leaving_stack(id) {
+                            self.move_to(id, Zone::Exile);
+                            return;
+                        }
                     }
                     self.move_to(id, Zone::Hand);
                 }
