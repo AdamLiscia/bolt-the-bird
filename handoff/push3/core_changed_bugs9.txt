@@ -133,7 +133,7 @@ Undead Augur	bugs9: a changeling that died had every creature type
 Xathrid Necromancer	bugs9: a changeling that died had every creature type
 Valkyrie's Call	bugs9: a changeling that died had every creature type
 Species Specialist	bugs9: a changeling that died had every creature type
-Polukranos, Engine of Ruin	bugs9: a changeling that died had every creature type
+Polukranos Reborn // Polukranos, Engine of Ruin	bugs9: a changeling that died had every creature type
 Otherworldly Escort	bugs9: a changeling that died had every creature type
 Infernal Vessel	bugs9: a changeling that died had every creature type
 

@@ -169,9 +169,7 @@ impl Game {
             .library
             .iter()
             .copied()
-            .filter(|&c| {
-                self.def_of(c).types.is_permanent() && self.w4c_bugs9_card(c, "Dragon")
-            })
+            .filter(|&c| self.def_of(c).types.is_permanent() && self.w4c_bugs9_card(c, "Dragon"))
             .collect()
     }
 

@@ -5200,10 +5200,9 @@ impl Game {
         if self.eot_creature(id).is_some_and(|e| e.3 == s) {
             return true;
         }
-        if self
-            .type_changes(id)
-            .any(|c| c.subtypes.contains(&s) || (c.all_creature_types && w4c_bugs9::w4c_bugs9_creature_type(s)))
-        {
+        if self.type_changes(id).any(|c| {
+            c.subtypes.contains(&s) || (c.all_creature_types && w4c_bugs9::w4c_bugs9_creature_type(s))
+        }) {
             return true; // a manland's types, Mirror Entity's "all creature types"
         }
         if s == "Elemental" && self.bello_animates(id) {
@@ -9520,6 +9519,7 @@ impl Game {
             }
             self.creature_died_this_turn = true;
             self.creature_died_under[last_controller] = true;
+            let last = self.obj(id).last_subtypes.clone();
             self.lppa_creature_died(id, last_controller, &last); // Brimaz (game/lp_pa.rs)
                                                                  // Toxrill: "a creature you don't control with a slime counter on it", as it last existed.
             if self.obj(id).last_slime > 0 {
@@ -21000,12 +21000,17 @@ impl Game {
         }
         // "Whenever you cast a noncreature or [subtype] spell".
         let creature = self.w3ck_cast_types(card, cast_mode).creature;
-        let cast_as = w4c_bugs9::W4cBugs9As::Spell { by: p, mode: cast_mode };
+        let cast_as = w4c_bugs9::W4cBugs9As::Spell {
+            by: p,
+            mode: cast_mode,
+        };
         for id in self.permanents(p).collect::<Vec<_>>() {
             let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
                 let hit = match w {
-                    When::YouCastNoncreatureOrSubtype(sub) => !creature || self.w4c_bugs9_is(card, cast_as, sub),
+                    When::YouCastNoncreatureOrSubtype(sub) => {
+                        !creature || self.w4c_bugs9_is(card, cast_as, sub)
+                    }
                     When::YouCastSubtype(sub) => self.w4c_bugs9_is(card, cast_as, sub),
                     _ => false,
                 };
@@ -22399,9 +22404,7 @@ impl Game {
             Pick::CreatureOrPlaneswalker => d.types.creature || d.types.planeswalker,
             Pick::NoncreatureNonland => !d.types.creature && !d.types.land,
             Pick::NonHumanCreatureManaValueAtMost(n) => {
-                d.types.creature
-                    && d.cost.mana_value() <= n
-                    && !self.w4c_bugs9_card(c, "Human")
+                d.types.creature && d.cost.mana_value() <= n && !self.w4c_bugs9_card(c, "Human")
             }
             Pick::SubtypesAny(subs) => subs.iter().any(|&sub| self.w4c_bugs9_card(c, sub)),
             Pick::Permanent => d.types.is_permanent(),

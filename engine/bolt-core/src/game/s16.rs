@@ -305,7 +305,7 @@ impl Game {
             ObjectsCost::LpEcAltTap => self.lpec_alt_picked(p, source, 1, chosen),
             ObjectsCost::LpEcAltReturn => self.lpec_alt_picked(p, source, 2, chosen),
             ObjectsCost::LpPaSacrificeForX(x) => self.lppa_cast_x_with(p, source, x, chosen[0]),
-            ObjectsCost::GrPcWaterbend => {} // answered in game/gr_pc.rs
+            ObjectsCost::GrPcWaterbend => {}       // answered in game/gr_pc.rs
             ObjectsCost::W4cBugs9Conspire(_) => {} // answered above
         }
     }

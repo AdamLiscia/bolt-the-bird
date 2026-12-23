@@ -496,9 +496,7 @@ impl Game {
             .hand
             .iter()
             .copied()
-            .filter(|&c| {
-                self.def_of(c).types.creature && subtypes.iter().any(|s| self.w4c_bugs9_card(c, s))
-            })
+            .filter(|&c| self.def_of(c).types.creature && subtypes.iter().any(|s| self.w4c_bugs9_card(c, s)))
             .collect()
     }
 
