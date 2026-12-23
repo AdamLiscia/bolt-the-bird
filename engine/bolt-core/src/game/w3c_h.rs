@@ -453,6 +453,9 @@ impl Game {
             self.obj_mut(id).counters -= n;
             n
         } else if k >= FINALITY {
+            if k == DECAYED {
+                self.w4c_blockedby_decayed_given(id); // game/w4c_blockedby.rs
+            }
             let o = self.obj_mut(id);
             match k {
                 FINALITY => o.finality = true,

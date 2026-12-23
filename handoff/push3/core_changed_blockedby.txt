@@ -39,3 +39,8 @@ Crawlspace	a third attack on its controller is refused by is_legal too (legal_ac
 Basilica Shepherd	its token, having lost its abilities, can block
 Mirrex	its token, having lost its abilities, can block
 Mite Overseer	its token, having lost its abilities, can block
+Rot-Curse Rakshasa	having lost its abilities, it can block and isn't sacrificed for attacking (decayed); so can a creature with its decayed counter from before
+Gisa, Glorious Resurrector	what it returned, having lost its abilities since, can block and isn't sacrificed for attacking (decayed)
+Jadar, Ghoulcaller of Nephalia	its token, having lost its abilities, can block and isn't sacrificed for attacking (decayed), and doesn't stop him making another
+Ghoulish Procession	its token, having lost its abilities, can block and isn't sacrificed for attacking (decayed)
+Crowded Crypt	its token, having lost its abilities, can block and isn't sacrificed for attacking (decayed)
