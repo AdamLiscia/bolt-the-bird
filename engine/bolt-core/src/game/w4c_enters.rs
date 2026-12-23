@@ -150,7 +150,7 @@ struct W4cEntry {
     def: usize,
     /// Which group it entered with; 0 until its tests are read.
     group: u32,
-    /// Riot, devour or what land it is is still to be answered: read its tests again after that
+    /// Riot, devour, what land it is or what it copies is still to be answered: read its tests again after that
     /// (CR 614.1c, 614.12).
     late: bool,
 }
@@ -379,6 +379,7 @@ impl Game {
                 }
             }
         }
+        self.w4e_copies_chosen();
         for k in 0..self.w4e.held.len() {
             let h = &self.w4e.held[k];
             let e = self.w4e.entries[h.entry];
@@ -398,11 +399,34 @@ impl Game {
                 && o.zcc == e.zcc
                 && (o.land_copy_pending
                     || (o.chosen_type.is_none() && self.def_of(e.id).mana_ext.choose_basic_land_type));
-            let late = land || asked(&self.riot_pending) || asked(&self.devour_pending);
+            let late = land
+                || asked(&self.riot_pending)
+                || asked(&self.devour_pending)
+                || asked(&self.w3cc.entering); // "enter as a copy", if it wasn't cast (game/w3c_c.rs)
             let e = &mut self.w4e.entries[i];
             e.late = late;
             if e.group == 0 {
                 e.group = group;
+            }
+        }
+    }
+
+    /// What waited for its copy choice and became a copy: only the copied card's abilities saw it, and
+    /// what entered with it, enter (CR 707.5).
+    fn w4e_copies_chosen(&mut self) {
+        for i in 0..self.w4e.entries.len() {
+            let e = self.w4e.entries[i];
+            let o = self.obj(e.id);
+            let here = o.zone == Zone::Battlefield && o.zcc == e.zcc;
+            if !e.late || !here || o.def == e.def {
+                continue;
+            }
+            self.w4e.entries[i].def = o.def;
+            self.w4e.held.retain(|h| h.item.source != e.id);
+            for j in 0..self.w4e.entries.len() {
+                if self.w4e.entries[j].group == e.group {
+                    self.w4e_note_late(e.id, j);
+                }
             }
         }
     }
@@ -486,7 +510,7 @@ impl Game {
     }
 
     /// The triggers whose tests pass go to `Game::triggered`, after those already there. Waits while a
-    /// permanent's riot, devour or land choice is still to be answered (asked before triggers go on the stack).
+    /// permanent's riot, devour, land or copy choice is still to be answered (asked before triggers go on the stack).
     pub(super) fn w4e_settle(&mut self) {
         if self.w4e.entries.is_empty() {
             return;
