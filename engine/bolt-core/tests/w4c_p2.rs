@@ -24,7 +24,8 @@ const CHAMP: usize = 10; // 3/3 flying with "this creature gets +1/+0" and "{T}:
 const WAVE: usize = 11; // {R} sorcery: destroy two target creatures
 const BLUE: usize = 12; // {U} instant: draw a card
 const FILLER: usize = 13; // {R} 1/1
-const DEFS: usize = 14;
+const DOOMED: usize = 14; // {R} 1/1: when this creature dies, you gain 2 life
+const DEFS: usize = 15;
 
 fn gain(n: i32) -> Effect {
     Effect::GainLife { who: Who::You, n }
@@ -96,6 +97,11 @@ fn defs() -> Vec<CardDef> {
         set_colors: None,
         becomes_land: false,
     }); // "This creature gets +1/+0."
+    let mut doomed = CardDef::creature("Doomed", "{R}", 1, 1, k);
+    doomed.triggers.push(Trigger {
+        when: When::Dies,
+        ability: Ability::new(vec![], vec![gain(2)]),
+    });
     let both = Ability::new(
         vec![Filter::CREATURE; 2],
         vec![Effect::Destroy(0), Effect::Destroy(1)],
@@ -120,6 +126,7 @@ fn defs() -> Vec<CardDef> {
             Ability::new(vec![], vec![Effect::Draw { who: Who::You, n: 1 }]),
         ),
         CardDef::creature("Filler", "{R}", 1, 1, k),
+        doomed,
     ];
     assert_eq!(v.len(), DEFS);
     v
@@ -493,6 +500,165 @@ fn an_object_with_no_given_ability_reads_its_own_definition() {
         "on, but not given anything"
     );
     assert!(std::ptr::eq(g.def_of(lord), &d[LORD]));
+}
+
+// One test per hook in game.rs: a card with nothing given to it does the same with the flag off and on.
+
+/// Everything a hook could change about the game, as text.
+fn look(g: &Game) -> String {
+    let mut s = format!(
+        "{:?} {:?} {:?} {:?} life {} {} legal {:?} stack {:?} waiting {:?}\n",
+        g.turn,
+        g.step,
+        g.pending,
+        g.result,
+        g.players[0].life,
+        g.players[1].life,
+        g.legal_actions(),
+        g.items,
+        g.triggered
+    );
+    for i in 0..g.objects.len() {
+        let c = ObjId(i as u32);
+        let o = g.obj(c);
+        if g.def_of(c).name == "Mountain" {
+            continue;
+        }
+        s += &format!("{} {:?} {} {}", g.def_of(c).name, o.zone, o.zcc, o.tapped);
+        if o.zone == Zone::Battlefield {
+            s += &format!(" {}/{} {:?}", g.power(c), g.toughness(c), g.keywords(c));
+        }
+        s.push('\n');
+    }
+    s
+}
+
+/// Plays `f` with the flag off and with it on (a card in player 1's library has a piece nothing uses),
+/// and compares everything `f` looked at.
+fn same_with_the_flag_on(f: impl Fn(&mut Game, &mut Vec<String>)) {
+    let mut flagged = defs();
+    let gifts = &mut flagged[FILLER].mana_ext.w4c_p2.gifts;
+    gifts.push(("Filler", W4cP2Gives::any_color()));
+    let [off, on] = [defs(), flagged].map(|d| {
+        let mut g = game_of(Arc::new(d));
+        g.add_card(1, FILLER, Zone::Library);
+        let mut seen = vec![look(&g)];
+        f(&mut g, &mut seen);
+        seen.push(look(&g));
+        (g.w4cp2.on, seen)
+    });
+    assert_eq!((off.0, on.0), (false, true));
+    assert!(off.1.len() > 2, "nothing was looked at");
+    assert_eq!(off.1, on.1);
+}
+
+#[test]
+fn hook_add_card_changes_nothing_else() {
+    same_with_the_flag_on(|g, seen| {
+        for (p, d) in [(0, CHAMP), (1, BEAR), (0, DOOMED)] {
+            put(g, p, d);
+            seen.push(look(g));
+        }
+    });
+}
+
+#[test]
+fn hooks_lost_abilities_and_keywords_change_nothing_else() {
+    same_with_the_flag_on(|g, seen| {
+        let champ = put(g, 0, CHAMP);
+        assert!(g.keywords(champ).has(Keywords::FLYING));
+        seen.push(look(g));
+        spell(g, MUTE, &[champ]);
+        assert!(!g.keywords(champ).has(Keywords::FLYING));
+        assert_eq!((g.power(champ), usable(g, champ).len()), (3, 0));
+        seen.push(look(g));
+    });
+}
+
+#[test]
+fn hook_move_to_changes_nothing_else() {
+    same_with_the_flag_on(|g, seen| {
+        let doomed = put(g, 0, DOOMED);
+        let copy = copy_of(g, doomed);
+        assert_eq!(g.def_of(copy).name, "Doomed");
+        seen.push(look(g));
+        spell(g, KILL, &[doomed]);
+        assert_eq!(g.players[0].life, 22);
+        seen.push(look(g));
+        spell(g, KILL, &[copy]); // whatever a copy's own trigger does, it does with the flag on too
+        seen.push(look(g));
+    });
+}
+
+#[test]
+fn hook_activations_changes_nothing_else() {
+    same_with_the_flag_on(|g, seen| {
+        let champ = put(g, 0, CHAMP);
+        assert_eq!(usable(g, champ), [0]);
+        act(g, Action::Activate(champ, 0));
+        seen.push(look(g));
+        resolve(g);
+        assert_eq!(g.players[0].life, 25);
+        assert!(usable(g, champ).is_empty(), "tapped");
+        seen.push(look(g));
+    });
+}
+
+#[test]
+fn hook_cast_changes_nothing_else() {
+    same_with_the_flag_on(|g, seen| {
+        put(g, 0, BEAR);
+        cast(g, BEAR, &[]);
+        assert!(g.triggered.is_empty() && g.items.len() == 1);
+        seen.push(look(g));
+        resolve(g);
+        seen.push(look(g));
+    });
+}
+
+#[test]
+fn hook_continue_resolving_changes_nothing_else() {
+    same_with_the_flag_on(|g, seen| {
+        let (a, b) = (put(g, 0, DOOMED), put(g, 1, DOOMED));
+        spell(g, WAVE, &[a, b]); // one spell with two effects
+        assert_eq!((g.players[0].life, g.players[1].life), (22, 22));
+        seen.push(look(g));
+    });
+}
+
+#[test]
+fn hook_state_based_actions_changes_nothing_else() {
+    same_with_the_flag_on(|g, seen| {
+        for (p, d) in [(0, DOOMED), (0, CHAMP), (1, DOOMED)] {
+            let c = put(g, p, d);
+            g.objects[c.0 as usize].damage = 9;
+        }
+        act(g, Action::PassPriority);
+        seen.push(look(g));
+        resolve(g);
+        assert_eq!((g.players[0].life, g.players[1].life), (22, 22));
+        seen.push(look(g));
+    });
+}
+
+#[test]
+fn hooks_enter_and_cleanup_change_nothing_else() {
+    same_with_the_flag_on(|g, seen| {
+        let champ = put(g, 0, CHAMP);
+        spell(g, MUTE, &[champ]);
+        // Every action of two turns, so each step and both cleanup steps.
+        let turn = g.turn + 2;
+        while g.turn < turn {
+            let a = match g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => g.legal_actions()[0],
+            };
+            act(g, a);
+            seen.push(look(g));
+        }
+    });
 }
 
 /// The same random games with the flag on (one card in the decks has a piece that nothing uses) and off
