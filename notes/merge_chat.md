@@ -253,8 +253,8 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | trig3 | afd3dc90 | not compiled; contains dmgtrig2 |
 | copy2 | 868ec13a | not compiled |
 | copy3 | 93e001a5 | not compiled; contains copy2 868ec13a and bugs21 34b466e1 |
-| copy4 | 487250a6 | HOLD: fixes from a review are being written |
-| copy5 | 930f67b6 | HOLD: fixes from a review are being written |
+| copy4 | 970d0bca | not compiled |
+| copy5 | 337de553 | not compiled; being reviewed |
 | count2 | b8138e13 | not compiled |
 | count3 | b0691030 | not compiled |
 | count4 | 6e7f2a6e | not compiled; contains count2 b8138e13 |
@@ -304,7 +304,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | costs3 | 06cc3357 | not compiled |
 | last2 | 71070dba | not compiled |
 | last6 | d5324dd7 | not compiled; not reviewed |
-| copy6 | 536c79da | HOLD: fixes from a review are being written |
+| copy6 | 61728b59 | not compiled; being reviewed |
 | count5 | 68dce35a | not compiled; contains count4 6e7f2a6e |
 | ruxa | 9c13a398 | not compiled |
 | dblcount | da195c3f | not compiled |
