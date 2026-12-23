@@ -223,8 +223,8 @@ pub struct W4cFromexileNote {
     pub noter: (ObjId, u32),
     pub turn: u32,
     pub card: (ObjId, u32),
-    /// Its mana value, once it's known whether it was exiled face down.
-    pub mana_value: Option<u32>,
+    /// Its mana value, 0 if it's exiled face down.
+    pub mana_value: u32,
 }
 
 /// This lane's state on [`Game`].
@@ -488,25 +488,16 @@ impl Game {
             return None;
         }
         let of = |n: &&W4cFromexileNote| n.noter == (id, o.zcc) && n.turn == self.turn;
-        let greatest = self
-            .w4fe
-            .notes
-            .iter()
-            .filter(of)
-            .map(|n| self.w4fe_noted(n))
-            .max();
+        let greatest = self.w4fe.notes.iter().filter(of).map(|n| n.mana_value).max();
         Some((greatest.unwrap_or(0) as i32, d.toughness))
     }
 
-    fn w4fe_noted(&self, n: &W4cFromexileNote) -> u32 {
-        n.mana_value.unwrap_or_else(|| {
-            let (c, zcc) = n.card;
-            if self.obj(c).zcc == zcc && self.w4fe_face_down(c) {
-                0 // no characteristics (CR 406.3)
-            } else {
-                self.w4fe_mv(c)
-            }
-        })
+    /// The card `c` has just been exiled face down: it has no characteristics (CR 406.3).
+    pub(super) fn w4fe_exiled_face_down(&mut self, c: ObjId) {
+        let card = (c, self.obj(c).zcc);
+        for n in self.w4fe.notes.iter_mut().filter(|n| n.card == card) {
+            n.mana_value = 0;
+        }
     }
 
     // ---- events ----
@@ -514,10 +505,6 @@ impl Game {
     /// A player is about to get priority.
     pub(super) fn w4fe_before_priority(&mut self) {
         self.w4fe.clock += 1;
-        for i in 0..self.w4fe.notes.len() {
-            let n = self.w4fe.notes[i];
-            self.w4fe.notes[i].mana_value = Some(self.w4fe_noted(&n));
-        }
         if self.free_casts.is_empty() {
             for (p, def, n) in std::mem::take(&mut self.w4fe.after_discover) {
                 let item = Game::casting(ObjId(0), p);
@@ -542,6 +529,9 @@ impl Game {
                 .filter(|&&x| !self.lost_abilities(x))
                 .map(|&x| (x, self.obj(x).zcc))
                 .collect();
+            // The card's own, though a copy is still what it copied for now.
+            let o = self.obj(id);
+            let mana_value = self.defs[o.printed_def.unwrap_or(o.def)].cost.mana_value();
             self.w4fe.notes.retain(|n| n.turn == turn);
             self.w4fe
                 .notes
@@ -549,7 +539,7 @@ impl Game {
                     noter,
                     turn,
                     card: (id, zcc),
-                    mana_value: None,
+                    mana_value,
                 }));
         }
         if from == Zone::Battlefield && to == Zone::Graveyard && self.types_of(id).creature {

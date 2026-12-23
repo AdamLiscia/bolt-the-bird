@@ -39,6 +39,9 @@ impl Game {
             looker,
             by: by.map(|x| (x, self.obj(x).zcc)),
         });
+        if self.w4fe.on {
+            self.w4fe_exiled_face_down(c); // game/w4c_fromexile.rs
+        }
     }
 
     /// The cards that may be cast free now which `viewer` knows: the player who may cast them sees
