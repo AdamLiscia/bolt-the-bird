@@ -632,14 +632,17 @@ impl Game {
     }
 
     /// `x` had lost all abilities as it left: its own triggers since `before` don't exist, except
-    /// one that works from the graveyard ("from anywhere").
+    /// one that works from the graveyard ("from anywhere"). One pushed with its own ability and
+    /// number isn't its card's: whoever gave it looked at what it lost since (CR 613.7).
     fn w4cmass_drop_own_triggers(&mut self, x: ObjId, before: usize) {
         let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
         let new = self.triggered.split_off(before);
         self.triggered.extend(new.into_iter().filter(|t| {
             t.source != x
                 || match t.kind {
-                    StackKind::Trigger(n) => whens.get(n) == Some(&When::PutIntoGraveyardFromAnywhere),
+                    StackKind::Trigger(n) => {
+                        n >= lp_p::OWN_TRIGGERS || whens.get(n) == Some(&When::PutIntoGraveyardFromAnywhere)
+                    }
                     _ => true,
                 }
         }));
@@ -1111,16 +1114,51 @@ mod tests {
     use super::*;
     use crate::Color;
 
+    fn land_with(when: When) -> CardDef {
+        let mut land = CardDef::basic_land("Plains", Color::White);
+        let ability = Ability::default();
+        land.triggers.push(crate::effect::Trigger { when, ability });
+        land
+    }
+
+    /// A creature that lost its abilities, was given a "when this dies" ability afterwards and dies
+    /// in a mass move keeps only that one (Clavileño).
+    #[test]
+    fn a_trigger_given_after_the_loss_stays() {
+        let mut g = Game::empty(Arc::new(vec![land_with(When::Dies)]), 1, 0);
+        let x = g.add_card(0, 0, Zone::Battlefield);
+        g.triggered.clear();
+        g.triggered.push(StackItem {
+            kind: StackKind::Trigger(0),
+            ..Game::casting(x, 0)
+        });
+        g.lpp_push_trigger(x, 0, Ability::default(), None);
+        g.w4cmass_drop_own_triggers(x, 0);
+        let left: Vec<StackKind> = g.triggered.iter().map(|t| t.kind).collect();
+        assert!(matches!(left[..], [StackKind::Trigger(n)] if n >= lp_p::OWN_TRIGGERS));
+    }
+
+    /// An enters ability a permanent has only since another entered with it triggers once; one it
+    /// had as it entered doesn't trigger again (CR 603.6a; two Slivers).
+    #[test]
+    fn an_enters_ability_gained_from_one_entering_too_triggers() {
+        let mut g = Game::empty(Arc::new(vec![land_with(When::Enters)]), 1, 0);
+        let x = g.add_card(0, 0, Zone::Battlefield);
+        g.triggered.clear();
+        let now = g.w4cmass_enters_abilities(x);
+        assert_eq!(now.len(), 1);
+        g.w4cmass_gained_enters(&[x], vec![now]);
+        assert!(g.triggered.is_empty(), "had it already");
+        g.w4cmass_gained_enters(&[x], vec![Vec::new()]);
+        assert_eq!(g.triggered.iter().filter(|t| t.source == x).count(), 1);
+    }
+
     /// Karmic Justice's event: a mass destruction is one, permanents sacrificed together aren't
     /// (CR 701.21a).
     #[test]
     fn only_a_mass_destruction_counts_as_destroying() {
         for destroys in [false, true] {
-            let mut land = CardDef::basic_land("Plains", Color::White);
-            land.triggers.push(crate::effect::Trigger {
-                when: When::OpponentDestroysYourNoncreature,
-                ability: Ability::default(),
-            });
+            let land = land_with(When::OpponentDestroysYourNoncreature);
             let mut g = Game::empty(Arc::new(vec![land]), 1, 0);
             let source = g.add_card(0, 0, Zone::Battlefield);
             let watcher = g.add_card(1, 0, Zone::Battlefield);

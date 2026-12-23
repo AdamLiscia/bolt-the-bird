@@ -19,7 +19,7 @@ use super::*;
 use crate::effect::LpPEffect;
 
 /// The first trigger number this module's own triggers use: far past any card's triggers.
-const OWN_TRIGGERS: usize = 1 << 24;
+pub(super) const OWN_TRIGGERS: usize = 1 << 24;
 
 /// Lane P's state on [`Game`].
 #[derive(Clone, Debug, Default)]
