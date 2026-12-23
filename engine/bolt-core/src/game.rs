@@ -32882,7 +32882,7 @@ impl Game {
                 max_mana_value,
             } => {
                 let players: Vec<PlayerId> = if all_graveyards {
-                    vec![0, 1]
+                    self.w4bugs_every_player()
                 } else {
                     vec![item.controller]
                 };

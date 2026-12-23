@@ -771,3 +771,119 @@ fn cavalcade_hits_what_the_attacker_was_attacking_once_it_is_gone() {
         }
     }
 }
+
+// ---------------------------------------------------------------- all graveyards
+
+/// `card` in each seat's graveyard, in seat order.
+fn in_every_graveyard(g: &mut Game, card: &str) -> Vec<ObjId> {
+    (0..g.n_players()).map(|p| graveyard(g, p, card)).collect()
+}
+
+/// `cards` that are on the battlefield, in the order they entered.
+fn entered_order(g: &Game, cards: &[ObjId]) -> Vec<ObjId> {
+    g.battlefield.iter().copied().filter(|x| cards.contains(x)).collect()
+}
+
+#[test]
+fn rise_of_the_dark_realms_takes_creatures_from_every_graveyard() {
+    supported("Rise of the Dark Realms");
+    for n in [2, 3, 4] {
+        for gone in [None, Some(n - 1)] {
+            if n == 2 && gone.is_some() {
+                continue; // a two-player game ends instead
+            }
+            let mut g = multi(n);
+            let bears = in_every_graveyard(&mut g, "Grizzly Bears");
+            let rings = in_every_graveyard(&mut g, "Sol Ring");
+            let rise = hand(&mut g, 0, "Rise of the Dark Realms");
+            if let Some(q) = gone {
+                g.concede(q);
+            }
+            cast_with(&mut g, rise, first);
+            for p in 0..n {
+                if gone == Some(p) {
+                    assert!(!alive(&g, bears[p]), "seat {p} left the game");
+                } else {
+                    assert!(alive(&g, bears[p]), "{n} seats: seat {p}'s creature");
+                    assert_eq!(g.obj(bears[p]).controller, 0, "under your control");
+                }
+                assert!(!alive(&g, rings[p]));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_true_scriptures_takes_creatures_from_every_graveyard() {
+    supported("Sheoldred // The True Scriptures");
+    for n in [2, 3, 4] {
+        let mut g = multi(n);
+        let s = put(&mut g, 0, "Sheoldred // The True Scriptures");
+        g.objects[s.0 as usize].transformed = true;
+        g.objects[s.0 as usize].lore = 2;
+        let bears = in_every_graveyard(&mut g, "Grizzly Bears");
+        turn_of(&mut g, 3 + n as u32, 0); // chapter III, then its main phase
+        for p in 0..n {
+            assert!(alive(&g, bears[p]), "{n} seats: seat {p}'s creature");
+            assert_eq!(g.obj(bears[p]).controller, 0);
+        }
+        assert!(alive(&g, s) && !g.obj(s).transformed);
+    }
+}
+
+#[test]
+fn open_the_vaults_returns_cards_from_every_graveyard_to_their_owners() {
+    supported("Open the Vaults");
+    for n in [2, 3, 4] {
+        for gone in [None, Some(n - 1)] {
+            if n == 2 && gone.is_some() {
+                continue;
+            }
+            let mut g = multi(n);
+            let host = put(&mut g, 0, "Grizzly Bears");
+            let rings = in_every_graveyard(&mut g, "Sol Ring");
+            let auras = in_every_graveyard(&mut g, "Rancor");
+            let bears = in_every_graveyard(&mut g, "Grizzly Bears");
+            let vaults = hand(&mut g, 0, "Open the Vaults");
+            if let Some(q) = gone {
+                g.concede(q);
+            }
+            let mut asked = Vec::new();
+            cast_with(&mut g, vaults, |g| {
+                if let Pending::Decide(p) = g.pending {
+                    asked.push(p);
+                }
+                assert!(can(g, Action::Pick(host)));
+                Action::Pick(host)
+            });
+            // CR 101.4: each Aura's owner chooses, the active player first.
+            let there: Vec<usize> = (0..n).filter(|&p| gone != Some(p)).collect();
+            assert_eq!(asked, there);
+            for p in 0..n {
+                for c in [rings[p], auras[p]] {
+                    assert_eq!(alive(&g, c), gone != Some(p), "{n} seats: seat {p}");
+                    if gone != Some(p) {
+                        assert_eq!(g.obj(c).controller, p, "under its owner's control");
+                    }
+                }
+                assert!(!alive(&g, bears[p]), "creature cards stay");
+            }
+        }
+    }
+}
+
+#[test]
+fn with_two_players_seat_0s_cards_still_return_first() {
+    // On seat 1's own turn too, where turn order would start with seat 1.
+    for (name, card) in [
+        ("Rise of the Dark Realms", "Grizzly Bears"),
+        ("Open the Vaults", "Sol Ring"),
+    ] {
+        let mut g = multi(2);
+        turn_of(&mut g, 4, 1);
+        let cards = in_every_graveyard(&mut g, card);
+        let c = hand(&mut g, 1, name);
+        cast_with(&mut g, c, first);
+        assert_eq!(entered_order(&g, &cards), cards, "{name}");
+    }
+}

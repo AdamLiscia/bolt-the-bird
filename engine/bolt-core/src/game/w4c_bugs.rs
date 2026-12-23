@@ -66,4 +66,15 @@ impl Game {
             }
         }
     }
+
+    /// "All graveyards": every player still in the game (CR 800.4a), in turn order from the active
+    /// player, who chooses first what an Aura enters attached to (CR 101.4, 303.4f). Two players:
+    /// seat 0, then seat 1, as before.
+    pub(super) fn w4bugs_every_player(&self) -> Vec<PlayerId> {
+        if self.n_players() == 2 {
+            vec![0, 1]
+        } else {
+            self.apnap().collect()
+        }
+    }
 }
