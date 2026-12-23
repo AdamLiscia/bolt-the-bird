@@ -313,10 +313,8 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![spider]);
                 let n = activated(d, "{1}{G}{W}{U}", false, vec![], vec![Effect::TransformSelf]);
                 d.activated[n].sorcery = true;
-                // Turned over by its ability, never cast: the back's mana value is the front's (CR 712.8e).
-                let cost = d.cost;
+                // A modal card: the back is also cast, and has its own mana value (CR 202.3b, 712.8b).
                 let b = d.back.as_mut().expect("Amazing Spider-Man");
-                b.cost = cost;
                 b.gr_pd.legendary_web_slinging = true; // web-slinging (CR 702.188a; game/gr_pd.rs)
             },
         ),

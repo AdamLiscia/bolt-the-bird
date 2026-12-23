@@ -1521,6 +1521,25 @@ fn a_foretold_split_card_costs_its_half_less_two() {
     assert_eq!((zone(&t.g, c), untapped(&t.g, 0)), (Zone::Graveyard, 0));
 }
 
+/// An Adventure too: {2} less than its own cost, once. Realm-Cloaked Giant {5}{W}{W}, Cast Off {3}{W}{W}.
+#[test]
+fn a_foretold_adventure_costs_its_own_cost_less_two() {
+    let mut t = four();
+    let (_, c) = valkyrie(&mut t, "Realm-Cloaked Giant // Cast Off");
+    assert!(casts(&t.g, c).is_empty(), "a later turn");
+    next_turn(&mut t.g);
+    leave(&mut t.g, 0, &["Plains", "Plains"]);
+    assert!(casts(&t.g, c).is_empty());
+    leave(&mut t.g, 0, &["Plains", "Plains", "Island", "Island", "Island"]);
+    assert!(can(&t.g, Action::Cast(c)));
+    leave(&mut t.g, 0, &["Plains", "Plains", "Island"]);
+    assert_eq!(casts(&t.g, c), [Action::CastOmen(c)]);
+    act(&mut t.g, Action::CastOmen(c));
+    settle(&mut t.g);
+    assert_eq!((zone(&t.g, c), untapped(&t.g, 0)), (Zone::Exile, 0));
+    assert!(!t.g.exiled_face_down(c), "on an adventure");
+}
+
 /// "If the card you exile has foretell, it will have two foretell costs, the one printed on it and the
 /// one given to it by Ethereal Valkyrie. You may cast that card for either."
 #[test]

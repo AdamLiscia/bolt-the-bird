@@ -38,10 +38,10 @@ pub fn script(name: &str) -> Option<Script> {
             let card = Filter { subtypes_any: &["Aura", "Equipment"], ..graveyard_cards(false, Controller::You) };
             may(d, When::Enters, vec![card], vec![Effect::Bounce(0)]);
         }),
-        // "Each of X targets" as Firestorm's: a slot per possible target (12, Firestorm's cap),
+        // "Each of X targets" as Firestorm's: a slot per possible target (30, the most X there is),
         // exactly X of them filled.
         "Meteor Blast" => s(&["Meteor Blast deals 4 damage to each of X targets."], |d, _| {
-            let mut a = Ability::new(vec![Filter::ANY; 12], (0..12).map(|i| damage(4, Recipient::Target(i))).collect());
+            let mut a = Ability::new(vec![Filter::ANY; 30], (0..30).map(|i| damage(4, Recipient::Target(i))).collect());
             a.min_targets = Some(0);
             a.targets_exactly_x = true;
             d.spell = Some(a);

@@ -305,19 +305,27 @@ impl Game {
         self.triggered.extend(extra);
     }
 
+    /// Whether `p` may still cast a spell with Kess's permission this turn.
+    pub(super) fn lppa_kess_open(&self, p: PlayerId) -> bool {
+        p == self.active
+            && self.lppa.kess_turn[p] != self.turn
+            && self.lppa.watch.iter().any(|&x| {
+                self.obj(x).zone == Zone::Battlefield
+                    && self.obj(x).controller == p
+                    && self.def_of(x).lp_pa.kess
+                    && !self.lost_abilities(x)
+            })
+    }
+
+    /// Whether `p` may still cast a spell with Rivaz's permission this turn.
+    pub(super) fn lppa_rivaz_open(&self, p: PlayerId) -> bool {
+        p == self.active && self.lppa.rivaz_turn[p] != self.turn && self.lppa_rivaz_of(p).is_some()
+    }
+
     /// Kess: the instant and sorcery cards `p` may cast from their graveyard now
     /// (`Action::CastFromGraveyardAs(card, KESS_CAST)`).
     pub(super) fn lppa_kess_actions(&self, p: PlayerId, sorcery_timing: bool, v: &mut Vec<Action>) {
-        if self.lppa.watch.is_empty() || p != self.active || self.lppa.kess_turn[p] == self.turn {
-            return;
-        }
-        let kess = self.lppa.watch.iter().any(|&x| {
-            self.obj(x).zone == Zone::Battlefield
-                && self.obj(x).controller == p
-                && self.def_of(x).lp_pa.kess
-                && !self.lost_abilities(x)
-        });
-        if !kess {
+        if !self.lppa_kess_open(p) {
             return;
         }
         let flash_all = self.flash_all(p);
@@ -325,10 +333,13 @@ impl Game {
             let def = self.def_of(c);
             let timing =
                 sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+            if (def.types.instant || def.types.sorcery) && !def.modes.is_empty() && timing {
+                self.w4bugs_modal_graveyard_actions(p, c, v);
+            }
             if (def.types.instant || def.types.sorcery)
                 && def.modes.is_empty()
                 && timing
-                && self.mode_affordable(p, c, CastMode::default())
+                && self.w4b35_affordable(p, c)
                 && def
                     .spell
                     .as_ref()
@@ -355,7 +366,7 @@ impl Game {
             if def.types.creature
                 && def.subtypes.iter().any(|s| s == "Dragon")
                 && timing
-                && self.mode_affordable(p, c, CastMode::default())
+                && self.w4b35_affordable(p, c)
             {
                 v.push(Action::CastFromGraveyardAs(c, RIVAZ_CAST));
             }
@@ -376,9 +387,12 @@ impl Game {
     /// "When this creature dies, exile it."
     pub(super) fn lppa_rivaz_cast(&mut self, p: PlayerId, c: ObjId) {
         self.lppa.rivaz_turn[p] = self.turn;
-        let rivaz = self.lppa_rivaz_of(p);
-        self.cast(p, c, CastMode::default());
-        if let (Some(r), Zone::Stack) = (rivaz, self.obj(c).zone) {
+        self.w4b35_cast(p, c, RIVAZ_CAST, CastMode::default()); // then `lppa_rivaz_note`
+    }
+
+    /// The spell `c` cast with Rivaz's permission is on the stack.
+    pub(super) fn lppa_rivaz_note(&mut self, p: PlayerId, c: ObjId) {
+        if let Some(r) = self.lppa_rivaz_of(p) {
             let zcc = self.obj(c).zcc;
             self.lppa.rivaz_cast.push((c, zcc, r));
         }
@@ -388,7 +402,7 @@ impl Game {
     pub(super) fn lppa_kess_cast(&mut self, p: PlayerId, c: ObjId) {
         self.lppa.kess_turn[p] = self.turn;
         self.lppa.kess_cast.push(c);
-        self.cast(p, c, CastMode::default());
+        self.w4b35_cast(p, c, KESS_CAST, CastMode::default());
     }
 
     /// Rivaz: a creature cast with its permission left the battlefield; if it died, its granted
@@ -2106,7 +2120,7 @@ impl Game {
         self.combat.as_ref().is_some_and(|k| {
             k.blocks
                 .iter()
-                .any(|&(b, a)| (b == c && of(a)) || (a == c && of(b)))
+                .any(|&(b, a)| k.w4bugs_blocks_now(b, a) && ((b == c && of(a)) || (a == c && of(b))))
         })
     }
 

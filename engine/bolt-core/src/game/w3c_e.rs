@@ -83,6 +83,7 @@ pub enum W3cECards {
     VehicleOrArtifactCreature,
     /// A historic permanent card (artifact, legendary or Saga; CR 700.6), lands included.
     HistoricPermanent,
+    Planeswalker,
     /// A card with a cycling ability.
     Cycling,
     /// A creature card put into the graveyard this turn from anywhere but the battlefield.
@@ -747,6 +748,7 @@ impl Game {
             W3cECards::Enchantment => t.enchantment,
             W3cECards::Land => t.land,
             W3cECards::Permanent => t.is_permanent(),
+            W3cECards::Planeswalker => t.planeswalker,
             W3cECards::Instant => t.instant,
             W3cECards::InstantOrSorcery => t.instant || t.sorcery,
             W3cECards::CreatureInstantSorceryOrPlaneswalker => {
@@ -1097,6 +1099,23 @@ impl Game {
         })
     }
 
+    /// The modal cards `p` may play as their land back: "you may play lands from among cards exiled with this
+    /// enchantment" (Hedonist's Trove; CR 712.9).
+    pub(super) fn w3ce_land_backs(&self, p: PlayerId) -> Vec<ObjId> {
+        self.w3ce_ways(p)
+            .into_iter()
+            .filter(|r| {
+                r.way.lands
+                    && r.way.from == W3cEFrom::ExiledWith
+                    && r.way.cards == W3cECards::Land
+                    && self.w3ce_usable(p, r)
+            })
+            .filter_map(|r| r.src)
+            .flat_map(|s| self.w3ce_exiled_with(s))
+            .filter(|&c| self.w4b45_land_back(c))
+            .collect()
+    }
+
     /// Cards outside `p`'s own graveyard that `w3ce_permits` allows and nothing else lists.
     pub(super) fn w3ce_candidates(&self, p: PlayerId) -> Vec<ObjId> {
         let mut v: Vec<ObjId> = Vec::new();
@@ -1122,6 +1141,13 @@ impl Game {
             new
         });
         v
+    }
+
+    /// On the copy of the game where only some cards' casts are looked at: just those.
+    pub(super) fn w3ce_trial_only(&self, candidates: &mut Vec<(ObjId, bool)>) {
+        if let Some(t) = &self.w3ce.trial {
+            candidates.retain(|e| t.cards.contains(&e.0));
+        }
     }
 
     /// This lane's changes to the casts offered with priority.
@@ -1189,7 +1215,18 @@ impl Game {
         cards: &[ObjId],
         limit: FreeLimit,
     ) -> Vec<(ObjId, [bool; 3])> {
-        let mut g = self.clone();
+        self.clone().w3ce_faces_on(p, way, cards, limit)
+    }
+
+    /// `w3ce_faces`, on a copy of the game already made.
+    pub(super) fn w3ce_faces_on(
+        self,
+        p: PlayerId,
+        way: W3cEWay,
+        cards: &[ObjId],
+        limit: FreeLimit,
+    ) -> Vec<(ObjId, [bool; 3])> {
+        let mut g = self;
         g.w3ce.on = true;
         g.w3ce.trial = Some(Trial {
             way,
@@ -1212,6 +1249,11 @@ impl Game {
                 )
             })
             .collect()
+    }
+
+    /// Whether these lists are being made for a way to cast something, on a copy.
+    pub(super) fn w3ce_trying(&self) -> bool {
+        self.w3ce.trial.is_some()
     }
 
     /// Whether this casting action goes with the way: no second alternative cost, no X without the
@@ -1301,7 +1343,9 @@ impl Game {
         let d = self.def_of(c);
         let back = d.back.as_ref().filter(|_| tag.is_none() && d.modal_back);
         let land = d.types.land || back.is_some_and(|b| b.types.land);
-        if !land || (tag.is_none() && !self.w3ce_permits(p, c)) {
+        // Hedonist's Trove lets lands be played: `w3ce_permits` asks about the front, `w3ce_land_backs` the back.
+        let permitted = || self.w3ce_permits(p, c) || self.w3ce_land_backs(p).contains(&c);
+        if !land || (tag.is_none() && !permitted()) {
             return action;
         }
         if let Some(t) = tag {

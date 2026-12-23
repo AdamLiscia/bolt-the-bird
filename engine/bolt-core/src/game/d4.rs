@@ -766,7 +766,7 @@ impl Game {
             .activated
             .get(n)
             .is_some_and(|a| a.ability.effects.contains(&equip))
-            && self.equip_commander_choice(id).is_none()
+            && self.w3cp_commanders(self.obj(id).controller, id).is_empty()
     }
 
     /// A split card's mana cost now (CR 709.3b, 709.4): on the stack, only the half being cast;

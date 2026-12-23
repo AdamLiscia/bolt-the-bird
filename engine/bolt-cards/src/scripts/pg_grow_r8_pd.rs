@@ -198,9 +198,8 @@ pub fn script(name: &str) -> Option<Script> {
                 d.opponents_cant_cast_your_turn = true;
                 let n = activated(d, "{3}{G}{W}{W}", false, vec![], vec![Effect::TransformSelf]);
                 d.activated[n].sorcery = true;
-                let cost = d.cost;
+                // A modal card: the back is also cast, and has its own mana value (CR 202.3b, 712.8b).
                 let b = d.back.as_mut().expect("The Sensational She-Hulk");
-                b.cost = cost; // turned over, never cast: the front's mana value (CR 712.8e)
                 b.opponents_cant_cast_your_turn = true;
                 b.gr_pd.your_creature_dealt_damage_trigger = Some(b.triggers.len() as u8);
                 may(b, When::Never, vec![Filter::ANY], vec![gr(GrowPdEffect::DamageAmountToTarget(0))]);

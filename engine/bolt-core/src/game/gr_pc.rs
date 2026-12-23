@@ -602,7 +602,9 @@ impl Game {
     pub(super) fn grpc_blocked_by(&self, source: ObjId, x: ObjId) -> bool {
         self.combat
             .as_ref()
-            .is_some_and(|c| c.blocks.iter().any(|&(b, a)| b == source && a == x))
+            .is_some_and(|c| c.blocks.iter().any(|&(b, a)| b == source && a == x) && c.attackers.contains(&x))
+            // Sacrificed for the cost, it was blocking (CR 608.2h); back on the battlefield, it isn't.
+            && (self.obj(source).zone != Zone::Battlefield || self.w4bugs_is_blocking(source))
     }
 }
 

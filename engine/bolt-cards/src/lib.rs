@@ -793,6 +793,9 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         };
         back.color_identity = def.color_identity;
         def.back = Some(Box::new(back));
+        // Every modal double-faced card's back can be cast (CR 712.8b), also when an ability of its
+        // front can turn it over (CR 712.3: Peter Parker). A script needn't say so.
+        def.modal_back = o.layout == "modal_dfc";
         rest.extend(
             abilities(b.oracle_text.as_deref().unwrap_or(""))
                 .into_iter()
@@ -804,6 +807,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     if let Some(s) = scripts::script(&o.name) {
         if s.lines == rest.as_slice() {
             (s.build)(&mut def, tokens);
+            scripts::mark_acts_without_it(&o.name, &mut def);
             claimed = true;
             if let (Some(face), Some(half)) = (&o.omen, def.omen.as_mut()) {
                 half.name = face.name.clone();

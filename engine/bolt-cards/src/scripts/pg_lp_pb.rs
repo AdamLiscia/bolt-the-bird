@@ -349,7 +349,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let s = d.statics.last_mut().expect("just added");
                 s.power = 2;
                 s.toughness = 2;
-                may(d, When::YourSubtypeDealCombatDamageToPlayer("Snake"), vec![], vec![draw(1)]);
+                may(d, When::LpPYourSubtypeDealsCombatDamageToPlayer("Snake"), vec![], vec![draw(1)]);
             },
         ),
         "Sosuke, Son of Seshiro" => s(

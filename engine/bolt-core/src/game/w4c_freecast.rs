@@ -35,6 +35,8 @@ pub struct FreeLimit {
     pub max_mv: u32,
     /// What the resulting spell has to be.
     pub what: W3cECards,
+    /// Only a spell of this color ("red spells").
+    pub color: Option<usize>,
 }
 
 impl FreeLimit {
@@ -42,7 +44,11 @@ impl FreeLimit {
     pub const ANY: FreeLimit = FreeLimit::new(u32::MAX, W3cECards::Any);
 
     pub const fn new(max_mv: u32, what: W3cECards) -> FreeLimit {
-        FreeLimit { max_mv, what }
+        FreeLimit {
+            max_mv,
+            what,
+            color: None,
+        }
     }
 
     /// "[These] spells", of any mana value. What says something about the card in its zone (milled this
@@ -77,7 +83,7 @@ pub struct W4fcState {
     /// cast Equipment spells this way without paying" (Nahiri, Forged in Fury).
     free_backs: Vec<(ObjId, u32)>,
     /// While a card (with its zone-change count) cast with a permission waits for its half or face to be
-    /// chosen (game/w3c_e.rs): whether its front, half and back can be cast now, timing included.
+    /// chosen (game/w4c_bugs45.rs): whether its front, half and back can be cast now, timing included.
     faces: Option<(ObjId, u32, [bool; 3])>,
     /// The cards lane E exiled last were exiled until one fit (`W3cEEffect::ExileUntil`): the
     /// "that card" of the cast that follows.
@@ -128,10 +134,27 @@ impl Game {
         self.w4fc_fits(c, FreeFace::Half, limit) || self.w4fc_fits(c, FreeFace::Back, limit)
     }
 
-    /// The free-cast window over `cards` closed.
-    pub(super) fn w4fc_closed(&mut self, cards: &[ObjId]) {
+    /// Whether an effect said what `c` may be cast as.
+    pub(super) fn w4fc_said(&self, c: ObjId) -> bool {
+        self.w4fc_limit(c).is_some()
+    }
+
+    /// The free-cast window over `cards` closed. Whether it only asked for the half or face of a spell
+    /// cast from priority.
+    pub(super) fn w4fc_closed(&mut self, cards: &[ObjId]) -> bool {
         self.w4fc.limits.retain(|e| !cards.contains(&e.0));
-        self.w4fc.faces = None;
+        self.w4fc.faces.take().is_some()
+    }
+
+    /// The colors of `c` cast as `face`: a half's are those of its mana cost (CR 202.2, 709.3b, 716.3b).
+    pub(super) fn w4fc_colors(&self, c: ObjId, face: FreeFace) -> [bool; 5] {
+        let d = self.def_of(c);
+        let colors = match face {
+            FreeFace::Front => d.subsystems.left_cost.as_ref().map(w3c_d::w3cd_cost_colors),
+            FreeFace::Half => d.omen.as_ref().map(|o| w3c_d::w3cd_cost_colors(&o.cost)),
+            FreeFace::Back => self.defs[self.obj(c).def].back.as_ref().map(|b| b.colors),
+        };
+        colors.unwrap_or_else(|| self.colors_of(c))
     }
 
     /// Whether some way of casting `c` from where it is fits `limit`.
@@ -151,7 +174,11 @@ impl Game {
             return None; // it has ended, though the card is still there
         }
         let held = self.w4fc.limits.iter().find(|e| e.0 == c && e.1 == o.zcc);
-        let (limit, front) = held.map(|e| (e.2, e.3))?;
+        let Some((limit, front)) = held.map(|e| (e.2, e.3)) else {
+            // Forgotten Cellar: "you may cast spells from your graveyard this turn".
+            let cellar = self.turn > 0 && self.cellar_turn[o.owner] == self.turn;
+            return (cellar && o.zone == Zone::Graveyard).then_some((FreeLimit::ANY, true));
+        };
         // Maralen, Fae Ascendant counts as the spell is cast (game/lp_pa.rs).
         Some(match self.lppa_maralen_cap(c) {
             Some(max_mv) => {
@@ -169,15 +196,22 @@ impl Game {
         if only.is_some_and(|(_, _, ok)| !ok[face as usize]) {
             return false;
         }
-        match self.w4fc_limit(c) {
+        let said = self.w4fc_limit(c);
+        if said.is_none() && self.obj(c).zone == Zone::Library && !self.free_casts.contains(&c) {
+            return self.w4b45_top_faces(c)[face as usize]; // the top card, by a static ability
+        }
+        match said {
             Some((_, front)) if face == FreeFace::Front => front,
             Some((limit, _)) => self.w4fc_fits(c, face, limit),
             None => face == FreeFace::Front,
         }
     }
 
-    fn w4fc_fits(&self, c: ObjId, face: FreeFace, limit: FreeLimit) -> bool {
+    pub(super) fn w4fc_fits(&self, c: ObjId, face: FreeFace, limit: FreeLimit) -> bool {
         let d = self.def_of(c);
+        if limit.color.is_some_and(|k| !self.w4fc_colors(c, face)[k]) {
+            return false;
+        }
         match face {
             FreeFace::Front => {
                 let cost = d.subsystems.left_cost.unwrap_or(d.cost); // a split card's left half
@@ -303,6 +337,7 @@ fn w4fc_is(what: W3cECards, t: Types, subtypes: &[String]) -> bool {
         W3cECards::Enchantment => t.enchantment,
         W3cECards::Land => t.land,
         W3cECards::Permanent => t.is_permanent(),
+        W3cECards::Planeswalker => t.planeswalker,
         W3cECards::Instant => t.instant,
         W3cECards::InstantOrSorcery => t.instant || t.sorcery,
         W3cECards::CreatureInstantSorceryOrPlaneswalker => {

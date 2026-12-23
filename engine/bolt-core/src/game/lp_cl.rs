@@ -30,9 +30,9 @@ use crate::effect::LpClEffect;
 #[derive(Clone, Debug, Default)]
 pub struct LpClState {
     /// Ninjutsu costs paid: (the card with ninjutsu, its zcc in hand, the planeswalker the returned
-    /// creature was attacking, or `None` for the defending player). Its ability reads the entry
-    /// as it resolves.
-    pub ninjutsu: Vec<(ObjId, u32, Option<ObjId>)>,
+    /// creature was attacking, or `None` for the defending player, and that player). Its ability
+    /// reads the entry as it resolves.
+    pub ninjutsu: Vec<(ObjId, u32, Option<ObjId>, PlayerId)>,
     /// "Blocks it this combat if able" (CR 509.1c): (blocker, zcc, attacker, zcc, turn, combat
     /// number that turn).
     pub must_block: Vec<(ObjId, u32, ObjId, u32, u32, u8)>,
@@ -48,7 +48,7 @@ impl Game {
                 let Some(i) = self.lpcl.ninjutsu.iter().rposition(|e| e.0 == src) else {
                     return;
                 };
-                let (_, zcc, walker) = self.lpcl.ninjutsu.remove(i);
+                let (_, zcc, walker, q) = self.lpcl.ninjutsu.remove(i);
                 // CR 702.49a: from your hand; a card that left it is a new object (CR 400.7).
                 let o = self.obj(src);
                 if o.zone != Zone::Hand || o.zcc != zcc || o.owner != p {
@@ -58,6 +58,8 @@ impl Game {
                 if self.obj(src).zone != Zone::Battlefield {
                     return;
                 }
+                // More than two players (game/mp_pd.rs):
+                self.mppd_attack_player(src, q);
                 // CR 702.49c: attacking what the returned creature was attacking. A planeswalker
                 // that has since left still counts: the creature deals no combat damage (CR
                 // 506.4c, as `combat_damage` reads it).
@@ -134,7 +136,8 @@ impl Game {
                 .map(|&(_, w)| w)
         });
         let zcc = self.obj(card).zcc;
-        self.lpcl.ninjutsu.push((card, zcc, walker));
+        let q = self.defending_player(attacker);
+        self.lpcl.ninjutsu.push((card, zcc, walker, q));
         if self.obj(attacker).zone == Zone::Battlefield {
             if let Some(c) = self.combat.as_mut() {
                 c.at_planeswalker.retain(|&(a, _)| a != attacker);
