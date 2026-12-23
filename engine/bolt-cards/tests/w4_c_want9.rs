@@ -1110,3 +1110,35 @@ fn south_wind_avatar_counts_the_toughness_of_what_died() {
         }
     }
 }
+
+/// Four seats only: with two, a player leaving ends the game.
+#[test]
+fn waterbend_forgets_what_a_leaving_player_takes_along() {
+    for islands in [4, 3] {
+        let mut g = fresh(4, 0);
+        for _ in 0..islands {
+            put(&mut g, 0, "Island");
+        }
+        let mine: Vec<ObjId> = (0..5).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+        let lent = put(&mut g, 3, "Grizzly Bears");
+        g.objects[lent.0 as usize].controller = 0;
+        let s = hand(&mut g, 0, "Spirit Water Revival");
+        act(&mut g, Action::CastKicked(s));
+        act(&mut g, Action::Pick(lent));
+        g.concede(3);
+        if islands == 4 {
+            // Four Islands and five Bears still pay nine.
+            assert_eq!(g.pending, Pending::Decide(0));
+            assert!(!can(&g, Action::Pick(lent)));
+            run(&mut g, first);
+            assert!(mine.iter().all(|&b| ob(&g, b).tapped));
+            assert_eq!((tapped_lands(&g, 0), at(&g, s)), (4, Zone::Exile));
+        } else {
+            // Eight can't: the cast is taken back, and nothing was paid.
+            assert_eq!((g.pending, at(&g, s)), (Pending::Priority(0), Zone::Hand));
+            assert!(g.players[0].hand.contains(&s) && g.players[3].lost);
+            assert!(mine.iter().all(|&b| !ob(&g, b).tapped));
+            assert!(can(&g, Action::Cast(s)));
+        }
+    }
+}

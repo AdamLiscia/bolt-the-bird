@@ -81,9 +81,6 @@ pub enum W4cWant9Ask {
 struct Bend {
     item: StackItem,
     chosen: Vec<ObjId>,
-    /// What can be picked next, and whether mana can pay the rest.
-    options: Vec<ObjId>,
-    enough: bool,
     done: bool,
 }
 
@@ -214,8 +211,9 @@ impl Game {
         let picks = |v: &[ObjId]| v.iter().copied().map(Action::Pick).collect::<Vec<_>>();
         match ask {
             W4cWant9Ask::Waterbend => self.w4cw9.bend.as_ref().map_or(Vec::new(), |b| {
-                let mut v = picks(&b.options);
-                if b.enough {
+                let (_, options, enough) = self.w4cw9_bend_now(b);
+                let mut v = picks(&options);
+                if enough {
                     v.insert(0, Action::Yes);
                 }
                 v
@@ -326,40 +324,94 @@ impl Game {
             return false; // tapped already: another question interrupted this cast
         }
         let asked = self.w4cw9.bend.take().filter(|b| b.item.source == card);
-        let (chosen, done) = asked.map_or((Vec::new(), false), |b| (b.chosen, b.done));
-        let mode = CastMode {
-            x: item.x,
-            alt: item.alt,
-            kicked: item.kicked,
-            flashback: item.flashback,
-            extra: item.extra,
-            mode: item.mode,
-        };
-        let mut options = Vec::new();
-        if !done {
-            for x in self.w4cw9_benders(p, &chosen) {
-                let with: Vec<ObjId> = chosen.iter().copied().chain([x]).collect();
-                if self.w4cw9_payable(p, card, mode, &with) {
-                    options.push(x);
-                }
-            }
-        }
-        if options.is_empty() {
+        let mut bend = asked.unwrap_or_else(|| Bend {
+            item: item.clone(),
+            chosen: Vec::new(),
+            done: false,
+        });
+        let (chosen, options, _) = self.w4cw9_bend_now(&bend);
+        if bend.done || options.is_empty() {
             self.w4cw9.bent = Some((card, zcc, chosen.len() as u8));
             for x in chosen {
                 self.become_tapped(x);
             }
             return false;
         }
-        let enough = self.w4cw9_pays(p, card, mode, &chosen);
-        self.w4cw9.bend = Some(Bend {
-            item: item.clone(),
-            chosen,
-            options,
-            enough,
-            done: false,
-        });
+        bend.chosen = chosen;
+        self.w4cw9.bend = Some(bend);
         self.w4cw9_ask(card, p, W4cWant9Ask::Waterbend);
+        true
+    }
+
+    /// Of a waterbend cost being paid, as the game is now: what is chosen and still there to tap, what can
+    /// be picked next, and whether mana pays the rest. Worked out each time, since a player may leave the
+    /// game, with what they own, while it's asked.
+    fn w4cw9_bend_now(&self, b: &Bend) -> (Vec<ObjId>, Vec<ObjId>, bool) {
+        let (p, card) = (b.item.controller, b.item.source);
+        let mode = CastMode {
+            x: b.item.x,
+            alt: b.item.alt,
+            kicked: b.item.kicked,
+            flashback: b.item.flashback,
+            extra: b.item.extra,
+            mode: b.item.mode,
+        };
+        let there = self.w4cw9_benders(p, &[]);
+        let chosen: Vec<ObjId> = b.chosen.iter().copied().filter(|x| there.contains(x)).collect();
+        let mut options = self.w4cw9_benders(p, &chosen);
+        options.retain(|&x| {
+            let with: Vec<ObjId> = chosen.iter().copied().chain([x]).collect();
+            self.w4cw9_payable(p, card, mode, &with)
+        });
+        let enough = self.w4cw9_pays(p, card, mode, &chosen);
+        (chosen, options, enough)
+    }
+
+    /// A player left the game: if a question of this lane has no answer any more, the game goes on. True if
+    /// it did.
+    pub(super) fn w4cw9_player_left(&mut self) -> bool {
+        let (Pending::Decide(p), Some(Decision::LpPbAsk { why, .. })) = (self.pending, &self.decision) else {
+            return false;
+        };
+        let LpPbWhy::W4cWant9(ask) = *why else {
+            return false;
+        };
+        if self.has_left(p) || !self.w4cw9_legal(p, ask).is_empty() {
+            return false;
+        }
+        self.decision = None;
+        match ask {
+            W4cWant9Ask::Waterbend => {
+                // The rest can't be paid any more: the cast is taken back (CR 601.2h, 727.1). Not from the
+                // snapshot, in which the player who left is still there. Nothing has been paid.
+                if let Some(b) = self.w4cw9.bend.take() {
+                    let c = b.item.source;
+                    let o = self.obj(c);
+                    let (owner, from) = (
+                        o.owner,
+                        (o.from_hand, o.from_exile, o.graveyard_origin, o.from_command),
+                    );
+                    let zone = match from {
+                        (true, ..) => Zone::Hand,
+                        (_, true, ..) => Zone::Exile,
+                        (_, _, true, _) => Zone::Graveyard,
+                        (.., true) => Zone::Command,
+                        _ => Zone::Library,
+                    };
+                    self.zone_list(owner, Zone::Stack).retain(|&x| x != c);
+                    self.zone_list(owner, zone).push(c);
+                    let o = self.obj_mut(c);
+                    o.zone = zone;
+                    o.kicked = false;
+                }
+                self.cast_snapshot = None;
+                self.give_priority(p);
+            }
+            W4cWant9Ask::Discard | W4cWant9Ask::FromTheirHand => {
+                self.w4cw9.revealed = None; // that hand left with its player
+                self.continue_resolving();
+            }
+        }
         true
     }
 
