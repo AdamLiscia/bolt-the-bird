@@ -309,6 +309,8 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
+    pub w3ce: crate::game::w3c_e::W3cECards,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -491,6 +493,7 @@ impl Filter {
         lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
         lppa_not_commander: false,
+        w3ce: crate::game::w3c_e::W3cECards::Any,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4166,6 +4169,8 @@ pub enum Effect {
     LaneW3cC(W3cCEffect),
     /// Push 3 core lane G's effects (coins, dice, random picks, clash): game/w3c_g.rs.
     LaneW3cG(crate::game::w3c_g::W3cGEffect),
+    /// Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
+    LaneW3cE(crate::game::w3c_e::W3cEEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5524,6 +5529,8 @@ pub enum Condition {
     W3cC(W3cIf),
     /// Push 3 core lane G (game/w3c_g.rs).
     W3cG(crate::game::w3c_g::W3cGCond),
+    /// Push 3 core, lane E: you've cast this many or more spells this turn.
+    W3cESpellsCastThisTurnAtLeast(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6550,6 +6557,8 @@ pub enum When {
     W3cC(W3cWhen),
     /// Push 3 core lane G: flips, rolls and clashes (game/w3c_g.rs).
     W3cG(crate::game::w3c_g::W3cGWhen),
+    /// Push 3 core, lane E's triggers (game/w3c_e.rs).
+    LaneW3cE(crate::game::w3c_e::W3cEWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
