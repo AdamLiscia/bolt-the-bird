@@ -3474,6 +3474,8 @@ pub struct Game {
     /// How much less mana than its mana value paid for the {2/W}-type symbols of the spell being cast
     /// (game/w4c_bugs72.rs).
     w4bugs72_saved_now: u32,
+    /// What other players paid for spells with assist (game/w4c_bugs72.rs).
+    w4bugs72_help: Vec<w4c_bugs72::W4Bugs72Help>,
     w4bugs3_convoked: Vec<(ObjId, ManaCost, Vec<[bool; 5]>)>,
     /// Paradigm: (player, the exiled card, its zone change count in exile), one per player and name,
     /// from the first time that player resolved a spell with the name.
@@ -4045,6 +4047,7 @@ impl Game {
             w4bugs3_deathtouched: Vec::new(),
             w4bugs3_life_now: 0,
             w4bugs72_saved_now: 0,
+            w4bugs72_help: Vec::new(),
             w4bugs3_convoked: Vec::new(),
             paradigms: Vec::new(),
             loyalty_uses: Vec::new(),
@@ -20351,6 +20354,7 @@ impl Game {
         self.w4bugs72_saved_now = 0;
         self.spent_mana_now = (Vec::new(), 0);
         self.treasure_spent.retain(|&x| x != card); // Alchemist's Talent: this cast's mana only
+        self.w4bugs72_add_help(card); // assist: what the helper paid (game/w4c_bugs72.rs)
                                                     // Darksteel Monolith: its {0} is used up for the turn as the cost is paid.
         let monolith = (mode.alt && self.monolith_alt(p, card))
             .then(|| self.monolith_for(p))
@@ -20479,7 +20483,7 @@ impl Game {
         }
         // Expend: "as you spend your Nth total mana to cast spells during a turn".
         let spent = self.w4bugs3_mana_spent(card, &cost); // not what was convoked (CR 702.51a)
-        self.obj_mut(card).mana_spent = spent; // Mockingbird
+        self.obj_mut(card).mana_spent = spent + self.w4bugs72_helped(card); // Mockingbird
                                                // Adamant's colorless count (CR 207.2c), for this cast of the card.
         self.colorless_spent.retain(|e| e.0 != card);
         self.colorless_spent.push((card, self.colorless_paid));
@@ -20503,6 +20507,7 @@ impl Game {
                 self.fire(p, When::Expend(k), None);
             }
         }
+        self.w4bugs72_helper_expends(card); // assist (game/w4c_bugs72.rs)
         if self.w3ck_cast_types(card, cast_mode).enchantment && self.obj(card).from_hand {
             let before = self.triggered.len();
             self.fire(p, When::YouCastEnchantmentFromHand, None);
@@ -34389,7 +34394,7 @@ impl Game {
             }
             Effect::IncrementSelf => {
                 if let Some(spell) = item.extra {
-                    let spent = self.obj(spell).mana_spent as i32;
+                    let spent = self.w4bugs72_spent_by(item.controller, spell) as i32; // "you spent"
                     if self.obj(src).zone == Zone::Battlefield
                         && (spent > self.power(src) || spent > self.toughness(src))
                     {

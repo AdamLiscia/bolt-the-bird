@@ -36,3 +36,8 @@ Ultros, Obnoxious Octopus	bugs72 1: a {2/W} symbol paid with one colored mana is
 Tokka & Rahzar, Terrible Twos	bugs72 1: a {2/W} symbol paid with one colored mana is one mana spent (CR 107.4e)
 # Read too, can't change: Mockingbird, Jeleva and Wurmquake (their own mana spent, no such symbol in their costs);
 # Lavinia, Boromir and Vexing Bauble (whether no mana was spent).
+# 2: the spell with assist; what reads "mana spent" now counts the helper's mana too, and expend counts it for the helper
+Game Plan	bugs72 2: mana the helper paid was spent to cast it (CR 702.132a), and by the helper (CR 700.14)
+Smaug, Wicked Worm	bugs72 2: a helper's Treasure mana was spent to cast Game Plan
+Rain of Riches	bugs72 2: a helper's Treasure mana was spent to cast Game Plan
+Alchemist's Talent	bugs72 2: a helper's Treasure mana was spent to cast Game Plan

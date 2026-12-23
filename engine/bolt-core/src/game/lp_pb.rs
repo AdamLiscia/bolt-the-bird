@@ -1969,7 +1969,7 @@ impl Game {
                         generic: n,
                         ..ManaCost::default()
                     };
-                    self.pay_mana(p, &cost, None);
+                    self.w4bugs72_help_pay(p, card, &cost); // game/w4c_bugs72.rs
                 }
                 self.lppb.assist_credit.retain(|e| e.0 != card);
                 self.lppb.assist_credit.push((card, n));
