@@ -6,8 +6,9 @@
 //! - "You may sacrifice a creature. If you do, ..." and "Sacrifice X Zombies": the player picks which,
 //!   as the ability resolves. With fewer than X, all of them (CR 609.3).
 //! - A creature sacrificed or a source that's gone is read as it last existed (CR 608.2h).
-//! - Selective Adaptation: the player decides which of its keywords a card is chosen for (its ruling),
-//!   and there's no "may": a keyword is left without a card only if no card not chosen has it.
+//! - Selective Adaptation (ruling of 2020-04-17: with more than one of the listed keywords, you pick
+//!   which one the card is chosen for): there's no "may", so as many keywords get a card of their own as
+//!   any way of picking them allows.
 //!
 //! Hooks in game.rs run only in a game with a card that needs them ([`W4cLooks2State::on`]), or while
 //! one of this lane's effects is waiting for an answer.
@@ -264,52 +265,24 @@ impl Game {
         d.keywords.has(k) || (k == Keywords::HEXPROOF && from)
     }
 
-    /// `W4cP4HowMany::OneForEachMust`: whether `chosen` can be given different `kinds` so that no other
-    /// card of `offer` could fill one left over.
-    pub(super) fn w4c_looks2_may_stop(
-        &self,
-        item: &StackItem,
-        chosen: &[ObjId],
-        offer: &[ObjId],
-        kinds: &[W4cP4Match],
-    ) -> bool {
-        let others: Vec<ObjId> = offer.iter().copied().filter(|c| !chosen.contains(c)).collect();
-        self.w4c_looks2_filled(item, chosen, &others, kinds, 0)
-    }
-
-    fn w4c_looks2_filled(
-        &self,
-        item: &StackItem,
-        chosen: &[ObjId],
-        others: &[ObjId],
-        kinds: &[W4cP4Match],
-        used: u32,
-    ) -> bool {
-        let mut free = kinds.iter().enumerate().filter(|&(i, _)| used & (1 << i) == 0);
-        match chosen.split_first() {
-            Some((&c, rest)) => free.any(|(i, &k)| {
-                self.w4p4_matches(item, c, k)
-                    && self.w4c_looks2_filled(item, rest, others, kinds, used | (1 << i))
-            }),
-            None => free.all(|(_, &k)| !others.iter().any(|&c| self.w4p4_matches(item, c, k))),
-        }
-    }
-
-    /// Whether choosing all of `offer` is the only way to choose (few cards: every other set is tried).
-    pub(super) fn w4c_looks2_all_forced(
+    /// `W4cP4HowMany::OneForEachMust`: the most of `kinds` that different cards of `offer` can fill.
+    /// Any cards that can each fill a different one are part of some such largest choice (they're the
+    /// independent sets of a transversal matroid), so adding cards one by one finds the number, and a
+    /// player picking one by one can't lose a kind.
+    pub(super) fn w4c_looks2_most_filled(
         &self,
         item: &StackItem,
         offer: &[ObjId],
         kinds: &[W4cP4Match],
-    ) -> bool {
-        if offer.len() > 7 {
-            return false; // then it's asked
+    ) -> usize {
+        let mut some: Vec<ObjId> = Vec::new();
+        for &c in offer {
+            some.push(c);
+            if !self.w4p4_one_for_each(item, &some, kinds, 0) {
+                some.pop();
+            }
         }
-        (0..(1u32 << offer.len()) - 1).all(|set| {
-            let picked = offer.iter().enumerate().filter(|(i, _)| set & (1 << i) != 0);
-            let some: Vec<ObjId> = picked.map(|(_, &c)| c).collect();
-            !self.w4c_looks2_may_stop(item, &some, offer, kinds)
-        })
+        some.len()
     }
 
     pub(super) fn w4c_looks2_look_begins(&mut self) {

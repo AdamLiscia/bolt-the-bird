@@ -143,9 +143,8 @@ pub enum W4cP4HowMany {
         kinds: &'static [W4cP4Match],
         least: u8,
     },
-    /// "A card with [this], a card with [that], and so on": one card for each that any card not chosen
-    /// yet can fill. The player picks what each card is chosen for, so may stop once some way of
-    /// filling them leaves none that another card could fill.
+    /// "A card with [this], a card with [that], and so on": different cards for as many of these as
+    /// possible. The player picks what each card is chosen for, so only the cards are asked.
     OneForEachMust(&'static [W4cP4Match]),
     /// Any number with total mana value at most this.
     AnyNumberTotalManaValue(u8),
@@ -696,7 +695,13 @@ impl Game {
     }
 
     /// Whether `cards` can each be a different one of `kinds`.
-    fn w4p4_one_for_each(&self, item: &StackItem, cards: &[ObjId], kinds: &[W4cP4Match], used: u32) -> bool {
+    pub(super) fn w4p4_one_for_each(
+        &self,
+        item: &StackItem,
+        cards: &[ObjId],
+        kinds: &[W4cP4Match],
+        used: u32,
+    ) -> bool {
         let Some((&c, rest)) = cards.split_first() else {
             return true;
         };
@@ -738,9 +743,8 @@ impl Game {
                 }
                 W4cP4HowMany::OneForEach { kinds, least } => (least as usize, kinds.len()),
                 W4cP4HowMany::OneForEachMust(kinds) => {
-                    let forced = self.w4p4_one_for_each(&now.item, &now.offer, kinds, 0)
-                        && self.w4c_looks2_all_forced(&now.item, &now.offer, kinds);
-                    (if forced { all } else { 0 }, kinds.len())
+                    let n = self.w4c_looks2_most_filled(&now.item, &now.offer, kinds);
+                    (n, n)
                 }
                 W4cP4HowMany::AnyNumberTotalManaValue(_) => (0, all),
                 W4cP4HowMany::ExactlyOrNone(n) => (n as usize, n as usize),
@@ -804,9 +808,6 @@ impl Game {
             .filter(|&c| self.w4p4_still_there(now.look, c))
             .collect();
         let must = match now.look.takes.get(now.at).map(|t| t.n) {
-            Some(W4cP4HowMany::OneForEachMust(kinds)) => {
-                !self.w4c_looks2_may_stop(&now.item, &now.chosen, &now.offer, kinds)
-            }
             Some(W4cP4HowMany::ExactlyOrNone(_)) if now.chosen.is_empty() => false,
             _ => now.chosen.len() < now.least,
         };

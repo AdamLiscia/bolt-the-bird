@@ -979,16 +979,52 @@ fn selective_adaptation_takes_one_card_for_each_keyword() {
     }
 }
 
+/// Ruling of 2020-04-17 (in substance): if a card has more than one of the listed keywords, you pick which
+/// keyword you're choosing it for.
 #[test]
-fn selective_adaptation_lets_you_pick_what_a_card_is_chosen_for() {
-    for all in [true, false] {
+fn selective_adaptation_doesnt_lose_flying_to_a_flyer_chosen_for_first_strike() {
+    for mut g in tables() {
+        // The only flyer also has first strike, and Thalia has only first strike: chosen for first strike,
+        // the flyer would leave flying without a card. Chosen for flying, both are filled.
+        let deck = [
+            "Drana, Liberator of Malakir",
+            "Thalia, Guardian of Thraben",
+            "Bear Cub",
+            "Forest",
+            "Murder",
+            "Shock",
+            "Island",
+        ];
+        let t = top(&mut g, 0, &deck);
+        assert!(g
+            .def_of(t[0])
+            .keywords
+            .has(Keywords::FLYING.with(Keywords::FIRST_STRIKE)));
+        let c = hand(&mut g, 0, "Selective Adaptation");
+        act(&mut g, Action::Cast(c));
+        to_question(&mut g);
+        assert_eq!(
+            asks(&g),
+            Some(W4cP4Ask::ToBattlefield),
+            "both are chosen, so no choice"
+        );
+        assert_eq!(sorted(&offered(&g)), sorted(&t[..2]));
+        run(&mut g, names(&["Thalia, Guardian of Thraben"]));
+        assert!(on_battlefield(&g, t[1], 0));
+        assert_eq!(zone(&g, t[0]), Zone::Hand);
+        assert_eq!(count(&g, &t[2..], Zone::Graveyard), 5);
+    }
+}
+
+#[test]
+fn selective_adaptation_asks_which_cards_when_several_have_the_same_keyword() {
+    for hawk_first in [true, false] {
         for mut g in tables() {
-            // Ornithopter has only flying: with the Hawk chosen for flying, lifelink is left without a
-            // card; with it chosen for lifelink, the Ornithopter is chosen too.
+            // Flying can go to any of the three, lifelink only to Healer's Hawk: one plain flyer with it.
             let deck = [
                 "Healer's Hawk",
                 "Ornithopter",
-                "Bear Cub",
+                "Suntail Hawk",
                 "Forest",
                 "Murder",
                 "Shock",
@@ -999,17 +1035,20 @@ fn selective_adaptation_lets_you_pick_what_a_card_is_chosen_for() {
             act(&mut g, Action::Cast(c));
             to_question(&mut g);
             assert_eq!(asks(&g), Some(W4cP4Ask::ForAKeyword));
-            assert_eq!(sorted(&offered(&g)), sorted(&t[..2]));
-            assert!(!g.legal_actions().contains(&Action::No), "flying must be filled");
-            act(&mut g, Action::Pick(t[0]));
+            assert_eq!(sorted(&offered(&g)), sorted(&t[..3]));
+            assert!(!g.legal_actions().contains(&Action::No));
+            act(&mut g, Action::Pick(t[if hawk_first { 0 } else { 1 }]));
             assert_eq!(asks(&g), Some(W4cP4Ask::ForAKeyword));
-            assert_eq!(offered(&g), [t[1]]);
-            assert!(g.legal_actions().contains(&Action::No));
-            act(&mut g, if all { Action::Pick(t[1]) } else { Action::No });
+            let left = if hawk_first { &t[1..3] } else { &t[..1] };
+            assert_eq!(sorted(&offered(&g)), sorted(left));
+            assert!(
+                !g.legal_actions().contains(&Action::No),
+                "lifelink can be filled too"
+            );
+            act(&mut g, Action::Pick(t[if hawk_first { 1 } else { 0 }]));
             run(&mut g, names(&["Healer's Hawk"]));
             assert!(on_battlefield(&g, t[0], 0));
-            let thopter = if all { Zone::Hand } else { Zone::Graveyard };
-            assert_eq!(zone(&g, t[1]), thopter);
+            assert_eq!(zone(&g, t[1]), Zone::Hand);
             assert_eq!(count(&g, &t[2..], Zone::Graveyard), 5);
         }
     }
