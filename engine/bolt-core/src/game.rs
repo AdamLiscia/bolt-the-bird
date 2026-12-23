@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core lane costrep: cost reductions and "instead" effects: game/w4c_costrep.rs.
+pub mod w4c_costrep;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core lane costrep (game/w4c_costrep.rs): the question named by `W4cCostrepAsk`.
+    W4cCostrepPick(w4c_costrep::W4cCostrepAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3574,6 +3578,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core lane costrep (game/w4c_costrep.rs).
+    pub w4cr: w4c_costrep::W4cCostrepState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4129,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4cr: w4c_costrep::W4cCostrepState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4351,6 +4358,7 @@ impl Game {
     fn note_def_gates(&mut self, def: usize) {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
+        self.w4c_costrep_note_def(def); // game/w4c_costrep.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
@@ -7756,6 +7764,9 @@ impl Game {
         if self.lppd_unsacrificeable(id) {
             return true; // Hithlain Rope (game/lp_pd.rs)
         }
+        if self.w4c_costrep_stays(id) {
+            return true; // The Master, Multiplied (game/w4c_costrep.rs)
+        }
         let p = self.obj(id).controller;
         self.step == Step::End
             && self.active == p
@@ -8255,6 +8266,10 @@ impl Game {
         {
             return;
         }
+        // Bilbo, Honor Troll with an effect whose order against theirs matters (CR 616.1).
+        if self.w4cr.saw(w4c_costrep::W4cCostrepFlags::LIFE_PLUS_ONE) && self.w4c_costrep_gain_waits(p, n) {
+            return; // game/w4c_costrep.rs
+        }
         // Plague Drone: "If an opponent would gain life, that player loses that much life instead."
         if n > 0
             && self
@@ -8270,7 +8285,13 @@ impl Game {
             .filter(|&x| self.def_of(x).life_gain_doubled && !self.lost_abilities(x))
             .count();
         let n = self.lpa_life_gain_bonus(p, n); // Angel of Vitality (game/lp_a.rs)
+        let n = self.w4c_costrep_life_bonus(p, n); // Bilbo, Honor Troll (game/w4c_costrep.rs)
         let n = n << k.min(8);
+        self.gain_life_now(p, n);
+    }
+
+    /// The rest of `gain_life`, once every replacement effect has applied: `p` gains `n` life.
+    fn gain_life_now(&mut self, p: PlayerId, n: i32) {
         self.players[p].life += n;
         self.events.push(Event::LifeGained { player: p, amount: n });
         self.life_gains_this_turn[p] += 1;
@@ -8566,6 +8587,12 @@ impl Game {
         // Grafdigger's Cage: a creature card in a graveyard or library stays there (game/lp_pb.rs).
         if to == Zone::Battlefield && self.lppb.lock_seen && self.lppb_caged(id) {
             return;
+        }
+        if self.w4cr.saw(w4c_costrep::W4cCostrepFlags::TOKENS_STAY) && self.w4c_costrep_not_moved(id, to) {
+            return; // The Master, Multiplied (game/w4c_costrep.rs)
+        }
+        if to == Zone::Battlefield && self.w4cr.blinking(self.turn) && self.w4c_costrep_shuffled_instead(id) {
+            return; // Don't Blink (game/w4c_costrep.rs)
         }
         let to = if to == Zone::Battlefield && self.lpb_contained(id) {
             if self.obj(id).zone == Zone::Exile {
@@ -9216,6 +9243,9 @@ impl Game {
             let before = self.triggered.len();
             self.fire(owner, When::YouDiscard, None);
             self.fill_triggering(before, id);
+            if self.w4cr.saw(w4c_costrep::W4cCostrepFlags::DISCARD_NONLAND) {
+                self.w4c_costrep_land_discarded(before, id); // Oskar (game/w4c_costrep.rs)
+            }
             if self.w3cc.watch {
                 self.w3cc_discarded(id, owner); // game/w3c_c.rs
             }
@@ -9872,6 +9902,9 @@ impl Game {
             }
             if def.gr_pc.w3c_c.enter.is_some() && from != Zone::Stack {
                 self.w3cc_note_entered(id); // game/w3c_c.rs
+            }
+            if self.w4cr.saw(w4c_costrep::W4cCostrepFlags::MAY_ENTER_TAPPED_RAD) {
+                self.w4c_costrep_entered(id); // Mariposa Military Base (game/w4c_costrep.rs)
             }
             if def.types.creature {
                 let before = self.triggered.len();
@@ -15609,7 +15642,7 @@ impl Game {
                     || (a.lppb_min_red_noncombat_damage > 0
                         && self.lppb_red_noncombat_this_turn(p) < a.lppb_min_red_noncombat_damage as i32)
                     || self.lpv_activation_blocked(p, id, &a.lp_v) // lane V
-                    || self.players[p].life < a.life
+                    || (self.players[p].life < a.life && !self.w4c_costrep_free_cycling(p, id, a))
                     || !self.can_pay_for(
                         p,
                         // Lane F's equip costs (game/lp_f.rs), for the best target.
@@ -15814,6 +15847,10 @@ impl Game {
                             if !a.ability.targets_exactly_x && !self.trigger_can_target(&item, &a.ability) {
                                 continue;
                             }
+                            if x == 0 && self.w4c_costrep_free_cycling(p, id, a) {
+                                v.push(Action::ActivateX { id, n, victim, x }); // game/w4c_costrep.rs
+                                continue;
+                            }
                             if self.can_pay_for(
                                 p,
                                 &a.mana.with_x(x),
@@ -15963,6 +16000,9 @@ impl Game {
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
                 } else if a.sacrifice_land {
+                    if self.w4c_costrep_free_cycling(p, id, a) {
+                        v.push(Action::Activate(id, n)); // {0}, no land (game/w4c_costrep.rs)
+                    }
                     // Sylvan Safekeeper: any land you control (sacrificed after the mana).
                     v.extend(
                         self.permanents(p)
@@ -16459,6 +16499,7 @@ impl Game {
             }
             _ => None,
         };
+        let w4c_free = x == 0 && self.w4c_costrep_free_cycling(p, id, &a); // the hand is still whole
         let (cost, exclude, source, life) = self.activation_bill(p, id, &a, victim, x, phy);
         self.lpf_equip_paid(p, id, &a); // lane F: the first-equip-free bookkeeping
                                         // Earthcraft, The Shire: the named creature tapped for the cost first, so it can't also tap
@@ -16659,7 +16700,7 @@ impl Game {
                 self.move_to(c, Zone::Graveyard);
             }
         }
-        if a.life > 0 {
+        if a.life > 0 && !w4c_free {
             self.pay_life(p, a.life);
         }
         if a.lppa_energy > 0 {
@@ -21931,6 +21972,10 @@ impl Game {
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
+            if self.w4cr.waiting() {
+                self.w4c_costrep_next(); // before the next effect (game/w4c_costrep.rs)
+                continue;
+            }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
@@ -25116,6 +25161,14 @@ impl Game {
         ) && self.w3ch_paying_cost()
         {
             return self.w3ch_decide(a); // a cost, before the ability is activated (game/w3c_h.rs)
+        }
+        if let Decision::LpPbAsk {
+            source,
+            why: LpPbWhy::W4cCostrepPick(ask),
+            ..
+        } = d
+        {
+            return self.w4c_costrep_decide(source, ask, a); // game/w4c_costrep.rs
         }
         if let Decision::RemoveCountersFromOthers { source, n, left } = d {
             // Tekuthal's cost, before the ability is activated (as crew's taps).
@@ -32235,6 +32288,11 @@ impl Game {
                 self.ask(q, Decision::AcceptTemptingOffer);
             }
             Effect::Explore(slot) => {
+                if self.w4cr.saw(w4c_costrep::W4cCostrepFlags::EXPLORE_TWICE)
+                    && self.w4c_costrep_explore(item, legal, slot)
+                {
+                    return; // Topography Tracker (game/w4c_costrep.rs)
+                }
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let p = self.obj(id).controller;
                     if let Some(&top) = self.players[p].library.last() {
@@ -35656,6 +35714,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cCostrep(e) => self.w4c_costrep_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40339,6 +40398,9 @@ impl Game {
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
+        if self.w4cr.waiting() && self.w4c_costrep_before_priority(p) {
+            return; // game/w4c_costrep.rs
+        }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
@@ -40895,7 +40957,8 @@ impl Game {
             }
             Step::EndCombat => {
                 self.return_hand_at_end_combat(); // Arthur, Marigold Knight
-                                                  // Decayed: "sacrifice it at end of combat".
+                self.w4c_costrep_keep_tokens(true); // The Master, Multiplied (game/w4c_costrep.rs)
+                                                    // Decayed: "sacrifice it at end of combat".
                 let doomed: Vec<ObjId> = self
                     .battlefield
                     .iter()
@@ -40952,7 +41015,7 @@ impl Game {
                         }
                     }
                 }
-                if self.combat_untap_only {
+                if self.combat_untap_only && !self.w4c_costrep_plain_combat() {
                     // Moraug: "At the beginning of that combat, untap all creatures you control."
                     for c in self.creatures(a).collect::<Vec<_>>() {
                         self.untap_by_effect(c);
@@ -41031,7 +41094,8 @@ impl Game {
                         self.move_to(c, Zone::Hand);
                     }
                 }
-                // "At the beginning of the end step, sacrifice this token."
+                self.w4c_costrep_keep_tokens(false); // The Master, Multiplied (game/w4c_costrep.rs)
+                                                     // "At the beginning of the end step, sacrifice this token."
                 let doomed: Vec<ObjId> = self
                     .battlefield
                     .iter()
@@ -42679,6 +42743,9 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        if self.w4cr.gain_waiting() {
+            return; // lifelink's life comes first, before the next priority (game/w4c_costrep.rs)
+        }
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
         }
@@ -42978,6 +43045,8 @@ impl Game {
                 || self.legend_rule_off(self.obj(a).controller)
                 || (self.w3cf.on && self.w3cf_no_legend_rule(a)) // Sliver Gravemother (game/w3c_f.rs)
                 || self.lppb_not_legendary(a)
+                || self.w4c_costrep_no_legend_rule(a)
+            // The Master, Multiplied (game/w4c_costrep.rs)
             {
                 continue;
             }
@@ -42987,6 +43056,7 @@ impl Game {
                     && self.name_of(b) == name
                     && self.types_of(b).legendary
                     && !self.lppb_not_legendary(b)
+                    && !self.w4c_costrep_no_legend_rule(b)
             });
             if newer {
                 out.push(a);

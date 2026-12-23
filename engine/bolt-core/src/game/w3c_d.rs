@@ -48,6 +48,8 @@ pub enum W3cDCond {
     YouControlYourCommander,
     /// You've cast a noncreature spell this turn (Traxos, Academy Guardian).
     YouCastNoncreatureThisTurn,
+    /// Push 4 lane costrep's conditions (game/w4c_costrep.rs).
+    W4cCostrep(w4c_costrep::W4cCostrepCond),
 }
 
 /// "... for each ..." (see [`W3cDAmount::Per`]). "You" is the player casting the spell.
@@ -75,6 +77,8 @@ pub enum W3cDCount {
     PlusCountersOnSource,
     /// The power of the creature it targets (Belt of Giant Strength).
     PowerOfTarget,
+    /// Push 4 lane costrep's counts (game/w4c_costrep.rs).
+    W4cCostrep(w4c_costrep::W4cCostrepCount),
 }
 
 /// Permanents a lane D count counts.
@@ -118,6 +122,8 @@ pub enum W3cDSpells {
     TargetsSource,
     /// Spells that target a permanent with this subtype the change's controller controls (Kopala).
     TargetsYour(&'static str),
+    /// Push 4 lane costrep's, by their targets (game/w4c_costrep.rs).
+    W4cCostrep(w4c_costrep::W4cCostrepSpells),
 }
 
 /// Whose spells a permanent's lane D cost change is about, from its controller's side.
@@ -298,11 +304,23 @@ fn w3cd_cost_colors(cost: &ManaCost) -> [bool; 5] {
 impl W3cDSpells {
     /// Whether a spell's being one of these depends on its targets.
     fn by_target(self) -> bool {
-        matches!(self, W3cDSpells::TargetsSource | W3cDSpells::TargetsYour(_))
+        matches!(
+            self,
+            W3cDSpells::TargetsSource | W3cDSpells::TargetsYour(_) | W3cDSpells::W4cCostrep(_)
+        )
     }
 }
 
 impl W3cDAmount {
+    /// "This spell costs {X} less to cast this way" about its flashback (game/w4c_costrep.rs).
+    fn flashback_only(self) -> bool {
+        use w4c_costrep::W4cCostrepCount::GreatestCommanderManaValueWithFlashback;
+        matches!(
+            self,
+            W3cDAmount::Per(W3cDCount::W4cCostrep(GreatestCommanderManaValueWithFlashback), _)
+        )
+    }
+
     /// Whether the amount depends on the spell's targets.
     fn by_target(self) -> bool {
         matches!(
@@ -449,6 +467,7 @@ impl Game {
                     }
             }),
             W3cDCond::YouControlYourCommander => self.lpj_controls_commander(p),
+            W3cDCond::W4cCostrep(c) => self.w4c_costrep_condition(p, c),
         }
     }
 
@@ -523,6 +542,7 @@ impl Game {
                 Some(&Chosen::Object(x, z)) if self.obj(x).zcc == z => self.power(x).max(0) as usize,
                 _ => 0,
             },
+            W3cDCount::W4cCostrep(c) => self.w4c_costrep_count(p, c),
         };
         n.min(u32::MAX as usize) as u32
     }
@@ -635,6 +655,7 @@ impl Game {
                     Chosen::Player(_) => false,
                 })
             }
+            W3cDSpells::W4cCostrep(k) => self.w4c_costrep_spell_is(k, targets),
         }
     }
 
@@ -695,7 +716,7 @@ impl Game {
         }
         let spell = self.w3cd_spell(c, mode);
         if let Some(amount) = self.def_of(c).mana_ext.w3c_d.reduction {
-            if !spell.half && !spell.face_down {
+            if !spell.half && !spell.face_down && (mode.flashback || !amount.flashback_only()) {
                 change.less += self.w3cd_amount(p, amount, c, targets);
             }
         }
@@ -748,6 +769,7 @@ impl Game {
             return max;
         }
         let less = self.w3cd_spell_change(p, c, CastMode::default(), &[]).less;
+        let less = less + self.w4c_costrep_x_less(p); // Killian (game/w4c_costrep.rs)
         (max as u32 + less).min(30).max(max as u32) as u8
     }
 

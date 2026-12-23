@@ -66,6 +66,9 @@ impl Game {
     ) -> ManaCost {
         let mana_ability = a.ability.effects.iter().any(Game::adds_mana);
         // CR 601.2f: increases first, then reductions.
+        if self.w4cr.saw(w4c_costrep::W4cCostrepFlags::FREE_CYCLING) {
+            cost = self.w4c_costrep_cycling_cost(p, source, a, cost); // New Perspectives (game/w4c_costrep.rs)
+        }
         if a.lppa_more_per_card_in_hand {
             let n = self.players[p].hand.len().min(200) as u8; // Loreseeker's Stone
             cost.generic = cost.generic.saturating_add(n);
