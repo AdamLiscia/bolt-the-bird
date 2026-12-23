@@ -1057,6 +1057,8 @@ pub enum StackKind {
         zcc: u32,
         what: W4Bugs2TimeTrigger,
     },
+    /// Lane bugs2: Arcane Denial's delayed trigger: `about` draws `amount` cards.
+    W4Bugs2UpkeepDraw,
 }
 
 /// `StackKind::W4Bugs2Time`: which trigger it is.
@@ -2979,7 +2981,7 @@ pub struct Game {
     /// zcc, new controller, controller before) (Roil Elemental).
     pub control_while: Vec<(ObjId, u32, ObjId, u32, PlayerId, PlayerId)>,
     /// Draws at the beginning of the next turn's upkeep: (player, cards) (Arcane Denial).
-    pub next_upkeep_draws: Vec<(PlayerId, u8)>,
+    pub next_upkeep_draws: Vec<(PlayerId, u8, ObjId, PlayerId)>,
     /// Snow mana ({S}) spent so far on the spell being paid for (Blessing of Frost).
     pub snow_paid: u32,
     /// Creatures whose combat damage dealt is prevented this turn (Maze of Ith), with their zcc.
@@ -10877,6 +10879,7 @@ impl Game {
             StackKind::UpkeepTokenCopy { .. } => upkeep_token_copy_ability(),
             StackKind::Myriad => myriad_ability(),
             StackKind::W4Bugs2Time { .. } => w4c_bugs2::w4bugs2_time_ability(),
+            StackKind::W4Bugs2UpkeepDraw => w4c_bugs2::w4bugs2_upkeep_draw_ability(),
         }
     }
 
@@ -22106,6 +22109,8 @@ impl Game {
             self.give_priority(active);
         } else if self.resolving.is_some() {
             self.continue_resolving();
+        } else if let Some(p) = self.t9.w4bugs2_then.take() {
+            self.give_priority(p); // the other draws queued outside a resolution first
         }
     }
 
@@ -31219,9 +31224,10 @@ impl Game {
             Effect::NextUpkeepDraws { slot, theirs, yours } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let them = self.obj(id).controller;
-                    self.next_upkeep_draws.push((them, theirs));
+                    self.next_upkeep_draws.push((them, theirs, src, item.controller));
                 }
-                self.next_upkeep_draws.push((item.controller, yours));
+                self.next_upkeep_draws
+                    .push((item.controller, yours, src, item.controller));
             }
             Effect::Unearth => {
                 if self.obj(src).zone == Zone::Graveyard {
@@ -35744,6 +35750,7 @@ impl Game {
                 }
             }
             Effect::W4Bugs2TimeTrigger => self.w4bugs2_time_trigger(item),
+            Effect::W4Bugs2UpkeepDraw => self.w4bugs2_upkeep_draw(item),
             Effect::UpkeepTokenCopyOfSource => {
                 if let StackKind::UpkeepTokenCopy { zcc, def } = item.kind {
                     self.upkeep_token_copy(item.controller, src, zcc, def);
@@ -39795,6 +39802,9 @@ impl Game {
     fn give_priority(&mut self, p: PlayerId) {
         // A player who left never gets priority: the next one in turn order does (CR 800.4a).
         let p = if self.has_left(p) { self.next_seat(p) } else { p };
+        if self.w4bugs2_outside_draws(p) {
+            return; // a draw replacement to choose (game/w4c_bugs2.rs)
+        }
         // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.
         if !self.choices_due.is_empty() && !self.is_over() {
             let (chooser, k) = self.choices_due.remove(0);
@@ -40642,11 +40652,15 @@ impl Game {
                         .count();
                     self.extra_upkeeps = hazes.min(u8::MAX as usize) as u8;
                 }
-                // Arcane Denial: "at the beginning of the next turn's upkeep".
-                for (q, n) in std::mem::take(&mut self.next_upkeep_draws) {
-                    for _ in 0..n {
-                        self.draw(q);
-                    }
+                // Arcane Denial: "at the beginning of the next turn's upkeep", a delayed trigger of the
+                // spell's controller (CR 603.7a, 603.7d), so its draws can be dredged.
+                for (q, n, src, p) in std::mem::take(&mut self.next_upkeep_draws) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::W4Bugs2UpkeepDraw,
+                        about: Some(q),
+                        amount: i32::from(n),
+                        ..Game::casting(src, p)
+                    });
                 }
                 // Delayed "at the beginning of your next upkeep" triggers (Pact of Negation).
                 let turn = self.turn;

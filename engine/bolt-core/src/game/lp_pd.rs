@@ -2013,7 +2013,7 @@ impl Game {
         let me = self.obj(source).controller;
         for q in [me, p] {
             for _ in 0..n {
-                self.draw(q);
+                self.w4bugs2_draw_outside(q); // dredge may replace it (game/w4c_bugs2.rs)
             }
         }
         true

@@ -1075,12 +1075,119 @@ fn two_different_draw_doublers_make_four_draws_of_one() {
             if dredge_card {
                 graveyard(&mut g, 0, "Life from the Loam");
             }
-            // With a dredge card: asked for the draw, its two, and their four (CR 614.5).
+            // CR 614.5: each replacement effect gets only one chance at an event and what it becomes.
+            // The first turns one draw into two, and the second still doubles each of those: four,
+            // in either order. With a dredge card: asked for the draw, its two, and their four.
             let got = draw_with(&mut g, "Elvish Visionary", |_| None);
             assert_eq!(got, (if dredge_card { 7 } else { 0 }, 4, 4));
             // Another effect's draws later the same turn are doubled anew.
             let got = draw_with(&mut g, "Night's Whisper", |_| None);
             assert_eq!(got, (if dredge_card { 14 } else { 0 }, 8, 8));
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 13. dredge may replace any draw
+
+/// Resolves everything: each dredge question goes to `answer` (the seat asked), anything else gets
+/// the first legal answer. How often each seat was asked.
+fn run_asking(g: &mut Game, answer: impl Fn(&Game, usize) -> Action) -> Vec<usize> {
+    let mut asked = vec![0; g.n_players()];
+    run(g, |g: &Game| {
+        let Some(&Decision::Dredge { player, .. }) = g.decision.as_ref() else {
+            return first(g);
+        };
+        assert!(
+            asked.iter().sum::<usize>() < 40,
+            "dredge is offered again and again"
+        );
+        asked[player] += 1;
+        answer(g, player)
+    });
+    asked
+}
+
+fn dredge_asked(g: &Game) -> bool {
+    matches!(g.decision, Some(Decision::Dredge { .. }))
+}
+
+#[test]
+fn arcane_denials_draws_are_a_trigger_and_can_be_dredged() {
+    supported("Arcane Denial");
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        let loam = graveyard(&mut g, 0, "Life from the Loam");
+        let salvage = graveyard(&mut g, q, "Dakmor Salvage");
+        let v = hand(&mut g, 0, "Elvish Visionary");
+        act(&mut g, Action::Cast(v));
+        respond(&mut g, q, "Arcane Denial", vec![at(v)]);
+        assert_eq!(g.obj(v).zone, Zone::Graveyard, "countered");
+        let cards = |g: &Game, p: usize| g.players[p].hand.len();
+        let (mine, theirs) = (cards(&g, 0), cards(&g, q));
+        advance(&mut g, |g| {
+            (g.turn, g.step) == (4, Step::Upkeep) && !g.items.is_empty()
+        });
+        assert_eq!(g.items.len(), 2, "two delayed triggers (CR 603.7a)");
+        assert!(g.items.iter().all(|t| t.controller == q));
+        // Seat 0 dredges the first of its two; seat `q` doesn't dredge its one.
+        let asked = run_asking(
+            &mut g,
+            |_, p| if p == 0 { Action::Pick(loam) } else { Action::No },
+        );
+        assert_eq!((asked[0], asked[q]), (1, 1));
+        assert_eq!(cards(&g, 0), mine + 2, "Loam and a card");
+        assert_eq!(cards(&g, q), theirs + 1);
+        assert_eq!(g.obj(loam).zone, Zone::Hand);
+        assert_eq!(g.obj(salvage).zone, Zone::Graveyard);
+        assert_eq!(g.step, Step::Upkeep);
+    }
+}
+
+#[test]
+fn draws_instead_of_combat_damage_can_be_dredged() {
+    supported("Sokrates, Athenian Teacher");
+    supported("Llanowar Tribe");
+    for n in [2, 4] {
+        for dredge in [false, true] {
+            let q = seat(n);
+            let mut g = multi(n);
+            let s = put(&mut g, 0, "Sokrates, Athenian Teacher");
+            let tribe = put(&mut g, 0, "Llanowar Tribe"); // 3/3: one card each
+            let loam = graveyard(&mut g, 0, "Life from the Loam");
+            let salvage = graveyard(&mut g, q, "Dakmor Salvage");
+            act(&mut g, Action::Activate(s, 0));
+            act(&mut g, at(tribe));
+            settle(&mut g);
+            advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+            let attack = if n > 2 {
+                Action::AttackPlayer(tribe, q)
+            } else {
+                Action::Attack(tribe)
+            };
+            act(&mut g, attack);
+            act(&mut g, Action::FinishAttacks);
+            let (mine, theirs) = (g.players[0].hand.len(), g.players[q].hand.len());
+            advance(&mut g, |g| dredge_asked(g) || g.step == Step::Main2);
+            assert!(dredge_asked(&g), "the attacker's controller is asked first");
+            let asked = run_asking(&mut g, |_, p| match (dredge, p) {
+                (false, _) => Action::No,
+                (true, 0) => Action::Pick(loam),
+                (true, _) => Action::Pick(salvage),
+            });
+            assert_eq!((asked[0], asked[q]), (1, 1));
+            assert_eq!(
+                g.pending,
+                Pending::Priority(0),
+                "then the active player has priority"
+            );
+            assert_eq!(
+                (g.players[0].hand.len(), g.players[q].hand.len()),
+                (mine + 1, theirs + 1)
+            );
+            let back = |x: ObjId| g.obj(x).zone == Zone::Hand;
+            assert_eq!((back(loam), back(salvage)), (dredge, dredge));
+            assert_eq!(life(&g), vec![40; n], "prevented");
         }
     }
 }

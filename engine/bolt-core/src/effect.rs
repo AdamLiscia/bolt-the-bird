@@ -2455,6 +2455,8 @@ pub enum Effect {
     UpkeepTokenCopyOfSource,
     /// Lane bugs2: what a `StackKind::W4Bugs2Time` trigger does (game/w4c_bugs2.rs).
     W4Bugs2TimeTrigger,
+    /// Lane bugs2: what a `StackKind::W4Bugs2UpkeepDraw` trigger does (Arcane Denial).
+    W4Bugs2UpkeepDraw,
     /// Each player who controls an artifact or enchantment creates a token of definition `def`
     /// (Fade from History: a 2/2 green Bear), active player first.
     EachPlayerWithArtifactOrEnchantmentCreatesToken {

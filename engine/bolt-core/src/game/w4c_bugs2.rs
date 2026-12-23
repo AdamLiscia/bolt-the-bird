@@ -7,6 +7,12 @@ pub(super) fn w4bugs2_time_ability() -> &'static Ability {
     A.get_or_init(|| Ability::new(Vec::new(), vec![Effect::W4Bugs2TimeTrigger]))
 }
 
+/// Arcane Denial's delayed trigger (`StackKind::W4Bugs2UpkeepDraw`): no targets.
+pub(super) fn w4bugs2_upkeep_draw_ability() -> &'static Ability {
+    static A: std::sync::OnceLock<Ability> = std::sync::OnceLock::new();
+    A.get_or_init(|| Ability::new(Vec::new(), vec![Effect::W4Bugs2UpkeepDraw]))
+}
+
 impl Game {
     /// The source's own-kind counters for an effect of `item` that reads them: those of the object
     /// the item came from, as it last existed if it has left and come back as a new one since (CR
@@ -148,5 +154,39 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// `Effect::W4Bugs2UpkeepDraw`: the player `item` is about draws its amount of cards.
+    pub(super) fn w4bugs2_upkeep_draw(&mut self, item: &StackItem) {
+        if let Some(q) = item.about.filter(|&q| !self.has_left(q)) {
+            // A dredge decision may be pending: the rest follows its answer.
+            self.draws_with_dredge(vec![(q, item.amount.max(0) as u32)], false);
+        }
+    }
+
+    /// `q` draws while nothing resolves (combat damage). Dredge can replace any draw (CR 702.52a),
+    /// but the game can't stop here to ask, so such a draw is queued, and those after it, until a
+    /// player would get priority (`w4bugs2_outside_draws`).
+    pub(super) fn w4bugs2_draw_outside(&mut self, q: PlayerId) {
+        if self.resolving.is_none() && (!self.t9.deferred.is_empty() || self.t9_draw_needs_choice(q)) {
+            self.t9.deferred.push_back(q);
+            self.t9.w4bugs2_marks.push_back(t9::W4Bugs2DrawMark::default());
+        } else {
+            self.draw(q);
+        }
+    }
+
+    /// `p` would get priority: the draws queued outside a resolution happen first. True if one of
+    /// them asks a question; `p` gets priority after its answer (`after_draw_replacement`).
+    pub(super) fn w4bugs2_outside_draws(&mut self, p: PlayerId) -> bool {
+        if self.resolving.is_some() || self.t9.deferred.is_empty() {
+            return false;
+        }
+        self.t9.w4bugs2_then = Some(p);
+        if self.t9_run_deferred() && !self.is_over() {
+            return true;
+        }
+        self.t9.w4bugs2_then = None;
+        false
     }
 }

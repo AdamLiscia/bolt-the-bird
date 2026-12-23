@@ -31,6 +31,9 @@ pub struct T9State {
     /// Lane bugs2: the permanents (with their zone-change count) that have doubled the draw
     /// happening now: Alhammarret's Archive, Teferi's Ageless Insight.
     pub w4bugs2_doubled_by: Vec<(ObjId, u32)>,
+    /// Lane bugs2: draws queued outside a resolution (combat damage prevented by Sokrates's
+    /// ability) are being done: who gets priority after them.
+    pub w4bugs2_then: Option<PlayerId>,
 }
 
 /// Lane bugs2: the replacement effects that already applied to one queued draw, so they don't
@@ -74,7 +77,8 @@ impl Game {
     /// `Game::draw`'s hook: queue this draw (returns true) when it's during a resolution and either
     /// draws are already queued (so the order holds) or it needs a choice.
     pub(super) fn t9_defers_draw(&mut self, p: PlayerId) -> bool {
-        if self.resolving.is_none() || self.t9.no_defer > 0 {
+        let outside = self.resolving.is_none() && self.t9.w4bugs2_then.is_none();
+        if outside || self.t9.no_defer > 0 {
             return false;
         }
         if self.t9.deferred.is_empty() && !self.t9_draw_needs_choice(p) {
