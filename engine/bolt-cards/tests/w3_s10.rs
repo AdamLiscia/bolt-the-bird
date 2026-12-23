@@ -232,6 +232,25 @@ fn step(g: &mut Game) {
     act(g, a);
 }
 
+/// Seat 0 declares `attackers` against seat 1; attack triggers are left on the stack.
+fn declare(g: &mut Game, attackers: &[ObjId]) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    for &a in attackers {
+        act(g, Action::Attack(a));
+    }
+    act(g, Action::FinishAttacks);
+}
+
+/// `declare`, then no blocks, through combat damage.
+fn attack_with(g: &mut Game, attackers: &[ObjId]) {
+    declare(g, attackers);
+    while g.step != Step::Main2 {
+        step(g);
+    }
+}
+
 #[test]
 fn every_lane_w3_s10_card_is_supported() {
     for name in bolt_cards::scripts::W3_S10_SCRIPTED {
@@ -247,6 +266,11 @@ fn every_lane_w3_s10_card_is_supported() {
     // Bristlebane Outrider: needs a "creature entered this turn" static condition — no StaticCondition for another creature entering under your control this turn
     // Reluctant Dounguard: needs a -1/-1 counter trigger condition — no Condition for the source having a -1/-1 counter as another creature enters
     // Gravelgill Scoundrel: needs a "you may tap another untapped creature" effect — no Decision to pick the creature to tap on resolution
+    // Wildvine Pummeler: needs a cost reduction per color among your permanents (vivid) — no Reduction counts colors
+    // Koh, the Face Stealer: needs gaining all abilities of a chosen exiled card — no effect copies another card's activated and triggered abilities
+    // Bumi, Unleashed: needs an extra combat phase only land creatures can attack in — AdditionalCombat has no attacker restriction
+    // Obsessive Pursuit: needs a count of permanents you've sacrificed this turn — no such X or condition
+    // Fire Lord Azula: needs a cast trigger while the source is attacking — no Condition for the source attacking
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -326,4 +350,141 @@ fn cinder_strike_deals_two_or_four_with_blight() {
     run(&mut g, only(vec![obj(x)]));
     assert_eq!(g.obj(x).zone, Zone::Graveyard);
     assert_eq!(g.obj(mine).counters, -1);
+}
+
+#[test]
+fn reckless_ransacking_pumps_and_makes_a_treasure() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Reckless Ransacking");
+    cast_with(&mut g, c, only(vec![obj(b)]));
+    assert_eq!(pt(&g, b), (5, 4));
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+}
+
+#[test]
+fn prideful_feastling_is_every_creature_type() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Prideful Feastling");
+    assert!(g.has_subtype(f, "Goblin") && g.keywords(f).has(Keywords::LIFELINK));
+    assert!(g.has_subtype(f, "Merfolk") && !g.has_subtype(f, "Forest"));
+}
+
+#[test]
+fn tiger_seal_taps_in_upkeep_and_untaps_on_the_second_draw() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Tiger-Seal");
+    turn_of(&mut g, 4, 1);
+    assert!(!g.obj(t).tapped, "not on their upkeep");
+    turn_of(&mut g, 5, 0);
+    assert!(g.obj(t).tapped);
+    let o = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, o, first);
+    assert!(!g.obj(t).tapped, "the draw step's card, then Opt's");
+}
+
+#[test]
+fn earthbender_ascension_earthbends_fetches_and_pays_off_at_four() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let lands = |g: &Game| g.permanents(0).filter(|&x| g.types_of(x).land).count();
+    let n = lands(&g);
+    let forest = named(&g, 0, "Forest")[0];
+    let c = hand(&mut g, 0, "Earthbender Ascension");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        let t = Action::Target(obj(forest));
+        if l.contains(&t) {
+            return t;
+        }
+        l.into_iter()
+            .find(|a| matches!(a, Action::Pick(_)))
+            .unwrap_or_else(|| first(g))
+    });
+    assert_eq!(lands(&g), n + 1, "a basic fetched");
+    assert_eq!(pt(&g, forest), (2, 2));
+    assert!(g.types_of(forest).creature && g.types_of(forest).land);
+    let asc = named(&g, 0, "Earthbender Ascension")[0];
+    assert_eq!(g.obj(asc).quest, 1, "the fetched land's landfall");
+    g.objects[asc.0 as usize].quest = 2;
+    let p = hand(&mut g, 0, "Plains");
+    act(&mut g, Action::PlayLand(p));
+    run(&mut g, only(vec![obj(b)]));
+    assert_eq!((g.obj(asc).quest, pt(&g, b)), (3, (2, 2)), "three: nothing");
+    turn_of(&mut g, 5, 0);
+    let p = hand(&mut g, 0, "Plains");
+    act(&mut g, Action::PlayLand(p));
+    run(&mut g, only(vec![obj(b)]));
+    assert_eq!((g.obj(asc).quest, pt(&g, b)), (4, (3, 3)));
+    assert!(g.keywords(b).has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn sokka_bold_boomeranger_rummages_and_grows_from_artifacts_and_lessons() {
+    let mut g = game2();
+    let x = hand(&mut g, 0, "Plains");
+    let y = hand(&mut g, 0, "Plains");
+    let c = hand(&mut g, 0, "Sokka, Bold Boomeranger");
+    let (h, l) = (hand_len(&g, 0), lib(&g, 0));
+    act(&mut g, Action::Cast(c));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        [
+            Action::Discard(x),
+            Action::Pick(x),
+            Action::Discard(y),
+            Action::Pick(y),
+        ]
+        .into_iter()
+        .find(|a| l.contains(a))
+        .unwrap_or(l[0])
+    });
+    assert_eq!((hand_len(&g, 0), lib(&g, 0)), (h - 1, l - 2));
+    assert_eq!((g.obj(x).zone, g.obj(y).zone), (Zone::Graveyard, Zone::Graveyard));
+    let s = named(&g, 0, "Sokka, Bold Boomeranger")[0];
+    let r = hand(&mut g, 0, "Sol Ring");
+    cast_with(&mut g, r, first);
+    assert_eq!(g.obj(s).counters, 1, "an artifact");
+    let r = hand(&mut g, 0, "Abandon Attachments");
+    cast_with(&mut g, r, first);
+    assert_eq!(g.obj(s).counters, 2, "a Lesson");
+    let r = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, r, first);
+    assert_eq!(g.obj(s).counters, 2, "neither");
+}
+
+#[test]
+fn airbenders_reversal_destroys_an_attacker_or_airbends() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Colossal Dreadmaw");
+    let theirs = put(&mut g, 1, "Colossal Dreadmaw");
+    let c = hand(&mut g, 0, "Airbender's Reversal");
+    assert!(
+        !g.legal_actions().contains(&Action::CastModal(c, 0)),
+        "nothing attacks"
+    );
+    act(&mut g, Action::CastModal(c, 1));
+    assert_eq!(object_targets(&g), vec![mine], "only a creature you control");
+    act(&mut g, Action::Target(obj(mine)));
+    settle(&mut g);
+    assert_eq!(g.obj(mine).zone, Zone::Exile);
+    assert!(
+        g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::Cast(x) | Action::CastAlternative(x) if *x == mine)),
+        "castable from exile"
+    );
+    let c = hand(&mut g, 1, "Airbender's Reversal");
+    let att = put(&mut g, 0, "Serra Angel");
+    declare(&mut g, &[att]);
+    while g.pending != Pending::Priority(1) {
+        step(&mut g);
+    }
+    act(&mut g, Action::CastModal(c, 0));
+    assert_eq!(object_targets(&g), vec![att]);
+    act(&mut g, Action::Target(obj(att)));
+    settle(&mut g);
+    assert_eq!(g.obj(att).zone, Zone::Graveyard);
+    assert_eq!(g.obj(theirs).zone, Zone::Battlefield);
 }
