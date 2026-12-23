@@ -885,6 +885,50 @@ fn convert_to_slime_counts_what_was_destroyed_once() {
     assert_eq!(oozes(&g), vec![(6, 6)]);
 }
 
+/// Kindred is a card type (CR 205.2a), so an instant, a land and a Kindred Enchantment are four.
+#[test]
+fn convert_to_slime_counts_kindred() {
+    for n in [2, 4] {
+        for (third, made) in [("Demonic Covenant", vec![(5, 5)]), ("Phyrexian Arena", vec![])] {
+            let mut g = multi(n);
+            for c in ["Opt", "Strip Mine", third] {
+                graveyard(&mut g, 0, c);
+            }
+            let angel = put(&mut g, aim(n), "Serra Angel");
+            cast(&mut g, 0, "Convert to Slime", vec![on(angel)]);
+            assert!(!alive(&g, angel));
+            assert_eq!(oozes(&g), made, "{third} at {n} seats");
+        }
+    }
+}
+
+/// Your own Treasure destroyed this way is in your graveyard as delirium is checked, but a token is no
+/// card (CR 111.6). A Sol Ring is.
+#[test]
+fn convert_to_slime_doesnt_count_a_destroyed_token() {
+    for n in [2, 4] {
+        for token in [true, false] {
+            let mut g = multi(n);
+            for c in ["Opt", "Strip Mine", "Grizzly Bears"] {
+                graveyard(&mut g, 0, c);
+            }
+            let artifact = if token {
+                let is = |c: &bolt_core::CardDef| c.token && c.name == "Treasure";
+                let treasure = g.defs.iter().position(is).expect("a Treasure token");
+                g.add_card(0, treasure, Zone::Battlefield)
+            } else {
+                put(&mut g, 0, "Sol Ring")
+            };
+            assert_eq!(g.is_token(artifact), token);
+            let angel = put(&mut g, aim(n), "Serra Angel");
+            cast(&mut g, 0, "Convert to Slime", vec![on(artifact), on(angel)]);
+            assert!(!alive(&g, artifact) && !alive(&g, angel));
+            let made = if token { vec![] } else { vec![(6, 6)] };
+            assert_eq!(oozes(&g), made, "{n} seats, token: {token}");
+        }
+    }
+}
+
 // ---- Akoum Hellkite ----
 
 /// Seat 0 plays `land` with Akoum Hellkite out: the trigger is on the stack, aimed at seat `q`.
