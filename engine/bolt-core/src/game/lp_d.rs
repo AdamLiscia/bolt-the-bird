@@ -209,10 +209,11 @@ impl Game {
                     .iter()
                     .any(|&(s, z, t)| s == src && z == zcc && t == turn);
                 if hit {
-                    let q = self.defender_of(self.obj(src).controller); // the player it hit
+                    let players = self.w4c_bugs11_hit_by(src); // the player it hit, or players
                     let x = item.x as u32;
-                    let all: Vec<ObjId> = self
-                        .permanents(q)
+                    let all: Vec<ObjId> = players
+                        .into_iter()
+                        .flat_map(|q| self.permanents(q))
                         .filter(|&c| !self.types_of(c).land && self.def_of(c).cost.mana_value() == x)
                         .collect();
                     for c in all {

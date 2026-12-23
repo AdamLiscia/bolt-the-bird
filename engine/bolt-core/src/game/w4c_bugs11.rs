@@ -182,6 +182,19 @@ impl Game {
         self.draws_with_dredge(draws, false);
         true
     }
+
+    /// The players `src` dealt combat damage to this turn (Steel Hellkite), when it dealt any. Two
+    /// players: its controller's opponent, as before.
+    pub(super) fn w4c_bugs11_hit_by(&self, src: ObjId) -> Vec<PlayerId> {
+        if self.n_players() == 2 {
+            return vec![self.defender_of(self.obj(src).controller)];
+        }
+        let (zcc, turn) = (self.obj(src).zcc, self.turn);
+        let hits = &self.w4c_bugs11.hits;
+        self.seats()
+            .filter(|&q| hits.contains(&(src, zcc, q, turn)))
+            .collect()
+    }
 }
 
 #[cfg(test)]
