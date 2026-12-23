@@ -168,6 +168,38 @@ pub fn script(name: &str) -> Option<Script> {
         //         d.mana_ext.w4c_addcost.strive = ManaCost::parse("{1}");
         //     },
         // ),
+        // Its test, for tests/w4_c_costs2.rs, which has these helpers:
+        // #[test]
+        // fn fireball_divides_x_evenly_rounded_down() {
+        //     // (X, targets, damage to each). {1} more for each target beyond the first.
+        //     for (x, k, each) in [(5u8, 1usize, 5), (5, 2, 2), (5, 3, 1), (2, 3, 0)] {
+        //         let mut g = game_n(4);
+        //         let card = hand(&mut g, 0, "Fireball");
+        //         let targets: Vec<Target> = (1..=k).map(Target::Player).collect();
+        //         let before = lands_untapped(&g, 0);
+        //         cast_at(&mut g, Action::CastX(card, x), &targets);
+        //         assert_eq!(before - lands_untapped(&g, 0), x as usize + 1 + (k - 1));
+        //         settle(&mut g);
+        //         for p in 0..4 {
+        //             let hit = (1..=k).contains(&p);
+        //             assert_eq!(g.players[p].life, 40 - if hit { each } else { 0 }, "X {x}, {k} targets, seat {p}");
+        //         }
+        //     }
+        // }
+        //
+        // #[test]
+        // fn fireball_divides_among_the_targets_still_legal() {
+        //     let mut g = game_n(4);
+        //     let bear = put(&mut g, 1, "Grizzly Bears");
+        //     let card = hand(&mut g, 0, "Fireball");
+        //     cast_at(&mut g, Action::CastX(card, 5), &[Target::Player(2), obj(bear)]);
+        //     until_priority(&mut g, 1);
+        //     let bolt = hand(&mut g, 1, "Lightning Bolt");
+        //     cast_at(&mut g, Action::Cast(bolt), &[obj(bear)]);
+        //     settle(&mut g);
+        //     assert_eq!(zone(&g, bear), Zone::Graveyard);
+        //     assert_eq!(life(&g), [40, 40, 35, 40], "all five to the one left");
+        // }
         _ => None,
     }
 }
