@@ -8,3 +8,14 @@ Drakuseth, Maw of Flames	oldbugs 1: the other targets aren't the first player ag
 Risky Move	oldbugs 10: its flip is replaced and seen like any other (CR 705); only with a card in the game that watches or replaces flips or rolls
 Spawning Pit	oldbugs 12: only charge counters pay
 Rimefire Torque	oldbugs 12: only charge counters pay
+Firestorm	oldbugs 1: a player is chosen only once (CR 115.3), X is at most the number of legal targets (CR 601.2c), and X = 0 has no target
+Meteor Blast	oldbugs 1: a player is chosen only once (CR 115.3), X is at most the number of legal targets (CR 601.2c), and X = 0 has no target
+Distorting Wake	oldbugs: X is at most the number of legal targets (CR 601.2c; a larger one left no legal action), and X = 0 has no target
+Dregs of Sorrow	oldbugs: X is at most the number of legal targets (CR 601.2c), and X = 0 has no target
+Hour of Eternity	oldbugs: X is at most the number of legal targets (CR 601.2c), and X = 0 has no target
+Dominion Infiltration	oldbugs: X is at most the number of legal targets (CR 601.2c), and X = 0 has no target
+Open into Wonder	oldbugs: X is at most the number of legal targets (CR 601.2c), and X = 0 has no target
+Back in Town	oldbugs: X is at most the number of legal targets (CR 601.2c), and X = 0 has no target
+Entreat the Dead	oldbugs: X is at most the number of legal targets (CR 601.2c), its miracle cost too, and X = 0 has no target
+Change of Plans	oldbugs: X is at most the number of legal targets (CR 601.2c), and X = 0 has no target
+Hide on the Ceiling	oldbugs: X is at most the number of legal targets (CR 601.2c), and X = 0 has no target

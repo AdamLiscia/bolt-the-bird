@@ -196,6 +196,7 @@ pub fn script(name: &str) -> Option<Script> {
                 );
                 a.min_targets = Some(0);
                 a.targets_exactly_x = true;
+                d.lp_pb.distinct_player_targets = true; // X different targets (CR 115.3)
                 d.spell = Some(a);
             },
         ),

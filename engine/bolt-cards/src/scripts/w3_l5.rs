@@ -44,6 +44,7 @@ pub fn script(name: &str) -> Option<Script> {
             let mut a = Ability::new(vec![Filter::ANY; 12], (0..12).map(|i| damage(4, Recipient::Target(i))).collect());
             a.min_targets = Some(0);
             a.targets_exactly_x = true;
+            d.lp_pb.distinct_player_targets = true; // X different targets (CR 115.3)
             d.spell = Some(a);
         }),
         // Madness as Dihada's Ploy's (w2_l4).

@@ -10792,10 +10792,14 @@ impl Game {
                 if kick_targets.is_some_and(|n| c.item.targets.len() >= n) {
                     options.clear();
                 }
+                if ability.targets_exactly_x && c.item.targets.len() >= c.item.x as usize {
+                    options.clear(); // X = 0: no target
+                }
                 let can_stop = c.item.targets.len() >= ability.min_targets.unwrap_or(usize::MAX)
                     && !self.lppd_must_continue(&c.item, !options.is_empty())
                     && (!ability.targets_exactly_x || c.item.targets.len() == c.item.x as usize)
                     && kick_targets.is_none_or(|n| c.item.targets.len() == n);
+                let can_stop = can_stop || Game::w4ob_copy_out_of_targets(&c.item, &options);
                 // Dragonfire Blade's equip: only targets whose discount makes it affordable.
                 if let (false, StackKind::Activated(n)) = (c.cast, c.item.kind) {
                     let a = &self.activated_of(c.item.source, n);
@@ -11817,7 +11821,7 @@ impl Game {
             alt: mode.alt,
             ..Game::casting(c, p)
         };
-        ability.is_none_or(|a| self.trigger_can_target(&item, a))
+        ability.is_none_or(|a| self.trigger_can_target(&item, a)) && self.w4ob_x_in_range(p, c, mode, mode.x)
     }
 
     fn trigger_can_target(&self, item: &StackItem, ability: &Ability) -> bool {
@@ -13841,7 +13845,7 @@ impl Game {
             return false;
         }
         let Some(m) = mode.mode.filter(|&m| m != OMEN_MODE) else {
-            return true;
+            return self.w4ob_x_in_range(p, card, mode, x); // game/w4c_oldbugs.rs
         };
         let Some(ability) = self.def_of(card).modes.get(m as usize) else {
             return true;
