@@ -13288,8 +13288,8 @@ impl Game {
             def.flashback.unwrap_or(def.cost).with_x(mode.x)
         } else if let Some(f) = self.lppc_airbend_cost(c) {
             f // airbent: {2} rather than its mana cost, whichever half (game/lp_pc.rs)
-        } else if let Some(f) = self.w4b45_foretell_cost(c, mode.x) {
-            f // foretold: the card's foretell cost, whichever half or face (game/w4c_bugs45.rs)
+        } else if let Some(f) = self.w4b45_foretell_cost(c, mode) {
+            f // foretold: its foretell cost (game/w4c_bugs45.rs)
         } else if mode.mode == Some(OMEN_MODE) {
             def.omen.as_ref().expect("an Omen").cost.with_x(mode.x)
         } else if let Some(left) = def.subsystems.left_cost {
