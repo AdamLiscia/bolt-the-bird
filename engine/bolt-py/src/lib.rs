@@ -1021,7 +1021,18 @@ impl Game {
                 let e = PyDict::new(py);
                 let mine = *q == player;
                 let dbg = format!("{dec:?}");
-                e.set_item("kind", dbg.split([' ', '{', '(']).next().unwrap_or(""))?;
+                // A commander-zone question about a card in a hand or library (a drawn or tutored commander,
+                // CR 903.9b) would tell the other seats what was drawn: they see only that a player is
+                // choosing. Graveyard and exile are public, as before.
+                let hidden_commander = !mine
+                    && matches!(dec, D::CommanderToCommandZone { card }
+                        if matches!(g.obj(*card).zone, bolt_core::Zone::Hand | bolt_core::Zone::Library));
+                let kind = if hidden_commander {
+                    "Choosing"
+                } else {
+                    dbg.split([' ', '{', '(']).next().unwrap_or("")
+                };
+                e.set_item("kind", kind)?;
                 if let Some(r) = &g.resolving {
                     e.set_item("source", (id(r.item.source), seen(r.item.source)))?;
                 }
@@ -1164,7 +1175,9 @@ impl Game {
                         e.set_item("optional", *optional)?;
                     }
                     D::SacrificeAnother { source } => e.set_item("card", one(*source))?,
-                    D::CommanderToCommandZone { card } => e.set_item("card", one(*card))?,
+                    D::CommanderToCommandZone { card } if !hidden_commander => {
+                        e.set_item("card", one(*card))?
+                    }
                     D::AssignAsThoughUnblocked { card, .. } => e.set_item("card", one(*card))?,
                     D::ShockLand { card } => {
                         e.set_item("card", one(*card))?;
