@@ -6671,6 +6671,7 @@ impl Game {
             + self.lpv_power_bonus(id) as i64 // Nighthawk Scavenger (lane V)
             + if self.grpd.on { self.grpd_power_bonus(id) as i64 } else { 0 } // Rising of the Day (game/gr_pd.rs)
             + if self.grpc.on { self.grpc11_power_bonus(id) as i64 } else { 0 } // Rielle
+            + if self.w4dr.on { self.w4cdr_emblem_power(id) as i64 } else { 0 } // Sorin's emblem
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()

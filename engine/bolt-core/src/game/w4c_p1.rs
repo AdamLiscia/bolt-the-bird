@@ -79,6 +79,8 @@ pub enum W4cP1Was {
     NotSubtype(&'static str),
     /// It had a counter of these kinds on it.
     HadCounters(crate::effect::W3cHKinds),
+    /// It had these keywords ("a creature with defender").
+    HadKeywords(Keywords),
     /// An artifact, a legendary permanent or a Saga (CR 700.6).
     Historic,
     Attacking,
@@ -295,6 +297,8 @@ pub struct W4cP1Seen {
     enchanted_player: Option<PlayerId>,
     /// Its counters (kind, how many), if some card in the game asks (game/w4c_dietrig.rs).
     pub counters: Vec<(u8, i32)>,
+    /// Its keywords, if some card in the game asks.
+    keywords: Keywords,
     /// The subtypes some trigger on the battlefield asks about that it had.
     subtypes: Vec<&'static str>,
     /// Its own lane triggers, then the ones it gained (numbered `usize::MAX`).
@@ -503,6 +507,7 @@ impl Game {
             attached_to: o.attached_to,
             enchanted_player: o.enchanted_player,
             counters: self.w4cdr_counters(id),
+            keywords: self.w4cdr_keywords(id),
             subtypes: subtypes
                 .iter()
                 .copied()
@@ -716,6 +721,7 @@ impl Game {
             W4cP1Was::Subtype(s) => v.subtypes.contains(&s),
             W4cP1Was::NotSubtype(s) => !v.subtypes.contains(&s),
             W4cP1Was::HadCounters(k) => v.had(k),
+            W4cP1Was::HadKeywords(k) => v.keywords.has(k),
             W4cP1Was::Historic => v.types.artifact || v.types.legendary || v.saga,
             W4cP1Was::Attacking => v.attacking,
             W4cP1Was::NotAttacking => !v.attacking,
@@ -1034,7 +1040,7 @@ impl Game {
     }
 
     /// Returns the card `c` to the battlefield for `p`'s effect.
-    fn w4cp1_return(&mut self, c: ObjId, p: PlayerId, how: W4cP1Return) {
+    pub(super) fn w4cp1_return(&mut self, c: ObjId, p: PlayerId, how: W4cP1Return) {
         if how.black || how.only_artifact || !how.subtypes.is_empty() {
             let colors = how.black.then(|| {
                 let mut colors = self.colors_of(c);

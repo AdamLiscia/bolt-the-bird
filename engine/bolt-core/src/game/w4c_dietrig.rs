@@ -7,7 +7,9 @@
 //! Every hook in the rest of the engine sits behind [`W4cDrState::on`], set only when a card that
 //! uses this lane is added to the game (it also turns lane p1's on).
 
-use super::w4c_p1::{W4cP1Amount, W4cP1Event, W4cP1Seen, W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose};
+use super::w4c_p1::{
+    W4cP1Amount, W4cP1Event, W4cP1Return, W4cP1Seen, W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose,
+};
 use super::*;
 use crate::effect::W3cHKinds;
 
@@ -31,6 +33,9 @@ pub enum W4cDrEffect {
     ItsControllersOpponentsDraw,
     /// "Each of its controller's opponents gains N life".
     ItsControllersOpponentsGain(i32),
+    /// "Return each card put into a graveyard this way to the battlefield", all at once: this way is
+    /// `W4cP1Effect::DestroyTargets`' or `DestroyEach`'s.
+    ReturnEachThisWay(W4cP1Return),
 }
 
 /// Lane dietrig's state on [`Game`].
@@ -40,6 +45,8 @@ pub struct W4cDrState {
     pub on: bool,
     /// One of them asks about counters.
     counters: bool,
+    /// One of them asks about keywords.
+    keywords: bool,
     /// The counters permanents had as they left this turn: (permanent, its zone-change count after,
     /// the turn, (kind, how many)).
     had: Vec<(ObjId, u32, u32, Vec<(u8, i32)>)>,
@@ -51,8 +58,16 @@ fn uses_lane(e: &Effect) -> bool {
     matches!(e, Effect::LaneW4cDr(_))
 }
 
+fn loyalty_uses_lane(e: &Effect) -> bool {
+    uses_lane(e) || matches!(e, Effect::Emblem(EmblemKind::W4cDrPlusPower(_)))
+}
+
 fn asks_counters(w: &W4cP1When) -> bool {
     w.amount == W4cP1Amount::CountersOnIt || w.was.iter().any(|k| matches!(k, W4cP1Was::HadCounters(_)))
+}
+
+fn asks_keywords(w: &W4cP1When) -> bool {
+    w.was.iter().any(|k| matches!(k, W4cP1Was::HadKeywords(_)))
 }
 
 fn when_uses_lane(w: &W4cP1When) -> bool {
@@ -61,24 +76,32 @@ fn when_uses_lane(w: &W4cP1When) -> bool {
         || w.whose == W4cP1Whose::EnchantedPlayer
         || matches!(w.amount, W4cP1Amount::ItsZoneChange | W4cP1Amount::ItsController)
         || asks_counters(w)
+        || asks_keywords(w)
 }
 
 impl Game {
     /// Card `def` is in the game (`Game::w4cp1_note_def`); whether it uses this lane.
     pub(super) fn w4cdr_note_def(&mut self, def: usize) -> bool {
         let d = &self.defs[def];
-        let (mut on, mut counters) = (false, false);
+        let (mut on, mut counters, mut keywords) = (false, false, false);
         for f in std::iter::once(d).chain(d.back.as_deref()) {
+            // Its loyalty abilities, which `w4cp1_note_def` doesn't look at.
+            on |= f
+                .loyalty_abilities
+                .iter()
+                .any(|(_, a)| a.effects.iter().any(loyalty_uses_lane));
             for t in &f.triggers {
                 on |= t.when == When::W4cDrLandCardToYourGraveyard || t.ability.effects.iter().any(uses_lane);
                 if let When::LaneW4cP1(w) = &t.when {
                     on |= when_uses_lane(w);
                     counters |= asks_counters(w);
+                    keywords |= asks_keywords(w);
                 }
             }
         }
         self.w4dr.on |= on;
         self.w4dr.counters |= counters;
+        self.w4dr.keywords |= keywords;
         on
     }
 
@@ -89,6 +112,31 @@ impl Game {
         } else {
             Vec::new()
         }
+    }
+
+    /// `id`'s keywords, if a card in the game asks about them (`Game::w4cp1_look`).
+    pub(super) fn w4cdr_keywords(&self, id: ObjId) -> Keywords {
+        if self.w4dr.keywords {
+            self.keywords(id)
+        } else {
+            Keywords::NONE
+        }
+    }
+
+    /// "Creatures you control get +N/+0" from its controller's emblems, each one (CR 114.4).
+    pub(super) fn w4cdr_emblem_power(&self, id: ObjId) -> i32 {
+        let o = self.obj(id);
+        if self.emblems.is_empty() || o.zone != Zone::Battlefield || !self.types_of(id).creature {
+            return 0;
+        }
+        self.emblems
+            .iter()
+            .filter(|e| e.0 == o.controller)
+            .map(|e| match e.1 {
+                EmblemKind::W4cDrPlusPower(n) => n,
+                _ => 0,
+            })
+            .sum()
     }
 
     /// `v` left the battlefield and something triggered on it: its counters, for that trigger.
@@ -189,6 +237,18 @@ impl Game {
                 for q in self.w4cdr_its_opponents(item) {
                     self.gain_life(q, n);
                 }
+            }
+            W4cDrEffect::ReturnEachThisWay(how) => {
+                let gone = self.w4p1.this_way.clone();
+                let cards: Vec<ObjId> = gone
+                    .iter()
+                    .filter(|g| self.obj(g.id).zone == Zone::Graveyard && self.obj(g.id).zcc == g.zcc)
+                    .map(|g| g.id)
+                    .collect();
+                for &c in &cards {
+                    self.w4cp1_return(c, p, how);
+                }
+                self.entered_together(&cards);
             }
         }
     }

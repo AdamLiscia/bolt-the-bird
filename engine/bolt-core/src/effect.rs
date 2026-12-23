@@ -5212,6 +5212,8 @@ pub enum EmblemKind {
     /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
     /// pool-grow r9, `Game::g9_keywords`)
     G9DomriRade,
+    /// "Creatures you control get +N/+0." (Sorin, Lord of Innistrad; game/w4c_dietrig.rs)
+    W4cDrPlusPower(i32),
 }
 
 /// Which looked-at card may be picked.
