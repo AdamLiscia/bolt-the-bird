@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane picks: choices made one at a time, special madness (game/w4c_picks.rs).
+pub mod w4c_picks;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2555,6 +2557,9 @@ pub enum Decision {
     /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
     /// the card `source`.
     W3cE { source: ObjId, cost: bool },
+    /// Push 4 core, lane picks (game/w4c_picks.rs): `Pick` the next one, or `No` for none or no more;
+    /// `Mode` for a madness cost.
+    LaneW4cPicks(w4c_picks::W4cPicksAsk),
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3642,6 +3647,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane picks (game/w4c_picks.rs).
+    pub w4cpicks: w4c_picks::W4cPicksState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4162,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4cpicks: w4c_picks::W4cPicksState::default(),
         }
     }
 
@@ -4362,6 +4370,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_picks_note_def(def); // game/w4c_picks.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7603,6 +7612,9 @@ impl Game {
             let x = item.x as u32;
             return (if x >= 6 { 2 * x } else { x }).min(255) as u8;
         }
+        if let Some(x) = self.w4cpicks.on.then(|| self.w4c_picks_divide(item)).flatten() {
+            return x; // Avacyn's Judgment (game/w4c_picks.rs)
+        }
         let a = self.ability_of(item);
         if a.divide_lands {
             let lands = self
@@ -8621,6 +8633,14 @@ impl Game {
             to = Zone::Exile;
             self.madness_exiling = Some(id);
         }
+        if self.w4cpicks.on
+            && from == Zone::Hand
+            && to == Zone::Graveyard
+            && self.w4c_picks_granted_madness(id)
+        {
+            to = Zone::Exile; // Falkenrath Gorger (game/w4c_picks.rs)
+            self.madness_exiling = Some(id);
+        }
         // Yawgmoth's Will: "If a card would be put into your graveyard from anywhere this turn,
         // exile that card instead."
         if to == Zone::Graveyard && !self.is_token(id) && self.yawgmoth_now(owner) {
@@ -9196,6 +9216,9 @@ impl Game {
         if madness {
             self.madness_exiling = None;
             self.fire_source(id, When::MadnessExiled);
+            if self.w4cpicks.on {
+                self.w4c_picks_madness_exiled(id); // Falkenrath Gorger (game/w4c_picks.rs)
+            }
         }
         if from == Zone::Hand && (to == Zone::Graveyard || madness) {
             // A card going from hand to graveyard was discarded (CR 701.9).
@@ -9225,6 +9248,9 @@ impl Game {
             }
             if self.w3cf.on {
                 self.w3cf_discarded(owner, id); // Doctor Doom (game/w3c_f.rs)
+            }
+            if self.w4cpicks.on {
+                self.w4c_picks_discarded(owner, id); // Anje Falkenrath (game/w4c_picks.rs)
             }
         }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
@@ -10776,6 +10802,9 @@ impl Game {
                     && c.item.targets.len() >= self.divide_total(&c.item) as usize
                 {
                     options.clear();
+                }
+                if self.w4cpicks.on && self.w4c_picks_targets_full(&c.item) {
+                    options.clear(); // Avacyn's Judgment (game/w4c_picks.rs)
                 }
                 if ability.same_graveyard {
                     if let Some(&Chosen::Object(first, _)) = c.item.targets.first() {
@@ -12534,6 +12563,9 @@ impl Game {
                 },
             )];
         }
+        if self.w4cpicks.on && self.w4c_picks_madness_blocked(p, c) {
+            return Vec::new(); // a madness cost they can't pay (game/w4c_picks.rs)
+        }
         // Madness: in its cast window, only for its madness cost.
         if self.madness_casts.contains(&c) && self.obj(c).zone == Zone::Exile {
             return vec![(
@@ -13184,6 +13216,8 @@ impl Game {
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
         let mut cost = if free || pitched || energized {
             ManaCost::default()
+        } else if let (true, Some(m)) = (mode.alt, self.w4c_picks_madness_cost(c, mode.x)) {
+            m // with {X}, or a granted one (game/w4c_picks.rs)
         } else if mode.alt && self.lppb.g5.alt_seen && self.g5_alt_cost_for(p, c).is_some() {
             self.g5_alt_cost_for(p, c).expect("granted alternative cost") // game/grow5.rs
         } else if mode.alt
@@ -18979,6 +19013,15 @@ impl Game {
                 };
                 self.ask(p, Decision::ChooseCastX { card: c, mode, max });
             }
+            (Pending::Priority(p), Action::CastAlternative(c)) if self.w4c_picks_madness_x(c) => {
+                // Madness {X}: the player's X, as miracle's (game/w4c_picks.rs).
+                let max = self.cast_x_max(p);
+                let mode = CastMode {
+                    alt: true,
+                    ..CastMode::default()
+                };
+                self.ask(p, Decision::ChooseCastX { card: c, mode, max });
+            }
             (Pending::Priority(p), Action::CastAlternative(c)) => {
                 if self.lppb.g5.alt_seen {
                     self.g5_note_alt_cast(p, c); // Tannuk, Leyline of Mutation (game/grow5.rs)
@@ -20324,6 +20367,9 @@ impl Game {
             self.pay_life(p, item.x as i32); // "As an additional cost ..., pay X life."
         }
         let mut item = item;
+        if self.w4cpicks.on {
+            self.w4c_picks_pay_madness(&mut item); // game/w4c_picks.rs
+        }
         if item.alt && self.def_of(card).morph.is_some() {
             self.obj_mut(card).face_down = true; // morph: a face-down 2/2 spell (CR 702.37c)
         }
@@ -24517,6 +24563,7 @@ impl Game {
             | Decision::W3cPStackAbility { .. }
             | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
             Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
+            Decision::LaneW4cPicks(k) => self.w4c_picks_legal(*k), // game/w4c_picks.rs
         }
     }
 
@@ -27809,6 +27856,7 @@ impl Game {
             }
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
+            (Decision::LaneW4cPicks(k), a) => self.w4c_picks_decide(p, k, a), // game/w4c_picks.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -35656,6 +35704,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cPicks(e) => self.w4c_picks_effect(item, legal, e), // game/w4c_picks.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -35993,6 +36042,9 @@ impl Game {
             Effect::MadnessCastWindow => {
                 if self.obj(src).zone == Zone::Exile {
                     let p = self.obj(src).owner;
+                    if self.w4cpicks.on {
+                        self.w4c_picks_madness_window(src); // which cost (game/w4c_picks.rs)
+                    }
                     self.madness_casts.push(src);
                     self.free_casts.push(src);
                     self.free_caster = p;
@@ -39594,6 +39646,7 @@ impl Game {
             }
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
+            Some(Condition::W4cPicks(c)) => self.w4c_picks_condition(*c, source), // game/w4c_picks.rs
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
