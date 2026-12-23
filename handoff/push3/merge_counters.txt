@@ -1,0 +1,9 @@
+Merge note, core-w4-counters
+
+1. It contains core-w4-scope 63ba822b. All conflicts there were lines added side by side: keep both.
+2. Phyrexian Ingester works out the exiled card's `*` the way toplib does for Mayael (cb89a692, `w4c_toplib_defined_power` and
+   `w4c_toplib_count`): the scale of the card's own `Scope::This` statics is counted directly, "you" being the owner, and only
+   statics without a condition. Here it's `w4c_counters_card_pt` and `w4c_counters_star_count` (game/w4c_counters.rs), for power
+   and toughness. Which cards have a `*`, and the counts that aren't statics, come from scope (`w4c_scope_has_star`,
+   `w4c_scope_star`), so no new flag on the card.
+3. Later the three (toplib, gypick, this one) can become one function. A new live `*` card with another scale has to go into each.

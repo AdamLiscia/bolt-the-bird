@@ -270,7 +270,7 @@ impl Game {
     /// The printed power that `id`'s definition leaves out ([`LEFT_OUT`]): 0 for any other card, and
     /// for a copy with another power (CR 707.9b). It's no ability, so losing its abilities changes
     /// nothing here.
-    fn w4c_scope_left_out(&self, id: ObjId) -> i32 {
+    pub(super) fn w4c_scope_left_out(&self, id: ObjId) -> i32 {
         let card = &self.defs[self.obj(id).def];
         let Some(&(_, n, kind)) = LEFT_OUT.iter().find(|e| e.0 == card.name) else {
             return 0;
@@ -286,8 +286,14 @@ impl Game {
         }
     }
 
-    /// What `power` and `toughness` add for the `*` of a card in [`STARS`].
-    fn w4c_scope_star(&self, id: ObjId) -> (i32, i32) {
+    /// Whether the card `id` is in [`STARS`].
+    pub(super) fn w4c_scope_has_star(&self, id: ObjId) -> bool {
+        STARS.contains(&self.defs[self.obj(id).def].name.as_str())
+    }
+
+    /// What `power` and `toughness` add for the `*` of a card in [`STARS`]. Off the battlefield this
+    /// lacks what the card's statics count (`statics_on` gives none there).
+    pub(super) fn w4c_scope_star(&self, id: ObjId) -> (i32, i32) {
         let d = self.def_of(id);
         let p = self.obj(id).controller;
         let mut both = self.grpd12_pt_bonus(id); // Barrowgoyf

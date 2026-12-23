@@ -310,8 +310,10 @@ fn hamletback_goliath_grows_for_anyones_creature() {
     assert_eq!(asked, [0]);
     assert_eq!(plus(&g, goliath), 4);
     // Not for itself.
-    let second = put(&mut g, 2, "Hamletback Goliath");
-    assert_eq!(plus(&g, second), 0);
+    let second = hand(&mut g, 2, "Hamletback Goliath");
+    cast_with(&mut g, second, yes_or_first);
+    assert_eq!(g.obj(second).zone, Zone::Battlefield);
+    assert_eq!((plus(&g, goliath), plus(&g, second)), (10, 0));
 }
 
 #[test]
@@ -487,6 +489,93 @@ fn phyrexian_ingester_is_as_much_bigger_as_the_exiled_card() {
     assert_eq!((g.power(other), g.toughness(other)), (3, 3));
 }
 
+/// Casts seat 0's Phyrexian Ingester, which exiles `victim`.
+fn ingest(g: &mut Game, victim: ObjId) -> ObjId {
+    let ingester = hand(g, 0, "Phyrexian Ingester");
+    act(g, Action::Cast(ingester));
+    run(g, |g| {
+        let at = Action::Target(Target::Object(victim));
+        if g.legal_actions().contains(&at) {
+            at
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(victim).zone, Zone::Exile);
+    ingester
+}
+
+/// A `*` counts in exile too, for the card's owner (CR 208.2a), whichever way the engine keeps it.
+#[test]
+fn phyrexian_ingester_counts_the_star_of_the_exiled_card() {
+    for (name, power, toughness) in [
+        ("Tarmogoyf", 4, 5),                   // artifact, creature, instant, land
+        ("Lord of Extinction", 5, 5),          // cards in all graveyards
+        ("Consuming Aberration", 3, 3),        // in seat 2's opponents' graveyards
+        ("Nighthawk Scavenger", 4, 3),         // 1 + artifact, creature, instant
+        ("Lhurgoyf", 2, 3),                    // creature cards in graveyards
+        ("Molimo, Maro-Sorcerer", 26, 26),     // seat 2's lands
+        ("Serra Avatar", 33, 33),              // seat 2's life
+        ("Adeline, Resplendent Cathar", 2, 4), // seat 2's creatures
+        ("Rat Colony", 2, 1),                  // "gets +1/+0 for each other Rat" doesn't count
+    ] {
+        let mut g = multi(4);
+        let victim = put(&mut g, 2, name);
+        put(&mut g, 2, "Plains");
+        for (p, card) in [
+            (0, "Sol Ring"),
+            (0, "Grizzly Bears"),
+            (1, "Lightning Bolt"),
+            (2, "Plains"),
+            (2, "Grizzly Bears"),
+        ] {
+            graveyard(&mut g, p, card);
+        }
+        for _ in 0..2 {
+            put(&mut g, 2, "Savannah Lions");
+        }
+        g.players[2].life = 33;
+        let i = ingest(&mut g, victim);
+        assert_eq!((g.power(i), g.toughness(i)), (3 + power, 3 + toughness), "{name}");
+    }
+}
+
+#[test]
+fn phyrexian_ingester_keeps_counting_the_star() {
+    let mut g = multi(4);
+    let goyf = put(&mut g, 2, "Tarmogoyf");
+    let i = ingest(&mut g, goyf);
+    assert_eq!((g.power(i), g.toughness(i)), (3, 4));
+    graveyard(&mut g, 3, "Sol Ring");
+    assert_eq!((g.power(i), g.toughness(i)), (4, 5));
+}
+
+/// A crewed Vehicle is a creature, but no creature card.
+#[test]
+fn phyrexian_ingester_gets_nothing_from_a_vehicle() {
+    let mut g = game2();
+    let copter = put(&mut g, 0, "Smuggler's Copter");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(copter, 0, bears));
+    settle(&mut g);
+    assert!(g.types_of(copter).creature);
+    let i = ingest(&mut g, copter);
+    assert_eq!((g.power(i), g.toughness(i)), (3, 3));
+}
+
+#[test]
+fn phyrexian_ingester_exiles_even_if_it_died() {
+    let mut g = game2();
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let ingester = hand(&mut g, 0, "Phyrexian Ingester");
+    act(&mut g, Action::Cast(ingester));
+    until_trigger(&mut g, ingester);
+    act(&mut g, Action::Target(Target::Object(lions)));
+    murder(&mut g, ingester, yes_or_first);
+    assert_eq!(g.obj(ingester).zone, Zone::Graveyard);
+    assert_eq!(g.obj(lions).zone, Zone::Exile);
+}
+
 #[test]
 fn righteous_authority_counts_and_feeds_the_creatures_controller() {
     let mut g = multi(4);
@@ -540,6 +629,13 @@ fn oath_of_gideon_makes_allies_and_adds_loyalty() {
     let ugin = hand(&mut g, 0, "Ugin, the Ineffable");
     cast_with(&mut g, ugin, first);
     assert_eq!(g.obj(ugin).loyalty, 5);
+    // The additional counter is doubled with the rest.
+    let mut g = game2();
+    put(&mut g, 0, "Oath of Gideon");
+    put(&mut g, 0, "Doubling Season");
+    let ugin = hand(&mut g, 0, "Ugin, the Ineffable");
+    cast_with(&mut g, ugin, first);
+    assert_eq!(g.obj(ugin).loyalty, 10);
     // Only yours.
     let mut g = game2();
     put(&mut g, 1, "Oath of Gideon");
@@ -614,14 +710,27 @@ fn shaper_parasite_shifts_either_way() {
 
 #[test]
 fn component_pouch_fills_and_pays_two_different_colors() {
-    let mut g = game2();
-    let pouch = put(&mut g, 0, "Component Pouch");
-    // Ten pairs of colors, then the roll; no counter yet, so only the roll.
-    assert!(!g.legal_actions().contains(&Action::Activate(pouch, 0)));
-    act(&mut g, Action::Activate(pouch, 10));
-    settle(&mut g);
-    let n = g.obj(pouch).kind_counters;
-    assert!((1..=2).contains(&n), "{n}");
+    // Every roll, against the table: one counter up to 9, two from 10.
+    let mut seen = [false; 20];
+    for seed in 0.. {
+        assert!(seed < 2000, "rolled {seen:?}");
+        let mut g = game2();
+        let pouch = put(&mut g, 0, "Component Pouch");
+        // Ten pairs of colors, then the roll; no counter yet, so only the roll.
+        assert!(!g.legal_actions().contains(&Action::Activate(pouch, 0)));
+        g.w3cg_seed(seed);
+        let roll = g.clone().roll_die(20);
+        if std::mem::replace(&mut seen[roll as usize - 1], true) {
+            continue;
+        }
+        act(&mut g, Action::Activate(pouch, 10));
+        settle(&mut g);
+        let n = if roll <= 9 { 1 } else { 2 };
+        assert_eq!(g.obj(pouch).kind_counters, n, "rolled {roll}");
+        if seen == [true; 20] {
+            break;
+        }
+    }
     let mut g = game2();
     let pouch = put(&mut g, 0, "Component Pouch");
     g.objects[pouch.0 as usize].kind_counters = 1;
@@ -658,6 +767,29 @@ fn skullbriar_keeps_its_counters_but_not_in_hand() {
     g.objects[bears.0 as usize].counters = 3;
     murder(&mut g, bears, first);
     assert_eq!(plus(&g, bears), 0);
+}
+
+#[test]
+fn skullbriar_grows_as_it_hits_a_player() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Skullbriar, the Walking Grave");
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::Attack(s));
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    assert_eq!((life(&g), plus(&g, s)), (vec![40, 39], 1));
+}
+
+/// "Counters remain" is its own ability: without abilities it keeps none.
+#[test]
+fn skullbriar_without_abilities_loses_its_counters() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Skullbriar, the Walking Grave");
+    g.objects[s.0 as usize].counters = 3;
+    for name in ["Darksteel Mutation", "Swords to Plowshares"] {
+        let c = hand(&mut g, 0, name);
+        cast_with(&mut g, c, pick(vec![Target::Object(s)]));
+    }
+    assert_eq!((g.obj(s).zone, plus(&g, s)), (Zone::Exile, 0));
 }
 
 /// Three +1/+1 counters, a stun counter and a flying counter.

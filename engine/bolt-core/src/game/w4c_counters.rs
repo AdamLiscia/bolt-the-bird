@@ -251,8 +251,8 @@ impl Game {
         }
     }
 
-    /// +X/+Y of the card exiled with `id` (CR 107.1b: a negative number counts as 0 here). Nothing
-    /// once that card left exile.
+    /// +X/+Y of the creature card exiled with `id` (CR 107.1b: a negative number counts as 0 here).
+    /// Nothing once that card left exile, or if it's no creature card (a crewed Vehicle).
     pub(super) fn w4c_counters_imprinted(&self, id: ObjId) -> (i32, i32) {
         let o = self.obj(id);
         if o.zone != Zone::Battlefield
@@ -268,12 +268,64 @@ impl Game {
         let mut sum = (0, 0);
         for m in &self.w4c_counters.imprints {
             let (c, zcc) = m.card;
-            if m.source == (id, o.zcc) && self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Exile {
-                let (p, t) = self.base_pt(c);
+            if m.source == (id, o.zcc)
+                && self.obj(c).zcc == zcc
+                && self.obj(c).zone == Zone::Exile
+                && self.def_of(c).types.creature
+            {
+                let (p, t) = self.w4c_counters_card_pt(c);
                 sum = (sum.0 + p.max(0), sum.1 + t.max(0));
             }
         }
         sum
+    }
+
+    /// The power and toughness of the card `c`, which isn't on the battlefield: what's printed, with
+    /// what a `*` counts, which works in every zone (CR 208.2a, 604.3). "You" is its owner. "Gets +1/+0
+    /// for each" doesn't count (CR 113.6).
+    fn w4c_counters_card_pt(&self, c: ObjId) -> (i32, i32) {
+        let (p, t) = self.base_pt(c);
+        let p = p + self.w4c_scope_left_out(c);
+        if !self.w4c_scope_has_star(c) {
+            return (p, t); // `base_pt` has counted a `W3cAExt::cda`
+        }
+        let star = self.w4c_scope_star(c);
+        let mut sum = (p + star.0, t + star.1);
+        for s in &self.def_of(c).statics {
+            if let (Scope::This, None, Some(scale)) = (s.scope, s.condition, s.scale) {
+                let n = self.w4c_counters_star_count(scale, c);
+                sum = (sum.0 + s.power * n, sum.1 + s.toughness * n);
+            }
+        }
+        sum
+    }
+
+    /// The counts the live cards with a `*` keep as a static with a scale, for the card `c`.
+    fn w4c_counters_star_count(&self, scale: Scale, c: ObjId) -> i32 {
+        let p = self.obj(c).owner;
+        let mine = |f: &dyn Fn(ObjId) -> bool| self.permanents(p).filter(|&x| f(x)).count();
+        let n = match scale {
+            Scale::PerCreatureYouControl => self.creatures(p).count(),
+            Scale::PerArtifactYouControl => mine(&|x| self.types_of(x).artifact),
+            Scale::PerLandYouControl => mine(&|x| self.types_of(x).land),
+            Scale::PerYouControlSubtype(sub) => mine(&|x| self.has_subtype(x, sub)),
+            Scale::PerColorAmongYourPermanents => (0..5)
+                .filter(|&k| self.permanents(p).any(|x| self.colors_of(x)[k]))
+                .count(),
+            Scale::PerCardInAllHands => self.players.iter().map(|pl| pl.hand.len()).sum(),
+            Scale::PerCardInAllGraveyards => self.players.iter().map(|pl| pl.graveyard.len()).sum(),
+            Scale::PerCreatureCardInAllGraveyards => self.lpp_creature_cards_in_graveyards(),
+            Scale::LpNCreatureCardsInAllGraveyards | Scale::LpNCrabsOozesHorrorsYouControl => {
+                self.lpn_scale(scale, c)
+            }
+            Scale::LpPaInstantSorceryInYourGraveyard => {
+                let cards = self.players[p].graveyard.iter().map(|&x| self.def_of(x).types);
+                cards.filter(|t| t.instant || t.sorcery).count()
+            }
+            Scale::LpDkSpiritsOrEnchantmentsYouControl => self.lpdk_spirits_or_enchantments(c),
+            _ => 0, // Sewer Nemesis: no player is chosen for it (CR 208.2a)
+        };
+        n as i32
     }
 
     // ---- counters that remain ----

@@ -1369,7 +1369,9 @@ mod tests {
             scripts::W3_C_F_SCRIPTED,
             scripts::W3_C_G_SCRIPTED,
             scripts::W3_C_H_SCRIPTED,
+            scripts::W3_TOK5_SCRIPTED,
             scripts::W4_C_COUNTERS_SCRIPTED,
+            scripts::W4_C_P5_SCRIPTED,
             scripts::W4_C_SCOPE_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
