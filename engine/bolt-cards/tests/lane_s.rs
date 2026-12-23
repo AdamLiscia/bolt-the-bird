@@ -129,6 +129,8 @@ fn cast_collecting_diviner_offers(
         if others.iter().any(|&o| legal.contains(&Action::Pick(o))) {
             offers.push(legal);
             act(g, Action::Pick(pick));
+        } else if let Some(bolt_core::Decision::ScryOrder { .. }) = &g.decision {
+            act(g, legal[0]); // the surveil's kept cards, in the player's order (lane K)
         } else {
             act(g, Action::No); // the surveil 2
         }

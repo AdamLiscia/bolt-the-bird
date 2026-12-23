@@ -43,3 +43,12 @@ Word of Seizing	control: a control change removes it from combat
 Yes Man, Personal Securitron	control: a control change removes it from combat
 Yuffie, Materia Hunter	control: a control change removes it from combat
 Zealous Conscripts	control: a control change removes it from combat
+
+# Push 3 core train cards that use the same effects, so they change too once both are merged
+Confiscation Coup	control: a control change removes it from combat
+In the Darkness Bind Them	control: a control change removes it from combat
+Jet's Brainwashing	control: a control change removes it from combat
+Kellogg, Dangerous Mind	control: a control change removes it from combat
+Malevolent Whispers	control: a control change removes it from combat
+The Nipton Lottery	control: a control change removes it from combat
+Witch Hunt	control: a control change removes it from combat
