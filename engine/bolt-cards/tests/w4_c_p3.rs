@@ -732,7 +732,11 @@ fn syphon_flesh_counts_what_was_sacrificed_stolen_and_token_creatures_too() {
     assert_eq!(tokens(&g, 0, "Zombie").len(), 4);
     let mut g = game2();
     assert!(cast(&mut g, "Syphon Flesh", &[]).is_empty());
-    assert!(tokens(&g, 0, "Zombie").is_empty());
+    assert!(tokens(&g, 0, "Zombie").is_empty(), "nothing sacrificed");
+    let a = [put(&mut g, 1, "Grizzly Bears"), put(&mut g, 1, "Serra Angel")];
+    cast(&mut g, "Syphon Flesh", &[(1, Pick(a[1]))]);
+    assert!(here(&g, a[0]) && dead(&g, a[1]));
+    assert_eq!(tokens(&g, 0, "Zombie").len(), 1);
 }
 
 #[test]
@@ -794,8 +798,10 @@ fn mire_in_misery_and_a_player_who_cant_be_made_to_sacrifice() {
     assert!(sigarda.iter().all(|&c| here(&g, c)));
     let mut g = game2();
     let ring = put(&mut g, 1, "Sol Ring");
-    assert!(cast(&mut g, "Mire in Misery", &[]).is_empty());
-    assert!(here(&g, ring));
+    let a = [put(&mut g, 1, "Grizzly Bears"), put(&mut g, 1, "Glorious Anthem")];
+    let log = cast(&mut g, "Mire in Misery", &[(1, Pick(a[1]))]);
+    assert_eq!(offered(&log, 1), a, "not the Sol Ring");
+    assert!(here(&g, ring) && here(&g, a[0]) && dead(&g, a[1]));
 }
 
 // Only one seat chooses each time it resolves (printed so): different seats, one after another.
@@ -811,7 +817,11 @@ fn tribute_to_hunger_gains_the_toughness() {
     assert!(dead(&g, a[1]) && dead(&g, b[0]) && here(&g, a[0]) && here(&g, b[1]));
     let mut g = game2();
     assert!(cast(&mut g, "Tribute to Hunger", &[]).is_empty());
-    assert_eq!(life(&g), [40, 40]);
+    assert_eq!(life(&g), [40, 40], "no creature, no life");
+    let a = [put(&mut g, 1, "Fortress Crab"), put(&mut g, 1, "Serra Angel")];
+    cast(&mut g, "Tribute to Hunger", &[(1, Pick(a[0]))]);
+    assert_eq!(life(&g), [46, 40]);
+    assert!(dead(&g, a[0]) && here(&g, a[1]));
 }
 
 // ---- Each player, or an opponent, picks ----
@@ -1074,9 +1084,15 @@ fn relic_of_progenitus_the_target_player_picks_their_card() {
     assert_eq!((g.obj(relic[0]).zone, hands(&g)[0]), (Zone::Exile, n + 1));
     // Two players: you may target yourself; an empty graveyard asks nothing.
     let mut g = game2();
-    let relic = put(&mut g, 0, "Relic of Progenitus");
-    act(&mut g, Action::Activate(relic, 0));
+    let relic = [0; 2].map(|_| put(&mut g, 0, "Relic of Progenitus"));
+    let own = [graveyard(&mut g, 0, "Shock"), graveyard(&mut g, 0, "Serra Angel")];
+    act(&mut g, Action::Activate(relic[0], 0));
+    let log = answer(&mut g, &[(0, at(0)), (0, Pick(own[1]))]);
+    assert_eq!(seats_asked(&log, "W4cP3Pick"), [0]);
+    assert!(g.obj(own[1]).zone == Zone::Exile && dead(&g, own[0]));
+    act(&mut g, Action::Activate(relic[1], 0));
     assert!(answer(&mut g, &[(0, at(1))]).is_empty());
+    assert!(dead(&g, own[0]), "only the target player's graveyard");
 }
 
 // ---- Revealed cards ----
@@ -1267,6 +1283,14 @@ fn seize_the_spotlight_fame_or_fortune() {
         tokens(&g, 0, "Treasure").is_empty(),
         "fame with no creature does nothing"
     );
+    let a = [put(&mut g, 1, "Grizzly Bears"), put(&mut g, 1, "Serra Angel")];
+    cast(&mut g, "Seize the Spotlight", &[(1, Mode(0)), (0, Pick(a[0]))]);
+    assert_eq!(a.map(|c| g.obj(c).controller), [0, 1]);
+    assert!(tokens(&g, 0, "Treasure").is_empty());
+    let n = hands(&g)[0];
+    cast(&mut g, "Seize the Spotlight", &[(1, Mode(1))]);
+    assert_eq!((hands(&g)[0], tokens(&g, 0, "Treasure").len()), (n + 1, 1));
+    assert_eq!(g.obj(a[1]).controller, 1);
 }
 
 // The defending player chooses the option, and whoever it names the creature (printed so).
@@ -1601,7 +1625,9 @@ fn high_perfect_morcant_blights_each_opponent_and_taps_three_elves() {
     let mut g = game2();
     let c = put(&mut g, 0, "High Perfect Morcant");
     let own = put(&mut g, 0, "Serra Angel");
-    assert!(cast(&mut g, "Elvish Warrior", &[]).is_empty());
+    let a = [put(&mut g, 1, "Fortress Crab"), put(&mut g, 1, "Serra Angel")];
+    cast(&mut g, "Elvish Warrior", &[(1, Pick(a[1]))]);
+    assert_eq!(a.map(|c| g.obj(c).counters), [0, -1]);
     assert_eq!(g.obj(own).counters, 0, "opponents only");
     assert!(!can(&g, Action::Activate(c, 0)));
 }
@@ -1640,6 +1666,19 @@ fn shadrix_silverquill_two_modes_two_players_or_none() {
     answer(&mut g, &[]);
     assert_eq!(tokens(&g, 0, "Inkling").len(), 1);
     assert_eq!(g.obj(bears).counters, 1);
+    // The third pair: seat 1 draws, seat 3's creatures grow; no Inkling.
+    let mut g = multi(4);
+    put(&mut g, 0, "Shadrix Silverquill");
+    let bears = [put(&mut g, 1, "Grizzly Bears"), put(&mut g, 3, "Grizzly Bears")];
+    advance(&mut g, at_mode);
+    let n = hands(&g);
+    act(&mut g, Mode(2));
+    act(&mut g, at(1));
+    act(&mut g, at(3));
+    answer(&mut g, &[]);
+    assert_eq!((hands(&g)[1], life(&g)), (n[1] + 1, vec![40, 39, 40, 40]));
+    assert_eq!(bears.map(|c| g.obj(c).counters), [0, 1]);
+    assert!((0..4).all(|p| tokens(&g, p, "Inkling").is_empty()));
     let mut g = game2();
     put(&mut g, 0, "Shadrix Silverquill");
     advance(&mut g, at_mode);
@@ -1754,6 +1793,343 @@ fn a_concession_takes_its_cards_out_of_an_open_choice() {
 }
 
 /// The two decisions this lane answers beside its own are as before for every other card.
+/// Passes priority until a decision is asked.
+fn until_asked(g: &mut Game) {
+    let mut guard = 0;
+    while g.decision.is_none() {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+}
+
+/// Plays on to the combat damage step with a trigger on the stack.
+fn to_damage(g: &mut Game) {
+    advance(g, |g| g.step == Step::CombatDamage && !g.items.is_empty());
+}
+
+// Seat 0's spells and abilities resolve on seat 2's turn (as if cast with flash), where "from the
+// active player" (2, 3, 0, 1) and "from you" or "from the next opponent" are different orders.
+#[test]
+fn the_order_on_another_players_turn() {
+    let from_active = [2, 3, 1];
+    for (name, order) in [
+        ("Rejoin the Fight", vec![1, 2, 3]),
+        ("Manifold Insights", vec![1, 2, 3]),
+        ("Dredge the Mire", from_active.to_vec()),
+        ("Mire in Misery", from_active.to_vec()),
+        ("Druid of Purification", vec![0, 1, 2, 3]),
+        ("Fortunate Few", vec![0, 2, 3, 1]), // you, then from the player whose turn it is
+        ("Divine Reckoning", vec![2, 3, 0, 1]),
+        ("Sadistic Shell Game", vec![1, 2, 3, 0]),
+    ] {
+        let mut g = multi(4);
+        for p in 0..4 {
+            for c in ["Grizzly Bears", "Serra Angel", "Sol Ring"] {
+                put(&mut g, p, c);
+            }
+            for _ in 0..5 {
+                graveyard(&mut g, p, "Savannah Lions");
+                top(&mut g, p, "Memnite");
+            }
+        }
+        let c = hand(&mut g, 0, name);
+        act(&mut g, Action::Cast(c));
+        g.active = 2;
+        let log = answer(&mut g, &[]);
+        let asked: Vec<usize> = log
+            .iter()
+            .filter(|a| a.kind.starts_with("W4cP3"))
+            .map(|a| a.seat)
+            .collect();
+        assert_eq!(asked, order, "{name}");
+    }
+}
+
+// CR 508.5, 510.3a: the trigger's player stays the same once the attacker is gone. Seat 1 is next in
+// turn order and would be asked if the engine had to guess.
+#[test]
+fn the_defending_player_is_known_once_the_attacker_is_gone() {
+    // Killmonger tramples over a deathtouch blocker and dies.
+    let mut g = multi(4);
+    let km = put(&mut g, 0, "Killmonger, Ruthless Usurper");
+    let cards = [1, 2, 3].map(|p| [put(&mut g, p, "Sol Ring"), put(&mut g, p, "Arcane Signet")]);
+    let rats = put(&mut g, 2, "Typhoid Rats");
+    attack(&mut g, km, 2);
+    answer(&mut g, &[]);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(2)));
+    act(
+        &mut g,
+        Action::Block {
+            blocker: rats,
+            attacker: km,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    to_damage(&mut g);
+    assert!(dead(&g, km) && g.players[2].life < 40);
+    let log = answer(&mut g, &[(2, Pick(cards[1][1]))]);
+    assert_eq!(seats_asked(&log, "W4cP3Sacrifice"), [2]);
+    assert!(dead(&g, cards[1][1]) && here(&g, cards[1][0]));
+    assert!([cards[0], cards[2]].concat().iter().all(|&c| here(&g, c)));
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    // Drana is killed with her trigger waiting.
+    let mut g = multi(4);
+    let drana = put(&mut g, 0, "Drana, the Last Bloodchief");
+    let own = [
+        graveyard(&mut g, 0, "Grizzly Bears"),
+        graveyard(&mut g, 0, "Serra Angel"),
+    ];
+    attack(&mut g, drana, 2);
+    let log = cast(&mut g, "Murder", &[(0, on_card(drana)), (2, Pick(own[0]))]);
+    assert_eq!(seats_asked(&log, "W4cP3Pick"), [2]);
+    assert!(dead(&g, drana) && here(&g, own[0]) && dead(&g, own[1]));
+    // The Shuttle is destroyed; what you take still attacks that player.
+    let mut g = multi(4);
+    let shuttle = put(&mut g, 0, "Midnight Crusader Shuttle");
+    let crew = put(&mut g, 0, "Colossal Dreadmaw");
+    put(&mut g, 1, "Grizzly Bears");
+    let a = [put(&mut g, 2, "Grizzly Bears"), put(&mut g, 2, "Serra Angel")];
+    act(&mut g, Action::ActivateWith(shuttle, 0, crew));
+    answer(&mut g, &[]);
+    attack(&mut g, shuttle, 2);
+    let answers = [(0, on_card(shuttle)), (2, Mode(1)), (0, Pick(a[1]))];
+    let log = cast(&mut g, "Disenchant", &answers);
+    assert_eq!(seats_asked(&log, "W4cP3Villainous"), [2]);
+    assert!(dead(&g, shuttle) && g.obj(a[1]).controller == 0);
+    assert!(g.combat.as_ref().unwrap().attacked.contains(&(a[1], 2)));
+}
+
+// Removed from combat but still on the battlefield: the pump counts the same player's artifacts.
+#[test]
+fn killmonger_removed_from_combat_counts_the_player_he_attacked() {
+    let mut g = multi(4);
+    let km = put(&mut g, 0, "Killmonger, Ruthless Usurper");
+    for _ in 0..3 {
+        put(&mut g, 1, "Ornithopter");
+    }
+    put(&mut g, 2, "Sol Ring");
+    attack(&mut g, km, 2);
+    let combat = g.combat.as_mut().unwrap();
+    combat.attackers.clear();
+    combat.attacked.clear();
+    answer(&mut g, &[]);
+    assert_eq!(g.power(km), 4);
+}
+
+// The damage takes seat 2 out of the game before the trigger resolves.
+#[test]
+fn the_damaged_player_is_out_before_the_trigger_resolves() {
+    let mut g = multi(4);
+    let km = put(&mut g, 0, "Killmonger, Ruthless Usurper");
+    let others: Vec<ObjId> = [1, 1, 3, 3].map(|p| put(&mut g, p, "Sol Ring")).to_vec();
+    for _ in 0..2 {
+        put(&mut g, 2, "Memnite");
+    }
+    g.players[2].life = 1;
+    attack(&mut g, km, 2);
+    to_damage(&mut g);
+    assert!(g.players[2].lost);
+    assert!(answer(&mut g, &[]).is_empty(), "nobody sacrifices in their place");
+    assert!(others.iter().all(|&c| here(&g, c)));
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    // A villainous choice is made by another opponent, named by you (CR 800.4g); "they" are gone.
+    for choice in [Mode(0), Mode(1)] {
+        let mut g = multi(4);
+        let base = put(&mut g, 0, "Damocles Base, Sword of Kang");
+        let crew = put(&mut g, 0, "Colossal Dreadmaw");
+        let bears = [1, 3].map(|p| put(&mut g, p, "Grizzly Bears"));
+        g.players[2].life = 1;
+        act(&mut g, Action::ActivateWith(base, 0, crew));
+        answer(&mut g, &[]);
+        attack(&mut g, base, 2);
+        to_damage(&mut g);
+        assert!(g.players[2].lost);
+        let (had, gone) = (hands(&g)[0], g.players[2].life);
+        let log = answer(&mut g, &[(0, ChoosePlayer(3)), (3, choice)]);
+        assert_eq!(seats_asked(&log, "W4cP3Opponent"), [0]);
+        assert_eq!(seats_asked(&log, "W4cP3Villainous"), [3]);
+        let drawn = if choice == Mode(1) { 2 } else { 0 };
+        assert_eq!(hands(&g)[0], had + drawn);
+        assert_eq!(life(&g), [40, 40, gone, 40], "the stand-in pays nothing");
+        assert!(bears.iter().all(|&c| here(&g, c)));
+    }
+}
+
+// CR 800.4g: the one chooser concedes at the question; you name another opponent, who chooses.
+#[test]
+fn a_lone_chooser_who_concedes_is_replaced() {
+    let asked = |g: &mut Game, kind: &str| {
+        until_asked(g);
+        assert_eq!((g.pending, kind_now(g).as_str()), (Pending::Decide(2), kind));
+        g.concede(2);
+        assert_eq!(
+            (g.pending, kind_now(g).as_str()),
+            (Pending::Decide(0), "W4cP3Opponent")
+        );
+        assert_eq!(g.legal_actions(), [ChoosePlayer(1), ChoosePlayer(3)]);
+    };
+    // Terrapact Intimidator: either answer.
+    for (seat, a, landers, counters) in [(1, Yes, 2, 0), (3, No, 0, 2)] {
+        let mut g = multi(4);
+        let c = hand(&mut g, 0, "Terrapact Intimidator");
+        act(&mut g, Action::Cast(c));
+        while !matches!(g.pending, Pending::ChooseTarget(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, at(2));
+        asked(&mut g, "W4cP3Offer");
+        let log = answer(&mut g, &[(0, ChoosePlayer(seat)), (seat, a)]);
+        assert_eq!(seats_asked(&log, "W4cP3Offer"), [seat]);
+        assert_eq!(
+            (tokens(&g, 0, "Lander").len(), g.obj(c).counters),
+            (landers, counters)
+        );
+    }
+    // Combustible Gearhulk: the stand-in declines, and the damage was meant for the one who left.
+    let mut g = multi(4);
+    for _ in 0..3 {
+        top(&mut g, 0, "Serra Angel");
+    }
+    let c = hand(&mut g, 0, "Combustible Gearhulk");
+    act(&mut g, Action::Cast(c));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, at(2));
+    asked(&mut g, "W4cP3Offer");
+    answer(&mut g, &[(0, ChoosePlayer(3)), (3, No)]);
+    assert_eq!([0, 1, 3].map(|p| g.players[p].life), [40; 3]);
+    assert_eq!(g.players[0].graveyard.len(), 3);
+    // Drana.
+    let mut g = multi(4);
+    let drana = put(&mut g, 0, "Drana, the Last Bloodchief");
+    let own = [
+        graveyard(&mut g, 0, "Grizzly Bears"),
+        graveyard(&mut g, 0, "Serra Angel"),
+    ];
+    attack(&mut g, drana, 2);
+    asked(&mut g, "W4cP3Pick");
+    answer(&mut g, &[(0, ChoosePlayer(3)), (3, Pick(own[1]))]);
+    assert!(dead(&g, own[0]) && here(&g, own[1]));
+    // Damocles Base.
+    let mut g = multi(4);
+    let base = put(&mut g, 0, "Damocles Base, Sword of Kang");
+    let crew = put(&mut g, 0, "Colossal Dreadmaw");
+    act(&mut g, Action::ActivateWith(base, 0, crew));
+    answer(&mut g, &[]);
+    attack(&mut g, base, 2);
+    to_damage(&mut g);
+    asked(&mut g, "W4cP3Villainous");
+    let had = hands(&g)[0];
+    answer(&mut g, &[(0, ChoosePlayer(1)), (1, Mode(1))]);
+    assert_eq!(hands(&g)[0], had + 2);
+    assert_eq!([0, 1, 3].map(|p| g.players[p].life), [40; 3]);
+}
+
+// With no creature card for Drana, nobody is named in place of a defending player who left.
+#[test]
+fn nobody_is_named_when_there_is_nothing_to_choose() {
+    let mut g = multi(4);
+    let drana = put(&mut g, 0, "Drana, the Last Bloodchief");
+    attack(&mut g, drana, 2);
+    g.concede(2);
+    assert!(answer(&mut g, &[]).is_empty());
+}
+
+// CR 701.20a: revealed cards are known to everyone, so a search copy keeps them as they are.
+#[test]
+fn a_search_copy_keeps_the_revealed_cards() {
+    let names = ["Serra Angel", "Shock", "Lightning Bolt", "Memnite", "Sol Ring"];
+    let mut g = multi(4);
+    let t = names.map(|n| top(&mut g, 0, n));
+    let kept = |g: &Game, viewer: usize| {
+        for seed in 0..8 {
+            let mut h = g.clone();
+            h.determinize(viewer, seed);
+            for (&c, name) in t.iter().zip(names) {
+                assert_eq!(h.def_of(c).name, name, "viewer {viewer}, seed {seed}");
+            }
+        }
+    };
+    let c = hand(&mut g, 0, "Fact or Fiction");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g);
+    assert_eq!(kind_now(&g), "W4cP3Opponent");
+    kept(&g, 0);
+    act(&mut g, ChoosePlayer(1));
+    assert_eq!(kind_now(&g), "SplitPiles");
+    kept(&g, 1);
+    for _ in 0..5 {
+        act(&mut g, Yes);
+    }
+    assert_eq!(kind_now(&g), "ChoosePile");
+    kept(&g, 0);
+}
+
+// What a view can show of an open choice (`W4cP3State::shown`).
+#[test]
+fn an_open_choice_shows_its_cards_choices_and_kind() {
+    let mut g = multi(4);
+    assert!(g.w4cp3.shown().is_none());
+    let t = ["Serra Angel", "Shock", "Lightning Bolt", "Memnite"].map(|n| top(&mut g, 0, n));
+    let c = hand(&mut g, 0, "Manifold Insights");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g);
+    act(&mut g, Pick(t[1]));
+    let s = g.w4cp3.shown().unwrap();
+    assert_eq!(s.cards.len(), 10, "the lands too");
+    assert!(t.iter().all(|c| s.cards.contains(c)));
+    assert_eq!((s.choices, s.seat), (vec![(1, t[1])], Some(2)));
+    assert_eq!(s.kind.as_deref(), Some("nonland"));
+    answer(&mut g, &[]);
+    assert!(g.w4cp3.shown().is_none() && g.w4cp3.cards().is_empty());
+    // Tragic Arrogance: the kind, and for whom.
+    let mut g = multi(4);
+    for name in ["Sol Ring", "Arcane Signet", "Grizzly Bears", "Serra Angel"] {
+        put(&mut g, 3, name);
+    }
+    let c = hand(&mut g, 0, "Tragic Arrogance");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g);
+    for kind in ["artifact", "creature"] {
+        let s = g.w4cp3.shown().unwrap();
+        assert_eq!((s.kind.as_deref(), s.seat), (Some(kind), Some(3)));
+        let a = first(&g);
+        act(&mut g, a);
+    }
+    // Seize the Spotlight: the answers so far.
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Seize the Spotlight");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g);
+    act(&mut g, Mode(1));
+    let s = g.w4cp3.shown().unwrap();
+    assert_eq!((s.answers, s.seat, s.kind), (vec![(1, 1)], Some(2), None));
+}
+
+// CR 800.4a: an Elf already picked leaves with its owner, so another has to be tapped.
+#[test]
+fn an_elf_that_left_doesnt_pay() {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "High Perfect Morcant");
+    let own = [0; 3].map(|_| put(&mut g, 0, "Elvish Mystic"));
+    let borrowed = put(&mut g, 2, "Elvish Mystic");
+    g.objects[borrowed.0 as usize].controller = 0;
+    act(&mut g, Action::Activate(c, 0));
+    act(&mut g, Pick(borrowed));
+    act(&mut g, Pick(own[0]));
+    g.concede(2);
+    assert_eq!(g.pending, Pending::Decide(0));
+    assert!(!can(&g, Pick(borrowed)));
+    act(&mut g, Pick(own[1]));
+    assert_eq!(g.pending, Pending::Decide(0), "only two so far");
+    assert!(g.items.is_empty() && own.iter().all(|&x| !g.obj(x).tapped));
+    act(&mut g, Pick(own[2]));
+    assert_eq!(g.items.len(), 1);
+    assert!(own.iter().all(|&x| g.obj(x).tapped) && !g.obj(c).tapped);
+}
+
 #[test]
 fn existing_piles_and_modal_triggers_are_unchanged() {
     // This lane's piles first, so anything they left behind would show.

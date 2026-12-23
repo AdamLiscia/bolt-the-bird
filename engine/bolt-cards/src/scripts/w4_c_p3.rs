@@ -110,7 +110,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 const SACRIFICE: &[Effect] = &[sacrifice(W4cP3Who::ThatPlayer, W4cP3What::NontokenCreature)];
-                const LOSE: &[Effect] = &[Effect::LoseLife { who: Who::DefendingPlayer, n: 2 }, Effect::Draw { who: Who::You, n: 2 }];
+                const LOSE: &[Effect] = &[p3(W4cP3Effect::ThatPlayerLosesLife(2)), Effect::Draw { who: Who::You, n: 2 }];
                 let choice = p3(W4cP3Effect::Villainous { a: SACRIFICE, b: LOSE });
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![choice]);
                 crew(d, 3);
@@ -202,7 +202,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let spare = W4cP3Pick {
                     distinct: true,
-                    ..pick(W4cP3Who::EachFromYou, W4cP3From::NotTheirs(W4cP3What::Nonland), W4cP3Then::DestroyOtherNonland)
+                    ..pick(W4cP3Who::YouThenOthers, W4cP3From::NotTheirs(W4cP3What::Nonland), W4cP3Then::DestroyOtherNonland)
                 };
                 spell(d, vec![], vec![p3(W4cP3Effect::Pick(spare))]);
             },

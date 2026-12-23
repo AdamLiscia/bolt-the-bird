@@ -103,7 +103,9 @@ pub use game::w3c_e::{
     W3cEAfter, W3cECards, W3cEEffect, W3cEExt, W3cEFrom, W3cEGrant, W3cEGranted, W3cEMana, W3cEMv, W3cEN,
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
-pub use game::w4c_p3::{W4cP3Effect, W4cP3From, W4cP3Keep, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
+pub use game::w4c_p3::{
+    W4cP3Effect, W4cP3From, W4cP3Keep, W4cP3Pick, W4cP3Shown, W4cP3Then, W4cP3What, W4cP3Who,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

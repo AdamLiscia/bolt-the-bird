@@ -8,6 +8,10 @@
 //! - The seat named by the card chooses, in turn order from the active player (CR 101.4) or from
 //!   the player the card names; what was chosen earlier is public ([`W4cP3State::choices`]). Only
 //!   with exactly one legal choice is nobody asked.
+//! - A lone chooser who has left the game is replaced by another opponent, whom the controller names
+//!   (CR 800.4g); "that player" and "they" in the result stay the one who left.
+//! - This lane's attack and combat damage triggers note their player as they are made
+//!   (`w4cp3_note_player`), so it stays right once the attacker or that player is gone.
 //! - The results happen together, after the last choice. Permanents with triggered abilities are
 //!   moved last, so that they see the others leave (CR 603.10a).
 //! - A forced sacrifice offers only what can be sacrificed (`Game::cant_be_sacrificed`, CR 701.21);
@@ -47,6 +51,27 @@ pub enum W4cP3What {
     Planeswalker,
 }
 
+impl W4cP3What {
+    /// The kind in words, for a view ("nonlegendary creature").
+    pub fn name(self) -> String {
+        match self {
+            W4cP3What::Any => "any".into(),
+            W4cP3What::Artifact => "artifact".into(),
+            W4cP3What::ArtifactOrEnchantment => "artifact or enchantment".into(),
+            W4cP3What::Creature => "creature".into(),
+            W4cP3What::CreatureNot(s) => format!("non-{s} creature"),
+            W4cP3What::CreatureOf(s) => format!("{s} creature"),
+            W4cP3What::CreatureOrEnchantment => "creature or enchantment".into(),
+            W4cP3What::Enchantment => "enchantment".into(),
+            W4cP3What::Land => "land".into(),
+            W4cP3What::NontokenCreature => "nontoken creature".into(),
+            W4cP3What::NonlegendaryCreature => "nonlegendary creature".into(),
+            W4cP3What::Nonland => "nonland".into(),
+            W4cP3What::Planeswalker => "planeswalker".into(),
+        }
+    }
+}
+
 /// Who chooses, or is chosen for, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cP3Who {
@@ -55,6 +80,8 @@ pub enum W4cP3Who {
     Each,
     /// "Starting with you, each player."
     EachFromYou,
+    /// You, then each other player from the active player (Fortunate Few's ruling; CR 101.4).
+    YouThenOthers,
     /// "Starting with the next opponent in turn order, each player."
     EachFromNextOpponent,
     /// Each opponent, in turn order from the active player.
@@ -216,6 +243,8 @@ pub enum W4cP3Effect {
     PilesFromTargets,
     /// The player in the slot puts a +1/+1 counter on each creature they control.
     SlotPlayerCountersEach(u8),
+    /// "They lose N life": the player the trigger is about, if they're still in the game.
+    ThatPlayerLosesLife(i32),
     /// Goes on with the run (the engine's own).
     Continue,
 }
@@ -228,7 +257,7 @@ struct Run {
     left: Vec<PlayerId>,
     /// Every seat of the effect.
     seats: Vec<PlayerId>,
-    /// "An opponent": named by the controller.
+    /// "An opponent": named by the controller, also in place of a chooser who left (CR 800.4g).
     name_opponent: bool,
     /// The seat `round`, `count` and `current` belong to.
     seat: Option<PlayerId>,
@@ -262,6 +291,73 @@ impl W4cP3State {
             r.picks.iter().copied().chain(now).collect()
         })
     }
+
+    /// The cards the open run is about, revealed or exiled face up.
+    pub fn cards(&self) -> &[ObjId] {
+        self.run.as_ref().map_or(&[], |r| &r.cards[..])
+    }
+
+    /// What every player knows about the choice being made, for a view; `None` with none open.
+    pub fn shown(&self) -> Option<W4cP3Shown> {
+        let r = self.run.as_ref()?;
+        let what = match r.task {
+            W4cP3Effect::Keep(k) => k.keep.get(r.round).map(|e| e.0),
+            W4cP3Effect::Pick(k)
+            | W4cP3Effect::RevealThenPick(_, k)
+            | W4cP3Effect::ExileUntilNonlandThenPick(k) => Some(match k.from {
+                W4cP3From::GreatestPower => W4cP3What::Creature,
+                W4cP3From::Controls(w)
+                | W4cP3From::NotYours(w)
+                | W4cP3From::NotTheirs(w)
+                | W4cP3From::YourGraveyard(w)
+                | W4cP3From::TheirGraveyard(w)
+                | W4cP3From::Cards(w) => w,
+            }),
+            _ => None,
+        };
+        Some(W4cP3Shown {
+            cards: r.cards.clone(),
+            choices: self.choices(),
+            answers: r.answers.clone(),
+            kind: what.map(W4cP3What::name),
+            seat: r.left.first().or(r.seats.first()).copied(),
+        })
+    }
+}
+
+/// The public state of an open choice ([`W4cP3State::shown`]). Nothing here is hidden from anyone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct W4cP3Shown {
+    /// The revealed (or exiled) cards the choice is about.
+    pub cards: Vec<ObjId>,
+    /// What was chosen so far, and by or for which seat.
+    pub choices: Vec<(PlayerId, ObjId)>,
+    /// The answers so far to a question without cards: 1 yes, 0 no; or the option's number.
+    pub answers: Vec<(PlayerId, u8)>,
+    /// The kind being chosen ("artifact"), if it's a pick.
+    pub kind: Option<String>,
+    /// The seat choosing, or being chosen for. `None` while an opponent is still to be named.
+    pub seat: Option<PlayerId>,
+}
+
+impl W4cP3Effect {
+    /// Whether another opponent chooses if its one chooser has left (CR 800.4g): the choice isn't
+    /// among that player's own things, and isn't a cost (CR 800.4f).
+    fn needs_a_chooser(self) -> bool {
+        match self {
+            W4cP3Effect::Offer { .. } | W4cP3Effect::OfferTokens { .. } | W4cP3Effect::Villainous { .. } => {
+                true
+            }
+            W4cP3Effect::Pick(k) => {
+                let theirs = matches!(
+                    k.from,
+                    W4cP3From::Controls(_) | W4cP3From::GreatestPower | W4cP3From::TheirGraveyard(_)
+                );
+                matches!(k.who, W4cP3Who::ThatPlayer | W4cP3Who::Slot(_)) && !k.by_you && !theirs
+            }
+            _ => false,
+        }
+    }
 }
 
 fn lane(e: W4cP3Effect) -> Effect {
@@ -269,6 +365,36 @@ fn lane(e: W4cP3Effect) -> Effect {
 }
 
 impl Game {
+    /// More than two players: this lane's triggers of `a` waiting from `start` on (it attacked, or
+    /// dealt combat damage to a player) are about its defending player (CR 508.5), whatever happens
+    /// to either before they resolve. Other cards' triggers are left as they are.
+    pub(super) fn w4cp3_note_player(&mut self, start: usize, a: ObjId) {
+        if self.n_players() == 2 || self.triggered.len() <= start {
+            return;
+        }
+        let mine: Vec<bool> = self
+            .def_of(a)
+            .triggers
+            .iter()
+            .map(|t| {
+                t.ability
+                    .effects
+                    .iter()
+                    .any(|e| matches!(e, Effect::LaneW4cP3(_)))
+            })
+            .collect();
+        if !mine.contains(&true) {
+            return;
+        }
+        let q = self.defending_player(a);
+        for t in &mut self.triggered[start..] {
+            let StackKind::Trigger(n) = t.kind else { continue };
+            if t.source == a && mine.get(n) == Some(&true) {
+                t.about.get_or_insert(q);
+            }
+        }
+    }
+
     fn w4cp3_is(&self, c: ObjId, what: W4cP3What) -> bool {
         let t = if self.obj(c).zone == Zone::Battlefield {
             self.types_of(c)
@@ -298,6 +424,9 @@ impl Game {
             W4cP3Who::You => vec![you],
             W4cP3Who::Each => self.apnap().collect(),
             W4cP3Who::EachFromYou => std::iter::once(you).chain(self.opponents(you)).collect(),
+            W4cP3Who::YouThenOthers => std::iter::once(you)
+                .chain(self.apnap().filter(|&q| q != you))
+                .collect(),
             W4cP3Who::EachFromNextOpponent => self.opponents(you).chain(std::iter::once(you)).collect(),
             W4cP3Who::Opponents => self.apnap().filter(|&q| q != you).collect(),
             W4cP3Who::OpponentsFromNext => self.opponents(you).collect(),
@@ -362,6 +491,13 @@ impl Game {
                     if total > 0 && !self.has_left(q) {
                         self.deal_damage(item.source, Target::Player(q), total as i32);
                     }
+                }
+                return;
+            }
+            W4cP3Effect::ThatPlayerLosesLife(n) => {
+                let q = self.damaged_player(item);
+                if !self.has_left(q) {
+                    self.lose_life(q, n);
                 }
                 return;
             }
@@ -435,7 +571,7 @@ impl Game {
                 task: e,
                 left: seats.clone(),
                 seats,
-                name_opponent: who == W4cP3Who::AnOpponent,
+                name_opponent: who == W4cP3Who::AnOpponent || e.needs_a_chooser(),
                 seat: None,
                 round: 0,
                 count: 0,
@@ -465,8 +601,14 @@ impl Game {
         if r.name_opponent && r.seats.is_empty() {
             // None named yet, or the one named left before choosing: another opponent chooses.
             let split = r.piles[0].len() + r.piles[1].len();
-            let done = !r.picks.is_empty() || split > 0 && split == r.cards.len();
+            let done = !r.picks.is_empty() || !r.answers.is_empty() || split > 0 && split == r.cards.len();
             if !done {
+                if let W4cP3Effect::Pick(k) = r.task {
+                    let none = self.w4cp3_options(item, &r, &k, item.controller).is_empty();
+                    if k.who != W4cP3Who::AnOpponent && none {
+                        return; // nothing to choose from: nobody is named
+                    }
+                }
                 r.piles = [Vec::new(), Vec::new()];
                 let opponents: Vec<PlayerId> = self.opponents(item.controller).collect();
                 match opponents.as_slice() {
@@ -1025,6 +1167,10 @@ impl Game {
         let Some((sub, _)) = self.activated_of(source, n).w4c_p3_tap else {
             return Vec::new();
         };
+        let o = self.obj(source);
+        if o.zone != Zone::Battlefield || o.controller != p {
+            return Vec::new(); // it left with its owner
+        }
         self.permanents(p)
             .filter(|&c| !self.obj(c).tapped && self.has_subtype(c, sub))
             .collect()
@@ -1051,6 +1197,9 @@ impl Game {
             return self.give_priority(p); // nothing was paid
         };
         chosen.push(c);
+        // One that left (with its owner, CR 800.4a) since it was picked doesn't count.
+        let can = self.w4cp3_tappable(p, source, n);
+        chosen.retain(|x| can.contains(x));
         let need = self.activated_of(source, n).w4c_p3_tap.map_or(0, |t| t.1);
         if chosen.len() < need as usize {
             return self.ask(p, Decision::W4cP3TapForCost { source, n, chosen });

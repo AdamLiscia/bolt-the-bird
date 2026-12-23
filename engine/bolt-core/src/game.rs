@@ -8382,6 +8382,7 @@ impl Game {
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
+        pinned.extend(self.w4cp3.cards()); // revealed or exiled face up (game/w4c_p3.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -17668,6 +17669,7 @@ impl Game {
                 });
             }
         }
+        self.w4cp3_note_player(before, c); // lane P3's own triggers (game/w4c_p3.rs)
         let zcc_now = self.obj(c).zcc;
         for (g, z, src, n, t) in self.granted_attack.clone() {
             if g == c && z == zcc_now && t == turn {
@@ -41968,6 +41970,7 @@ impl Game {
             }
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
+            self.w4cp3_note_player(before, a); // lane P3's own triggers (game/w4c_p3.rs)
             for t in &mut self.triggered[before..] {
                 t.amount = amount;
             }
