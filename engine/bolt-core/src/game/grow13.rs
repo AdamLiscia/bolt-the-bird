@@ -76,8 +76,6 @@ pub enum G13PickKind {
     ChooseType,
     /// Plague of Vermin: `Mode(i)`, how much life `player` pays this time around.
     PayLife,
-    /// Empower Jace: the Jace token you control that gets the loyalty counters.
-    JaceToken,
 }
 
 /// A run of `Pick`s from `cards` (each at most once), up to `max`, with `No` to stop when
@@ -108,8 +106,6 @@ pub struct G13Pick {
     pub paid: Vec<i32>,
     pub any_paid: bool,
     pub next: Vec<PlayerId>,
-    /// Empower Jace: the loyalty counters to put.
-    pub n: u8,
 }
 
 impl G13Pick {
@@ -138,7 +134,6 @@ impl G13Pick {
             paid: Vec::new(),
             any_paid: false,
             next: Vec::new(),
-            n: 0,
         }
     }
 }
@@ -429,13 +424,6 @@ impl Game {
                     }
                 }
             }
-            G13PickKind::JaceToken => {
-                if let Some(&j) = k.chosen.first() {
-                    if self.obj(j).zone == Zone::Battlefield {
-                        self.obj_mut(j).loyalty += k.n as i32;
-                    }
-                }
-            }
         }
     }
 
@@ -574,28 +562,15 @@ impl Game {
                 }
             }
             G13Effect::EmpowerJace { n, def } => {
-                let jaces: Vec<ObjId> = self
-                    .permanents(p)
-                    .filter(|&x| {
-                        self.is_token(x) && self.types_of(x).planeswalker && self.has_subtype(x, "Jace")
-                    })
-                    .collect();
-                match jaces.len() {
-                    0 => {
-                        self.create_token(p, def);
-                        let made = self.last_created.clone();
-                        for j in made {
-                            if self.obj(j).zone == Zone::Battlefield {
-                                self.obj_mut(j).loyalty += n as i32;
-                            }
-                        }
-                    }
-                    1 => self.obj_mut(jaces[0]).loyalty += n as i32,
-                    _ => {
-                        let mut k = G13Pick::new(G13PickKind::JaceToken, src, p, jaces, 1, false);
-                        k.n = n;
-                        self.g13_start(k);
-                    }
+                // Its two halves (game/w4c_want1.rs), before the rest of this spell or ability.
+                let token = Effect::LaneW4cWant1(W4cWant1Effect::JaceIfNone { def });
+                let counters = Effect::LaneW4cWant1(W4cWant1Effect::LoyaltyOnJace { n: Some(n.into()) });
+                if let Some(r) = self.resolving.as_mut() {
+                    r.remaining.push_front(counters);
+                    r.remaining.push_front(token);
+                } else {
+                    self.run_effect(item, legal, token);
+                    self.run_effect(item, legal, counters);
                 }
             }
             G13Effect::ReanimateArtifactsCreaturesMvX => {

@@ -1,3 +1,26 @@
 # Push 4 core, lane want1: seven new cards (Jace, Reality Sculptor; Overwrite the Multiverse; Jace's Machinations;
-# Chandra, Chill of Compliance; Loyal Tutor; Countersculpt; Way of the Mind Sculptor). No card that was live
-# changes: every hook reads only what these cards set.
+# Chandra, Chill of Compliance; Loyal Tutor; Countersculpt; Way of the Mind Sculptor). Their hooks read only what
+# these cards set. The live cards that change are the older ones that empower Jace (now the same code as the new
+# ones, game/w4c_want1.rs), and only with Doubling Season, Lae'zel, Vlaakith's Champion or Vorinclex, Monstrous
+# Raider in play, or an effect that stops counters. The question which Jace token is now asked with the reason
+# `W4cWant1Jace` instead of `G13Pick`; the answers are the same.
+Fatehold Charm	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Plan for All Outcomes	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Way of the Necromancer	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Campus Crier	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Way of the Wildspeaker	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Way of the Healer	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Way of the Mentor	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Arcane Amphisbaena	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Tam's Resistance	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Vraska's Final Mercy	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Way of the Pyromancer	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Hexhaven Battalion	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Theorist's Proxy	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Way of the Warlord	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Mindseeker Oculus	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Academic Ascent	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Protege's Awakening	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+No Admittance	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Keeper of the Quiet Hour	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
+Way of the Deathbringer	Empower Jace: with Doubling Season only the Jace token you choose gets the counters; Doubling Season, Lae'zel and Vorinclex change their number
