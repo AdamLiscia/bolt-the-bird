@@ -13,7 +13,7 @@
 use super::w3c_p::NO_PICK;
 use super::*;
 
-fn is_spell(i: &StackItem) -> bool {
+pub(super) fn is_spell(i: &StackItem) -> bool {
     matches!(i.kind, StackKind::Spell | StackKind::SpellCopy)
 }
 
@@ -112,7 +112,8 @@ impl Game {
             })
             .collect();
         let mut v = self.w4cb26_choices(f, it.controller, x);
-        v.retain(|n| !taken.contains(n));
+        // (Nor itself, CR 115.5; an equal one beside it is the same choice.)
+        v.retain(|n| !taken.contains(n) && self.items[*n] != *it);
         v
     }
 

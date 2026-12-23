@@ -11487,10 +11487,12 @@ impl Game {
             .into_iter()
             .filter(|&t| self.slot_ok(it, &f, t))
             .filter(|&t| {
-                self.w4cb26_new_target(it, &f, t)
-                    .unwrap_or_else(|| !it.targets.contains(&chosen(t)))
+                self.w4cb26_new_target(it, &f, t).unwrap_or_else(|| {
+                    // CR 115.5: a spell isn't a target for itself; an ability isn't its source.
+                    let itself = t == Target::Object(it.source) && w4c_bugs26::is_spell(it);
+                    !itself && !it.targets.contains(&chosen(t))
+                })
             })
-            .filter(|&t| t != Target::Object(it.source))
             .collect()
     }
 
@@ -28175,6 +28177,11 @@ impl Game {
         }
         (0..self.items[item].targets.len())
             .filter(|&k| self.new_target_options(item, k).contains(&Target::Object(source)))
+            // Where abilities are targeted, `source` names one of its own: not "this creature".
+            .filter(|&k| {
+                let a = self.ability_of(&self.items[item]);
+                a.targets.get(k).is_some_and(|f| !f.abilities)
+            })
             .map(|k| k as u8)
             .collect()
     }
