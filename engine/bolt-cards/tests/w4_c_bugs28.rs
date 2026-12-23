@@ -312,7 +312,10 @@ fn look(g: &Game, id: ObjId) -> String {
         (0, 0)
     };
     format!(
-        "{:?} tapped {} creature {creature} {size:?} {:?} counters {} {} loyalty {} level {} attached {} shields {}",
+        "{} of {} prepared {} {:?} tapped {} creature {creature} {size:?} {:?} counters {} {} loyalty {} level {} attached {} shields {}",
+        g.def_of(id).name,
+        o.controller,
+        g.is_prepared(id),
         o.zone,
         o.tapped,
         g.keywords(id),
@@ -1350,6 +1353,521 @@ fn a_creature_is_last_known_with_its_own_static_bonus() {
             assert_eq!((o.last_power, o.last_toughness), (size, size), "{n} seats");
             let drawn = g.players[0].hand.len() as i32 - cards;
             assert_eq!((drawn, life(&g)[0] - start), (size, size), "{n} seats");
+        }
+    }
+}
+
+// ---- Lane bugs39: "this permanent" in the lanes' own action enums (CR 400.7) ----
+
+fn action_cases() -> Vec<Case> {
+    let case = |effect, card, start: fn(&mut Game, ObjId)| Case {
+        effect,
+        card,
+        before: nothing,
+        start,
+        how: Blink::Scrollshift,
+        quiet: true,
+    };
+    fn with_x(g: &mut Game, id: ObjId, want: u8) {
+        let a = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(*a, Action::ActivateX { id: i, x, .. } if i == id && x == want))
+            .expect("the ability with that X");
+        act(g, a);
+    }
+    vec![
+        case("MonstrosityX", "Hydra Broodmaster", |g, id| with_x(g, id, 1)),
+        case("BecomeCopyOfSlotWithFlying", "Likeness Looter", |g, id| {
+            graveyard(g, 0, "Grizzly Bears");
+            with_x(g, id, 2);
+        }),
+        Case {
+            how: Blink::GhostlyFlicker,
+            ..case("SourceBecomesCopyOfSlot", "Thespian's Stage", |g, id| {
+                activate(g, id);
+                let forest = named(g, 0, "Forest")[0];
+                act(g, Action::Target(Target::Object(forest)));
+                g.objects[id.0 as usize].tapped = false; // its cost isn't what's compared
+            })
+        },
+        case("SourceToPlayerOnRight", "Bucknard's Everfull Purse", |g, id| {
+            activate(g, id);
+            g.objects[id.0 as usize].tapped = false;
+        }),
+        case("SourceToTargetWithCounter", "Jinxed Choker", next_upkeep), // its end step comes first
+        case("RiskyMoveUpkeep", "Risky Move", next_upkeep),
+        case("BecomePrepared", "Encouraging Aviator // Jump", |g, id| {
+            attack_with(g, id);
+            g.objects[id.0 as usize].tapped = false;
+        }),
+        Case {
+            before: |g, id| g.objects[id.0 as usize].kind_counters = 2,
+            ..case("W3cHEffect::Remove", "Divine Intervention", next_upkeep)
+        },
+        Case {
+            how: Blink::GhostlyFlicker,
+            ..case("CumulativeUpkeepPayLife", "Glacial Chasm", next_upkeep)
+        },
+    ]
+}
+
+#[test]
+fn an_action_about_its_source_does_nothing_to_the_new_object() {
+    does_nothing_to_the_new_object(action_cases);
+}
+
+#[test]
+fn an_action_about_its_source_works_while_the_source_stays() {
+    works_while_the_source_stays(action_cases);
+}
+
+/// Resolves everything, with "no" where that's an answer: how many decisions were asked.
+fn asked(g: &mut Game) -> usize {
+    let mut n = 0;
+    run(g, |g| {
+        n += usize::from(matches!(g.pending, Pending::Decide(_)));
+        no_or_first(g)
+    });
+    n
+}
+
+/// What an ability asks about its source isn't asked once that is gone: the new object has its own.
+#[test]
+fn nothing_is_asked_about_a_source_that_became_a_new_object() {
+    fn ready_again(g: &mut Game, id: ObjId) {
+        // What the new object's own trigger used is there again for the old one's.
+        for x in named(g, 0, "Bloodthirsty Blade") {
+            g.objects[x.0 as usize].attached_to = None;
+        }
+        for x in named(g, 0, "Grizzly Bears") {
+            g.objects[x.0 as usize].counters = 2;
+        }
+        if g.def_of(id).name == "Forgotten Ancient" {
+            g.objects[id.0 as usize].counters = 2;
+        }
+    }
+    let rows = [
+        ("Heavenly Blademaster", 2, Blink::Scrollshift),
+        ("Aetherborn Marauder", 2, Blink::Scrollshift),
+        ("Yuffie, Materia Hunter", 2, Blink::Scrollshift),
+        ("Forgotten Ancient", 2, Blink::Scrollshift),
+        ("Darigaaz's Caldera", 2, Blink::GhostlyFlicker),
+        // Two players: the only opponent is chosen without asking.
+        ("Stalking Leonin", 4, Blink::Scrollshift),
+    ];
+    for n in [2, 4] {
+        for &(name, seats, how) in rows.iter().filter(|r| r.1 <= n) {
+            for blinked in [false, true] {
+                supported(name);
+                let what = format!("{n} of {seats} seats: {name}, blinked {blinked}");
+                let mut g = multi(n);
+                put(&mut g, 0, "Bloodthirsty Blade");
+                put(&mut g, 0, "Grizzly Bears");
+                let stone = put(&mut g, 1, "Mind Stone");
+                let id = match name {
+                    "Forgotten Ancient" => {
+                        let id = put(&mut g, 0, name);
+                        ready_again(&mut g, id);
+                        next_upkeep(&mut g, id);
+                        id
+                    }
+                    "Darigaaz's Caldera" => {
+                        let id = hand(&mut g, 0, name);
+                        act(&mut g, Action::PlayLand(id));
+                        until_there(&mut g, id);
+                        id
+                    }
+                    _ => {
+                        ready_again(&mut g, stone);
+                        enter(&mut g, name, answer(vec![stone]))
+                    }
+                };
+                if blinked {
+                    blink(&mut g, id, how);
+                    ready_again(&mut g, id);
+                }
+                assert_eq!(on_stack(&g, id), 1, "{what}");
+                assert_eq!(asked(&mut g) == 0, blinked, "{what}");
+            }
+        }
+    }
+}
+
+/// Job select makes a Hero whatever happened to the Equipment, but the new one stays where its own
+/// trigger put it.
+#[test]
+fn a_blinked_dragoons_lance_stays_on_its_own_hero() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Dragoon's Lance");
+            let mut g = multi(n);
+            let lance = enter(&mut g, "Dragoon's Lance", answer(vec![]));
+            let mut own = None;
+            if blinked {
+                blink(&mut g, lance, Blink::Scrollshift);
+                own = Some(tokens(&g, 0, "Hero")[0]);
+            }
+            settle(&mut g);
+            let heroes = tokens(&g, 0, "Hero");
+            assert_eq!(heroes.len(), 1 + usize::from(blinked), "{n} seats");
+            let on = g.obj(lance).attached_to.map(|a| a.0);
+            assert_eq!(on, own.or(Some(heroes[0])), "{n} seats, {blinked}");
+        }
+    }
+}
+
+#[test]
+fn a_blinked_clouds_first_trigger_attaches_nothing_to_him() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Cloud, Ex-SOLDIER");
+            let mut g = multi(n);
+            let blade = put(&mut g, 0, "Bloodthirsty Blade");
+            let cloud = enter(&mut g, "Cloud, Ex-SOLDIER", answer(vec![blade]));
+            if blinked {
+                blink(&mut g, cloud, Blink::Scrollshift);
+                g.objects[blade.0 as usize].attached_to = None;
+            }
+            settle(&mut g);
+            assert_eq!(g.obj(blade).attached_to.is_none(), blinked, "{n} seats");
+        }
+    }
+}
+
+/// The card is exiled in any case. "If this creature is tapped" asks what the old one last was (CR
+/// 608.2h), and the new one is neither untapped nor a copy.
+#[test]
+fn a_blinked_eater_or_doppelganger_still_exiles_the_card() {
+    for n in [2, 4] {
+        for name in ["Eater of the Dead", "Dimir Doppelganger"] {
+            for blinked in [false, true] {
+                supported(name);
+                let what = format!("{n} seats: {name}, blinked {blinked}");
+                let mut g = multi(n);
+                let id = put(&mut g, 0, name);
+                g.objects[id.0 as usize].tapped = true;
+                let angel = graveyard(&mut g, 1, "Serra Angel");
+                activate(&mut g, id);
+                until_there(&mut g, id);
+                if blinked {
+                    blink(&mut g, id, Blink::Scrollshift);
+                }
+                settle(&mut g);
+                assert_eq!(g.obj(angel).zone, Zone::Exile, "{what}");
+                if name == "Eater of the Dead" {
+                    assert_eq!(g.obj(id).tapped, blinked, "{what}");
+                } else {
+                    assert_eq!(g.def_of(id).name == name, blinked, "{what}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_blinked_lazav_copies_nothing_for_the_old_one() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Lazav, Dimir Mastermind");
+            let mut g = multi(n);
+            let lazav = put(&mut g, 0, "Lazav, Dimir Mastermind");
+            let angel = put(&mut g, 1, "Serra Angel");
+            respond(&mut g, "Hero's Downfall", answer(vec![angel]));
+            until_there(&mut g, lazav);
+            if blinked {
+                blink(&mut g, lazav, Blink::Scrollshift);
+            }
+            run(&mut g, answer(vec![]));
+            let want = if blinked { 3 } else { 4 };
+            assert_eq!(g.power(lazav), want, "{n} seats, {blinked}");
+        }
+    }
+}
+
+/// An exchange of control needs both (CR 701.12a): the new Drake isn't exchanged a second time, nor
+/// sacrificed because the old one can't be.
+#[test]
+fn a_blinked_drake_is_exchanged_once() {
+    for n in [2, 4] {
+        for name in ["Gilded Drake", "Volatile Stormdrake"] {
+            for blinked in [false, true] {
+                supported(name);
+                let what = format!("{n} seats: {name}, blinked {blinked}");
+                let mut g = multi(n);
+                let last = n - 1;
+                put(&mut g, last, "Grizzly Bears"); // the new Drake's own trigger's, offered first
+                let angel = put(&mut g, 1, "Serra Angel");
+                let drake = enter(&mut g, name, answer(vec![angel]));
+                if blinked {
+                    blink(&mut g, drake, Blink::Scrollshift);
+                    assert_eq!(g.obj(drake).controller, last, "{what}");
+                }
+                settle(&mut g);
+                assert_eq!(g.obj(drake).zone, Zone::Battlefield, "{what}");
+                let want = if blinked { (last, 1) } else { (1, 0) };
+                if g.obj(angel).zone == Zone::Battlefield {
+                    let now = (g.obj(drake).controller, g.obj(angel).controller);
+                    assert_eq!(now, want, "{what}");
+                } else {
+                    assert!(!blinked, "{what}: sacrificed though it wasn't exchanged");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_blinked_perplexing_chimera_isnt_exchanged() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Perplexing Chimera");
+            let mut g = multi(n);
+            let caster = n - 1;
+            let chimera = put(&mut g, 0, "Perplexing Chimera");
+            let bolt = hand(&mut g, caster, "Lightning Bolt");
+            advance(&mut g, |g| {
+                g.pending == Pending::Priority(caster) && g.items.is_empty()
+            });
+            act(&mut g, Action::Cast(bolt));
+            act(&mut g, Action::Target(Target::Player(0)));
+            until_there(&mut g, chimera);
+            if blinked {
+                blink(&mut g, chimera, Blink::Scrollshift);
+            }
+            run(&mut g, answer(vec![]));
+            let want = if blinked { 0 } else { caster };
+            assert_eq!(g.obj(chimera).controller, want, "{n} seats");
+            if blinked {
+                assert_eq!(life(&g)[0], 37, "{n} seats: the spell is still its caster's");
+            }
+        }
+    }
+}
+
+/// "For as long as you control Kyodai" is over before it starts (CR 611.2b).
+#[test]
+fn a_blinked_kyodai_protects_only_what_the_new_one_targets() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Kyodai, Soul of Kamigawa");
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let kyodai = enter(&mut g, "Kyodai, Soul of Kamigawa", answer(vec![bears]));
+            if blinked {
+                blink(&mut g, kyodai, Blink::Scrollshift); // its trigger: the first land
+            }
+            settle(&mut g);
+            let safe = g.keywords(bears).has(Keywords::INDESTRUCTIBLE);
+            assert_eq!(safe, !blinked, "{n} seats");
+        }
+    }
+}
+
+/// Seat 0's `attacker` with the Aura `aura` on it attacks seat 1; the Aura's trigger is on the stack.
+fn hit_with(g: &mut Game, attacker: ObjId, aura: ObjId) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    let a = if g.n_players() == 2 {
+        Action::Attack(attacker)
+    } else {
+        Action::AttackPlayer(attacker, 1)
+    };
+    act(g, a);
+    if matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::FinishAttacks);
+    }
+    advance(g, |g| on_stack(g, aura) > 0 && g.pending == Pending::Priority(0));
+}
+
+/// Breath of Fury: the old Aura can't be attached, so there's no "if you do"; the new one stays, and
+/// so does the creature it enchants now.
+#[test]
+fn a_blinked_breath_of_fury_stays_where_it_is() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Breath of Fury");
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let lions = put(&mut g, 0, "Savannah Lions");
+            let breath = hand(&mut g, 0, "Breath of Fury");
+            let z = g.obj(bears).zcc;
+            assert!(g.put_aura_attached(breath, bears, z, 0));
+            hit_with(&mut g, bears, breath);
+            let mut on = Some(lions);
+            if blinked {
+                blink(&mut g, breath, Blink::Scrollshift);
+                on = g.obj(breath).attached_to.map(|a| a.0);
+                assert!(on.is_some());
+            }
+            run(&mut g, answer(vec![lions]));
+            let there = g.creatures(0).filter(|x| [bears, lions].contains(x)).count();
+            assert_eq!(there, 1 + usize::from(blinked), "{n} seats");
+            assert_eq!(g.obj(breath).attached_to.map(|a| a.0), on, "{n} seats");
+        }
+    }
+}
+
+/// Urza's Saga: chapter II gives its ability to the Saga whose chapter it is.
+#[test]
+fn a_blinked_urzas_saga_has_only_its_own_chapters_abilities() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Urza's Saga");
+            let mut g = multi(n);
+            let saga = put(&mut g, 0, "Urza's Saga");
+            g.objects[saga.0 as usize].lore = 1;
+            next_upkeep(&mut g, saga); // its next chapter, after the draw step
+            if blinked {
+                blink(&mut g, saga, Blink::GhostlyFlicker);
+            }
+            settle(&mut g);
+            assert_eq!(g.lacks_chapter_activated(saga, 0), blinked, "{n} seats");
+        }
+    }
+}
+
+/// "You may remove a +1/+1 counter from it. If you do": not from the new one, so no land.
+#[test]
+fn a_blinked_purestrain_genestealer_finds_no_land() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Purestrain Genestealer");
+            let mut g = multi(n);
+            let id = put(&mut g, 0, "Purestrain Genestealer");
+            g.objects[id.0 as usize].counters = 2;
+            attack_with(&mut g, id);
+            if blinked {
+                blink(&mut g, id, Blink::Scrollshift);
+            }
+            let lands = |g: &Game| g.permanents(0).filter(|&x| g.types_of(x).land).count();
+            let before = lands(&g);
+            run(&mut g, yes_or_first);
+            let found = lands(&g) - before;
+            let want = if blinked { (2, 0) } else { (1, 1) };
+            assert_eq!((g.obj(id).counters, found), want, "{n} seats");
+        }
+    }
+}
+
+/// Clockwork Dragon: the counter comes off the Dragon that attacked (CR 603.7), whether it's blinked
+/// before the attack trigger resolves or after.
+#[test]
+fn a_blinked_clockwork_dragon_keeps_its_counters() {
+    for n in [2, 4] {
+        for when in ["never", "in response", "after"] {
+            supported("Clockwork Dragon");
+            let mut g = multi(n);
+            let id = put(&mut g, 0, "Clockwork Dragon");
+            g.objects[id.0 as usize].counters = 6;
+            attack_with(&mut g, id);
+            if when == "in response" {
+                blink(&mut g, id, Blink::Scrollshift);
+            }
+            settle(&mut g);
+            if when == "after" {
+                blink(&mut g, id, Blink::Scrollshift);
+            }
+            advance(&mut g, |g| g.step == Step::Main2);
+            let want = if when == "never" { 5 } else { 6 };
+            assert_eq!(g.obj(id).counters, want, "{n} seats, {when}");
+        }
+    }
+}
+
+/// Myr Battlesphere, Temur Sabertooth and a creature that connives: the rest of the ability happens
+/// (CR 701.50c), but the new creature gets nothing.
+#[test]
+fn what_an_answer_gives_the_source_isnt_given_to_the_new_object() {
+    for n in [2, 4] {
+        for name in ["Myr Battlesphere", "Temur Sabertooth", "Doc Ock's Henchmen"] {
+            for blinked in [false, true] {
+                supported(name);
+                let what = format!("{n} seats: {name}, blinked {blinked}");
+                let mut g = multi(n);
+                let id = put(&mut g, 0, name);
+                let bears = if name == "Doc Ock's Henchmen" {
+                    hand(&mut g, 0, "Grizzly Bears")
+                } else {
+                    put(&mut g, 0, "Grizzly Bears")
+                };
+                if name == "Myr Battlesphere" {
+                    blink(&mut g, id, Blink::Scrollshift); // for its Myr
+                    g.objects[id.0 as usize].since_turn = 0;
+                }
+                if name == "Temur Sabertooth" {
+                    activate(&mut g, id);
+                    until_there(&mut g, id);
+                } else {
+                    attack_with(&mut g, id);
+                }
+                if blinked {
+                    blink(&mut g, id, Blink::Scrollshift);
+                }
+                let size = g.power(id);
+                if name == "Myr Battlesphere" {
+                    let myr = |g: &Game| {
+                        let all = tokens(g, 0, "Myr");
+                        all.iter().filter(|&&x| g.obj(x).tapped).count()
+                    };
+                    run(&mut g, yes_or_first);
+                    assert_eq!(myr(&g), 1, "{what}");
+                } else {
+                    run(&mut g, answer(vec![bears]));
+                    let want = if name == "Temur Sabertooth" {
+                        Zone::Hand
+                    } else {
+                        Zone::Graveyard
+                    };
+                    assert_eq!(g.obj(bears).zone, want, "{what}");
+                }
+                let got = (g.power(id) - size, g.keywords(id).has(Keywords::INDESTRUCTIBLE)) != (0, false);
+                assert_eq!(got, !blinked, "{what}");
+            }
+        }
+    }
+}
+
+/// "Enchanted creature" is the one the old Aura was last attached to (CR 608.2h), not the one the
+/// new Aura is on.
+#[test]
+fn a_blinked_auras_old_trigger_is_about_the_creature_it_enchanted() {
+    for n in [2, 4] {
+        for blinked in [false, true] {
+            supported("Enchanted River's Grasp");
+            let mut g = multi(n);
+            let bears = put(&mut g, 1, "Grizzly Bears"); // the new Aura's, offered first
+            let angel = put(&mut g, 1, "Serra Angel");
+            let set = |g: &mut Game| {
+                for x in [bears, angel] {
+                    g.objects[x.0 as usize].counters = 2;
+                    g.objects[x.0 as usize].tapped = false;
+                }
+            };
+            set(&mut g);
+            let grasp = enter(&mut g, "Enchanted River's Grasp", answer(vec![angel]));
+            if blinked {
+                blink(&mut g, grasp, Blink::Scrollshift);
+                assert_eq!(g.obj(grasp).attached_to.map(|a| a.0), Some(bears));
+                set(&mut g);
+            }
+            settle(&mut g);
+            let now = |x: ObjId| (g.obj(x).counters, g.obj(x).tapped);
+            assert_eq!((now(angel), now(bears)), ((0, true), (2, false)), "{n} seats");
+
+            supported("Endless Evil");
+            let mut g = multi(n);
+            put(&mut g, 0, "Grizzly Bears");
+            let angel = put(&mut g, 0, "Serra Angel");
+            let evil = hand(&mut g, 0, "Endless Evil");
+            let z = g.obj(angel).zcc;
+            assert!(g.put_aura_attached(evil, angel, z, 0));
+            next_upkeep(&mut g, evil);
+            if blinked {
+                blink(&mut g, evil, Blink::Scrollshift);
+                assert_ne!(g.obj(evil).attached_to.map(|a| a.0), Some(angel));
+            }
+            settle(&mut g);
+            assert_eq!(tokens(&g, 0, "Serra Angel").len(), 1, "{n} seats, {blinked}");
         }
     }
 }
