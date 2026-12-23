@@ -136,7 +136,8 @@ impl Game {
     pub(super) fn w4c_cmdr2_card_to_graveyard(&mut self, id: ObjId, p: PlayerId) {
         let o = self.obj(id);
         let d = &self.defs[o.printed_def.unwrap_or(o.def)];
-        if d.subtypes.iter().any(|s| s == "Desert") {
+        // Planar Nexus is every nonbasic land type, in every zone (CR 205.3i, 604.3).
+        if d.zones.every_nonbasic_land_type || d.subtypes.iter().any(|s| s == "Desert") {
             self.fire(p, When::W4cCmdr2DesertToYourGraveyard, None);
         }
     }
