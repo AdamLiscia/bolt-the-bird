@@ -948,3 +948,85 @@ fn surrak_draws_once_for_each_creature() {
         }
     }
 }
+
+// ---- 5. "that creature" isn't a target (CR 115.10a) ----
+
+/// Seat `far`'s Punk Frogs enter under seat 0's Confusion in the Ranks: "its controller chooses target
+/// permanent another player controls". The Frogs are exchanged, but not a target.
+#[test]
+fn the_permanent_that_entered_isnt_a_target() {
+    for n in [2, 4] {
+        // At four seats the target may be a third player's, with a ward of its own.
+        for theirs in [None, (n == 4).then_some(false), (n == 4).then_some(true)] {
+            let mut g = multi(n);
+            let q = far(&g);
+            put(&mut g, 0, "Confusion in the Ranks");
+            let other = match theirs {
+                None => put(&mut g, 0, "Grizzly Bears"),
+                Some(_) => put(&mut g, 1, WITCH),
+            };
+            turn_of(&mut g, 3 + q as u32, q);
+            let frogs = hand(&mut g, q, FROGS);
+            act(&mut g, Action::Cast(frogs));
+            let mut asked = 0;
+            run(&mut g, |g| {
+                if g.legal_actions().contains(&aim(other)) {
+                    return aim(other);
+                }
+                assert_eq!(ward_asked(g), WITCH, "the Frogs aren't a target");
+                asked += 1;
+                if theirs == Some(true) {
+                    Action::Yes
+                } else {
+                    Action::No
+                }
+            });
+            assert_eq!(asked, theirs.is_some() as usize);
+            let was = if theirs.is_some() { 1 } else { 0 };
+            let exchanged = theirs != Some(false);
+            let now = (g.obj(frogs).controller, g.obj(other).controller);
+            assert_eq!(
+                now,
+                if exchanged { (was, q) } else { (q, was) },
+                "{n} seats, {theirs:?}"
+            );
+        }
+    }
+}
+
+/// Terror of the Peaks: "this creature deals damage equal to that creature's power to any target". The
+/// creature that entered isn't targeted, so Kira doesn't counter that; a real target of hers is.
+#[test]
+fn kira_and_that_creature() {
+    for n in [2, 4] {
+        for hers in [false, true] {
+            let mut g = multi(n);
+            let q = far(&g);
+            put(&mut g, 0, "Terror of the Peaks");
+            put(&mut g, if hers { q } else { 0 }, "Kira, Great Glass-Spinner");
+            let angel = put(&mut g, q, "Serra Angel");
+            let at = if hers { aim(angel) } else { seat(q) };
+            cast(&mut g, "Grizzly Bears", vec![at]);
+            let hit = if hers { 0 } else { 2 };
+            assert_eq!((g.obj(angel).damage, 40 - life(&g)[q]), (0, hit), "{n} seats");
+        }
+    }
+}
+
+/// The creature that entered can be the real target, too: Kira then counters it.
+#[test]
+fn that_creature_can_be_the_target_as_well() {
+    for n in [2, 4] {
+        for kira in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Terror of the Peaks");
+            if kira {
+                put(&mut g, 0, "Kira, Great Glass-Spinner");
+            }
+            let bears = hand(&mut g, 0, "Grizzly Bears");
+            cast_with(&mut g, bears, prefer(vec![aim(bears)]));
+            let at = if kira { Zone::Battlefield } else { Zone::Graveyard };
+            assert_eq!(zone(&g, bears), at, "{n} seats");
+        }
+    }
+}
