@@ -228,7 +228,43 @@ fn tap(g: &mut Game, id: ObjId) {
 
 #[test]
 fn every_lane_w3_l7_card_is_supported() {
-    // Parked (each needs a bolt-core piece, or a new token f3 grows at merge):
+    // Parked (each needs a bolt-core piece): Octavia, Living Thesis (no "8 less with eight
+    // instants/sorceries in graveyard" reduction), Winding Way (no reveal-four creature-or-land
+    // choice; only Mulch's lands), Cleaver Skaab (no copies of the sacrificed creature), Endless
+    // Evil (no 1/1 copy of the enchanted creature), Myr Galvanizer (no untap each other Myr),
+    // Inquisitor's Flail (no double combat damage by/to the equipped creature), Prosperous Thief
+    // (no "one or more Ninja or Rogue" two-subtype batch trigger), Suppression Field (no tax on
+    // every player's activated abilities), Aven Interrupter (no exile-a-spell-plotted), Elven
+    // Passage (no behold-to-untap the fetched land), Edgar, Charmed Groom (no return transformed
+    // on death; bloodline-counter back), Waterlogged Teachings (no instant-or-flash search),
+    // Mercadia's Downfall (no pump per defending player's nonbasic lands), Flamerush Rider (no
+    // tapped-and-attacking copy of another attacker), Hostile Desert (no exile-a-land-card cost),
+    // Stitcher Geralf (no each-player mill then exile two for an X/X), Brazen Borrower (no "can
+    // block only creatures with flying"), Sword of Hours (no d12 counter doubling), Sphinx of the
+    // Second Sun (no extra beginning phase), Rampant Rejuvenator (no "up to X basics, X its
+    // power"), Korok (no per-opponent-attacked pump), Cait Sith (no exile-top reflexive pump by
+    // mana value), Summon: Yojimbo (no until-your-next-turn attack tax; no treasures per opponent
+    // with a power-4 creature), Brass Infiniscope (no next-X-spell rider on mana), Umaro (no
+    // random mode), Osgood (no cast-trigger nonlegendary self copy), Nakia (no commander-enters-
+    // only trigger), Pack Leader (no prevent combat damage to Dogs), The War Doctor (no
+    // phase-out/exile time counters), Klaw (no face-down exile you may play), Dennick (no
+    // graveyard-target ban), Ellivere (no Virtuous Role token), Soothsaying (no look-at-X reorder),
+    // Mutalith Vortex Beast (no coin flip per opponent), Crater Hellion (no damage to each other
+    // creature), Solemn Doomguide (no granted unearth), Leori (no planeswalker-ability copies),
+    // Plargg and Nassari (no opponent-chosen exile cascade), Exploding Barrel (no pressure-counter
+    // cost reduction), Too Greedily, Too Deep (no power damage to each other creature only),
+    // Goddric (no celebration type/base P/T change), Tajic (no battalion trigger), Bighorner
+    // Rancher (no {G} by greatest power; no life by greatest other toughness), Aspiring Champion
+    // (no sacrifice-then-reveal-until-creature onto the battlefield), Crypt Sliver (no granted
+    // regenerate ability), Lord Jyscal Guado (no "put a counter on a creature this turn"
+    // condition), Mister Fantastic (no copy target triggered ability), Waste Management (no
+    // single-graveyard two targets with a kicked alternative and Rogue per creature exiled), Kaust
+    // (no turned-face-up-this-turn trigger; no turn-face-up-target ability).
+    // Token parks (f3 grows): Company Commander ("1/1 white Soldier creature tokens": t.soldier is
+    // colourless), Vault 101: Birthday Party ("a 1/1 white Human Soldier creature token" plus a
+    // Food; also no Aura/Equipment from hand or graveyard), Break Down ("a Junk token": colourless
+    // artifact, "{T}, Sacrifice this token: Exile the top card of your library. You may play that
+    // card this turn. Activate only as a sorcery.").
     for name in bolt_cards::scripts::W3_L7_SCRIPTED {
         supported(name);
     }
@@ -406,4 +442,46 @@ fn wayfaring_temple_counts_creatures_and_populates() {
     attack_with(&mut g, &[t]);
     assert_eq!(tokens(&g, 0, "Servo").len(), 4);
     assert_eq!(life(&g)[1], 36);
+}
+
+#[test]
+fn winter_soldier_returns_a_creature_card_up_to_its_power_on_attack() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Winter Soldier, Reborn Avenger");
+    let big = graveyard(&mut g, 0, "Exalted Angel");
+    let b = graveyard(&mut g, 0, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(w));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let offered = object_targets(&g);
+    assert!(offered.contains(&b));
+    assert!(!offered.contains(&big), "mana value 6 is more than its power 3");
+    act(&mut g, Action::Target(Target::Object(b)));
+    run(&mut g, first);
+    assert_eq!(g.obj(b).zone, Zone::Battlefield);
+    assert_eq!(g.power(b), 2, "not a Hero: no counter");
+}
+
+#[test]
+fn aberrant_return_reanimates_from_any_graveyard_with_a_minus_counter() {
+    let mut g = game2();
+    let mine = graveyard(&mut g, 0, "Grizzly Bears");
+    let theirs = graveyard(&mut g, 1, "Exalted Angel");
+    let c = hand(&mut g, 0, "Aberrant Return");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(mine)));
+    assert!(!object_targets(&g).contains(&mine), "one card per slot");
+    act(&mut g, Action::Target(Target::Object(theirs)));
+    run(&mut g, no_or_first);
+    for x in [mine, theirs] {
+        assert_eq!(g.obj(x).zone, Zone::Battlefield);
+        assert_eq!(g.obj(x).controller, 0);
+    }
+    assert_eq!((g.power(theirs), g.toughness(theirs)), (3, 4));
+    assert_eq!(g.power(mine), 1);
 }

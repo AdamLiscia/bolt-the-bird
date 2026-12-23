@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPEffect;
+use bolt_core::{LpPEffect, LpPbEffect, LpPdEffect};
 
 const ENCHANTMENT: Filter = Filter {
     players: false,
@@ -149,6 +149,28 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::Populate]);
             },
         ),
+        // The return as Heroic Return's (pg_p4_inpool), a Hero's +1/+1 counter as it enters; the
+        // mana value check as pg's source-power filter.
+        "Winter Soldier, Reborn Avenger" => s(
+            &["Whenever Winter Soldier attacks, return target creature card with mana value less than or equal to Winter Soldier's power from your graveyard to the battlefield. If a Hero enters this way, it enters with an additional +1/+1 counter on it."],
+            |d, _| {
+                let card = Filter { mana_value_at_most_source_power: true, ..graveyard_cards(true, Controller::You) };
+                let back = Effect::LaneLpPd(LpPdEffect::ReanimateWithCounters { slot: 0, n: 1, only_subtype: Some("Hero") });
+                on(d, When::Attacks, vec![card], vec![back]);
+            },
+        ),
+        // Persist's return (pg_p3_reanimate) from any graveyard, under your control; one to three
+        // slots of one target word (distinct, CR 115.3).
+        "Aberrant Return" => s(
+            &["Put one, two, or three target creature cards from graveyards onto the battlefield under your control. Each of them enters with an additional -1/-1 counter on it."],
+            |d, _| {
+                let card = graveyard_cards(true, Controller::Any);
+                let back = |k| Effect::LaneLpPb(LpPbEffect::ReanimateWithMinusCounter(k));
+                let mut a = up_to(vec![card; 3], vec![back(0), back(1), back(2)]);
+                a.min_targets = Some(1);
+                d.spell = Some(a);
+            },
+        ),
         _ => None,
     }
 }
@@ -169,4 +191,6 @@ pub const W3_L7_SCRIPTED: &[&str] = &[
     "Susan Foreman",
     "Charnelhoard Wurm",
     "Wayfaring Temple",
+    "Winter Soldier, Reborn Avenger",
+    "Aberrant Return",
 ];
