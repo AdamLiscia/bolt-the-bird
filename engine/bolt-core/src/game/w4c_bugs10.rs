@@ -38,9 +38,14 @@ impl Game {
     }
 
     /// Each of `ids` is sacrificed by its controller, all at once: they all leave the battlefield,
-    /// then each one counts.
+    /// then each one counts. What can't be sacrificed stays; what an opponent's effect can't make a
+    /// player sacrifice (Sigarda) is up to the caller, which knows whose effect it is.
     pub(super) fn w4cb10_sacrifice_all(&mut self, ids: &[ObjId]) {
-        let who: Vec<(ObjId, PlayerId)> = ids.iter().map(|&c| (c, self.obj(c).controller)).collect();
+        let who: Vec<(ObjId, PlayerId)> = ids
+            .iter()
+            .filter(|&&c| !self.unsacrificeable(c))
+            .map(|&c| (c, self.obj(c).controller))
+            .collect();
         for &(c, _) in &who {
             self.move_to(c, Zone::Graveyard);
         }
@@ -128,15 +133,21 @@ impl Game {
 
     /// The delayed sacrifices happen now: those of `doomed` still controlled by the player told to
     /// sacrifice them. A player can't sacrifice a permanent they don't control (CR 701.21a), so the
-    /// others stay, for good.
+    /// others stay, for good, and so do those that can't be sacrificed now: the effect happens once.
     pub(super) fn w4cb10_still_theirs(&mut self, mut doomed: Vec<ObjId>) -> Vec<ObjId> {
-        let taken: Vec<ObjId> = self
+        let mut taken: Vec<ObjId> = self
             .w4cb10
             .delayed
             .iter()
             .filter(|e| doomed.contains(&e.0) && e.2.is_some_and(|p| p != self.obj(e.0).controller))
             .map(|e| e.0)
             .collect();
+        // (Not those due at cleanup, nor a token's own ability, which says so itself below.)
+        taken.extend(doomed.iter().copied().filter(|&c| {
+            self.cant_be_sacrificed(c)
+                && !self.w4cb10.at_cleanup.iter().any(|e| e.0 == c)
+                && !self.w4cb10.own_ability.contains(&(c, self.obj(c).zcc))
+        }));
         for &c in &taken {
             let end = self.step == Step::End;
             let o = self.obj_mut(c);

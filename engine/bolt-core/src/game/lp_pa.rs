@@ -1317,7 +1317,7 @@ impl Game {
                 }
             }
             LpPaEffect::SacrificeCreatureIfYouDo => {
-                if self.creatures(p).any(|c| c != src) {
+                if self.creatures(p).any(|c| c != src && !self.cant_be_sacrificed(c)) {
                     self.lppa.forced_sacrifice = true;
                     self.ask(p, Decision::SacrificeAnother { source: src });
                     if self.decision.is_none() {

@@ -15624,6 +15624,7 @@ impl Game {
                         && self.items.is_empty())
                     || self.lpf_instant_equip(p, id, a); // Forge Anew (game/lp_f.rs)
                 if (a.tap && !self.can_tap(id))
+                    || (a.sacrifice_self && self.cant_be_sacrificed(id))
                     || self.obj(id).incubation < a.remove_incubation
                     || (a.once && self.obj(id).used_once)
                     || (a.exhaust && self.lppd_exhausted(id, n)) // lane PD (game/lp_pd.rs)
@@ -15841,7 +15842,7 @@ impl Game {
                 if let Some(sub) = a.sacrifice_x_of_subtype {
                     let have = self
                         .permanents(p)
-                        .filter(|&x| self.has_subtype(x, sub))
+                        .filter(|&x| self.has_subtype(x, sub) && !self.cant_be_sacrificed(x))
                         .count()
                         .min(30) as u8;
                     for x in 0..=have {
@@ -15871,7 +15872,10 @@ impl Game {
                 } else if a.mana.x > 0 {
                     let max = self.cast_x_max(p);
                     let victims: Vec<Option<ObjId>> = if a.sacrifice_other_creature {
-                        self.creatures(p).filter(|&c| c != id).map(Some).collect()
+                        self.creatures(p)
+                            .filter(|&c| c != id && !self.cant_be_sacrificed(c))
+                            .map(Some)
+                            .collect()
                     } else {
                         vec![None]
                     };
@@ -16719,10 +16723,12 @@ impl Game {
             self.w4cb10_sacrifice_all(&victims);
         }
         if let Some(sub) = a.sacrifice_x_of_subtype {
-            let mut victims: Vec<ObjId> = self.permanents(p).filter(|&v| self.has_subtype(v, sub)).collect();
+            let mut victims: Vec<ObjId> = self
+                .permanents(p)
+                .filter(|&v| self.has_subtype(v, sub) && !self.cant_be_sacrificed(v))
+                .collect();
             victims.sort_by_key(|&v| (v == id, !self.is_token(v), self.def_of(v).cost.mana_value()));
             victims.truncate(x as usize);
-            victims.retain(|&v| !self.cant_be_sacrificed(v));
             self.w4cb10_sacrifice_all(&victims);
         }
         if a.tap_x_untapped_tokens {
@@ -17234,6 +17240,7 @@ impl Game {
                         && !self.lost_abilities(id))
                     && !self.activation_stopped(id)
                     && !self.abolished(p, id)
+                    && !(self.sacs_for_mana(id) && self.unsacrificeable(id))
                     // Urza's Saga: no "{T}: Add {C}" before chapter I (Blood Moon's {R} still is).
                     && (!self.lacks_chapter_mana(id) || self.blood_mooned(id) || self.toxic_land(id))
             })
@@ -23825,6 +23832,7 @@ impl Game {
                 let mut v: Vec<Action> = self
                     .permanents(p)
                     .filter(|&c| !self.types_of(c).land || self.grpc.sacrifice_any) // Witherbloom Charm
+                    .filter(|&c| !self.cant_be_sacrificed(c))
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
@@ -23833,7 +23841,7 @@ impl Game {
             Decision::SacrificeAnother { source } => {
                 let mut v: Vec<Action> = self
                     .creatures(p)
-                    .filter(|&c| c != *source)
+                    .filter(|&c| c != *source && !self.cant_be_sacrificed(c))
                     .map(Action::Pick)
                     .collect();
                 if !self.lppa.forced_sacrifice {
@@ -33355,7 +33363,9 @@ impl Game {
                 }
             }
             Effect::MaySacrificeNonland => {
-                let any = self.permanents(item.controller).any(|c| !self.types_of(c).land);
+                let any = self
+                    .permanents(item.controller)
+                    .any(|c| !self.types_of(c).land && !self.cant_be_sacrificed(c));
                 if any {
                     self.ask(item.controller, Decision::SacrificeNonland);
                 } else {
@@ -33528,7 +33538,9 @@ impl Game {
                 }
             }
             Effect::MaySacrificeAnother => {
-                let any = self.creatures(item.controller).any(|c| c != src);
+                let any = self
+                    .creatures(item.controller)
+                    .any(|c| c != src && !self.cant_be_sacrificed(c));
                 if any {
                     self.ask(item.controller, Decision::SacrificeAnother { source: src });
                 } else {
@@ -40962,7 +40974,7 @@ impl Game {
                     .battlefield
                     .iter()
                     .copied()
-                    .filter(|&c| self.obj(c).sacrifice_end_combat && !self.cant_be_sacrificed(c))
+                    .filter(|&c| self.obj(c).sacrifice_end_combat)
                     .collect();
                 let doomed = self.w4cb10_still_theirs(doomed);
                 self.w4cb10_sacrifice_all(&doomed);
@@ -41097,7 +41109,7 @@ impl Game {
                     .battlefield
                     .iter()
                     .copied()
-                    .filter(|&c| self.obj(c).sacrifice_at_end && !self.cant_be_sacrificed(c))
+                    .filter(|&c| self.obj(c).sacrifice_at_end)
                     .collect();
                 let doomed = self.w4cb10_still_theirs(doomed);
                 self.w4cb10_sacrifice_all(&doomed);
@@ -42867,7 +42879,7 @@ impl Game {
             let mut finished: Vec<(ObjId, PlayerId)> = Vec::new(); // game/w4c_bugs10.rs
             for &id in &self.battlefield {
                 let fin = self.final_chapter(id);
-                if self.is_saga(id) && fin > 0 && self.obj(id).lore >= fin {
+                if self.is_saga(id) && fin > 0 && self.obj(id).lore >= fin && !self.unsacrificeable(id) {
                     let pending_chapter = self
                         .items
                         .iter()

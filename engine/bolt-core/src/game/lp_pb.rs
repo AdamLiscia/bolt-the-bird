@@ -943,7 +943,7 @@ impl Game {
             }
             LpPbEffect::ActivePlayerSacrificesCreatureOrDamage(n) => {
                 let a = self.active;
-                if self.creatures(a).next().is_some() {
+                if self.creatures(a).any(|c| !self.cant_be_sacrificed(c)) {
                     self.ask(
                         a,
                         Decision::LpPbAsk {
@@ -1347,6 +1347,7 @@ impl Game {
                 | LpPbWhy::GrPdCourtDiscard => Vec::new(), // above
                 LpPbWhy::SacrificeOrDamage => self
                     .creatures(*player)
+                    .filter(|&c| !self.cant_be_sacrificed(c))
                     .map(Action::Pick)
                     .chain(std::iter::once(Action::No))
                     .collect(),

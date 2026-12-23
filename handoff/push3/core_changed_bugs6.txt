@@ -78,3 +78,6 @@ Crackling Doom	BUGS6: several sacrifices are one event
 Plaguecrafter	BUGS6: several sacrifices are one event
 Plumb the Forbidden	BUGS6: several sacrifices are one event
 Make an Example	BUGS6: several sacrifices are one event
+Zurgo, Thunder's Decree	BUGS6: what can't be sacrificed isn't offered, sacrificed or paid with
+Hithlain Rope	BUGS6: what can't be sacrificed isn't offered, sacrificed or paid with
+@needs	Sigarda, Host of Herons	BUGS6: what can't be sacrificed isn't offered, sacrificed or paid with	Mogis, God of Slaughter
