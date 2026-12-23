@@ -1863,14 +1863,20 @@ fn silent_blade_oni_casts_a_spell_from_the_damaged_players_hand() {
     let forest = hand(&mut g, 2, "Forest");
     let bears = hand(&mut g, 2, "Grizzly Bears");
     let divination = hand(&mut g, 2, "Divination");
-    let other = hand(&mut g, 1, "Divination");
+    hand(&mut g, 1, "Divination");
     attack(&mut g, oni, 2);
-    to_window(&mut g, vec![]);
+    to_choice(&mut g);
+    let shown = [forest, bears, divination].map(Action::Pick);
     assert_eq!(
-        sorted(window(&g, 0)),
-        sorted(vec![bears, divination]),
-        "not {forest:?} or {other:?}"
+        answers(&g, 0, W4zc2Why::LookAtHand(2)),
+        [&shown[..], &[Action::No]].concat()
     );
+    let mut none = g.clone();
+    act(&mut none, Action::Pick(forest));
+    main2(&mut none, 0);
+    assert_eq!(zone(&none, forest), Zone::Hand, "a land isn't a spell");
+    act(&mut g, Action::Pick(bears));
+    assert_eq!(window(&g, 0), [bears]);
     act(&mut g, Action::Cast(bears));
     main2(&mut g, 0);
     assert_eq!((zone(&g, bears), g.obj(bears).controller), (Zone::Battlefield, 0));
@@ -2454,7 +2460,12 @@ fn trois_opponent_can_cast_a_right_half_or_a_back_face() {
     settle(&mut sword);
     assert_eq!(zone(&sword, halvar), Zone::Battlefield);
     assert_eq!(sword.def_of(halvar).name, "Sword of the Realms");
-    assert_eq!(tapped_lands(&sword, 0), 0);
+    assert_eq!((sword.obj(halvar).controller, tapped_lands(&sword, 0)), (0, 0));
+    // Troi's player has a token of it. Which face it has up waits for the shared copy code (CR 707.10g).
+    let copies: Vec<ObjId> = sword.permanents(1).filter(|&x| sword.is_token(x)).collect();
+    assert_eq!((copies.len(), hand_len(&sword, 1)), (1, 0));
+    assert_eq!(sword.obj(copies[0]).def, sword.obj(halvar).def);
+    assert_eq!(sword.permanents(0).filter(|&x| sword.is_token(x)).count(), 0);
 }
 
 /// "If it's a spell with mana value less than or equal to Ryan's power" (2): the half or face cast.
@@ -2602,4 +2613,270 @@ fn tlincalli_hunter_pays_only_for_the_creature() {
     put(&mut g, 0, "Tlincalli Hunter // Retrieve Prey");
     use_way(&mut g, knight);
     assert_offered(&g, &[Action::Cast(knight)]);
+}
+
+// ----- After the review of 1efd3898 -----
+
+/// "You may play lands and cast spells from among" cards: a modal card as whichever face fits.
+#[test]
+fn haldan_plays_the_land_back_of_a_creature_card() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Haldan, Avid Arcanist");
+    let pako = put(&mut g, 0, "Pako, Arcane Retriever");
+    let mimic = library(&mut g, 1, "Glasspool Mimic // Glasspool Shore");
+    attack(&mut g, pako, 1);
+    main2(&mut g, 0);
+    let mut full = g.clone();
+    full.players[0].lands_played = 1;
+    assert!(way(&full, mimic).is_none(), "no land play left");
+    use_way(&mut g, mimic);
+    assert_offered(&g, &[Action::PlayLand(mimic)]);
+    act(&mut g, Action::PlayLand(mimic));
+    settle(&mut g);
+    assert_eq!((zone(&g, mimic), g.obj(mimic).controller), (Zone::Battlefield, 0));
+    assert_eq!(g.def_of(mimic).name, "Glasspool Shore");
+    assert_eq!((g.players[0].lands_played, g.pending), (1, Pending::Priority(0)));
+}
+
+const RECOVERY: &str = "Bala Ged Recovery // Bala Ged Sanctuary"; // {2}{G} sorcery; a land
+
+/// "You may play one of those cards": the spell for life, or the land for nothing; then no other card.
+#[test]
+fn nashi_plays_either_face_of_a_modal_card() {
+    let mut g = multi(4);
+    let nashi = put(&mut g, 0, "Nashi, Moon Sage's Scion");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let recovery = library(&mut g, 2, RECOVERY);
+    let other = library(&mut g, 1, "Grizzly Bears");
+    attack(&mut g, nashi, 1);
+    main2(&mut g, 0);
+    let before = g.players[0].life;
+    use_way(&mut g, recovery);
+    assert_offered(&g, &[Action::Cast(recovery), Action::PlayLand(recovery)]);
+    let mut spell = g.clone();
+    act(&mut g, Action::PlayLand(recovery));
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, recovery), g.obj(recovery).controller),
+        (Zone::Battlefield, 0)
+    );
+    assert_eq!((g.def_of(recovery).types.land, g.players[0].life), (true, before));
+    assert!(way(&g, other).is_none(), "one of those cards");
+
+    act(&mut spell, Action::Cast(recovery));
+    run(&mut spell, pick(vec![Target::Object(bears)]));
+    assert_eq!(
+        (zone(&spell, bears), spell.players[0].life),
+        (Zone::Hand, before - 3)
+    );
+    assert_eq!(spell.players[0].lands_played, 0);
+}
+
+/// "You may play a land and cast a spell from among cards": the land back takes the land, not the spell.
+#[test]
+fn coram_plays_the_land_back_of_a_milled_card() {
+    let (mut g, _, [recovery, forest, bolt, _]) =
+        coram_mills([RECOVERY, "Forest", "Lightning Bolt", "Grizzly Bears"]);
+    graveyard(&mut g, 0, "Grizzly Bears");
+    let old = graveyard(&mut g, 0, "Glasspool Mimic // Glasspool Shore");
+    assert!(way(&g, old).is_none(), "not milled this turn");
+    let ways: Vec<Action> = g
+        .legal_actions()
+        .into_iter()
+        .filter(|a| matches!(*a, Action::CastFromGraveyardAs(x, _) if x == recovery))
+        .collect();
+    assert_eq!(ways.len(), 2, "as the land, as the spell: {ways:?}");
+    let mut spell = g.clone();
+    act(&mut spell, ways[1]);
+    assert_offered(&spell, &[Action::Cast(recovery)]);
+    act(&mut g, ways[0]);
+    assert_offered(&g, &[Action::PlayLand(recovery)]);
+    act(&mut g, Action::PlayLand(recovery));
+    settle(&mut g);
+    assert_eq!(zone(&g, recovery), Zone::Battlefield);
+    g.extra_lands_this_turn[0] += 1;
+    assert!(way(&g, forest).is_none(), "a land: one");
+    assert!(way(&g, bolt).is_some(), "the spell is still to come");
+}
+
+#[test]
+fn eye_of_duskmantle_plays_the_land_back_of_a_surveilled_card() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Eye of Duskmantle");
+    let old = graveyard(&mut g, 0, RECOVERY);
+    library(&mut g, 0, "Grizzly Bears");
+    let recovery = library(&mut g, 0, RECOVERY);
+    surveil_two(&mut g);
+    assert_eq!(zone(&g, recovery), Zone::Graveyard);
+    assert!(way(&g, old).is_none());
+    use_way(&mut g, recovery);
+    assert!(can(&g, Action::PlayLand(recovery)));
+    act(&mut g, Action::PlayLand(recovery));
+    settle(&mut g);
+    assert_eq!((zone(&g, recovery), g.players[0].life), (Zone::Battlefield, 40));
+}
+
+/// Whatever lets you cast it from exile: here the cards' own text.
+#[test]
+fn tlincalli_hunter_pays_for_a_card_castable_from_exile_by_itself() {
+    let mut g = multi(4);
+    let [squee, scourge, bears] = ["Squee, the Immortal", "Eternal Scourge", "Grizzly Bears"]
+        .map(|n| g.add_card(0, cid(n), Zone::Exile));
+    let theirs = g.add_card(1, cid("Eternal Scourge"), Zone::Exile);
+    put(&mut g, 0, "Tlincalli Hunter // Retrieve Prey");
+    assert!(way(&g, squee).is_some() && way(&g, scourge).is_some());
+    assert!(way(&g, bears).is_none() && way(&g, theirs).is_none());
+    cast_way(&mut g, squee);
+    assert_eq!((zone(&g, squee), tapped_lands(&g, 0)), (Zone::Battlefield, 0));
+    assert!(way(&g, scourge).is_none(), "once each turn");
+}
+
+/// "If you cast it from your hand": a Clone was cast from hand too.
+#[test]
+fn a_copy_of_amped_raptor_was_cast_from_hand() {
+    let mut g = multi(4);
+    let raptor = put(&mut g, 1, "Amped Raptor");
+    let bears = library(&mut g, 0, "Grizzly Bears");
+    let image = hand(&mut g, 0, "Phantasmal Image");
+    act(&mut g, Action::Cast(image));
+    while !matches!(g.pending, Pending::FreeCast(_)) {
+        let legal = g.legal_actions();
+        let a = [Action::Pick(raptor), Action::Yes, Action::PassPriority];
+        let a = a.into_iter().find(|a| legal.contains(a)).unwrap_or(legal[0]);
+        act(&mut g, a);
+        assert!(
+            !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)),
+            "no window"
+        );
+    }
+    assert_eq!(g.players[0].energy, 2);
+    assert_eq!(window(&g, 0), [bears]);
+}
+
+/// Escaped with Underworld Breach's escape: "this creature escapes with" its ability all the same.
+#[test]
+fn skyway_robber_escapes_with_underworld_breach() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Underworld Breach");
+    let robber = graveyard(&mut g, 0, "Skyway Robber");
+    let others = ["Divination", "Grizzly Bears", "Forest"].map(|n| graveyard(&mut g, 0, n));
+    assert!(way(&g, robber).is_none(), "its own escape needs five");
+    act(&mut g, Action::CastFromGraveyard(robber));
+    for c in others {
+        act(&mut g, Action::Pick(c));
+    }
+    settle(&mut g);
+    assert_eq!(zone(&g, robber), Zone::Battlefield);
+    g.objects[robber.0 as usize].since_turn = 0;
+    attack(&mut g, robber, 1);
+    to_window(&mut g, vec![]);
+    assert_eq!(window(&g, 0), [others[0]]);
+}
+
+/// "The number of quest counters on Arcade Gannon": on the one whose permission is used.
+#[test]
+fn each_arcade_gannon_counts_his_own_quest_counters_for_x() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Sakashima of a Thousand Faces"); // no legend rule
+    for quest in [1, 4] {
+        let gannon = put(&mut g, 0, "Arcade Gannon");
+        g.objects[gannon.0 as usize].quest = quest;
+    }
+    let ballista = graveyard(&mut g, 0, "Walking Ballista");
+    let ways: Vec<Action> = g
+        .legal_actions()
+        .into_iter()
+        .filter(|a| matches!(*a, Action::CastFromGraveyardAs(x, _) if x == ballista))
+        .collect();
+    let most = |a: &Action| {
+        let mut h = g.clone();
+        act(&mut h, *a);
+        let casts = h.legal_actions().into_iter();
+        let xs = casts.filter_map(|a| match a {
+            Action::CastX(c, x) if c == ballista => Some(x),
+            _ => None,
+        });
+        xs.max()
+    };
+    assert_eq!(ways.iter().map(most).collect::<Vec<_>>(), [Some(0), Some(2)]);
+}
+
+const CLEARCUTTER: &str = "Cradle Clearcutter"; // {6}; prototype {2}{G}, 1/3
+
+/// "Cast it normally or ... as a prototyped spell. In either case, you won't pay its mana cost."
+#[test]
+fn free_casts_offer_prototype() {
+    let mut g = multi(4);
+    put(&mut g, 0, "One with the Multiverse");
+    let card = hand(&mut g, 0, CLEARCUTTER);
+    use_way(&mut g, card);
+    assert_offered(&g, &[Action::Cast(card), Action::CastAlternative(card)]);
+    act(&mut g, Action::CastAlternative(card));
+    settle(&mut g);
+    assert_eq!((g.power(card), g.toughness(card)), (1, 3));
+    assert_eq!(tapped_lands(&g, 0), 0);
+
+    let mut g = multi(4);
+    let card = hand(&mut g, 0, CLEARCUTTER);
+    troi(&mut g);
+    assert_offered(&g, &[Action::Cast(card), Action::CastAlternative(card)]);
+    act(&mut g, Action::CastAlternative(card));
+    settle(&mut g);
+    assert_eq!((g.power(card), tapped_lands(&g, 0)), (1, 0));
+}
+
+/// From a library too, and its mana value is then the prototype's (3, not 6).
+#[test]
+fn amped_raptor_pays_the_energy_of_a_prototyped_spell() {
+    let mut g = multi(4);
+    g.players[0].energy = 1;
+    let card = library(&mut g, 0, CLEARCUTTER);
+    let raptor = hand(&mut g, 0, "Amped Raptor");
+    act(&mut g, Action::Cast(raptor));
+    to_window(&mut g, vec![]);
+    assert_offered(&g, &[Action::CastAlternative(card)]);
+    act(&mut g, Action::CastAlternative(card));
+    settle(&mut g);
+    assert_eq!((g.players[0].energy, g.power(card)), (0, 1));
+}
+
+/// "Look at that player's hand": all of it, for that seat only, whether or not any of it can be cast.
+#[test]
+fn silent_blade_oni_shows_the_whole_hand() {
+    let mut g = multi(4);
+    let oni = put(&mut g, 0, "Silent-Blade Oni");
+    let forest = hand(&mut g, 2, "Forest");
+    let counter = hand(&mut g, 2, "Counterspell"); // nothing to counter
+    attack(&mut g, oni, 2);
+    to_choice(&mut g);
+    let shown = answers(&g, 0, W4zc2Why::LookAtHand(2));
+    assert_eq!(shown, [Action::Pick(forest), Action::Pick(counter), Action::No]);
+    act(&mut g, Action::Pick(counter));
+    assert!(!matches!(g.pending, Pending::FreeCast(_)));
+    main2(&mut g, 0);
+    assert_eq!(hand_len(&g, 2), 2);
+}
+
+/// While they choose how to cast it, the seat that looked still knows the hand; nobody else does.
+#[test]
+fn the_hand_silent_blade_oni_shows_stays_known_to_that_seat() {
+    let mut g = multi(4);
+    let oni = put(&mut g, 0, "Silent-Blade Oni");
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    let counter = hand(&mut g, 2, "Counterspell");
+    attack(&mut g, oni, 2);
+    to_choice(&mut g);
+    act(&mut g, Action::Pick(bolt));
+    assert_eq!(window(&g, 0), [bolt]);
+    let same = |viewer: usize| {
+        (0..20u64)
+            .filter(|&seed| {
+                let mut h = g.clone();
+                h.determinize(viewer, seed);
+                h.obj(counter).def == g.obj(counter).def
+            })
+            .count()
+    };
+    assert_eq!(same(0), 20);
+    assert!(same(1) < 20);
 }

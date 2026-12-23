@@ -8366,6 +8366,7 @@ impl Game {
             .collect();
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
+        pinned.extend(self.w4zc2_pinned(viewer)); // a hand looked at (game/w4c_zonecast2.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
@@ -12990,6 +12991,16 @@ impl Game {
                         },
                     ));
                 }
+                // Prototyped from exile or a library too, in lane zonecast2's own windows.
+                if self.obj(c).zone != Zone::Hand && self.w4zc2_prototype(c) {
+                    v.push((
+                        Action::CastAlternative(c),
+                        CastMode {
+                            alt: true,
+                            ..CastMode::default()
+                        },
+                    ));
+                }
                 // Cleave: the bracketed words removed, for the cleave cost.
                 if def.mana_ext.cleave.is_some() && def.alt_cost.is_none() {
                     v.push((
@@ -13199,6 +13210,7 @@ impl Game {
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
         // A half paid for with life instead (game/w4c_zonecast2.rs).
         let free = free || (self.w4zc2.on && self.w4zc2_life_instead(c, mode));
+        let free = free || (mode.alt && self.w4zc2_prototype(c)); // prototyped, still not paid for
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
             || def.gr_pc.pitch_blue > 0
@@ -20198,7 +20210,7 @@ impl Game {
         // Lane E's ways and windows (game/w3c_e.rs).
         let any_graveyard = (self.w3ce.on && self.w3ce_cast(p, card)) || any_graveyard;
         if self.w4zc2.on {
-            self.w4zc2_window_cast(p, card, mode.mode); // game/w4c_zonecast2.rs
+            self.w4zc2_window_cast(p, card, mode); // game/w4c_zonecast2.rs
         }
         self.move_to(card, Zone::Stack);
         if mode.alt && self.def_of(card).mana_ext.bestow {
@@ -25087,8 +25099,15 @@ impl Game {
                             },
                         );
                     } else {
+                        let exiled = chosen.clone();
                         for c in chosen {
                             self.move_to(c, Zone::Exile);
+                        }
+                        if self.w4zc2.on {
+                            // It escapes: Skyway Robber (game/w4c_zonecast2.rs). Two moves from here to
+                            // the battlefield.
+                            let permanent = (card, self.obj(card).zcc + 2);
+                            self.w4zc2_escaped(permanent, &exiled);
                         }
                         if self.def_of(card).cost.x > 0 {
                             // The player's X, as for a modal X spell (CR 601.2b).
