@@ -40,6 +40,16 @@ fn colorless(d: &mut CardDef) {
     });
 }
 
+/// "Station" (CR 702.184): the player names the creature to tap; an artifact creature at `at` or more
+/// charge counters (as Hearthhull).
+fn station(d: &mut CardDef, at: u8) {
+    let n = activated(d, "", false, vec![], vec![Effect::KindCountersSelfAmount]);
+    d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+    d.activated[n].sorcery = true;
+    d.activated[n].amount_from_victim_power = true;
+    d.station_creature_at = at;
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -353,6 +363,58 @@ pub fn script(name: &str) -> Option<Script> {
         "Dual-Sun Adepts" => s(&["{5}: Creatures you control get +1/+1 until end of turn."], |d, _| {
             activated(d, "{5}", false, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 1 }]);
         }),
+        "Ultimate Green Goblin" => s(
+            &["At the beginning of your upkeep, discard a card, then create a Treasure token.", "Mayhem {2}{B/R}"],
+            |d, t| {
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![discard(1), token(t.treasure)]);
+                d.lp_pb.mayhem = ManaCost::parse("{2}{B/R}");
+            },
+        ),
+        "Spider-Islanders" => s(&["Mayhem {1}{R}"], |d, _| d.lp_pb.mayhem = ManaCost::parse("{1}{R}")),
+        "Specimen Freighter" => s(
+            &[
+                "When this Spacecraft enters, return up to two target non-Spacecraft creatures to their owners' hands.",
+                "Station",
+                "9+ | Flying",
+                "Whenever this Spacecraft attacks, defending player mills four cards.",
+            ],
+            |d, _| {
+                let other = Filter { not_subtype: Some("Spacecraft"), ..CREATURE };
+                let ability = up_to(vec![other; 2], vec![Effect::Bounce(0), Effect::Bounce(1)]);
+                d.triggers.push(Trigger { when: When::Enters, ability });
+                station(d, 9);
+                d.keywords = d.keywords.with(Keywords::FLYING);
+                on(d, When::Attacks, vec![], vec![Effect::Mill { who: Who::DefendingPlayer, n: 4 }]);
+            },
+        ),
+        "Codecracker Hound" => s(
+            &[
+                "When this creature enters, look at the top two cards of your library. Put one into your hand and the other into your graveyard.",
+                "Warp {2}{U}",
+            ],
+            |d, _| {
+                let look =
+                    Effect::LookAtTop { n: 2, pick: Pick::Any, chosen_to: LookTo::Hand, rest_to: LookRest::GraveyardTakeOne };
+                on(d, When::Enters, vec![], vec![look]);
+                d.warp = ManaCost::parse("{2}{U}");
+            },
+        ),
+        "Susurian Dirgecraft" => s(
+            &[
+                "When this Spacecraft enters, each opponent sacrifices a nontoken creature of their choice.",
+                "Station",
+                "7+ | Flying",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::OpponentSacrificesOfKind(0)]);
+                station(d, 7);
+                d.keywords = d.keywords.with(Keywords::FLYING);
+            },
+        ),
+        "Galvanizing Sawship" => s(&["Station", "3+ | Flying, haste"], |d, _| {
+            station(d, 3);
+            d.keywords = d.keywords.with(Keywords::FLYING).with(Keywords::HASTE);
+        }),
         _ => None,
     }
 }
@@ -394,4 +456,10 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Subway Train",
     "Nova Hellkite",
     "Dual-Sun Adepts",
+    "Ultimate Green Goblin",
+    "Spider-Islanders",
+    "Specimen Freighter",
+    "Codecracker Hound",
+    "Susurian Dirgecraft",
+    "Galvanizing Sawship",
 ];

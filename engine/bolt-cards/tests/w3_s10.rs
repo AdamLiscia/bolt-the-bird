@@ -270,6 +270,26 @@ fn warp_exiles(g: &mut Game, card: ObjId) {
     );
 }
 
+/// Taps `with` to station `craft`.
+fn station(g: &mut Game, craft: ObjId, with: ObjId) {
+    act(g, Action::ActivateWith(craft, 0, with));
+    settle(g);
+    assert!(g.obj(with).tapped);
+}
+
+/// Seat 0 attacks seat `q` with `attacker` in a multiplayer game (no blocks), to the second main phase.
+fn attack_player(g: &mut Game, attacker: ObjId, q: usize) {
+    g.multi_combat = true;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    act(g, Action::AttackPlayer(attacker, q));
+    act(g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        step(g);
+    }
+}
+
 #[test]
 fn every_lane_w3_s10_card_is_supported() {
     for name in bolt_cards::scripts::W3_S10_SCRIPTED {
@@ -314,6 +334,9 @@ fn every_lane_w3_s10_card_is_supported() {
     // Archenemy's Charm: [needs:other] creature-or-planeswalker card graveyard filter — Filter has none
     // Loading Zone: [needs:counters] counter doubler for creatures, Spacecraft and Planets — no static doubles every kind of counter
     // Ragost, Deft Gastronaut: [needs:other] artifacts to be Foods with the Food ability — no static grants a subtype and an ability to artifacts
+    // Rescue Skiff: [needs:other] creature-or-enchantment card graveyard filter — Filter has none
+    // Faller's Faithful: [needs:branch] draw unless the destroyed creature was dealt damage this turn — no effect checks it
+    // Ruinous Rampage: [needs:other] exiling all artifacts by mana value — DestroyAllMatching destroys, and has no mana value for artifacts
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -1037,4 +1060,146 @@ fn dual_sun_adepts_pump_your_creatures() {
     settle(&mut g);
     assert_eq!((pt(&g, d), pt(&g, b), pt(&g, t)), ((3, 3), (3, 3), (2, 2)));
     assert!(g.keywords(d).has(Keywords::DOUBLE_STRIKE));
+}
+#[test]
+fn ultimate_green_goblin_discards_itself_and_comes_back_for_mayhem() {
+    let mut g = game2();
+    put(&mut g, 0, "Ultimate Green Goblin");
+    g.players[0].hand.clear();
+    let other = hand(&mut g, 0, "Ultimate Green Goblin");
+    g.start_turn(5, 0);
+    advance(&mut g, |g| {
+        g.obj(other).zone == Zone::Graveyard && g.items.is_empty() && g.triggered.is_empty()
+    });
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    assert!(
+        !g.legal_actions().contains(&Action::CastAlternative(other)),
+        "timing rules still apply"
+    );
+    advance(&mut g, |g| {
+        g.step == Step::Main1 && g.pending == Pending::Priority(0)
+    });
+    let old = graveyard(&mut g, 0, "Ultimate Green Goblin");
+    assert!(
+        !g.legal_actions().contains(&Action::CastAlternative(old)),
+        "not discarded this turn"
+    );
+    act(&mut g, Action::CastAlternative(other));
+    settle(&mut g);
+    assert_eq!(named(&g, 0, "Ultimate Green Goblin").len(), 1, "the legend rule");
+}
+
+#[test]
+fn spider_islanders_can_be_cast_the_turn_theyre_discarded() {
+    let mut g = game_with(2, 1);
+    let old = graveyard(&mut g, 0, "Spider-Islanders");
+    let s = hand(&mut g, 0, "Spider-Islanders");
+    let r = put(&mut g, 0, "Rummaging Goblin");
+    act(&mut g, Action::ActivateWith(r, 0, s));
+    settle(&mut g);
+    assert!(!g.legal_actions().contains(&Action::CastAlternative(old)));
+    act(&mut g, Action::CastAlternative(s));
+    settle(&mut g);
+    assert_eq!((g.obj(s).zone, pt(&g, s)), (Zone::Battlefield, (4, 3)));
+    let left = g
+        .mana_sources(0)
+        .iter()
+        .filter(|&&(x, _)| !g.obj(x).tapped)
+        .count();
+    assert_eq!(left, 3, "two of five lands");
+}
+
+#[test]
+fn specimen_freighter_bounces_non_spacecraft_and_mills_as_it_attacks() {
+    let mut g = game2();
+    let craft = put(&mut g, 1, "Galvanizing Sawship");
+    g.objects[craft.0 as usize].kind_counters = 3;
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Llanowar Elves");
+    let d = put(&mut g, 0, "Colossal Dreadmaw");
+    let s = hand(&mut g, 0, "Specimen Freighter");
+    act(&mut g, Action::Cast(s));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(!object_targets(&g).contains(&craft), "a Spacecraft creature");
+    run(&mut g, only(vec![obj(a), obj(b)]));
+    assert_eq!((g.obj(a).zone, g.obj(b).zone), (Zone::Hand, Zone::Hand));
+    station(&mut g, s, d);
+    assert_eq!(g.obj(s).kind_counters, 6);
+    assert!(!g.types_of(s).creature, "nine or more");
+    turn_of(&mut g, 5, 0);
+    station(&mut g, s, d);
+    assert!(g.types_of(s).creature && g.keywords(s).has(Keywords::FLYING));
+}
+
+#[test]
+fn specimen_freighter_mills_only_the_defending_player_of_four() {
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Specimen Freighter");
+    g.objects[s.0 as usize].kind_counters = 9;
+    let l: Vec<usize> = (0..4).map(|p| lib(&g, p)).collect();
+    attack_player(&mut g, s, 2);
+    assert_eq!(
+        (0..4).map(|p| l[p] - lib(&g, p)).collect::<Vec<_>>(),
+        [0, 0, 4, 0]
+    );
+    assert_eq!(life(&g), vec![40, 40, 36, 40]);
+}
+
+#[test]
+fn codecracker_hound_takes_one_of_two() {
+    let mut g = game2();
+    let deep = g.add_card(0, cid("Opt"), Zone::Library);
+    let top = g.add_card(0, cid("Shock"), Zone::Library);
+    let c = hand(&mut g, 0, "Codecracker Hound");
+    warps(&mut g, c, |g| {
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::No), "one must be taken");
+        if l.contains(&Action::Pick(deep)) {
+            Action::Pick(deep)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!((g.obj(deep).zone, g.obj(top).zone), (Zone::Hand, Zone::Graveyard));
+    warp_exiles(&mut g, c);
+}
+
+#[test]
+fn susurian_dirgecraft_edicts_each_opponent_and_stations() {
+    let mut g = game_n(4);
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Colossal Dreadmaw");
+    let c = put(&mut g, 2, "Llanowar Elves");
+    let d = put(&mut g, 3, "Serra Angel");
+    let mine = put(&mut g, 0, "Kalakscion, Hunger Tyrant");
+    let s = hand(&mut g, 0, "Susurian Dirgecraft");
+    cast_with(&mut g, s, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(a)) {
+            assert_eq!(g.pending.player(), Some(1), "their choice");
+            return Action::Pick(a);
+        }
+        l[0]
+    });
+    let zones = [a, b, c, d, mine].map(|x| g.obj(x).zone == Zone::Graveyard);
+    assert_eq!(zones, [true, false, true, true, false]);
+    assert!(!g.types_of(s).creature);
+    station(&mut g, s, mine);
+    assert!(g.types_of(s).creature && g.keywords(s).has(Keywords::FLYING));
+    assert_eq!(pt(&g, s), (4, 3));
+}
+
+#[test]
+fn galvanizing_sawship_attacks_the_turn_its_stationed() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Alpine Grizzly");
+    let s = hand(&mut g, 0, "Galvanizing Sawship");
+    cast_with(&mut g, s, first);
+    assert!(!g.types_of(s).creature);
+    station(&mut g, s, d);
+    assert!(g.types_of(s).creature);
+    attack_with(&mut g, &[s]);
+    assert_eq!(life(&g)[1], 34, "haste");
 }
