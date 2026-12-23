@@ -1243,9 +1243,7 @@ fn vault_13_lets_the_owner_order_the_bottom() {
                 pick(back.iter().map(|&c| obj(c)).collect()),
             );
             // Two more cards exiled with it, both seat q's.
-            let rest = ["Grizzly Bears", "Llanowar Elves"].map(|c| exiled(&mut g, q, c));
-            let zcc = o(&g, vault).zcc;
-            g.links.extend(rest.map(|c| (vault, zcc, c)));
+            let rest = ["Grizzly Bears", "Llanowar Elves"].map(|c| with_vault(&mut g, vault, q, c));
             let mut order = rest;
             if swap {
                 order.reverse();
@@ -1364,7 +1362,9 @@ fn to_ask(g: &mut Game, ask: W4cFromexileAsk, mut f: impl FnMut(&Game) -> Action
 fn with_vault(g: &mut Game, vault: ObjId, p: usize, name: &str) -> ObjId {
     let c = exiled(g, p, name);
     let zcc = o(g, vault).zcc;
+    let z = o(g, c).zcc;
     g.links.push((vault, zcc, c));
+    g.w4fe.exiled.push((vault, zcc, c, z));
     c
 }
 

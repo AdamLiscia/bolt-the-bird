@@ -159,7 +159,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let other = Filter { other: true, ..CREATURE_OR_ENCHANTMENT };
                 let targets = per_player(other, bolt_core::LpPdSlot::EachUpTo);
-                chapter(d, 1, up_to(targets, per_slot(other, Effect::ExileUntilSourceLeaves)));
+                let exile = per_slot(other, |n| fx(W4cFromexileEffect::ExileWithSourceUntilItLeaves(n)));
+                chapter(d, 1, up_to(targets, exile));
                 let two = vec![Effect::GainLife { who: Who::You, n: 2 }, Effect::Scry { n: 2 }];
                 chapter(d, 2, Ability::new(vec![], two));
                 chapter(d, 3, Ability::new(vec![], vec![fx(W4cFromexileEffect::ReturnSomeRestToBottom(2))]));

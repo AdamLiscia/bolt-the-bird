@@ -110,8 +110,10 @@ pub enum W4cFromexileEffect {
     /// "Sacrifice it. If you do, return those cards to the battlefield under their owner's control":
     /// the cards exiled with the source.
     SacrificeReturnExiled,
+    /// "Exile [slot] until this leaves the battlefield", with the source.
+    ExileWithSourceUntilItLeaves(u8),
     /// "Return N cards exiled with this to the battlefield under their owners' control and put the rest
-    /// on the bottom of their owners' libraries" (cards exiled until the source leaves).
+    /// on the bottom of their owners' libraries" (cards [`Self::ExileWithSourceUntilItLeaves`] exiled).
     ReturnSomeRestToBottom(u8),
     /// "Exile [slot] until [until] leaves the battlefield."
     ExileUntilSlotLeaves { slot: u8, until: u8 },
@@ -1188,15 +1190,17 @@ impl Game {
                 }
                 self.entered_together(&cards);
             }
+            W4cFromexileEffect::ExileWithSourceUntilItLeaves(slot) => {
+                if !self.w4fe_there(source) {
+                    return; // CR 610.3c
+                }
+                self.run_effect(item, legal, Effect::ExileUntilSourceLeaves(slot));
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    self.w4fe_record(source, c); // if that's where it went
+                }
+            }
             W4cFromexileEffect::ReturnSomeRestToBottom(n) => {
-                let cards: Vec<ObjId> = self
-                    .links
-                    .iter()
-                    .filter(|&&(s, z, c)| {
-                        (s, z) == source && self.obj(c).zone == Zone::Exile && !self.is_token(c)
-                    })
-                    .map(|&(_, _, c)| c)
-                    .collect();
+                let cards = self.w4fe_exiled_with(source);
                 let mut k = pick(W4cFromexileAsk::ReturnToBattlefield, cards);
                 k.n = n as usize;
                 if k.options.len() > k.n {
