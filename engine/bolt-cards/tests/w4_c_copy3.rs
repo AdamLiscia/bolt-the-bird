@@ -1273,6 +1273,77 @@ fn an_older_emblem_from_a_copied_planeswalker_has_its_ability() {
     assert_eq!(life(&g), [43, 40, 37, 40]);
 }
 
+#[test]
+fn rals_storm_emblem_from_a_copied_planeswalker_has_its_ability() {
+    let mut g = game_with(4, 5);
+    let ral = walker(&mut g, 0, "Ral, Crackling Wit", 5);
+    let d = double_spends_its_last_loyalty(&mut g, ral, 2, None);
+    let (owner, source) = g.lppa.storm_emblems[0];
+    assert!(owner == 0 && source != d && source != ral);
+    // One spell was cast before it this turn: Spark Double.
+    assert_eq!(g.spells_cast[0], 1);
+    bolt(&mut g, P1);
+    run(&mut g, pick(vec![P2]));
+    assert_eq!(life(&g), [40, 37, 37, 40]);
+}
+
+/// Every nonland permanent of seat 0 becomes a Grizzly Bears of seat 1.
+fn mirrorform(g: &mut Game) {
+    let bear = put(g, 1, "Grizzly Bears");
+    let c = hand(g, 0, "Mirrorform");
+    act(g, Action::Cast(c));
+    act(g, Action::Target(on(bear)));
+}
+
+#[test]
+fn a_planeswalkers_ability_resolves_after_it_became_something_else() {
+    // In response: the ability, and what the emblem gets, are as they were activated (CR 113.7a).
+    let mut g = game_with(4, 5);
+    let will = walker(&mut g, 0, "Will Kenrith", 10);
+    act(&mut g, Action::Loyalty(will, 2));
+    act(&mut g, Action::Target(P0));
+    mirrorform(&mut g);
+    run(&mut g, first);
+    assert_eq!(name(&g, will), "Grizzly Bears");
+    bolt(&mut g, P1);
+    run(&mut g, pick(vec![P2]));
+    assert_eq!(life(&g), [40, 37, 37, 40]);
+}
+
+#[test]
+fn an_emblem_keeps_its_ability_when_its_planeswalker_becomes_something_else() {
+    let mut g = game_with(4, 5);
+    let ral = walker(&mut g, 0, "Ral, Crackling Wit", 12);
+    act(&mut g, Action::Loyalty(ral, 2));
+    run(&mut g, first);
+    mirrorform(&mut g);
+    run(&mut g, first);
+    assert_eq!(name(&g, ral), "Grizzly Bears");
+    assert_eq!(g.spells_cast[0], 1);
+    bolt(&mut g, P1);
+    run(&mut g, pick(vec![P2]));
+    assert_eq!(life(&g), [40, 37, 37, 40]);
+}
+
+#[test]
+fn one_object_that_copied_two_planeswalkers_has_both_emblems() {
+    // The same kind of emblem from one Spark Double: each has its own ability.
+    let mut g = game_with(4, 10);
+    let will = walker(&mut g, 0, "Will Kenrith", 4);
+    let d = double_spends_its_last_loyalty(&mut g, will, 2, Some(P0));
+    let ral = walker(&mut g, 0, "Ral, Crackling Wit", 5);
+    g.move_card(d, Zone::Hand);
+    clone_of(&mut g, d, ral);
+    g.objects[d.0 as usize].loyalty = 10;
+    act(&mut g, Action::Loyalty(d, 2));
+    settle(&mut g);
+    // Will's copy and one storm copy for each of the two Spark Doubles cast before it.
+    assert_eq!(g.spells_cast[0], 2);
+    bolt(&mut g, P1);
+    run(&mut g, pick(vec![P2]));
+    assert_eq!(life(&g), [40, 37, 31, 40]);
+}
+
 // --------------------------------------------- lane copy2's conspire and replicate, other casts
 
 #[test]
