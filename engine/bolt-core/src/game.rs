@@ -8177,7 +8177,7 @@ impl Game {
         for q in self.seats() {
             self.fire(q, When::PlayerSacrificesAnother, Some(id));
         }
-        if self.w4ac.on && self.types_of(id).creature {
+        if self.w4ac.on && self.w4cc_was_creature(id) {
             self.fire(p, When::W4cYouSacrificeAnotherCreature, None); // game/w4c_castcost.rs
         }
         self.w3ck_sacrificed(id, p); // Mayhem Devil (game/w3c_k.rs)
@@ -8751,6 +8751,9 @@ impl Game {
             self.obj_mut(id).last_toughness = t;
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
+            }
+            if self.w4ac.on && to != Zone::Battlefield {
+                self.w4cc_leaving(id); // game/w4c_castcost.rs
             }
         }
         let last_controller = self.obj(id).controller;

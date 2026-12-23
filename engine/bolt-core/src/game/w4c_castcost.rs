@@ -157,6 +157,9 @@ pub struct W4cCastcostState {
     next_for_life: Vec<(PlayerId, u32, u32)>,
     /// (player, turn) of a noncreature permanent of theirs an opponent's spell or ability destroyed.
     destroyed: Vec<(PlayerId, u32)>,
+    /// (permanent, turn, whether it was a creature) of each that left the battlefield this turn, as
+    /// it last existed there.
+    left: Vec<(ObjId, u32, bool)>,
     /// The cards picked for the cost of the ability being activated.
     exiling: Option<(ObjId, Vec<ObjId>)>,
     /// (player, turn, whether it was historic, whether it was a nonlegendary artifact) of each spell
@@ -1178,6 +1181,21 @@ impl Game {
         let turn = self.turn;
         self.w4ac.castcost.destroyed.retain(|e| e.1 == turn);
         self.w4ac.castcost.destroyed.push((p, turn));
+    }
+
+    /// `id` is about to leave the battlefield.
+    pub(super) fn w4cc_leaving(&mut self, id: ObjId) {
+        let (turn, creature) = (self.turn, self.types_of(id).creature);
+        let left = &mut self.w4ac.castcost.left;
+        left.retain(|e| e.1 == turn && e.0 != id);
+        left.push((id, turn, creature));
+    }
+
+    /// Whether the permanent `id`, just sacrificed, was a creature then: "whenever you sacrifice"
+    /// looks back in time (CR 603.10a).
+    pub(super) fn w4cc_was_creature(&self, id: ObjId) -> bool {
+        let noted = self.w4cc().left.iter().find(|e| e.0 == id);
+        noted.map_or_else(|| self.types_of(id).creature, |e| e.2)
     }
 
     // ------------------------------------------------------------------ an ability's cost
