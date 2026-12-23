@@ -28189,6 +28189,11 @@ impl Game {
             return Vec::new();
         }
         (0..self.items[item].targets.len())
+            // A slot for an ability can't take the permanent (game/w4c_bugs29.rs).
+            .filter(|&k| {
+                let ability = &self.ability_of(&self.items[item]).targets;
+                !ability.get(k).is_some_and(|f| f.abilities)
+            })
             .filter(|&k| self.new_target_options(item, k).contains(&Target::Object(source)))
             .map(|k| k as u8)
             .collect()
