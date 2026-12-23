@@ -800,6 +800,44 @@ fn a_chosen_stolen_permanent_is_not_sacrificed_for_its_owner() {
     }
 }
 
+/// Seat `p` casts `spell` at `x` on seat 0's turn, the players before them passing.
+fn cast_by(g: &mut Game, p: usize, spell: &str, x: ObjId) {
+    while g.pending != Pending::Priority(p) {
+        assert!(matches!(g.pending, Pending::Priority(_)));
+        act(g, Action::PassPriority);
+    }
+    cast_at(g, p, spell, x);
+}
+
+/// Ravenous Slime's controller puts the counters, whoever's spell is resolving. Lae'zel: "If you would
+/// put one or more counters on a creature or planeswalker you control ..., put that many plus one".
+/// Vorinclex: "If you would put one or more counters on a permanent or player, put twice that many
+/// ... If an opponent would put one or more counters ..., they put half that many".
+#[test]
+fn ravenous_slimes_controller_puts_its_counters() {
+    let laezel = "Lae'zel, Vlaakith's Champion";
+    let vorinclex = "Vorinclex, Monstrous Raider";
+    for n in [2, 4] {
+        let q = seat(n);
+        for (owner, card, want) in [
+            (0, BEARS, 4),
+            (0, laezel, 5),
+            (0, vorinclex, 8),
+            (q, vorinclex, 2),
+        ] {
+            supported(card);
+            let mut g = multi(n);
+            let slime = put(&mut g, 0, "Ravenous Slime");
+            put(&mut g, owner, card);
+            let angel = put(&mut g, q, ANGEL);
+            cast_by(&mut g, q, "Murder", angel);
+            settle(&mut g);
+            assert_eq!(zone(&g, angel), Zone::Exile);
+            assert_eq!(g.obj(slime).counters, want, "{n} seats, seat {owner}'s {card}");
+        }
+    }
+}
+
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
 /// in content and order, and every outcome is the same.
 fn same_with_hooks_on(n: usize, seed: u64, cards: &[&str]) {
