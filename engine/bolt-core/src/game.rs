@@ -4972,10 +4972,11 @@ impl Game {
             return true; // Hall of Echoes (game/grow13.rs)
         }
         self.permanents(p).any(|x| {
-            self.def_of(x).no_legend_rule
+            (self.def_of(x).no_legend_rule
                 || self
                     .copy_printed(x)
-                    .is_some_and(|d| d.copy_keeps_abilities && d.no_legend_rule)
+                    .is_some_and(|d| d.copy_keeps_abilities && d.no_legend_rule))
+                && !self.lost_abilities(x)
         })
     }
 
