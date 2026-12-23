@@ -305,3 +305,138 @@ fn teferi_gets_lae_zels_counter_too() {
         assert_eq!(g.obj(teferi).loyalty, 6, "{n} seats");
     }
 }
+
+// ---- The other effects that put loyalty counters ----
+
+/// `run` in games with and without the cards that change counters: it returns how many loyalty
+/// counters seat 0 put on a planeswalker of theirs, `k` without any of them.
+fn with_each_replacement(k: i32, run: impl Fn(&mut Game) -> i32) {
+    let season = "Doubling Season";
+    for n in SEATS {
+        let cases: [(&[&str], &[&str], i32); 8] = [
+            (&[], &[], k),
+            (&[LAEZEL], &[], k + 1),
+            (&[VORINCLEX], &[], 2 * k),
+            (&[season], &[], 2 * k),
+            (&[season, LAEZEL], &[], 2 * (k + 1)),
+            (&[season, LAEZEL, VORINCLEX], &[], 4 * (k + 1)),
+            (&[], &[LAEZEL], k),
+            (&[], &[VORINCLEX], k / 2),
+        ];
+        for (mine, theirs, want) in cases {
+            let mut g = table(n);
+            for name in mine {
+                put(&mut g, 0, name);
+            }
+            for name in theirs {
+                put(&mut g, n - 1, name);
+            }
+            assert_eq!(run(&mut g), want, "{n} seats, yours {mine:?}, theirs {theirs:?}");
+        }
+    }
+}
+
+/// Seat 0 casts `name` (at `target`) and everything resolves.
+fn cast(g: &mut Game, name: &str, target: ObjId) -> ObjId {
+    let c = g.add_card(0, cid(name), Zone::Hand);
+    act(g, Action::Cast(c));
+    settle(g, Some(target));
+    c
+}
+
+/// "Whenever equipped creature deals combat damage during your turn, put that many loyalty counters on
+/// The Aetherspark."
+#[test]
+fn the_aethersparks_counters_are_replaced() {
+    with_each_replacement(2, |g| {
+        let spark = walker(g, 0, "The Aetherspark", 4);
+        let bears = put(g, 0, "Grizzly Bears");
+        let zcc = g.obj(bears).zcc;
+        g.objects[spark.0 as usize].attached_to = Some((bears, zcc));
+        advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+        let attack = if g.multi_combat {
+            Action::AttackPlayer(bears, g.n_players() - 1)
+        } else {
+            Action::Attack(bears)
+        };
+        act(g, attack);
+        act(g, Action::FinishAttacks);
+        advance(g, |g| g.step == Step::Main2);
+        g.obj(spark).loyalty - 4
+    });
+}
+
+/// "Whenever a creature you control dies, put a loyalty counter on each planeswalker you control."
+#[test]
+fn way_of_the_necromancers_counters_are_replaced() {
+    with_each_replacement(1, |g| {
+        put(g, 0, "Way of the Necromancer");
+        let vivien = walker(g, 0, VIVIEN, 5);
+        let theirs = walker(g, 1, VIVIEN, 5);
+        let bears = put(g, 0, "Grizzly Bears");
+        cast(g, "Murder", bears);
+        assert_eq!(g.obj(theirs).loyalty, 5);
+        g.obj(vivien).loyalty - 5
+    });
+}
+
+/// "Put a +1/+1 counter on each creature you control and a loyalty counter on each other planeswalker
+/// you control."
+#[test]
+fn ajani_the_greathearteds_counters_are_replaced() {
+    with_each_replacement(1, |g| {
+        let ajani = walker(g, 0, "Ajani, the Greathearted", 5);
+        let vivien = walker(g, 0, VIVIEN, 5);
+        loyalty(g, ajani, 1);
+        assert_eq!(g.obj(ajani).loyalty, 3);
+        g.obj(vivien).loyalty - 5
+    });
+}
+
+/// The Wolf's "When this token dies, put a loyalty counter on each Garruk you control."
+#[test]
+fn garruks_wolves_counters_are_replaced() {
+    with_each_replacement(1, |g| {
+        let garruk = walker(g, 0, "Garruk, Cursed Huntsman", 5);
+        let vivien = walker(g, 0, VIVIEN, 5);
+        loyalty(g, garruk, 0);
+        let wolf = g
+            .permanents(0)
+            .find(|&x| g.is_token(x) && g.def_of(x).name == "Wolf");
+        cast(g, "Murder", wolf.expect("a Wolf"));
+        assert_eq!(g.obj(vivien).loyalty, 5);
+        g.obj(garruk).loyalty - 5
+    });
+}
+
+/// "Each of them enters with an additional +1/+1 counter on it if it's a creature and an additional
+/// loyalty counter on it if it's a planeswalker." One event with its own loyalty (CR 306.5b): Vivien's 5
+/// and the 1 together.
+#[test]
+fn semesters_ends_loyalty_counter_is_replaced_with_the_others() {
+    with_each_replacement(6, |g| {
+        let vivien = walker(g, 0, VIVIEN, 2);
+        let c = g.add_card(0, cid("Semester's End"), Zone::Hand);
+        act(g, Action::Cast(c));
+        act(g, Action::Target(Target::Object(vivien)));
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            act(g, Action::No);
+        }
+        settle(g, None);
+        assert_eq!(g.obj(vivien).zone, Zone::Exile);
+        advance(g, |g| g.step == Step::End);
+        assert_eq!(g.obj(vivien).zone, Zone::Battlefield);
+        g.obj(vivien).loyalty
+    });
+}
+
+/// Spark Double: "it enters with an additional loyalty counter on it if it's a planeswalker".
+#[test]
+fn spark_doubles_loyalty_counters_are_replaced() {
+    with_each_replacement(6, |g| {
+        let vivien = walker(g, 0, VIVIEN, 2);
+        let spark = cast(g, "Spark Double", vivien);
+        assert_eq!(g.def_of(spark).name, VIVIEN);
+        g.obj(spark).loyalty
+    });
+}
