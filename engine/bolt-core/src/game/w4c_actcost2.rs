@@ -10,6 +10,8 @@
 //!   `ExileFromOneGraveyard` ("two creature cards from a single graveyard").
 //! - `W3cHCost::w4c_plus_or_charge`: "Remove a +1/+1 counter or a charge counter from a permanent you
 //!   control"; the player names the permanent, then the kind if it has both.
+//! - `W3cHCost::w4c_from` ([`W4cActcost2From`]): a counter of any kind from one of these permanents, or
+//!   from the source itself; [`W4cActcost2Cost::only_opponents`].
 //! - `W4cActcostEffect::TransformCopyingExiled`: "As this transforms into ..., it becomes a copy of a
 //!   creature card exiled with it, except ...", then a +1/+1 counter for each.
 //!
@@ -31,6 +33,18 @@ pub struct W4cActcost2Cost {
     pub paid_in_extra: bool,
     /// The cards this cost exiles are "exiled with" the source.
     pub link_exiled: bool,
+    /// "Only your opponents may activate this ability": with `LpPbExt::g13_any_player_activates`, and
+    /// not its controller.
+    pub only_opponents: bool,
+}
+
+/// "Remove a counter from a [permanent] you control" (`W3cHCost::w4c_from`). It keeps nothing out of a
+/// mana payment, so it's for costs with no mana; a part with a `Take...` verb does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W4cActcost2From {
+    pub what: W4cActcostWhat,
+    /// "From this".
+    pub this: bool,
 }
 
 /// An X in the cost.
@@ -61,6 +75,9 @@ pub struct W4cActcost2Ext {
     /// The card's text names a kind of counter of its own that isn't charge
     /// ([`w4c_actcost2_other_kind`]), so the counters in `Object::kind_counters` are of that kind.
     pub other_kind: bool,
+    /// "Whenever ... equipped creature attacks, ... it": the attacker is kept for
+    /// `W4cActcostEffect::PumpBearerPerEnergy`.
+    pub equipped_attacks: bool,
 }
 
 /// This lane's part of [`W4cActcostState`].
@@ -72,6 +89,10 @@ pub struct W4cActcost2State {
     boasts: Vec<(ObjId, u32, usize, u32)>,
     /// (source, its zcc, the card, its zcc in exile): cards exiled with a source by its cost.
     exiled: Vec<(ObjId, u32, ObjId, u32)>,
+    /// (permanent, its zcc, how many times it has transformed).
+    transforms: Vec<(ObjId, u32, i32)>,
+    /// (Equipment, the creature that attacked with it, that creature's zcc, turn): the latest attack.
+    bearers: Vec<(ObjId, ObjId, u32, u32)>,
 }
 
 /// Whether a card's text names a counter of its own kind other than charge. Kinds the engine counts
@@ -114,6 +135,7 @@ impl Game {
             f.activated
                 .iter()
                 .any(|a| a.w4c_actcost2 != W4cActcost2Cost::default())
+                || f.lp_pb.w4c_actcost2.equipped_attacks
         });
     }
 
@@ -245,6 +267,7 @@ impl Game {
             || (self.can_untap_for_cost(id)
                 && !self.attached_aura_has(id, |d| d.enchanted_cant_become_untapped)))
             && (!c.boast || self.w4ca2_may_boast(p, id, a))
+            && !(c.only_opponents && self.obj(id).controller == p)
     }
 
     /// `Game::activate`: the first object paid, for the ability to read.
@@ -285,6 +308,17 @@ impl Game {
         let (zcc, turn) = (self.obj(c).zcc, self.turn);
         self.w4ca.second.attacked.retain(|e| e.2 == turn);
         self.w4ca.second.attacked.push((c, zcc, turn));
+        let gear: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&e| self.obj(e).attached_to == Some((c, zcc)))
+            .filter(|&e| self.def_of(e).lp_pb.w4c_actcost2.equipped_attacks)
+            .collect();
+        for e in gear {
+            self.w4ca.second.bearers.retain(|b| b.0 != e);
+            self.w4ca.second.bearers.push((e, c, zcc, turn));
+        }
     }
 
     fn w4ca2_may_boast(&self, p: PlayerId, id: ObjId, a: &Activated) -> bool {
@@ -313,13 +347,15 @@ impl Game {
         k == 0 || (k == 9 && !self.def_of(id).lp_pb.w4c_actcost2.other_kind)
     }
 
-    /// `Game::w3ch_cost_from`: whether `x` has a counter for this cost.
-    pub(in crate::game) fn w4ca2_counter_ok(&self, x: ObjId, c: &crate::card::W3cHCost) -> bool {
-        !c.w4c_plus_or_charge
-            || self
-                .w3ch_counters(x)
-                .iter()
-                .any(|&(k, n)| n > 0 && self.w4ca2_plus_or_charge(x, k))
+    /// `Game::w3ch_cost_from`: whether `x` can give a counter for this cost of `src`.
+    pub(in crate::game) fn w4ca2_counter_ok(&self, src: ObjId, x: ObjId, c: &crate::card::W3cHCost) -> bool {
+        c.w4c_from
+            .is_none_or(|f| (!f.this || x == src) && self.w4ca_is(src, &f.what, x))
+            && (!c.w4c_plus_or_charge
+                || self
+                    .w3ch_counters(x)
+                    .iter()
+                    .any(|&(k, n)| n > 0 && self.w4ca2_plus_or_charge(x, k)))
     }
 
     // ---- effects ----
@@ -344,6 +380,105 @@ impl Game {
         }
     }
 
+    /// The cards the latest payment of `src`'s cost exiled that are still in exile. (A source its own
+    /// cost sacrifices has no other such ability waiting.)
+    pub(in crate::game) fn w4ca2_exiled_last(&self, src: ObjId) -> Vec<ObjId> {
+        let all = &self.w4ca.second.exiled;
+        let last = all.iter().rev().find(|e| e.0 == src).map(|e| e.1);
+        all.iter()
+            .filter(|&&(s, z, c, cz)| {
+                let o = self.obj(c);
+                s == src && Some(z) == last && o.zone == Zone::Exile && o.zcc == cz
+            })
+            .map(|e| e.2)
+            .collect()
+    }
+
+    /// `bottom` goes to the bottom of its owner's library, the other card onto the battlefield tapped.
+    pub(in crate::game) fn w4ca2_one_returns(&mut self, cards: &[ObjId], bottom: ObjId) {
+        self.lppa_to_library_bottom(bottom);
+        for &c in cards.iter().filter(|&&c| c != bottom) {
+            self.move_to(c, Zone::Battlefield);
+            if self.obj(c).zone == Zone::Battlefield {
+                self.obj_mut(c).tapped = true;
+            }
+        }
+    }
+
+    /// `src` died: its owner draws a card for each -1/-1 counter it had, and each other player loses that
+    /// much life.
+    pub(in crate::game) fn w4ca2_owner_draws(&mut self, src: ObjId) {
+        let n = self.w3ch_count_on(src, crate::effect::W3cHKinds::MINUS);
+        let owner = self.obj(src).owner;
+        if n <= 0 {
+            return;
+        }
+        if !self.has_left(owner) {
+            for _ in 0..n {
+                self.draw(owner);
+            }
+        }
+        let others: Vec<PlayerId> = self.opponents(owner).collect();
+        for q in others {
+            self.lose_life(q, n);
+        }
+    }
+
+    /// The creature that attacked with `item`'s source attached gets +X/+X, X its player's energy.
+    pub(in crate::game) fn w4ca2_pump_bearer(&mut self, item: &StackItem, legal: &[bool]) {
+        let turn = self.turn;
+        let bearer = self.w4ca.second.bearers.iter().find(|b| b.0 == item.source);
+        let Some(&(_, c, zcc, t)) = bearer else { return };
+        let o = self.obj(c);
+        if t != turn || o.zone != Zone::Battlefield || o.zcc != zcc {
+            return;
+        }
+        let n = self.players[item.controller].energy.min(i32::MAX as u32) as i32;
+        let that = StackItem {
+            source: c,
+            source_zcc: Some(zcc),
+            ..item.clone()
+        };
+        let pump = Effect::PumpSelf {
+            power: n,
+            toughness: n,
+        };
+        self.run_effect(&that, legal, pump);
+    }
+
+    /// `id` transformed (`Game::lppa_transformed`).
+    pub(in crate::game) fn w4ca2_transformed(&mut self, id: ObjId) {
+        let zcc = self.obj(id).zcc;
+        let all = &mut self.w4ca.second.transforms;
+        match all.iter_mut().find(|e| (e.0, e.1) == (id, zcc)) {
+            Some(e) => e.2 += 1,
+            None => all.push((id, zcc, 1)),
+        }
+    }
+
+    fn w4ca2_transforms(&self, id: ObjId) -> i32 {
+        let zcc = self.obj(id).zcc;
+        let all = &self.w4ca.second.transforms;
+        all.iter().find(|e| (e.0, e.1) == (id, zcc)).map_or(0, |e| e.2)
+    }
+
+    /// `Game::push_item`: an ability that transforms its source, or a copy of one, notes how often the
+    /// source has transformed so far.
+    pub(in crate::game) fn w4ca2_pushed(&self, item: &mut StackItem) {
+        if !matches!(item.kind, StackKind::Activated(_)) {
+            return;
+        }
+        let transforms = self.ability_of(item).effects.iter().any(|e| {
+            matches!(
+                e,
+                Effect::LaneW4cActcost(W4cActcostEffect::TransformCopyingExiled(_))
+            )
+        });
+        if transforms {
+            item.amount = self.w4ca2_transforms(item.source);
+        }
+    }
+
     /// The creature cards exiled with `src` that are still in exile.
     pub(in crate::game) fn w4ca2_exiled(&self, src: ObjId) -> Vec<ObjId> {
         let zcc = self.obj(src).zcc;
@@ -359,13 +494,14 @@ impl Game {
             .collect()
     }
 
-    /// Whether `item`'s source can transform by it: still there with this face up. An ability of a
-    /// permanent that has transformed since it was activated doesn't transform it again (CR 701.27f).
+    /// Whether `item`'s source can transform by it: still there, and it hasn't transformed since the
+    /// ability was put on the stack, not even there and back (CR 701.27f).
     pub(in crate::game) fn w4ca2_can_transform(&self, item: &StackItem) -> bool {
         let o = self.obj(item.source);
         o.zone == Zone::Battlefield
             && self.still_same_source(item)
             && !o.transformed
+            && self.w4ca2_transforms(item.source) == item.amount
             && self.defs[o.def].back.is_some()
     }
 

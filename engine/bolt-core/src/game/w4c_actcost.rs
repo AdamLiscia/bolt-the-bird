@@ -32,8 +32,8 @@ use super::*;
 #[path = "w4c_actcost2.rs"]
 mod second;
 pub use second::{
-    w4c_actcost2_other_kind, w4c_actcost2_x, W4cActcost2Cost, W4cActcost2Ext, W4cActcost2State, W4cActcost2X,
-    W4C_ACTCOST2_MOST,
+    w4c_actcost2_other_kind, w4c_actcost2_x, W4cActcost2Cost, W4cActcost2Ext, W4cActcost2From,
+    W4cActcost2State, W4cActcost2X, W4C_ACTCOST2_MOST,
 };
 
 /// What is done with an object that pays.
@@ -51,6 +51,8 @@ pub enum W4cActcostVerb {
     Discard,
     /// Remove a +1/+1 counter from it; the same permanent may be named again while it has more.
     TakePlusCounter,
+    /// Remove a quest counter from it.
+    TakeQuestCounter,
 }
 
 /// Which objects can pay: your permanents, or cards in your hand or graveyard. Everything set must
@@ -250,6 +252,19 @@ pub enum W4cActcostEffect {
     /// "Transform this", where "as this transforms, it becomes a copy of a creature card exiled with
     /// it, except [the rider]", and gets a +1/+1 counter for each creature card exiled with it.
     TransformCopyingExiled(crate::effect::W3cRider),
+    /// "Gain control of this", with no end.
+    GainControlOfSource,
+    /// "Its owner draws that many cards and each other player loses that much life", for the -1/-1
+    /// counters it had as it died.
+    OwnerDrawsOthersLosePerMinusCounter,
+    /// "Put a quest counter on it", the trigger's object.
+    QuestCounterOnThat,
+    /// "It gets +X/+X until end of turn, where X is the amount of {E} you have", for the creature that
+    /// attacked with the source attached to it ([`W4cActcost2Ext::equipped_attacks`]).
+    PumpBearerPerEnergy,
+    /// "An opponent chooses one of the exiled cards. You put that card on the bottom of your library and
+    /// return the other to the battlefield tapped", for the cards the cost exiled.
+    OpponentSendsOneToBottom,
 }
 
 /// What `LpPbWhy::W4cActcostPick` asks. `source` is always the spell or permanent whose effect it is.
@@ -272,6 +287,11 @@ pub enum W4cActcostAsk {
     ManaColor,
     /// `Pick` the exiled card the source becomes a copy of.
     CopyExiled,
+    /// `ChoosePlayer` the opponent who makes the next choice.
+    AnOpponent,
+    /// Asked of that opponent: `Pick` the exiled card that goes to the bottom of its owner's library;
+    /// the other one returns.
+    ToBottom,
 }
 
 /// A question being asked as something resolves.
@@ -289,6 +309,8 @@ enum Asked {
         n: i32,
     },
     CopyExiled(crate::effect::W3cRider),
+    AnOpponent,
+    ToBottom,
 }
 
 #[derive(Clone, Debug)]
@@ -424,6 +446,7 @@ impl Game {
                                 && !self.attached_aura_has(x, |d| d.enchanted_cant_become_untapped),
                         ),
                         W4cActcostVerb::TakePlusCounter => o.counters.clamp(0, 99) as usize,
+                        W4cActcostVerb::TakeQuestCounter => usize::from(o.quest > 0),
                         _ => 1,
                     };
                     std::iter::repeat_n(x, times)
@@ -637,6 +660,7 @@ impl Game {
                 }
                 W4cActcostVerb::Discard if zone == Zone::Hand => self.move_to(x, Zone::Graveyard),
                 W4cActcostVerb::TakePlusCounter if field => self.obj_mut(x).counters -= 1,
+                W4cActcostVerb::TakeQuestCounter if field => self.obj_mut(x).quest -= 1,
                 _ => {}
             }
         }
@@ -1047,6 +1071,8 @@ impl Game {
             Asked::Keep(_) => W4cActcostAsk::Keep,
             Asked::ManaColor { .. } => W4cActcostAsk::ManaColor,
             Asked::CopyExiled(_) => W4cActcostAsk::CopyExiled,
+            Asked::AnOpponent => W4cActcostAsk::AnOpponent,
+            Asked::ToBottom => W4cActcostAsk::ToBottom,
         };
         let (source, player) = (k.src, k.player);
         self.w4ca.ask = Some(k);
@@ -1124,6 +1150,8 @@ impl Game {
             ),
             Asked::ManaColor { .. } => return (0..5).map(Action::Mode).collect(),
             Asked::CopyExiled(_) => return self.w4ca2_exiled(src).into_iter().map(Action::Pick).collect(),
+            Asked::AnOpponent => return self.opponents(p).map(Action::ChoosePlayer).collect(),
+            Asked::ToBottom => return k.chosen.iter().copied().map(Action::Pick).collect(),
         }
         v.push(Action::No);
         v
@@ -1179,6 +1207,12 @@ impl Game {
             (Asked::ManaColor { .. }, _) => {}
             (Asked::CopyExiled(rider), Action::Pick(x)) => self.w4ca2_transform(src, Some(x), rider),
             (Asked::CopyExiled(_), _) => {}
+            (Asked::AnOpponent, Action::ChoosePlayer(q)) => {
+                (k.player, k.asked) = (q, Asked::ToBottom);
+                self.w4ca_question(k);
+            }
+            (Asked::ToBottom, Action::Pick(x)) => self.w4ca2_one_returns(&k.chosen, x),
+            (Asked::AnOpponent | Asked::ToBottom, _) => {}
         }
     }
 
@@ -1321,6 +1355,32 @@ impl Game {
                 }
             }
             W4cActcostEffect::CounterIfWeaker => self.w4ca2_counter_if_weaker(item),
+            W4cActcostEffect::GainControlOfSource => {
+                if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
+                    self.lppd_give_control(src, p);
+                }
+            }
+            W4cActcostEffect::OwnerDrawsOthersLosePerMinusCounter => self.w4ca2_owner_draws(src),
+            W4cActcostEffect::QuestCounterOnThat => {
+                if let Some(x) = item.extra {
+                    self.w3ch_put(p, x, 8, 1);
+                }
+            }
+            W4cActcostEffect::PumpBearerPerEnergy => self.w4ca2_pump_bearer(item, legal),
+            W4cActcostEffect::OpponentSendsOneToBottom => {
+                let mut k = new(Asked::AnOpponent);
+                k.chosen = self.w4ca2_exiled_last(src);
+                let opponents: Vec<PlayerId> = self.opponents(p).collect();
+                match (&k.chosen[..], &opponents[..]) {
+                    ([], _) | (_, []) => {}
+                    (&[one], _) => self.w4ca2_one_returns(&[one], one),
+                    (_, &[q]) => {
+                        (k.player, k.asked) = (q, Asked::ToBottom);
+                        self.w4ca_question(k);
+                    }
+                    _ => self.w4ca_question(k),
+                }
+            }
             W4cActcostEffect::TransformCopyingExiled(rider) => {
                 if self.w4ca2_can_transform(item) {
                     match self.w4ca2_exiled(src)[..] {

@@ -559,3 +559,41 @@ fn pay_x_sets_x() {
     act(&mut g, Action::Mode(3));
     assert_eq!(g.players[1].life, 17);
 }
+
+/// CR 701.27f: an ability that transforms its source does nothing if the source has transformed since
+/// the ability was put on the stack, not even when it has turned back again.
+#[test]
+fn a_permanent_transforms_once_for_abilities_already_on_the_stack() {
+    let same = |_: &mut CardDef| {};
+    let turn = W4cActcostEffect::TransformCopyingExiled(bolt_core::effect::W3cRider(same));
+    let mut d = artifact("Turner");
+    d.activated
+        .push(activated("", false, vec![Effect::LaneW4cActcost(turn)]));
+    d.activated
+        .push(activated("", false, vec![Effect::TransformSelf]));
+    let back = CardDef {
+        name: "Turned".to_string(),
+        ..d.clone()
+    };
+    d.back = Some(Box::new(back));
+    // With the first ability waiting, the other one turns it over this many times.
+    for (times, turned) in [(0, true), (1, true), (2, false)] {
+        let (mut g, id) = table(d.clone(), 0);
+        g.w4ca.on = true;
+        act(&mut g, Action::Activate(id, 0));
+        for _ in 0..times {
+            act(&mut g, Action::Activate(id, 1));
+            while g.items.len() > 1 {
+                act(&mut g, Action::PassPriority);
+            }
+        }
+        resolve(&mut g);
+        assert_eq!(g.objects[id.0 as usize].transformed, turned, "{times} times");
+        // One activated afterwards works.
+        if times == 2 {
+            act(&mut g, Action::Activate(id, 0));
+            resolve(&mut g);
+            assert!(g.objects[id.0 as usize].transformed);
+        }
+    }
+}

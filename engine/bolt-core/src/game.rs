@@ -5586,6 +5586,10 @@ impl Game {
                                 self.outside_commander_identity(so.controller, c)
                             }
                             Some(StaticCondition::KindCountersAtLeast(n)) => so.kind_counters >= n,
+                            // Gavel of the Righteous (game/w4c_actcost2.rs)
+                            Some(StaticCondition::W4cActcost2CountersAtLeast(n)) => {
+                                self.w3ch_count_on(src, crate::effect::W3cHKinds::Any) >= n
+                            }
                             // Jetmir, Thunderfoot Baloth (lane J, game/lp_j.rs)
                             Some(StaticCondition::LpJControlCreaturesAtLeast(n)) => {
                                 self.creatures(so.controller).count() >= n as usize
@@ -11758,6 +11762,9 @@ impl Game {
     fn push_item(&mut self, mut item: StackItem) {
         if item.source_zcc.is_none() {
             item.source_zcc = Some(self.obj(item.source).zcc);
+        }
+        if self.w4ca.on {
+            self.w4ca2_pushed(&mut item); // game/w4c_actcost2.rs
         }
         if self.w3cf.on && item.kind == StackKind::SpellCopy {
             self.fire(item.controller, When::W3cFYouCopySpell, None); // The Twelfth Doctor (game/w3c_f.rs)

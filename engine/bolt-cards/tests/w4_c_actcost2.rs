@@ -322,6 +322,18 @@ fn every_lane_w4_c_actcost2_card_is_supported() {
     // its riders see only spells so far. The cost itself is a part with n: 7.
     // Thopter Foundry: [needs:token=1/1 blue Thopter artifact creature with flying] lane tokens has it as
     // "thopter_1_1_blue_artifact_flying"; the cost is `What { nontoken: true, ..What::ARTIFACT }`.
+    // Metalwork Colossus: [needs:cost] lane reduce (core-w4-reduce): "costs {X} less to cast, where X is
+    // the total mana value of noncreature artifacts you control". Its own cost is a part with n: 2.
+    // Halo Fountain: [needs:token=1/1 green and white Citizen] lane tokens (core-w4-tokens). Its costs are
+    // `Verb::Untap` parts, n: 1, 2 and 15.
+    // Glass-Cast Heart: [needs:token=1/1 white and black Vampire with lifelink] lane tokens. Its costs are
+    // a Blood part (n: 1 and 13) and `sacrifice_self`.
+    // Moxite Refinery: [needs:counters] lane counters2 (core-w4-counters2): "Remove X counters from an
+    // artifact or creature you control", X chosen on activation and the kinds chosen by the player.
+    // Gix, Yawgmoth Praetor: [needs:zone-cast] lane zonecast2: "You may play lands and cast spells from
+    // among cards exiled this way" as the ability resolves (`W3cEEffect::CastNow` has no lands), and "its
+    // controller may pay 1 life. If they do" for another player. The cost is `w4c_actcost2_x` of
+    // `(Verb::Discard, What::ANY)`.
     for &name in bolt_cards::scripts::W4_C_ACTCOST2_SCRIPTED {
         supported(name);
     }
@@ -773,7 +785,7 @@ fn ludevic_becomes_a_copy_of_a_card_exiled_with_him() {
     assert_eq!(
         sorted(picks(&g)),
         vec![bears, angel],
-        "which one to copy is the player's choice"
+        "which one to copy is the player's choice (our reading, no rule found)"
     );
     run(&mut g, seq(vec![Action::Pick(angel)]));
     let d = g.def_of(ludevic);
@@ -875,4 +887,352 @@ fn birgi_lets_creatures_boast_twice() {
             "{boasts} with seat {owner}'s Birgi"
         );
     }
+}
+
+// ---- the first lane's cards that waited for push 3 ----
+
+#[test]
+fn multani_counts_lands_and_comes_back_for_two() {
+    let mut g = game2();
+    let multani = put(&mut g, 0, "Multani, Yavimaya's Avatar");
+    assert_eq!(pt(&g, multani), (25, 25), "your lands only");
+    graveyard(&mut g, 0, "Forest");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 1, "Forest");
+    assert_eq!(pt(&g, multani), (26, 26), "and your land cards");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let dead = graveyard(&mut g, 0, "Multani, Yavimaya's Avatar");
+    let lands = offered(&g, dead, 0);
+    assert!(lands.len() == 25 && !lands.contains(&bears));
+    assert!(
+        offered(&g, multani, 0).is_empty(),
+        "only from the graveyard (CR 113.6)"
+    );
+    let two = [lands[0], lands[1]];
+    use_ability(&mut g, dead, 0, Some(two[0]), vec![Action::Pick(two[1])]);
+    assert_eq!(at(&g, dead), Zone::Hand);
+    assert_eq!([at(&g, two[0]), at(&g, two[1])], [Zone::Hand; 2]);
+    assert_eq!(pt(&g, multani), (24, 24));
+}
+
+#[test]
+fn towering_titan_counts_toughness_and_wants_a_defender() {
+    let mut g = multi(4);
+    let wall = put(&mut g, 0, "Wall of Omens");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let titan = hand(&mut g, 0, "Towering Titan");
+    cast_with(&mut g, titan, first);
+    assert_eq!(pt(&g, titan), (8, 8), "4 and 4, not its own or an opponent's");
+    assert_eq!(offered(&g, titan, 0), vec![wall]);
+    use_ability(&mut g, titan, 0, Some(wall), vec![]);
+    assert_eq!(at(&g, wall), Zone::Graveyard);
+    for x in [titan, angel, theirs] {
+        assert!(g.keywords(x).has(Keywords::TRAMPLE), "all creatures");
+    }
+    assert_eq!(pt(&g, titan), (8, 8), "counted once, as it entered");
+    turn_of(&mut g, 4, 1);
+    assert!(!g.keywords(angel).has(Keywords::TRAMPLE));
+}
+
+// ---- parked by the preconstructed-deck lanes ----
+
+#[test]
+fn sophia_and_her_dogs() {
+    let mut g = multi(4);
+    let hound = put(&mut g, 0, "Patrol Hound");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let sophia = hand(&mut g, 0, "Sophia, Dogged Detective");
+    cast_with(&mut g, sophia, first);
+    let tiny = tokens(&g, 0, "Tiny");
+    assert_eq!(tiny.len(), 1);
+    assert_eq!(pt(&g, tiny[0]), (2, 2));
+    assert!(
+        offered(&g, sophia, 0).is_empty(),
+        "Tiny isn't an artifact, Sol Ring isn't a token"
+    );
+    attack(&mut g, 2, &[hound, bears]);
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    let (food, clue) = (tokens(&g, 0, "Food"), tokens(&g, 0, "Clue"));
+    assert_eq!((food.len(), clue.len()), (1, 1), "one Dog hit");
+    assert_eq!(sorted(offered(&g, sophia, 0)), sorted(vec![food[0], clue[0]]));
+    use_ability(&mut g, sophia, 0, Some(food[0]), vec![]);
+    let grown = |x| ob(&g, x).counters;
+    assert_eq!([tiny[0], hound, bears, sophia].map(grown), [1, 1, 0, 0]);
+    assert_eq!(at(&g, ring), Zone::Battlefield);
+    assert!(tokens(&g, 0, "Food").is_empty());
+}
+
+#[test]
+fn oaka_takes_any_counter_but_not_from_lands() {
+    let mut g = game2();
+    let oaka = put(&mut g, 0, "O'aka, Traveling Merchant");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let chalice = put(&mut g, 0, "Everflowing Chalice");
+    let land = put(&mut g, 0, "Forest");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    assert!(offered(&g, oaka, 0).is_empty());
+    for x in [bears, land, theirs] {
+        g.objects[x.0 as usize].counters = 1;
+    }
+    g.objects[bears.0 as usize].stun = 1;
+    g.objects[chalice.0 as usize].kind_counters = 1;
+    assert_eq!(sorted(offered(&g, oaka, 0)), vec![bears, chalice]);
+    let cards = hand_len(&g, 0);
+    act(&mut g, Action::ActivateWith(oaka, 0, bears));
+    assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(2)]);
+    run(&mut g, seq(vec![Action::Mode(2)]));
+    assert_eq!((ob(&g, bears).counters, ob(&g, bears).stun), (1, 0));
+    assert_eq!(hand_len(&g, 0), cards + 1);
+    assert!(ob(&g, oaka).tapped && offered(&g, oaka, 0).is_empty());
+}
+
+/// Lane H's cost without the new limit still takes a counter from a land.
+#[test]
+fn ion_storm_still_takes_counters_from_lands() {
+    let mut g = game2();
+    let storm = put(&mut g, 0, "Ion Storm");
+    let land = put(&mut g, 0, "Forest");
+    g.objects[land.0 as usize].counters = 1;
+    assert_eq!(offered(&g, storm, 0), vec![land]);
+}
+
+#[test]
+fn fain_trades_creatures_counters_and_artifacts() {
+    let mut g = multi(4);
+    let fain = put(&mut g, 0, "Fain, the Broker");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Serra Angel");
+    let chalice = put(&mut g, 0, "Everflowing Chalice");
+    g.objects[chalice.0 as usize].kind_counters = 1;
+    assert_eq!(sorted(offered(&g, fain, 0)), vec![fain, bears], "itself included");
+    use_ability(&mut g, fain, 0, Some(bears), vec![target(theirs)]);
+    assert_eq!((at(&g, bears), ob(&g, theirs).counters), (Zone::Graveyard, 2));
+    use_ability(&mut g, fain, 3, None, vec![]);
+    assert!(!ob(&g, fain).tapped);
+    assert!(offered(&g, fain, 1).is_empty(), "the Chalice isn't a creature");
+    g.objects[fain.0 as usize].counters = 1;
+    assert_eq!(offered(&g, fain, 1), vec![fain]);
+    use_ability(&mut g, fain, 1, Some(fain), vec![]);
+    let treasure = tokens(&g, 0, "Treasure");
+    assert_eq!((treasure.len(), ob(&g, fain).counters), (1, 0));
+    use_ability(&mut g, fain, 3, None, vec![]);
+    use_ability(&mut g, fain, 2, Some(treasure[0]), vec![]);
+    let inkling = tokens(&g, 0, "Inkling");
+    assert_eq!(inkling.len(), 1);
+    assert_eq!(pt(&g, inkling[0]), (2, 1));
+    assert_eq!(g.colors_of(inkling[0]), [true, false, true, false, false]);
+    assert!(g.keywords(inkling[0]).has(Keywords::FLYING));
+    assert!(tokens(&g, 0, "Treasure").is_empty());
+}
+
+#[test]
+fn duchess_pays_with_quest_counters() {
+    let mut g = multi(4);
+    let duchess = put(&mut g, 0, "Duchess, Wayward Tavernkeep");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 0, "Serra Angel");
+    attack(&mut g, 2, &[bears]);
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    assert_eq!((ob(&g, bears).quest, ob(&g, angel).quest), (1, 0));
+    g.objects[angel.0 as usize].counters = 1;
+    assert_eq!(offered(&g, duchess, 0), vec![bears], "a quest counter only");
+    use_ability(&mut g, duchess, 0, Some(bears), vec![]);
+    assert_eq!(ob(&g, bears).quest, 0);
+    assert_eq!(tokens(&g, 0, "Junk").len(), 1);
+    assert!(offered(&g, duchess, 0).is_empty());
+}
+
+#[test]
+fn gavel_of_the_righteous_equips_for_mana_or_a_counter() {
+    let mut g = game2();
+    let gavel = put(&mut g, 0, "Gavel of the Righteous");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let chalice = put(&mut g, 0, "Everflowing Chalice");
+    g.objects[chalice.0 as usize].kind_counters = 1;
+    assert!(can(&g, Action::Activate(gavel, 0)));
+    assert!(offered(&g, gavel, 1).is_empty(), "its own counters only");
+    g.objects[gavel.0 as usize].kind_counters = 3;
+    g.objects[gavel.0 as usize].stun = 1;
+    use_ability(&mut g, gavel, 0, None, vec![target(bears)]);
+    assert_eq!(pt(&g, bears), (6, 6), "any kind counts");
+    assert!(g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
+    // Paying with the stun counter, for another creature.
+    let angel = put(&mut g, 0, "Serra Angel");
+    assert_eq!(offered(&g, gavel, 1), vec![gavel]);
+    let mana = |g: &Game| g.permanents(0).filter(|&x| !ob(g, x).tapped).count();
+    let before = mana(&g);
+    use_ability(
+        &mut g,
+        gavel,
+        1,
+        Some(gavel),
+        vec![Action::Mode(2), target(angel)],
+    );
+    assert_eq!(mana(&g), before, "no mana");
+    assert_eq!((ob(&g, gavel).kind_counters, ob(&g, gavel).stun), (3, 0));
+    assert_eq!((pt(&g, bears), pt(&g, angel)), ((2, 2), (7, 7)));
+    assert!(!g.keywords(angel).has(Keywords::DOUBLE_STRIKE), "three counters");
+    advance(&mut g, |g| {
+        g.step == Step::BeginCombat && g.items.is_empty() && g.triggered.is_empty()
+    });
+    assert_eq!(ob(&g, gavel).kind_counters, 4);
+    assert_eq!(pt(&g, angel), (8, 8));
+    assert!(g.keywords(angel).has(Keywords::DOUBLE_STRIKE));
+}
+
+#[test]
+fn oft_nabbed_goat_goes_from_opponent_to_opponent() {
+    let mut g = multi(4);
+    let goat = put(&mut g, 0, "Oft-Nabbed Goat");
+    let nab = Action::Activate(goat, 0);
+    assert!(!can(&g, nab), "not its controller");
+    turn_of(&mut g, 4, 1);
+    assert!(can(&g, nab));
+    turn_of(&mut g, 5, 2);
+    let cards = hand_len(&g, 2);
+    act(&mut g, nab);
+    assert!(!can(&g, nab), "only as a sorcery");
+    settle(&mut g);
+    assert_eq!((ob(&g, goat).controller, ob(&g, goat).counters), (2, -1));
+    assert_eq!(hand_len(&g, 2), cards + 1);
+    assert!(!can(&g, nab), "seat 2 controls it now");
+    turn_of(&mut g, 7, 0);
+    assert!(can(&g, nab), "its owner is an opponent of seat 2");
+    act(&mut g, nab);
+    settle(&mut g);
+    assert_eq!((ob(&g, goat).controller, pt(&g, goat)), (0, (-2, 3)));
+    // It dies: two counters. Its owner draws, whoever controls it.
+    turn_of(&mut g, 8, 1);
+    act(&mut g, nab);
+    settle(&mut g);
+    assert_eq!(ob(&g, goat).controller, 1);
+    let (before, cards) = (life(&g), hand_len(&g, 0));
+    let murder = hand(&mut g, 1, "Murder");
+    cast_with(&mut g, murder, seq(vec![target(goat)]));
+    assert_eq!(at(&g, goat), Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), cards + 3);
+    let after = vec![before[0], before[1] - 3, before[2] - 3, before[3] - 3];
+    assert_eq!(life(&g), after);
+}
+
+#[test]
+fn oft_nabbed_goat_without_counters_does_nothing_as_it_dies() {
+    let mut g = game2();
+    let goat = put(&mut g, 0, "Oft-Nabbed Goat");
+    let (before, cards) = (life(&g), hand_len(&g, 0));
+    let murder = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, murder, seq(vec![target(goat)]));
+    assert_eq!((life(&g), hand_len(&g, 0)), (before, cards));
+}
+
+/// "Any player may activate this ability" still includes its controller.
+#[test]
+fn excavation_still_lets_its_controller_activate_it() {
+    let mut g = game2();
+    put(&mut g, 0, "Oft-Nabbed Goat");
+    let (mine, theirs) = (put(&mut g, 0, "Excavation"), put(&mut g, 1, "Excavation"));
+    for x in [mine, theirs] {
+        let any = |a: &Action| matches!(a, Action::Activate(i, 0) | Action::ActivateWith(i, 0, _) if *i == x);
+        assert!(g.legal_actions().iter().any(any));
+    }
+}
+
+/// Whether seat `p` is being asked.
+fn asked(g: &Game, p: usize) -> bool {
+    g.pending == Pending::Decide(p)
+}
+
+#[test]
+fn coin_of_fate_lets_an_opponent_choose() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let coin = put(&mut g, 0, "Coin of Fate");
+        let bears = graveyard(&mut g, 0, "Grizzly Bears");
+        assert!(offered(&g, coin, 0).is_empty(), "two cards or nothing");
+        let angel = graveyard(&mut g, 0, "Serra Angel");
+        graveyard(&mut g, 0, "Forest");
+        graveyard(&mut g, 1, "Grizzly Bears");
+        assert_eq!(sorted(offered(&g, coin, 0)), vec![bears, angel]);
+        act(&mut g, Action::ActivateWith(coin, 0, bears));
+        act(&mut g, Action::Pick(angel));
+        assert_eq!([at(&g, bears), at(&g, angel)], [Zone::Exile; 2]);
+        assert_eq!(at(&g, coin), Zone::Graveyard);
+        while !g.items.is_empty() && matches!(g.pending, Pending::Priority(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        let chooser = if n == 2 { 1 } else { 2 };
+        if n > 2 {
+            assert!(asked(&g, 0), "you choose which opponent");
+            let all: Vec<Action> = (1..n).map(Action::ChoosePlayer).collect();
+            assert_eq!(g.legal_actions(), all);
+            act(&mut g, Action::ChoosePlayer(chooser));
+        }
+        assert!(asked(&g, chooser));
+        assert_eq!(sorted(picks(&g)), vec![bears, angel]);
+        act(&mut g, Action::Pick(bears));
+        settle(&mut g);
+        assert_eq!(g.players[0].library[0], bears, "on the bottom");
+        assert_eq!(at(&g, angel), Zone::Battlefield);
+        assert!(ob(&g, angel).tapped && ob(&g, angel).controller == 0);
+        assert_eq!(g.monarch.map(|m| m.0), Some(0));
+    }
+}
+
+#[test]
+fn coin_of_fate_surveils_as_it_enters() {
+    let mut g = game2();
+    let coin = hand(&mut g, 0, "Coin of Fate");
+    let mut asked = 0;
+    cast_with(&mut g, coin, |g| {
+        asked += 1;
+        first(g)
+    });
+    assert_eq!((at(&g, coin), asked), (Zone::Battlefield, 1));
+}
+
+#[test]
+fn razorfield_ripper_grows_what_attacks() {
+    let mut g = game2();
+    let ripper = put(&mut g, 0, "Razorfield Ripper");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let attach = |g: &Game| [0, 2].map(|n| can(g, Action::Activate(ripper, n)));
+    assert_eq!(attach(&g), [true, false], "no energy");
+    g.players[0].energy = 2;
+    attack(&mut g, 1, &[ripper]);
+    settle(&mut g);
+    assert_eq!(g.players[0].energy, 3);
+    assert_eq!(pt(&g, ripper), (6, 6), "the energy it has then");
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    assert_eq!(attach(&g), [true, true]);
+    use_ability(&mut g, ripper, 2, None, vec![target(bears)]);
+    assert_eq!(g.players[0].energy, 0);
+    assert!(!g.types_of(ripper).creature, "while attached (CR 702.151b)");
+    let unattach = [1, 3].map(|n| can(&g, Action::Activate(ripper, n)));
+    assert_eq!(unattach, [true, false]);
+    // The equipped creature gets the bonus, not the Equipment.
+    turn_of(&mut g, 5, 0);
+    g.players[0].energy = 1;
+    attack(&mut g, 1, &[bears]);
+    settle(&mut g);
+    assert_eq!((g.players[0].energy, pt(&g, bears)), (2, (4, 4)));
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    use_ability(&mut g, ripper, 1, None, vec![]);
+    assert!(g.types_of(ripper).creature);
+    assert_eq!(pt(&g, ripper), (3, 3));
+}
+
+/// Other Equipment's "whenever equipped creature attacks" works as before beside the Ripper, and the
+/// Ripper sees only the creature wearing it.
+#[test]
+fn razorfield_ripper_only_grows_its_own_bearer() {
+    let mut g = multi(4);
+    let ripper = put(&mut g, 0, "Razorfield Ripper");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 0, "Serra Angel");
+    use_ability(&mut g, ripper, 0, None, vec![target(bears)]);
+    attack(&mut g, 2, &[angel]);
+    settle(&mut g);
+    assert_eq!((g.players[0].energy, pt(&g, angel)), (0, (4, 4)));
 }

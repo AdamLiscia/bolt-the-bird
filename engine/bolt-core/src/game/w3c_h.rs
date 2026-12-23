@@ -1178,7 +1178,7 @@ impl Game {
     pub(super) fn w3ch_cost_from(&self, p: PlayerId, id: ObjId, c: &crate::card::W3cHCost) -> Vec<ObjId> {
         self.permanents(p)
             .filter(|&x| c.from_any_permanent || (x != id && self.types_of(x).creature))
-            .filter(|&x| self.w4ca2_counter_ok(x, c)) // game/w4c_actcost2.rs
+            .filter(|&x| self.w4ca2_counter_ok(id, x, c)) // game/w4c_actcost2.rs
             .filter(|&x| !self.w3ch_counters(x).is_empty())
             .collect()
     }

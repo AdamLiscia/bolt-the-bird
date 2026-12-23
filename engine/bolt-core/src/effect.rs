@@ -5117,6 +5117,9 @@ pub enum StaticCondition {
     /// The source has at least this many kind counters (`Object::kind_counters`: a Spacecraft's
     /// charge counters; Deep Space 9's "9+ | ...").
     KindCountersAtLeast(i32),
+    /// Lane actcost2: "as long as this has N or more counters on it", of any kinds together (Gavel of
+    /// the Righteous: four).
+    W4cActcost2CountersAtLeast(i32),
     /// Lane T (poison): corrupted, an opponent has at least this many poison counters (1v1: the
     /// opponent; Skrelv's Hive: 3).
     OpponentPoisonAtLeast(u8),

@@ -4968,6 +4968,8 @@ pub struct W3cHCost {
     /// With `from_any_permanent`: only a +1/+1 counter or a charge counter (lane actcost2,
     /// game/w4c_actcost2.rs).
     pub w4c_plus_or_charge: bool,
+    /// With `from_any_permanent`: only from one of these (lane actcost2, game/w4c_actcost2.rs).
+    pub w4c_from: Option<crate::game::w4c_actcost::W4cActcost2From>,
 }
 
 impl W3cHCost {

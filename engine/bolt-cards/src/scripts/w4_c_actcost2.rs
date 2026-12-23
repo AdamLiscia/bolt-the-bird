@@ -3,15 +3,17 @@
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_actcost2.rs.
 
 use super::*;
-use bolt_core::effect::{W3cCEffect, W3cObjs, W3cRider, W3cTokens, W3cWhen, W3cWhich};
+use bolt_core::effect::{
+    W3cCEffect, W3cHCount, W3cHEffect, W3cHKinds, W3cObjs, W3cRider, W3cTokens, W3cWhen, W3cWhich,
+};
 use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAMana, W3cAOn as On, W3cAStat as Stat, W3cATo as To,
     W3cAWhat, W3cAWho as W,
 };
 use bolt_core::game::w3c_c::{w3c_also, w3c_only_color, w3c_only_creature_type, w3c_set_pt};
 use bolt_core::{
-    w4c_actcost2_x, W4cActcost2X, W4cActcostEffect as Op, W4cActcostPart as Part, W4cActcostVerb as Verb,
-    W4cActcostWhat as What,
+    w4c_actcost2_x, LpPaEffect, W4cActcost2From, W4cActcost2X, W4cActcostEffect as Op,
+    W4cActcostPart as Part, W4cActcostVerb as Verb, W4cActcostWhat as What,
 };
 
 const fn op(e: Op) -> Effect {
@@ -46,6 +48,37 @@ const OBJECTS: Option<W4cActcost2X> = Some(W4cActcost2X {
     least: 0,
     objects: true,
 });
+
+/// "Remove a counter from [one of these]", of any kind, in the cost of ability `n`.
+fn takes_counter(d: &mut CardDef, n: usize, what: What, this: bool) {
+    d.lp_pb.w3c_h.on = true;
+    let c = &mut d.activated[n].w3c_h;
+    c.from_any_permanent = true;
+    c.w4c_from = Some(W4cActcost2From { what, this });
+}
+
+/// Reconfigure (CR 702.151a) for {2} or {E}{E}{E}: each of its two abilities once for each way to pay.
+fn reconfigure_ripper(d: &mut CardDef) {
+    d.lp_pa.reconfigure = true;
+    let another = Filter {
+        other: true,
+        ..YOUR_CREATURE
+    };
+    for (mana, energy) in [("{2}", 0), ("", 3)] {
+        let attach = Effect::LaneLpPa(LpPaEffect::ReconfigureAttach(0));
+        let n = activated(d, mana, false, vec![another], vec![attach]);
+        (d.activated[n].sorcery, d.activated[n].lppa_energy) = (true, energy);
+        let n = activated(
+            d,
+            mana,
+            false,
+            vec![],
+            vec![Effect::LaneLpPa(LpPaEffect::ReconfigureUnattach)],
+        );
+        (d.activated[n].sorcery, d.activated[n].lppa_energy) = (true, energy);
+        d.activated[n].lpa_only_if = Some(Condition::LpPaSourceAttachedToCreature);
+    }
+}
 
 fn colorless(d: &mut CardDef) {
     d.mana = Some(ManaSource {
@@ -274,6 +307,167 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].w4c_actcost2.paid_in_extra = true;
             },
         ),
+        // ---- the first lane's, waiting for push 3's counts ----
+        "Multani, Yavimaya's Avatar" => s(
+            &[
+                "Multani gets +1/+1 for each land you control and each land card in your graveyard.",
+                "{1}{G}, Return two lands you control to their owner's hand: Return this card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness) = (1, 1);
+                const LANDS: N =
+                    N::Sum(&[N::Permanents(W::You, W3cAWhat::LAND), N::Cards(W::You, W3cAWhat::LAND)]);
+                st.scale = Some(LANDS.scale());
+                const PARTS: &[Part] = &[Part { n: 2, more: 0, ways: &[(Verb::ReturnToHand, What::LAND)] }];
+                let n = costing(d, "{1}{G}", false, PARTS, vec![], vec![Effect::ReturnSelfToHand]);
+                d.activated[n].from_graveyard = true;
+            },
+        ),
+        "Towering Titan" => s(
+            &[
+                "This creature enters with X +1/+1 counters on it, where X is the total toughness of other creatures you control.",
+                "Sacrifice a creature with defender: All creatures gain trample until end of turn.",
+            ],
+            |d, _| {
+                d.subsystems.w3c_a.enters_counters =
+                    Some(N::Total(Stat::Toughness, W::You, W3cAWhat::CREATURE.other()));
+                const WALL: What = What { keyword: Some(Keywords::DEFENDER), ..What::CREATURE };
+                const PARTS: &[Part] = &[Part { n: 1, more: 0, ways: &[(Verb::Sacrifice, WALL)] }];
+                let all = [Who::You, Who::EachOpponent]
+                    .map(|who| Effect::GrantAll { who, keywords: Keywords::TRAMPLE });
+                costing(d, "", false, PARTS, vec![], all.to_vec());
+            },
+        ),
+        // ---- parked by the preconstructed-deck lanes ----
+        "Sophia, Dogged Detective" => s(
+            &[
+                "When Sophia enters, create Tiny, a legendary 2/2 green Dog Detective creature token with trample.",
+                "{1}, Sacrifice an artifact token: Put a +1/+1 counter on each Dog you control.",
+                "Whenever a Dog you control deals combat damage to a player, create a Food token, then investigate.",
+            ],
+            |d, t| {
+                let make = |def| Effect::CreateToken { who: Who::You, def, n: 1 };
+                on(d, When::Enters, vec![], vec![make(t.grown("tiny"))]);
+                const TOKEN: What = What { token: true, ..What::ARTIFACT };
+                const PARTS: &[Part] = &[Part { n: 1, more: 0, ways: &[(Verb::Sacrifice, TOKEN)] }];
+                let dogs = On::Each(W::You, W3cAWhat::sub(&["Dog"]));
+                costing(d, "{1}", false, PARTS, vec![], vec![run(N::Fixed(1), Do::Counters(dogs))]);
+                let dog =
+                    W3cWhich { creature: false, yours: Some(true), subtype: Some("Dog"), ..W3cWhich::CREATURE };
+                let found = vec![make(t.food), Effect::Investigate { def: t.clue, n: 1 }];
+                on(d, When::W3cC(W3cWhen::HitsAPlayer(dog)), vec![], found);
+            },
+        ),
+        "O'aka, Traveling Merchant" => s(
+            &["{T}, Remove a counter from a nonland permanent you control: Draw a card."],
+            |d, _| {
+                let n = activated(d, "", true, vec![], vec![draw(1)]);
+                takes_counter(d, n, What { nonland: true, ..What::ANY }, false);
+            },
+        ),
+        "Fain, the Broker" => s(
+            &[
+                "{T}, Sacrifice a creature: Put two +1/+1 counters on target creature.",
+                "{T}, Remove a counter from a creature you control: Create a Treasure token.",
+                "{T}, Sacrifice an artifact: Create a 2/1 white and black Inkling creature token with flying.",
+                "{3}{B}: Untap Fain.",
+            ],
+            |d, t| {
+                const FOOD: &[Part] = &[Part { n: 1, more: 0, ways: &[(Verb::Sacrifice, What::CREATURE)] }];
+                costing(d, "", true, FOOD, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 2 }]);
+                let make = |def| Effect::CreateToken { who: Who::You, def, n: 1 };
+                let n = activated(d, "", true, vec![], vec![make(t.treasure)]);
+                takes_counter(d, n, What::CREATURE, false);
+                const ROCK: &[Part] = &[Part { n: 1, more: 0, ways: &[(Verb::Sacrifice, What::ARTIFACT)] }];
+                costing(d, "", true, ROCK, vec![], vec![make(t.inkling)]);
+                activated(d, "{3}{B}", false, vec![], vec![Effect::UntapSelf]);
+            },
+        ),
+        "Duchess, Wayward Tavernkeep" => s(
+            &[
+                "Hunters for Hire \u{2014} Whenever a creature you control deals combat damage to a player, put a quest counter on it.",
+                "{1}, Remove a quest counter from a permanent you control: Create a Junk token.",
+            ],
+            |d, t| {
+                d.lp_pb.w3c_h.on = true;
+                let yours = W3cWhich { yours: Some(true), ..W3cWhich::CREATURE };
+                on(d, When::W3cC(W3cWhen::HitsAPlayer(yours)), vec![], vec![op(Op::QuestCounterOnThat)]);
+                const PARTS: &[Part] = &[Part { n: 1, more: 0, ways: &[(Verb::TakeQuestCounter, What::ANY)] }];
+                let junk = Effect::CreateToken { who: Who::You, def: t.grown("junk"), n: 1 };
+                costing(d, "{1}", false, PARTS, vec![], vec![junk]);
+            },
+        ),
+        "Gavel of the Righteous" => s(
+            &[
+                "At the beginning of combat on your turn, put a charge counter on this Equipment.",
+                "Equipped creature gets +1/+1 for each counter on this Equipment.",
+                "As long as this Equipment has four or more counters on it, equipped creature has double strike.",
+                "Equip\u{2014}Pay {3} or remove a counter from this Equipment.",
+            ],
+            |d, _| {
+                on(d, When::BeginCombatYourTurn, vec![], vec![Effect::KindCounterSelf(1)]);
+                attached(d, false, 1, 1, Keywords::NONE);
+                d.statics.last_mut().expect("just added").scale = Some(N::Source(Stat::AnyCounters).scale());
+                attached(d, false, 0, 0, Keywords::DOUBLE_STRIKE);
+                d.statics.last_mut().expect("just added").condition =
+                    Some(StaticCondition::W4cActcost2CountersAtLeast(4));
+                // One equip ability with two ways to pay: each way is its own entry here.
+                equip(d, "{3}");
+                equip(d, "");
+                let n = d.activated.len() - 1;
+                takes_counter(d, n, What::ANY, true);
+            },
+        ),
+        "Oft-Nabbed Goat" => s(
+            &[
+                "{1}: Draw a card. Gain control of this creature and put a -1/-1 counter on it. Only your opponents may activate this ability and only as a sorcery.",
+                "When this creature dies, if it had one or more -1/-1 counters on it, its owner draws that many cards and each other player loses that much life.",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true; // its counters are remembered as it dies
+                d.lp_pb.g13_any_player_activates = true;
+                let shrink = run(N::Fixed(1), Do::MinusCounters(On::Source));
+                let n = activated(d, "{1}", false, vec![], vec![draw(1), op(Op::GainControlOfSource), shrink]);
+                d.activated[n].sorcery = true;
+                d.activated[n].w4c_actcost2.only_opponents = true;
+                let had = Condition::W3cHAtLeast(W3cHCount::OnSource(W3cHKinds::MINUS), 1);
+                let split = op(Op::OwnerDrawsOthersLosePerMinusCounter);
+                conditional(d, When::Dies, had, vec![], vec![split]);
+            },
+        ),
+        "Coin of Fate" => s(
+            &[
+                "When this artifact enters, surveil 1.",
+                "{3}{W}, {T}, Exile two creature cards from your graveyard, Sacrifice this artifact: An opponent chooses one of the exiled cards. You put that card on the bottom of your library and return the other to the battlefield tapped. You become the monarch.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::Surveil(1)]);
+                const PARTS: &[Part] =
+                    &[Part { n: 2, more: 0, ways: &[(Verb::ExileFromGraveyard, What::CREATURE)] }];
+                let effects = vec![op(Op::OpponentSendsOneToBottom), Effect::BecomeMonarch];
+                let n = costing(d, "{3}{W}", true, PARTS, vec![], effects);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].w4c_actcost2.link_exiled = true;
+            },
+        ),
+        "Razorfield Ripper" => s(
+            &[
+                "Whenever this creature or equipped creature attacks, you get {E} , then it gets +X/+X until end of turn, where X is the amount of {E} you have.",
+                "Reconfigure\u{2014}Pay {2} or {E}{E}{E}.",
+            ],
+            |d, _| {
+                const BIGGER: Effect = Effect::LaneW3cH(W3cHEffect::With {
+                    count: W3cHCount::Energy,
+                    e: &Effect::PumpSelf { power: 1, toughness: 1 },
+                });
+                on(d, When::Attacks, vec![], vec![Effect::Energy(1), BIGGER]);
+                on(d, When::EquippedAttacks, vec![], vec![Effect::Energy(1), op(Op::PumpBearerPerEnergy)]);
+                d.lp_pb.w4c_actcost2.equipped_attacks = true;
+                reconfigure_ripper(d);
+            },
+        ),
         _ => None,
     }
 }
@@ -282,16 +476,26 @@ pub const W4_C_ACTCOST2_SCRIPTED: &[&str] = &[
     "Aryel, Knight of Windgrace",
     "Broadside Bombardiers",
     "Champion of Stray Souls",
+    "Coin of Fate",
+    "Duchess, Wayward Tavernkeep",
     "Ensign Harry Kim, Operations",
+    "Fain, the Broker",
+    "Gavel of the Righteous",
     "Hostile Desert",
     "Ion Storm",
     "Knight of the Last Breath",
     "Lazotep Quarry",
     "Ludevic, Necrogenius",
     "Lys Alana Scarblade",
+    "Multani, Yavimaya's Avatar",
     "Night Soil",
+    "O'aka, Traveling Merchant",
+    "Oft-Nabbed Goat",
     "Order of Whiteclay",
+    "Razorfield Ripper",
     "Reclamation Specialist",
+    "Sophia, Dogged Detective",
     "Spark Reaper",
     "Springjack Pasture",
+    "Towering Titan",
 ];
