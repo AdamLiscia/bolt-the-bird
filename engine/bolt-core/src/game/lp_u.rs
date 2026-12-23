@@ -148,6 +148,9 @@ impl Game {
         let Some(t) = self.obj(src).chosen_type.as_deref() else {
             return false;
         };
+        if self.obj(id).zone != Zone::Battlefield {
+            return self.w4c_bugs9_card(id, t);
+        }
         self.has_base_subtype(id, t) || self.def_of(id).changeling || self.obj(id).copy_changeling
     }
 

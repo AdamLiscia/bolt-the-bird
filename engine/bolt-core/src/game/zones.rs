@@ -1656,13 +1656,10 @@ impl Game {
     /// Whether the card `c` shares a creature type with a creature `p` controls (changeling on
     /// either side counts as every creature type; `has_subtype` covers the creature's own).
     pub(super) fn shares_creature_type_with_yours(&self, p: PlayerId, c: ObjId) -> bool {
-        let d = self.def_of(c);
         self.creatures(p).any(|x| {
-            if d.changeling {
-                self.def_of(x).changeling || !self.def_of(x).subtypes.is_empty()
-            } else {
-                d.subtypes.iter().any(|s| self.has_subtype(x, s))
-            }
+            let every = self.w4c_bugs9_card(x, w4c_bugs9::W4C_BUGS9_ANY);
+            self.w4c_bugs9_card_shares(c, every, &self.def_of(x).subtypes)
+                || self.def_of(c).subtypes.iter().any(|s| self.has_subtype(x, s))
         })
     }
 

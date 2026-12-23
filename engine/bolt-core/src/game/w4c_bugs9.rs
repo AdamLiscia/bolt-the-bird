@@ -167,7 +167,7 @@ pub(super) fn w4c_bugs9_creature_type(s: &str) -> bool {
 }
 
 /// A creature type no card names: only what is every creature type has it.
-const W4C_BUGS9_ANY: &str = "any creature type";
+pub(super) const W4C_BUGS9_ANY: &str = "any creature type";
 
 /// What `Game::w4c_bugs9_is` looks at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -394,5 +394,16 @@ impl Game {
             return self.w4c_bugs9_spell(p, spell, W4C_BUGS9_ANY) || !own(spell).is_empty();
         }
         own(cmdr).into_iter().any(|s| self.w4c_bugs9_spell(p, spell, s))
+    }
+
+    /// Whether the card `c`, in a library, shares a creature type with something of these printed
+    /// types, or of every type (`every`).
+    pub(super) fn w4c_bugs9_card_shares(&self, c: ObjId, every: bool, types: &[String]) -> bool {
+        let own = |v: &[String]| v.iter().any(|s| w4c_bugs9_creature_type(s));
+        if every {
+            return self.w4c_bugs9_card(c, W4C_BUGS9_ANY) || own(&self.def_of(c).subtypes);
+        }
+        let mut types = types.iter().filter(|s| w4c_bugs9_creature_type(s));
+        types.any(|s| self.w4c_bugs9_card(c, s))
     }
 }

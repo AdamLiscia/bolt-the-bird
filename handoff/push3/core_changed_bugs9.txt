@@ -174,3 +174,25 @@ Haven of the Spirit Dragon	bugs9: a changeling spell has every creature type
 The Seedcore	bugs9: a changeling spell has every creature type
 Eldrazi Temple	bugs9: a changeling spell has every creature type
 Path of Ancestry	bugs9: a changeling spell has every creature type
+
+# 9D. Cards looked at or cast from the top of the library: changelings, and creature cards under your Maskwood Nexus
+Hakoda, Selfless Commander	bugs9: changeling cards in the library have every creature type
+Traveling Chocobo	bugs9: changeling cards in the library have every creature type
+Korlessa, Scale Singer	bugs9: changeling cards in the library have every creature type
+Dragonologist	bugs9: changeling cards in the library have every creature type
+Ureni of the Unwritten	bugs9: changeling cards in the library have every creature type
+Cache Grab	bugs9: changeling cards in the library have every creature type
+Eclipsed Boggart	bugs9: changeling cards in the library have every creature type
+Eclipsed Elf	bugs9: changeling cards in the library have every creature type
+Eclipsed Flamekin	bugs9: changeling cards in the library have every creature type
+Eclipsed Kithkin	bugs9: changeling cards in the library have every creature type
+Eclipsed Merrow	bugs9: changeling cards in the library have every creature type
+Harald, King of Skemfar	bugs9: changeling cards in the library have every creature type
+Dáin's Company	bugs9: changeling cards in the library have every creature type
+Avengers Tower	bugs9: changeling cards in the library have every creature type
+Director Nick Fury	bugs9: changeling cards in the library have every creature type
+Master Piandao	bugs9: changeling cards in the library have every creature type
+Kinnan, Bonder Prodigy	bugs9: changeling cards in the library have every creature type
+Invasion of Ikoria // Zilortha, Apex of Ikoria	bugs9: changeling cards in the library have every creature type
+Descendants' Path	bugs9: changeling cards in the library have every creature type
+Heirloom Blade	bugs9: changeling cards in the library have every creature type

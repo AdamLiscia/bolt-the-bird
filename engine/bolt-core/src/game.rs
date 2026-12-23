@@ -11940,7 +11940,7 @@ impl Game {
                     s.top_spells_min_mana_value
                         .is_some_and(|m| d.cost.mana_value() >= m)
                         || s.top_spells_subtype
-                            .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
+                            .is_some_and(|sub| self.w4c_bugs9_spell(p, c, sub))
                         || (s.top_spells_creatures && d.types.creature)
                         // Augur of Autumn's coven (game/grow9.rs)
                         || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
@@ -22385,7 +22385,7 @@ impl Game {
             Pick::Land => d.types.land,
             Pick::Enchantment => d.types.enchantment,
             Pick::InstantSorceryOrSubtype(sub) => {
-                d.types.instant || d.types.sorcery || d.subtypes.iter().any(|s| s == sub)
+                d.types.instant || d.types.sorcery || self.w4c_bugs9_card(c, sub)
             }
             Pick::CreatureMvAtMostLands => {
                 let owner = self.obj(c).owner;
@@ -22393,9 +22393,7 @@ impl Game {
                 d.types.creature && d.cost.mana_value() <= lands
             }
             // A changeling card is every creature type, Human included (CR 702.73a).
-            Pick::NonHumanCreature => {
-                d.types.creature && !d.changeling && !d.subtypes.iter().any(|s| s == "Human")
-            }
+            Pick::NonHumanCreature => d.types.creature && !self.w4c_bugs9_card(c, "Human"),
             Pick::PermanentOddManaValue => d.types.is_permanent() && !d.cost.mana_value().is_multiple_of(2),
             Pick::CreatureManaValueAtMost(n) => d.types.creature && d.cost.mana_value() <= n,
             Pick::CreatureOrPlaneswalker => d.types.creature || d.types.planeswalker,
@@ -22403,12 +22401,9 @@ impl Game {
             Pick::NonHumanCreatureManaValueAtMost(n) => {
                 d.types.creature
                     && d.cost.mana_value() <= n
-                    && !d.changeling
-                    && !d.subtypes.iter().any(|s| s == "Human")
+                    && !self.w4c_bugs9_card(c, "Human")
             }
-            Pick::SubtypesAny(subs) => subs.iter().any(|&sub| {
-                d.subtypes.iter().any(|s| s == sub) || (d.changeling && w4c_bugs9::w4c_bugs9_creature_type(sub))
-            }),
+            Pick::SubtypesAny(subs) => subs.iter().any(|&sub| self.w4c_bugs9_card(c, sub)),
             Pick::Permanent => d.types.is_permanent(),
             Pick::LpGuArtifact => d.types.artifact, // Muzzio (lane GU)
             Pick::LpPaAuraCreatureOrPlaneswalker => {
@@ -22417,7 +22412,7 @@ impl Game {
             Pick::LpPbHistoric => {
                 d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
             }
-            Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
+            Pick::LpPaSubtypeCreature(sub) => d.types.creature && self.w4c_bugs9_card(c, sub), // Ureni
         }
     }
 
@@ -26758,7 +26753,7 @@ impl Game {
                 let squirrel_card = match a {
                     Action::Pick(c) => {
                         self.move_to(c, Zone::Hand);
-                        self.def_of(c).subtypes.iter().any(|s| s == "Squirrel")
+                        self.w4c_bugs9_card(c, "Squirrel")
                     }
                     _ => false,
                 };
