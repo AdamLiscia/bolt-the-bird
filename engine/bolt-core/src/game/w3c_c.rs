@@ -676,10 +676,23 @@ impl Game {
                 with
             });
         }
+        let (kicked, x) = (self.obj(card).kicked, self.obj(card).x);
+        self.w3cc_copy_object(p, def, form, kicked, x)
+    }
+
+    /// A new object on the stack for a copy of a spell for `p`; it ceases to exist once nothing on the stack
+    /// is it.
+    pub(super) fn w3cc_copy_object(
+        &mut self,
+        p: PlayerId,
+        def: usize,
+        form: u32,
+        kicked: bool,
+        x: u8,
+    ) -> ObjId {
         let id = self.add_card(p, def, Zone::Exile);
         self.obj_mut(id).card_copy = true;
         self.move_to(id, Zone::Stack);
-        let (kicked, x) = (self.obj(card).kicked, self.obj(card).x);
         let o = self.obj_mut(id);
         o.w3cc.form = form;
         (o.kicked, o.x) = (kicked, x);
@@ -708,12 +721,15 @@ impl Game {
         }
         let live = |g: &Game, x: ObjId| {
             let on = |i: &StackItem| i.source == x;
-            g.items.iter().any(on) || g.pending_copies.iter().any(on)
+            g.items.iter().any(on)
+                || g.pending_copies.iter().any(on)
+                || g.choosing.as_ref().is_some_and(|c| on(&c.item))
+                || g.resolving.as_ref().is_some_and(|r| on(&r.item))
         };
         for id in std::mem::take(&mut self.w3cc.spell_copies) {
             if live(self, id) {
                 self.w3cc.spell_copies.push(id);
-            } else {
+            } else if self.obj(id).zone != Zone::Gone {
                 self.move_to(id, Zone::Gone);
             }
         }

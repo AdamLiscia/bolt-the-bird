@@ -18,6 +18,54 @@ impl Game {
             || (item.alt && self.defs[self.w4b69_card(item.source)].morph.is_some())
     }
 
+    /// The spell `id` is about to leave the stack: its copies there no longer have it to say what they are.
+    pub(super) fn w4b69_leaves_stack(&mut self, id: ObjId) {
+        let of = |i: &StackItem| i.kind == StackKind::SpellCopy && i.source == id;
+        for n in 0..self.items.len() {
+            if of(&self.items[n]) {
+                let mut copy = self.items[n].clone();
+                self.w4b69_own_object(&mut copy);
+                self.items[n] = copy;
+            }
+        }
+        for n in 0..self.pending_copies.len() {
+            if of(&self.pending_copies[n]) {
+                let mut copy = self.pending_copies[n].clone();
+                self.w4b69_own_object(&mut copy);
+                self.pending_copies[n] = copy;
+            }
+        }
+    }
+
+    /// `item` is about to be put onto the stack: a copy of a spell that has already left it gets an object of
+    /// its own too.
+    pub(super) fn w4b69_late_copy(&mut self, item: &mut StackItem) {
+        if item.kind == StackKind::SpellCopy && self.obj(item.source).zone != Zone::Stack {
+            self.w4b69_own_object(item);
+        }
+    }
+
+    /// Gives the copy `item` an object of its own on the stack, if the spell was cast as something its card's
+    /// front doesn't say: a half, a prototype or face down. Any other copy keeps the card as its source.
+    fn w4b69_own_object(&mut self, item: &mut StackItem) {
+        let card = self.w4b69_card(item.source);
+        let d = &self.defs[card];
+        let half = d.omen.is_some() || d.subsystems.split_card || d.subsystems.left_cost.is_some();
+        if !(half || (item.alt && (d.morph.is_some() || d.mana_ext.prototype.is_some()))) {
+            return;
+        }
+        let (mut def, mut form) = (card, 0);
+        if self.obj(item.source).zone == Zone::Stack {
+            form = self.obj(item.source).w3cc.form;
+        }
+        if self.w4b69_face_down(item) {
+            (def, form) = (self.w4b69_blank(card), self.w3cc_blank_form());
+        }
+        let id = self.w3cc_copy_object(item.controller, def, form, item.kicked, item.x);
+        item.source = id;
+        item.source_zcc = Some(self.obj(id).zcc);
+    }
+
     /// The card types of the spell `card`, just cast or copied: once it has left the stack, those of the half
     /// it was cast as this turn (CR 608.2h).
     pub(super) fn w4b69_copied_types(&self, card: ObjId) -> Types {

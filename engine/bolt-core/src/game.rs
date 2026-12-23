@@ -8654,6 +8654,9 @@ impl Game {
             .then(|| self.obj(id).attached_to)
             .flatten();
         let (owner, from) = (self.obj(id).owner, self.obj(id).zone);
+        if from == Zone::Stack && to != Zone::Stack {
+            self.w4b69_leaves_stack(id); // its copies stay what they are (game/w4c_bugs69.rs)
+        }
         // Replacement effects on going to a graveyard (CR 614.6).
         let mut to = to;
         // Dauthi Voidwalker: a card headed for its owner's graveyard while an opponent of that owner
@@ -11805,6 +11808,7 @@ impl Game {
     /// A stack entry for a spell about to be cast, for target checks.
     /// Puts an entry on the stack, recording which object its source is now (CR 400.7).
     fn push_item(&mut self, mut item: StackItem) {
+        self.w4b69_late_copy(&mut item); // game/w4c_bugs69.rs
         if item.source_zcc.is_none() {
             item.source_zcc = Some(self.obj(item.source).zcc);
         }
@@ -22353,7 +22357,8 @@ impl Game {
     /// 707.10c), then priority to `then`.
     fn put_pending_copies(&mut self, then: PlayerId) {
         while !self.pending_copies.is_empty() {
-            let copy = self.pending_copies.remove(0);
+            let mut copy = self.pending_copies.remove(0);
+            self.w4b69_late_copy(&mut copy); // game/w4c_bugs69.rs
             // CR 707.10: "This spell can't be copied." (See Double)
             if copy.kind == StackKind::SpellCopy && self.def_of(copy.source).zones.cant_be_copied {
                 continue;
@@ -29528,11 +29533,11 @@ impl Game {
             }
             Effect::Counter(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    if let Some(pos) = self
-                        .items
-                        .iter()
-                        .position(|i| i.kind == StackKind::Spell && i.source == id)
-                    {
+                    // A copy with an object of its own too (game/w4c_bugs69.rs).
+                    let own = self.obj(id).card_copy;
+                    let spell =
+                        |k: StackKind| k == StackKind::Spell || (own && k == StackKind::SpellCopy);
+                    if let Some(pos) = self.items.iter().position(|i| spell(i.kind) && i.source == id) {
                         if self.uncounterable(id) {
                             return;
                         }
