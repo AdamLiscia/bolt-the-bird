@@ -5593,6 +5593,7 @@ fn finale(x: u8) -> (Game, [ObjId; 4]) {
     while !matches!(g.pending, Pending::Decide(_)) {
         act(&mut g, Action::PassPriority);
     }
+    act(&mut g, Action::Yes); // the library too, not only the graveyard
     (g, [lions, kodama, pippin, f])
 }
 

@@ -591,6 +591,7 @@ impl Game {
         if self.grpc.on && self.grpc7_different_names_finish(p, &found) {
             return; // Omenpath Journey: exiled with it (game/gr_pc7.rs)
         }
+        self.w4b5_search_finished(p);
         self.shuffle_library(p);
         if found.is_empty() || (exactly && found.len() < max as usize) {
             return; // Burning-Rune Demon: exactly two, or nothing
@@ -703,6 +704,9 @@ impl Game {
             .take(n as usize)
             .copied()
             .collect();
+        if self.w4cacttrig.on && n > 0 {
+            self.w4cacttrig_scried(p, cards.len()); // game/w4c_acttrig.rs
+        }
         if !cards.is_empty() {
             self.ask(
                 p,

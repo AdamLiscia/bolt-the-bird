@@ -4192,6 +4192,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core, lane atktrig's effects (game/w4c_atktrig.rs).
     LaneW4cAtktrig(W4cAtktrigEffect),
+    /// Push 4 core, lane acttrig's effects (game/w4c_acttrig.rs).
+    LaneW4cActtrig(crate::game::w4c_acttrig::W4cActtrigEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6652,6 +6654,8 @@ pub enum When {
     W4cP910(W4cP910When),
     /// Push 4 core, lane atktrig's events (game/w4c_atktrig.rs).
     W4cAtktrig(W4cAtktrigWhen),
+    /// Push 4 core, lane acttrig: what players do, evolve, exert (game/w4c_acttrig.rs).
+    W4cActtrig(crate::game::w4c_acttrig::W4cActtrigWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

@@ -945,7 +945,10 @@ impl Game {
                 }
             }
             W3cHEffect::ExileSourceSuspended(n) => {
-                if self.obj(src).zone == Zone::Graveyard && !self.is_token(src) {
+                if self.obj(src).zone == Zone::Graveyard
+                    && self.still_same_source(item)
+                    && !self.is_token(src)
+                {
                     self.move_to(src, Zone::Exile);
                     if self.obj(src).zone == Zone::Exile {
                         self.obj_mut(src).time_counters = n;
@@ -1152,6 +1155,9 @@ impl Game {
                 self.gain_poison(p, n, Some(src));
                 let energy = self.vorinclex_scale(p, self.players[p].energy as i32);
                 self.players[p].energy += energy.max(0) as u32;
+                if self.w4cacttrig.on {
+                    self.w4cacttrig_energy(p, energy); // game/w4c_acttrig.rs
+                }
                 let exp = self.vorinclex_scale(p, self.grpd.experience[p] as i32);
                 self.grpd.experience[p] += exp.max(0) as u32;
                 let rad = self.vorinclex_scale(p, self.t8.rad[p].0);

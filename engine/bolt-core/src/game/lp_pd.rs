@@ -807,6 +807,31 @@ impl Game {
             Decision::SearchOpponentLibraryCreature { opponent } => Some(*opponent),
             Decision::AttachAura { library: true, .. } => Some(p),
             Decision::LookPick { .. } if self.lppd.search_ctx == Some(self.lppd_search_key(p)) => Some(p),
+            // Core lane bugs5: Intuition, Sarkhan, Remembrance, Doubling Chant, Transmute Artifact and
+            // Praetor's Grasp (an opponent's library).
+            Decision::LpPbAsk {
+                why: LpPbWhy::G5Pick, ..
+            } => {
+                use super::grow5::G5PickKind as K;
+                let k = self.lppb.g5.pick.as_ref()?;
+                matches!(k.kind, K::LibraryToBattlefield | K::IntuitionSearch).then_some(p)
+            }
+            Decision::LpPbAsk {
+                why: LpPbWhy::G13Pick,
+                ..
+            } => {
+                use super::grow13::G13PickKind as K;
+                let k = self.lppb.g13.pick.as_ref()?;
+                matches!(k.kind, K::LibraryToHand | K::LibraryToBattlefield).then_some(p)
+            }
+            Decision::LpPbAsk {
+                why: LpPbWhy::GrPdTransmuteSearch,
+                ..
+            } => Some(p),
+            Decision::PickOneOf { .. } => match self.grpc.ask {
+                Some(super::gr_pc::Ask11::Grasp(q)) => Some(q),
+                _ => None,
+            },
             _ => None,
         }
     }

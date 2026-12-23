@@ -126,8 +126,10 @@ impl Game {
         if self
             .attach_aura_options(p, to, zcc, library, max_mv, new_name)
             .is_empty()
+            && !(library && self.w4b5_may_search(p))
         {
             if library {
+                self.w4b5_search_finished(p);
                 self.shuffle_library(p);
             }
             return;

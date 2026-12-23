@@ -202,6 +202,9 @@ impl Game {
                     return;
                 }
                 self.players[p].energy += 4;
+                if self.w4cacttrig.on {
+                    self.w4cacttrig_energy(p, 4); // game/w4c_acttrig.rs
+                }
                 let mv = self.def_of(c).cost.mana_value();
                 if self.players[p].energy >= mv {
                     self.grpc.ask = Some(Ask11::StormdrakeEnergy(c, mv));

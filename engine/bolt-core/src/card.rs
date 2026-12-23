@@ -4384,6 +4384,8 @@ pub struct LpPbExt {
     pub w3c_h: W3cHExt,
     /// Push 4 core, lane atktrig (game/w4c_atktrig.rs).
     pub w4c_atktrig: W4cAtktrigExt,
+    /// Push 4 core, lane acttrig's statics (game/w4c_acttrig.rs).
+    pub w4c_acttrig: crate::game::w4c_acttrig::W4cActtrigExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

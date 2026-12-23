@@ -461,6 +461,7 @@ impl Game {
             self.move_to_under(c, p);
         }
         self.entered_together(&rest);
+        self.w4b5_search_finished(p);
         self.shuffle_library(p);
     }
 
