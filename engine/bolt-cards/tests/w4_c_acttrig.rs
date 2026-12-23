@@ -11,7 +11,7 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::{LpPbWhy, MAX_SEATS};
+use bolt_core::game::{LpPbWhy, StackKind, MAX_SEATS};
 use bolt_core::{
     Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, Step, Target, W4cActtrigAsk,
     Zone,
@@ -673,22 +673,130 @@ fn watchful_radstag_uses_last_known_information() {
     assert_eq!(counters(&g, stag), 1, "it was 4/4");
     assert_eq!(tokens(&g, 0, "Watchful Radstag").len(), 1);
 
+    // Gone with "whenever this creature evolves" on the stack: copied as it last was.
+    let (mut g, stag) = evolved_copy("Synth Infiltrator", false);
+    play(
+        &mut g,
+        0,
+        "Swords to Plowshares",
+        pick(vec![Target::Object(stag)]),
+    );
+    assert_eq!(g.obj(stag).zone, Zone::Exile);
+    assert_eq!(g.def_of(stag).name, "Synth Infiltrator", "its card again");
+    let made = tokens(&g, 0, "Watchful Radstag");
+    assert_eq!(made.len(), 1);
+    assert!(is_synth(&g, made[0]), "with the copy's exceptions");
+
+    // A copy effect lane C didn't make.
+    let (mut g, stag) = evolved_copy("Phyrexian Metamorph", false);
+    play(
+        &mut g,
+        0,
+        "Swords to Plowshares",
+        pick(vec![Target::Object(stag)]),
+    );
+    assert_eq!(g.def_of(stag).name, "Phyrexian Metamorph");
+    assert_eq!(tokens(&g, 0, "Watchful Radstag").len(), 1);
+}
+
+/// Casts `name` for seat 0 as a copy of `of`.
+fn enter_as(g: &mut Game, name: &str, of: ObjId) -> ObjId {
+    let c = hand(g, 0, name);
+    cast_with(g, c, choosing(of));
+    assert_eq!(g.def_of(c).name, g.def_of(of).name, "{name}");
+    untap_lands(g, 0);
+    c
+}
+
+/// Picks `x` if offered, else the first legal answer.
+fn choosing(x: ObjId) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(x)) {
+            Action::Pick(x)
+        } else {
+            l[0]
+        }
+    }
+}
+
+fn untap_lands(g: &mut Game, p: usize) {
+    for x in g.permanents(p).collect::<Vec<_>>() {
+        if g.types_of(x).land {
+            g.objects[x.0 as usize].tapped = false;
+        }
+    }
+}
+
+fn is_synth(g: &Game, id: ObjId) -> bool {
+    g.types_of(id).artifact && g.has_subtype(id, "Synth")
+}
+
+/// Seat 0's `name`, a copy of seat 2's Watchful Radstag (or the card itself), has just evolved: only
+/// its copy trigger is on the stack. `taq`: seat 0 has Ojer Taq.
+fn evolved_copy(name: &str, taq: bool) -> (Game, ObjId) {
     let mut g = multi(4);
-    let stag = put(&mut g, 0, "Watchful Radstag");
+    let stag = if name == "Watchful Radstag" {
+        put(&mut g, 0, name)
+    } else {
+        let theirs = put(&mut g, 2, "Watchful Radstag");
+        enter_as(&mut g, name, theirs)
+    };
+    if taq {
+        put(
+            &mut g,
+            0,
+            "Ojer Taq, Deepest Foundation // Temple of Civilization",
+        );
+    }
     let dreadmaw = hand(&mut g, 0, "Colossal Dreadmaw");
-    let swords = hand(&mut g, 0, "Swords to Plowshares");
     act(&mut g, Action::Cast(dreadmaw));
     advance(&mut g, |g| {
         g.obj(stag).counters == 1 && g.items.len() == 1 && g.pending == Pending::Priority(0)
     });
-    act(&mut g, Action::Cast(swords));
-    run(&mut g, pick(vec![Target::Object(stag)]));
-    assert_eq!(g.obj(stag).zone, Zone::Exile);
-    assert_eq!(
-        tokens(&g, 0, "Watchful Radstag").len(),
-        1,
-        "copied as it last was"
-    );
+    untap_lands(&mut g, 0);
+    (g, stag)
+}
+
+/// "Three times that many of those tokens are created instead", whether or not the source is still
+/// there.
+#[test]
+fn ojer_taq_triples_the_tokens_of_a_source_that_stayed_left_or_came_back() {
+    for name in ["Watchful Radstag", "Synth Infiltrator"] {
+        for answer in ["", "Swords to Plowshares", "Cloudshift"] {
+            let (mut g, stag) = evolved_copy(name, true);
+            let bears = put(&mut g, 3, "Grizzly Bears");
+            if answer.is_empty() {
+                settle(&mut g);
+            } else {
+                let c = hand(&mut g, 0, answer);
+                act(&mut g, Action::Cast(c));
+                act(&mut g, Action::Target(Target::Object(stag)));
+                run(&mut g, choosing(bears)); // what Synth Infiltrator comes back as
+            }
+            let made = tokens(&g, 0, "Watchful Radstag");
+            assert_eq!(made.len(), 3, "{name}, {answer}");
+            for t in made {
+                assert_eq!(is_synth(&g, t), name == "Synth Infiltrator", "{name}, {answer}");
+            }
+        }
+    }
+}
+
+/// CR 400.7: what comes back is a new object, here a copy of something else. The token is still a copy
+/// of what evolved.
+#[test]
+fn a_radstag_copy_that_came_back_as_something_else_is_copied_as_it_was() {
+    let (mut g, stag) = evolved_copy("Synth Infiltrator", false);
+    let bears = put(&mut g, 3, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Cloudshift");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(stag)));
+    run(&mut g, choosing(bears));
+    assert_eq!(g.def_of(stag).name, "Grizzly Bears");
+    let made = tokens(&g, 0, "Watchful Radstag");
+    assert_eq!(made.len(), 1);
+    assert!(is_synth(&g, made[0]));
 }
 
 #[test]
@@ -828,6 +936,39 @@ fn an_exerted_borrowed_creature_untaps_for_its_owner() {
         !g.obj(gb).tapped,
         "seat 0 exerted it, so seat 2's untap step untaps it"
     );
+}
+
+/// CR 701.43c, 800.4a: the owner of a borrowed attacker concedes while its controller is asked. It left
+/// with them, so it can't be exerted; the game goes on.
+#[test]
+fn a_creature_whose_owner_concedes_is_no_longer_offered_to_exert() {
+    for alone in [true, false] {
+        let mut g = multi(4);
+        let gb = put(&mut g, 2, "Glorybringer");
+        g.objects[gb.0 as usize].controller = 0;
+        let mine = put(&mut g, 0, "Glorybringer");
+        let angel = put(&mut g, 3, "Serra Angel");
+        to_attackers(&mut g);
+        attack(&mut g, gb, 3);
+        if !alone {
+            attack(&mut g, mine, 3);
+        }
+        act(&mut g, Action::FinishAttacks);
+        assert!(g.legal_actions().contains(&Action::Pick(gb)));
+        g.concede(2);
+        assert_eq!(g.pending, Pending::Decide(0), "still asked");
+        if alone {
+            assert_eq!(g.legal_actions(), [Action::No]);
+            act(&mut g, Action::No);
+        } else {
+            assert_eq!(g.legal_actions(), [Action::Pick(mine), Action::No]);
+            act(&mut g, Action::Pick(mine)); // and nothing more is asked
+            run(&mut g, pick(vec![Target::Object(angel)]));
+            assert_eq!(g.obj(angel).zone, Zone::Graveyard);
+        }
+        assert_eq!(g.pending, Pending::Priority(0));
+        advance(&mut g, |g| g.step == Step::Main2);
+    }
 }
 
 // ---- Nothing changes without these cards ----
@@ -1359,6 +1500,92 @@ fn territorial_aetherkite_deals_the_energy_paid() {
     }
 }
 
+/// A copy (Synth Infiltrator) that left with its enters ability on the stack: "when you do" still
+/// triggers, though the card no longer has it.
+#[test]
+fn a_territorial_aetherkite_copy_that_left_still_deals_its_damage() {
+    let mut g = multi(4);
+    let theirs = put(&mut g, 2, "Territorial Aetherkite");
+    let copy = hand(&mut g, 0, "Synth Infiltrator");
+    act(&mut g, Action::Cast(copy));
+    let mut choose = choosing(theirs);
+    let mut guard = 0;
+    while !(g.pending == Pending::Priority(0)
+        && g.items.last().is_some_and(|i| i.kind == StackKind::Trigger(0)))
+    {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => choose(&g),
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.def_of(copy).name, "Territorial Aetherkite");
+    untap_lands(&mut g, 0);
+    let swords = hand(&mut g, 0, "Swords to Plowshares");
+    act(&mut g, Action::Cast(swords));
+    act(&mut g, Action::Target(Target::Object(copy)));
+    run(&mut g, pay_energy(2));
+    assert_eq!(g.obj(copy).zone, Zone::Exile);
+    assert_eq!(g.players[0].energy, 0);
+    assert_eq!(g.obj(theirs).damage, 2);
+}
+
+/// CR 603.2d: more triggers of an ability a creature has, not of the "when you do" it creates. With
+/// Roaming Throne the enters ability triggers twice, and each payment deals its damage once.
+#[test]
+fn roaming_throne_does_not_double_territorial_aetherkites_when_you_do() {
+    let mut g = multi(4);
+    let throne = put(&mut g, 0, "Roaming Throne");
+    g.objects[throne.0 as usize].chosen_type = Some("Dragon".to_string());
+    let far = put(&mut g, 2, "Colossal Dreadmaw");
+    let kite = hand(&mut g, 0, "Territorial Aetherkite");
+    cast_with(&mut g, kite, pay_energy(1));
+    assert_eq!(g.players[0].energy, 2, "2 twice, 1 paid each time");
+    assert_eq!(g.obj(far).damage, 2, "1 for each payment");
+}
+
+/// The card's rulings: once for each nonland card milled, also right after a nonland card was explored
+/// (by a script that has a mill for the explored card, and by one that hasn't).
+#[test]
+fn glowing_one_sees_a_dredge_after_an_explore() {
+    let ways = [
+        ("Captain Kathryn Janeway", Action::Yes),
+        ("Path of Discovery", Action::No),
+        ("Path of Discovery", Action::Yes),
+    ];
+    for (name, answer) in ways {
+        let mut g = multi(4);
+        put(&mut g, 3, "Glowing One");
+        put(&mut g, 0, name);
+        explore(&mut g, 0, "Curate", |g| {
+            let l = g.legal_actions();
+            if l.contains(&answer) {
+                answer
+            } else {
+                l[0]
+            }
+        });
+        assert_eq!(life(&g), [40; 4], "{name}, {answer:?}: explored, not milled");
+        // Nothing resolves until seat 1 dredges in its draw step.
+        let loam = graveyard(&mut g, 1, "Life from the Loam");
+        for card in ["Plains", "Curate", "Opt"] {
+            g.add_card(1, cid(card), Zone::Library);
+        }
+        g.start_turn(4, 1);
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::Dredge { .. })));
+        act(&mut g, Action::Pick(loam));
+        settle(&mut g);
+        assert_eq!(g.obj(loam).zone, Zone::Hand);
+        assert_eq!(
+            life(&g),
+            [40, 40, 40, 42],
+            "{name}, {answer:?}: two nonland cards"
+        );
+    }
+}
+
 #[test]
 fn glowing_one_gains_for_each_nonland_card_anyone_mills() {
     let mut g = multi(4);
@@ -1458,7 +1685,7 @@ fn veronica_entering_later_missed_the_first_discard() {
 #[test]
 fn copy_catchers_copies_itself_for_two_mana() {
     let mut g = multi(4);
-    let cc = put(&mut g, 0, "Copy Catchers");
+    put(&mut g, 0, "Copy Catchers");
     play(&mut g, 0, "Consider", |g| {
         if matches!(g.decision, Some(Decision::MayPay { .. })) {
             Action::No
@@ -1469,25 +1696,35 @@ fn copy_catchers_copies_itself_for_two_mana() {
     assert!(tokens(&g, 0, "Copy Catchers").is_empty(), "declined");
     play(&mut g, 0, "Consider", yes_or_first);
     assert_eq!(tokens(&g, 0, "Copy Catchers").len(), 1);
-    // Ruling: it's still copied if it left before the ability resolved.
-    turn_of(&mut g, 7, 0);
-    let token = tokens(&g, 0, "Copy Catchers")[0];
-    let consider = hand(&mut g, 0, "Consider");
-    let swords = [
-        hand(&mut g, 0, "Swords to Plowshares"),
-        hand(&mut g, 0, "Swords to Plowshares"),
-    ];
-    act(&mut g, Action::Cast(consider));
-    advance(&mut g, |g| {
-        g.obj(consider).zone == Zone::Graveyard && g.items.len() == 2 && g.pending == Pending::Priority(0)
-    });
-    for (s, x) in swords.into_iter().zip([cc, token]) {
-        act(&mut g, Action::Cast(s));
-        act(&mut g, Action::Target(Target::Object(x)));
+    // Ruling: it's still copied if it left before the ability resolved, here as a copy with exceptions.
+    // With Ojer Taq, three times either way.
+    for (taq, leaves) in [(false, true), (true, true), (true, false)] {
+        let mut g = multi(4);
+        let theirs = put(&mut g, 2, "Copy Catchers");
+        let cc = enter_as(&mut g, "Synth Infiltrator", theirs);
+        if taq {
+            put(
+                &mut g,
+                0,
+                "Ojer Taq, Deepest Foundation // Temple of Civilization",
+            );
+        }
+        let consider = hand(&mut g, 0, "Consider");
+        act(&mut g, Action::Cast(consider));
+        advance(&mut g, |g| {
+            g.obj(consider).zone == Zone::Graveyard && g.items.len() == 1 && g.pending == Pending::Priority(0)
+        });
+        if leaves {
+            let swords = hand(&mut g, 0, "Swords to Plowshares");
+            act(&mut g, Action::Cast(swords));
+            act(&mut g, Action::Target(Target::Object(cc)));
+        }
+        run(&mut g, yes_or_first);
+        assert_eq!(g.obj(cc).zone == Zone::Exile, leaves);
+        let made = tokens(&g, 0, "Copy Catchers");
+        assert_eq!(made.len(), if taq { 3 } else { 1 }, "{taq}, {leaves}");
+        assert!(made.iter().all(|&t| is_synth(&g, t)), "{taq}, {leaves}");
     }
-    run(&mut g, yes_or_first);
-    assert_eq!(g.obj(cc).zone, Zone::Exile);
-    assert_eq!(tokens(&g, 0, "Copy Catchers").len(), 2, "one for each ability");
 }
 
 #[test]
