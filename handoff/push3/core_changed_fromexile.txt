@@ -1,0 +1,18 @@
+# Lane fromexile: cards of the live pool that play differently. No card's own text is played differently
+# in a two-player game.
+#
+# More than two players: a player who leaves the game while they may cast cards without paying (discover,
+# cascade, Etali, ...) leaves no open window behind. Until now the cards stayed on offer, and the next
+# spell anyone cast opened the window again, for a player who had left (game/seats.rs, after_concede).
+#
+# How this fits with core-w4-bugs64 2dd604db and the bugs11 lanes in it (merge both, in any order):
+# - game/seats.rs, after_concede: this lane's question is looked at first, at the top of the function, so
+#   w4c_bugs11b_passed_over never sees LpPbWhy::W4cFromexilePick. The rest is separate lines.
+# - game/seats.rs, remove_left_players: w4fe_players_left stays the last thing done, after
+#   w4b64_exile_rest, so that it sees what was exiled as well as what left.
+# - Lucius the Eternal: a creature that bugs64 exiles as its controller leaves has left the battlefield, so
+#   he returns for a player who is still there. For a player who left nothing triggers, before or after.
+#
+# Written limit: `Game::links` doesn't say which time a card was in exile. A card exiled "until this
+# leaves", gone from exile and exiled again by something else, still returns with the first permanent.
+# Vault 13's third chapter isn't affected: it reads this lane's own records, which do.
