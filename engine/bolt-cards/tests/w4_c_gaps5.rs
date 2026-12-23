@@ -274,3 +274,30 @@ fn path_of_the_schemer_without_a_creature_card_changes_nothing_later() {
     assert_eq!(zone(&g, bears), Zone::Battlefield);
     assert!(!g.types_of(bears).artifact);
 }
+
+/// The caster leaves the game while choosing (CR 800.4a): what another player's Extract from Darkness puts
+/// onto the battlefield later is no artifact.
+#[test]
+fn path_of_the_schemer_ends_with_a_caster_who_leaves() {
+    let mut g = multi(4);
+    let elves = graveyard(&mut g, 1, "Llanowar Elves");
+    let bears = graveyard(&mut g, 2, "Grizzly Bears");
+    let path = hand(&mut g, 0, "Path of the Schemer");
+    act(&mut g, Action::Cast(path));
+    until_asked(&mut g);
+    assert_eq!(g.pending, Pending::Decide(0));
+    g.concede(0);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(
+        (zone(&g, elves), zone(&g, bears)),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    let extract = hand(&mut g, 1, "Extract from Darkness");
+    act(&mut g, Action::Cast(extract));
+    until_asked(&mut g);
+    assert_eq!(g.pending, Pending::Decide(1));
+    act(&mut g, Action::Pick(bears));
+    settle(&mut g);
+    assert_eq!((zone(&g, bears), g.obj(bears).controller), (Zone::Battlefield, 1));
+    assert!(!g.types_of(bears).artifact);
+}
