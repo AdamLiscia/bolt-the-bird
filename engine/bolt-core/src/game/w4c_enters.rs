@@ -43,6 +43,8 @@ pub enum W4cEntersSelf {
     IfItFits,
     /// "This creature or another Zombie": whatever it is. `from` and `no_mana_spent` still apply.
     Always,
+    /// "When this creature enters from a graveyard": nothing else entering counts.
+    Only,
 }
 
 /// Where it entered from. A permanent spell cast from a graveyard enters from the stack.
@@ -64,12 +66,19 @@ pub struct W4cEntersTest {
     pub nontoken: bool,
     pub legendary: bool,
     pub nonland: bool,
+    pub land: bool,
+    pub artifact: bool,
+    /// An artifact, a legendary permanent or a Saga (CR 700.6).
+    pub historic: bool,
+    /// "Artifact creature or Vehicle".
+    pub artifact_creature_or_vehicle: bool,
     /// Any one of these (empty: no such condition).
     pub subtypes: &'static [&'static str],
     /// Of the creature type chosen for the source.
     pub chosen_type: bool,
     pub power_at_most: Option<i32>,
     pub mana_value_at_most: Option<u32>,
+    pub mana_value_at_least: Option<u32>,
     pub from: W4cEntersFrom,
     /// "A permanent an opponent owns".
     pub opponent_owns: bool,
@@ -90,10 +99,15 @@ impl W4cEntersTest {
         nontoken: false,
         legendary: false,
         nonland: false,
+        land: false,
+        artifact: false,
+        historic: false,
+        artifact_creature_or_vehicle: false,
         subtypes: &[],
         chosen_type: false,
         power_at_most: None,
         mana_value_at_most: None,
+        mana_value_at_least: None,
         from: W4cEntersFrom::Anywhere,
         opponent_owns: false,
         no_mana_spent: false,
@@ -136,7 +150,8 @@ struct W4cEntry {
     def: usize,
     /// Which group it entered with; 0 until its tests are read.
     group: u32,
-    /// Riot or devour is still to be answered: read its tests again after that (CR 614.1c).
+    /// Riot, devour or what land it is is still to be answered: read its tests again after that
+    /// (CR 614.1c, 614.12).
     late: bool,
 }
 
@@ -197,7 +212,12 @@ impl Game {
                 W4cEntersWhose::Anyone => true,
                 W4cEntersWhose::EnchantedPlayer => self.obj(src).enchanted_player == Some(e.controller),
             };
-            if !whose || (src == e.id && test.this == W4cEntersSelf::No) {
+            let counts = match test.this {
+                W4cEntersSelf::No => src != e.id,
+                W4cEntersSelf::Only => src == e.id,
+                W4cEntersSelf::IfItFits | W4cEntersSelf::Always => true,
+            };
+            if !whose || !counts {
                 continue;
             }
             let that = self.def_of(src).triggers[n]
@@ -372,7 +392,13 @@ impl Game {
         for i in 0..self.w4e.entries.len() {
             let e = self.w4e.entries[i];
             let asked = |v: &[(ObjId, u32)]| v.contains(&(e.id, e.zcc));
-            let late = asked(&self.riot_pending) || asked(&self.devour_pending);
+            // A land still to become a copy (Vesuva) or a basic land type (Thran Portal).
+            let o = self.obj(e.id);
+            let land = o.zone == Zone::Battlefield
+                && o.zcc == e.zcc
+                && (o.land_copy_pending
+                    || (o.chosen_type.is_none() && self.def_of(e.id).mana_ext.choose_basic_land_type));
+            let late = land || asked(&self.riot_pending) || asked(&self.devour_pending);
             let e = &mut self.w4e.entries[i];
             e.late = late;
             if e.group == 0 {
@@ -395,7 +421,7 @@ impl Game {
         if !from {
             return (false, free);
         }
-        if src == id && t.this == W4cEntersSelf::Always {
+        if src == id && matches!(t.this, W4cEntersSelf::Always | W4cEntersSelf::Only) {
             return (true, free);
         }
         let types = self.types_of(id);
@@ -408,6 +434,10 @@ impl Game {
             && !(t.nontoken && self.is_token(id))
             && (!t.legendary || types.legendary)
             && !(t.nonland && types.land)
+            && (!t.land || types.land)
+            && (!t.artifact || types.artifact)
+            && (!t.historic || types.artifact || types.legendary || is("Saga"))
+            && (!t.artifact_creature_or_vehicle || (types.artifact && types.creature) || is("Vehicle"))
             && (t.subtypes.is_empty() || t.subtypes.iter().any(|&s| is(s)))
             && (!t.chosen_type || chosen().is_some_and(is))
             && t.power_at_most.is_none_or(|n| {
@@ -418,6 +448,7 @@ impl Game {
                 }) <= n
             })
             && t.mana_value_at_most.is_none_or(|n| self.w4e_mana_value(id) <= n)
+            && t.mana_value_at_least.is_none_or(|n| self.w4e_mana_value(id) >= n)
             && !(t.opponent_owns && o.owner == h.item.controller);
         (fits, free)
     }
@@ -455,7 +486,7 @@ impl Game {
     }
 
     /// The triggers whose tests pass go to `Game::triggered`, after those already there. Waits while a
-    /// permanent's riot or devour is still to be answered (asked before triggers go on the stack).
+    /// permanent's riot, devour or land choice is still to be answered (asked before triggers go on the stack).
     pub(super) fn w4e_settle(&mut self) {
         if self.w4e.entries.is_empty() {
             return;
