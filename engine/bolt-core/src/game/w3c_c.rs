@@ -134,6 +134,8 @@ pub struct W3cCState {
     applying: bool,
     /// Permanents that entered without being cast and may be a copy ([`W3cEnter`]).
     pub entering: Vec<(ObjId, u32)>,
+    /// What entered at the same time as some of those (game/w4c_entercopy.rs).
+    pub together: Vec<Vec<(ObjId, u32)>>,
     /// What another lane's effect is about to make copies of (see `w3cc_copying`).
     copying: Option<(ObjId, usize)>,
     /// The leave triggers `w3cc_left` set apart.
@@ -1383,7 +1385,7 @@ impl Game {
         self.battlefield
             .iter()
             .copied()
-            .filter(|&x| x != card && !self.phased_out_now(x))
+            .filter(|&x| x != card && !self.phased_out_now(x) && !self.w4c_entercopy_with(card, x))
             .filter(|&x| {
                 let t = self.types_of(x);
                 let kind = (e.creature && t.creature)
@@ -1437,6 +1439,9 @@ impl Game {
         if self.obj(id).printed_def.is_none() {
             let zcc = self.obj(id).zcc;
             self.w3cc.on = true;
+            if self.w3cc.entering.is_empty() {
+                self.w3cc.together.clear(); // everything before has been asked
+            }
             self.w3cc.entering.push((id, zcc));
         }
     }
@@ -1447,7 +1452,7 @@ impl Game {
             let (id, zcc) = self.w3cc.entering.remove(0);
             if self.obj(id).zcc == zcc
                 && self.obj(id).zone == Zone::Battlefield
-                && !self.w3cc_enter_options(id).is_empty()
+                && self.w4c_entercopy_asks(id)
             {
                 let p = self.obj(id).controller;
                 self.ask(p, Decision::EnterAsCopy { card: id });

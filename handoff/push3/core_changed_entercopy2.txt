@@ -1,0 +1,47 @@
+# Push 4 core, lane entercopy2 (core-w4-entercopy2): behaviour of live cards that changes on purpose, besides
+# core_changed_entercopy.txt, which is in this branch. Nothing changes for one that is cast.
+Phantasmal Image	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Naga Fleshcrafter	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Clever Impersonator	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Phyrexian Metamorph	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Sakashima of a Thousand Faces	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Sakashima the Impostor	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Cursed Mirror	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Mockingbird	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Glasspool Mimic // Glasspool Shore	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Mirrormade	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Spark Double	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Sculpting Steel	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Masterwork of Ingenuity	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Omni-Changeling	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Copy Artifact	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Copy Enchantment	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Flesh Duplicate	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Imposter Mech	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Activated Sleeper	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Progenitor Mimic	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Chameleon, Master of Disguise	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Altered Ego	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Body Double	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+The Mimeoplasm	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Deceptive Frostkite	entercopy2: can't copy what entered at the same time as it (CR 614.12)
+Malleable Impostor	entercopy2: can't copy what entered at the same time as it (CR 614.12)
+Synth Infiltrator	entercopy2: can't copy what entered at the same time as it (CR 614.12)
+Auton Soldier	entercopy2: can't copy what entered at the same time as it (CR 614.12)
+Copy Land	entercopy2: can't copy what entered at the same time as it (CR 614.12)
+Wall of Stolen Identity	entercopy2: can't copy what entered at the same time as it (CR 614.12)
+Ezri Dax, Newly Joined	entercopy2: can't copy what entered at the same time as it (CR 614.12)
+Waxen Shapethief	entercopy2: can't copy what entered at the same time as it (CR 614.12)
+Estrid's Invocation	entercopy2: can't copy what entered at the same time as it (CR 614.12)
+Callidus Assassin	entercopy2: can't copy what entered at the same time as it (CR 614.12)
+#
+# Merge notes
+# - Built on core-w4-entercopy 8d7dab20. The question is asked by w3cc_note_entered / w3cc_ask_entering (w3_c_c), as for the
+#   newer cards; w4c_entercopy.rs says which cards (`older`) and whether there is anything to copy. No new Decision.
+# - A new "enters as a copy" flag in CardDef must be added to `older` and `w4c_entercopy_asks`.
+# - give_priority asks once more, ahead of the monarch's state-based actions.
+# Known limits, older than this lane
+# - "At the same time" is known only where the engine calls entered_together. Effects that move several cards without it (Ghostly
+#   Flicker, Victimize, the returns at the next end step) still offer a clone what came with it.
+# - Abilities of other permanents that watch what enters see the clone as it was before the choice (Crown of Gondor excepted).
+# - A copied "whenever this or another ... enters" doesn't see its own arrival.

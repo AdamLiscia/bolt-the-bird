@@ -8086,6 +8086,7 @@ impl Game {
     /// from a graveyard" trigger also gets the creatures moved before it (those moved after it were
     /// batched as they entered; Twilight Diviner returned with others).
     fn entered_together(&mut self, cards: &[ObjId]) {
+        self.w4c_entercopy_together(cards); // game/w4c_entercopy.rs
         for (i, &d) in cards.iter().enumerate() {
             if self.obj(d).zone != Zone::Battlefield || self.lost_abilities(d) {
                 continue;
@@ -9898,7 +9899,7 @@ impl Game {
             if def.zones.enters_as_land_copy_tapped {
                 self.obj_mut(id).land_copy_pending = true; // Vesuva
             }
-            if def.gr_pc.w3c_c.enter.is_some() && from != Zone::Stack {
+            if from != Zone::Stack && (def.gr_pc.w3c_c.enter.is_some() || w4c_entercopy::older(&def)) {
                 self.w3cc_note_entered(id); // game/w3c_c.rs
             }
             if def.types.creature {
@@ -19814,6 +19815,9 @@ impl Game {
     /// What a clone entering as a copy may copy: a creature, or with `enter_as_copy_nonland` any
     /// nonland permanent.
     fn copy_option(&self, clone: ObjId, x: ObjId) -> bool {
+        if self.w4c_entercopy_with(clone, x) {
+            return false; // it wasn't on the battlefield yet
+        }
         let t = self.types_of(x);
         let d = self.def_of(clone);
         // Vesuva: a land.
@@ -40370,6 +40374,9 @@ impl Game {
                 return;
             }
             self.after_choice = None;
+        }
+        if !self.w3cc.entering.is_empty() && self.w3cc_before_priority() {
+            return; // before the state-based actions here: an unasked clone is a 0/0
         }
         while self.w4c_monarch.on && self.w4c_monarch_due() {
             self.state_based_actions(); // first: a player who lost isn't the monarch any more
