@@ -11,16 +11,18 @@
 //!
 //! Neither of those manifests or cloaks, so only a morph or disguise cost turns such a permanent face
 //! up (CR 702.37e, 708.7), not its mana cost. One that everybody saw before it was turned or put face
-//! down is known to everybody (CR 708.6 keeps them apart), so `Game::hidden_face_down` leaves it out.
+//! down is known to everybody, so `Game::hidden_face_down` leaves it out.
 //!
 //! What a copy effect made of a permanent is under its face-down status (CR 613.2b, 707.2): its copy
 //! exceptions are put away while it's face down ([`Down::was`]). An effect that made it something else
-//! goes on applying to it (`Game::w4g3_stages`).
+//! goes on applying to it (`Game::w4g3_stages`), a triggered ability it gave included
+//! ([`face_down_keeping`]).
 //!
 //! Every hook is behind [`W4cGrants3State::on`], set only by a card with [`W4cGrants3Ext::card`].
 
 use super::w3c_c::Flags;
 use super::*;
+use crate::effect::Trigger;
 
 /// What a card of this lane has besides its triggers and effects (`ManaExt::w4c_grants3`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -88,7 +90,7 @@ pub enum W4cGrants3Effect {
     /// Exile each target. For each permanent exiled this way, its controller cloaks the top card of
     /// their library.
     ExileTargetsControllersCloak,
-    /// Each opponent faces a villainous choice (CR 701.55): each artifact creature you control deals 1
+    /// Each opponent faces a villainous choice (CR 701.55a): each artifact creature you control deals 1
     /// damage to that opponent, or you draw a card and chaos ensues.
     VillainousArtifactCreaturesOrDraw,
     /// You may turn a face-down creature you control face up.
@@ -128,7 +130,8 @@ pub enum W4cGrants3Ask {
 struct Down {
     id: ObjId,
     zcc: u32,
-    cyberman: bool,
+    /// What it is face down, if not the usual 2/2 creature.
+    def: Option<&'static CardDef>,
     /// Everybody saw what it is.
     seen: bool,
     /// Its copy exceptions, back when it's turned face up: its definition then, what other lanes keep of
@@ -222,6 +225,35 @@ fn face_down_cyberman_def() -> &'static CardDef {
     })
 }
 
+/// What a permanent that was `d` is once it's turned face down; `None`: the usual 2/2 creature. Its
+/// own abilities are gone (CR 708.2a), but a triggered ability an effect gave it as it became
+/// something else stays (CR 611.2a). Such an ability is in `d` with `Condition::StageAtLeast`, which
+/// is still checked as it would trigger (Kellan, Planar Trailblazer).
+fn face_down_keeping(d: &CardDef, cyberman: bool) -> Option<&'static CardDef> {
+    static ALL: std::sync::Mutex<Vec<&'static CardDef>> = std::sync::Mutex::new(Vec::new());
+    let given = |t: &&Trigger| matches!(t.ability.condition, Some(Condition::StageAtLeast(_)));
+    let kept: Vec<Trigger> = d.triggers.iter().filter(given).cloned().collect();
+    if kept.is_empty() {
+        return cyberman.then(face_down_cyberman_def);
+    }
+    let mut all = ALL.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(&f) = all
+        .iter()
+        .find(|f| f.types.artifact == cyberman && f.triggers == kept)
+    {
+        return Some(f);
+    }
+    let mut f = if cyberman {
+        face_down_cyberman_def().clone()
+    } else {
+        face_down_def().clone()
+    };
+    f.triggers = kept;
+    let f: &'static CardDef = Box::leak(Box::new(f)); // one for each such card
+    all.push(f);
+    Some(f)
+}
+
 impl Game {
     /// Card `def` is in the game (`note_def_gates`).
     pub(super) fn w4g3_note_def(&mut self, def: usize) {
@@ -244,13 +276,11 @@ impl Game {
 
     /// What `id` is face down, if this lane says so (`Game::face_down_def_of`).
     pub(super) fn w4g3_face_down_def(&self, id: ObjId) -> Option<&'static CardDef> {
-        self.w4g3_down(id)
-            .filter(|e| e.cyberman)
-            .map(|_| face_down_cyberman_def())
+        self.w4g3_down(id).and_then(|e| e.def)
     }
 
     /// Whether `id` was turned or put face down by this lane: not manifested, cloaked or cast face down,
-    /// so its mana cost doesn't turn it face up, and disguise gives it no ward (CR 702.168a).
+    /// so its mana cost doesn't turn it face up, and disguise gives it no ward (CR 702.37e, 708.2a).
     pub(super) fn w4g3_only_morph(&self, id: ObjId) -> bool {
         self.w4g3.on && self.w4g3_down(id).is_some()
     }
@@ -274,7 +304,7 @@ impl Game {
     }
 
     /// Turns `id` face down where it is (CR 708.2b: a face-down permanent stays as it is, and so does a
-    /// double-faced one, CR 712.16).
+    /// double-faced one, CR 712.13).
     fn w4g3_turn_down(&mut self, id: ObjId, cyberman: bool) {
         let o = self.obj(id);
         let card = if self.is_token(id) {
@@ -289,6 +319,7 @@ impl Game {
         }
         let copied = self.is_token(id) || o.printed_def.is_some();
         let (def, zcc) = (o.def, o.zcc);
+        let face_down = face_down_keeping(self.def_of(id), cyberman);
         let was = copied.then(|| {
             let o = self.obj_mut(id);
             let flags = Flags::of(o);
@@ -301,7 +332,7 @@ impl Game {
         self.w4g3_note_down(Down {
             id,
             zcc,
-            cyberman,
+            def: face_down,
             seen: true,
             was,
         });
@@ -350,7 +381,7 @@ impl Game {
         self.w4g3_note_down(Down {
             id: card,
             zcc,
-            cyberman,
+            def: cyberman.then(face_down_cyberman_def),
             seen,
             was: None,
         });
@@ -510,7 +541,7 @@ impl Game {
     // ---------------------------------------------------------------- "as this enters", "as this becomes attached"
 
     /// Before a player gets priority: asks what is chosen as a permanent enters or becomes attached
-    /// (CR 614.12). True if a decision is now pending.
+    /// (CR 614.12a). True if a decision is now pending.
     pub(super) fn w4g3_before_priority(&mut self, p: PlayerId) -> bool {
         while !self.w4g3.to_choose.is_empty() {
             let (x, zcc) = self.w4g3.to_choose.remove(0);
@@ -718,7 +749,7 @@ impl Game {
             .iter()
             .any(|g| *g == (me, s.controller, self.turn))
         {
-            return true; // CR 702.16k: from everything that player controls
+            return true; // CR 702.16k: from each object that player controls
         }
         if self.w4g3.lord
             && self.is_ring_bearer(source)
@@ -987,7 +1018,7 @@ impl Game {
     }
 
     /// The face-down creatures `p` controls that can be turned face up (an instant or sorcery card
-    /// can't: CR 701.40g).
+    /// can't: CR 701.40g, 701.58g).
     fn w4g3_can_turn_up(&self, p: PlayerId) -> Vec<ObjId> {
         self.creatures(p).filter(|&x| self.can_turn_face_up(x)).collect()
     }
@@ -1007,7 +1038,7 @@ impl Game {
     }
 
     /// The next opponent faces the villainous choice, each after the one before has been carried out
-    /// (CR 701.55b).
+    /// (CR 701.55d).
     fn w4g3_next_villain(&mut self, source: ObjId, you: PlayerId) {
         while !self.w4g3.villains.is_empty() {
             let player = self.w4g3.villains.remove(0);
@@ -1022,7 +1053,7 @@ impl Game {
     /// `LpPbWhy::W4cGrants3`'s answers.
     pub(super) fn w4g3_legal(&self, player: PlayerId, ask: W4cGrants3Ask) -> Vec<Action> {
         match ask {
-            // An option that does nothing may be chosen too (CR 701.55a).
+            // An option that does nothing may be chosen too (CR 701.55b).
             W4cGrants3Ask::Villainous { .. } => vec![Action::Yes, Action::No],
             W4cGrants3Ask::TurnFaceUp => {
                 let ids = self.w4g3_can_turn_up(player).into_iter();

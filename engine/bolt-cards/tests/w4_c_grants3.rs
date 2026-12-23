@@ -327,6 +327,10 @@ fn face_downs(g: &Game, p: usize) -> Vec<ObjId> {
     g.permanents(p).filter(|&x| g.obj(x).face_down).collect()
 }
 
+/// CR 708.2a: "If a face-up permanent is turned face down by a spell or ability that doesn't list any
+/// characteristics for that object, it becomes a 2/2 face-down creature with no text, no name, no
+/// subtypes, and no mana cost. A permanent that enters the battlefield face down also has these
+/// characteristics unless otherwise specified by the effect".
 /// Whether `id` is a face-down 2/2 creature without the other's artifact type and subtype.
 fn plain_face_down(g: &Game, id: ObjId) -> bool {
     let (o, t) = (g.obj(id), g.types_of(id));
@@ -392,7 +396,8 @@ fn dead_before_sunrise_arms_your_outlaws_this_turn() {
         assert_eq!((pt(&g, siren), pt(&g, assassin)), ((2, 1), (3, 1)));
         assert_eq!((pt(&g, bears), pt(&g, theirs)), ((2, 2), (1, 1)));
         assert_eq!((shots(&g, siren).len(), shots(&g, bears).len()), (1, 0));
-        // One that comes later doesn't get it (CR 611.2c).
+        // CR 611.2c: "the set of objects it affects is determined when that continuous effect begins. After
+        // that point, the set won't change."
         let late = put(&mut g, 0, "Fanatical Firebrand");
         assert_eq!(pt(&g, late), (1, 1));
         let k = shots(&g, siren)[0];
@@ -752,7 +757,8 @@ fn cyber_controller_converts_what_opponents_mill() {
         let libraries: Vec<usize> = (0..n).map(|p| g.players[p].library.len()).collect();
         let c = hand(&mut g, 0, "The Cyber-Controller");
         act(&mut g, Action::CastX(c, 2));
-        // It dies with its trigger on the stack: X is still 2.
+        // CR 107.3m: "the value of X for that ability is the same as the value of X for that spell,
+        // although the value of X for that permanent is 0." It dies with its trigger on the stack.
         let mut h = g.clone();
         while h.obj(c).zone == Zone::Stack {
             act(&mut h, Action::PassPriority);
@@ -794,7 +800,7 @@ fn cyber_conversion() {
         assert!(cyberman(&g, angel) && pt(&g, angel) == (2, 2));
         assert!(!g.keywords(angel).has(Keywords::FLYING));
         assert_eq!(g.obj(angel).controller, q);
-        // One that's face down stays what it is.
+        // CR 702.37e: "you may turn a face-down permanent you control with a morph ability face up."
         cast_at(&mut g, 0, "Cyber Conversion", &[haruspex]);
         let mut h = g.clone();
         act(&mut h, Action::Activate(haruspex, 0));
@@ -843,6 +849,58 @@ fn cyber_conversion_leaves_effects_and_abilities_on_the_stack() {
     run(&mut g, pick(vec![obj(wall)]));
     assert!(cyberman(&g, wall));
     assert_eq!(g.players[0].hand.len(), cards, "cast one, drew one");
+}
+
+#[test]
+fn a_card_with_two_faces_cant_be_turned_face_down() {
+    // CR 712.13: "Double-faced permanents can't be turned face down. If a spell or ability tries to turn
+    // a double-faced permanent face down, nothing happens".
+    let mut g = multi(2);
+    let it = put(&mut g, 1, "Kytheon, Hero of Akros");
+    cast_at(&mut g, 0, "Cyber Conversion", &[it]);
+    assert!(!g.obj(it).face_down && !g.types_of(it).artifact);
+    assert_eq!(pt(&g, it), (2, 1));
+    // CR 708.2b: "A face-down permanent can't be turned face down. If a spell or ability attempts to turn
+    // a face-down permanent face down, nothing happens".
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    cast_at(&mut g, 0, "Ixidron", &[]);
+    cast_at(&mut g, 0, "Cyber Conversion", &[bears]);
+    assert!(plain_face_down(&g, bears));
+}
+
+#[test]
+fn kellan_keeps_the_trigger_he_gained() {
+    // CR 611.2a: "If no duration is stated, it lasts until the end of the game." What the effect gave him
+    // stays; his own text is gone.
+    for n in [2, 4] {
+        let q = far(n);
+        for (name, detective) in [
+            ("Cyber Conversion", true),
+            ("Cyber Conversion", false),
+            ("Ixidron", true),
+        ] {
+            let mut g = multi(n);
+            let kellan = put(&mut g, 0, "Kellan, Planar Trailblazer");
+            if detective {
+                act(&mut g, Action::Activate(kellan, 0));
+                settle(&mut g);
+            }
+            let at: &[ObjId] = if name == "Ixidron" { &[] } else { &[kellan] };
+            cast_at(&mut g, 0, name, at);
+            assert!(g.obj(kellan).face_down);
+            assert_eq!(g.types_of(kellan).artifact, name == "Cyber Conversion");
+            assert_eq!(pt(&g, kellan), (2, 2));
+            assert_eq!(g.has_subtype(kellan, "Detective"), detective);
+            assert!(usable(&g, kellan).is_empty(), "his own abilities are gone");
+            let bolt = on_top(&mut g, 0, "Lightning Bolt");
+            attack(&mut g, &[(kellan, q)]);
+            finish_combat(&mut g);
+            assert_eq!(life(&g)[q], 38);
+            let there = if detective { Zone::Exile } else { Zone::Library };
+            assert_eq!(zone(&g, bolt), there, "{name}, a Detective: {detective}");
+            assert_eq!(can(&g, Action::Cast(bolt)), detective);
+        }
+    }
 }
 
 #[test]
@@ -935,6 +993,8 @@ fn missy_converts_the_dead_and_offers_a_choice() {
         let mut h = g.clone();
         cast_at(&mut h, 0, "Murder", &[missy]);
         assert_eq!(zone(&h, missy), Zone::Graveyard);
+        // CR 701.55d: "the entire process described in rule 701.55a is performed for each of those
+        // players one at a time in APNAP order."
         // Seat 1 takes 1 damage from each of two artifact creatures, the others let you draw.
         let cards = g.players[0].hand.len();
         to_end_step(&mut g);
@@ -1124,6 +1184,8 @@ fn guardian_archon_names_an_opponent_secretly() {
         assert!(told, "revealed as a cost");
         settle(&mut g);
         assert!(!can(&g, Action::Activate(archon, 0)), "only once");
+        // CR 702.16k: "Such a permanent or player can't be targeted by spells or abilities the specified
+        // player controls".
         // Nothing that player controls can target you or the Ring; other players' things can.
         let targets = |g: &Game, p: usize, c: ObjId| {
             let mut h = g.clone();
@@ -1213,7 +1275,8 @@ fn sanctuary_blade_asks_for_a_color_each_time() {
         assert_eq!(equip_naming(&mut g, blade, elemental, 3), 1);
         assert_eq!(g.protection(elemental), [false, false, false, true, false]);
         assert_eq!((g.protection(bears), pt(&g, bears)), ([false; 5], (2, 2)));
-        // Equipping what it's attached to does nothing (CR 701.3b).
+        // CR 701.3b: "If an effect tries to attach an Aura, Equipment, or Fortification to the object or
+        // player it's already attached to, the effect does nothing."
         assert_eq!(equip_naming(&mut g, blade, elemental, 0), 0);
         assert_eq!(g.protection(elemental), [false, false, false, true, false]);
     }
@@ -1264,7 +1327,9 @@ fn cairn_wanderer_takes_protection_from_everything() {
     graveyard(&mut g, 1, "Progenitus");
     act(&mut g, Action::PassPriority);
     until_priority(&mut g, 0);
-    assert_eq!(pt(&g, it), (4, 4), "unattached (CR 702.16d)");
+    // CR 702.16d: "Such Equipment or Fortifications become unattached from that permanent as a
+    // state-based action, but remain on the battlefield."
+    assert_eq!((pt(&g, it), zone(&g, blade)), ((4, 4), Zone::Battlefield));
 }
 
 /// Casts `name` from hand with as much delve as possible, exiling the cards in `want` first.
@@ -1356,7 +1421,8 @@ fn tesak_gives_dogs_unleash() {
         let q = far(n);
         let mut g = multi(n);
         let bears = put(&mut g, 0, "Grizzly Bears");
-        // Its own unleash.
+        // CR 702.98a: "You may have this permanent enter with an additional +1/+1 counter on it" and
+        // "This permanent can't block as long as it has a +1/+1 counter on it."
         let c = hand(&mut g, 0, "Tesak, Judith's Hellhound");
         let mut asked = 0;
         cast_with(&mut g, c, |g: &Game| {
@@ -1430,6 +1496,7 @@ fn kytheon_becomes_gideon() {
         attack(&mut h, &[(c, q), (a, q), (b, q)]);
         finish_combat(&mut h);
         assert!(!h.obj(it).transformed, "he didn't attack");
+        // CR 511.2: "Abilities that trigger "at end of combat" trigger as the end of combat step begins."
 
         attack(&mut g, &[(it, q), (a, 1), (b, q)]);
         finish_combat(&mut g);
