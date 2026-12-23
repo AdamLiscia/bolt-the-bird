@@ -38052,6 +38052,9 @@ impl Game {
                 let army = |g: &Game| g.creatures(p).find(|&c| g.has_subtype(c, "Army"));
                 if army(self).is_none() {
                     self.create_token(p, def);
+                    if self.w3cp_asks_amass(p, n, subtype) {
+                        return; // a token doubler made several: which one (lane bugs90, CR 701.47a)
+                    }
                 }
                 if let Some(a) = army(self) {
                     self.add_counters(a, n as i32);

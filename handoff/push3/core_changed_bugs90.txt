@@ -1,0 +1,11 @@
+# Push 4 core, lane bugs90 (branch core-w4-bugs90): what changes on purpose. Formats: core_changed_cards.txt.
+# Only when the amass itself makes two or more Armies (no Army before, and a token doubler of yours): you choose which one gets the counters.
+Barad-dûr	bugs90: amass with a token doubler asks which new Army gets the counters
+Corsairs of Umbar	bugs90: amass with a token doubler asks which new Army gets the counters
+Dreadhorde Invasion	bugs90: amass with a token doubler asks which new Army gets the counters
+Lazotep Chancellor	bugs90: amass with a token doubler asks which new Army gets the counters
+Lazotep Plating	bugs90: amass with a token doubler asks which new Army gets the counters
+Lazotep Reaver	bugs90: amass with a token doubler asks which new Army gets the counters
+Moria Scavenger	bugs90: amass with a token doubler asks which new Army gets the counters
+Orcish Bowmasters	bugs90: amass with a token doubler asks which new Army gets the counters
+Treason of Isengard	bugs90: amass with a token doubler asks which new Army gets the counters

@@ -2474,8 +2474,8 @@ pub enum Effect {
         def: usize,
     },
     /// Amass [subtype] `n` (CR 701.44): if you don't control an Army creature, create a 0/0 black
-    /// [subtype] Army token (`def`); put `n` +1/+1 counters on an Army you control (the first one,
-    /// when there are several); it becomes a [subtype] in addition to its other types.
+    /// [subtype] Army token (`def`); put `n` +1/+1 counters on an Army you control (you're asked
+    /// which, when there are several); it becomes a [subtype] in addition to its other types.
     Amass {
         subtype: &'static str,
         n: u8,
