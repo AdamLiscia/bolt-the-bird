@@ -1,6 +1,10 @@
 # core lane bugs59 (branch core-w4-bugs59, on lane bugs5): live cards whose behaviour changes, beyond core_changed_bugs5.txt.
 # Evolve (CR 702.100): lane bugs5 already checks the size as it triggers and counts a creature that left.
 # New here: a permanent that enters or is no creature (a God short of devotion) doesn't count, and a source that is no creature doesn't evolve.
+# Merge note, with lane rest2 (20a7f076): once both are merged, take the #[ignore] off tyranid_primes_evolve_doesnt_trigger_for_a_smaller_creature in
+# engine/bolt-cards/tests/w4_c_rest2.rs. By reading, it passes then: Kirri is 0/3, the Prime 0/4 (no trigger), the Bears 2/2 (3 > 2: one trigger on the stack).
+# The two conflict in game.rs in five places (LpPbWhy, died_now.clear() three times, the state-based actions), all of them added lines: keep both sides.
+# In the state-based actions both now look for Auras on a player who left; rest2's comes later and skips those already listed.
 Dinosaur Egg	evolve ignores a God that isn't a creature, and does nothing while it isn't a creature itself
 Experiment One	evolve ignores a God that isn't a creature, and does nothing while it isn't a creature itself
 Fathom Mage	evolve ignores a God that isn't a creature, and does nothing while it isn't a creature itself
