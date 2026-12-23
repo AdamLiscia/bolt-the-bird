@@ -202,6 +202,8 @@ pub mod w4c_dmgchange;
 pub mod w4c_p3;
 // Push 4 core, lane targets: target lists (game/w4c_targets.rs).
 pub mod w4c_targets;
+// Push 4 core, lane facedown: manifest, megamorph, turned-face-up triggers (game/w4c_facedown.rs).
+pub mod w4c_facedown;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2629,6 +2631,12 @@ pub enum Decision {
         n: usize,
         chosen: Vec<ObjId>,
     },
+    /// Lane facedown (game/w4c_facedown.rs): `Pick` the card in your hand to manifest (Scroll of
+    /// Fate). Nothing public says which it is.
+    W4cFacedownFromHand,
+    /// Lane facedown: `card` returns from your graveyard to the battlefield face up (`Mode(0)`) or
+    /// face down (`Mode(1)`), or stays (`No`; Deathmist Raptor).
+    W4cFacedownReturn { card: ObjId },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3735,6 +3743,8 @@ pub struct Game {
     pub w4cp3: w4c_p3::W4cP3State,
     /// Push 4 core lane targets' state (target lists): game/w4c_targets.rs.
     pub w4ct: w4c_targets::W4cTargetsState,
+    /// Push 4 core, lane facedown: game/w4c_facedown.rs. Untouched without that lane's cards.
+    pub w4cfd: w4c_facedown::W4cFacedownState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4255,6 +4265,7 @@ impl Game {
             w4dc: w4c_dmgchange::W4cDmgchangeState::default(),
             w4cp3: w4c_p3::W4cP3State::default(),
             w4ct: w4c_targets::W4cTargetsState::default(),
+            w4cfd: w4c_facedown::W4cFacedownState::default(),
         }
     }
 
@@ -4467,6 +4478,7 @@ impl Game {
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4cct_note_def(def); // game/w4c_ctype.rs
         self.w4ct_note_def(def); // game/w4c_targets.rs
+        self.w4cfd_note_def(def); // game/w4c_facedown.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5549,6 +5561,7 @@ impl Game {
                             Scope::EachLand => self.types_of(id).land,
                             Scope::YourLandCreatures => mine && creature && self.types_of(id).land,
                             Scope::OtherYourPermanents => mine && src != id,
+                            Scope::W4cFacedownYours => mine && creature && o.face_down,
                             Scope::OpponentsCreatures => !mine && creature,
                             Scope::OtherYourFliers => {
                                 mine && creature
@@ -8574,6 +8587,11 @@ impl Game {
                 Zone::Exile if self.w3ce.on && self.w3ce_hidden_from(viewer, id) => FaceDownSlot::Any,
                 _ => continue,
             };
+            let slot = if self.w4cfd.on {
+                self.w4cfd_slot(id, slot)
+            } else {
+                slot
+            }; // game/w4c_facedown.rs
             out.push((id, slot));
         }
         out
@@ -9186,6 +9204,9 @@ impl Game {
         let before = self.triggered.len();
         if self.w3cf.on {
             self.w3cf_moved(id, from, to, last_controller); // celebration, revolt (game/w3c_f.rs)
+        }
+        if self.w4cfd.on {
+            self.w4cfd_zone(id, from, to, last_controller); // game/w4c_facedown.rs
         }
         self.zone_triggers_once(id, from, to, last_controller);
         if self.w3cc.watch {
@@ -11521,6 +11542,9 @@ impl Game {
         {
             return false;
         }
+        if f.w4c_facedown && !self.obj(id).face_down {
+            return false; // Kaust, Eyes of the Glade
+        }
         if f.attacking && !self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id)) {
             return false;
         }
@@ -11645,6 +11669,9 @@ impl Game {
         self.move_to_under(card, p);
         if self.obj(card).zone != Zone::Battlefield {
             self.obj_mut(card).face_down = false;
+        }
+        if self.w4cfd.on {
+            self.w4cfd_note_manifest(card); // game/w4c_facedown.rs
         }
     }
 
@@ -16327,6 +16354,9 @@ impl Game {
                 }
             }
         }
+        if self.w4cfd.on {
+            self.w4cfd_turn_up_options(p, &mut v); // game/w4c_facedown.rs
+        }
         v
     }
 
@@ -16342,10 +16372,17 @@ impl Game {
             // action; it doesn't use the stack.
             let d = &self.defs[self.obj(id).def];
             let cost = d.morph.unwrap_or(d.cost);
+            let morph = d.morph.is_some();
             self.pay_mana_for(p, &cost, None, PayFor::Ability(id));
             self.obj_mut(id).face_down = false;
             self.resync_static_source(id);
+            if self.w4cfd.on {
+                self.w4cfd_turning_up(id, morph); // megamorph, Hooded Hydra (game/w4c_facedown.rs)
+            }
             self.turned_face_up(id);
+            if self.w4cfd.on {
+                self.w4cfd_turned_up(id, p);
+            }
             self.passes = 0;
             self.give_priority(p);
             return;
@@ -18011,6 +18048,7 @@ impl Game {
                 .def_of(attacker)
                 .not_blocked_by_power_at_most
                 .is_some_and(|n| !self.lost_abilities(attacker) && self.power(blocker) <= n)
+            || (self.w4cfd.on && self.w4cfd_cant_block(blocker, attacker))
         {
             return false;
         }
@@ -18714,6 +18752,7 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        self.w4cfd_new_event();
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
@@ -19143,6 +19182,9 @@ impl Game {
                         chosen: Vec::new(),
                     },
                 );
+            }
+            (Pending::Priority(p), Action::ActivateX { id, x, .. }) if self.w4cfd_turns_up(id) => {
+                self.w4cfd_turn_up_for_mana(p, id, x); // game/w4c_facedown.rs
             }
             (Pending::Priority(p), Action::ActivateX { id, n, victim, x }) => {
                 self.activate_x(p, id, n, victim, x)
@@ -21905,6 +21947,7 @@ impl Game {
                 let cloak = self.lpo_cloak_ward(id); // Ransom Note's cloak (game/lp_o.rs)
                 let bronze = self.lpgu_granted_ward(id); // Bronze Guardian (game/lp_gu.rs)
                 let disguise = self.lppc_disguise_ward(id); // Hunted Bonebrute (game/lp_pc.rs)
+                let disguise = self.w4cfd_disguise_ward(id, disguise); // game/w4c_facedown.rs
                 let tarrasque = if self.grpd.on { self.grpd_ward(id) } else { None }; // game/gr_pd.rs
                 let rith = if self.lppa.watch.is_empty() {
                     Vec::new()
@@ -22156,6 +22199,7 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            self.w4cfd_new_event(); // game/w4c_facedown.rs
             self.run_effect(&item, &legal, e);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
@@ -24717,6 +24761,9 @@ impl Game {
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
             Decision::W3cE { cost, .. } => self.w3ce_legal(*cost), // game/w3c_e.rs
+            d @ (Decision::W4cFacedownFromHand | Decision::W4cFacedownReturn { .. }) => {
+                self.w4cfd_answers(p, d)
+            }
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -27272,7 +27319,13 @@ impl Game {
             (Decision::TurnFaceUp, Action::Pick(c)) => {
                 self.obj_mut(c).face_down = false;
                 self.resync_static_source(c);
+                if self.w4cfd.on {
+                    self.w4cfd_turning_up(c, false); // game/w4c_facedown.rs
+                }
                 self.turned_face_up(c);
+                if self.w4cfd.on {
+                    self.w4cfd_turned_up(c, p);
+                }
             }
             (Decision::TurnFaceUp, _) => {}
             (Decision::ChooseNewTarget { item, slot }, choice) => {
@@ -28074,6 +28127,9 @@ impl Game {
                 a,
             ) => {
                 self.w4cp3_decide(d, a) // game/w4c_p3.rs
+            }
+            (d @ (Decision::W4cFacedownFromHand | Decision::W4cFacedownReturn { .. }), a) => {
+                self.w4cfd_decide(p, d, a) // game/w4c_facedown.rs
             }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
@@ -35916,6 +35972,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cTargets(e) => self.w4ct_effect(item, legal, e),
+            Effect::LaneW4cFacedown(e) => self.w4cfd_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39846,6 +39903,9 @@ impl Game {
             }
             Some(Condition::W3cC(c)) => self.w3cc_condition(*c, controller, source),
             Some(Condition::W3cG(c)) => self.w3cg_condition(*c, controller, source), // game/w3c_g.rs
+            Some(Condition::W4cFacedownNoneFaceDown) => {
+                !self.permanents(controller).any(|x| self.obj(x).face_down)
+            }
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -42029,6 +42089,9 @@ impl Game {
         if self.lppb.tifa_seen {
             self.grow_power7_hits(&hit_player); // Tifa, Martial Artist (game/lp_pb.rs)
         }
+        if self.w4cfd.on {
+            self.w4cfd_hits(&hit_player); // Kaust, Glitch Interpreter (game/w4c_facedown.rs)
+        }
         let mut hitters: Vec<PlayerId> = hit_player.iter().map(|&(a, _)| self.obj(a).controller).collect();
         hitters.sort_unstable();
         hitters.dedup();
@@ -43131,6 +43194,7 @@ impl Game {
         }
         loop {
             self.work();
+            self.w4cfd_new_event();
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
                 self.runaway("board too large: over MAX_PERMANENTS permanents");

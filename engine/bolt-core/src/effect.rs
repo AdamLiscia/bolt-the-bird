@@ -316,6 +316,8 @@ pub struct Filter {
     /// Push 4 core lane targets: how this slot goes with the ability's other targets ("another
     /// target", "up to X", a total, a division): game/w4c_targets.rs.
     pub w4c: crate::game::w4c_targets::W4cTargetsRule,
+    /// Lane facedown: face-down permanents only (Kaust, Eyes of the Glade).
+    pub w4c_facedown: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -503,6 +505,7 @@ impl Filter {
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c: crate::game::w4c_targets::W4cTargetsRule::NONE,
+        w4c_facedown: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4205,6 +4208,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane facedown's effects: game/w4c_facedown.rs.
+    LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4994,6 +4999,8 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Lane facedown: face-down creatures you control (Secret Plans).
+    W4cFacedownYours,
 }
 
 /// What a scaled static ability counts.
@@ -5592,6 +5599,8 @@ pub enum Condition {
     /// Push 4 core, lane P3: you control this many untapped permanents of this subtype (High Perfect
     /// Morcant's cost, with `Activated::w4c_p3_tap`).
     W4cP3UntappedSubtypeAtLeast(&'static str, u8),
+    /// Lane facedown: you control no face-down permanents (Glitch Interpreter).
+    W4cFacedownNoneFaceDown,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6667,6 +6676,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4 core, lane facedown's trigger conditions: game/w4c_facedown.rs.
+    W4cFacedown(crate::game::w4c_facedown::W4cFacedownWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
