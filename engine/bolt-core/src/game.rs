@@ -211,6 +211,8 @@ pub mod w4c_addcost;
 // Push 4 core, lane batch: combat-damage triggers for a group (game/w4c_batch.rs).
 pub mod w4c_batch;
 pub mod w4c_p2;
+// Push 4 core, lane P3: choices by each player or an opponent (game/w4c_p3.rs).
+pub mod w4c_p3;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2592,6 +2594,31 @@ pub enum Decision {
     /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
     /// the card `source`.
     W3cE { source: ObjId, cost: bool },
+    /// Push 4 core, lane P3 (game/w4c_p3.rs), asked of the seat the resolving card names: `Pick` one
+    /// of `from` (`No`: none, if it's a `may`), what for being up to the card (destroy, return,
+    /// gain control of, put into a hand ...).
+    W4cP3Pick { from: Vec<ObjId>, may: bool },
+    /// Lane P3: `Pick` the one of `from` to sacrifice (`No`: none, if it's a `may`).
+    W4cP3Sacrifice { from: Vec<ObjId>, may: bool },
+    /// Lane P3: `Pick` one more of `from` to keep (`No`: no more of this kind, if it's "up to"); the
+    /// others are sacrificed or destroyed once everyone has chosen.
+    W4cP3Keep { from: Vec<ObjId>, may: bool },
+    /// Lane P3: `Yes` accepts what the card offers this seat ("may have you draw three cards", "may
+    /// discard their hand and draw five cards"), `No` doesn't.
+    W4cP3Offer,
+    /// Lane P3: a villainous choice, `Mode(0)` the first option printed, `Mode(1)` the second.
+    W4cP3Villainous,
+    /// Seize the Spotlight (lane P3): `Mode(0)` fame, `Mode(1)` fortune.
+    W4cP3FameOrFortune,
+    /// Lane P3: "an opponent": `ChoosePlayer` which one, asked of the effect's controller.
+    W4cP3Opponent,
+    /// Lane P3: "Tap N untapped [subtype] you control" for ability `n` of `source`: `Pick` one more to
+    /// tap, or `No` to call the activation off (nothing is paid until all are chosen).
+    W4cP3TapForCost {
+        source: ObjId,
+        n: usize,
+        chosen: Vec<ObjId>,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3721,6 +3748,8 @@ pub struct Game {
     pub w4ac: w4c_addcost::W4cAddcostState,
     /// Push 4 core lane batch's state (combat-damage triggers for a group): game/w4c_batch.rs.
     pub w4cbatch: w4c_batch::W4cBatchState,
+    /// Push 4 core, lane P3: the choices of the resolving effect (game/w4c_p3.rs).
+    pub w4cp3: w4c_p3::W4cP3State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4248,6 +4277,7 @@ impl Game {
             w4bugs: w4c_bugs::W4BugsState::default(),
             w4ac: w4c_addcost::W4cAddcostState::default(),
             w4cbatch: w4c_batch::W4cBatchState::default(),
+            w4cp3: w4c_p3::W4cP3State::default(),
         }
     }
 
@@ -19467,6 +19497,20 @@ impl Game {
             }
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_commander(p, id, n) => {} // "Equip commander" with two
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_counters(p, id, n) => {} // which kinds
+            (Pending::Priority(p), Action::Activate(id, n))
+                if self.activated_of(id, n).w4c_p3_tap.is_some() =>
+            {
+                // High Perfect Morcant: the Elves to tap are chosen first (game/w4c_p3.rs).
+                let chosen = Vec::new();
+                self.ask(
+                    p,
+                    Decision::W4cP3TapForCost {
+                        source: id,
+                        n,
+                        chosen,
+                    },
+                );
+            }
             (Pending::Priority(p), Action::Activate(id, n)) => {
                 let left = self.activated_of(id, n).remove_counters_from_others;
                 let need = self.activated_of(id, n).sacrifice_n_creatures;
@@ -24406,6 +24450,7 @@ impl Game {
                     .filter(|&m| self.trigger_can_target(item, &modes[m]))
                     .filter(|&m| !self.mode_chosen_this_turn(item.source, m as u8))
                     .map(|m| Action::Mode(m as u8))
+                    .chain(self.w4cp3_may_decline().then_some(Action::No)) // Shadrix (game/w4c_p3.rs)
                     .collect()
             }
             Decision::PayWard { cost, .. } | Decision::PayOrCountered { cost, .. } => {
@@ -25036,6 +25081,14 @@ impl Game {
             | Decision::W3cPStackAbility { .. }
             | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
             Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
+            d @ (Decision::W4cP3Pick { .. }
+            | Decision::W4cP3Sacrifice { .. }
+            | Decision::W4cP3Keep { .. }
+            | Decision::W4cP3Offer
+            | Decision::W4cP3Villainous
+            | Decision::W4cP3FameOrFortune
+            | Decision::W4cP3Opponent
+            | Decision::W4cP3TapForCost { .. }) => self.w4cp3_legal(p, d), // game/w4c_p3.rs
         }
     }
 
@@ -25978,6 +26031,16 @@ impl Game {
                 self.give_priority(then.unwrap_or(self.active));
             }
             return;
+        }
+        if let (Decision::ChooseMode, Action::No) = (&d, a) {
+            return self.w4cp3_decline(); // Shadrix (game/w4c_p3.rs)
+        }
+        if matches!(d, Decision::W4cP3TapForCost { .. }) {
+            return self.w4cp3_tap_answered(p, d, a); // game/w4c_p3.rs
+        }
+        if self.w4cp3_piles_asked(&d) {
+            self.w4cp3_decide(d, a); // Fact or Fiction (game/w4c_p3.rs)
+            return self.continue_resolving();
         }
         if let (Decision::ChooseMode, Action::Mode(m)) = (&d, a) {
             let (mut item, then) = self.mode_pending.take().expect("a modal trigger");
@@ -28359,6 +28422,18 @@ impl Game {
             }
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
+            (
+                d @ (Decision::W4cP3Pick { .. }
+                | Decision::W4cP3Sacrifice { .. }
+                | Decision::W4cP3Keep { .. }
+                | Decision::W4cP3Offer
+                | Decision::W4cP3Villainous
+                | Decision::W4cP3FameOrFortune
+                | Decision::W4cP3Opponent),
+                a,
+            ) => {
+                self.w4cp3_decide(d, a) // game/w4c_p3.rs
+            }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -37710,6 +37785,7 @@ impl Game {
             Effect::LaneW4cPrevent(e) => self.w4c_prevent_effect(item, legal, e), // game/w4c_prevent.rs
             Effect::LaneW4cDmgtrig(e) => self.w4c_dmgtrig_effect(item, legal, e), // game/w4c_dmgtrig.rs
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
+            Effect::LaneW4cP3(e) => self.w4cp3_effect(item, legal, e), // game/w4c_p3.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -40160,6 +40236,9 @@ impl Game {
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
+            }
+            Some(Condition::W4cP3UntappedSubtypeAtLeast(sub, n)) => {
+                self.w4cp3_untapped_at_least(controller, sub, *n) // game/w4c_p3.rs
             }
             Some(Condition::GrPdCreatureCardsInYourGraveyardAtLeast(n)) => {
                 self.players[controller]
