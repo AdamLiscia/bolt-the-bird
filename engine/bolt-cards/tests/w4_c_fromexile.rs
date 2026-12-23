@@ -1342,3 +1342,156 @@ fn other_cards_are_unchanged() {
         }
     }
 }
+
+/// Goes on until the lane asks `ask`, answering everything before that with `f`; whom it asks.
+fn to_ask(g: &mut Game, ask: W4cFromexileAsk, mut f: impl FnMut(&Game) -> Action) -> usize {
+    for _ in 0..3000 {
+        if let Some((_, p)) = asked(g).filter(|a| a.0 == ask) {
+            return p;
+        }
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    panic!("{ask:?} is never asked");
+}
+
+/// One more card exiled with `vault`.
+fn with_vault(g: &mut Game, vault: ObjId, p: usize, name: &str) -> ObjId {
+    let c = exiled(g, p, name);
+    let zcc = o(g, vault).zcc;
+    g.links.push((vault, zcc, c));
+    c
+}
+
+/// CR 800.4a: a player who leaves while they order the bottom of their library takes only their own
+/// cards along; the others still go to the bottom of theirs.
+#[test]
+fn vault_13_goes_on_if_a_player_leaves_while_ordering_the_bottom() {
+    for (n, _) in TABLES {
+        let mut g = game_n(n);
+        let last = n - 1;
+        let back = [0, last].map(|p| put(&mut g, p, "Serra Angel"));
+        let vault = cast(
+            &mut g,
+            "Vault 13: Dweller's Journey",
+            pick(back.iter().map(|&c| obj(c)).collect()),
+        );
+        let theirs = ["Grizzly Bears", "Llanowar Elves"].map(|c| with_vault(&mut g, vault, 1, c));
+        let more =
+            (n > 2).then(|| ["Grizzly Bears", "Llanowar Elves"].map(|c| with_vault(&mut g, vault, 2, c)));
+        let who = to_ask(&mut g, W4cFromexileAsk::BottomOrder, |g| {
+            prefer(g, &back.map(Action::Pick))
+        });
+        assert_eq!(who, 1);
+        g.concede(1);
+        let Some(more) = more else {
+            assert!(g.is_over());
+            continue;
+        };
+        assert_eq!(theirs.map(|c| zone(&g, c)), [Zone::Left; 2]);
+        assert_eq!(asked(&g), Some((W4cFromexileAsk::BottomOrder, 2)));
+        assert_eq!(g.legal_actions(), more.map(Action::Pick).to_vec());
+        act(&mut g, Action::Pick(more[1]));
+        assert_eq!(g.players[2].library[..2], more);
+        settle(&mut g);
+        assert_eq!(g.pending, Pending::Priority(0));
+        assert_eq!(zone(&g, vault), Zone::Graveyard);
+        assert!(back.iter().all(|&c| zone(&g, c) == Zone::Battlefield));
+    }
+}
+
+/// The same for the owner of a returning Aura: the other cards return all the same.
+#[test]
+fn vault_13_goes_on_if_the_auras_owner_leaves() {
+    for (n, q) in TABLES {
+        let mut g = game_n(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let aura = put(&mut g, q, "Ethereal Armor");
+        g.objects[aura.0 as usize].attached_to = Some((bears, o(&g, bears).zcc));
+        let angel = put(&mut g, 0, "Serra Angel");
+        let vault = cast(
+            &mut g,
+            "Vault 13: Dweller's Journey",
+            pick(vec![obj(angel), obj(aura)]),
+        );
+        let p = if n > 2 { 1 } else { 0 };
+        let elves = with_vault(&mut g, vault, p, "Llanowar Elves");
+        let who = to_ask(&mut g, W4cFromexileAsk::AuraHost, |g| {
+            prefer(g, &[Action::Pick(angel), Action::Pick(aura)])
+        });
+        assert_eq!(who, q);
+        g.concede(q);
+        if n == 2 {
+            assert!(g.is_over());
+            continue;
+        }
+        assert_eq!(asked(&g), None);
+        assert_eq!(zone(&g, aura), Zone::Left);
+        assert_eq!((zone(&g, angel), o(&g, angel).controller), (Zone::Battlefield, 0));
+        assert_eq!(g.players[p].library.first(), Some(&elves));
+    }
+}
+
+/// Cards that leave with their owner while Vault 13's controller picks can't be picked any more.
+#[test]
+fn vault_13_returns_what_is_left_if_a_player_leaves_meanwhile() {
+    for picked in [false, true] {
+        let mut g = game_n(4);
+        let angel = put(&mut g, 0, "Serra Angel");
+        let maw = put(&mut g, 3, "Colossal Dreadmaw");
+        let vault = cast(
+            &mut g,
+            "Vault 13: Dweller's Journey",
+            pick(vec![obj(angel), obj(maw)]),
+        );
+        let bears = with_vault(&mut g, vault, 3, "Grizzly Bears");
+        let who = to_ask(&mut g, W4cFromexileAsk::ReturnToBattlefield, first);
+        assert_eq!((who, g.legal_actions().len()), (0, 3));
+        if picked {
+            act(&mut g, Action::Pick(angel));
+        }
+        g.concede(3);
+        if !picked {
+            assert_eq!(g.legal_actions(), vec![Action::Pick(angel)]);
+            act(&mut g, Action::Pick(angel));
+        }
+        assert_eq!(asked(&g), None);
+        assert_eq!(zone(&g, angel), Zone::Battlefield);
+        assert_eq!([maw, bears].map(|c| zone(&g, c)), [Zone::Left; 2]);
+    }
+}
+
+/// Valki goes on to the next hand; two cards can't be processed any more once one of them is gone.
+#[test]
+fn other_choices_go_on_without_the_cards_of_a_player_who_leaves() {
+    let mut g = game_n(4);
+    let theirs = ["Grizzly Bears", "Serra Angel"].map(|c| hand(&mut g, 1, c));
+    let elves = hand(&mut g, 3, "Llanowar Elves");
+    let valki = hand(&mut g, 0, "Valki, God of Lies");
+    act(&mut g, Action::Cast(valki));
+    assert_eq!(to_ask(&mut g, W4cFromexileAsk::ExileFromHand, first), 0);
+    assert_eq!(g.legal_actions(), theirs.map(Action::Pick).to_vec());
+    g.concede(1);
+    assert_eq!(asked(&g), None);
+    assert_eq!(zone(&g, elves), Zone::Exile);
+
+    let mut g = game_n(4);
+    let (gone, stays) = (exiled(&mut g, 3, "Forest"), exiled(&mut g, 1, "Island"));
+    let maw = hand(&mut g, 0, "Colossal Dreadmaw");
+    act(&mut g, Action::Cast(maw));
+    let null = hand(&mut g, 0, "Ulamog's Nullifier");
+    act(&mut g, Action::Cast(null));
+    let maw_first = |g: &Game| prefer(g, &[Action::Target(obj(maw))]);
+    assert_eq!(to_ask(&mut g, W4cFromexileAsk::Process, maw_first), 0);
+    act(&mut g, Action::Pick(stays));
+    g.concede(3);
+    assert_eq!(asked(&g), None);
+    settle(&mut g);
+    assert_eq!([gone, stays].map(|c| zone(&g, c)), [Zone::Left, Zone::Exile]);
+    assert_eq!(zone(&g, maw), Zone::Battlefield, "not countered");
+}
