@@ -1461,12 +1461,9 @@ fn this_is_how_it_ends_the_owner_faces_the_choice() {
     }
 }
 
-/// An open question: whether a chosen permanent that isn't a legal target any more counts (CR 608.2b,
-/// the last two sentences). For now it does.
-///
-/// The lands are counted by the card's exact text, which asks only that a permanent was chosen and is
-/// still there, not that it's still a legal target: "Then if one or more of the chosen permanents are
-/// still on the battlefield, you search your library for up to that many land cards". Scryfall's one
+/// The lands are counted among the targets that are still legal as the spell resolves (CR 608.2b: "If
+/// part of the effect requires information about an illegal target, it fails to determine any such
+/// information") and still there after the exiles. Scryfall's one
 /// ruling (2024-09-20) gives the order: "the next opponent in turn order that controls a permanent
 /// chosen with Disorienting Choice decides whether or not to exile that permanent. Then each other
 /// opponent in turn order does the same. Then all appropriate permanents are exiled simultaneously."
@@ -1498,9 +1495,9 @@ fn disorienting_choice_a_land_for_each_one_that_stays() {
     assert!(o(&g, land).tapped);
 }
 
-/// A permanent that changed hands is no legal target any more, but was chosen and is still there.
+/// A permanent that changed hands is still there, but no legal target any more: no land for it.
 #[test]
-fn disorienting_choice_counts_a_chosen_permanent_that_isnt_a_legal_target_any_more() {
+fn disorienting_choice_doesnt_count_a_target_that_isnt_legal_any_more() {
     let mut g = multi(4);
     let (r1, r2) = (put(&mut g, 1, "Sol Ring"), put(&mut g, 2, "Sol Ring"));
     let lands = [top(&mut g, 0, "Wasteland"), top(&mut g, 0, "Wasteland")];
@@ -1519,14 +1516,11 @@ fn disorienting_choice_counts_a_chosen_permanent_that_isnt_a_legal_target_any_mo
         (2, vec![Action::Pick(r2), Action::No])
     );
     act(&mut g, Action::No);
-    for x in lands {
-        assert_eq!(who(&g), 0);
-        act(&mut g, Action::Pick(x));
-    }
-    run(&mut g, |g| {
-        panic!("two lands for two permanents: {:?}", g.decision)
-    });
-    assert!(lands.iter().all(|&x| zone(&g, x) == Zone::Battlefield));
+    assert_eq!(who(&g), 0);
+    act(&mut g, Action::Pick(lands[0]));
+    run(&mut g, |g| panic!("one land, for seat 2's: {:?}", g.decision));
+    assert_eq!(lands.map(|x| zone(&g, x)), [Zone::Battlefield, Zone::Library]);
+    assert_eq!([r1, r2].map(|x| zone(&g, x)), [Zone::Battlefield; 2]);
 }
 
 #[test]
@@ -2155,4 +2149,80 @@ fn two_seats_the_master_the_one_opponent_faces_the_choice() {
         assert_eq!(life(&g), vec![40, if half == 0 { 36 } else { 40 }]);
         assert_eq!(tokens(&g, 0, "Memnite").len(), half as usize);
     }
+}
+
+// ---- players who leave: the count stays, and an effect ends with its controller ----
+
+#[test]
+fn magus_of_the_balance_keeps_the_number_when_the_player_with_the_fewest_leaves() {
+    let mut g = game_with(4, 1);
+    let magus = put(&mut g, 0, "Magus of the Balance");
+    // Five lands for seat 3, six for the others.
+    let extra = [0, 1, 2].map(|q| put(&mut g, q, "Wasteland"));
+    let lands = |g: &Game, q: usize| g.permanents(q).filter(|&x| g.def_of(x).types.land).count();
+    act(&mut g, Action::Activate(magus, 0));
+    until(&mut g, asked);
+    assert_eq!(who(&g), 0);
+    g.concede(3);
+    // Still five, though the fewest is six now.
+    for _ in 0..5 {
+        assert_eq!(who(&g), 0);
+        let a = first(&g);
+        act(&mut g, a);
+    }
+    // Seat 1 leaves in the middle of its choice: it sacrifices nothing.
+    assert_eq!(who(&g), 1);
+    let a = first(&g);
+    act(&mut g, a);
+    assert_eq!(who(&g), 1);
+    g.concede(1);
+    for _ in 0..5 {
+        assert_eq!(who(&g), 2);
+        assert_eq!((lands(&g, 0), lands(&g, 2)), (6, 6), "together");
+        let a = first(&g);
+        act(&mut g, a);
+    }
+    run(&mut g, |g| panic!("no more to choose: {:?}", g.decision));
+    assert_eq!((lands(&g, 0), lands(&g, 2)), (5, 5));
+    assert_eq!(
+        extra.map(|x| zone(&g, x)),
+        [Zone::Graveyard, Zone::Left, Zone::Graveyard]
+    );
+}
+
+#[test]
+fn oath_of_lieges_the_search_ends_when_its_controller_leaves() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Oath of Lieges");
+    put(&mut g, 3, "Island");
+    let land = top(&mut g, 2, "Island");
+    until(&mut g, |g| {
+        g.turn == 5 && matches!(g.pending, Pending::ChooseTarget(_))
+    });
+    act(&mut g, Action::Target(Target::Player(3)));
+    until(&mut g, asked);
+    act(&mut g, Action::Yes);
+    assert_eq!((who(&g), can(&g, Action::Pick(land))), (2, true));
+    g.concede(0);
+    assert_eq!(g.pending, Pending::Priority(2));
+    assert_eq!(zone(&g, land), Zone::Library);
+    until(&mut g, |g| g.turn == 6);
+}
+
+#[test]
+fn cait_the_defending_players_dredge_isnt_asked_any_more_once_her_controller_left() {
+    let mut g = multi(4);
+    let cait = put(&mut g, 0, "Cait, Cage Brawler");
+    let loam = graveyard(&mut g, 2, "Life from the Loam");
+    until(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlayer(cait, 2));
+    act(&mut g, Action::FinishAttacks);
+    until(&mut g, asked);
+    assert!(matches!(g.decision, Some(Decision::Dredge { .. })));
+    assert_eq!(who(&g), 2);
+    g.concede(0);
+    assert!(!asked(&g) && who(&g) != 0, "{:?}", g.pending);
+    assert_eq!((hands(&g)[2], zone(&g, loam)), (0, Zone::Graveyard));
+    until(&mut g, |g| g.turn == 4);
+    assert_eq!(hands(&g)[2], 0, "neither drew nor discarded");
 }

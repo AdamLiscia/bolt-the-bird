@@ -261,7 +261,8 @@ pub enum W4cGroupEffect {
         or: W4cGroupOr,
     },
     /// Each target's controller may exile it. Then you search for up to as many land cards, tapped
-    /// onto the battlefield, as targets are still there.
+    /// onto the battlefield, as targets are still there. One that isn't a legal target any more as
+    /// this resolves doesn't count (CR 608.2b).
     MayExileThenLands,
     /// "Each player chooses a number of [lands they control] equal to the number [...] the player who
     /// controls the fewest [controls], then sacrifices the rest"; cards in hand are discarded the same
@@ -976,7 +977,11 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                 }
                 let there = item.targets.iter().filter(|t| match **t {
-                    Chosen::Object(c, zcc) => self.obj(c).zone == Zone::Battlefield && self.obj(c).zcc == zcc,
+                    Chosen::Object(c, zcc) => {
+                        r.targets.contains(&c)
+                            && self.obj(c).zone == Zone::Battlefield
+                            && self.obj(c).zcc == zcc
+                    }
                     Chosen::Player(_) => false,
                 });
                 let left = there.count() as u8;
@@ -1563,10 +1568,15 @@ impl Game {
 
     // ---- players who leave (CR 800.4a) ----
 
+    /// The resolving spell or ability ends: its controller has left. Nothing it had still to ask, now
+    /// or after draws that wait for a question of their own (game/t9.rs), is asked.
     fn w4cg_drop_run(&mut self) {
         if self.w4cgroup.run.take().is_some() {
             self.lppd.held.clear();
         }
+        self.t9.deferred.clear();
+        self.t9.stashed = None;
+        self.lpjn.stashed.retain(|e| !Game::w4cg_is_question(&e.1));
         if let Some(r) = self.resolving.as_mut() {
             r.remaining.clear();
         }
@@ -1584,6 +1594,18 @@ impl Game {
                 self.w4cg_left_while_choosing(active_chooses);
                 return true;
             }
+        }
+        // Its controller left: a spell or ability of this lane's cards ends at once, whatever it was
+        // asking and whoever it asked (a search or a dredge too, with no run open).
+        let ends = matches!(self.pending, Pending::Decide(_))
+            && self.resolving.as_ref().is_some_and(|r| {
+                let ours = self.def_of(r.item.source).lp_pb.w4c_group || self.w4cgroup.run.is_some();
+                ours && self.has_left(r.item.controller)
+            });
+        if ends {
+            self.w4cg_drop_run();
+            self.w4cg_question_gone();
+            return true;
         }
         let asked = self.pending.player().filter(|&q| !self.has_left(q));
         if matches!(
@@ -1609,42 +1631,40 @@ impl Game {
             }
             return true;
         }
-        if self.w4cgroup.run.is_none() || !matches!(self.pending, Pending::Decide(_)) {
+        let open = self.w4cgroup.run.is_some() && self.resolving.is_some();
+        if !open || !matches!(self.pending, Pending::Decide(_)) {
             return false;
         }
-        let Some(you) = self.resolving.as_ref().map(|r| r.item.controller) else {
-            return false;
-        };
         let asked_left = self.pending.player().is_some_and(|q| self.has_left(q));
-        if self.has_left(you) {
-            self.w4cg_drop_run();
-        } else if !asked_left && !self.w4cg_is_question() {
+        if !asked_left && !self.decision.as_ref().is_some_and(Game::w4cg_is_question) {
             return false; // a search goes on
         }
-        // The question goes. `Continue` is next: it asks again, without what left.
+        self.w4cg_question_gone(); // `Continue` is next: it asks again, without what left
+        true
+    }
+
+    /// The open question isn't asked any more; the resolution goes on.
+    fn w4cg_question_gone(&mut self) {
         self.decision = None;
         self.continue_resolving();
         if self.pending.player().is_some_and(|q| self.has_left(q)) {
             self.give_priority(self.active);
         }
-        true
     }
 
-    /// Whether the open decision is one of this lane's.
-    fn w4cg_is_question(&self) -> bool {
+    /// Whether `d` is one of this lane's, asked as something resolves.
+    fn w4cg_is_question(d: &Decision) -> bool {
         matches!(
-            self.decision,
-            Some(
-                Decision::W4cGroupPick { .. }
-                    | Decision::W4cGroupType { .. }
-                    | Decision::W4cGroupDiscard { .. }
-                    | Decision::W4cGroupName { .. }
-                    | Decision::W4cGroupFromHand { .. }
-                    | Decision::W4cGroupPlayer { .. }
-                    | Decision::W4cGroupVillain { .. }
-                    | Decision::W4cGroupFriendOrFoe { .. }
-                    | Decision::W4cGroupMay { .. }
-            )
+            d,
+            Decision::W4cGroupPick { .. }
+                | Decision::W4cGroupType { .. }
+                | Decision::W4cGroupDiscard { .. }
+                | Decision::W4cGroupName { .. }
+                | Decision::W4cGroupFromHand { .. }
+                | Decision::W4cGroupPlayer { .. }
+                | Decision::W4cGroupVillain { .. }
+                | Decision::W4cGroupFriendOrFoe { .. }
+                | Decision::W4cGroupMay { .. }
         )
     }
 
