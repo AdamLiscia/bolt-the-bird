@@ -264,6 +264,10 @@ pub enum W4cAddcostAsk {
     Conspire,
     /// On `source`'s trigger: `Amount(x)` pays {X}, `No` doesn't pay.
     PayX,
+    /// How to pay the additional costs of the spell `source`, cast from a graveyard (or exile) with
+    /// another card's permission, whose action doesn't say: `Pick` the first object to pay with,
+    /// `Amount` of times to pay or of objects, or `No`: no object (its other cost, or none).
+    AdditionalCost,
 }
 
 /// A choice in progress.
