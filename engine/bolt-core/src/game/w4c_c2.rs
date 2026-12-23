@@ -13,8 +13,12 @@
 //!   put onto the stack, so once for each copy, whichever effect made it. A copy isn't cast and an
 //!   ability's copy isn't activated: neither goes through `finish_cast` or `pay_activation`.
 //!
-//! Everything here does nothing unless a card with this lane's pieces is in the game
-//! ([`W4cC2State::on`]).
+//! - **"For each it could target"**: `Game::w4c2_put_in_order` has the copies' controller choose their
+//!   order (CR 707.10d), Radiate's, Zada's and Mirrorwing Dragon's too.
+//!
+//! Everything else here does nothing unless a card with this lane's pieces is in the game
+//! ([`W4cC2State::on`]), except how a copy is put onto the stack (`Game::w4c2_place`: what it's about
+//! stays, its targets are chosen anew) and that a copied Adventure or Omen isn't a permanent spell.
 
 use super::*;
 use crate::effect::{
@@ -41,6 +45,9 @@ pub struct W4cC2State {
     instants: (u32, Vec<PlayerId>),
     /// The counters a permanent about to enter as a copy enters with.
     counters: Vec<(ObjId, Counters)>,
+    /// The loyalty and time counters the last of them got, for its own to be added to: the object,
+    /// its zone-change count, and how many.
+    copied_own: Option<(ObjId, u32, i32, u8)>,
     /// Cards exiled with a permanent: it, its zone-change count, the card and the card's.
     exiled: Vec<(ObjId, u32, ObjId, u32)>,
 }
@@ -108,6 +115,8 @@ pub enum W4cC2Why {
         cards: Vec<ObjId>,
         rider: Option<W3cRider>,
     },
+    /// Which of these copies goes onto the stack next, under the others: `Mode(i)` is `copies[i]`.
+    NextCopy { copies: Vec<StackItem> },
 }
 
 /// What [`Game::w4c2_place`] did with a pending copy.
@@ -134,31 +143,6 @@ pub(super) fn x_cant_be_zero(a: &Ability) -> bool {
 /// "This ability can't be copied": the same ability (Gogo, Master of Mimicry).
 fn cant_be_copied(a: &Ability) -> bool {
     x_cant_be_zero(a)
-}
-
-/// Cards whose "Discard this card: Draw a card" isn't cycling.
-const NOT_CYCLING: [&str; 1] = ["Mnemonic Sphere"];
-
-/// Whether `a`, an ability of `d`, is a cycling ability (CR 702.29), typecycling included, and not
-/// another ability that discards its card (channel, transmute). A test in bolt-cards checks it against
-/// every card's text.
-pub fn is_cycling(d: &CardDef, a: &Activated) -> bool {
-    let draws = |e: &Effect| matches!(e, Effect::Draw { who: Who::You, n: 1 });
-    let finds = |e: &Effect| {
-        matches!(
-            e,
-            Effect::Search {
-                to: SearchTo::Hand,
-                ..
-            }
-        )
-    };
-    a.from_hand_discard
-        && !a.sorcery
-        && a.ability.targets.is_empty()
-        && a.ability.effects.len() == 1
-        && a.ability.effects.iter().all(|e| draws(e) || finds(e))
-        && !NOT_CYCLING.contains(&d.name.as_str())
 }
 
 fn is_spell(i: &StackItem) -> bool {
@@ -239,12 +223,9 @@ impl Game {
         }
     }
 
-    /// A copy of an Adventure or Omen half has resolved: it isn't the permanent its card is.
-    pub(super) fn w4c2_resolved(&self, mut r: Resolving) -> Resolving {
-        if r.item.kind == StackKind::SpellCopy && !self.w4c2_spell_kind(&r.item).2 {
-            r.acts = false; // read only to make a permanent spell's copy a token
-        }
-        r
+    /// Whether the spell `i` is a permanent spell: an Adventure or Omen half isn't, whatever its card.
+    pub(super) fn w4c2_permanent_spell(&self, i: &StackItem) -> bool {
+        self.w4c2_spell_kind(i).2
     }
 
     /// What the source of the ability `i` is, or last was on the battlefield.
@@ -267,10 +248,11 @@ impl Game {
         self.w4c2.left.push(left);
     }
 
-    /// Whether `id` is tapped, or was as it left the battlefield.
-    pub(super) fn w4c2_was_tapped(&self, id: ObjId) -> bool {
-        let gone = self.w4c2.left.iter().rfind(|e| e.0 == id);
-        match gone.filter(|_| self.obj(id).zone != Zone::Battlefield) {
+    /// Whether the permanent `id` was at zone-change count `zcc` is tapped, or was as it left the
+    /// battlefield. Back again, it's another object (CR 400.7).
+    pub(super) fn w4c2_was_tapped(&self, id: ObjId, zcc: Option<u32>) -> bool {
+        let zcc = zcc.unwrap_or(self.obj(id).zcc);
+        match self.w4c2.left.iter().rfind(|e| (e.0, e.1) == (id, zcc)) {
             Some(e) => e.3,
             None => self.obj(id).tapped,
         }
@@ -641,13 +623,16 @@ impl Game {
     /// A copy about to go onto the stack: one that can't be made isn't, and an ability that carries
     /// the object it's about in front of its targets chooses new ones for the rest.
     pub(super) fn w4c2_place(&mut self, copy: &StackItem) -> Placed {
+        if is_spell(copy) {
+            return Placed::AsUsual;
+        }
         let ability = self.ability_of(copy);
         if cant_be_copied(ability) {
             return Placed::Done;
         }
         let carried = ability.targets.iter().take_while(|f| f.triggering).count();
         let rest = &ability.targets[carried..];
-        if is_spell(copy) || carried == 0 || rest.is_empty() || rest.iter().any(|f| f.triggering) {
+        if carried == 0 || rest.is_empty() || rest.iter().any(|f| f.triggering) {
             return Placed::AsUsual;
         }
         let chosen = Ability {
@@ -747,6 +732,7 @@ impl Game {
                 .filter(|&t| self.slot_ok(&fresh, f, t) && others.as_ref().is_none_or(|o| o.contains(&t)));
             others = Some(could.collect());
         }
+        let mut copies = Vec::new();
         for t in others.unwrap_or_default() {
             let t = match t {
                 Target::Player(q) => Chosen::Player(q),
@@ -762,17 +748,72 @@ impl Game {
             for (n, _) in &slots {
                 targets[*n] = t;
             }
-            let copy = StackItem {
+            copies.push(StackItem {
                 targets,
                 ..fresh.clone()
-            };
-            self.ward_check(&copy);
-            self.crime_check(&copy);
-            self.push_item(copy);
-            if is_spell(it) {
-                self.copied_or_cast_instant_sorcery(p, it.source);
-            }
+            });
         }
+        self.w4c2_put_in_order(copies);
+    }
+
+    /// These copies, each with its targets, go onto the stack in the order their controller chooses
+    /// (CR 707.10d). Not asked when it can't matter.
+    pub(super) fn w4c2_put_in_order(&mut self, mut copies: Vec<StackItem>) {
+        while let Some(one) = copies.first() {
+            if copies[1..].iter().any(|c| !self.w4c2_alike(one, c)) {
+                let p = one.controller;
+                return self.ask(p, Decision::W4cC2Ask(W4cC2Why::NextCopy { copies }));
+            }
+            let next = copies.remove(0);
+            self.w4c2_put_copy(next);
+        }
+    }
+
+    fn w4c2_put_copy(&mut self, copy: StackItem) {
+        let (p, of, spell) = (copy.controller, copy.source, is_spell(&copy));
+        self.ward_check(&copy);
+        if !spell {
+            self.crime_check(&copy);
+        }
+        self.push_item(copy);
+        if spell {
+            self.copied_or_cast_instant_sorcery(p, of);
+        }
+    }
+
+    /// Whether the copies `a` and `b` of one spell or ability differ in nothing but which of two
+    /// tokens they target, and nothing tells those apart.
+    fn w4c2_alike(&self, a: &StackItem, b: &StackItem) -> bool {
+        a.targets.iter().zip(&b.targets).all(|(&t, &u)| match (t, u) {
+            _ if t == u => true,
+            (Chosen::Object(x, _), Chosen::Object(y, _)) => {
+                let mut other = self.obj(y).clone();
+                (other.id, other.zcc) = (x, self.obj(x).zcc);
+                self.is_token(x)
+                    && other == *self.obj(x)
+                    && !self.w4c2_mentioned(x)
+                    && !self.w4c2_mentioned(y)
+            }
+            _ => false,
+        })
+    }
+
+    /// Whether anything on the stack or on the battlefield, or an effect, is about `id`.
+    fn w4c2_mentioned(&self, id: ObjId) -> bool {
+        let at = |t: &Chosen| matches!(*t, Chosen::Object(x, _) if x == id);
+        let about = |i: &StackItem| i.source == id || i.extra == Some(id) || i.targets.iter().any(at);
+        self.items.iter().chain(&self.triggered).any(about)
+            || self.until_eot.on(id).next().is_some()
+            || self.goaded.iter().any(|g| g.0 == id)
+            || self.links.iter().any(|l| l.0 == id)
+            || self
+                .combat
+                .as_ref()
+                .is_some_and(|c| c.attackers.contains(&id) || c.blocks.iter().any(|b| b.0 == id))
+            || self
+                .battlefield
+                .iter()
+                .any(|&x| self.obj(x).attached_to.is_some_and(|(to, _)| to == id))
     }
 
     // --------------------------------------------------------------------------------- counters
@@ -820,7 +861,7 @@ impl Game {
             self.enter_add_counters(id, c.plus);
         }
         let o = self.obj_mut(id);
-        o.counters += c.plus.min(0);
+        o.counters += c.plus.min(0) * times;
         o.stun += c.stun * times;
         o.incubation += c.incubation * times;
         o.soul += c.soul * times;
@@ -833,14 +874,26 @@ impl Game {
         o.loyalty += c.loyalty * times;
         let small = |n: u8| (n as i32 * times).clamp(0, u8::MAX as i32) as u8;
         o.time_counters = o.time_counters.saturating_add(small(c.time));
+        let own = (id, o.zcc, c.loyalty * times, small(c.time));
         o.shield_counters = o.shield_counters.saturating_add(small(c.shield));
         o.keyword_counters = o.keyword_counters.with(c.keywords);
         o.finality |= c.finality;
         o.decayed |= c.decayed;
         o.corpse_counter |= c.corpse;
+        self.w4c2.copied_own = Some(own);
         for _ in 0..small(c.lore) {
             self.add_lore(id); // each chapter it reaches triggers (CR 714.2b)
         }
+    }
+
+    /// The loyalty and time counters `id` has just entered with that it copied: the card's own are
+    /// put on it after them, and come on top.
+    pub(super) fn w4c2_copied_own(&self, id: ObjId) -> (i32, u8) {
+        let own = self
+            .w4c2
+            .copied_own
+            .filter(|e| (e.0, e.1) == (id, self.obj(id).zcc));
+        own.map_or((0, 0), |e| (e.2, e.3))
     }
 
     // ------------------------------------------------------------------------------ static text
@@ -911,6 +964,9 @@ impl Game {
                 artifacts.map(Action::Pick).chain([Action::No]).collect()
             }
             W4cC2Why::ExiledCard { cards, .. } => cards.iter().copied().map(Action::Pick).collect(),
+            W4cC2Why::NextCopy { copies } => (0..copies.len().min(256))
+                .map(|n| Action::Mode(n as u8))
+                .collect(),
         }
     }
 
@@ -938,6 +994,15 @@ impl Game {
             (W4cC2Why::SacrificeArtifact, _) => self.w4c2_stop(),
             (W4cC2Why::ExiledCard { rider, .. }, Action::Pick(c)) => self.w4c2_token_of(p, c, rider),
             (W4cC2Why::ExiledCard { .. }, _) => {}
+            (W4cC2Why::NextCopy { mut copies }, a) => {
+                let n = match a {
+                    Action::Mode(n) if (n as usize) < copies.len() => n as usize,
+                    _ => 0,
+                };
+                let next = copies.remove(n);
+                self.w4c2_put_copy(next);
+                self.w4c2_put_in_order(copies);
+            }
         }
         if self.decision.is_none() {
             self.continue_resolving();
@@ -997,7 +1062,7 @@ impl Game {
     fn w4c2_mana_value(&self, i: &StackItem) -> i32 {
         let cost = match &self.def_of(i.source).omen {
             Some(o) if i.mode == Some(OMEN_MODE) => o.cost,
-            _ => self.stack_mana_cost(i.source),
+            _ => self.cast_mana_cost(i), // also once it has left the stack (CR 608.2h)
         };
         (cost.mana_value() + cost.x as u32 * i.x as u32) as i32
     }
