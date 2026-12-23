@@ -6804,6 +6804,14 @@ impl Game {
                         None,
                         PayFor::Ability(c),
                     )
+                    // CR 601.2c, 602.2b: its targets are chosen as it's activated.
+                    && self.trigger_can_target(
+                        &StackItem {
+                            kind: StackKind::Activated(n),
+                            ..Game::casting(aura, p)
+                        },
+                        &a.ability,
+                    )
                 {
                     v.push(Action::Activate(aura, n));
                 }
