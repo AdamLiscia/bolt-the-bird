@@ -689,7 +689,7 @@ fn a_gingerbrute_token_slips_past_creatures_without_haste() {
 /// The lane adds one effect and one question; no other card has the effect.
 #[test]
 fn no_other_card_reveals_and_assimilates() {
-    for d in &set("CMD").unwrap().defs {
+    for d in set("CMD").unwrap().defs.iter() {
         let text = format!("{:?} {:?} {:?}", d.spell, d.triggers, d.activated);
         let has = text.contains("OpponentsRevealAssimilateOne");
         assert_eq!(has, d.name == "Gift of Perfection", "{}", d.name);
