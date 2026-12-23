@@ -264,7 +264,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | everyone | f469b1e3 | not compiled |
 | monarch | daa4befb | not compiled |
 | tokpieces | c2e84f67 | HOLD: one review fault is being fixed |
-| counters | 45732156 | not compiled |
+| counters | 45732156 | HOLD: review faults are being fixed |
 | become | 5f383ea4 | not compiled |
 | becomes2 | b990a9f2 | not compiled |
 | singles | df4e7052 | not compiled; reviewed, no faults |
@@ -295,7 +295,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | ready2 | 0ef9036d | not compiled |
 | ready3 | 7d83b0f8 | not compiled |
 | costs2 | 1c537f9a | HOLD: review faults are being fixed |
-| sunburst | 3c156fcb | not compiled |
+| sunburst | 3c156fcb | HOLD: review faults are being fixed |
 | picks | 79177e33 | not compiled |
 | last1 | 3af979fb | not compiled |
 | last5 | 7d5308c0 | not compiled |
