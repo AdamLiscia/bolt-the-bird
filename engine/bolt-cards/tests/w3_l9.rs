@@ -325,3 +325,48 @@ fn sutina_returns_a_land_to_put_a_counter() {
     assert_eq!(hand_len(&g, 0), h + 1, "a land back");
     assert_eq!(g.power(s), 3);
 }
+
+#[test]
+fn manifold_mouse_gives_a_mouse_double_strike_at_combat() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Manifold Mouse");
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    let ks = g.keywords(m);
+    assert!(ks.has(Keywords::DOUBLE_STRIKE) || ks.has(Keywords::TRAMPLE));
+}
+
+#[test]
+fn bespoke_battlewagon_banks_energy_and_spends_it() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "Bespoke Battlewagon");
+    act(&mut g, Action::Activate(w, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].energy, 2);
+    let b = put(&mut g, 1, "Grizzly Bears");
+    g.objects[w.0 as usize].tapped = false;
+    act(&mut g, Action::Activate(w, 1));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert!(g.obj(b).tapped);
+    assert_eq!(g.players[0].energy, 0);
+}
+
+#[test]
+fn venser_makes_two_hasty_copies_of_an_opponents_permanent() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let v = hand(&mut g, 0, "Venser, Fervent Forger");
+    act(&mut g, Action::Cast(v));
+    run(&mut g, |g: &Game| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Target(Target::Object(b))) {
+            Action::Target(Target::Object(b))
+        } else if let Some(m) = l.iter().find(|a| matches!(a, Action::Mode(1))) {
+            *m
+        } else {
+            l[0]
+        }
+    });
+    let copies: Vec<ObjId> = named(&g, 0, "Grizzly Bears");
+    assert_eq!(copies.len(), 2);
+    assert!(g.keywords(copies[0]).has(Keywords::HASTE));
+}

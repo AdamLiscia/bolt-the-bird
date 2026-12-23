@@ -112,6 +112,71 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
             },
         ),
+        // Offspring as Agate Instigator. "Your choice" as the trigger's two modes (Silverback
+        // Elder's on_modal), chosen as it goes on the stack.
+        "Manifold Mouse" => s(
+            &[
+                "Offspring {2}",
+                "At the beginning of combat on your turn, target Mouse you control gains your choice of double strike or trample until end of turn.",
+            ],
+            |d, _| {
+                d.offspring = ManaCost::parse("{2}");
+                let mouse = Filter { subtype: Some("Mouse"), ..YOUR_CREATURE };
+                on_modal(
+                    d,
+                    When::BeginCombatYourTurn,
+                    None,
+                    vec![
+                        Ability::new(vec![mouse], vec![Effect::Grant { slot: 0, keywords: Keywords::DOUBLE_STRIKE }]),
+                        Ability::new(vec![mouse], vec![Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE }]),
+                    ],
+                );
+            },
+        ),
+        // Energy as Nissa; energy costs as Demon of Dark Schemes; crew as Skysovereign.
+        "Bespoke Battlewagon" => s(
+            &[
+                "{T}: You get {E}{E} .",
+                "{T}, Pay {E}{E}: Tap target creature.",
+                "{T}, Pay {E}{E}{E}: Draw a card.",
+                "Pay {E}{E}{E}{E}: This Vehicle becomes an artifact creature until end of turn.",
+                "Crew 4",
+            ],
+            |d, _| {
+                activated(d, "", true, vec![], vec![Effect::Energy(2)]);
+                let n = activated(d, "", true, vec![CREATURE], vec![Effect::Tap(0)]);
+                d.activated[n].lppa_energy = 2;
+                let n = activated(d, "", true, vec![], vec![draw(1)]);
+                d.activated[n].lppa_energy = 3;
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].lppa_energy = 4;
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 4;
+            },
+        ),
+        // Gandalf the Grey's spell filter, any controller's copy (See Double) twice; Orthion's
+        // hasty copies.
+        "Venser, Fervent Forger" => s(
+            &[
+                "When Venser enters, choose one —",
+                "• Copy target instant or sorcery spell an opponent controls twice. You may choose new targets for the copies.",
+                "• Create two tokens that are copies of target permanent an opponent controls. They gain haste. At the beginning of the next end step, sacrifice them.",
+            ],
+            |d, _| {
+                let theirs = Filter { controller: Controller::Opponent, spell_instant_or_sorcery: true, ..SPELL };
+                let permanent =
+                    Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, controller: Controller::Opponent, ..Filter::ANY };
+                on_modal(
+                    d,
+                    When::Enters,
+                    None,
+                    vec![
+                        Ability::new(vec![theirs], vec![Effect::CopyTargetSpell(0), Effect::CopyTargetSpell(0)]),
+                        Ability::new(vec![permanent], vec![Effect::CopiesHasteSacrifice { slot: 0, n: 2 }]),
+                    ],
+                );
+            },
+        ),
         _ => None,
     }
 }
@@ -125,4 +190,7 @@ pub const W3_L9_SCRIPTED: &[&str] = &[
     "Celestine, the Living Saint",
     "It's Clobberin' Time!",
     "Sutina, Speaker of the Tajuru",
+    "Manifold Mouse",
+    "Bespoke Battlewagon",
+    "Venser, Fervent Forger",
 ];
