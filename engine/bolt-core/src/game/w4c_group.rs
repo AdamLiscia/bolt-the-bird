@@ -52,6 +52,8 @@ pub enum W4cGroupFrom {
     TheirGraveyard,
     /// A creature they own, whoever controls it.
     TheyOwn,
+    /// A permanent card in this seat's graveyard.
+    PermanentCardOf(u8),
 }
 
 /// What happens to everything chosen, together.
@@ -66,6 +68,35 @@ pub enum W4cGroupThen {
     ExileWithSource,
     /// Shuffled into its owner's library.
     ShuffleIn,
+    Sacrifice,
+    /// You put it onto the battlefield under your control.
+    YouPutOntoBattlefield,
+}
+
+/// What [`W4cGroupEffect::EvenOut`] evens out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupEven {
+    Lands,
+    Hand,
+    Creatures,
+}
+
+/// "Choose an opponent. You and that player each ..." ([`W4cGroupEffect::WithAnOpponent`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupShare {
+    /// Create `n` of these tokens.
+    Tokens { def: usize, n: u8 },
+    /// Gain this much life for each creature that player controls.
+    LifePerCreature(i32),
+}
+
+/// What a [`Decision::W4cGroupPlayer`] is for, for its label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cGroupPlayerWhy {
+    /// That player faces a villainous choice.
+    Faces,
+    /// That player and you each get this.
+    Shares(W4cGroupShare),
 }
 
 /// Who faces a villainous choice ([`W4cGroupEffect::Villain`]).
@@ -103,6 +134,11 @@ pub enum W4cGroupWhy {
     CopyToken,
     Exile,
     ShuffleIn,
+    Sacrifice,
+    /// The others are sacrificed.
+    Keep,
+    /// The controller of the resolving ability puts it onto the battlefield under their control.
+    GiveThem,
     /// Tap it, to take a creature this player controls (Nihiloor).
     TapAgainst(PlayerId),
 }
@@ -112,6 +148,8 @@ pub enum W4cGroupWhy {
 pub enum W4cGroupMay {
     /// "May search their library."
     Search,
+    /// "May discard their hand and draw" this many cards.
+    NewHand(u32),
     /// "May reveal cards from the top of their library until they reveal a creature card."
     RevealUntilCreature,
 }
@@ -218,6 +256,20 @@ pub enum W4cGroupEffect {
     /// Each target's controller may exile it. Then you search for up to as many land cards, tapped
     /// onto the battlefield, as targets are still there.
     MayExileThenLands,
+    /// "Each player chooses a number of [lands they control] equal to the number [...] the player who
+    /// controls the fewest [controls], then sacrifices the rest"; cards in hand are discarded the same
+    /// way. The number is counted as this part of the effect starts.
+    EvenOut(W4cGroupEven),
+    /// "Choose an opponent. You and that player each ..."
+    WithAnOpponent(W4cGroupShare),
+    /// "Each player may discard their hand and draw cards equal to the greatest mana value of a
+    /// commander they own on the battlefield or in the command zone."
+    MayNewHandByCommander,
+    /// That player returns the target to their hand. If they do, they choose a permanent card in your
+    /// graveyard, which you put onto the battlefield under your control.
+    ReturnThenTheyChoose,
+    /// Returns to your hand all creature cards in your graveyard that were put there this turn.
+    ReturnCreaturesPutThisTurn,
     /// Goes on with the run (the engine's own).
     Continue,
 }
@@ -246,6 +298,8 @@ struct Run {
     targets: Vec<ObjId>,
     /// Who faced the villainous choice, and which half they chose.
     faced: Option<(PlayerId, u8)>,
+    /// How many each player keeps (`EvenOut`).
+    keep: usize,
 }
 
 /// Lane group's state on [`Game`].
@@ -289,6 +343,7 @@ impl W4cGroupEffect {
                 | W4cGroupEffect::DiscardTwoUnlessLand(_)
                 | W4cGroupEffect::DiscardForCounters
                 | W4cGroupEffect::PutFromHand(_)
+                | W4cGroupEffect::EvenOut(W4cGroupEven::Hand)
         )
     }
 }
@@ -301,6 +356,8 @@ impl W4cGroupThen {
             W4cGroupThen::CopyToken => W4cGroupWhy::CopyToken,
             W4cGroupThen::ExileWithSource => W4cGroupWhy::Exile,
             W4cGroupThen::ShuffleIn => W4cGroupWhy::ShuffleIn,
+            W4cGroupThen::Sacrifice => W4cGroupWhy::Sacrifice,
+            W4cGroupThen::YouPutOntoBattlefield => W4cGroupWhy::GiveThem,
         }
     }
 }
@@ -383,7 +440,21 @@ impl Game {
 
     // ---- triggers ----
 
+    /// Waiting triggers with effect `e` are about the player their source attacks (Cait, Neyam Shai
+    /// Murad): still that player once the source has left combat.
+    pub(super) fn w4cg_note_defender(&mut self, e: W4cGroupEffect) {
+        for i in 0..self.triggered.len() {
+            let t = &self.triggered[i];
+            let mine = t.about.is_none() && self.ability_of(t).effects.contains(&Effect::LaneW4cGroup(e));
+            if mine {
+                let q = self.defending_player(t.source);
+                self.triggered[i].about = Some(q);
+            }
+        }
+    }
+
     pub(super) fn w4cg_attacks_declared(&mut self) {
+        self.w4cg_note_defender(W4cGroupEffect::DiscardForCounters);
         let p = self.active;
         let theirs: Vec<(ObjId, PlayerId)> = self.combat.as_ref().map_or(Vec::new(), |c| {
             let all = c.attackers.iter().map(|&a| (a, self.obj(a).owner));
@@ -513,7 +584,34 @@ impl Game {
                     c.map(|c| self.obj(c).owner).into_iter().collect()
                 }
             },
-            W4cGroupEffect::MayExileThenLands => self.apnap().collect(),
+            W4cGroupEffect::MayExileThenLands
+            | W4cGroupEffect::EvenOut(_)
+            | W4cGroupEffect::MayNewHandByCommander => self.apnap().collect(),
+            W4cGroupEffect::WithAnOpponent(_) => Vec::new(), // chosen first
+            W4cGroupEffect::ReturnThenTheyChoose => {
+                let Some(c) = Game::slot_object(item, legal, 0) else {
+                    return;
+                };
+                let them = self.obj(c).owner;
+                self.move_to(c, Zone::Hand);
+                if self.obj(c).zone != Zone::Graveyard {
+                    self.w4cg_queue(vec![W4cGroupEffect::Pick(W4cGroupPick {
+                        who: W4cGroupWho::Seats(1 << them),
+                        from: W4cGroupFrom::PermanentCardOf(you as u8),
+                        may: false,
+                        then: W4cGroupThen::YouPutOntoBattlefield,
+                    })]);
+                }
+                return;
+            }
+            W4cGroupEffect::ReturnCreaturesPutThisTurn => {
+                for c in self.players[you].graveyard.clone() {
+                    if self.def_of(c).types.creature && self.obj(c).graveyard_turn == self.turn {
+                        self.move_to(c, Zone::Hand);
+                    }
+                }
+                return;
+            }
             W4cGroupEffect::ReturnType(kind) => {
                 for c in self.players[you].graveyard.clone() {
                     if self.has_subtype(c, kind) {
@@ -540,6 +638,13 @@ impl Game {
                 return;
             }
         };
+        let keep = match e {
+            W4cGroupEffect::EvenOut(what) => {
+                let counts = seats.iter().map(|&q| self.w4cg_even(what, q).len());
+                counts.min().unwrap_or(0)
+            }
+            _ => 0,
+        };
         self.w4cg_step(
             item,
             Box::new(Run {
@@ -563,6 +668,7 @@ impl Game {
                     .filter_map(|n| Game::slot_object(item, legal, n as u8))
                     .collect(),
                 faced: None,
+                keep,
             }),
         );
     }
@@ -724,7 +830,8 @@ impl Game {
                         .filter(|&q| Some(self.players[q].life) == most)
                         .collect();
                     if from.len() > 1 {
-                        return self.w4cg_ask(r, you, Decision::W4cGroupPlayer { from });
+                        let why = W4cGroupPlayerWhy::Faces;
+                        return self.w4cg_ask(r, you, Decision::W4cGroupPlayer { from, why });
                     }
                     r.left = from;
                     r.searching = true;
@@ -751,6 +858,34 @@ impl Game {
                         })]);
                     }
                 }
+            }
+            W4cGroupEffect::EvenOut(what) => self.w4cg_even_out(r, what),
+            W4cGroupEffect::WithAnOpponent(share) => {
+                if !r.searching {
+                    let from: Vec<PlayerId> = self.opponents(you).collect();
+                    if from.len() > 1 {
+                        let why = W4cGroupPlayerWhy::Shares(share);
+                        return self.w4cg_ask(r, you, Decision::W4cGroupPlayer { from, why });
+                    }
+                    r.left = from;
+                }
+                if let Some(&q) = r.left.first() {
+                    self.w4cg_share(you, q, share);
+                }
+            }
+            W4cGroupEffect::MayNewHandByCommander => {
+                if let Some(&q) = r.left.first() {
+                    let why = W4cGroupMay::NewHand(self.w4cg_commander_value(q));
+                    return self.w4cg_ask(r, q, Decision::W4cGroupMay { why });
+                }
+                for &q in &r.said {
+                    for c in self.players[q].hand.clone() {
+                        self.move_to(c, Zone::Graveyard);
+                    }
+                }
+                let draws = r.said.iter().map(|&q| (q, self.w4cg_commander_value(q)));
+                let draws: Vec<(PlayerId, u32)> = draws.filter(|e| e.1 > 0).collect();
+                self.draws_with_dredge(draws, false); // last: it may ask about dredge
             }
             W4cGroupEffect::MayExileThenLands => {
                 while let Some(&q) = r.left.first() {
@@ -799,6 +934,10 @@ impl Game {
                 all.filter(|&c| self.types_of(c).creature).collect()
             }
             W4cGroupFrom::TheirGraveyard => self.players[q].graveyard.clone(),
+            W4cGroupFrom::PermanentCardOf(p) => {
+                let all = self.players[p as usize].graveyard.iter().copied();
+                all.filter(|&c| self.def_of(c).types.is_permanent()).collect()
+            }
             W4cGroupFrom::TheyOwn => {
                 let all = self.battlefield.iter().copied();
                 all.filter(|&c| self.obj(c).owner == q && self.types_of(c).creature)
@@ -833,10 +972,96 @@ impl Game {
             if self.obj(c).zone != Zone::Battlefield {
                 continue;
             }
-            if how == W4cGroupThen::Destroy {
-                self.destroy(c);
+            match how {
+                W4cGroupThen::Destroy => self.destroy(c),
+                W4cGroupThen::Sacrifice => {
+                    if !self.cant_be_sacrificed(c) {
+                        let p = self.obj(c).controller;
+                        self.move_to(c, Zone::Graveyard);
+                        self.sacrificed(c, p);
+                    }
+                }
+                _ => self.move_to(c, Zone::Hand),
+            }
+        }
+    }
+
+    /// What `q` has of `what`.
+    fn w4cg_even(&self, what: W4cGroupEven, q: PlayerId) -> Vec<ObjId> {
+        match what {
+            W4cGroupEven::Lands => self.permanents(q).filter(|&c| self.types_of(c).land).collect(),
+            W4cGroupEven::Hand => self.players[q].hand.clone(),
+            W4cGroupEven::Creatures => self.creatures(q).collect(),
+        }
+    }
+
+    /// Magus of the Balance, one part: which permanents each player keeps, or which cards they discard
+    /// (the same choice, and the question the hidden discards already have), then all of it together.
+    fn w4cg_even_out(&mut self, mut r: Box<Run>, what: W4cGroupEven) {
+        let hand = what == W4cGroupEven::Hand;
+        while let Some(&q) = r.left.first() {
+            let all = self.w4cg_even(what, q);
+            let wanted = if hand {
+                all.len().saturating_sub(r.keep)
             } else {
-                self.move_to(c, Zone::Hand);
+                r.keep
+            };
+            let chosen = r.picks.iter().filter(|e| e.0 == q).count();
+            let rest = all.iter().copied();
+            let rest: Vec<ObjId> = rest.filter(|c| !r.picks.iter().any(|e| e.1 == *c)).collect();
+            let more = wanted.saturating_sub(chosen);
+            if more == 0 || more >= rest.len() {
+                if more > 0 {
+                    let forced = rest.into_iter().map(|c| (q, c, self.obj(c).zcc));
+                    r.picks.extend(forced);
+                }
+                r.left.remove(0);
+                continue;
+            }
+            let d = if hand {
+                Decision::W4cGroupDiscard { may: false }
+            } else {
+                let (from, may, why) = (rest, false, W4cGroupWhy::Keep);
+                Decision::W4cGroupPick { from, may, why }
+            };
+            return self.w4cg_ask(r, q, d);
+        }
+        if hand {
+            for &(_, c, _) in &r.picks {
+                self.move_to(c, Zone::Graveyard);
+            }
+            return;
+        }
+        let all = r.seats.iter().flat_map(|&q| self.w4cg_even(what, q));
+        let all: Vec<ObjId> = all.filter(|c| !r.picks.iter().any(|e| e.1 == *c)).collect();
+        self.w4cg_leave(all, W4cGroupThen::Sacrifice);
+    }
+
+    /// The greatest mana value of a commander `q` owns on the battlefield or in the command zone.
+    fn w4cg_commander_value(&self, q: PlayerId) -> u32 {
+        let all = [self.commanders[q], self.partners[q]].into_iter().flatten();
+        all.filter(|&c| matches!(self.obj(c).zone, Zone::Battlefield | Zone::Command))
+            .map(|c| self.w4cg_mana_value(c))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Benevolent Offering: `you` and the chosen opponent `q` each get `share`.
+    fn w4cg_share(&mut self, you: PlayerId, q: PlayerId, share: W4cGroupShare) {
+        match share {
+            W4cGroupShare::Tokens { def, n } => {
+                if let Some(s) = self.resolving.as_mut() {
+                    for p in [q, you] {
+                        let who = Who::Seat(p as u8);
+                        s.remaining.push_front(Effect::CreateToken { who, def, n });
+                    }
+                }
+            }
+            W4cGroupShare::LifePerCreature(n) => {
+                for p in [you, q] {
+                    let life = n * self.creatures(p).count() as i32;
+                    self.gain_life(p, life);
+                }
             }
         }
     }
@@ -891,7 +1116,14 @@ impl Game {
     fn w4cg_picked(&mut self, item: &StackItem, r: &Run, then: W4cGroupThen) {
         let cards: Vec<ObjId> = r.picks.iter().map(|e| e.1).collect();
         match then {
-            W4cGroupThen::ToHand | W4cGroupThen::Destroy => self.w4cg_leave(cards, then),
+            W4cGroupThen::ToHand | W4cGroupThen::Destroy | W4cGroupThen::Sacrifice => {
+                self.w4cg_leave(cards, then)
+            }
+            W4cGroupThen::YouPutOntoBattlefield => {
+                for &c in &cards {
+                    self.move_to_under(c, item.controller);
+                }
+            }
             W4cGroupThen::ShuffleIn => self.w4cg_shuffle_in(cards),
             W4cGroupThen::CopyToken => {
                 let mut made = Vec::new();
@@ -1161,7 +1393,7 @@ impl Game {
                 let v = self.w4cg_from_hand(p, kind).into_iter().map(Action::Pick);
                 v.chain([Action::No]).collect()
             }
-            Decision::W4cGroupPlayer { from } => from.iter().copied().map(Action::ChoosePlayer).collect(),
+            Decision::W4cGroupPlayer { from, .. } => from.iter().copied().map(Action::ChoosePlayer).collect(),
             Decision::W4cGroupVillain { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::W4cGroupFriendOrFoe { .. } => vec![Action::Mode(0), Action::Mode(1)],
             Decision::W4cGroupMay { .. } => vec![Action::Yes, Action::No],
@@ -1196,7 +1428,9 @@ impl Game {
             (Decision::W4cGroupPick { .. }, Action::Pick(_))
                 if matches!(
                     r.task,
-                    W4cGroupEffect::TypeToHand | W4cGroupEffect::MayExileThenLands
+                    W4cGroupEffect::TypeToHand
+                        | W4cGroupEffect::MayExileThenLands
+                        | W4cGroupEffect::EvenOut(_)
                 ) =>
             {
                 r.picks.extend(picked.map(|(c, zcc)| (q, c, zcc)));
@@ -1211,17 +1445,22 @@ impl Game {
             (Decision::W4cGroupDiscard { .. }, _) => {
                 if let Some((c, zcc)) = picked {
                     r.picks.push((q, c, zcc));
-                    r.said.push(q);
+                    if !r.said.contains(&q) {
+                        r.said.push(q);
+                    }
                 }
-                if matches!(r.task, W4cGroupEffect::DiscardTwoUnlessLand(_)) {
-                    return; // the same player's second card, if there is one
+                if matches!(
+                    r.task,
+                    W4cGroupEffect::DiscardTwoUnlessLand(_) | W4cGroupEffect::EvenOut(_)
+                ) {
+                    return; // the same player's next card, if there is one
                 }
             }
             (Decision::W4cGroupName { .. }, _) => r.names.push((q, name)),
             (Decision::W4cGroupFriendOrFoe { .. }, Action::Mode(0)) => r.said.push(q),
             (Decision::W4cGroupMay { why }, Action::Yes) => match why {
                 W4cGroupMay::Search => r.searcher = Some(q),
-                W4cGroupMay::RevealUntilCreature => r.said.push(q),
+                W4cGroupMay::RevealUntilCreature | W4cGroupMay::NewHand(_) => r.said.push(q),
             },
             _ => {}
         }

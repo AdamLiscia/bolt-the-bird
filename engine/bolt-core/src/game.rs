@@ -2575,8 +2575,11 @@ pub enum Decision {
     W4cGroupName { creature: bool },
     /// Lane group: `Pick` a creature card of type `kind` from hand to put onto the battlefield, or `No`.
     W4cGroupFromHand { kind: &'static str },
-    /// Lane group: `ChoosePlayer` one of `from`, who then faces a villainous choice.
-    W4cGroupPlayer { from: Vec<PlayerId> },
+    /// Lane group: `ChoosePlayer` one of `from`, what for in `why`.
+    W4cGroupPlayer {
+        from: Vec<PlayerId>,
+        why: w4c_group::W4cGroupPlayerWhy,
+    },
     /// Lane group: a villainous choice: `Mode(0)` this seat loses `life` life, `Mode(1)` what `or` says.
     W4cGroupVillain { life: i32, or: w4c_group::W4cGroupOr },
     /// Lane group: is `player` a friend, `Mode(0)`, or a foe, `Mode(1)`? Asked of the controller.
@@ -41967,6 +41970,10 @@ impl Game {
             self.fire_source(a, When::DealsCombatDamageToPlayer);
             for t in &mut self.triggered[before..] {
                 t.amount = amount;
+            }
+            if self.w4cgroup.on {
+                self.w4cg_note_defender(w4c_group::W4cGroupEffect::ReturnThenTheyChoose);
+                // game/w4c_group.rs
             }
             let key = (a, self.obj(a).zcc, self.turn);
             if !self.combat_damaged_player.contains(&key) {

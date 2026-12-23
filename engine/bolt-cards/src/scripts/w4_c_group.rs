@@ -5,8 +5,9 @@ use super::*;
 use bolt_core::effect::{W3cCEffect, W3cObjs, W3cWhen, W3cWhich};
 use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWhat, W3cAWho};
 use bolt_core::game::w4c_group::{
-    W4cGroupEffect as Op, W4cGroupFaces, W4cGroupFrom as From, W4cGroupOr, W4cGroupPick,
-    W4cGroupSlot as Slot, W4cGroupThen as Then, W4cGroupWhen, W4cGroupWho as Each,
+    W4cGroupEffect as Op, W4cGroupEven as Even, W4cGroupFaces, W4cGroupFrom as From, W4cGroupOr,
+    W4cGroupPick, W4cGroupShare as Share, W4cGroupSlot as Slot, W4cGroupThen as Then, W4cGroupWhen,
+    W4cGroupWho as Each,
 };
 
 const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
@@ -317,6 +318,67 @@ pub fn script(name: &str) -> Option<Script> {
                 d.spell = Some(up_to(slots, vec![g(Op::MayExileThenLands)]));
             },
         ),
+        "Neyam Shai Murad" => s(
+            &[
+                "Rogue Trader — Whenever Neyam Shai Murad deals combat damage to a player, you may have that player return target permanent card from their graveyard to their hand. If you do, that player chooses a permanent card in your graveyard, then you put it onto the battlefield under your control.",
+            ],
+            |d, _| {
+                lane(d);
+                let theirs = Filter {
+                    players: false,
+                    creatures: false,
+                    planeswalkers: false,
+                    graveyard: Some(false),
+                    permanent_cards: true,
+                    controller: Controller::Opponent,
+                    lppa_about_controls: true,
+                    ..Filter::ANY
+                };
+                may(d, When::DealsCombatDamageToPlayer, vec![theirs], vec![g(Op::ReturnThenTheyChoose)]);
+            },
+        ),
+        "Magus of the Balance" => s(
+            &[
+                "{4}{W}, {T}, Sacrifice this creature: Each player chooses a number of lands they control equal to the number of lands controlled by the player who controls the fewest, then sacrifices the rest. Players discard cards and sacrifice creatures the same way.",
+            ],
+            |d, _| {
+                lane(d);
+                let parts = [Even::Lands, Even::Hand, Even::Creatures];
+                let n = activated(d, "{4}{W}", true, vec![], parts.map(|e| g(Op::EvenOut(e))).to_vec());
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Benevolent Offering" => s(
+            &[
+                "Choose an opponent. You and that player each create three 1/1 white Spirit creature tokens with flying.",
+                "Choose an opponent. You gain 2 life for each creature you control and that player gains 2 life for each creature they control.",
+            ],
+            |d, t| {
+                lane(d);
+                let spirits = g(Op::WithAnOpponent(Share::Tokens { def: t.spirit, n: 3 }));
+                spell(d, vec![], vec![spirits, g(Op::WithAnOpponent(Share::LifePerCreature(2)))]);
+            },
+        ),
+        "Imposing Grandeur" => s(
+            &[
+                "Each player may discard their hand and draw cards equal to the greatest mana value of a commander they own on the battlefield or in the command zone.",
+            ],
+            |d, _| {
+                lane(d);
+                spell(d, vec![], vec![g(Op::MayNewHandByCommander)]);
+            },
+        ),
+        "Garna, the Bloodflame" => s(
+            &[
+                "When Garna enters, return to your hand all creature cards in your graveyard that were put there from anywhere this turn.",
+                "Other creatures you control have haste.",
+            ],
+            |d, _| {
+                lane(d);
+                on(d, When::Enters, vec![], vec![g(Op::ReturnCreaturesPutThisTurn)]);
+                static_on(d, Scope::OtherYourCreatures, false, Keywords::HASTE);
+            },
+        ),
         _ => None,
     }
 }
@@ -342,4 +404,9 @@ pub const W4_C_GROUP_SCRIPTED: &[&str] = &[
     "The Master, Gallifrey's End",
     "This Is How It Ends",
     "Disorienting Choice",
+    "Neyam Shai Murad",
+    "Magus of the Balance",
+    "Benevolent Offering",
+    "Imposing Grandeur",
+    "Garna, the Bloodflame",
 ];

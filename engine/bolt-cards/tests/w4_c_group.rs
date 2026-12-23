@@ -1416,7 +1416,7 @@ fn the_master_an_opponent_with_the_most_life_faces_the_choice() {
         g.players[3].life = 50;
         zap(&mut g, "Murder", memnite, |g| {
             match g.decision.as_ref().unwrap() {
-                Decision::W4cGroupPlayer { from } => {
+                Decision::W4cGroupPlayer { from, .. } => {
                     assert_eq!((who(g), from), (0, &vec![2, 3]));
                     Action::ChoosePlayer(3)
                 }
@@ -1458,6 +1458,12 @@ fn this_is_how_it_ends_the_owner_faces_the_choice() {
     }
 }
 
+/// The lands are counted by the card's exact text, which asks only that a permanent was chosen and is
+/// still there, not that it's still a legal target: "Then if one or more of the chosen permanents are
+/// still on the battlefield, you search your library for up to that many land cards". Scryfall's one
+/// ruling (2024-09-20) gives the order: "the next opponent in turn order that controls a permanent
+/// chosen with Disorienting Choice decides whether or not to exile that permanent. Then each other
+/// opponent in turn order does the same. Then all appropriate permanents are exiled simultaneously."
 #[test]
 fn disorienting_choice_a_land_for_each_one_that_stays() {
     let mut g = multi(4);
@@ -1484,4 +1490,194 @@ fn disorienting_choice_a_land_for_each_one_that_stays() {
     run(&mut g, |g| panic!("one land for one permanent: {:?}", g.decision));
     assert_eq!(zone(&g, land), Zone::Battlefield);
     assert!(o(&g, land).tapped);
+}
+
+/// A permanent that changed hands is no legal target any more, but was chosen and is still there.
+#[test]
+fn disorienting_choice_counts_a_chosen_permanent_that_isnt_a_legal_target_any_more() {
+    let mut g = multi(4);
+    let (r1, r2) = (put(&mut g, 1, "Sol Ring"), put(&mut g, 2, "Sol Ring"));
+    let lands = [top(&mut g, 0, "Wasteland"), top(&mut g, 0, "Wasteland")];
+    let c = hand(&mut g, 0, "Disorienting Choice");
+    untap_basics(&mut g);
+    act(&mut g, Action::Cast(c));
+    while matches!(g.pending, Pending::ChooseTarget(_)) {
+        let a = first(&g);
+        act(&mut g, a);
+    }
+    g.objects[r1.0 as usize].controller = 0;
+    until(&mut g, asked);
+    // Seat 1 isn't asked, nor is seat 0.
+    assert_eq!(
+        (who(&g), g.legal_actions()),
+        (2, vec![Action::Pick(r2), Action::No])
+    );
+    act(&mut g, Action::No);
+    for x in lands {
+        assert_eq!(who(&g), 0);
+        act(&mut g, Action::Pick(x));
+    }
+    run(&mut g, |g| {
+        panic!("two lands for two permanents: {:?}", g.decision)
+    });
+    assert!(lands.iter().all(|&x| zone(&g, x) == Zone::Battlefield));
+}
+
+#[test]
+fn neyam_shai_murad_that_player_chooses_from_your_graveyard() {
+    let mut g = multi(4);
+    let neyam = put(&mut g, 0, "Neyam Shai Murad");
+    let (angel, land) = (
+        graveyard(&mut g, 0, "Serra Angel"),
+        graveyard(&mut g, 0, "Wasteland"),
+    );
+    graveyard(&mut g, 0, "Murder");
+    let bears = graveyard(&mut g, 2, "Grizzly Bears");
+    graveyard(&mut g, 2, "Murder");
+    graveyard(&mut g, 3, "Grizzly Bears");
+    let mut chose = 0;
+    combat(&mut g, &[(neyam, 2)], |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert_eq!(
+                (who(g), object_targets(g)),
+                (0, vec![bears]),
+                "a permanent card of seat 2's"
+            );
+            return Action::Target(obj(bears));
+        }
+        if matches!(g.decision, Some(Decision::W4cGroupPick { .. })) {
+            chose += 1;
+            assert_eq!((who(g), zone(g, bears)), (2, Zone::Hand));
+            assert_eq!(g.legal_actions(), vec![Action::Pick(angel), Action::Pick(land)]);
+            return Action::Pick(land);
+        }
+        assert_eq!(who(g), 0);
+        Action::Yes
+    });
+    assert_eq!(chose, 1);
+    assert_eq!((zone(&g, land), controller(&g, land)), (Zone::Battlefield, 0));
+    assert_eq!(zone(&g, angel), Zone::Graveyard);
+}
+
+#[test]
+fn magus_of_the_balance_evens_out_lands_then_hands_then_creatures() {
+    let mut g = game_with(4, 1);
+    let magus = put(&mut g, 0, "Magus of the Balance");
+    let b0 = put(&mut g, 0, "Grizzly Bears");
+    let extra = put(&mut g, 1, "Wasteland");
+    let (b1, e1) = (put(&mut g, 1, "Grizzly Bears"), put(&mut g, 1, "Llanowar Elves"));
+    put(&mut g, 2, "Grizzly Bears");
+    // Seat 3 controls one creature, owned by seat 2.
+    let stolen = put(&mut g, 2, "Llanowar Elves");
+    g.objects[stolen.0 as usize].controller = 3;
+    let h0 = hand(&mut g, 0, "Murder");
+    let h1 = [hand(&mut g, 1, "Murder"), hand(&mut g, 1, "Unsummon")];
+    let h2 = [
+        hand(&mut g, 2, "Murder"),
+        hand(&mut g, 2, "Unsummon"),
+        hand(&mut g, 2, "Twincast"),
+    ];
+    let h3 = hand(&mut g, 3, "Murder");
+    act(&mut g, Action::Activate(magus, 0));
+    until(&mut g, asked);
+    // Lands: five is the fewest, so only seat 1 chooses, which five of six it keeps.
+    for _ in 0..5 {
+        assert_eq!(who(&g), 1);
+        assert_eq!(zone(&g, extra), Zone::Battlefield);
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::No));
+        act(&mut g, l[0]);
+    }
+    assert_eq!(zone(&g, extra), Zone::Graveyard);
+    // Hands: down to one card. Seat 2 knows that seat 1 discards, not what.
+    assert_eq!(
+        (who(&g), g.decision.clone()),
+        (1, Some(Decision::W4cGroupDiscard { may: false }))
+    );
+    act(&mut g, Action::Discard(h1[1]));
+    assert_eq!((who(&g), zone(&g, h1[1])), (2, Zone::Hand));
+    assert!(g.w4cgroup.choices().is_empty());
+    assert_eq!(g.w4cgroup.discarding(), vec![1]);
+    act(&mut g, Action::Discard(h2[0]));
+    assert!(!can(&g, Action::Discard(h2[0])) && who(&g) == 2);
+    act(&mut g, Action::Discard(h2[2]));
+    let gone = [h1[1], h2[0], h2[2]];
+    assert!(gone.iter().all(|&x| zone(&g, x) == Zone::Graveyard));
+    assert!([h0, h1[0], h2[1], h3].iter().all(|&x| zone(&g, x) == Zone::Hand));
+    // Creatures: the Magus was the cost, so one each.
+    assert_eq!(
+        (who(&g), g.legal_actions()),
+        (1, vec![Action::Pick(b1), Action::Pick(e1)])
+    );
+    act(&mut g, Action::Pick(e1));
+    run(&mut g, first);
+    assert_eq!((zone(&g, b1), zone(&g, e1)), (Zone::Graveyard, Zone::Battlefield));
+    assert_eq!(
+        (zone(&g, b0), zone(&g, stolen)),
+        (Zone::Battlefield, Zone::Battlefield)
+    );
+}
+
+#[test]
+fn benevolent_offering_may_choose_a_different_opponent_the_second_time() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 3, "Grizzly Bears");
+    put(&mut g, 3, "Grizzly Bears");
+    cast_until_asked(&mut g, "Benevolent Offering");
+    assert_eq!(who(&g), 0);
+    assert_eq!(
+        g.legal_actions(),
+        (1..4).map(Action::ChoosePlayer).collect::<Vec<_>>()
+    );
+    act(&mut g, Action::ChoosePlayer(2));
+    assert_eq!(
+        (0..4).map(|q| tokens(&g, q, "Spirit").len()).collect::<Vec<_>>(),
+        vec![3, 0, 3, 0]
+    );
+    assert_eq!((who(&g), life(&g)), (0, vec![40; 4]));
+    act(&mut g, Action::ChoosePlayer(3));
+    run(&mut g, first);
+    assert_eq!(life(&g), vec![48, 40, 40, 44]);
+}
+
+#[test]
+fn imposing_grandeur_each_player_may_draw_by_their_commander() {
+    let mut g = multi(4);
+    for q in 0..3 {
+        hand(&mut g, q, "Murder");
+        hand(&mut g, q, "Unsummon");
+    }
+    // Commanders in the command zone: mana value 3, 4, 3 and 4.
+    cast_until_asked(&mut g, "Imposing Grandeur");
+    for q in 0..4 {
+        assert_eq!(who(&g), q);
+        assert_eq!(
+            hands(&g),
+            vec![2, 2, 2, 0],
+            "nothing happens until everyone has answered"
+        );
+        act(&mut g, if q == 2 { Action::No } else { Action::Yes });
+    }
+    run(&mut g, first);
+    assert_eq!(hands(&g), vec![3, 4, 2, 4]);
+    assert_eq!(g.players[1].graveyard.len(), 2);
+}
+
+#[test]
+fn garna_returns_only_creature_cards_put_there_this_turn() {
+    let mut g = multi(4);
+    let old = graveyard(&mut g, 0, "Serra Angel");
+    let (mine, theirs) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears"));
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    zap(&mut g, "Murder", mine, first);
+    zap(&mut g, "Murder", theirs, first);
+    let garna = cast(&mut g, "Garna, the Bloodflame", first);
+    assert_eq!(zone(&g, mine), Zone::Hand);
+    assert_eq!(
+        (zone(&g, old), zone(&g, theirs)),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    assert_eq!(hands(&g)[0], 1, "not the Murders");
+    assert!(g.keywords(elves).has(Keywords::HASTE) && !g.keywords(garna).has(Keywords::HASTE));
 }
