@@ -153,6 +153,20 @@ pub fn script(name: &str) -> Option<Script> {
         "Boon Reflection" => s(&["If you would gain life, you gain twice that much life instead."], |d, _| {
             d.life_gain_doubled = true;
         }),
+        // Madness as lane d1's.
+        "Asylum Visitor" => s(
+            &[
+                "At the beginning of each player's upkeep, if that player has no cards in hand, you draw a card and you lose 1 life.",
+                "Madness {1}{B}",
+            ],
+            |d, _| {
+                let each = When::Upkeep { your_turn_only: false };
+                let effects = vec![draw(1), Effect::LoseLife { who: Who::You, n: 1 }];
+                conditional(d, each, Condition::LpPbActivePlayerHandEmpty, vec![], effects);
+                d.mana_ext.madness = ManaCost::parse("{1}{B}");
+                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+            },
+        ),
         "Hidden Volcano" => s(
             &[
                 "This land enters tapped.",
@@ -220,6 +234,49 @@ pub fn script(name: &str) -> Option<Script> {
             d.activated[n].tap_named_permanent = Some(Filter { subtype: Some("Human"), ..YOUR_CREATURE });
             d.activated[n].tap_named_count = 2;
         }),
+        "Tyranid Invasion" => s(
+            &["Create a number of 3/3 green Tyranid Warrior creature tokens with trample equal to the number of opponents you have."],
+            |d, t| {
+                let warrior = t.grown("tyranid_warrior_3_3_green_trample");
+                spell(d, vec![], vec![Effect::LaneLpPa(bolt_core::LpPaEffect::CreateTokenPerOpponent(warrior))]);
+            },
+        ),
+        "Izoni, Thousand-Eyed" => s(
+            &[
+                "Undergrowth \u{2014} When Izoni enters, create a 1/1 black and green Insect creature token for each creature card in your graveyard.",
+                "{B}{G}, Sacrifice another creature: You gain 1 life and draw a card.",
+            ],
+            |d, t| {
+                let insects = Effect::CreateTokensPerGraveyardCreature { def: t.grown("insect_1_1_black_green"), tapped: false };
+                on(d, When::Enters, vec![], vec![insects]);
+                let n = activated(d, "{B}{G}", false, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }, draw(1)]);
+                d.activated[n].sacrifice_other_creature = true;
+            },
+        ),
+        "Talrand's Invocation" => s(&["Create two 2/2 blue Drake creature tokens with flying."], |d, t| {
+            spell(d, vec![], vec![Effect::CreateToken { who: Who::You, def: t.grown("drake_2_2_blue_flying"), n: 2 }]);
+        }),
+        // Impending as Overlord of the Hauntwoods' (CR 702.176).
+        "Overlord of the Mistmoors" => s(
+            &[
+                "Impending 4\u{2014}{2}{W}{W}",
+                "Whenever this permanent enters or attacks, create two 2/1 white Insect creature tokens with flying.",
+            ],
+            |d, t| {
+                d.mana_ext.alt_cost_ext = Some(bolt_core::card::AltCostExt {
+                    mana: ManaCost::parse("{2}{W}{W}").expect("cost"),
+                    ..Default::default()
+                });
+                d.lp_pa.impending = 4;
+                let tick = Effect::LaneLpPa(bolt_core::LpPaEffect::RemoveTimeCounterSelf);
+                let end = When::EndStep { your_turn_only: true };
+                conditional(d, end, Condition::LpPaSourceHasTimeCounter, vec![], vec![tick]);
+                let insects = Effect::CreateToken { who: Who::You, def: t.grown("insect_2_1_white_flying"), n: 2 };
+                for when in [When::Enters, When::Attacks] {
+                    on(d, when, vec![], vec![insects]);
+                }
+            },
+        ),
         _ => None,
     }
 }
@@ -239,6 +296,7 @@ pub const W3_D6_SCRIPTED: &[&str] = &[
     "Maelstrom Nexus",
     "Hua Tuo, Honored Physician",
     "Boon Reflection",
+    "Asylum Visitor",
     "Hidden Volcano",
     "Maelstrom Archangel",
     "Herald of Slaanesh",
@@ -247,4 +305,8 @@ pub const W3_D6_SCRIPTED: &[&str] = &[
     "Volcanic Salvo",
     "Viridian Shaman",
     "Devout Chaplain",
+    "Tyranid Invasion",
+    "Izoni, Thousand-Eyed",
+    "Talrand's Invocation",
+    "Overlord of the Mistmoors",
 ];
