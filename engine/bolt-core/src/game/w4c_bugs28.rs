@@ -1,0 +1,115 @@
+//! Push 4, lane bugs28: "this creature" is the object an ability came from (CR 400.7, 113.7a).
+//!
+//! A permanent that leaves and comes back is a new object, which what the old one's abilities still
+//! do to "this creature" can't find. One check, before an effect runs (`Game::run_effect`), covers
+//! the effects in `w4bugs28_only_for_its_source`.
+use super::*;
+
+/// Effects that do nothing but something to the permanent their ability came from. Not in the list,
+/// for a reason:
+/// - `CountersSelf`, `ExileSelfReturn`, `FlickerSelf`: they check it themselves.
+/// - `TransformSelf`: `Game::w4ca2_may_turn` (it also counts how often the permanent has transformed since).
+/// - `ReturnSelfToHand`, `ReturnSelfTapped`, `ReturnSelfFromGraveyard`, `Undying` and the like: they
+///   find the card in the zone it went to (CR 400.7j); lane bugs5 checks those.
+/// - `Evolve`: lane bugs5, with the sizes it compares.
+/// - `SacrificeIfEvoked`, `SacrificeSourceWhenTargeted`: about how that very object was cast or
+///   targeted; they know it by its zone-change count.
+/// - damage by the source, `MoveAllCountersFromSourceTo`, `DrawIfCounterElseCounterSelf`,
+///   `ExertSelfUntapOthers`, `SacrificeCreatureElseSource` and others that do more than change the
+///   source: the rest of the effect happens without it, or uses what it last was (CR 608.2h).
+///
+/// Two kinds need no exception, as `Game::w4bugs28_mark` asks once, as the ability starts to resolve:
+/// - an ability that moves its own source finds it again (CR 400.7j): Gallia returns with her counter.
+/// - a delayed "sacrifice it" records its source as it goes on the stack, not as it was set up:
+///   which object it is about is for what set it up to remember.
+///
+/// Crewing and saddling (`CrewedSelf`, `BecomeSaddled`) are effects like the rest: a Vehicle or
+/// Mount that comes back is neither.
+fn w4bugs28_only_for_its_source(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::PumpSelf { .. }
+            | Effect::GrantSelf { .. }
+            | Effect::CrewedSelf
+            | Effect::UntapSelf
+            | Effect::Attach { .. }
+            | Effect::SacrificeSource
+            | Effect::BounceSelf
+            | Effect::BecomeCreatureUntilEotWith { .. }
+            | Effect::ClassLevelUp(_)
+            | Effect::RegenerateSelf
+            | Effect::CountersSelfAmount
+            | Effect::TapSelf
+            | Effect::AdaptSelf(_)
+            | Effect::DoubleCountersSelf
+            | Effect::LoyaltySelf(_)
+            // The smaller ones.
+            | Effect::AdvanceStage { .. }
+            | Effect::AttachToCreated
+            | Effect::AttackDespiteDefenderSelf
+            | Effect::BaitCounterSelf
+            | Effect::BecomeCopyOfSlotUntilEot(_)
+            | Effect::BecomeCreatureSelf { .. }
+            | Effect::BecomeCreatureUntilEot { .. }
+            | Effect::BecomeSaddled
+            | Effect::BecomeSubtype(_)
+            | Effect::BecomeSubtypeUntilEot { .. }
+            | Effect::CounterSelfIfAmountAbovePower
+            | Effect::CountersSelfPerOtherWithSubtypes(_)
+            | Effect::CumulativeUpkeep(_)
+            | Effect::CumulativeUpkeepAddMana(_)
+            | Effect::CumulativeUpkeepGainLand
+            | Effect::DoublePowerSelf
+            | Effect::IncrementSelf
+            | Effect::KeywordCounterSelf(_)
+            | Effect::KindCounterSelf(_)
+            | Effect::KindCountersSelfAmount
+            | Effect::MustBeBlockedThisTurnSelf
+            | Effect::OpponentGainsControlOfSource
+            | Effect::PumpSelfByExtraMv(_)
+            | Effect::PumpSelfGreatestArtifactManaValue
+            | Effect::QuestCounterSelf
+            | Effect::SacrificeSourceUnlessEscaped // the new one has its own trigger
+            | Effect::SolveCase
+            | Effect::SoulCounterSelf
+            | Effect::SourceAssignsNoCombatDamage
+            | Effect::SourceBecomesCreature { .. }
+            | Effect::SourceGainsInfectUntilEot
+            | Effect::StunSelf(_)
+            | Effect::SubtypeUntilEotSelf(_)
+            | Effect::VanishingTick
+    )
+}
+
+impl Game {
+    /// `item` starts to resolve: whether its source has become another object since it went on the
+    /// stack. A spell is its own source, on the stack until it has resolved.
+    pub(super) fn w4bugs28_mark(&mut self, item: &StackItem) {
+        self.w4bugs28_new_source =
+            !matches!(item.kind, StackKind::Spell | StackKind::SpellCopy) && !self.still_same_source(item);
+    }
+
+    /// Whether the source of `item`, which is resolving, was already another object as it started
+    /// to: an effect about "this permanent" does nothing. For any effect to ask that isn't in the
+    /// list above.
+    pub(super) fn w4bugs28_source_is_new(&self, item: &StackItem) -> bool {
+        self.w4bugs28_new_source && !self.still_same_source(item)
+    }
+
+    /// Whether effect `e` of `item` does nothing because its source has become another object.
+    pub(super) fn w4bugs28_skips(&mut self, item: &StackItem, e: &Effect) -> bool {
+        if !self.w4bugs28_source_is_new(item) || !w4bugs28_only_for_its_source(e) {
+            return false;
+        }
+        if *e == Effect::SacrificeSource && self.ability_of(item).optional {
+            // "You may sacrifice this enchantment. If you do, ..." (Angelic Renewal): you didn't.
+            if let Some(r) = self.resolving.as_mut() {
+                r.remaining.clear();
+            }
+        }
+        if *e == Effect::BecomeSaddled {
+            self.saddle_extra.retain(|x| x.0 != item.source); // they saddled what it was
+        }
+        true
+    }
+}

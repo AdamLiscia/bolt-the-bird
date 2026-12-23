@@ -1,0 +1,8 @@
+# Push 4 core, lane bugs28 (branch core-w4-bugs28): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# "This creature gets", "untap this", "attach this", "sacrifice this" and the like (CR 400.7, 113.7a): only games where
+# a source left and came back before its ability resolved. Found by what brings it back, not by the cards whose
+# abilities they are; a permanent returned to hand and cast again with flash, or reanimated in response, is the same.
+@text	[Ee]xiles? [^.]*(\.[^.]*)?[,.] ?(then )?([Rr]eturns?|[Aa]t the beginning of the next end step, return) [^.]*(to|onto) the battlefield|\b[Uu]ndying\b|\b[Pp]ersist\b	bugs28: games where a permanent left and came back before its own ability resolved: that ability no longer changes the new permanent
+# "You may sacrifice this. If you do": only games where it left, or left and came back, before that ability resolved
+Angelic Renewal	bugs28: returns nothing when it can't be sacrificed any more
+Sanctum of Ugin	bugs28: searches for nothing when it can't be sacrificed any more

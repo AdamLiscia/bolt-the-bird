@@ -155,8 +155,9 @@ impl Game {
                 for &c in &lands {
                     self.players[p].library.push(c);
                     self.move_to(c, Zone::Battlefield);
-                    if self.obj(c).zone == Zone::Battlefield {
-                        self.obj_mut(c).tapped = !mastery; // spell mastery: "untap those lands"
+                    self.w4bugs16_put_tapped(c);
+                    if mastery {
+                        self.obj_mut(c).tapped = false; // spell mastery: "untap those lands"
                     }
                 }
                 self.rng.shuffle(&mut rest);

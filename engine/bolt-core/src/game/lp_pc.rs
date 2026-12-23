@@ -1079,7 +1079,7 @@ impl Game {
         if let Some(c) = land {
             rest.retain(|&x| x != c);
             self.move_to(c, Zone::Battlefield);
-            self.obj_mut(c).tapped = true;
+            self.w4bugs16_put_tapped(c);
         }
         for &c in &rest {
             self.move_to(c, Zone::Library);

@@ -607,7 +607,7 @@ impl Game {
                     if self.def_of(top).types.land {
                         self.move_to(top, Zone::Battlefield);
                         if self.obj(top).zone == Zone::Battlefield {
-                            self.obj_mut(top).tapped = true;
+                            self.w4bugs16_put_tapped(top);
                         }
                     } else {
                         self.draws_with_dredge(vec![(p, 1)], false);
@@ -1220,6 +1220,7 @@ impl Game {
                 }
                 LpPbWhy::G5Pick => self.g5_decide(source, player, a),
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
+                LpPbWhy::W4cActcostPick(_) => self.w4ca_decide(a), // game/w4c_actcost.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::GrowCounterOnto => {
@@ -1227,6 +1228,7 @@ impl Game {
                         self.grow_counter_onto(c);
                     }
                 }
+                LpPbWhy::W4Bugs16EntersUntapped => {} // answered in `Game::decide` (w4c_bugs16.rs)
                 LpPbWhy::GrowArtifactOrEnchantment => {
                     let artifact = a == Action::Yes;
                     let doomed: Vec<ObjId> = self
@@ -1359,10 +1361,12 @@ impl Game {
                 | LpPbWhy::SearchLibraryToo
                 | LpPbWhy::VoteRedhornOrMoria
                 | LpPbWhy::LeftOrRight
-                | LpPbWhy::GrowArtifactOrEnchantment => vec![Action::Yes, Action::No],
+                | LpPbWhy::GrowArtifactOrEnchantment
+                | LpPbWhy::W4Bugs16EntersUntapped => vec![Action::Yes, Action::No],
                 LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
+                LpPbWhy::W4cActcostPick(_) => self.w4ca_legal(), // game/w4c_actcost.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::GrowTalentReturn => self
@@ -1775,9 +1779,11 @@ impl Game {
     pub(super) fn lppb_gates_enter_untapped(&self, id: ObjId, p: PlayerId) -> bool {
         self.lppb.gond_seen
             && self.has_subtype(id, "Gate")
-            && self
-                .permanents(p)
-                .any(|x| self.def_of(x).lp_pb.gates_enter_untapped && !self.lost_abilities(x))
+            && self.permanents(p).any(|x| {
+                self.def_of(x).lp_pb.gates_enter_untapped
+                    && !self.lost_abilities(x)
+                    && !self.w4bugs16.together.contains(&x)
+            })
     }
 
     /// Crawlspace: two creatures are already attacking `q` (the player, not their planeswalkers

@@ -1117,7 +1117,7 @@ impl Game {
                         let owner = self.obj(c).owner;
                         self.move_to_under(c, owner);
                         if self.obj(c).zone == Zone::Battlefield {
-                            self.obj_mut(c).tapped = true;
+                            self.w4bugs16_put_tapped(c);
                         }
                     }
                 }
@@ -2512,6 +2512,7 @@ impl Game {
     /// `id` just transformed: Norn's Inquisitor's "whenever a permanent you control transforms into
     /// a Phyrexian, put a +1/+1 counter on it".
     pub(super) fn lppa_transformed(&mut self, id: ObjId) {
+        self.w4ca2_transformed(id); // game/w4c_actcost2.rs
         if self.lppa.watch.is_empty()
             || self.obj(id).zone != Zone::Battlefield
             || !self.has_subtype(id, "Phyrexian")

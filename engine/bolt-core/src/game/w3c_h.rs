@@ -643,6 +643,10 @@ impl Game {
         self.w3ch_counters(id)
             .into_iter()
             .filter(|(c, _)| k.kinds.has(*c))
+            .filter(|(c, _)| {
+                !matches!(k.op, W3cHOp::Cost { n, .. } if self.activated_of(k.src, n).w3c_h.w4c_plus_or_charge)
+                    || self.w4ca2_plus_or_charge(id, *c) // game/w4c_actcost2.rs
+            })
             .filter(|(c, _)| !matches!(k.op, W3cHOp::MoveTo(b) if b == id || !self.w3ch_can_take(b, *c)))
             .map(|(c, n)| {
                 let gone: i32 = k
@@ -938,7 +942,7 @@ impl Game {
                     if self.obj(c).zone != Zone::Library {
                     } else if battlefield {
                         self.move_to(c, Zone::Battlefield);
-                        self.obj_mut(c).tapped = true;
+                        self.w4bugs16_put_tapped(c);
                     } else {
                         self.move_to(c, Zone::Hand);
                     }
@@ -1174,6 +1178,7 @@ impl Game {
     pub(super) fn w3ch_cost_from(&self, p: PlayerId, id: ObjId, c: &crate::card::W3cHCost) -> Vec<ObjId> {
         self.permanents(p)
             .filter(|&x| c.from_any_permanent || (x != id && self.types_of(x).creature))
+            .filter(|&x| self.w4ca2_counter_ok(id, x, c)) // game/w4c_actcost2.rs
             .filter(|&x| !self.w3ch_counters(x).is_empty())
             .collect()
     }

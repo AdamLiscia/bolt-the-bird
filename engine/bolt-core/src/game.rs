@@ -24,6 +24,10 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs16: helpers for rules fixes: game/w4c_bugs16.rs.
+mod w4c_bugs16;
+// Push 4, lane bugs28: "this creature" after its source left and came back: game/w4c_bugs28.rs.
+mod w4c_bugs28;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -147,6 +151,8 @@ pub mod restricted_mana;
 pub mod grow9;
 // pool-grow round 13 (pf): game/grow13.rs.
 pub mod grow13;
+// Cards push 4, core lane actcost: unusual costs and payments on resolution: game/w4c_actcost.rs.
+pub mod w4c_actcost;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
@@ -562,6 +568,8 @@ pub struct Object {
     /// The slime counters it had as it last left the battlefield (last known information, CR
     /// 603.10a: Toxrill's "a creature you don't control with a slime counter on it dies").
     pub last_slime: i32,
+    /// Lane bugs16: `quest` as it last left the battlefield, and the `zcc` it had there.
+    pub w4bugs16_last_quest: (u32, i32),
     /// Damage dealt to it this turn by sources each player controlled: (the turn, per player)
     /// (Grothama, All-Devouring).
     pub damage_by: (u32, Seats<i32>),
@@ -2675,12 +2683,17 @@ pub enum LpPbWhy {
     /// pool-grow round 13 (game/grow13.rs): `Pick` one of the cards on offer, `No` to stop, or
     /// `Mode(i)` of the options (a creature type, an amount of life); `G13State::pick`.
     G13Pick,
+    /// Cards push 4, lane actcost (game/w4c_actcost.rs): see [`w4c_actcost::W4cActcostAsk`].
+    W4cActcostPick(w4c_actcost::W4cActcostAsk),
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// The land `source` would enter tapped, and "lands you control enter untapped" (Spelunking):
+    /// its controller orders the two (CR 616.1): `Yes` it enters untapped, `No` tapped.
+    W4Bugs16EntersUntapped,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3572,6 +3585,8 @@ pub struct Game {
     pub mppb: mp_pb::MpPbState,
     /// Lane PB's state (game/lp_pb.rs).
     pub lppb: lp_pb::LpPbState,
+    /// Cards push 4, lane actcost's state (game/w4c_actcost.rs).
+    pub w4ca: w4c_actcost::W4cActcostState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
@@ -3642,6 +3657,11 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4, lane bugs16: game/w4c_bugs16.rs.
+    pub(crate) w4bugs16: w4c_bugs16::W4Bugs16State,
+    /// The source of what's resolving had become another object before it started to
+    /// (game/w4c_bugs28.rs).
+    w4bugs28_new_source: bool,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4122,6 +4142,7 @@ impl Game {
             lpo: lp_o::LpOState::default(),
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
+            w4ca: w4c_actcost::W4cActcostState::default(),
             w3ch: w3c_h::W3cHState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
@@ -4155,6 +4176,8 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4bugs16: w4c_bugs16::W4Bugs16State::default(),
+            w4bugs28_new_source: false,
         }
     }
 
@@ -4359,6 +4382,7 @@ impl Game {
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4ca_note(def); // game/w4c_actcost.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
@@ -4510,6 +4534,7 @@ impl Game {
             left_as_artifact: false,
             slime: 0,
             last_slime: 0,
+            w4bugs16_last_quest: (0, 0),
             damage_by: (0, [0; MAX_SEATS]),
             put_by_kodama: false,
             last_toughness: 0,
@@ -5578,6 +5603,10 @@ impl Game {
                                 self.outside_commander_identity(so.controller, c)
                             }
                             Some(StaticCondition::KindCountersAtLeast(n)) => so.kind_counters >= n,
+                            // Gavel of the Righteous (game/w4c_actcost2.rs)
+                            Some(StaticCondition::W4cActcost2CountersAtLeast(n)) => {
+                                self.w3ch_count_on(src, crate::effect::W3cHKinds::Any) >= n
+                            }
                             // Jetmir, Thunderfoot Baloth (lane J, game/lp_j.rs)
                             Some(StaticCondition::LpJControlCreaturesAtLeast(n)) => {
                                 self.creatures(so.controller).count() >= n as usize
@@ -7065,7 +7094,7 @@ impl Game {
     /// The untapped permanents `p` could tap for `id`'s ability `n`'s `tap_named_permanent` cost.
     fn tap_named_options(&self, p: PlayerId, id: ObjId, n: usize) -> Vec<ObjId> {
         let a = self.activated_of(id, n);
-        let Some(f) = a.tap_named_permanent else {
+        let Some(f) = a.tap_named_permanent.map(Game::w4bugs16_untargeted) else {
             return Vec::new();
         };
         // Heritage Druid, Captivating Vampire: the source may be one of them.
@@ -8909,6 +8938,7 @@ impl Game {
             o.stun = 0;
             o.skip_untap = false;
             o.time_counters = 0;
+            o.w4bugs16_last_quest = (o.zcc - 1, o.quest);
             o.quest = 0;
             o.finality = false;
             o.eot_creature = None;
@@ -9827,7 +9857,7 @@ impl Game {
             let many_lands = def
                 .enters_tapped_unless_at_most_lands
                 .is_some_and(|n| lands_other.len() > n as usize);
-            if def.enters_tapped
+            let taps = def.enters_tapped
                 || opponent_forces_tapped
                 || (def.enters_tapped_unless.is_some() && !unless_ok)
                 || def.enters_tapped_unless_reveal.is_some_and(|subs| {
@@ -9849,20 +9879,16 @@ impl Game {
                     && self.types_of(id).land
                     && self.lppb.g5.inquisitor.contains(&id))
             // Lightstall Inquisitor: "each land played this way enters tapped" (CR 614.1c)
-                || (!self.grpd.enter_tapped.is_empty() && self.grpd.enter_tapped.contains(&id))
+                || (!self.grpd.enter_tapped.is_empty() && self.grpd.enter_tapped.contains(&id));
             // Gerrard's Hourglass Pendant: "return to the battlefield tapped" (CR 614.1c; game/gr_pd.rs)
             // Starting Town (game/lp_f.rs)
-            {
-                self.obj_mut(id).tapped = true;
+            if def.mana_ext.your_lands_enter_untapped || def.lp_pb.gates_enter_untapped {
+                self.w4bugs16.together.push(id); // Spelunking: not for what enters with it
             }
-            // Horizon Explorer: "Lands you control enter untapped."
-            let untapped = def.types.land
-                && self
-                    .permanents(controller_now)
-                    .any(|x| self.def_of(x).mana_ext.your_lands_enter_untapped && !self.lost_abilities(x))
-                || self.lppb_gates_enter_untapped(id, controller_now); // Gond Gate (game/lp_pb.rs)
-            if untapped {
-                self.obj_mut(id).tapped = false;
+            // Horizon Explorer: "Lands you control enter untapped." Gond Gate too.
+            let untapped = self.w4bugs16_enters_untapped(id);
+            if taps || (def.shock_land && untapped) {
+                self.w4bugs16_enters_tapped(id, untapped);
             }
             if def.shock_land && !untapped {
                 self.obj_mut(id).shock_pending = true;
@@ -11751,6 +11777,7 @@ impl Game {
         if item.source_zcc.is_none() {
             item.source_zcc = Some(self.obj(item.source).zcc);
         }
+        self.w4ca2_pushed(&item); // game/w4c_actcost2.rs
         if self.w3cf.on && item.kind == StackKind::SpellCopy {
             self.fire(item.controller, When::W3cFYouCopySpell, None); // The Twelfth Doctor (game/w3c_f.rs)
         }
@@ -15609,6 +15636,7 @@ impl Game {
                     || (a.lppb_min_red_noncombat_damage > 0
                         && self.lppb_red_noncombat_this_turn(p) < a.lppb_min_red_noncombat_damage as i32)
                     || self.lpv_activation_blocked(p, id, &a.lp_v) // lane V
+                    || (self.w4ca.on && !self.w4ca_cost_ok(p, id, a)) // game/w4c_actcost.rs
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
                         p,
@@ -15648,6 +15676,7 @@ impl Game {
                         && !a.x_from_victim_mana_value // Kozilek: checked per discard below
                         && !a.grow_sacrifice_x_artifacts // Ruthless Technomancer: checked per X below
                         && !a.w3c_h.takes_x() // game/w3c_h.rs: checked per X below
+                        && a.w4c_actcost2.x.is_none() // game/w4c_actcost2.rs: checked per X below
                         && (a.mana.x == 0 || a.tap_x_untapped_tokens || a.ability.targets_exactly_x)
                         && !self.trigger_can_target(
                             &StackItem {
@@ -15657,6 +15686,10 @@ impl Game {
                             &a.ability,
                         ))
                 {
+                    continue;
+                }
+                if self.w4ca.on && self.w4ca_asks(id, n) {
+                    v.extend(self.w4ca_offers(p, id, n)); // game/w4c_actcost.rs
                     continue;
                 }
                 if a.w3c_h.takes_x() {
@@ -15926,7 +15959,7 @@ impl Game {
                             .filter(|&c| !self.cant_pay_minus_counters_on(c))
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
-                } else if let Some(f) = a.tap_named_permanent {
+                } else if let Some(f) = a.tap_named_permanent.map(Game::w4bugs16_untargeted) {
                     // Earthcraft, The Shire, Urza: an untapped permanent you control matching `f`, the
                     // player's pick, as long as the mana can still be paid without it.
                     let cost = self.s13_ability_cost(p, id, a, a.mana, true);
@@ -16200,6 +16233,10 @@ impl Game {
             about: None,
         };
         let mut item = item;
+        if self.w4ca.on {
+            item.amount = self.w4ca_amount(id, n).unwrap_or(0); // game/w4c_actcost.rs
+            item.extra = self.w4ca2_extra(id, n, item.extra); // game/w4c_actcost2.rs
+        }
         self.w3cp_equip_target(&mut item); // the commander chosen (game/w3c_p.rs)
         if let (true, Some(v)) = (self.activated_of(id, n).amount_from_victim_toughness, victim) {
             item.amount = self.toughness(v); // Miren: the toughness as it was sacrificed
@@ -16468,6 +16505,9 @@ impl Game {
         {
             self.become_tapped(v);
         }
+        if self.w4ca.on {
+            self.w4ca_before_mana(p, id, n); // game/w4c_actcost.rs
+        }
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
         self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
@@ -16673,6 +16713,9 @@ impl Game {
         }
         if a.tap {
             self.become_tapped(id);
+        }
+        if self.w4ca.on {
+            self.w4ca_pay(p, id, n, x); // game/w4c_actcost.rs
         }
         self.obj_mut(id).incubation -= a.remove_incubation;
         if a.once {
@@ -17611,6 +17654,9 @@ impl Game {
         self.obj_mut(c).attacks_turn = (turn, if t == turn { n.saturating_add(1) } else { 1 });
         if !self.attacked_creatures_this_turn.contains(&c) {
             self.attacked_creatures_this_turn.push(c);
+        }
+        if self.w4ca.on {
+            self.w4ca2_attacked(c); // game/w4c_actcost2.rs
         }
         if self.is_decayed(c) {
             self.obj_mut(c).sacrifice_end_combat = true; // decayed (CR 702.147)
@@ -18946,6 +18992,11 @@ impl Game {
                 },
             ),
             (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
+                if self.w4ca.on && self.w4ca_asks(id, n) =>
+            {
+                self.w4ca_begin(p, id, n, None, x) // game/w4c_actcost.rs
+            }
+            (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
                 if self.activated_of(id, n).grow_sacrifice_x_artifacts =>
             {
                 // Ruthless Technomancer: the artifacts are chosen first, as Westvale Abbey's.
@@ -19054,6 +19105,9 @@ impl Game {
             {
                 self.unlock_door_paid(p, id, (n - ROOM_UNLOCK) as u8);
             }
+            (Pending::Priority(p), Action::Activate(id, n)) if self.w4ca.on && self.w4ca_asks(id, n) => {
+                self.w4ca_begin(p, id, n, None, 0) // game/w4c_actcost.rs
+            }
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_commander(p, id, n) => {} // "Equip commander" with two
             (Pending::Priority(p), Action::Activate(id, n)) if self.w3cp_asks_counters(p, id, n) => {} // which kinds
             (Pending::Priority(p), Action::Activate(id, n)) => {
@@ -19077,6 +19131,11 @@ impl Game {
                 } else {
                     self.activate(p, id, n, None)
                 }
+            }
+            (Pending::Priority(p), Action::ActivateWith(id, n, x))
+                if self.w4ca.on && self.w4ca_asks(id, n) =>
+            {
+                self.w4ca_begin(p, id, n, Some(x), 0) // game/w4c_actcost.rs
             }
             (Pending::Priority(p), Action::ActivateWith(id, n, victim))
                 if self.w3cp_asks_sacrifices(p, id, n, victim) => {} // the rest are picked too
@@ -19590,6 +19649,8 @@ impl Game {
             && !a.forage
             && a.blight == 0
             && !a.lpq_remove_plus_counter_from_yours
+            && a.w4c_actcost == w4c_actcost::W4cActcostCost::default() // game/w4c_actcost.rs
+            && a.w4c_actcost2 == w4c_actcost::W4cActcost2Cost::default() // game/w4c_actcost2.rs
             && a.w3c_h == crate::card::W3cHCost::default()
     }
 
@@ -20027,6 +20088,9 @@ impl Game {
     /// permanents only for Valgavoth (`ward_sacrifice_nonland`), permanents with a subtype only for
     /// Ygra (`ManaExt::ward_sacrifice_subtype`: Food).
     fn ward_sacrifice_candidate(&self, source: ObjId, x: ObjId) -> bool {
+        if self.w4ca.on && self.w4ca_ward_refuses(source, x) {
+            return false; // game/w4c_actcost.rs
+        }
         let d = self.def_of(source);
         !(self.cant_be_sacrificed(x)
             || (d.ward_sacrifice_nonland && self.types_of(x).land)
@@ -21658,6 +21722,9 @@ impl Game {
                         about: None,
                     });
                 }
+                if self.w4ca.on {
+                    self.w4ca_ward(id, controller, item.source); // game/w4c_actcost.rs
+                }
                 if self.def_of(id).ward_discard {
                     self.triggered.push(StackItem {
                         kind: StackKind::WardDiscard { against: item.source },
@@ -21762,12 +21829,17 @@ impl Game {
 
     /// CR 608.2: check targets, then carry out the effects in order. Pauses on decisions.
     fn resolve(&mut self, item: StackItem) {
+        self.w4bugs16.together.clear();
+        self.w4bugs28_mark(&item);
         self.resolutions_this_turn += 1;
         if self.resolutions_this_turn > RESOLUTIONS_PER_TURN {
             // CR 104.4b: an endless loop of mandatory actions is a draw.
             self.result = Some(Outcome::Draw);
             self.pending = Pending::GameOver;
             return;
+        }
+        if self.w4ca.on && self.w4ca_ward_resolves(&item) {
+            return; // game/w4c_actcost.rs
         }
         let source = item.source;
         if let StackKind::WardDiscard { against } = item.kind {
@@ -21888,7 +21960,7 @@ impl Game {
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
-            && !(self.condition_holds(self.ability_of(&item), item.controller, source)
+            && !(self.w4bugs16_condition_still_holds(self.ability_of(&item), &item)
                 && self.mppa_condition_ok(self.ability_of(&item), &item));
         if fizzled && !condition_failed {
             self.events.push(Event::Fizzled { source });
@@ -22152,7 +22224,8 @@ impl Game {
                 return;
             }
             // "As this enters, choose [A] or [B]" (the Sieges). Asked as the spell resolves, like the
-            // color choice below: a Siege put onto the battlefield another way gets no mode.
+            // color choice below; one put onto the battlefield another way: before the next priority
+            // (`Game::lppd_ask_enter_choice`).
             if r.acts && self.def_of(source).unleash && self.obj(source).zone == Zone::Battlefield {
                 self.ask(r.item.controller, Decision::Unleash { card: source });
                 return;
@@ -22781,6 +22854,10 @@ impl Game {
                         false // resolved first
                     }
                     SearchFor::LpPdLegendaryCreature => d.types.legendary && d.types.creature,
+                    SearchFor::W4cActcostInstant { colors, mv } => {
+                        let any = colors.iter().zip(d.colors).any(|(&want, has)| want && has);
+                        d.types.instant && any && d.cost.mana_value() <= mv // game/w4c_actcost.rs
+                    }
                     SearchFor::LpPdCreatureInstantSorceryMvAtMost(n) => {
                         (d.types.creature || d.types.instant || d.types.sorcery) && d.cost.mana_value() <= n
                     }
@@ -22919,6 +22996,9 @@ impl Game {
                     || (self.grpc.on && self.grpc7_craft_cost(*source, *cost))
                 {
                     v.push(Action::Yes); // Baba Lysaga: done picking (game/lp_pa.rs)
+                }
+                if self.w4ca.on && self.w4ca_done_ok(p, *source, *cost, chosen) {
+                    v.push(Action::Yes); // done picking (game/w4c_actcost.rs)
                 }
                 if self.grpc_waterbend_done_ok(p, *cost, chosen) {
                     v.push(Action::Yes); // waterbend: mana pays the rest (game/gr_pc.rs)
@@ -24692,9 +24772,12 @@ impl Game {
                 let own = self.defs[printed].zones.clone();
                 let changeling = self.defs[printed].copy_adds_changeling; // Omni-Changeling
                 let zcc = self.obj(card).zcc;
+                if own.enters_as_land_copy_tapped {
+                    let untapped = self.w4bugs16_enters_untapped(card);
+                    self.w4bugs16_enters_tapped(card, untapped); // Vesuva enters tapped as the copy
+                }
                 let o = self.obj_mut(card);
                 o.copy_changeling = changeling;
-                o.tapped |= own.enters_as_land_copy_tapped; // Vesuva enters tapped as the copy
                 o.extra_subtypes.extend(own.copy_adds_subtypes.iter().copied());
                 o.granted = o.granted.with(own.copy_adds_keywords);
                 if own.copy_sacrifice_when_targeted {
@@ -24797,11 +24880,8 @@ impl Game {
             if a == Action::Yes {
                 self.add_counters(card, 1);
             }
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.lppd.enter_choices.retain(|e| e.0 != card); // asked
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::FlashbackSacrifice { left }, Action::Pick(c)) = (&d, a) {
@@ -25185,6 +25265,14 @@ impl Game {
             }
             return;
         }
+        if let Decision::LpPbAsk {
+            source,
+            why: LpPbWhy::W4Bugs16EntersUntapped,
+            ..
+        } = d
+        {
+            return self.w4bugs16_enters_untapped_answer(source, a);
+        }
         if let Decision::ShockLand { card } = d {
             if a == Action::Yes {
                 let life = self.def_of(card).zones.shock_life;
@@ -25289,11 +25377,7 @@ impl Game {
             let o = self.obj_mut(card);
             o.chosen_type = Some(t);
             o.fellowship = n;
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::ChooseLandFace { card }, Action::Mode(m)) = (&d, a) {
@@ -25385,6 +25469,9 @@ impl Game {
         if let (Decision::ChooseEnterMode { card }, Action::Mode(m)) = (&d, a) {
             self.obj_mut(*card).chosen_mode = Some(m);
             if m == 0 && self.mppd_enter_mode_opponent(*card) {
+                if let (Some(q), Some(c)) = (self.lppd.enter_then.take(), self.after_choice.as_mut()) {
+                    c.1 = q; // who gets priority after it (game/lp_pd.rs)
+                }
                 return; // which opponent, more than two players (game/mp_pd.rs)
             }
             let then = self.lppd.enter_then.take(); // lane PD: asked before priority (game/lp_pd.rs)
@@ -25397,11 +25484,7 @@ impl Game {
         }
         if let (Decision::ChooseCardType { card }, Action::Mode(t)) = (&d, a) {
             self.obj_mut(*card).chosen_card_type = Some(t);
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::ChooseNumber { card, .. }, Action::Amount(n)) = (&d, a) {
@@ -25413,11 +25496,7 @@ impl Game {
                 return;
             }
             self.obj_mut(*card).chosen_number = Some(n);
-            if self.end_turn {
-                self.end_the_turn();
-            } else {
-                self.give_priority(self.active);
-            }
+            self.w4bugs16_after_enter_choice();
             return;
         }
         if let (Decision::ChooseBasicLandType { card }, Action::Mode(c)) = (&d, a) {
@@ -25744,7 +25823,7 @@ impl Game {
                         }
                         LookTo::BattlefieldTapped => {
                             self.move_to(c, Zone::Battlefield);
-                            self.obj_mut(c).tapped = true;
+                            self.w4bugs16_put_tapped(c);
                         }
                         LookTo::PlayFromExileThisTurn => {
                             self.obj_mut(c).playable = Some((p, self.turn));
@@ -25911,7 +25990,7 @@ impl Game {
                 cards.retain(|&k| k != c);
                 self.move_to(c, Zone::Battlefield);
                 if let Some((put, up_to)) = self.lppa.expand_sphere {
-                    self.obj_mut(c).tapped = true; // Expand the Sphere: "onto the battlefield tapped"
+                    self.w4bugs16_put_tapped(c); // Expand the Sphere: "onto the battlefield tapped"
                     self.lppa.expand_sphere = Some((put + 1, up_to));
                 }
                 let left = if left == u8::MAX { left } else { left - 1 };
@@ -26153,7 +26232,7 @@ impl Game {
             }
             (Decision::GitrogLandPick { left }, Action::Pick(l)) => {
                 self.move_to(l, Zone::Battlefield);
-                self.obj_mut(l).tapped = true;
+                self.w4bugs16_put_tapped(l);
                 if left > 1 && !self.hand_lands(p).is_empty() {
                     self.ask(p, Decision::GitrogLandPick { left: left - 1 });
                 }
@@ -26234,7 +26313,7 @@ impl Game {
                     SearchTo::TappedIfLandElseHand => {
                         if self.def_of(c).types.land {
                             self.move_to(c, Zone::Battlefield);
-                            self.obj_mut(c).tapped = true;
+                            self.w4bugs16_put_tapped(c);
                         } else {
                             self.move_to(c, Zone::Hand);
                         }
@@ -26250,7 +26329,9 @@ impl Game {
                     SearchTo::Hand => self.move_to(c, Zone::Hand),
                     SearchTo::Battlefield { tapped } => {
                         self.move_to(c, Zone::Battlefield);
-                        self.obj_mut(c).tapped = tapped;
+                        if tapped {
+                            self.w4bugs16_put_tapped(c); // else as it entered: a Triome enters tapped
+                        }
                     }
                     SearchTo::Top | SearchTo::TopOrTappedIfYouControl(_) => {}
                     SearchTo::Graveyard => self.move_to(c, Zone::Graveyard),
@@ -26266,8 +26347,8 @@ impl Game {
                     SearchTo::BattlefieldTappedUnder(q) => {
                         self.move_to_under(c, q as PlayerId);
                         let turn = self.turn;
+                        self.w4bugs16_put_tapped(c);
                         let o = self.obj_mut(c);
-                        o.tapped = true;
                         if o.zone == Zone::Battlefield {
                             o.since_turn = turn;
                         }
@@ -26276,7 +26357,7 @@ impl Game {
                     SearchTo::BattlefieldTappedUntapIfLands(n) => {
                         self.move_to(c, Zone::Battlefield);
                         if self.obj(c).zone == Zone::Battlefield {
-                            self.obj_mut(c).tapped = true;
+                            self.w4bugs16_put_tapped(c);
                             let lands = self.permanents(p).filter(|&x| self.types_of(x).land).count();
                             if lands >= n as usize {
                                 self.obj_mut(c).tapped = false;
@@ -26503,7 +26584,7 @@ impl Game {
             (Decision::PickOneOf { to_hand, .. }, Action::Pick(c)) => {
                 self.move_to(c, if to_hand { Zone::Hand } else { Zone::Battlefield });
                 if std::mem::take(&mut self.lppa.pick_one_tapped) && self.obj(c).zone == Zone::Battlefield {
-                    self.obj_mut(c).tapped = true; // Black Sun's Twilight (game/lp_pa.rs)
+                    self.w4bugs16_put_tapped(c); // Black Sun's Twilight (game/lp_pa.rs)
                 }
             }
             (Decision::MayCreatureFromHand, Action::Pick(c)) => {
@@ -26646,7 +26727,7 @@ impl Game {
             (Decision::ReturnAnotherForIndestructible { .. }, Action::No) => {}
             (Decision::LandTappedDrawRepeat, Action::Pick(c)) => {
                 self.move_to(c, Zone::Battlefield);
-                self.obj_mut(c).tapped = true;
+                self.w4bugs16_put_tapped(c);
                 self.draw(p);
                 if self.players[p].hand.iter().any(|&x| self.def_of(x).types.land) {
                     self.ask(p, Decision::LandTappedDrawRepeat);
@@ -26655,7 +26736,7 @@ impl Game {
             (Decision::LandTappedDrawRepeat, Action::No) => {}
             (Decision::BasicFromHandTapped, Action::Pick(c)) => {
                 self.move_to(c, Zone::Battlefield);
-                self.obj_mut(c).tapped = true;
+                self.w4bugs16_put_tapped(c);
             }
             (Decision::BasicFromHandTapped, Action::No) => {}
             (Decision::SneakAttack, Action::Pick(c)) => {
@@ -26713,7 +26794,7 @@ impl Game {
             (Decision::LandsFromHand, choice) => {
                 if let Action::Pick(land) = choice {
                     self.move_to(land, Zone::Battlefield);
-                    self.obj_mut(land).tapped = true;
+                    self.w4bugs16_put_tapped(land);
                     if self.players[p].hand.iter().any(|&x| self.def_of(x).types.land) {
                         self.ask(p, Decision::LandsFromHand);
                     }
@@ -27016,12 +27097,12 @@ impl Game {
             (Decision::PickVoidCard, _) => {}
             (Decision::LandFromHandTapped, Action::Pick(c)) => {
                 self.move_to(c, Zone::Battlefield);
-                self.obj_mut(c).tapped = true;
+                self.w4bugs16_put_tapped(c);
             }
             (Decision::LandFromHandTapped, _) => {}
             (Decision::LandOrCreatureFromHandTapped { .. }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Battlefield);
-                self.obj_mut(c).tapped = true;
+                self.w4bugs16_put_tapped(c);
             }
             (Decision::LandOrCreatureFromHandTapped { .. }, _) => {}
             (Decision::ManifestDread { cards }, Action::Pick(c)) => {
@@ -27075,7 +27156,7 @@ impl Game {
                 let tapped = self.grpc.hand_mv_cap.take().is_some(); // Anticausal Vestige (game/gr_pc6.rs)
                 self.move_to(c, Zone::Battlefield);
                 if tapped && self.obj(c).zone == Zone::Battlefield {
-                    self.obj_mut(c).tapped = true;
+                    self.w4bugs16_put_tapped(c);
                 }
                 let more = self.players[p]
                     .hand
@@ -27232,7 +27313,7 @@ impl Game {
             (Decision::ReturnAnotherPermanentCard { .. }, _) => {}
             (Decision::BasicsTappedUpTo { left, next }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Battlefield);
-                self.obj_mut(c).tapped = true;
+                self.w4bugs16_put_tapped(c);
                 if left > 1 && !self.library_matches(p, SearchFor::BasicLand).is_empty() {
                     self.ask(p, Decision::BasicsTappedUpTo { left: left - 1, next });
                 } else {
@@ -28932,6 +29013,9 @@ impl Game {
     /// CR 608.2c: effects happen in the order written; illegal targets are skipped (CR 608.2b).
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
+        if self.w4bugs28_new_source && self.w4bugs28_skips(item, &e) {
+            return; // "this creature" is no longer there (game/w4c_bugs28.rs)
+        }
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
             return; // lane PC's cards at more than two players (game/mp_pc.rs)
@@ -29392,7 +29476,9 @@ impl Game {
                 }
             }
             Effect::CountersSelf { n } => {
-                self.add_counters(src, n);
+                if self.still_same_source(item) {
+                    self.add_counters(src, n);
+                }
             }
             Effect::AdaptSelf(n) => {
                 // Biomancer's Familiar: as though it had no +1/+1 counters.
@@ -30466,7 +30552,7 @@ impl Game {
                     .collect();
                 for c in lands {
                     self.move_to(c, Zone::Battlefield);
-                    self.obj_mut(c).tapped = true;
+                    self.w4bugs16_put_tapped(c);
                 }
             }
             Effect::InsectOrCopyWithSixLands { def } => {
@@ -30539,6 +30625,8 @@ impl Game {
                     );
                 }
             }
+            // It has transformed since this ability was put on the stack (CR 701.27g).
+            Effect::TransformSelf if !self.w4ca2_may_turn(item) => {}
             Effect::TransformSelf => {
                 let d = &self.defs[self.obj(src).def];
                 if self.obj(src).zone == Zone::Battlefield && d.back.is_some() {
@@ -30636,7 +30724,7 @@ impl Game {
                     .collect();
                 for c in lands {
                     self.move_to(c, Zone::Battlefield);
-                    self.obj_mut(c).tapped = true;
+                    self.w4bugs16_put_tapped(c);
                 }
             }
             Effect::Energy(n) => {
@@ -33371,14 +33459,10 @@ impl Game {
                 }
             }
             Effect::DamageEqualSourcePower(n) => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
-                if let Some(id) = Game::slot_object(item, legal, n) {
+                let power = self.w4bugs16_power_of(src, item.source_zcc);
+                if let Some(target) = Game::w4bugs16_target(item, legal, n) {
                     if power > 0 {
-                        self.deal_damage(src, Target::Object(id), power);
+                        self.deal_damage(src, target, power);
                     }
                 }
             }
@@ -33540,6 +33624,7 @@ impl Game {
                 if self.obj(src).zone == Zone::Graveyard {
                     self.move_to(src, Zone::Battlefield);
                     self.obj_mut(src).tapped = true;
+                    self.w4bugs16_source_moved(src); // Gallia's counter
                 }
             }
             Effect::ReturnSelfFromGraveyard => {
@@ -34160,10 +34245,10 @@ impl Game {
             }
             Effect::DoubleCounters(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    // "each kind of counter": +1/+1 and stun counters.
                     let c = self.obj(id).counters;
-                    self.obj_mut(id).stun *= 2;
-                    self.add_counters(id, c);
+                    if c > 0 {
+                        self.add_counters(id, c); // only +1/+1 counters (CR 122.1, 701.10e)
+                    }
                 }
             }
             Effect::GainLifeAmount => {
@@ -34606,7 +34691,7 @@ impl Game {
                 for _ in 0..n {
                     self.create_token(item.controller, def);
                     for t in self.last_created.clone() {
-                        self.obj_mut(t).tapped = tapped;
+                        self.obj_mut(t).tapped |= tapped; // else as it entered (Authority of the Consuls)
                     }
                 }
             }
@@ -34833,7 +34918,7 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     if self.obj(id).zone == Zone::Graveyard {
                         self.move_to(id, Zone::Battlefield);
-                        self.obj_mut(id).tapped = true;
+                        self.w4bugs16_put_tapped(id);
                     }
                 }
             }
@@ -35021,22 +35106,18 @@ impl Game {
                     self.ask(p, Decision::ReturnOwnLand);
                 }
             }
-            Effect::DamageEqualSlotPower { from, to } => {
-                let Some(Chosen::Object(a, _)) = item.targets.get(from as usize).copied() else {
+            Effect::DamageEqualSlotPower { from, to } | Effect::W4Bugs16DamageSlotPower { from, to } => {
+                let Some(Chosen::Object(a, zcc)) = item.targets.get(from as usize).copied() else {
                     return;
                 };
-                let power = if self.obj(a).zone == Zone::Battlefield {
-                    self.power(a)
-                } else {
-                    self.obj(a).last_power // CR 608.2h: last known information
+                let power = self.w4bugs16_power_of(a, Some(zcc));
+                let Some(target) = Game::w4bugs16_target(item, legal, to) else {
+                    return;
                 };
-                let target = match item.targets.get(to as usize) {
-                    Some(&Chosen::Object(b, _)) if legal[to as usize] => Target::Object(b),
-                    Some(&Chosen::Player(q)) if legal[to as usize] => Target::Player(q),
-                    _ => return,
-                };
+                // "It deals damage" (Warstorm Surge) or "this creature deals damage" (Terror of the Peaks).
+                let it_deals = matches!(e, Effect::DamageEqualSlotPower { .. });
                 if power > 0 {
-                    self.deal_damage(a, target, power);
+                    self.deal_damage(if it_deals { a } else { src }, target, power);
                 }
             }
             Effect::ActivePlayerDraws(n) => {
@@ -35650,6 +35731,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cActcost(e) => self.w4ca_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
@@ -39522,7 +39604,7 @@ impl Game {
             Some(Condition::ControlLandsWithDifferentNamesAtLeast(n)) => {
                 let mut names: Vec<&str> = self
                     .permanents(controller)
-                    .filter(|&x| self.types_of(x).land)
+                    .filter(|&x| self.types_of(x).land && !self.obj(x).face_down) // no name: CR 708.2a
                     .map(|x| self.def_of(x).name.as_str())
                     .collect();
                 names.sort_unstable();
@@ -40382,6 +40464,10 @@ impl Game {
                     return;
                 }
             }
+            // After Vesuva's choice, which can have it enter tapped as well: one question.
+            if !self.w4bugs16.asks.is_empty() && self.w4bugs16_ask_enters_untapped(p) {
+                return; // a land that would enter tapped under Spelunking (game/w4c_bugs16.rs)
+            }
             // Riot (Rhythm of the Wild): the counter-or-haste choice, just after the creature entered.
             while !self.riot_pending.is_empty() {
                 let (c, z) = self.riot_pending.remove(0);
@@ -40424,6 +40510,7 @@ impl Game {
             return;
         }
         self.passes = if self.triggered.is_empty() { self.passes } else { 0 };
+        self.w4bugs16.together.clear();
         self.pending = Pending::Priority(p);
     }
 
