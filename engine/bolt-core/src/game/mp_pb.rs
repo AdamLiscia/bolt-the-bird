@@ -20,6 +20,8 @@ use crate::effect::MpPbEffect;
 pub struct MpPbState {
     /// Stalking Leonin: (the Leonin, its zcc, the opponent chosen as it entered).
     pub chosen: Vec<(ObjId, u32, PlayerId)>,
+    /// Who knows each of `chosen` (game/w4c_hidden2.rs).
+    pub secrets: Vec<super::w4c_hidden2::W4cHidden2Secret>,
     /// Mob Verdict while its votes are cast: (voter, the player they voted for), in voting order.
     pub votes: Vec<(PlayerId, PlayerId)>,
 }
@@ -170,17 +172,13 @@ impl Game {
                 let zcc = self.obj(src).zcc;
                 self.mppb.chosen.retain(|x| x.0 != src);
                 self.mppb.chosen.push((src, zcc, q));
+                self.w4c_hidden2_chosen(p, src, zcc); // game/w4c_hidden2.rs
             }
             MpPbEffect::ExileSlotIfChosenPlayers(slot) => {
-                // "Reveal the player you chose": revealed as the ability resolves (game/mp_md.rs).
-                if self.n_players() > 2 {
-                    let zcc = self.obj(src).zcc;
-                    if let Some(&(_, _, q)) = self.mppb.chosen.iter().find(|x| x.0 == src && x.1 == zcc) {
-                        self.mpmd_reveal_one(src, p, SecretChoice::Player(q));
-                    }
-                }
+                // "Reveal the player you chose" was its cost (game/w4c_hidden2.rs).
                 if let Some(x) = Game::slot_object(item, legal, slot) {
-                    if self.mppb_leonin_chose(src, x) {
+                    // Two players: always (the only opponent).
+                    if self.n_players() <= 2 || item.about == Some(self.obj(x).controller) {
                         self.run_effect(item, legal, Effect::Exile(slot));
                     }
                 }
@@ -259,19 +257,6 @@ impl Game {
         for _ in 0..mine {
             self.draw(p);
         }
-    }
-
-    /// Stalking Leonin, more than two players: whether `x` is controlled by the opponent chosen
-    /// as `leonin` entered. Two players: always (the only opponent).
-    pub(super) fn mppb_leonin_chose(&self, leonin: ObjId, x: ObjId) -> bool {
-        if self.n_players() <= 2 {
-            return true;
-        }
-        let zcc = self.obj(leonin).zcc;
-        self.mppb
-            .chosen
-            .iter()
-            .any(|&(l, z, q)| l == leonin && z == zcc && self.obj(x).controller == q)
     }
 
     /// The lane PB target words (`Filter::mppb_*`) for `x`, in a slot of `item`'s ability. Two

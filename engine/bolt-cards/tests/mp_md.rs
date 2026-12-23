@@ -317,7 +317,7 @@ fn malik_hides_the_first_choice_from_the_second_chooser() {
 }
 
 #[test]
-fn stalking_leonin_keeps_its_choice_secret_until_the_ability_resolves() {
+fn stalking_leonin_keeps_its_choice_secret_until_the_ability_is_activated() {
     for seats in [3, 4] {
         let mut g = table(seats);
         g.multi_combat = true;
@@ -330,7 +330,7 @@ fn stalking_leonin_keeps_its_choice_secret_until_the_ability_resolves() {
         );
         assert_eq!(r.asked, vec![0]);
         assert!(revealed(&r.events).is_empty(), "chosen, still secret");
-        // Seat 2 attacks seat 0; the ability reveals seat 2 and exiles the attacker.
+        // Seat 2 attacks seat 0; the ability's cost reveals seat 2, and it exiles the attacker.
         let bear = put(&mut g, 2, "Grizzly Bears");
         g.start_turn(4, 2);
         let mut events = Vec::new();
@@ -347,14 +347,15 @@ fn stalking_leonin_keeps_its_choice_secret_until_the_ability_resolves() {
             events.extend(act(&mut g, Action::PassPriority));
         }
         assert!(revealed(&events).is_empty());
-        act(&mut g, Action::Activate(leonin, 0));
-        act(&mut g, Action::Target(Target::Object(bear)));
-        let r = round(&mut g, Action::PassPriority, &[], &none);
+        let mut paid = act(&mut g, Action::Activate(leonin, 0));
+        paid.extend(act(&mut g, Action::Target(Target::Object(bear))));
         assert_eq!(
-            revealed(&r.events),
+            revealed(&paid),
             vec![(0, SecretChoice::Player(2))],
             "{seats} seats"
         );
+        let r = round(&mut g, Action::PassPriority, &[], &none);
+        assert!(revealed(&r.events).is_empty(), "once");
         assert_eq!(g.obj(bear).zone, Zone::Exile);
     }
 }
