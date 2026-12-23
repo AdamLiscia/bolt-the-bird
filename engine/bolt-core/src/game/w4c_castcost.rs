@@ -27,6 +27,10 @@
 //!   `Action::CastWith` naming the creature or the card, or `Action::Cast` for the life.
 //! - `Activated::w4c_exile_x_graveyard`: "Exile X cards from your graveyard" in an ability's cost.
 //!
+//! A spell cast from a graveyard (or exile) with another card's permission, by an action that says
+//! only which permission (Karador, Muldrotha, Underworld Breach), is asked first how its additional
+//! costs of this lane and lane addcost are paid ([`W4cAddcostAsk::AdditionalCost`]; CR 601.2b).
+//!
 //! What is asked as a spell is cast comes before the objects and targets (CR 601.2b), and only
 //! answers that leave the rest of the cost payable are offered.
 
@@ -77,6 +81,10 @@ pub struct W4cCastcostExt {
 #[derive(Clone, Debug)]
 struct Steps {
     card: ObjId,
+    /// How its additional costs are paid is settled: its action said so, or it was asked.
+    way: bool,
+    /// The other graveyard cards Underworld Breach's escape has still to exile.
+    escape: usize,
     x_asked: bool,
     /// Life equal to its mana value rather than its mana cost.
     life: Option<bool>,
@@ -101,6 +109,8 @@ impl Steps {
     fn new(card: ObjId) -> Steps {
         Steps {
             card,
+            way: false,
+            escape: 0,
             x_asked: false,
             life: None,
             zero: None,
@@ -142,10 +152,16 @@ enum Asking {
 pub struct W4cCastcostState {
     steps: Option<Steps>,
     asking: Option<Asking>,
+    /// The card (and its zone-change count) being cast by an action that doesn't say how its
+    /// additional costs are paid.
+    unsaid: Option<(ObjId, u32)>,
     /// (player, turn, the spells they had cast then): their next spell may be paid with life.
     next_for_life: Vec<(PlayerId, u32, u32)>,
     /// (player, turn) of a noncreature permanent of theirs an opponent's spell or ability destroyed.
     destroyed: Vec<(PlayerId, u32)>,
+    /// (permanent, turn, whether it was a creature) of each that left the battlefield this turn, as
+    /// it last existed there.
+    left: Vec<(ObjId, u32, bool)>,
     /// The cards picked for the cost of the ability being activated.
     exiling: Option<(ObjId, Vec<ObjId>)>,
     /// (player, turn, whether it was historic, whether it was a nonlegendary artifact) of each spell
@@ -371,8 +387,161 @@ impl Game {
         g.mode_affordable(p, c, mode)
     }
 
+    // ------------------------------------------------------------------ cast with a permission
+
+    /// `action` is about to be done: whether it casts a card with a permission and says no more.
+    pub(super) fn w4cc_note_action(&mut self, action: Action) {
+        if !matches!(self.pending, Pending::Priority(_) | Pending::FreeCast(_)) {
+            return; // an answer: the cast goes on
+        }
+        self.w4ac.castcost.unsaid = match action {
+            Action::CastFromGraveyardAs(c, t) if t < W3CE_WAY && t != DISTURB_CAST => {
+                Some((c, self.obj(c).zcc))
+            }
+            Action::CastFromGraveyard(c) => Some((c, self.obj(c).zcc)),
+            _ => None,
+        };
+    }
+
+    /// Whether `c` is being cast by such an action, or could be and by no other: where other casts
+    /// of it are offered, each names what it pays with.
+    fn w4cc_unsaid(&self, p: PlayerId, c: ObjId) -> bool {
+        let o = self.obj(c);
+        let there =
+            o.zone == Zone::Graveyard || (o.zone == Zone::Exile && self.dissident_cast_counters(p, c) > 0);
+        self.w4cc().unsaid == Some((c, o.zcc))
+            || (there
+                && !o.cast_free
+                && self.w3ce_way_of(c).is_none()
+                && !self.graveyard_cast_permitted(p, c, self.spells_cast[p] == 0)
+                && !self.casts_from_any_graveyard(p, c))
+    }
+
+    /// `mode`, with the additional costs of `c` paid as the answer `a` says.
+    fn w4cc_paying(&self, c: ObjId, mode: CastMode, a: Action) -> CastMode {
+        let additional = self.def_of(c).mana_ext.w4c_addcost.additional;
+        match a {
+            Action::Pick(x) => CastMode {
+                extra: Some(x),
+                kicked: matches!(additional, W4cAdditional::Kicker(_)),
+                ..mode
+            },
+            Action::Amount(x) => CastMode { x, ..mode },
+            _ => mode,
+        }
+    }
+
+    /// The ways to pay the additional costs of `c`, cast in `mode` with a permission, that it has
+    /// targets for, whether or not `p` can pay them. Empty: there's nothing to choose, now or ever.
+    fn w4cc_ways(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Vec<(Action, CastMode)> {
+        let settled =
+            mode.alt || mode.flashback || mode.kicked || mode.extra.is_some() || mode.mode.is_some();
+        if settled || self.obj(c).zone == Zone::Stack {
+            return Vec::new();
+        }
+        let d = self.def_of(c);
+        let mut pays = match d.mana_ext.w4c_addcost.additional {
+            W4cAdditional::Or(o, _) | W4cAdditional::Kicker(o) | W4cAdditional::May(o) => vec![o.pay],
+            _ => Vec::new(),
+        };
+        if ext(d).sacrifice_discard_or_life > 0 {
+            pays.push(W4cPay::Sacrifice(W4cPermanents::Creature));
+            pays.push(W4cPay::Discard { land: false });
+        }
+        let mut v: Vec<Action> = pays
+            .into_iter()
+            .flat_map(|pay| self.w4ac_objects(p, c, pay))
+            .map(Action::Pick)
+            .collect();
+        if !v.is_empty() {
+            v.insert(0, Action::No);
+        } else if d.cost.x == 0 && mode.x == 0 {
+            // (An {X} in its mana cost is another number, chosen on its own.)
+            let most = self.w4cc_most_times(p, c);
+            if most > 0 {
+                v.extend((0..=most).map(Action::Amount));
+            }
+        }
+        v.into_iter()
+            .map(|a| (a, self.w4cc_paying(c, mode, a)))
+            .filter(|(_, m)| self.w4ac_x_targets_ok(p, c, m.x) && self.mode_can_target(p, c, *m))
+            .collect()
+    }
+
+    /// The most times a cost of `c` paid any number of times could be, for the objects there are.
+    fn w4cc_most_times(&self, p: PlayerId, c: ObjId) -> u8 {
+        let d = self.def_of(c);
+        let own = &d.mana_ext.w4c_addcost;
+        let (pay, each) = match (own.additional, ext(d).squad) {
+            (W4cAdditional::Must(o), _) if o.count == W4cCount::X => (Some(o.pay), 1),
+            (_, Some((pay, n))) => (Some(pay), n.max(1)),
+            _ => (None, 1),
+        };
+        let times = if let Some(pay) = pay {
+            self.w4ac_objects(p, c, pay).len() / each as usize
+        } else if own.kicker_x {
+            self.untapped_sources(p).len()
+                + self.players[p].pool.len()
+                + self.convoke_sources(p, None, PayFor::Spell(c)).len()
+        } else {
+            self.w4cc_times(p, c)
+        };
+        times.min(MOST as usize) as u8
+    }
+
+    /// Whether `p` can pay for `c` in one of `ways`, with `escape` other cards still to be exiled.
+    fn w4cc_some_way(&self, p: PlayerId, c: ObjId, ways: &[(Action, CastMode)], escape: usize) -> bool {
+        let known = self.w4cc_steps(c).cloned().unwrap_or_else(|| Steps::new(c));
+        let s = Steps {
+            way: true,
+            escape,
+            ..known
+        };
+        ways.iter().any(|(_, m)| self.w4cc_payable(p, *m, s.clone()))
+    }
+
+    /// The graveyard cards the escape Underworld Breach gives `card` has still to exile.
+    pub(super) fn w4cc_escape_takes(&self, card: ObjId) -> usize {
+        self.w4cc_steps(card).map_or(0, |s| s.escape)
+    }
+
+    /// Whether `c` can be paid for with Underworld Breach's `n` cards exiled too.
+    pub(super) fn w4cc_breach_payable(&self, p: PlayerId, c: ObjId, n: u8) -> bool {
+        let ways = self.w4cc_ways(p, c, CastMode::default());
+        ways.is_empty() || self.w4cc_some_way(p, c, &ways, n as usize)
+    }
+
+    /// Whether Underworld Breach's escape of `card` can exile `x` next, after `chosen`, and leave
+    /// what the spell's own costs need.
+    pub(super) fn w4cc_breach_can_exile(
+        &self,
+        p: PlayerId,
+        card: ObjId,
+        mode: CastMode,
+        chosen: &[ObjId],
+        x: ObjId,
+    ) -> bool {
+        if self.def_of(card).cost.x > 0 || self.w4cc_ways(p, card, mode).is_empty() {
+            return true;
+        }
+        let left = (self.breach_exile_count(p) as usize).saturating_sub(chosen.len() + 1);
+        let mut g = self.clone();
+        g.players[p].graveyard.retain(|c| *c != x && !chosen.contains(c));
+        let ways = g.w4cc_ways(p, card, mode);
+        if ways.is_empty() {
+            return g.mode_affordable(p, card, mode); // only the plain way is left
+        }
+        g.w4cc_some_way(p, card, &ways, left)
+    }
+
     /// `mode_affordable` while the next spell may be paid with life; `None` when it's not up to that.
     pub(super) fn w4cc_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Option<bool> {
+        if !self.w4cc_steps(c).is_some_and(|s| s.way) && self.w4cc_unsaid(p, c) {
+            let ways = self.w4cc_ways(p, c, mode);
+            if !ways.is_empty() {
+                return Some(self.w4cc_some_way(p, c, &ways, 0));
+            }
+        }
         let noted = self.w4cc_steps(c).is_some_and(|s| s.face_down);
         if self.w4cc_face_down(c, mode) && !noted && self.w4cc_historic_convoke(p, c) {
             let s = self.w4cc_steps(c).cloned();
@@ -420,6 +589,26 @@ impl Game {
         let known = self.w4ac.castcost.steps.take().filter(|s| s.card == card);
         let mut s = known.unwrap_or_else(|| Steps::new(card));
         s.face_down = self.w4cc_face_down(card, mode);
+        if !s.way {
+            s.way = true;
+            let unsaid = self.w4cc().unsaid == Some((card, self.obj(card).zcc));
+            let mut ways = if unsaid {
+                self.w4cc_ways(p, card, mode)
+            } else {
+                Vec::new()
+            };
+            ways.retain(|(_, m)| self.w4cc_payable(p, *m, s.clone()));
+            if ways.len() > 1 {
+                self.w4ac.castcost.steps = Some(s);
+                let options = ways.into_iter().map(|w| w.0).collect();
+                return self.w4cc_step(p, card, mode, W4cAddcostAsk::AdditionalCost, options);
+            }
+            if let Some(&(_, only)) = ways.first().filter(|w| w.1 != mode) {
+                self.w4ac.castcost.steps = Some(s);
+                self.cast(p, card, only);
+                return true;
+            }
+        }
         if e.overload_x && mode.alt && !s.x_asked {
             s.x_asked = true;
             self.w4ac.castcost.steps = Some(s);
@@ -714,9 +903,15 @@ impl Game {
         };
         match (asking, a) {
             (Asking::Step { card, mode, what, .. }, a) => {
+                let mode = if what == W4cAddcostAsk::AdditionalCost {
+                    self.w4cc_paying(card, mode, a)
+                } else {
+                    mode
+                };
                 let mut pair = Vec::new();
                 if let Some(s) = self.w4ac.castcost.steps.as_mut() {
                     match (what, a) {
+                        (W4cAddcostAsk::AdditionalCost, _) => {} // (`mode` says it)
                         (W4cAddcostAsk::LifeInstead, a) => s.life = Some(a == Action::Yes),
                         (W4cAddcostAsk::ZeroInstead, a) => s.zero = Some(a == Action::Yes),
                         (W4cAddcostAsk::Kickers, Action::Mode(k)) => s.kicks = Some(k),
@@ -917,10 +1112,10 @@ impl Game {
 
     // ------------------------------------------------------------------ the actions offered
 
-    /// The ways to cast `c` this lane adds.
-    pub(super) fn w4cc_added_modes(&self, p: PlayerId, c: ObjId, v: &mut Vec<(Action, CastMode)>) {
+    /// The most times `c`'s replicate cost, or its cost for a reduction, could be paid.
+    fn w4cc_times(&self, p: PlayerId, c: ObjId) -> usize {
         let e = ext(self.def_of(c));
-        let times = if let Some(pay) = e.replicate {
+        if let Some(pay) = e.replicate {
             self.w4ac_objects(p, c, pay).len()
         } else if e.counters_less > 0 {
             self.w4cc_counters_left(p, &[], usize::MAX).len()
@@ -928,7 +1123,13 @@ impl Game {
             self.w4ac_objects(p, c, W4cPay::ExileCreatureFromGraveyard).len()
         } else {
             0
-        };
+        }
+    }
+
+    /// The ways to cast `c` this lane adds.
+    pub(super) fn w4cc_added_modes(&self, p: PlayerId, c: ObjId, v: &mut Vec<(Action, CastMode)>) {
+        let e = ext(self.def_of(c));
+        let times = self.w4cc_times(p, c);
         for x in 1..=times.min(MOST as usize) as u8 {
             let mode = CastMode {
                 x,
@@ -994,6 +1195,21 @@ impl Game {
         let turn = self.turn;
         self.w4ac.castcost.destroyed.retain(|e| e.1 == turn);
         self.w4ac.castcost.destroyed.push((p, turn));
+    }
+
+    /// `id` is about to leave the battlefield.
+    pub(super) fn w4cc_leaving(&mut self, id: ObjId) {
+        let (turn, creature) = (self.turn, self.types_of(id).creature);
+        let left = &mut self.w4ac.castcost.left;
+        left.retain(|e| e.1 == turn && e.0 != id);
+        left.push((id, turn, creature));
+    }
+
+    /// Whether the permanent `id`, just sacrificed, was a creature then: "whenever you sacrifice"
+    /// looks back in time (CR 603.10a).
+    pub(super) fn w4cc_was_creature(&self, id: ObjId) -> bool {
+        let noted = self.w4cc().left.iter().find(|e| e.0 == id);
+        noted.map_or_else(|| self.types_of(id).creature, |e| e.2)
     }
 
     // ------------------------------------------------------------------ an ability's cost

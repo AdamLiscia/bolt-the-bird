@@ -1580,6 +1580,431 @@ fn rooftop_storm_doesnt_pay_for_an_escape() {
     assert_eq!((zone(&g, card), tapped_lands(&g, 0)), (Zone::Battlefield, 4));
 }
 
+// ---------------------------------------------------------------- one card, one cost (CR 601.2h)
+
+/// Discards `p`'s hand without a trace, so that only what the test adds can pay.
+fn empty_hand(g: &mut Game, p: usize) {
+    for x in std::mem::take(&mut g.players[p].hand) {
+        g.objects[x.0 as usize].zone = Zone::Exile;
+        g.exile.push(x);
+    }
+}
+
+/// Leaves `p` only `n` untapped Swamps.
+fn leave_swamps(g: &mut Game, p: usize, n: usize) {
+    leave_each(g, p, 0);
+    for x in named(g, p, "Swamp").into_iter().take(n) {
+        g.objects[x.0 as usize].tapped = false;
+    }
+}
+
+fn most_to_delve(g: &Game) -> Option<u8> {
+    match &g.decision {
+        Some(Decision::ChooseDelve { max, .. }) => Some(*max),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_card_exiled_for_the_spell_isnt_delved_too() {
+    // (the spell, its CastX count, the cards it exiles, the lands left to tap with one card delved)
+    let cards = [
+        ("Gorex, the Tombshell", 2, 2, 3),
+        ("Ruthless Radrat", 1, 4, 2),
+        ("Redemptor Dreadnought", 0, 1, 4),
+        ("Skaab Ruinator", 0, 3, 2),
+        ("Soaring Stoneglider", 0, 2, 2),
+    ];
+    for n in [2, 4] {
+        for (name, x, used, lands) in cards {
+            let mut g = multi(n);
+            put(&mut g, 0, "Teval, Arbiter of Virtue");
+            let card = hand(&mut g, 0, name);
+            let dead: Vec<ObjId> = (0..used + 2)
+                .map(|_| graveyard(&mut g, 0, "Grizzly Bears"))
+                .collect();
+            let way = if x > 0 {
+                Action::CastX(card, x)
+            } else {
+                Action::CastWith(card, dead[0])
+            };
+            act(&mut g, way);
+            for &d in &dead {
+                if asked(&g) == Some(W4cAddcostAsk::ExileFromGraveyard) && can(&g, Action::Pick(d)) {
+                    act(&mut g, Action::Pick(d));
+                }
+            }
+            let most = most_to_delve(&g).unwrap_or_else(|| panic!("{name}: {:?}", g.decision));
+            assert!(most <= 2, "{name}, {n} seats: {most} of the two cards left");
+            act(&mut g, Action::Amount(1));
+            assert!(
+                dead[..used].iter().all(|&d| !can(&g, Action::Pick(d))),
+                "{name}, {n} seats: spoken for"
+            );
+            act(&mut g, Action::Pick(dead[used + 1]));
+            settle(&mut g);
+            assert_eq!(zone(&g, card), Zone::Battlefield, "{name}, {n} seats");
+            assert_eq!(g.players[0].graveyard, vec![dead[used]], "{name}, {n} seats");
+            assert_eq!(tapped_lands(&g, 0), lands, "{name}, {n} seats");
+        }
+    }
+}
+
+#[test]
+fn with_every_card_exiled_for_the_spell_there_is_nothing_to_delve() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Teval, Arbiter of Virtue");
+        let card = hand(&mut g, 0, "Gorex, the Tombshell");
+        for _ in 0..2 {
+            graveyard(&mut g, 0, "Grizzly Bears");
+        }
+        act(&mut g, Action::CastX(card, 2));
+        assert_eq!(most_to_delve(&g), None, "{n} seats");
+        settle(&mut g);
+        assert_eq!((zone(&g, card), tapped_lands(&g, 0)), (Zone::Battlefield, 4));
+    }
+}
+
+// ---------------------------------------------------------------- with another card's permission
+
+/// Begins to cast `card` from seat 0's graveyard with another card's permission. Underworld Breach's
+/// three cards are the first ones offered.
+fn from_graveyard(g: &mut Game, card: ObjId) {
+    let way = permitted(g, card).expect("a permission to cast it");
+    act(g, way);
+    while matches!(g.decision, Some(Decision::EscapeExile { .. })) {
+        let a = first(g);
+        act(g, a);
+    }
+}
+
+fn permitted(g: &Game, card: ObjId) -> Option<Action> {
+    g.legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::CastFromGraveyardAs(c, _) | Action::CastFromGraveyard(c) if *c == card))
+}
+
+const PERMISSIONS: [&str; 3] = [
+    "Karador, Ghost Chieftain",
+    "Muldrotha, the Gravetide",
+    "Underworld Breach",
+];
+
+#[test]
+fn dusk_mangler_asks_how_to_pay_from_the_graveyard() {
+    for n in [2, 4] {
+        for permission in PERMISSIONS {
+            for way in 0..3 {
+                let mut g = multi(n);
+                put(&mut g, 0, permission);
+                let bear = put(&mut g, 0, "Grizzly Bears");
+                let ring = hand(&mut g, 0, "Sol Ring");
+                for _ in 0..3 {
+                    graveyard(&mut g, 0, "Sol Ring");
+                }
+                let card = graveyard(&mut g, 0, "Dusk Mangler");
+                from_graveyard(&mut g, card);
+                let at = format!("{permission}, {n} seats");
+                assert_eq!(asked(&g), Some(W4cAddcostAsk::AdditionalCost), "{at}");
+                let ways = [Action::Pick(bear), Action::Pick(ring), Action::No];
+                assert!(ways.iter().all(|&a| can(&g, a)), "{at}: {:?}", g.legal_actions());
+                assert!(!can(&g, Action::Pick(card)));
+                act(&mut g, ways[way]);
+                assert_eq!(zone(&g, bear) == Zone::Graveyard, way == 0, "{at}");
+                assert_eq!(zone(&g, ring) == Zone::Graveyard, way == 1, "{at}");
+                assert_eq!(life(&g)[0], if way == 2 { 36 } else { 40 }, "{at}");
+                settle(&mut g);
+                assert_eq!(zone(&g, card), Zone::Battlefield, "{at}");
+                assert!((1..n).all(|q| life(&g)[q] == 36), "{at}");
+            }
+        }
+    }
+}
+
+#[test]
+fn dusk_mangler_from_the_graveyard_with_too_little_life() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Underworld Breach");
+        empty_hand(&mut g, 0);
+        for _ in 0..3 {
+            graveyard(&mut g, 0, "Sol Ring");
+        }
+        let card = graveyard(&mut g, 0, "Dusk Mangler");
+        g.players[0].life = 3;
+        assert_eq!(permitted(&g, card), None, "CR 119.4");
+        let ring = hand(&mut g, 0, "Sol Ring");
+        let mut one = g.clone();
+        from_graveyard(&mut one, card);
+        assert_eq!(asked(&one), None, "one way to pay");
+        assert_eq!((zone(&one, ring), life(&one)[0]), (Zone::Graveyard, 3));
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        from_graveyard(&mut g, card);
+        assert!(can(&g, Action::Pick(ring)) && can(&g, Action::Pick(bear)) && !can(&g, Action::No));
+    }
+}
+
+#[test]
+fn gorex_exiles_creature_cards_from_the_graveyard_he_is_cast_from() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Karador, Ghost Chieftain");
+        let card = graveyard(&mut g, 0, "Gorex, the Tombshell");
+        let dead: Vec<ObjId> = (0..3).map(|_| graveyard(&mut g, 0, "Grizzly Bears")).collect();
+        graveyard(&mut g, 0, "Sol Ring");
+        let amounts = |k: std::ops::RangeInclusive<u8>| k.map(Action::Amount).collect::<Vec<_>>();
+        let mut poor = g.clone();
+        from_graveyard(&mut g, card);
+        assert_eq!(asked(&g), Some(W4cAddcostAsk::AdditionalCost));
+        assert_eq!(g.legal_actions(), amounts(0..=3), "creature cards, not himself");
+        act(&mut g, Action::Amount(2));
+        assert_eq!(asked(&g), Some(W4cAddcostAsk::ExileFromGraveyard));
+        run(&mut g, picks_then(&[dead[0], dead[2]], first));
+        assert_eq!((zone(&g, card), tapped_lands(&g, 0)), (Zone::Battlefield, 4));
+        let left = [0, 1, 2].map(|i| zone(&g, dead[i]) == Zone::Graveyard);
+        assert_eq!(left, [false, true, false]);
+        // With four Swamps he has to cost at least {4} less.
+        leave_swamps(&mut poor, 0, 4);
+        let mut fewer = poor.clone();
+        from_graveyard(&mut poor, card);
+        assert_eq!(poor.legal_actions(), amounts(2..=3), "{n} seats");
+        leave_swamps(&mut fewer, 0, 1);
+        assert_eq!(permitted(&fewer, card), None);
+    }
+}
+
+#[test]
+fn underworld_breach_leaves_gorex_the_cards_he_needs() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Underworld Breach");
+        let card = graveyard(&mut g, 0, "Gorex, the Tombshell");
+        let dead: Vec<ObjId> = (0..2).map(|_| graveyard(&mut g, 0, "Grizzly Bears")).collect();
+        for _ in 0..2 {
+            graveyard(&mut g, 0, "Sol Ring");
+        }
+        leave_swamps(&mut g, 0, 4);
+        assert_eq!(permitted(&g, card), None, "three for the escape, two for him");
+        graveyard(&mut g, 0, "Sol Ring");
+        let way = permitted(&g, card).expect("five other cards");
+        act(&mut g, way);
+        assert!(dead.iter().all(|&d| !can(&g, Action::Pick(d))), "{n} seats");
+        for _ in 0..3 {
+            let a = first(&g);
+            act(&mut g, a);
+        }
+        settle(&mut g);
+        assert_eq!((zone(&g, card), tapped_lands(&g, 0)), (Zone::Battlefield, 25));
+        assert!(dead.iter().all(|&d| zone(&g, d) == Zone::Exile));
+    }
+}
+
+#[test]
+fn hierophant_bio_titan_removes_counters_from_the_graveyard_too() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Muldrotha, the Gravetide");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        g.objects[bear.0 as usize].counters = 3;
+        let card = graveyard(&mut g, 0, "Hierophant Bio-Titan");
+        from_graveyard(&mut g, card);
+        assert_eq!(asked(&g), Some(W4cAddcostAsk::AdditionalCost));
+        assert_eq!(g.legal_actions(), (0..=3).map(Action::Amount).collect::<Vec<_>>());
+        act(&mut g, Action::Amount(2));
+        settle(&mut g);
+        assert_eq!((zone(&g, card), tapped_lands(&g, 0)), (Zone::Battlefield, 8));
+        assert_eq!(counters(&g, bear), 1, "{n} seats");
+    }
+}
+
+#[test]
+fn redemptor_dreadnought_may_exile_a_card_from_the_graveyard_too() {
+    for n in [2, 4] {
+        for exiled in [true, false] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Muldrotha, the Gravetide");
+            let angel = graveyard(&mut g, 0, "Serra Angel");
+            let ring = graveyard(&mut g, 0, "Sol Ring");
+            let card = graveyard(&mut g, 0, "Redemptor Dreadnought");
+            from_graveyard(&mut g, card);
+            assert_eq!(asked(&g), Some(W4cAddcostAsk::AdditionalCost));
+            assert!(can(&g, Action::No) && !can(&g, Action::Pick(ring)) && !can(&g, Action::Pick(card)));
+            act(&mut g, if exiled { Action::Pick(angel) } else { Action::No });
+            settle(&mut g);
+            assert_eq!(zone(&g, card), Zone::Battlefield);
+            assert_eq!(zone(&g, angel) == Zone::Exile, exiled, "{n} seats");
+        }
+    }
+}
+
+#[test]
+fn squad_is_paid_from_the_graveyard_too() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Karador, Ghost Chieftain");
+        let card = graveyard(&mut g, 0, "Ruthless Radrat");
+        for _ in 0..9 {
+            graveyard(&mut g, 0, "Sol Ring");
+        }
+        from_graveyard(&mut g, card);
+        assert_eq!(asked(&g), Some(W4cAddcostAsk::AdditionalCost));
+        assert_eq!(g.legal_actions(), (0..=2).map(Action::Amount).collect::<Vec<_>>());
+        act(&mut g, Action::Amount(2));
+        settle(&mut g);
+        assert_eq!((g.players[0].graveyard.len(), tapped_lands(&g, 0)), (1, 3));
+        assert_eq!(tokens(&g, 0, "Ruthless Radrat").len(), 2, "{n} seats");
+
+        let mut g = multi(n);
+        put(&mut g, 0, "Karador, Ghost Chieftain");
+        empty_hand(&mut g, 0);
+        let ring = hand(&mut g, 0, "Sol Ring");
+        let card = graveyard(&mut g, 0, "Thrill-Kill Disciple");
+        from_graveyard(&mut g, card);
+        assert_eq!(g.legal_actions(), (0..=1).map(Action::Amount).collect::<Vec<_>>());
+        act(&mut g, Action::Amount(1));
+        settle(&mut g);
+        assert_eq!((zone(&g, ring), tapped_lands(&g, 0)), (Zone::Graveyard, 4));
+        assert_eq!(tokens(&g, 0, "Thrill-Kill Disciple").len(), 1, "{n} seats");
+    }
+}
+
+#[test]
+fn soaring_stoneglider_asks_from_the_graveyard_too() {
+    // Lane addcost's "exile two cards from your graveyard or pay {1}{W}".
+    for n in [2, 4] {
+        for exiled in [true, false] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Karador, Ghost Chieftain");
+            let dead: Vec<ObjId> = (0..3).map(|_| graveyard(&mut g, 0, "Sol Ring")).collect();
+            let card = graveyard(&mut g, 0, "Soaring Stoneglider");
+            from_graveyard(&mut g, card);
+            assert_eq!(asked(&g), Some(W4cAddcostAsk::AdditionalCost));
+            if exiled {
+                act(&mut g, Action::Pick(dead[1]));
+                act(&mut g, Action::Pick(dead[2]));
+            } else {
+                act(&mut g, Action::No);
+            }
+            settle(&mut g);
+            assert_eq!(zone(&g, card), Zone::Battlefield);
+            assert_eq!(tapped_lands(&g, 0), if exiled { 3 } else { 5 });
+            let left = [0, 1, 2].map(|i| zone(&g, dead[i]) == Zone::Graveyard);
+            assert_eq!(left, [true, !exiled, !exiled], "{n} seats");
+        }
+    }
+}
+
+#[test]
+fn yawgmoths_will_asks_about_additional_costs() {
+    for n in [2, 4] {
+        for kicked in [true, false] {
+            let mut g = multi(n);
+            let will = hand(&mut g, 0, "Yawgmoth's Will");
+            let kick = graveyard(&mut g, 0, "Eject the Warp Core");
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            let angel = put(&mut g, n - 1, "Serra Angel");
+            cast_with(&mut g, will, first);
+            from_graveyard(&mut g, kick);
+            assert_eq!(asked(&g), Some(W4cAddcostAsk::AdditionalCost));
+            assert!(can(&g, Action::No));
+            act(&mut g, if kicked { Action::Pick(bear) } else { Action::No });
+            run(&mut g, pick(vec![obj(angel)]));
+            assert_eq!(zone(&g, bear) == Zone::Battlefield, !kicked);
+            assert_eq!(zone(&g, angel) == Zone::Battlefield, !kicked, "-6/-6, or -2/-2");
+        }
+        // "Sacrifice X creatures. Destroy X target creatures."
+        let mut g = multi(n);
+        let will = hand(&mut g, 0, "Yawgmoth's Will");
+        let card = graveyard(&mut g, 0, "Eliminate the Competition");
+        let mine: Vec<ObjId> = (0..2).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+        let angel = put(&mut g, n - 1, "Serra Angel");
+        cast_with(&mut g, will, first);
+        from_graveyard(&mut g, card);
+        assert!(can(&g, Action::Amount(0)) && can(&g, Action::Amount(2)));
+        act(&mut g, Action::Amount(1));
+        act(&mut g, Action::Pick(mine[1]));
+        run(&mut g, pick(vec![obj(angel)]));
+        let there = [mine[0], mine[1], angel].map(|x| zone(&g, x) == Zone::Battlefield);
+        assert_eq!(there, [true, false, false], "{n} seats");
+    }
+}
+
+#[test]
+fn a_cast_whose_action_names_the_cost_isnt_asked_again() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let card = graveyard(&mut g, 0, "Gorex, the Tombshell");
+        for _ in 0..2 {
+            graveyard(&mut g, 0, "Grizzly Bears");
+        }
+        g.objects[card.0 as usize].playable = Some((0, g.turn));
+        assert!(can(&g, Action::Cast(card)) && can(&g, Action::CastX(card, 2)));
+        for (way, tapped) in [(Action::Cast(card), 8), (Action::CastX(card, 2), 4)] {
+            let mut g = g.clone();
+            act(&mut g, way);
+            assert_eq!(asked(&g), None, "{n} seats");
+            settle(&mut g);
+            assert_eq!((zone(&g, card), tapped_lands(&g, 0)), (Zone::Battlefield, tapped));
+        }
+        leave_swamps(&mut g, 0, 4);
+        assert!(!can(&g, Action::Cast(card)) && can(&g, Action::CastX(card, 2)));
+    }
+}
+
+// ---------------------------------------------------------------- a creature as it last existed
+
+#[test]
+fn ashad_counts_what_was_a_creature_as_it_was_sacrificed() {
+    // CR 603.10a: it looks back in time.
+    for n in [2, 4] {
+        for animated in [true, false] {
+            let mut g = multi(n);
+            let ashad = put(&mut g, 0, "Ashad, the Lone Cyberman");
+            let orb = put(&mut g, 0, "Zuran Orb"); // Sacrifice a land: You gain 2 life.
+            let vault = put(&mut g, 0, "Mutavault");
+            if animated {
+                act(&mut g, Action::Activate(vault, 0));
+                settle(&mut g);
+            }
+            assert_eq!(g.types_of(vault).creature, animated);
+            act(&mut g, Action::ActivateWith(orb, 0, vault));
+            settle(&mut g);
+            assert_eq!(zone(&g, vault), Zone::Graveyard);
+            assert_eq!(counters(&g, ashad), i32::from(animated), "{n} seats");
+        }
+        // A creature card that was a Forest and not a creature.
+        let mut g = multi(n);
+        let ashad = put(&mut g, 0, "Ashad, the Lone Cyberman");
+        let orb = put(&mut g, 0, "Zuran Orb");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let song = hand(&mut g, 0, "Song of the Dryads");
+        cast_with(&mut g, song, pick(vec![obj(bear)]));
+        assert!(g.types_of(bear).land && !g.types_of(bear).creature);
+        act(&mut g, Action::ActivateWith(orb, 0, bear));
+        settle(&mut g);
+        assert_eq!((zone(&g, bear), counters(&g, ashad)), (Zone::Graveyard, 0));
+    }
+}
+
+#[test]
+fn ashad_counts_your_sacrifices_only() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let ashad = put(&mut g, 0, "Ashad, the Lone Cyberman");
+        let seer = put(&mut g, 0, "Viscera Seer"); // Sacrifice a creature: Scry 1.
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Viscera Seer");
+        act(&mut g, Action::ActivateWith(seer, 0, bear));
+        settle(&mut g);
+        assert_eq!(counters(&g, ashad), 1, "for something other than casualty");
+        act(&mut g, Action::PassPriority);
+        act(&mut g, Action::ActivateWith(theirs, 0, theirs));
+        settle(&mut g);
+        assert_eq!((zone(&g, theirs), counters(&g, ashad)), (Zone::Graveyard, 1));
+    }
+}
+
 // ---------------------------------------------------------------- existing cards unchanged
 
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,

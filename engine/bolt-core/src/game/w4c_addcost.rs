@@ -264,6 +264,10 @@ pub enum W4cAddcostAsk {
     Conspire,
     /// On `source`'s trigger: `Amount(x)` pays {X}, `No` doesn't pay.
     PayX,
+    /// How to pay the additional costs of the spell `source`, cast from a graveyard (or exile) with
+    /// another card's permission, whose action doesn't say: `Pick` the first object to pay with,
+    /// `Amount` of times to pay or of objects, or `No`: no object (its other cost, or none).
+    AdditionalCost,
 }
 
 /// A choice in progress.
@@ -648,6 +652,16 @@ impl Game {
         if chosen.iter().any(|x| !all.contains(x)) || all.len() < need as usize {
             return false;
         }
+        let from_graveyard = matches!(
+            pay,
+            W4cPay::ExileFromGraveyard | W4cPay::ExileCreatureFromGraveyard
+        );
+        if from_graveyard {
+            let others = self.players[p].graveyard.iter().filter(|&&x| x != c).count();
+            if others < need as usize + self.w4cc_escape_takes(c) {
+                return false; // (none of them pays for both)
+            }
+        }
         if !self.w4ac_mana_ok(p, c, mode, pay, chosen) {
             return false;
         }
@@ -728,6 +742,30 @@ impl Game {
                 self.w4ac_completable(p, c, mode, due, &v)
             })
             .collect()
+    }
+
+    /// A cast in progress was called off, or a new one begins: nothing is picked for it.
+    pub(super) fn w4ac_forget(&mut self) {
+        self.w4ac.picked = None;
+        self.w4cc_forget(); // game/w4c_castcost.rs
+    }
+
+    /// Whether `x` is picked for the cost of the spell `card` being cast: one object pays once (CR
+    /// 601.2h), so no other cost of it, like delve, may use it.
+    pub(super) fn w4ac_picked_for(&self, card: ObjId, x: ObjId) -> bool {
+        let picked = self.w4ac.picked.as_ref();
+        picked.is_some_and(|(c, v)| *c == card && v.contains(&x))
+    }
+
+    /// How many cards of `p`'s graveyard other costs of the spell `card` take: those picked, and
+    /// those Underworld Breach's escape still has to exile.
+    pub(super) fn w4ac_reserved(&self, p: PlayerId, card: ObjId) -> usize {
+        let escape = self.w4cc_escape_takes(card);
+        if self.w4ac.picked.is_none() {
+            return escape;
+        }
+        let cards = self.players[p].graveyard.iter();
+        cards.filter(|&&x| self.w4ac_picked_for(card, x)).count() + escape
     }
 
     /// `mode_affordable` for a cast this lane adds objects or life to; `None` for any other.
@@ -847,7 +885,7 @@ impl Game {
     }
 
     /// "Destroy X target ...": X different targets have to be there (CR 601.2c).
-    fn w4ac_x_targets_ok(&self, p: PlayerId, c: ObjId, x: u8) -> bool {
+    pub(super) fn w4ac_x_targets_ok(&self, p: PlayerId, c: ObjId, x: u8) -> bool {
         let Some(a) = self.def_of(c).spell.as_ref().filter(|a| a.targets_exactly_x) else {
             return true;
         };
@@ -960,9 +998,8 @@ impl Game {
         let (Action::CastWith(c, _) | Action::CastKicked(c) | Action::CastX(c, _)) = a else {
             unreachable!("{a:?} isn't one of lane addcost's casts");
         };
-        self.w4ac.picked = None;
         self.w4ac.web_granted = None;
-        self.w4cc_forget();
+        self.w4ac_forget();
         if mode.mode == Some(FLASH_MODE) {
             self.w4ac.flash = Some(c);
             return self.cast(p, c, CastMode::default());

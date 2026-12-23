@@ -8202,7 +8202,7 @@ impl Game {
         for q in self.seats() {
             self.fire(q, When::PlayerSacrificesAnother, Some(id));
         }
-        if self.w4ac.on && self.types_of(id).creature {
+        if self.w4ac.on && self.w4cc_was_creature(id) {
             self.fire(p, When::W4cYouSacrificeAnotherCreature, None); // game/w4c_castcost.rs
         }
         self.w3ck_sacrificed(id, p); // Mayhem Devil (game/w3c_k.rs)
@@ -8780,6 +8780,9 @@ impl Game {
             self.obj_mut(id).last_toughness = t;
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
+            }
+            if self.w4ac.on && to != Zone::Battlefield {
+                self.w4cc_leaving(id); // game/w4c_castcost.rs
             }
         }
         let last_controller = self.obj(id).controller;
@@ -12386,6 +12389,7 @@ impl Game {
                 }
                 if self.mode_affordable(p, c, CastMode::default())
                     && !v.contains(&Action::CastFromGraveyard(c))
+                    && (!self.w4ac.on || self.w4cc_breach_payable(p, c, breach))
                 {
                     v.push(Action::CastFromGraveyard(c));
                 }
@@ -18669,6 +18673,9 @@ impl Game {
             self.cast_snapshot = Some((Box::new(self.clone()), action));
         }
         let action = self.w3ce_land_action(action); // does nothing unless `w3ce.on` (game/w3c_e.rs)
+        if self.w4ac.on {
+            self.w4cc_note_action(action); // game/w4c_castcost.rs
+        }
 
         // In a free-cast window, casting works as it does with priority.
         let pending = match (self.pending, action) {
@@ -20025,6 +20032,7 @@ impl Game {
             .filter(|&&x| x != card)
             .count()
             .saturating_sub(if self.w3ce.on { self.w3ce_reserved(card) } else { 0 })
+            .saturating_sub(self.w4ac_reserved(p, card)) // game/w4c_addcost.rs
             .min(255) as u8
     }
 
@@ -20070,6 +20078,7 @@ impl Game {
         if self.w3ce.on {
             self.w3ce_not_spoken_for(&mut cards); // game/w3c_e.rs
         }
+        cards.retain(|&x| !self.w4ac_picked_for(card, x)); // game/w4c_addcost.rs
         cards.sort_by_key(|&x| {
             let d = self.def_of(x);
             d.flashback.is_some() || d.harmonize || d.activated.iter().any(|a| a.from_graveyard)
@@ -23083,12 +23092,15 @@ impl Game {
                 v.push(Action::No);
                 v
             }
-            Decision::EscapeExile { card, chosen, .. } => {
+            Decision::EscapeExile {
+                card, chosen, mode, ..
+            } => {
                 let mut v: Vec<Action> = self.players[p]
                     .graveyard
                     .iter()
                     .copied()
                     .filter(|x| x != card && !chosen.contains(x))
+                    .filter(|&x| !self.w4ac.on || self.w4cc_breach_can_exile(p, *card, *mode, chosen, x))
                     .map(Action::Pick)
                     .collect();
                 v.push(Action::No);
