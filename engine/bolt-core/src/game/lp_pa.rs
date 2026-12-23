@@ -2021,8 +2021,7 @@ impl Game {
                 .filter(|&a| self.obj(a).attached_to == Some((id, left_zcc)) && !self.lost_abilities(a))
                 .filter(|&a| {
                     // Necrogen Communion: only "when enchanted creature dies".
-                    !self.def_of(a).lp_pa.ghostform_dies_only
-                        || (to == Zone::Graveyard && was_creature)
+                    !self.def_of(a).lp_pa.ghostform_dies_only || (to == Zone::Graveyard && was_creature)
                 })
                 .filter_map(|a| self.def_of(a).lp_pa.ghostform_trigger.map(|n| (a, n)))
                 .collect();
