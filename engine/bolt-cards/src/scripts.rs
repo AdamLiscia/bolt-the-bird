@@ -6181,7 +6181,7 @@ fn script_core(name: &str) -> Option<Script> {
                 spell(
                     d,
                     vec![],
-                    vec![Effect::Mill { who: Who::You, n: 3 }, Effect::ReturnFromGraveyard { pick: Pick::InstantOrSorcery }],
+                    vec![Effect::Mill { who: Who::You, n: 3 }, Effect::ReturnFromGraveyardMust(Pick::InstantOrSorcery)],
                 )
             },
         ),

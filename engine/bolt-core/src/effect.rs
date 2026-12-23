@@ -812,6 +812,9 @@ pub enum Effect {
         chosen_to: LookTo,
         rest_to: LookRest,
     },
+    /// "Return a [pick] card from your graveyard to your hand": as `ReturnFromGraveyard`, but not
+    /// optional when there is one (CR 608.2c).
+    ReturnFromGraveyardMust(Pick),
     /// Choose a card matching `pick` in your graveyard (not targeted) and return it to your hand.
     ReturnFromGraveyard {
         pick: Pick,
@@ -5304,6 +5307,8 @@ pub enum LookRest {
     /// pool-grow round 10 (Pieces of the Puzzle): up to two taken (one at a time); the rest into the
     /// graveyard.
     LpPaGraveyardUpToTwo,
+    /// The other cards stay where they are; one must be taken ("return a card from your graveyard").
+    StayTakeOne,
 }
 
 /// An intervening "if" clause, checked when the ability triggers and again on resolution

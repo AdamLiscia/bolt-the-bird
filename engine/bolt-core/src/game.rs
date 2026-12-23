@@ -23930,6 +23930,7 @@ impl Game {
                             | LookRest::GraveyardTakeTwo
                             | LookRest::BottomAnyOrderTakeOne
                             | LookRest::LpPaBottomTakeTwo
+                            | LookRest::StayTakeOne
                     )
                 );
                 if v.is_empty() || !must {
@@ -25913,7 +25914,7 @@ impl Game {
                             lib.insert(0, c);
                         }
                     }
-                    None => {}
+                    Some(LookRest::StayTakeOne) | None => {}
                 }
             }
             (Decision::PayWard { against, .. } | Decision::PayOrCountered { against, .. }, Action::No) => {
@@ -34121,6 +34122,22 @@ impl Game {
                             pick,
                             to: chosen_to,
                             rest: Some(rest_to),
+                        },
+                    );
+                }
+            }
+            Effect::ReturnFromGraveyardMust(pick) => {
+                let (to, rest) = (LookTo::Hand, Some(LookRest::StayTakeOne));
+                let mut cards = self.players[item.controller].graveyard.clone();
+                cards.retain(|&c| self.picks(c, pick));
+                if !cards.is_empty() {
+                    self.ask(
+                        item.controller,
+                        Decision::LookPick {
+                            cards,
+                            pick,
+                            to,
+                            rest,
                         },
                     );
                 }

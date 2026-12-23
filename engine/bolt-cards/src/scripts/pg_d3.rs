@@ -1839,7 +1839,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 d.mana = Some(ManaSource::of(&[Color::Black]));
-                let back = Effect::ReturnPickFromGraveyardToHand(Pick::CreatureOrPlaneswalker);
+                let back = Effect::ReturnFromGraveyardMust(Pick::CreatureOrPlaneswalker);
                 let n = activated(d, "{3}{B}", false, vec![], vec![Effect::Mill { who: Who::You, n: 3 }, back]);
                 d.activated[n].from_hand_discard = true;
                 d.activated[n].less_per_legendary_creature = true;
