@@ -1,0 +1,8 @@
+Push 4 core, lane tokens, part 2A: three shared tokens recoloured in place, as lane R did (scripts::RETINT).
+Format: card | pools the engine loads that have it | old token | new token | what differs. 4 cards.
+P/T, types and abilities already matched the print. No card or token number changes in any pool.
+
+Awaken the Woods | CMD | t.forest_dryad (colorless) | t.forest_dryad (now green) | colour only
+Nissa, Vastwood Seer // Nissa, Sage Animist | CMD | t.ashaya (colorless) | t.ashaya (now green) | colour only
+Staff of Titania | CMD | t.forest_dryad (colorless) | t.forest_dryad (now green) | colour only
+Wrenn and Seven | CMD | t.treefolk (colorless) | t.treefolk (now green) | colour only

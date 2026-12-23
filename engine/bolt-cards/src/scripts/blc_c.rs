@@ -363,7 +363,8 @@ pub fn script(name: &str) -> Option<Script> {
                 "{1}{B}, Sacrifice a creature: Target creature gets -2/-2 until end of turn.",
             ],
             |d, t| {
-                // A 1v1 game: one opponent.
+                // A 1v1 game: one opponent. More players: game/w4c_bugs11.rs.
+                d.mp_pc.role = bolt_core::MpPcRole::W4cBugs11TokenPerOpponent;
                 on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.rat, n: 1 }]);
                 let n = activated(d, "{1}{B}", false, vec![CREATURE], vec![Effect::Pump { slot: 0, power: -2, toughness: -2 }]);
                 d.activated[n].sacrifice_creature = true;

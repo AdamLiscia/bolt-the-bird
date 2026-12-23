@@ -47,6 +47,7 @@ impl Game {
                 let d = self.def_of(c);
                 d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)
             }
+            (RestrictedManaUse::W4cForetell, spell) => self.w4c_oneoff2_foretell_mana_ok(spell),
             _ => false,
         }
     }
