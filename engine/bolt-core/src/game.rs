@@ -154,9 +154,10 @@ pub mod w3c_h;
 pub mod w4c_counters2;
 // Push 4 core, lane counters3: counters others enter with, state triggers, each kind of counter.
 pub mod w4c_counters3;
-pub mod w4c_fill9;
 // Push 4 core, lane doublers: how many counters an effect really puts.
 pub mod w4c_doublers;
+// Push 4 core, lane fill9: a counter of a kind chosen among those you have.
+pub mod w4c_fill9;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.

@@ -44,7 +44,6 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Aven Courier" => s(
             &[
-                "Flying",
                 "Whenever this creature attacks, choose a counter on a permanent you control. Put a counter of that kind on target permanent you control if it doesn't have a counter of that kind on it.",
             ],
             |d, _| {
@@ -54,7 +53,6 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Bribe Taker" => s(
             &[
-                "Trample",
                 "When this creature enters, for each kind of counter on permanents you control, you may put your choice of a +1/+1 counter or a counter of that kind on this creature.",
             ],
             |d, _| {
