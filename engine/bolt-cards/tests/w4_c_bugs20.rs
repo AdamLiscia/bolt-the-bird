@@ -451,3 +451,125 @@ fn melee_doesnt_follow_a_blinked_creature() {
         assert_eq!(g.power(it), 4, "it's a new object (CR 400.7)");
     }
 }
+
+// ---- 2: Fast Forward counts opponents who left ----
+
+/// The lands seat 0 has tapped.
+fn tapped_lands(g: &Game) -> usize {
+    g.permanents(0)
+        .filter(|&x| g.types_of(x).land && g.obj(x).tapped)
+        .count()
+}
+
+#[test]
+fn fast_forward_counts_an_attacked_opponent_who_left() {
+    // {4}{R}, {1} less for each opponent attacked this turn.
+    let mut g = game2();
+    let one = put(&mut g, 0, "Memnite");
+    fight(&mut g, 1, &[one], &[], first);
+    let c = hand(&mut g, 0, "Fast Forward");
+    cast_with(&mut g, c, first);
+    assert_eq!(tapped_lands(&g), 4);
+    for leaves in [false, true] {
+        let mut g = multi(4);
+        let [one, two] = [0; 2].map(|_| put(&mut g, 0, "Memnite"));
+        attack_each(&mut g, &[(one, 2), (two, 3)]);
+        advance(&mut g, |g| {
+            g.step == Step::Main2 && matches!(g.pending, Pending::Priority(0))
+        });
+        if leaves {
+            g.concede(2);
+        }
+        let c = hand(&mut g, 0, "Fast Forward");
+        cast_with(&mut g, c, first);
+        assert_eq!(tapped_lands(&g), 3, "seat 2 left: {leaves}");
+    }
+}
+
+// ---- 3: an Equipment that's a creature isn't attached (CR 301.5c, 701.3b, 704.5p) ----
+
+/// Seat 0 casts Rise and Shine on its artifact `x`.
+fn rise(g: &mut Game, x: ObjId) {
+    let c = hand(g, 0, "Rise and Shine");
+    cast_with(g, c, pick(vec![obj(x)]));
+    assert!(g.types_of(x).creature);
+}
+
+#[test]
+fn an_equipment_that_becomes_a_creature_unattaches() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 9);
+        let q = n / 2;
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        let mine = put_on(&mut g, 0, "Bonesplitter", bears);
+        let other = put_on(&mut g, q, "Bonesplitter", theirs);
+        let awakener = hand(&mut g, 0, "Cyberdrive Awakener");
+        cast_with(&mut g, awakener, first);
+        assert!(alive(&g, mine) && g.types_of(mine).creature);
+        assert_eq!(g.obj(mine).attached_to, None);
+        assert_eq!((g.power(bears), g.power(mine)), (2, 4));
+        // Another player's stays as it was.
+        assert!(g.obj(other).attached_to.is_some() && g.power(theirs) == 4);
+        // Equipping with it does nothing while it's a creature.
+        act(&mut g, Action::Activate(mine, 0));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!((g.obj(mine).attached_to, g.power(bears)), (None, 2));
+        // The next turn it's only an Equipment again.
+        turn_of(&mut g, 3 + n as u32, 0);
+        assert!(!g.types_of(mine).creature);
+        equip_to(&mut g, mine, bears);
+        assert_eq!(g.power(bears), 4);
+    }
+}
+
+#[test]
+fn an_equipment_thats_a_creature_for_good_never_equips() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 9);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let gear = put_on(&mut g, 0, "Bonesplitter", bears);
+        rise(&mut g, gear);
+        assert_eq!((g.obj(gear).attached_to, g.power(gear)), (None, 4));
+        turn_of(&mut g, 3 + n as u32, 0);
+        act(&mut g, Action::Activate(gear, 0));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!((g.obj(gear).attached_to, g.power(bears)), (None, 2));
+    }
+}
+
+#[test]
+fn a_living_weapon_that_enters_as_a_creature_isnt_attached_to_its_germ() {
+    // Displaced Dinosaurs makes Bonehoard a 7/7 as it enters.
+    for dinosaurs in [false, true] {
+        let mut g = game_with(2, 9);
+        if dinosaurs {
+            put(&mut g, 0, "Displaced Dinosaurs");
+        }
+        // The 0/0 Germ would die without a creature card to count.
+        graveyard(&mut g, 0, "Grizzly Bears");
+        let gear = hand(&mut g, 0, "Bonehoard");
+        cast_with(&mut g, gear, first);
+        assert!(alive(&g, gear));
+        assert_eq!(g.types_of(gear).creature, dinosaurs);
+        assert_eq!(g.obj(gear).attached_to.is_none(), dinosaurs);
+        let germs = tokens(&g, 0, "Phyrexian Germ").len();
+        assert_eq!(germs, usize::from(!dinosaurs), "a 0/0 without it");
+    }
+}
+
+#[test]
+fn an_equipment_with_reconfigure_still_attaches() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 9);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let armor = put(&mut g, 0, "Komainu Battle Armor");
+        assert!(g.types_of(armor).creature);
+        equip_to(&mut g, armor, bears);
+        assert!(!g.types_of(armor).creature);
+        // Animated while attached, it still isn't one (CR 702.151b).
+        let awakener = hand(&mut g, 0, "Cyberdrive Awakener");
+        cast_with(&mut g, awakener, first);
+        assert!(!g.types_of(armor).creature && g.obj(armor).attached_to.is_some());
+    }
+}
