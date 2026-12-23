@@ -799,6 +799,20 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::AnotherCreatureYouControlEnters, vec![], effects);
             },
         ),
+        "Angelic Edict" => s(&["Exile target creature or enchantment."], |d, _| {
+            spell(d, vec![Filter { enchantments: true, ..CREATURE }], vec![Effect::Exile(0)]);
+        }),
+        "Crow of Dark Tidings" => s(&["When this creature enters or dies, mill two cards."], |d, _| {
+            for when in [When::Enters, When::Dies] {
+                on(d, when, vec![], vec![Effect::Mill { who: Who::You, n: 2 }]);
+            }
+        }),
+        "Felidar Cub" => s(&["Sacrifice this creature: Destroy target enchantment."], |d, _| {
+            let enchantment =
+                Filter { players: false, creatures: false, planeswalkers: false, enchantments: true, ..Filter::ANY };
+            let n = activated(d, "", false, vec![enchantment], vec![Effect::Destroy(0)]);
+            d.activated[n].sacrifice_self = true;
+        }),
         _ => None,
     }
 }
@@ -888,4 +902,7 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Battle-Rattle Shaman",
     "Syr Alin, the Lion's Claw",
     "Venom Connoisseur",
+    "Angelic Edict",
+    "Crow of Dark Tidings",
+    "Felidar Cub",
 ];

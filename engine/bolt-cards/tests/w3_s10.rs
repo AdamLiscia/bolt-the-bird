@@ -2070,3 +2070,48 @@ fn venom_connoisseur_shares_on_the_second_resolution() {
     end_turn(&mut g);
     assert!(!touch(&g, v) && !touch(&g, b));
 }
+#[test]
+fn angelic_edict_exiles_a_creature_or_enchantment() {
+    let mut g = game_with(2, 9);
+    let c = put(&mut g, 1, "Serra Angel");
+    let e = put(&mut g, 1, "Glorious Anthem");
+    let rock = put(&mut g, 1, "Sol Ring");
+    for x in [c, e] {
+        let a = hand(&mut g, 0, "Angelic Edict");
+        act(&mut g, Action::Cast(a));
+        assert!(!object_targets(&g).contains(&rock));
+        run(&mut g, only(vec![obj(x)]));
+        assert_eq!(g.obj(x).zone, Zone::Exile);
+    }
+}
+
+#[test]
+fn crow_of_dark_tidings_mills_coming_and_going() {
+    let mut g = game2();
+    let l = (lib(&g, 0), lib(&g, 1));
+    let c = hand(&mut g, 0, "Crow of Dark Tidings");
+    cast_with(&mut g, c, first);
+    assert_eq!(lib(&g, 0), l.0 - 2);
+    let k = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, k, only(vec![obj(c)]));
+    assert_eq!((lib(&g, 0), lib(&g, 1)), (l.0 - 4, l.1));
+}
+
+#[test]
+fn felidar_cub_trades_itself_for_an_enchantment() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Felidar Cub");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(c, 0)),
+        "no enchantment"
+    );
+    let e = put(&mut g, 1, "Glorious Anthem");
+    act(&mut g, Action::Activate(c, 0));
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        assert_eq!(object_targets(&g), vec![e]);
+    }
+    run(&mut g, only(vec![obj(e)]));
+    let zones = [c, e, bears].map(|x| g.obj(x).zone);
+    assert_eq!(zones, [Zone::Graveyard, Zone::Graveyard, Zone::Battlefield]);
+}
