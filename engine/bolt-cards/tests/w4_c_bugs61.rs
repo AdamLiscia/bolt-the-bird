@@ -480,3 +480,25 @@ fn scavengers_talent_does_not_return_a_sacrificed_token() {
         }
     }
 }
+
+/// "Threshold — If there are seven or more cards in your graveyard, instead destroy all creatures, then
+/// create two 1/1 white Spirit creature tokens with flying." CR 614.15: which of the two is known before
+/// the creatures die.
+#[test]
+fn kirtars_wrath_reads_threshold_before_it_destroys() {
+    supported("Kirtar's Wrath");
+    for n in [2, 4] {
+        for (there, spirits) in [(5, 0), (6, 0), (7, 2)] {
+            let mut g = multi(n);
+            for _ in 0..there {
+                graveyard(&mut g, 0, "Opt");
+            }
+            let mut doomed: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Bear Cub")).collect();
+            doomed.push(put(&mut g, n - 1, "Bear Cub"));
+            let c = hand(&mut g, 0, "Kirtar's Wrath");
+            cast_with(&mut g, c, first);
+            assert!(doomed.iter().all(|&x| zone(&g, x) == Zone::Graveyard));
+            assert_eq!(tokens(&g, 0, "Spirit").len(), spirits, "{there} cards");
+        }
+    }
+}

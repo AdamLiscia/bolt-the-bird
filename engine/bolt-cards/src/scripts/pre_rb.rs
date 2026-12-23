@@ -5,7 +5,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPaEffect;
+use bolt_core::{LpPaEffect, W3cBCond, W3cBEffect};
 
 const ENCHANTMENT: Filter = Filter {
     players: false,
@@ -230,9 +230,17 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, t| {
                 let spirits = Effect::CreateToken { who: Who::You, def: t.spirit, n: 2 };
-                let mut a = Ability::new(vec![], vec![Effect::DestroyAllCreaturesNoRegen, Effect::StopUnlessCondition, spirits]);
-                a.condition = Some(Condition::Threshold);
-                d.spell = Some(a);
+                // Threshold is read before anything is destroyed. CR 614.1a: "Effects that use the word
+                // 'instead' are replacement effects." CR 614.15: such an effect of a resolving spell
+                // replaces "part or all of that spell or ability's own effect(s)", so it's known which
+                // of the two happens before either does.
+                let destroy = Effect::DestroyAllCreaturesNoRegen;
+                let which = W3cBEffect::If {
+                    cond: Box::leak(Box::new(W3cBCond::Holds(Condition::Threshold))),
+                    then: vec![destroy.clone(), spirits].leak(),
+                    otherwise: vec![destroy].leak(),
+                };
+                spell(d, vec![], vec![Effect::LaneW3cB(which)]);
             },
         ),
         // ---- Batch 3 ----

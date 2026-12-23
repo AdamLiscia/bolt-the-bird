@@ -19,3 +19,6 @@ Emrakul, the Promised End	bugs61: kindred and battle count as card types in the 
 #
 # A token still in the graveyard is no creature card, and it can't come back (CR 111.6, 111.8).
 Scavenger's Talent	bugs61: a creature token sacrificed to it is no longer offered, or returned
+#
+# "instead" (CR 614.1a, 614.15): threshold is read before the creatures are destroyed.
+Kirtar's Wrath	bugs61: no Spirits when only the creatures it destroys bring the graveyard to seven cards
