@@ -1848,7 +1848,7 @@ fn older_lands_from_the_top_and_legendary_sorceries_are_unchanged() {
         log.until(g, quiet, |_| None);
         assert_eq!(zone(g, top), Zone::Battlefield);
         assert_eq!(life(g)[0], 41);
-        put(g, 0, "Lost Monarch of Ifnir"); // not legendary
+        put(g, 0, "Diregraf Ghoul"); // not legendary, and not this lane's (it would turn the lane on)
         assert!(!can(g, Action::Cast(rebirth)));
         let bello = g.commanders[0].expect("Bello");
         log.cast(g, bello, None);
@@ -2103,6 +2103,55 @@ fn padeem_counts_a_prototyped_artifact_at_its_smaller_cost() {
                 draws,
                 "5 against {theirs}, prototype: {small}"
             );
+        }
+    }
+}
+
+/// "Whenever one or more creatures you control enter, if one or more of them entered from a graveyard or was
+/// cast from a graveyard, put two +1/+1 counters on Kotis."
+#[test]
+fn kotis_triggers_once_for_creatures_that_enter_together() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let k = put(&mut g, 0, "Kotis, Sibsig Champion");
+        let dead: Vec<ObjId> = (0..3).map(|_| graveyard(&mut g, 0, "Bear Cub")).collect();
+        let c = hand(&mut g, 0, "Raise the Past");
+        cast_with(&mut g, c, first);
+        assert!(dead.iter().all(|&x| zone(&g, x) == Zone::Battlefield));
+        assert_eq!(g.obj(k).counters, 2, "three together, one trigger");
+        // And again for the next one.
+        let x = graveyard(&mut g, 0, "Bear Cub");
+        let z = hand(&mut g, 0, "Zombify");
+        cast_with(&mut g, z, pick(vec![Target::Object(x)]));
+        assert_eq!(g.obj(k).counters, 4);
+    }
+}
+
+/// A copy of a spell copies whether it was foretold (CR 707.10).
+#[test]
+fn a_copy_of_a_foretold_spell_was_foretold() {
+    for foretold in [false, true] {
+        for n in [2, 4] {
+            let mut g = game_n(n);
+            let bears = [put(&mut g, 1, "Bear Cub"), put(&mut g, n - 1, "Bear Cub")];
+            let c = hand(&mut g, 0, "Poison the Cup");
+            if foretold {
+                foretell(&mut g, c, 3 + n as u32);
+            }
+            act(&mut g, Action::Cast(c));
+            act(&mut g, at_object(bears[0]));
+            let twin = hand(&mut g, 0, "Twincast");
+            act(&mut g, Action::Cast(twin));
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                act(&mut g, at_object(c));
+            }
+            let mut scried = 0;
+            run(&mut g, |g| {
+                scried += matches!(g.decision, Some(Decision::Scry { .. })) as u8;
+                pick(vec![Target::Object(bears[1])])(g)
+            });
+            assert!(bears.iter().all(|&x| zone(&g, x) == Zone::Graveyard));
+            assert_eq!(scried, if foretold { 4 } else { 0 }, "scry 2 each");
         }
     }
 }
