@@ -1597,6 +1597,9 @@ pub struct ManaExt {
     /// Cards push 3, core lane F: keyword-trigger pieces, read in game/w3c_f.rs. Kept here, not in
     /// `CardDef` itself, because bolt-cards builds that struct field by field.
     pub w3c_f: W3cFExt,
+    /// Push 4 core, lane attack2's rules on attacking, blocking and protection, read in
+    /// game/w4c_attack2.rs.
+    pub w4c_attack2: crate::game::w4c_attack2::W4cAttack2Ext,
     /// Myriad instances (CR 702.116; Scurry of Squirrels: 2). Multiplayer only: no other
     /// opponent exists in a two-player game.
     pub myriad: u8,

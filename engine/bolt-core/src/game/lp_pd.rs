@@ -805,6 +805,10 @@ impl Game {
             | Decision::LpGRealmsSearch { .. }
             | Decision::LpUScionSearch => Some(p),
             Decision::SearchOpponentLibraryCreature { opponent } => Some(*opponent),
+            Decision::LpPbAsk {
+                why: LpPbWhy::W4cAttack2Pick(super::w4c_attack2::W4cAttack2Ask::SearchLibraryOf(q)),
+                ..
+            } => Some(*q as PlayerId),
             Decision::AttachAura { library: true, .. } => Some(p),
             Decision::LookPick { .. } if self.lppd.search_ctx == Some(self.lppd_search_key(p)) => Some(p),
             _ => None,
@@ -2204,6 +2208,12 @@ impl Game {
                 continue;
             }
             let (d, q) = (self.def_of(x), o.controller);
+            if self.w4c_attack2.on && self.w4c_attack2_needs_player(x) {
+                self.lppd.enter_then = Some(p);
+                let ask = super::w4c_attack2::W4cAttack2Ask::ProtectionFrom;
+                self.w4c_attack2_ask(x, q, ask); // True-Name Nemesis (game/w4c_attack2.rs)
+                return true;
+            }
             let ask = if d.enter_modes && o.chosen_mode.is_none() {
                 Decision::ChooseEnterMode { card: x }
             } else if d.choose_color && o.chosen_color.is_none() {

@@ -124,6 +124,7 @@ impl Game {
             .filter(|&a| self.def_of(a).lp_tax.block_tax_while_attacking > 0)
             .filter(|&a| self.obj(a).zone == Zone::Battlefield && !self.lost_abilities(a))
             .map(|a| self.def_of(a).lp_tax.block_tax_while_attacking as u32)
+            .chain(self.w4c_attack2.on.then(|| self.w4c_attack2_block_tax())) // War Cadence
             .sum()
     }
 

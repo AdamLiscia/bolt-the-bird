@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane attack2: attacking, blocking and tapping (game/w4c_attack2.rs).
+pub mod w4c_attack2;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core, lane attack2's choices, one value per question (game/w4c_attack2.rs).
+    W4cAttack2Pick(w4c_attack2::W4cAttack2Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3574,6 +3578,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core, lane attack2's state (game/w4c_attack2.rs).
+    pub w4c_attack2: w4c_attack2::W4cAttack2State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4129,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4c_attack2: w4c_attack2::W4cAttack2State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4351,6 +4358,7 @@ impl Game {
     fn note_def_gates(&mut self, def: usize) {
         self.lppb_note_def(def); // game/lp_pb.rs
         self.w3ch_note(def); // game/w3c_h.rs
+        self.w4c_attack2_note_def(def); // game/w4c_attack2.rs
         self.lppd_note_def(def); // game/lp_pd.rs
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
@@ -5919,6 +5927,9 @@ impl Game {
     /// `protected_from`, with `spare`: `source` is an Aura or Equipment attached to `id`, and the
     /// chosen-color grants that don't remove it are left out (CR 702.16d; game/lp_e.rs).
     fn protected_from_but(&self, id: ObjId, source: ObjId, spare: bool) -> bool {
+        if self.w4c_attack2.on && self.w4c_attack2_protected(id, source) {
+            return true; // True-Name Nemesis (game/w4c_attack2.rs)
+        }
         if self.w3cc.watch && self.w3cc_spell_protected(id, source) {
             return true; // Sword of Wealth and Power (game/w3c_c.rs)
         }
@@ -9044,6 +9055,9 @@ impl Game {
     }
 
     fn zone_triggers(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
+        if self.w4c_attack2.on {
+            self.w4c_attack2_moved(id, from, to, last_controller); // game/w4c_attack2.rs
+        }
         if to == Zone::Battlefield {
             let turn = self.turn;
             self.obj_mut(id).entered_turn = turn;
@@ -17520,6 +17534,7 @@ impl Game {
                 && !self.vowed_against(id, self.defender())
                 && !(self.grpc.on && self.grpc_cant_attack(id, self.defender())) // Sandwurm Convergence
                 && !self.lpo_cant_attack(id) // Vow of Duty, Rite of the Raging Storm (game/lp_o.rs)
+                && !(self.w4c_attack2.on && self.w4c_attack2_cant_attack(id)) // Xantcha (game/w4c_attack2.rs)
                 // Sphere of Safety, Ghostly Prison: it can attack only if its controller can pay the tax
                 // (for the player, or for a planeswalker when there is one).
                 && (self.attack_tax_payable(p, false)
@@ -18364,6 +18379,13 @@ impl Game {
                 second
                     && (self.block_resets_this_step() < MAX_BLOCK_RESETS
                         || self.block_completable(p, combat, blocker, attacker))
+            }
+            (Pending::DeclareAttackers(_), Action::Attack(_))
+                if self.w4c_attack2.on
+                    && !self.attacking_planeswalker
+                    && self.lppb_attack_you_full(self.defender()) =>
+            {
+                false // Blazing Archon (game/w4c_attack2.rs)
             }
             (Pending::DeclareAttackers(p), Action::Attack(c)) => {
                 self.attack_candidates(p).any(|x| x == c)
@@ -19308,6 +19330,9 @@ impl Game {
                     }
                     // Fighter Class (game/lp_cl.rs).
                     self.lpcl_attackers_declared();
+                    if self.w4c_attack2.on {
+                        self.w4c_attack2_attackers_declared(); // Jace's +1 (game/w4c_attack2.rs)
+                    }
                     if self.w3ch.on {
                         self.w3ch_attackers_declared(); // game/w3c_h.rs
                     }
@@ -25106,6 +25131,14 @@ impl Game {
                 _ => self.give_priority(p), // cancelled: nothing was sacrificed
             }
             return;
+        }
+        if let Decision::LpPbAsk {
+            source,
+            why: LpPbWhy::W4cAttack2Pick(w4c_attack2::W4cAttack2Ask::ProtectionFrom),
+            ..
+        } = d
+        {
+            return self.w4c_attack2_player_chosen(source, a); // nothing is resolving (game/w4c_attack2.rs)
         }
         if matches!(
             d,
@@ -39501,6 +39534,7 @@ impl Game {
                 self.draw(p);
             }
             Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
+            Effect::LaneW4cAttack2(e) => self.w4c_attack2_effect(item, legal, e), // game/w4c_attack2.rs
             Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
         }
     }
@@ -40631,6 +40665,9 @@ impl Game {
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
+        if self.w4c_attack2.on {
+            self.w4c_attack2_turn_began(active); // game/w4c_attack2.rs
+        }
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
         }
@@ -41435,6 +41472,10 @@ impl Game {
         combat.unblocked_damage.clear();
         let combat = combat.clone();
         let p = self.active;
+        if self.w4c_attack2.on && self.w4c_attack2_behemoth_attacks(&combat) {
+            // Siege Behemoth (game/w4c_attack2.rs)
+            return self.w4c_attack2_unblocked_candidates(&combat, first_strike);
+        }
         let zilortha = self
             .permanents(p)
             .any(|x| self.def_of(x).zones.nonhuman_assign_as_unblocked && !self.lost_abilities(x));
