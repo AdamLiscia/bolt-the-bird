@@ -660,10 +660,33 @@ fn zhao_firebends_and_pumps_on_sacrifices() {
     act_attack_mana(&mut g, z);
 }
 
-/// Zhao attacks: his firebending leaves two red mana in the pool.
+/// Zhao attacks: his firebending leaves two red mana in the pool until end of combat.
 fn act_attack_mana(g: &mut Game, z: ObjId) {
+    let red = |g: &Game| g.players[0].pool.iter().filter(|m| m.colors[3]).count();
     attack(g, &[z], 1, first);
-    assert_eq!(g.players[0].pool.iter().filter(|m| m.colors[3]).count(), 2);
+    assert_eq!(red(g), 2);
+    for (step, left) in [(Step::DeclareBlockers, 1), (Step::CombatDamage, 0)] {
+        advance(g, |g| {
+            g.step == step && g.items.is_empty() && g.pending == Pending::Priority(0)
+        });
+        assert_eq!(red(g), left + 1, "{step:?}");
+        let bolt = hand(g, 0, "Lightning Bolt");
+        cast_with(g, bolt, pick(vec![Target::Player(1)]));
+        assert_eq!(red(g), left, "it pays in {step:?}");
+    }
+}
+
+#[test]
+fn zhaos_firebending_mana_is_gone_after_combat() {
+    let mut g = game2();
+    let z = put(&mut g, 0, "Zhao, Ruthless Admiral");
+    attack(&mut g, &[z], 1, first);
+    advance(&mut g, |g| {
+        g.step == Step::EndCombat && g.pending == Pending::Priority(0)
+    });
+    assert_eq!(g.players[0].pool.len(), 2);
+    unblocked(&mut g, first);
+    assert!(g.players[0].pool.is_empty());
 }
 
 #[test]

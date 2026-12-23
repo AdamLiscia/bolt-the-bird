@@ -81,6 +81,7 @@ pub use effect::LpXEffect;
 pub use effect::MpPbEffect;
 pub use effect::MpPdEffect;
 pub use effect::RestrictedManaUse;
+pub use effect::W3cQEffect;
 pub use effect::{
     Ability, Condition, Controller, Effect, Filter, Recipient, Scope, SearchFor, SearchTo, Static, Trigger,
     When, Who,

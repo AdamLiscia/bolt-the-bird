@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPbEffect;
+use bolt_core::{LpPbEffect, W3cQEffect};
 
 const PERMANENT: Filter = Filter {
     players: false,
@@ -111,9 +111,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.enters_tapped_unless_basics = 1;
                 d.mana = Some(ManaSource::of(&[Color::Red]));
-                // Trigger 0: firebending 4, "Whenever it attacks, add {R}{R}{R}{R}" (the mana empties
-                // with the pool, as Ozai's firebending does).
-                on(d, When::LpPbGrantedOnly, vec![], vec![Effect::AddMana { color: Color::Red, n: 4 }]);
+                // Trigger 0: firebending 4 (bolt-core game/w3c_q.rs).
+                on(d, When::LpPbGrantedOnly, vec![], vec![Effect::LaneW3cQ(W3cQEffect::Firebend(4))]);
                 activated(d, "{1}{R}", true, vec![YOUR_CREATURE], vec![Effect::GrantAttackTrigger { slot: 0, trigger: 0 }]);
             },
         ),

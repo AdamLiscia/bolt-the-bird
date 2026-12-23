@@ -4,6 +4,7 @@
 
 use super::*;
 use bolt_core::effect::ManaCount;
+use bolt_core::W3cQEffect;
 
 /// Any creature card (a search with no mana value limit).
 const ANY_CREATURE_CARD: SearchFor = SearchFor::CreatureMvAtLeast(0);
@@ -2549,9 +2550,9 @@ pub fn script(name: &str) -> Option<Script> {
                 "Ozai has flying and indestructible as long as you have six or more unspent mana.",
             ],
             |d, _| {
-                // Firebending 4: "Whenever this creature attacks, add {R}{R}{R}{R}. This mana lasts
-                // until end of combat." Ozai's own replacement keeps it (as red) past combat anyway.
-                on(d, When::Attacks, vec![], vec![Effect::AddMana { color: Color::Red, n: 4 }]);
+                // Firebending 4 (bolt-core game/w3c_q.rs): it lasts through combat even if Ozai
+                // leaves; at end of combat his own replacement keeps it, as red.
+                on(d, When::W3cQFirebending, vec![], vec![Effect::LaneW3cQ(W3cQEffect::Firebend(4))]);
                 d.mana_ext.unspent_mana_becomes_red = true;
                 d.mana_ext.flying_indestructible_with_unspent_mana = 6;
             },

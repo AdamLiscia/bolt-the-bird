@@ -5683,6 +5683,39 @@ fn ozai_keeps_unspent_mana_as_red_and_flies_with_six() {
 }
 
 #[test]
+fn ozais_firebending_mana_lasts_until_end_of_combat_and_he_keeps_it_after() {
+    // With him: never lost in combat, then it becomes red instead of being lost, and stays.
+    let mut g = table();
+    let ozai = put(&mut g, 0, "Ozai, the Phoenix King");
+    attack_with(&mut g, &[ozai]);
+    assert_eq!(
+        (g.step, pooled(&g, 3), g.players[0].pool.len()),
+        (Step::Main2, 4, 4)
+    );
+    // He leaves in combat: his firebending mana still lasts until end of combat, and no longer.
+    let mut g = table();
+    let ozai = put(&mut g, 0, "Ozai, the Phoenix King");
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    act(&mut g, Action::Attack(ozai));
+    act(&mut g, Action::FinishAttacks);
+    resolve_all(&mut g, &[]);
+    assert_eq!(pooled(&g, 3), 4);
+    let shot = hand(&mut g, 0, "Swords to Plowshares");
+    play(&mut g, shot, false, &[obj(ozai)], &[]);
+    assert_eq!(g.obj(ozai).zone, Zone::Exile);
+    while g.step != Step::EndCombat {
+        act(&mut g, Action::PassPriority);
+        assert!(g.step == Step::Main2 || pooled(&g, 3) == 4, "{:?}", g.step);
+    }
+    while g.step != Step::Main2 {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(g.players[0].pool.is_empty());
+}
+
+#[test]
 fn sazacaps_brew_promised_gifts_a_tapped_fish_and_pumps() {
     let mut g = table();
     let elf = put(&mut g, 0, "Llanowar Elves");

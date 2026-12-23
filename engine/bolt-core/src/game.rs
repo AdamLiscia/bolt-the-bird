@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Cards push 3, core lane Q: firebending, behind `W3cQState::on`.
+pub mod w3c_q;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3538,6 +3540,8 @@ pub struct Game {
     pub grpc: gr_pc::GrowPcState,
     /// Pool-grow round 3 (lane PD): game/gr_pd.rs.
     pub grpd: gr_pd::GrowPdState,
+    /// Cards push 3, core lane Q (firebending): game/w3c_q.rs.
+    pub w3cq: w3c_q::W3cQState,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
@@ -4045,6 +4049,7 @@ impl Game {
             lppc: lp_pc::LpPcState::default(),
             grpc: gr_pc::GrowPcState::default(),
             grpd: gr_pd::GrowPdState::default(),
+            w3cq: w3c_q::W3cQState::default(),
             prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
@@ -4248,6 +4253,7 @@ impl Game {
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
+        self.w3cq_note_def(def); // game/w3c_q.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
     }
 
@@ -8890,6 +8896,9 @@ impl Game {
         }
         let before = self.triggered.len();
         self.zone_triggers_once(id, from, to, last_controller);
+        if self.w3cq.on && from == Zone::Exile && to == Zone::Battlefield {
+            self.w3cq_entered_from_exile(id); // Fire Lord Zuko (game/w3c_q.rs)
+        }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
@@ -13808,7 +13817,9 @@ impl Game {
             }
             _ => None,
         };
+        let aside = self.w3cq_before_payment(p, cost, exclude, spell); // firebending mana (game/w3c_q.rs)
         self.pay_mana_for_inner(p, cost, exclude, spell);
+        self.w3cq_after_payment(p, aside);
         if let Some((c, before)) = convokers {
             self.grpc_note_convokers(c, before);
         }
@@ -17274,6 +17285,9 @@ impl Game {
                 });
             }
         }
+        if self.w3cq.on {
+            self.w3cq_attacks(c); // firebending (game/w3c_q.rs)
+        }
         let zcc_now = self.obj(c).zcc;
         for (g, z, src, n, t) in self.granted_attack.clone() {
             if g == c && z == zcc_now && t == turn {
@@ -20423,6 +20437,9 @@ impl Game {
         self.lpt_heroic(&item); // Hero of Iroas (lane T)
         self.lpns_spell_cast(&item); // Feather, Radiant Arbiter (game/lp_ns.rs)
         self.crime_check(&item);
+        if self.w3cq.on {
+            self.w3cq_spell_cast(&item); // Fire Lord Azula, Jeong Jeong (game/w3c_q.rs)
+        }
         let instant_or_sorcery = self.types_of(card).instant || self.types_of(card).sorcery;
         let casts_this = self
             .def_of(card)
@@ -35090,6 +35107,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW3cQ(e) => self.w3cq_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39176,6 +39194,9 @@ impl Game {
                     .iter()
                     .any(|&(p, c, t)| p == controller && c != source && t == last)
             }
+            Some(Condition::W3cQDragonLessonCardsInGraveyardAtLeast(n)) => {
+                self.w3cq_dragon_lesson_cards(controller) >= *n as usize // Ran and Shaw
+            }
         }
     }
 
@@ -40059,6 +40080,7 @@ impl Game {
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
         let kept = self.g9_mana_keep(); // Radha, Savage Ventmaw (game/grow9.rs)
+        let firebent = self.w3cq_mana_keep(&birgi, &kept); // firebending (game/w3c_q.rs)
         let omnath: Vec<bool> = (0..self.n_players())
             .map(|q| {
                 self.permanents(q)
@@ -40104,6 +40126,7 @@ impl Game {
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
         }
+        self.w3cq_mana_restore(firebent); // until end of combat (game/w3c_q.rs)
         let a = self.active;
         match step {
             Step::PreGame => unreachable!("the game never returns to pre-game"),

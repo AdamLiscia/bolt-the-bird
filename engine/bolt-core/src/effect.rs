@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Cards push 3, core lane Q's effects (firebending): game/w3c_q.rs.
+    LaneW3cQ(W3cQEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5478,6 +5480,9 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// "There are N or more Dragon and/or Lesson cards in your graveyard" (Ran and Shaw;
+    /// game/w3c_q.rs).
+    W3cQDragonLessonCardsInGraveyardAtLeast(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6496,6 +6501,16 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Firebending's "Whenever this creature attacks" (game/w3c_q.rs), if it has its abilities.
+    W3cQFirebending,
+    /// The firebending of a creature that has it "as long as there's a Lesson card in your
+    /// graveyard" (Fire Nation Cadets): looked at as it attacks only.
+    W3cQFirebendingWithLessonInGraveyard,
+    /// "Whenever you cast a spell while this creature is attacking" (Fire Lord Azula), the spell as
+    /// `extra`, for `W3cQEffect::CopyCastSpell`.
+    W3cQYouCastWhileAttacking,
+    /// "Whenever a permanent you control enters from exile" (Fire Lord Zuko), the source included.
+    W3cQPermanentYouControlEntersFromExile,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -8780,4 +8795,27 @@ pub enum LpPcEffect {
     /// Cruel Entertainment: target player (slot 0) controls target player (slot 1) during the
     /// second's next turn, and the second controls the first during the first's next turn (CR 722).
     ControlEachOthersNextTurn,
+}
+
+/// Cards push 3, core lane Q's effects ([`Effect::LaneW3cQ`]), resolved in game/w3c_q.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cQEffect {
+    /// Firebending N: "add N {R}. This mana lasts until end of combat."
+    Firebend(u8),
+    /// "Firebending X, where X is this creature's power", as it resolves or as it last existed.
+    /// Only on a `When::W3cQFirebending` trigger.
+    FirebendSourcePower,
+    /// "Firebending X, where X is the number of creatures you control", as it resolves.
+    FirebendPerCreatureYouControl,
+    /// "Each creature you control gains firebending N until end of turn" (Sozin's Comet): the
+    /// source's trigger number `trigger`, as `Effect::GrantAttackTrigger` gives it to one.
+    YourCreaturesGainAttackTrigger { trigger: usize },
+    /// "Copy that spell. You may choose new targets for the copy.": the spell this lane's trigger
+    /// watched being cast, though it has left the stack.
+    CopyCastSpell,
+    /// "When you next cast a Lesson spell this turn, copy it ..." (Jeong Jeong): the source's
+    /// trigger number `trigger` (`When::Never`, `CopyCastSpell`), once.
+    CopyNextLessonThisTurn { trigger: usize },
+    /// "Create a token that's a copy of [the source], except it's not legendary." (Ran and Shaw)
+    CopySourceNonlegendary,
 }

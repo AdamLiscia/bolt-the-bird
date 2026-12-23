@@ -384,8 +384,21 @@ fn fire_nation_palace_grants_firebending_for_the_turn() {
         }
         act(&mut g, Action::FinishAttacks);
         settle(&mut g);
-        let red = g.players[0].pool.iter().filter(|m| m.colors[3]).count();
-        assert_eq!(red, 4, "{seats} seats: {:?}", g.players[0].pool);
+        let red = |g: &Game| g.players[0].pool.iter().filter(|m| m.colors[3]).count();
+        assert_eq!(red(&g), 4, "{seats} seats: {:?}", g.players[0].pool);
+        // It can be spent in declare blockers and combat damage, and is gone after combat.
+        for (at, left) in [(Step::DeclareBlockers, 3), (Step::CombatDamage, 2)] {
+            while g.step != at || g.pending != Pending::Priority(0) {
+                step(&mut g);
+            }
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            play(&mut g, Action::Cast(bolt), &[player(1)]);
+            assert_eq!(red(&g), left, "{seats} seats, {at:?}");
+        }
+        while g.step != Step::Main2 {
+            step(&mut g);
+        }
+        assert!(g.players[0].pool.is_empty(), "{seats} seats");
     }
 }
 
