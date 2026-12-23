@@ -10,6 +10,9 @@
 //! And the top card of a library, where each static ability (Mystic Forge, Glarb ...) is asked about the half
 //! or face being cast, and foretold cards, whose foretell cost pays for any of them (CR 702.143a).
 //!
+//! With Bolas's Citadel beside another ability that lets the same top card be cast, its owner chooses: the
+//! plain actions cost mana, `Action::CastFromGraveyardAs(card, CITADEL_CAST)` costs life.
+//!
 //! Not here: Underworld Breach's escape and Dawnhand Dissident, fronts only.
 use super::w3c_e::{W3cECards, W3cEWay};
 use super::*;
@@ -32,11 +35,60 @@ fn limit_of(tag: u8) -> Option<FreeLimit> {
     }
 }
 
+const ALL_FACES: [FreeFace; 3] = [FreeFace::Front, FreeFace::Half, FreeFace::Back];
+
+/// Lane bugs45's own state.
+#[derive(Clone, Debug, Default)]
+pub struct W4Bugs45State {
+    /// A card in the game is Muldrotha or Karador.
+    grave: bool,
+    /// A card in the game lets the top card of a library be played.
+    top: bool,
+    /// A card in the game is a modal card with a land back and another front.
+    land_backs: bool,
+    /// The top card of a library (with its zone-change count) that its owner chose to cast for life with
+    /// Bolas's Citadel, though it could be cast for its mana cost too.
+    life: Option<(ObjId, u32)>,
+}
+
+/// Whether a permanent with this card's abilities lets spells be cast from the top of a library.
+fn casts_from_top(d: &CardDef) -> bool {
+    d.citadel
+        || d.top_spells_min_mana_value.is_some()
+        || d.top_spells_subtype.is_some()
+        || d.top_spells_creatures
+        || d.lp_pb.g9_coven_top_creatures
+        || d.lp_pb.g13_top_chosen_type
+        || d.gr_pc.top_creatures_power_four_haste
+        || d.zones.top_spells_artifact_or_colorless
+        || d.zones.top_spells_flash_or_flying
+}
+
 impl Game {
-    /// The permissions for their graveyard `p` has now.
+    /// Turns on this lane's gates for a card in the game (`Game::note_def_gates`).
+    pub(super) fn w4b45_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        let grave = |d: &CardDef| d.graveyard_permanents || d.mana_ext.creature_from_graveyard_once_each_turn;
+        let top = |d: &CardDef| {
+            d.lands_from_top || d.zones.top_cards_if_cast_spell_at_level > 0 || casts_from_top(d)
+        };
+        let back = d.back.as_deref();
+        let on = [
+            grave(d) || back.is_some_and(grave),
+            top(d) || back.is_some_and(top),
+            d.modal_back && !d.types.land && back.is_some_and(|b| b.types.land),
+        ];
+        let st = &mut self.w4b45;
+        st.grave |= on[0];
+        st.top |= on[1];
+        st.land_backs |= on[2];
+    }
+
+    /// The permissions for their graveyard `p` has now. Without the cards that give one this only looks at a
+    /// few flags.
     fn w4b45_permissions(&self, p: PlayerId) -> Vec<u8> {
         let mut tags = Vec::new();
-        if p == self.active {
+        if self.w4b45.grave && p == self.active {
             if self.permanents(p).any(|x| self.def_of(x).graveyard_permanents) {
                 let used = &self.graveyard_types_used[p];
                 tags.extend([0u8, 1, 2, 4].into_iter().filter(|&t| !used[t as usize]));
@@ -67,27 +119,46 @@ impl Game {
     }
 
     /// The cards in `p`'s graveyard that can be cast with a permission as their half or back face, when
-    /// their front alone didn't offer it.
+    /// their front alone didn't offer it. One copy of the game answers for all permissions, and it's made only
+    /// if one is open and fits a half or a face of a card there.
     pub(super) fn w4b45_actions(&self, p: PlayerId, v: &mut Vec<Action>) {
         if self.w3ce_trying() {
             return; // on the copy `w3ce_faces` makes
         }
-        let grave = self.players[p].graveyard.iter().copied();
-        let cards: Vec<ObjId> = grave.filter(|&c| self.w4fc_two_ways(c, FreeLimit::ANY)).collect();
-        if cards.is_empty() {
+        if self.w4b45.top {
+            self.w4b45_life_action(p, v);
+        }
+        let tags = self.w4b45_permissions(p);
+        if tags.is_empty() {
             return;
         }
-        for tag in self.w4b45_permissions(p) {
-            let Some(limit) = limit_of(tag) else {
-                continue;
-            };
-            let mut some = cards.clone();
-            some.retain(|&c| self.w4fc_any(c, limit) && !v.contains(&Action::CastFromGraveyardAs(c, tag)));
-            if some.is_empty() {
+        let mut asked: Vec<(ObjId, u8, FreeLimit)> = Vec::new();
+        for &c in &self.players[p].graveyard {
+            if !self.w4fc_two_ways(c, FreeLimit::ANY) {
                 continue;
             }
-            for (c, faces) in self.w3ce_faces(p, W3cEWay::NONE, &some, limit) {
-                if faces.contains(&true) {
+            for &tag in &tags {
+                if let Some(limit) = limit_of(tag).filter(|&l| self.w4fc_any(c, l)) {
+                    if !v.contains(&Action::CastFromGraveyardAs(c, tag)) {
+                        asked.push((c, tag, limit));
+                    }
+                }
+            }
+        }
+        if asked.is_empty() {
+            return;
+        }
+        let mut cards: Vec<ObjId> = asked.iter().map(|e| e.0).collect();
+        cards.dedup();
+        // What can be cast at all: timing, targets and costs are the same for each permission.
+        let castable = self.w3ce_faces(p, W3cEWay::NONE, &cards, FreeLimit::ANY);
+        for tag in tags {
+            for &(c, _, limit) in asked.iter().filter(|e| e.1 == tag) {
+                let faces = castable.iter().find(|e| e.0 == c).map_or([false; 3], |e| e.1);
+                if ALL_FACES
+                    .into_iter()
+                    .any(|f| faces[f as usize] && self.w4fc_fits(c, f, limit))
+                {
                     v.push(Action::CastFromGraveyardAs(c, tag));
                 }
             }
@@ -105,12 +176,7 @@ impl Game {
             return false;
         }
         self.w4fc_allow(&[c], limit);
-        self.w4fc_only(c, faces);
-        self.free_casts = vec![c];
-        self.free_caster = p;
-        self.free_casts_one = true;
-        self.lppc.must_free_cast = true;
-        self.open_free_casts();
+        self.w4b45_open_window(p, c, faces);
         true
     }
 
@@ -136,6 +202,9 @@ impl Game {
     /// double-faced card ... as a land chooses one of its faces that's a land" (CR 712.9), so "play lands
     /// from your graveyard" covers it (the release notes of Zendikar Rising: Sejiri Glacier).
     pub(super) fn w4b45_land_backs(&self, p: PlayerId, v: &mut Vec<Action>) {
+        if !self.w4b45.land_backs {
+            return;
+        }
         let mut cards: Vec<ObjId> = Vec::new();
         if self.w4b45_grave_lands(p) {
             let grave = self.players[p].graveyard.iter().copied();
@@ -155,20 +224,29 @@ impl Game {
 
     /// Whether `p` may play lands from the top of their library.
     pub(super) fn w4b45_top_lands(&self, p: PlayerId) -> bool {
-        self.permanents(p).any(|x| {
-            let s = self.def_of(x);
-            (s.lands_from_top || s.citadel || self.top_cards_after_a_spell(p, x)) && !self.lost_abilities(x)
-        })
+        self.w4b45.top
+            && self.permanents(p).any(|x| {
+                let s = self.def_of(x);
+                (s.lands_from_top || s.citadel || self.top_cards_after_a_spell(p, x))
+                    && !self.lost_abilities(x)
+            })
     }
 
     /// Whether the abilities of its owner's permanents let `c`, the top card of a library, be cast as its
     /// front, its half and its back.
     pub(super) fn w4b45_top_faces(&self, c: ObjId) -> [bool; 3] {
         let p = self.obj(c).owner;
-        if self.players[p].library.last() != Some(&c) {
+        if !self.w4b45.top || self.players[p].library.last() != Some(&c) {
             return [false; 3];
         }
-        [FreeFace::Front, FreeFace::Half, FreeFace::Back].map(|face| {
+        let (mana, life) = (self.w4b45_for_mana(p, c), self.w4b45_citadel(p, c));
+        ALL_FACES.map(|f| mana[f as usize] || life[f as usize])
+    }
+
+    /// Which of its front, half and back `p` may cast `c`, the top card of their library, as for its cost,
+    /// with an ability other than Bolas's Citadel's.
+    fn w4b45_for_mana(&self, p: PlayerId, c: ObjId) -> [bool; 3] {
+        ALL_FACES.map(|face| {
             self.w4fc_fits(c, face, FreeLimit::ANY)
                 && self
                     .permanents(p)
@@ -176,31 +254,153 @@ impl Game {
         })
     }
 
-    /// Whether `x`'s ability lets `p` cast `c` from the top of their library as `face`.
+    /// Which of them `p` may cast it as with Bolas's Citadel, paying life equal to its mana value: they can
+    /// only pay life they have (CR 119.4), and none if their life total can't change (CR 119.8).
+    fn w4b45_citadel(&self, p: PlayerId, c: ObjId) -> [bool; 3] {
+        let there = |x: ObjId| self.def_of(x).citadel && !self.lost_abilities(x);
+        if !self.permanents(p).any(there) {
+            return [false; 3];
+        }
+        let life = if self.life_locked(p) {
+            0
+        } else {
+            self.players[p].life
+        };
+        ALL_FACES.map(|face| {
+            self.w4fc_fits(c, face, FreeLimit::ANY) && self.w4b45_face_mv(c, face) as i32 <= life.max(0)
+        })
+    }
+
+    /// The mana value of the spell `c` would be as `face`, with X 0: a half's or a face's own (CR 709.3b,
+    /// 712.8c, 716.3b).
+    fn w4b45_face_mv(&self, c: ObjId, face: FreeFace) -> u32 {
+        let d = self.def_of(c);
+        match face {
+            FreeFace::Front => d.subsystems.left_cost.unwrap_or(d.cost).mana_value(),
+            FreeFace::Half => d.omen.as_ref().map_or(0, |o| o.cost.mana_value()),
+            FreeFace::Back => d.back.as_ref().map_or(0, |b| b.cost.mana_value()),
+        }
+    }
+
+    /// Whether `p` casts `c` in `mode` for life with Bolas's Citadel: they chose to, or nothing else lets
+    /// them cast it. "Rather than pay its mana cost" is an alternative cost (CR 118.9), so with another one
+    /// (CR 118.9a) or with {X} above 0 (CR 107.3b) it isn't that.
+    pub(super) fn w4b45_for_life(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        self.w4b45_life_only(p, c, mode) && !self.w4b45_other_cost(c, mode)
+    }
+
+    /// Whether casting `c` in `mode` would pay another cost than Bolas's Citadel's, with nothing but Bolas's
+    /// Citadel to cast it with.
+    pub(super) fn w4b45_life_refuses(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        self.w4b45_life_only(p, c, mode) && self.w4b45_other_cost(c, mode)
+    }
+
+    fn w4b45_life_only(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if !self.w4b45.top || self.obj(c).zone != Zone::Library || self.players[p].library.last() != Some(&c)
+        {
+            return false;
+        }
+        if self.w4b45_life_chosen(c) {
+            return true;
+        }
+        if self.obj(c).cast_free || self.free_casts.contains(&c) {
+            return false; // an effect lets it be cast
+        }
+        // A back face that's about to be cast is up already (`w4fc_turn_to_back`): the front then.
+        let half = mode.mode == Some(OMEN_MODE) && self.def_of(c).omen.is_some();
+        let face = if half { FreeFace::Half } else { FreeFace::Front };
+        let i = face as usize;
+        self.w4b45_citadel(p, c)[i] && !self.w4b45_for_mana(p, c)[i]
+    }
+
+    fn w4b45_other_cost(&self, c: ObjId, mode: CastMode) -> bool {
+        let d = self.def_of(c);
+        // Redirect Lightning: `alt` says that its additional cost is paid with life.
+        (mode.alt && d.gr_pc.life_or_generic.is_none())
+            || mode.flashback
+            || (mode.x > 0 && d.cost.x > 0)
+            || self.w4b45_pitched(c, mode)
+    }
+
+    /// Whether `mode` casts `c` for a card or creature rather than its mana cost (Force of Will).
+    pub(super) fn w4b45_pitched(&self, c: ObjId, mode: CastMode) -> bool {
+        let d = self.def_of(c);
+        (d.pitch_not_your_turn.is_some()
+            || d.mana_ext.pitch_with_life.is_some()
+            || d.gr_pc.pitch_blue > 0
+            || d.mana_ext.alt_sacrifice_nontoken_color.is_some())
+            && mode.extra.is_some()
+            && !mode.flashback
+    }
+
+    // ----- Bolas's Citadel beside another permission for the same card: its owner chooses -----
+
+    pub(super) fn w4b45_life_chosen(&self, c: ObjId) -> bool {
+        self.w4b45.life == Some((c, self.obj(c).zcc))
+    }
+
+    /// The cast is done, or it didn't happen.
+    pub(super) fn w4b45_life_done(&mut self) {
+        self.w4b45.life = None;
+    }
+
+    /// Which of its front, half and back `p` could cast the top card of their library as now for life, of
+    /// those they may cast for its cost too. The others need no choice: their one way is their own action.
+    fn w4b45_life_faces(&self, p: PlayerId) -> Option<(ObjId, [bool; 3])> {
+        let c = *self.players[p].library.last()?;
+        let life = self.w4b45_citadel(p, c);
+        if !life.contains(&true) {
+            return None;
+        }
+        let mana = self.w4b45_for_mana(p, c);
+        let both = ALL_FACES.map(|f| life[f as usize] && mana[f as usize]);
+        if !both.contains(&true) {
+            return None;
+        }
+        let mut g = self.clone();
+        g.w4b45.life = Some((c, self.obj(c).zcc));
+        let castable = g.w3ce_faces_on(p, W3cEWay::NONE, &[c], FreeLimit::ANY)[0].1;
+        let faces = ALL_FACES.map(|f| both[f as usize] && castable[f as usize]);
+        faces.contains(&true).then_some((c, faces))
+    }
+
+    /// `Action::CastFromGraveyardAs(card, CITADEL_CAST)`, beside the actions that cast it for mana.
+    fn w4b45_life_action(&self, p: PlayerId, v: &mut Vec<Action>) {
+        if let Some((c, _)) = self.w4b45_life_faces(p) {
+            v.push(Action::CastFromGraveyardAs(c, CITADEL_CAST));
+        }
+    }
+
+    /// `p` casts `c` for life. How (its half, its back, a mode, kicked ...) is chosen in a cast window.
+    pub(super) fn w4b45_cast_for_life(&mut self, p: PlayerId, c: ObjId) {
+        let Some((_, faces)) = self.w4b45_life_faces(p).filter(|e| e.0 == c) else {
+            return self.give_priority(p); // checked as it was offered
+        };
+        self.w4b45.life = Some((c, self.obj(c).zcc));
+        self.w4fc_allow(&[c], FreeLimit::ANY);
+        self.w4b45_open_window(p, c, faces);
+    }
+
+    fn w4b45_open_window(&mut self, p: PlayerId, c: ObjId, faces: [bool; 3]) {
+        self.w4fc_only(c, faces);
+        self.free_casts = vec![c];
+        self.free_caster = p;
+        self.free_casts_one = true;
+        self.lppc.must_free_cast = true;
+        self.open_free_casts();
+    }
+
+    /// Whether `x`'s ability lets `p` cast `c` from the top of their library as `face` for its cost.
     fn w4b45_top_allows(&self, p: PlayerId, x: ObjId, c: ObjId, face: FreeFace) -> bool {
         let s = self.def_of(x);
         if self.top_cards_after_a_spell(p, x) {
             return true; // Fortune Teller's Talent, level 2
         }
-        let any = s.citadel
-            || s.top_spells_min_mana_value.is_some()
-            || s.top_spells_subtype.is_some()
-            || s.top_spells_creatures
-            || s.lp_pb.g9_coven_top_creatures
-            || s.lp_pb.g13_top_chosen_type
-            || s.gr_pc.top_creatures_power_four_haste
-            || s.zones.top_spells_artifact_or_colorless
-            || s.zones.top_spells_flash_or_flying;
-        if !any {
+        if !casts_from_top(s) {
             return false; // nearly every permanent
         }
         let d = self.def_of(c);
         let is = |what| self.w4fc_fits(c, face, FreeLimit::new(u32::MAX, what));
-        let mv = match face {
-            FreeFace::Front => d.subsystems.left_cost.unwrap_or(d.cost).mana_value(),
-            FreeFace::Half => d.omen.as_ref().map_or(0, |o| o.cost.mana_value()),
-            FreeFace::Back => d.back.as_ref().map_or(0, |b| b.cost.mana_value()),
-        };
         // An Adventure, an Omen or a half of a split card has no creature type, power or keyword of the card's.
         let own = match face {
             FreeFace::Front => Some(d),
@@ -208,9 +408,8 @@ impl Game {
             FreeFace::Back => d.back.as_deref(),
         };
         let creature = is(W3cECards::Creature);
-        // Bolas's Citadel: it can pay the mana value in life (CR 119.4).
-        (s.citadel && self.players[p].life >= mv as i32)
-            || s.top_spells_min_mana_value.is_some_and(|m| mv >= m)
+        s.top_spells_min_mana_value
+            .is_some_and(|m| self.w4b45_face_mv(c, face) >= m)
             || s.top_spells_subtype
                 .is_some_and(|sub| own.is_some_and(|d| d.subtypes.iter().any(|t| t == sub)))
             || (creature

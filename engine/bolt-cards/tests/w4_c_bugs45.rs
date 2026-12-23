@@ -10,7 +10,7 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::{KARADOR_CAST, KESS_CAST, MAX_SEATS, PARAGON_CAST, YAWGMOTH_CAST};
+use bolt_core::game::{CITADEL_CAST, KARADOR_CAST, KESS_CAST, MAX_SEATS, PARAGON_CAST, YAWGMOTH_CAST};
 use bolt_core::{
     Action, CommanderOptions, Decision, Game, Keywords, LpPbWhy, ObjId, Pending, Step, Target, Zone,
 };
@@ -1001,5 +1001,232 @@ fn hedonists_trove_plays_a_land_back() {
         settle(&mut g);
         assert!(g.types_of(card).land && zone(&g, card) == Zone::Battlefield);
         assert_eq!((g.obj(card).controller, g.obj(card).owner), (0, q));
+    }
+}
+
+// ----- After the review -----
+
+/// CR 702.143a: "They may cast that card after the current turn has ended": the foretold card isn't played as
+/// its land back.
+#[test]
+fn a_foretold_modal_card_is_not_played_as_its_land() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Dream Devourer");
+        graveyard(&mut g, 0, "Grizzly Bears");
+        let c = hand(&mut g, 0, BALA);
+        assert!(can(&g, Action::PlayLand(c)), "from hand");
+        let foretell = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(*a, Action::Activate(x, _) if x == c))
+            .expect("foretell");
+        act(&mut g, foretell);
+        settle(&mut g);
+        assert_eq!(zone(&g, c), Zone::Exile);
+        let turn = g.turn;
+        advance(&mut g, |g| {
+            g.turn > turn && g.active == 0 && g.step == Step::Main1 && g.pending == Pending::Priority(0)
+        });
+        let forest = hand(&mut g, 0, "Forest");
+        assert!(can(&g, Action::PlayLand(forest)), "a land play is left");
+        assert!(!can(&g, Action::PlayLand(c)));
+        assert_eq!(pays(&g, Action::Cast(c)), 1, "{{2}}{{G}} less {{2}}");
+    }
+}
+
+/// `CastFromGraveyardAs(c, CITADEL_CAST)`: the top card cast for life though it could be cast for mana.
+fn for_life(c: ObjId) -> Action {
+    Action::CastFromGraveyardAs(c, CITADEL_CAST)
+}
+
+/// Bolas's Citadel ("If you cast a spell this way, pay life equal to its mana value rather than pay its mana
+/// cost") and Garruk's Horde ("You may cast creature spells from the top of your library"): the player says
+/// which one the spell is cast with.
+#[test]
+fn bolass_citadel_and_another_permission_leave_the_choice_to_the_player() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Bolas's Citadel");
+        put(&mut g, 0, "Garruk's Horde");
+        let c = library(&mut g, 0, "Colossal Dreadmaw"); // mana value 6
+        assert!(can(&g, Action::Cast(c)) && can(&g, for_life(c)));
+        // For mana.
+        let mut h = g.clone();
+        act(&mut h, Action::Cast(c));
+        assert_eq!((h.players[0].life, tapped_lands(&h, 0)), (40, 6));
+        // For life.
+        let mut h = g.clone();
+        act(&mut h, for_life(c));
+        assert_eq!(h.legal_actions(), vec![Action::Cast(c)], "no way back");
+        act(&mut h, Action::Cast(c));
+        assert_eq!((h.players[0].life, tapped_lands(&h, 0)), (34, 0));
+        assert_eq!(h.pending, Pending::Priority(0), "CR 117.3c");
+        settle(&mut h);
+        assert_eq!(zone(&h, c), Zone::Battlefield);
+        // The next top card is a new choice.
+        let next = library(&mut h, 0, "Grizzly Bears");
+        act(&mut h, Action::Cast(next));
+        assert_eq!((h.players[0].life, tapped_lands(&h, 0)), (34, 2));
+        // CR 119.4: only life they have. Six is enough, five isn't.
+        g.players[0].life = 6;
+        assert!(can(&g, for_life(c)));
+        g.players[0].life = 5;
+        assert!(can(&g, Action::Cast(c)) && !can(&g, for_life(c)));
+        assert_eq!(pays(&g, Action::Cast(c)), 6);
+        act(&mut g, Action::Cast(c));
+        assert_eq!(g.players[0].life, 5, "mana, not life");
+        // No mana: life only.
+        let mut g = multi(n);
+        put(&mut g, 0, "Bolas's Citadel");
+        put(&mut g, 0, "Garruk's Horde");
+        let c = library(&mut g, 0, "Colossal Dreadmaw");
+        tap_out(&mut g, 0);
+        assert!(!can(&g, Action::Cast(c)) && can(&g, for_life(c)));
+        g.players[0].life = 5;
+        assert!(!castable(&g, c));
+    }
+}
+
+/// Only what both allow is asked about: Garruk's Horde the Knight but not its Adventure, Mystic Forge the
+/// Sword but not Halvar. With one permission the plain action is that one's.
+#[test]
+fn the_choice_is_about_the_half_or_face_both_allow() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Bolas's Citadel");
+        let mut h = g.clone();
+        put(&mut h, 0, "Garruk's Horde");
+        let knight = library(&mut h, 0, KNIGHT);
+        assert_eq!(pays(&h, Action::Cast(knight)), 1);
+        let mut k = h.clone();
+        act(&mut k, for_life(knight));
+        assert_eq!(k.legal_actions(), vec![Action::Cast(knight)]);
+        act(&mut h, Action::CastOmen(knight));
+        assert_eq!(
+            (h.players[0].life, tapped_lands(&h, 0)),
+            (37, 0),
+            "Citadel's alone"
+        );
+
+        put(&mut g, 0, "Mystic Forge");
+        let halvar = library(&mut g, 0, HALVAR);
+        assert_eq!(pays(&g, Action::CastModal(halvar, 1)), 2);
+        let mut k = g.clone();
+        act(&mut k, for_life(halvar));
+        assert_eq!(k.legal_actions(), vec![Action::CastModal(halvar, 1)]);
+        act(&mut k, Action::CastModal(halvar, 1));
+        assert_eq!((k.players[0].life, tapped_lands(&k, 0)), (38, 0));
+        settle(&mut k);
+        assert!(k.has_subtype(halvar, "Equipment"));
+        act(&mut g, Action::Cast(halvar));
+        assert_eq!(
+            (g.players[0].life, tapped_lands(&g, 0)),
+            (36, 0),
+            "Citadel's alone"
+        );
+    }
+}
+
+/// CR 118.9a: "Only one alternative cost can be applied to any one spell as it's being cast": life or evoke.
+/// CR 107.3b: X is 0 without paying a cost that includes it.
+#[test]
+fn bolass_citadel_is_not_added_to_another_cost() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Bolas's Citadel");
+        let bird = library(&mut g, 0, "Mulldrifter"); // mana value 5, evoke {2}{U}
+        assert!(can(&g, Action::Cast(bird)) && !can(&g, Action::CastAlternative(bird)));
+        let mut h = g.clone();
+        put(&mut h, 0, "Garruk's Horde");
+        act(&mut h, Action::CastAlternative(bird));
+        assert_eq!((h.players[0].life, tapped_lands(&h, 0)), (40, 3), "evoke only");
+        let ballista = library(&mut g, 0, "Walking Ballista"); // {X}{X}
+        let paid = |g: &Game| {
+            g.legal_actions()
+                .iter()
+                .any(|a| matches!(*a, Action::CastX(c, x) if c == ballista && x > 0))
+        };
+        assert!(castable(&g, ballista) && !paid(&g));
+        put(&mut g, 0, "Garruk's Horde");
+        assert!(paid(&g));
+        act(&mut g, Action::CastX(ballista, 2));
+        assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (40, 4));
+    }
+}
+
+/// Thundermane Dragon: "If you cast a creature spell this way, it gains haste until end of turn."
+#[test]
+fn a_creature_cast_with_bolass_citadel_gets_no_haste_from_thundermane_dragon() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Bolas's Citadel");
+        put(&mut g, 0, "Thundermane Dragon");
+        let c = library(&mut g, 0, "Colossal Dreadmaw");
+        let mut h = g.clone();
+        act(&mut h, Action::Cast(c));
+        settle(&mut h);
+        assert!(h.keywords(c).has(Keywords::HASTE));
+        act(&mut g, for_life(c));
+        act(&mut g, Action::Cast(c));
+        settle(&mut g);
+        assert!(zone(&g, c) == Zone::Battlefield && !g.keywords(c).has(Keywords::HASTE));
+    }
+}
+
+/// One look at the graveyard answers for every permission open: each is offered for what it allows and no more.
+#[test]
+fn several_graveyard_permissions_each_offer_their_own() {
+    for n in [2, 4] {
+        let mut g = yawgmoth(n);
+        put(&mut g, 0, "Muldrotha, the Gravetide");
+        put(&mut g, 0, "Karador, Ghost Chieftain");
+        let knight = graveyard(&mut g, 0, KNIGHT);
+        let halvar = graveyard(&mut g, 0, HALVAR);
+        let split = graveyard(&mut g, 0, "Fire // Ice");
+        let tags = |g: &Game, c: ObjId| {
+            let mut v: Vec<u8> = g
+                .legal_actions()
+                .into_iter()
+                .filter_map(|a| match a {
+                    Action::CastFromGraveyardAs(x, t) if x == c => Some(t),
+                    _ => None,
+                })
+                .collect();
+            v.sort_unstable();
+            v
+        };
+        assert_eq!(tags(&g, knight), vec![CREATURE, KARADOR_CAST, YAWGMOTH_CAST]);
+        assert_eq!(
+            tags(&g, halvar),
+            vec![ARTIFACT, CREATURE, KARADOR_CAST, YAWGMOTH_CAST]
+        );
+        assert_eq!(tags(&g, split), vec![YAWGMOTH_CAST]);
+        // Two mana: the Sword and Ice, not Halvar.
+        tap_out(&mut g, 0);
+        for land in ["Plains", "Island"] {
+            put(&mut g, 0, land);
+        }
+        assert_eq!(tags(&g, halvar), vec![ARTIFACT, YAWGMOTH_CAST]);
+        assert_eq!(tags(&g, split), vec![YAWGMOTH_CAST]);
+    }
+}
+
+/// Without a card that gives such a permission the lane's gates stay off, so nothing is scanned or copied.
+#[test]
+fn games_without_these_cards_do_not_look() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        for name in [KNIGHT, BIRGI, "Fire // Ice"] {
+            graveyard(&mut g, 0, name);
+            library(&mut g, 0, name);
+        }
+        let gates = |g: &Game| format!("{:?}", g.w4b45);
+        let off = "W4Bugs45State { grave: false, top: false, land_backs: false, life: None }";
+        assert_eq!(gates(&g), off);
+        put(&mut g, 0, "Muldrotha, the Gravetide");
+        put(&mut g, 0, "Mystic Forge");
+        hand(&mut g, 0, BALA);
+        assert_eq!(gates(&g), off.replace("false", "true"));
     }
 }

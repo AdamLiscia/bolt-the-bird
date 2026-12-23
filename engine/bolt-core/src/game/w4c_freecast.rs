@@ -143,6 +143,7 @@ impl Game {
     /// cast from priority.
     pub(super) fn w4fc_closed(&mut self, cards: &[ObjId]) -> bool {
         self.w4fc.limits.retain(|e| !cards.contains(&e.0));
+        self.w4b45_life_done();
         self.w4fc.faces.take().is_some()
     }
 

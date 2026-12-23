@@ -3671,6 +3671,8 @@ pub struct Game {
     pub w4bugs: w4c_bugs::W4BugsState,
     /// Push 4, lane bugs35 (game/w4c_bugs35.rs).
     pub w4b35: w4c_bugs35::W4Bugs35State,
+    /// Push 4, lane bugs45 (game/w4c_bugs45.rs). Untouched in games without its cards.
+    pub w4b45: w4c_bugs45::W4Bugs45State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3705,6 +3707,11 @@ pub const TOMB_CAST: u8 = 12;
 /// the Claw's once-each-turn permission (pool-grow round 4; game/lp_pa.rs). Claimed in
 /// ~/bolt-handoff/merger/pool_grow/cast_ids.md.
 pub const RIVAZ_CAST: u8 = 11;
+
+/// `Action::CastFromGraveyardAs`'s second number for the top card of a library cast with Bolas's Citadel, for
+/// life, when another permission lets it be cast for its mana cost too (game/w4c_bugs45.rs): from the library,
+/// not the graveyard.
+pub const CITADEL_CAST: u8 = 13;
 
 impl Game {
     /// Starts a game: shuffles both decks, draws opening hands, and asks `first` about a mulligan.
@@ -4187,6 +4194,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4bugs: w4c_bugs::W4BugsState::default(),
             w4b35: w4c_bugs35::W4Bugs35State::default(),
+            w4b45: w4c_bugs45::W4Bugs45State::default(),
         }
     }
 
@@ -4258,16 +4266,10 @@ impl Game {
         self.obj(id).class_level.max(1)
     }
 
-    /// Bolas's Citadel: whether `c` is the top card of `p`'s library while `p` controls one.
-    fn citadel_top(&self, p: PlayerId, c: ObjId) -> bool {
-        if self.valgavoth_exiled(p, c) {
-            return true; // Valgavoth: cast for life equal to its mana value, too
-        }
-        self.obj(c).zone == Zone::Library
-            && self.players[p].library.last() == Some(&c)
-            && self
-                .permanents(p)
-                .any(|x| self.def_of(x).citadel && !self.lost_abilities(x))
+    /// Bolas's Citadel: whether `p` casts `c` in `mode` for life equal to its mana value.
+    fn citadel_top(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        // Valgavoth: cast for life equal to its mana value, too.
+        self.valgavoth_exiled(p, c) || self.w4b45_for_life(p, c, mode)
     }
 
     /// Valgavoth: `c` is a card in exile exiled with a Valgavoth `p` controls (the same objects),
@@ -4394,6 +4396,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4b45_note_def(def); // game/w4c_bugs45.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -11994,7 +11997,7 @@ impl Game {
             ((d.types.land || self.w4b45_land_back(c)) && self.w4b45_top_lands(p))
                 || self.w4b45_top_faces(c).contains(&true)
         });
-        let candidates: Vec<(ObjId, bool)> = hand
+        let mut candidates: Vec<(ObjId, bool)> = hand
             .chain(top.map(|c| (c, false)))
             .chain(command.map(|c| (c, false)))
             .chain(flashback.map(|&c| (c, true)))
@@ -12017,6 +12020,9 @@ impl Game {
                     .map(|c| (c, false)),
             ) // game/w3c_e.rs
             .collect();
+        if self.w3ce.on {
+            self.w3ce_trial_only(&mut candidates); // game/w3c_e.rs
+        }
         let cant_cast = self.cant_cast_now(p);
         for (c, from_graveyard) in candidates {
             let def = self.def_of(c);
@@ -13224,7 +13230,7 @@ impl Game {
                     .free_subtype_spells
                     .is_some_and(|sub| def.subtypes.iter().any(|s| s == sub))
             });
-        let citadel = self.citadel_top(p, c) || (o.zone == Zone::Stack && o.citadel_cast);
+        let citadel = self.citadel_top(p, c, mode) || (o.zone == Zone::Stack && o.citadel_cast);
         let free = (o.cast_free
             || free_subtype
             || citadel
@@ -13236,12 +13242,7 @@ impl Game {
             && !mode.flashback;
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
-        let pitched = (def.pitch_not_your_turn.is_some()
-            || def.mana_ext.pitch_with_life.is_some()
-            || def.gr_pc.pitch_blue > 0
-            || def.mana_ext.alt_sacrifice_nontoken_color.is_some())
-            && mode.extra.is_some()
-            && !mode.flashback;
+        let pitched = self.w4b45_pitched(c, mode);
         let energized = mode.alt
             && mode
                 .extra
@@ -13964,6 +13965,9 @@ impl Game {
     }
 
     fn mode_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
+        if self.w4b45_life_refuses(p, c, mode) {
+            return false; // Bolas's Citadel (game/w4c_bugs45.rs)
+        }
         // Sephara: the creatures tapped for the alternative cost can't also make its mana, so
         // check the mana with them tapped (they're tapped first as it's paid, see `finish_cast`).
         if let Some(alt) = self.alt_ext_tapping(c, mode) {
@@ -13983,7 +13987,7 @@ impl Game {
     /// A copy of the game with card `c` taken out of its zone and onto the stack, as it is when its
     /// cost is paid (CR 601.2a), for pricing a spell whose cost reads the board: one with a cost
     /// reduction. `None` when it's on the stack already or its cost can't depend on where it is.
-    fn lifted_for_pricing(&self, p: PlayerId, c: ObjId) -> Option<Game> {
+    fn lifted_for_pricing(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Option<Game> {
         if self.obj(c).zone == Zone::Stack || self.def_of(c).reduction.is_none() {
             return None;
         }
@@ -13991,7 +13995,7 @@ impl Game {
         let (owner, zone) = (h.obj(c).owner, h.obj(c).zone);
         // What `cast_now` records about where it came from, which `spell_cost` reads once it's on
         // the stack: the commander tax (CR 903.8), cast from hand, cast from the top with Citadel.
-        let citadel = self.citadel_top(p, c);
+        let citadel = self.citadel_top(p, c, mode);
         let o = h.obj_mut(c);
         o.from_hand = zone == Zone::Hand;
         o.from_command = zone == Zone::Command;
@@ -14040,10 +14044,10 @@ impl Game {
         // CR 601.2a, 601.2f: the card is on the stack before its cost is locked in, so a cost that
         // reads the board is priced without the card where it is now (The Great Henge with Psychosis
         // Crawler, whose power is the hand Henge is leaving).
-        if let Some(h) = self.lifted_for_pricing(p, c) {
+        if let Some(h) = self.lifted_for_pricing(p, c, mode) {
             return h.mode_affordable_now(p, c, mode);
         }
-        if let Some(h) = self.w3cd_lifted_for_pricing(p, c) {
+        if let Some(h) = self.w3cd_lifted_for_pricing(p, c, mode) {
             return h.mode_affordable_now(p, c, mode); // game/w3c_d.rs
         }
         // Ashling, Rimebound's mana reads the spell's mana value, X included: price it at this X.
@@ -16846,6 +16850,7 @@ impl Game {
             let o = &mut self.objects[c.0 as usize];
             if o.zone == Zone::Exile {
                 o.playable = Some((o.owner, u32::MAX));
+                o.playable_cast_only = true; // "cast that card" (CR 702.143a): not a modal card's land back
                 ready.push(c);
             }
         }
@@ -18805,6 +18810,9 @@ impl Game {
                 self.grpd_paragon_use(p, c); // Serra Paragon (game/gr_pd.rs)
                 self.w4b35_cast(p, c, PARAGON_CAST, CastMode::default());
             }
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, CITADEL_CAST)) => {
+                self.w4b45_cast_for_life(p, c); // Bolas's Citadel (game/w4c_bugs45.rs)
+            }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) if t >= W3CE_WAY => {
                 self.w3ce_use_way(p, c, t); // game/w3c_e.rs
             }
@@ -19842,7 +19850,8 @@ impl Game {
         } else {
             mode.flashback && def.flashback.is_some_and(|f| f.x > 0)
         };
-        let no_x = self.citadel_top(p, card) || self.obj(card).cast_free || (mode.alt && !mode.flashback); // a miracle's half
+        let no_x =
+            self.citadel_top(p, card, mode) || self.obj(card).cast_free || (mode.alt && !mode.flashback); // a miracle's half
         let foretold = self.foretold_cast(card) && !self.w4b45_foretell_x(card);
         if !has_x || no_x || foretold || self.lppc_airbend_cost(card).is_some() {
             // Without paying its mana cost, or for an alternative cost with no {X}, X is 0 (CR 107.3b).
@@ -20204,10 +20213,10 @@ impl Game {
         self.obj_mut(card).from_hand = self.obj(card).zone == Zone::Hand;
         self.obj_mut(card).from_exile = self.obj(card).zone == Zone::Exile;
         self.obj_mut(card).graveyard_origin = self.obj(card).zone == Zone::Graveyard;
-        if self.grpc.on && self.obj(card).zone == Zone::Library {
+        if self.grpc.on && self.obj(card).zone == Zone::Library && !self.w4b45_life_chosen(card) {
             self.grpc_cast_from_library(p, card); // Thundermane Dragon (game/gr_pc6.rs)
         }
-        let citadel = self.citadel_top(p, card);
+        let citadel = self.citadel_top(p, card, mode);
         let from_command = self.obj(card).zone == Zone::Command;
         self.obj_mut(card).from_command = from_command;
         if from_command {
@@ -21308,6 +21317,7 @@ impl Game {
                 || (graveyard && z == Zone::Graveyard)
                 || (lib && z == Zone::Library)
                 || (hand && z == Zone::Hand)
+                || (z == Zone::Library && self.free_casts.iter().any(|&c| self.w4b45_life_chosen(c)))
         };
         if self.free_casts_one && self.free_casts.iter().any(|&c| !free_zone(self.obj(c).zone)) {
             return v; // one spell, already cast (Rishkar's Expertise)
