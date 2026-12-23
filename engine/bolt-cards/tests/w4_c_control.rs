@@ -1592,3 +1592,74 @@ fn tahngarth_untapped_or_refused() {
         assert_eq!((who(&g, v[0]), g.players[0].life), (0, life - 2));
     }
 }
+
+// ---------------------------------------------------------------- the second reading
+
+#[test]
+fn stilt_mans_cant_be_sacrificed_ends_after_he_leaves() {
+    // CR 800.4m: "When a player leaves the game, any continuous effects with durations that last
+    // until that player's next turn or until a specific point in that turn will last until that turn
+    // would have begun. They neither expire immediately nor last indefinitely."
+    let (mut g, v) = table(4, &[(0, "Stilt-Man, Towering Terror"), (2, "Sol Ring")]);
+    attacks_on(&mut g, 3, 0);
+    act(&mut g, Action::AttackPlayer(v[0], 2));
+    act(&mut g, Action::FinishAttacks);
+    on_until(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(who(&g, v[1]), 0);
+    turn_of(&mut g, 4, 1);
+    g.concede(0);
+    assert_eq!(who(&g, v[1]), 2);
+    let kept = |g: &Game| g.w4cl.kept_until.iter().any(|k| k.0 == v[1]);
+    turn_of(&mut g, 6, 3);
+    assert!(kept(&g));
+    turn_of(&mut g, 7, 1); // seat 0's turn would have begun
+    assert!(!kept(&g));
+}
+
+#[test]
+fn confiscate_whose_controller_leaves_keeps_its_place() {
+    // Seat 1's Confiscate, under seat 0's control, on seat 3's Bear.
+    for newer in [false, true] {
+        let (mut g, v) = table(4, &[(3, BEAR), (1, "Confiscate")]);
+        g.objects[v[1].0 as usize].controller = 0;
+        attach(&mut g, v[1], v[0]);
+        turn_of(&mut g, 5, 2);
+        assert_eq!(who(&g, v[0]), 0);
+        if newer {
+            cast_new(&mut g, 2, "Agent of Treachery", pick(vec![obj(v[0])]));
+            assert_eq!(who(&g, v[0]), 2);
+        }
+        g.concede(0);
+        // The Aura is its owner's again (CR 800.4a); it still isn't the newest effect (CR 613.7).
+        let holder = if newer { 2 } else { 1 };
+        assert_eq!((who(&g, v[1]), who(&g, v[0])), (1, holder));
+        turn_of(&mut g, 6, 3);
+        assert_eq!((who(&g, v[1]), who(&g, v[0])), (1, holder));
+    }
+}
+
+#[test]
+fn rubinias_answer_is_for_one_untap_step() {
+    // Whatever step comes after it, not only an upkeep.
+    let (mut g, v) = table(2, &[(0, "Rubinia Soulsinger")]);
+    g.w4cl.untap_answers.push((v[0], true));
+    on_until(&mut g, |g| g.step == Step::BeginCombat);
+    assert!(g.w4cl.untap_answers.is_empty());
+}
+
+#[test]
+fn evils_thrall_on_an_eternalized_creature() {
+    // Mana value 0 (CR 202.3a), whatever its card's was: the Bear made a Villain has more.
+    for eternalized in [false, true] {
+        let (mut g, v) = table(4, &[(2, BIG), (0, BEAR)]);
+        g.objects[v[0].0 as usize].copy_token = true;
+        g.objects[v[0].0 as usize].eternalized = eternalized;
+        cast_new(&mut g, 0, "Loki's Scepter", pick(vec![obj(v[1])]));
+        cast_new(&mut g, 0, "Evil's Thrall", pick(vec![obj(v[0])]));
+        assert_eq!(who(&g, v[0]), 0);
+        turn_of(&mut g, 4, 1);
+        assert_eq!(who(&g, v[0]), if eternalized { 0 } else { 2 });
+        turn_of(&mut g, 8, 1);
+        assert_eq!(who(&g, v[0]), 2);
+    }
+}

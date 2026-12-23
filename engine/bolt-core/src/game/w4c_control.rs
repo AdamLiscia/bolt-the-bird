@@ -296,7 +296,7 @@ pub struct W4cControlState {
     /// controller's untap step.
     pub held: Vec<(ObjId, u32, ObjId, u32, PlayerId)>,
     /// This untap step's answers to `UntapSource`: (permanent, it stays tapped).
-    untap_answers: Vec<(ObjId, bool)>,
+    pub untap_answers: Vec<(ObjId, bool)>,
     /// (creature, its zcc, who has to control it, who goaded it).
     pub goaded_while: Vec<(ObjId, u32, PlayerId, PlayerId)>,
     /// (permanent, its zcc, the source, its zcc): no abilities, can't attack or block.
@@ -736,7 +736,32 @@ impl Game {
                 self.w4cl.base[i].2 = self.obj(x).owner;
             }
         }
-        self.w4c_control_end(|_, e| who.contains(&e.to));
+        // An Aura somebody else owns stays: its effect isn't one that gave them control for good, it
+        // follows the Aura's controller, at its own place among the others (CR 613.7).
+        let stays = |g: &Game, e: &W4cControlEntry| match e.ends {
+            W4cControlEnds::Attached(a, _) => !who.contains(&g.obj(a).owner),
+            _ => false,
+        };
+        self.w4c_control_end(|g, e| who.contains(&e.to) && !stays(g, e));
+        for i in 0..self.w4cl.entries.len() {
+            let e = self.w4cl.entries[i];
+            let W4cControlEnds::Attached(a, _) = e.ends else {
+                continue;
+            };
+            if !who.contains(&e.to) {
+                continue;
+            }
+            // Who has the Aura now: as the record says (it's up to date), else its owner.
+            let now = self.obj(a).controller;
+            let to = if who.contains(&now) {
+                self.obj(a).owner
+            } else {
+                now
+            };
+            let was = self.w4c_control_top(e.x).unwrap_or(e.to);
+            self.w4cl.entries[i].to = to;
+            self.w4c_control_resync(e.x, was);
+        }
         self.w4cl.lost.retain(|l| !who.contains(&l.p));
         self.w4cl.delayed.retain(|d| !who.contains(&d.2.controller));
     }
@@ -1084,7 +1109,7 @@ impl Game {
     /// Hook of `Game::enter`: this step's delayed triggers, once each.
     pub(super) fn w4c_control_step(&mut self, step: Step) {
         let turn = self.turn;
-        if step == Step::Upkeep {
+        if step != Step::Untap {
             self.w4cl.untap_answers.clear();
         }
         for d in std::mem::take(&mut self.w4cl.delayed) {
@@ -1242,10 +1267,14 @@ impl Game {
             W4cControlUntil::EndOfTurn => W4cControlEnds::EndOfTurn,
             W4cControlUntil::EndOfYourNextTurn => W4cControlEnds::EndOfTurnOf(p, self.turn),
             W4cControlUntil::EndOfYourNextTurnIfGreater(sub) => {
-                let mv = self.def_of(x).cost.mana_value();
+                // An embalmed or eternalized token has no mana cost (CR 702.128a, 702.129a, 202.3a).
+                let mv = |v: ObjId| match self.obj(v).eternalized {
+                    true => 0,
+                    false => self.def_of(v).cost.mana_value(),
+                };
                 let greater = self
                     .permanents(p)
-                    .any(|v| self.has_subtype(v, sub) && self.def_of(v).cost.mana_value() > mv);
+                    .any(|v| self.has_subtype(v, sub) && mv(v) > mv(x));
                 if greater {
                     W4cControlEnds::EndOfTurnOf(p, self.turn)
                 } else {
