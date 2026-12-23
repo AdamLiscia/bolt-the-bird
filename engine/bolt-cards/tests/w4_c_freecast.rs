@@ -701,3 +701,55 @@ fn a_window_of_ordinary_cards_stays_the_same() {
         );
     }
 }
+
+/// Maralen: "a spell with mana value less than or equal to the number of Elves and Faeries you control",
+/// counted as it's cast. Afterwards the exiled Adventure is an ordinary one (CR 716.3d).
+#[test]
+fn maralen_counts_for_the_half_being_cast() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        library(&mut g, q, "Forest");
+        let knight = library(&mut g, q, KNIGHT);
+        let maralen = hand(&mut g, 0, "Maralen, Fae Ascendant");
+        act(&mut g, Action::Cast(maralen));
+        run(&mut g, pick(vec![Target::Player(q)]));
+        assert_eq!(zone(&g, knight), Zone::Exile);
+        assert!(can(&g, Action::Cast(knight)), "1, with one Elf Faerie");
+        assert!(!can(&g, Action::CastOmen(knight)), "3");
+        put(&mut g, 0, "Llanowar Elves");
+        put(&mut g, 0, "Llanowar Elves");
+        assert!(can(&g, Action::Cast(knight)) && can(&g, Action::CastOmen(knight)));
+        let lands = tapped_lands(&g, 0);
+        act(&mut g, Action::CastOmen(knight));
+        settle(&mut g);
+        assert_eq!((zone(&g, knight), tapped_lands(&g, 0)), (Zone::Exile, lands));
+        assert!(can(&g, Action::Cast(knight)) && !can(&g, Action::CastOmen(knight)));
+        act(&mut g, Action::Cast(knight));
+        assert_eq!(tapped_lands(&g, 0), lands + 1, "for its cost");
+    }
+}
+
+/// Dazzling Sphinx: "until they exile an instant or sorcery card. You may cast *that card*".
+#[test]
+fn that_card_is_not_another_card_exiled_on_the_way() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let sphinx = put(&mut g, 0, "Dazzling Sphinx");
+        let split = library(&mut g, q, "Fire // Ice");
+        let knight = library(&mut g, q, KNIGHT); // on top: exiled first, not an instant card
+        attack(&mut g, sphinx, q);
+        advance(&mut g, |g| {
+            matches!(g.pending, Pending::FreeCast(0)) || g.step == Step::Main2
+        });
+        assert_eq!(g.pending, Pending::FreeCast(0));
+        assert_eq!(
+            offered(&g),
+            sorted(vec![Action::Cast(split), Action::CastOmen(split)])
+        );
+        act(&mut g, Action::PassPriority);
+        settle(&mut g);
+        assert_eq!([zone(&g, split), zone(&g, knight)], [Zone::Library; 2]);
+    }
+}
