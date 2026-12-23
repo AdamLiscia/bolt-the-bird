@@ -661,3 +661,118 @@ fn return_the_favor_tells_a_spell_from_its_own_trigger() {
         assert_eq!(dealt, 3, "Grapeshot, its storm copy, and the copied trigger's");
     }
 }
+
+// 5. A copy of a spell that can't be countered.
+
+/// Seat `p` casts Twincast on `spell`, and it resolves: the copy, aimed at `new`, is on the stack.
+fn twincast(g: &mut Game, p: usize, spell: ObjId, new: Action) {
+    use bolt_core::StackKind;
+    let twin = respond(g, p, "Twincast", spell);
+    let mut guard = 0;
+    while zone(g, twin) == Zone::Stack || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => new,
+        };
+        act(g, a);
+    }
+    let copies = |g: &Game| g.items.iter().filter(|i| i.kind == StackKind::SpellCopy).count();
+    assert_eq!(copies(g), 1);
+}
+
+#[test]
+fn a_copy_has_the_spells_own_cant_be_countered() {
+    for n in [2, 4] {
+        for counter in ["Voidslime", "Remand", "Whirlwind Denial"] {
+            let mut g = multi(n);
+            let q = far(&g);
+            let (a, b) = (put(&mut g, q, "Merfolk Looter"), put(&mut g, q, "Merfolk Looter"));
+            let decay = hand(&mut g, 0, "Abrupt Decay");
+            announce(&mut g, Action::Cast(decay), prefer(vec![aim(a)]));
+            twincast(&mut g, 0, decay, aim(b));
+            respond(&mut g, q, counter, decay);
+            run(&mut g, |g| panic!("{:?}", g.decision)); // nobody is asked to pay for it
+            let at = [zone(&g, a), zone(&g, b), zone(&g, decay)];
+            assert_eq!(at, [Zone::Graveyard; 3], "{counter}");
+        }
+    }
+}
+
+#[test]
+fn ward_cannot_counter_the_copy_either() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        let looter = put(&mut g, q, "Merfolk Looter");
+        let witch = put(&mut g, q, "Sedgemoor Witch"); // Ward: pay 3 life
+        let decay = hand(&mut g, 0, "Abrupt Decay");
+        announce(&mut g, Action::Cast(decay), prefer(vec![aim(looter)]));
+        twincast(&mut g, 0, decay, aim(witch));
+        run(&mut g, prefer(vec![Action::No]));
+        let at = [zone(&g, looter), zone(&g, witch)];
+        assert_eq!((at, life(&g)[0]), ([Zone::Graveyard; 2], 40));
+    }
+}
+
+/// Cavern of Souls: "that spell can't be countered" is about the spell its mana was spent on.
+#[test]
+fn a_copy_does_not_have_what_the_mana_gave_the_spell() {
+    for n in [2, 4] {
+        for counter in [None, Some("Voidslime"), Some("Remand")] {
+            let mut g = multi(n);
+            let q = far(&g);
+            let mine: Vec<ObjId> = g.permanents(0).collect();
+            let cavern = put(&mut g, 0, "Cavern of Souls");
+            g.objects[cavern.0 as usize].chosen_type = Some("Elf".to_string());
+            let engine = put(&mut g, 0, "Lithoform Engine");
+            for &x in &mine {
+                g.objects[x.0 as usize].tapped = true;
+            }
+            let elves = hand(&mut g, 0, "Llanowar Elves");
+            announce(&mut g, Action::Cast(elves), first);
+            assert!(g.obj(elves).cast_uncounterable);
+            for &x in &mine {
+                g.objects[x.0 as usize].tapped = false;
+            }
+            announce(&mut g, Action::Activate(engine, 2), prefer(vec![aim(elves)]));
+            while g.items.last().is_some_and(|i| i.source == engine) {
+                act(&mut g, Action::PassPriority);
+            }
+            assert_eq!(g.items.len(), 2, "the spell and its copy");
+            if let Some(c) = counter {
+                respond(&mut g, q, c, elves);
+            }
+            settle(&mut g);
+            assert_eq!(zone(&g, elves), Zone::Battlefield);
+            let all = named(&g, 0, "Llanowar Elves").len();
+            assert_eq!(all, if counter.is_some() { 1 } else { 2 }, "{counter:?}");
+        }
+    }
+}
+
+/// Veil of Summer: "Spells you control can't be countered this turn": the copies you control.
+#[test]
+fn a_copy_has_what_its_own_controllers_spells_have() {
+    for n in [2, 4] {
+        for yours in [true, false] {
+            let mut g = multi(n);
+            let q = far(&g);
+            cast(&mut g, "Veil of Summer", vec![]);
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            announce(&mut g, Action::Cast(bolt), prefer(vec![seat(q)]));
+            if yours {
+                twincast(&mut g, 0, bolt, seat(q));
+                respond(&mut g, q, "Voidslime", bolt);
+                settle(&mut g);
+                assert_eq!((life(&g)[0], life(&g)[q]), (40, 34));
+            } else {
+                twincast(&mut g, q, bolt, seat(0));
+                respond(&mut g, 0, "Voidslime", bolt);
+                settle(&mut g);
+                assert_eq!((life(&g)[0], life(&g)[q]), (40, 37), "the copy is seat {q}'s");
+            }
+        }
+    }
+}
