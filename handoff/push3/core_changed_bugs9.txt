@@ -7,3 +7,6 @@
 # 2. Cards exiled "with" it stay exiled when it leaves (they went to the battlefield)
 Arcane Bombardment	bugs9: cards exiled with it stay exiled
 Eye of the Storm	bugs9: cards exiled with it stay exiled
+
+# 3. Planar Nexus is a Planet too
+Planar Nexus	bugs9: it is a Planet (CR 205.3i)

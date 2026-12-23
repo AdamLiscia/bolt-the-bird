@@ -669,7 +669,7 @@ const NONCREATURE_SUBTYPES: [&str; 27] = [
 ];
 
 /// The nonbasic land types (CR 205.3i), for "this land is every nonbasic land type" (Planar Nexus).
-const NONBASIC_LAND_TYPES: [&str; 12] = [
+const NONBASIC_LAND_TYPES: [&str; 13] = [
     "Cave",
     "Cloud",
     "Desert",
@@ -677,6 +677,7 @@ const NONBASIC_LAND_TYPES: [&str; 12] = [
     "Lair",
     "Locus",
     "Mine",
+    "Planet",
     "Power-Plant",
     "Sphere",
     "Tower",
