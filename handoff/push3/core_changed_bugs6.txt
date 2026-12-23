@@ -77,3 +77,4 @@ Liliana, Dreadhorde General	BUGS6: several sacrifices are one event
 Crackling Doom	BUGS6: several sacrifices are one event
 Plaguecrafter	BUGS6: several sacrifices are one event
 Plumb the Forbidden	BUGS6: several sacrifices are one event
+Make an Example	BUGS6: several sacrifices are one event

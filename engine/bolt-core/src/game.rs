@@ -27259,7 +27259,12 @@ impl Game {
             },
             (Decision::SacrificePile { a, b, owner }, answer) => {
                 let pile = if answer == Action::Yes { a } else { b };
-                self.sacrifice_chosen(owner, &pile);
+                for c in pile {
+                    let o = self.obj(c);
+                    if o.zone == Zone::Battlefield && o.controller == owner && !self.cant_be_sacrificed(c) {
+                        self.w4cb6_pick(c); // with the other opponents'
+                    }
+                }
             }
             (Decision::OpponentSacrificesOfKind { .. }, Action::Pick(c)) => {
                 self.w4cb6_pick(c);
