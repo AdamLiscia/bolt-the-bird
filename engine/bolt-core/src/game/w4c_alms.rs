@@ -182,13 +182,8 @@ impl Game {
             return None; // one card
         }
         let which = self.w4calms_options(p);
-        // A player who can draw none of them (Narset) has nothing to replace (CR 614.17c).
-        let barred = self.draws_this_turn[p] >= 1
-            && self.opponents(p).any(|q| {
-                self.permanents(q)
-                    .any(|x| self.def_of(x).opponents_draw_at_most_one && !self.lost_abilities(x))
-            });
-        if barred || which.is_empty() {
+        // Narset doesn't matter here: she looks at each single draw, later (CR 121.2a, 121.2b).
+        if which.is_empty() {
             for i in others {
                 self.t9.w4bugs2_marks[i].w4calms.single = true;
             }

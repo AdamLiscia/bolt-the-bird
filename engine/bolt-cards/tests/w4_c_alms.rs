@@ -530,14 +530,19 @@ fn notion_thief_takes_the_card_left() {
 }
 
 #[test]
-fn narset_leaves_nothing_to_replace_after_the_first_card() {
+fn it_applies_under_narset_too() {
     supported("Narset, Parter of Veils");
     for n in [2, 4] {
         let mut g = table(n, &[n - 1]);
         put(&mut g, n - 1, "Narset, Parter of Veils");
         assert!(g.draws_this_turn[0] >= 1, "the draw step's");
+        // The instruction is replaced before the single draws are looked at (CR 121.2a, 121.2b): the
+        // Collector's controller draws, and seat 0 can't.
         cast(&mut g, "Divination");
-        assert_eq!(held(&g), only(n, &[]));
+        assert_eq!(held(&g), only(n, &[(n - 1, 1)]));
+        // Told to draw one card, seat 0 just can't.
+        cast(&mut g, "Opt");
+        assert_eq!(held(&g), only(n, &[(n - 1, 1)]));
     }
 }
 
