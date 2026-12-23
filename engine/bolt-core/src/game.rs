@@ -24714,6 +24714,12 @@ impl Game {
             Decision::ExiledAuraEntersAttachedTo { aura, .. } => {
                 self.aura_hosts(*aura, p).into_iter().map(Action::Pick).collect()
             }
+            Decision::GraveyardAuraEntersAttachedTo { aura, .. }
+                if self.w4cmass_aura_answers(*aura).is_some() =>
+            {
+                // A mass return: players and graveyard cards too (game/w4c_mass.rs).
+                self.w4cmass_aura_answers(*aura).unwrap_or_default()
+            }
             Decision::GraveyardAuraEntersAttachedTo {
                 aura, creatures_only, ..
             } => self
@@ -25575,6 +25581,13 @@ impl Game {
                     Zone::Hand
                 },
             );
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
+        if self.w4cmass.returning.is_some() && self.w4cmass_aura_answered(&d, a) {
+            // What an Aura in a mass return enters attached to (game/w4c_mass.rs).
             if self.decision.is_none() {
                 self.continue_resolving();
             }

@@ -831,6 +831,9 @@ impl Game {
             if o.zcc != zcc || o.zone != Zone::Battlefield || o.controller == p {
                 continue;
             }
+            if self.w4cmass_outranks(a, id) {
+                continue; // taken for good since (Subjugate the Hobbits, game/w4c_mass.rs)
+            }
             let entry = (id, zcc, a, self.obj(a).zcc, p, o.controller);
             self.control_while.push(entry);
             let turn = self.turn;
