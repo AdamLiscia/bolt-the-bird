@@ -2,3 +2,4 @@
 # Not run against games.
 Vnwxt, Verbose Host	the first of its two cards in the draw step is no longer taken by Notion Thief ("except the first one they draw in each of their draw steps")
 Braids, Arisen Nightmare	its controller draws all the cards after the last opponent was asked, as one instruction, not one after each; a player who leaves the game while it asks no longer stops the round (or never ends it)
+# A player asked about a waiting draw (dredge, Notion Thieves, Out of the Tombs) leaves the game (more than two players): what that draw was replaced by no longer sticks to later draws (game/w4c_alms.rs, `w4calms_asked_left`). No list: any card that draws.

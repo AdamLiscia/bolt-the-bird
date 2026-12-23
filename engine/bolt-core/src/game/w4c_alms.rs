@@ -49,8 +49,8 @@ pub struct W4cAlmsState {
     /// Braids, Arisen Nightmare: the cards its controller draws once every opponent has been asked. Used
     /// without Alms Collector too (`Game::braids_next`).
     pub(super) braids: u8,
-    /// The question which Collector applies: the drawing player, and what the draws carry.
-    asked: Option<(PlayerId, t9::W4Bugs2DrawMark)>,
+    /// The question which Collector applies: the drawing player, what the draws carry, and how many.
+    asked: Option<(PlayerId, t9::W4Bugs2DrawMark, u32)>,
 }
 
 impl Game {
@@ -165,7 +165,13 @@ impl Game {
     /// `p`'s draw with `mark` is next in the queue. With others of its instruction, a Collector
     /// replaces them all. `Some`: it does; `Some(true)`: `p` is asked which.
     pub(super) fn w4calms_instruction(&mut self, p: PlayerId, mark: &t9::W4Bugs2DrawMark) -> Option<bool> {
-        if !self.w4calms.on || mark.w4calms.single {
+        if !self.w4calms.on {
+            return None;
+        }
+        if self.has_left(p) {
+            return Some(false); // their draws don't happen, so nothing replaces them
+        }
+        if mark.w4calms.single {
             return None;
         }
         let same = |m: &t9::W4Bugs2DrawMark| {
@@ -200,7 +206,7 @@ impl Game {
             self.w4calms_apply(p, mark, which[0]);
             return Some(false);
         }
-        self.w4calms.asked = Some((p, mark));
+        self.w4calms.asked = Some((p, mark, others.len() as u32 + 1));
         let (source, player, why) = (which[0], p, LpPbWhy::W4cAlmsWhich);
         self.ask(p, Decision::LpPbAsk { source, player, why });
         Some(true)
@@ -231,19 +237,54 @@ impl Game {
     }
 
     pub(super) fn w4calms_legal(&self, p: PlayerId) -> Vec<Action> {
-        self.w4calms_options(p).into_iter().map(Action::Pick).collect()
+        let v: Vec<Action> = self.w4calms_options(p).into_iter().map(Action::Pick).collect();
+        if v.is_empty() {
+            return vec![Action::No]; // their controllers have left the game since
+        }
+        v
     }
 
     /// `LpPbWhy::W4cAlmsWhich` answered.
     pub(super) fn w4calms_answer(&mut self, a: Action) {
-        let Some((p, mark)) = self.w4calms.asked.take() else {
+        let Some((p, mark, n)) = self.w4calms.asked.take() else {
             return;
         };
         if let Action::Pick(x) = a {
             self.w4calms_apply(p, mark, x);
+        } else {
+            // No Collector is left: the draws happen one by one.
+            for i in (0..n).rev() {
+                let mut m = mark.clone();
+                m.w4calms.single = true;
+                m.w4calms.first &= i == 0;
+                self.t9.deferred.push_front(p);
+                self.t9.w4bugs2_marks.push_front(m);
+            }
         }
         // Nothing is left of the replaced draws; the queue goes on.
         self.after_draw_replacement(p, 1, Vec::new(), false);
+    }
+
+    /// The player asked about a draw left the game (`after_concede`): that draw is done with. In the
+    /// draw step's queue, the others and then the step go on: true if that took care of it.
+    pub(super) fn w4calms_asked_left(&mut self) -> bool {
+        if self.t9.w4bugs2_running {
+            self.w4bugs2_mark_draw(t9::W4Bugs2DrawMark::default());
+        }
+        if !self.w4calms.step {
+            return false;
+        }
+        if self.t9_run_deferred() {
+            return true; // another question: `after_draw_replacement` goes on
+        }
+        self.w4calms.step = false;
+        let a = self.active;
+        if !self.has_left(a) {
+            self.fire(a, When::EachDrawStep, None);
+            self.fire_opponents_of(a, When::EachDrawStep, None);
+        }
+        self.give_priority(a);
+        true
     }
 
     // ---- doublers

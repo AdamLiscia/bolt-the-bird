@@ -741,3 +741,116 @@ fn brainstorm_puts_back_after_the_one_card() {
         assert_eq!(g.players[0].library.len(), library - 1 + 2);
     }
 }
+
+// ---- a player leaves the game
+
+/// Plays on until seat `p` is asked something.
+fn until_asked(g: &mut Game, p: usize) {
+    let mut guard = 0;
+    while g.pending != Pending::Decide(p) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Both players whose Collectors are offered leave: there's nothing to choose, and nothing replaces.
+#[test]
+fn the_offered_collectors_leave() {
+    for gone in [vec![1], vec![1, 2]] {
+        let mut g = table(4, &[1, 2]);
+        let left = named(&g, 2, ALMS)[0];
+        let c = hand(&mut g, 0, "Divination");
+        act(&mut g, Action::Cast(c));
+        until_asked(&mut g, 0);
+        for &q in &gone {
+            g.concede(q);
+        }
+        let (only_one, hands) = if gone.len() == 1 {
+            (Action::Pick(left), (1, 1))
+        } else {
+            (Action::No, (2, 0))
+        };
+        assert_eq!(g.legal_actions(), [only_one]);
+        act(&mut g, only_one);
+        settle(&mut g);
+        assert_eq!((held(&g)[0], held(&g)[2]), hands, "{gone:?} left");
+    }
+}
+
+/// A player who left draws nothing, so nothing of theirs is replaced.
+#[test]
+fn draws_of_a_player_who_left_are_not_replaced() {
+    let mut g = table(4, &[3]);
+    loam(&mut g, 0);
+    let c = hand(&mut g, 0, "Vision Skeins");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g, 0);
+    g.concede(2);
+    act(&mut g, Action::No); // no dredge
+    settle(&mut g);
+    let h = held(&g);
+    // Seat 3's own two, and one for each of seats 0 and 1.
+    assert_eq!((h[0], h[1], h[3]), (1, 1, 4));
+}
+
+/// The player asked about the last waiting draw leaves: later draws are counted as ever.
+#[test]
+fn it_goes_on_after_a_player_left_at_a_draw() {
+    let mut g = table(4, &[1]);
+    loam(&mut g, 3);
+    let c = hand(&mut g, 0, "Vision Skeins");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g, 3);
+    g.concede(3);
+    settle(&mut g);
+    let h = held(&g);
+    assert_eq!((h[0], h[1], h[2]), (1, 5, 1));
+    cast(&mut g, "Divination");
+    let h = held(&g);
+    assert_eq!((h[0], h[1], h[2]), (2, 6, 1));
+}
+
+/// The Collector's controller leaves while asked in another player's draw step: the step goes on.
+#[test]
+fn the_draw_step_goes_on_as_its_controller_leaves() {
+    let mut g = table(4, &[3]);
+    put(&mut g, 0, "Thought Reflection");
+    put(&mut g, 0, "Howling Mine");
+    next_draw_step(&mut g);
+    loam(&mut g, 3);
+    until_asked(&mut g, 3);
+    assert_eq!((g.step, held(&g)[0]), (Step::Draw, 1));
+    g.concede(3);
+    assert!(!g.w4calms.step);
+    turn_of(&mut g, 7, 0);
+    assert_eq!(held(&g)[0], 1 + 2, "Howling Mine's card, doubled");
+    cast(&mut g, "Divination");
+    assert_eq!(held(&g)[0], 3 + 4);
+}
+
+/// The active player leaves while asked in their draw step: the turn goes on, and later draws are fine.
+#[test]
+fn the_active_player_leaves_in_their_draw_step() {
+    let mut g = table(4, &[3]);
+    put(&mut g, 1, "Thought Reflection");
+    advance(&mut g, |g| (g.turn, g.step) == (4, Step::Upkeep));
+    loam(&mut g, 1);
+    until_asked(&mut g, 1);
+    assert_eq!(g.step, Step::Draw);
+    g.concede(1);
+    assert!(!g.w4calms.step);
+    turn_of(&mut g, 5, 2);
+    for p in [0, 2, 3] {
+        empty_hand(&mut g, p);
+    }
+    let c = hand(&mut g, 2, "Divination");
+    act(&mut g, Action::Cast(c));
+    settle(&mut g);
+    let h = held(&g);
+    assert_eq!((h[0], h[2], h[3]), (0, 1, 1));
+}

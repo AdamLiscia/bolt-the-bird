@@ -247,6 +247,9 @@ impl Game {
             }
             _ => {
                 let asked = self.decision.take();
+                if self.w4calms_asked_left() {
+                    return; // the draw step went on (game/w4c_alms.rs)
+                }
                 if self.resolving.is_some() {
                     if let Some(Decision::BraidsOpponent { controller, types }) = asked {
                         self.braids_after(controller, q, types);
