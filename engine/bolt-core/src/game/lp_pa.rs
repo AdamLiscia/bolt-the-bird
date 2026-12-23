@@ -325,6 +325,9 @@ impl Game {
             let def = self.def_of(c);
             let timing =
                 sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+            if (def.types.instant || def.types.sorcery) && !def.modes.is_empty() && timing {
+                self.w4bugs_modal_graveyard_actions(p, c, v);
+            }
             if (def.types.instant || def.types.sorcery)
                 && def.modes.is_empty()
                 && timing

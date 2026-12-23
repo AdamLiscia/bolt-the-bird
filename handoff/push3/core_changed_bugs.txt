@@ -192,3 +192,7 @@ Soul of the Harvest	BUGS: its trigger still acts once the creature or card it is
 The Great Henge	BUGS: its trigger still acts once the creature or card it is about has left
 The Sibsig Ceremony	BUGS: its trigger still acts once the creature or card it is about has left
 Waste Not	BUGS: its trigger still acts once the creature or card it is about has left
+
+# Modal instants and sorceries can be cast from the graveyard with these two, a mode each, as from hand.
+Kess, Dissident Mage	BUGS: offers modal spells in the graveyard
+Yawgmoth's Will	BUGS: offers modal spells in the graveyard

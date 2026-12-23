@@ -329,4 +329,47 @@ impl Combat {
             .peekable();
         real.peek().is_some() && !real.any(|ok| ok)
     }
+
+    /// Whether `Action::CastModal` for the graveyard card `c` already means another way of casting
+    /// it: flashback, a permission for that card, or Underworld Breach's escape.
+    fn w4bugs_modal_other_way(&self, p: PlayerId, c: ObjId) -> bool {
+        self.w4bugs_modal_flashback(p, c)
+            || self.graveyard_cast_permitted(p, c, self.spells_cast[p] == 0)
+            || (self.breach_exile_count(p) > 0 && self.breach_only(p, c))
+    }
+
+    /// Yawgmoth's Will and Kess: the modal spell `c` in `p`'s graveyard, one action for each mode as
+    /// from hand (CR 601.2b).
+    pub(super) fn w4bugs_modal_graveyard_actions(&self, p: PlayerId, c: ObjId, v: &mut Vec<Action>) {
+        if self.w4bugs_modal_other_way(p, c) {
+            return;
+        }
+        for (action, mode) in self.cast_modes_base(p, c, false) {
+            if !v.contains(&action) && self.mode_affordable(p, c, mode) {
+                v.push(action);
+            }
+        }
+    }
+
+    /// The modal spell `c` is being cast: from the graveyard with Kess's permission, that is her one
+    /// for the turn, and the spell is exiled afterwards. Yawgmoth's Will is used first if both could be.
+    pub(super) fn w4bugs_note_kess_modal(&mut self, p: PlayerId, c: ObjId) {
+        if self.obj(c).zone != Zone::Graveyard
+            || self.def_of(c).modes.is_empty()
+            || !(self.def_of(c).types.instant || self.def_of(c).types.sorcery)
+            || self.lppa.kess_turn[p] == self.turn
+            || p != self.active
+            || self.yawgmoth_now(p)
+            || self.w4bugs_modal_other_way(p, c)
+        {
+            return;
+        }
+        let kess = self
+            .permanents(p)
+            .any(|x| self.def_of(x).lp_pa.kess && !self.lost_abilities(x));
+        if kess {
+            self.lppa.kess_turn[p] = self.turn;
+            self.lppa.kess_cast.push(c);
+        }
+    }
 }

@@ -12253,6 +12253,9 @@ impl Game {
                 let def = self.def_of(c);
                 let timing =
                     sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+                if !def.modes.is_empty() && !def.types.land && timing {
+                    self.w4bugs_modal_graveyard_actions(p, c, &mut v);
+                }
                 if !def.types.land
                     && !def.zones.no_mana_cost
                     && def.modes.is_empty()
@@ -20146,6 +20149,7 @@ impl Game {
     }
 
     fn cast_now(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        self.w4bugs_note_kess_modal(p, card); // Kess: a modal spell (game/w4c_bugs.rs)
         if self.grpc.on && self.obj(card).zone == Zone::Exile {
             self.grpc11_played(p, card); // Apple of Eden (game/gr_pc11.rs)
         }
