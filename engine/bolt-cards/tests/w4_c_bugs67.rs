@@ -468,3 +468,46 @@ fn a_granted_ability_without_a_target_isnt_offered() {
         assert_eq!(token_count(&g, 0), 1);
     }
 }
+
+// ---- Fault 2: a permanent tapped for a cost can't be tapped for its mana too (CR 118.3) ----
+
+#[test]
+fn an_equipped_mana_creature_doesnt_pay_for_its_own_tap_ability() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let mystic = put(&mut g, 0, "Elvish Mystic");
+        let theirs = put(&mut g, q, "Elvish Mystic");
+        let boomerang = put(&mut g, 0, "Trusty Boomerang");
+        attach(&mut g, boomerang, mystic);
+        let a = Action::Activate(boomerang, 0); // {1}, {T}
+        tap_lands(&mut g);
+        assert!(!can(&g, a), "only the Mystic's own mana");
+        let island = named(&g, 0, "Island")[0];
+        g.objects[island.0 as usize].tapped = false;
+        assert!(can(&g, a));
+        act(&mut g, a);
+        run(&mut g, pick(vec![obj(theirs)]));
+        assert!(o(&g, island).tapped && o(&g, mystic).tapped && o(&g, theirs).tapped);
+        assert_eq!(zone(&g, boomerang), Zone::Hand);
+    }
+}
+
+#[test]
+fn another_mana_creature_pays_for_it() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let mystic = put(&mut g, 0, "Elvish Mystic");
+        let staff = put(&mut g, 0, "Thornbite Staff");
+        attach(&mut g, staff, mystic);
+        let a = Action::Activate(staff, 0); // {2}, {T}
+        tap_lands(&mut g);
+        let other = put(&mut g, 0, "Elvish Mystic");
+        assert!(!can(&g, a), "one mana besides the Mystic's own");
+        let island = named(&g, 0, "Island")[0];
+        g.objects[island.0 as usize].tapped = false;
+        act(&mut g, a);
+        run(&mut g, pick(vec![Target::Player(q)]));
+        assert!(o(&g, island).tapped && o(&g, mystic).tapped && o(&g, other).tapped);
+        assert_eq!(g.players[q].life, 39);
+    }
+}
