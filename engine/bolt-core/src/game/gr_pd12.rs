@@ -820,7 +820,8 @@ impl Game {
         for c in others {
             self.grpd_pump(c, -2, -2);
         }
-        if let (Some(c), true) = (chosen, self.obj(z).zone == Zone::Battlefield) {
+        let there = self.obj(z).zone == Zone::Battlefield && !self.w4bugs39_is_new_source(z);
+        if let (Some(c), true) = (chosen, there) {
             let zcc = self.obj(z).zcc;
             self.grpd.r12.zenos.push((z, zcc, trigger, c));
         }

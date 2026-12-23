@@ -40,8 +40,9 @@ pub struct W3cHState {
     /// The kind chosen for a "remove a counter from another creature" cost.
     pub cost_kind: Option<u8>,
     /// Phantom creatures that already lost a counter in this combat damage step (id, zcc, step).
-    /// Delayed triggers for the end of combat: (source, its trigger's number, controller).
-    pub end_of_combat: Vec<(ObjId, usize, PlayerId)>,
+    /// Delayed triggers for the end of combat: (source, its zone-change count, its trigger's number,
+    /// controller).
+    pub end_of_combat: Vec<(ObjId, u32, usize, PlayerId)>,
     /// The turn each player last put a counter on a creature.
     pub put_on_creature_turn: [u32; MAX_SEATS],
     pub phantom_hit: Vec<(ObjId, u32, Step)>,
@@ -578,12 +579,13 @@ impl Game {
     /// The permanents `from` names, for a removal.
     fn w3ch_from(&self, from: W3cHFrom, item: &StackItem, legal: &[bool]) -> Vec<ObjId> {
         let v = match from {
+            W3cHFrom::Source if self.w4bugs28_source_is_new(item) => Vec::new(), // CR 400.7
             W3cHFrom::Source => vec![item.source],
             W3cHFrom::Slot(s) => Game::slot_object(item, legal, s).into_iter().collect(),
             W3cHFrom::Among(set) => self.w3ch_set(set, item.controller, item.source),
             W3cHFrom::Attached => self
-                .obj(item.source)
-                .attached_to
+                .w4bugs39_source_host(item)
+                .filter(|&(x, zcc)| self.obj(x).zcc == zcc)
                 .map(|a| a.0)
                 .into_iter()
                 .collect(),
@@ -917,7 +919,10 @@ impl Game {
                 self.result = Some(Outcome::Draw);
                 self.pending = Pending::GameOver;
             }
-            W3cHEffect::AtEndOfCombat(n) => self.w3ch.end_of_combat.push((src, n, p)),
+            W3cHEffect::AtEndOfCombat(n) => {
+                let zcc = item.source_zcc.unwrap_or(self.obj(src).zcc);
+                self.w3ch.end_of_combat.push((src, zcc, n, p));
+            }
             W3cHEffect::PutOnChosen { set, count } => {
                 let n = self.w3ch_count(count, item, legal);
                 let from = self.w3ch_set(set, p, src);
@@ -993,7 +998,9 @@ impl Game {
                 at_least,
                 then,
             } => {
-                if self.w3ch_count(count, item, legal) >= at_least {
+                // "You may remove a counter from it. If you do": not from a source that has left.
+                let gone = matches!(count, W3cHCount::OnSource(_)) && !self.w4bugs28_source_there(item);
+                if !gone && self.w3ch_count(count, item, legal) >= at_least {
                     self.w3ch_start(W3cHPick::new(W3cHOp::May(then), src, p));
                 }
             }
@@ -1115,7 +1122,7 @@ impl Game {
             }
             W3cHEffect::MoveAnyOntoSource { set, kind } => {
                 self.w3ch.removed = 0;
-                if self.obj(src).zone != Zone::Battlefield {
+                if !self.w4bugs28_source_there(item) {
                     return;
                 }
                 let mut k = W3cHPick::new(W3cHOp::MoveTo(src), src, p);
@@ -1354,9 +1361,10 @@ impl Game {
 
     /// The end of combat step begins: this lane's delayed triggers (CR 511.2, 603.7).
     pub(super) fn w3ch_end_of_combat(&mut self) {
-        for (s, n, p) in std::mem::take(&mut self.w3ch.end_of_combat) {
+        for (s, zcc, n, p) in std::mem::take(&mut self.w3ch.end_of_combat) {
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
+                source_zcc: Some(zcc), // the object it was then (CR 603.7)
                 ..Game::casting(s, p)
             });
         }

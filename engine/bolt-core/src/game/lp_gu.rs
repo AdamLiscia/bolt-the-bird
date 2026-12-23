@@ -255,7 +255,7 @@ impl Game {
                 if x == 0 {
                     return;
                 }
-                if self.obj(source).zone == Zone::Battlefield {
+                if self.obj(source).zone == Zone::Battlefield && !self.w4bugs39_is_new_source(source) {
                     let zcc = self.obj(source).zcc;
                     self.until_eot.push(Modifier {
                         obj: source,

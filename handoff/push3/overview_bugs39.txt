@@ -20,6 +20,9 @@ bugs30   The same for 28 effects in the lanes' files; a trigger waiting for the 
 bugs39   Look-ups use what the old object last was (608.2h), leave triggers after a blink    w4_c_bugs28.rs, from
          too (603.10a); effects partly about the source; "first time this turn" per          a_look_up_uses_... to its end
          object; Scouring Swarm copies itself once it has left
+         Then the same check for actions in the lanes' own enums (W3cBAct::SacrificeSource    w4_c_bugs28.rs, from
+         and about 35 more), and last known power/toughness with the permanent's own          a_blinked_promise_of_bunrei_... to its end
+         static bonus (608.2h)
 Live games that change on purpose: core_changed_bugs16.txt (bugs16, bugs16b), core_changed_bugs28.txt (bugs28, bugs30, bugs39).
 
 THE RISKIEST LINES, most far-reaching first (in engine/bolt-core/src)
@@ -37,6 +40,11 @@ THE RISKIEST LINES, most far-reaching first (in engine/bolt-core/src)
 5. game.rs, move_to: `w4bugs39_last.resolved = take(resolved_this_turn)` on entering: "once/first/second time each turn" starts anew for a
    card that came back (Ms. Bumbleflower, Teething Wurmlet, Nissa, and two mana abilities that work once each turn).
 6. game/w3c_c.rs, w3cc_left: remembers what a clone copied also when nothing of lane w3c_c is in the game (before: returned early).
+
+7. game.rs, move_to: `static_sources.retain` / `push` / `recount_ability_loss` now come after what the permanent last was is noted (power,
+   toughness, undying, subtypes, artifact), just before it leaves its zone list. This reaches every permanent with a static ability that
+   leaves. p1's picture (w4c_p1.rs) isn't used for it: it's taken only while a card with one of p1's triggers is there. The same lines are
+   at the old place on lastknown, bugs18, dmgmod and p1c: keep the later place.
 
 AT THE MERGE (tried with git merge-tree, nothing was merged)
 gaps7    one conflict in game.rs, in a comment. gaps7's version wins (Vesuva, Pendant).

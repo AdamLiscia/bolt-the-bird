@@ -23,3 +23,13 @@ Nim Deathmantle	bugs39: the creature returns though the Equipment has left
 Pre-War Formalwear	bugs39: the creature returns though the Equipment has left
 The Gitrog Monster	bugs39: without a land to sacrifice, it's sacrificed (abilities that see a sacrifice trigger)
 Scouring Swarm	bugs39: with seven lands, its token is a copy of it though it has left, not an Insect
+# Lane bugs39, the actions in the lanes' own files ("this permanent" one level deeper: W3cBAct::SacrificeSource, monstrosity, "becomes prepared",
+# control given away, exchanges, connive and others): the pattern above once more, only games where the source came back as another object.
+# Without a permanent that came back, only games where the source had left as its ability resolved:
+Eater of the Dead	bugs39: exiles the card though it has left, if it was tapped as it left
+Endless Evil	bugs39: copies the creature it last enchanted, if it left in response
+Enchanted River's Grasp	bugs39: taps and strips the creature it last enchanted, if it left in response
+@text	(\{[^}]*\}: |enters, )[Tt]ap enchanted creature	bugs39: taps the creature it last enchanted, if the Aura left in response
+# Last known power and toughness count what the permanent's own static ability gave it (CR 608.2h). Any game where such a creature leaves the
+# battlefield and its power or toughness is asked for afterwards ("equal to the sacrificed creature's power", "equal to its power" when it dies):
+@text	([Tt]his creature|[Ii]t|[Cc]reatures you control) gets? \+[0-9X]+/\+[0-9X]+ (as long as|for each)|[Cc]reatures you control get \+	bugs39: last known power and toughness include its own static bonus

@@ -89,13 +89,18 @@ impl Game {
                 self.lpp_mill(self.damaged_player(item), n); // "that player": the one it hit
             }
             LpPEffect::IfTappedExileSlotAndUntap(slot) => {
-                if self.obj(src).zone != Zone::Battlefield || !self.obj(src).tapped {
+                // Once it has left, what it last was (CR 608.2h).
+                let there = self.w4bugs28_source_there(item);
+                let o = self.obj(src);
+                if !(if there { o.tapped } else { o.w4bugs39_last.tapped }) {
                     return;
                 }
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     self.move_to(c, Zone::Exile);
                 }
-                self.untap_by_effect(src);
+                if there {
+                    self.untap_by_effect(src);
+                }
             }
             LpPEffect::ExileSlotBecomeCopy(slot) => {
                 let Some(c) = Game::slot_object(item, legal, slot) else {
@@ -103,7 +108,7 @@ impl Game {
                 };
                 let of = self.obj(c).def;
                 self.move_to(c, Zone::Exile);
-                if self.obj(src).zone != Zone::Battlefield {
+                if !self.w4bugs28_source_there(item) {
                     return;
                 }
                 self.become_copy(src, of);

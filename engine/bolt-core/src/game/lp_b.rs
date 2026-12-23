@@ -75,7 +75,7 @@ impl Game {
                 let made = self.last_created.first().copied();
                 if let Some(tok) = made {
                     let on = |g: &Game, x: ObjId| g.obj(x).zone == Zone::Battlefield;
-                    if on(self, src) && on(self, tok) && self.types_of(tok).creature {
+                    if self.w4bugs28_source_there(item) && on(self, tok) && self.types_of(tok).creature {
                         let zcc = self.obj(tok).zcc;
                         self.obj_mut(src).attached_to = Some((tok, zcc));
                     }

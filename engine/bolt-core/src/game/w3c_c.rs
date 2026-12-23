@@ -468,7 +468,7 @@ impl Game {
             W3cObjs::Slot(n) => slot(n).into_iter().collect(),
             W3cObjs::Slots => (0..item.targets.len() as u8).filter_map(slot).collect(),
             W3cObjs::Extra => item.extra.into_iter().collect(),
-            W3cObjs::Attached => match self.obj(item.source).attached_to {
+            W3cObjs::Attached => match self.w4bugs39_source_host(item) {
                 Some((x, z)) if self.obj(x).zcc == z => vec![x],
                 _ => Vec::new(),
             },
@@ -487,7 +487,7 @@ impl Game {
                 .flat_map(|q| self.creatures(q).collect::<Vec<_>>())
                 .collect(),
             W3cObjs::OtherCreatures { yours, nontoken } => {
-                let not = slot(0).or(self.obj(item.source).attached_to.map(|a| a.0));
+                let not = slot(0).or(self.w4bugs39_source_host(item).map(|a| a.0));
                 self.battlefield
                     .iter()
                     .copied()
@@ -1842,7 +1842,8 @@ impl Game {
                 power,
                 keywords,
             } => {
-                for id in std::iter::once(item.source).chain(Game::slot_object(item, legal, slot)) {
+                let source = Some(item.source).filter(|_| self.w4bugs28_source_there(item));
+                for id in source.into_iter().chain(Game::slot_object(item, legal, slot)) {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.w3cc_grant_eot(id, power, 0, keywords);
                     }

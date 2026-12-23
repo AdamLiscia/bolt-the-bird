@@ -8927,6 +8927,7 @@ impl Game {
         }
         if from == Zone::Battlefield {
             o.last_counters = (o.counters, o.stun, o.keyword_counters);
+            o.w4bugs39_last.tapped = o.tapped;
             o.last_slime = o.slime;
             o.slime = 0;
             o.put_by_kodama = false;
@@ -26661,7 +26662,7 @@ impl Game {
             (Decision::CreaturesFromHand, Action::No) => {}
             (Decision::ReturnAnotherForIndestructible { source }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Hand);
-                if self.obj(source).zone == Zone::Battlefield {
+                if self.obj(source).zone == Zone::Battlefield && !self.w4bugs39_is_new_source(source) {
                     let zcc = self.obj(source).zcc;
                     self.until_eot.push(Modifier {
                         obj: source,
@@ -28517,7 +28518,10 @@ impl Game {
                     nonland,
                 },
             );
-        } else if nonland > 0 && self.obj(creature).zone == Zone::Battlefield {
+        } else if nonland > 0
+            && self.obj(creature).zone == Zone::Battlefield
+            && !self.w4bugs39_is_new_source(creature)
+        {
             self.add_counters(creature, nonland as i32);
         }
     }
@@ -33246,7 +33250,7 @@ impl Game {
                 }
             }
             Effect::TapAttached => {
-                if let Some((c, zcc)) = self.obj(src).attached_to {
+                if let Some((c, zcc)) = self.w4bugs39_source_host(item) {
                     if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Battlefield {
                         self.become_tapped(c);
                     }

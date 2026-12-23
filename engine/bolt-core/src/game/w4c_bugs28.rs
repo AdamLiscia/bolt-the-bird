@@ -5,8 +5,9 @@
 //! the effects in `w4bugs28_only_for_its_source`.
 use super::*;
 use crate::effect::{
-    G13Effect, GrowPcEffect, GrowPdEffect, LpAEffect, LpClEffect, LpHEffect, LpPaEffect, LpPbEffect,
-    LpPcEffect, LpPdEffect, LpSEffect, LpUEffect, S13Effect, SubsystemEffect, W3cFEffect,
+    G13Effect, G5Effect, GrowPcEffect, GrowPdEffect, LpAEffect, LpClEffect, LpFEffect, LpGEffect, LpHEffect,
+    LpPEffect, LpPaEffect, LpPbEffect, LpPcEffect, LpPdEffect, LpQEffect, LpSEffect, LpUEffect, MpPbEffect,
+    S13Effect, SubsystemEffect, T8Effect, W3cFEffect, W3cKEffect,
 };
 
 /// Effects that do nothing but something to the permanent their ability came from. Not in the list,
@@ -92,6 +93,12 @@ fn w4bugs28_only_for_its_source(e: &Effect) -> bool {
             | Effect::ReturnSelfToHandAtNextEnd
             | Effect::SoulbondPairOnEnter
             | Effect::SoulbondPairWith(_)
+            | Effect::AttachAurasToSource
+            | Effect::ExchangeControlWithSlotOrSacrifice(_) // nothing to exchange, nor to sacrifice
+            | Effect::MayMoveCountersFromSource
+            | Effect::ReturnNonSubtypeLandOrSacrificeSelf(_)
+            | Effect::SacrificeEnchantedMoveAura // "if you do": see `Game::w4bugs28_skips`
+            | Effect::SourceBecomesCopyOfSlot { .. }
     ) || w4bugs30_lane_only_for_its_source(e)
 }
 
@@ -100,21 +107,39 @@ fn w4bugs28_only_for_its_source(e: &Effect) -> bool {
 /// up what it is or last was, and those that find the card in the zone it went to.
 fn w4bugs30_lane_only_for_its_source(e: &Effect) -> bool {
     match e {
-        Effect::Subsystem(e) => matches!(e, SubsystemEffect::AttachToYourCommander),
-        Effect::GrowPc(e) => matches!(e, GrowPcEffect::PrepareSourceWhenSlotHitsPlayer(_)),
+        Effect::Subsystem(e) => matches!(
+            e,
+            SubsystemEffect::AttachToYourCommander | SubsystemEffect::GainChapterAbilities(_)
+        ),
+        Effect::GrowPc(e) => matches!(
+            e,
+            GrowPcEffect::PrepareSourceWhenSlotHitsPlayer(_) | GrowPcEffect::StormdrakeExchange(_) // "if you do"
+        ),
         Effect::GrowPd(e) => matches!(
             e,
-            GrowPdEffect::PumpSelfBySacrificedPower
+            GrowPdEffect::CumulativeUpkeepBlackAndLife
+                | GrowPdEffect::PumpSelfBySacrificedPower
                 // "You may pay {E} and return this to hand. If you do": it can't be returned.
                 | GrowPdEffect::ReanimatePayingEnergy(_)
                 | GrowPdEffect::ThoughtLashUpkeep
         ),
         Effect::LaneLpA(e) => matches!(e, LpAEffect::ReturnUntappedSubtypeOrSacrifice(_)),
-        Effect::LaneLpCl(e) => matches!(e, LpClEffect::LoyaltyCountersAmount),
-        Effect::LaneLpH(e) => matches!(e, LpHEffect::TwoCountersPerRemovedAtNextEndStep),
+        Effect::LaneLpCl(e) => matches!(
+            e,
+            LpClEffect::LoyaltyCountersAmount | LpClEffect::MayAttachEquipmentToSource
+        ),
+        Effect::LaneLpF(e) => matches!(e, LpFEffect::AttachSlotToSource(_)),
+        Effect::LaneLpG(e) => matches!(e, LpGEffect::CumulativeUpkeepPayLife(_)),
+        Effect::LaneLpH(e) => matches!(
+            e,
+            LpHEffect::MonstrosityX | LpHEffect::TwoCountersPerRemovedAtNextEndStep
+        ),
+        Effect::LaneLpP(e) => matches!(e, LpPEffect::LazavBecomesCopy | LpPEffect::PlusXMinusXPerIsland),
         Effect::LaneLpPa(e) => matches!(
             e,
             LpPaEffect::BecomeCopyOfSlotUntilEotKeepName(_)
+                | LpPaEffect::BecomePrepared
+                | LpPaEffect::ExchangeControlWithSpell
                 // "For as long as this creature remains": over before it starts (CR 611.2b).
                 | LpPaEffect::GainControlWhileSourceOnBattlefield(_)
                 | LpPaEffect::ReconfigureAttach(_)
@@ -125,9 +150,13 @@ fn w4bugs30_lane_only_for_its_source(e: &Effect) -> bool {
         ),
         Effect::LaneLpPb(e) => matches!(
             e,
-            LpPbEffect::GrowMelee | LpPbEffect::Harness | LpPbEffect::G13(G13Effect::KindCountersSelfX)
+            LpPbEffect::GrowMelee
+                | LpPbEffect::Harness
+                | LpPbEffect::G13(G13Effect::KindCountersSelfX)
+                // "For as long as you control Kyodai": over before it starts (CR 611.2b).
+                | LpPbEffect::G5(G5Effect::IndestructibleWhileYouControlSource(_))
         ),
-        Effect::LaneLpPc(e) => matches!(e, LpPcEffect::RemoveKindCounterSelf),
+        Effect::LaneLpPc(e) => matches!(e, LpPcEffect::RemoveKindCounterSelf | LpPcEffect::RiskyMoveUpkeep),
         Effect::LaneLpPd(e) => matches!(
             e,
             // Its reward is for the opponent gaining control of it ("when they do").
@@ -135,14 +164,21 @@ fn w4bugs30_lane_only_for_its_source(e: &Effect) -> bool {
                 | LpPdEffect::MinusToughnessCounterSelf
                 | LpPdEffect::RemoveCounter
                 | LpPdEffect::SacrificeUnlessPay(_)
+                | LpPdEffect::SourceToControllerOf(_)
+                | LpPdEffect::SourceToPlayerOnRight
+                | LpPdEffect::SourceToTargetWithCounter(_)
         ),
+        Effect::LaneLpQ(e) => matches!(e, LpQEffect::RemoveKindCountersAddAnyColor),
         Effect::LaneLpS(e) => matches!(e, LpSEffect::RemoveKindCounterThenDestroyIfNone),
         Effect::LaneLpU(e) => matches!(
             e,
             LpUEffect::BecomeCopyOfSlotUntilEotArtifact(_) | LpUEffect::CountersSelfPerExtraColors
         ),
         Effect::LaneS13(e) => matches!(e, S13Effect::MoveOnePlusCounterFromSourceTo(_)),
+        Effect::LaneT8(e) => matches!(e, T8Effect::BecomeCopyOfSlotWithFlying(_)),
         Effect::LaneW3cF(e) => matches!(e, W3cFEffect::PumpSelfPerDefendersLand),
+        Effect::LaneW3cK(e) => matches!(e, W3cKEffect::AttachAnyNumberToSource),
+        Effect::MpPb(e) => matches!(e, MpPbEffect::ChooseOpponentForSource),
         _ => false,
     }
 }
@@ -157,6 +193,8 @@ pub struct W4Bugs39Last {
     pub linked: Option<ObjId>,
     /// `resolved_this_turn` until it entered again.
     pub resolved: (u32, u32),
+    /// `tapped` as it left the battlefield.
+    pub tapped: bool,
 }
 
 impl Game {
@@ -191,6 +229,14 @@ impl Game {
     /// effect that's about its source, when there's more to it.
     pub(super) fn w4bugs28_source_there(&self, item: &StackItem) -> bool {
         self.obj(item.source).zone == Zone::Battlefield && !self.w4bugs28_source_is_new(item)
+    }
+
+    /// Whether `id` is the source of the ability that's resolving but another object than it was: for
+    /// the answer to a question the ability asked.
+    pub(super) fn w4bugs39_is_new_source(&self, id: ObjId) -> bool {
+        self.resolving
+            .as_ref()
+            .is_some_and(|r| r.item.source == id && self.w4bugs28_source_is_new(&r.item))
     }
 
     /// The power of the source of `item`, or what it last was: once it has left, also if the card is
@@ -269,6 +315,12 @@ impl Game {
         }
         if *e == Effect::SacrificeSource && self.ability_of(item).optional {
             // "You may sacrifice this enchantment. If you do, ..." (Angelic Renewal): you didn't.
+            if let Some(r) = self.resolving.as_mut() {
+                r.remaining.clear();
+            }
+        }
+        if *e == Effect::SacrificeEnchantedMoveAura {
+            // "... and attach this Aura to a creature you control. If you do": it can't be.
             if let Some(r) = self.resolving.as_mut() {
                 r.remaining.clear();
             }
