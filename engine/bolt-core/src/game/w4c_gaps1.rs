@@ -934,14 +934,7 @@ impl Game {
             self.w4c_gaps1_question(item.source, p, W4cGaps1Ask::PutLand);
             return;
         }
-        let mut names: Vec<&str> = self
-            .permanents(p)
-            .filter(|&x| self.types_of(x).land)
-            .map(|x| self.def_of(x).name.as_str())
-            .collect();
-        names.sort_unstable();
-        names.dedup();
-        let most = names.len() as u32;
+        let most = self.w4c_trek_land_names(p) as u32;
         // The window opens once this is done; the rest of the ability follows it
         // (`w4c_gaps1_window_closed`).
         self.w4c_gaps1.window = Some((item.clone(), most));

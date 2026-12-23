@@ -1732,17 +1732,7 @@ impl Game {
                         .map(|q| self.spells_cast[q] as usize)
                         .sum::<usize>()
             }
-            W3cEN::LandNamesYouControl => {
-                let mut names: Vec<&str> = self
-                    .permanents(item.controller)
-                    .filter(|&x| self.types_of(x).land)
-                    .map(|x| self.name_of(x))
-                    .filter(|n| !n.is_empty()) // face down: no name (CR 708.2a)
-                    .collect();
-                names.sort_unstable();
-                names.dedup();
-                names.len()
-            }
+            W3cEN::LandNamesYouControl => self.w4c_trek_land_names(item.controller),
         }
     }
 

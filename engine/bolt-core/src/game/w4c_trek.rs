@@ -280,28 +280,10 @@ impl Game {
         spell: PayFor,
         v: &mut Vec<(ObjId, ManaSource)>,
     ) {
-        let artifact = matches!(spell, PayFor::Spell(c) | PayFor::Ability(c) if self.types_of(c).artifact);
-        if !artifact || !self.w4c_trek_has(p, |e| e.artifact_creatures_tap_for_artifacts) {
-            return;
-        }
-        for x in self.w4c_trek_artifact_creatures(p) {
-            if Some(x) == exclude
-                || !self.can_tap(x)
-                || self.lost_abilities(x)
-                || self.activation_stopped(x)
-                || self.abolished(p, x)
-            {
-                continue;
-            }
+        for x in self.w4c_trek_reactor_creatures(p, exclude, spell) {
             // More than one entry: its own ability makes more mana than this one.
             match v.iter().filter(|s| s.0 == x).count() {
-                0 => {
-                    let c = ManaSource {
-                        colorless: true,
-                        ..ManaSource::default()
-                    };
-                    v.push((x, c));
-                }
+                0 => v.extend(self.w4c_trek_reactor_mana(p, x).into_iter().map(|m| (x, m))),
                 1 => v
                     .iter_mut()
                     .filter(|s| s.0 == x)
@@ -309,6 +291,142 @@ impl Game {
                 _ => {}
             }
         }
+    }
+
+    /// The creatures that have Ambulatory Reactor's mana ability and may use it for `spell`.
+    fn w4c_trek_reactor_creatures(&self, p: PlayerId, exclude: Option<ObjId>, spell: PayFor) -> Vec<ObjId> {
+        let artifact = matches!(spell, PayFor::Spell(c) | PayFor::Ability(c) if self.types_of(c).artifact);
+        if !artifact || !self.w4c_trek_has(p, |e| e.artifact_creatures_tap_for_artifacts) {
+            return Vec::new();
+        }
+        let mut v = self.w4c_trek_artifact_creatures(p);
+        v.retain(|&x| {
+            Some(x) != exclude
+                && self.can_tap(x)
+                && !self.lost_abilities(x)
+                && !self.activation_stopped(x)
+                && !self.abolished(p, x)
+        });
+        v
+    }
+
+    /// What tapping `x` for the Reactor's {C} makes: with Nyxbloom Ancient, Kinnan, Forsaken Monument
+    /// and Leyline of Abundance, as `untapped_sources` has them for a permanent's own ability.
+    fn w4c_trek_reactor_mana(&self, p: PlayerId, x: ObjId) -> Vec<ManaSource> {
+        let c = ManaSource {
+            colorless: true,
+            ..ManaSource::default()
+        };
+        let count = |f: fn(&CardDef) -> bool| {
+            self.permanents(p)
+                .filter(|&y| f(self.def_of(y)) && !self.lost_abilities(y))
+                .count()
+        };
+        let mut n = 3usize.pow(count(|d| d.triples_mana_tapped).min(6) as u32);
+        n += count(|d| d.mana_ext.colorless_adds_c);
+        if !self.types_of(x).land {
+            n += count(|d| d.mana_ext.nonland_add_same);
+        }
+        let mut v = vec![c; n];
+        v.extend(
+            self.permanents(p)
+                .filter(|&y| !self.lost_abilities(y))
+                .filter_map(|y| self.def_of(y).mana_ext.your_creatures_add)
+                .map(|color| ManaSource::of(&[color])),
+        );
+        v
+    }
+
+    /// Whether `x`'s own mana ability costs more than {T}, or hurts.
+    fn w4c_trek_mana_costs_more(&self, x: ObjId) -> bool {
+        let d = self.def_of(x);
+        d.mana_ext.mana_life_cost > 0
+            || d.mana_ext.counter_mana_no_tap
+            || d.mana_ext.sac_mana_no_tap
+            || d.mana_taps_creature
+            || d.mana_tap_damage > 0
+            || self.sacs_for_mana(x)
+    }
+
+    /// `bill` is about to be paid from `all` (floating mana has no source): each creature whose own
+    /// mana ability costs more than {T} makes the Reactor's {C} instead, if that pays too. Those
+    /// creatures: they only tap ([`Game::w4c_trek_reactor_tapped`]).
+    pub(super) fn w4c_trek_reactor_pays(
+        &self,
+        p: PlayerId,
+        exclude: Option<ObjId>,
+        spell: PayFor,
+        bill: &ManaCost,
+        all: &mut Vec<(Option<ObjId>, ManaSource)>,
+    ) -> Vec<ObjId> {
+        let mut only_tap = Vec::new();
+        for x in self.w4c_trek_reactor_creatures(p, exclude, spell) {
+            let Some(at) = all.iter().position(|s| s.0 == Some(x)) else {
+                continue;
+            };
+            if !self.w4c_trek_mana_costs_more(x) {
+                continue;
+            }
+            let mut with = all.clone();
+            with.retain(|s| s.0 != Some(x));
+            for m in self.w4c_trek_reactor_mana(p, x) {
+                with.insert(at, (Some(x), m));
+            }
+            let plain: Vec<ManaSource> = with.iter().map(|s| s.1).collect();
+            if crate::mana::pay(bill, &plain).is_some() {
+                *all = with;
+                only_tap.push(x);
+            }
+        }
+        only_tap
+    }
+
+    /// The same for the payment sources alone, with `pool` floating.
+    pub(super) fn w4c_trek_reactor_pays_from(
+        &self,
+        p: PlayerId,
+        exclude: Option<ObjId>,
+        spell: PayFor,
+        bill: &ManaCost,
+        pool: &[ManaSource],
+        sources: &mut Vec<(ObjId, ManaSource)>,
+    ) -> Vec<ObjId> {
+        let mut all: Vec<(Option<ObjId>, ManaSource)> = pool.iter().map(|&m| (None, m)).collect();
+        all.extend(sources.iter().map(|&(x, m)| (Some(x), m)));
+        let only_tap = self.w4c_trek_reactor_pays(p, exclude, spell, bill, &mut all);
+        if !only_tap.is_empty() {
+            *sources = all.into_iter().filter_map(|(x, m)| Some((x?, m))).collect();
+        }
+        only_tap
+    }
+
+    /// One mana of `x`'s Reactor ability is spent on `spell`: its cost is {T}, and nothing its own
+    /// mana ability costs or does.
+    pub(super) fn w4c_trek_reactor_tapped(&mut self, p: PlayerId, x: ObjId, spell: PayFor) {
+        if self.types_of(x).snow {
+            self.snow_paid += 1; // CR 107.4h
+        }
+        self.note_treasure_mana(x, spell);
+        if self.obj(x).tapped {
+            return; // more mana from the same tap
+        }
+        self.become_tapped(x);
+        self.land_tapped_for_mana(p, x);
+        self.fire_source(x, When::TappedForMana);
+        self.fire_opponent_taps_artifact_for_mana(x);
+    }
+
+    /// How many differently named lands `p` controls. A face-down one has no name (CR 708.2a).
+    pub(super) fn w4c_trek_land_names(&self, p: PlayerId) -> usize {
+        let mut names: Vec<&str> = self
+            .permanents(p)
+            .filter(|&x| self.types_of(x).land)
+            .map(|x| self.name_of(x))
+            .filter(|n| !n.is_empty())
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        names.len()
     }
 
     // ------------------------------------------------------------ questions
