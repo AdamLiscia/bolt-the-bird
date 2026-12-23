@@ -74,6 +74,7 @@ impl Game {
             cost.generic = cost.generic.saturating_add(self.lppa_opponent_tax(p));
             // Tithe Taker
         }
+        cost = self.w3cd_ability_more(p, source, a, cost); // game/w3c_d.rs
         let mut n = if mana_ability || !zirda {
             0
         } else {
@@ -86,6 +87,7 @@ impl Game {
             let room = cost.mana_value().saturating_sub(1);
             cost.generic = cost.generic.saturating_sub(n.min(room).min(u8::MAX as u32) as u8);
         }
+        cost = self.w3cd_ability_less(p, source, a, cost); // game/w3c_d.rs
         if self.s13_spend_any_color(p) {
             cost = Game::s13_colored_as_generic(cost);
         }

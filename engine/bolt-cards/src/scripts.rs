@@ -22,7 +22,7 @@ pub fn token_defs() -> Vec<CardDef> {
         d.subtypes = sub.split(' ').map(String::from).collect();
         d
     };
-    vec![
+    let mut defs = vec![
         token("Insect", "Insect", 1, 1, Keywords::FLYING),
         token("Knight", "Knight", 3, 3, Keywords::NONE),
         token("Cat", "Cat", 1, 1, Keywords::NONE),
@@ -1084,8 +1084,68 @@ pub fn token_defs() -> Vec<CardDef> {
             t.lp_pd.spirit_only_combat = true;
             t
         },
-    ]
+    ];
+    // Push 3 retint: these shared tokens were colorless, but every card that makes one prints this
+    // colour (assets/CMD_oracle*.json; handoff/push3/core_changed_cards_retint.txt lists them).
+    for &(i, name, colors) in RETINT {
+        assert_eq!(defs[i].name, name, "token {i}");
+        defs[i].colors = colors;
+    }
+    defs
 }
+
+/// Push 3 retint: (token number among `token_defs`, its name, the printed colours WUBRG).
+const RETINT: &[(usize, &str, [bool; 5])] = &[
+    (1, "Knight", [true, false, false, false, false]), // knight: white
+    (2, "Cat", [true, false, false, false, false]),    // cat: white
+    (3, "Dragon", [false, false, false, true, false]), // dragon: red 4/4
+    (4, "Soldier", [true, false, false, false, false]), // soldier: white
+    (6, "Human", [true, false, false, false, false]),  // human: white
+    (7, "Rabbit", [true, false, false, false, false]), // rabbit: white
+    (10, "Faerie", [false, true, false, false, false]), // faerie: blue
+    (11, "Goblin", [false, false, false, true, false]), // goblin: red
+    (12, "Dragon", [false, false, false, true, false]), // dragon_5: red 5/5
+    (13, "Scion of the Deep", [false, true, false, false, false]), // scion: blue
+    (15, "Koma's Coil", [false, true, false, false, false]), // komas_coil: blue
+    (16, "Drake", [false, true, false, false, false]), // drake: blue
+    (21, "Ninja", [false, true, false, false, false]), // ninja: blue
+    (23, "Warrior", [false, false, false, true, false]), // warrior: red (mobilize too)
+    (24, "Spirit", [true, false, false, false, false]), // spirit_endure: white
+    (25, "Bird", [true, false, false, false, false]),  // bird: white 1/1 flier
+    (26, "Zombie Druid", [false, false, true, false, false]), // zombie_druid: black
+    (27, "Elephant", [false, false, false, false, true]), // elephant: green 5/5
+    (28, "Soldier", [true, false, false, false, false]), // soldier_2: white 2/2
+    (29, "Spirit", [true, false, false, false, false]), // spirit_1: white
+    (30, "Monk", [true, false, false, false, false]),  // monk: white
+    (32, "Beast", [false, false, false, false, true]), // beast_3: green
+    (33, "Human Soldier", [true, false, false, false, false]), // human_soldier: white
+    (35, "Elephant", [false, false, false, false, true]), // elephant_3: green
+    (36, "Beast", [false, false, false, false, true]), // beast_4: green
+    (37, "Frog Lizard", [false, false, false, false, true]), // frog_lizard: green
+    (38, "Squirrel", [false, false, false, false, true]), // squirrel: green
+    (39, "Spider", [false, false, false, false, true]), // spider: green
+    (41, "Storm Crow", [false, true, false, false, false]), // storm_crow: blue
+    (42, "Squid", [false, true, false, false, false]), // squid: blue
+    (43, "Citizen", [true, false, false, false, true]), // citizen: green and white
+    (45, "Illusion", [false, true, false, false, false]), // illusion: blue
+    (46, "Saproling", [false, false, false, false, true]), // saproling: green
+    (47, "Wolf", [false, false, true, false, true]),   // garruk_wolf: black and green
+    (48, "Pest", [false, false, true, false, true]),   // pest: black and green
+    (50, "Elemental", [true, false, false, false, false]), // elemental_4: white
+    (51, "Dinosaur Beast", [false, false, false, false, true]), // dinosaur_beast: green
+    (53, "Insect", [false, false, false, false, true]), // insect_green: green
+    (54, "Badger", [false, false, false, false, true]), // badger: green
+    (56, "Bird", [false, true, false, false, false]),  // bird_2: blue
+    (59, "Wurm", [false, false, false, false, true]),  // wurm_5: green
+    (60, "Satyr", [false, false, false, true, true]),  // satyr: red and green
+    (61, "Pegasus", [true, false, false, false, false]), // pegasus: white
+    (62, "Spirit", [true, false, false, false, false]), // spirit_3_1: white
+    (63, "Phyrexian Beast", [false, false, false, false, true]), // phyrexian_beast: green
+    (67, "Spawn", [false, false, false, true, false]), // spawn_3: red
+    (68, "Elf Druid", [false, false, false, false, true]), // elf_druid: green
+    (69, "Frog", [false, false, false, false, true]),  // frog: green
+    (76, "Goat", [true, false, false, false, false]),  // goat: white
+];
 
 /// The Wicked Role (CR 111.10j): an Aura token, "Enchanted creature gets +1/+1. When this Aura is put
 /// into a graveyard, each opponent loses 1 life."
@@ -1955,6 +2015,9 @@ pub const GROWN_TOKENS: &[&str] = &[
     "angelo",                          // Rinoa Heartilly
     "ninja_1_1_black",                 // Endless Foot Assault, Foot Mystic, Dark Leo & Shredder, ...
     "insect_warrior_1_1_black_flying", // Lord Dregg, Insect Invader
+    // Push 3 retint (core train): the cards whose shared token printed another colour.
+    "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
+    "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3775,6 +3838,24 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
         "insect_warrior_1_1_black_flying" => Some(token(
             "Insect Warrior",
             "Insect Warrior",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, false, true, false, false],
+        )),
+        // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature tokens with flying".
+        "bird_1_1_blue_flying" => Some(token(
+            "Bird",
+            "Bird",
+            1,
+            1,
+            Keywords::FLYING,
+            [false, true, false, false, false],
+        )),
+        // Eumidian Hatchery: "1/1 black Insect creature token with flying".
+        "insect_1_1_black_flying" => Some(token(
+            "Insect",
+            "Insect",
             1,
             1,
             Keywords::FLYING,
