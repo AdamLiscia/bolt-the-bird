@@ -89,6 +89,8 @@ pub enum W4cGaps2Ask {
     UntapLand(u8),
     /// `Pick` a creature card in this player's graveyard.
     Reincarnate(PlayerId),
+    /// `Pick` whose replacement effect exiled your creature: the first of `W4cGaps2State::asks`.
+    ExiledBy,
 }
 
 /// Players sacrificing at the same time, still choosing.
@@ -102,14 +104,31 @@ pub struct W4cGaps2Sacrifice {
     pub chosen: Vec<(ObjId, PlayerId)>,
 }
 
+/// A creature that Ravenous Slime, or one of several, exiled instead of letting it die.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct W4cGaps2Exiled {
+    /// The creature, and its zone-change count in exile.
+    pub creature: (ObjId, u32),
+    /// Its last controller, who chooses which effect applies (CR 616.1).
+    pub chooser: PlayerId,
+    /// The Slimes and Gisas it can be, with their zone-change counts.
+    pub by: Vec<(ObjId, u32)>,
+    /// The power it last had.
+    pub power: i32,
+}
+
 /// The lane's state.
 #[derive(Clone, Debug, Default)]
 pub struct W4cGaps2State {
     pub on: bool,
     /// Permanents are leaving at the same time: Ravenous Slime's counters wait until they all have.
     pub hold: bool,
-    /// (exiled creature, the Slime that exiled it): those counters.
-    pub due: Vec<(ObjId, ObjId)>,
+    /// The creatures exiled meanwhile.
+    pub due: Vec<W4cGaps2Exiled>,
+    /// Those whose controller chooses between several effects, asked before anyone gets priority;
+    /// then `then` does.
+    pub asks: Vec<W4cGaps2Exiled>,
+    pub then: PlayerId,
     /// Who puts counters now, if that isn't the controller of what's resolving
     /// (`Game::counter_putter`).
     pub putter: Option<PlayerId>,
@@ -158,6 +177,7 @@ impl Game {
             }
             W4cGaps2Ask::UntapLand(_) => picks(self.w4cg2_tapped_lands()).chain([Action::No]).collect(),
             W4cGaps2Ask::Reincarnate(owner) => picks(self.w4cg2_creature_cards(owner)).collect(),
+            W4cGaps2Ask::ExiledBy => picks(self.w4cg2_exilers_left()).collect(),
         };
         if v.is_empty() {
             return vec![Action::No]; // they left with a player who conceded (CR 800.4a, 609.3)
@@ -184,6 +204,7 @@ impl Game {
                 self.w4cg2_untap_lands(source, p, n - 1);
             }
             W4cGaps2Ask::Reincarnate(owner) => self.move_to_under(x, owner),
+            W4cGaps2Ask::ExiledBy => {} // `w4cg2_exiled_answer`
         }
     }
 
@@ -477,10 +498,20 @@ impl Game {
 
     // ---- replacement ----
 
-    /// `id` would die: the Ravenous Slime of an opponent of its controller that exiles it instead.
-    pub(super) fn w4cg2_exiled_by(&self, id: ObjId) -> Option<ObjId> {
-        self.opponents_permanents(self.obj(id).controller)
-            .find(|&x| self.def_of(x).lp_pb.w4c_gaps2.exiles_dying_for_counters && !self.lost_abilities(x))
+    /// `id` would die: the Ravenous Slimes of its controller's opponents that can exile it instead, and
+    /// if there's one, their Gisas too (in `move_to` a Gisa alone is as before). The creature goes to
+    /// exile by any of them.
+    pub(super) fn w4cg2_exilers(&self, id: ObjId) -> Vec<(ObjId, u32)> {
+        let slime = |x: ObjId| self.def_of(x).lp_pb.w4c_gaps2.exiles_dying_for_counters;
+        let all: Vec<ObjId> = self
+            .opponents_permanents(self.obj(id).controller)
+            .filter(|&x| slime(x) || self.def_of(x).opponents_creatures_die_exiled)
+            .filter(|&x| !self.lost_abilities(x))
+            .collect();
+        if !all.iter().any(|&x| slime(x)) {
+            return Vec::new();
+        }
+        all.into_iter().map(|x| (x, self.obj(x).zcc)).collect()
     }
 
     /// Permanents start to leave at the same time. Returns what `w4cg2_release` needs.
@@ -492,28 +523,87 @@ impl Game {
     pub(super) fn w4cg2_release(&mut self, held: bool) {
         self.w4cg2.hold = held;
         if !held {
-            for (id, slime) in std::mem::take(&mut self.w4cg2.due) {
-                self.w4cg2_grow(id, slime);
+            for mut e in std::mem::take(&mut self.w4cg2.due) {
+                e.power = self.obj(e.creature.0).last_power;
+                self.w4cg2_apply(e);
             }
         }
     }
 
-    /// `id` was exiled by `slime`.
-    pub(super) fn w4cg2_exiled(&mut self, id: ObjId, slime: ObjId) {
+    /// `id`, last controlled by `chooser`, was exiled by one of `by`.
+    pub(super) fn w4cg2_exiled(&mut self, id: ObjId, chooser: PlayerId, by: Vec<(ObjId, u32)>) {
+        let o = self.obj(id);
+        let e = W4cGaps2Exiled {
+            creature: (id, o.zcc),
+            chooser,
+            by,
+            power: o.last_power,
+        };
         if self.w4cg2.hold {
-            self.w4cg2.due.push((id, slime));
+            self.w4cg2.due.push(e);
         } else {
-            self.w4cg2_grow(id, slime);
+            self.w4cg2_apply(e);
         }
     }
 
-    /// The counters for `id`, by the power it last had.
-    fn w4cg2_grow(&mut self, id: ObjId, slime: ObjId) {
-        let n = self.obj(id).last_power;
-        if n > 0 && self.obj(slime).zone == Zone::Battlefield {
-            self.w4cg2.putter = Some(self.obj(slime).controller);
-            self.add_counters(slime, n);
+    fn w4cg2_apply(&mut self, e: W4cGaps2Exiled) {
+        match e.by.as_slice() {
+            &[only] => self.w4cg2_exiled_with(&e, only),
+            _ => self.w4cg2.asks.push(e),
+        }
+    }
+
+    /// `by`'s effect is the one that exiled it: a Slime gets the counters, a Gisa remembers it.
+    fn w4cg2_exiled_with(&mut self, e: &W4cGaps2Exiled, by: (ObjId, u32)) {
+        let (x, zcc) = by;
+        if self.def_of(x).opponents_creatures_die_exiled {
+            let (c, z) = e.creature;
+            if self.obj(c).zone == Zone::Exile && self.obj(c).zcc == z {
+                self.exiled_with.push((x, zcc, c, z));
+            }
+        } else if e.power > 0 && self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == zcc {
+            self.w4cg2.putter = Some(self.obj(x).controller);
+            self.add_counters(x, e.power);
             self.w4cg2.putter = None;
         }
+    }
+
+    /// The answers to `W4cGaps2Ask::ExiledBy`: those still on the battlefield.
+    fn w4cg2_exilers_left(&self) -> Vec<ObjId> {
+        let by = self.w4cg2.asks.first().map_or(&[][..], |e| &e.by);
+        by.iter()
+            .filter(|&&(x, z)| self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == z)
+            .map(|e| e.0)
+            .collect()
+    }
+
+    /// Before `p` gets priority: asks the first of `asks`. True if asked.
+    pub(super) fn w4cg2_ask_before_priority(&mut self, p: PlayerId) -> bool {
+        while !self.is_over() && !self.w4cg2.asks.is_empty() {
+            if self.w4cg2_exilers_left().is_empty() {
+                self.w4cg2.asks.remove(0);
+                continue;
+            }
+            let e = &self.w4cg2.asks[0];
+            let (creature, mut q) = (e.creature.0, e.chooser);
+            if self.has_left(q) {
+                q = self.next_seat(q); // CR 800.4h
+            }
+            self.w4cg2.then = p;
+            self.w4cg2_ask(creature, q, W4cGaps2Ask::ExiledBy);
+            return true;
+        }
+        false
+    }
+
+    /// The answer; then the game goes on where it was.
+    pub(super) fn w4cg2_exiled_answer(&mut self, a: Action) {
+        let e = self.w4cg2.asks.remove(0);
+        if let Action::Pick(x) = a {
+            if let Some(&by) = e.by.iter().find(|b| b.0 == x) {
+                self.w4cg2_exiled_with(&e, by);
+            }
+        }
+        self.give_priority(self.w4cg2.then);
     }
 }

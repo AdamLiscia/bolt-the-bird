@@ -8708,6 +8708,16 @@ impl Game {
             to = Zone::Exile; // Abandoned Sarcophagus (game/w3c_e.rs)
         }
         // Gisa, Glorious Resurrector: "If a creature an opponent controls would die, exile it instead."
+        // Ravenous Slime: the same, and it grows; its controller chooses if there are several
+        // (game/w4c_gaps2.rs).
+        let slimes = if self.w4cg2.on && from_battlefield_creature_dies(self, id, to) {
+            self.w4cg2_exilers(id)
+        } else {
+            Vec::new()
+        };
+        if !slimes.is_empty() {
+            to = Zone::Exile;
+        }
         let gisa = if from_battlefield_creature_dies(self, id, to) {
             let c = self.obj(id).controller;
             self.opponents_permanents(c)
@@ -8716,15 +8726,6 @@ impl Game {
             None
         };
         if gisa.is_some() {
-            to = Zone::Exile;
-        }
-        // Ravenous Slime: the same, and it grows (game/w4c_gaps2.rs).
-        let slime = if self.w4cg2.on && from_battlefield_creature_dies(self, id, to) {
-            self.w4cg2_exiled_by(id)
-        } else {
-            None
-        };
-        if slime.is_some() {
             to = Zone::Exile;
         }
         // Valgavoth: a card its controller didn't control, headed for that player's opponent's
@@ -9066,8 +9067,8 @@ impl Game {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
-        if let Some(x) = slime {
-            self.w4cg2_exiled(id, x); // game/w4c_gaps2.rs
+        if !slimes.is_empty() {
+            self.w4cg2_exiled(id, last_controller, slimes); // game/w4c_gaps2.rs
         }
         self.zone_triggers(id, from, to, last_controller);
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
@@ -24749,6 +24750,13 @@ impl Game {
         ) = (&d, a)
         {
             return self.player_chosen(p, *purpose, q); // game/seats.rs
+        }
+        if let Decision::LpPbAsk {
+            why: LpPbWhy::W4cGaps2(w4c_gaps2::W4cGaps2Ask::ExiledBy),
+            ..
+        } = &d
+        {
+            return self.w4cg2_exiled_answer(a); // asked before priority (game/w4c_gaps2.rs)
         }
         if let (Some(_), Decision::AuraEntersAttachedTo { aura, .. }, Action::Pick(x)) =
             (&self.lppc.warp, &d, a)
@@ -40493,7 +40501,15 @@ impl Game {
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
+        // Which effect exiled a creature (Ravenous Slime, game/w4c_gaps2.rs): before the state-based
+        // actions see the counters, and for a creature these make die.
+        if self.w4cg2_ask_before_priority(p) {
+            return;
+        }
         self.state_based_actions();
+        if self.w4cg2_ask_before_priority(p) {
+            return;
+        }
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
             return;
