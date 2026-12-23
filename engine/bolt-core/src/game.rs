@@ -34664,7 +34664,7 @@ impl Game {
             }
             Effect::ExtraTurn => self.extra_turns.push(item.controller),
             Effect::PumpBySourcePower(n) => {
-                let x = self.w4bugs13_source_power(item); // game/w4c_bugs13.rs
+                let x = self.w4bugs13_source_power(item).max(0); // CR 107.1b (game/w4c_bugs13.rs)
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     let zcc = self.obj(id).zcc;
                     self.until_eot.push(Modifier {
