@@ -43,6 +43,7 @@ fn with(count: W3cHCount, e: Effect) -> Effect {
 }
 
 pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
     match name {
         // Level up as Guul Draz Assassin's.
         "Hada Spy Patrol" => s(

@@ -269,14 +269,14 @@ fn every_lane_w4_pc8_card_is_supported() {
     // Curse of Chaos: [needs:keyword-trigger] "Whenever a player attacks enchanted player with one or more creatures, that attacking player may discard a card": the choice and the draw belong to the attacking player, whom the trigger doesn't name
     // Curse of Shallow Graves: [needs:keyword-trigger] "that attacking player may create a tapped 2/2 black Zombie creature token": the choice and the token belong to the attacking player, whom the trigger doesn't name
     //
+    // Scripted in lane reduce: Sentry Bot, Strong Back, Ephara's Dispersal, Price of Fame, Savage Stomp.
+    //
     // Second round, on the merged engine lanes. The word after the tag is the engine piece it belongs to:
     //
     // Lightkeeper of Emeria: [needs:count] count2: "gain 2 life for each time it was kicked": a count of the source's kicks for an enters trigger (lane A's X is the trigger's own, 0 there; the permanent's `x` holds the kicks)
     // Sulfurous Blast: [needs:branch] cond: "If you cast this spell during your main phase": true only for a cast spell. Condition::YourMainPhase also holds for a copy, which wasn't cast and deals 2
     // Ruthless Radrat: [needs:cost] castcost: "Squad—Exile four cards from your graveyard": squad takes only mana
-    // Sentry Bot: [needs:cost] reduce: "costs {1} less to cast for each creature attacking you": a W3cDCount for creatures attacking you (the energy is lane A's AttackersOf(You), the {E}{E}{E} lane H's MayPayEnergy)
     // Sticky Fingers: [needs:other] grant: "Enchanted creature has ... \"Whenever this creature deals combat damage to a player, create a Treasure token.\"": a triggered ability granted by an Aura, controlled by the creature's controller
-    // Strong Back: [needs:cost] reduce: "Equip abilities you activate that target enchanted creature" and "Aura spells you cast that target enchanted creature": a target test for the permanent the source is attached to
     // Strong, the Brutish Thespian: [needs:counters] counters2: "You gain life rather than lose life from radiation"
     // Survivor's Med Kit: [needs:choice] modes: "Choose one that hasn't been chosen" on an activated ability, remembered for the permanent (only triggered abilities have it)
     // Synth Eradicator: [needs:zone-cast] zonecast2: "exile the top card of your library. You may get {E}{E}. If you don't, you may play that card this turn": permission for just the card this resolution exiled, given after a choice (PlayExiledWithSource would also free the earlier ones)
@@ -297,9 +297,6 @@ fn every_lane_w4_pc8_card_is_supported() {
     // Dimir Spybug: [needs:keyword-trigger] acttrig: "Whenever you surveil" (YouScryOrSurveil also fires on scry)
     // Disinformation Campaign: [needs:keyword-trigger] acttrig: "Whenever you surveil" (YouScryOrSurveil also fires on scry)
     // Discovery // Dispersal: [needs:choice] group: Dispersal: "Each opponent returns a nonland permanent they control with the greatest mana value among permanents they control to its owner's hand, then discards a card" (Discovery is ready)
-    // Ephara's Dispersal: [needs:cost] reduce: "costs {2} less to cast if it targets an attacking creature" (surveil 2 is ready)
-    // Price of Fame: [needs:cost] reduce: "costs {2} less to cast if it targets a legendary creature" (surveil 2 is ready)
-    // Savage Stomp: [needs:cost] reduce: "costs {2} less to cast if it targets a Dinosaur you control". One Reduction taking a Filter would cover this, Ephara's Dispersal and Price of Fame
     // Foreboding Steamboat: [needs:choice] group: "each player chooses two nontoken, non-Vehicle creatures they control. Exile them until this Vehicle leaves the battlefield", then "put a card exiled with it into its owner's graveyard"
     // Innocuous Researcher: [needs:count] count2: parley: "each player reveals the top card of their library. For each nonland card revealed this way, you investigate. Then each player draws a card" as a trigger; and "you can't cast spells until your next turn"
     // Storm Fleet Negotiator: [needs:count] count2: the same parley trigger, making Map tokens (the token exists)
@@ -660,6 +657,39 @@ fn crater_hellion_burns_the_others_and_has_echo() {
     run(&mut unpaid, no_or_first);
     assert_eq!(zone(&unpaid, c), Zone::Graveyard);
     run(&mut g, yes_or_first);
+    assert_eq!(zone(&g, c), Zone::Battlefield);
+}
+
+#[test]
+#[ignore = "needs core-w4-bugs11"]
+fn crater_hellion_asks_for_echo_once_at_four_seats() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Crater Hellion");
+    cast_with(&mut g, c, first);
+    upkeep_question(&mut g, 7);
+    let mut unpaid = g.clone();
+    run(&mut unpaid, no_or_first);
+    assert_eq!(zone(&unpaid, c), Zone::Graveyard);
+    run(&mut g, yes_or_first);
+    assert_eq!(zone(&g, c), Zone::Battlefield);
+    // Seat 0's next turn: not asked again.
+    let mut guard = 0;
+    while !(g.turn == 11 && g.step == Step::Main1) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        assert!(
+            !matches!(g.decision, Some(Decision::PayUpkeep { .. })),
+            "turn {}",
+            g.turn
+        );
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(&g),
+        };
+        act(&mut g, a);
+    }
     assert_eq!(zone(&g, c), Zone::Battlefield);
 }
 
