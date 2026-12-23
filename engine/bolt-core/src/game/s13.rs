@@ -86,6 +86,9 @@ impl Game {
             let room = cost.mana_value().saturating_sub(1);
             cost.generic = cost.generic.saturating_sub(n.min(room).min(u8::MAX as u32) as u8);
         }
+        if a.w3cv_less_per_land_name {
+            self.w3cv_ability_discount(p, &mut cost); // game/w3c_v.rs
+        }
         if self.s13_spend_any_color(p) {
             cost = Game::s13_colored_as_generic(cost);
         }

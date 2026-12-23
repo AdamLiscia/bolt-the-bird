@@ -274,6 +274,9 @@ pub enum Reduction {
     LpPdIfCreatureAttackingYou(u8),
     /// pool-grow round 10 (Mystical Dispute): `n` less if it targets a blue spell.
     LpPaIfTargetsBlueSpell(u8),
+    /// Core lane V: "This spell costs {X} less to cast, where X is the number of differently named
+    /// lands you control." (Fungal Colossus)
+    W3cVPerLandName,
 }
 
 /// An activated ability: "[cost]: [effect]" (CR 602).
@@ -601,6 +604,9 @@ pub struct Activated {
     /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
     /// a permanent": any permanent you control.
     pub lppa_sacrifice_any_permanent: bool,
+    /// Core lane V: "This ability costs {X} less to activate, where X is the number of differently
+    /// named lands you control." (Suus Mahna Practitioner), generic mana only.
+    pub w3cv_less_per_land_name: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1538,6 +1544,8 @@ pub struct SubsystemExt {
     /// Push 3 core, lane A's pieces (`*` power and toughness, counted enters-with counters), read
     /// in game/w3c_a.rs.
     pub w3c_a: crate::game::w3c_a::W3cAExt,
+    /// Cards push 3, core lane V's pieces, read in game/w3c_v.rs.
+    pub w3c_v: crate::game::w3c_v::W3cVExt,
 }
 
 /// A card's mana, cost and keyword pieces added by the d1 theme (see [`CardDef::mana_ext`]).

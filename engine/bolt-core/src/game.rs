@@ -167,6 +167,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
 pub mod w3c_a;
+// Cards push 3, core lane V: differently named lands (game/w3c_v.rs).
+pub mod w3c_v;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3550,6 +3552,8 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Push 3 core, lane A (game/w3c_a.rs).
     pub w3ca: w3c_a::W3cAState,
+    /// Cards push 3, core lane V (game/w3c_v.rs).
+    pub w3cv: w3c_v::W3cVState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4050,6 +4054,7 @@ impl Game {
             grpc: gr_pc::GrowPcState::default(),
             grpd: gr_pd::GrowPdState::default(),
             w3ca: w3c_a::W3cAState::default(),
+            w3cv: w3c_v::W3cVState::default(),
             prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
@@ -4255,6 +4260,7 @@ impl Game {
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
+        self.w3cv_note_def(def); // game/w3c_v.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9935,6 +9941,8 @@ impl Game {
             let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
             // Counted enters-with counters (game/w3c_a.rs).
             let bonus = bonus + self.w3ca_enter_bonus(id, controller);
+            // Chief Montgomery Scott's additional counters (game/w3c_v.rs).
+            let bonus = bonus + self.w3cv_entering_counters(id, controller);
             // Every counter replacement, Lae'zel's included (game/lp_hs.rs).
             let n = if bonus > 0 {
                 self.enter_plus_counters(id, bonus)
@@ -11382,6 +11390,9 @@ impl Game {
             && !self.lost_abilities(x)
         {
             return false; // Shanna, Sisay's Legacy
+        }
+        if self.w3cv.on && self.w3cv_artifact_ability_blocked(x, item) {
+            return false; // Species 8472 (game/w3c_v.rs)
         }
         if f.other && x == item.source {
             return false;
@@ -13236,6 +13247,7 @@ impl Game {
                     0
                 }
             }
+            Some(Reduction::W3cVPerLandName) => self.w3cv_land_names(p).clamp(0, 255) as u8, // Fungal Colossus
             None => 0,
         };
         let discount: u8 = if def.types.instant || def.types.sorcery {
@@ -17430,6 +17442,9 @@ impl Game {
         }
         if self.not_blocked_by_color_now(blocker, attacker) {
             return false; // Skrelv, Defector Mite (lane T)
+        }
+        if self.w3cv.on && self.w3cv_cant_block(blocker, attacker) {
+            return false; // Species 8472 (game/w3c_v.rs)
         }
         if self.def_of(blocker).cant_block
             || !self.g9_fights_ok(blocker) // Topiary Stomper (game/grow9.rs)
@@ -25024,6 +25039,7 @@ impl Game {
                     _ => self.opponent_then(p, AfterChoice::Token(def)),
                 }
             }
+            (d, a) if self.w3cv.asking.is_some() && self.w3cv_asked(&d) => self.w3cv_answered(p, d, a), // game/w3c_v.rs
             (Decision::ChooseExiledToPlay { .. }, Action::Pick(c)) => {
                 // Until the end of your next turn (CR 611.2c).
                 let until = if self.active == p {
@@ -35105,6 +35121,7 @@ impl Game {
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, *e), // game/w3c_a.rs
+            Effect::LaneW3cV(e) => self.w3cv_effect(item, e),         // game/w3c_v.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39191,6 +39208,7 @@ impl Game {
                     .iter()
                     .any(|&(p, c, t)| p == controller && c != source && t == last)
             }
+            Some(Condition::W3cVLandNamesAtLeast(n)) => self.w3cv_land_names(controller) >= i32::from(*n),
         }
     }
 

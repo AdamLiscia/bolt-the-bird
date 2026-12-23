@@ -4144,6 +4144,8 @@ pub enum Effect {
     },
     /// Push 3 core, lane A: an effect that takes a count (game/w3c_a.rs).
     LaneW3cA(&'static crate::game::w3c_a::W3cAEffect),
+    /// Cards push 3, core lane V: differently named lands (game/w3c_v.rs).
+    LaneW3cV(crate::game::w3c_v::W3cVEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5482,6 +5484,9 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Core lane V: you control this many or more differently named lands (Seven of Nine,
+    /// Unassimilated). Counted as lane A counts names (a nameless face-down land doesn't count).
+    W3cVLandNamesAtLeast(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
