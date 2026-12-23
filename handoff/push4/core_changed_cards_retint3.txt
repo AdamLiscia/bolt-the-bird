@@ -1,0 +1,10 @@
+Push 4 core, lane tokens, part 2 A2: two shared tokens recoloured in one set each (scripts::SET_RETINT).
+Format: card | pool | old token | new token | what differs. 4 cards, only in the pool named here.
+No card or token number changes in any pool. A set without an entry in the list is untouched (TDM, CMD).
+
+Ajani, Caller of the Pride | FDN | t.cat_2 (colorless) | t.cat_2 (white in FDN) | colour only
+Esika's Chariot | BLC | t.cat_2 (colorless) | t.cat_2 (green in BLC) | colour only
+Infestation Sage | FDN | t.insect (colorless) | t.insect (black and green in FDN) | colour only
+Jolrael, Mwonvuli Recluse | BLC | t.cat_2 (colorless) | t.cat_2 (green in BLC) | colour only
+
+The same four cards in CMD keep the old colour: there the tokens are shared with cards that print another one.

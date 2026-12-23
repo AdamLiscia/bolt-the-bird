@@ -140,7 +140,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever you sacrifice a land, create a tapped token that's a copy of this creature if seven or more land cards are in your graveyard. Otherwise, create a tapped 1/1 black Insect creature token with flying.",
             ],
             |d, t| {
-                on(d, When::YouSacrificeLand, vec![], vec![lane(LpPbEffect::SwarmToken { insect: t.insect })]);
+                on(d, When::YouSacrificeLand, vec![], vec![lane(LpPbEffect::SwarmToken { insect: t.grown_or("insect_1_1_black_flying", t.insect) })]);
             },
         ),
         "Elrond, Moon-Reader" => s(
