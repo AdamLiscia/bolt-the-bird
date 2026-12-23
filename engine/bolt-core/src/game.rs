@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4, lane casting: other timings, extra loyalty activations, time counters.
+pub mod w4c_casting;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3546,6 +3548,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4, lane casting: game/w4c_casting.rs.
+    pub w4casting: w4c_casting::W4cCastingState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4053,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4casting: w4c_casting::W4cCastingState::default(),
         }
     }
 
@@ -4249,6 +4254,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4casting_note_def(def); // game/w4c_casting.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9519,6 +9525,9 @@ impl Game {
         }
         // Artifact as it last existed on the battlefield (Ygra's Food artifacts).
         let artifact = self.types_of(id).artifact || (dies && self.obj(id).left_as_artifact);
+        if self.w4casting.on && dies && artifact {
+            self.w4casting_artifact_died(id); // Daretti's emblem (game/w4c_casting.rs)
+        }
         if dies && artifact {
             let owner = self.obj(id).owner;
             for q in self.seats() {
@@ -11123,6 +11132,9 @@ impl Game {
         if f.attacking && !self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id)) {
             return false;
         }
+        if f.w4casting_attacking && !self.w4casting_is_attacking(id) {
+            return false; // Desert (game/w4c_casting.rs)
+        }
         if f.tapped_only && !self.obj(id).tapped {
             return false;
         }
@@ -11770,6 +11782,7 @@ impl Game {
                 let flash_sd = self
                     .permanents(p)
                     .any(|x| self.def_of(x).flash_sorceries_and_dragons);
+                let flash_sd = flash_sd || (self.w4casting.on && self.w4casting_half_flash(p)); // game/w4c_casting.rs
                 if (sorcery_timing || flash_all || o.instant || flash_sd)
                     && self.trigger_can_target(&Game::casting(c, p), &o.spell)
                     && self.mode_affordable(p, c, omen_mode)
@@ -11814,6 +11827,9 @@ impl Game {
                     && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values) // Graveyard Shift
                 || (self.lppb.g9.flash_seen && self.g9_flash(p, c)) // Radagast, Yeva (game/grow9.rs)
                 || (self.grpd.on && self.grpd12_flash(p, c)); // Bard's Company (game/gr_pd12.rs)
+                                                              // Raff Capashen, Quick Sliver (game/w4c_casting.rs).
+            let w4casting_timing = !normal_timing && self.w4casting.on && self.w4casting_flash(p, c);
+            let normal_timing = normal_timing || w4casting_timing;
 
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
@@ -11890,6 +11906,9 @@ impl Game {
                 if behold_flash && !mode.kicked {
                     continue;
                 }
+                if w4casting_timing && self.w4casting_face_down_untimely(p, c, mode) {
+                    continue; // a face-down spell isn't historic or a Sliver (game/w4c_casting.rs)
+                }
                 if def.mana_ext.cast_only_from_single_color_pool && !self.single_color_pool_pays(p, c, mode) {
                     continue; // Wistfulness: the colors spent must be exact
                 }
@@ -11914,6 +11933,7 @@ impl Game {
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
                 let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
+                let timing = timing || (self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
                 if def.types.land || !def.types.is_permanent() || !timing {
                     continue;
                 }
@@ -11943,6 +11963,7 @@ impl Game {
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
                 let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
+                let timing = timing || (self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
                 if def.types.creature
                     && !def.types.land
                     && timing
@@ -11959,6 +11980,7 @@ impl Game {
                 let def = self.def_of(c);
                 let timing =
                     sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+                let timing = timing || (self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
                 if !def.types.land
                     && !def.zones.no_mana_cost
                     && def.modes.is_empty()
@@ -12006,6 +12028,7 @@ impl Game {
         for &c in &self.exile {
             let n = self.dissident_cast_counters(p, c);
             let def = self.def_of(c);
+            let flash_all = flash_all || (n > 0 && self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
             if n > 0
                 && (sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH))
                 && available >= n as i32
@@ -12022,6 +12045,7 @@ impl Game {
                 let def = self.def_of(c);
                 let timing =
                     sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+                let timing = timing || (self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
                 if def.types.land || def.zones.no_mana_cost || !timing || !self.breach_only(p, c) {
                     continue;
                 }
@@ -14829,7 +14853,8 @@ impl Game {
         }
         for id in self.permanents(p) {
             let o = self.obj(id);
-            if (o.loyalty_turn == self.turn && self.turn > 0 && !self.loyalty_use_left(id))
+            if (o.loyalty_turn == self.turn && self.turn > 0 && !self.loyalty_use_left(id)
+                && !self.w4casting_loyalty_left(id)) // The Chain Veil (game/w4c_casting.rs)
                 || self.activation_stopped(id)
             {
                 continue;
@@ -14918,6 +14943,9 @@ impl Game {
     }
 
     fn pay_loyalty(&mut self, id: ObjId, cost: i32) {
+        if self.w4casting.on {
+            self.w4casting_loyalty_activated(id); // The Chain Veil (game/w4c_casting.rs)
+        }
         let controller = self.obj(id).controller;
         self.fire_you_activate(controller, id); // a loyalty ability is activated too
                                                 // CR 606.4: a plus cost puts counters on, so Doubling Season doubles it.
@@ -15214,11 +15242,13 @@ impl Game {
                     || (p == self.active
                         && matches!(self.step, Step::Main1 | Step::Main2)
                         && self.items.is_empty())
-                    || self.lpf_instant_equip(p, id, a); // Forge Anew (game/lp_f.rs)
+                    || self.lpf_instant_equip(p, id, a) // Forge Anew (game/lp_f.rs)
+                    || (self.w4casting.on && self.w4casting_any_time(p, id, a)); // game/w4c_casting.rs
                 if (a.tap && !self.can_tap(id))
                     || self.obj(id).incubation < a.remove_incubation
                     || (a.once && self.obj(id).used_once)
                     || (a.exhaust && self.lppd_exhausted(id, n)) // lane PD (game/lp_pd.rs)
+                    || (self.w4casting.on && self.w4casting_wrong_step(id, n)) // Desert (game/w4c_casting.rs)
                     || (a.once_each_turn && self.obj(id).activated_turn == Some(self.turn))
                     || self.obj(id).kind_counters < a.remove_kind_counters
                     || self.obj(id).kind_counters < a.min_kind_counters as i32
@@ -35090,6 +35120,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cCasting(e) => self.w4casting_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39023,6 +39054,7 @@ impl Game {
                 self.lpgu_condition(c, controller)
             }
             Some(Condition::LpPaSourceHasTimeCounter) => self.obj(source).time_counters > 0,
+            Some(Condition::W4cCasting(c)) => self.w4casting_condition(*c, controller),
             Some(Condition::LpPaOpponentDealtExcessThisTurn) => self.lppa_excess_this_turn(controller),
             Some(Condition::LpPaControlNoCreatures) => self.creatures(controller).next().is_none(),
             Some(Condition::LpPaAPlayerHandAtMost(n)) => (0..self.n_players())
@@ -40318,6 +40350,9 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                 }
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
+                if self.w4casting.on {
+                    self.w4casting_note_attackers(); // Desert (game/w4c_casting.rs)
+                }
                 self.combat = None;
                 self.give_priority(a);
             }
@@ -40518,6 +40553,9 @@ impl Game {
                 }
                 if !self.lppa.end_returns.is_empty() || !self.lppa.end_attach.is_empty() {
                     self.lppa_end_step_returns(); // Marchesa, Gift of Immortality (game/lp_pa.rs)
+                }
+                if !self.w4casting.end_returns.is_empty() {
+                    self.w4casting_end_step(); // Daretti's delayed triggers (game/w4c_casting.rs)
                 }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);

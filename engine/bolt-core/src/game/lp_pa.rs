@@ -325,6 +325,7 @@ impl Game {
             let def = self.def_of(c);
             let timing =
                 sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+            let timing = timing || (self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
             if (def.types.instant || def.types.sorcery)
                 && def.modes.is_empty()
                 && timing
@@ -352,6 +353,7 @@ impl Game {
         for &c in &self.players[p].graveyard {
             let def = self.def_of(c);
             let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
+            let timing = timing || (self.w4casting.on && self.w4casting_flash(p, c)); // game/w4c_casting.rs
             if def.types.creature
                 && def.subtypes.iter().any(|s| s == "Dragon")
                 && timing

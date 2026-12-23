@@ -305,6 +305,9 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4, lane casting: an attacking creature, the end of combat step included (Desert;
+    /// `Game::w4casting_is_attacking`).
+    pub w4casting_attacking: bool,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -485,6 +488,7 @@ impl Filter {
         lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
         lppa_not_commander: false,
+        w4casting_attacking: false,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4142,6 +4146,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4, lane casting: game/w4c_casting.rs.
+    LaneW4cCasting(crate::game::w4c_casting::W4cCastingEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5144,6 +5150,10 @@ pub enum EmblemKind {
     /// "Creatures you control have double strike, trample, hexproof, and haste." (Domri Rade's −7;
     /// pool-grow r9, `Game::g9_keywords`)
     G9DomriRade,
+    /// "Whenever an artifact is put into your graveyard from the battlefield, ...": trigger number
+    /// `trigger` of the card that made it (written with `When::Never`), about that card (Daretti,
+    /// Scrap Savant; `Game::w4casting_artifact_died`).
+    W4cCastingYourArtifactDied { trigger: usize },
 }
 
 /// Which looked-at card may be picked.
@@ -5478,6 +5488,8 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 4, lane casting: game/w4c_casting.rs.
+    W4cCasting(crate::game::w4c_casting::W4cCastingIf),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
