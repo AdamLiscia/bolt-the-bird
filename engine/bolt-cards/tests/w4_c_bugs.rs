@@ -3346,3 +3346,103 @@ fn a_static_count_sees_changed_land_types() {
         assert_eq!(g.power(man), before + 1, "Command Tower is a Mountain");
     }
 }
+
+// ---------------------------------------------------------------- one of several alternative costs
+
+/// Seat 0's hand holds `card`, with `with` on its battlefield; it casts it for an alternative cost,
+/// answering `Decision::ChooseMode` with `answers` in order and naming seat `q` or its Sol Ring as a
+/// target. The questions asked, as the modes on offer.
+fn cast_alternative(g: &mut Game, card: &str, with: &[&str], answers: &[u8]) -> (ObjId, Vec<Vec<u8>>) {
+    supported(card);
+    for x in with {
+        supported(x);
+        put(g, 0, x);
+    }
+    let q = attacked(g.n_players());
+    let ring = put(g, q, "Sol Ring");
+    let c = hand(g, 0, card);
+    act(g, Action::CastAlternative(c));
+    let mut asked = Vec::new();
+    run(g, |g: &Game| {
+        let l = g.legal_actions();
+        if g.decision == Some(Decision::ChooseMode) {
+            let mode = |a: &Action| match *a {
+                Action::Mode(m) => m,
+                _ => panic!("{a:?}"),
+            };
+            asked.push(l.iter().map(mode).collect());
+            return Action::Mode(answers[asked.len() - 1]);
+        }
+        let want = [Action::Target(Target::Player(q)), Action::Target(obj(ring))];
+        want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+    });
+    (c, asked)
+}
+
+#[test]
+fn a_spell_may_be_cast_for_warp_or_for_wubrg() {
+    // CR 118.9a: "Only one alternative cost can be applied to any one spell as it's being cast."
+    // Tannuk: "Artifact cards and red creature cards in your hand have warp {2}{R}." Leyline of
+    // Mutation: "You may pay {W}{U}{B}{R}{G} rather than pay the mana cost for spells you cast."
+    let both = ["Tannuk, Steadfast Second", "Leyline of Mutation"];
+    for n in [2, 4] {
+        for (way, mana, warped) in [(1, 3, true), (2, 5, false)] {
+            let mut g = multi(n);
+            let before = untapped_lands(&g, 0).len();
+            let (c, asked) = cast_alternative(&mut g, "Memnite", &both, &[way]);
+            assert_eq!(asked, [[1, 2]]);
+            assert_eq!(before - untapped_lands(&g, 0).len(), mana);
+            assert!(alive(&g, c));
+            assert_eq!(g.obj(c).warped, warped);
+        }
+        // Only one of them: nothing to ask.
+        let mut g = multi(n);
+        let (c, asked) = cast_alternative(&mut g, "Memnite", &both[..1], &[]);
+        assert!(asked.is_empty() && g.obj(c).warped);
+    }
+}
+
+#[test]
+fn a_granted_cost_can_be_chosen_over_the_cards_own() {
+    // Mulldrifter: "Evoke {2}{U}". CR 702.74a: only one cast for its evoke cost is sacrificed.
+    for n in [2, 4] {
+        for (way, stays) in [(0, false), (2, true)] {
+            let mut g = multi(n);
+            let (c, asked) = cast_alternative(&mut g, "Mulldrifter", &["Leyline of Mutation"], &[way]);
+            assert_eq!(asked, [[0, 2]]);
+            assert_eq!(alive(&g, c), stays);
+        }
+        // Cyclonic Rift: "Overload {6}{U}" can't be paid with five lands, {W}{U}{B}{R}{G} can. It isn't
+        // overloaded then: one target.
+        let mut g = game_with(n, 1);
+        g.multi_combat = n > 2;
+        let q = attacked(n);
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let (_, asked) = cast_alternative(&mut g, "Cyclonic Rift", &["Leyline of Mutation"], &[]);
+        assert!(asked.is_empty());
+        assert!(untapped_lands(&g, 0).is_empty());
+        assert!(alive(&g, bears), "the Sol Ring was the target");
+        assert!(named(&g, q, "Sol Ring").is_empty());
+    }
+}
+
+#[test]
+fn a_modal_spell_cast_for_wubrg_has_its_mode_chosen() {
+    // CR 601.2b: "If the spell is modal, the player announces the mode choice". Boros Charm: "deals 4
+    // damage to target player or planeswalker", or "Permanents you control gain indestructible until
+    // end of turn", or "Target creature gains double strike until end of turn".
+    for n in [2, 4] {
+        for mode in [0, 1] {
+            let mut g = multi(n);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let (c, asked) = cast_alternative(&mut g, "Boros Charm", &["Leyline of Mutation"], &[mode]);
+            assert_eq!(asked, [[0, 1, 2]]);
+            assert_eq!(g.obj(c).zone, Zone::Graveyard);
+            assert_eq!(untapped_lands(&g, 0).len(), 20);
+            let q = attacked(n);
+            assert_eq!(g.players[q].life, if mode == 0 { 36 } else { 40 });
+            let indestructible = g.keywords(bears).has(Keywords::INDESTRUCTIBLE);
+            assert_eq!(indestructible, mode == 1);
+        }
+    }
+}
