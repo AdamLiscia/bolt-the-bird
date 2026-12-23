@@ -674,31 +674,8 @@ impl Game {
                 }
             }
             LpPbEffect::GrowMelee => {
-                // CR 702.121a: opponents attacked (directly: a planeswalker or battle is not its
-                // controller or protector attacked).
-                let mut attacked: Vec<PlayerId> = Vec::new();
-                if let Some(c) = self.combat.as_ref() {
-                    for &a in &c.attackers {
-                        if self.obj(a).controller != p || c.at_planeswalker.iter().any(|e| e.0 == a) {
-                            continue;
-                        }
-                        let q = self.defending_player(a);
-                        if q != p && !attacked.contains(&q) {
-                            attacked.push(q);
-                        }
-                    }
-                }
-                let n = attacked.len() as i32;
-                if n > 0 && self.obj(src).zone == Zone::Battlefield {
-                    let zcc = self.obj(src).zcc;
-                    self.until_eot.push(Modifier {
-                        obj: src,
-                        zcc,
-                        power: n,
-                        toughness: n,
-                        keywords: Keywords::NONE,
-                        dies: None,
-                    });
+                if self.still_same_source(item) {
+                    self.w4c_bugs20_melee(p, src); // game/w4c_bugs20.rs
                 }
             }
             LpPbEffect::GrowUntapCreaturesExtraCombatIfFirst => {
