@@ -1222,9 +1222,9 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
                 LpPbWhy::W4cPreventColor(w) => self.w4c_prevent_color_chosen(player, w, a),
                 LpPbWhy::W4cRestrictPick(_) => self.w4rs_decide(a), // game/w4c_restrict.rs
-                LpPbWhy::W4cActcostPick(_) => self.w4ca_decide(a), // game/w4c_actcost.rs
-                LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
-                LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
+                LpPbWhy::W4cActcostPick(_) => self.w4ca_decide(a),  // game/w4c_actcost.rs
+                LpPbWhy::W3cFPick(_) => self.w3cf_decide(a),        // game/w3c_f.rs
+                LpPbWhy::W3cHPick(_) => self.w3ch_decide(a),        // game/w3c_h.rs
                 LpPbWhy::W4cFromexilePick(_) => self.w4fe_decide(source, player, a), // game/w4c_fromexile.rs
                 LpPbWhy::W4cAddcostPick(_) => self.w4ac_decide(_p, a), // game/w4c_addcost.rs
                 LpPbWhy::W4cBatchPick(ask) => self.w4cbatch_answer(source, player, ask, a), // game/w4c_batch.rs
@@ -1371,7 +1371,7 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::W4cPreventColor(_) => Game::w4c_prevent_colors(),
                 LpPbWhy::W4cRestrictPick(ask) => self.w4rs_legal(*ask), // game/w4c_restrict.rs
-                LpPbWhy::W4cActcostPick(_) => self.w4ca_legal(), // game/w4c_actcost.rs
+                LpPbWhy::W4cActcostPick(_) => self.w4ca_legal(),        // game/w4c_actcost.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::W4cFromexilePick(_) => self.w4fe_legal(),
