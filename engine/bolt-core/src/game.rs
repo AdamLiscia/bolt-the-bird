@@ -19470,6 +19470,9 @@ impl Game {
                 if self.w3cf.on {
                     self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
                 }
+                if self.w4c_delay.on {
+                    self.w4c_delay_permanents_attack_triggers(); // game/w4c_delay.rs
+                }
                 self.attack_triggers_again(before);
                 if self.w4c_delay.on {
                     self.w4c_delay_attackers_declared(); // game/w4c_delay.rs

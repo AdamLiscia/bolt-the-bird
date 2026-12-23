@@ -425,7 +425,6 @@ impl Game {
     /// Attackers were just declared: an Equipment's "defending player" (Nuka-Nuke Launcher) is the one
     /// its creature attacks now, whatever happens before the trigger resolves (CR 508.5).
     pub(super) fn w4cl2_attackers_declared(&mut self) {
-        self.w4cl2_players_attacked();
         for n in 0..self.triggered.len() {
             let t = &self.triggered[n];
             let asks = |e: &Effect| {
@@ -459,7 +458,7 @@ impl Game {
 
     /// Attackers were just declared: each "whenever a player attacks one of your opponents" triggers
     /// once for each such opponent.
-    fn w4cl2_players_attacked(&mut self) {
+    pub(super) fn w4cl2_players_attacked(&mut self) {
         let attacked = self.w4c_bugs20_attacked().to_vec();
         let (active, seats) = (self.active, self.n_players());
         let mut watchers = Vec::new();

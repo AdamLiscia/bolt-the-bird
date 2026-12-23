@@ -468,10 +468,11 @@ impl Game {
         }
     }
 
-    /// Attackers were just declared (CR 508.1): "whenever this creature attacks", granted, and
-    /// "whenever that creature attacks the monarch".
-    pub(super) fn w4c_delay_attackers_declared(&mut self) {
-        self.w4cl2_attackers_declared(); // game/w4c_later2.rs
+    /// Attackers were just declared (CR 508.1): the lanes' triggered abilities of permanents, "whenever
+    /// this creature attacks", granted, among them. Before `Game::attack_triggers_again`, which
+    /// Windcrag Siege has trigger such abilities once more.
+    pub(super) fn w4c_delay_permanents_attack_triggers(&mut self) {
+        self.w4cl2_players_attacked(); // game/w4c_later2.rs
         for a in self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone()) {
             let that = (a, self.obj(a).zcc);
             for w in self.w4c_delay.waiting.clone() {
@@ -483,6 +484,12 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// The same, for "whenever that creature attacks the monarch": a delayed triggered ability isn't
+    /// one of a permanent.
+    pub(super) fn w4c_delay_attackers_declared(&mut self) {
+        self.w4cl2_attackers_declared(); // game/w4c_later2.rs
         let (Some((monarch, _)), Some(combat)) = (self.monarch, self.combat.clone()) else {
             return;
         };

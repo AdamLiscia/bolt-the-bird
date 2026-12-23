@@ -1412,6 +1412,37 @@ fn combat_calligrapher_arms_whoever_attacks_your_opponents() {
     }
 }
 
+/// Windcrag Siege (Mardu) for seat 0: "If a creature attacking causes a triggered ability of a
+/// permanent you control to trigger, that ability triggers an additional time."
+fn mardu_siege(g: &mut Game) {
+    let siege = put(g, 0, "Windcrag Siege");
+    g.objects[siege.0 as usize].chosen_mode = Some(0);
+}
+
+#[test]
+fn windcrag_siege_doubles_calligrapher_and_granted_melee() {
+    for n in [2, 4] {
+        let q = aim(n);
+        let mut g = multi(n);
+        mardu_siege(&mut g);
+        put(&mut g, 0, "Combat Calligrapher");
+        let small = put(&mut g, 0, "Memnite");
+        attack_each(&mut g, &[(small, q)]);
+        run(&mut g, first);
+        let inklings = tokens(&g, 0, "Inkling");
+        assert_eq!(attacking(&g, &inklings), [Some(q), Some(q)], "{n} seats");
+
+        let mut g = multi(n);
+        mardu_siege(&mut g);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let vivien = hand(&mut g, 0, "Vivien's Stampede");
+        cast_with(&mut g, vivien, first);
+        attack_each(&mut g, &[(bears, q)]);
+        run(&mut g, first);
+        assert_eq!((g.power(bears), g.toughness(bears)), (4, 4), "melee twice");
+    }
+}
+
 #[test]
 fn combat_calligrapher_gives_the_attacking_opponent_the_token() {
     let mut g = multi(4);
