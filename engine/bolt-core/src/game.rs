@@ -9109,7 +9109,12 @@ impl Game {
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;
         }
-        // Yarok, Ancient Greenwarden, Traveling Chocobo: the entering's triggers trigger again.
+        self.entering_triggers_again(before, id);
+    }
+
+    /// Yarok, Ancient Greenwarden, Traveling Chocobo: the triggers `id` entering caused (those added
+    /// since `before`) trigger again.
+    fn entering_triggers_again(&mut self, before: usize, id: ObjId) {
         let land = self.types_of(id).land;
         let doublers: Vec<PlayerId> = self
             .battlefield
@@ -24781,6 +24786,9 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(card, controller)
                     });
+                }
+                if self.w4c_monarch.on {
+                    self.w4c_monarch_entered_as_copy(card); // Crown of Gondor (game/w4c_monarch.rs)
                 }
             }
             if self.end_turn {

@@ -1531,6 +1531,9 @@ impl Game {
                     ..Game::casting(card, c)
                 });
             }
+            if self.w4c_monarch.on {
+                self.w4c_monarch_entered_as_copy(card); // Crown of Gondor (game/w4c_monarch.rs)
+            }
         }
         if let (Some(of), Zone::Battlefield) = (of, self.obj(card).zone) {
             self.w3cc_enter_extra(card, of, e.extra);

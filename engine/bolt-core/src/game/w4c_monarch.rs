@@ -1,4 +1,4 @@
-//! Push 4 core, lane monarch: rules that watch who the monarch is (CR 724).
+//! Push 4 core, lane monarch: rules that watch who the monarch is (CR 726).
 //!
 //! - Conditions ([`W4cMonarchIf`], `Condition::LaneW4cMonarch`): "if there is no monarch", "if you're the
 //!   monarch", "if an opponent is the monarch", "if you were the monarch as the turn began".
@@ -12,7 +12,18 @@
 //! Becoming the monarch is noticed by comparing the monarch with the last one seen, so it doesn't
 //! matter which effect or rule made the change: before each effect of a resolution, before a player
 //! would get priority (after state-based actions), and as a player leaves. A player who is the monarch
-//! already doesn't become it (ruling on Custodi Lich, 2016-08-23).
+//! already doesn't become it (ruling on Custodi Lich, 2016-08-23). Each time is counted, so that "until
+//! an opponent becomes the monarch" can end before the exile happens (CR 610.3b).
+//!
+//! A permanent that enters as a copy is asked about after it entered (`w4c_monarch_entered_as_copy`):
+//! what watches it entering sees it as the copy.
+//!
+//! Known limits, left as they are on purpose:
+//! - The monarchy passes at once with combat damage to the monarch, where the rules have a trigger on
+//!   the stack (CR 726.2). That's older than this lane, and a change would touch every game with a
+//!   monarch.
+//! - What comes back as an opponent becomes the monarch does so when that's noticed: after the
+//!   state-based actions that follow a resolution's last effect, not right after the event (CR 610.3).
 //!
 //! Every hook is behind `W4cMonarchState::on`, which only a definition with [`W4cMonarchExt::card`]
 //! turns on.
@@ -68,7 +79,9 @@ pub enum W4cMonarchEffect {
     /// The player in the slot becomes the monarch.
     SlotBecomesMonarch(u8),
     /// "Exile [slot] until an opponent becomes the monarch." An opponent who is the monarch already
-    /// doesn't end it, nor does the source leaving (rulings on Palace Jailer, 2021-03-19).
+    /// doesn't end it, nor does the source leaving (rulings on Palace Jailer, 2021-03-19). If one has
+    /// become it since the ability triggered, nothing is exiled (CR 610.3b): the trigger's amount is the
+    /// first of the times that count (`W4cMonarchState::times`; 0: not known, so none has).
     ExileUntilOpponentBecomesMonarch(u8),
     /// The rest happens only if the player the trigger is about is the monarch now.
     StopUnlessThatPlayerIsMonarch,
@@ -92,6 +105,10 @@ pub struct W4cMonarchState {
     /// The monarch as this turn began.
     at_turn_start: Option<PlayerId>,
     held: Vec<Held>,
+    /// How many times someone has become the monarch.
+    times: i32,
+    /// Which of those times was each player's latest; 0: none.
+    latest: Seats<i32>,
     /// The next life loss is from damage that doesn't cause it (Archon of Coronation).
     no_life_loss: bool,
 }
@@ -131,6 +148,11 @@ impl Game {
                 let Some(card) = Game::slot_object(item, legal, slot) else {
                     return;
                 };
+                let latest = self.w4c_monarch.latest.iter().enumerate();
+                let mut theirs = latest.filter(|&(q, _)| q != item.controller);
+                if item.amount > 0 && theirs.any(|(_, &n)| n >= item.amount) {
+                    return; // it has ended already
+                }
                 self.move_to(card, Zone::Exile);
                 if self.obj(card).zone == Zone::Exile {
                     let (zcc, controller) = (self.obj(card).zcc, item.controller);
@@ -165,6 +187,8 @@ impl Game {
         let now = self.w4c_monarch_seat();
         self.w4c_monarch.seen = now;
         let Some(q) = now else { return };
+        self.w4c_monarch.times += 1;
+        self.w4c_monarch.latest[q] = self.w4c_monarch.times;
         for p in self.seats() {
             let when = if p == q {
                 W4cMonarchWhen::YouBecome
@@ -239,8 +263,61 @@ impl Game {
         }
     }
 
+    /// Palace Jailer: its waiting trigger remembers which times of becoming the monarch come after it.
+    fn w4c_monarch_exile_triggered(&mut self, id: ObjId) {
+        // A change that hasn't been noticed yet came before.
+        let next = self.w4c_monarch.times + 1 + i32::from(self.w4c_monarch_due());
+        let exiles = |e: &Effect| {
+            matches!(
+                e,
+                Effect::LaneW4cMonarch(W4cMonarchEffect::ExileUntilOpponentBecomesMonarch(_))
+            )
+        };
+        let triggers = &self.def_of(id).triggers;
+        let ours: Vec<bool> = triggers
+            .iter()
+            .map(|t| t.ability.effects.iter().any(exiles))
+            .collect();
+        for t in &mut self.triggered {
+            if let (true, 0, StackKind::Trigger(n)) = (t.source == id, t.amount, &t.kind) {
+                if ours.get(*n).copied().unwrap_or(false) {
+                    t.amount = next;
+                }
+            }
+        }
+    }
+
+    /// `id`, on the battlefield already, has just been given the copiable values it entered with: what
+    /// watches for a legendary creature entering looks again, at the copy. The copy's own "when this
+    /// enters" triggers are waiting by now.
+    pub(super) fn w4c_monarch_entered_as_copy(&mut self, id: ObjId) {
+        if self.obj(id).zone != Zone::Battlefield {
+            return;
+        }
+        let waiting = std::mem::take(&mut self.triggered);
+        let about_it = |g: &Game, t: &StackItem| {
+            let StackKind::Trigger(n) = &t.kind else {
+                return false;
+            };
+            let when = g.def_of(t.source).triggers.get(*n).map(|x| x.when);
+            t.extra == Some(id)
+                && matches!(
+                    when,
+                    Some(When::LaneW4cMonarch(
+                        W4cMonarchWhen::LegendaryCreatureYouControlEnters { .. }
+                    ))
+                )
+        };
+        self.triggered = waiting.into_iter().filter(|t| !about_it(self, t)).collect();
+        let before = self.triggered.len();
+        self.w4c_monarch_entered(id);
+        self.suppress_zone_triggers(before, id, Zone::Hand, Zone::Battlefield);
+        self.entering_triggers_again(before, id);
+    }
+
     /// `id` entered the battlefield.
     pub(super) fn w4c_monarch_entered(&mut self, id: ObjId) {
+        self.w4c_monarch_exile_triggered(id);
         let types = self.types_of(id);
         if !(types.creature && types.legendary) {
             return;
