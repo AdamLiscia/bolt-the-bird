@@ -13,8 +13,8 @@ use bolt_cards::set;
 use bolt_core::game::LpPbWhy;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
-    Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, W4cAddcostAsk,
-    W4cCmdr4Ask, Zone,
+    Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, StackItem, StackKind, Step, Target,
+    W4cAddcostAsk, W4cCmdr4Ask, Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -490,6 +490,30 @@ fn strefan_makes_blood_for_each_player_who_lost_life() {
     }
 }
 
+/// CR 800.4i: what a player who has left the game did is still known. (With two players the game
+/// is over by then.)
+#[test]
+fn strefan_counts_a_player_who_lost_life_and_left() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Strefan, Maurer Progenitor");
+    g.players[2].life = 3;
+    for q in [2, 1] {
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        run(&mut g, |g| match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(Target::Player(q)),
+            _ => first(g),
+        });
+    }
+    assert_eq!(g.seats().count(), 3, "player 2 has left");
+    advance(&mut g, |g| g.turn == 4);
+    assert_eq!(tokens(&g, 0, "Blood").len(), 2);
+    // Not again on your next turn, when nobody loses life.
+    advance(&mut g, |g| g.turn > 4 && g.active == 0);
+    advance(&mut g, |g| g.active != 0);
+    assert_eq!(tokens(&g, 0, "Blood").len(), 2);
+}
+
 /// Strefan attacking seat 1 of `n` with three Blood tokens and a Vampire and a Bear in hand, with the
 /// attack trigger resolving.
 fn strefan_attacks(n: usize, answers: impl Fn(&[ObjId], ObjId) -> Vec<Action>) -> (Game, ObjId, usize) {
@@ -534,6 +558,46 @@ fn strefan_trades_two_bloods_for_an_attacking_vampire() {
             );
         }
         assert!(g.keywords(vampire).has(Keywords::INDESTRUCTIBLE));
+    }
+}
+
+#[test]
+fn strefans_vampire_can_attack_a_planeswalker() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let strefan = put(&mut g, 0, "Strefan, Maurer Progenitor");
+        let vampire = hand(&mut g, 0, "Vampire Nighthawk");
+        let blood = token_def("Blood");
+        let bloods = [(); 2].map(|_| g.add_card(0, blood, Zone::Battlefield));
+        let mine = walker(&mut g, 0, "Nahiri, the Lithomancer", 3);
+        let theirs = walker(&mut g, q, "Lord Windgrace", 5);
+        attack(&mut g, &[(strefan, 1)]);
+        run(&mut g, |g| match asked(g) {
+            Some(W4cCmdr4Ask::FirstBlood) => Action::Pick(bloods[0]),
+            Some(W4cCmdr4Ask::SecondBlood) => Action::Pick(bloods[1]),
+            Some(W4cCmdr4Ask::VampireFromHand) => Action::Pick(vampire),
+            Some(k) => {
+                assert_eq!(k, W4cCmdr4Ask::AttackWhat);
+                assert_eq!(
+                    g.legal_actions().len(),
+                    n,
+                    "each opponent and the one planeswalker"
+                );
+                assert!(!can(g, Action::Pick(mine)), "your own");
+                Action::Pick(theirs)
+            }
+            None => first(g),
+        });
+        let combat = g.combat.as_ref().expect("combat");
+        assert!(combat.attackers.contains(&vampire) && g.obj(vampire).tapped);
+        assert!(combat.at_planeswalker.contains(&(vampire, theirs)));
+        let before = life(&g);
+        to_main2(&mut g, first);
+        assert_eq!(g.obj(theirs).loyalty, 5 - 2, "{n} seats");
+        if n > 2 {
+            assert_eq!(life(&g)[q], before[q], "not the player");
+        }
     }
 }
 
@@ -634,6 +698,33 @@ fn nahiri_attaches_an_equipment_to_the_new_soldier() {
 }
 
 #[test]
+fn nahiri_attaches_it_to_the_soldier_you_choose_of_two() {
+    for n in [2, 4] {
+        for k in [0, 1] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Anointed Procession");
+            let nahiri = walker(&mut g, 0, "Nahiri, the Lithomancer", 3);
+            let splitter = put(&mut g, 0, "Bonesplitter");
+            act(&mut g, Action::Loyalty(nahiri, 0));
+            let mut asks = Vec::new();
+            run(&mut g, |g| match asked(g) {
+                Some(W4cCmdr4Ask::EquipmentForToken) => Action::Pick(splitter),
+                Some(a) => {
+                    asks.push(a);
+                    let kors = tokens(g, 0, "Kor Soldier");
+                    assert_eq!(g.legal_actions().len(), 2);
+                    Action::Pick(kors[k])
+                }
+                None => first(g),
+            });
+            assert_eq!(asks, [W4cCmdr4Ask::WhichToken]);
+            let powers: Vec<i32> = tokens(&g, 0, "Kor Soldier").iter().map(|&x| g.power(x)).collect();
+            assert_eq!(powers, if k == 0 { [3, 1] } else { [1, 3] });
+        }
+    }
+}
+
+#[test]
 fn nahiri_puts_an_equipment_from_hand_or_graveyard() {
     for from in 0..3 {
         let mut g = game2();
@@ -664,7 +755,9 @@ fn nahiri_forges_the_blade() {
     settle(&mut g);
     let blade = tokens(&g, 0, "Stoneforged Blade")[0];
     let bear = put(&mut g, 0, "Grizzly Bears");
-    attach(&mut g, blade, bear);
+    leave_each(&mut g, 0, 0);
+    act(&mut g, Action::Activate(blade, 0)); // equip {0}, with no mana
+    run(&mut g, targets(vec![bear]));
     assert_eq!((g.power(bear), g.toughness(bear)), (7, 7));
     assert!(g.keywords(bear).has(Keywords::DOUBLE_STRIKE));
     assert!(g.keywords(blade).has(Keywords::INDESTRUCTIBLE));
@@ -723,6 +816,35 @@ fn windgrace_returns_up_to_two_lands() {
     assert_eq!(back, [true, false, true]);
 }
 
+/// The first target sees the second one enter, and a land that was there sees both. (The second
+/// target seeing the first one needs lane bugs19: CR 603.6a.)
+#[test]
+fn windgraces_lands_are_seen_as_they_enter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let lord = walker(&mut g, 0, "Lord Windgrace", 5);
+        put(&mut g, 0, "Wastes"); // six names
+        let field = graveyard(&mut g, 0, "Field of the Dead");
+        let wilds = graveyard(&mut g, 0, "Evolving Wilds");
+        act(&mut g, Action::Loyalty(lord, 1));
+        run(&mut g, targets(vec![field, wilds]));
+        assert_eq!([field, wilds].map(|x| zone(&g, x)), [Zone::Battlefield; 2]);
+        assert_eq!(tokens(&g, 0, "Zombie").len(), 2, "itself and the other");
+        // With only one target left, that one still comes back.
+        g.move_card(lord, Zone::Exile);
+        let lord = walker(&mut g, 0, "Lord Windgrace", 5);
+        let more = [(); 2].map(|_| graveyard(&mut g, 0, "Plains"));
+        act(&mut g, Action::Loyalty(lord, 1));
+        for x in more {
+            act(&mut g, Action::Target(Target::Object(x)));
+        }
+        g.move_card(more[0], Zone::Exile);
+        settle(&mut g);
+        assert_eq!(more.map(|x| zone(&g, x)), [Zone::Exile, Zone::Battlefield]);
+        assert_eq!(tokens(&g, 0, "Zombie").len(), 3, "the Field sees it");
+    }
+}
+
 #[test]
 fn windgrace_destroys_six_and_makes_cat_warriors() {
     for n in [2, 4] {
@@ -739,6 +861,7 @@ fn windgrace_destroys_six_and_makes_cat_warriors() {
         assert_eq!(gone, [true, true, true, true, true, true, false]);
         let cats = tokens(&g, 0, "Cat Warrior");
         assert_eq!((cats.len(), g.power(cats[0])), (6, 2));
+        assert!(cats.iter().all(|&x| g.keywords(x).has(Keywords::FORESTWALK)));
         assert_eq!(g.obj(lord).loyalty, 1);
     }
 }
@@ -776,6 +899,106 @@ fn esika_gives_other_legends_vigilance_and_mana() {
         g.objects[forest.0 as usize].tapped = false;
         act(&mut g, Action::Cast(eidolon));
         assert!(g.obj(esika).tapped && g.obj(mine).tapped && !g.obj(bear).tapped);
+    }
+}
+
+/// The abilities of `x` that player 0 can activate now.
+fn usable(g: &Game, x: ObjId) -> Vec<usize> {
+    let l = g.legal_actions().into_iter();
+    l.filter_map(|a| match a {
+        Action::Activate(y, n) if y == x => Some(n),
+        _ => None,
+    })
+    .collect()
+}
+
+/// The colors of each mana `x` makes when it's tapped to pay.
+fn made(g: &Game, x: ObjId) -> Vec<[bool; 5]> {
+    let v = g.mana_sources(0).into_iter();
+    v.filter(|s| s.0 == x).map(|s| s.1.colors).collect()
+}
+
+/// A legend's own mana ability and the one Esika gives it stay two abilities: one tap makes the
+/// mana of one of them, as that one says.
+#[test]
+fn esikas_mana_isnt_mixed_with_a_legends_own() {
+    for n in [2, 4] {
+        // "{T}: Add {C} for each Halfling you control."
+        let mut g = multi(n);
+        let esika = put(&mut g, 0, ESIKA);
+        let hobbits = put(&mut g, 0, "The Notary Hobbits");
+        put(&mut g, 0, "Shire Shirriff");
+        put(&mut g, 0, "Archivist of Oghma");
+        assert_eq!(made(&g, hobbits), [[false; 5]; 3], "{{C}}{{C}}{{C}}");
+        assert_eq!(made(&g, esika), [[true; 5]]);
+        let given = usable(&g, hobbits);
+        assert_eq!(given.len(), 1);
+        act(&mut g, Action::Activate(hobbits, given[0]));
+        settle(&mut g);
+        assert!(g.obj(hobbits).tapped);
+        assert_eq!(g.players[0].pool.len(), 1, "one mana of any color");
+        assert_eq!(g.players[0].pool[0].colors, [true; 5]);
+        assert!(usable(&g, hobbits).is_empty() && made(&g, hobbits).is_empty());
+    }
+}
+
+#[test]
+fn esikas_mana_has_no_restriction_of_the_legends_own() {
+    for n in [2, 4] {
+        for (legend, spell, land) in [
+            // "Spend this mana only to cast an artifact spell ..."
+            ("Osgood, Operation Double", "Grizzly Bears", Some("Forest")),
+            // "... Spend this mana only to cast creature spells ..."
+            ("Gwenna, Eyes of Gaea", "Lightning Bolt", None),
+        ] {
+            let mut g = multi(n);
+            let esika = put(&mut g, 0, ESIKA);
+            let x = put(&mut g, 0, legend);
+            let card = hand(&mut g, 0, spell);
+            leave_each(&mut g, 0, 0);
+            tap(&mut g, esika);
+            if let Some(land) = land {
+                let l = named(&g, 0, land)[0];
+                g.objects[l.0 as usize].tapped = false;
+            }
+            assert!(
+                !can(&g, Action::Cast(card)),
+                "{legend}'s own mana can't pay for it"
+            );
+            let given = usable(&g, x);
+            assert_eq!(given.len(), 1, "{legend}");
+            act(&mut g, Action::Activate(x, given[0]));
+            settle(&mut g);
+            act(&mut g, Action::Cast(card));
+            let face = Target::Player(1);
+            run(&mut g, pick(vec![face]));
+            assert_ne!(zone(&g, card), Zone::Hand, "{legend}");
+        }
+    }
+}
+
+/// A copy with exceptions keeps them as Esika gives it an ability.
+#[test]
+fn esika_gives_a_changed_copy_mana_too() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let card = put(&mut g, 0, "Anikthea, Hand of Erebos");
+        let sythis = graveyard(&mut g, 0, "Sythis, Harvest's Hand");
+        attack(&mut g, &[(card, 1)]);
+        run(&mut g, targets(vec![sythis]));
+        let copy = tokens(&g, 0, "Sythis, Harvest's Hand")[0];
+        g.objects[copy.0 as usize].since_turn = 0;
+        assert!(made(&g, copy).is_empty());
+        let esika = put(&mut g, 0, ESIKA);
+        assert_eq!(made(&g, copy), [[true; 5]]);
+        assert_eq!((g.power(copy), g.toughness(copy)), (3, 3));
+        assert!(g.has_subtype(copy, "Zombie") && g.keywords(copy).has(Keywords::VIGILANCE));
+        assert_eq!(g.def_of(copy).colors, [false, false, true, false, false]);
+        // Without Esika they have it no more.
+        g.move_card(esika, Zone::Exile);
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert!(made(&g, copy).is_empty());
+        assert_eq!(g.power(copy), 3);
     }
 }
 
@@ -1105,9 +1328,8 @@ fn ulalek_is_paid_with_colorless_or_colored_mana() {
     assert_eq!(zone(&g, ulalek), Zone::Battlefield);
 }
 
-/// Ulalek, Prossh's ability and a Bolt at player 1 on the stack, then Elder Deep-Fiend cast. `pay`
-/// for Ulalek's trigger or not; what's asked about the order is answered with the last choice.
-fn ulalek_copies(n: usize, pay: bool) -> (Game, ObjId, Vec<usize>) {
+/// Ulalek, Prossh's ability and a Bolt at player 1 on the stack, then Elder Deep-Fiend cast.
+fn ulalek_stack(n: usize) -> (Game, ObjId) {
     let mut g = multi(n);
     put(&mut g, 0, "Ulalek, Fused Atrocity");
     for _ in 0..12 {
@@ -1122,6 +1344,13 @@ fn ulalek_copies(n: usize, pay: bool) -> (Game, ObjId, Vec<usize>) {
     act(&mut g, Action::Target(Target::Player(1)));
     assert!(can(&g, Action::Cast(fiend)), "flash");
     act(&mut g, Action::Cast(fiend));
+    (g, prossh)
+}
+
+/// `ulalek_stack`, played on: `pay` for Ulalek's trigger or not; what's asked about the order is
+/// answered with the last choice.
+fn ulalek_copies(n: usize, pay: bool) -> (Game, ObjId, Vec<usize>) {
+    let (mut g, prossh) = ulalek_stack(n);
     let mut orders = Vec::new();
     run(&mut g, |g| {
         let l = g.legal_actions();
@@ -1151,6 +1380,53 @@ fn ulalek_copies_the_spells_then_the_abilities() {
         assert_eq!(tokens(&g, 0, "Elder Deep-Fiend").len(), 1);
         assert_eq!(named(&g, 0, "Elder Deep-Fiend").len(), 2);
         assert_eq!(g.power(prossh), 7, "+1/+0 twice");
+    }
+}
+
+/// The copy chosen first goes under the others, and the abilities' copies are on top of the spells'.
+#[test]
+fn ulaleks_copies_are_stacked_in_the_order_chosen() {
+    let name = |g: &Game, i: &StackItem| g.def_of(i.source).name.clone();
+    for n in [2, 4] {
+        for k in [0, 1] {
+            let (mut g, _) = ulalek_stack(n);
+            let mut spells: Vec<String> = Vec::new();
+            let mut guard = 0;
+            loop {
+                guard += 1;
+                assert!(guard < 200, "stuck at {:?} {:?}", g.pending, g.decision);
+                let a = if asked(&g) == Some(W4cCmdr4Ask::CopyNext) {
+                    let options = g.w4cm_to_copy();
+                    if spells.is_empty() {
+                        assert_eq!(options.len(), 2);
+                        spells = vec![name(&g, &options[k]), name(&g, &options[1 - k])];
+                        Action::Mode(k as u8)
+                    } else {
+                        Action::Mode(0)
+                    }
+                } else if matches!(g.pending, Pending::Priority(_)) {
+                    if !spells.is_empty() {
+                        break; // every copy is on the stack
+                    }
+                    Action::PassPriority
+                } else {
+                    let face = Action::Target(Target::Player(1));
+                    if can(&g, face) {
+                        face
+                    } else {
+                        yes_or_first(&g)
+                    }
+                };
+                act(&mut g, a);
+            }
+            let is_copy = |i: &&StackItem| i.kind == StackKind::SpellCopy;
+            let copies: Vec<String> = g.items.iter().filter(is_copy).map(|i| name(&g, i)).collect();
+            assert_eq!(copies, spells, "{n} seats, choice {k}");
+            let last = g.items.iter().rposition(|i| is_copy(&i)).expect("a copy");
+            let above = &g.items[last + 1..];
+            assert!(above.iter().any(|i| name(&g, i) == "Prossh, Skyraider of Kher"));
+            assert!(above.iter().all(|i| i.kind != StackKind::Spell));
+        }
     }
 }
 
