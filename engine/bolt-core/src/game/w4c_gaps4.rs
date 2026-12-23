@@ -256,6 +256,7 @@ impl Game {
             }
             q = self.w4c_bugs11_after(self.w4c_gaps4.start, r);
         }
+        self.w4c_gaps4_tidy_piles();
         let piles = std::mem::take(&mut self.w4c_gaps4.piles);
         let mut order: Vec<PlayerId> = piles.iter().map(|e| e.0).collect();
         order.dedup();
@@ -275,8 +276,17 @@ impl Game {
         }
     }
 
+    /// A player left while piles were made: what left with them is in no pile, and what went back to
+    /// its owner (CR 800.4a) isn't in the pile it was in.
+    fn w4c_gaps4_tidy_piles(&mut self) {
+        let mut piles = std::mem::take(&mut self.w4c_gaps4.piles);
+        piles.retain(|e| self.w4c_gaps4_has(e.0, e.1));
+        self.w4c_gaps4.piles = piles;
+    }
+
     /// Asks for the pile of `q`'s next permanent. False once each is in one.
     fn w4c_gaps4_ask_pile(&mut self, q: PlayerId) -> bool {
+        self.w4c_gaps4_tidy_piles();
         let mut own = self.permanents(q).collect::<Vec<_>>();
         own.retain(|&x| !self.w4c_gaps4.piles.iter().any(|e| e.1 == x));
         if !self.w4c_gaps4.piles.iter().any(|e| e.0 == q) && !own.is_empty() {
