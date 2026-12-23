@@ -523,3 +523,118 @@ fn a_first_striker_given_double_strike_between_the_damage_steps_hits_again() {
         assert_eq!(damage(&g, jazal), 1, "one regular hit from the Crab");
     }
 }
+
+// ---------------------------------------------------------------- modal spells with flashback
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+/// Snapcaster Mage gives `card`, in seat 0's graveyard, flashback.
+fn snapcast(g: &mut Game, card: ObjId) {
+    supported("Snapcaster Mage");
+    let snap = hand(g, 0, "Snapcaster Mage");
+    cast_with(g, snap, pick(vec![obj(card)]));
+    assert_eq!(g.pending, Pending::Priority(0));
+}
+
+#[test]
+fn a_modal_spell_cast_with_flashback_has_its_mode_chosen() {
+    // CR 702.34a, 601.2b: Fissure Vent, "Choose one or both".
+    supported("Fissure Vent");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for mode in 0..3 {
+            let mut g = multi(n);
+            let ring = put(&mut g, q, "Sol Ring");
+            let land = put(&mut g, q, "Command Tower");
+            let vent = graveyard(&mut g, 0, "Fissure Vent");
+            assert!(!can(&g, Action::CastModal(vent, mode)), "no flashback yet");
+            snapcast(&mut g, vent);
+            assert!(!can(&g, Action::CastFlashback(vent)), "not without a mode");
+            act(&mut g, Action::CastModal(vent, mode));
+            run(&mut g, pick(vec![obj(ring), obj(land)]));
+            assert_eq!((!alive(&g, ring), !alive(&g, land)), (mode != 1, mode != 0));
+            assert_eq!(g.obj(vent).zone, Zone::Exile, "exiled after its flashback cast");
+        }
+        // Only modes with legal targets are offered.
+        let mut g = multi(n);
+        put(&mut g, q, "Sol Ring");
+        let vent = graveyard(&mut g, 0, "Fissure Vent");
+        snapcast(&mut g, vent);
+        assert!(can(&g, Action::CastModal(vent, 0)));
+        assert!(!can(&g, Action::CastModal(vent, 1)) && !can(&g, Action::CastModal(vent, 2)));
+        // The grant ends with the turn.
+        turn_of(&mut g, 4, 1);
+        assert!(!can(&g, Action::CastModal(vent, 0)));
+    }
+}
+
+#[test]
+fn past_in_flames_gives_a_modal_spell_a_flashback_with_modes() {
+    supported("Past in Flames");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let charm = graveyard(&mut g, 0, "Boros Charm");
+        let flames = hand(&mut g, 0, "Past in Flames");
+        cast_with(&mut g, flames, first);
+        assert!(
+            (0..3).all(|m| can(&g, Action::CastModal(charm, m)) == (m != 2)),
+            "no creature"
+        );
+        act(&mut g, Action::CastModal(charm, 0));
+        run(&mut g, pick(vec![Target::Player(q)]));
+        assert_eq!(g.players[q].life, 36);
+        assert_eq!(g.obj(charm).zone, Zone::Exile);
+    }
+}
+
+#[test]
+fn a_blight_spell_cast_with_flashback_still_pays_for_its_better_mode() {
+    // CR 118.9d: additional costs apply to an alternative cost too.
+    supported("Cinder Strike");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for blight in [false, true] {
+            let mut g = multi(n);
+            let mine = put(&mut g, 0, "Grizzly Bears");
+            let crab = put(&mut g, q, "Fortress Crab"); // 1/6
+            let strike = graveyard(&mut g, 0, "Cinder Strike");
+            snapcast(&mut g, strike);
+            assert!(!can(&g, Action::CastModal(strike, 1)), "only by blighting");
+            let how = if blight {
+                Action::CastWith(strike, mine)
+            } else {
+                Action::CastModal(strike, 0)
+            };
+            act(&mut g, how);
+            run(&mut g, pick(vec![obj(crab)]));
+            assert_eq!(damage(&g, crab), if blight { 4 } else { 2 });
+            assert_eq!(g.power(mine), if blight { 1 } else { 2 });
+            assert_eq!(g.obj(strike).zone, Zone::Exile);
+        }
+    }
+}
+
+#[test]
+fn a_modal_x_spell_cast_with_flashback_has_its_mode_and_x_chosen() {
+    // Kozilek's Command: {X}{C}{C}, "Choose two". Its flashback cost has the X too.
+    supported("Kozilek's Command");
+    let mut g = multi(2);
+    for _ in 0..4 {
+        put(&mut g, 0, "Wastes");
+    }
+    let command = graveyard(&mut g, 0, "Kozilek's Command");
+    snapcast(&mut g, command);
+    let modal: Vec<Action> = g
+        .legal_actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::CastModal(c, _) if *c == command))
+        .collect();
+    assert!(!modal.is_empty());
+    act(&mut g, modal[0]);
+    assert!(matches!(g.decision, Some(Decision::ChooseCastX { .. })));
+    run(&mut g, first);
+    assert_eq!(g.obj(command).zone, Zone::Exile);
+}

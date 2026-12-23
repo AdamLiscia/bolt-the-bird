@@ -12411,7 +12411,7 @@ impl Game {
                 .map(|&x| (Action::CastWith(c, x), CastMode::with(x)))
                 .collect();
         }
-        if from_graveyard {
+        if from_graveyard && def.modes.is_empty() {
             // Dread Return: "Flashback—Sacrifice three creatures" needs that many to sacrifice.
             let victims = self.creatures(p).filter(|&x| !self.cant_be_sacrificed(x)).count();
             if (def.flashback_sacrifice as usize) > victims {
@@ -12443,6 +12443,9 @@ impl Game {
             return v;
         }
         if !def.modes.is_empty() {
+            if from_graveyard && !self.w4bugs_modal_flashback(p, c) {
+                return Vec::new(); // castable from there another way, offered as that
+            }
             // Will of the Abzan: both modes only while you control a commander.
             let commander = self.permanents(p).any(|x| self.is_commander(x));
             let last = def.modes.len() - 1;
@@ -12458,6 +12461,7 @@ impl Game {
                     if def.cost.x > 0 {
                         let mode = CastMode {
                             mode: Some(m as u8),
+                            flashback: from_graveyard, // CR 702.34a, 601.2b: the mode is still chosen
                             ..CastMode::default()
                         };
                         return self.some_x_castable(p, c, mode);
@@ -12469,16 +12473,19 @@ impl Game {
                         Action::CastModal(c, m as u8),
                         CastMode {
                             mode: Some(m as u8),
+                            flashback: from_graveyard, // CR 702.34a, 601.2b: the mode is still chosen
                             ..CastMode::default()
                         },
                     )
                 })
                 .collect();
             // Pyrrhic Strike: blighting a creature you control casts both modes.
-            if blight_both && self.trigger_can_target(&Game::casting(c, p), &def.modes[last]) {
+            let harmonizes = from_graveyard && (def.harmonize || self.obj(c).harmonize_eot);
+            if blight_both && !harmonizes && self.trigger_can_target(&Game::casting(c, p), &def.modes[last]) {
                 for x in self.creatures(p).collect::<Vec<_>>() {
                     let mode = CastMode {
                         mode: Some(last as u8),
+                        flashback: from_graveyard,
                         ..CastMode::with(x)
                     };
                     v.push((Action::CastWith(c, x), mode));
@@ -18500,6 +18507,7 @@ impl Game {
                 };
                 if self.def_of(c).mana_ext.blight_chooses_last_mode {
                     mode.mode = Some((self.def_of(c).modes.len() - 1) as u8); // Pyrrhic Strike: both
+                    mode.flashback = self.w4bugs_modal_flashback(p, c);
                 }
                 // Primal Growth: "Kicker—Sacrifice a creature."
                 mode.kicked |= matches!(
@@ -18619,6 +18627,7 @@ impl Game {
                 let max = self.cast_x_max(p);
                 let mode = CastMode {
                     mode: Some(m),
+                    flashback: self.w4bugs_modal_flashback(p, c),
                     ..CastMode::default()
                 };
                 self.ask(p, Decision::ChooseCastX { card: c, mode, max });
@@ -18628,6 +18637,7 @@ impl Game {
                 c,
                 CastMode {
                     mode: Some(m),
+                    flashback: self.w4bugs_modal_flashback(p, c),
                     ..CastMode::default()
                 },
             ),
@@ -20046,6 +20056,8 @@ impl Game {
         // Blight N: N -1/-1 counters on the named creature instead of sacrificing it.
         let blight = match self.def_of(card).extra_cost {
             Some(ExtraCost::BlightOrPay(n, _)) if !item.flashback => Some(n),
+            // A modal one with flashback names the creature too (CR 118.9d).
+            Some(ExtraCost::BlightOrPay(n, _)) if item.mode.is_some() => Some(n),
             _ => None,
         };
         // Bitter Triumph: cast without naming a card, it pays the life.

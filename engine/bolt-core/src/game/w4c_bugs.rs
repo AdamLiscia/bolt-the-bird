@@ -23,4 +23,18 @@ impl Game {
         }
         found
     }
+
+    /// Whether the modal card `c` in a graveyard would be cast with flashback (or what works like
+    /// it: harmonize, The Great Work), `Action::CastModal` naming the mode as from hand. Not when
+    /// another permission lets `p` cast it from there: that one is what the action means.
+    pub(super) fn w4bugs_modal_flashback(&self, p: PlayerId, c: ObjId) -> bool {
+        let (d, o) = (self.def_of(c), self.obj(c));
+        o.zone == Zone::Graveyard
+            && !d.modes.is_empty()
+            && (d.flashback.is_some()
+                || o.flashback_eot
+                || o.harmonize_eot
+                || self.casts_from_any_graveyard(p, c))
+            && !self.graveyard_cast_permitted(p, c, self.spells_cast[p] == 0)
+    }
 }
