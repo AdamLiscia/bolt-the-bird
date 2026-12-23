@@ -351,3 +351,36 @@ fn clones_do_not_copy_what_enters_with_them() {
         }
     }
 }
+
+/// CR 614.12: what's already on the battlefield counts. Under Dress Down ("Creatures lose all abilities.") a
+/// creature has no "you may have this creature enter as a copy".
+#[test]
+fn a_clone_put_under_dress_down_has_nothing_to_ask() {
+    for n in [2, 4] {
+        for clone in ["Phantasmal Image", "Synth Infiltrator"] {
+            let mut g = multi(n);
+            put(&mut g, n - 1, "Elvish Visionary");
+            put(&mut g, n - 1, "Dress Down");
+            let card = graveyard(&mut g, 0, clone);
+            cast_until_asked(&mut g, "Zombify", &[card]);
+            assert!(!enters_as_copy(&g), "{clone}, {n} seats");
+            assert_eq!(g.obj(card).zone, Zone::Graveyard, "{clone}: a 0/0");
+        }
+    }
+}
+
+/// Voq, Torchbearer copies a creature card in a graveyard and keeps his own exceptions.
+#[test]
+fn a_reanimated_voq_is_asked() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = graveyard(&mut g, n - 1, "Grizzly Bears");
+        let card = graveyard(&mut g, 0, "Voq, Torchbearer");
+        cast_until_asked(&mut g, "Zombify", &[card]);
+        assert_eq!(offered(&g), [bears]);
+        act(&mut g, Action::Pick(bears));
+        resolve(&mut g, first);
+        assert_eq!(name(&g, card), "Grizzly Bears");
+        assert!(g.has_subtype(card, "Klingon") && g.has_subtype(card, "Bear"));
+    }
+}
