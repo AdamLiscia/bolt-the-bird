@@ -495,15 +495,20 @@ impl Game {
     }
 
     fn w4cw3_ask_next(&mut self) -> bool {
-        while let Some(e) = self.w4cw3.asks.first() {
-            let (chooser, src) = (e.chooser, e.exilers[0].src);
-            if !self.has_left(chooser) {
-                self.w4cw3_ask(chooser, src, W4cWant3Ask::WhoseExile);
-                return true;
+        for i in 0..self.w4cw3.asks.len() {
+            let q = self.w4cw3.asks[i].chooser;
+            if self.has_left(q) {
+                // "If a rule requires a player who has left the game to make a choice, the next player in
+                // turn order makes that choice." (CR 800.4h)
+                self.w4cw3.asks[i].chooser = self.next_seat(q);
             }
-            self.w4cw3.asks.remove(0); // its controller left the game in this event (CR 800.4a)
         }
-        false
+        let Some(e) = self.w4cw3.asks.first() else {
+            return false;
+        };
+        let (chooser, src) = (e.chooser, e.exilers[0].src);
+        self.w4cw3_ask(chooser, src, W4cWant3Ask::WhoseExile);
+        true
     }
 
     /// `W4cWant3Ask::WhoseExile` answered.
