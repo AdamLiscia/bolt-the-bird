@@ -383,7 +383,8 @@ impl Game {
                 self.w4cs_sacrifice_next(source);
             }
             (W4cSmallAsk::ReadAhead(saga), Action::Mode(n)) => {
-                self.w4cs_start_on_chapter(saga, n);
+                let by = self.obj(saga).controller;
+                self.w4cs_start_on_chapter(by, saga, n);
                 let then = self.w4cs.read_ahead_then;
                 self.give_priority(then);
             }
@@ -642,24 +643,25 @@ impl Game {
             })
     }
 
-    /// `n` lore counters are put at once on `id`: if it's a Saga with read ahead that entered this
+    /// `by` puts `n` lore counters at once on `id`: if it's a Saga with read ahead that entered this
     /// turn, puts them (true); chapters it passes don't trigger (CR 702.155a).
-    pub(super) fn w4cs_put_lore(&mut self, id: ObjId, n: i32) -> bool {
+    pub(super) fn w4cs_put_lore(&mut self, by: PlayerId, id: ObjId, n: i32) -> bool {
         let covered =
             self.is_saga(id) && self.obj(id).entered_turn == self.turn && self.w4cs_has_read_ahead(id);
-        if covered {
-            self.w4cs_start_on_chapter(id, n.clamp(0, u8::MAX as i32) as u8);
+        if covered && n > 0 {
+            self.w4cs_start_on_chapter(by, id, n.min(u8::MAX as i32) as u8);
         }
         covered
     }
 
-    /// The Saga, on the turn it entered, gets `n` lore counters at once: only the chapter with exactly
-    /// as many as it has then triggers, if there is one (CR 702.155a).
-    fn w4cs_start_on_chapter(&mut self, id: ObjId, n: u8) {
+    /// The Saga, on the turn it entered, gets `n` lore counters at once, put by `by`: only the chapter
+    /// with exactly as many as it has then triggers, if there is one (CR 702.155a). That ability is the
+    /// Saga's controller's, whoever put the counters.
+    fn w4cs_start_on_chapter(&mut self, by: PlayerId, id: ObjId, n: u8) {
         let lore = self.obj(id).lore.saturating_add(n);
         self.obj_mut(id).lore = lore;
+        self.counters_placed(by, n as i32);
         let p = self.obj(id).controller;
-        self.counters_placed(p, n as i32);
         let chapters: Vec<usize> = (0..self.def_of(id).triggers.len())
             .filter(|&i| self.def_of(id).triggers[i].when == When::Chapter(lore))
             .collect();

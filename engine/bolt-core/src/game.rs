@@ -7178,6 +7178,10 @@ impl Game {
         // scaled in `add_counters` itself.
         let m = self.vorinclex_scale(p, 1 + self.s16_laezel_plus(p, id)); // Lae'zel (lane S16)
         for k in self.counter_kinds_on(id) {
+            let lore = k == 14 && self.w4cs.on && !self.cant_have_counters(id);
+            if lore && self.w4cs_put_lore(p, id, m) {
+                continue; // read ahead, the turn the Saga entered: all at once (game/w4c_small.rs)
+            }
             for _ in 0..if k == 0 { 1 } else { m } {
                 n += self.add_counter_kind(id, k);
             }

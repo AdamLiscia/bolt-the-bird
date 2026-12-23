@@ -780,6 +780,55 @@ fn read_ahead_covers_the_whole_turn_the_saga_entered() {
     }
 }
 
+/// Seat 2 proliferates seat 0's Saga the turn it entered: seat 2 puts the counters, and the chapter
+/// ability is seat 0's. With seat 2's Vorinclex it's two counters at once, so chapter II is passed.
+#[test]
+fn an_opponent_proliferating_a_read_ahead_saga_puts_the_counters() {
+    for doubled in [false, true] {
+        let mut g = game_n(4);
+        hand(&mut g, 0, "Grizzly Bears"); // to discard, for chapter II
+        let saga = read_ahead(&mut g, "The Elder Dragon War", 1);
+        settle(&mut g);
+        for p in [0, 2] {
+            put(&mut g, p, "All Will Be One"); // "Whenever you put one or more counters on ..."
+        }
+        if doubled {
+            put(&mut g, 2, "Vorinclex, Monstrous Raider");
+        }
+        let spell = hand(&mut g, 2, "Steady Progress");
+        while g.pending != Pending::Priority(2) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Cast(spell));
+        let (mut put_by, mut discards) = (Vec::new(), 0);
+        run(&mut g, |g| match (g.pending, &g.decision) {
+            (Pending::ChooseTarget(p), _) => {
+                put_by.push(p);
+                Action::Target(Target::Player(3))
+            }
+            (_, Some(Decision::Proliferate { .. })) if can(g, Action::Pick(saga)) => Action::Pick(saga),
+            (_, Some(Decision::Proliferate { .. })) => Action::Yes,
+            (p, Some(Decision::DiscardUpToDraw { .. })) => {
+                assert_eq!(p, Pending::Decide(0));
+                discards += 1;
+                no_or_first(g)
+            }
+            _ => first(g),
+        });
+        assert_eq!(put_by, vec![2], "only the one who put them");
+        assert_eq!(life(&g), vec![40, 38, 38, if doubled { 36 } else { 37 }]);
+        assert_eq!(discards > 0, !doubled, "chapter II");
+        assert_eq!(tokens(&g, 0, "Dragon").len(), usize::from(doubled), "chapter III");
+        assert!(tokens(&g, 2, "Dragon").is_empty());
+        let zone = if doubled {
+            Zone::Graveyard
+        } else {
+            Zone::Battlefield
+        };
+        assert_eq!(g.obj(saga).zone, zone);
+    }
+}
+
 #[test]
 fn the_elder_dragon_war_from_the_start_goes_on_as_usual() {
     let mut g = game_n(4);
