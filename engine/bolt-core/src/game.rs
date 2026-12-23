@@ -12558,6 +12558,7 @@ impl Game {
             && !v.iter().any(|(a, _)| matches!(a, Action::CastAlternative(_)))
             && self.g5_grant_cost(p, c).is_some()
             && (self.def_of(c).modes.is_empty() || !self.w4bugs_alt_modes(p, c).is_empty())
+            && !self.w4bugs_has_extras(p, c) // see `w4bugs_alt_begins`
         {
             v.push((
                 Action::CastAlternative(c),
@@ -24854,6 +24855,9 @@ impl Game {
             }
             return;
         }
+        if let (Some(_), Decision::PickOneOf { .. }, Action::Pick(x)) = (self.w4bugs.paying, &d, a) {
+            return self.w4bugs_extra_picked(p, x); // an additional cost's object (game/w4c_bugs.rs)
+        }
         if self.grpc.on && self.grpc11_cast_decided(p, &d, a) {
             return; // Commandeer's second blue card, Firestorm's discards (game/gr_pc11.rs)
         }
@@ -25078,7 +25082,10 @@ impl Game {
                         );
                     }
                 }
-                _ => self.give_priority(p), // cancelled: nothing was discarded
+                _ => {
+                    self.w4bugs.granted.retain(|e| e.0 != card);
+                    self.give_priority(p) // cancelled: nothing was discarded
+                }
             }
             return;
         }

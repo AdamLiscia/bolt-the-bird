@@ -22,6 +22,8 @@ pub struct W4BugsState {
     /// Cards cast for a granted alternative cost their caster chose: the card, its zone-change count
     /// before the cast, and which cost (`ALT_WARP`, `ALT_WUBRG`).
     pub granted: Vec<(ObjId, u32, u8)>,
+    /// The spell being cast whose additional costs are being chosen, and how it's cast otherwise.
+    pub paying: Option<(ObjId, CastMode)>,
 }
 
 /// The alternative costs `Decision::ChooseMode` offers for a spell, by number: the card's own,
@@ -29,6 +31,15 @@ pub struct W4BugsState {
 pub(super) const ALT_OWN: u8 = 0;
 pub(super) const ALT_WARP: u8 = 1;
 pub(super) const ALT_WUBRG: u8 = 2;
+
+/// The ways to pay a spell's additional costs `Decision::ChooseMode` offers, by number: only mana or
+/// life (or none), with an object (picked next), kicked, and Redirect Lightning's life.
+const EXTRA_NONE: u8 = 0;
+const EXTRA_OBJECT: u8 = 1;
+const EXTRA_KICKED: u8 = 2;
+const EXTRA_LIFE: u8 = 3;
+/// `StackItem::amount` in `mode_pending` while that is asked for (else see `w4bugs_alt_begin`).
+const ASK_EXTRA: i32 = 10;
 
 /// What a permanent is as it leaves the battlefield (last known information, CR 608.2h, 603.10a).
 #[derive(Default)]
@@ -583,7 +594,9 @@ impl Game {
     /// The granted cost of `c`, which has an alternative cost of its own too. It's cast with `alt`
     /// off then: that says its own was paid (evoke, overload, ...).
     pub(super) fn w4bugs_granted_cost(&self, c: ObjId, mode: CastMode) -> Option<ManaCost> {
-        if mode.alt || mode.flashback || self.w4bugs.granted.is_empty() {
+        // Redirect Lightning: `alt` says that its additional cost is paid with life.
+        let own = mode.alt && self.def_of(c).gr_pc.life_or_generic.is_none();
+        if own || mode.flashback || self.w4bugs.granted.is_empty() {
             return None;
         }
         self.w4bugs_granted(c).map(Game::w4bugs_alt_mana)
@@ -649,7 +662,13 @@ impl Game {
             _ => None,
         };
         let ways = self.cast_modes_base(p, c, false);
-        ways.into_iter().filter_map(mode).collect()
+        let mut v: Vec<u8> = ways.iter().copied().filter_map(mode).collect();
+        // Pyrrhic Strike: its last mode, both, by blighting a creature.
+        let last = (d.modes.len() as u8).wrapping_sub(1);
+        if d.mana_ext.blight_chooses_last_mode && ways.iter().any(|w| w.1.extra.is_some()) {
+            v.push(last);
+        }
+        v
     }
 
     /// The alternative costs `p` could cast `c` for now, if one of them is granted (else none).
@@ -664,13 +683,20 @@ impl Game {
         if own.is_some_and(|m| castable(self, m)) {
             v.push(ALT_OWN);
         }
+        let extras = self.w4bugs_has_extras(p, c);
         let mode = CastMode {
-            alt: own.is_none(),
+            alt: own.is_none() && !extras,
             ..CastMode::default()
         };
         for way in grants {
             let mut g = self.clone();
             g.w4bugs_grant(p, c, way);
+            if extras && g.def_of(c).modes.is_empty() {
+                if !g.w4bugs_extra_ways(p, c, mode).is_empty() {
+                    v.push(way);
+                }
+                continue;
+            }
             if castable(&g, mode) && (g.def_of(c).modes.is_empty() || !g.w4bugs_alt_modes(p, c).is_empty()) {
                 v.push(way);
             }
@@ -695,7 +721,10 @@ impl Game {
         let ways = self.w4bugs_alt_ways(p, c);
         let granted = ways.first().is_some_and(|&w| w != ALT_OWN);
         ways.len() > 1
-            || (granted && (!self.def_of(c).modes.is_empty() || self.w4bugs_own_alt(p, c).is_some()))
+            || (granted
+                && (!self.def_of(c).modes.is_empty()
+                    || self.w4bugs_own_alt(p, c).is_some()
+                    || self.w4bugs_has_extras(p, c)))
     }
 
     /// CR 601.2b: the alternative cost is announced, then `w4bugs_alt_settle`. The item in
@@ -722,6 +751,8 @@ impl Game {
         let (p, c) = (item.controller, item.source);
         let v = if item.amount == 0 {
             self.w4bugs_alt_ways(p, c)
+        } else if item.amount == ASK_EXTRA {
+            self.w4bugs_extra_kinds(p)
         } else {
             self.w4bugs_alt_modes(p, c)
         };
@@ -732,6 +763,8 @@ impl Game {
         let (p, c) = (item.controller, item.source);
         if item.amount == 0 {
             self.w4bugs_alt_settle(p, c, m);
+        } else if item.amount == ASK_EXTRA {
+            self.w4bugs_extra_chosen(p, m);
         } else {
             self.w4bugs_alt_cast(p, c, Some(m));
         }
@@ -761,6 +794,13 @@ impl Game {
 
     /// Casts `c` for the granted cost chosen, in `mode`.
     fn w4bugs_alt_cast(&mut self, p: PlayerId, c: ObjId, mode: Option<u8>) {
+        if self.w4bugs_has_extras(p, c) {
+            let mode = CastMode {
+                mode,
+                ..CastMode::default()
+            };
+            return self.w4bugs_cast_with_extras(p, c, mode);
+        }
         let alt = self.w4bugs_own_alt(p, c).is_none();
         self.g5_note_alt_cast(p, c);
         let mode = CastMode {
@@ -833,5 +873,143 @@ impl Game {
             r.remaining.insert(choices, Effect::DelinaMayRollAgain(target));
         }
         choices > 0
+    }
+
+    // ---- additional costs, chosen as a spell is cast some other way (CR 118.8, 118.9d, 601.2b) ----
+
+    /// Whether `c` has an additional cost, or may have one, that is chosen as it's cast.
+    pub(super) fn w4bugs_has_extras(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        d.extra_cost.is_some()
+            || d.mana_ext.pay_x_life
+            || d.gr_pc.x_is_discard_count
+            || d.gr_pc.life_or_generic.is_some()
+            || d.behold != Behold::No
+            || (d.kicker.is_some() && !d.lp_pc.fuse)
+            || d.buyback_sacrifice.is_some()
+            || self.offspring_cost(p, c).is_some()
+    }
+
+    /// The ways to pay for `c`'s additional costs, cast as `base` otherwise: those it has when it's
+    /// cast from hand for its mana cost, as long as `p` can pay for them and for `base` together.
+    pub(super) fn w4bugs_extra_ways(&self, p: PlayerId, c: ObjId, base: CastMode) -> Vec<CastMode> {
+        let d = self.def_of(c);
+        let mut v = Vec::new();
+        if matches!(d.extra_cost, Some(ExtraCost::LpPaSacrificeArtifactX)) {
+            // Reshape: its X is chosen apart from the artifact.
+            let artifact = |&x: &ObjId| self.types_of(x).artifact && !self.cant_be_sacrificed(x);
+            let with = |x| CastMode {
+                extra: Some(x),
+                ..base
+            };
+            v.extend(self.permanents(p).filter(artifact).map(with));
+        } else {
+            // Pyrrhic Strike's last mode is chosen by blighting, the others by not blighting.
+            let blights = d.mana_ext.blight_chooses_last_mode;
+            let last = base.mode.is_some_and(|m| m as usize + 1 == d.modes.len());
+            if d.extra_cost.is_none() || (blights && !last) {
+                v.push(base);
+            }
+            for (a, way) in self.cast_modes_base(p, c, false) {
+                let costs = match a {
+                    Action::Cast(_) | Action::CastWith(..) => d.extra_cost.is_some() && way.mode == base.mode,
+                    Action::CastKicked(_) => !d.lp_pc.fuse,
+                    Action::CastAlternative(_) => d.gr_pc.life_or_generic.is_some(),
+                    _ => false,
+                };
+                if costs {
+                    v.push(CastMode {
+                        extra: way.extra,
+                        kicked: way.kicked,
+                        alt: base.alt || way.alt,
+                        ..base
+                    });
+                }
+            }
+        }
+        v.retain(|&m| self.mode_can_target(p, c, m) && self.mode_affordable(p, c, m));
+        v
+    }
+
+    /// Casts `c` as `base`, once `p` has chosen how to pay its additional costs, if there's a choice.
+    pub(super) fn w4bugs_cast_with_extras(&mut self, p: PlayerId, c: ObjId, base: CastMode) {
+        let d = self.def_of(c);
+        if d.mana_ext.pay_x_life || d.gr_pc.x_is_discard_count {
+            // "Pay X life", at most what they have (CR 119.4); "discard X cards".
+            let others = self.players[p].hand.iter().filter(|&&x| x != c).count();
+            let max = if d.mana_ext.pay_x_life {
+                self.players[p].life.clamp(0, 30) as u8
+            } else {
+                others.min(12) as u8
+            };
+            let (card, mode) = (c, base);
+            return self.ask(p, Decision::ChooseCastX { card, mode, max });
+        }
+        self.w4bugs.paying = Some((c, base));
+        match self.w4bugs_extra_kinds(p)[..] {
+            [kind] => self.w4bugs_extra_chosen(p, kind),
+            _ => self.w4bugs_alt_ask(p, c, ASK_EXTRA),
+        }
+    }
+
+    fn w4bugs_extra_kind(way: &CastMode) -> u8 {
+        if way.extra.is_some() {
+            EXTRA_OBJECT
+        } else if way.kicked {
+            EXTRA_KICKED
+        } else if way.alt {
+            EXTRA_LIFE
+        } else {
+            EXTRA_NONE
+        }
+    }
+
+    /// The kinds of way there are to pay for the spell in `W4BugsState::paying`.
+    fn w4bugs_extra_kinds(&self, p: PlayerId) -> Vec<u8> {
+        let Some((c, base)) = self.w4bugs.paying else {
+            return Vec::new();
+        };
+        let ways = self.w4bugs_extra_ways(p, c, base);
+        let mut v: Vec<u8> = ways.iter().map(Game::w4bugs_extra_kind).collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    }
+
+    /// The kind of way was chosen: next the object or the cards to discard, then the cast.
+    fn w4bugs_extra_chosen(&mut self, p: PlayerId, kind: u8) {
+        let Some((c, base)) = self.w4bugs.paying else {
+            return;
+        };
+        let mut ways = self.w4bugs_extra_ways(p, c, base);
+        ways.retain(|w| Game::w4bugs_extra_kind(w) == kind);
+        if let Some(ExtraCost::DiscardCards(need)) = self.def_of(c).extra_cost {
+            self.w4bugs.paying = None;
+            let d = Decision::DiscardCardsForCost {
+                card: c,
+                chosen: Vec::new(),
+                need,
+                kicked: kind == EXTRA_KICKED,
+            };
+            return self.ask(p, d);
+        }
+        if let [way] = ways[..] {
+            self.w4bugs.paying = None;
+            return self.cast(p, c, way);
+        }
+        let cards = ways.iter().filter_map(|w| w.extra).collect();
+        let to_hand = false;
+        self.ask(p, Decision::PickOneOf { cards, to_hand });
+    }
+
+    /// The object `x` was picked for the additional cost.
+    pub(super) fn w4bugs_extra_picked(&mut self, p: PlayerId, x: ObjId) {
+        let Some((c, base)) = self.w4bugs.paying.take() else {
+            return;
+        };
+        let ways = self.w4bugs_extra_ways(p, c, base);
+        if let Some(&way) = ways.iter().find(|w| w.extra == Some(x)) {
+            self.cast(p, c, way);
+        }
     }
 }
