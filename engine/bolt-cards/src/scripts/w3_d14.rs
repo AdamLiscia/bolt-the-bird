@@ -210,21 +210,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpPcYouCastHistoric, vec![], vec![grow]);
             },
         ),
-        "Captain America, Team Leader" => s(
-            &["Whenever another Hero you control enters, it gains vigilance and haste until end of turn. Put a +1/+1 counter on that Hero and a +1/+1 counter on Captain America."],
-            |d, _| {
-                let hero = Filter {
-                    triggering: true,
-                    ..PERMANENT
-                };
-                let gain = Effect::Grant {
-                    slot: 0,
-                    keywords: Keywords::VIGILANCE.with(Keywords::HASTE),
-                };
-                let effects = vec![gain, Effect::Counters { slot: 0, n: 1 }, Effect::CountersSelf { n: 1 }];
-                on(d, When::AnotherYouControlEntersWithAnySubtype(&["Hero"]), vec![hero], effects);
-            },
-        ),
         // The reveal as Raph & Mikey's.
         "Fireflux Squad" => s(
             &["Whenever this creature attacks, you may exile another target attacking creature you control. If you do, reveal cards from the top of your library until you reveal a creature card. Put that card onto the battlefield tapped and attacking and the rest on the bottom of your library in a random order."],
@@ -236,21 +221,6 @@ pub fn script(name: &str) -> Option<Script> {
                 };
                 let reveal = Effect::GrowPc(GrowPcEffect::RevealUntilOntoBattlefield { creature: true });
                 may(d, When::Attacks, vec![other], vec![Effect::Exile(0), reveal]);
-            },
-        ),
-        // Blinked one by one, as Displace and Ghostly Flicker.
-        "Brago, King Eternal" => s(
-            &["Whenever Brago deals combat damage to a player, exile any number of target nonland permanents you control, then return those cards to the battlefield under their owner's control."],
-            |d, _| {
-                let yours = Filter {
-                    controller: Controller::You,
-                    ..OPP_NONLAND
-                };
-                let blink = (0..BRAGO_SLOTS).map(Effect::BlinkSlotToOwner).collect();
-                d.triggers.push(Trigger {
-                    when: When::DealsCombatDamageToPlayer,
-                    ability: up_to(vec![yours; BRAGO_SLOTS as usize], blink),
-                });
             },
         ),
         "Itzquinth, Firstborn of Gishath" => s(
@@ -276,9 +246,6 @@ pub fn script(name: &str) -> Option<Script> {
     }
 }
 
-/// Brago's "any number of target nonland permanents you control": how many slots it offers.
-const BRAGO_SLOTS: u8 = 24;
-
 pub const W3_D14_SCRIPTED: &[&str] = &[
     "Sinew Sliver",
     "Root Out",
@@ -293,8 +260,6 @@ pub const W3_D14_SCRIPTED: &[&str] = &[
     "Vibranium Strike Gauntlets",
     "Star Whale",
     "Jamie McCrimmon",
-    "Captain America, Team Leader",
     "Fireflux Squad",
-    "Brago, King Eternal",
     "Itzquinth, Firstborn of Gishath",
 ];
