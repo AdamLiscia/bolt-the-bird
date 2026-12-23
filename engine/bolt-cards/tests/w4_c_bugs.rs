@@ -3240,3 +3240,70 @@ fn that_many_is_the_damage_really_dealt() {
         }
     }
 }
+
+// ---------------------------------------------------------------- put onto the battlefield attacking
+
+#[test]
+fn a_creature_put_onto_the_battlefield_attacking_attacks_what_its_controller_chooses() {
+    // CR 508.4: "If a creature is put onto the battlefield attacking, its controller chooses which
+    // defending player, planeswalker a defending player controls, or battle a defending player
+    // protects it's attacking as it enters the battlefield".
+    supported("Llanowar Elves");
+    supported("Jace Beleren");
+    for card in [
+        "Kinscaer Sentry",
+        "Alesha, Who Smiles at Death",
+        "Arthur, Marigold Knight",
+        "Ilharg, the Raze-Boar",
+    ] {
+        supported(card);
+        for (n, walker) in [(2, false), (2, true), (4, false), (4, true)] {
+            let mut g = multi(n);
+            let other = n - 1; // not the seat the source attacks with four players
+            let jace = put(&mut g, other, "Jace Beleren");
+            g.objects[jace.0 as usize].loyalty = 5;
+            if !walker {
+                g.objects[jace.0 as usize].controller = 0; // nobody else has a planeswalker
+            }
+            let source = put(&mut g, 0, card);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let elves = match card {
+                "Alesha, Who Smiles at Death" => graveyard(&mut g, 0, "Llanowar Elves"),
+                "Arthur, Marigold Knight" => on_top(&mut g, 0, "Llanowar Elves"),
+                _ => hand(&mut g, 0, "Llanowar Elves"),
+            };
+            attack_seats(&mut g, &[(source, attacked(n)), (bears, attacked(n))]);
+            let chosen = if walker {
+                Action::Pick(jace)
+            } else {
+                Action::ChoosePlayer(other)
+            };
+            let mut asked = false;
+            run(&mut g, |g: &Game| {
+                let l = g.legal_actions();
+                if l.contains(&Action::ChoosePlayer(other)) {
+                    assert_eq!(l.len(), n - 1 + walker as usize, "every opponent, and Jace");
+                    asked = true;
+                    return chosen;
+                }
+                let want = [Action::Target(obj(elves)), Action::Pick(elves), Action::Yes];
+                want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+            });
+            assert_eq!(asked, n > 2 || walker, "{card}: only if there's a choice");
+            assert!(alive(&g, elves) && g.obj(elves).tapped);
+            assert_eq!(g.defending_player(elves), other);
+            let c = g.combat.as_ref().expect("in combat");
+            assert_eq!(c.at_planeswalker.contains(&(elves, jace)), walker);
+            finish_combat(&mut g);
+            assert_eq!(g.obj(jace).loyalty, if walker { 4 } else { 5 }, "{card}");
+            if n > 2 {
+                assert_eq!(g.players[other].life, if walker { 40 } else { 39 }, "{card}");
+            }
+            let turn = g.turn;
+            advance(&mut g, |g| g.turn > turn);
+            let back = matches!(card, "Arthur, Marigold Knight" | "Ilharg, the Raze-Boar");
+            let zone = if back { Zone::Hand } else { Zone::Battlefield };
+            assert_eq!(g.obj(elves).zone, zone, "{card}");
+        }
+    }
+}
