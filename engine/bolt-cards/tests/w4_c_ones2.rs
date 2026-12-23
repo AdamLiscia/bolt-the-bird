@@ -1341,6 +1341,12 @@ fn inquisitor_eisenhorn() {
             });
             assert_eq!(g.obj(c).zone, Zone::Hand);
             assert_eq!(g.legal_actions(), [Action::Yes, Action::No]);
+            // Everybody sees what the question is, so it doesn't say which card was drawn.
+            let asked = format!("{:?}", g.decision);
+            assert!(
+                asked.contains("RevealDrawn") && !asked.contains(&format!("{c:?}")),
+                "{asked}"
+            );
             let before = tokens(&g, 0, "Cherubael").len();
             act(&mut g, if reveals { Action::Yes } else { Action::No });
             run(&mut g, first);

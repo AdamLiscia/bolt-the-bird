@@ -150,14 +150,15 @@ pub enum W4cOnes2Ask {
     DrawCard,
     /// `Pick`: a land card of this player's graveyard.
     LandFromGraveyardOf(PlayerId),
-    /// `Yes`: reveal this card just drawn.
-    RevealDrawn(ObjId),
+    /// `Yes`: reveal the card just drawn (`W4cOnes2State::revealing`; not named here, since everybody sees
+    /// what a question is).
+    RevealDrawn,
 }
 
 impl W4cOnes2Ask {
     /// Asked before a player gets priority, not while something resolves.
     pub(super) fn before_priority(self) -> bool {
-        matches!(self, W4cOnes2Ask::TypeNobodyCasts | W4cOnes2Ask::RevealDrawn(_))
+        matches!(self, W4cOnes2Ask::TypeNobodyCasts | W4cOnes2Ask::RevealDrawn)
     }
 }
 
@@ -174,6 +175,8 @@ pub struct W4cOnes2State {
     entered: Vec<(ObjId, u32)>,
     /// First cards of a turn drawn since then: (who may reveal it: the permanent, the card, its zcc).
     drew: Vec<(ObjId, ObjId, u32)>,
+    /// The card `W4cOnes2Ask::RevealDrawn` is about.
+    revealing: Option<ObjId>,
     /// Timothar's tokens, with the ability each gained.
     returners: Vec<W4cOnes2Returner>,
     /// Master Warcraft: the creature its player just chose, while the active player says what it
@@ -297,7 +300,8 @@ impl Game {
             let o = self.obj(card);
             if o.zone == Zone::Hand && o.zcc == zcc {
                 self.w4co2.then = then;
-                self.w4c_ones2_ask(self.obj(card).owner, x, W4cOnes2Ask::RevealDrawn(card));
+                self.w4co2.revealing = Some(card);
+                self.w4c_ones2_ask(self.obj(card).owner, x, W4cOnes2Ask::RevealDrawn);
                 return true;
             }
         }
@@ -595,9 +599,14 @@ impl Game {
     pub(super) fn w4c_ones2_answered(&mut self, x: ObjId, ask: W4cOnes2Ask, a: Action) {
         match (ask, a) {
             (W4cOnes2Ask::TypeNobodyCasts, Action::Mode(t)) => self.obj_mut(x).chosen_card_type = Some(t),
-            (W4cOnes2Ask::RevealDrawn(card), Action::Yes) => self.w4c_ones2_revealed(x, card),
+            (W4cOnes2Ask::RevealDrawn, Action::Yes) => {
+                if let Some(card) = self.w4co2.revealing {
+                    self.w4c_ones2_revealed(x, card);
+                }
+            }
             _ => {}
         }
+        self.w4co2.revealing = None;
         self.give_priority(self.w4co2.then);
     }
 
@@ -1142,7 +1151,7 @@ impl Game {
             W4cOnes2Ask::Champion(sub) => self.w4c_ones2_others(player, source, sub),
             W4cOnes2Ask::CreatureFromHandMvAtMost(mv) => self.w4c_ones2_hand_creatures(player, mv),
             W4cOnes2Ask::TypeNobodyCasts => return ARCHON_TYPES.into_iter().map(Action::Mode).collect(),
-            W4cOnes2Ask::RevealDrawn(_) => return vec![Action::Yes, Action::No],
+            W4cOnes2Ask::RevealDrawn => return vec![Action::Yes, Action::No],
             W4cOnes2Ask::DrawUpTo(n, _) => return (0..=n).map(Action::Amount).collect(),
             W4cOnes2Ask::SacrificeOrLoseLife(_) | W4cOnes2Ask::RepeatTrade(_) | W4cOnes2Ask::DrawCard => {
                 return vec![Action::Yes, Action::No]
@@ -1165,7 +1174,7 @@ impl Game {
                 self.move_to_under(c, player);
             }
             (W4cOnes2Ask::CreatureFromHandMvAtMost(_), _) => {}
-            (W4cOnes2Ask::TypeNobodyCasts | W4cOnes2Ask::RevealDrawn(_), _) => {} // `w4c_ones2_answered`
+            (W4cOnes2Ask::TypeNobodyCasts | W4cOnes2Ask::RevealDrawn, _) => {} // `w4c_ones2_answered`
             (W4cOnes2Ask::SacrificeOrLoseLife(n), Action::Yes) => self.sacrifice_permanents(player, n),
             (W4cOnes2Ask::SacrificeOrLoseLife(n), _) => self.lose_life(player, n as i32),
             (W4cOnes2Ask::DrawUpTo(_, q), a) => {
