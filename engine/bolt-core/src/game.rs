@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs12: rules fixes: game/w4c_bugs12.rs.
+mod w4c_bugs12;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3640,6 +3642,8 @@ pub struct Game {
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
     pub w3cb: w3c_b::W3cBState,
+    /// Push 4, lane bugs12 (game/w4c_bugs12.rs).
+    w4b12: w4c_bugs12::W4cBugs12State,
     /// Push 3 core, lane A (game/w3c_a.rs).
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
@@ -4161,6 +4165,7 @@ impl Game {
             oa: oa::OaState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
+            w4b12: w4c_bugs12::W4cBugs12State::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
@@ -9068,6 +9073,9 @@ impl Game {
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
         }
+        if from == Zone::Hand && to == Zone::Battlefield {
+            self.w4b12_copy_made(id); // a token copy: Chatterfang (game/w4c_bugs12.rs)
+        }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
             return;
@@ -10546,14 +10554,17 @@ impl Game {
         // Alhammarret's Archive, Teferi's Ageless Insight: two instead, except the draw step's first.
         if !self.in_draw_step_draw
             && !self.draw_replacing
+            && !self.w4b12_archived_draw(p) // game/w4c_bugs12.rs
             && self
                 .permanents(p)
                 .any(|x| self.def_of(x).extra_draws_doubled && !self.lost_abilities(x))
         {
             self.draw_replacing = true;
+            let queued = self.t9.deferred.len();
             self.draw(p);
             self.draw(p);
             self.draw_replacing = false;
+            self.w4b12_archive_queued(p, queued); // game/w4c_bugs12.rs
             return;
         }
         match self.players[p].library.last().copied() {
@@ -17594,7 +17605,7 @@ impl Game {
     pub(super) fn declare_attacker(&mut self, c: ObjId) {
         // CR 508.1f: attacking taps the creature unless it has vigilance.
         if !self.keywords(c).has(Keywords::VIGILANCE) {
-            self.become_tapped(c);
+            self.w4b12_tap_attacker(c); // game/w4c_bugs12.rs
         }
         self.combat.as_mut().expect("in combat").attackers.push(c);
         self.attacked_this_turn[self.active] = true;
@@ -21994,6 +22005,7 @@ impl Game {
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
             }
+            self.w4b12_copies_before_effect(); // Chatterfang (game/w4c_bugs12.rs)
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
@@ -22598,6 +22610,7 @@ impl Game {
         more: Vec<(PlayerId, u32)>,
         draw_step: bool,
     ) {
+        self.w4b12_queued_done(); // game/w4c_bugs12.rs
         let mut draws = vec![(player, left - 1)];
         draws.extend(more);
         draws.retain(|e| e.1 > 0);
@@ -25672,6 +25685,10 @@ impl Game {
                 // CR 104.3a: they lose now; state-based actions end the game (Herald: can't lose).
                 if !self.g5_cant_lose(p) {
                     self.players[p].lost = true;
+                    // Asked again: another replacement (lane replace) may go before this one.
+                    if self.players[p].lost {
+                        self.w4b12_throne_instead(p); // The Golden Throne (game/w4c_bugs12.rs)
+                    }
                 }
             }
             (Decision::KeepOfType { ty, mut kept }, Action::Pick(c)) => {
@@ -27070,9 +27087,11 @@ impl Game {
                 }
             }
             (Decision::DistributeCounters { left }, Action::Pick(c)) => {
-                self.add_counters(c, 1);
-                if left > 1 && self.creatures(p).next().is_some() {
+                self.w4b12.placing.push(c);
+                if left > 1 {
                     self.ask(p, Decision::DistributeCounters { left: left - 1 });
+                } else {
+                    self.w4b12_place_counters(); // game/w4c_bugs12.rs
                 }
             }
             (Decision::ReturnOwnCreatureOfColor { .. }, Action::Pick(c)) => self.move_to(c, Zone::Hand),
@@ -40409,6 +40428,7 @@ impl Game {
             }
             self.after_choice = None;
         }
+        self.w4b12_copies_extras(); // Chatterfang (game/w4c_bugs12.rs)
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
         }
@@ -42940,6 +42960,8 @@ impl Game {
                     };
                     let fits = fits && self.w4c_p11_aura_fits(id, t); // Tractor Beam (game/w4c_p11.rs)
                     let ok = o.zone == Zone::Battlefield && o.zcc == z && fits;
+                    // "Enchant creature you control" (game/w4c_bugs12.rs).
+                    let ok = ok && (!self.def_of(id).aura || self.w4b12_enchants_controller(id, t));
                     // CR 702.16d: protection from it removes it, except where a chosen-color
                     // protection Aura says its effect doesn't (game/lp_e.rs).
                     let ok = ok && !self.protected_from_but(t, id, true);

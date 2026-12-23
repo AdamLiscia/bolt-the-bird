@@ -4058,7 +4058,7 @@ impl Game {
     /// triggers, unless `id` is being declared as an attacker.
     fn lppa_verity(&mut self, id: ObjId) {
         let q = self.obj(id).controller;
-        if !self.types_of(id).creature || (self.step == Step::DeclareAttackers && q == self.active) {
+        if !self.types_of(id).creature || self.w4b12.attack_tap {
             return;
         }
         for x in self.lppa_watched() {
