@@ -125,6 +125,9 @@ pub struct W4cGaps2State {
     pub hold: bool,
     /// The creatures exiled meanwhile.
     pub due: Vec<W4cGaps2Exiled>,
+    /// With `hold`: (creature, its zone-change count, what can exile it), as they were before the
+    /// first one left.
+    pub noted: Vec<(ObjId, u32, Vec<(ObjId, u32)>)>,
     /// Those whose controller chooses between several effects, asked before anyone gets priority;
     /// then `then` does.
     pub asks: Vec<W4cGaps2Exiled>,
@@ -502,20 +505,51 @@ impl Game {
     /// if there's one, their Gisas too (in `move_to` a Gisa alone is as before). The creature goes to
     /// exile by any of them.
     pub(super) fn w4cg2_exilers(&self, id: ObjId) -> Vec<(ObjId, u32)> {
-        let slime = |x: ObjId| self.def_of(x).lp_pb.w4c_gaps2.exiles_dying_for_counters;
-        let all: Vec<ObjId> = self
-            .opponents_permanents(self.obj(id).controller)
-            .filter(|&x| slime(x) || self.def_of(x).opponents_creatures_die_exiled)
-            .filter(|&x| !self.lost_abilities(x))
-            .collect();
-        if !all.iter().any(|&x| slime(x)) {
+        if self.w4cg2.hold {
+            let zcc = self.obj(id).zcc;
+            if let Some(e) = self.w4cg2.noted.iter().find(|e| (e.0, e.1) == (id, zcc)) {
+                return e.2.clone();
+            }
+        }
+        let all = self.w4cg2_exilers_now(id);
+        if !all.iter().any(|&(x, _)| self.w4cg2_slime(x)) {
             return Vec::new();
         }
-        all.into_iter().map(|x| (x, self.obj(x).zcc)).collect()
+        all
     }
 
-    /// Permanents start to leave at the same time. Returns what `w4cg2_release` needs.
-    pub(super) fn w4cg2_hold(&mut self) -> bool {
+    fn w4cg2_slime(&self, x: ObjId) -> bool {
+        self.def_of(x).lp_pb.w4c_gaps2.exiles_dying_for_counters
+    }
+
+    /// The Slimes and Gisas of its controller's opponents.
+    fn w4cg2_exilers_now(&self, id: ObjId) -> Vec<(ObjId, u32)> {
+        self.opponents_permanents(self.obj(id).controller)
+            .filter(|&x| self.w4cg2_slime(x) || self.def_of(x).opponents_creatures_die_exiled)
+            .filter(|&x| !self.lost_abilities(x))
+            .map(|x| (x, self.obj(x).zcc))
+            .collect()
+    }
+
+    /// `set` starts to leave at the same time: with a Slime on the battlefield, notes what can exile
+    /// each creature, for a Slime or Gisa that goes before it. Returns what `w4cg2_release` needs.
+    pub(super) fn w4cg2_hold(&mut self, set: &[ObjId]) -> bool {
+        if self.w4cg2.on && !self.w4cg2.hold && self.battlefield.iter().any(|&x| self.w4cg2_slime(x)) {
+            let mut noted = Vec::new();
+            for &c in set {
+                if self.obj(c).zone != Zone::Battlefield || !self.types_of(c).creature {
+                    continue;
+                }
+                let mut by = self.w4cg2_exilers_now(c);
+                if !by.iter().any(|&(x, _)| self.w4cg2_slime(x)) {
+                    by.truncate(1); // only Gisas: the first, as in `move_to`
+                }
+                if !by.is_empty() {
+                    noted.push((c, self.obj(c).zcc, by));
+                }
+            }
+            self.w4cg2.noted = noted;
+        }
         std::mem::replace(&mut self.w4cg2.hold, true)
     }
 
@@ -523,6 +557,7 @@ impl Game {
     pub(super) fn w4cg2_release(&mut self, held: bool) {
         self.w4cg2.hold = held;
         if !held {
+            self.w4cg2.noted.clear();
             for mut e in std::mem::take(&mut self.w4cg2.due) {
                 e.power = self.obj(e.creature.0).last_power;
                 self.w4cg2_apply(e);

@@ -121,7 +121,7 @@ impl Game {
     /// effect's permanents do (`w4cmass_leave_how`, game/w4c_mass.rs), on a copy of the game: without
     /// such a permanent the game isn't copied. Returns the ones that are gone.
     pub(super) fn w4bugs18_leave_together(&mut self, set: Vec<ObjId>, how: W4Bugs18Leave) -> Vec<ObjId> {
-        let held = self.w4cg2_hold(); // Ravenous Slime (game/w4c_gaps2.rs)
+        let held = self.w4cg2_hold(&set); // Ravenous Slime (game/w4c_gaps2.rs)
         let gone = self.w4bugs18_leave_now(set, how);
         self.w4cg2_release(held);
         gone

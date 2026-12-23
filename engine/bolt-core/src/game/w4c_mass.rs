@@ -441,7 +441,7 @@ impl Game {
 
     /// The same, for each way to leave (lane bugs18).
     pub(super) fn w4cmass_leave_how(&mut self, set: Vec<ObjId>, how: W4Bugs18Leave) {
-        let held = self.w4cg2_hold(); // Ravenous Slime (game/w4c_gaps2.rs)
+        let held = self.w4cg2_hold(&set); // Ravenous Slime (game/w4c_gaps2.rs)
         self.w4cmass_leave_now(set, how);
         self.w4cg2_release(held);
     }
