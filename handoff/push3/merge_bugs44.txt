@@ -1,0 +1,64 @@
+Merge note, core-w4-bugs44 (based on core-w4-p1 p1c, 34a830aa)
+
+What it fixes: a melded permanent (Brisela) that leaves the battlefield is its own card again, and
+`lpx_left_battlefield` (lp_x.rs) drops the waiting triggers whose source it is. Lane p1's went with them:
+Brisela with Rabid Attack's "When this creature dies, draw a card" drew nothing. Setting them aside in
+`move_to`, as for a copy, isn't enough: the ones that trigger as it leaves come later than that, and before
+the drop. So they're taken out right at the drop and put back after it.
+
+1. p1: nothing to add. `Game::w4cp1_melded` (w4c_p1.rs) and two added lines around the `retain` in lp_x.rs.
+
+2. bugs34 changes the same `retain`. Keep bugs34's version of it, between the two added parts:
+       let w4cp1 = self.w4cp1_melded(id);
+       [bugs34's self.triggered.retain(...)]
+       self.triggered.extend(w4cp1);
+       self.lpx_split(id, to);
+   No trigger can happen twice: p1's are out of `triggered` while the `retain` runs, whatever it keeps.
+   1 << 26 and 1 << 29 must stay out of `w4c_bugs34_unlisted`: for a copy or a back face (the two other
+   places) that would still make them happen twice.
+
+3. dmgdies (efb5c883) has the same fault; its lines, not compiled. In w4c_dmgdies.rs, after `w4cdd_hold`:
+
+    /// `id`, a melded permanent, has left the battlefield and is about to be its own card again: its
+    /// waiting lane triggers, taken out of the waiting ones, with their abilities kept.
+    /// `Game::lpx_left_battlefield` puts them back once it has dropped the rest.
+    pub(super) fn w4cdd_melded(&mut self, id: ObjId) -> Vec<StackItem> {
+        if !self.w4dd.on {
+            return Vec::new();
+        }
+        let mut taken = Vec::new();
+        for mut t in std::mem::take(&mut self.triggered) {
+            let StackKind::Trigger(n) = t.kind else {
+                self.triggered.push(t);
+                continue;
+            };
+            let listed = self.def_of(id).triggers.get(n);
+            let listed = listed.filter(|x| matches!(x.when, When::LaneW4cDd(_)));
+            let ability = listed.map(|x| x.ability.clone());
+            let kept = (KEPT_TRIGGERS..KEPT_TRIGGERS << 1).contains(&n);
+            if t.source != id || (ability.is_none() && !kept) {
+                self.triggered.push(t);
+                continue;
+            }
+            if let Some(ability) = ability {
+                let zcc = t.source_zcc.unwrap_or(self.obj(id).zcc);
+                t.kind = StackKind::Trigger(self.w4cdd_keep(id, zcc, ability));
+                t.source_zcc = Some(zcc);
+            }
+            taken.push(t);
+        }
+        taken
+    }
+
+   In lp_x.rs, `lpx_left_battlefield`, before the `retain`:
+        let w4cdd = self.w4cdd_melded(id); // game/w4c_dmgdies.rs
+   and after it:
+        self.triggered.extend(w4cdd);
+
+   Its `w4cdd_hold` stays as it is: for a melded permanent that is also a copy, `w4cdd_left` has put the
+   held ones back before `lpx_left_battlefield` runs, and they're taken out again there, once.
+   A test to go with it: tests/w4_c_bugs44.rs `a_melded_copy_and_others_die_together`, with a creature that
+   has one of dmgdies' "dies" triggers in place of Headless Rider.
+
+4. Only read, not fixed: triggers with a definition number that belong to no lane (`When::Dies` and the
+   like) of a melded permanent that is a copy are still dropped as it leaves, as for any copy.

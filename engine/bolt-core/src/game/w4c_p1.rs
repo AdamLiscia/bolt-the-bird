@@ -557,6 +557,38 @@ impl Game {
         n
     }
 
+    /// `id`, a melded permanent, has left the battlefield and is about to be its own card again
+    /// (CR 713.8): its waiting lane triggers, taken out of the waiting ones, with their abilities
+    /// kept. `Game::lpx_left_battlefield` puts them back once it has dropped the rest. Being taken
+    /// out, they can't happen twice, whichever triggers it drops.
+    pub(super) fn w4cp1_melded(&mut self, id: ObjId) -> Vec<StackItem> {
+        if !self.w4p1.on {
+            return Vec::new();
+        }
+        let mut taken = Vec::new();
+        for mut t in std::mem::take(&mut self.triggered) {
+            let StackKind::Trigger(n) = t.kind else {
+                self.triggered.push(t);
+                continue;
+            };
+            let listed = self.def_of(id).triggers.get(n);
+            let listed = listed.filter(|x| matches!(x.when, When::LaneW4cP1(_)));
+            let ability = listed.map(|x| x.ability.clone());
+            let kept = (KEPT_TRIGGERS..KEPT_TRIGGERS_END).contains(&n);
+            if t.source != id || (ability.is_none() && !kept) {
+                self.triggered.push(t);
+                continue;
+            }
+            if let Some(ability) = ability {
+                let zcc = t.source_zcc.unwrap_or(self.obj(id).zcc);
+                t.kind = StackKind::Trigger(self.w4cp1_keep_ability(id, zcc, ability));
+                t.source_zcc = Some(zcc);
+            }
+            taken.push(t);
+        }
+        taken
+    }
+
     /// `id` left the battlefield: the lane's triggers (end of `Game::zone_triggers_once`).
     pub(super) fn w4cp1_left(&mut self, id: ObjId) {
         let Some(at) = self.w4p1.leaving.iter().rposition(|e| e.0 == id) else {

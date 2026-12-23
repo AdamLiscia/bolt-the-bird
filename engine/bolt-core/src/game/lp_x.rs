@@ -174,9 +174,12 @@ impl Game {
         if !self.lpx_is_melded(id) {
             return;
         }
+        // Lane p1's waiting triggers have their abilities kept, so they stay (game/w4c_p1.rs).
+        let w4cp1 = self.w4cp1_melded(id);
         // Leave triggers collected from the meld result would point at the card's own abilities.
         self.triggered
             .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
+        self.triggered.extend(w4cp1);
         self.lpx_split(id, to);
     }
 
