@@ -124,6 +124,8 @@ impl Game {
                 self.until_your_next_turn.retain(|e| e.3 != q);
                 self.lppa.combat_damage_draws.retain(|e| e.4 != q);
                 self.control_until_your_next_turn.retain(|e| e.3 != q);
+                self.w4cl.kept_until.retain(|e| e.2 != q); // Stilt-Man (game/w4c_control.rs)
+                self.w4c_control_phased_passed(q, to); // CR 702.26n (game/w4c_control.rs)
             }
         }
     }
@@ -304,11 +306,18 @@ impl Game {
     fn remove_left_players(&mut self, who: &[PlayerId]) {
         let gone = |q: PlayerId| who.contains(&q);
         let turn = self.turn;
+        if self.w4cl.on {
+            self.w4c_control_players_left(who); // game/w4c_control.rs
+        }
+        // Temporary control effects (game/w4c_control.rs).
+        self.w4c_control_lists_left(who);
+        self.w4c_control_phased_left(who);
         // Control effects end: others' permanents go back to their owners.
         for x in self.battlefield.clone() {
             let o = self.obj(x);
             if gone(o.controller) && !gone(o.owner) {
                 let owner = o.owner;
+                self.w4c_control_out_of_combat(x, owner); // CR 506.4
                 let o = self.obj_mut(x);
                 o.controller = owner;
                 o.since_turn = turn; // CR 302.6
@@ -874,6 +883,7 @@ impl Game {
             AfterChoice::Token(def) => self.create_token(q, def),
             AfterChoice::GiveControl(src) => {
                 let turn = self.turn;
+                self.w4c_control_out_of_combat(src, q); // CR 506.4
                 let o = self.obj_mut(src);
                 o.controller = q;
                 o.since_turn = turn; // CR 302.6

@@ -168,6 +168,7 @@ impl Game {
         };
         let (me, turn) = (item.controller, self.turn);
         if self.obj(id).controller != me {
+            self.w4c_control_out_of_combat(id, me); // CR 506.4
             let o = self.obj_mut(id);
             o.controller = me;
             o.since_turn = turn; // CR 302.6
@@ -831,9 +832,16 @@ impl Game {
             if o.zcc != zcc || o.zone != Zone::Battlefield || o.controller == p {
                 continue;
             }
+            if self.w4cl.on && self.w4c_control_aura_counted(a, id) {
+                continue; // a newer effect has it (game/w4c_control.rs)
+            }
+            if self.w4c_control_aura_listed(a, id) {
+                continue; // a newer effect has it, CR 613.7 (game/w4c_control.rs)
+            }
             let entry = (id, zcc, a, self.obj(a).zcc, p, o.controller);
             self.control_while.push(entry);
             let turn = self.turn;
+            self.w4c_control_out_of_combat(id, p); // CR 506.4
             let o = self.obj_mut(id);
             o.controller = p;
             o.since_turn = turn; // CR 302.6

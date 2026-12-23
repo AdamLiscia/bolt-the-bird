@@ -194,6 +194,8 @@ pub mod w3c_d;
 pub mod w4c_singles;
 // Push 4 core, lane nfill1: the last cards some Commander precons miss (game/w4c_nfill1.rs).
 pub mod w4c_nfill1;
+// Push 4 core, lane control: changing control, and what a stolen permanent becomes or may not do.
+pub mod w4c_control;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2700,6 +2702,8 @@ pub enum LpPbWhy {
     W3cHPick(w3c_h::W3cHAsk),
     /// Push 4 core, lane nfill1's questions (game/w4c_nfill1.rs).
     W4cNfill1Pick(w4c_nfill1::W4cNfill1Ask),
+    /// Push 4 core lane control's questions, one value each (game/w4c_control.rs).
+    W4cControlPick(w4c_control::W4cControlAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3671,6 +3675,8 @@ pub struct Game {
     pub w4c_nfill1: w4c_nfill1::W4cNfill1State,
     /// Push 4, lane bugs: who may look at cards exiled face down (game/w4c_bugs.rs).
     pub w4bugs: w4c_bugs::W4BugsState,
+    /// Push 4 core lane control's effects and state: game/w4c_control.rs.
+    pub w4cl: w4c_control::W4cControlState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4189,6 +4195,7 @@ impl Game {
             w4c_singles: w4c_singles::W4cSinglesState::default(),
             w4c_nfill1: w4c_nfill1::W4cNfill1State::default(),
             w4bugs: w4c_bugs::W4BugsState::default(),
+            w4cl: w4c_control::W4cControlState::default(),
         }
     }
 
@@ -4400,6 +4407,7 @@ impl Game {
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4c_nfill1_note_def(def); // game/w4c_nfill1.rs
+        self.w4c_control_note_def(def); // game/w4c_control.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4704,6 +4712,9 @@ impl Game {
         }
         if self.station_is_creature(id) {
             t.creature = true; // Station: an artifact creature at N+ (game/d3.rs)
+        }
+        if self.w4cl.on && self.w4c_control_living_metal(id) {
+            t.creature = true; // living metal (game/w4c_control.rs)
         }
         if !self.lppa.impending.is_empty() && self.lppa_impending_now(id) {
             t.creature = false; // impending (CR 702.176a; game/lp_pa.rs)
@@ -6816,6 +6827,9 @@ impl Game {
     /// An Aura on it says "Enchanted creature doesn't untap during its controller's untap step."
     /// (or "can't become untapped", Blossombind).
     fn enchanted_doesnt_untap(&self, id: ObjId) -> bool {
+        if self.w4cl.on && self.w4c_control_held(id) {
+            return true; // Dungeon Geists (game/w4c_control.rs)
+        }
         self.attached_aura_has(id, |d| {
             d.enchanted_doesnt_untap || d.enchanted_cant_become_untapped
         }) || self.intruder_alarmed(id)
@@ -7827,6 +7841,9 @@ impl Game {
     fn unsacrificeable(&self, id: ObjId) -> bool {
         if self.lppd_unsacrificeable(id) {
             return true; // Hithlain Rope (game/lp_pd.rs)
+        }
+        if self.w4cl.on && self.w4c_control_unsacrificeable(id) {
+            return true; // Slicer, Assault Suit (game/w4c_control.rs)
         }
         let p = self.obj(id).controller;
         self.step == Step::End
@@ -10847,7 +10864,11 @@ impl Game {
                         let up_to_x = filter.up_to_x
                             && (c.item.targets.contains(&Chosen::Player(p))
                                 || !self.slot_ok(&c.item, &filter, Target::Player(p)));
+                        // Crown of Doom (game/w4c_control.rs).
+                        let owner =
+                            self.w4cl.on && !self.w4c_control_slot_ok(&c.item, &filter, Target::Player(p));
                         !pro && !taken
+                            && !owner
                             && !another
                             && !lppa
                             && !up_to_x
@@ -11643,6 +11664,9 @@ impl Game {
                 return false;
             }
         }
+        if self.w4cl.on && !self.w4c_control_slot_ok(item, f, t) {
+            return false; // Crown of Doom (game/w4c_control.rs)
+        }
         if (f.lppa_not_about || f.lppa_not_commander) && !self.lppa_slot_ok(item, f, t) {
             return false; // The Lord of Pain, Lozhan (game/lp_pa.rs)
         }
@@ -12097,6 +12121,9 @@ impl Game {
             }
             if cant_cast {
                 continue; // Voice of Victory
+            }
+            if self.w4cl.on && !from_graveyard && self.w4c_control_convert_castable(p, c, sorcery_timing) {
+                v.push(Action::CastModal(c, 1)); // More Than Meets the Eye (game/w4c_control.rs)
             }
             if !def.types.creature && self.g9_cant_cast_noncreature(p) {
                 continue; // Nikya of the Old Ways (game/grow9.rs)
@@ -13346,6 +13373,8 @@ impl Game {
             f.with_x(mode.x) // foretold: its foretell cost
         } else if let Some(f) = self.lpdk_disturb_cost(c) {
             f.with_x(mode.x) // cast with disturb (CR 702.146a; game/lp_dk.rs)
+        } else if let Some(f) = self.w4c_control_converted_cost(c) {
+            f.with_x(mode.x) // More Than Meets the Eye (CR 702.162a; game/w4c_control.rs)
         } else if let Some(f) = self.lpdk_granted_foretell_cost(c, mode.x) {
             f // foretold with Dream Devourer's granted foretell (game/lp_dk.rs)
         } else if let Some(f) = self.w3ce.on.then(|| self.w3ce_base_cost(c)).flatten() {
@@ -14504,6 +14533,9 @@ impl Game {
                 self.fire_source(id, When::TappedForMana);
                 self.fire_opponent_taps_artifact_for_mana(id);
             }
+            if first_unit && self.w4cl.on {
+                self.w4c_control_tapped_for_mana(p, id); // Rainbow Vale (game/w4c_control.rs)
+            }
             if self.def_of(id).mana_taps_creature {
                 if let Some(c) = self.relic_partner(p, exclude) {
                     self.become_tapped(c);
@@ -14789,6 +14821,9 @@ impl Game {
             self.become_tapped(id);
         }
         self.land_tapped_for_mana(p, id);
+        if self.w4cl.on {
+            self.w4c_control_tapped_for_mana(p, id); // Rainbow Vale (game/w4c_control.rs)
+        }
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
         self.fire_source(id, When::TappedForMana);
         self.fire_opponent_taps_artifact_for_mana(id);
@@ -17658,6 +17693,7 @@ impl Game {
                 && self.t8_descend_ok(id) // The Ancient One
                 && self.lppc_fights_ok(id) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
                 && !self.lps_cant_attack_or_block(id) // Heliod's Punishment (game/lp_s.rs)
+                && !(self.w4cl.on && self.w4c_control_cant_fight(id)) // game/w4c_control.rs
                 && !self.lpg_creatures_cant_attack(p) // Glacial Chasm (game/lp_g.rs)
                 && self.lppb.g5.no_attacks_turn != self.turn // Orim's Chant (game/grow5.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
@@ -17898,6 +17934,9 @@ impl Game {
         }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
+        }
+        if self.w4cl.on && self.w4c_control_cant_fight(blocker) {
+            return false; // Opportunistic Dragon (game/w4c_control.rs)
         }
         if self.held_from_blocking(blocker) {
             return false; // There and Back Again
@@ -19138,6 +19177,9 @@ impl Game {
                     },
                 )
             }
+            (Pending::Priority(p), Action::CastModal(c, 1)) if self.w4c_control_casts_converted(c) => {
+                self.w4c_control_cast_converted(p, c) // game/w4c_control.rs
+            }
             (Pending::Priority(p), Action::CastModal(c, 1)) if self.casts_back_face(c) => {
                 self.obj_mut(c).transformed = true; // cast as its back face (CR 712.11b)
                 self.cast(p, c, CastMode::default())
@@ -19518,6 +19560,9 @@ impl Game {
                 }
                 if self.w4c_scope.attacks {
                     self.w4c_scope_attacks_declared(); // Duskana (game/w4c_scope.rs)
+                }
+                if self.w4cl.on {
+                    self.w4c_control_attacks_declared(before); // game/w4c_control.rs
                 }
                 self.attack_triggers_again(before);
                 self.passes = 0;
@@ -24769,6 +24814,14 @@ impl Game {
             }
             return;
         }
+        if let Decision::LpPbAsk {
+            source,
+            why: LpPbWhy::W4cControlPick(w4c_control::W4cControlAsk::UntapSource),
+            ..
+        } = d
+        {
+            return self.w4c_control_untap_answer(source, a); // game/w4c_control.rs
+        }
         if let (Decision::GrowUntapOneNonbasic { .. }, Action::Pick(land)) = (&d, a) {
             // Winter Moon: not part of anything resolving; the turn goes on to the upkeep.
             if self.obj(land).zone == Zone::Battlefield && self.obj(land).tapped {
@@ -26578,6 +26631,7 @@ impl Game {
                     let turn = self.turn;
                     for l in chosen {
                         if self.obj(l).zone == Zone::Battlefield {
+                            self.w4c_control_out_of_combat(l, p); // CR 506.4
                             let o = self.obj_mut(l);
                             o.controller = p; // for good
                             o.since_turn = turn; // CR 302.6
@@ -27074,6 +27128,7 @@ impl Game {
             (Decision::ExpropriatePick { money, .. }, Action::Pick(c)) => {
                 if self.obj(c).controller != p {
                     let turn = self.turn;
+                    self.w4c_control_out_of_combat(c, p); // CR 506.4
                     let o = self.obj_mut(c);
                     o.controller = p;
                     o.since_turn = turn;
@@ -30883,6 +30938,7 @@ impl Game {
                         let entry = (id, self.obj(id).zcc, src, self.obj(src).zcc, p, before);
                         self.control_while.push(entry);
                         let turn = self.turn;
+                        self.w4c_control_out_of_combat(id, p); // CR 506.4
                         let o = self.obj_mut(id);
                         o.controller = p;
                         o.since_turn = turn; // CR 302.6
@@ -31028,6 +31084,7 @@ impl Game {
                 for c in self.battlefield.clone() {
                     let o = self.obj(c);
                     if self.types_of(c).creature && o.controller != o.owner {
+                        self.w4c_control_out_of_combat(c, self.obj(c).owner); // CR 506.4
                         let o = self.obj_mut(c);
                         o.controller = o.owner;
                         o.since_turn = turn;
@@ -32490,6 +32547,7 @@ impl Game {
                 }
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).controller != a {
                     let turn = self.turn;
+                    self.w4c_control_out_of_combat(src, a); // CR 506.4
                     let o = self.obj_mut(src);
                     o.controller = a;
                     o.since_turn = turn; // CR 302.6
@@ -32823,6 +32881,7 @@ impl Game {
                         if before != p {
                             let (zcc, turn) = (self.obj(id).zcc, self.turn);
                             self.control_while_shielded.push((id, zcc, p, before));
+                            self.w4c_control_out_of_combat(id, p); // CR 506.4
                             let o = self.obj_mut(id);
                             o.controller = p;
                             o.since_turn = turn;
@@ -34528,6 +34587,7 @@ impl Game {
                     if before != item.controller {
                         self.control_until_eot.push((id, zcc, before));
                         let turn = self.turn;
+                        self.w4c_control_out_of_combat(id, item.controller); // CR 506.4
                         let o = self.obj_mut(id);
                         o.controller = item.controller;
                         o.since_turn = turn; // CR 302.6
@@ -35560,6 +35620,7 @@ impl Game {
                         let turn = self.turn;
                         self.control_until_your_next_turn
                             .push((id, zcc, before, item.controller, turn));
+                        self.w4c_control_out_of_combat(id, item.controller); // CR 506.4
                         let o = self.obj_mut(id);
                         o.controller = item.controller;
                         o.since_turn = turn; // CR 302.6
@@ -35714,6 +35775,7 @@ impl Game {
                 let turn = self.turn;
                 for a in self.opponents_permanents(me).collect::<Vec<_>>() {
                     if self.types_of(a).artifact {
+                        self.w4c_control_out_of_combat(a, me); // CR 506.4
                         let o = self.obj_mut(a);
                         o.controller = me;
                         o.since_turn = turn; // CR 302.6
@@ -35825,6 +35887,7 @@ impl Game {
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cSingles(e) => self.w4c_singles_effect(item, legal, e), // game/w4c_singles.rs
             Effect::LaneW4cNfill1(e) => self.w4c_nfill1_effect(item, legal, e),   // game/w4c_nfill1.rs
+            Effect::LaneW4cControl(e) => self.w4c_control_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -36179,6 +36242,7 @@ impl Game {
                     let all: Vec<ObjId> = self.creatures(q).collect();
                     for x in all {
                         if self.obj(x).controller != me {
+                            self.w4c_control_out_of_combat(x, me); // CR 506.4
                             let o = self.obj_mut(x);
                             o.controller = me;
                             o.since_turn = turn; // CR 302.6
@@ -38722,6 +38786,7 @@ impl Game {
                 for l in self.permanents(me).collect::<Vec<_>>() {
                     let owner = self.obj(l).owner;
                     if self.types_of(l).land && owner != me {
+                        self.w4c_control_out_of_combat(l, owner); // CR 506.4
                         let o = self.obj_mut(l);
                         o.controller = owner;
                         o.since_turn = turn;
@@ -39118,6 +39183,7 @@ impl Game {
                     .collect();
                 for &x in &all {
                     if self.obj(x).controller != me {
+                        self.w4c_control_out_of_combat(x, me); // CR 506.4
                         let o = self.obj_mut(x);
                         o.controller = me;
                         o.since_turn = turn; // CR 302.6
@@ -39712,6 +39778,7 @@ impl Game {
                 .any(|c| c != source && self.power(c) >= *n),
             Some(Condition::CreatureDiedThisTurn) => self.creature_died_this_turn,
             Some(Condition::Always) => true,
+            Some(Condition::W4cControl(c)) => self.w4c_control_if(*c, controller, source),
             Some(Condition::OpponentLostLifeThisTurn) => {
                 self.opponents(controller).any(|q| self.life_lost_this_turn[q])
             }
@@ -40831,6 +40898,9 @@ impl Game {
     }
 
     fn enter(&mut self, step: Step) {
+        if self.w4cl.on && step == Step::Untap && self.w4c_control_untap_asks() {
+            return; // Rubinia Soulsinger (game/w4c_control.rs)
+        }
         self.step = step;
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
@@ -40880,10 +40950,16 @@ impl Game {
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
         }
+        if self.w4cl.on {
+            self.w4c_control_step(step); // delayed triggers (game/w4c_control.rs)
+        }
         let a = self.active;
         match step {
             Step::PreGame => unreachable!("the game never returns to pre-game"),
             Step::Untap => {
+                if self.w4c_control_untap_step_skipped() {
+                    return self.enter(Step::Upkeep); // CR 614.10, 702.26m (game/w4c_control.rs)
+                }
                 // Phasing (CR 502.1): the active player's phased-out permanents phase in first.
                 let (back, still): (Vec<_>, Vec<_>) = std::mem::take(&mut self.phased_out)
                     .into_iter()
@@ -41095,6 +41171,9 @@ impl Game {
                 self.lppb_end_of_combat(); // Sosuke's delayed triggers (game/lp_pb.rs)
                 if self.w3ch.on {
                     self.w3ch_end_of_combat(); // Clockwork Dragon (game/w3c_h.rs)
+                }
+                if self.w4cl.on {
+                    self.w4c_control_combat_ends(); // Tahngarth (game/w4c_control.rs)
                 }
                 self.combat = None;
                 self.give_priority(a);
@@ -41517,6 +41596,7 @@ impl Game {
                 }
             }
         }
+        self.w4c_control_cleanup_order(); // CR 613.7 (game/w4c_control.rs)
         let (active, turn) = (self.active, self.turn);
         let (done, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.control_until_your_next_turn)
             .into_iter()
@@ -41536,6 +41616,9 @@ impl Game {
                 o.controller = before;
                 o.since_turn = turn;
             }
+        }
+        if self.w4cl.on {
+            self.w4c_control_turn_ends(); // game/w4c_control.rs
         }
         self.combat_damage_prevented.clear();
         self.combat_damage_by_prevented.clear();
@@ -41833,6 +41916,9 @@ impl Game {
         self.lpcl_combat_damage(events_before);
         // Sosuke, Son of Seshiro (game/lp_pb.rs).
         self.lppb_combat_damage(events_before);
+        if self.w4cl.on {
+            self.w4c_control_combat_damage(events_before); // Admiral Beckett Brass (game/w4c_control.rs)
+        }
         if !self.lppa.combat_damage_draws.is_empty() {
             self.lppa_combat_damage_draws(events_before); // Tamiyo, Field Researcher (game/lp_pa.rs)
         }
@@ -42876,6 +42962,8 @@ impl Game {
                 self.grpd_paragon_watch(); // Serra Paragon (game/gr_pd.rs)
             }
         }
+        // CR 613.7 (game/w4c_control.rs).
+        self.w4c_control_lasting_ends();
         // Shield Broker: control while it has a shield counter.
         if !self.control_while_shielded.is_empty() {
             let mut keep = Vec::new();
@@ -42889,6 +42977,7 @@ impl Game {
                     keep.push(e);
                 } else {
                     let turn = self.turn;
+                    self.w4c_control_out_of_combat(id, before); // CR 506.4
                     let o = self.obj_mut(id);
                     o.controller = before;
                     o.since_turn = turn;
@@ -42901,6 +42990,8 @@ impl Game {
         if self.w4c_singles.on {
             self.w4c_singles_monarch_control(); // Fealty to the Realm (game/w4c_singles.rs)
         }
+        // Auras that changed controller themselves (game/w4c_control.rs).
+        self.w4c_control_auras_follow();
         // Roil Elemental: control lasts only as long as you control the source.
         if !self.control_while.is_empty() {
             let mut keep = Vec::new();
@@ -42915,6 +43006,7 @@ impl Game {
                     keep.push(e);
                 } else {
                     let turn = self.turn;
+                    self.w4c_control_out_of_combat(id, before); // CR 506.4
                     let o = self.obj_mut(id);
                     o.controller = before;
                     o.since_turn = turn;
@@ -42927,6 +43019,9 @@ impl Game {
         }
         loop {
             self.work();
+            if self.w4cl.on {
+                self.w4c_control_watch(); // game/w4c_control.rs
+            }
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
                 self.runaway("board too large: over MAX_PERMANENTS permanents");
@@ -43034,6 +43129,7 @@ impl Game {
                     // creature (CR 301.5c).
                     let fits = match self.def_of(id).spell.as_ref().and_then(|s| s.targets.first()) {
                         _ if self.def_of(id).reanimating_aura => ty.creature,
+                        Some(_) if self.def_of(id).mana_ext.w4c_control.enchants_permanent => true, // Confiscate
                         Some(f) if f.with_another_aura && self.auras_attached_except(t, Some(id)) == 0 => {
                             false
                         }
@@ -43042,6 +43138,7 @@ impl Game {
                                 || (ty.land && f.lands)
                                 || (ty.planeswalker && f.planeswalkers)
                                 || (ty.artifact && f.artifacts) // Mechanized Production
+                                || (ty.enchantment && f.enchantments) // Steal Enchantment
                         }
                         _ => ty.creature,
                     };

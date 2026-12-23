@@ -955,6 +955,7 @@ impl Game {
                     let entry = (c, self.obj(c).zcc, src, self.obj(src).zcc, p, before);
                     self.lppa.control_while_on_battlefield.push(entry);
                     let turn = self.turn;
+                    self.w4c_control_out_of_combat(c, p); // CR 506.4
                     let o = self.obj_mut(c);
                     o.controller = p;
                     o.since_turn = turn; // CR 302.6
@@ -2322,6 +2323,7 @@ impl Game {
                 keep.push(e);
             } else {
                 let turn = self.turn;
+                self.w4c_control_out_of_combat(id, before); // CR 506.4
                 let o = self.obj_mut(id);
                 o.controller = before;
                 o.since_turn = turn;

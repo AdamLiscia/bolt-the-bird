@@ -155,6 +155,7 @@ impl Game {
                                 .filter(|&a| self.types_of(a).artifact)
                                 .collect();
                             for a in theirs {
+                                self.w4c_control_out_of_combat(a, p); // CR 506.4
                                 let o = self.obj_mut(a);
                                 o.controller = p;
                                 o.since_turn = turn; // CR 302.6

@@ -373,6 +373,8 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// Push 4 core lane control's (game/w4c_control.rs).
+    W4cControl(crate::game::w4c_control::W4cControlCheck),
 }
 
 impl Filter {
@@ -4190,6 +4192,8 @@ pub enum Effect {
     LaneW4cNfill1(crate::game::w4c_nfill1::W4cNfill1Effect),
     /// Push 4 lane "scope": more effects on groups of permanents (game/w4c_scope.rs).
     LaneW4cScope(crate::game::w4c_scope::W4cScopeEffect),
+    /// Push 4 core lane control's effects (changing control): game/w4c_control.rs.
+    LaneW4cControl(crate::game::w4c_control::W4cControlEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5573,6 +5577,8 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Push 4 core lane control's (game/w4c_control.rs).
+    W4cControl(crate::game::w4c_control::W4cControlIf),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6648,6 +6654,15 @@ pub enum When {
     /// "Whenever an artifact you control becomes tapped" (Tezzeret, Betrayer of Flesh's emblem;
     /// game/w4c_nfill1.rs).
     W4cNfill1YourArtifactBecomesTapped,
+    /// "Whenever an opponent gains control of a permanent from you" (Zidane, Tantalus Thief), once for
+    /// each (game/w4c_control.rs).
+    W4cControlOpponentGainsFromYou,
+    /// "Whenever an opponent attacks with one or more creatures" (Tahngarth, First Mate), once
+    /// (game/w4c_control.rs).
+    W4cControlOpponentAttacks,
+    /// "Whenever one or more [subtype]s you control deal combat damage to a player" (Stilt-Man,
+    /// Towering Terror): once for each player, `about` them (game/w4c_control.rs).
+    W4cControlYourSubtypeHitsPlayer(&'static str),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
