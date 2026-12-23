@@ -167475,5 +167475,41 @@
  },
  {
   "token": "monster_role"
+ },
+ {
+  "token": "spirit_2_2_red_menace"
+ },
+ {
+  "token": "alien_warrior_2_2_red"
+ },
+ {
+  "token": "astartes_warrior_2_2_black_menace"
+ },
+ {
+  "token": "new_planet"
+ },
+ {
+  "token": "heartwood"
+ },
+ {
+  "token": "cadet"
+ },
+ {
+  "token": "axe"
+ },
+ {
+  "token": "doombot"
+ },
+ {
+  "token": "beast_4_4_green_trample"
+ },
+ {
+  "token": "mutagen"
+ },
+ {
+  "token": "goblin_1_1_red_haste"
+ },
+ {
+  "token": "plant_1_1_green"
  }
 ]
