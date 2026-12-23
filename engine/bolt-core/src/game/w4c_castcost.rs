@@ -76,6 +76,8 @@ struct Steps {
     /// The creatures tapped for granted conspire, two for each time.
     conspire: Vec<ObjId>,
     conspire_done: bool,
+    /// Cast face down (CR 708.2).
+    face_down: bool,
 }
 
 impl Steps {
@@ -91,6 +93,7 @@ impl Steps {
             casualty_done: false,
             conspire: Vec::new(),
             conspire_done: false,
+            face_down: false,
         }
     }
 }
@@ -303,6 +306,13 @@ impl Game {
 
     /// `mode_affordable` while the next spell may be paid with life; `None` when it's not up to that.
     pub(super) fn w4cc_affordable(&self, p: PlayerId, c: ObjId, mode: CastMode) -> Option<bool> {
+        let noted = self.w4cc_steps(c).is_some_and(|s| s.face_down);
+        if self.w4cc_face_down(c, mode) && !noted && self.w4cc_historic_convoke(p, c) {
+            let s = self.w4cc_steps(c).cloned();
+            let mut s = s.unwrap_or_else(|| Steps::new(c));
+            s.face_down = true;
+            return Some(self.w4cc_payable(p, mode, s));
+        }
         if self.w4cc().next_for_life.is_empty()
             || self.w4cc_steps(c).is_some_and(|s| s.life.is_some())
             || !self.w4cc_life_offered(p, c, mode)
@@ -335,6 +345,7 @@ impl Game {
                 .any(|x| ext(self.def_of(x)).more_mana && !self.lost_abilities(x));
         let known = self.w4ac.castcost.steps.take().filter(|s| s.card == card);
         let mut s = known.unwrap_or_else(|| Steps::new(card));
+        s.face_down = self.w4cc_face_down(card, mode);
         if e.overload_x && mode.alt && !s.x_asked {
             s.x_asked = true;
             self.w4ac.castcost.steps = Some(s);
@@ -389,9 +400,15 @@ impl Game {
         false
     }
 
+    /// Whether `mode` casts `c` face down.
+    fn w4cc_face_down(&self, c: ObjId, mode: CastMode) -> bool {
+        let d = self.def_of(c);
+        mode.alt && d.morph.is_some() && d.alt_cost.is_none()
+    }
+
     /// The types of the spell `c` cast in `mode`.
     fn w4cc_types(&self, c: ObjId, mode: CastMode) -> Types {
-        if mode.alt && self.def_of(c).morph.is_some() {
+        if self.w4cc_face_down(c, mode) {
             return Types {
                 creature: true, // face down (CR 708.2)
                 ..Types::default()
@@ -417,6 +434,7 @@ impl Game {
     /// Whether `c`, cast by `p`, has convoke as their first historic spell this turn.
     pub(super) fn w4cc_historic_convoke(&self, p: PlayerId, c: ObjId) -> bool {
         self.lppc_historic(c)
+            && !self.w4cc_steps(c).is_some_and(|s| s.face_down) // not historic (CR 708.2)
             && self.w4cc_first_this_turn(p, |e| e.2)
             && !self.w4cc_granters(p, |e| e.first_historic_convoke).is_empty()
     }

@@ -1107,6 +1107,8 @@ fn thrill_kill_disciple_squads_for_mana_and_a_card() {
     );
 }
 
+// Cap: with Underworld Breach on the battlefield, Sabin isn't offered Breach's own escape: his blitz
+// from the graveyard uses the engine's one escape slot.
 #[test]
 fn sabin_blitzes_from_the_hand_and_the_graveyard() {
     for from_hand in [true, false] {
@@ -1289,6 +1291,37 @@ fn peri_brown_convokes_the_first_historic_spell() {
     assert_eq!((zone(&g, ring), g.obj(bear).tapped), (Zone::Battlefield, true));
     tap(&mut g, ring);
     assert!(!can(&g, Action::Cast(next)), "only the first");
+}
+
+#[test]
+fn peri_brown_doesnt_convoke_a_face_down_spell() {
+    // CR 708.2: a face-down spell is a 2/2 creature with no name, supertypes or subtypes: not
+    // historic, though Akroma is legendary.
+    let mut g = game2();
+    put(&mut g, 0, "Peri Brown");
+    let bears: Vec<ObjId> = (0..8).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+    let akroma = hand(&mut g, 0, "Akroma, Angel of Fury");
+    leave_each(&mut g, 0, 0);
+    let mountains = named(&g, 0, "Mountain");
+    for &x in &mountains[..2] {
+        g.objects[x.0 as usize].tapped = false;
+    }
+    assert!(
+        !can(&g, Action::CastAlternative(akroma)),
+        "two lands and no convoke for {{3}}"
+    );
+    g.objects[mountains[2].0 as usize].tapped = false;
+    assert!(
+        can(&g, Action::Cast(akroma)),
+        "face up: three {{R}} and five creatures"
+    );
+    act(&mut g, Action::CastAlternative(akroma));
+    settle(&mut g);
+    assert!(g.obj(akroma).face_down && zone(&g, akroma) == Zone::Battlefield);
+    assert!(bears.iter().all(|&x| !g.obj(x).tapped), "the lands paid");
+    // It didn't use up the first historic spell.
+    let ring = hand(&mut g, 0, "Sol Ring");
+    assert!(can(&g, Action::Cast(ring)));
 }
 
 #[test]
