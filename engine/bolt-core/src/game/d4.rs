@@ -686,7 +686,7 @@ impl Game {
                 self.any_graveyard_spells_turn[p] = self.turn;
             }
             SubsystemEffect::DamageManaSpentOnThatSpell(slot) => {
-                let n = item.extra.map_or(0, |s| self.obj(s).mana_spent) as i32;
+                let n = item.extra.map_or(0, |s| self.w4bugs3_trigger_spent(item, s)) as i32;
                 let ok = n > 0 && legal.get(slot as usize).copied().unwrap_or(false);
                 let t = match item.targets.get(slot as usize) {
                     Some(&Chosen::Player(q)) if ok => Some(Target::Player(q)),

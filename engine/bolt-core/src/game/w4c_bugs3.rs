@@ -1,5 +1,6 @@
 //! Push 4, lane bugs3: helpers for rules fixes.
 use super::*;
+use crate::effect::{GrowPcEffect, SubsystemEffect};
 
 impl Game {
     // ---- Item 1: a spell's mana value ----
@@ -483,6 +484,60 @@ impl Game {
             let id = self.phased_out[k].0;
             self.obj_mut(id).deathtouched = false;
         }
+    }
+
+    // ---- The same card cast again while a trigger about its first cast waits ----
+
+    /// `card` is being cast. Triggers still waiting about "that spell" it was before (it was returned
+    /// to its owner's hand in response, say) keep what that spell was, a different object
+    /// (CR 400.7, 608.2h): its mana value or the mana spent on it, as `amount` -1 - n, which no other
+    /// trigger of these effects uses.
+    pub(super) fn w4bugs3_cast_again(&mut self, card: ObjId) {
+        let o = self.obj(card);
+        let (mv, spent) = (o.w4bugs3_spell_mv, o.mana_spent);
+        let was = |i: &StackItem| {
+            let trigger = matches!(i.kind, StackKind::Trigger(_));
+            if !trigger || i.extra != Some(card) || i.amount < 0 {
+                return None;
+            }
+            self.ability_of(i).effects.iter().find_map(|e| match e {
+                Effect::Cascade
+                | Effect::RevealTopMvMayCastOneFree
+                | Effect::SearchCreatureLesserManaValue
+                | Effect::CreateTokenXxTriggeringSpellManaValue { .. }
+                | Effect::GrowPc(
+                    GrowPcEffect::DiscoverSpellManaValue | GrowPcEffect::TokensPerSpellManaValue { .. },
+                ) => Some(mv),
+                Effect::IncrementSelf | Effect::Subsystem(SubsystemEffect::DamageManaSpentOnThatSpell(_)) => {
+                    Some(spent)
+                }
+                _ => None,
+            })
+        };
+        let on_stack: Vec<Option<u32>> = self.items.iter().map(was).collect();
+        let waiting: Vec<Option<u32>> = self.triggered.iter().map(was).collect();
+        for (i, n) in self.items.iter_mut().zip(on_stack) {
+            i.amount = n.map_or(i.amount, |n| -1 - n as i32);
+        }
+        for (i, n) in self.triggered.iter_mut().zip(waiting) {
+            i.amount = n.map_or(i.amount, |n| -1 - n as i32);
+        }
+    }
+
+    /// The mana value of `spell`, which the trigger `item` is about (`w4bugs3_cast_again`).
+    pub(super) fn w4bugs3_trigger_mv(&self, item: &StackItem, spell: ObjId) -> u32 {
+        if item.amount < 0 {
+            return (-1 - item.amount) as u32;
+        }
+        self.w4bugs3_spell_mv(spell)
+    }
+
+    /// The mana spent on `spell`, which the trigger `item` is about (`w4bugs3_cast_again`).
+    pub(super) fn w4bugs3_trigger_spent(&self, item: &StackItem, spell: ObjId) -> u32 {
+        if item.amount < 0 {
+            return (-1 - item.amount) as u32;
+        }
+        self.obj(spell).mana_spent
     }
 }
 

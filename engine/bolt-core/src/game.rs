@@ -20384,6 +20384,7 @@ impl Game {
         }
         // "That spell's mana value" (game/w4c_bugs3.rs).
         let spell_mv = self.w4bugs3_item_mv(&item);
+        self.w4bugs3_cast_again(card);
         self.obj_mut(card).w4bugs3_spell_mv = spell_mv;
         // Buyback—sacrifice N permanents of a subtype (Walk the Aeons): tapped ones first.
         if let (true, Some((sub, n))) = (item.kicked, self.def_of(card).buyback_sacrifice) {
@@ -31283,7 +31284,7 @@ impl Game {
             }
             Effect::SearchCreatureLesserManaValue => {
                 if let Some(spell) = item.extra {
-                    let mv = self.w4bugs3_spell_mv(spell); // Vivien (CR 202.3e)
+                    let mv = self.w4bugs3_trigger_mv(item, spell); // Vivien (CR 202.3e)
                     if mv > 0 {
                         let what = SearchFor::CreatureMvAtMost(mv - 1);
                         self.ask(
@@ -32642,7 +32643,7 @@ impl Game {
             Effect::CreateTokenXxTriggeringSpellManaValue { def } => {
                 if let Some(spell) = item.extra {
                     // X counts on the stack (CR 202.3e), and as it was cast if it's gone since.
-                    let mv = self.w4bugs3_spell_mv(spell) as i32;
+                    let mv = self.w4bugs3_trigger_mv(item, spell) as i32;
                     self.create_token(item.controller, def);
                     for t in self.last_created.clone() {
                         self.obj_mut(t).copy_base_pt = Some((mv, mv));
@@ -34381,7 +34382,7 @@ impl Game {
             }
             Effect::IncrementSelf => {
                 if let Some(spell) = item.extra {
-                    let spent = self.obj(spell).mana_spent as i32;
+                    let spent = self.w4bugs3_trigger_spent(item, spell) as i32;
                     if self.obj(src).zone == Zone::Battlefield
                         && (spent > self.power(src) || spent > self.toughness(src))
                     {
@@ -35727,7 +35728,7 @@ impl Game {
                 let Some(spell) = item.extra else {
                     return;
                 };
-                let mv = self.w4bugs3_spell_mv(spell); // CR 702.85a, 202.3e
+                let mv = self.w4bugs3_trigger_mv(item, spell); // CR 702.85a, 202.3e
                 let p = item.controller;
                 let mut exiled = Vec::new();
                 let mut hit = None;
@@ -35758,7 +35759,7 @@ impl Game {
                 let Some(spell) = item.extra else {
                     return;
                 };
-                let mv = self.w4bugs3_spell_mv(spell); // as it was cast, if it's gone since (CR 608.2h)
+                let mv = self.w4bugs3_trigger_mv(item, spell); // as it was cast, if it's gone since (CR 608.2h)
                 let p = item.controller;
                 let (mut hits, mut rest) = (Vec::new(), Vec::new());
                 for _ in 0..mv {

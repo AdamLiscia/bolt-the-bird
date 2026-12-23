@@ -290,7 +290,7 @@ impl Game {
                 let Some(s) = item.extra else {
                     return;
                 };
-                let mv = self.w4bugs3_spell_mv(s); // as it was cast, if it's gone since (CR 608.2h)
+                let mv = self.w4bugs3_trigger_mv(item, s); // as it was cast, if it's gone since (CR 608.2h)
                 self.discover(p, mv);
             }
             GrowPcEffect::CounterThenSpentIfWizard(slot) => {
