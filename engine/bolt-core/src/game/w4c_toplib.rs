@@ -5,14 +5,19 @@
 //! # Rules
 //! - Moonlight Bargain: each card is decided on its own, one payment of 2 life for each kept (CR
 //!   119.4: only with 2 life or more, and never while the life total can't change).
+//! - Mayael: a power the card defines itself (`*`) is counted in the library too (CR 208.2a), what it
+//!   only gets on the battlefield isn't.
 //! - Predict: naming comes before the mill (CR 608.2c). The names offered are those of cards the
 //!   player can see, and of their own library if that's the one milled; `No` is any other name. A card
-//!   milled is looked at in whichever zone it went to (CR 701.17c).
+//!   milled is looked at in whichever zone it went to (CR 701.17c). A name from the library is
+//!   offered by a stand-in object (zone `Gone`), never by the card itself: picking from the library's
+//!   own cards would tell `Game::determinize` to leave each where it is, and so what is on top.
 //! - Technomancer: the cards enter together (CR 603.6a), any in the graveyard as this resolves, the
 //!   just milled ones included.
-//! - Strata Scythe: the exiled card is remembered as `Object::hideaway` (as Extraplanar Lens's), and
-//!   counts only while it's in exile. The lands counted are everyone's.
-//! - Scattering Stroke: the mana comes from a delayed triggered ability (CR 603.7), which uses the
+//! - Strata Scythe: the exiled card is remembered in `Game::exiled_with`, for this Scythe only (CR
+//!   400.7), and counts only while it's in exile. The lands counted are everyone's.
+//! - Scattering Stroke: an Adventure, Omen or split card counts by the half it was cast as (CR 716.3b,
+//!   721.3b, 202.3d); the mana comes from a delayed triggered ability (CR 603.7), which uses the
 //!   stack, at the start of the player's next main phase, whichever one that is.
 //!
 //! Hooks in game.rs run only in a game with a card that needs them ([`W4cToplibState::on`]), or while
@@ -94,6 +99,8 @@ pub struct W4cToplibState {
     name: Option<String>,
     mana_value: i32,
     next_main: Vec<NextMain>,
+    /// Predict's stand-ins for names in a library, kept for the next one.
+    stand_ins: Vec<ObjId>,
 }
 
 impl Game {
@@ -147,9 +154,10 @@ impl Game {
             W4cToplibEffect::ImprintFound => {
                 for c in std::mem::take(&mut self.lppd.held) {
                     self.move_to(c, Zone::Exile);
-                    let same = self.obj(src).zone == Zone::Battlefield && self.still_same_source(item);
-                    if same && self.obj(c).zone == Zone::Exile {
-                        self.obj_mut(src).hideaway = Some(c);
+                    if self.obj(c).zone == Zone::Exile {
+                        let scythe = item.source_zcc.unwrap_or(self.obj(src).zcc);
+                        let zcc = self.obj(c).zcc;
+                        self.exiled_with.push((src, scythe, c, zcc));
                     }
                 }
             }
@@ -185,9 +193,7 @@ impl Game {
             W4cToplibEffect::NoteManaValue(slot) => {
                 self.w4c_toplib.mana_value = 0;
                 if let Some(c) = Game::slot_object(item, legal, slot) {
-                    let cost = self.def_of(c).cost;
-                    let x = u32::from(self.obj(c).x) * u32::from(cost.x); // CR 202.3e
-                    self.w4c_toplib.mana_value = (cost.mana_value() + x) as i32;
+                    self.w4c_toplib.mana_value = self.w4c_toplib_spell_mv(c) as i32;
                 }
             }
             W4cToplibEffect::AtNextMain { trigger } => {
@@ -228,20 +234,132 @@ impl Game {
     }
 
     /// One card for each name `p` can offer, by name (a library's order isn't given away).
-    fn w4c_toplib_names(&self, p: PlayerId, own_library: bool) -> Vec<ObjId> {
-        let mut cards: Vec<ObjId> = Vec::new();
-        if own_library {
-            cards.extend(&self.players[p].library);
-        }
-        cards.extend(&self.players[p].hand);
+    fn w4c_toplib_names(&mut self, p: PlayerId, own_library: bool) -> Vec<ObjId> {
+        let mut cards: Vec<ObjId> = self.players[p].hand.clone();
         for q in 0..self.n_players() {
             cards.extend(&self.players[q].graveyard);
         }
         let shown = |&&c: &&ObjId| !self.is_token(c) && !self.obj(c).face_down;
-        cards.extend(self.battlefield.iter().filter(shown));
+        let public = [&self.battlefield, &self.exile, &self.stack, &self.command];
+        cards.extend(public.into_iter().flatten().filter(shown));
+        if own_library {
+            self.w4c_toplib_stand_ins(p, &mut cards);
+        }
         cards.sort_by(|&a, &b| self.def_of(a).name.cmp(&self.def_of(b).name));
         cards.dedup_by(|a, b| self.def_of(*a).name == self.def_of(*b).name);
         cards
+    }
+
+    /// Adds an object of zone `Gone` for each name in `p`'s library, and of `p`'s cards that are face
+    /// down (that one is missing from the library would tell what it is), that `cards` doesn't have yet.
+    fn w4c_toplib_stand_ins(&mut self, p: PlayerId, cards: &mut Vec<ObjId>) {
+        let own = self.objects.iter().filter(|o| {
+            o.owner == p
+                && (o.zone == Zone::Library
+                    || (o.face_down && matches!(o.zone, Zone::Exile | Zone::Battlefield | Zone::Stack)))
+                && !self.is_token(o.id)
+        });
+        let mut defs: Vec<usize> = own.map(|o| o.printed_def.unwrap_or(o.def)).collect();
+        defs.sort_unstable();
+        defs.dedup();
+        for def in defs {
+            let there = cards.iter().any(|&c| self.def_of(c).name == self.defs[def].name);
+            if there {
+                continue;
+            }
+            let kept = self.w4c_toplib.stand_ins.iter().copied();
+            let kept = kept.filter(|&c| self.obj(c).def == def).last();
+            let c = kept.unwrap_or_else(|| {
+                let c = self.add_card(p, def, Zone::Gone);
+                self.w4c_toplib.stand_ins.push(c);
+                c
+            });
+            cards.push(c);
+        }
+    }
+
+    /// The mana value of the spell `c` on the stack, or the one it had, by the half it was cast as (CR
+    /// 716.3b, 721.3b, 202.3d) and its X counted (CR 202.3e).
+    pub(super) fn w4c_toplib_spell_mv(&self, c: ObjId) -> u32 {
+        let spell =
+            |i: &&StackItem| i.source == c && matches!(i.kind, StackKind::Spell | StackKind::SpellCopy);
+        let here = self.items.iter().rev().find(spell);
+        let Some(i) = here.or_else(|| self.cast_snapshots.iter().rev().find(|i| i.source == c)) else {
+            return self.def_of(c).cost.mana_value();
+        };
+        let cost = match &self.def_of(c).omen {
+            Some(o) if i.mode == Some(OMEN_MODE) => o.cost,
+            _ => self.cast_mana_cost(i),
+        };
+        cost.mana_value() + u32::from(cost.x) * u32::from(i.x)
+    }
+
+    /// The power of the card `c`, which isn't on the battlefield: what it says itself in place of `*` is
+    /// counted (CR 208.2a, 604.3), what it "gets" isn't. "You" is its owner.
+    fn w4c_toplib_defined_power(&self, c: ObjId) -> i32 {
+        let base = self.base_pt(c).0;
+        let d = self.def_of(c);
+        if !d.zones.w4c_toplib_star {
+            return base;
+        }
+        let p = self.obj(c).owner;
+        let mut n = self.lpv_power_bonus(c);
+        if self.grpd.on {
+            n += self.grpd12_pt_bonus(c); // Tarmogoyf
+        }
+        if d.pt_opponents_graveyards {
+            let theirs = self.opponents(p).map(|q| self.players[q].graveyard.len());
+            n += theirs.sum::<usize>() as i32;
+        }
+        if d.pt_lands {
+            n += self.w4c_toplib_count(p, c, Scale::PerLandYouControl);
+        }
+        if d.pt_hand_size {
+            n += self.players[p].hand.len() as i32;
+        }
+        if d.pt_half_highest_opponent_life {
+            let most = self.opponents(p).map(|q| self.players[q].life).max();
+            n += (most.unwrap_or(0).max(0) + 1) / 2;
+        }
+        if d.lp_q.pt_controller_life {
+            n += self.players[p].life;
+        }
+        for s in d
+            .statics
+            .iter()
+            .filter(|s| s.scope == Scope::This && s.condition.is_none())
+        {
+            if let Some(scale) = s.scale {
+                n += s.power * self.w4c_toplib_count(p, c, scale);
+            }
+        }
+        base + n
+    }
+
+    /// The counts the live cards with a `*` use, for `c`, a card of `p`'s.
+    fn w4c_toplib_count(&self, p: PlayerId, c: ObjId, scale: Scale) -> i32 {
+        let mine = |f: &dyn Fn(ObjId) -> bool| self.permanents(p).filter(|&x| f(x)).count();
+        let n = match scale {
+            Scale::PerLandYouControl => mine(&|x| self.types_of(x).land),
+            Scale::PerCreatureYouControl => mine(&|x| self.types_of(x).creature),
+            Scale::PerArtifactYouControl => mine(&|x| self.types_of(x).artifact),
+            Scale::PerYouControlSubtype(sub) => mine(&|x| self.has_subtype(x, sub)),
+            Scale::PerColorAmongYourPermanents => (0..5)
+                .filter(|&k| self.permanents(p).any(|x| self.colors_of(x)[k]))
+                .count(),
+            Scale::PerCardInAllHands => self.players.iter().map(|pl| pl.hand.len()).sum(),
+            Scale::PerCardInAllGraveyards => self.players.iter().map(|pl| pl.graveyard.len()).sum(),
+            Scale::PerCreatureCardInAllGraveyards => self.lpp_creature_cards_in_graveyards(),
+            Scale::LpPaInstantSorceryInYourGraveyard => {
+                let mut types = self.players[p].graveyard.iter().map(|&x| self.def_of(x).types);
+                types.by_ref().filter(|t| t.instant || t.sorcery).count()
+            }
+            Scale::LpNCreatureCardsInAllGraveyards | Scale::LpNCrabsOozesHorrorsYouControl => {
+                self.lpn_scale(scale, c)
+            }
+            _ => 0, // a number that can't be determined is 0 (CR 208.2a)
+        };
+        n as i32
     }
 
     fn w4c_toplib_ask(&mut self, player: PlayerId, cards: Vec<ObjId>, ask: W4cToplibAsk) {
@@ -284,7 +402,7 @@ impl Game {
         }
         let d = self.def_of(c);
         match now.ask {
-            W4cToplibAsk::CreaturePower(n) => d.types.creature && self.base_pt(c).0 >= n,
+            W4cToplibAsk::CreaturePower(n) => d.types.creature && self.w4c_toplib_defined_power(c) >= n,
             W4cToplibAsk::PayLifeToKeep(n) => {
                 self.players[now.player].life >= n && !self.life_locked(now.player)
             }
@@ -387,8 +505,11 @@ impl Game {
     /// `Scale::W4cToplibLandsNamedAsImprinted`: the lands on the battlefield with the name of the card
     /// exiled with `src`.
     pub(super) fn w4c_toplib_scale(&self, src: ObjId) -> usize {
-        let imprinted = self.obj(src).hideaway;
-        let Some(c) = imprinted.filter(|&c| self.obj(c).zone == Zone::Exile) else {
+        let zcc = self.obj(src).zcc;
+        let imprinted = self.exiled_with.iter().rev().find(|&&(s, z, c, cz)| {
+            (s, z) == (src, zcc) && self.obj(c).zone == Zone::Exile && self.obj(c).zcc == cz
+        });
+        let Some(&(_, _, c, _)) = imprinted else {
             return 0;
         };
         let name = &self.def_of(c).name;

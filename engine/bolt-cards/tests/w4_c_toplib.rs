@@ -13,7 +13,6 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
-use bolt_core::{Effect, W4cBecomeEffect, W4cBecomeForm, W4cBecomePt, W4cBecomeWho};
 use common::{act, obj, resolve_all};
 
 fn cid(name: &str) -> usize {
@@ -591,13 +590,17 @@ fn predict_draws_two_when_the_named_card_is_milled() {
     act(&mut g, Action::Target(Target::Player(0)));
     run(&mut g, |g| {
         let v = offered(g).expect("a name");
+        assert!(
+            v.iter().all(|x| !g.players[0].library.contains(x)),
+            "no card of the library"
+        );
         let mut names: Vec<&str> = v.iter().map(|&x| g.def_of(x).name.as_str()).collect();
         assert!(names.contains(&"Forest"), "your own library");
         let n = names.len();
         names.sort();
         names.dedup();
         assert_eq!(names.len(), n, "each name once");
-        Action::Pick(bolt)
+        say(g, "Lightning Bolt")
     });
     assert_eq!(zone(&g, bolt), Zone::Graveyard);
     assert_eq!(g.players[0].hand.len(), before - 1 + 2);
@@ -814,4 +817,270 @@ fn technomancer_may_return_nothing() {
     cast_with(&mut g, c, no_or_first);
     assert_eq!(zone(&g, thopter), Zone::Graveyard);
     assert_eq!(g.players[0].graveyard.len(), 4, "three milled");
+}
+
+/// The names on offer in Predict's question.
+fn names_offered(g: &Game) -> Vec<String> {
+    let v = offered(g).expect("a name");
+    v.iter().map(|&x| g.def_of(x).name.clone()).collect()
+}
+
+/// Names the first card offered with this name, or says one that isn't on the list.
+fn say(g: &Game, name: &str) -> Action {
+    let v = offered(g).expect("a name");
+    let of = |x: &&ObjId| g.def_of(**x).name == name;
+    v.iter().find(of).map_or(Action::No, |&x| Action::Pick(x))
+}
+
+/// Seat 0 casts Predict on seat `q`; its question is waiting.
+fn predict(g: &mut Game, q: usize) {
+    let c = hand(g, 0, "Predict");
+    act(g, Action::Cast(c));
+    act(g, Action::Target(Target::Player(q)));
+    while offered(g).is_none() {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn predict_doesnt_give_away_which_card_is_on_top() {
+    let mut g = game2();
+    g.players[0].library.clear();
+    let cards = [
+        "Llanowar Elves",
+        "Sol Ring",
+        "Colossal Dreadmaw",
+        "Ornithopter",
+        "Wurmcoil Engine",
+        "Lightning Bolt",
+    ];
+    for name in cards {
+        library(&mut g, 0, name);
+    }
+    predict(&mut g, 0);
+    let names = names_offered(&g);
+    for name in cards {
+        assert!(names.contains(&name.to_string()), "{name} is in your library");
+    }
+    let on_offer = offered(&g).expect("a name");
+    assert!(on_offer.iter().all(|&x| zone(&g, x) != Zone::Library));
+    g.check_invariants().expect("a consistent game");
+    // In what the player imagines, any of them may be on top, and the question is the same.
+    let mut tops = Vec::new();
+    for seed in 0..40 {
+        let mut h = g.clone();
+        h.determinize(0, seed);
+        assert_eq!(h.legal_actions(), g.legal_actions());
+        assert_eq!(names_offered(&h), names);
+        let top = *h.players[0].library.last().expect("a card");
+        tops.push(h.def_of(top).name.clone());
+    }
+    tops.sort();
+    tops.dedup();
+    assert!(tops.len() > 3, "always the same cards on top: {tops:?}");
+}
+
+#[test]
+fn predict_asked_twice_makes_no_new_objects() {
+    let mut g = game2();
+    for name in ["Sol Ring", "Wurmcoil Engine", "Ornithopter"] {
+        library(&mut g, 0, name);
+    }
+    predict(&mut g, 0);
+    let no = Action::No;
+    act(&mut g, no);
+    settle(&mut g);
+    let before = g.objects.len();
+    predict(&mut g, 0);
+    assert!(names_offered(&g).contains(&"Sol Ring".to_string()));
+    assert_eq!(g.objects.len(), before + 1, "only the second Predict");
+}
+
+#[test]
+fn predict_offers_names_from_every_public_zone() {
+    let mut g = game_n(4);
+    g.add_card(1, cid("Sol Ring"), Zone::Exile);
+    let hidden = g.add_card(2, cid("Wurmcoil Engine"), Zone::Exile);
+    g.objects[hidden.0 as usize].face_down = true;
+    let top = library(&mut g, 2, "Sol Ring");
+    let spell = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(spell));
+    act(&mut g, Action::Target(Target::Player(3)));
+    predict(&mut g, 2);
+    let names = names_offered(&g);
+    for name in ["Sol Ring", "Lightning Bolt", "Predict", "Ms. Bumbleflower"] {
+        assert!(names.contains(&name.to_string()), "{name}: {names:?}");
+    }
+    assert!(!names.contains(&"Wurmcoil Engine".to_string()), "face down");
+    let before = g.players[0].hand.len();
+    let answer = say(&g, "Sol Ring");
+    act(&mut g, answer);
+    settle(&mut g);
+    assert_eq!(zone(&g, top), Zone::Graveyard);
+    assert_eq!(g.players[0].hand.len(), before + 2);
+}
+
+#[test]
+fn mayael_counts_a_power_that_is_defined_by_the_card() {
+    let mut g = multi(4);
+    let mayael = put(&mut g, 0, "Mayael the Anima");
+    // 25 lands; the opponents have 40 life and you have 40.
+    let lands = library(&mut g, 0, "Cultivator Colossus");
+    let same = library(&mut g, 0, "Molimo, Maro-Sorcerer");
+    let life = library(&mut g, 0, "Serra Avatar");
+    // These only get bigger on the battlefield (CR 604.3a).
+    library(&mut g, 0, "Zell Dincht");
+    for _ in 0..6 {
+        graveyard(&mut g, 0, "Grizzly Bears");
+    }
+    library(&mut g, 0, "Jarad, Golgari Lich Lord");
+    let mut seen = Vec::new();
+    let mut answer = take(vec![same]);
+    activate(&mut g, mayael, 0, |g| {
+        if let Some(v) = offered(g) {
+            seen = v;
+        }
+        answer(g)
+    });
+    assert_eq!(seen, sorted(vec![lands, same, life]));
+    assert_eq!(zone(&g, same), Zone::Battlefield);
+    assert_eq!(pt(&g, same), (25, 25));
+}
+
+#[test]
+fn mayael_reads_a_defined_power_that_is_too_small() {
+    let mut g = game_with(2, 1);
+    for _ in 0..3 {
+        put(&mut g, 0, "Sol Ring");
+    }
+    let mayael = put(&mut g, 0, "Mayael the Anima");
+    let big = library(&mut g, 0, "Molimo, Maro-Sorcerer");
+    library(&mut g, 0, "Mortivore");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    let mut seen = Vec::new();
+    activate(&mut g, mayael, 0, |g| {
+        if let Some(v) = offered(g) {
+            seen = v;
+        }
+        no_or_first(g)
+    });
+    assert_eq!(
+        seen,
+        vec![big],
+        "five lands, and one creature card in a graveyard"
+    );
+}
+
+/// Seat 0 counters its own Adventure, cast from `card`, and wins the clash. The mana in the next main
+/// phase.
+fn stroke_on_the_adventure_of(card: &str) -> usize {
+    let mut g = game_with(2, 9);
+    library(&mut g, 0, "Wurmcoil Engine");
+    library(&mut g, 1, "Grizzly Bears");
+    let spell = hand(&mut g, 0, card);
+    let c = hand(&mut g, 0, "Scattering Stroke");
+    act(&mut g, Action::CastOmen(spell));
+    act(&mut g, Action::Cast(c));
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::Target(at(spell)));
+    }
+    run(&mut g, clash_with(1));
+    assert_eq!(zone(&g, spell), Zone::Graveyard);
+    advance(&mut g, |g| matches!(g.pending, Pending::Decide(0)));
+    act(&mut g, Action::Yes);
+    run(&mut g, yes_or_first);
+    g.players[0].pool.len()
+}
+
+#[test]
+fn scattering_stroke_counts_the_half_that_was_cast() {
+    // CR 716.3b: {2}{G}, not Beanstalk Giant's {6}{G}; {3}{W}{W}, not Realm-Cloaked Giant's {5}{W}{W}.
+    assert_eq!(
+        stroke_on_the_adventure_of("Beanstalk Giant // Fertile Footsteps"),
+        3
+    );
+    assert_eq!(stroke_on_the_adventure_of("Realm-Cloaked Giant // Cast Off"), 5);
+}
+
+#[test]
+fn reject_imperfection_counts_the_half_that_was_cast() {
+    for (card, proliferated) in [
+        ("Beanstalk Giant // Fertile Footsteps", true),
+        ("Realm-Cloaked Giant // Cast Off", false),
+    ] {
+        let mut g = game_with(2, 9);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        g.objects[bear.0 as usize].counters = 1;
+        let spell = hand(&mut g, 0, card);
+        let c = hand(&mut g, 0, "Reject Imperfection");
+        act(&mut g, Action::CastOmen(spell));
+        act(&mut g, Action::Cast(c));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            [Action::Target(at(spell)), Action::Pick(bear)]
+                .into_iter()
+                .find(|a| l.contains(a))
+                .unwrap_or_else(|| yes_or_first(g))
+        });
+        assert_eq!(zone(&g, spell), Zone::Graveyard);
+        assert_eq!(o(&g, bear).counters, 1 + i32::from(proliferated), "{card}");
+    }
+}
+
+#[test]
+fn zaffai_counts_the_half_that_was_cast() {
+    for (card, elementals) in [
+        ("Beanstalk Giant // Fertile Footsteps", 0),
+        ("Realm-Cloaked Giant // Cast Off", 1),
+    ] {
+        let mut g = game_with(2, 9);
+        put(&mut g, 0, "Zaffai, Thunder Conductor");
+        let spell = hand(&mut g, 0, card);
+        act(&mut g, Action::CastOmen(spell));
+        // The trigger resolves first, before Cast Off destroys the token.
+        while g.items.len() > 1 || !matches!(g.pending, Pending::Priority(_)) {
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&g),
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(tokens(&g, 0, "Elemental").len(), elementals, "{card}");
+    }
+}
+
+#[test]
+fn strata_scythe_forgets_its_card_when_it_leaves() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let swamp = library(&mut g, 0, "Swamp");
+    let c = hand(&mut g, 0, "Strata Scythe");
+    cast_with(&mut g, c, take(vec![swamp]));
+    wear(&mut g, c, bear);
+    assert_eq!(pt(&g, bear), (12, 12));
+    let wisp = hand(&mut g, 0, "Flickerwisp");
+    cast_with(&mut g, wisp, pick(vec![at(c)]));
+    assert_eq!(zone(&g, c), Zone::Exile);
+    advance(&mut g, |g| zone(g, c) == Zone::Battlefield);
+    // A new object, with nothing exiled yet (CR 400.7), and nothing found this time.
+    wear(&mut g, c, bear);
+    assert_eq!(pt(&g, bear), (2, 2));
+    run(&mut g, no_or_first);
+    assert_eq!(pt(&g, bear), (2, 2));
+}
+
+#[test]
+fn predict_says_nothing_about_an_opponents_library() {
+    // The same names whatever is in the library of the opponent it targets.
+    let names = |cards: &[&str]| {
+        let mut g = game_n(4);
+        for name in cards {
+            library(&mut g, 2, name);
+        }
+        predict(&mut g, 2);
+        names_offered(&g)
+    };
+    let with = names(&["Wurmcoil Engine", "Colossal Dreadmaw"]);
+    assert!(!with.contains(&"Wurmcoil Engine".to_string()));
+    assert_eq!(with, names(&[]));
 }

@@ -328,13 +328,7 @@ impl Game {
 
     /// The mana value of the spell `id` on the stack, X included (CR 202.3e).
     fn grpd_spell_mv(&self, id: ObjId) -> u32 {
-        let cost = self.def_of(id).cost;
-        let x = self
-            .items
-            .iter()
-            .find(|i| i.kind == StackKind::Spell && i.source == id)
-            .map_or(0, |i| i.x);
-        cost.mana_value() + cost.x as u32 * x as u32
+        self.w4c_toplib_spell_mv(id) // by the half it was cast as (game/w4c_toplib.rs)
     }
 
     /// The players still in the game in turn order, starting with `p` (CR 101.4).

@@ -1723,21 +1723,7 @@ impl Game {
 
     /// The mana value of a spell on the stack, or the one it had (its X counted, CR 202.3e).
     fn w3cg_spell_mv(&self, c: ObjId) -> u32 {
-        let x = self
-            .items
-            .iter()
-            .rev()
-            .find(|i| i.source == c && matches!(i.kind, StackKind::Spell | StackKind::SpellCopy))
-            .map(|i| i.x as u32)
-            .or_else(|| {
-                self.cast_snapshots
-                    .iter()
-                    .rev()
-                    .find(|s| s.source == c)
-                    .map(|s| s.x as u32)
-            });
-        let cost = self.def_of(c).cost;
-        cost.mana_value() + cost.x as u32 * x.unwrap_or(0)
+        self.w4c_toplib_spell_mv(c) // by the half it was cast as (game/w4c_toplib.rs)
     }
 
     /// Neverwinter Hydra's dice, as `x` enters.

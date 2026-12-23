@@ -806,6 +806,8 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
                 .map(|l| format!("Back: {l}")),
         );
     }
+    let star = |s: &Option<String>| s.as_deref().is_some_and(|s| s.contains('*'));
+    def.zones.w4c_toplib_star = star(&o.power) || star(&o.toughness); // game/w4c_toplib.rs
     let mut claimed = rest.is_empty();
     if let Some(s) = scripts::script(&o.name) {
         if s.lines == rest.as_slice() {

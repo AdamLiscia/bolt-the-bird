@@ -3439,6 +3439,9 @@ pub struct ZonesExt {
     pub lpn_creatures_you_control_have: Vec<Activated>,
     /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
     pub w3c_e: crate::game::w3c_e::W3cEExt,
+    /// Push 4, lane toplib: its printed power or toughness has a `*`, so the card itself defines it, in
+    /// every zone (CR 208.2a; game/w4c_toplib.rs).
+    pub w4c_toplib_star: bool,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove
