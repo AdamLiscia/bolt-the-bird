@@ -6664,6 +6664,10 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Only as a delayed trigger (`Effect::DelayedThisTurn`): "Whenever a creature you control deals
+    /// combat damage to a player this turn, time travel" (The Girl in the Fireplace; the effect is part
+    /// of it: game/w4c_fill10.rs).
+    W4cFill10YoursHitsAPlayerThisTurn,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

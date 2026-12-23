@@ -139,6 +139,8 @@ pub enum W4cSuspendIf {
 pub enum W4cSuspendTrigger {
     Upkeep,
     LastRemoved,
+    /// "Time travel", of a delayed trigger (The Girl in the Fireplace, game/w4c_fill10.rs).
+    Travel,
 }
 
 /// What a [`LpPbWhy::W4cSuspend`] question is for.
@@ -212,10 +214,12 @@ pub struct W4cSuspendState {
 pub(super) fn w4c_suspend_ability(t: W4cSuspendTrigger) -> &'static Ability {
     static UPKEEP: std::sync::OnceLock<Ability> = std::sync::OnceLock::new();
     static LAST: std::sync::OnceLock<Ability> = std::sync::OnceLock::new();
+    static TRAVEL: std::sync::OnceLock<Ability> = std::sync::OnceLock::new();
     let make = |e| Ability::new(Vec::new(), vec![Effect::LaneW4cSuspend(e)]);
     match t {
         W4cSuspendTrigger::Upkeep => UPKEEP.get_or_init(|| make(W4cSuspendEffect::UpkeepTick)),
         W4cSuspendTrigger::LastRemoved => LAST.get_or_init(|| make(W4cSuspendEffect::LastRemoved)),
+        W4cSuspendTrigger::Travel => TRAVEL.get_or_init(|| make(W4cSuspendEffect::TimeTravel(1))),
     }
 }
 

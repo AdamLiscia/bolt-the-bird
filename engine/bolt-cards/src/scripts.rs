@@ -2120,6 +2120,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "assassin_1_1_black_lose",         // Vraska the Unseen
     "elemental_shaman_3_1_red_haste",  // Hostility
     "samurai_2_2_white_double_strike", // The Eternal Wanderer
+    "horse_2_2_white_horsemanship",    // The Girl in the Fireplace
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4256,6 +4257,7 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             let upkeep = When::Upkeep { your_turn_only: true };
             on(&mut t, upkeep, vec![], vec![Effect::VanishingTick]);
             t.gr_pd.prevent_all_damage_to_self = true;
+            t.mana_ext.w4c_suspend.card = true; // its last counter's sacrifice is a trigger (CR 702.63a)
             Some(t)
         }
         // Dinosaurs on a Spaceship (lane suspend): a 2/2 red and white Dinosaur creature token with flying
@@ -4867,6 +4869,27 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::DOUBLE_STRIKE,
             [true, false, false, false, false],
         )),
+        // The Girl in the Fireplace: a 2/2 white Horse creature token with "Doctors you control have
+        // horsemanship.".
+        "horse_2_2_white_horsemanship" => {
+            let mut t = token(
+                "Horse",
+                "Horse",
+                2,
+                2,
+                Keywords::NONE,
+                [true, false, false, false, false],
+            );
+            let doctors = bolt_core::W4cRestrictWho::that(
+                bolt_core::W4cRestrictWhose::Yours,
+                bolt_core::W4cRestrictWhich::Subtype("Doctor"),
+            );
+            t.mana_ext.w4c_restrict.rules.push((
+                bolt_core::W4cRestrictWhen::Always,
+                bolt_core::W4cRestrictRule::Horsemanship(doctors),
+            ));
+            Some(t)
+        }
         _ => None,
     }
 }
@@ -5532,6 +5555,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_p11::script(name))
         .or_else(|| w4_c_casting::script(name))
         .or_else(|| w4_c_suspend::script(name))
+        .or_else(|| w4_c_fill10::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -6007,6 +6031,8 @@ mod w4_c_casting;
 pub use w4_c_casting::W4_C_CASTING_SCRIPTED;
 mod w4_c_suspend;
 pub use w4_c_suspend::W4_C_SUSPEND_SCRIPTED;
+mod w4_c_fill10;
+pub use w4_c_fill10::W4_C_FILL10_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -9902,6 +9928,7 @@ mod one_script_per_card {
             ("w4_c_p11", W4_C_P11_SCRIPTED),
             ("w4_c_casting", W4_C_CASTING_SCRIPTED),
             ("w4_c_suspend", W4_C_SUSPEND_SCRIPTED),
+            ("w4_c_fill10", W4_C_FILL10_SCRIPTED),
         ]
     }
 

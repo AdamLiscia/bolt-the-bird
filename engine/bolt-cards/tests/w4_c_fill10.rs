@@ -471,7 +471,8 @@ fn a_doctor_with_horsemanship_can_block_one() {
         let (mut g, _) = saga_at(n, 1);
         let doctor = put(&mut g, 0, "Indelicate Healer");
         // Seat 1's own Horse gives it to seat 1's Doctor.
-        token(&mut g, 1, "Horse");
+        let horse = g.obj(tokens(&g, 0, "Horse")[0]).def;
+        g.add_card(1, horse, Zone::Battlefield);
         let bear = put(&mut g, 1, "Grizzly Bears");
         let their_doctor = put(&mut g, 1, "Indelicate Healer");
         to_blocks(&mut g, &[doctor]);

@@ -176,6 +176,8 @@ pub mod oa;
 pub mod w4c_casting;
 // Push 4, lane suspend: suspend, vanishing, time counters, time travel.
 pub mod w4c_suspend;
+// Push 4 core, lane fill10: The Girl in the Fireplace's chapter III.
+mod w4c_fill10;
 // Push 4 core, lane restrict: rules on attacking, blocking, casting and drawing.
 pub mod w4c_restrict;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
@@ -42094,6 +42096,7 @@ impl Game {
             }
             let b = self.triggered.len();
             self.fire(controller, When::YourCreatureDealsCombatDamageToPlayer, None);
+            self.w4c_fill10_hit(a); // The Girl in the Fireplace (game/w4c_fill10.rs)
             if self.n_players() > 2 {
                 let q = self.defending_player(a);
                 for t in &mut self.triggered[b..] {
