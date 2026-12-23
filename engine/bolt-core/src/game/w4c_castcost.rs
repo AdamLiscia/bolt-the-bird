@@ -341,7 +341,19 @@ impl Game {
             || (d.mana_ext.foretell.is_some() && self.foretold_cast(c))
             || self.lpdk_disturb_cost(c).is_some()
             || self.lpdk_granted_foretell_cost(c, mode.x).is_some()
-            || (self.w3ce.on && self.w3ce_base_cost(c).is_some()))
+            || self.w4cc_breach_escape(p, c)
+            || (self.w3ce.on && self.w3ce_way_alternative(c)))
+    }
+
+    /// Whether `c` is cast from `p`'s graveyard for the escape Underworld Breach gives it: an
+    /// alternative cost (CR 702.138a).
+    fn w4cc_breach_escape(&self, p: PlayerId, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        self.obj(c).zone == Zone::Graveyard
+            && self.breach_exile_count(p) > 0
+            && d.graveyard_cast_remove_counters == 0
+            && !d.cast_from_graveyard_finality
+            && self.breach_only(p, c)
     }
 
     /// Whether `mode` can be paid with `s` answered so far.

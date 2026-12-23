@@ -1519,6 +1519,67 @@ fn rooftop_storm_leaves_additional_costs_to_pay() {
     assert!(dead.iter().chain([&third]).all(|&x| zone(&g, x) == Zone::Exile));
 }
 
+#[test]
+fn rooftop_storm_casts_gravecrawler_from_the_graveyard() {
+    let mut g = game2();
+    put(&mut g, 0, "Rooftop Storm");
+    let card = graveyard(&mut g, 0, "Gravecrawler");
+    assert!(!can(&g, Action::Cast(card)), "no Zombie yet");
+    put(&mut g, 0, "Forgotten Creation");
+    act(&mut g, Action::Cast(card));
+    assert_eq!(asked(&g), Some(W4cAddcostAsk::ZeroInstead));
+    act(&mut g, Action::Yes);
+    settle(&mut g);
+    assert_eq!((zone(&g, card), tapped_lands(&g, 0)), (Zone::Battlefield, 0));
+    let second = graveyard(&mut g, 0, "Gravecrawler");
+    leave_each(&mut g, 0, 0);
+    act(&mut g, Action::Cast(second));
+    settle(&mut g);
+    assert_eq!(zone(&g, second), Zone::Battlefield, "with no mana at all");
+}
+
+#[test]
+fn rooftop_storm_works_with_another_cards_permission() {
+    // Karador lets you cast it, and names no cost.
+    let mut g = game2();
+    put(&mut g, 0, "Rooftop Storm");
+    put(&mut g, 0, "Karador, Ghost Chieftain");
+    let card = graveyard(&mut g, 0, "Forgotten Creation");
+    leave_each(&mut g, 0, 0);
+    let l = g.legal_actions();
+    let way = l
+        .iter()
+        .find(|a| matches!(a, Action::CastFromGraveyardAs(c, _) if *c == card));
+    act(&mut g, *way.expect("cast for {0}"));
+    settle(&mut g);
+    assert_eq!(zone(&g, card), Zone::Battlefield);
+}
+
+// Cap: with Underworld Breach and another permission that isn't the card's own (Karador), Breach's
+// escape is told apart only when it's the one way to cast the card.
+#[test]
+fn rooftop_storm_doesnt_pay_for_an_escape() {
+    // CR 118.9a: Underworld Breach's escape is an alternative cost already.
+    let mut g = game2();
+    put(&mut g, 0, "Rooftop Storm");
+    put(&mut g, 0, "Underworld Breach");
+    let card = graveyard(&mut g, 0, "Forgotten Creation");
+    for _ in 0..3 {
+        graveyard(&mut g, 0, "Sol Ring");
+    }
+    let way = Action::CastFromGraveyard(card);
+    assert!(can(&g, way));
+    let mut poor = g.clone();
+    leave_each(&mut poor, 0, 0);
+    assert!(!can(&poor, way));
+    act(&mut g, way);
+    run(&mut g, |g| {
+        assert_eq!(asked(g), None);
+        first(g)
+    });
+    assert_eq!((zone(&g, card), tapped_lands(&g, 0)), (Zone::Battlefield, 4));
+}
+
 // ---------------------------------------------------------------- existing cards unchanged
 
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,

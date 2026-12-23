@@ -1281,6 +1281,12 @@ impl Game {
         self.w3ce_way_of(c).map_or(0, |w| w.w4c_sacrifice)
     }
 
+    /// Whether `c`'s way is itself an alternative cost, or has one (game/w4c_castcost.rs).
+    pub(super) fn w3ce_way_alternative(&self, c: ObjId) -> bool {
+        self.w3ce_way_of(c)
+            .is_some_and(|w| w.alternative || w.life_for_mana || w.mana.is_some())
+    }
+
     /// What `c`'s way has its caster pay rather than its mana cost.
     pub(super) fn w3ce_base_cost(&self, c: ObjId) -> Option<ManaCost> {
         let way = self.w3ce_way_of(c)?;
