@@ -812,6 +812,24 @@ fn hawkeye_adds_his_power_to_noncombat_damage_to_opponents() {
 }
 
 #[test]
+fn hawkeyes_power_is_added_after_giselas_doubling() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(n);
+        put(&mut g, 0, "Hawkeye, Young Avenger");
+        put(&mut g, 0, "Gisela, Blade of Goldnight");
+        let theirs = put(&mut g, q, "Colossal Dreadmaw");
+        let before = g.players[q].life;
+        shoot(&mut g, 0, "Shock", Target::Player(q));
+        assert_eq!(g.players[q].life, before - (2 * 2 + 2), "{n}");
+        // 2, doubled, plus his 2: a 6/6 dies of it just as well, so look at a bigger one.
+        g.objects[theirs.0 as usize].counters = 4;
+        shoot(&mut g, 0, "Shock", obj(theirs));
+        assert_eq!(g.obj(theirs).damage, 6, "{n}");
+    }
+}
+
+#[test]
 fn infiltration_lens_triggers_for_each_blocker() {
     for n in [2, 4] {
         let mut g = multi(n);

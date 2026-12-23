@@ -42333,11 +42333,6 @@ impl Game {
         } else {
             amount
         };
-        let amount = if self.w4c_want8.on {
-            self.w4c_want8_plus(source, target, amount) // Hawkeye (game/w4c_want8.rs)
-        } else {
-            amount
-        };
         // Gisela: any source's damage to her controller's opponent or their permanents is doubled.
         let owner = match target {
             Target::Player(p) => p,
@@ -42348,6 +42343,11 @@ impl Game {
             .filter(|&x| self.def_of(x).prevents_half_damage_to_you_and_yours && !self.lost_abilities(x))
             .count();
         let amount = amount << doublers.min(10);
+        let amount = if self.w4c_want8.on {
+            self.w4c_want8_plus(source, target, amount) // Hawkeye (game/w4c_want8.rs)
+        } else {
+            amount
+        };
         // Ojer Axonil (game/lp_pb.rs): after the other replacements (CR 616.1, see there).
         let amount = self.lppb_at_least_power(source, target, amount);
         let before_prevention = amount;
