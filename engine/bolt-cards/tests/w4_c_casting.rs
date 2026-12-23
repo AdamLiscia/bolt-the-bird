@@ -337,6 +337,66 @@ fn rattlechains_gives_a_spirit_hexproof_and_spirits_flash() {
 }
 
 #[test]
+fn singer_of_swift_rivers_shields_another_creature_and_gives_merfolk_flash() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let singer = hand(&mut g, 0, "Singer of Swift Rivers");
+    let merfolk = hand(&mut g, 0, "Kiora's Follower");
+    let changeling = hand(&mut g, 0, "Changeling Outcast");
+    let dragon = hand(&mut g, 0, "Shivan Dragon");
+    let not_mine = hand(&mut g, 3, "Kiora's Follower");
+    priority_at(&mut g, 1, Step::Main1, 0);
+    assert!(!can_cast(&g, merfolk) && !can_cast(&g, changeling));
+    act(&mut g, Action::Cast(singer)); // its own flash
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let offered = object_targets(&g);
+    assert!(offered.contains(&bears) && offered.contains(&elves));
+    assert!(!offered.contains(&singer) && !offered.contains(&theirs));
+    run(&mut g, pick(vec![Target::Object(bears)]));
+    assert_eq!(
+        (g.obj(bears).shield_counters, g.obj(singer).shield_counters),
+        (1, 0)
+    );
+
+    priority_at(&mut g, 1, Step::Main2, 0);
+    assert!(can_cast(&g, merfolk) && can_cast(&g, changeling) && !can_cast(&g, dragon));
+    act(&mut g, Action::Cast(merfolk));
+    settle(&mut g);
+    assert_eq!((g.obj(merfolk).zone, g.active), (Zone::Battlefield, 1));
+    priority_at(&mut g, 1, Step::End, 3);
+    assert!(!can_cast(&g, not_mine), "only you");
+
+    // CR 122.1c: the counter goes instead of the damage, once.
+    for (shields, zone) in [(0, Zone::Battlefield), (0, Zone::Graveyard)] {
+        let bolt = hand(&mut g, 3, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        run(&mut g, pick(vec![Target::Object(bears)]));
+        assert_eq!((g.obj(bears).shield_counters, g.obj(bears).zone), (shields, zone));
+        assert_eq!(g.obj(bears).damage, 0);
+        if zone == Zone::Battlefield {
+            priority_at(&mut g, 2, Step::Main1, 3);
+        }
+    }
+}
+
+#[test]
+fn singer_of_swift_rivers_alone_shields_nothing() {
+    let mut g = multi(4);
+    put(&mut g, 1, "Grizzly Bears");
+    let singer = hand(&mut g, 0, "Singer of Swift Rivers");
+    act(&mut g, Action::Cast(singer));
+    run(&mut g, |g| panic!("no target: {:?}", g.pending));
+    assert_eq!(
+        (g.obj(singer).zone, g.obj(singer).shield_counters),
+        (Zone::Battlefield, 0)
+    );
+}
+
+#[test]
 fn breath_of_the_sleepless_taps_a_creature_on_an_opponents_turn() {
     let mut g = multi(4);
     put(&mut g, 0, "Breath of the Sleepless");

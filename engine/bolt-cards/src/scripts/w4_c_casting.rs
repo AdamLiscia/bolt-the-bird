@@ -72,6 +72,19 @@ pub fn script(name: &str) -> Option<Script> {
                 flash_for(d, W4cCastingSpells::Subtype("Spirit"));
             },
         ),
+        // The shield counter: lane K's (game/w3c_k.rs), as Protection Magic's.
+        "Singer of Swift Rivers" => s(
+            &[
+                "When this creature enters, put a shield counter on another target creature you control.",
+                "You may cast Merfolk spells as though they had flash.",
+            ],
+            |d, _| {
+                let other = Filter { other: true, ..YOUR_CREATURE };
+                let shield = Effect::LaneW3cK(bolt_core::effect::W3cKEffect::ShieldCounterOnSlot(0));
+                on(d, When::Enters, vec![other], vec![shield]);
+                flash_for(d, W4cCastingSpells::Subtype("Merfolk"));
+            },
+        ),
         "Breath of the Sleepless" => s(
             &[
                 "You may cast Spirit spells as though they had flash.",
@@ -238,6 +251,7 @@ pub const W4_C_CASTING_SCRIPTED: &[&str] = &[
     "Quick Sliver",
     "Shimmer Myr",
     "Rattlechains",
+    "Singer of Swift Rivers",
     "Breath of the Sleepless",
     "Illusion Spinners",
     "Quicksilver, Speedster",
