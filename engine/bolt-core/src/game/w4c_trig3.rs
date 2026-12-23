@@ -89,7 +89,8 @@ pub struct W4cTrig3State {
     /// A card with a piece of this module has been in this game (any zone, either face).
     pub on: bool,
     pub doomed: Vec<Doomed>,
-    /// Bounty counters: the creature (id, zcc), once for each.
+    /// Who has the ability that goes with a bounty counter: the creature (id, zcc), once for each time
+    /// it was given. It ends with the last bounty counter; the counters are `Object::w4cdr_counters`.
     pub bounties: Vec<(ObjId, u32)>,
     /// The permanent a player is being asked whether to tap or untap.
     pub asked: Option<ObjId>,
@@ -100,6 +101,10 @@ const BOUNTY_TRIGGER: usize = 1 << 27;
 const DOOM_TRIGGER: usize = 1 << 28;
 /// Both, for `w4c_dmgtrig2::unlisted`: triggers that stay when their source is its own card again.
 pub(super) const UNLISTED: [usize; 2] = [BOUNTY_TRIGGER, DOOM_TRIGGER];
+
+/// Bounty counters, a kind of `Game::counter_kinds_on`: the number and the place (`w4cdr_counters[1]`) are
+/// lane dietrig's (`W4CDR_BOUNTY`, Bounty Board). A bounty counter is a bounty counter (CR 122.1).
+pub(super) const BOUNTY: u8 = 16;
 
 static DESTROY: Effect = Effect::Destroy(0);
 
@@ -119,6 +124,15 @@ impl Game {
         if !self.w4c_trig3.on {
             let d = &self.defs[def];
             self.w4c_trig3.on = uses_piece(d) || d.back.as_deref().is_some_and(uses_piece);
+        }
+        if !self.w4c_dmgmod.on {
+            // It asks who controlled a source that has left: dmgmod remembers that (game/w4c_dmgmod.rs).
+            let asks = |d: &crate::card::CardDef| {
+                let when = When::LaneW4cTrig3(W4cTrig3When::OpponentsSourceDealsToYou);
+                d.triggers.iter().any(|t| t.when == when)
+            };
+            let d = &self.defs[def];
+            self.w4c_dmgmod.on = asks(d) || d.back.as_deref().is_some_and(asks);
         }
     }
 
@@ -174,7 +188,18 @@ impl Game {
                 && !self.still_same_source(&r.item)
         });
         let left = by_old.is_some() || self.w4c_dmgtrig.by_old_object;
-        let controller = by_old.map_or(self.obj(source).controller, |r| r.item.controller);
+        // Its last controller (CR 608.2h); if that isn't known, its ability's.
+        let o = self.obj(source);
+        let known = o.zone != Zone::Battlefield
+            && self
+                .w4c_dmgmod
+                .last
+                .iter()
+                .any(|e| (e.id, e.zcc) == (source, o.zcc));
+        let controller = match by_old {
+            Some(r) if !known => r.item.controller,
+            _ => self.w4c_dmgtrig_source(source).controller,
+        };
         if self.obj(source).zone == Zone::Battlefield && !left {
             let hit = match target {
                 Target::Player(_) => Some(W4cTrig3When::ThisDealsToPlayer),
@@ -282,6 +307,12 @@ impl Game {
         let before = bounties.len();
         bounties.retain(|&b| b != (id, zcc));
         let times = before - bounties.len();
+        // For as long as it has a bounty counter on it.
+        let times = if self.obj(id).w4cdr_counters[1] > 0 {
+            times
+        } else {
+            0
+        };
         if times == 0 || to != Zone::Graveyard || !self.types_of(id).creature || self.lost_abilities(id) {
             return;
         }
@@ -290,9 +321,21 @@ impl Game {
         self.w4c_trig3_unlisted(BOUNTY_TRIGGER, e, times, Game::casting(id, controller), zcc);
     }
 
-    /// The end of combat step begins: the creatures Ohran Viper damaged.
+    /// A bounty counter is about to be put on `id`: if it has none now, what an earlier one gave it is
+    /// over.
+    pub(super) fn w4c_trig3_new_bounty(&mut self, id: ObjId) {
+        if self.obj(id).w4cdr_counters[1] == 0 {
+            self.w4c_trig3.bounties.retain(|b| b.0 != id);
+        }
+    }
+
+    /// The end of combat step begins: the creatures Ohran Viper damaged. No trigger for a player who has
+    /// left the game (CR 800.4d).
     pub(super) fn w4c_trig3_end_of_combat(&mut self) {
         for d in std::mem::take(&mut self.w4c_trig3.doomed) {
+            if self.has_left(d.controller) {
+                continue;
+            }
             let e = Effect::LaneW4cDmgtrig(w4c_dmgtrig::W4cDmgtrigEffect::WithThatPermanent(&DESTROY));
             let item = StackItem {
                 extra: Some(d.creature),
@@ -344,20 +387,23 @@ impl Game {
 
     // ---------------------------------------------------------------- static abilities
 
-    /// Szadek would deal combat damage to `q`: true if it's replaced (CR 614.1a). Asked before the
-    /// damage is doubled or added to: the player it would be dealt to chooses the order (CR 616.1), and
-    /// this one first costs them the least.
-    pub(super) fn w4c_trig3_mills_instead(&mut self, source: ObjId, q: PlayerId, amount: i32) -> bool {
-        if amount <= 0
-            || !self.in_combat_damage
-            || self.obj(source).zone != Zone::Battlefield
-            || !self.w4c_trig3_ext(source).combat_damage_mills
-        {
-            return false;
+    /// Whether `amount` damage by `source` to a player is replaced by milling (Szadek, CR 614.1a). The
+    /// damaged player orders this and the other effects (CR 616.1). As in the rest of
+    /// `Game::deal_damage` that's fixed, not asked: the order that costs them the least. Whatever prevents
+    /// damage comes first; nothing that would raise it applies, as no damage is dealt after this.
+    pub(super) fn w4c_trig3_mills(&self, source: ObjId, amount: i32) -> bool {
+        amount > 0
+            && self.in_combat_damage
+            && self.obj(source).zone == Zone::Battlefield
+            && self.w4c_trig3_ext(source).combat_damage_mills
+    }
+
+    /// The counters and the milling instead of the `amount` damage that wasn't prevented.
+    pub(super) fn w4c_trig3_mill_instead(&mut self, source: ObjId, q: PlayerId, amount: i32) {
+        if amount > 0 {
+            self.add_counters(source, amount);
+            self.mill(q, amount as usize);
         }
-        self.add_counters(source, amount);
-        self.mill(q, amount as usize);
-        true
     }
 
     /// Whether the spell `c` has convoke because of a permanent of `p`, who casts it.
@@ -422,8 +468,11 @@ impl Game {
             }
             W4cTrig3Effect::BountyCounter(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
-                    let zcc = self.obj(c).zcc;
-                    self.w4c_trig3.bounties.push((c, zcc));
+                    self.w3ch_put(me, c, BOUNTY, 1);
+                    if self.obj(c).w4cdr_counters[1] > 0 {
+                        let zcc = self.obj(c).zcc;
+                        self.w4c_trig3.bounties.push((c, zcc));
+                    }
                 }
             }
             W4cTrig3Effect::EachOpponentDrawsAndGains(n) => {
@@ -448,13 +497,11 @@ impl Game {
                 }
             }
             W4cTrig3Effect::GainControlOfAll(sub) => {
-                let turn = self.turn;
-                for x in self.battlefield.clone() {
-                    if self.obj(x).controller != me && self.has_subtype(x, sub) {
-                        let o = self.obj_mut(x);
-                        o.controller = me;
-                        o.since_turn = turn; // CR 302.6
-                    }
+                let all: Vec<ObjId> = (self.battlefield.iter().copied())
+                    .filter(|&x| self.has_subtype(x, sub))
+                    .collect();
+                for x in all {
+                    self.lppd_give_control(x, me); // out of combat too (CR 506.4)
                 }
             }
             W4cTrig3Effect::ReturnArtifactCreatureEnchantment(slot) => {
@@ -583,8 +630,14 @@ mod tests {
         let all: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, SURVIVOR)).collect();
         let bear = put(&mut g, 1, BEAR);
         let item = Game::casting(varchild, 2);
+        let zcc = g.obj(all[0]).zcc;
+        g.control_until_eot.push((all[0], zcc, 3));
         g.w4c_trig3_effect(&item, &[], W4cTrig3Effect::GainControlOfAll("Survivor"));
         assert!(all.iter().all(|&x| g.obj(x).controller == 2));
+        assert!(
+            g.control_until_eot.is_empty(),
+            "an older effect that ends doesn't undo it"
+        );
         assert_eq!(g.obj(bear).controller, 1);
     }
 
@@ -625,5 +678,33 @@ mod tests {
             assert_eq!(fired, vec![1; fires], "{to:?}");
             assert!(g.w4c_trig3.bounties.is_empty());
         }
+    }
+
+    #[test]
+    fn a_bounty_counter_is_a_counter() {
+        let mut g = four();
+        put(&mut g, 0, VARCHILD); // the gate
+        let bear = put(&mut g, 1, BEAR);
+        let item = StackItem {
+            targets: vec![Chosen::Object(bear, g.obj(bear).zcc)],
+            ..Game::casting(bear, 0)
+        };
+        let bounty = W4cTrig3Effect::BountyCounter(0);
+        g.w4c_trig3_effect(&item, &[true], bounty);
+        assert_eq!(g.w3ch_counters(bear), [(BOUNTY, 1)]);
+        assert!(g.has_counter(bear) && g.proliferable(bear));
+        // Another counter, but no second ability.
+        g.proliferate_one(2, bear);
+        assert_eq!(g.w3ch_counters(bear), [(BOUNTY, 2)]);
+        // One off: it still has one. The last one off: the ability is over, also once there's a new one.
+        assert_eq!(g.w3ch_remove(bear, BOUNTY, 1), 1);
+        let mut dies = g.clone();
+        dies.move_to(bear, Zone::Graveyard);
+        assert_eq!(dies.triggered.len(), 1);
+        assert_eq!(dies.obj(bear).w4cdr_counters, [0; 2]);
+        assert!(g.remove_counter_kind(bear, BOUNTY));
+        g.w4c_trig3_effect(&item, &[true], bounty);
+        g.move_to(bear, Zone::Graveyard);
+        assert_eq!(g.triggered.len(), 1);
     }
 }

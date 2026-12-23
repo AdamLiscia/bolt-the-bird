@@ -426,6 +426,8 @@ pub struct Object {
     pub counters_put_turn: u32,
     /// The counters it had when it last left the battlefield: +1/+1, stun and keyword counters.
     pub last_counters: (i32, i32, Keywords),
+    /// Coin and bounty counters on it (game/w4c_dietrig.rs).
+    pub w4cdr_counters: [u8; 2],
     /// The card an ability of this permanent exiled and refers back to (Severance Priest).
     pub linked_card: Option<ObjId>,
     /// A finality counter: if it would die, it's exiled instead.
@@ -4480,6 +4482,7 @@ impl Game {
             once_each_turn: 0,
             counters_put_turn: 0,
             last_counters: (0, 0, Keywords::NONE),
+            w4cdr_counters: [0; 2],
             linked_card: None,
             finality: false,
             enters_with_finality: false,
@@ -7069,6 +7072,10 @@ impl Game {
         if o.lore > 0 {
             v.push(14);
         }
+        if self.w4c_trig3.on {
+            // Coin and bounty counters (game/w4c_dietrig.rs).
+            v.extend((15..=16).filter(|&k: &u8| o.w4cdr_counters[k as usize - 15] > 0));
+        }
         v
     }
 
@@ -7140,6 +7147,7 @@ impl Game {
             12 if o.shield_counters > 0 => o.shield_counters -= 1,
             13 if o.loyalty > 0 => o.loyalty -= 1,
             14 if o.lore > 0 => o.lore -= 1,
+            15 | 16 if o.w4cdr_counters[k as usize - 15] > 0 => o.w4cdr_counters[k as usize - 15] -= 1,
             _ => return false,
         }
         true
@@ -7171,6 +7179,9 @@ impl Game {
             }
             _ => {}
         }
+        if self.w4c_trig3.on && k == w4c_trig3::BOUNTY {
+            self.w4c_trig3_new_bounty(id); // game/w4c_trig3.rs
+        }
         if k == 1 {
             let n = self.minus_counters_for(id, 1); // Vizier of Remedies
             self.obj_mut(id).counters -= n;
@@ -7190,6 +7201,10 @@ impl Game {
             11 => o.time_counters = o.time_counters.saturating_add(1),
             12 => o.shield_counters = o.shield_counters.saturating_add(1),
             13 => o.loyalty += 1,
+            15 | 16 => {
+                let n = &mut o.w4cdr_counters[k as usize - 15];
+                *n = n.saturating_add(1);
+            }
             _ => return 0,
         }
         1
@@ -7226,6 +7241,7 @@ impl Game {
             || o.keyword_counters != Keywords::NONE
             || o.finality
             || o.decayed
+            || (self.w4c_trig3.on && o.w4cdr_counters != [0; 2]) // game/w4c_trig3.rs
     }
 
     /// "Can't be countered": printed, or from an effect as it was cast.
@@ -8938,6 +8954,7 @@ impl Game {
         }
         if from == Zone::Battlefield {
             o.bait = 0;
+            o.w4cdr_counters = [0; 2]; // CR 122.2
             o.sacrifice_at_end = false;
             o.exile_at_end = false;
             o.command_at_end = false;
@@ -39217,6 +39234,7 @@ impl Game {
                     o.quest = 0;
                     o.fellowship = 0;
                     o.kind_counters = 0;
+                    o.w4cdr_counters = [0; 2]; // Mathas's bounty (game/w4c_trig3.rs)
                     o.void_counter = false;
                 }
             }
@@ -42454,11 +42472,14 @@ impl Game {
                 return;
             }
         }
-        if let (true, Target::Player(q)) = (self.w4c_trig3.on, target) {
-            if self.w4c_trig3_mills_instead(source, q, amount) {
-                return; // Szadek (game/w4c_trig3.rs)
+        // Szadek (game/w4c_trig3.rs): cards milled instead of damage. Nothing raises that number, and what
+        // prevents damage comes first, as the damaged player would order them (CR 616.1).
+        let milled = match target {
+            Target::Player(q) if self.w4c_trig3.on && self.w4c_trig3_mills(source, amount) => {
+                Some((q, amount))
             }
-        }
+            _ => None,
+        };
         let amount = amount * self.damage_doubling(source, target);
         let amount = if self.w4c_dmgmod.on {
             self.w4c_dmgmod_times(source, target, amount) // game/w4c_dmgmod.rs
@@ -42493,6 +42514,7 @@ impl Game {
         };
         // Ojer Axonil (game/lp_pb.rs): after the other replacements (CR 616.1, see there).
         let amount = self.lppb_at_least_power(source, target, amount);
+        let amount = milled.map_or(amount, |(_, n)| n);
         let amount = if self.w4c_dmgmod.on {
             match self.w4c_dmgmod_prevent(source, target, amount, unpreventable) {
                 Some(left) => left,
@@ -42514,7 +42536,7 @@ impl Game {
         if amount <= 0 && before_prevention > 0 {
             return; // all of it prevented (Gisela, Eiganjo Castle)
         }
-        if self.t8_damage_becomes_mill(target, amount, unpreventable) {
+        if milled.is_none() && self.t8_damage_becomes_mill(target, amount, unpreventable) {
             return self.lpns_damage_prevented(target, amount); // Angel of Suffering
         }
         let mut amount = amount;
@@ -42547,6 +42569,9 @@ impl Game {
                     return self.lpns_damage_prevented(target, amount);
                 }
             }
+        }
+        if let Some((q, _)) = milled {
+            return self.w4c_trig3_mill_instead(source, q, amount);
         }
         if amount > 0 && self.obj(source).zone == Zone::Battlefield {
             self.obj_mut(source).dealt_damage = true;
