@@ -481,6 +481,28 @@ fn lavabrink_floodgates_burst_at_three() {
     }
 }
 
+/// CR 400.7: a Floodgates that left and came back is a new object the old trigger can't find.
+#[test]
+fn lavabrink_floodgates_blinked_in_response_get_no_counter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let f = put(&mut g, 0, "Lavabrink Floodgates");
+        set_kinds(&mut g, f, 2);
+        advance(&mut g, |g| g.turn == 4 && !g.items.is_empty());
+        let mut guard = 0;
+        while g.pending != Pending::Priority(0) {
+            guard += 1;
+            assert!(guard < 10, "stuck at {:?}", g.pending);
+            act(&mut g, Action::PassPriority);
+        }
+        zap(&mut g, "Ghostly Flicker", f, |g| {
+            assert!(!matches!(g.pending, Pending::Decide(_)), "asked {:?}", g.decision);
+            first(g)
+        });
+        assert_eq!((g.obj(f).zone, kinds(&g, f)), (Zone::Battlefield, 0));
+    }
+}
+
 #[test]
 fn pucas_covenant_returns_another_cheap_enough_card_once() {
     let mut g = game2();

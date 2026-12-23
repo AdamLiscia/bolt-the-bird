@@ -1009,12 +1009,12 @@ impl Game {
                 self.run_effect(item, legal, Effect::GrowPc(e));
             }
             W3cHEffect::ActiveMayPutOrRemoveOwn => {
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
                     self.w3ch_start(W3cHPick::new(W3cHOp::PutOrRemove, src, self.active));
                 }
             }
             W3cHEffect::SacrificeSourceThen(n) => {
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
                     self.run_effect(item, legal, Effect::SacrificeSource);
                     if self.obj(src).zone != Zone::Battlefield {
                         self.run_effect(item, legal, Effect::Reflexive(n));
