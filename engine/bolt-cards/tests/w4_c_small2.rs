@@ -1147,3 +1147,34 @@ fn other_cards_are_unchanged() {
         assert_eq!(zone(&g, elves), Zone::Hand);
     }
 }
+
+/// CR 702.127a: a spell cast from a graveyard for its aftermath is exiled "instead of putting it anywhere
+/// else"; the other half, cast from hand, isn't.
+#[test]
+fn endless_detour_exiles_an_aftermath_half() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let fame = graveyard(&mut g, 0, "Claim // Fame");
+        act(&mut g, Action::CastOmen(fame));
+        act(&mut g, Action::Target(obj(bears)));
+        pass_until(&mut g, |g| g.pending == Pending::Priority(q));
+        let d = hand(&mut g, q, "Endless Detour");
+        act(&mut g, Action::Cast(d));
+        act(&mut g, Action::Target(obj(fame)));
+        let library = g.players[0].library.clone();
+        run(&mut g, yes_or_first);
+        assert_eq!(zone(&g, fame), Zone::Exile);
+        assert_eq!(g.players[0].library, library);
+        assert_eq!(g.power(bears), 2, "it didn't resolve");
+        // Claim, from hand.
+        let elves = graveyard(&mut g, 0, "Llanowar Elves");
+        let claim = hand(&mut g, 0, "Claim // Fame");
+        untap_basics(&mut g);
+        act(&mut g, Action::Cast(claim));
+        act(&mut g, Action::Target(obj(elves)));
+        zap(&mut g, "Endless Detour", claim, yes_or_first);
+        assert_eq!(g.players[0].library.last(), Some(&claim));
+        assert_eq!(zone(&g, elves), Zone::Graveyard);
+    }
+}
