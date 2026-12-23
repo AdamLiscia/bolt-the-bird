@@ -1,24 +1,21 @@
 //! Push 4, lane untilnext: effects that counted one or two turns on, which is a player's next (or last)
-//! turn only with two players. With more, they are kept per player, as lane bugs21 keeps "until your
-//! next turn" (game/w4c_bugs21.rs), so extra turns, a reversed turn order and players leaving all
+//! turn only with two players and no extra turns. They are kept per player, as lane bugs21 keeps "until
+//! your next turn" (game/w4c_bugs21.rs), so extra turns, a reversed turn order and players leaving
 //! count, also those that come after the effect:
-//! - "Until the end of your next turn, you may play that card": `Object::playable` holds
-//!   [`NEXT_TURN`] until that player's next turn begins, then that turn's number.
-//! - Single Combat: "until the end of your next turn" for its caster.
+//! - "Until the end of your next turn, you may play that card": `Object::playable`'s turn number is
+//!   the expected one; as each turn begins it's put right (see `w4c_untilnext_turn_began`).
+//! - Single Combat: "until the end of your next turn" for its caster, the same way.
 //! - Echo: "since the beginning of your last upkeep".
-//!
-//! Two players: the old turn numbers, unchanged.
+//! - A permanent's "when this leaves the battlefield" / "is put into a graveyard from the
+//!   battlefield" is its last controller's ability, not its owner's.
 use super::*;
 
-/// `Object::playable`'s turn while the player's next turn hasn't begun. (`u32::MAX`: for as long as
-/// the card stays exiled.)
-pub const NEXT_TURN: u32 = u32::MAX - 1;
-
-/// Games with more than two players only.
+/// What waits for a player's next turn.
 #[derive(Clone, Debug, Default)]
 pub struct W4cUntilnextState {
-    /// Some card may be playable by this player until the end of their next turn ([`NEXT_TURN`]).
-    pub plays: Seats<bool>,
+    /// Cards a player may play until the end of their next turn, which hasn't begun: (the card, its
+    /// zcc, the player).
+    pub plays: Vec<(ObjId, u32, PlayerId)>,
     /// This player's Single Combat waits for their next turn.
     pub locks: Seats<bool>,
     /// The number of each player's last turn before the current or latest one (0: none).
@@ -26,66 +23,68 @@ pub struct W4cUntilnextState {
 }
 
 impl Game {
-    /// The turn for `Object::playable` of a card `p` may play until the end of their next turn
-    /// (CR 611.2c), to be stored right away.
-    pub(super) fn w4c_untilnext_last_turn(&mut self, p: PlayerId) -> u32 {
-        if self.n_players() > 2 {
-            self.w4cuntilnext.plays[p] = true;
-            NEXT_TURN
-        } else if self.active == p {
-            self.turn + 2
-        } else {
-            self.turn + 1
-        }
+    /// `p` may play `c`, just exiled, until the end of their next turn (CR 611.2c).
+    pub(super) fn w4c_untilnext_play(&mut self, c: ObjId, p: PlayerId) {
+        let until = self.next_turn_of(p);
+        let o = self.obj_mut(c);
+        o.playable = Some((p, until));
+        let entry = (c, o.zcc, p);
+        self.w4cuntilnext.plays.push(entry);
     }
 
     /// Single Combat of `p`: no creature or planeswalker spells until the end of their next turn.
     pub(super) fn w4c_untilnext_lock_spells(&mut self, p: PlayerId) {
-        if self.n_players() > 2 {
-            self.w4cuntilnext.locks[p] = true;
-        } else {
-            let ahead = if self.active == p { 2 } else { 1 };
-            self.creature_walker_spells_locked_until = self.turn + ahead;
-        }
+        let until = self.next_turn_of(p).max(self.creature_walker_spells_locked_until);
+        self.creature_walker_spells_locked_until = until;
+        self.w4cuntilnext.locks[p] = true;
     }
 
-    /// Whether a Single Combat waits for its caster's next turn to begin.
-    pub(super) fn w4c_untilnext_spells_locked(&self) -> bool {
-        self.w4cuntilnext.locks.contains(&true)
-    }
-
-    /// Echo in `p`'s upkeep: whether turn `since` is no earlier than `p`'s last turn before this one.
-    pub(super) fn w4c_untilnext_since_last_upkeep(&self, p: PlayerId, since: u32) -> bool {
-        if self.n_players() > 2 {
-            since >= self.w4cuntilnext.last_turn[p]
-        } else {
-            since + 2 >= self.turn
-        }
-    }
-
-    /// `p`'s turn begins (`LpUState::turn_began` still has their last one): what waited for it now
-    /// lasts through this turn.
-    pub(super) fn w4c_untilnext_turn_began(&mut self, p: PlayerId) {
-        if self.n_players() <= 2 {
-            return;
-        }
+    /// `active`'s turn begins (`LpUState::turn_began` still has their last one). What waited for it
+    /// ends with it; what waits for another player's lasts through it at least.
+    pub(super) fn w4c_untilnext_turn_began(&mut self, active: PlayerId) {
         let turn = self.turn;
-        self.w4cuntilnext.last_turn[p] = self.lpu.turn_began[p];
-        if std::mem::take(&mut self.w4cuntilnext.plays[p]) {
-            for o in &mut self.objects {
-                if o.playable == Some((p, NEXT_TURN)) {
-                    o.playable = Some((p, turn));
+        self.w4cuntilnext.last_turn[active] = self.lpu.turn_began[active];
+        if !self.w4cuntilnext.plays.is_empty() {
+            let mut plays = std::mem::take(&mut self.w4cuntilnext.plays);
+            plays.retain(|&(c, zcc, p)| {
+                let o = self.obj_mut(c);
+                let Some((q, until)) = o.playable else {
+                    return false;
+                };
+                if o.zcc != zcc || q != p || until == u32::MAX {
+                    return false; // gone, or another permission by now
                 }
-            }
+                let last = if p == active { turn } else { until.max(turn) };
+                o.playable = Some((p, last));
+                p != active
+            });
+            self.w4cuntilnext.plays = plays;
         }
-        if std::mem::take(&mut self.w4cuntilnext.locks[p]) {
+        if std::mem::take(&mut self.w4cuntilnext.locks[active]) {
             self.creature_walker_spells_locked_until = turn;
+        }
+        if self.w4cuntilnext.locks.contains(&true) {
+            let until = &mut self.creature_walker_spells_locked_until;
+            *until = turn.max(*until);
         }
     }
 
     /// `p` left the game, and their next turn would have begun by now (CR 800.4m).
     pub(super) fn w4c_untilnext_left(&mut self, p: PlayerId) {
-        self.w4cuntilnext.plays[p] = false;
-        self.w4cuntilnext.locks[p] = false;
+        self.w4cuntilnext.plays.retain(|e| e.2 != p);
+        if std::mem::take(&mut self.w4cuntilnext.locks[p]) {
+            // Another player's that still waits is put right as the turn begins, just after this.
+            self.creature_walker_spells_locked_until = self.turn - 1;
+        }
+    }
+
+    /// `id` just left the battlefield: its own `when` triggers are its last controller's
+    /// (CR 603.10a), not its owner's, whose it is again by now.
+    pub(super) fn w4c_untilnext_fire_left(&mut self, id: ObjId, when: When, last_controller: PlayerId) {
+        let before = self.triggered.len();
+        self.fire_source(id, when);
+        for t in &mut self.triggered[before..] {
+            t.controller = last_controller;
+        }
     }
 }

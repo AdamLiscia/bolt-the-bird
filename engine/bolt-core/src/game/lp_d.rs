@@ -76,11 +76,10 @@ impl Game {
                 self.lp_d.birgi_red[p] = (if t == turn { n + 1 } else { 1 }, turn);
             }
             LpDEffect::ExileTopXToPlayUntilNextTurn => {
-                let until = self.lpd_until_next_turn_end(p);
                 for _ in 0..item.x {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
-                        self.obj_mut(c).playable = Some((p, until));
+                        self.w4c_untilnext_play(c, p); // game/w4c_untilnext.rs
                     }
                 }
             }
@@ -127,12 +126,11 @@ impl Game {
                 }
             }
             LpDEffect::ExileHandDrawThatManyPlayUntilNextTurn => {
-                let until = self.lpd_until_next_turn_end(p);
                 let cards = self.players[p].hand.clone();
                 for &c in &cards {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile {
-                        self.obj_mut(c).playable = Some((p, until));
+                        self.w4c_untilnext_play(c, p); // game/w4c_untilnext.rs
                     }
                 }
                 for _ in 0..cards.len() {
@@ -143,9 +141,8 @@ impl Game {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile {
-                        let until = self.lpd_until_next_turn_end(p);
+                        self.w4c_untilnext_play(c, p); // game/w4c_untilnext.rs
                         let o = self.obj_mut(c);
-                        o.playable = Some((p, until));
                         o.playable_cast_only = true;
                         o.any_color_mana = true;
                     }
@@ -153,13 +150,11 @@ impl Game {
             }
             LpDEffect::ExileTopToPlayUntilNextTurnFreeIfCastFromGraveyard(n) => {
                 let free = self.obj(src).graveyard_origin;
-                let until = self.lpd_until_next_turn_end(p);
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
-                        let o = self.obj_mut(c);
-                        o.playable = Some((p, until));
-                        o.cast_free = free;
+                        self.w4c_untilnext_play(c, p); // game/w4c_untilnext.rs
+                        self.obj_mut(c).cast_free = free;
                     }
                 }
             }
@@ -267,11 +262,6 @@ impl Game {
             }
         }
         tax.min(255) as u8
-    }
-
-    /// The last turn of "until the end of your next turn" for `p` (CR 611.2c).
-    pub(super) fn lpd_until_next_turn_end(&mut self, p: PlayerId) -> u32 {
-        self.w4c_untilnext_last_turn(p) // game/w4c_untilnext.rs
     }
 
     /// Birgi's red mana each player keeps as this step ends: as much as is still in their pool,

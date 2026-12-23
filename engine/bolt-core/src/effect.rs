@@ -1866,8 +1866,8 @@ pub enum Effect {
     /// Add mana of this color equal to the source's power (Heronblade Elite: X mana of one color).
     AddManaSourcePower(crate::Color),
     /// Echo {cost} (CR 702.30), from an upkeep trigger: if the source came under your control since
-    /// your last upkeep, sacrifice it unless you pay the cost (`Decision::PayUpkeep`). Two players:
-    /// your last upkeep was two turns ago (extra turns aren't tracked). More: game/w4c_untilnext.rs.
+    /// your last upkeep, sacrifice it unless you pay the cost (`Decision::PayUpkeep`). Your
+    /// last upkeep is your last turn's (game/w4c_untilnext.rs).
     Echo(crate::mana::ManaCost),
     /// The opponent draws `n` cards if this spell was cast for its alternative cost (Baleful Mastery).
     OpponentDrawsIfAltCost(u8),

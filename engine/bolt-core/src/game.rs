@@ -3483,7 +3483,7 @@ pub struct Game {
     /// Cards each player discarded this turn: (the turn, how many) (Change of Fortune).
     pub discarded_turn: Seats<(u32, u32)>,
     /// Single Combat: no player may cast creature or planeswalker spells through this turn (0:
-    /// none; more than two players: `w4cuntilnext.locks` until that turn begins).
+    /// none; kept up to date by `w4cuntilnext.locks`).
     pub creature_walker_spells_locked_until: u32,
     /// The turn each player may play lands and cast spells from their graveyard in, and has cards
     /// headed for their graveyard exiled instead (Yawgmoth's Will).
@@ -8854,7 +8854,8 @@ impl Game {
             }
         }
         if to == Zone::Graveyard && from == Zone::Battlefield {
-            self.fire_source(id, When::ThisPutIntoGraveyardFromBattlefield); // the Wicked Role
+            self.w4c_untilnext_fire_left(id, When::ThisPutIntoGraveyardFromBattlefield, last_controller);
+            // the Wicked Role
         }
         if from == Zone::Graveyard
             && to != Zone::Graveyard
@@ -9259,12 +9260,7 @@ impl Game {
             self.fire(owner, When::CreatureCardLeavesYourGraveyard, Some(id)); // not if it's the one
         }
         if from == Zone::Battlefield && to != Zone::Battlefield {
-            // Its last controller's, not its owner's, whose it is again by now (CR 603.10a).
-            let before = self.triggered.len();
-            self.fire_source(id, When::LeavesBattlefield);
-            for t in &mut self.triggered[before..] {
-                t.controller = last_controller;
-            }
+            self.w4c_untilnext_fire_left(id, When::LeavesBattlefield, last_controller);
             // Ugin, the Ineffable: "When that token leaves the battlefield, put the exiled card into
             // your hand." (a delayed trigger, so it works with Ugin gone too)
             let was = self.obj(id).zcc - 1;
@@ -25565,8 +25561,7 @@ impl Game {
             }
             (Decision::ChooseExiledToPlay { .. }, Action::Pick(c)) => {
                 // Until the end of your next turn (CR 611.2c).
-                let until = self.w4c_untilnext_last_turn(p); // game/w4c_untilnext.rs
-                self.obj_mut(c).playable = Some((p, until));
+                self.w4c_untilnext_play(c, p); // game/w4c_untilnext.rs
             }
             (Decision::NameCardInLibrary { .. }, a) => {
                 let name = match a {
@@ -25764,14 +25759,12 @@ impl Game {
                             self.obj_mut(c).playable = Some((p, self.turn));
                         }
                         LookTo::PlayFromExileAnyColor => {
-                            let until = self.lpd_until_next_turn_end(p); // lane D
-                            self.obj_mut(c).playable = Some((p, until));
+                            self.w4c_untilnext_play(c, p); // lane D; game/w4c_untilnext.rs
                             self.obj_mut(c).any_color_mana = true;
                         }
                         LookTo::PlayFromExile => {
                             // Until the end of your next turn (CR 611.2c).
-                            let until = self.w4c_untilnext_last_turn(p); // game/w4c_untilnext.rs
-                            self.obj_mut(c).playable = Some((p, until));
+                            self.w4c_untilnext_play(c, p); // game/w4c_untilnext.rs
                         }
                         LookTo::BattlefieldAttackingReturnAtEndOfCombat => {
                             self.put_attacking_until_end_of_combat(c, p)
@@ -29433,8 +29426,7 @@ impl Game {
                         let p = item.controller;
                         self.move_to(c, Zone::Exile);
                         // Until the end of your next turn (CR 611.2c).
-                        let until = self.w4c_untilnext_last_turn(p); // game/w4c_untilnext.rs
-                        self.obj_mut(c).playable = Some((p, until));
+                        self.w4c_untilnext_play(c, p); // game/w4c_untilnext.rs
                     }
                 }
             }
@@ -29755,11 +29747,10 @@ impl Game {
             Effect::ExileTopToPlayAll(n) => {
                 let p = item.controller;
                 // Until the end of your next turn (CR 611.2c).
-                let until = self.w4c_untilnext_last_turn(p); // game/w4c_untilnext.rs
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
-                        self.obj_mut(c).playable = Some((p, until));
+                        self.w4c_untilnext_play(c, p); // game/w4c_untilnext.rs
                     }
                 }
             }
@@ -36065,7 +36056,7 @@ impl Game {
                 let due = o.zone == Zone::Battlefield
                     && o.controller == item.controller
                     && o.since_turn < self.turn
-                    && self.w4c_untilnext_since_last_upkeep(item.controller, o.since_turn);
+                    && o.since_turn >= self.w4cuntilnext.last_turn[item.controller]; // game/w4c_untilnext.rs
                 if due {
                     self.ask(item.controller, Decision::PayUpkeep { cost, source: src });
                 }

@@ -1,93 +1,113 @@
 # Lane untilnext: live behaviour that changes on purpose. Format: CORE_CHANGED.md. Merges after bugs21.
-# 1 and 2: more than two players only; two-player games are unchanged. 3: any number of players.
+# 1 and 2: a two-player game changes ONLY with an extra turn. 3 and 4: any number of players, stolen permanents only.
 
 # 1. "Until the end of your next turn" lasts to the end of that player's next turn, not two turns on
-Strongbox Raider	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-Riverwheel Sweep	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-Equilibrium Adept	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-Moonstone, Harsh Mistress	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-End-Blaze Epiphany	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-Commune with Lava	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-Hex Magic	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-Hurl Through Hell	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-Ignite the Future	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-You Find Some Prisoners	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-Cori Mountain Monastery	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-Tasha Yar, Out of Time	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-Zenith Festival	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn
-Single Combat	untilnext: at 3 or more seats the ban lasts to the end of its caster's next turn
-# These were right already, except when an extra turn, a reversed order or a player leaving came after the effect.
-Prosper, Tome-Bound	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Light Up the Stage	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Reckless Impulse	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Wrenn's Resolve	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Rundvelt Hordemaster	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-The Great Goblin	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Seize Opportunity	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Armory Paladin	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Embrace the Unknown	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Sizzling Changeling	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Spinneret and Spiderling	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Blazing Crescendo	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Gundabad Opportunist	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Crimson Operative	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Silicate Surveyor	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Kulrath Zealot	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Atsushi, the Blazing Sky	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Escape to the Wilds	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Inspired Tinkering	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Encounter the Unknown	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
-Snowslope Hunter	untilnext: at 3 or more seats your next turn is right also if the turn order changes later
+Strongbox Raider	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+Riverwheel Sweep	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+Equilibrium Adept	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+Moonstone, Harsh Mistress	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+End-Blaze Epiphany	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+Commune with Lava	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+Hex Magic	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+Hurl Through Hell	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+Ignite the Future	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+You Find Some Prisoners	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+Cori Mountain Monastery	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+Tasha Yar, Out of Time	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+Zenith Festival	untilnext: at 3 or more seats the exiled cards stay playable to the end of your next turn; at 2 seats only an extra turn changes it
+Single Combat	untilnext: at 3 or more seats the ban lasts to the end of its caster's next turn; at 2 seats only an extra turn changes it
+# These were right already at 3 or more seats, except when the turn order changed after the effect.
+Prosper, Tome-Bound	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Light Up the Stage	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Reckless Impulse	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Wrenn's Resolve	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Rundvelt Hordemaster	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+The Great Goblin	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Seize Opportunity	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Armory Paladin	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Embrace the Unknown	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Sizzling Changeling	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Spinneret and Spiderling	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Blazing Crescendo	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Gundabad Opportunist	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Crimson Operative	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Silicate Surveyor	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Kulrath Zealot	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Atsushi, the Blazing Sky	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Escape to the Wilds	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Inspired Tinkering	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Encounter the Unknown	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
+Snowslope Hunter	untilnext: your next turn is right also when an extra turn, a reversed order or a player leaving comes later; at 2 seats only an extra turn changes it
 
 # 2. Echo: "since the beginning of your last upkeep"
-Karmic Guide	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
-Deranged Hermit	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
-Bone Shredder	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
-Raven Familiar	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
-Mogg War Marshal	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn
+Karmic Guide	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn; at 2 seats only an extra turn changes it
+Deranged Hermit	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn; at 2 seats only an extra turn changes it
+Bone Shredder	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn; at 2 seats only an extra turn changes it
+Raven Familiar	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn; at 2 seats only an extra turn changes it
+Mogg War Marshal	untilnext: at 3 or more seats echo is asked on your next upkeep, also for one that came on your last turn; at 2 seats only an extra turn changes it
 
 # 3. "When this leaves the battlefield" of a stolen permanent is its last controller's (CR 603.10a), not its owner's
-Circuit Mender	untilnext: controlled by another player as it leaves, its trigger is that player's
-Skyclave Apparition	untilnext: controlled by another player as it leaves, its trigger is that player's
-Ilharg, the Raze-Boar	untilnext: controlled by another player as it leaves, its trigger is that player's
-Reveillark	untilnext: controlled by another player as it leaves, its trigger is that player's
-Herald of Leshrac	untilnext: controlled by another player as it leaves, its trigger is that player's
-Emrakul, the World Anew	untilnext: controlled by another player as it leaves, its trigger is that player's
-Grothama, All-Devouring	untilnext: controlled by another player as it leaves, its trigger is that player's
-God-Eternal Bontu	untilnext: controlled by another player as it leaves, its trigger is that player's
-Rapacious Guest	untilnext: controlled by another player as it leaves, its trigger is that player's
-Slithermuse	untilnext: controlled by another player as it leaves, its trigger is that player's
-Slogurk, the Overslime	untilnext: controlled by another player as it leaves, its trigger is that player's
-Anticausal Vestige	untilnext: controlled by another player as it leaves, its trigger is that player's
-Spitebellows	untilnext: controlled by another player as it leaves, its trigger is that player's
-Angel of Serenity	untilnext: controlled by another player as it leaves, its trigger is that player's
-Oblivion Ring	untilnext: controlled by another player as it leaves, its trigger is that player's
-Champions of the Perfect	untilnext: controlled by another player as it leaves, its trigger is that player's
-Yes Man, Personal Securitron	untilnext: controlled by another player as it leaves, its trigger is that player's
-Nine Lives	untilnext: controlled by another player as it leaves, its trigger is that player's
-Illusions of Grandeur	untilnext: controlled by another player as it leaves, its trigger is that player's
-Gollum, Patient Plotter	untilnext: controlled by another player as it leaves, its trigger is that player's
-Watcher for Tomorrow	untilnext: controlled by another player as it leaves, its trigger is that player's
-Ukkima, Stalking Shadow	untilnext: controlled by another player as it leaves, its trigger is that player's
-Vela the Night-Clad	untilnext: controlled by another player as it leaves, its trigger is that player's
-Journey to Nowhere	untilnext: controlled by another player as it leaves, its trigger is that player's
-Night Incarnate	untilnext: controlled by another player as it leaves, its trigger is that player's
-Severance Priest	untilnext: controlled by another player as it leaves, its trigger is that player's
-God-Eternal Oketra	untilnext: controlled by another player as it leaves, its trigger is that player's
-Thragtusk	untilnext: controlled by another player as it leaves, its trigger is that player's
-Sewer-veillance Cam	untilnext: controlled by another player as it leaves, its trigger is that player's
-Bloodtracker	untilnext: controlled by another player as it leaves, its trigger is that player's
-Shaun, Father of Synths	untilnext: controlled by another player as it leaves, its trigger is that player's
-Chittering Dispatcher	untilnext: controlled by another player as it leaves, its trigger is that player's
-Admonition Angel	untilnext: controlled by another player as it leaves, its trigger is that player's
-City Pigeon	untilnext: controlled by another player as it leaves, its trigger is that player's
-Momo, Playful Pet	untilnext: controlled by another player as it leaves, its trigger is that player's
-Molten Man, Inferno Incarnate	untilnext: controlled by another player as it leaves, its trigger is that player's
-Featherbrained Filcher	untilnext: controlled by another player as it leaves, its trigger is that player's
-Champion of the Clachan	untilnext: controlled by another player as it leaves, its trigger is that player's
-Champions of the Shoal	untilnext: controlled by another player as it leaves, its trigger is that player's
-Cryogen Relic	untilnext: controlled by another player as it leaves, its trigger is that player's
-Zoo Escapees	untilnext: controlled by another player as it leaves, its trigger is that player's
-Mouser Foundry	untilnext: controlled by another player as it leaves, its trigger is that player's
-Spider-Girl, Legacy Hero	untilnext: controlled by another player as it leaves, its trigger is that player's
-Walker of the Grove	untilnext: controlled by another player as it leaves, its trigger is that player's
+Circuit Mender	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Skyclave Apparition	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Ilharg, the Raze-Boar	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Reveillark	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Herald of Leshrac	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Emrakul, the World Anew	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Grothama, All-Devouring	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+God-Eternal Bontu	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Rapacious Guest	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Slithermuse	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Slogurk, the Overslime	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Anticausal Vestige	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Spitebellows	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Angel of Serenity	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Oblivion Ring	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Champions of the Perfect	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Yes Man, Personal Securitron	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Nine Lives	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Illusions of Grandeur	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Gollum, Patient Plotter	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Watcher for Tomorrow	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Ukkima, Stalking Shadow	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Vela the Night-Clad	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Journey to Nowhere	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Night Incarnate	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Severance Priest	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+God-Eternal Oketra	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Thragtusk	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Sewer-veillance Cam	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Bloodtracker	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Shaun, Father of Synths	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Chittering Dispatcher	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Admonition Angel	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+City Pigeon	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Momo, Playful Pet	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Molten Man, Inferno Incarnate	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Featherbrained Filcher	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Champion of the Clachan	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Champions of the Shoal	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Cryogen Relic	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Zoo Escapees	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Mouser Foundry	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Spider-Girl, Legacy Hero	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+Walker of the Grove	untilnext: controlled by another player as it leaves, its trigger is that player's (any number of seats)
+
+# 4. The same for "when this is put into a graveyard from the battlefield"
+Nihil Spellbomb	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Eumidian Hatchery	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Ichor Wellspring	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Aspect of Mongoose	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Fortitude	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Rancor	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Enigma Sphinx	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Servo Schematic	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Mycosynth Wellspring	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Panic Spellbomb	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Audacity	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Chromatic Star	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Fool's Demise	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Dunes of the Dead	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+U.S.S. Enterprise-C, Time-Tossed	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Lembas	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+Fire Nation Warship	untilnext: controlled by another player as it goes, its trigger is that player's (any number of seats)
+@text	Wicked Role	untilnext: a stolen Wicked Role drains its last controller's opponents (any number of seats)

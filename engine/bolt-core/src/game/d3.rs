@@ -416,8 +416,7 @@ impl Game {
     /// Single Combat: whether creature and planeswalker spells can't be cast now (`c` is one).
     pub(super) fn creature_walker_spell_locked(&self, c: ObjId) -> bool {
         let t = self.def_of(c).types;
-        (t.creature || t.planeswalker)
-            && (self.turn <= self.creature_walker_spells_locked_until || self.w4c_untilnext_spells_locked())
+        (t.creature || t.planeswalker) && self.turn <= self.creature_walker_spells_locked_until
     }
 
     /// The permanents `p` may keep: nonland permanents (`bounce`), or creatures and planeswalkers.
