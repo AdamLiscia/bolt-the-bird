@@ -982,7 +982,7 @@ fn shared_types_didnt_grow() {
     assert!(size_of::<bolt_core::Effect>() > one_reference);
     assert!(size_of::<bolt_core::game::w3c_a::W3cACount>() > one_reference);
     assert!(size_of::<bolt_core::Condition>() > one_reference);
-    assert!(size_of::<bolt_core::Scale>() <= 24);
+    assert!(size_of::<bolt_core::effect::Scale>() <= 24);
 }
 
 #[test]
