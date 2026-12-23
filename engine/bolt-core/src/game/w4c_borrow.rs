@@ -324,7 +324,7 @@ pub enum W4cBorrowEffect {
     ChooseExiledCreature,
     /// "Exile another artifact you control until this leaves the battlefield": a linked card (Idris).
     ExileYourArtifactUntilLeaves,
-    /// "Each opponent exiles a card from their hand or a permanent they control." Each chooses in turn
+    /// "Each opponent exiles a card from their hand or a permanent they control." Each chooses in APNAP
     /// order, then all are exiled at once (CR 101.4; Nicol Bolas, Dragon-God).
     EachOpponentExilesHandOrPermanent,
     /// "Each opponent who doesn't control a legendary creature or planeswalker loses the game."
@@ -1865,7 +1865,8 @@ impl Game {
                 }
             }
             W4cBorrowEffect::EachOpponentExilesHandOrPermanent => {
-                let players = self.opponents(p).collect();
+                // CR 101.4: the active player first, whoever has the ability.
+                let players = self.apnap().filter(|&q| q != p).collect();
                 self.w4cb_exile_next(src, players, Vec::new());
             }
             W4cBorrowEffect::OpponentsWithoutLegendaryLose => {

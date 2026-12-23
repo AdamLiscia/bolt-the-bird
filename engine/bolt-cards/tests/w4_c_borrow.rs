@@ -1235,6 +1235,23 @@ fn nicol_bolas_makes_each_opponent_exile_a_card_or_permanent() {
 }
 
 #[test]
+fn the_active_player_is_the_first_to_choose_for_nicol_bolas() {
+    // CR 101.4. The ability resolves on seat 2's turn (activated at instant speed).
+    let mut g = multi(4);
+    let bolas = walker(&mut g, 0, "Nicol Bolas, Dragon-God", 4);
+    act(&mut g, Action::Loyalty(bolas, 0));
+    g.active = 2;
+    let mut asked = Vec::new();
+    run(&mut g, |g| {
+        if let Pending::Decide(q) = g.pending {
+            asked.push(q);
+        }
+        first(g)
+    });
+    assert_eq!(asked, [2, 3, 1]);
+}
+
+#[test]
 fn nicol_bolas_beats_opponents_without_a_legend() {
     for n in [2, 4] {
         let mut g = multi(n);
