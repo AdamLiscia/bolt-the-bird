@@ -418,11 +418,32 @@ impl Game {
 
     // -------------------------------------------------------------------- entering as a copy
 
+    /// Whether the noncreature `id` would be a creature on the battlefield under `p`'s control (CR 614.12):
+    /// Bello, or its own ability. A scratch copy, only while something asks.
+    fn w4copy6_creature_there(&self, id: ObjId, p: PlayerId) -> bool {
+        if !self.types_of(id).is_permanent() {
+            return false;
+        }
+        let mut g = self.clone();
+        let o = g.obj_mut(id);
+        (o.zone, o.controller) = (Zone::Battlefield, p);
+        o.zcc += 1;
+        g.battlefield.push(id);
+        if !g.def_of(id).statics.is_empty() {
+            g.static_sources.push(id);
+        }
+        g.types_of(id).creature
+    }
+
     /// The enchanted creatures `id` enters as a copy of under `p`'s control, one for each such Aura.
     pub(super) fn w4copy6_enters_as(&self, id: ObjId, p: PlayerId) -> Vec<ObjId> {
         let o = self.obj(id);
         // CR 707.10f: a copy of a permanent spell enters as a token.
-        if self.is_token(id) || o.card_copy || !self.types_of(id).creature {
+        let ours = |&a: &ObjId| self.def_of(a).gr_pc.w4c_copy6.creatures_enter_as_enchanted;
+        if self.is_token(id) || o.card_copy || !self.permanents(p).any(|a| ours(&a)) {
+            return Vec::new();
+        }
+        if !self.types_of(id).creature && !self.w4copy6_creature_there(id, p) {
             return Vec::new();
         }
         if o.zone == Zone::Stack && self.lppa.impending_cast.contains(&id) {
@@ -441,7 +462,7 @@ impl Game {
             }
         }
         self.permanents(p)
-            .filter(|&a| self.def_of(a).gr_pc.w4c_copy6.creatures_enter_as_enchanted)
+            .filter(ours)
             .filter(|&a| !self.lost_abilities(a))
             .filter_map(|a| self.obj(a).attached_to)
             .filter(|&(x, z)| x != id && self.w4copy6_here(x, z) && self.types_of(x).creature)

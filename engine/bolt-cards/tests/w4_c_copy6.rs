@@ -1000,6 +1000,21 @@ fn a_permanent_that_enters_as_no_creature_isnt_copied() {
 }
 
 #[test]
+fn a_permanent_that_another_one_makes_a_creature_enters_as_a_copy() {
+    // CR 614.12: as it would exist on the battlefield. Bello: each noncreature artifact with mana value 4
+    // or more is a creature during your turn.
+    for (card, copied) in [("Thran Dynamo", true), ("Mind Stone", false)] {
+        let mut g = game2();
+        put(&mut g, 0, "Bello, Bard of the Brambles");
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        reflection(&mut g, 0, bears);
+        let c = hand(&mut g, 0, card);
+        cast_with(&mut g, c, never);
+        assert_eq!(name(&g, c), if copied { "Grizzly Bears" } else { card });
+    }
+}
+
+#[test]
 fn what_was_paid_for_the_spell_isnt_paid_for_the_copied_card() {
     // Kicker (CR 702.33e, 607.2i): the Shambler was kicked, the Kor Sanctifiers it is weren't.
     let mut g = game2();
