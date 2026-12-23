@@ -228,6 +228,8 @@ pub enum W4cRestrictWhen {
 pub enum W4cRestrictHolds {
     /// You control another creature with power N or greater.
     AnotherWithPower(i32),
+    /// You control this many creatures or more (the source too).
+    CreaturesAtLeast(u8),
     /// You control a 1/1 creature.
     ControlOneOne,
     /// The source's power is N or greater.
@@ -481,6 +483,7 @@ impl Game {
         let p = self.obj(x).controller;
         match h {
             W4cRestrictHolds::AnotherWithPower(n) => self.creatures(p).any(|c| c != x && self.power(c) >= n),
+            W4cRestrictHolds::CreaturesAtLeast(n) => self.creatures(p).count() >= n as usize,
             W4cRestrictHolds::ControlOneOne => self
                 .creatures(p)
                 .any(|c| self.power(c) == 1 && self.toughness(c) == 1),

@@ -465,6 +465,33 @@ pub fn script(name: &str) -> Option<Script> {
                 d.triggers.push(Trigger { when: When::Attacks, ability });
             },
         ),
+        "Bast, Panther Goddess" => s(
+            &[
+                "Bast can't attack or block unless you control three or more creatures.",
+                "Whenever you attack, target attacking creature gets +X/+X until end of turn, where X is the number of creatures you control.",
+            ],
+            |d, _| {
+                let unless = RuleWhen::Unless(Holds::CreaturesAtLeast(3));
+                for r in [Rule::CantAttack(These::THIS, Whom::Anyone), Rule::CantBlock(These::THIS, Whom::Anyone)] {
+                    d.mana_ext.w4c_restrict.rules.push((unless, r));
+                }
+                let pump = Do::Pump { on: On::Slot(0), power: 1, toughness: 1 };
+                let pump = W3cAEffect::Run(N::Permanents(W::You, What::CREATURE), pump).effect();
+                on(d, When::YouAttack, vec![Filter { attacking: true, ..CREATURE }], vec![pump]);
+            },
+        ),
+        "Pursued Whale" => s(
+            &[
+                "When this creature enters, each opponent creates a 1/1 red Pirate creature token with \"This token can't block\" and \"Creatures you control attack each combat if able.\"",
+                "Spells your opponents cast that target this creature cost {3} more to cast.",
+            ],
+            |d, t| {
+                let def = t.grown("pirate_1_1_red_cant_block_yours_attack");
+                let pirates = Do::Tokens { who: W::Opponents, def };
+                on(d, When::Enters, vec![], vec![W3cAEffect::Run(N::Fixed(1), pirates).effect()]);
+                d.lp_p.targeted_tax = 3;
+            },
+        ),
         // ---- the rest ----
         "Rikku, Resourceful Guardian" => s(
             &[
@@ -543,6 +570,8 @@ pub const W4_C_RESTRICT2_SCRIPTED: &[&str] = &[
     "The Motherlode, Excavator",
     "Assault Formation",
     "Baldin, Century Herdmaster",
+    "Bast, Panther Goddess",
+    "Pursued Whale",
     "Rikku, Resourceful Guardian",
     "Council of Reeds",
     "Furygale Flocking",

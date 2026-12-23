@@ -1103,6 +1103,73 @@ fn baldin_century_herdmaster() {
     assert_eq!(g.players[3].life, before - 4);
 }
 
+#[test]
+fn bast_panther_goddess() {
+    // Two creatures: she can't attack or block.
+    let (mut g, v) = table(4, &[(0, "Bast, Panther Goddess"), (0, BEAR), (2, BEAR)]);
+    let l = attacks_on(&mut g, 3, 0);
+    assert!(!can(&l, v[0]) && can(&l, v[1]));
+    attacks_on(&mut g, 5, 2);
+    declare(&mut g, &[at(v[2], 0)]);
+    let l = blocks_of(&mut g, 0);
+    assert!(!l.contains(&block(v[0], v[2])) && l.contains(&block(v[1], v[2])));
+    // Three: she can do both.
+    let third = put(&mut g, 0, HAWK);
+    attacks_on(&mut g, 9, 2);
+    declare(&mut g, &[at(v[2], 0)]);
+    assert!(blocks_of(&mut g, 0).contains(&block(v[0], v[2])));
+    let l = attacks_on(&mut g, 11, 0);
+    assert!(can(&l, v[0]) && can(&l, third));
+    // X is the number of creatures seat 0 controls.
+    declare(&mut g, &[at(v[1], 2)]);
+    run(&mut g, aim(vec![obj(v[1])]));
+    assert_eq!((g.power(v[1]), g.toughness(v[1])), (5, 5));
+}
+
+#[test]
+fn pursued_whale() {
+    let (mut g, v) = table(4, &[(2, BEAR), (0, BIG), (0, BEAR)]);
+    let whale = cast_new(&mut g, "Pursued Whale", first);
+    let pirates: Vec<ObjId> = (1..4)
+        .map(|p| {
+            let t = tokens(&g, p, "Pirate");
+            assert_eq!(t.len(), 1, "seat {p}");
+            t[0]
+        })
+        .collect();
+    assert!(tokens(&g, 0, "Pirate").is_empty());
+    assert_eq!((g.power(pirates[1]), g.toughness(pirates[1])), (1, 1));
+    assert_eq!(g.colors_of(pirates[1]), [false, false, false, true, false]);
+    // Seat 0's creatures are free; the Pirate can't block, the Bear can.
+    let l = attacks_on(&mut g, 3, 0);
+    assert!(l.contains(&Action::FinishAttacks));
+    declare(&mut g, &[at(v[1], 2)]);
+    let l = blocks_of(&mut g, 2);
+    assert!(!l.contains(&block(pirates[1], v[1])) && l.contains(&block(v[0], v[1])));
+    // On seat 2's turn both its creatures attack.
+    let l = attacks_on(&mut g, 5, 2);
+    assert!(!l.contains(&Action::FinishAttacks));
+    act(&mut g, at(v[0], 3));
+    assert!(!g.legal_actions().contains(&Action::FinishAttacks));
+    act(&mut g, at(pirates[1], 3));
+    assert!(g.legal_actions().contains(&Action::FinishAttacks));
+    act(&mut g, Action::FinishAttacks);
+    // A Lightning Bolt from seat 2: {3} more for the Whale, and nothing more for the Dreadmaw.
+    turn_of(&mut g, 9, 2);
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    let tapped = |g: &Game| g.permanents(2).filter(|&x| g.obj(x).tapped).count();
+    let before = tapped(&g);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(obj(whale)));
+    assert_eq!(tapped(&g), before + 4);
+    settle(&mut g);
+    let bolt = hand(&mut g, 2, "Lightning Bolt");
+    let before = tapped(&g);
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(obj(v[1])));
+    assert_eq!(tapped(&g), before + 1);
+}
+
 // ---------------------------------------------------------------- the rest
 
 #[test]
@@ -1333,10 +1400,7 @@ fn every_lane_w4_c_restrict2_card_is_supported() {
         supported(name);
     }
     // Parked:
-    // Pursued Whale: [needs:token=1/1 red Pirate with "This token can't block" and "Creatures you control attack each combat if able."]
-    // the rules exist (CantBlock(THIS), MustAttack(YOURS)); only the token is missing.
-    // Doomed Artisan: [needs:token=colorless Sculpture artifact creature with "This token's power and toughness are each equal to the number of Sculptures you control."]
-    // the rules exist (CantAttack and CantBlock for Which::Subtype("Sculpture")); only the token is missing.
+    // Doomed Artisan: [needs:token=sculpture_per_sculpture] the token is on core-w4-tokens; the rules exist.
     // Ace's Baseball Bat: [needs:other] "must be blocked by a Dalek if able": the block solver counts "blocked by
     // someone", not by one of a kind.
     // Last Night Together: [needs:other] "Only the chosen creatures can attack during that combat phase", with

@@ -2018,6 +2018,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    // Push 4 core, lane restrict2.
+    "pirate_1_1_red_cant_block_yours_attack", // Pursued Whale
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3130,6 +3132,27 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             [false, false, false, false, true],
         )),
         // Automated Assembly Line: "a tapped 3/3 colorless Robot artifact creature token".
+        // Pursued Whale: "a 1/1 red Pirate creature token with \"This token can't block\" and \"Creatures
+        // you control attack each combat if able.\""
+        "pirate_1_1_red_cant_block_yours_attack" => {
+            use bolt_core::{
+                W4cRestrictGoal as Goal, W4cRestrictRule as Rule, W4cRestrictWhen as When,
+                W4cRestrictWho as Who, W4cRestrictWhom as Whom,
+            };
+            let mut t = token(
+                "Pirate",
+                "Pirate",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            t.mana_ext.w4c_restrict.rules = vec![
+                (When::Always, Rule::CantBlock(Who::THIS, Whom::Anyone)),
+                (When::Always, Rule::MustAttack(Who::YOURS, Goal::Any)),
+            ];
+            Some(t)
+        }
         "robot_3_3_artifact" => {
             let mut t = token("Robot", "Robot", 3, 3, Keywords::NONE, [false; 5]);
             t.types.artifact = true;
