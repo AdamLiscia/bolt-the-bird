@@ -46,8 +46,6 @@ pub struct W4cWant10Ext {
     /// "As long as there are four or more card types among cards in your graveyard, this creature
     /// attacks each combat if able."
     pub must_attack_with_delirium: bool,
-    /// (activated ability, N): "Remove N +1/+1 counters from among creatures you control:"
-    pub counters_from_your_creatures: Option<(u8, u8)>,
     /// It enters with a counter for each creature card in your graveyard: it counts itself when it
     /// comes from there (CR 614.12).
     pub counts_itself_from_graveyard: bool,
@@ -295,10 +293,9 @@ impl Game {
 
     /// The +1/+1 counters ability `n` of `id` takes from its controller's creatures.
     fn w4c_want10_counter_cost(&self, id: ObjId, n: usize) -> Option<u8> {
-        self.w4c_want10_ext(id)
-            .counters_from_your_creatures
-            .filter(|e| e.0 as usize == n)
-            .map(|e| e.1)
+        // The ability's own, so whatever has the ability pays it (Hazel's Brewmaster's Foods).
+        let need = self.activated_of(id, n).w4c_want10_counters;
+        (need > 0).then_some(need)
     }
 
     /// Whether `p` can remove the counters ability `n` of `id` asks for (true if it asks for none).

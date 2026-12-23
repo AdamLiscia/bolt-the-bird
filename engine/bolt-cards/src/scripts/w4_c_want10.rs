@@ -295,7 +295,7 @@ pub fn script(name: &str) -> Option<Script> {
                 lane(d);
                 on(d, When::W3cFTraining, vec![], vec![Effect::CountersSelf { n: 1 }]);
                 let n = activated(d, "{2}{W}", false, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
-                d.mana_ext.w4c_want10.counters_from_your_creatures = Some((n as u8, 2));
+                d.activated[n].w4c_want10_counters = 2;
             },
         ),
         "Kozilek's Unsealing" => s(

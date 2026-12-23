@@ -605,6 +605,9 @@ pub struct Activated {
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
+    /// Push 4 core, lane want10: "Remove N +1/+1 counters from among creatures you control" in the
+    /// cost (Hopeful Initiate; game/w4c_want10.rs).
+    pub w4c_want10_counters: u8,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
