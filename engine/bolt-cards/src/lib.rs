@@ -1358,6 +1358,8 @@ mod tests {
             scripts::W4_U8_SCRIPTED,
             scripts::W4_U9_SCRIPTED,
             scripts::W4_U10_SCRIPTED,
+            scripts::W4_U11_SCRIPTED,
+            scripts::W4_U12_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,
