@@ -1,0 +1,16 @@
+Merge note, core-w4-bugs87 (from a3fa55aa)
+
+Trial merges (git merge-tree) with bugs75 f38f35de, untilnext2 334dcddb and bugs73 23944b36: every conflict is lines added at
+the same place; keep both sides.
+
+1. core-w4-bugs75: the same part of `move_to`. bugs87 replaces `fire_source(id, When::PutIntoGraveyardFromAnywhere)` with
+   `w4b87_from_anywhere(id)`; bugs75's `left_without_abilities` must not be asked there (CR 603.6c).
+2. core-w4-untilnext and core-w4-untilnext2 have "until (the end of) your next turn" and echo; bugs87 has only what they leave
+   out for a player who has left (CR 800.4m): Avatar's Wrath, Karn, the Great Creator's +1, lane C's copies. In
+   game/seats.rs `mpmc_passed_left_seats` keep `w4b87_left_players_turn(q)` next to their three calls. Their correction of
+   where that loop starts is needed for these three too, once another player takes an extra turn.
+3. core-w4-bugs73: its `w4bugs73_keep_own` keeps every waiting trigger of a copy. With bugs87 a copy of Kozilek has no
+   "from anywhere" trigger waiting then, so a card that was only a copy of him doesn't shuffle. bugs73 without bugs87 is wrong
+   there: merge both.
+4. A new effect that counts resolutions uses `w4b87_resolved(item)`, not `Object::resolved_this_turn`, which `move_to` clears.
+   Lane fill2's Sizzling Soloist uses `StopUnlessNthResolutionThisTurn` and needs nothing.
