@@ -42852,9 +42852,10 @@ impl Game {
                 }
             }
             dies.extend(self.legend_rule_losers());
-            let mut finished: Vec<ObjId> = Vec::new(); // the Sagas sacrificed below (game/w4c_small.rs)
-                                                       // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
-                                                       // of it waiting or on the stack, is sacrificed.
+            // The Sagas sacrificed below (game/w4c_small.rs).
+            let mut finished: Vec<ObjId> = Vec::new();
+            // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
+            // of it waiting or on the stack, is sacrificed.
             for &id in &self.battlefield {
                 let fin = self.final_chapter(id);
                 if self.is_saga(id) && fin > 0 && self.obj(id).lore >= fin {
