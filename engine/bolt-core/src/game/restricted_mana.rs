@@ -32,6 +32,19 @@ impl Game {
         self.rmana.pool.push((p, use_, mask, n, turn, step));
     }
 
+    /// Whether `c`, about to be cast in `mode`, has to be priced as the Aura spell it will be
+    /// (bestow), because there is mana only for noncreature spells.
+    pub(super) fn w4cw1_price_bestowed(&self, c: ObjId, mode: CastMode) -> bool {
+        mode.alt
+            && self.def_of(c).mana_ext.bestow
+            && !self.obj(c).bestowed
+            && self
+                .rmana
+                .pool
+                .iter()
+                .any(|e| e.1 == RestrictedManaUse::W4cWant1NoncreatureSpell)
+    }
+
     /// Whether `use_` mana may pay for `spell`.
     fn restricted_mana_ok(&self, use_: RestrictedManaUse, spell: PayFor) -> bool {
         match (use_, spell) {
@@ -45,7 +58,10 @@ impl Game {
             (RestrictedManaUse::G13BlackCreatureSpell, PayFor::Spell(c)) => self.def_of(c).types.creature,
             // An Omen or Adventure half is an instant or sorcery spell.
             (RestrictedManaUse::W4cWant1NoncreatureSpell, PayFor::OmenSpell(_)) => true,
-            (RestrictedManaUse::W4cWant1NoncreatureSpell, PayFor::Spell(c)) => !self.def_of(c).types.creature,
+            // A card cast bestowed is an Aura spell (CR 702.103b).
+            (RestrictedManaUse::W4cWant1NoncreatureSpell, PayFor::Spell(c)) => {
+                !self.def_of(c).types.creature || self.obj(c).bestowed
+            }
             (RestrictedManaUse::CreatureMvFourOrX, PayFor::Spell(c)) => {
                 let d = self.def_of(c);
                 d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)

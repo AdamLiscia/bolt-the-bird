@@ -13989,6 +13989,11 @@ impl Game {
         if let Some(h) = self.w3cd_lifted_for_pricing(p, c) {
             return h.mode_affordable_now(p, c, mode); // game/w3c_d.rs
         }
+        if self.w4cw1_price_bestowed(c, mode) {
+            let mut h = self.clone();
+            h.obj_mut(c).bestowed = true; // game/restricted_mana.rs
+            return h.mode_affordable_now(p, c, mode);
+        }
         // Ashling, Rimebound's mana reads the spell's mana value, X included: price it at this X.
         if self.def_of(c).cost.x > 0
             && self.obj(c).x != mode.x
