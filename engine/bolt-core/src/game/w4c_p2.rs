@@ -523,7 +523,7 @@ impl Game {
     }
 
     /// Its definition without this lane's changes.
-    fn w4cp2_base(&self, id: ObjId) -> &CardDef {
+    pub(super) fn w4cp2_base(&self, id: ObjId) -> &CardDef {
         let o = self.obj(id);
         if o.face_down {
             return self.face_down_def_of(id);

@@ -9,7 +9,7 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::{Chosen, MAX_SEATS};
+use bolt_core::game::{Chosen, StackKind, MAX_SEATS};
 use bolt_core::{
     Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, When, Zone,
 };
@@ -815,6 +815,69 @@ fn what_stops_or_repeats_enters_triggers_does_so_for_slivers_that_enter_together
             let mine = ["Galerider Sliver", "Lavabelly Sliver"];
             living_death(&mut g, &mine, q, &[], pick(vec![Target::Player(q)]));
             assert_eq!((life(&g)[0], life(&g)[q]), (40 + hits, 40 - hits), "{name}");
+        }
+    }
+}
+
+// ---- A permanent that left and came back is a new object (CR 400.7) ----
+
+/// Passes until seat 0 has priority with an ability on the stack; `f` chooses its targets.
+fn until_triggered(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    let waiting = |g: &Game| {
+        let ability = g.items.iter().any(|i| i.kind != StackKind::Spell);
+        ability && g.pending == Pending::Priority(0)
+    };
+    while !waiting(g) {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) => f(g),
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+/// Seat 0 casts Cloudshift on its creature `at`; everything resolves, with `f` for the rest.
+fn blink(g: &mut Game, at: ObjId, f: impl FnMut(&Game) -> Action) {
+    let c = hand(g, 0, "Cloudshift");
+    act(g, Action::Cast(c));
+    act(g, Action::Target(obj(at)));
+    run(g, f);
+    assert_eq!(g.obj(at).zone, Zone::Battlefield);
+}
+
+#[test]
+fn a_blinked_slivers_old_trigger_exiles_nothing() {
+    for n in [2, 4] {
+        let q = far(n);
+        // Another Sliver, and Constricting Sliver itself.
+        for name in ["Galerider Sliver", "Constricting Sliver"] {
+            let mut g = multi(n);
+            if name == "Galerider Sliver" {
+                put(&mut g, 0, "Constricting Sliver");
+            }
+            let fire = put(&mut g, q, "Fire Elemental");
+            let bears = put(&mut g, q, "Grizzly Bears");
+            let c = hand(&mut g, 0, name);
+            act(&mut g, Action::Cast(c));
+            until_triggered(&mut g, yes_and(vec![obj(fire)]));
+            let mut same = g.clone();
+            blink(&mut g, c, yes_and(vec![obj(bears)]));
+            let zones = |g: &Game| (g.obj(fire).zone, g.obj(bears).zone);
+            assert_eq!(
+                zones(&g),
+                (Zone::Battlefield, Zone::Exile),
+                "{name}: only the new one's (CR 610.3b)"
+            );
+            cast_at(&mut g, 0, "Murder", &[c]);
+            assert_eq!(zones(&g), (Zone::Battlefield, Zone::Battlefield));
+            // Not blinked.
+            run(&mut same, yes_or_first);
+            assert_eq!(zones(&same), (Zone::Exile, Zone::Battlefield));
         }
     }
 }

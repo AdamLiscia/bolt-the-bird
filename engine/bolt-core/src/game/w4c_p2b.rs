@@ -79,6 +79,16 @@ impl Game {
         }
     }
 
+    /// Whether `item` is a triggered ability its source was given, and the source has left and come
+    /// back since: a new object (CR 400.7). Constricting Sliver's exile then doesn't happen, since "until
+    /// this creature leaves the battlefield" is already over (CR 610.3b).
+    pub(super) fn w4cp2b_new_object(&self, item: &StackItem) -> bool {
+        let StackKind::Trigger(n) = item.kind else {
+            return false;
+        };
+        self.w4cp2.on && n >= self.w4cp2_base(item.source).triggers.len() && !self.still_same_source(item)
+    }
+
     /// Card `def` is in the game (`Game::note_def_gates`): switches on the lanes whose triggers it gives.
     pub(super) fn w4cp2b_note_def(&mut self, def: usize) {
         let d = &self.defs[def];

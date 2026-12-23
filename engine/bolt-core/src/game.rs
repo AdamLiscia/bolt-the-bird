@@ -29645,7 +29645,8 @@ impl Game {
             Effect::ExileUntilSourceLeaves(n) => {
                 // CR 610.3c: if the source already left, nothing is exiled.
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    if self.obj(src).zone == Zone::Battlefield {
+                    // A blinked Sliver: `w4cp2b_new_object` (bugs88 checks it for every card).
+                    if self.obj(src).zone == Zone::Battlefield && !self.w4cp2b_new_object(item) {
                         self.move_to(id, Zone::Exile);
                         self.links.push((src, self.obj(src).zcc, id));
                     }
