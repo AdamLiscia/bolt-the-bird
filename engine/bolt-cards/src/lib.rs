@@ -337,12 +337,7 @@ fn subtypes_of(line: &str) -> Vec<String> {
 /// ability line is either implemented keywords or claimed by its script.
 fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     let types = Types::parse(&o.type_line);
-    let subtypes = o
-        .type_line
-        .split('—')
-        .nth(1)
-        .map(subtypes_of)
-        .unwrap_or_default();
+    let subtypes = o.type_line.split('—').nth(1).map(subtypes_of).unwrap_or_default();
     // Phyrexian pips ({U/P}) parse as their color; `CardDef::phyrexian` remembers them.
     let mut phyrexian = [0u8; 5];
     // Hybrid Phyrexian pips ({G/W/P}, CR 107.4g) parse as hybrid pips; `ManaExt::phyrexian_hybrid`
@@ -1361,6 +1356,16 @@ mod tests {
             scripts::W3_S22_SCRIPTED,
             scripts::W3_S23_SCRIPTED,
             scripts::W3_S24_SCRIPTED,
+            scripts::W4_U1_SCRIPTED,
+            scripts::W4_U2_SCRIPTED,
+            scripts::W4_U3_SCRIPTED,
+            scripts::W4_U4_SCRIPTED,
+            scripts::W4_U5_SCRIPTED,
+            scripts::W4_U6_SCRIPTED,
+            scripts::W4_U7_SCRIPTED,
+            scripts::W4_U8_SCRIPTED,
+            scripts::W4_U9_SCRIPTED,
+            scripts::W4_U10_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,
@@ -1372,6 +1377,7 @@ mod tests {
             scripts::W3_C_F_SCRIPTED,
             scripts::W3_C_G_SCRIPTED,
             scripts::W3_C_H_SCRIPTED,
+            scripts::W4_C_MASS_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t

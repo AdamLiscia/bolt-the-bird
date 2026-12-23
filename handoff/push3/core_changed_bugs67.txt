@@ -155,10 +155,7 @@ Maskwood Nexus	bugs67: creature spells and cards are every creature type for cas
 # included) or "a [type] spell".
 @text	[Ll]oses? all (other )?abilities	bugs67: cast triggers of a permanent without abilities
 
-# Merge note: faults 6 and 8 ask only about creature types (w4b67_creature_type, game/w4c_bugs67.rs). has_subtype still
-# counts a changeling as Food, Treasure, Vehicle and so on: core-w4-changeling fixes that. When both are merged,
-# w4b67_creature_type should become that lane's one function, and its own list here goes.
-
+# Merged in core-w4-typesjoin: faults 6 and 8 ask w4c_changeling_creature_type now (merge_typesjoin.txt).
 # "Enters with a counter" for a creature type: changelings count (CR 614.12, 702.73a), and a permanent that lost its
 # abilities gives none.
 Giada, Font of Hope	bugs67: changelings enter as Angels and count as Angels
