@@ -185,6 +185,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 d.aura = true;
                 spell(d, vec![OPPONENT], vec![]);
+                d.mana_ext.w4c_restrict.effects = true;
                 let junk: &'static [usize] = vec![t.clue, t.food, t.grown("junk")].leak();
                 on(d, When::Enters, vec![], vec![fight(Fight::EnchantedPlayerCreates(junk))]);
                 let stuck = fight(Fight::ThisCombat(Rule::CantAttack(These::ANYONES, Whom::Anyone)));
