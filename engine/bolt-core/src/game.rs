@@ -5455,7 +5455,7 @@ impl Game {
                                 creature && so.chosen_color.is_some_and(|c| self.colors_of(id)[c as usize])
                             }
                             Scope::W4cCondYourSubtype(sub) => {
-                                mine && creature && self.has_base_subtype(id, sub)
+                                mine && creature && self.w3ck_lord_subtype(id, sub)
                             }
                             Scope::W4cCondYourCreaturesEnteredThisTurn => {
                                 mine && creature && o.entered_turn == self.turn

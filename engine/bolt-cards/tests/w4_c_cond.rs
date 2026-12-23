@@ -1998,3 +1998,19 @@ fn afflict_hits_the_attacked_player_after_the_attacker_died() {
         }
     }
 }
+
+/// Changeling: "This object is every creature type" (CR 702.73a).
+#[test]
+fn soaring_thought_thief_pumps_changelings() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Soaring Thought-Thief");
+        let mine = put(&mut g, 0, "Universal Automaton");
+        let theirs = put(&mut g, q, "Universal Automaton");
+        for i in 0..8 {
+            assert_eq!(pt(&g, mine), (1, 1), "{i} cards");
+            graveyard(&mut g, q, "Plains");
+        }
+        assert_eq!((pt(&g, mine), pt(&g, theirs)), ((2, 1), (1, 1)));
+    }
+}
