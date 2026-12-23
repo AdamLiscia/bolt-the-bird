@@ -1057,6 +1057,23 @@ impl Game {
         })
     }
 
+    /// The modal cards `p` may play as their land back: "you may play lands from among cards exiled with this
+    /// enchantment" (Hedonist's Trove; CR 712.9).
+    pub(super) fn w3ce_land_backs(&self, p: PlayerId) -> Vec<ObjId> {
+        self.w3ce_ways(p)
+            .into_iter()
+            .filter(|r| {
+                r.way.lands
+                    && r.way.from == W3cEFrom::ExiledWith
+                    && r.way.cards == W3cECards::Land
+                    && self.w3ce_usable(p, r)
+            })
+            .filter_map(|r| r.src)
+            .flat_map(|s| self.w3ce_exiled_with(s))
+            .filter(|&c| self.w4b45_land_back(c))
+            .collect()
+    }
+
     /// Cards outside `p`'s own graveyard that `w3ce_permits` allows and nothing else lists.
     pub(super) fn w3ce_candidates(&self, p: PlayerId) -> Vec<ObjId> {
         let mut v: Vec<ObjId> = Vec::new();
@@ -1129,13 +1146,6 @@ impl Game {
         }
     }
 
-    /// Whether this casting action goes with the way: no second alternative cost, no X without the
-    /// mana cost, and enough cards for both the way's costs and the spell's own.
-    /// Whether these lists are being made for a way to cast something, on a copy.
-    pub(super) fn w3ce_trying(&self) -> bool {
-        self.w3ce.trial.is_some()
-    }
-
     /// Whether `p` could cast each of `cards`, where they are, as its front, its half and its back if they
     /// may be cast `way` as anything within `limit`: with each one's own timing, targets and costs.
     pub(super) fn w3ce_faces(
@@ -1170,6 +1180,13 @@ impl Game {
             .collect()
     }
 
+    /// Whether these lists are being made for a way to cast something, on a copy.
+    pub(super) fn w3ce_trying(&self) -> bool {
+        self.w3ce.trial.is_some()
+    }
+
+    /// Whether this casting action goes with the way: no second alternative cost, no X without the
+    /// mana cost, and enough cards for both the way's costs and the spell's own.
     fn w3ce_way_allows(
         &self,
         p: PlayerId,
@@ -1233,7 +1250,9 @@ impl Game {
         let Some(p) = self.pending.player() else {
             return action;
         };
-        if !self.def_of(c).types.land || (tag.is_none() && !self.w3ce_permits(p, c)) {
+        let land_back = tag.is_none() && self.w3ce_land_backs(p).contains(&c);
+        let land = self.def_of(c).types.land && (tag.is_some() || self.w3ce_permits(p, c));
+        if !land && !land_back {
             return action;
         }
         if let Some(t) = tag {
@@ -1294,7 +1313,7 @@ impl Game {
         if !u.from.way.life_for_mana {
             let limit = u.from.way.cast_limit();
             self.w4fc_allow(&[card], limit);
-            if self.w4b45_two_ways(card, limit) {
+            if self.w4fc_two_ways(card, limit) {
                 // Each half's own timing: not a creature with its instant Adventure.
                 for (c, faces) in self.w3ce_faces(p, u.from.way, &[card], limit) {
                     self.w4fc_only(c, faces);
