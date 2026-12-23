@@ -4238,6 +4238,8 @@ pub enum Effect {
     LaneW4cP4(crate::game::w4c_p4::W4cP4Effect),
     /// Push 4 core, lane GYRETURN: special returns, cards exiled with a permanent (game/w4c_gyreturn.rs).
     LaneW4cGyreturn(crate::game::w4c_gyreturn::W4cGyreturnEffect),
+    /// Push 4 core, lane rest3 (game/w4c_rest3.rs).
+    LaneW4cRest3(crate::game::w4c_rest3::W4cRest3Effect),
     /// Cards push 4, core lane addcost's effects (casting costs): game/w4c_addcost.rs.
     LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
     /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
@@ -6819,6 +6821,9 @@ pub enum When {
     W4cP4YourCreaturesHitPlayer,
     /// Push 4 core, lane GYRETURN: combat damage to a player (game/w4c_gyreturn.rs).
     W4cGyreturn(crate::game::w4c_gyreturn::W4cGyreturnWhen),
+    /// "Whenever this creature becomes the target of a spell", for an ability about that spell's
+    /// controller, `about` (Bonecrusher Giant; game/w4c_rest3.rs).
+    W4cRest3TargetOfSpell,
     /// "Whenever you cast a spell that has convoke" (game/w4c_convoke.rs).
     W4cConvokeYouCastConvokeSpell,
 }
@@ -9717,6 +9722,8 @@ pub enum W3cKind {
     Any,
     InstantOrSorcery,
     Creature,
+    /// Lane rest3 (Interplanar Beacon).
+    Planeswalker,
 }
 
 /// The spells "whenever you cast ..." counts.

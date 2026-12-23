@@ -206,6 +206,9 @@ pub enum W4cRestrictRule {
     CantBlockThese(W4cRestrictWho, W4cRestrictWho),
     /// "Can't attack its owner": planeswalkers its owner controls can still be attacked.
     CantAttackOwner(W4cRestrictWho),
+    /// "Can't attack you": planeswalkers you control can still be attacked (lane rest3: Fealty to the
+    /// Realm).
+    CantAttackYouAlone(W4cRestrictWho),
     /// "Can't attack unless defending player controls" a permanent with this subtype.
     NeedsDefenderToControl(W4cRestrictWho, &'static str),
     /// "Must attack with at least one creature each combat if able."
@@ -958,6 +961,16 @@ impl Game {
             })
     }
 
+    /// `W4cRestrictRule::CantAttackYouAlone`: `id` can't attack player `q` themselves (lane rest3: Fealty to the Realm).
+    fn w4c_rest3_cant_attack_you(&self, id: ObjId, q: PlayerId) -> bool {
+        self.w4rs_rules(|r| matches!(r, W4cRestrictRule::CantAttackYouAlone(_)))
+            .iter()
+            .any(|r| {
+                q == r.p
+                    && matches!(r.rule, W4cRestrictRule::CantAttackYouAlone(who) if self.w4rs_in(r, who, id))
+            })
+    }
+
     /// `Game::attack_candidates`' hook: `k` without defender for a creature that can attack
     /// `Game::defender` as though it didn't have it.
     pub(super) fn w4rs_attack_keywords(&self, id: ObjId, k: Keywords) -> Keywords {
@@ -1008,7 +1021,9 @@ impl Game {
                 W4cRestrictRule::MustAttack(..)
                 | W4cRestrictRule::CantAttackAlone(_)
                 | W4cRestrictRule::AttacksPastDefenderWhoAttackedYou => true,
-                W4cRestrictRule::OneMustAttack(_) | W4cRestrictRule::CantAttackOwner(_) => true,
+                W4cRestrictRule::OneMustAttack(_)
+                | W4cRestrictRule::CantAttackOwner(_)
+                | W4cRestrictRule::CantAttackYouAlone(_) => true,
                 W4cRestrictRule::CantAttack(_, W4cRestrictWhom::You) => battle,
                 _ => false,
             })
@@ -1056,7 +1071,9 @@ impl Game {
                 let full = g.lppb_attack_you_full(q); // Crawlspace (CR 508.1c)
                 for c in g.attack_candidates(p) {
                     let not_you = g.w4rs_cant_attack_you(c, q);
-                    let full = full || g.w4rs2_cant_attack_player(c, q); // game/w4c_restrict2.rs
+                    let full = full
+                        || g.w4rs2_cant_attack_player(c, q) // game/w4c_restrict2.rs
+                        || g.w4c_rest3_cant_attack_you(c, q); // lane rest3
                     let score = |obj: Option<ObjId>| g.w4rs_attack_score(p, c, q, obj, &must);
                     if payable[0] && !full && !not_you {
                         v.push(W4cRestrictAttack {

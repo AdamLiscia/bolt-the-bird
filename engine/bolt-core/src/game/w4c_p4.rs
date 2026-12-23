@@ -531,6 +531,11 @@ impl Game {
     }
 
     /// The rest of the resolving ability doesn't happen.
+    /// The cards the last look put where they were going (lane rest3).
+    pub(super) fn w4p4_taken(&self) -> &[ObjId] {
+        &self.w4p4.taken
+    }
+
     fn w4p4_stop(&mut self) {
         if let Some(r) = self.resolving.as_mut() {
             r.remaining.clear();

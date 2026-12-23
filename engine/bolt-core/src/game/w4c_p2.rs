@@ -96,6 +96,8 @@ pub struct W4cP2Who {
     pub attached: bool,
     /// Cards in your hand, not permanents ("Each creature card in your hand").
     pub hand: bool,
+    /// "Noncreature, non-Equipment" (lane rest3: Dan Lewis, `Game::w4c_rest3_could_equip`).
+    pub w4c_rest3_not_creature_or_equipment: bool,
 }
 
 impl W4cP2Who {
@@ -112,6 +114,7 @@ impl W4cP2Who {
         commander_you_own: false,
         attached: false,
         hand: false,
+        w4c_rest3_not_creature_or_equipment: false,
     };
 
     /// What the source is attached to, whoever controls it.
@@ -511,7 +514,7 @@ impl Game {
     }
 
     /// Its definition without this lane's changes.
-    fn w4cp2_base(&self, id: ObjId) -> &CardDef {
+    pub(super) fn w4cp2_base(&self, id: ObjId) -> &CardDef {
         let o = self.obj(id);
         if o.face_down {
             return self.face_down_def_of(id);
@@ -662,7 +665,7 @@ impl Game {
     }
 
     /// Whether `x` is one of `who` for player `p` and permanent `source`.
-    fn w4cp2_is(&self, who: W4cP2Who, p: PlayerId, source: ObjId, x: ObjId) -> bool {
+    pub(super) fn w4cp2_is(&self, who: W4cP2Who, p: PlayerId, source: ObjId, x: ObjId) -> bool {
         let o = self.obj(x);
         let of = if who.hand { o.owner } else { o.controller };
         if o.zone != (if who.hand { Zone::Hand } else { Zone::Battlefield })
@@ -680,6 +683,7 @@ impl Game {
             && (!who.land || t.land)
             && (!who.legendary || t.legendary)
             && who.subtype.is_none_or(|s| self.has_subtype(x, s))
+            && (!who.w4c_rest3_not_creature_or_equipment || self.w4c_rest3_could_equip(source, x))
     }
 
     /// Whether `id` has lost its abilities and been given one since (`Game::lost_abilities`).
@@ -702,6 +706,10 @@ impl Game {
         } else {
             Keywords::NONE
         }
+    }
+
+    pub(super) fn w4cp2_static_time(&self, x: ObjId) -> u32 {
+        self.w4cp2_time(self.w4cp2_static(x))
     }
 
     fn w4cp2_static(&self, x: ObjId) -> Timed {

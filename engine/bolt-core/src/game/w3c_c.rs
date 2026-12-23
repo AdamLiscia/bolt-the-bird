@@ -171,6 +171,7 @@ struct Cast {
     own: bool,
     instant_or_sorcery: bool,
     creature: bool,
+    planeswalker: bool,
     legendary: bool,
     historic: bool,
     targets_artifact_or_land: bool,
@@ -573,6 +574,7 @@ impl Game {
             own: self.obj(card).owner == p,
             instant_or_sorcery: self.types_of(card).instant || self.types_of(card).sorcery,
             creature: self.types_of(card).creature,
+            planeswalker: self.types_of(card).planeswalker,
             legendary: self.types_of(card).legendary,
             historic: {
                 let t = self.types_of(card);
@@ -1849,6 +1851,7 @@ fn w3cc_cast_fits(c: &Cast, which: W3cCast, this: ObjId) -> bool {
         W3cKind::Any => true,
         W3cKind::InstantOrSorcery => c.instant_or_sorcery,
         W3cKind::Creature => c.creature,
+        W3cKind::Planeswalker => c.planeswalker,
     };
     let subtype = |s: &str| c.changeling || c.subtypes.iter().any(|x| x == s);
     kind && (which.subtypes.is_empty() || which.subtypes.iter().any(|s| subtype(s)))

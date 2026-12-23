@@ -217,6 +217,8 @@ pub mod w4c_c2;
 // Push 4 core, lane ready4: abilities from a colorless source (game/w4c_ready4.rs).
 pub mod w4c_copy2;
 pub mod w4c_ready4;
+// Push 4 core, lane rest3: small pieces of the last precon cards (game/w4c_rest3.rs).
+pub mod w4c_rest3;
 // Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
 pub mod w3c_e;
 // Cards push 3, core lane F: keyword triggers (squad, encore, ...), behind `W3cFState::on`.
@@ -3803,6 +3805,8 @@ pub struct Game {
     pub w4c2: w4c_c2::W4cC2State,
     /// Push 4 core, lane ready4 (game/w4c_ready4.rs).
     pub w4r4: w4c_ready4::W4cReady4State,
+    /// Push 4 core, lane rest3 (game/w4c_rest3.rs).
+    pub w4c_rest3: w4c_rest3::W4cRest3State,
     /// Push 4, core lane copy2 (game/w4c_copy2.rs).
     pub w4copy2: w4c_copy2::W4cCopy2State,
     /// Push 4 core, lane becomes2 (game/w4c_becomes2.rs).
@@ -4362,6 +4366,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w4c2: w4c_c2::W4cC2State::default(),
             w4r4: w4c_ready4::W4cReady4State::default(),
+            w4c_rest3: w4c_rest3::W4cRest3State::default(),
             w4copy2: w4c_copy2::W4cCopy2State::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
@@ -4596,6 +4601,7 @@ impl Game {
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w4c2_note_def(def); // game/w4c_c2.rs
         self.w4r4_note_def(def); // game/w4c_ready4.rs
+        self.w4c_rest3_note_def(def); // game/w4c_rest3.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4fe_note_def(def); // game/w4c_fromexile.rs
         self.w4ac_note_def(def); // game/w4c_addcost.rs
@@ -4806,14 +4812,14 @@ impl Game {
 
     #[inline]
     pub fn def_of(&self, id: ObjId) -> &CardDef {
+        if self.w4ty.forms_on {
+            if let Some(d) = self.w4ty_def(id) {
+                return d; // its types changed, on top of what it was given below (game/w4c_type.rs)
+            }
+        }
         if self.w4cp2.on {
             if let Some(d) = self.w4cp2_def(id) {
                 return d; // it has been given an ability (game/w4c_p2.rs)
-            }
-        }
-        if self.w4ty.forms_on {
-            if let Some(d) = self.w4ty_def(id) {
-                return d; // its types changed, and its abilities with them (game/w4c_type.rs)
             }
         }
         let o = self.obj(id);
@@ -22592,6 +22598,9 @@ impl Game {
                     if self.obj(id).zone == Zone::Battlefield && !seen.contains(&id) {
                         seen.push(id); // once per spell, however many of its targets it is
                         self.fire_source(id, When::BecomesTargetOfSpell);
+                        if self.w4c_rest3.on {
+                            self.w4c_rest3_targeted(id, item.controller); // game/w4c_rest3.rs
+                        }
                         if self.types_of(id).creature {
                             let c = self.obj(id).controller;
                             self.fire(c, When::YourCreatureBecomesTargetOfSpell, None);
@@ -38454,6 +38463,7 @@ impl Game {
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
             Effect::LaneW4cMana(e) => self.w4cmana_effect(item, e),             // game/w4c_mana.rs
             Effect::LaneW4cGyreturn(e) => self.w4c_gyreturn_effect(item, legal, e), // game/w4c_gyreturn.rs
+            Effect::LaneW4cRest3(e) => self.w4c_rest3_effect(item, legal, e),   // game/w4c_rest3.rs
             Effect::LaneW4cP3(e) => self.w4cp3_effect(item, legal, e),          // game/w4c_p3.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
