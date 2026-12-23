@@ -13,3 +13,7 @@ Serra Paragon	bugs46: {X} spells cast with it ask for X; the mana value (3 or le
 Underworld Breach	bugs46: {X} spells cast with it pay their additional costs
 # Its blue cards could be exiled only when it was cast from hand.
 March of Swirling Mist	bugs46: blue cards exiled when it's cast from a graveyard too
+# An {X} spell cast from hand (or the command zone), or free with X 0, is asked for buyback or offspring once X is
+# chosen, if that can be paid (CR 601.2b, 702.27a, 702.175a); it was never offered. Other {X} spells are cast as before.
+Fanning the Flames	bugs46: buyback is offered
+Zinnia, Valley's Voice	bugs46: offspring is offered for {X} creature spells

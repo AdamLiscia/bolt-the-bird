@@ -171,8 +171,10 @@ impl Game {
 
     /// Casts `c`, whose X or mode is chosen, as `base`: if it has casualty from Silverquill, whether
     /// a creature is sacrificed for it is asked first (`Mode(0)`: no; `Mode(1)`, then the creature).
+    /// So is an {X} spell's buyback or offspring (`Mode(2)`). With nothing to choose it's cast at once.
     pub(super) fn w4b35_cast_asking_casualty(&mut self, p: PlayerId, c: ObjId, base: CastMode) {
-        if self.w4b35_casualty_ways(p, c, base).is_empty() {
+        let kicked = self.w4b46_kicked_way(p, c, base); // an {X} spell (game/w4c_bugs46.rs)
+        if kicked.is_none() && self.w4b35_casualty_ways(p, c, base).is_empty() {
             return self.cast(p, c, base);
         }
         self.w4bugs.paying = Some((c, base));

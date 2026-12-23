@@ -1,6 +1,7 @@
 //! Push 4, lane bugs46: a nonmodal {X} spell cast with another card's permission (the ones of
 //! game/w4c_bugs35.rs) has its X chosen (CR 107.3a, 601.2b: `Decision::ChooseCastX`), then how its
-//! additional costs are paid. Before, X was 0 and they weren't paid.
+//! additional costs are paid. Before, X was 0 and they weren't paid. Cast from hand, where the action
+//! names X, it's asked for buyback or offspring next, if it has that and it can be paid.
 use super::*;
 
 impl Game {
@@ -72,14 +73,15 @@ impl Game {
         !(asks && self.w4b46_chooses_x(c)) && self.lppd_prelate_forbids(c, 0)
     }
 
-    /// The {X} spell `c` cast with a permission as `base`, kicked: buyback or offspring paid too.
-    /// (`cast_modes_base` has only `Action::CastX` for one, which can't say so.)
+    /// The {X} spell `c` cast as `base`, kicked: its buyback or offspring paid too. (`cast_modes_base`
+    /// has only `Action::CastX` for one, which can't say so.)
     pub(super) fn w4b46_kicked_way(&self, p: PlayerId, c: ObjId, base: CastMode) -> Option<CastMode> {
         let d = self.def_of(c);
+        if !self.w4b46_chooses_x(c) || base.alt || base.flashback || base.mode.is_some() {
+            return None;
+        }
         let kicker = (d.kicker.is_some() && !d.lp_pc.fuse) || self.offspring_cost(p, c).is_some();
-        let permission =
-            !base.alt && !base.flashback && matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile);
-        (permission && kicker && self.w4b46_chooses_x(c)).then_some(CastMode { kicked: true, ..base })
+        kicker.then_some(CastMode { kicked: true, ..base })
     }
 
     /// X was chosen for `c`, cast as `mode`: next its kicks or its additional costs, then the cast.
