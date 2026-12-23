@@ -287,6 +287,103 @@ fn abandoned_sarcophagus_leaves_channel_cards_alone() {
     assert_eq!(zone(&g, ent), Zone::Exile, "it wasn't cycled");
 }
 
+/// How many cycling and typecycling abilities `text` prints, reminder text aside: "Cycling {2}",
+/// "Cycling\u{2014}Pay 2 life.", "Basic landcycling {1}", "Mountaincycling {2}, forestcycling {2}". Not a
+/// mention ("Whenever you cycle a card") or a grant ("Each land card in your hand has cycling {R}.").
+fn printed_cycling(text: &str) -> usize {
+    let mut plain = String::new();
+    let mut depth = 0;
+    for ch in text.chars() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ if depth == 0 => plain.push(ch),
+            _ => {}
+        }
+    }
+    plain
+        .lines()
+        .flat_map(|line| line.split(", "))
+        .filter(|ability| {
+            let Some(cost) = ability.find(['{', '\u{2014}']) else {
+                return false;
+            };
+            let name = ability[..cost].trim().to_lowercase();
+            let word = name.strip_prefix("basic ").unwrap_or(&name);
+            word.ends_with("cycling") && !word.contains(' ')
+        })
+        .count()
+}
+
+/// Cards whose printed cycling and `is_cycling` differ for a good reason: (name, reason).
+const EXCEPTIONS: [(&str, &str); 0] = [];
+
+/// `is_cycling` tells cycling from channel and the like by what the ability does and a few names, so
+/// a new card could slip past it: every supported card is held against its rules text here.
+#[test]
+fn is_cycling_agrees_with_the_text_of_every_supported_card() {
+    for (text, n) in [
+        ("Cycling {2} ({2}, Discard this card: Draw a card.)", 1),
+        (
+            "Cycling\u{2014}Pay 2 life. (Pay 2 life, Discard this card: Draw a card.)",
+            1,
+        ),
+        ("Flying\nBasic landcycling {1}{G}", 1),
+        ("Mountaincycling {2}, forestcycling {2}", 2),
+        ("Each land card in your hand has cycling {R}.\nCycling {2}", 1),
+        ("Cycling abilities you activate cost {2} less to activate.", 0),
+        ("Whenever you cycle a card, you may pay {1}.", 0),
+        ("Channel \u{2014} {U}, Discard this card: Draw a card.", 0),
+    ] {
+        assert_eq!(printed_cycling(text), n, "{text}");
+    }
+    let counted = |d: &bolt_core::CardDef| {
+        d.activated
+            .iter()
+            .filter(|a| bolt_core::W3cDAbilityCost::is_cycling(d, a))
+            .count()
+    };
+    let mut wrong = vec![];
+    let mut with_cycling = 0;
+    for code in ["FDN", "TDM", "BLC", "CMD"] {
+        let set = set(code).unwrap();
+        for (k, o) in set.oracle.iter().enumerate() {
+            let number = set.card_number(k);
+            if !set.is_supported(number) || EXCEPTIONS.iter().any(|e| e.0 == o.name) {
+                continue;
+            }
+            let text = |t: Option<&String>| t.map_or(0, |t| printed_cycling(t));
+            let d = &set.defs[number];
+            // The other half of an Omen or split card is part of the same card; a back face has its
+            // own abilities.
+            let front = text(o.oracle_text.as_ref())
+                + o.omen.as_ref().map_or(0, |f| text(f.oracle_text.as_ref()))
+                + o.split.as_ref().map_or(0, |f| text(f.oracle_text.as_ref()));
+            let back = o.back.as_ref().map_or(0, |f| text(f.oracle_text.as_ref()));
+            with_cycling += usize::from(front + back > 0);
+            let faces = [
+                ("", front, counted(d)),
+                (" (back)", back, d.back.as_deref().map_or(0, counted)),
+            ];
+            for (face, printed, found) in faces {
+                if printed != found {
+                    wrong.push(format!(
+                        "{code} {}{face}: {printed} printed, is_cycling finds {found}",
+                        o.name
+                    ));
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "is_cycling is wrong for {} faces:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+    assert!(with_cycling > 100, "only {with_cycling} cards with cycling read");
+}
+
 // ----- Cycling triggers -----
 
 /// Activates `card`'s cycling ability (its only one from hand).
