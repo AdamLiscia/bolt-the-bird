@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core, lane J: the sneak cards' effects (game/w3c_j.rs).
+    LaneW3cJ(crate::game::w3c_j::W3cJEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5478,6 +5480,8 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 3 core, lane J: "if [this]'s sneak cost was paid" (game/w3c_j.rs).
+    W3cJSneakPaid,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

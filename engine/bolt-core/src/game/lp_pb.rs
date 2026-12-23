@@ -2447,6 +2447,9 @@ impl Game {
         }
         let back = self.lpcl_ninjutsu_returns(p);
         for c in cards {
+            if self.def_of(c).zones.w3c_j.sneak {
+                continue; // a permanent, or with targets (game/w3c_j.rs)
+            }
             if let Some(ability) = &self.def_of(c).spell {
                 if !self.trigger_can_target(&Game::casting(c, p), ability) {
                     continue;
@@ -2477,6 +2480,7 @@ impl Game {
             && self.step == Step::DeclareBlockers
             && self.obj(c).zone == Zone::Hand
             && self.def_of(c).lp_pb.sneak.is_some()
+            && !self.def_of(c).zones.w3c_j.sneak // game/w3c_j.rs
     }
 
     /// Sneak's cost: return `attacker` to its owner's hand (it leaves combat, CR 506.4).

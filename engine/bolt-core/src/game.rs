@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 3 core, lane J: sneak on permanent spells (game/w3c_j.rs).
+pub mod w3c_j;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2485,6 +2487,27 @@ pub enum Decision {
         player: PlayerId,
         rest: Vec<PlayerId>,
     },
+    /// Push 3 core, lane J (game/w3c_j.rs): which way to cast `card`, returning `attacker` for its
+    /// sneak cost (or, `None`, from the graveyard with Leonardo, Sewer Samurai): `Mode(i)` is
+    /// `ways[i]`. Asked before the cast, only if there's more than one.
+    W3cJCastAs {
+        card: ObjId,
+        attacker: Option<ObjId>,
+        ways: Vec<w3c_j::W3cJWay>,
+    },
+    /// Lane J: `Pick` one of `cards` to put onto the battlefield with the `chosen` ones, or `No`.
+    W3cJPick {
+        why: w3c_j::W3cJWhy,
+        cards: Vec<ObjId>,
+        chosen: Vec<ObjId>,
+    },
+    /// Lane J, Raphael's Technique: "Each player may discard their hand and draw `n` cards": `Yes` or
+    /// `No`, before anyone does; `left` are asked after, `agreed` said yes.
+    W3cJDiscardHandDraw {
+        n: u8,
+        left: Vec<PlayerId>,
+        agreed: Vec<PlayerId>,
+    },
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3546,6 +3569,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 3 core, lane J: sneak on permanent spells (game/w3c_j.rs).
+    pub w3cj: w3c_j::W3cJState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4074,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w3cj: w3c_j::W3cJState::default(),
         }
     }
 
@@ -4249,6 +4275,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w3cj_note_def(def); // game/w3c_j.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -12061,6 +12088,9 @@ impl Game {
             self.prepare_actions(p, sorcery_timing, &mut v); // prepared permanents (game/prepare.rs)
         }
         self.lppb_sneak_actions(p, &mut v); // Sneak (game/lp_pb.rs)
+        if self.w3cj.on {
+            self.w3cj_cast_actions(p, &mut v); // sneak on permanents (game/w3c_j.rs)
+        }
         if self.grpd.web {
             self.grpd_web_actions(p, &mut v); // web-slinging (game/gr_pd.rs)
         }
@@ -12718,6 +12748,7 @@ impl Game {
                     ));
                 }
                 let defiler = def.alt_cost.is_none()
+                    && !def.zones.w3c_j.sneak // its `alt` is its sneak cost (game/w3c_j.rs)
                     && def.warp.is_none()
                     && def.morph.is_none()
                     && life_pips == 0
@@ -12973,6 +13004,9 @@ impl Game {
         } else {
             def.cost.with_x(mode.x)
         };
+        if let Some(sneak) = self.w3cj_cost(c) {
+            cost = sneak; // cast for its sneak cost (game/w3c_j.rs)
+        }
         // Spree: each chosen + mode's additional cost.
         if let Some(extra) = mode.mode.and_then(|m| def.mode_costs.get(m as usize)) {
             cost = add_costs(&cost, extra);
@@ -18344,6 +18378,9 @@ impl Game {
                 self.grpd_paragon_use(p, c); // Serra Paragon (game/gr_pd.rs)
                 self.cast(p, c, CastMode::default());
             }
+            (Pending::Priority(p), Action::CastFromGraveyardAs(c, w3c_j::SAMURAI_CAST)) => {
+                self.w3cj_begin_cast(p, c, None); // Leonardo, Sewer Samurai (game/w3c_j.rs)
+            }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) => {
                 if t == KARADOR_CAST {
                     self.karador_turn[p] = self.turn;
@@ -18433,6 +18470,9 @@ impl Game {
                     ..CastMode::default()
                 },
             ),
+            (Pending::Priority(p), Action::CastWith(c, x)) if self.w3cj_sneaks(p, c, x) => {
+                self.w3cj_begin_cast(p, c, Some(x)); // sneak on permanents (game/w3c_j.rs)
+            }
             (Pending::Priority(p), Action::CastWith(c, x))
                 if self.grpd.on && self.grpd_pit_casts(p, c, x) =>
             {
@@ -19875,6 +19915,9 @@ impl Game {
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the cast back
+        }
+        if self.w3cj.casting.is_some() && !self.w3cj_pay_return(&item) {
+            return; // sneak: the unblocked attacker goes back to hand (game/w3c_j.rs)
         }
         if let Some(before) = arena_red {
             self.lppc_red_spent(p, card, before);
@@ -21403,6 +21446,7 @@ impl Game {
         let condition_failed = is_trigger
             && !(self.condition_holds(self.ability_of(&item), item.controller, source)
                 && self.mppa_condition_ok(self.ability_of(&item), &item));
+        let condition_failed = condition_failed && !self.w3cj_condition_kept(&item); // game/w3c_j.rs
         if fizzled && !condition_failed {
             self.events.push(Event::Fizzled { source });
         }
@@ -21459,8 +21503,12 @@ impl Game {
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
             // It becomes a token; it isn't created (Jinnie Fay doesn't apply, game/lp_jn.rs).
+            let sneaked = self.w3cj_entering(&r.item, id); // game/w3c_j.rs
             self.lpjn.not_created = true;
             self.move_to_under(id, r.item.controller);
+            if let Some(to) = sneaked {
+                self.w3cj_entered(id, r.item.controller, to);
+            }
             self.lpjn.not_created = false;
             if self.def_of(id).aura {
                 if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
@@ -21518,8 +21566,12 @@ impl Game {
                 if r.item.alt {
                     self.lppa_impending_cast(source); // Overlord of the Hauntwoods (game/lp_pa.rs)
                 }
+                let sneaked = self.w3cj_entering(&r.item, source); // game/w3c_j.rs
                 self.move_to_under(source, r.item.controller);
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
+                if let Some(to) = sneaked {
+                    self.w3cj_entered(source, r.item.controller, to);
+                }
                 if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
                     self.obj_mut(source).prototyped = true; // prototype: its smaller size and color
                 }
@@ -23984,6 +24036,9 @@ impl Game {
             | Decision::LpGuTapMyr { .. }
             | Decision::LpGuArtifactFromHand) => self.lpgu_answers(p, d),
             d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }) => self.lppb_legal(d),
+            d @ (Decision::W3cJCastAs { .. }
+            | Decision::W3cJPick { .. }
+            | Decision::W3cJDiscardHandDraw { .. }) => self.w3cj_answers(d), // game/w3c_j.rs
             Decision::GrowUntapOneNonbasic { lands } => lands.iter().copied().map(Action::Pick).collect(),
             Decision::GrowSacrificeArtifactsForCost { chosen, .. } => {
                 let mut v: Vec<Action> = self
@@ -24247,6 +24302,9 @@ impl Game {
         if let (Decision::ChooseLoyaltyX { source, n }, Action::Amount(x)) = (&d, a) {
             let (source, n) = (*source, *n);
             return self.activate_loyalty_x(p, source, n, x);
+        }
+        if let (Decision::W3cJCastAs { card, attacker, ways }, Action::Mode(i)) = (&d, a) {
+            return self.w3cj_cast(p, *card, *attacker, &ways[i as usize]); // game/w3c_j.rs
         }
         if let (Decision::ChooseCastX { card, mode, .. }, Action::Amount(x)) = (&d, a) {
             let (card, mode) = (*card, *mode);
@@ -27267,6 +27325,9 @@ impl Game {
             ) => self.lpgu_decide(p, d, a),
             (d @ (Decision::LpPbPlayerOrPlaneswalker { .. } | Decision::LpPbAsk { .. }), a) => {
                 self.lppb_decide(p, d, a)
+            }
+            (d @ (Decision::W3cJPick { .. } | Decision::W3cJDiscardHandDraw { .. }), a) => {
+                self.w3cj_decide(p, d, a) // game/w3c_j.rs
             }
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
@@ -36572,6 +36633,7 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
+            Effect::LaneW3cJ(e) => self.w3cj_effect(item, legal, e), // game/w3c_j.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -39176,6 +39238,7 @@ impl Game {
                     .iter()
                     .any(|&(p, c, t)| p == controller && c != source && t == last)
             }
+            Some(Condition::W3cJSneakPaid) => self.w3cj_paid_now(source), // game/w3c_j.rs
         }
     }
 
@@ -39907,6 +39970,9 @@ impl Game {
                 }
             }
             Step::DeclareBlockers => {
+                if self.w3cj.on {
+                    self.w3cj_first_strike(); // game/w3c_j.rs
+                }
                 if self.combat.as_ref().is_some_and(|c| c.first_strike_step) {
                     Step::FirstStrikeDamage
                 } else {
@@ -40775,6 +40841,9 @@ impl Game {
 
     /// Whether a creature deals damage in this combat damage step (CR 510.4, 702.7b, 702.4b).
     fn deals_damage_now(&self, id: ObjId, first_strike_step: bool) -> bool {
+        if self.w3cj.on && !first_strike_step && self.w3cj_joined_late(id) {
+            return true; // Shark Shredder's creature (game/w3c_j.rs)
+        }
         let k = self.keywords(id);
         let (fs, ds) = (k.has(Keywords::FIRST_STRIKE), k.has(Keywords::DOUBLE_STRIKE));
         if first_strike_step {
@@ -41257,6 +41326,9 @@ impl Game {
             self.fire_source(a, When::DealsCombatDamageToPlayer);
             for t in &mut self.triggered[before..] {
                 t.amount = amount;
+            }
+            if self.w3cj.on {
+                self.w3cj_about(a, before); // "that player" (game/w3c_j.rs)
             }
             let key = (a, self.obj(a).zcc, self.turn);
             if !self.combat_damaged_player.contains(&key) {
