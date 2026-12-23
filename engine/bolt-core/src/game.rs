@@ -24,6 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+mod w4c_staysblocked;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -990,6 +991,9 @@ pub struct Combat {
     pub seen_attacking: Vec<(ObjId, Chosen)>,
     /// Attackers attacking a planeswalker instead of the player: (attacker, planeswalker).
     pub at_planeswalker: Vec<(ObjId, ObjId)>,
+    /// Planeswalkers and battles of `at_planeswalker` that were removed from combat: what attacks them
+    /// attacks nothing (CR 506.4c; game/w4c_staysblocked.rs).
+    pub not_attacked: Vec<ObjId>,
     /// Blocked attackers assigning their combat damage this step as though they weren't blocked
     /// (Zilortha, Apex of Ikoria; `Decision::AssignAsThoughUnblocked`).
     pub unblocked_damage: Vec<ObjId>,
@@ -6334,6 +6338,7 @@ impl Game {
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
                     c.w4bugs_removed(y);
+                    c.w4sb_not_attacked(y);
                     c.blocks.retain(|b| b.0 != y && b.1 != y);
                 }
             }
@@ -8989,6 +8994,7 @@ impl Game {
             if let Some(c) = &mut self.combat {
                 c.attackers.retain(|&a| a != id);
                 c.stay_blocked.retain(|&a| a != id); // back as a new object, it isn't blocked
+                c.w4sb_not_attacked(id); // nor attacked
                 if c.is_blocking(id) {
                     c.gone_blockers.push(id);
                 }
@@ -36962,6 +36968,7 @@ impl Game {
                     if let Some(c) = self.combat.as_mut() {
                         c.attackers.retain(|&a| a != id);
                         c.w4bugs_removed(id);
+                        c.w4sb_not_attacked(id);
                         c.blocks.retain(|&(b, a)| a != id && b != id);
                         c.at_planeswalker.retain(|&(a, _)| a != id);
                     }
@@ -41534,7 +41541,9 @@ impl Game {
             if !combat.is_blocked(a) || combat.unblocked_damage.contains(&a) {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
                     // CR 506.4c: if the planeswalker left combat, the attacker deals no damage.
-                    Some(&(_, w)) if self.obj(w).zone == Zone::Battlefield => {
+                    Some(&(_, w))
+                        if self.obj(w).zone == Zone::Battlefield && !combat.not_attacked.contains(&w) =>
+                    {
                         assigned.push((a, Target::Object(w), power))
                     }
                     Some(_) => {}
@@ -41559,7 +41568,9 @@ impl Game {
             }
             if left > 0 && k.has(Keywords::TRAMPLE) {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
-                    Some(&(_, w)) if self.obj(w).zone == Zone::Battlefield => {
+                    Some(&(_, w))
+                        if self.obj(w).zone == Zone::Battlefield && !combat.not_attacked.contains(&w) =>
+                    {
                         assigned.push((a, Target::Object(w), left))
                     }
                     Some(_) => {}
@@ -42781,6 +42792,7 @@ impl Game {
             self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
+            self.w4sb_leave_combat(); // what stopped being a creature (game/w4c_staysblocked.rs)
             self.work();
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
