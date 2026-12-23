@@ -10464,6 +10464,9 @@ impl Game {
                 .filter_map(|m| m.dies)
                 .collect();
             let now = self.obj(id).zcc;
+            if !self.w4cmdr1.blitzed.is_empty() {
+                self.w4cmdr1_blitz_died(id, last_controller); // blitz (game/w4c_cmdr1.rs)
+            }
             for (card, n, controller) in granted {
                 self.triggered.push(StackItem {
                     source: card,
@@ -22218,7 +22221,7 @@ impl Game {
                     }
                 }
                 if self.w4cmdr1.on {
-                    self.w4cmdr1_entered(source, r.item.controller); // blitz (game/w4c_cmdr1.rs)
+                    self.w4cmdr1_entered(source); // blitz (game/w4c_cmdr1.rs)
                 }
                 if self.obj(source).card_copy {
                     self.obj_mut(source).copy_token = true; // CR 707.10f: a copy becomes a token

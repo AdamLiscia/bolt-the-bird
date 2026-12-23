@@ -52,7 +52,7 @@ pub enum W4cCmdr1When {
     /// "Whenever a creature deals combat damage to one of your opponents, if that creature had to attack
     /// this combat".
     ForcedAttackerHitsOpponent,
-    /// Never by itself: "When this creature dies, draw a card", of the blitz the source gives.
+    /// Never by itself: it marks the card that gives blitz (the "draw a card" is the creature's own).
     BlitzDies,
     /// "Whenever one or more creature cards leave your graveyard."
     CreatureCardsLeaveYourGraveyard,
@@ -164,11 +164,11 @@ pub struct W4cCmdr1State {
     attaching: Vec<(ObjId, u32)>,
     /// The attackers of this combat that had to attack, with their zone-change counts.
     had_to_attack: Vec<(ObjId, u32)>,
-    /// Creature spells cast for a blitz cost Henzie gave: the card, its zone-change count on the stack,
-    /// Henzie and the number of its `BlitzDies` trigger.
-    blitz_cast: Vec<(ObjId, u32, ObjId, usize)>,
-    /// The permanents they became, and who cast them.
-    pub(super) blitzed: Vec<(ObjId, u32, ObjId, usize, PlayerId)>,
+    /// Creature spells cast for a blitz cost Henzie gave: the card, its zone-change count on the stack.
+    blitz_cast: Vec<(ObjId, u32)>,
+    /// The permanents with blitz, given or printed, with their zone-change counts: each has haste and "When
+    /// this creature dies, draw a card" itself (CR 702.152a), whatever became of the card that gave it.
+    pub(super) blitzed: Vec<(ObjId, u32)>,
     pub(super) probe: CandidateProbe,
     /// A card in the game triggers on creature cards leaving a graveyard, asks about infection counters, or
     /// transforms at the next upkeep.
@@ -588,8 +588,8 @@ impl Game {
                 W4cCmdr1Limit::YawgmothsWill => {}
             }
         }
-        if let Some(henzie) = way.w4cmdr1_blitz {
-            self.w4cmdr1_blitz_paid(henzie, card, zcc);
+        if way.w4cmdr1_blitz.is_some() {
+            self.w4cmdr1_blitz_paid(card, zcc);
         }
         let (W3cECards::W4cCmdr1(cards), Some((x, xz))) = (way.cards, src) else {
             return;
@@ -614,7 +614,7 @@ impl Game {
                     self.w4cmdr1.attaching.push((card, zcc));
                 }
             }
-            W4cCmdr1Cards::BigCreature => self.w4cmdr1_blitz_paid(x, card, zcc),
+            W4cCmdr1Cards::BigCreature => self.w4cmdr1_blitz_paid(card, zcc),
         }
     }
 }
@@ -628,14 +628,10 @@ impl Game {
             .is_some_and(|w| w.from == blitz || w.w4cmdr1_blitz.is_some())
     }
 
-    /// The spell `card` is being cast for the blitz cost `henzie` gives it.
-    fn w4cmdr1_blitz_paid(&mut self, henzie: ObjId, card: ObjId, zcc: u32) {
-        let when = When::W4cCmdr1(W4cCmdr1When::BlitzDies);
-        let triggers = &self.def_of(henzie).triggers;
-        if let Some(n) = triggers.iter().position(|t| t.when == when) {
-            self.w4cmdr1.blitz_cast.retain(|e| e.0 != card);
-            self.w4cmdr1.blitz_cast.push((card, zcc, henzie, n));
-        }
+    /// The spell `card` is being cast for the blitz cost Henzie gives it.
+    fn w4cmdr1_blitz_paid(&mut self, card: ObjId, zcc: u32) {
+        self.w4cmdr1.blitz_cast.retain(|e| e.0 != card);
+        self.w4cmdr1.blitz_cast.push((card, zcc));
     }
 
     /// "Blitz costs you pay cost {1} less for each time you've cast your commander from the command zone
@@ -655,24 +651,33 @@ impl Game {
 
     /// The permanent spell `id` resolved: with blitz, it has haste and "When this creature dies, draw a
     /// card", and it's sacrificed at the beginning of the next end step.
-    pub(super) fn w4cmdr1_entered(&mut self, id: ObjId, caster: PlayerId) {
+    pub(super) fn w4cmdr1_entered(&mut self, id: ObjId) {
         let zcc = self.obj(id).zcc;
         let Some(i) = self.w4cmdr1.blitz_cast.iter().position(|e| e.0 == id) else {
             return;
         };
-        let (_, z, henzie, n) = self.w4cmdr1.blitz_cast.remove(i);
+        let (_, z) = self.w4cmdr1.blitz_cast.remove(i);
         if self.obj(id).zone != Zone::Battlefield || z + 1 != zcc {
             return;
         }
-        self.w4cmdr1_blitz(id, henzie, n, caster);
+        self.w4cmdr1_blitz(id);
     }
 
-    /// The permanent `id` has blitz: `n` is the number of the "draw a card" trigger of `from`.
-    fn w4cmdr1_blitz(&mut self, id: ObjId, from: ObjId, n: usize, caster: PlayerId) {
+    /// The permanent `id` has blitz.
+    pub(super) fn w4cmdr1_blitz(&mut self, id: ObjId) {
         let zcc = self.obj(id).zcc;
-        self.w4cmdr1.blitzed.push((id, zcc, from, n, caster));
-        self.w4cmdr1_blitz_abilities(id, zcc, from, n, caster);
+        self.w4cmdr1.blitzed.push((id, zcc));
+        self.w4cmdr1_blitz_haste(id, zcc);
         self.obj_mut(id).sacrifice_at_end = true;
+    }
+
+    /// `id`, last controlled by `controller`, just died: with blitz, that player draws a card (CR 603.3a).
+    pub(super) fn w4cmdr1_blitz_died(&mut self, id: ObjId, controller: PlayerId) {
+        let was = self.obj(id).zcc - 1;
+        if self.w4cmdr1.blitzed.contains(&(id, was)) {
+            let draw = Ability::new(vec![], vec![Effect::Draw { who: Who::You, n: 1 }]);
+            self.w4cmdr1_push_trigger(id, controller, draw);
+        }
     }
 
     /// A copy of a permanent spell, `item`, has become the token `id` (CR 707.10f): it has blitz if the
@@ -681,30 +686,30 @@ impl Game {
         if self.obj(id).zone != Zone::Battlefield {
             return;
         }
-        if let Some(n) = self.def_of(item.source).blitz.filter(|_| item.alt) {
-            self.w4cmdr1_blitz(id, id, n, item.controller);
+        if item.alt && self.def_of(item.source).blitz.is_some() {
+            self.w4cmdr1_blitz(id);
         }
     }
 
-    fn w4cmdr1_blitz_abilities(&mut self, id: ObjId, zcc: u32, henzie: ObjId, n: usize, caster: PlayerId) {
+    fn w4cmdr1_blitz_haste(&mut self, id: ObjId, zcc: u32) {
         self.until_eot.push(Modifier {
             obj: id,
             zcc,
             power: 0,
             toughness: 0,
             keywords: Keywords::HASTE,
-            dies: Some((henzie, n, caster)),
+            dies: None, // `w4cmdr1_blitz_died`
         });
     }
 
     /// "Until end of turn" effects just ended: a creature with blitz still there (cast during an end step)
     /// keeps what blitz gave it.
     pub(super) fn w4cmdr1_cleanup(&mut self) {
-        for (id, zcc, henzie, n, caster) in std::mem::take(&mut self.w4cmdr1.blitzed) {
+        for (id, zcc) in std::mem::take(&mut self.w4cmdr1.blitzed) {
             let o = self.obj(id);
             if o.zone == Zone::Battlefield && o.zcc == zcc {
-                self.w4cmdr1.blitzed.push((id, zcc, henzie, n, caster));
-                self.w4cmdr1_blitz_abilities(id, zcc, henzie, n, caster);
+                self.w4cmdr1.blitzed.push((id, zcc));
+                self.w4cmdr1_blitz_haste(id, zcc);
             }
         }
     }
