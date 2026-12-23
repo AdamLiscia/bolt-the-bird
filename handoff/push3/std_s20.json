@@ -1,0 +1,338 @@
+[
+{
+"set": "eoe",
+"name": "Flight-Deck Coordinator"
+},
+{
+"set": "eoe",
+"name": "Weftblade Enhancer"
+},
+{
+"set": "eoe",
+"name": "Illvoi Operative"
+},
+{
+"set": "eoe",
+"name": "Starbreach Whale"
+},
+{
+"set": "eoe",
+"name": "Gravkill"
+},
+{
+"set": "eoe",
+"name": "Bombard"
+},
+{
+"set": "eoe",
+"name": "Orbital Plunge"
+},
+{
+"set": "eoe",
+"name": "Diplomatic Relations"
+},
+{
+"set": "eoe",
+"name": "Sami's Curiosity"
+},
+{
+"set": "eoe",
+"name": "Wurmwall Sweeper"
+},
+{
+"set": "fin",
+"name": "Yuna, Hope of Spira"
+},
+{
+"set": "fin",
+"name": "Ultima"
+},
+{
+"set": "fin",
+"name": "The Water Crystal"
+},
+{
+"set": "fin",
+"name": "Vincent Valentine // Galian Beast"
+},
+{
+"set": "fin",
+"name": "Zell Dincht"
+},
+{
+"set": "fin",
+"name": "Choco, Seeker of Paradise"
+},
+{
+"set": "fin",
+"name": "Sin, Spira's Punishment"
+},
+{
+"set": "fin",
+"name": "Lindblum, Industrial Regency // Mage Siege"
+},
+{
+"set": "fin",
+"name": "Xande, Dark Mage"
+},
+{
+"set": "fin",
+"name": "Crystal Fragments // Summon: Alexander"
+},
+{
+"set": "fin",
+"name": "Summon: Primal Garuda"
+},
+{
+"set": "fin",
+"name": "Relm's Sketching"
+},
+{
+"set": "fin",
+"name": "Ultros, Obnoxious Octopus"
+},
+{
+"set": "fin",
+"name": "Phantom Train"
+},
+{
+"set": "fin",
+"name": "Coral Sword"
+},
+{
+"set": "fin",
+"name": "Self-Destruct"
+},
+{
+"set": "fin",
+"name": "Galuf's Final Act"
+},
+{
+"set": "fin",
+"name": "Cloud of Darkness"
+},
+{
+"set": "fin",
+"name": "Judge Magister Gabranth"
+},
+{
+"set": "fin",
+"name": "Ultimecia, Time Sorceress // Ultimecia, Omnipotent"
+},
+{
+"set": "fin",
+"name": "Eden, Seat of the Sanctum"
+},
+{
+"set": "fin",
+"name": "Magitek Infantry"
+},
+{
+"set": "fin",
+"name": "Dragoon's Wyvern"
+},
+{
+"set": "fin",
+"name": "Scorpion Sentinel"
+},
+{
+"set": "fin",
+"name": "Qutrub Forayer"
+},
+{
+"set": "fin",
+"name": "Haste Magic"
+},
+{
+"set": "fin",
+"name": "Thunder Magic"
+},
+{
+"set": "fin",
+"name": "Gigantoad"
+},
+{
+"set": "fin",
+"name": "Instant Ramen"
+},
+{
+"set": "fin",
+"name": "Crossroads Village"
+},
+{
+"set": "fin",
+"name": "Vector, Imperial Capital"
+},
+{
+"set": "dft",
+"name": "Hazoret, Godseeker"
+},
+{
+"set": "dft",
+"name": "Pyrewood Gearhulk"
+},
+{
+"set": "dft",
+"name": "Skyseer's Chariot"
+},
+{
+"set": "dft",
+"name": "Waxen Shapethief"
+},
+{
+"set": "dft",
+"name": "Daretti, Rocketeer Engineer"
+},
+{
+"set": "dft",
+"name": "Aatchik, Emerald Radian"
+},
+{
+"set": "dft",
+"name": "Samut, the Driving Force"
+},
+{
+"set": "dft",
+"name": "Canyon Vaulter"
+},
+{
+"set": "dft",
+"name": "Roadside Assistance"
+},
+{
+"set": "dft",
+"name": "Roadside Blowout"
+},
+{
+"set": "dft",
+"name": "Carrion Cruiser"
+},
+{
+"set": "dft",
+"name": "Shefet Archfiend"
+},
+{
+"set": "dft",
+"name": "Outpace Oblivion"
+},
+{
+"set": "dft",
+"name": "Autarch Mammoth"
+},
+{
+"set": "dft",
+"name": "Ooze Patrol"
+},
+{
+"set": "dft",
+"name": "Broodheart Engine"
+},
+{
+"set": "dft",
+"name": "Haunted Hellride"
+},
+{
+"set": "dft",
+"name": "Pit Automaton"
+},
+{
+"set": "dft",
+"name": "Wild Roads"
+},
+{
+"set": "dft",
+"name": "Lightshield Parry"
+},
+{
+"set": "dft",
+"name": "Flood the Engine"
+},
+{
+"set": "dft",
+"name": "Nimble Thopterist"
+},
+{
+"set": "dft",
+"name": "Grim Bauble"
+},
+{
+"set": "dft",
+"name": "Streaking Oilgorger"
+},
+{
+"set": "dft",
+"name": "Gastal Blockbuster"
+},
+{
+"set": "dft",
+"name": "Beastrider Vanguard"
+},
+{
+"set": "dft",
+"name": "Silken Strength"
+},
+{
+"set": "dft",
+"name": "Skybox Ferry"
+},
+{
+"set": "fdn",
+"name": "Darksteel Colossus"
+},
+{
+"set": "fdn",
+"name": "Nullpriest of Oblivion"
+},
+{
+"set": "fdn",
+"name": "Crawling Barrens"
+},
+{
+"set": "fdn",
+"name": "Leonin Skyhunter"
+},
+{
+"set": "fdn",
+"name": "Battle-Rattle Shaman"
+},
+{
+"set": "fdn",
+"name": "Syr Alin, the Lion's Claw"
+},
+{
+"set": "fdn",
+"name": "Tribute to Hunger"
+},
+{
+"set": "fdn",
+"name": "Venom Connoisseur"
+},
+{
+"set": "fdn",
+"name": "Confiscate"
+},
+{
+"set": "fdn",
+"name": "Angelic Edict"
+},
+{
+"set": "fdn",
+"name": "Crow of Dark Tidings"
+},
+{
+"set": "fdn",
+"name": "Fire Elemental"
+},
+{
+"set": "fdn",
+"name": "Magnigoth Sentry"
+},
+{
+"set": "fdn",
+"name": "Felidar Cub"
+},
+{
+"set": "fdn",
+"name": "Kitesail Corsair"
+}
+]
