@@ -430,3 +430,44 @@ fn another_player_with_a_jinnie_fay_is_still_asked() {
         }
     }
 }
+
+/// CR 701.63a: "that permanent's controller creates an N/N white Spirit creature token". It is that big as
+/// it enters: "Whenever a creature you control with power 4 or greater enters, draw a card."
+#[test]
+fn endures_spirit_enters_with_its_size() {
+    for n in [2, 4] {
+        for (x, fay, draws) in [(3, false, 0), (4, false, 1), (4, true, 0)] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Garruk's Uprising");
+            if fay {
+                put(&mut g, 0, FAY);
+            }
+            // "{X}{B}, {T}, Pay X life: This creature endures X."
+            let krumar = put(&mut g, 0, "Krumar Initiate");
+            let before = g.players[0].hand.len();
+            act(
+                &mut g,
+                Action::ActivateX {
+                    id: krumar,
+                    n: 0,
+                    victim: None,
+                    x,
+                },
+            );
+            run(&mut g, |g| match g.decision {
+                Some(Decision::LpJnTokensInstead { .. }) => Action::Mode(1),
+                _ => no_or_first(g), // a Spirit, no counters
+            });
+            assert_eq!(g.obj(krumar).counters, 0);
+            let made = tokens(&g, 0, if fay { "Cat" } else { "Spirit" });
+            assert_eq!(made.len(), 1);
+            let size = if fay { 2 } else { i32::from(x) };
+            assert_eq!((g.power(made[0]), g.toughness(made[0])), (size, size));
+            assert_eq!(
+                g.players[0].hand.len(),
+                before + draws,
+                "{n} seats, X = {x}, Jinnie Fay: {fay}"
+            );
+        }
+    }
+}
