@@ -721,6 +721,22 @@ fn saskias_chosen_player_is_known_once_she_has_left() {
 }
 
 #[test]
+fn saskias_chosen_player_is_known_though_she_died_in_that_combat() {
+    let mut g = table(4);
+    let s = saskia(&mut g, 2);
+    let c = put(&mut g, 0, "Fire Elemental");
+    let wall = put(&mut g, 3, "Krosan Colossus");
+    let mut after = life(&g);
+    declare(&mut g, &[s, c], 3);
+    block(&mut g, &[(wall, s)]);
+    to_main2(&mut g);
+    assert_ne!(zone(&g, s), Zone::Battlefield);
+    after[3] -= 5;
+    after[2] -= 5;
+    assert_eq!(life(&g), after);
+}
+
+#[test]
 fn kedisss_commander_deals_its_damage_though_it_left() {
     for answer in ["Murder", "Cloudshift"] {
         let mut g = table(4);

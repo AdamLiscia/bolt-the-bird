@@ -84,7 +84,7 @@ impl Game {
             MpPbEffect::ExtraControllerMayDraw => {
                 // Edric: "its controller may draw a card" (the creature's controller decides).
                 if let Some(c) = item.extra {
-                    let q = self.obj(c).controller;
+                    let q = self.w4c_lastpower_controller(c, None);
                     if !self.has_left(q) {
                         self.ask(q, Decision::MayDrawCard { source: src });
                     }

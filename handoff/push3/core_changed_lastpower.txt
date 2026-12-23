@@ -12,3 +12,27 @@ Ikra Shidiqi, the Usurper	lastpower: gains life for the last known toughness of 
 Archon of Redemption	lastpower: gains life for the last known power of a creature that left
 Jaws of Defeat	lastpower: the last known difference of a creature that left
 Eshki, Temur's Roar	lastpower: a spell that left the stack counts with the power it had there (2 for a face-down one)
+# 'It deals damage' and 'its controller' once the creature has left: the source or player is the last known one (CR 608.2h, 113.7a).
+Saskia the Unyielding	lastpower: still deals the damage once the creature has left; the player chosen for a Saskia that has left is still known
+Kediss, Emberclaw Familiar	lastpower: still deals the damage once the commander has left
+Vengeful Ancestor	lastpower: still deals 1 damage, to the last controller of a goaded creature that left
+Viridian Longbow	lastpower: the ability still deals 1 damage once the equipped creature has left
+Thornbite Staff	lastpower: the ability still deals 1 damage once the equipped creature has left
+Fecundity	lastpower: asks the last controller of the creature that died, not its owner
+Phyrexian Obliterator	lastpower: the last controller of a source that left sacrifices, not its owner
+Edric, Spymaster of Trest	lastpower: asks the last controller of a creature that left, not its owner
+# A creature that left and came back is another object, which doesn't fight for the old ability (CR 701.14b, 400.7).
+Aggressive Biomancy	lastpower: no fight once this creature has left, also if its card is back
+Apex Altisaur	lastpower: no fight once this creature has left, also if its card is back
+Brash Taunter	lastpower: no fight once this creature has left, also if its card is back
+Gargos, Vicious Watcher	lastpower: no fight once this creature has left, also if its card is back
+Gruul Ragebeast	lastpower: no fight once this creature has left, also if its card is back
+Kogla and Yidaro	lastpower: no fight once this creature has left, also if its card is back
+Kogla, the Titan Ape	lastpower: no fight once this creature has left, also if its card is back
+Markov Enforcer	lastpower: no fight once this creature has left, also if its card is back
+Mawloc	lastpower: no fight once this creature has left, also if its card is back
+Mind Meanderer	lastpower: no fight once this creature has left, also if its card is back
+The Tarrasque	lastpower: no fight once this creature has left, also if its card is back
+Thorn Mammoth	lastpower: no fight once this creature has left, also if its card is back
+Voracious Hydra	lastpower: no fight once this creature has left, also if its card is back
+# Every card at more than two players: a player who has left the game is dealt no damage, loses and gains no life and draws no cards (CR 800.4a).

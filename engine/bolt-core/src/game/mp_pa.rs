@@ -37,13 +37,16 @@ impl Game {
             Who::ThatPlayer => vec![self.that_player(item)],
             Who::DefendingPlayer => vec![self.damaged_player(item)],
             Who::ChosenPlayer => {
-                let zcc = self.obj(item.source).zcc;
+                // The object the ability came from, though it has left since (CR 608.2h), or had
+                // before the ability was put on the stack: then the last one its card was.
+                let now = self.obj(item.source);
+                let (zcc, gone) = (item.source_zcc.unwrap_or(now.zcc), now.zone != Zone::Battlefield);
                 match self
                     .mppa
                     .chosen
                     .iter()
                     .rev()
-                    .find(|e| e.0 == item.source && e.1 == zcc)
+                    .find(|e| e.0 == item.source && (e.1 == zcc || gone))
                 {
                     Some(e) => vec![e.2],
                     // Two players (nothing is stored): the opponent.

@@ -667,9 +667,7 @@ impl Game {
                 let (Some(c), true) = (item.extra, legal.get(slot as usize).copied().unwrap_or(false)) else {
                     return;
                 };
-                if self.obj(c).zone != Zone::Battlefield {
-                    return; // CR 608.2h: it left; no damage from a creature that isn't there
-                }
+                // Once it has left too, as it last was (CR 608.2h, 113.7a).
                 let to = match item.targets.get(slot as usize) {
                     Some(&Chosen::Player(q)) => Target::Player(q),
                     Some(&Chosen::Object(id, _)) => Target::Object(id),

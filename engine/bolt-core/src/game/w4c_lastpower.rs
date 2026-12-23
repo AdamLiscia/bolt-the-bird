@@ -11,7 +11,7 @@
 //! What an ability reads off its own source is lane bugs39's.
 
 use super::*;
-use crate::effect::{G13Effect, GrowPcEffect, LpPbEffect};
+use crate::effect::{G13Effect, GrowPcEffect, LpOEffect, LpPbEffect, MpPaEffect, MpPbEffect};
 
 #[derive(Clone, Debug, Default)]
 pub struct W4cLastpowerState {
@@ -56,6 +56,26 @@ fn looks_up(e: &Effect) -> bool {
     )
 }
 
+/// "It deals that much damage" to someone already known: the creature is only the source.
+fn it_deals(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::SlotDealsDamageAmountToPlayer { .. }
+            | Effect::LaneMpPa(MpPaEffect::SlotDealsAmountToEachOtherOpponent(_))
+    )
+}
+
+/// "Its controller", for the object in `StackItem::extra`.
+fn asks_controller(e: &Effect) -> bool {
+    matches!(
+        e,
+        Effect::ExtrasControllerMayDraw
+            | Effect::ExtrasControllerSacrificesAmount
+            | Effect::LaneLpO(LpOEffect::ExtraDealsOneToItsController)
+            | Effect::MpPb(MpPbEffect::ExtraControllerMayDraw)
+    )
+}
+
 impl Game {
     /// Sets the gate for a card in the game (`Game::note_def_gates`).
     pub(super) fn w4c_lastpower_note_def(&mut self, def: usize) {
@@ -66,10 +86,11 @@ impl Game {
         self.w4c_lastpower.on = std::iter::once(d).chain(d.back.as_deref()).any(|f| {
             f.triggers.iter().any(|t| {
                 let that = t.ability.targets.iter().any(|f| f.triggering);
-                t.ability
-                    .effects
-                    .iter()
-                    .any(|e| (that && looks_up(e)) || matches!(e, Effect::GrowPc(GrowPcEffect::EshkiCast)))
+                t.ability.effects.iter().any(|e| {
+                    (that && looks_up(e))
+                        || asks_controller(e)
+                        || matches!(e, Effect::GrowPc(GrowPcEffect::EshkiCast))
+                })
             })
         });
     }
@@ -91,13 +112,14 @@ impl Game {
     }
 
     /// Whether `item` resolves though nothing in its slots is legal: a trigger with no targets, only
-    /// "that creature", that asks what it was (CR 608.2b, 608.2h).
+    /// "that creature", that asks what it was or has it deal damage (CR 608.2b, 608.2h).
     pub(super) fn w4c_lastpower_resolves(&self, item: &StackItem) -> bool {
-        if !self.w4c_lastpower.on || !matches!(item.kind, StackKind::Trigger(_)) {
+        if !matches!(item.kind, StackKind::Trigger(_)) {
             return false;
         }
         let a = self.ability_of(item);
-        a.targets.iter().all(|f| f.triggering) && a.effects.iter().any(looks_up)
+        let on = self.w4c_lastpower.on;
+        a.targets.iter().all(|f| f.triggering) && a.effects.iter().any(|e| it_deals(e) || (on && looks_up(e)))
     }
 
     /// The object in `slot`: a target only while it's legal, "that creature" also once it has left.
@@ -144,6 +166,19 @@ impl Game {
                 },
             },
         )
+    }
+
+    /// The controller of `id`, or the last one it had once it has left (CR 608.2h). `zcc`: which
+    /// object it was, if that's known.
+    pub(super) fn w4c_lastpower_controller(&self, id: ObjId, zcc: Option<u32>) -> PlayerId {
+        let o = self.obj(id);
+        let that = |z: u32| zcc.is_none_or(|w| w == z);
+        if matches!(o.zone, Zone::Battlefield | Zone::Stack) && that(o.zcc) {
+            return o.controller;
+        }
+        let mut left = self.w4c_lastpower.left.iter().rev();
+        left.find(|l| l.id == id && that(l.zcc))
+            .map_or(o.controller, |l| l.controller)
     }
 
     /// "That spell's power" for the spell `s` (Eshki, Temur's Roar): as it is on the stack, or as it
