@@ -126,7 +126,7 @@ impl Game {
                 self.w4p4.reveal.noted = Default::default();
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     // As it last existed on the battlefield (CR 608.2h).
-                    self.w4p4.reveal.noted = (self.types_of(c), self.def_of(c).kindred);
+                    self.w4p4.reveal.noted = (self.types_of(c), self.def_of(c).lp_pa.kindred);
                     let put = w4c_p4::W4cP4Effect::PutOnBottomOfLibrary(slot);
                     self.w4p4_effect(item, legal, put);
                 }
@@ -220,7 +220,7 @@ impl Game {
             || (a.enchantment && b.enchantment)
             || (a.planeswalker && b.planeswalker)
             || (a.battle && b.battle)
-            || (kindred && d.kindred)
+            || (kindred && d.lp_pa.kindred)
     }
 
     /// `W3cACount::W4cOtherLegendaryCreatures`: for a legendary creature `it`, the other legendary
