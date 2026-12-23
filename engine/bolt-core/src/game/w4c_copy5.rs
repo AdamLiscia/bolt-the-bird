@@ -132,10 +132,10 @@ impl Game {
             let (Action::Activate(id, n) | Action::ActivateWith(id, n, _)) = *a else {
                 return true;
             };
-            if self.obj(id).face_down || n >= self.def_of(id).activated.len() {
+            if self.obj(id).face_down {
                 return true;
             }
-            let a = self.activated_of(id, n);
+            let a = self.activated_of(id, n); // another card's too: a Food's with Hazel's Brewmaster
             (a.return_lands < 2 || self.w4copy5_lands(p).len() >= a.return_lands as usize)
                 && (!a.exiled_card_x || !self.w4copy4_imprinted((id, self.obj(id).zcc)).is_empty())
         });
