@@ -1716,3 +1716,45 @@ fn a_borrower_leaving_gives_it_back_to_whoever_had_it() {
     turn_of(&mut g, 5, 2);
     assert_eq!(who(&g, bear), 0);
 }
+
+// ---------------------------------------------------------------- phased out under a player who left
+
+#[test]
+fn phased_out_under_a_player_who_left() {
+    // CR 702.26n: "If a phased-out permanent phased out under the control of a player who has left
+    // the game, that permanent phases in during the next untap step after that player's next turn
+    // would have begun." The Bear is seat 2's; it phases out under seat 0's control on turn 3.
+    for leaves_on in [None, Some(3), Some(4)] {
+        let (mut g, bear) = bear_taken_by_seat_0(&[]);
+        cast_new(&mut g, 0, "Slip Out the Back", pick(vec![obj(bear)]));
+        assert!(g.phased_out_now(bear));
+        if leaves_on == Some(3) {
+            g.concede(0); // on their own turn: their next one is a round away
+        }
+        turn_of(&mut g, 4, 1);
+        if leaves_on == Some(4) {
+            g.concede(0);
+        }
+        turn_of(&mut g, 6, 3);
+        assert!(g.phased_out_now(bear), "{leaves_on:?}");
+        // Turn 7: seat 0's, or seat 1's where seat 0's would have begun.
+        let q = if leaves_on.is_some() { 1 } else { 0 };
+        turn_of(&mut g, 7, q);
+        assert!(!g.phased_out_now(bear), "{leaves_on:?}");
+        // The effect giving it to seat 0 ended as they left (CR 800.4a): it's its owner's.
+        assert_eq!(who(&g, bear), if leaves_on.is_some() { 2 } else { 0 });
+        assert_eq!(g.battlefield.iter().filter(|&&x| x == bear).count(), 1);
+    }
+}
+
+#[test]
+fn a_leaving_owners_phased_out_permanents_leave() {
+    // CR 702.26k: "Phased-out permanents owned by a player who leaves the game also leave the game."
+    let (mut g, bear) = bear_taken_by_seat_0(&[]);
+    cast_new(&mut g, 0, "Slip Out the Back", pick(vec![obj(bear)]));
+    turn_of(&mut g, 4, 1);
+    g.concede(2);
+    assert_eq!(g.obj(bear).zone, Zone::Left);
+    turn_of(&mut g, 7, 0);
+    assert_eq!(g.obj(bear).zone, Zone::Left);
+}
