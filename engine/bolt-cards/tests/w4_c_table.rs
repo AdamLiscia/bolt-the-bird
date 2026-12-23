@@ -673,6 +673,23 @@ fn cleansing_beam_hits_what_shares_a_color() {
     assert_eq!(zone(&g, hawk), Zone::Battlefield);
 }
 
+#[test]
+fn radiance_does_nothing_when_its_target_is_gone() {
+    for name in ["Bathe in Light", "Cleansing Beam"] {
+        let mut g = game_n(4);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let elves = put(&mut g, 2, "Llanowar Elves");
+        let r = hand(&mut g, 0, name);
+        act(&mut g, Action::Cast(r));
+        act(&mut g, Action::Target(at(bears)));
+        murder(&mut g, bears);
+        assert!(g.decision.is_none() && g.items.is_empty(), "{name} asks nothing");
+        assert_eq!(zone(&g, r), Zone::Graveyard);
+        assert_eq!(zone(&g, elves), Zone::Battlefield);
+        assert_eq!(g.protection(elves), [false; 5]);
+    }
+}
+
 // ---- searches ----
 
 #[test]
@@ -701,8 +718,10 @@ fn tower_winder_searches_graveyard_and_library() {
     act(&mut g, Action::Yes);
     assert!(searching(&g));
     assert_eq!(offered(&g), vec![deeper]);
+    let rest = library_but(&g, deeper);
     act(&mut g, Action::Pick(deeper));
     assert_eq!(zone(&g, deeper), Zone::Hand);
+    assert_ne!(g.players[0].library, rest, "shuffled");
     assert!(g.decision.is_none(), "one card in all");
 }
 
@@ -745,8 +764,10 @@ fn the_five_doctors_go_to_hand_or_battlefield() {
         until_asked(&mut g);
         act(&mut g, Action::Yes);
         assert_eq!(offered(&g), vec![there]);
+        let rest = library_but(&g, there);
         act(&mut g, Action::Pick(there));
         assert_eq!(asked(&g), W4cTableAsk::FromGraveyard);
+        assert_ne!(library_but(&g, there), rest, "shuffled");
         assert_eq!(offered(&g), vec![here]);
         assert_eq!(zone(&g, there), Zone::Library, "all of them together");
         act(&mut g, Action::Pick(here));
@@ -754,6 +775,78 @@ fn the_five_doctors_go_to_hand_or_battlefield() {
         assert_eq!((zone(&g, there), zone(&g, here)), (to, to));
         assert_eq!(zone(&g, bears), Zone::Graveyard);
     }
+}
+
+/// Seat 0's library without `c`, in order.
+fn library_but(g: &Game, c: ObjId) -> Vec<ObjId> {
+    let mut v = g.players[0].library.clone();
+    v.retain(|&x| x != c);
+    v
+}
+
+/// Whether `c` keeps its identity in every one of 20 guesses of what seat `p` can't see.
+fn kept_in_guesses(g: &Game, p: usize, c: ObjId) -> bool {
+    (0..20).all(|seed| {
+        let mut guess = g.clone();
+        guess.determinize(p, seed);
+        guess.obj(c).def == g.obj(c).def
+    })
+}
+
+#[test]
+fn found_cards_waiting_in_the_library_keep_their_identity_in_a_guess() {
+    let mut g = game_with(4, 6);
+    let [a, b] = ["The Sixth Doctor", "The Twelfth Doctor"].map(|n| top(&mut g, 0, n));
+    let unseen = top(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "The Twelfth Doctor");
+    let d = hand(&mut g, 0, "The Five Doctors");
+    act(&mut g, Action::Cast(d));
+    until_asked(&mut g);
+    assert!(!kept_in_guesses(&g, 0, a), "nobody has seen it yet");
+    act(&mut g, Action::Yes);
+    act(&mut g, Action::Pick(a));
+    assert!(searching(&g));
+    assert_eq!(offered(&g), vec![b]);
+    assert!(kept_in_guesses(&g, 0, a), "found, while still searching");
+    act(&mut g, Action::Pick(b));
+    assert_eq!(asked(&g), W4cTableAsk::FromGraveyard);
+    for p in 0..4 {
+        assert!(kept_in_guesses(&g, p, a) && kept_in_guesses(&g, p, b), "seat {p}");
+        assert!(!kept_in_guesses(&g, p, unseen), "seat {p}");
+    }
+}
+
+#[test]
+fn an_opposition_agent_takes_what_is_found_in_the_library() {
+    let mut g = game_with(4, 6);
+    put(&mut g, 1, "Opposition Agent");
+    let there = top(&mut g, 0, "The Sixth Doctor");
+    let here = graveyard(&mut g, 0, "The Twelfth Doctor");
+    let d = hand(&mut g, 0, "The Five Doctors");
+    act(&mut g, Action::Cast(d));
+    until_asked(&mut g);
+    act(&mut g, Action::Yes);
+    assert_eq!(offered(&g), vec![there]);
+    act(&mut g, Action::Pick(there));
+    assert_eq!(zone(&g, there), Zone::Exile);
+    let whose = g.obj(there).playable.map(|p| p.0);
+    assert_eq!(whose, Some(1), "the Agent's controller's");
+    assert_eq!(asked(&g), W4cTableAsk::FromGraveyard);
+    act(&mut g, Action::Pick(here));
+    assert_eq!((zone(&g, there), zone(&g, here)), (Zone::Exile, Zone::Hand));
+
+    let mut g = game_n(4);
+    put(&mut g, 1, "Opposition Agent");
+    let b = put(&mut g, 0, "Boreas Charger");
+    put(&mut g, 2, "Forest");
+    murder(&mut g, b);
+    assert!(searching(&g));
+    let c = offered(&g)[0];
+    let cards = g.players[0].hand.len();
+    act(&mut g, Action::Pick(c));
+    settle(&mut g);
+    assert_eq!(zone(&g, c), Zone::Exile);
+    assert_eq!(g.players[0].hand.len(), cards);
 }
 
 #[test]

@@ -8362,10 +8362,15 @@ impl Game {
             .flatten()
             .collect();
         pinned.extend(&self.free_casts);
+        if self.pending == Pending::Decide(viewer) {
+            // Found, and waiting in the library while the rest is asked (Verdant Mastery, game/lp_pd.rs).
+            pinned.extend(&self.lppd.held);
+        }
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
+        pinned.extend(self.w4ctable.chosen()); // revealed as they were found (game/w4c_table.rs)
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
         // shown) sees which ones they may pick: those keep their identity, and the rest of each such
         // zone is redealt only within it, so no card there becomes pickable or stops being. Their
