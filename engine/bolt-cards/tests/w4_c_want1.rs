@@ -316,6 +316,18 @@ fn overwrite_the_multiverse_with_no_creatures() {
         let card = hand(&mut g, 0, "Overwrite the Multiverse");
         cast_with(&mut g, card, first);
         assert!(tokens(&g, 0, "Jace").is_empty(), "{seats}");
+        assert_eq!(g.obj(card).zone, Zone::Graveyard, "{seats}: it resolved");
+
+        // A Jace token already there gets nothing and stays.
+        let first_one = hand(&mut g, 0, "No Admittance");
+        cast_with(&mut g, first_one, pick(vec![Target::Player(far(seats))]));
+        let jace = tokens(&g, 0, "Jace")[0];
+        turn_of(&mut g, 3 + seats as u32, 0);
+        let card = hand(&mut g, 0, "Overwrite the Multiverse");
+        cast_with(&mut g, card, |g| panic!("{seats}: asked {:?}", g.decision));
+        assert_eq!(g.obj(card).zone, Zone::Graveyard, "{seats}");
+        assert_eq!(tokens(&g, 0, "Jace"), [jace], "{seats}");
+        assert_eq!(loyalty(&g, jace), 1, "{seats}");
     }
 }
 
@@ -472,7 +484,13 @@ fn jace_reality_sculptor_weakens_attackers_until_your_next_turn() {
             (1, 6),
             "{seats}: attacks your planeswalker"
         );
-        assert_eq!(g.power(c), 6, "{seats}: attacks someone else, or nobody");
+        // At two seats `c` doesn't attack; attacking someone else is shown at four.
+        let why = if seats == 4 {
+            "attacks someone else"
+        } else {
+            "doesn't attack"
+        };
+        assert_eq!(g.power(c), 6, "{seats}: {why}");
         advance(&mut g, |g| g.turn == 5);
         assert_eq!(g.power(a), 6, "{seats}: until end of turn");
         assert_eq!(life(&g)[0], 39, "{seats}");
@@ -769,10 +787,15 @@ fn way_of_the_mind_sculptor_counts_x_and_only_your_abilities() {
 fn a_changeling_gets_no_loyalty() {
     for seats in [2, 4] {
         let mut g = game_n(seats);
-        put(&mut g, 0, "Changeling Outcast");
+        // A token with every creature type: Jace isn't one.
+        let nexus = put(&mut g, 0, "Maskwood Nexus");
+        act(&mut g, Action::Activate(nexus, 0));
+        settle(&mut g);
+        let changeling = g.permanents(0).find(|&x| g.is_token(x)).unwrap();
         let card = hand(&mut g, 0, "Jace's Machinations");
-        cast_with(&mut g, card, first);
+        cast_with(&mut g, card, |g| panic!("{seats}: asked {:?}", g.decision));
         assert_eq!(loyalty(&g, tokens(&g, 0, "Jace")[0]), 8, "{seats}");
+        assert_eq!(loyalty(&g, changeling), 0, "{seats}");
     }
 }
 
@@ -922,5 +945,73 @@ fn chandras_blue_mana_pays_for_a_bestowed_card() {
         assert_eq!(untapped_lands(&g, 0), 0, "{seats}");
         let opt = hand(&mut g, 0, "Opt");
         assert!(!can(&g, Action::Cast(opt)), "{seats}: the {{U}} is spent");
+    }
+}
+
+/// The other ways the older cards empower Jace, with their N and the damage they deal to `far`.
+const OTHER_WAYS: [(&str, i32, i32); 6] = [
+    ("Fatehold Charm", 2, 0),        // a mode
+    ("Vraska's Final Mercy", 6, 0),  // a mode
+    ("Campus Crier", 2, 0),          // from the graveyard, its source exiled
+    ("Plan for All Outcomes", 1, 0), // a cast trigger
+    ("No Admittance", 1, 3),         // the line after a target
+    ("Tam's Resistance", 4, 0),      // the same, with no target chosen
+];
+
+/// Seat 0 empowers Jace with `card` and has `other`: the loyalty of its Jace tokens, how often it was
+/// asked which, and the damage dealt to seat `far(seats)`.
+fn other_way(seats: usize, card: &str, other: &str) -> (Vec<i32>, i32, i32) {
+    supported(card);
+    let mut g = game_n(seats);
+    let q = far(seats);
+    if !other.is_empty() {
+        put(&mut g, 0, other);
+    }
+    let start = match card {
+        "Campus Crier" => Action::Activate(graveyard(&mut g, 0, card), 0),
+        "Plan for All Outcomes" => {
+            put(&mut g, 0, card);
+            Action::Cast(hand(&mut g, 0, "Opt"))
+        }
+        "Fatehold Charm" => Action::CastModal(hand(&mut g, 0, card), 0),
+        "Vraska's Final Mercy" => Action::CastModal(hand(&mut g, 0, card), 1),
+        _ => Action::Cast(hand(&mut g, 0, card)),
+    };
+    act(&mut g, start);
+    let mut asked = 0;
+    run(&mut g, |g| {
+        let jace = g.lppb.g13.pick.as_ref().map(|k| format!("{:?}", k.kind));
+        if g.pending == Pending::Decide(0) && jace.as_deref() == Some("JaceToken") {
+            asked += 1;
+        }
+        let l = g.legal_actions();
+        let at = Action::Target(Target::Player(q));
+        if l.contains(&at) {
+            at
+        } else if g.pending == Pending::ChooseTarget(0) {
+            // Tam's Resistance: up to one target, none here.
+            *l.iter().find(|a| !matches!(a, Action::Target(_))).unwrap()
+        } else {
+            l[0]
+        }
+    });
+    let jaces = tokens(&g, 0, "Jace");
+    let loyal = jaces.iter().map(|&j| loyalty(&g, j)).collect();
+    (loyal, asked, 40 - g.players[q].life)
+}
+
+#[test]
+fn every_way_to_empower_jace_works_the_same() {
+    for seats in [2, 4] {
+        for (card, n, damage) in OTHER_WAYS {
+            let got = other_way(seats, card, "");
+            assert_eq!(got, (vec![n], 0, damage), "{seats}: {card}");
+            // Two tokens; the one not chosen has no loyalty and goes.
+            let got = other_way(seats, card, "Parallel Lives");
+            assert_eq!(got, (vec![n], 1, damage), "{seats}: {card}, Parallel Lives");
+            // It deals that much damage for the counters.
+            let got = other_way(seats, card, "All Will Be One");
+            assert_eq!(got, (vec![n], 0, damage + n), "{seats}: {card}, All Will Be One");
+        }
     }
 }
