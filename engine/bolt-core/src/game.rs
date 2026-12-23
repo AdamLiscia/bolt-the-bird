@@ -3649,6 +3649,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4, lane bugs: who may look at cards exiled face down (game/w4c_bugs.rs).
+    pub w4bugs: w4c_bugs::W4BugsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4162,6 +4164,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4bugs: w4c_bugs::W4BugsState::default(),
         }
     }
 
@@ -8451,13 +8454,17 @@ impl Game {
                     }
                 }
                 Zone::Exile if o.face_down => {
-                    if o.playable.is_some_and(|p| p.0 == viewer) || hidden_away(id) {
+                    if o.playable.is_some_and(|p| p.0 == viewer)
+                        || hidden_away(id)
+                        || self.w4bugs_may_look(viewer, id)
+                    {
                         continue;
                     }
                     FaceDownSlot::Any
                 }
                 Zone::Exile if o.owner != viewer && foretold(id) => self.lpdk_foretold_slot(),
                 Zone::Exile if self.w3ce.on && self.w3ce_hidden_from(viewer, id) => FaceDownSlot::Any,
+                Zone::Exile if self.exile_hidden_from(viewer, id) => FaceDownSlot::Any,
                 _ => continue,
             };
             out.push((id, slot));
@@ -16774,6 +16781,7 @@ impl Game {
             let zcc = self.obj(id).zcc;
             self.foretold.retain(|e| e.0 != id);
             self.foretold.push((id, zcc));
+            self.w4bugs_exiled_face_down(id, Some(p), None);
             self.lpdk_foretold(p); // "Whenever you foretell a card" (game/lp_dk.rs)
         }
     }
@@ -26403,6 +26411,7 @@ impl Game {
             }
             (Decision::ScrollRackExile { mut exiled }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
+                self.w4bugs_exiled_face_down(c, Some(p), None);
                 exiled.push(c);
                 if self.players[p].hand.is_empty() {
                     self.scroll_rack_finish(p, exiled);
@@ -26540,6 +26549,7 @@ impl Game {
             (Decision::HideawayPick { source, cards }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
                 self.obj_mut(source).hideaway = Some(c);
+                self.w4bugs_exiled_face_down(c, Some(p), Some(source));
                 let rest: Vec<ObjId> = cards.into_iter().filter(|&x| x != c).collect();
                 self.put_among_rest(p, rest, false);
             }
@@ -31506,6 +31516,7 @@ impl Game {
                         let late = self.active == p && matches!(self.step, Step::End | Step::Cleanup);
                         let zcc = self.obj(c).zcc;
                         self.face_down_to_hand.push((c, zcc, p, self.turn, late));
+                        self.w4bugs_exiled_face_down(c, None, None);
                     }
                 }
             }
@@ -32783,6 +32794,7 @@ impl Game {
                 let card = card.filter(|&c| self.obj(c).zone == Zone::Exile);
                 if let Some(c) = card {
                     self.obj_mut(c).face_down = true;
+                    self.w4bugs_exiled_face_down(c, Some(p), None);
                 }
                 self.create_token(p, def);
                 if let Some(c) = card {

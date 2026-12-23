@@ -14,3 +14,13 @@
 
 # df8a6b2d: the attacker leaves combat before the trigger resolves.
 Cavalcade of Calamity	BUGS: still deals its damage once the attacker is gone
+
+# b1814ad2: every player's graveyard, not only seats 0 and 1. Games with 3 or more players only.
+Open the Vaults	BUGS: all graveyards means every player's
+Rise of the Dark Realms	BUGS: all graveyards means every player's
+Sheoldred // The True Scriptures	BUGS: all graveyards means every player's
+
+# Cards exiled face down (CR 406.3): bots see less in games with such cards, and their search no longer knows them.
+# Ugin, the Ineffable's controller sees more: the card they may look at.
+@text	\b[Ee]xiles?\b[^.\n]*\bface down\b	BUGS: cards exiled face down are hidden from everyone who may not look; bots see less
+@text	\b([Hh]ideaway|[Ff]oretell)\b	BUGS: cards exiled face down are hidden from everyone who may not look; bots see less
