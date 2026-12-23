@@ -16263,6 +16263,7 @@ impl Game {
                 return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
             }
             self.pay_activation(p, id, n, victim, 0);
+            self.lpf.equip_target = None; // "Equip commander" set it (game/w3c_p.rs)
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
             }

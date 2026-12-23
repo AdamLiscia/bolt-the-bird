@@ -374,8 +374,8 @@ impl Game {
     /// target creature" (CR 702.6a), as `equip()` scripts it.
     pub(super) fn lpf_is_equip(&self, src: ObjId, a: &Activated) -> bool {
         a.sorcery
-            && a.ability.targets.len() == 1
-            && a.ability.effects == [Effect::Attach { slot: 0 }]
+            && (a.ability.targets.len() == 1 && a.ability.effects == [Effect::Attach { slot: 0 }]
+                || Game::w4bugs_equips_commander(a))
             && self.has_subtype(src, "Equipment")
     }
 
@@ -431,6 +431,10 @@ impl Game {
         };
         n += match target {
             Some(t) => self_discount(t),
+            None if Game::w4bugs_equips_commander(a) => {
+                let all = self.w3cp_commanders(p, src).into_iter();
+                all.map(self_discount).max().unwrap_or(0)
+            }
             None => self.creatures(p).map(self_discount).max().unwrap_or(0),
         };
         if self

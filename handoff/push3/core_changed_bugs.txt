@@ -140,3 +140,7 @@ Tinder Wall	BUGS: targets only a creature it is still blocking
 # "Equip commander" with one commander targets it too, as with two.
 Commander's Plate	BUGS: Equip commander targets your commander, so shroud stops it
 Unstable Molecule Suit	BUGS: Equip commander targets your commander, so shroud stops it
+
+# "Equip commander" is an equip ability: free and cheaper equips count, and it is instant speed with Forge Anew. A game
+# needs one of the two Equipment and one of the helpers.
+@needs	Commander's Plate;Unstable Molecule Suit	BUGS: Equip commander is an equip ability (cost, Forge Anew's timing)	Bruenor Battlehammer;Bureau Headmaster;Cloud, Planet's Champion;Dwarven Mauler;Fighter Class;Firion, Wild Rose Warrior;Forge Anew;Puresteel Paladin

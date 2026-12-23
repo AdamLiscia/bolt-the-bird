@@ -995,7 +995,8 @@ impl Game {
         if !self.w3cp_is_equip_commander(id, n) {
             return false;
         }
-        let cards = self.w3cp_commanders(p, id);
+        let mut cards = self.w3cp_commanders(p, id);
+        self.w4bugs_affordable_commanders(p, id, n, &mut cards);
         if cards.len() < 2 {
             self.w3cp.equip = cards.first().map(|&c| (id, c)); // the only one it can target
             return false;
@@ -1009,6 +1010,7 @@ impl Game {
         if let Some((id, c)) = self.w3cp.equip.take() {
             if id == item.source {
                 item.targets.push(Chosen::Object(c, self.obj(c).zcc));
+                self.lpf.equip_target = Some(c); // for its cost, as for "Equip" (game/lp_f.rs)
             }
         }
     }

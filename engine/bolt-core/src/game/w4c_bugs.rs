@@ -201,4 +201,30 @@ impl Combat {
         self.stay_blocked.extend(blocked);
         self.stay_blocked.retain(|&a| a != x);
     }
+
+    /// "Equip commander" (CR 702.6c: "Equip [quality]" is an equip ability, with the same rules).
+    pub(super) fn w4bugs_equips_commander(a: &Activated) -> bool {
+        let equip = Effect::Subsystem(crate::effect::SubsystemEffect::AttachToYourCommander);
+        a.ability.effects.contains(&equip)
+    }
+
+    /// Leaves in `cards`, the commanders ability `n` of `id` could equip, those for which `p` can pay
+    /// its cost, if that depends on the target (CR 601.2f, 602.2b: Cloud, Planet's Champion).
+    pub(super) fn w4bugs_affordable_commanders(
+        &self,
+        p: PlayerId,
+        id: ObjId,
+        n: usize,
+        cards: &mut Vec<ObjId>,
+    ) {
+        if !self.lpf_equip_cost_by_target(p) {
+            return;
+        }
+        let a = self.activated_of(id, n);
+        let base = self.s13_ability_cost(p, id, a, a.mana, true);
+        cards.retain(|&c| {
+            let cost = self.lpf_equip_cost(p, id, a, base, Some(c));
+            self.can_pay_for(p, &cost, None, PayFor::Ability(id))
+        });
+    }
 }

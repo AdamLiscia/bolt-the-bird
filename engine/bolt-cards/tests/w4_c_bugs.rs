@@ -1713,3 +1713,111 @@ fn a_commander_that_left_and_returned_is_not_equipped() {
         }
     }
 }
+
+// ---------------------------------------------------------------- "Equip commander" is an equip ability
+//
+// CR 702.6c: "Equip [quality]" is an equip ability that can target only a creature of that quality;
+// what counts for equip abilities (CR 702.6a) counts for it.
+
+fn untapped_lands(g: &Game, p: usize) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.types_of(x).land && !g.obj(x).tapped)
+        .collect()
+}
+
+/// Seat 0 equips `to` with `e`'s "Equip commander" while it has `lands` untapped lands. How many of
+/// them it tapped for it.
+fn equip_commander(g: &mut Game, e: ObjId, to: ObjId, lands: usize) -> usize {
+    for x in g.permanents(0).collect::<Vec<_>>() {
+        g.objects[x.0 as usize].tapped = false;
+    }
+    for x in untapped_lands(g, 0).into_iter().skip(lands) {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    let before = untapped_lands(g, 0).len();
+    act(g, Action::Activate(e, 0));
+    if let Some(Decision::W3cPEquipCommander { .. }) = g.decision {
+        act(g, Action::Pick(to));
+    }
+    let paid = before - untapped_lands(g, 0).len();
+    settle(g);
+    assert_eq!(worn_by(g, e), Some(to));
+    paid
+}
+
+#[test]
+fn forge_anew_equips_your_commander_free_and_at_instant_speed() {
+    // Forge Anew: "During your turn, you may activate equip abilities any time you could cast an
+    // instant. You may pay {0} rather than pay the equip cost of the first equip ability you
+    // activate during each of your turns."
+    supported("Forge Anew");
+    for n in [2, 4] {
+        for (name, cost) in EQUIP_COMMANDER {
+            for anew in [false, true] {
+                let mut g = multi(n);
+                let bello = commander(&mut g, "Bello, Bard of the Brambles", false);
+                let bears = put(&mut g, 0, "Grizzly Bears");
+                let e = put(&mut g, 0, name);
+                if anew {
+                    put(&mut g, 0, "Forge Anew");
+                }
+                let bolt = hand(&mut g, 0, "Lightning Bolt");
+                act(&mut g, Action::Cast(bolt));
+                act(&mut g, Action::Target(Target::Player(attacked(n))));
+                assert_eq!((g.items.len(), g.pending), (1, Pending::Priority(0)));
+                assert_eq!(can(&g, Action::Activate(e, 0)), anew, "{name}");
+                if !anew {
+                    settle(&mut g);
+                }
+                let first = equip_commander(&mut g, e, bello, 25);
+                assert_eq!(first, if anew { 0 } else { cost }, "{name}");
+                // Only the first is free.
+                g.objects[e.0 as usize].attached_to = Some((bears, g.obj(bears).zcc));
+                assert_eq!(equip_commander(&mut g, e, bello, 25), cost, "{name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn equip_discounts_count_for_equip_commander() {
+    // Bruenor Battlehammer: "You may pay {0} rather than pay the equip cost of the first equip
+    // ability you activate each turn." Bureau Headmaster: equip abilities you activate cost {1} less.
+    for (helper, less) in [("Bruenor Battlehammer", 9), ("Bureau Headmaster", 1)] {
+        supported(helper);
+        for n in [2, 4] {
+            for (name, cost) in EQUIP_COMMANDER {
+                let mut g = multi(n);
+                let bello = commander(&mut g, "Bello, Bard of the Brambles", false);
+                put(&mut g, 0, helper);
+                let e = put(&mut g, 0, name);
+                let paid = equip_commander(&mut g, e, bello, 25);
+                assert_eq!(paid, cost.saturating_sub(less), "{helper}, {name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn equipping_the_commander_cloud_costs_two_less() {
+    // Cloud, Planet's Champion: "Equip abilities you activate that target Cloud cost {2} less to
+    // activate."
+    for n in [2, 4] {
+        for (name, cost) in EQUIP_COMMANDER {
+            let game = || {
+                let mut g = multi(n);
+                let bello = commander(&mut g, "Bello, Bard of the Brambles", false);
+                let cloud = commander(&mut g, "Cloud, Planet's Champion", true);
+                let e = put(&mut g, 0, name);
+                (g, bello, cloud, e)
+            };
+            let (mut g, bello, _, e) = game();
+            assert_eq!(equip_commander(&mut g, e, bello, 25), cost, "{name}");
+            let (mut g, _, cloud, e) = game();
+            assert_eq!(equip_commander(&mut g, e, cloud, 25), cost - 2, "{name}");
+            // With mana for Cloud only, Cloud is the only one it can target (CR 601.2h, 602.2b).
+            let (mut g, _, cloud, e) = game();
+            assert_eq!(equip_commander(&mut g, e, cloud, cost - 2), cost - 2, "{name}");
+        }
+    }
+}
