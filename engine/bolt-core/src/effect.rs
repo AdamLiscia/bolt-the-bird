@@ -315,6 +315,9 @@ pub struct Filter {
     pub lppa_not_commander: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
+    /// Push 4 core lane targets: how this slot goes with the ability's other targets ("another
+    /// target", "up to X", a total, a division): game/w4c_targets.rs.
+    pub w4c: crate::game::w4c_targets::W4cTargetsRule,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -502,6 +505,7 @@ impl Filter {
         w3ch_not_event: false,
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w4c: crate::game::w4c_targets::W4cTargetsRule::NONE,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4189,6 +4193,8 @@ pub enum Effect {
     LaneW4cCounters2(crate::game::w4c_counters2::W4cCounters2Effect),
     /// Cards push 4, core lane counters3 (game/w4c_counters3.rs).
     LaneW4cCounters3(crate::game::w4c_counters3::W4cCounters3Effect),
+    /// Push 4 core lane targets' effects: game/w4c_targets.rs.
+    LaneW4cTargets(crate::game::w4c_targets::W4cTargetsEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
