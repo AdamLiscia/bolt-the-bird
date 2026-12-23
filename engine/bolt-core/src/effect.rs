@@ -4201,6 +4201,8 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
+    /// Cards push 4, core lane addcost's effects (casting costs): game/w4c_addcost.rs.
+    LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5574,6 +5576,12 @@ pub enum Condition {
     W3cHLessThan(W3cHCount, i32),
     /// Core lane fromexile (game/w4c_fromexile.rs).
     W4cFromexile(crate::game::w4c_fromexile::W4cFromexileIf),
+    /// Cards push 4, core lane addcost: the source was cast using web-slinging
+    /// (game/w4c_addcost.rs).
+    W4cAddcostWebSlung,
+    /// Cards push 4, core lane addcost: this many creatures or more entered under your control this
+    /// turn (game/w4c_addcost.rs).
+    W4cAddcostCreaturesEntered(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

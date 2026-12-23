@@ -108,6 +108,10 @@ pub use game::w4c_fromexile::{
     W4cFromexileAsk, W4cFromexileEffect, W4cFromexileExt, W4cFromexileIf, W4cFromexileTargets,
     W4cFromexileWhen,
 };
+pub use game::w4c_addcost::{
+    W4cAddcostAsk, W4cAddcostEffect, W4cAddcostExt, W4cAdditional, W4cCount, W4cObjects, W4cPay,
+    W4cPermanents, W4cSpells,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
