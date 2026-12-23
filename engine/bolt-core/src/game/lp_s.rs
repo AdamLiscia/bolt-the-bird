@@ -112,6 +112,7 @@ impl Game {
         // Every Aura on the battlefield, not only static sources: the flag alone (Cage of Hands,
         // game/w3c_k.rs).
         self.w3ck_enchanted_cant_attack_or_block(id)
+            || self.w4c_fill9_bribed(id) // Gwafa Hazid (game/w4c_fill9.rs)
     }
 
     /// Sigarda's Aid (Aura and Equipment spells) and Timely Ward (itself, while a commander is on

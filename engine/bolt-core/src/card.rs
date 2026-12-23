@@ -4384,6 +4384,8 @@ pub struct LpPbExt {
     pub w4c_counters2: crate::game::w4c_counters2::W4cCounters2Ext,
     /// Core lane counters3: counters others enter with, damage and rad (game/w4c_counters3.rs).
     pub w4c_counters3: crate::game::w4c_counters3::W4cCounters3Ext,
+    /// Core lane fill9: bribery counters, entering with several kinds (game/w4c_fill9.rs).
+    pub w4c_fill9: crate::game::w4c_fill9::W4cFill9Ext,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
