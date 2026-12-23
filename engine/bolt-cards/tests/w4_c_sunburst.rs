@@ -700,6 +700,58 @@ fn lux_artillery_fires_at_thirty_counters() {
     }
 }
 
+/// One counter of each other kind is the thirtieth.
+#[test]
+fn lux_artillery_counts_every_kind_of_counter() {
+    type Set = fn(&mut bolt_core::game::Object);
+    let kinds: [(&str, Set); 9] = [
+        ("-1/-1", |o| o.counters = -1),
+        ("lore", |o| o.lore = 1),
+        ("quest", |o| o.quest = 1),
+        ("time", |o| o.time_counters = 1),
+        ("shield", |o| o.shield_counters = 1),
+        ("finality", |o| o.finality = true),
+        ("decayed", |o| o.decayed = true),
+        ("flying", |o| o.keyword_counters = Keywords::FLYING),
+        ("vigilance", |o| o.keyword_counters = Keywords::VIGILANCE),
+    ];
+    for (kind, set) in kinds {
+        let mut g = artillery(29);
+        let angel = put(&mut g, 0, "Serra Angel");
+        set(&mut g.objects[angel.0 as usize]);
+        advance(&mut g, |g| g.turn == 4);
+        assert_eq!(life(&g), [40, 30, 30, 30], "{kind}");
+    }
+    // Loyalty and defense only while it's a creature or an artifact.
+    let mut g = artillery(29);
+    let walker = put(&mut g, 0, "Ugin, the Ineffable");
+    g.objects[walker.0 as usize].loyalty = 4;
+    advance(&mut g, |g| g.turn == 4);
+    assert_eq!(life(&g), [40; 4], "a planeswalker that is neither");
+}
+
+/// Gisa's "They gain decayed" puts no counter on them.
+#[test]
+fn lux_artillery_does_not_count_decayed_without_a_counter() {
+    let mut g = artillery(29);
+    put(&mut g, 0, "Gisa, Glorious Resurrector");
+    for _ in 0..3 {
+        put(&mut g, 0, "Swamp");
+    }
+    let lions = put(&mut g, 1, "Savannah Lions");
+    let murder = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(murder));
+    act(&mut g, Action::Target(Target::Object(lions)));
+    run(&mut g, first);
+    assert_eq!(g.obj(lions).zone, Zone::Exile);
+    g.start_turn(7, 0);
+    advance(&mut g, |g| g.turn == 8);
+    let o = g.obj(lions);
+    assert_eq!((o.zone, o.controller), (Zone::Battlefield, 0));
+    assert!(o.gained_decayed);
+    assert_eq!(life(&g), [40; 4]);
+}
+
 #[test]
 fn lux_artillery_counts_again_as_it_resolves() {
     let mut g = artillery(30);
@@ -714,6 +766,27 @@ fn lux_artillery_counts_again_as_it_resolves() {
 }
 
 // ---- Pentad Prism, Solar Array, Etched Oracle, Crystalline Crawler ----
+
+/// Sunburst's charge counters are counters like any other (CR 614.1, 614.12).
+#[test]
+fn sunburst_charge_counters_are_doubled_and_halved() {
+    for (whose, name, want) in [
+        (0, "Doubling Season", 4),
+        (0, "Vorinclex, Monstrous Raider", 4),
+        (1, "Vorinclex, Monstrous Raider", 1),
+        (1, "Doubling Season", 2),
+        (0, "Hardened Scales", 2), // +1/+1 counters only
+    ] {
+        let (mut g, _) = bare(2, &["Plains", "Island"]);
+        put(&mut g, whose, name);
+        let prism = cast(&mut g, "Pentad Prism");
+        assert_eq!(
+            (charges(&g, prism), counters(&g, prism)),
+            (want, 0),
+            "{name} of {whose}"
+        );
+    }
+}
 
 #[test]
 fn pentad_prism_stores_a_mana_for_each_color() {

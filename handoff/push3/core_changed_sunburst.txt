@@ -1,0 +1,2 @@
+# Push 4 core, lane sunburst: live behaviour that changes on purpose (formats: core_changed_cards.txt).
+Gisa, Glorious Resurrector	its creatures gain decayed with no counter: nothing counts, moves or removes one
