@@ -482,4 +482,16 @@ impl Game {
             _ => a, // a card cast while searching (Panglacial Wurm)
         }
     }
+
+    /// A spell or ability starts to resolve: no search is going on. A search key only holds the source,
+    /// the turn and the stack's depth, so the same card resolving twice in a turn (Finale of Devastation
+    /// cast twice) would otherwise take over what its last search left behind.
+    pub(super) fn w4b5_resolution_begins(&mut self) {
+        self.w4b5.search = None;
+        self.w4b5.may_yes = None;
+        self.w4b5.zones = None;
+        self.w4b5.library_too = false;
+        self.lppd.search_ctx = None;
+        self.lppd.arbiter_refused = None;
+    }
 }

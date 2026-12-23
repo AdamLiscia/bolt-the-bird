@@ -21794,6 +21794,7 @@ impl Game {
             self.pending = Pending::GameOver;
             return;
         }
+        self.w4b5_resolution_begins(); // game/w4c_bugs5.rs
         let source = item.source;
         if let StackKind::WardDiscard { against } = item.kind {
             self.resolving = Some(Resolving {
