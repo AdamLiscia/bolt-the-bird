@@ -1,6 +1,7 @@
 //! Cards push 3, core lane F: keyword triggers. Every hook sits behind `W3cFState::on`, set by
 //! `Game::w3cf_note_def` when a card definition with one of this lane's pieces ([`W3cFExt`], a
 //! `When::W3cF...` trigger, a `W3cFEffect`) is added to the game, so a game without one runs exactly as before.
+//! Only what happened this turn is noted in every game (game/w4c_bugs13.rs): a token can ask about it later.
 //!
 //! - **Squad** (CR 702.157a): "As an additional cost to cast this spell, you may pay [cost] any
 //!   number of times" and "When this creature enters, if its squad cost was paid, create a token
@@ -1187,17 +1188,9 @@ impl Game {
         }
     }
 
-    /// `id` moved: what entered and left the battlefield under each player's control this turn.
-    pub(super) fn w3cf_moved(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
-        let turn = self.turn;
-        if to == Zone::Battlefield && from != Zone::Battlefield && !self.types_of(id).land {
-            let p = self.obj(id).controller;
-            if self.types_of(id).artifact {
-                self.w3cf.artifact_entered[p] = turn;
-            }
-            let e = &mut self.w3cf.entered[p];
-            *e = (turn, if e.0 == turn { e.1 + 1 } else { 1 });
-        }
+    /// `id` moved: "whenever a permanent is put into an opponent's graveyard from the battlefield".
+    /// What entered and left is noted in every game (`Game::w4bugs13_note_moved`).
+    pub(super) fn w3cf_moved(&mut self, id: ObjId, from: Zone, to: Zone) {
         if from == Zone::Battlefield && to == Zone::Graveyard {
             let owner = self.obj(id).owner;
             let before = self.triggered.len();
@@ -1205,9 +1198,6 @@ impl Game {
             for t in &mut self.triggered[before..] {
                 t.about = Some(owner);
             }
-        }
-        if from == Zone::Battlefield && to != Zone::Battlefield {
-            self.w3cf.left[last_controller] = turn;
         }
     }
 
@@ -1401,9 +1391,6 @@ impl Game {
         let (p, card, turn) = (item.controller, item.source, self.turn);
         let creature = self.types_of(card).creature;
         let first_elsewhere = !self.obj(card).from_hand && self.w3cf.cast_elsewhere[p] != turn;
-        if !self.obj(card).from_hand {
-            self.w3cf.cast_elsewhere[p] = turn;
-        }
         let mut times = 0;
         for x in self.permanents(p).filter(|&x| !self.lost_abilities(x)) {
             let e = &self.def_of(x).mana_ext.w3c_f;

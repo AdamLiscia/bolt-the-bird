@@ -9058,8 +9058,9 @@ impl Game {
             return;
         }
         let before = self.triggered.len();
+        self.w4bugs13_note_moved(id, from, to, last_controller); // game/w4c_bugs13.rs
         if self.w3cf.on {
-            self.w3cf_moved(id, from, to, last_controller); // celebration, revolt (game/w3c_f.rs)
+            self.w3cf_moved(id, from, to); // a permanent to the graveyard (game/w3c_f.rs)
         }
         self.zone_triggers_once(id, from, to, last_controller);
         if self.w3cc.watch {
@@ -20881,6 +20882,7 @@ impl Game {
         if self.w3cf.on {
             self.w3cf_cast(&item); // squad, demonstrate (game/w3c_f.rs)
         }
+        self.w4bugs13_note_cast(&item); // after `w3cf_cast`, which asks about earlier spells
         self.ward_check(&item);
         self.lpt_heroic(&item); // Hero of Iroas (lane T)
         self.lpns_spell_cast(&item); // Feather, Radiant Arbiter (game/lp_ns.rs)
