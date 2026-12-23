@@ -856,6 +856,206 @@ fn a_planeswalkers_shield_counter() {
     }
 }
 
+/// Casts `name` from seat 0's hand, answering with `f`.
+fn cast_new(g: &mut Game, name: &str, f: impl FnMut(&Game) -> Action) {
+    let card = hand(g, 0, name);
+    cast_with(g, card, f);
+}
+
+/// Seat `q` casts the instant `name` in seat 0's main phase, with an empty stack.
+fn cast_by(g: &mut Game, q: usize, name: &str, f: impl FnMut(&Game) -> Action) {
+    let card = hand(g, q, name);
+    pass_to(g, q);
+    cast_with(g, card, f);
+    assert_eq!((g.active, g.step), (0, Step::Main1));
+}
+
+#[test]
+fn two_creatures_that_each_deal_damage_take_one_shield_counter() {
+    for name in ["Common Goal", "Allies at Last"] {
+        for n in [2, 4] {
+            let mut g = multi(n);
+            let q = n / 2;
+            let mine = [put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Savannah Lions")];
+            let angel = shielded(&mut g, q, "Serra Angel", 2);
+            cast_new(&mut g, name, pick(vec![obj(angel), obj(mine[0]), obj(mine[1])]));
+            assert_eq!(marks(&g, angel), (0, 1), "{name}, {n} seats");
+            // The last one stops both; then nothing is left.
+            cast_new(&mut g, name, pick(vec![obj(angel), obj(mine[0]), obj(mine[1])]));
+            assert_eq!(marks(&g, angel), (0, 0), "{name}, {n} seats");
+            cast_new(&mut g, name, pick(vec![obj(angel), obj(mine[0]), obj(mine[1])]));
+            assert!(!alive(&g, angel), "2 + 2 damage");
+        }
+    }
+}
+
+#[test]
+fn each_creature_in_a_fight_loses_its_own_shield_counter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let bears = shielded(&mut g, 0, "Grizzly Bears", 2);
+        let angel = shielded(&mut g, q, "Serra Angel", 2);
+        cast_new(&mut g, "Clash of Titans", pick(vec![obj(bears), obj(angel)]));
+        assert_eq!(
+            (marks(&g, bears), marks(&g, angel)),
+            ((0, 1), (0, 1)),
+            "{n} seats"
+        );
+    }
+}
+
+#[test]
+fn damage_from_several_creatures_redirected_to_one_takes_one_shield_counter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let angel = shielded(&mut g, q, "Serra Angel", 2);
+        put_on(&mut g, q, "Pariah", angel);
+        put(&mut g, q, "Grizzly Bears");
+        put(&mut g, q, "Grizzly Bears");
+        let charm = hand(&mut g, 0, "Rakdos Charm");
+        let c = change(&mut g, |g| {
+            act(g, Action::CastModal(charm, 2)); // each creature deals 1 damage to its controller
+            settle(g);
+        });
+        assert_eq!(c, vec![0; n]);
+        assert_eq!(marks(&g, angel), (0, 1), "{n} seats");
+    }
+}
+
+#[test]
+fn damage_to_each_creature_and_each_player_is_dealt_at_the_same_time() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let angel = shielded(&mut g, q, "Serra Angel", 2);
+        put_on(&mut g, q, "Pariah", angel);
+        let c = change(&mut g, |g| cast_new(g, "Volcanic Fallout", first));
+        let want: Vec<i32> = (0..n).map(|p| if p == q { 0 } else { -2 }).collect();
+        assert_eq!(c, want);
+        assert_eq!(
+            marks(&g, angel),
+            (0, 1),
+            "its own 2 and its player's 2, {n} seats"
+        );
+    }
+}
+
+#[test]
+fn damage_effects_one_after_the_other_take_a_shield_counter_each() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let angel = shielded(&mut g, q, "Serra Angel", 4);
+        let c = hand(&mut g, 0, "Fiery Confluence");
+        act(&mut g, Action::CastModal(c, 0)); // "deals 1 damage to each creature" three times
+        settle(&mut g);
+        assert_eq!(marks(&g, angel), (0, 1), "{n} seats");
+        // Two spells.
+        let bolted = shielded(&mut g, q, "Serra Angel", 3);
+        bolt(&mut g, 0, obj(bolted));
+        bolt(&mut g, 0, obj(bolted));
+        assert_eq!(marks(&g, bolted), (0, 1));
+    }
+}
+
+#[test]
+fn unpreventable_damage_from_several_creatures_is_all_dealt_for_one_shield_counter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        put(&mut g, 0, "Leyline of Punishment");
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let angel = shielded(&mut g, q, "Serra Angel", 2);
+        cast_new(
+            &mut g,
+            "Common Goal",
+            pick(vec![obj(angel), obj(bears), obj(elves)]),
+        );
+        assert_eq!(marks(&g, angel), (3, 1), "{n} seats");
+    }
+}
+
+#[test]
+fn a_planeswalkers_damage_to_a_creature_and_a_player_is_dealt_at_the_same_time() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        cast_new(&mut g, "Way of the Warlord", first);
+        let jace = tokens(&g, 0, "Jace")[0];
+        let angel = shielded(&mut g, q, "Serra Angel", 2);
+        cast_by(&mut g, q, "Gideon's Sacrifice", |g| {
+            let l = g.legal_actions();
+            let angel = Action::Pick(angel);
+            if l.contains(&angel) {
+                angel
+            } else {
+                l[0]
+            }
+        });
+        act(&mut g, Action::Loyalty(jace, 2));
+        let c = change(&mut g, |g| run(g, pick(vec![Target::Player(q), obj(angel)])));
+        assert_eq!(c, vec![0; n]);
+        assert_eq!(marks(&g, angel), (0, 1), "{n} seats");
+    }
+}
+
+#[test]
+fn damage_dealt_after_a_choice_is_one_event_too() {
+    for n in [2, 4] {
+        // Reckless Endeavor asks which die is the damage; Gideon's Sacrifice gathers it on the Angel.
+        let mut g = multi(n);
+        let angel = shielded(&mut g, 0, "Serra Angel", 2);
+        put(&mut g, 0, "Grizzly Bears");
+        put(&mut g, 0, "Grizzly Bears");
+        cast_new(&mut g, "Gideon's Sacrifice", |_| Action::Pick(angel));
+        cast_new(&mut g, "Reckless Endeavor", first);
+        assert_eq!(marks(&g, angel), (0, 1), "{n} seats");
+        assert_eq!(named(&g, 0, "Grizzly Bears").len(), 2);
+    }
+}
+
+#[test]
+fn damage_to_several_players_at_once_redirected_to_one_creature() {
+    for name in ["Prisoner's Dilemma", "Wheel of Misfortune"] {
+        let mut g = multi(4);
+        let angel = shielded(&mut g, 2, "Serra Angel", 2);
+        put_on(&mut g, 1, "Pariah", angel);
+        put_on(&mut g, 2, "Pariah", angel);
+        let c = change(&mut g, |g| {
+            cast_new(g, name, |g| {
+                let l = g.legal_actions();
+                // Everyone chooses 1 (the Wheel) or silence.
+                if l.contains(&Action::Amount(1)) {
+                    Action::Amount(1)
+                } else {
+                    Action::Yes
+                }
+            });
+        });
+        assert_eq!((c[1], c[2]), (0, 0), "{name}");
+        assert!(c[3] < 0, "{name}");
+        assert_eq!(marks(&g, angel), (0, 1), "{name}");
+    }
+}
+
+#[test]
+fn damage_dealt_for_prevented_damage_is_a_later_event() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let angel = shielded(&mut g, 0, "Serra Angel", 3);
+        put_on(&mut g, 0, "Pariah", angel);
+        cast_by(&mut g, q, "Comeuppance", first);
+        let c = change(&mut g, |g| cast_new(g, "Volcanic Fallout", first));
+        // The Angel's 2 and seat 0's 2 at once; then Comeuppance's 2 to seat 0 for what it prevented.
+        assert_eq!((c[0], c[q]), (0, 0), "{n} seats");
+        assert_eq!(marks(&g, angel), (0, 1), "{n} seats");
+    }
+}
+
 // ---- 7: "whenever you cast" on a creature without its abilities (CR 613.1f) ----
 
 #[test]
