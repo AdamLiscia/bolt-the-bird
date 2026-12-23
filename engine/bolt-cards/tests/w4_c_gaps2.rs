@@ -696,6 +696,54 @@ fn ragavan_remembers_the_player_after_it_dies() {
     }
 }
 
+/// A player who isn't the one asked concedes, and the cards to choose from leave with them (CR
+/// 800.4a): nothing is left to do (CR 609.3), and the game goes on.
+#[test]
+fn reincarnation_goes_on_if_the_owner_concedes() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, q, BEARS);
+        graveyard(&mut g, q, ANGEL);
+        at(&mut g, "Reincarnation", bears);
+        cast_at(&mut g, 0, "Murder", bears);
+        until_asked(&mut g);
+        assert_eq!(g.pending, Pending::Decide(0));
+        g.concede(q);
+        if n == 2 {
+            assert!(g.is_over());
+            continue;
+        }
+        assert_eq!(g.legal_actions(), [Action::No]);
+        act(&mut g, Action::No);
+        assert!(matches!(g.pending, Pending::Priority(_)), "{:?}", g.pending);
+    }
+}
+
+/// The same for a sacrifice among permanents of the player who left: the next player is asked.
+#[test]
+fn a_sacrifice_goes_on_if_the_stolen_permanents_leave() {
+    let mut g = multi(4);
+    let goblins = put(&mut g, 0, "Shattergang Brothers");
+    let mine = put(&mut g, 0, BEARS);
+    let stolen = [(); 2].map(|()| put(&mut g, 2, BEARS));
+    for x in stolen {
+        g.objects[x.0 as usize].controller = 1;
+    }
+    let last = [(); 2].map(|()| put(&mut g, 3, BEARS));
+    act(&mut g, Action::ActivateWith(goblins, 0, mine));
+    until_asked(&mut g);
+    assert_eq!(g.pending, Pending::Decide(1));
+    assert_eq!(g.legal_actions(), picks(&stolen));
+    g.concede(2);
+    assert_eq!(g.legal_actions(), [Action::No]);
+    act(&mut g, Action::No);
+    assert_eq!(g.pending, Pending::Decide(3));
+    act(&mut g, Action::Pick(last[1]));
+    settle(&mut g);
+    assert_eq!(last.map(|x| zone(&g, x)), [Zone::Battlefield, Zone::Graveyard]);
+}
+
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
 /// in content and order, and every outcome is the same.
 fn same_with_hooks_on(n: usize, seed: u64, cards: &[&str]) {
