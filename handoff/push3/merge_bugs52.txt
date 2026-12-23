@@ -11,11 +11,11 @@ Merge note, core-w4-bugs52 (based on core-w4-bugs43, 6c263658)
    `items.pop()` as the top resolves and `items.drain(..)` as the turn ends need nothing.
    Something that puts an entry anywhere but on top would have to move the places up; nothing does here.
 
-2. Leave triggers of copies. A lane that sets a leaving copy's waiting triggers aside with their ability
-   (p1 `w4cp1_leaving`, dmgdies, trig3 `w4c_dmgtrig_leaving` and `w4c_dmgtrig2_leaving`, the copy lanes'
-   `w4c2_leaving`) should pass that ability through this first, while the source is still the copied card:
+2. Leave triggers of copies. A lane that puts the ability of a copy's trigger into `trigger_snapshots` itself
+   (p1 `w4cp1_keep_ability`, dmgdies `w4cdd_keep`, trig3 `w4c_dmgtrig_fire`, `w4c_dmgtrig2_fire` and
+   `w4c_trig3_fire`) should pass it through this first, while the source is still the copied card:
 
-     self.w4cb52_trigger(id, zcc, &mut ability);
+     if self.obj(id).printed_def.is_some() { self.w4cb52_trigger(id, zcc, &mut ability); }
 
    `zcc` is the one the entry's `source_zcc` gets. Without it "when this dies ... when you do" of such a
    copy (Spark Double as The Balrog of Moria) stops after its first half. On this base those triggers are
