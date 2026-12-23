@@ -1836,3 +1836,118 @@ fn borrowed_as_a_longer_loan_ends() {
     turn_of(&mut g, 8, 1);
     assert_eq!(who(&g, v[0]), 2);
 }
+
+// ---------------------------------------------------------------- a lasting effect ends, another goes on
+
+/// Ends seat 0's lasting effect by `c`: seat `p` answers its source, or its shield counter is gone.
+fn lasting_ends(g: &mut Game, p: usize, lasting: &str, c: ObjId, x: ObjId) {
+    let answer = match lasting {
+        "Sower of Temptation" => "Swords to Plowshares",
+        "Shield Broker" => {
+            g.objects[x.0 as usize].shield_counters = 0;
+            return on_until(g, |g| g.pending == Pending::Priority(0) && g.items.is_empty());
+        }
+        _ => "Disenchant",
+    };
+    priority_to(g, p);
+    cast_new(g, p, answer, pick(vec![obj(c)]));
+    assert_ne!(g.obj(c).zone, Zone::Battlefield);
+}
+
+const LASTING: [&str; 4] = [
+    "Sower of Temptation",
+    "Shield Broker",
+    "Control Magic",
+    "Corrupted Conscience",
+];
+
+#[test]
+fn taken_back_by_its_owner_before_the_lasting_effect_ends() {
+    // The newer effect goes on (CR 613.7), and once it ends too nothing gives it to seat 0.
+    for n in [2, 3] {
+        for lasting in LASTING {
+            let (mut g, v) = table(n, &[(1, BEAR)]);
+            let c = cast_new(&mut g, 0, lasting, pick(vec![obj(v[0])]));
+            assert_eq!(who(&g, v[0]), 0, "{lasting}");
+            borrows(&mut g, 1, v[0]);
+            lasting_ends(&mut g, 1, lasting, c, v[0]);
+            assert_eq!(who(&g, v[0]), 1, "{n} {lasting}");
+            turn_of(&mut g, 4, 1);
+            assert_eq!(who(&g, v[0]), 1, "{n} {lasting}");
+            assert!(!g.w4cl.on);
+        }
+    }
+}
+
+#[test]
+fn borrowed_by_a_third_player_when_the_lasting_effect_ends() {
+    for lasting in LASTING {
+        let (mut g, v) = table(3, &[(2, BEAR)]);
+        let c = cast_new(&mut g, 0, lasting, pick(vec![obj(v[0])]));
+        borrows(&mut g, 1, v[0]);
+        lasting_ends(&mut g, 2, lasting, c, v[0]);
+        assert_eq!(who(&g, v[0]), 1, "{lasting}"); // still until end of turn
+        turn_of(&mut g, 4, 1);
+        assert_eq!(who(&g, v[0]), 2, "{lasting}");
+    }
+}
+
+#[test]
+fn a_loan_goes_on_when_a_newer_lasting_effect_ends() {
+    // The other direction, at three seats (the owner third) and at two (the owner has the Sower).
+    for lasting in LASTING {
+        let (mut g, v) = table(3, &[(2, BEAR)]);
+        borrows(&mut g, 1, v[0]);
+        priority_to(&mut g, 0);
+        let c = cast_new(&mut g, 0, lasting, pick(vec![obj(v[0])]));
+        assert_eq!(who(&g, v[0]), 0, "{lasting}");
+        lasting_ends(&mut g, 2, lasting, c, v[0]);
+        assert_eq!(who(&g, v[0]), 1, "{lasting}");
+        turn_of(&mut g, 4, 1);
+        assert_eq!(who(&g, v[0]), 2, "{lasting}");
+    }
+    let (mut g, v) = table(2, &[(1, BEAR)]);
+    turn_of(&mut g, 4, 1);
+    borrows(&mut g, 0, v[0]);
+    priority_to(&mut g, 1);
+    let sower = cast_new(&mut g, 1, "Sower of Temptation", pick(vec![obj(v[0])]));
+    assert_eq!(who(&g, v[0]), 1);
+    priority_to(&mut g, 0);
+    cast_new(&mut g, 0, "Swords to Plowshares", pick(vec![obj(sower)]));
+    assert_eq!(who(&g, v[0]), 0);
+    turn_of(&mut g, 5, 0);
+    assert_eq!(who(&g, v[0]), 1);
+}
+
+#[test]
+fn an_aura_doesnt_take_back_what_a_newer_effect_has() {
+    // CR 613.7: Control Magic's effect has the Aura's timestamp; the loan is newer until it ends.
+    for n in [2, 3] {
+        for aura in ["Control Magic", "Corrupted Conscience", "Treachery"] {
+            let (mut g, v) = table(n, &[(1, BEAR)]);
+            cast_new(&mut g, 0, aura, pick(vec![obj(v[0])]));
+            assert_eq!(who(&g, v[0]), 0, "{aura}");
+            borrows(&mut g, 1, v[0]);
+            on_until(&mut g, |g| g.step == Step::End);
+            assert_eq!(who(&g, v[0]), 1, "{n} {aura}");
+            turn_of(&mut g, 4, 1);
+            assert_eq!(who(&g, v[0]), 0, "{n} {aura}");
+        }
+    }
+}
+
+#[test]
+fn an_aura_that_changes_controller_takes_its_creature_along() {
+    // Steal Enchantment on seat 0's Control Magic, on seat 2's Bear; then it's gone again.
+    let (mut g, v) = table(3, &[(2, BEAR)]);
+    let magic = cast_new(&mut g, 0, "Control Magic", pick(vec![obj(v[0])]));
+    turn_of(&mut g, 4, 1);
+    let steal = cast_new(&mut g, 1, "Steal Enchantment", pick(vec![obj(magic)]));
+    assert_eq!((who(&g, magic), who(&g, v[0])), (1, 1));
+    turn_of(&mut g, 5, 2);
+    assert_eq!((who(&g, magic), who(&g, v[0])), (1, 1));
+    cast_new(&mut g, 2, "Disenchant", pick(vec![obj(steal)]));
+    assert_eq!((who(&g, magic), who(&g, v[0])), (0, 0));
+    cast_new(&mut g, 2, "Disenchant", pick(vec![obj(magic)]));
+    assert_eq!(who(&g, v[0]), 2);
+}
