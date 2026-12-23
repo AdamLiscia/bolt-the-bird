@@ -1034,6 +1034,91 @@ fn selective_adaptation_with_no_keywords_bins_everything() {
     }
 }
 
+// ---- Gandalf, Westward Voyager ----
+
+/// Only the last opponent's top card is `shared`; the others' are Plains.
+fn gandalf_and(g: &mut Game, shared: &str) -> ObjId {
+    put(g, 0, "Gandalf, Westward Voyager");
+    let last = g.n_players() - 1;
+    top(g, last, &[shared])[0]
+}
+
+fn hands(g: &Game) -> Vec<usize> {
+    g.players.iter().map(|p| p.hand.len()).collect()
+}
+
+#[test]
+fn gandalf_copies_a_spell_that_shares_a_type_with_a_top_card() {
+    for mut g in tables() {
+        let shock = gandalf_and(&mut g, "Shock");
+        let last = g.n_players() - 1;
+        let before = hands(&g);
+        let c = hand(&mut g, 0, "Opportunity");
+        // Both at yourself.
+        cast_with(&mut g, c, pick(vec![Target::Player(0)]));
+        let mut want: Vec<usize> = before.iter().map(|n| n + 1).collect();
+        want[0] = before[0] + 8;
+        assert_eq!(hands(&g), want);
+        assert_eq!((zone(&g, shock), g.obj(shock).owner), (Zone::Hand, last));
+    }
+}
+
+#[test]
+fn gandalf_draws_when_no_top_card_shares_a_type() {
+    for mut g in tables() {
+        let bear = gandalf_and(&mut g, "Bear Cub");
+        let before = hands(&g);
+        let c = hand(&mut g, 0, "Opportunity");
+        cast_with(&mut g, c, pick(vec![Target::Player(0)]));
+        let mut want = before.clone();
+        want[0] += 5;
+        assert_eq!(hands(&g), want);
+        assert_eq!(zone(&g, bear), Zone::Library);
+    }
+}
+
+#[test]
+fn gandalf_copies_a_permanent_spell_as_a_token() {
+    for mut g in tables() {
+        gandalf_and(&mut g, "Bear Cub");
+        let c = hand(&mut g, 0, "Colossal Dreadmaw");
+        cast_with(&mut g, c, first);
+        assert!(on_battlefield(&g, c, 0));
+        assert_eq!(tokens(&g, 0, "Colossal Dreadmaw").len(), 1);
+    }
+}
+
+#[test]
+fn gandalf_still_copies_a_spell_countered_in_response() {
+    for mut g in tables() {
+        gandalf_and(&mut g, "Bear Cub");
+        let no = hand(&mut g, 1, "Counterspell");
+        let c = hand(&mut g, 0, "Colossal Dreadmaw");
+        act(&mut g, Action::Cast(c));
+        while g.pending != Pending::Priority(1) {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.items.len(), 2, "the trigger waits");
+        act(&mut g, Action::Cast(no));
+        run(&mut g, pick(vec![obj(c)]));
+        assert_eq!(zone(&g, c), Zone::Graveyard);
+        assert_eq!(tokens(&g, 0, "Colossal Dreadmaw").len(), 1);
+    }
+}
+
+#[test]
+fn gandalf_ignores_cheaper_spells() {
+    for mut g in tables() {
+        gandalf_and(&mut g, "Harmonize");
+        let before = hands(&g);
+        let c = hand(&mut g, 0, "Harmonize"); // mana value 4
+        cast_with(&mut g, c, first);
+        let mut want = before.clone();
+        want[0] += 3;
+        assert_eq!(hands(&g), want);
+    }
+}
+
 // ---- games without these cards ----
 
 #[test]

@@ -4,6 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::effect::W4cC2When;
 use bolt_core::game::w3c_a::{
     W3cACount, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAWhat as What, W3cAWho as W,
 };
@@ -213,6 +214,13 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![seven]);
             },
         ),
+        "Gandalf, Westward Voyager" => s(
+            &["Whenever you cast a spell with mana value 5 or greater, each opponent reveals the top card of their library. If any of those cards shares a card type with that spell, copy that spell, you may choose new targets for the copy, and each opponent draws a card. Otherwise, you draw a card."],
+            |d, _| {
+                let copy = looks2(Looks2::CopyThatSpellIfATopCardSharesItsType);
+                on(d, When::W4cC2(W4cC2When::YouCastManaValueAtLeast(5)), vec![], vec![copy]);
+            },
+        ),
         _ => None,
     }
 }
@@ -233,4 +241,5 @@ pub const W4_C_LOOKS2_SCRIPTED: &[&str] = &[
     "Dream Cache",
     "Ao, the Dawn Sky",
     "Selective Adaptation",
+    "Gandalf, Westward Voyager",
 ];

@@ -9683,6 +9683,9 @@ pub enum W4cC2When {
     YouActivateByPayingLife,
     /// "Whenever you cycle a card" (not a discard to any other ability).
     YouCycle,
+    /// Lane looks2: "Whenever you cast a spell with mana value N or greater" (Gandalf, Westward
+    /// Voyager).
+    YouCastManaValueAtLeast(u8),
 }
 
 /// A target restriction ([`Filter::w4c_c2`]).

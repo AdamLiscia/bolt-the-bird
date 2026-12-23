@@ -209,6 +209,11 @@ impl Game {
         }
     }
 
+    /// Notes these card types (and whether kindred) for `w4c_reveal_shares_card_type`.
+    pub(super) fn w4c_reveal_note_types(&mut self, types: Types, kindred: bool) {
+        self.w4p4.reveal.noted = (types, kindred);
+    }
+
     /// [`super::w4c_p4::W4cP4Match::SharesCardTypeWithBottomed`].
     pub(super) fn w4c_reveal_shares_card_type(&self, c: ObjId) -> bool {
         let (a, kindred) = self.w4p4.reveal.noted;
@@ -220,6 +225,8 @@ impl Game {
             || (a.enchantment && b.enchantment)
             || (a.planeswalker && b.planeswalker)
             || (a.battle && b.battle)
+            || (a.instant && b.instant)
+            || (a.sorcery && b.sorcery)
             || (kindred && d.kindred)
     }
 

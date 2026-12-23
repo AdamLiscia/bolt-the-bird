@@ -39,6 +39,10 @@ pub enum W4cLooks2Effect {
     /// "Reveal the top card of your library. If it's a creature card, you gain life equal to that
     /// card's toughness, lose life equal to its power, then put it into your hand."
     TopCreatureLifeThenHand,
+    /// "Each opponent reveals the top card of their library. If any of those cards shares a card type
+    /// with that spell, copy that spell, you may choose new targets for the copy, and each opponent
+    /// draws a card. Otherwise, you draw a card." (`W4cC2When::YouCastManaValueAtLeast`)
+    CopyThatSpellIfATopCardSharesItsType,
 }
 
 /// Permanents being picked for `SacrificeX`.
@@ -69,7 +73,7 @@ pub struct W4cLooks2State {
 }
 
 impl Game {
-    pub(super) fn w4c_looks2_effect(&mut self, item: &StackItem, _legal: &[bool], e: W4cLooks2Effect) {
+    pub(super) fn w4c_looks2_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cLooks2Effect) {
         let (p, src) = (item.controller, item.source);
         match e {
             W4cLooks2Effect::MaySacrificeCreature => {
@@ -155,6 +159,38 @@ impl Game {
                 if self.obj(c).zone == Zone::Library {
                     self.move_to(c, Zone::Hand);
                 }
+            }
+            W4cLooks2Effect::CopyThatSpellIfATopCardSharesItsType => {
+                // Lane c2: the spell as it is, or as it last was if it has left the stack.
+                let Some(spell) = self.w4c2_that(item.amount) else {
+                    return;
+                };
+                let (instant, sorcery, permanent) = self.w4c2_spell_kind(&spell);
+                let whole = self.types_of(spell.source);
+                if permanent || whole.instant == instant && whole.sorcery == sorcery {
+                    let kindred = self.def_of(spell.source).kindred;
+                    self.w4c_reveal_note_types(whole, kindred);
+                } else {
+                    // An Adventure or Omen half: only what that half is.
+                    let half = Types {
+                        instant,
+                        sorcery,
+                        ..Types::default()
+                    };
+                    self.w4c_reveal_note_types(half, false);
+                }
+                let tops: Vec<ObjId> = self
+                    .opponents(p)
+                    .into_iter()
+                    .filter_map(|q| self.players[q].library.last().copied())
+                    .collect();
+                let who = if tops.iter().any(|&c| self.w4c_reveal_shares_card_type(c)) {
+                    self.w4c2_copy_spell(p, &spell, None);
+                    Who::EachOpponent
+                } else {
+                    Who::You
+                };
+                self.run_effect(item, legal, Effect::Draw { who, n: 1 });
             }
         }
     }

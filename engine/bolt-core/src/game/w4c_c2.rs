@@ -221,14 +221,14 @@ impl Game {
     }
 
     /// The spell or ability reference `n` means: as it is, or as it last was.
-    fn w4c2_that(&self, n: i32) -> Option<StackItem> {
+    pub(super) fn w4c2_that(&self, n: i32) -> Option<StackItem> {
         let r = &self.w4c2_ref(n)?.item;
         let live = self.w4c2_live(r).map(|i| &self.items[i]);
         Some(live.unwrap_or(r).clone())
     }
 
     /// Whether the spell `i` is an instant, a sorcery, a permanent spell: by the half it was cast as.
-    fn w4c2_spell_kind(&self, i: &StackItem) -> (bool, bool, bool) {
+    pub(super) fn w4c2_spell_kind(&self, i: &StackItem) -> (bool, bool, bool) {
         let d = self.def_of(i.source);
         match &d.omen {
             Some(o) if i.mode == Some(OMEN_MODE) && !d.zones.room => (o.instant, !o.instant, false),
@@ -476,6 +476,7 @@ impl Game {
                     | W4cC2When::YouCastFirstInstant
                     | W4cC2When::YouCastInstantOrSorcery
                     | W4cC2When::YouCastNotFromHand
+                    | W4cC2When::YouCastManaValueAtLeast(_)
                     | W4cC2When::YouCycle => false,
                 });
             }
@@ -503,6 +504,7 @@ impl Game {
         let p = item.controller;
         let (instant, sorcery, _) = self.w4c2_spell_kind(item);
         let from_hand = self.obj(item.source).from_hand;
+        let mana_value = self.w4c2_mana_value(item);
         let mut first = false;
         if instant {
             if self.w4c2.instants.0 != self.turn {
@@ -517,6 +519,7 @@ impl Game {
             W4cC2When::YouCastFirstInstant => first,
             W4cC2When::YouCastInstantOrSorcery => instant || sorcery,
             W4cC2When::YouCastNotFromHand => !from_hand,
+            W4cC2When::YouCastManaValueAtLeast(n) => mana_value >= i32::from(n),
             W4cC2When::YouCopySpell { .. }
             | W4cC2When::YouActivateBySacrificing
             | W4cC2When::YouActivateByPayingLife
@@ -674,7 +677,7 @@ impl Game {
     }
 
     /// `p` copies the spell `spell` was or is. A copy of a permanent spell also `gains` this.
-    fn w4c2_copy_spell(&mut self, p: PlayerId, spell: &StackItem, gains: Option<W3cRider>) {
+    pub(super) fn w4c2_copy_spell(&mut self, p: PlayerId, spell: &StackItem, gains: Option<W3cRider>) {
         if !self.w4c2_spell_kind(spell).2 {
             self.pending_copies.push(StackItem {
                 kind: StackKind::SpellCopy,
