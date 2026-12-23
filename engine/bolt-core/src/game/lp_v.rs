@@ -391,7 +391,7 @@ impl Game {
             }
         }
         // Oko's Elk: that type, and none it had before.
-        let form = self.type_changes(id).filter_map(|c| c.creature_form).last();
+        let form = self.type_changes(id).filter_map(|c| c.creature_form).next_back();
         v.extend(form);
         v.retain(|s| w4c_changeling_creature_type(s) && (form.is_none() || self.has_base_subtype(id, s)));
         v
