@@ -13029,6 +13029,7 @@ impl Game {
             cost.generic = cost.generic.saturating_add(self.g5_inquisitor_tax(c));
             // Lightstall Inquisitor
         }
+        let mut late = w3c_d::W3cDLate::start(&mut cost); // CR 601.2f (game/w3c_d.rs)
         if mode.flashback && self.lppd.seen2 & lp_pd::SEEN2_CATALYST != 0 {
             // Catalyst Stone (game/lp_pd.rs): CR 601.2f, increases then reductions.
             let d = self.lppd_flashback_delta(p);
@@ -13342,9 +13343,12 @@ impl Game {
             // Locket of Yesterdays, Semblance Anvil (game/gr_pc7.rs).
             cost.generic = cost.generic.saturating_sub(self.grpc7_discount(p, c));
             cost.generic = cost.generic.saturating_add(self.grpc11_tax(p)); // Defense Grid
+            late.settle(&mut cost);
             cost = self.grpc11_cost(c, mode, cost); // Redirect Lightning
         }
+        late.settle(&mut cost);
         let mut w3cd = self.w3cd_change_cost(p, c, mode, targets, &mut cost); // game/w3c_d.rs
+        w3cd.owe(late, &mut cost);
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
             cost.generic += cost.colored.iter().sum::<u8>();

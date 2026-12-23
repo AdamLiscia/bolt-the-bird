@@ -439,7 +439,41 @@ pub(super) struct W3cDChange {
     before: u8,
 }
 
+/// The reductions `Game::spell_cost` takes before it adds the last increases (Defense Grid, Thalia,
+/// Tithe Taker, Grand Arbiter). CR 601.2f: they come after every increase, so what they'd take beyond
+/// the generic mana there is so far is kept for those. While they're taken the cost has `spare`
+/// generic mana more than it really does.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct W3cDLate {
+    spare: u8,
+    over: u8,
+}
+
+impl W3cDLate {
+    pub(super) fn start(cost: &mut ManaCost) -> W3cDLate {
+        let spare = 100u8.min(u8::MAX - cost.generic);
+        cost.generic += spare;
+        W3cDLate { spare, over: 0 }
+    }
+
+    /// Back to the real cost (once).
+    pub(super) fn settle(&mut self, cost: &mut ManaCost) {
+        self.over += self.spare.saturating_sub(cost.generic);
+        cost.generic = cost.generic.saturating_sub(self.spare);
+        self.spare = 0;
+    }
+}
+
 impl W3cDChange {
+    /// What the older reductions didn't use goes to the increases made since (all the generic mana
+    /// there is now, or they'd have used it), and then to the ones still to come.
+    pub(super) fn owe(&mut self, late: W3cDLate, cost: &mut ManaCost) {
+        self.less = self.less.saturating_add(late.over as u32);
+        let n = self.less.min(cost.generic as u32);
+        cost.generic -= n as u8;
+        self.less -= n;
+    }
+
     /// CR 601.2f: the increases, then the reductions, from the generic mana only. What's left of the
     /// reductions stays, for [`W3cDChange::take_from_later`].
     fn apply(&mut self, cost: &mut ManaCost) {

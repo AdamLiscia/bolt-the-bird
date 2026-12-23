@@ -1216,3 +1216,77 @@ fn x_counts_the_discount_a_target_gives() {
     act(&mut g, Action::Target(Target::Object(s)));
     assert_eq!(untapped(&g, 0), 0);
 }
+
+// ---- The older reductions and the taxes added last ----
+
+/// Player 0's price for a {1}{R} sorcery, or what `with` makes of it, with four creatures and an
+/// opponent's "Noncreature spells cost {1} more to cast."
+fn taxed(with: impl Fn(&mut Vec<CardDef>), ready: impl Fn(&mut Game, ObjId)) -> usize {
+    let mut d = defs();
+    d[CARD] = CardDef::spell("Card", "{1}{R}", false, draw());
+    d[CARD].colors[3] = true;
+    let mut tax = CardDef::creature("Tax", "{1}{W}", 2, 1, Keywords::FIRST_STRIKE);
+    tax.mana_ext.noncreature_spell_tax = 1;
+    d.push(tax);
+    with(&mut d);
+    let mut g = game(d, 2, 12);
+    put(&mut g, 1, DEFS);
+    for _ in 0..4 {
+        put(&mut g, 0, BEAR);
+    }
+    let c = g.add_card(0, CARD, Zone::Hand);
+    ready(&mut g, c);
+    price_at(&g, 0, c, Action::Cast(c), &[])
+}
+
+#[test]
+fn older_reductions_cover_the_last_increases() {
+    use bolt_core::Reduction;
+    // CR 601.2f: {1}{R}, {1} more, {4} less: {R}, for every kind of older reduction.
+    assert_eq!(taxed(|_| {}, |_, _| {}), 3, "no reduction");
+    let own = |d: &mut Vec<CardDef>| d[CARD].reduction = Some(Reduction::PerCreatureYouControl);
+    assert_eq!(taxed(own, |_, _| {}), 1, "the card's own");
+    assert_eq!(taxed(|d| d[BEAR].spell_discount = 1, |_, _| {}), 1, "permanents'");
+    assert_eq!(
+        taxed(|d| d[BEAR].red_spell_discount = 1, |_, _| {}),
+        1,
+        "by color"
+    );
+    // A colored cost that any mana pays is still not generic mana to take off (CR 118.7a).
+    let any = |g: &mut Game, c: ObjId| g.objects[c.0 as usize].any_color_mana = true;
+    assert_eq!(taxed(own, any), 1, "mana of any color");
+    // Two less than the tax and the generic mana: exactly what's left.
+    let one = |d: &mut Vec<CardDef>| d[CARD].reduction = Some(Reduction::IfYouControl("Guard".into(), 1));
+    let guard = |g: &mut Game, _: ObjId| {
+        put(g, 0, OGRE);
+    };
+    let one_guard = |d: &mut Vec<CardDef>| {
+        one(d);
+        d[OGRE].subtypes = vec!["Guard".into()];
+    };
+    assert_eq!(taxed(one_guard, guard), 2);
+}
+
+#[test]
+fn delve_pays_for_the_last_increases() {
+    // {3}{R} with delve and {1} more: four cards exiled pay all the generic mana.
+    let mut d = defs();
+    d[CARD] = CardDef::spell("Card", "{3}{R}", false, draw());
+    d[CARD].mana_ext.delve = true;
+    let mut tax = CardDef::creature("Tax", "{1}{W}", 2, 1, Keywords::FIRST_STRIKE);
+    tax.mana_ext.noncreature_spell_tax = 1;
+    d.push(tax);
+    let mut g = game(d, 2, 12);
+    put(&mut g, 1, DEFS);
+    for _ in 0..6 {
+        g.add_card(0, BEAR, Zone::Graveyard);
+    }
+    let c = g.add_card(0, CARD, Zone::Hand);
+    act(&mut g, Action::Cast(c));
+    assert!(
+        g.legal_actions().contains(&Action::Amount(4)) && !g.legal_actions().contains(&Action::Amount(5))
+    );
+    act(&mut g, Action::Amount(4));
+    assert_eq!(12 - untapped(&g, 0), 1);
+    assert_eq!(g.players[0].graveyard.len(), 2);
+}
