@@ -679,3 +679,86 @@ fn a_changeling_spell_gets_its_types_discount_and_mana() {
         assert!(!can(&g, Action::Cast(knight)));
     }
 }
+
+// ---- Fault 8: a changeling card is a card of every creature type (CR 702.73a) ----
+
+/// Seat 0 casts `spell`; the cards its search offers.
+fn found_by(g: &mut Game, spell: &str) -> Vec<ObjId> {
+    untap_basics(g);
+    let c = hand(g, 0, spell);
+    act(g, Action::Cast(c));
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::Search { .. })) {
+        guard += 1;
+        assert!(guard < 50, "no search: {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Decide(_) => yes_or_first(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+    let mut found: Vec<ObjId> = g
+        .legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Pick(x) => Some(x),
+            _ => None,
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_search_for_a_creature_type_finds_changelings() {
+    for (n, _) in TABLES {
+        let cards = |g: &mut Game| {
+            [
+                "Universal Automaton",
+                "Crib Swap",
+                "Goblin Warchief",
+                "Worthy Knight",
+            ]
+            .map(|c| library(g, 0, c))
+        };
+        let mut g = multi(n);
+        let [automaton, swap, warchief, _] = cards(&mut g);
+        assert_eq!(found_by(&mut g, "Goblin Matron"), vec![automaton, swap, warchief]);
+        act(&mut g, Action::Pick(automaton));
+        settle(&mut g);
+        assert_eq!(zone(&g, automaton), Zone::Hand);
+
+        // A Dragon creature card: not the instant.
+        let mut g = multi(n);
+        let [automaton, ..] = cards(&mut g);
+        assert_eq!(found_by(&mut g, "Sarkhan's Triumph"), vec![automaton]);
+    }
+}
+
+#[test]
+fn a_search_for_an_equipment_doesnt_find_changelings() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        library(&mut g, 0, "Universal Automaton");
+        let boomerang = library(&mut g, 0, "Trusty Boomerang");
+        assert_eq!(found_by(&mut g, "Stoneforge Mystic"), vec![boomerang]);
+    }
+}
+
+#[test]
+fn an_elf_card_in_the_graveyard_can_be_a_changeling() {
+    for (n, _) in TABLES {
+        for card in ["Worthy Knight", "Universal Automaton"] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Lys Alana Dignitary"); // {G}{G}, "only if there is an Elf card"
+            tap_lands(&mut g);
+            graveyard(&mut g, 0, card);
+            let mystic = hand(&mut g, 0, "Elvish Mystic");
+            assert_eq!(
+                can(&g, Action::Cast(mystic)),
+                card == "Universal Automaton",
+                "{card}"
+            );
+        }
+    }
+}
