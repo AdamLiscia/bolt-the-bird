@@ -605,6 +605,9 @@ pub struct Activated {
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
+    /// Core lane mass (cards push 4): "Remove X [kind] counters from this" in the cost, X from 0 to
+    /// as many as it has (`Action::ActivateX`).
+    pub w4c_mass_remove_x_kind_counters: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -4381,6 +4384,9 @@ pub struct LpPbExt {
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Core lane mass (cards push 4): counters of its own kind are gone when it enters again (they
+    /// aren't cleared as a permanent leaves). For cards whose abilities spend them.
+    pub w4c_mass_fresh_kind_counters: bool,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
