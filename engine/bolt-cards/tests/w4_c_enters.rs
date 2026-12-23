@@ -879,7 +879,4 @@ fn every_lane_w4_c_enters_card_is_supported() {
     // Held for a merged base (still claimed):
     // Valley Questcaller: [needs:other] its bonus is lane p5's Scope::W4cP5. Its trigger is ready:
     //   W4cEntersTest { subtypes: &["Rabbit", "Bat", "Bird", "Mouse"], grouped: true, ..ANOTHER }.
-    // Brainstealer Dragon: [needs:zone-cast] playing each opponent's exiled top card for as long as it
-    //   stays exiled is core lane E's. Its trigger is ready: { nonland: true, opponent_owns: true, ..ANOTHER },
-    //   with "they" (the owner) losing its mana value still to write.
 }

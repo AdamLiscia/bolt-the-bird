@@ -8747,6 +8747,9 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
+            if self.w4e.on && to != Zone::Battlefield {
+                self.w4e_leaving(id); // Brainstealer Dragon (game/w4c_enters.rs)
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {

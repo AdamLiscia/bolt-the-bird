@@ -2,7 +2,8 @@
 //! (game/w4c_enters.rs). Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_enters2.rs.
 
 use super::*;
-use bolt_core::{G9Effect, LpPbEffect, W4cEntersFrom, W4cEntersSelf, W4cEntersTest, W4cEntersWhose};
+use bolt_core::{G9Effect, LpPbEffect, W3cEEffect, W3cEMana, W3cEN, W3cEPlay, W3cEUntil, W3cEWho};
+use bolt_core::{W4cEntersEffect, W4cEntersFrom, W4cEntersSelf, W4cEntersTest, W4cEntersWhose};
 
 const ANOTHER: W4cEntersTest = W4cEntersTest::ANOTHER;
 
@@ -16,7 +17,8 @@ static SPYDER: W4cEntersTest = W4cEntersTest {
     artifact_creature_or_vehicle: true,
     ..ANOTHER
 };
-static TOMB_SENTINEL: W4cEntersTest = W4cEntersTest {
+/// "When this creature enters from a graveyard": this creature alone.
+static SELF_FROM_GRAVEYARD: W4cEntersTest = W4cEntersTest {
     this: W4cEntersSelf::Only,
     from: W4cEntersFrom::AnyGraveyard,
     ..ANOTHER
@@ -33,6 +35,15 @@ static SWAMP: W4cEntersTest = W4cEntersTest {
 static PICARD: W4cEntersTest = W4cEntersTest {
     historic: true,
     mana_value_at_least: Some(3),
+    ..ANOTHER
+};
+
+/// "Whenever a nonland permanent an opponent owns enters under your control": the source itself too, if
+/// an opponent owns it.
+static BRAINSTEALER: W4cEntersTest = W4cEntersTest {
+    this: W4cEntersSelf::IfItFits,
+    nonland: true,
+    opponent_owns: true,
     ..ANOTHER
 };
 
@@ -87,7 +98,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Unearth {7}",
             ],
             |d, _| {
-                on_up_to(d, When::W4cEnters(&TOMB_SENTINEL), vec![NONLAND], vec![Effect::Exile(0)]);
+                on_up_to(d, When::W4cEnters(&SELF_FROM_GRAVEYARD), vec![NONLAND], vec![Effect::Exile(0)]);
                 let n = activated(d, "{7}", false, vec![], vec![Effect::Unearth]);
                 d.activated[n].from_graveyard = true;
                 d.activated[n].sorcery = true;
@@ -134,6 +145,38 @@ pub fn script(name: &str) -> Option<Script> {
                 on_up_to(d, When::YouDrawSecond, vec![other, SPACECRAFT], effects);
             },
         ),
+        // Flying is a keyword of its card row; unearth as Canoptek Tomb Sentinel's.
+        "Triarch Praetorian" => s(
+            &[
+                "Dynastic Codes \u{2014} When this creature enters from a graveyard, you draw two cards and you lose 2 life.",
+                "Unearth {4}{B}",
+            ],
+            |d, _| {
+                let effects = vec![draw(2), Effect::LoseLife { who: Who::You, n: 2 }];
+                on(d, When::W4cEnters(&SELF_FROM_GRAVEYARD), vec![], effects);
+                let n = activated(d, "{4}{B}", false, vec![], vec![Effect::Unearth]);
+                d.activated[n].from_graveyard = true;
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Brainstealer Dragon" => s(
+            &[
+                "At the beginning of your end step, exile the top card of each opponent's library. You may play those cards for as long as they remain exiled. If you cast a spell this way, you may spend mana as though it were mana of any color to cast it.",
+                "Whenever a nonland permanent an opponent owns enters the battlefield under your control, they lose life equal to its mana value.",
+            ],
+            |d, _| {
+                let exile = Effect::LaneW3cE(W3cEEffect::ExileTop {
+                    who: W3cEWho::Who(Who::EachOpponent),
+                    n: W3cEN::Fixed(1),
+                    play: Some(W3cEPlay::play(W3cEUntil::WhileExiled).mana(W3cEMana::AnyColor)),
+                    link: false,
+                    face_down: false,
+                });
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![exile]);
+                let lose = Effect::LaneW4cEnters(W4cEntersEffect::OwnerLosesManaValue);
+                on(d, When::W4cEnters(&BRAINSTEALER), vec![], vec![lose]);
+            },
+        ),
         _ => None,
     }
 }
@@ -145,4 +188,6 @@ pub const W4_C_ENTERS2_SCRIPTED: &[&str] = &[
     "Simulacrum Synthesizer",
     "Dread Presence",
     "Jean-Luc Picard, Luminary",
+    "Triarch Praetorian",
+    "Brainstealer Dragon",
 ];

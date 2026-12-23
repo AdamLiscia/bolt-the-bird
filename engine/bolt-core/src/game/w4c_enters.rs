@@ -137,6 +137,16 @@ pub enum W4cEntersEffect {
     },
     /// "Target player becomes the monarch" (CR 724).
     TargetBecomesMonarch(u8),
+    /// "They lose life equal to its mana value": the owner of the permanent that entered, for the only
+    /// effect of an ability without targets. If it left, its mana value as it last was (CR 608.2h).
+    OwnerLosesManaValue,
+}
+
+/// Whether ability `a` needs to know which permanent entered though it has no slot for it.
+fn w4e_reads_entered(a: &crate::Ability) -> bool {
+    a.targets.is_empty()
+        && a.effects
+            .contains(&Effect::LaneW4cEnters(W4cEntersEffect::OwnerLosesManaValue))
 }
 
 /// A permanent that entered since the lane's triggers last went to `Game::triggered`.
@@ -173,6 +183,8 @@ pub struct W4cEntersState {
     pub on: bool,
     entries: Vec<W4cEntry>,
     held: Vec<W4cHeld>,
+    /// Permanents that left while an `OwnerLosesManaValue` about them waited: their mana value then.
+    left: Vec<(ObjId, u32, u32)>,
 }
 
 impl Game {
@@ -220,11 +232,9 @@ impl Game {
             if !whose || !counts {
                 continue;
             }
-            let that = self.def_of(src).triggers[n]
-                .ability
-                .targets
-                .first()
-                .is_some_and(|f| f.triggering);
+            let ability = &self.def_of(src).triggers[n].ability;
+            // Without a slot it only says which object it was: it's never checked as a target.
+            let that = ability.targets.first().is_some_and(|f| f.triggering) || w4e_reads_entered(ability);
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 targets: if that {
@@ -262,6 +272,24 @@ impl Game {
             if !self.lost_abilities(src) {
                 self.w4e_note(src, i);
             }
+        }
+    }
+
+    /// `id` is about to leave the battlefield (`Game::move_to`): remembers its mana value for the triggers
+    /// about it that still wait.
+    pub(super) fn w4e_leaving(&mut self, id: ObjId) {
+        let me = Chosen::Object(id, self.obj(id).zcc);
+        let about = |t: &StackItem| {
+            t.targets.first() == Some(&me)
+                && matches!(t.kind, StackKind::Trigger(n)
+                    if self.def_of(t.source).triggers.get(n).is_some_and(|t| w4e_reads_entered(&t.ability)))
+        };
+        let waits = self.items.iter().any(about)
+            || self.triggered.iter().any(about)
+            || self.w4e.held.iter().any(|h| about(&h.item));
+        if waits {
+            let left = (id, self.obj(id).zcc, self.w4e_mana_value(id));
+            self.w4e.left.push(left);
         }
     }
 
@@ -666,6 +694,22 @@ impl Game {
                         keywords: Keywords::NONE,
                         dies: None,
                     });
+                }
+            }
+            W4cEntersEffect::OwnerLosesManaValue => {
+                let Some(&Chosen::Object(c, zcc)) = item.targets.first() else {
+                    return;
+                };
+                let o = self.obj(c);
+                let owner = o.owner;
+                let n = if o.zone == Zone::Battlefield && o.zcc == zcc {
+                    self.w4e_mana_value(c)
+                } else {
+                    let was = self.w4e.left.iter().find(|l| (l.0, l.1) == (c, zcc));
+                    was.map_or(0, |l| l.2)
+                };
+                if n > 0 && !self.has_left(owner) {
+                    self.lose_life(owner, n as i32);
                 }
             }
             W4cEntersEffect::TargetBecomesMonarch(n) => {

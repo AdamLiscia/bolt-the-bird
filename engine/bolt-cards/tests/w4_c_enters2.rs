@@ -613,6 +613,165 @@ fn a_reanimated_clone_has_the_copied_cards_trigger() {
 }
 
 #[test]
+fn triarch_praetorian() {
+    let mut g = game2();
+    // (cards drawn, life lost) while `f` runs.
+    let change = |g: &mut Game, f: &mut dyn FnMut(&mut Game)| {
+        let before = (cards(g, 0) as i32, life(g));
+        f(g);
+        (cards(g, 0) as i32 - before.0, before.1[0] - life(g)[0])
+    };
+    let c = hand(&mut g, 0, "Triarch Praetorian");
+    assert_eq!(
+        change(&mut g, &mut |g| cast_with(g, c, first)),
+        (-1, 0),
+        "from hand"
+    );
+    assert!(g.keywords(c).has(Keywords::FLYING));
+    // Another creature from a graveyard: Reanimate's own life loss only.
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    assert_eq!(
+        change(&mut g, &mut |g| reanimate(g, bear)),
+        (0, 2),
+        "this creature only"
+    );
+    // Another Praetorian: that one's trigger, not the first one's too.
+    let second = graveyard(&mut g, 0, "Triarch Praetorian");
+    assert_eq!(change(&mut g, &mut |g| reanimate(g, second)), (2, 4));
+    // An opponent's Praetorian from their graveyard: "you" is its new controller.
+    let theirs = graveyard(&mut g, 1, "Triarch Praetorian");
+    let (n, l) = (cards(&g, 1), life(&g)[1]);
+    assert_eq!(change(&mut g, &mut |g| reanimate(g, theirs)), (2, 4));
+    assert_eq!((cards(&g, 1), life(&g)[1]), (n, l));
+    // Unearth.
+    turn_of(&mut g, 5, 0);
+    let third = graveyard(&mut g, 0, "Triarch Praetorian");
+    let unearth = &mut |g: &mut Game| {
+        act(g, Action::Activate(third, 0));
+        run(g, first);
+    };
+    assert_eq!(change(&mut g, unearth), (2, 2));
+    assert_eq!(g.obj(third).zone, Zone::Battlefield);
+    assert!(g.keywords(third).has(Keywords::HASTE));
+    turn_of(&mut g, 6, 1);
+    assert_eq!(g.obj(third).zone, Zone::Exile);
+}
+
+#[test]
+fn brainstealer_dragon_exiles_and_plays() {
+    for n in [2, 4] {
+        // Swamps only: the opponents' cards need another color.
+        let mut g = game_with(n, 0);
+        for _ in 0..8 {
+            put(&mut g, 0, "Swamp");
+        }
+        let q = far(n);
+        let dragon = put(&mut g, 0, "Brainstealer Dragon");
+        assert!(g.keywords(dragon).has(Keywords::FLYING));
+        let tops: Vec<ObjId> = (0..n)
+            .map(|p| {
+                let name = if p == q { "Grizzly Bears" } else { "Forest" };
+                g.add_card(p, cid(name), Zone::Library)
+            })
+            .collect();
+        advance(&mut g, |g| {
+            g.step == Step::End && g.items.is_empty() && g.triggered.is_empty()
+        });
+        assert_eq!(g.obj(tops[0]).zone, Zone::Library, "each opponent's");
+        for &c in &tops[1..] {
+            assert_eq!(g.obj(c).zone, Zone::Exile);
+        }
+        // Its owner can't play it.
+        turn_of(&mut g, if n == 2 { 4 } else { 5 }, q);
+        assert!(!g.legal_actions().contains(&Action::Cast(tops[q])));
+        // Later, the Dragon gone: still there to play, with mana of any color.
+        g.move_card(dragon, Zone::Exile);
+        turn_of(&mut g, if n == 2 { 5 } else { 7 }, 0);
+        let before = life(&g);
+        act(&mut g, Action::Cast(tops[q]));
+        run(&mut g, first);
+        assert_eq!(g.obj(tops[q]).zone, Zone::Battlefield);
+        assert_eq!(g.obj(tops[q]).controller, 0);
+        assert_eq!(life(&g), before, "no Dragon now");
+    }
+}
+
+#[test]
+fn brainstealer_dragon_makes_the_owner_lose_life() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Brainstealer Dragon");
+    let bears = g.add_card(2, cid("Grizzly Bears"), Zone::Library);
+    let land = g.add_card(3, cid("Forest"), Zone::Library);
+    turn_of(&mut g, 7, 0);
+    let before = life(&g);
+    act(&mut g, Action::Cast(bears));
+    run(&mut g, first);
+    act(&mut g, Action::PlayLand(land));
+    run(&mut g, first);
+    assert_eq!((g.obj(land).zone, g.obj(land).controller), (Zone::Battlefield, 0));
+    assert_eq!(
+        life(&g),
+        [before[0], before[1], before[2] - 2, before[3]],
+        "not for a land"
+    );
+    // Your own, and an opponent's under their own control.
+    let own = hand(&mut g, 0, "Fire Elemental");
+    cast_with(&mut g, own, first);
+    assert_eq!(life(&g)[1..], [before[1], before[2] - 2, before[3]]);
+    // From seat 2's graveyard; player 0 pays Reanimate's life.
+    let engine = graveyard(&mut g, 2, "Wurmcoil Engine");
+    reanimate(&mut g, engine);
+    assert_eq!(
+        life(&g),
+        [before[0] - 6, before[1], before[2] - 8, before[3]],
+        "only its owner"
+    );
+    cast_on_turn(&mut g, 9, 2, "Fire Elemental");
+    assert_eq!(life(&g)[2], before[2] - 8);
+
+    // The Dragon itself, if an opponent owns it.
+    let mut g = multi(4);
+    let c = graveyard(&mut g, 2, "Brainstealer Dragon");
+    let before = life(&g);
+    reanimate(&mut g, c);
+    assert_eq!(life(&g), [before[0] - 7, before[1], before[2] - 7, before[3]]);
+}
+
+#[test]
+fn brainstealer_dragon_and_a_permanent_that_left() {
+    // Its mana value as it last was on the battlefield (CR 608.2h): for a clone, the copied card's.
+    for (name, of, n) in [
+        ("Fire Elemental", None, 5),
+        ("Synth Infiltrator", Some("Wurmcoil Engine"), 6),
+    ] {
+        let mut g = game2();
+        put(&mut g, 0, "Brainstealer Dragon");
+        let copied = of.map(|x| put(&mut g, 1, x));
+        let c = graveyard(&mut g, 1, name);
+        let r = hand(&mut g, 0, "Reanimate");
+        let swords = hand(&mut g, 0, "Swords to Plowshares");
+        act(&mut g, Action::Cast(r));
+        let mut guard = 0;
+        while g.obj(c).zone != Zone::Battlefield || g.pending != Pending::Priority(0) {
+            guard += 1;
+            assert!(guard < 50, "stuck at {:?} {:?}", g.pending, g.decision);
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ if g.decision == Some(Decision::EnterAsCopy { card: c }) => Action::Pick(copied.unwrap()),
+                _ => Action::Target(Target::Object(c)),
+            };
+            act(&mut g, a);
+        }
+        assert_eq!(g.items.len(), 1, "the Dragon's trigger");
+        let before = life(&g)[1];
+        act(&mut g, Action::Cast(swords));
+        run(&mut g, pick(obj_target(c)));
+        assert_eq!(g.obj(c).zone, Zone::Exile);
+        assert_eq!(life(&g)[1], before - n, "{name}");
+    }
+}
+
+#[test]
 fn every_lane_w4_c_enters2_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_ENTERS2_SCRIPTED {
         supported(name);
