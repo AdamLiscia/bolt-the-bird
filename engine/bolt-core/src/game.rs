@@ -168,6 +168,8 @@ pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
 pub mod mp_md;
 pub use mp_md::SecretChoice;
+// Push 4, lane P11: composable target and card restrictions (`Filter::w4c_p11`, game/w4c_p11.rs).
+pub mod w4c_p11;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
 // Push 4 lane P5: statics and effects for groups of permanents (game/w4c_p5.rs).
@@ -190,6 +192,14 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane casttrig: cast triggers, and triggers from a graveyard (game/w4c_casttrig.rs).
+pub mod w4c_casttrig;
+// Push 4 core, lane count2: more counts (game/w4c_count2.rs).
+pub mod w4c_count2;
+// Push 4 core, lane small: several small mechanics, behind `W4cSmallState::on` (game/w4c_small.rs).
+pub mod w4c_small;
+// Push 4 core, lane type: type, color and base power/toughness changes (game/w4c_type.rs).
+pub mod w4c_type;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -637,6 +647,8 @@ pub struct TypeChange {
     /// "Becomes a [color] [subtype] creature" (Oko, Thief of Crowns' +1): it loses all other card
     /// types and creature types (layer 4, CR 205.1b); supertypes and other subtypes stay.
     pub creature_form: Option<&'static str>,
+    /// Push 4 core, lane type (game/w4c_type.rs).
+    pub w4c_type: w4c_type::W4cTypeChange,
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
@@ -2685,6 +2697,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core, lane small (game/w4c_small.rs): the question named by `W4cSmallAsk`.
+    W4cSmall(w4c_small::W4cSmallAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3628,6 +3642,8 @@ pub struct Game {
     pub w3cf: w3c_f::W3cFState,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
+    /// Push 4, lane P11 (Hope of Ghirapur): who was hit this turn, noncreature locks: game/w4c_p11.rs.
+    pub w4c_p11: w4c_p11::W4cP11State,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
     /// Multiplayer lane MB: game/mp_mb.rs. Untouched in two-player games.
@@ -3650,6 +3666,14 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane casttrig: game/w4c_casttrig.rs. Untouched in games without its cards.
+    pub w4ccasttrig: w4c_casttrig::W4cCasttrigState,
+    /// Push 4 core, lane count2 (game/w4c_count2.rs).
+    pub w4c_count2: w4c_count2::W4cCount2State,
+    /// Push 4 core, lane small's state (game/w4c_small.rs).
+    pub w4cs: w4c_small::W4cSmallState,
+    /// Push 4 core, lane type (game/w4c_type.rs).
+    pub w4ty: w4c_type::W4cTypeState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4179,7 @@ impl Game {
             w3ca: w3c_a::W3cAState::default(),
             w3cf: w3c_f::W3cFState::default(),
             prepare: prepare::PrepareState::default(),
+            w4c_p11: w4c_p11::W4cP11State::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
@@ -4165,6 +4190,10 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4ccasttrig: w4c_casttrig::W4cCasttrigState::default(),
+            w4c_count2: w4c_count2::W4cCount2State::default(),
+            w4cs: w4c_small::W4cSmallState::default(),
+            w4ty: w4c_type::W4cTypeState::default(),
         }
     }
 
@@ -4374,6 +4403,10 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4ccasttrig_note_def(def); // game/w4c_casttrig.rs
+        self.w4c_count2_note_def(def); // game/w4c_count2.rs
+        self.w4cs_note_def(def); // game/w4c_small.rs
+        self.w4ty_note_def(def); // game/w4c_type.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4542,6 +4575,9 @@ impl Game {
         if zone == Zone::Battlefield {
             self.lppa_watch_enter(id); // lane PA's per-call hooks (game/lp_pa.rs)
         }
+        if self.w4ty.on && zone == Zone::Battlefield {
+            self.w4ty_tick(); // game/w4c_type.rs
+        }
         id
     }
 
@@ -4563,6 +4599,11 @@ impl Game {
 
     #[inline]
     pub fn def_of(&self, id: ObjId) -> &CardDef {
+        if self.w4ty.forms_on {
+            if let Some(d) = self.w4ty_def(id) {
+                return d; // its types changed, and its abilities with them (game/w4c_type.rs)
+            }
+        }
         let o = self.obj(id);
         if o.face_down {
             return self.face_down_def_of(id);
@@ -4860,6 +4901,9 @@ impl Game {
 
     /// Kormus Bell: "All Swamps are 1/1 black creatures that are still lands."
     fn with_kormus_bell(&self, id: ObjId, mut t: Types) -> Types {
+        if self.w4ty.on {
+            t = self.w4ty_types(id, t); // game/w4c_type.rs
+        }
         if t.land
             && !t.creature
             && self.obj(id).zone == Zone::Battlefield
@@ -5049,6 +5093,11 @@ impl Game {
 
     /// Its colors now (CR 105, layer 5).
     pub fn colors_of(&self, id: ObjId) -> [bool; 5] {
+        if self.w4ty.on {
+            if let Some(c) = self.w4ty_colors(id) {
+                return c; // game/w4c_type.rs
+            }
+        }
         if !self.lppa.lattices.is_empty() && self.lppa_lattice_on() {
             return [false; 5]; // Mycosynth Lattice (game/lp_pa.rs)
         }
@@ -5121,11 +5170,17 @@ impl Game {
     /// An Aura that only takes abilities away (Fresh Start): no base power and toughness, types or
     /// colors of its own, so the creature keeps those.
     fn loses_abilities_only(&self, id: ObjId) -> bool {
+        if self.w4ty.on && self.w4ty_base(id).is_some() {
+            return true; // a newer base power and toughness than an Aura's (game/w4c_type.rs)
+        }
         self.attached_static(id)
             .is_some_and(|s| s.base_pt.is_none() && !s.becomes_land && s.set_colors.is_none())
     }
 
     fn lost_abilities(&self, id: ObjId) -> bool {
+        if self.w4ty.on && self.w4ty_left_lost(id) {
+            return true; // game/w4c_type.rs
+        }
         self.obj(id).zone == Zone::Battlefield
             && (self.ability_loss(id).is_some()
                 || self.blood_mooned(id)
@@ -5151,6 +5206,9 @@ impl Game {
     }
 
     fn blood_mooned(&self, id: ObjId) -> bool {
+        if self.w4ty.forms_on && self.w4ty_basic(id) {
+            return false; // its form says it all (game/w4c_type.rs)
+        }
         let o = self.obj(id);
         if o.zone != Zone::Battlefield {
             return false;
@@ -5166,6 +5224,9 @@ impl Game {
 
     /// Urborg: a land on the battlefield is a Swamp too, while an Urborg with its ability is.
     fn urborged(&self, id: ObjId) -> bool {
+        if self.w4ty.forms_on && self.w4ty_basic(id) {
+            return false; // game/w4c_type.rs
+        }
         let o = self.obj(id);
         o.zone == Zone::Battlefield
             && self.types_of(id).land
@@ -5185,6 +5246,11 @@ impl Game {
     /// Printed or gained creature types, ignoring types from static abilities (used while working
     /// out static abilities, so they don't depend on each other).
     fn has_base_subtype(&self, id: ObjId, s: &str) -> bool {
+        if self.w4ty.on {
+            if let Some(has) = self.w4ty_subtype(id, s, false) {
+                return has; // game/w4c_type.rs
+            }
+        }
         let o = self.obj(id);
         // Roaming Throne: "This creature is the chosen type in addition to its other types."
         if o.zone == Zone::Battlefield
@@ -5258,6 +5324,11 @@ impl Game {
         let Some(_level) = subtype_depth::Level::enter() else {
             return self.has_base_subtype(id, s);
         };
+        if self.w4ty.on {
+            if let Some(has) = self.w4ty_subtype(id, s, true) {
+                return has; // game/w4c_type.rs
+            }
+        }
         const NOT_CREATURE_TYPES: [&str; 8] = [
             "Plains",
             "Island",
@@ -5347,6 +5418,9 @@ impl Game {
 
     /// Dryad of the Ilysian Grove: a land on the battlefield whose controller has it.
     fn every_basic_type(&self, id: ObjId) -> bool {
+        if self.w4ty.forms_on && self.w4ty_basic(id) {
+            return false; // game/w4c_type.rs
+        }
         let o = self.obj(id);
         o.zone == Zone::Battlefield
             && self.types_of(id).land
@@ -5368,12 +5442,18 @@ impl Game {
     /// and 60003000). Leaving them out changes no answer: every static here is evaluated without
     /// side effects, and the ones left out never had the subtype asked for.
     fn statics_on_giving<'a>(&'a self, id: ObjId, sub: Option<&'a str>) -> impl Iterator<Item = Static> + 'a {
+        let after = if self.w4ty.on {
+            w4c_type::take_newer_than()
+        } else {
+            0
+        }; // game/w4c_type.rs
         let o = self.obj(id);
         let on_battlefield = o.zone == Zone::Battlefield;
         let creature = self.types_of(id).creature;
         self.static_sources
             .iter()
             .filter(move |_| on_battlefield)
+            .filter(move |&&src| after == 0 || self.w4ty_stamp(src) > after) // game/w4c_type.rs
             .filter(move |&&src| {
                 sub.is_none_or(|t| self.def_of(src).statics.iter().any(|s| s.subtype == Some(t)))
             })
@@ -5514,6 +5594,10 @@ impl Game {
                                         .is_some_and(|t| self.has_base_subtype(id, t))
                             }
                             Scope::W4cP5(g) => self.w4c_p5_applies(&g, src, id), // game/w4c_p5.rs
+                            // Eternal Skylord (lane small)
+                            Scope::W4cSmallYourSubtypeTokens(sub) => {
+                                mine && self.is_token(id) && self.has_subtype(id, sub)
+                            }
                         };
                         if !applies {
                             // The condition only matters where the scope does; reading it anyway
@@ -5836,6 +5920,11 @@ impl Game {
 
     /// Keywords after granting effects (layer 6).
     pub fn keywords(&self, id: ObjId) -> Keywords {
+        if self.w4ty.on {
+            if let Some(k) = self.w4ty_keywords(id) {
+                return k; // game/w4c_type.rs
+            }
+        }
         let k = self.keywords_inner(id);
         // Kyodai, Zurgo and Ojutai (pool-grow r5, game/grow5.rs).
         let k = if self.lppb.g5.kw_seen {
@@ -6564,6 +6653,11 @@ impl Game {
 
     /// Base power and toughness: printed, or set by becoming a creature or a stage.
     fn base_pt(&self, id: ObjId) -> (i32, i32) {
+        if self.w4ty.on {
+            if let Some(pt) = self.w4ty_base(id) {
+                return pt; // game/w4c_type.rs
+            }
+        }
         let (p, t) = self.base_pt_set(id);
         // Tree of Perdition's exchange (game/lp_n.rs).
         let t = self.lpn_set_toughness(id).unwrap_or(t);
@@ -6596,6 +6690,11 @@ impl Game {
         if self.lppb.g13.gallery_seen {
             if let Some(pt) = self.g13_gallery_pt(id) {
                 return pt; // Porcelain Gallery (game/grow13.rs)
+            }
+        }
+        if !self.w4c_count2.animated.is_empty() {
+            if let Some(pt) = self.w4c_count2_animated_pt(id) {
+                return pt; // Svogthos, the Restless Tomb (game/w4c_count2.rs)
             }
         }
         if let Some((_, p, t, _, _)) = self.eot_creature(id) {
@@ -6682,6 +6781,11 @@ impl Game {
             } else {
                 0
             };
+        let total = if self.w4ty.on {
+            total - self.w4ty_star(id).0 as i64
+        } else {
+            total
+        }; // game/w4c_type.rs
         total.clamp(i32::MIN as i64, i32::MAX as i64) as i32
     }
 
@@ -6718,6 +6822,11 @@ impl Game {
             } else {
                 self.lppd_toughness_counters(id) as i64 // Shield Sphere (game/lp_pd.rs)
             };
+        let total = if self.w4ty.on {
+            total - self.w4ty_star(id).1 as i64
+        } else {
+            total
+        }; // game/w4c_type.rs
         total.clamp(i32::MIN as i64, i32::MAX as i64) as i32
     }
 
@@ -7193,6 +7302,10 @@ impl Game {
         // scaled in `add_counters` itself.
         let m = self.vorinclex_scale(p, 1 + self.s16_laezel_plus(p, id)); // Lae'zel (lane S16)
         for k in self.counter_kinds_on(id) {
+            let lore = k == 14 && self.w4cs.on && !self.cant_have_counters(id);
+            if lore && self.w4cs_put_lore(p, id, m) {
+                continue; // read ahead, the turn the Saga entered: all at once (game/w4c_small.rs)
+            }
             for _ in 0..if k == 0 { 1 } else { m } {
                 n += self.add_counter_kind(id, k);
             }
@@ -8174,6 +8287,9 @@ impl Game {
     /// `id` was just sacrificed by `p` (it's already moved): "whenever you sacrifice" and "whenever
     /// a player sacrifices" triggers.
     fn sacrificed(&mut self, id: ObjId, p: PlayerId) {
+        if self.w4c_count2.sacrifices {
+            self.w4c_count2_sacrificed(id); // game/w4c_count2.rs
+        }
         if self.has_subtype(id, "Clue") {
             // Briarbridge Patrol: "if you sacrificed three or more Clues this turn".
             let turn = self.turn;
@@ -8182,6 +8298,9 @@ impl Game {
         }
         if self.w3cf.on {
             self.w3cf_sacrificed(id, p); // Jenny Flint (game/w3c_f.rs)
+        }
+        if self.w4cs.on {
+            self.w4cs_sacrificed(id, p); // Narci, Fable Singer (game/w4c_small.rs)
         }
         self.fire(p, When::YouSacrifice, None);
         if self.types_of(id).land {
@@ -8336,6 +8455,9 @@ impl Game {
                 self.fire(p, When::YouGainLifeFirstTime { your_turn_only: true }, None);
             }
         }
+        if self.w4ccasttrig.on && n > 0 {
+            self.w4ccasttrig_gained_life(p, n); // game/w4c_casttrig.rs
+        }
     }
 
     /// The random number generator's state, read without drawing from it (lane LS: a loop shortcut
@@ -8384,6 +8506,9 @@ impl Game {
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
+        if self.w4cs.on {
+            self.w4cs_hide(viewer, &mut pinned, &mut rng); // secret numbers and cards (game/w4c_small.rs)
+        }
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
         // shown) sees which ones they may pick: those keep their identity, and the rest of each such
         // zone is redealt only within it, so no card there becomes pickable or stops being. Their
@@ -8788,6 +8913,9 @@ impl Game {
         // are Food artifacts"), checked before it moves and kept in `last_subtypes`.
         if from == Zone::Battlefield && to == Zone::Graveyard {
             self.lppa_dying(id); // Baeloth: a goaded attacking or blocking creature (game/lp_pa.rs)
+            if self.w4ccasttrig.on {
+                self.w4ccasttrig_dying(id); // game/w4c_casttrig.rs
+            }
         }
         let was_subtypes: Vec<&'static str> = if from == Zone::Battlefield && to == Zone::Graveyard {
             let mut subs = Vec::new();
@@ -8813,6 +8941,9 @@ impl Game {
             Vec::new()
         };
         let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        if self.w4ty.on && from == Zone::Battlefield {
+            self.w4ty_leaves(id); // game/w4c_type.rs
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
@@ -9019,7 +9150,13 @@ impl Game {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
+        if self.w4ty.on && to == Zone::Battlefield {
+            self.w4ty_enters(id); // game/w4c_type.rs
+        }
         self.zone_triggers(id, from, to, last_controller);
+        if self.w4ty.on && from == Zone::Battlefield {
+            self.w4ty_left(id); // game/w4c_type.rs
+        }
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
         if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
@@ -9093,6 +9230,9 @@ impl Game {
         self.zone_triggers_once(id, from, to, last_controller);
         if self.w3cc.watch {
             self.w3cc_zone_triggers(id, from, to, last_controller); // game/w3c_c.rs
+        }
+        if self.w4ccasttrig.on && to == Zone::Graveyard {
+            self.w4ccasttrig_to_graveyard(id, from, last_controller); // game/w4c_casttrig.rs
         }
         if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w3cf_entered(id); // squad (game/w3c_f.rs)
@@ -9206,7 +9346,12 @@ impl Game {
     }
 
     fn zone_triggers_once(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
-        if to == Zone::Battlefield && from != Zone::Battlefield && self.is_saga(id) {
+        if to == Zone::Battlefield
+            && from != Zone::Battlefield
+            && self.is_saga(id)
+            && !(self.w4cs.on && self.w4cs_reads_ahead(id))
+        // (read ahead: game/w4c_small.rs)
+        {
             self.add_lore(id); // CR 714.3a: a Saga enters with a lore counter
         }
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
@@ -9215,6 +9360,12 @@ impl Game {
         }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
+        }
+        if self.w4cs.on && dies {
+            self.w4cs_died(id, last_controller); // Sauron, Lord of the Rings (game/w4c_small.rs)
+        }
+        if self.w4cs.on && from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4cs_saga_left(id); // Narci, Fable Singer (game/w4c_small.rs)
         }
         if self.grpd.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.grpd12_left_battlefield(id); // Super Shredder, Zenos yae Galvus (game/gr_pd12.rs)
@@ -10262,6 +10413,11 @@ impl Game {
                     }
                 }
                 let subs = def.subtypes.clone();
+                let subs = if self.w4ty.on {
+                    self.w4ty_entering_subtypes(id, subs)
+                } else {
+                    subs
+                }; // game/w4c_type.rs
                 let entering_power = self.power(id);
                 let entering_token = self.is_token(id);
                 for any in self.permanents(controller).collect::<Vec<_>>() {
@@ -10436,6 +10592,9 @@ impl Game {
             if dressed {
                 break;
             }
+            if self.w4ty.on && self.w4ty_left_lost(id) {
+                break; // it left without its abilities (game/w4c_type.rs)
+            }
             let own_death = ((when == When::CreatureYouControlDies
                 || matches!(when, When::ThisOrAnotherYouControlDiesWithSubtype(_)))
                 && dies
@@ -10476,6 +10635,9 @@ impl Game {
                     about: None,
                 });
             }
+        }
+        if self.w4c_count2.enters && enters {
+            self.w4c_count2_entered(id); // [enters-x] (game/w4c_count2.rs)
         }
         if from == Zone::Battlefield && to != Zone::Battlefield {
             self.obj_mut(id).suspend_haste = false;
@@ -10599,6 +10761,9 @@ impl Game {
                     self.fire_opponents_of(p, When::OpponentDrawsSecond, None);
                     if self.lppc.chaos_game {
                         self.lppc_second_draw(p); // Ian Malcolm (game/lp_pc.rs)
+                    }
+                    if self.w4ccasttrig.on {
+                        self.w4ccasttrig_second_draw(p); // game/w4c_casttrig.rs
                     }
                 }
                 if !self.lppa.watch.is_empty() {
@@ -10797,6 +10962,12 @@ impl Game {
                                 || !c.item.targets.contains(&Chosen::Player(p)))
                     }
                 });
+                if !filter.w4c_p11.is_empty() {
+                    // Only a player damaged this turn: Hope of Ghirapur, Needle Drop (game/w4c_p11.rs).
+                    options.retain(
+                        |&t| !matches!(t, Target::Player(q) if !self.w4c_p11_player_ok(&filter, &c.item, q)),
+                    );
+                }
                 // Lane PD: per-player slots, one target per player (game/lp_pd.rs).
                 if filter.lp_pd_slot != crate::effect::LpPdSlot::None {
                     options.retain(|&t| self.lppd_slot_open(&c.item, &filter, t));
@@ -11137,6 +11308,9 @@ impl Game {
                 if !self.filter_extras_ok(f, controller, id) {
                     return false;
                 }
+                if !f.w4c_p11.is_empty() && o.zone == Zone::Exile {
+                    return w4c_p11::W4cP11Check::takes_exiled(f); // its checks just passed (game/w4c_p11.rs)
+                }
                 if let Some(n) = self
                     .ability_on_stack(id)
                     .filter(|_| f.abilities && o.zone != Zone::Stack)
@@ -11427,6 +11601,9 @@ impl Game {
                 return false;
             }
         }
+        if !f.w4c_p11.is_empty() && !self.w4c_p11_filter_ok(f, controller, id, None) {
+            return false; // push 4, lane P11 (game/w4c_p11.rs)
+        }
         true
     }
 
@@ -11448,6 +11625,7 @@ impl Game {
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
             .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
+            .chain(self.w4c_p11_exiled(f).iter().map(|&id| Target::Object(id))) // Sorceress's Schemes
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
     }
@@ -11600,6 +11778,9 @@ impl Game {
             }
             if self.grpd.on && self.grpd_player_protected(q, item.controller) {
                 return false; // Absolute Virtue (game/gr_pd.rs)
+            }
+            if !f.w4c_p11.is_empty() && !self.w4c_p11_player_ok(f, item, q) {
+                return false; // Hope of Ghirapur (game/w4c_p11.rs)
             }
         }
         let Target::Object(x) = t else { return true };
@@ -11774,6 +11955,9 @@ impl Game {
         }
         if f.different_mana_value && !self.lpw_different_mana_value_ok(item, x) {
             return false; // Agadeem's Awakening (game/lp_w.rs)
+        }
+        if !f.w4c_p11.is_empty() && !self.w4c_p11_filter_ok(f, item.controller, x, Some(item)) {
+            return false; // push 4, lane P11 (game/w4c_p11.rs)
         }
         true
     }
@@ -12409,6 +12593,9 @@ impl Game {
                 | Action::CastOmen(c) => !self.lppd_prelate_forbids(c, 0),
                 _ => true,
             });
+        }
+        if !self.w4c_p11.locks.is_empty() {
+            v.retain(|a| !self.w4c_p11_offer_locked(p, a)); // Hope of Ghirapur (game/w4c_p11.rs)
         }
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
@@ -15440,6 +15627,7 @@ impl Game {
                 // Lane GU: Metalworker.
                 | Effect::LaneLpGu(crate::effect::LpGuEffect::RevealArtifactsAddTwoColorlessEach)
                 | Effect::LaneW3cA(w3c_a::W3cAEffect::Mana(..)) // game/w3c_a.rs
+                | Effect::LaneW4cCount2(w4c_count2::W4cCount2Effect::ManaAnyCombination(_))
         )
     }
 
@@ -15531,6 +15719,9 @@ impl Game {
                         .any(|c| self.power(c) >= a.min_power_creature as i32)
                 {
                     continue; // Bonders' Enclave: "a creature with power 4 or greater"
+                }
+                if self.w4ty.forms_on && self.w4ty_lost_activated(id, n) {
+                    continue; // game/w4c_type.rs
                 }
                 if self.lacks_chapter_activated(id, n) {
                     continue; // Urza's Saga: not until its chapter grants it
@@ -17200,6 +17391,11 @@ impl Game {
                 }
                 if lands_black && self.types_of(id).land {
                     return Some((id, ManaSource::of(&[crate::Color::Black]))); // Infernal Darkness
+                }
+                if self.w4ty.forms_on {
+                    if let Some(m) = self.w4ty_basic_mana(id) {
+                        return Some((id, m)); // Harbinger of the Seas (game/w4c_type.rs)
+                    }
                 }
                 if self.blood_mooned(id) {
                     // Blood Moon: a Mountain's "{T}: Add {R}" (plus Urborg's Swamp, if one applies).
@@ -20284,6 +20480,9 @@ impl Game {
         // The spell's types as cast: an Omen, Adventure or prepared half is that instant or
         // sorcery (game/w3c_k.rs).
         let cast_mode = item.mode;
+        if self.w4cs.on && self.w4cs_asks_modes(&item) {
+            return; // Doomsday Confluence's X modes (game/w4c_small.rs)
+        }
         if self.lpec_ask_spell_pips(&item) {
             return; // K'rrik: which {B} are paid with life first (game/lp_ec.rs)
         }
@@ -20675,6 +20874,9 @@ impl Game {
         self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
         self.w3cd_spell_cast(&item); // the next spell's discount (game/w3c_d.rs)
         self.s13_spell_cast(p, card); // Approach of the Second Sun
+        if self.w4c_count2.casts {
+            self.w4c_count2_spell_cast(p, card); // Surge of Brilliance (game/w4c_count2.rs)
+        }
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
         self.lppa_spell_cast(p, card); // Maralen's once each turn (game/lp_pa.rs)
         if self.spells_cast[p] == 1 {
@@ -20877,8 +21079,12 @@ impl Game {
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Teval)
         }
+        self.w4c_p11_note_spell(before, &item); // Hammerhead Tyrant (game/w4c_p11.rs)
         if self.w3cc.watch {
             self.w3cc_spell_cast(&item); // game/w3c_c.rs
+        }
+        if self.w4ccasttrig.on {
+            self.w4ccasttrig_spell_cast(&item); // game/w4c_casttrig.rs
         }
         if self.grpc.on {
             self.grpc_cast_triggers(before, card); // Archmage of Echoes, Codie (game/gr_pc6.rs)
@@ -21292,8 +21498,14 @@ impl Game {
         if self.lppb.lock_seen {
             v.retain(|a| !self.lppb_offer_locked(p, a));
         }
+        if !self.w4c_p11.locks.is_empty() {
+            v.retain(|a| !self.w4c_p11_offer_locked(p, a)); // Hope of Ghirapur (game/w4c_p11.rs)
+        }
         if self.w3ce.on {
             self.w3ce_filter(p, &mut v); // game/w3c_e.rs
+        }
+        if self.w4cs.on {
+            self.w4cs_filter_casts(&mut v); // a guessed card (game/w4c_small.rs)
         }
         v
     }
@@ -21346,6 +21558,9 @@ impl Game {
                 self.move_to(c, Zone::Library);
                 self.put_among_rest(owner, vec![c], false);
             }
+        }
+        if self.w4cs.on {
+            self.w4cs_window_closing(); // a guessed card not cast (game/w4c_small.rs)
         }
         if self.grpc.on && self.grpc.finale_copies {
             return self.put_pending_copies(self.active); // Finale of Promise's copies (game/gr_pc6.rs)
@@ -21431,6 +21646,9 @@ impl Game {
             }
             self.ward_check(&c.item);
             self.crime_check(&c.item);
+            if self.w4ccasttrig.on && (c.pay.is_some() || c.loyalty.is_some()) {
+                self.w4ccasttrig_aimed(&c.item); // Bill Potts (game/w4c_casttrig.rs)
+            }
             self.push_item(c.item);
             if self.w3cp_next_copy(c.then) {
                 return; // the next copy's targets (game/w3c_p.rs)
@@ -21962,6 +22180,9 @@ impl Game {
     /// Runs effects until one needs a decision, or until done.
     fn continue_resolving(&mut self) {
         loop {
+            if self.w4ty.on {
+                self.w4ty_tick(); // game/w4c_type.rs
+            }
             if self.decision.is_some() || self.is_over() {
                 return;
             }
@@ -21970,6 +22191,9 @@ impl Game {
             }
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
+            }
+            if self.w4ccasttrig.on {
+                self.w4ccasttrig.tick += 1; // the next effect is another event (game/w4c_casttrig.rs)
             }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
@@ -21980,6 +22204,9 @@ impl Game {
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
         let source = r.item.source;
+        if self.w4cs.on && r.acts {
+            self.w4cs_chapter_resolved(&r.item); // Narci, Fable Singer (game/w4c_small.rs)
+        }
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
         if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
             let def = self.obj(source).def;
@@ -22911,6 +23138,9 @@ impl Game {
             | Decision::Endure { .. } => {
                 vec![Action::Yes, Action::No]
             }
+            Decision::SacrificeCreatures { .. } if self.w4c_count2.picks.is_some() => {
+                self.w4c_count2_pick_actions(p) // Malfegor (game/w4c_count2.rs)
+            }
             Decision::SacrificeCreatures { .. } => self
                 .creatures(p)
                 .filter(|&c| !self.cant_be_sacrificed(c))
@@ -23798,6 +24028,9 @@ impl Game {
                     .collect();
                 if !self.lppa.forced_sacrifice {
                     v.push(Action::No); // Victimize's is required (game/lp_pa.rs)
+                }
+                if self.w4c_count2.asking {
+                    v.retain(|a| self.w4c_count2_may_sacrifice(a)); // game/w4c_count2.rs
                 }
                 v
             }
@@ -24822,6 +25055,16 @@ impl Game {
         {
             return self.lppb_assist_chosen(p, source, a); // game/lp_pb.rs
         }
+        if let Decision::LpPbAsk {
+            source,
+            player,
+            why: LpPbWhy::W4cSmall(k),
+        } = d
+        {
+            if Game::w4cs_outside_resolution(k) {
+                return self.w4cs_decide(source, player, k, a); // game/w4c_small.rs
+            }
+        }
         if let Decision::W3cE { cost: true, .. } = d {
             return self.w3ce_cost_picked(p, a); // game/w3c_e.rs
         }
@@ -25695,6 +25938,9 @@ impl Game {
                 }
             }
             (Decision::ExileCreature, Action::Pick(c)) => self.move_to(c, Zone::Exile),
+            (Decision::SacrificeCreatures { left }, Action::Pick(c)) if self.w4c_count2.picks.is_some() => {
+                self.w4c_count2_picked(p, c, left); // Malfegor (game/w4c_count2.rs)
+            }
             (Decision::SacrificeCreatures { left }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
                 self.sacrificed(c, p);
@@ -30185,6 +30431,9 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield {
                     let turn = self.turn;
                     self.obj_mut(src).eot_creature = Some((turn, power, toughness, subtype, keywords));
+                    if self.w4ty.on {
+                        self.w4ty_formed(src); // game/w4c_type.rs
+                    }
                 }
             }
             Effect::PreventNextFromChosenSource { trigger } => {
@@ -32020,6 +32269,9 @@ impl Game {
                 if self.obj(src).zone == Zone::Battlefield {
                     let turn = self.turn;
                     self.obj_mut(src).eot_creature = Some((turn, power, toughness, subtype, keywords));
+                    if self.w4ty.on {
+                        self.w4ty_formed(src); // game/w4c_type.rs
+                    }
                 }
             }
             Effect::ReanimateUnearthed(slot) => {
@@ -35692,10 +35944,14 @@ impl Game {
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
+            Effect::LaneW4cCount2(e) => self.w4c_count2_effect(item, legal, e), // game/w4c_count2.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cCasttrig(e) => self.w4ccasttrig_effect(item, legal, e),
+            Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e), // game/w4c_small.rs
+            Effect::LaneW4cType(e) => self.w4ty_effect(item, legal, e),  // game/w4c_type.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -37195,6 +37451,9 @@ impl Game {
                     let turn = self.turn;
                     let first = subtypes.first().copied().unwrap_or("");
                     self.obj_mut(src).eot_creature = Some((turn, power, toughness, first, keywords));
+                    if self.w4ty.on {
+                        self.w4ty_formed(src); // game/w4c_type.rs
+                    }
                     // A later base power and toughness than an earlier effect's (Mirror Entity's).
                     for c in &mut self.obj_mut(src).type_changes {
                         c.base_pt = None;
@@ -39544,6 +39803,7 @@ impl Game {
             Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e),    // game/w3c_k.rs
             Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e),    // game/w3c_g.rs
             Effect::LaneW4cScope(e) => self.w4c_scope_effect(item, legal, e), // game/w4c_scope.rs
+            Effect::LaneW4cP11(e) => self.w4c_p11_effect(item, legal, e), // game/w4c_p11.rs
         }
     }
 
@@ -39700,6 +39960,7 @@ impl Game {
             }
             Some(Condition::HandSizeExactly(n)) => self.players[controller].hand.len() == *n as usize,
             Some(Condition::XAtLeast(n)) => self.obj(source).x >= *n,
+            Some(Condition::W4cCount2XAtLeast(n)) => self.w4c_count2_x_at_least(source, *n), // [enters-x]
             Some(Condition::FirstCombatOfTurn) => self.combats_this_turn <= 1,
             Some(Condition::NotExertedThisTurn) => self.obj(source).exerted_turn != Some(self.turn),
             Some(Condition::ControlArtifactsAtLeast(n)) => {
@@ -40179,6 +40440,9 @@ impl Game {
                 if !matches!(item.kind, StackKind::Trigger(_)) {
                     continue;
                 }
+                if self.w4ccasttrig.on && self.w4ccasttrig_not_a_permanents(&item) {
+                    continue; // a card's in a graveyard (game/w4c_casttrig.rs)
+                }
                 let s = item.source;
                 let creature = self.def_of(s).types.creature || self.types_of(s).creature;
                 let n = thrones
@@ -40219,6 +40483,9 @@ impl Game {
             let item = self.triggered[i].clone();
             if !matches!(item.kind, StackKind::Trigger(_)) {
                 continue;
+            }
+            if self.w4ccasttrig.on && self.w4ccasttrig_not_a_permanents(&item) {
+                continue; // a card's in a graveyard (game/w4c_casttrig.rs)
             }
             let s = item.source;
             let on_field = self.obj(s).zone == Zone::Battlefield;
@@ -40394,6 +40661,9 @@ impl Game {
         }
         if !self.lppd.enter_choices.is_empty() && !self.is_over() && self.lppd_ask_enter_choice(p) {
             return; // "as this enters, choose" however it entered (game/lp_pd.rs)
+        }
+        if self.w4cs.on && !self.is_over() && self.w4cs_ask_read_ahead(p) {
+            return; // the chapter a Saga with read ahead starts on (game/w4c_small.rs)
         }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.
@@ -41036,6 +41306,9 @@ impl Game {
                         }
                     }
                 }
+                if self.w4ccasttrig.on {
+                    self.w4ccasttrig_combat(a); // Darklight Phoenix (game/w4c_casttrig.rs)
+                }
                 self.give_priority(a);
             }
             Step::End => {
@@ -41193,6 +41466,9 @@ impl Game {
                     },
                     None,
                 );
+                if self.w4ccasttrig.on {
+                    self.w4ccasttrig_end_step(a); // game/w4c_casttrig.rs
+                }
                 self.give_priority(a);
             }
             Step::Upkeep => {
@@ -41249,6 +41525,9 @@ impl Game {
                         kind: StackKind::Trigger(n),
                         ..Game::casting(src, q)
                     });
+                }
+                if !self.w4c_count2.returns.is_empty() {
+                    self.w4c_count2_upkeep(a); // Vanish into Memory (game/w4c_count2.rs)
                 }
                 self.fire(a, When::Upkeep { your_turn_only: true }, None);
                 self.fire_upkeep_token_copies(a); // Progenitor Mimic
@@ -41655,6 +41934,7 @@ impl Game {
             }
             if let Some((q, dealt)) = dealt_to_player.filter(|_| combat.attackers.contains(&source)) {
                 hit_player.push((source, dealt));
+                self.w4c_p11_combat_hit(source, q); // Hope of Ghirapur (game/w4c_p11.rs)
                 hit_whom.push((source, dealt, q));
                 if !self.hit_players_step.contains(&q) {
                     self.hit_players_step.push(q);
@@ -42715,6 +42995,7 @@ impl Game {
             self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
+        self.w4c_p11_damaged(target, amount); // Needle Drop (game/w4c_p11.rs)
         self.events.push(Event::Damage {
             source,
             target,
@@ -42730,6 +43011,9 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        if self.w4ccasttrig.on {
+            self.w4ccasttrig.tick += 1; // another event (game/w4c_casttrig.rs)
+        }
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
         }
@@ -42792,6 +43076,9 @@ impl Game {
             self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
+            if self.w4ty.on {
+                self.w4ty_tick(); // timestamps (game/w4c_type.rs)
+            }
             self.work();
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
@@ -42851,6 +43138,8 @@ impl Game {
                 }
             }
             dies.extend(self.legend_rule_losers());
+            // The Sagas sacrificed below (game/w4c_small.rs).
+            let mut narci_sagas: Vec<ObjId> = Vec::new();
             // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
             // of it waiting or on the stack, is sacrificed.
             for &id in &self.battlefield {
@@ -42864,6 +43153,9 @@ impl Game {
                     let resolving = self.resolving.as_ref().is_some_and(|r| r.item.source == id);
                     if !pending_chapter && !resolving {
                         dies.push(id);
+                        if self.w4cs.on {
+                            narci_sagas.push(id);
+                        }
                     }
                 }
             }
@@ -42911,6 +43203,7 @@ impl Game {
                         }
                         _ => ty.creature,
                     };
+                    let fits = fits || (self.w4ty.on && self.w4ty_enchants(id, ty)); // game/w4c_type.rs
                     let ok = o.zone == Zone::Battlefield && o.zcc == z && fits;
                     // CR 702.16d: protection from it removes it, except where a chosen-color
                     // protection Aura says its effect doesn't (game/lp_e.rs).
@@ -42928,6 +43221,9 @@ impl Game {
             }
             if self.lppc.chaos_game {
                 self.lpl_auras_on_protected_players(&mut dies); // Eon Frolicker (game/lp_pc_l.rs)
+            }
+            if self.w4ccasttrig.on {
+                self.w4ccasttrig_auras_on_no_one(&mut dies); // Curse of Vengeance (game/w4c_casttrig.rs)
             }
             // CR 704.5d: a token outside the battlefield ceases to exist.
             let ceased: Vec<ObjId> = self
@@ -43014,8 +43310,17 @@ impl Game {
             if dies.is_empty() {
                 return;
             }
+            if self.w4ccasttrig.on {
+                self.w4ccasttrig.tick += 1; // these die together (game/w4c_casttrig.rs)
+            }
             for id in dies {
+                let last_controller = self.obj(id).controller;
                 self.move_to(id, Zone::Graveyard);
+                // Remove this call, `narci_sagas` and `last_controller` once lane bugs10 is merged: it
+                // announces a finished Saga's sacrifice for every card (else Narci triggers twice).
+                if narci_sagas.contains(&id) {
+                    self.w4cs_sacrificed(id, last_controller); // Narci, Fable Singer (game/w4c_small.rs)
+                }
             }
         }
     }

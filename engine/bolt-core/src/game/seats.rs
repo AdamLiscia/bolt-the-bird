@@ -124,6 +124,7 @@ impl Game {
                 self.until_your_next_turn.retain(|e| e.3 != q);
                 self.lppa.combat_damage_draws.retain(|e| e.4 != q);
                 self.control_until_your_next_turn.retain(|e| e.3 != q);
+                self.w4c_p11.locks.retain(|l| l.until_turn_of != q); // Hope of Ghirapur
             }
         }
     }
@@ -247,6 +248,12 @@ impl Game {
             }
             _ => {
                 self.decision = None;
+                if self.w4cs.on {
+                    self.w4cs_left(q); // game/w4c_small.rs
+                    if self.decision.is_some() {
+                        return; // someone still in the game is asked next
+                    }
+                }
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {
@@ -284,6 +291,9 @@ impl Game {
                 self.pending = Pending::GameOver;
             }
             _ => {
+                if self.w4ccasttrig.on {
+                    self.w4ccasttrig_players_lost(&who); // Curse of Vengeance (game/w4c_casttrig.rs)
+                }
                 self.remove_left_players(&who);
                 if self.lppc.chaos_game {
                     self.lppc_players_left(&who); // Share the Spoils (game/lp_pc.rs)

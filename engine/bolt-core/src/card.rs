@@ -1589,6 +1589,8 @@ pub struct SubsystemExt {
     /// Push 3 core, lane A's pieces (`*` power and toughness, counted enters-with counters), read
     /// in game/w3c_a.rs.
     pub w3c_a: Box<crate::game::w3c_a::W3cAExt>,
+    /// Push 4 core, lane count2's pieces (game/w4c_count2.rs).
+    pub w4c_count2: Option<Box<crate::game::w4c_count2::W4cCount2Ext>>,
 }
 
 /// A card's mana, cost and keyword pieces added by the d1 theme (see [`CardDef::mana_ext`]).
@@ -2032,6 +2034,8 @@ pub struct ManaExt {
     pub w3c_d: crate::game::w3c_d::W3cDExt,
     /// Push 4 lane "scope": a card's own protection, "Creatures enter tapped" (game/w4c_scope.rs).
     pub w4c_scope: crate::game::w4c_scope::W4cScopeExt,
+    /// Push 4 core, lane type: continuous type changes (game/w4c_type.rs).
+    pub w4c_type: crate::game::w4c_type::W4cTypeExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -4381,6 +4385,8 @@ pub struct LpPbExt {
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Push 4 core, lane small (game/w4c_small.rs).
+    pub w4c_small: crate::game::w4c_small::W4cSmallExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

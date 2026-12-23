@@ -103,8 +103,17 @@ pub use game::w3c_e::{
     W3cEAfter, W3cECards, W3cEEffect, W3cEExt, W3cEFrom, W3cEGrant, W3cEGranted, W3cEMana, W3cEMv, W3cEN,
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
+pub use game::w4c_casttrig::{
+    W4cCasttrigAmount, W4cCasttrigEffect, W4cCasttrigEvent, W4cCasttrigFrom, W4cCasttrigKind,
+    W4cCasttrigSpell, W4cCasttrigTargets, W4cCasttrigTo, W4cCasttrigWhen, W4cCasttrigWho,
+};
+pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
 pub use game::w4c_p5::{P5Is, P5Static, W4cP5Effect};
 pub use game::w4c_scope::{W4cScopeEffect, W4cScopeExt, W4cScopeFrom};
+pub use game::w4c_small::{W4cSmallAsk, W4cSmallEffect, W4cSmallExt, W4cSmallThan, W4cSmallWhen};
+pub use game::w4c_type::{
+    W4cBecome, W4cPt, W4cTypeDoes, W4cTypeEffect, W4cTypeExt, W4cTypeOf, W4cTypeStatic, W4cTypeWho,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

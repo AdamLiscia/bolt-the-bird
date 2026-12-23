@@ -4,6 +4,7 @@
 //! that don't fit get hand-written behavior later; until then they are unsupported, never faked.
 
 use crate::card::Keywords;
+use crate::game::w4c_p11::{W4cP11Check, W4cP11Effect};
 
 /// Whose permanent or which player a target or effect may refer to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -311,6 +312,10 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4, lane P11: more restrictions, all of which must hold (game/w4c_p11.rs). They read the
+    /// object in whatever zone it's in, so the same checks work for permanents, cards in graveyards
+    /// and spells. Empty: no check.
+    pub w4c_p11: &'static [W4cP11Check],
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
 }
@@ -498,6 +503,7 @@ impl Filter {
         lppa_not_about: false,
         w3ch_counter: None,
         lppa_not_commander: false,
+        w4c_p11: &[],
         w3ce: crate::game::w3c_e::W3cECards::Any,
     };
 
@@ -4159,6 +4165,8 @@ pub enum Effect {
     },
     /// Push 4 lane P5's effects on groups of permanents: game/w4c_p5.rs.
     LaneW4cP5(crate::game::w4c_p5::W4cP5Effect),
+    /// Push 4, lane P11's effects: game/w4c_p11.rs.
+    LaneW4cP11(W4cP11Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -4186,6 +4194,12 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 lane "scope": more effects on groups of permanents (game/w4c_scope.rs).
     LaneW4cScope(crate::game::w4c_scope::W4cScopeEffect),
+    /// Push 4 core, lane casttrig's effects: game/w4c_casttrig.rs.
+    LaneW4cCasttrig(crate::game::w4c_casttrig::W4cCasttrigEffect),
+    /// Push 4 core, lane count2: effects that take a count (game/w4c_count2.rs).
+    LaneW4cCount2(&'static crate::game::w4c_count2::W4cCount2Effect),
+    /// Push 4 core, lane small: several small mechanics (game/w4c_small.rs).
+    LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4198,6 +4212,8 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
+    /// Push 4 core, lane type: type, color and base power/toughness changes (game/w4c_type.rs).
+    LaneW4cType(crate::game::w4c_type::W4cTypeEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -4974,6 +4990,8 @@ pub enum Scope {
     W4cP5(crate::game::w4c_p5::P5Static),
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Lane small: tokens you control with this subtype, any card type ("Zombie tokens you control").
+    W4cSmallYourSubtypeTokens(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -5569,6 +5587,9 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// [enters-x] Lane count2: the source entered with this X or more, for its "when this enters" ability
+    /// (ravenous; game/w4c_count2.rs).
+    W4cCount2XAtLeast(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6641,6 +6662,10 @@ pub enum When {
     /// "Whenever a [group] attacks": once for each such attacker, in `extra` with its zone-change
     /// count as `amount` (Duskana, the Rage Mother; game/w4c_scope.rs).
     W4cScopeGroupAttacks(&'static [crate::game::w4c_p5::P5Is]),
+    /// Push 4 core, lane casttrig: cast triggers, and triggers from a graveyard (game/w4c_casttrig.rs).
+    W4cCasttrig(crate::game::w4c_casttrig::W4cCasttrigWhen),
+    /// Push 4 core, lane small's triggers (game/w4c_small.rs).
+    LaneW4cSmall(crate::game::w4c_small::W4cSmallWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

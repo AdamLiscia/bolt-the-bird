@@ -4487,6 +4487,16 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_u8::script(name))
         .or_else(|| w4_u9::script(name))
         .or_else(|| w4_u10::script(name))
+        .or_else(|| w4_u11::script(name))
+        .or_else(|| w4_u12::script(name))
+        .or_else(|| w4_u13::script(name))
+        .or_else(|| w4_u14::script(name))
+        .or_else(|| w4_u15::script(name))
+        .or_else(|| w4_u16::script(name))
+        .or_else(|| w4_u17::script(name))
+        .or_else(|| w4_u18::script(name))
+        .or_else(|| w4_u19::script(name))
+        .or_else(|| w4_u20::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4500,6 +4510,12 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_p5::script(name))
         .or_else(|| w4_c_scope::script(name))
+        .or_else(|| w4_c_p11::script(name))
+        .or_else(|| w4_c_casttrig::script(name))
+        .or_else(|| w4_c_count2::script(name))
+        .or_else(|| w4_c_small::script(name))
+        .or_else(|| w4_c_type::script(name))
+        .or_else(|| w4_c_ready3::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4923,6 +4939,26 @@ mod w4_u9;
 pub use w4_u9::W4_U9_SCRIPTED;
 mod w4_u10;
 pub use w4_u10::W4_U10_SCRIPTED;
+mod w4_u11;
+pub use w4_u11::W4_U11_SCRIPTED;
+mod w4_u12;
+pub use w4_u12::W4_U12_SCRIPTED;
+mod w4_u13;
+pub use w4_u13::W4_U13_SCRIPTED;
+mod w4_u14;
+pub use w4_u14::W4_U14_SCRIPTED;
+mod w4_u15;
+pub use w4_u15::W4_U15_SCRIPTED;
+mod w4_u16;
+pub use w4_u16::W4_U16_SCRIPTED;
+mod w4_u17;
+pub use w4_u17::W4_U17_SCRIPTED;
+mod w4_u18;
+pub use w4_u18::W4_U18_SCRIPTED;
+mod w4_u19;
+pub use w4_u19::W4_U19_SCRIPTED;
+mod w4_u20;
+pub use w4_u20::W4_U20_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -4949,6 +4985,18 @@ mod w4_c_p5;
 pub use w4_c_p5::W4_C_P5_SCRIPTED;
 mod w4_c_scope;
 pub use w4_c_scope::W4_C_SCOPE_SCRIPTED;
+mod w4_c_p11;
+pub use w4_c_p11::W4_C_P11_SCRIPTED;
+mod w4_c_casttrig;
+pub use w4_c_casttrig::W4_C_CASTTRIG_SCRIPTED;
+mod w4_c_count2;
+pub use w4_c_count2::W4_C_COUNT2_SCRIPTED;
+mod w4_c_small;
+pub use w4_c_small::W4_C_SMALL_SCRIPTED;
+mod w4_c_type;
+pub use w4_c_type::W4_C_TYPE_SCRIPTED;
+mod w4_c_ready3;
+pub use w4_c_ready3::W4_C_READY3_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8818,6 +8866,16 @@ mod one_script_per_card {
             ("w4_u8", W4_U8_SCRIPTED),
             ("w4_u9", W4_U9_SCRIPTED),
             ("w4_u10", W4_U10_SCRIPTED),
+            ("w4_u11", W4_U11_SCRIPTED),
+            ("w4_u12", W4_U12_SCRIPTED),
+            ("w4_u13", W4_U13_SCRIPTED),
+            ("w4_u14", W4_U14_SCRIPTED),
+            ("w4_u15", W4_U15_SCRIPTED),
+            ("w4_u16", W4_U16_SCRIPTED),
+            ("w4_u17", W4_U17_SCRIPTED),
+            ("w4_u18", W4_U18_SCRIPTED),
+            ("w4_u19", W4_U19_SCRIPTED),
+            ("w4_u20", W4_U20_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),
@@ -8831,6 +8889,12 @@ mod one_script_per_card {
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_p5", W4_C_P5_SCRIPTED),
             ("w4_c_scope", W4_C_SCOPE_SCRIPTED),
+            ("w4_c_p11", W4_C_P11_SCRIPTED),
+            ("w4_c_casttrig", W4_C_CASTTRIG_SCRIPTED),
+            ("w4_c_count2", W4_C_COUNT2_SCRIPTED),
+            ("w4_c_small", W4_C_SMALL_SCRIPTED),
+            ("w4_c_type", W4_C_TYPE_SCRIPTED),
+            ("w4_c_ready3", W4_C_READY3_SCRIPTED),
         ]
     }
 
