@@ -1258,3 +1258,183 @@ fn locke_cant_be_blocked_by_greater_power() {
     assert!(can(&g, block(bears)));
     assert!(!can(&g, block(giant)));
 }
+
+// ----- A card's other half or its back face -----
+
+const BADGER: &str = "Brightcap Badger // Fungus Frolic"; // {3}{G}, {2}{G} instant Adventure
+const GIANT: &str = "Realm-Cloaked Giant // Cast Off"; // {5}{W}{W}, {3}{W}{W} sorcery Adventure
+const HALVAR: &str = "Halvar, God of Battle // Sword of the Realms"; // {2}{W}{W}, {1}{W} artifact
+const BIRGI: &str = "Birgi, God of Storytelling // Harnfel, Horn of Bounty"; // {2}{R}, {4}{R} artifact
+
+/// `c` may be cast now in exactly these ways.
+fn ways_to_cast(g: &Game, c: ObjId, want: &[Action]) {
+    let all = [Action::Cast(c), Action::CastOmen(c), Action::CastModal(c, 1)];
+    let legal = g.legal_actions();
+    for a in all {
+        assert_eq!(legal.contains(&a), want.contains(&a), "{a:?}: {legal:?}");
+    }
+}
+
+/// "By paying life equal to the spell's mana value": the Adventure's own. Then it's exiled, and the
+/// player who cast it may cast the creature.
+#[test]
+fn bismuth_mindrender_pays_life_for_the_adventure() {
+    let mut g = multi(4);
+    let mindrender = put(&mut g, 0, "Bismuth Mindrender");
+    let badger = library(&mut g, 2, BADGER);
+    let mut poor = g.clone();
+    attack(&mut g, mindrender, 2);
+    advance(&mut g, window);
+    ways_to_cast(&g, badger, &[Action::Cast(badger), Action::CastOmen(badger)]);
+    let mut front = g.clone();
+    act(&mut front, Action::Cast(badger));
+    settle(&mut front);
+    assert_eq!((life(&front)[0], zone(&front, badger)), (36, Zone::Battlefield));
+    act(&mut g, Action::CastOmen(badger));
+    advance(&mut g, main2);
+    assert_eq!((life(&g)[0], tapped_lands(&g, 0)), (37, 0));
+    assert_eq!(tokens(&g, 0, "Saproling").len(), 2);
+    assert_eq!(zone(&g, badger), Zone::Exile);
+    ways_to_cast(&g, badger, &[Action::Cast(badger)]);
+    // 3 life pays for the Adventure only.
+    poor.players[0].life = 3;
+    attack(&mut poor, mindrender, 2);
+    advance(&mut poor, window);
+    ways_to_cast(&poor, badger, &[Action::CastOmen(badger)]);
+}
+
+/// "An instant or sorcery spell with mana value X or less": each half by itself.
+#[test]
+fn muse_vortex_offers_only_the_halves_within_x() {
+    let mut g = multi(4);
+    let giant = library(&mut g, 0, GIANT); // its sorcery is 5
+    let badger = library(&mut g, 0, BADGER); // its instant is 3, the creature isn't one
+    let boom = library(&mut g, 0, "Boom // Bust"); // 2 and 6
+    let vortex = hand(&mut g, 0, "Muse Vortex");
+    act(&mut g, Action::CastX(vortex, 3));
+    advance(&mut g, window);
+    ways_to_cast(&g, giant, &[]);
+    ways_to_cast(&g, badger, &[Action::CastOmen(badger)]);
+    ways_to_cast(&g, boom, &[Action::Cast(boom)]);
+    act(&mut g, Action::CastOmen(badger));
+    assert_eq!((zone(&g, boom), zone(&g, giant)), (Zone::Hand, Zone::Library));
+    assert_eq!(g.players[0].library[0], giant, "a creature card: on the bottom");
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Saproling").len(), 2);
+    assert_eq!(zone(&g, badger), Zone::Exile);
+}
+
+/// "If it's a spell with mana value less than the number of artifacts you control": the face being cast.
+#[test]
+fn rashmi_and_ragavan_measures_the_face_being_cast() {
+    // With the Treasure: 3 artifacts, then 4.
+    for (name, stones, back) in [(HALVAR, 2, true), (BIRGI, 3, false)] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Rashmi and Ragavan");
+        for _ in 0..stones {
+            put(&mut g, 0, "Mind Stone");
+        }
+        let card = library(&mut g, 2, name);
+        let shock = hand(&mut g, 0, "Shock");
+        act(&mut g, Action::Cast(shock));
+        drive(&mut g, window, target_player(2));
+        let faces = [Action::Cast(card), Action::CastModal(card, 1)];
+        ways_to_cast(&g, card, &faces[back as usize..][..1]);
+        let mut no = g.clone();
+        act(&mut no, Action::PassPriority);
+        settle(&mut no);
+        ways_to_cast(&no, card, &faces); // for its cost, no limit
+        act(&mut g, faces[back as usize]);
+        settle(&mut g);
+        assert_eq!((zone(&g, card), g.obj(card).controller), (Zone::Battlefield, 0));
+        assert_eq!(g.types_of(card).artifact, back, "{name}");
+        assert_eq!(tapped_lands(&g, 0), 1, "the Shock's");
+    }
+}
+
+/// "If you cast a creature spell this way": a back face that's an artifact isn't one.
+#[test]
+fn strago_and_relm_keeps_an_artifact_back_face() {
+    let mut g = multi(4);
+    let strago = put(&mut g, 0, "Strago and Relm");
+    let egon = library(&mut g, 2, "Egon, God of Death // Throne of Death");
+    act(&mut g, Action::Activate(strago, 0));
+    to_window(&mut g, vec![Target::Player(2)]);
+    ways_to_cast(&g, egon, &[Action::Cast(egon), Action::CastModal(egon, 1)]);
+    act(&mut g, Action::CastModal(egon, 1));
+    settle(&mut g);
+    assert!(g.types_of(egon).artifact && !g.keywords(egon).has(Keywords::HASTE));
+    turn_of(&mut g, 4, 1);
+    assert_eq!((zone(&g, egon), g.obj(egon).controller), (Zone::Battlefield, 0));
+}
+
+/// "Loses life equal to its mana value": the spell's, not the card's.
+#[test]
+fn kefka_counts_the_adventures_mana_value() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Kefka, Dancing Mad");
+    let badger = graveyard(&mut g, 2, BADGER);
+    advance(&mut g, window);
+    act(&mut g, Action::CastOmen(badger));
+    act(&mut g, Action::PassPriority);
+    assert_eq!(life(&g), [40, 40, 37, 40]);
+}
+
+/// "You may play one of those cards": a modal card's land back too.
+#[test]
+fn vault_112_plays_a_land_back() {
+    let mut g = multi(4);
+    let saga = hand(&mut g, 0, "Vault 112: Sadistic Simulation");
+    cast_with(&mut g, saga, first);
+    advance(&mut g, |g| {
+        g.turn == 11 && matches!(g.pending, Pending::Decide(0)) && g.step == Step::Main1
+    });
+    let card = only_library(&mut g, 0, &["Bala Ged Recovery // Bala Ged Sanctuary"])[0];
+    act(&mut g, Action::Mode(1));
+    assert!(window(&g) && can(&g, Action::PlayLand(card)) && can(&g, Action::Cast(card)));
+    act(&mut g, Action::PlayLand(card));
+    settle(&mut g);
+    assert_eq!(zone(&g, card), Zone::Battlefield);
+    assert_eq!(g.def_of(card).name, "Bala Ged Sanctuary");
+}
+
+/// A lasting permission: either half for its cost, each with its own timing.
+#[test]
+fn locke_casts_either_half_with_its_own_timing() {
+    let mut g = multi(4);
+    let locke = put(&mut g, 0, "Locke, Treasure Hunter");
+    let badger = library(&mut g, 1, BADGER);
+    attack(&mut g, locke, 2);
+    advance(&mut g, |g| {
+        g.pending == Pending::Priority(0) && way(g, badger).is_some()
+    });
+    assert_ne!(g.step, Step::Main2, "still combat");
+    let mut later = g.clone();
+    use_way(&mut g, badger);
+    ways_to_cast(&g, badger, &[Action::CastOmen(badger)]);
+    act(&mut g, Action::CastOmen(badger));
+    settle(&mut g);
+    assert_eq!((tokens(&g, 0, "Saproling").len(), tapped_lands(&g, 0)), (2, 3));
+    assert_eq!((zone(&g, badger), g.obj(badger).owner), (Zone::Exile, 1));
+    advance(&mut later, main2);
+    use_way(&mut later, badger);
+    ways_to_cast(&later, badger, &[Action::Cast(badger), Action::CastOmen(badger)]);
+}
+
+#[test]
+fn synth_eradicators_card_is_played_as_either_half() {
+    let mut g = multi(4);
+    let synth = put(&mut g, 0, "Synth Eradicator");
+    let badger = library(&mut g, 0, BADGER);
+    attack(&mut g, synth, 2);
+    drive(&mut g, |g| mine(g).is_some(), first);
+    act(&mut g, Action::No);
+    advance(&mut g, |g| {
+        g.pending == Pending::Priority(0) && g.items.is_empty()
+    });
+    ways_to_cast(&g, badger, &[Action::CastOmen(badger)]);
+    advance(&mut g, main2);
+    ways_to_cast(&g, badger, &[Action::Cast(badger), Action::CastOmen(badger)]);
+    turn_of(&mut g, 7, 0);
+    ways_to_cast(&g, badger, &[]);
+}

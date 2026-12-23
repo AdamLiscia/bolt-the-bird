@@ -50,6 +50,7 @@ impl FreeLimit {
     pub fn spells(what: W3cECards) -> FreeLimit {
         let what = match what {
             W3cECards::Cycling | W3cECards::MilledThisTurn => W3cECards::Any,
+            W3cECards::W4cBatch(_) => W3cECards::Any, // "from among those cards" (Locke)
             W3cECards::CreatureNotFromBattlefieldThisTurn => W3cECards::Creature,
             what => what,
         };
@@ -319,6 +320,7 @@ fn w4fc_is(what: W3cECards, t: Types, subtypes: &[String]) -> bool {
         W3cECards::CreatureArtifactOrMvAtMost(_)
         | W3cECards::Cycling
         | W3cECards::CreatureNotFromBattlefieldThisTurn
-        | W3cECards::MilledThisTurn => false,
+        | W3cECards::MilledThisTurn
+        | W3cECards::W4cBatch(_) => false,
     }
 }

@@ -551,7 +551,15 @@ impl Game {
         for zone in [Zone::Exile, Zone::Graveyard, Zone::Library] {
             cards.extend(self.w4cx_still(&self.w4cx.pool, zone));
         }
-        cards.retain(|&c| what.lands || !self.def_of(c).types.land);
+        // The limit is the resulting spell's: a half or a back face within it will do, whatever the front
+        // is (game/w4c_freecast.rs). "That card" is found by its own characteristics, with no limit here.
+        let kind = if what.instant_or_sorcery {
+            W3cECards::InstantOrSorcery
+        } else {
+            W3cECards::Any
+        };
+        let limit = FreeLimit::new(max.unwrap_or(u32::MAX), kind);
+        cards.retain(|&c| self.w4fc_any(c, limit) || (what.lands && self.def_of(c).types.land));
         if cards.is_empty() {
             return;
         }
@@ -562,6 +570,7 @@ impl Game {
         for &c in &cards {
             self.obj_mut(c).cast_free = what.price != W4cxPrice::Normal;
         }
+        self.w4fc_allow(&cards, limit);
         self.free_casts = cards.clone();
         self.free_caster = p;
         self.free_casts_one = !what.any_number;
@@ -619,7 +628,11 @@ impl Game {
             if !offer.cards.contains(&c) {
                 return false;
             }
-            let (types, mv) = self.w4cx_spell(p, c, mode);
+            let back = self.defs[self.obj(c).def].back.as_ref();
+            let (types, mv) = match back.filter(|_| mode == Some(1) && self.casts_back_face(c)) {
+                Some(b) => (b.types, b.cost.mana_value()), // only that face counts (CR 712.8c)
+                None => self.w4cx_spell(p, c, mode),
+            };
             if what.instant_or_sorcery && !(types.instant || types.sorcery) {
                 return false;
             }
