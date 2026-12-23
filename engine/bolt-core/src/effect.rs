@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane small: several small mechanics (game/w4c_small.rs).
+    LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4967,6 +4969,8 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Lane small: tokens you control with this subtype, any card type ("Zombie tokens you control").
+    W4cSmallYourSubtypeTokens(&'static str),
 }
 
 /// What a scaled static ability counts.
