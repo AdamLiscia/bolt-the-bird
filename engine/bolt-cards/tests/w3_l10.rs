@@ -201,7 +201,46 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 #[test]
 fn every_lane_w3_l10_card_is_supported() {
-    // Parked (each needs a bolt-core piece or a new token): see the lane report.
+    // Parked (each needs a bolt-core piece or a new token): Stella Lee (no "cast three or more
+    // spells this turn" activation condition), Tenza (no "as long as equipped is legendary/red"
+    // static), Nalfeshnee (no permanent-spell copy gaining haste and end-step sacrifice), Silvan
+    // Reveler (no discard-a-land-to-battlefield loot), Rune of Sustenance (no Equipment-grants-
+    // lifelink branch), Lavabrink Venturer (no odd/even mana-value protection), Sorin, Imperious
+    // Bloodlord (no may-sacrifice-a-Vampire reflexive, no Vampire-only put-from-hand), Coastline
+    // Marauders (no encore, no pump per defender's land), Mirror of Life Trapping (no if-cast
+    // exile-and-swap), Repulsive Mutation (no counter unless pays greatest power), Ob Nixilis,
+    // Captive Kingpin (no "lose exactly 1 life" trigger), Synthetic Destiny (no delayed reveal
+    // for that many creatures), Sidar Kondo (no flanking, no power-2 block restriction), Alms
+    // Collector (no draw replacement), Nils (no per-player counter targets, no counter attack
+    // tax), Heliod's Intervention (only "up to X" targets, no twice-X life), Drana, Kalastria
+    // Bloodchief (no -0/-X slot with +X/+0 self), Seven of Nine (no reflexive on a nonland
+    // discard), Teysa, Envoy of Ghosts (no protection from creatures on itself), Wreck and Rebuild
+    // (no mill-then-land-from-graveyard), Grist (no non-battlefield creature type, no repeat-mill
+    // loop), Fell Shepherd (no return of creatures died this turn), Doc Aurlock (no graveyard/exile
+    // discount, no plot), Savai Thundermane (no "whenever you cycle a card"), Savvy Trader (no
+    // exile-and-play-permanent-card, no not-from-hand discount), Jaya's Phoenix (no loyalty-ability
+    // copy, no planeswalker-cast return), Desdemona (no granted escape), Soaring Thought-Thief (no
+    // opponent-eight-in-graveyard static), Akki Battle Squad (no modified untap + extra combat),
+    // Xathrid Demon (no sacrifice-other-then-lose-power upkeep), Gemcutter Buccaneer (no Treasures
+    // as Equipment), Altar of the Goyf (no attacks-alone pump by card types),
+    // Black Bolt (no "that player" for a self-targeted trigger in multiplayer), Kimahri (no
+    // become-a-copy except), Anje Falkenrath (no "if it has madness" discard trigger), Gorgon
+    // Recluse (no block-trigger end-of-combat destroy), Nightshade Assassin (no reveal X black
+    // cards), Vexilus Praetor (no commanders-protection-from-everything), Skyclave Shade (no
+    // landfall cast from graveyard), Trench Gorger (no exile-lands-set-base-P/T), Maestros
+    // Confluence (monocolored isn't checked on graveyard cards), Celestial Crusader (no other-white-
+    // creatures, anyone's, scope), Trap the Trespassers (no secret council), Diffusion Sliver (no
+    // counter-the-targeting-spell-unless-pays), Hierophant Bio-Titan (no remove-counters cost
+    // reduction), Prowling Geistcatcher (no exile-sacrificed, return-on-leave), Jocasta (no
+    // commander damage or commander-attack graveyard triggers), Chant of Vitu-Ghazi (no prevent-
+    // creature-damage-gain-that-much), Haunted One (no shares-a-creature-type pump), Curse of
+    // Vengeance (no spite counters, no enchanted-player-loses trigger), Assemble the Entmoot (no
+    // life-gained X/X Treefolk), The Indomitable (no cast from graveyard with three tapped
+    // Pirates/Vehicles), Sibylline Soothsayer (no reveal-until-and-suspend), Peema Aether-Seer (no
+    // energy by greatest power, no must-block).
+    // Token parks: Thranduil, Sindarin Liege ("a 1/1 green Elf creature token"; Silvan Rally also
+    // needs mill-four-pick-two-lands), Farid, Enterprising Salvager ("a colorless artifact token
+    // named Scrap", no abilities; its modal activated ability not checked further).
     for name in bolt_cards::scripts::W3_L10_SCRIPTED {
         supported(name);
     }
