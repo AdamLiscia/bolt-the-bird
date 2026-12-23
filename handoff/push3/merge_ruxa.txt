@@ -1,0 +1,16 @@
+Merge note for core-w4-ruxa (base a3fa55aa).
+
+The test `every_card_that_gives_creatures_abilities_is_known` (tests/w4_c_ruxa.rs) reads the text of every scripted card,
+so it fails as soon as a lane is merged whose cards give creatures an ability the lists don't know. It names them.
+
+"has / have": 35 cards of the other push 4 lanes are already in `GRANTS` (game/w4c_ruxa.rs), as found in core-w4-rest3
+bfbe8bf5, last7 9ed0a202, lastpower and names. More may come from lanes not looked at.
+
+"gains / gain": not done here, because their lists don't exist in this branch. Each needs a line in `w4c_ruxa_gained` that
+reads where its lane keeps the ability, and then its name in `CREATURES_GAIN`; or its name in `OTHERS_GAIN` if it gives a
+creature none.
+- rest3: Cauldron of Souls, Galuf's Final Act, Ghouls' Night Out, Launch the Fleet, Mass of Mysteries, Rabid Attack,
+  Song of Freyalise, Strength of Will; MacCready, Lamplight Mayor (also in last7).
+- last7: Azlask, the Swelling Scourge.
+- rest3, to OTHERS_GAIN: Beorn's Hospitality, Cosima, God of the Voyage, Seht's Tiger, Summon: Primal Odin, Will of the
+  Jeskai.

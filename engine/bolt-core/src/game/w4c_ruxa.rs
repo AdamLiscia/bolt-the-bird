@@ -122,6 +122,8 @@ pub enum While {
     ClassLevel(u8),
     /// Level counters.
     KindCounters(i32),
+    /// Lieutenant.
+    YouControlYourCommander,
 }
 
 /// "[Creatures] have [an ability that isn't a `Keywords` bit]", by the name of the card (or face, or
@@ -279,6 +281,42 @@ pub const GRANTS: &[W4cRuxaGrant] = &[
     W4cRuxaGrant { card: "Sliver Gravemother", whose: Whose::YourGraveyard, which: Which::Subtypes(&["Sliver"]), when: While::Always },
     W4cRuxaGrant { card: "Wire Surgeons", whose: Whose::YourGraveyard, which: Which::Artifacts, when: While::Always },
     W4cRuxaGrant { card: "The Master of Keys", whose: Whose::YourGraveyard, which: Which::Enchantments, when: While::Always },
+    // Cards of the other push 4 lanes, not scripted in this one.
+    on_attached("Astrologian's Planisphere"),
+    on_attached("Biorganic Carapace"),
+    on_attached("Careful Cultivation"),
+    on_attached("Combat Research"),
+    on_attached("Dancer's Chakrams"),
+    on_attached("Fallen Ideal"),
+    on_attached("Psychic Paper"),
+    on_attached("Snake Umbra"),
+    W4cRuxaGrant { card: "Behind the Scenes", whose: Whose::Yours, which: Which::Any, when: While::Always },
+    W4cRuxaGrant { card: "Legion Loyalty", whose: Whose::Yours, which: Which::Any, when: While::Always },
+    W4cRuxaGrant { card: "Massacre Girl, Known Killer", whose: Whose::Yours, which: Which::Any, when: While::Always },
+    W4cRuxaGrant { card: "Wondrous Crucible", whose: Whose::Yours, which: Which::Any, when: While::Always },
+    W4cRuxaGrant { card: "Cathedral Acolyte", whose: Whose::Yours, which: Which::WithCounter, when: While::Always },
+    W4cRuxaGrant { card: "Uncivil Unrest", whose: Whose::Yours, which: Which::Nontokens, when: While::Always },
+    W4cRuxaGrant { card: "Flowering of the White Tree", whose: Whose::Yours, which: Which::Legendary, when: While::Always },
+    W4cRuxaGrant { card: "Locutus of Borg", whose: Whose::Yours, which: Which::Artifacts, when: While::Always },
+    W4cRuxaGrant { card: "Ragost, Deft Gastronaut", whose: Whose::Yours, which: Which::Artifacts, when: While::Always },
+    W4cRuxaGrant { card: "Merchant of Truth", whose: Whose::Yours, which: Which::Subtypes(&["Clue"]), when: While::Always },
+    W4cRuxaGrant { card: "Radagast, Wizard of Wilds", whose: Whose::Yours, which: Which::Subtypes(&["Beast", "Bird"]), when: While::Always },
+    W4cRuxaGrant { card: "Saruman, the White Hand", whose: Whose::Yours, which: Which::Subtypes(&["Goblin", "Orc"]), when: While::Always },
+    W4cRuxaGrant { card: "A Realm Reborn", whose: Whose::YourOthers, which: Which::Any, when: While::Always },
+    W4cRuxaGrant { card: "Adriana, Captain of the Guard", whose: Whose::YourOthers, which: Which::Any, when: While::Always },
+    W4cRuxaGrant { card: "Pontiff of Blight", whose: Whose::YourOthers, which: Which::Any, when: While::Always },
+    W4cRuxaGrant { card: "Titania, Proud Pummeler", whose: Whose::YourOthers, which: Which::Any, when: While::Always },
+    W4cRuxaGrant { card: "Skyhunter Strike Force", whose: Whose::YourOthers, which: Which::Any, when: While::YouControlYourCommander },
+    W4cRuxaGrant { card: "Cayth, Famed Mechanist", whose: Whose::YourOthers, which: Which::Nontokens, when: While::Always },
+    W4cRuxaGrant { card: "Feline Sovereign", whose: Whose::YourOthers, which: Which::Subtypes(&["Cat"]), when: While::Always },
+    W4cRuxaGrant { card: "Herald of Hoofbeats", whose: Whose::YourOthers, which: Which::Subtypes(&["Knight"]), when: While::Always },
+    W4cRuxaGrant { card: "Folk Hero", whose: Whose::OwnedByYou, which: Which::Commanders, when: While::Always },
+    W4cRuxaGrant { card: "Haunted One", whose: Whose::OwnedByYou, which: Which::Commanders, when: While::Always },
+    W4cRuxaGrant { card: "Crypt Sliver", whose: Whose::Everyones, which: Which::Subtypes(&["Sliver"]), when: While::Always },
+    W4cRuxaGrant { card: "Hibernation Sliver", whose: Whose::Everyones, which: Which::Subtypes(&["Sliver"]), when: While::Always },
+    W4cRuxaGrant { card: "Necrotic Sliver", whose: Whose::Everyones, which: Which::Subtypes(&["Sliver"]), when: While::Always },
+    W4cRuxaGrant { card: "Goblin King", whose: Whose::EveryonesOthers, which: Which::Subtypes(&["Goblin"]), when: While::Always },
+    W4cRuxaGrant { card: "Zombie Master", whose: Whose::EveryonesOthers, which: Which::Subtypes(&["Zombie"]), when: While::Always },
 ];
 
 fn grants_of(name: &str) -> impl Iterator<Item = &'static W4cRuxaGrant> + '_ {
@@ -443,6 +481,7 @@ impl Game {
             While::YourEndStep => self.active == p && self.step == Step::End,
             While::ClassLevel(n) => self.class_level(a) >= n,
             While::KindCounters(n) => o.kind_counters >= n,
+            While::YouControlYourCommander => self.lpj_controls_commander(p),
         };
         if !when {
             return false;

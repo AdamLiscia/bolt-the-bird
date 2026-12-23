@@ -663,6 +663,16 @@ const OTHERS_GAIN: &[&str] = &[
     "Urza's Saga",
 ];
 
+/// The words are there, but they give no creature an ability: double strike is a `Keywords` bit
+/// (Equipment), its own bushido, "if it didn't have decayed", artifacts that aren't creatures.
+const GIVES_NONE: &[&str] = &[
+    "Brass Knuckles",
+    "Dan Lewis",
+    "Fumiko the Lowblood",
+    "Gavel of the Righteous",
+    "Wilhelt, the Rotcleaver",
+];
+
 /// A card (or face) that says creatures have or gain an ability that isn't a `Keywords` bit is in
 /// `GRANTS` (has) or in one of the lists above (gains). A card added later that fails here needs, for
 /// "have", a row in bolt-core game/w4c_ruxa.rs `GRANTS`; for "gain", a line in `w4c_ruxa_gained` if
@@ -684,7 +694,8 @@ fn every_card_that_gives_creatures_abilities_is_known() {
         }
         for (name, text) in texts {
             for who in givers(text, false) {
-                if !not_about_creatures(name, &who) && !GRANTS.iter().any(|g| g.card == name) {
+                let known = GRANTS.iter().any(|g| g.card == name) || GIVES_NONE.contains(&name);
+                if !not_about_creatures(name, &who) && !known {
                     missing.push(format!("GRANTS: {name}: {who} has ..."));
                 }
             }
@@ -821,6 +832,11 @@ fn rows_for_some_creatures_count_only_for_those() {
         ("Kataki, War's Wage", "Phyrexian Walker"),
         ("Cybermen Squadron", "Phyrexian Walker"),
         ("Colonel Autumn", "Yargle, Glutton of Urborg"),
+        ("Flowering of the White Tree", "Yargle, Glutton of Urborg"),
+        ("Locutus of Borg", "Phyrexian Walker"),
+        ("Goblin King", "Swab Goblin"),
+        ("Feline Sovereign", "Savannah Lions"),
+        ("Herald of Hoofbeats", "Embereth Shieldbreaker // Battle Display"),
         (
             "Titan of Eternal Fire",
             "Embereth Shieldbreaker // Battle Display",
@@ -839,7 +855,14 @@ fn rows_for_some_creatures_count_only_for_those() {
     h.objects[bears.0 as usize].counters = 1;
     assert!(!h.w4c_ruxa_has_no_abilities(bears));
     assert_eq!(size(&h, bears), (3, 3)); // the counter's, no longer Ruxa's
-                                         // Sorcerer Class: from level 2.
+                                         // Skyhunter Strike Force: only while you control your commander (lieutenant).
+    let mut h = g.clone();
+    put(&mut h, 0, "Skyhunter Strike Force");
+    assert!(h.w4c_ruxa_has_no_abilities(bears));
+    let commander = h.commanders[0].unwrap();
+    h.move_card(commander, Zone::Battlefield);
+    assert!(!h.w4c_ruxa_has_no_abilities(bears));
+    // Sorcerer Class: from level 2.
     let mut h = g.clone();
     let class = put(&mut h, 0, "Sorcerer Class");
     assert!(h.w4c_ruxa_has_no_abilities(bears));
