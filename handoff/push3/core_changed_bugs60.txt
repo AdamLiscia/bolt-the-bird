@@ -58,3 +58,11 @@ Vash, Freelance Archaeologist	bugs60: once it has left and come back, "once each
 Vivi Ornitier	bugs60: once it has left and come back, "once each turn" starts again
 Wall of Roots	bugs60: once it has left and come back, "once each turn" starts again
 Well Rested	bugs60: once it has left and come back, "once each turn" starts again
+Captain Michael Burnham	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
+Jake Sisko, War Correspondent	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
+Nissa, Leyline Tamer	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
+Rose Room Treasurer	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
+Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
+Severance Priest	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
+Skyclave Apparition	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card
+Venom Connoisseur	bugs60: a source that has left and is not back keeps its count of resolutions or its exiled card

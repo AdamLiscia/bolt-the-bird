@@ -5,6 +5,9 @@
 //! - "Once each turn": `Object::once_each_turn`, `Object::activated_turn`, `Object::exerted_turn` and
 //!   the modes of `Game::modes_chosen` are gone as it enters. What the old one had done is kept for its
 //!   abilities still on the stack ([`Game::w4bugs60_once`]).
+//! - "If this is the second time this ability has resolved this turn", and "the exiled card": lane
+//!   bugs39 keeps the old object's. One that has left but isn't back still has them itself
+//!   ([`Game::w4bugs60_is_back`]).
 
 use super::*;
 

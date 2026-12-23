@@ -575,3 +575,57 @@ fn a_blinked_monument_to_endurance_has_all_its_modes() {
         assert_eq!(modes(&mut g), 3, "{n} seats");
     }
 }
+
+// ---------------------------------------------------------------- 2. the second time it has resolved
+
+/// Jake Sisko: "Whenever a land you control enters, you gain 1 life. If this is the second time this
+/// ability has resolved this turn, investigate." The times of the object it came from count, whether
+/// that is there, only gone, or back as a new object with times of its own.
+#[test]
+fn the_second_resolution_is_the_old_objects() {
+    supported("Jake Sisko, War Correspondent");
+    for n in [2, 4] {
+        for reply in ["", "Murder", "Scrollshift"] {
+            let mut g = multi(n);
+            let jake = put(&mut g, 0, "Jake Sisko, War Correspondent");
+            let plains = named(&g, 0, "Plains");
+            cast_until_there(&mut g, "Ghostly Flicker", jake, aim(plains[..2].to_vec()));
+            assert_eq!(on_stack(&g, jake), 2, "two lands entered");
+            while on_stack(&g, jake) > 1 || g.pending != Pending::Priority(0) {
+                act(&mut g, Action::PassPriority);
+            }
+            if !reply.is_empty() {
+                respond(&mut g, reply, aim(vec![jake]));
+            }
+            settle(&mut g);
+            assert_eq!(life(&g)[0], 42);
+            assert_eq!(tokens(&g, 0, "Clue").len(), 1, "{n} seats, {reply:?}");
+            if reply == "Scrollshift" {
+                for clues in [1, 2] {
+                    let land = put_land(&mut g);
+                    assert_eq!(on_stack(&g, jake), 1, "{land:?}");
+                    settle(&mut g);
+                    assert_eq!(
+                        tokens(&g, 0, "Clue").len(),
+                        clues,
+                        "{n} seats: the new one's own times"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Seat 0's Rampant Growth puts a land onto the battlefield; what that triggers is on the stack.
+fn put_land(g: &mut Game) -> ObjId {
+    let growth = hand(g, 0, "Rampant Growth");
+    act(g, Action::Cast(growth));
+    while g.obj(growth).zone != Zone::Graveyard || g.pending != Pending::Priority(0) {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    growth
+}

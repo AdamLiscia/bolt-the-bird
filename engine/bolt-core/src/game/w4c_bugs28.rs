@@ -287,7 +287,7 @@ impl Game {
     /// "if this is the first time this ability has resolved this turn". Each object that a card
     /// becomes counts its own (CR 400.7).
     pub(super) fn w4bugs39_resolutions(&mut self, item: &StackItem) -> u32 {
-        let (turn, new) = (self.turn, self.w4bugs28_source_is_new(item));
+        let (turn, new) = (self.turn, self.w4bugs60_is_back(item)); // not only gone (lane bugs60)
         let o = self.obj_mut(item.source);
         let count = if new {
             &mut o.w4bugs39_last.resolved
@@ -305,7 +305,7 @@ impl Game {
     /// has left keeps it until it's back.
     pub(super) fn w4bugs39_linked_card(&self, item: &StackItem) -> Option<ObjId> {
         let o = self.obj(item.source);
-        if self.w4bugs28_source_is_new(item) {
+        if self.w4bugs28_source_is_new(item) && self.w4bugs60_is_back(item) {
             o.w4bugs39_last.linked
         } else {
             o.linked_card
