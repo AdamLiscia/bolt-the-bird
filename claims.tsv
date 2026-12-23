@@ -10304,7 +10304,6 @@ Vengeful Regrowth	tokens	2026-12-23 15:55:51
 Gylwain, Casting Director	tokens	2026-12-23 15:55:51
 Nettling Nuisance	tokens	2026-12-23 15:55:51
 Replicating Ring	tokens	2026-12-23 15:55:51
-Wharf Infiltrator	tokens	2026-12-23 15:55:51
 Squad Commander	tokens	2026-12-23 15:55:51
 T'Chaka, Venerable King	looks2	2026-12-23 15:55:52
 Mole Module	looks2	2026-12-23 15:55:52
@@ -11171,7 +11170,6 @@ Shields of Velis Vel	pc15	2026-12-23 16:39:45
 Master of Predicaments	pc15	2026-12-23 16:39:45
 Careful Cultivation	ready4	2026-12-23 16:41:28
 Budoka Gardener // Dokai, Weaver of Life	flip	2026-12-23 16:42:17
-Skeleton Crew	cmdr1	2026-12-23 16:46:33
 Archangel Avacyn	cmdr1	2026-12-23 16:46:33
 Genestealer Patriarch	cmdr1	2026-12-23 16:46:33
 Master Warcraft	ones4	2026-12-23 16:47:28
@@ -11228,7 +11226,6 @@ Kolvori, God of Kinship // The Ringhart Crest	fill7	2026-12-23 16:54:39
 Curse of the Swine	targets2	2026-12-23 16:54:51
 Guff Rewrites History	targets2	2026-12-23 16:54:51
 Smelting Vat	targets2	2026-12-23 16:54:51
-The Girl in the Fireplace	tokcards2	2026-12-23 16:54:53
 Dinosaurs on a Spaceship	tokcards2	2026-12-23 16:54:53
 The Moment	tokcards2	2026-12-23 16:54:53
 Time Beetle	tokcards2	2026-12-23 16:54:54
@@ -11246,3 +11243,11 @@ Bribe Taker	fill9	2026-12-23 16:57:45
 Contractual Safeguard	fill9	2026-12-23 16:57:45
 Agent's Toolkit	fill9	2026-12-23 16:57:45
 Gwafa Hazid, Profiteer	fill9	2026-12-23 16:57:45
+The Girl in the Fireplace	fill10	2026-12-23 17:23:47
+Skeleton Crew	last7	2026-12-23 17:23:57
+Wharf Infiltrator	last7	2026-12-23 17:23:57
+Rise from the Wreck	skipslots	2026-12-23 17:24:42
+Chaotic Transformation	skipslots	2026-12-23 17:24:42
+Don & Leo, Problem Solvers	skipslots	2026-12-23 17:24:42
+The Spot, Living Portal	skipslots	2026-12-23 17:24:42
+Fang-Druid Summoner	skipslots	2026-12-23 17:24:42
