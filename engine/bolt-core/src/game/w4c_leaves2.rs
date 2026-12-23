@@ -151,8 +151,9 @@ pub struct W4cLvState {
     /// What `YouOrYoursTargetedByOpponent` triggers are about (their amount is the place here): the
     /// spell or ability, and the highest place on the stack it can have.
     targeting: Vec<(StackItem, usize)>,
-    /// `W4cLvAsk::PayOrCountered`: the cost, and the entry's place on the stack.
-    paying: Option<(ManaCost, usize)>,
+    /// `W4cLvAsk::PayOrCountered`: the cost, and which of `targeting` it's about. (Not its place on the
+    /// stack: other entries leave it with a player who concedes meanwhile.)
+    paying: Option<(ManaCost, i32)>,
     /// `W4cLvAsk::WhoChoosesTarget`: who gets priority afterwards.
     chooser_then: PlayerId,
     /// Mana from Treasures in players' pools.
@@ -746,7 +747,7 @@ impl Game {
                 if self.items.iter().rposition(|i| i.source == against) == Some(at) {
                     return self.ask(payer, Decision::PayOrCountered { cost, against });
                 }
-                self.w4lv.paying = Some((cost, at));
+                self.w4lv.paying = Some((cost, item.amount));
                 self.w4clv_ask(payer, against, W4cLvAsk::PayOrCountered);
             }
             W4cLvEffect::CounterAbility { slot, destroy } => {
@@ -957,12 +958,12 @@ impl Game {
                 self.w4clv_sacrifices(k);
             }
             (W4cLvAsk::PayOrCountered, a) => {
-                let Some((cost, at)) = self.w4lv.paying.take() else {
+                let Some((cost, n)) = self.w4lv.paying.take() else {
                     return;
                 };
                 if a == Action::Yes {
                     self.pay_mana(player, &cost, None);
-                } else {
+                } else if let Some(at) = self.w4clv_locate(n) {
                     self.w4clv_counter(at);
                 }
             }
