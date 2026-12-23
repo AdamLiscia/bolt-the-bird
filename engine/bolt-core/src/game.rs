@@ -10084,16 +10084,21 @@ impl Game {
                     .unwrap_or(0);
                 self.enter_add_counters(id, mv as i32);
             }
+            // Types as it is on the battlefield, changeling and Maskwood Nexus included (CR 614.12, 702.73a).
             // Giada: each other Angel you control enters with a counter per Angel already there.
             let controller = self.obj(id).controller;
             let bonus: i32 = self
                 .permanents(controller)
                 .filter(|&x| x != id)
-                .filter_map(|x| self.def_of(x).other_subtype_enter_bonus)
-                .filter(|&sub| self.has_base_subtype(id, sub))
+                .filter_map(|x| {
+                    self.def_of(x)
+                        .other_subtype_enter_bonus
+                        .filter(|_| !self.lost_abilities(x))
+                })
+                .filter(|&sub| self.has_subtype(id, sub))
                 .map(|sub| {
                     self.permanents(controller)
-                        .filter(|&x| x != id && self.has_base_subtype(x, sub))
+                        .filter(|&x| x != id && self.has_subtype(x, sub))
                         .count() as i32
                 })
                 .sum();
@@ -10101,16 +10106,24 @@ impl Game {
             let flat = self
                 .permanents(controller)
                 .filter(|&x| x != id)
-                .filter_map(|x| self.def_of(x).subtype_enters_with_counter)
-                .filter(|&sub| self.has_base_subtype(id, sub))
+                .filter_map(|x| {
+                    self.def_of(x)
+                        .subtype_enters_with_counter
+                        .filter(|_| !self.lost_abilities(x))
+                })
+                .filter(|&sub| self.has_subtype(id, sub))
                 .count() as i32;
             // Grumgully: "Each other non-Human creature you control enters with an additional +1/+1
             // counter on it."
             let non = if self.types_of(id).creature {
                 self.permanents(controller)
                     .filter(|&x| x != id)
-                    .filter_map(|x| self.def_of(x).other_non_subtype_enters_with_counter)
-                    .filter(|&sub| !self.has_base_subtype(id, sub))
+                    .filter_map(|x| {
+                        self.def_of(x)
+                            .other_non_subtype_enters_with_counter
+                            .filter(|_| !self.lost_abilities(x))
+                    })
+                    .filter(|&sub| !self.has_subtype(id, sub))
                     .count() as i32
             } else {
                 0
