@@ -95,8 +95,7 @@ pub struct W4cGaps4State {
     piles: Vec<(PlayerId, ObjId, u8)>,
     /// How many basic lands each player may still search for.
     searches: Vec<(PlayerId, u8)>,
-    /// What's on offer for `Attacker` and `CopyTarget`, and the one picked.
-    options: Vec<ObjId>,
+    /// The permanent picked for `Attacker` or `CopyTarget`.
     picked: Option<ObjId>,
 }
 
@@ -149,7 +148,7 @@ impl Game {
             }
             W4cGaps4Effect::SacrificePicked => {
                 let q = self.w4c_gaps4.at;
-                if let Some(x) = self.w4c_gaps4.picked.take().filter(|_| !self.has_left(q)) {
+                if let Some(x) = self.w4c_gaps4.picked.take().filter(|&x| self.w4c_gaps4_has(q, x)) {
                     self.w4cmass_leave(vec![x], Zone::Graveyard);
                     self.sacrificed(x, q);
                 }
@@ -167,15 +166,11 @@ impl Game {
             }
             W4cGaps4Effect::CopyForAnotherOpponent => {
                 self.w4c_gaps4.picked = None;
-                let Some(spell) = self.w4c_gaps4_spell(item) else {
-                    return;
-                };
-                let options = self.w4c_gaps4_could_target(&spell, p, item.amount as PlayerId);
+                let options = self.w4c_gaps4_copy_options(item);
                 self.w4c_gaps4_queue(W4cGaps4Effect::CopyForPicked);
                 if options.len() < 2 {
                     self.w4c_gaps4.picked = options.first().copied();
                 } else {
-                    self.w4c_gaps4.options = options;
                     self.w4c_gaps4_question(src, p, W4cGaps4Ask::CopyTarget);
                 }
             }
@@ -198,6 +193,11 @@ impl Game {
     fn w4c_gaps4_question(&mut self, source: ObjId, player: PlayerId, ask: W4cGaps4Ask) {
         let why = LpPbWhy::W4cGaps4Pick(ask);
         self.ask(player, Decision::LpPbAsk { source, player, why });
+    }
+
+    /// Whether `q` controls permanent `x`.
+    fn w4c_gaps4_has(&self, q: PlayerId, x: ObjId) -> bool {
+        self.obj(x).zone == Zone::Battlefield && self.obj(x).controller == q
     }
 
     // ---- Eye of Doom ----
@@ -316,20 +316,22 @@ impl Game {
 
     // ---- Wing Shards ----
 
+    /// The attacking creatures `q` could sacrifice.
+    fn w4c_gaps4_attackers(&self, q: PlayerId) -> Vec<ObjId> {
+        let attackers = self.combat.iter().flat_map(|c| c.attackers.iter().copied());
+        attackers
+            .filter(|&x| self.w4c_gaps4_has(q, x) && self.types_of(x).creature && !self.cant_be_sacrificed(x))
+            .collect()
+    }
+
     fn w4c_gaps4_attacker(&mut self, src: ObjId, q: PlayerId) {
-        let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
-        let mine = |x: ObjId| self.obj(x).zone == Zone::Battlefield && self.obj(x).controller == q;
-        let options: Vec<ObjId> = attackers
-            .into_iter()
-            .filter(|&x| mine(x) && self.types_of(x).creature && !self.cant_be_sacrificed(x))
-            .collect();
+        let options = self.w4c_gaps4_attackers(q);
         self.w4c_gaps4.at = q;
         self.w4c_gaps4.picked = None;
         self.w4c_gaps4_queue(W4cGaps4Effect::SacrificePicked);
         if options.len() < 2 {
             self.w4c_gaps4.picked = options.first().copied();
         } else {
-            self.w4c_gaps4.options = options;
             self.w4c_gaps4_question(src, q, W4cGaps4Ask::Attacker);
         }
     }
@@ -358,6 +360,15 @@ impl Game {
             .rfind(|i| i.kind == StackKind::Spell && i.source == card);
         let cast = self.cast_snapshots.iter().rfind(|i| i.source == card);
         on_stack.or(cast).cloned()
+    }
+
+    /// What the copy for Magmarch's trigger `item` could target now: `amount` is the opponent whose
+    /// permanent the spell targets.
+    fn w4c_gaps4_copy_options(&self, item: &StackItem) -> Vec<ObjId> {
+        let spell = self.w4c_gaps4_spell(item);
+        spell.map_or(Vec::new(), |s| {
+            self.w4c_gaps4_could_target(&s, item.controller, item.amount as PlayerId)
+        })
     }
 
     /// The nonland permanents of `q`'s opponents other than `not` that `spell` could target, were it
@@ -532,9 +543,23 @@ impl Game {
         else {
             return;
         };
-        if ask == W4cGaps4Ask::ChoosingOpponent && slot == W4cGaps4Slot::AnOpponent {
+        if ask == W4cGaps4Ask::ChoosingOpponent {
+            if slot == W4cGaps4Slot::AnOpponent {
+                self.decision = None;
+                self.w4c_gaps4_opponent_again();
+            }
+            return;
+        }
+        let answerable = match ask {
+            W4cGaps4Ask::Pile(x) => self.w4c_gaps4_has(self.w4c_gaps4.at, x),
+            _ => !self.w4c_gaps4_legal(ask).is_empty(),
+        };
+        if !answerable && self.resolving.is_some() {
             self.decision = None;
-            self.w4c_gaps4_opponent_again();
+            self.continue_resolving();
+            if let Some(q) = self.pending.player().filter(|&q| self.has_left(q)) {
+                self.give_priority(q);
+            }
         }
     }
 
@@ -550,8 +575,14 @@ impl Game {
                 (0..=used.unwrap_or(0).min(2)).map(Action::Mode).collect()
             }
             W4cGaps4Ask::SearchBasics(_) => vec![Action::Yes, Action::No],
-            W4cGaps4Ask::Attacker | W4cGaps4Ask::CopyTarget => {
-                s.options.iter().copied().map(Action::Pick).collect()
+            W4cGaps4Ask::Attacker => {
+                let attackers = self.w4c_gaps4_attackers(s.at);
+                attackers.into_iter().map(Action::Pick).collect()
+            }
+            W4cGaps4Ask::CopyTarget => {
+                let trigger = self.resolving.as_ref().map(|r| &r.item);
+                let options = trigger.map_or(Vec::new(), |i| self.w4c_gaps4_copy_options(i));
+                options.into_iter().map(Action::Pick).collect()
             }
             W4cGaps4Ask::ChoosingOpponent => {
                 let next = self.choosing.as_ref().and_then(|c| {
