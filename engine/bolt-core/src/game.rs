@@ -5221,7 +5221,7 @@ impl Game {
         };
         // A resolved effect's colors (a manland's), else Kormus Bell's black; an Aura's set colors
         // come after.
-        let printed = match self.type_changes(id).filter_map(|c| c.colors).last() {
+        let printed = match self.type_changes(id).filter_map(|c| c.colors).next_back() {
             Some(c) => c,
             None if self.belled(id) => [false, false, true, false, false],
             None => printed,
@@ -6721,7 +6721,7 @@ impl Game {
         }
         let o = self.obj(id);
         let d = self.def_of(id);
-        if let Some(pt) = self.type_changes(id).filter_map(|c| c.base_pt).last() {
+        if let Some(pt) = self.type_changes(id).filter_map(|c| c.base_pt).next_back() {
             return pt; // Mirror Entity
         }
         if self.grpc.on {
@@ -17032,7 +17032,7 @@ impl Game {
         for o in self.objects.iter().filter(|o| o.zone != Zone::Gone) {
             let id = o.id;
             let in_play = matches!(o.zone, Zone::Battlefield | Zone::Stack);
-            if !self.types_of(id).creature && !(kindred && self.def_of(id).lp_pa.kindred) {
+            if !(self.types_of(id).creature || kindred && self.def_of(id).lp_pa.kindred) {
                 continue;
             }
             let printed = || self.def_of(id).subtypes.iter().cloned();
