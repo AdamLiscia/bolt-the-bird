@@ -223,6 +223,7 @@ impl Game {
     pub(super) fn flash_all(&self, p: PlayerId) -> bool {
         self.permanents(p).any(|x| self.def_of(x).grants_flash)
             || (!self.lppa.flash_turns.is_empty() && self.lppa.flash_turns.contains(&(p, self.turn)))
+            || (self.w4c_delay.on && self.w4c_delay_flash(p))
     }
 
     /// pool-grow (Necklace of Girion): `land` entered under `p`'s control; if it's a Forest, `p`'s

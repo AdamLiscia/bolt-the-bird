@@ -170,6 +170,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane delay: delayed triggers about a creature, player and amount (game/w4c_delay.rs).
+pub mod w4c_delay;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -3642,6 +3644,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core lane delay's state: game/w4c_delay.rs.
+    pub w4c_delay: w4c_delay::W4cDelayState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4150,6 +4154,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_delay: w4c_delay::W4cDelayState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4361,6 +4366,7 @@ impl Game {
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
+        self.w4c_delay_note_def(def); // game/w4c_delay.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
     }
 
@@ -9182,6 +9188,9 @@ impl Game {
         let dies = from == Zone::Battlefield && to == Zone::Graveyard;
         if self.w3ch.on && from == Zone::Battlefield && to != Zone::Battlefield {
             self.w3ch_left(id, to, last_controller); // game/w3c_h.rs
+        }
+        if self.w4c_delay.on && dies {
+            self.w4c_delay_died(id); // game/w4c_delay.rs
         }
         if dies && !self.grpd.paragon.is_empty() {
             self.grpd_paragon_died(id, last_controller); // Serra Paragon's granted trigger (game/gr_pd.rs)
@@ -19369,6 +19378,9 @@ impl Game {
                     self.w3cf_attacks_declared(); // battalion, training (game/w3c_f.rs)
                 }
                 self.attack_triggers_again(before);
+                if self.w4c_delay.on {
+                    self.w4c_delay_attackers_declared(); // game/w4c_delay.rs
+                }
                 self.passes = 0;
                 self.give_priority(self.active);
             }
@@ -20636,6 +20648,9 @@ impl Game {
         }
         self.spells_cast[p] += 1;
         self.lppd_spell_cast(p); // Archway of Innovation: the next spell (game/lp_pd.rs)
+        if self.w4c_delay.on {
+            self.w4c_delay_spell_cast(&item); // the next spell (game/w4c_delay.rs)
+        }
         self.w3cd_spell_cast(&item); // the next spell's discount (game/w3c_d.rs)
         self.s13_spell_cast(p, card); // Approach of the Second Sun
         self.lpgu_spell_cast(p, card); // Ethersworn Canonist's count (game/lp_gu.rs)
@@ -35653,6 +35668,7 @@ impl Game {
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
+            Effect::LaneW4cDelay(e) => self.w4c_delay_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
@@ -40630,6 +40646,9 @@ impl Game {
             }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        if self.w4c_delay.on {
+            self.w4c_delay_turn_began(active); // game/w4c_delay.rs
+        }
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
@@ -41128,6 +41147,9 @@ impl Game {
                 }
                 if self.w3cf.on {
                     self.w3cf_end_step(); // encore (game/w3c_f.rs)
+                }
+                if self.w4c_delay.on {
+                    self.w4c_delay_end_step(); // game/w4c_delay.rs
                 }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
@@ -41948,6 +41970,9 @@ impl Game {
                     }
                 }
             }
+        }
+        if self.w4c_delay.on {
+            self.w4c_delay_combat_damage(events_before); // game/w4c_delay.rs
         }
         self.state_based_actions();
     }
