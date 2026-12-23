@@ -9075,6 +9075,9 @@ impl Game {
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
             return;
         }
+        if to == Zone::Battlefield {
+            self.w4c_cmdr2_entering(id); // Winter (game/w4c_cmdr2.rs)
+        }
         let before = self.triggered.len();
         if self.w3cf.on {
             self.w3cf_moved(id, from, to, last_controller); // celebration, revolt (game/w3c_f.rs)

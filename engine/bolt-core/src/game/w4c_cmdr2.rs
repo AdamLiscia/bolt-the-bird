@@ -47,8 +47,8 @@ pub enum W4cCmdr2Effect {
     /// them. If you do, put a permanent card from among them onto the battlefield with a finality
     /// counter on it." (Winter)
     ExileFourTypesPutOne,
-    /// The card Winter put onto the battlefield gets its finality counter.
-    FinalityOnReturned,
+    /// Winter's card has been put onto the battlefield, or it couldn't be.
+    ReturnedDone,
     /// "Untap each enchanted permanent you control." (Estrid)
     UntapEnchanted,
     /// "Create a [def] Aura token attached to [the target in slot 0]." (Estrid)
@@ -197,6 +197,16 @@ impl Game {
         self.triggered = waiting;
     }
 
+    /// `id` enters, before anything looks at it: Winter's card is put "onto the battlefield with a
+    /// finality counter on it".
+    pub(super) fn w4c_cmdr2_entering(&mut self, id: ObjId) {
+        if self.w4c_cmdr2.returned == Some(id) {
+            self.w4c_cmdr2.returned = None;
+            self.obj_mut(id).finality = true;
+            self.counter_put_on(id);
+        }
+    }
+
     // ---- effects ----
 
     pub(super) fn w4c_cmdr2_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cCmdr2Effect) {
@@ -295,14 +305,7 @@ impl Game {
                 let cards: Vec<(ObjId, PlayerId)> = cards.into_iter().map(|c| (c, p)).collect();
                 self.w4c_bugs8_return_all(&cards, Default::default(), &[]);
             }
-            W4cCmdr2Effect::FinalityOnReturned => {
-                if let Some(c) = self.w4c_cmdr2.returned.take() {
-                    if self.obj(c).zone == Zone::Battlefield {
-                        self.obj_mut(c).finality = true;
-                        self.counter_put_on(c);
-                    }
-                }
-            }
+            W4cCmdr2Effect::ReturnedDone => self.w4c_cmdr2.returned = None,
             W4cCmdr2Effect::EmblemWithActivated { def } => {
                 let emblem = self.add_card(p, def, Zone::Gone);
                 self.w4c_cmdr2.emblems.push(emblem);
@@ -346,14 +349,14 @@ impl Game {
         }
     }
 
-    /// It enters; an Aura attached to what `p` chooses (game/w4c_bugs8.rs), so the counter is the
-    /// next effect's.
+    /// It enters with its counter (`w4c_cmdr2_entering`); an Aura attached to what `p` chooses, which
+    /// may be asked first (game/w4c_bugs8.rs).
     fn w4c_cmdr2_put_exiled(&mut self, p: PlayerId, c: ObjId) {
         self.w4c_cmdr2.offered.clear();
         self.w4c_cmdr2.returned = Some(c);
         if let Some(r) = self.resolving.as_mut() {
             r.remaining
-                .push_front(Effect::LaneW4cCmdr2(W4cCmdr2Effect::FinalityOnReturned));
+                .push_front(Effect::LaneW4cCmdr2(W4cCmdr2Effect::ReturnedDone));
         }
         self.w4c_bugs8_return_all(&[(c, p)], Default::default(), &[]);
     }
