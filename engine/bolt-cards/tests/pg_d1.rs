@@ -3216,7 +3216,7 @@ fn pyromatics_is_copied_for_each_replicate_paid() {
     let life = g.players[1].life;
     act(&mut g, Action::CastX(p, 2)); // replicated twice: three in all
     act(&mut g, Action::Target(Target::Player(1)));
-    resolve_all(&mut g, &[]);
+    resolve_all(&mut g, &[Action::Target(Target::Player(1)); 2]); // each copy's target
     assert_eq!(g.players[1].life, life - 3);
 }
 
@@ -3317,6 +3317,7 @@ fn make_disappear_with_casualty_is_copied() {
     // The casualty trigger resolves into a copy.
     act(&mut g, Action::PassPriority);
     act(&mut g, Action::PassPriority);
+    act(&mut g, Action::Target(Target::Object(bolt))); // the copy's target, chosen now
     assert!(g.items.len() >= before, "a copy on the stack");
     for _ in 0..40 {
         if g.items.is_empty() && !matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_)) {
@@ -7192,7 +7193,7 @@ fn lofty_dreams_draws_and_gives_plus_two_and_flying() {
     let elf = put(&mut g, 0, "Fyndhorn Elves");
     let c = hand(&mut g, 0, "Lofty Dreams");
     let n = g.players[0].hand.len();
-    play(&mut g, c, false, &[obj(elf)], &[]);
+    play(&mut g, c, false, &[obj(elf)], &[Action::Yes]); // no convoke
     assert_eq!(g.players[0].hand.len(), n, "cast one, drew one");
     assert_eq!((g.power(elf), g.toughness(elf)), (3, 3));
     assert!(g.keywords(elf).has(Keywords::FLYING));

@@ -4142,6 +4142,12 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// "Change the target of" the spell or ability in `slot` (lane P, game/w3c_p.rs; Return
+    /// the Favor): as `ChangeTargets`, but it must be changed if it can be (CR 115.7a).
+    W3cPChangeTarget(u8),
+    /// Copy the spell or ability in `slot`, whoever controls it; you control the copy and may choose
+    /// new targets for it (lane P, game/w3c_p.rs; Return the Favor).
+    W3cPCopySpellOrAbility(u8),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
