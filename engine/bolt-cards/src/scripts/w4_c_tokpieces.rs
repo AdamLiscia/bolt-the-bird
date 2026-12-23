@@ -74,6 +74,10 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].crew = 2;
             },
         ),
+        // Two known limits. At most 12 targets are offered, even with a larger X (`UP_TO`; the engine's
+        // "up to X" pattern). And a target that this sorcery may target but a red Aura can't enchant
+        // (protection from enchantments, say) still gets its token, which then goes to the graveyard as
+        // a state-based action; by CR 303.4 it wouldn't be created.
         "Smoke Spirits' Aid" => s(
             &["For each of up to X target creatures, create a red Aura enchantment token named Smoke Blessing attached to that creature. Those tokens have enchant creature and \"When enchanted creature dies, it deals 1 damage to its controller and you create a Treasure token.\""],
             |d, t| {
