@@ -306,7 +306,7 @@ fn prisoners_dilemma_choices_are_guessed() {
                 .map(|q| (q, word(s ^ (q == 2))))
                 .collect::<Vec<_>>()
         };
-        let could = |_| vec![SecretChoice::Word("silence"), SecretChoice::Word("snitch")];
+        let could = |_: PlayerId| vec![SecretChoice::Word("silence"), SecretChoice::Word("snitch")];
         guessed_from_everyone_else(&g, c, &votes(true), &votes(false), &could);
     }
 }
@@ -322,7 +322,9 @@ fn mob_verdict_votes_are_guessed() {
                 .collect::<Vec<_>>()
         };
         // "Another player".
-        let could = |q| (0..seats).filter(|&x| x != q).map(SecretChoice::Player).collect();
+        let could = |q: PlayerId| -> Vec<SecretChoice> {
+            (0..seats).filter(|&x| x != q).map(SecretChoice::Player).collect()
+        };
         guessed_from_everyone_else(&g, c, &votes(1), &votes(2), &could);
     }
 }
@@ -332,12 +334,12 @@ fn cirdans_votes_are_guessed() {
     for seats in [2, 4] {
         let mut g = table(seats);
         let c = hand(&mut g, 0, "Círdan the Shipwright");
-        let votes = |x| {
+        let votes = |x: PlayerId| {
             (0..seats - 1)
                 .map(|q| (q, Action::ChoosePlayer(x)))
                 .collect::<Vec<_>>()
         };
-        let could = |_| (0..seats).map(SecretChoice::Player).collect();
+        let could = |_: PlayerId| -> Vec<SecretChoice> { (0..seats).map(SecretChoice::Player).collect() };
         guessed_from_everyone_else(&g, c, &votes(1), &votes(0), &could);
     }
 }
@@ -348,7 +350,7 @@ fn truth_or_consequences_votes_are_guessed() {
         let mut g = table(seats);
         let c = hand(&mut g, 0, "Truth or Consequences");
         let votes = |m| (0..seats - 1).map(|q| (q, Action::Mode(m))).collect::<Vec<_>>();
-        let could = |_| vec![SecretChoice::Word("truth"), SecretChoice::Word("consequences")];
+        let could = |_: PlayerId| vec![SecretChoice::Word("truth"), SecretChoice::Word("consequences")];
         guessed_from_everyone_else(&g, c, &votes(0), &votes(1), &could);
     }
 }
@@ -362,7 +364,7 @@ fn wheel_of_misfortune_numbers_are_guessed() {
         let c = hand(&mut g, 0, "Wheel of Misfortune");
         let votes = |n| (0..seats - 1).map(|q| (q, Action::Amount(n))).collect::<Vec<_>>();
         let asked = mid_vote(&g, c, &[]).legal_actions();
-        let could = |_| {
+        let could = |_: PlayerId| {
             let number = |a: &Action| match *a {
                 Action::Amount(n) => SecretChoice::Number(n),
                 _ => panic!("{a:?}"),
@@ -381,7 +383,8 @@ fn maliks_first_choice_is_guessed() {
         let theirs: Vec<ObjId> = (0..3).map(|_| put(&mut g, 1, "Grizzly Bears")).collect();
         put(&mut g, 0, "Grizzly Bears");
         let c = hand(&mut g, 0, "Malik, Grim Manipulator");
-        let could = |_| theirs.iter().copied().map(SecretChoice::Object).collect();
+        let could =
+            |_: PlayerId| -> Vec<SecretChoice> { theirs.iter().copied().map(SecretChoice::Object).collect() };
         let votes = |i: usize| vec![(1, Action::Pick(theirs[i]))];
         guessed_from_everyone_else(&g, c, &votes(0), &votes(2), &could);
     }
