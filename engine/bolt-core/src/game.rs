@@ -3462,6 +3462,10 @@ pub struct Game {
     /// `spent_mana` for converge (`Game::colors_spent`).
     spent_mana_now: SpentMana,
     spent_mana: Vec<(ObjId, SpentMana)>,
+    /// What convoked or improvised for the spell being cast (its colors), each in place of one mana
+    /// (CR 702.51a, 702.126a), and a convoked spell's cost with them (game/w4c_bugs3.rs).
+    w4bugs3_convoked_now: Vec<[bool; 5]>,
+    w4bugs3_convoked: Vec<(ObjId, ManaCost, Vec<[bool; 5]>)>,
     /// Paradigm: (player, the exiled card, its zone change count in exile), one per player and name,
     /// from the first time that player resolved a spell with the name.
     pub paradigms: Vec<(PlayerId, ObjId, u32)>,
@@ -4028,6 +4032,8 @@ impl Game {
             spent_sources: Vec::new(),
             spent_mana_now: (Vec::new(), 0),
             spent_mana: Vec::new(),
+            w4bugs3_convoked_now: Vec::new(),
+            w4bugs3_convoked: Vec::new(),
             paradigms: Vec::new(),
             loyalty_uses: Vec::new(),
             colorless_protection_grants: Vec::new(),
@@ -20323,6 +20329,7 @@ impl Game {
         self.snow_paid = 0;
         self.colorless_paid = 0;
         self.paid_now.clear();
+        self.w4bugs3_convoked_now.clear();
         self.spent_mana_now = (Vec::new(), 0);
         self.treasure_spent.retain(|&x| x != card); // Alchemist's Talent: this cast's mana only
                                                     // Darksteel Monolith: its {0} is used up for the turn as the cost is paid.
@@ -20452,7 +20459,7 @@ impl Game {
             self.fire(p, When::YouCastGreenPermanent, None);
         }
         // Expend: "as you spend your Nth total mana to cast spells during a turn".
-        let spent = cost.mana_value();
+        let spent = self.w4bugs3_mana_spent(card, &cost); // not what was convoked (CR 702.51a)
         self.obj_mut(card).mana_spent = spent; // Mockingbird
                                                // Adamant's colorless count (CR 207.2c), for this cast of the card.
         self.colorless_spent.retain(|e| e.0 != card);
@@ -28346,6 +28353,9 @@ impl Game {
     /// have made its cost's colored pips plus `extra` (by color, WUBRG), each from a different
     /// source (a dual land pays as either of its colors, as its controller would choose).
     fn spent_could_include(&self, card: ObjId, extra: [u8; 5]) -> bool {
+        if let Some(yes) = self.w4bugs3_convoked_could_include(card, extra) {
+            return yes; // some of it was convoked (game/w4c_bugs3.rs)
+        }
         let Some((_, sources, pips)) = self.spent_sources.iter().find(|e| e.0 == card) else {
             return false;
         };

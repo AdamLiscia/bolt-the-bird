@@ -238,7 +238,7 @@ impl Game {
     /// colors don't count for converge. Which mana did which is the player's choice: the one that
     /// leaves the most colors, as in `mana::spent_colors`.
     pub(super) fn w4bugs3_paid_mana_spent(
-        &self,
+        &mut self,
         (p, spell): (PlayerId, PayFor),
         cost: &ManaCost,
         (used, bill): (&[ObjId], ManaCost),
@@ -255,6 +255,7 @@ impl Game {
                 own.push(all[i].1);
             }
         }
+        self.w4bugs3_convoked_now.extend(convoked.iter().copied());
         let mut filters = Vec::new();
         for (input, n) in made {
             let mine = (at..at + n).filter(|i| paid.contains(i));
@@ -269,7 +270,7 @@ impl Game {
     /// `cost` with the pip that a Devotee's mana pays ("{1}: Add {W}, {B}, or {G}.") turned into its
     /// {1}.
     pub(super) fn w4bugs3_direct_spent(
-        &self,
+        &mut self,
         (p, spell): (PlayerId, PayFor),
         cost: &ManaCost,
         fixed: &ManaCost,
@@ -290,6 +291,7 @@ impl Game {
             of.map(|u| *u.0).collect::<Vec<ManaSource>>()
         };
         let convoked: Vec<[bool; 5]> = part(true).iter().map(|m| m.colors).collect();
+        self.w4bugs3_convoked_now.extend(convoked.iter().copied());
         let filters: Vec<(ManaCost, Vec<ManaSource>)> = devotee
             .map(|c| {
                 let input = ManaCost {
@@ -304,14 +306,12 @@ impl Game {
     }
 
     /// Whether `id` paid by convoking, not with mana: "you may tap an untapped creature you control
-    /// rather than pay that mana" (CR 702.51a), so its color isn't one of the mana spent.
+    /// rather than pay that mana" (CR 702.51a), so its color isn't one of the mana spent. Improvise
+    /// says the same of an artifact (CR 702.126a).
     fn w4bugs3_convokes(&self, p: PlayerId, spell: PayFor, id: Option<ObjId>, m: &ManaSource) -> bool {
         id.is_some_and(|x| {
-            self.types_of(x).creature
-                && self
-                    .convoke_sources(p, None, spell)
-                    .iter()
-                    .any(|s| (s.0, &s.1) == (x, m))
+            let sources = self.convoke_sources(p, None, spell);
+            sources.iter().any(|s| (s.0, &s.1) == (x, m))
         })
     }
 
@@ -415,6 +415,37 @@ impl Game {
             return Some(paid);
         }
         w4bugs3_fair(cost, &plain, &feeds, &filters, (0..own).collect())
+    }
+
+    // ---- Item B: what was convoked isn't mana spent ----
+
+    /// The amount of mana spent to cast `card` for `cost`: all of it but what creatures convoked and
+    /// artifacts improvised, one mana each ("rather than pay that mana", CR 702.51a, 702.126a).
+    /// Remembers them for `w4bugs3_convoked_could_include`.
+    pub(super) fn w4bugs3_mana_spent(&mut self, card: ObjId, cost: &ManaCost) -> u32 {
+        self.w4bugs3_convoked.retain(|e| e.0 != card);
+        let convoked = std::mem::take(&mut self.w4bugs3_convoked_now);
+        let n = convoked.len() as u32;
+        if n > 0 {
+            self.w4bugs3_convoked.push((card, *cost, convoked));
+        }
+        cost.mana_value().saturating_sub(n)
+    }
+
+    /// `spent_could_include` for a spell that was partly convoked: whether the mana spent on it could
+    /// have made the colored pips that the creatures left, plus `extra`. `None`: it wasn't.
+    pub(super) fn w4bugs3_convoked_could_include(&self, card: ObjId, extra: [u8; 5]) -> Option<bool> {
+        let (_, cost, convoked) = self.w4bugs3_convoked.iter().find(|e| e.0 == card)?;
+        let (_, (pays, _)) = self.spent_mana.iter().find(|e| e.0 == card)?;
+        let units: Vec<ManaSource> = pays.iter().flat_map(|(_, u)| u.iter().copied()).collect();
+        let yes = w3c_p::convoke_ways(cost, convoked).iter().any(|(left, _)| {
+            let need = ManaCost {
+                colored: std::array::from_fn(|c| left.colored[c] + extra[c]),
+                ..ManaCost::default()
+            };
+            mana::pay(&need, &units).is_some()
+        });
+        Some(yes)
     }
 }
 

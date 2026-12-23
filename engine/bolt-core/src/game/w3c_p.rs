@@ -753,6 +753,7 @@ impl Game {
         }
         // What they paid is noted as the payer notes the creatures it convokes with.
         self.paid_now.extend(units.iter().copied());
+        self.w4bugs3_convoked_now.extend(units.iter().map(|m| m.colors));
         let only = self.w3cp.convoke_only.replace(Vec::new());
         self.pay_mana_for_inner(p, &left, exclude, spell);
         self.w3cp.convoke_only = only;
