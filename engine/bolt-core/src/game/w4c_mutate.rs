@@ -22,6 +22,13 @@
 //! card" finds all of them: [`Game::w4cmut_follow`] moves the rest along with the first, and
 //! [`Game::w4cmut_mirror`] gives them what the effect gave the first (a counter, haste, a permission).
 //!
+//! **Copies with exceptions or an end** (game/w3c_c.rs). What a permanent is when it merges, exceptions
+//! included, becomes its merged definition; the card is also added to what it will be once a temporary copy
+//! ends (`Game::w3cc_merged`). A new way to copy a permanent goes in `tests::WAYS`, which fails without it.
+//!
+//! **Its abilities once it's gone.** After it leaves, triggers on the stack and delayed ones are still the
+//! merged permanent's: [`Game::w4cmut_keep_abilities`] keeps them by number, from `W4C_MUTATE_KEPT` up.
+//!
 //! Every hook is behind [`W4cMutateState::on`] (a card with mutate exists in this game) or
 //! `Object::w4c_merged`, so any other game runs as before.
 
@@ -87,6 +94,9 @@ pub struct W4cMutateDefs {
     base: Arc<Vec<CardDef>>,
     merged: Vec<W4cMutateDef>,
 }
+
+/// Trigger numbers from here on are abilities in `W4cMutateState::kept`, not a definition's.
+pub(super) const W4C_MUTATE_KEPT: usize = 1 << 20;
 
 /// One merged definition.
 #[derive(Clone, Debug)]
@@ -219,6 +229,11 @@ pub struct W4cMutateState {
     order_then: PlayerId,
     /// The resolving spell has just merged.
     merged_now: bool,
+    /// Merged permanents that left, as they last were: (object, its zone-change count since, merged
+    /// definition). One entry per object.
+    left: Vec<(ObjId, u32, usize)>,
+    /// Abilities that delayed triggers of those kept: trigger number `W4C_MUTATE_KEPT + i` is entry `i`.
+    kept: Vec<Ability>,
 }
 
 /// `d` gains `m`'s abilities (CR 702.140e). A card with mutate has only triggers and keywords (tested
@@ -228,6 +243,7 @@ fn add_abilities(d: &mut CardDef, m: &CardDef) {
     d.triggers.extend(m.triggers.iter().cloned());
     d.activated.extend(m.activated.iter().cloned());
     d.statics.extend(m.statics.iter().cloned());
+    d.changeling |= m.changeling; // from a copy's exception
     d.mana_ext.w4c_mutate.mutate |= m.mana_ext.w4c_mutate.mutate;
 }
 
@@ -352,10 +368,9 @@ impl Game {
         }
         self.w4cmut_set_def(id, before);
         if let Some(i) = self.w4cmut_pile(id) {
+            // If it mutated while it was a copy, `before` has that card already (`w4cmut_merge`).
             self.w4cmut.piles[i].base = before;
-            if !self.w4cmut.piles[i].layers.is_empty() {
-                self.w4cmut_rebuild(i); // it mutated while it was a copy
-            }
+            self.w4cmut.piles[i].layers.clear();
             self.obj_mut(id).printed_def = None;
         }
     }
@@ -364,17 +379,33 @@ impl Game {
     fn w4cmut_rebuild(&mut self, i: usize) {
         let p = &self.w4cmut.piles[i];
         let host = p.host;
-        let mut d = self.defs[p.base].clone();
-        let mut top = self.defs.split(p.base).0;
-        let mut face: Option<CardDef> = match (&p.face, self.defs.merged_at(p.base)) {
+        let d = self.w4cmut_build(p.base, p.face.as_ref(), &p.layers);
+        let def = self.w4cmut_new_def(d);
+        self.w4cmut_set_def(host, def);
+    }
+
+    /// Definition `base` (face down: `face`) once each of `layers` has merged with it.
+    fn w4cmut_build(
+        &self,
+        base: usize,
+        face: Option<&Arc<CardDef>>,
+        layers: &[(usize, bool)],
+    ) -> W4cMutateDef {
+        let mut d = self.defs[base].clone();
+        let mut top = self.defs.split(base).0;
+        let mut face: Option<CardDef> = match (face, self.defs.merged_at(base)) {
             (Some(f), _) => Some((**f).clone()),
             (None, Some(m)) => m.face_down.as_deref().cloned(),
             (None, None) => None,
         };
-        for &(card, on_top) in &p.layers {
+        for &(card, on_top) in layers {
             let m = &self.defs[card];
+            // CR 731.2i: a merged permanent isn't a double-faced permanent, but transforming it turns
+            // each double-faced card in it that can transform. Its abilities are then the ones on that
+            // card's other face (CR 702.140e); under another card, nothing else about it changes, as
+            // the rest is the topmost card's (CR 731.2a).
             if let Some(back) = d.back.as_mut() {
-                add_abilities(back, m); // CR 731.2i
+                add_abilities(back, m);
                 if on_top {
                     take_characteristics(back, m);
                 }
@@ -388,13 +419,54 @@ impl Game {
                 add_abilities(f, m);
             }
         }
-        self.defs.merged.push(W4cMutateDef {
+        W4cMutateDef {
             top,
             def: Arc::new(d),
             face_down: face.map(Arc::new),
-        });
-        let def = self.defs.len() + self.defs.merged.len() - 1;
-        self.w4cmut_set_def(host, def);
+        }
+    }
+
+    fn w4cmut_new_def(&mut self, d: W4cMutateDef) -> usize {
+        self.defs.merged.push(d);
+        self.defs.len() + self.defs.merged.len() - 1
+    }
+
+    /// Definition `def` as the copy exceptions of `form` (`W3cObj::form`, game/w3c_c.rs) make it.
+    fn w4cmut_formed(&mut self, def: usize, form: u32) -> usize {
+        if form == 0 {
+            return def;
+        }
+        let d = W4cMutateDef {
+            top: self.w4cmut_top(def),
+            def: Arc::clone(&self.w3cc.forms[form as usize - 1]),
+            face_down: None,
+        };
+        self.w4cmut_new_def(d)
+    }
+
+    /// `def` with these exceptions once `card` has merged with it: for what a permanent goes back to
+    /// when a copy effect older than the merge ends.
+    pub(super) fn w4cmut_joined(&mut self, def: usize, form: u32, card: usize, on_top: bool) -> usize {
+        let base = self.w4cmut_formed(def, form);
+        let d = self.w4cmut_build(base, None, &[(card, on_top)]);
+        self.w4cmut_new_def(d)
+    }
+
+    /// The card in the pool that `def` is, or the top one of a merged definition.
+    pub(super) fn w4cmut_top(&self, def: usize) -> usize {
+        self.defs.split(def).0
+    }
+
+    /// `w4cmut_or`, also for a permanent that has just died: as it last was (CR 608.2h).
+    pub(super) fn w4cmut_last(&self, id: ObjId, def: usize) -> usize {
+        let zcc = self.obj(id).zcc;
+        let left = self.w4cmut.left.iter().find(|l| l.0 == id && l.1 == zcc);
+        left.map_or_else(|| self.w4cmut_or(id, def), |l| l.2)
+    }
+
+    /// The ability a delayed trigger of a merged permanent that has left kept (`W4C_MUTATE_KEPT`).
+    pub(super) fn w4cmut_kept(&self, n: usize) -> &Ability {
+        &self.w4cmut.kept[n - W4C_MUTATE_KEPT]
     }
 
     // ---- Casting -----------------------------------------------------------------------------
@@ -421,7 +493,9 @@ impl Game {
             }
             W4cMutateFilter::HasMutate => self.def_of(x).mana_ext.w4c_mutate.mutate,
             W4cMutateFilter::TotalPower(max) => {
-                // While choosing, `x` isn't among the targets yet; on resolution it is.
+                // While choosing, `x` isn't among the targets yet; on resolution it is. Over the total
+                // then, each of them is illegal, which is Nethroi's ruling (2020-04-17): "the entire
+                // selection of targets is illegal and nothing is returned to the battlefield."
                 let others: i32 = item
                     .targets
                     .iter()
@@ -500,7 +574,22 @@ impl Game {
             return;
         };
         self.w4cmut.merged_now = true;
+        // A copy with exceptions (game/w3c_c.rs), of the spell or of what it mutates onto: they're
+        // copiable values, so they're part of what merges (CR 707.9b).
         let card = self.w4cmut_def(spell);
+        let card = self.w4cmut_formed(card, self.obj(spell).w3cc.form);
+        let form = self.obj(host).w3cc.form;
+        if form > 0 {
+            let def = self.w4cmut_def(host);
+            let def = self.w4cmut_formed(def, form);
+            self.w4cmut_set_def(host, def);
+            self.obj_mut(host).w3cc.form = 0;
+            if let Some(i) = self.w4cmut_pile(host) {
+                let p = &mut self.w4cmut.piles[i];
+                (p.base, p.face) = (def, None);
+                p.layers.clear();
+            }
+        }
         let part = if copy {
             // CR 707.10f, 731.2d: a copy of the spell becomes a token that's part of the permanent.
             let id = self.add_card(by, card, Zone::Gone);
@@ -562,6 +651,15 @@ impl Game {
             p.face = None;
         }
         self.w4cmut_rebuild(i);
+        // The copy effects it's under are older: `card` stays when they end (CR 613.7a).
+        let mut until_eot = std::mem::take(&mut self.copy_until_eot);
+        for e in until_eot.iter_mut().filter(|e| e.0 == host) {
+            e.2 = self.w4cmut_joined(e.2, 0, card, on_top);
+        }
+        self.copy_until_eot = until_eot;
+        if self.w3cc.on {
+            self.w3cc_merged(host, card, on_top);
+        }
         let o = self.obj_mut(host);
         o.printed_def = None;
         if on_top {
@@ -606,6 +704,16 @@ impl Game {
         let commander = self.is_commander(part) && !self.is_commander(host);
         if !commander && !(host_token && !self.is_token(part)) {
             return;
+        }
+        // `part` is another card from here on: nothing that remembered the one it was (exiled with a
+        // permanent, then cast from there) may find it. Lists with a zone-change count can't, as
+        // `part` has just changed zones (CR 400.7); neither can its spell's targets on the stack.
+        self.links.retain(|l| l.2 != part);
+        self.hand_links.retain(|l| l.2 != part);
+        for o in &mut self.objects {
+            if o.linked_card == Some(part) {
+                o.linked_card = None;
+            }
         }
         let own = self.obj(part).def;
         // A melded permanent's own card is in lane X's list (game/lp_x.rs).
@@ -663,12 +771,19 @@ impl Game {
                 self.trigger_snapshots.push((id, zcc, n, a));
                 self.triggered[k].source_zcc = Some(zcc);
             }
+            self.w4cmut.left.retain(|l| l.0 != id);
+            self.w4cmut.left.push((id, zcc, v));
         }
+        let was = self.obj(id).w4c_merged;
         let pile = self.w4cmut.piles.remove(i);
         let o = self.obj_mut(id);
         o.def = pile.home;
         o.w4c_merged = None;
         o.printed_def = None;
+        (o.w3cc.form, o.w3cc.mine) = (0, false);
+        if let Some(v) = was {
+            self.w4cmut_keep_abilities(id, zcc, v);
+        }
         let to = match to {
             Zone::Gone | Zone::Stack | Zone::Battlefield | Zone::Left => Zone::Exile, // never
             // The host went to the command zone; the rest would still have been exiled.
@@ -696,6 +811,89 @@ impl Game {
         if self.obj(id).zone == to && matches!(to, Zone::Graveyard | Zone::Exile) {
             self.w4cmut_apart(id, others);
         }
+    }
+
+    /// The merged permanent `id` left (`zcc`: its count since) and is the card `home` again, whose
+    /// triggers may have other numbers than the definition `was` had: what's on the stack, and the
+    /// delayed triggers it made, keep the abilities they had (CR 603.7, 113.7a).
+    fn w4cmut_keep_abilities(&mut self, id: ObjId, zcc: u32, was: usize) {
+        let was = self.defs[was].triggers.clone();
+        let now = self.defs[self.obj(id).def].triggers.clone();
+        let old = zcc.wrapping_sub(1);
+        for i in &self.items {
+            let (StackKind::Trigger(n), true) = (i.kind, i.source == id && i.source_zcc == Some(old)) else {
+                continue;
+            };
+            let known = |e: &(ObjId, u32, usize, Ability)| (e.0, e.1, e.2) == (id, old, n);
+            if let (Some(t), false) = (was.get(n), self.trigger_snapshots.iter().any(known)) {
+                self.trigger_snapshots.push((id, old, n, t.ability.clone()));
+            }
+        }
+        let mut kept = std::mem::take(&mut self.w4cmut.kept);
+        let mut keep = |source: ObjId, n: &mut usize| {
+            if source == id && was.get(*n) != now.get(*n) {
+                if let Some(t) = was.get(*n) {
+                    kept.push(t.ability.clone());
+                    *n = W4C_MUTATE_KEPT + kept.len() - 1;
+                }
+            }
+        };
+        // Every list of delayed triggers: (source, trigger, ...).
+        for e in &mut self.delayed_on_attack {
+            keep(e.0, &mut e.1);
+        }
+        for e in &mut self.delayed_on_next_attack {
+            keep(e.0, &mut e.1);
+        }
+        for e in &mut self.copy_next_spell {
+            keep(e.0, &mut e.1);
+        }
+        for e in &mut self.copy_next_instant_sorcery {
+            keep(e.0, &mut e.1);
+        }
+        for e in &mut self.next_creature_spell {
+            keep(e.0, &mut e.1);
+        }
+        for e in &mut self.delayed_next_upkeep {
+            keep(e.0, &mut e.1);
+        }
+        for e in &mut self.lppb.destroy_at_end_of_combat {
+            keep(e.0, &mut e.1);
+        }
+        for e in &mut self.w3ch.end_of_combat {
+            keep(e.0, &mut e.1);
+        }
+        for e in &mut self.delayed_this_turn {
+            keep(e.1, &mut e.2);
+        }
+        for e in &mut self.dies_under_control {
+            keep(e.2, &mut e.3);
+        }
+        for e in &mut self.granted_combat_damage {
+            keep(e.2, &mut e.3);
+        }
+        for e in &mut self.granted_tapped {
+            keep(e.2, &mut e.3);
+        }
+        for e in &mut self.delayed_slot_to_graveyard {
+            keep(e.2, &mut e.3);
+        }
+        for e in &mut self.delayed_slot_dies {
+            keep(e.2, &mut e.3);
+        }
+        for e in &mut self.granted_attack {
+            keep(e.2, &mut e.3);
+        }
+        for e in &mut self.chosen_combat_damage {
+            keep(e.2, &mut e.3);
+        }
+        for e in &mut self.lppa.combat_damage_draws {
+            keep(e.2, &mut e.3);
+        }
+        for e in &mut self.token_linked_exile {
+            keep(e.4, &mut e.5);
+        }
+        self.w4cmut.kept = kept;
     }
 
     // ---- Finding every card (CR 731.3c) --------------------------------------------------------
@@ -1156,5 +1354,917 @@ impl Game {
                 self.entered_together(&entered);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::effect::{
+        GrowPdEffect, LpFEffect, LpGuEffect, LpPaEffect, LpPbEffect, LpPdEffect, LpUEffect, S16Effect,
+        SubsystemEffect, T8Effect, W3cCEffect, W3cFEffect, W3cObjs, W3cRider, W3cTokens, W3cUntil,
+    };
+    use std::collections::{BTreeMap, BTreeSet};
+
+    const LAND: usize = 0;
+    const HOST: usize = 1;
+    const MUT: usize = 2;
+    const OTHER: usize = 3;
+    const TOKEN: usize = 4;
+    const LEGEND: usize = 5;
+
+    /// Two seats, six lands each, seat 0's turn 3. `HOST` has deathtouch and a trigger, `MUT` flying,
+    /// mutate and another trigger.
+    fn game() -> Game {
+        let trigger = |when, e| crate::effect::Trigger {
+            when,
+            ability: Ability::new(vec![], vec![e]),
+        };
+        let mut host = CardDef::creature("Host", "{1}{G}", 2, 2, Keywords::DEATHTOUCH);
+        host.triggers = vec![trigger(When::Dies, Effect::OffspringCopy)];
+        let mut mutate = CardDef::creature("Mut", "{3}{G}", 4, 4, Keywords::FLYING);
+        mutate.mana_ext.w4c_mutate.mutate = true;
+        mutate.subtypes = vec!["Beast".to_string()];
+        let mutates = When::W4cMutate(W4cMutateWhen::Mutates);
+        mutate.triggers = vec![trigger(mutates, Effect::PhalanxCopies)];
+        let mut token = CardDef::creature("Token", "{1}", 1, 1, Keywords::NONE);
+        token.token = true;
+        let mut legend = CardDef::creature("Legend", "{1}{G}", 2, 2, Keywords::NONE);
+        legend.types.legendary = true;
+        let defs = Arc::new(vec![
+            CardDef::basic_land("Forest", crate::Color::Green),
+            host,
+            mutate,
+            CardDef::creature("Other", "{4}{G}", 5, 5, Keywords::NONE),
+            token,
+            legend,
+        ]);
+        let deck = [LAND; 40];
+        let options = CommanderOptions {
+            starting_life: 40,
+            auto_command_zone: [false; MAX_SEATS],
+        };
+        let mut g = Game::new_commander_seats(defs, &[&deck, &deck], &[&[LEGEND], &[LEGEND]], options, 1, 0);
+        g.auto_pass = false;
+        g.start_turn(3, 0);
+        for p in [0, 1] {
+            for _ in 0..6 {
+                put(&mut g, p, LAND);
+            }
+        }
+        g
+    }
+
+    fn put(g: &mut Game, p: PlayerId, def: usize) -> ObjId {
+        g.add_card(p, def, Zone::Battlefield)
+    }
+
+    fn chosen(g: &Game, x: ObjId) -> Chosen {
+        Chosen::Object(x, g.obj(x).zcc)
+    }
+
+    /// The spell `spell`, on the stack, resolves mutating onto `host`.
+    fn merge(g: &mut Game, host: ObjId, spell: ObjId, on_top: bool) {
+        let item = StackItem {
+            alt: true,
+            targets: vec![chosen(g, host)],
+            ..Game::casting(spell, 0)
+        };
+        g.resolving = Some(Resolving {
+            item,
+            legal: vec![true],
+            remaining: std::collections::VecDeque::new(),
+            acts: true,
+        });
+        g.w4cmut_merge(host, on_top);
+        g.resolving = None;
+        g.w4cmut.merged_now = false;
+        g.triggered.clear();
+    }
+
+    /// `Mut` on top of `Host`.
+    fn merged(g: &mut Game) -> ObjId {
+        let host = put(g, 0, HOST);
+        let spell = g.add_card(0, MUT, Zone::Stack);
+        merge(g, host, spell, true);
+        assert!(whole(g, host));
+        host
+    }
+
+    /// Whether `x` has everything `merged` has.
+    fn whole(g: &Game, x: ObjId) -> bool {
+        let d = g.def_of(x);
+        d.name == "Mut"
+            && d.keywords.has(Keywords::FLYING)
+            && d.keywords.has(Keywords::DEATHTOUCH)
+            && d.triggers.len() == 2
+    }
+
+    // ---- Every way to copy a permanent ---------------------------------------------------------
+
+    /// What a place that makes a copy copies.
+    #[derive(Clone, Copy, Debug)]
+    enum Copies {
+        /// A permanent: `exercise` runs it on a merged one.
+        Permanent,
+        /// A permanent, only through this other row, which `exercise` runs.
+        By(&'static str),
+        /// Never a permanent, for this reason.
+        No(&'static str),
+    }
+    use Copies::*;
+
+    /// Every place in the engine that makes a copy: the function, and in a function that's a list of
+    /// effects or decisions, which one. `every_way_to_copy_is_listed` reads the source and fails if one
+    /// is missing here. A new one that copies a permanent goes in as `Permanent`, with a case in
+    /// `exercise`, and takes its definition from `Game::w4cmut_or`.
+    const WAYS: &[(&str, Copies)] = &[
+        ("continue_resolving", No("a spell on the stack, never merged")),
+        (
+            "copy_attached_then_eight_same_name_wins",
+            By("run_effect/Effect::CopyAttachedThenEightSameNameWins"),
+        ),
+        (
+            "copy_each_creature_token",
+            By("run_effect/Effect::CopyEachCreatureTokenYouControl"),
+        ),
+        (
+            "copy_tokens_entered_this_turn",
+            By("run_effect/Effect::CopyTokensEnteredThisTurnIfBlessing"),
+        ),
+        (
+            "create_token",
+            No("a token's own definition; a populated one comes from `populate_copy`"),
+        ),
+        (
+            "decide/Decision::CopyOneFromGraveyardBatch",
+            No("a card in a graveyard"),
+        ),
+        (
+            "decide/Decision::DelinaAgain",
+            By("run_effect/Effect::DelinaRoll"),
+        ),
+        ("decide/Decision::EnterAsCopy", Permanent),
+        (
+            "decide/Decision::MayPayCopyAttachedElseToken",
+            By("run_effect/Effect::TokenCopyOfSlot"),
+        ),
+        ("decide/Decision::MirrormindCopies", By("token_copy_of")),
+        ("decide/Decision::MyriadCopy", By("myriad_copy")),
+        ("decide/Decision::ParadigmCast", No("a card in exile")),
+        ("decide/Decision::PickOneOf", By("lppa_tokens_become_copy")),
+        ("decide/Decision::Populate", By("populate_copy")),
+        ("delina_roll", By("run_effect/Effect::DelinaRoll")),
+        (
+            "destroy_then_two_half_copies",
+            By("run_effect/Effect::DestroyThenTwoHalfCopies"),
+        ),
+        ("exile_token_copy_black_zombie", No("a card in a graveyard")),
+        ("grpd_effect8/GrowPdEffect::YennaCopy", Permanent),
+        ("lpf_effect/LpFEffect::FirionCopy", Permanent),
+        (
+            "lpgu_effect/LpGuEffect::TokenCopyOfEachYourArtifactCreature",
+            Permanent,
+        ),
+        (
+            "lpp_effect/LpPEffect::ExileSlotBecomeCopy",
+            No("a card in a graveyard"),
+        ),
+        (
+            "lpp_effect/LpPEffect::LazavBecomesCopy",
+            No("a card in a graveyard"),
+        ),
+        (
+            "lppa_effect/LpPaEffect::BecomeCopyOfSlotUntilEotKeepName",
+            Permanent,
+        ),
+        ("lppa_tokens_become_copy", Permanent),
+        ("lppb_effect/LpPbEffect::CastCipherCopy", No("a card in exile")),
+        ("lppb_effect/LpPbEffect::GrowTargetPlayerCopiesSource", Permanent),
+        ("lppb_effect/LpPbEffect::SlotBecomesCopyEot", Permanent),
+        ("lppb_effect/LpPbEffect::SwarmToken", By("tapped_token_copies")),
+        ("lppb_effect/LpPbEffect::TokenCopyOfExtraRobot", Permanent),
+        ("lppd_effect/LpPdEffect::RatadrabikCopy", Permanent),
+        (
+            "lppd_effect/LpPdEffect::ReanimateThenOneOneCopyIfNonlegendary",
+            No("a card that has just entered"),
+        ),
+        ("lppd_one_one_copy", No("a card that has just entered")),
+        (
+            "lppd_ratadrabik_copy",
+            By("lppd_effect/LpPdEffect::RatadrabikCopy"),
+        ),
+        (
+            "lpu_copy_until_eot",
+            By("lpu_effect/LpUEffect::BecomeCopyOfSlotUntilEotArtifact"),
+        ),
+        ("lpu_decide/Decision::LpUScionSearch", No("a card in a graveyard")),
+        (
+            "lpu_effect/LpUEffect::BecomeCopyOfSlotUntilEotArtifact",
+            Permanent,
+        ),
+        ("mppc_siegebreaker", No("a card in exile")),
+        ("myriad_copy", Permanent),
+        (
+            "nonland_permanents_become_copy",
+            By("run_effect/Effect::YourNonlandPermanentsBecomeCopyOf"),
+        ),
+        (
+            "apply/Decision::GrowSacrificeArtifactsForCost",
+            No("a prepared creature's spell"),
+        ),
+        ("populate_copy", Permanent),
+        ("prepare_cast_copy", No("a prepared creature's spell")),
+        ("run_effect/Effect::BecomeCopyOfSlotUntilEot", Permanent),
+        ("run_effect/Effect::CastImprintedCopy", No("a card in exile")),
+        ("run_effect/Effect::CopyAttachedNonlegendaryHaste", Permanent),
+        ("run_effect/Effect::CopyAttachedThenEightSameNameWins", Permanent),
+        ("run_effect/Effect::CopyEachCreatureTokenYouControl", Permanent),
+        ("run_effect/Effect::CopyEachTokenYouControl", Permanent),
+        ("run_effect/Effect::CopyHasteDiesDrawSacrifice", Permanent),
+        (
+            "run_effect/Effect::CopyLinkedExileAttacking",
+            No("a card in exile"),
+        ),
+        ("run_effect/Effect::CopyToken", Permanent),
+        ("run_effect/Effect::CopyTokenTwiceIfSubtype", Permanent),
+        ("run_effect/Effect::CopyTokenX", Permanent),
+        (
+            "run_effect/Effect::CopyTokensEnteredThisTurnIfBlessing",
+            Permanent,
+        ),
+        ("run_effect/Effect::DelinaRoll", Permanent),
+        ("run_effect/Effect::DestroyThenTwoHalfCopies", Permanent),
+        (
+            "run_effect/Effect::EternalizeSelf",
+            No("the card exiled from a graveyard to pay for it"),
+        ),
+        ("run_effect/Effect::ExileCastCopyFree", No("a card in exile")),
+        (
+            "run_effect/Effect::ExileCastCopyFreeEachInstantSorcery",
+            No("a card in exile"),
+        ),
+        (
+            "run_effect/Effect::ExileMakeEnchantmentCopy",
+            No("a card in a graveyard"),
+        ),
+        (
+            "run_effect/Effect::ExileSlotTokenCopyBlackZombie4",
+            No("a card in a graveyard"),
+        ),
+        ("run_effect/Effect::InsectOrCopyWithSixLands", Permanent),
+        ("run_effect/Effect::OffspringCopy", Permanent),
+        ("run_effect/Effect::OthersBecomeCopyOfTarget", Permanent),
+        ("run_effect/Effect::PhalanxCopies", Permanent),
+        ("run_effect/Effect::Populate", By("populate_copy")),
+        ("run_effect/Effect::SourceBecomesCopyOfSlot", Permanent),
+        (
+            "run_effect/Effect::TappedTokenCopiesOfBatch",
+            By("tapped_token_copies"),
+        ),
+        ("run_effect/Effect::TargetPlayerCreatesTokenCopyOf", Permanent),
+        (
+            "run_effect/Effect::TokenCopyOfGraveyardCardArtifact",
+            No("a card in a graveyard"),
+        ),
+        ("run_effect/Effect::TokenCopyOfSlot", Permanent),
+        (
+            "run_effect/Effect::TokenCopyOfSlotNonlegendaryIfSubtype",
+            Permanent,
+        ),
+        ("run_effect/Effect::TokenCopyOfSlotOnceEachTurn", Permanent),
+        (
+            "run_effect/Effect::TokenCopyOfSourceArtifactIfNontoken",
+            Permanent,
+        ),
+        ("run_effect/Effect::UpkeepTokenCopyOfSource", Permanent),
+        ("run_effect/Effect::YourNonlandPermanentsBecomeCopyOf", Permanent),
+        ("s16_effect/S16Effect::ArtifactCopyExileOthers", Permanent),
+        (
+            "source_becomes_copy_of_slot",
+            By("run_effect/Effect::SourceBecomesCopyOfSlot"),
+        ),
+        ("subsystem_effect/SubsystemEffect::AttackingOneOneCopy", Permanent),
+        ("t8_effect/T8Effect::BecomeCopyOfSlotWithFlying", Permanent),
+        ("tapped_token_copies", Permanent),
+        (
+            "token_copy_nonlegendary_if_subtype",
+            By("run_effect/Effect::TokenCopyOfSlotNonlegendaryIfSubtype"),
+        ),
+        ("token_copy_of", Permanent),
+        (
+            "token_copy_of_graveyard_card_artifact",
+            No("a card in a graveyard"),
+        ),
+        ("token_copy_of_slot", By("run_effect/Effect::TokenCopyOfSlot")),
+        (
+            "upkeep_token_copy",
+            By("run_effect/Effect::UpkeepTokenCopyOfSource"),
+        ),
+        ("w3cc_apply", By("w3cc_effect/W3cCEffect::Become")),
+        ("w3cc_become", By("w3cc_effect/W3cCEffect::Become")),
+        ("w3cc_effect/W3cCEffect::Become", Permanent),
+        ("w3cc_effect/W3cCEffect::CastCopies", No("a card in exile")),
+        (
+            "w3cc_effect/W3cCEffect::CopySpell",
+            No("a spell on the stack, never merged"),
+        ),
+        ("w3cc_effect/W3cCEffect::Tempted", Permanent),
+        ("w3cc_effect/W3cCEffect::Tokens", Permanent),
+        ("w3cc_end", By("w3cc_effect/W3cCEffect::Become")),
+        ("w3cc_entered", By("w3cc_effect/W3cCEffect::Become")),
+        ("w3cc_show", By("w3cc_effect/W3cCEffect::Become")),
+        ("w3cc_spell_copy", No("a spell on the stack, never merged")),
+        ("w3cc_token_copies", By("w3cc_effect/W3cCEffect::Tokens")),
+        ("w3cc_tokens", By("w3cc_effect/W3cCEffect::Tokens")),
+        ("w3cf_copies", By("w3cf_effect/W3cFEffect::SquadCopies")),
+        ("w3cf_decide", By("w3cf_effect/W3cFEffect::CopyAttackingModified")),
+        ("w3cf_effect/W3cFEffect::CopyAttackingModified", Permanent),
+        (
+            "w3cf_effect/W3cFEffect::Encore",
+            No("the card exiled from a graveyard to pay for it"),
+        ),
+        ("w3cf_effect/W3cFEffect::SquadCopies", Permanent),
+        (
+            "w3cf_mirror_next",
+            By("w3cf_effect/W3cFEffect::CopyAttackingModified"),
+        ),
+        (
+            "w3cg_effect/W3cGEffect::ExileRandomPermanentTokenCopy",
+            No("a card in a graveyard"),
+        ),
+    ];
+
+    /// Functions that put in the cards of a game, or call one of `WAYS` in the course of play.
+    const NOT_WAYS: &[&str] = &["new", "new_commander_seats", "add_card"];
+
+    /// Reads of an object's `def` into a name that aren't for a copy of a permanent, besides those of
+    /// the rows above that say `No`: (function, why).
+    const OTHER_READS: &[(&str, &str)] = &[
+        ("determinize", "hidden cards change places"),
+        ("lpx_meld", "the melded card's own"),
+        ("w3cc_entered", "the card's own, for when it doesn't enter"),
+        (
+            "decide/Decision::EnterAsCopy",
+            "the card's own: what it may enter as",
+        ),
+    ];
+
+    /// The engine's source, a file at a time, without unit tests, comments and this lane's file.
+    fn source() -> Vec<(String, Vec<String>)> {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = vec![src.join("game.rs")];
+        for e in std::fs::read_dir(src.join("game")).expect("the lanes' files") {
+            files.push(e.expect("a file").path());
+        }
+        files.retain(|f| f.extension().is_some_and(|x| x == "rs") && !f.ends_with("w4c_mutate.rs"));
+        files.sort();
+        assert!(files.len() > 40, "{files:?}");
+        let read = |f: &std::path::PathBuf| {
+            let text = std::fs::read_to_string(f).expect("a source file");
+            let lines = text.lines().take_while(|l| !l.starts_with("mod tests"));
+            let lines = lines.map(str::trim).filter(|l| !l.starts_with("//"));
+            (f.display().to_string(), lines.map(str::to_string).collect())
+        };
+        files.iter().map(read).collect()
+    }
+
+    /// The function a line begins, if it does.
+    fn function(line: &str) -> Option<&str> {
+        let mut t = line;
+        for p in ["pub ", "pub(crate) ", "pub(super) ", "const "] {
+            t = t.strip_prefix(p).unwrap_or(t);
+        }
+        t.strip_prefix("fn ")?.split(['(', '<']).next()
+    }
+
+    /// The effect or decision whose case a line begins, if it does.
+    fn case(line: &str) -> Option<String> {
+        let mut t = line;
+        for p in ["| ", "if let ", "let ", "(", "d @ ", "("] {
+            t = t.strip_prefix(p).unwrap_or(t);
+        }
+        let (of, rest) = t.split_once("::")?;
+        let word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_');
+        let name = rest.split(|c: char| !(c.is_alphanumeric() || c == '_')).next()?;
+        let case = (of.ends_with("Effect") || of == "Decision") && word(of) && word(name);
+        case.then(|| format!("{of}::{name}"))
+    }
+
+    /// Each line of the source with its place, as `WAYS` names them.
+    fn places() -> Vec<(String, String)> {
+        let mut v = Vec::new();
+        for (_, lines) in source() {
+            let (mut name, mut of) = (String::new(), String::new());
+            for l in lines {
+                if let Some(f) = function(&l) {
+                    (name, of) = (f.to_string(), String::new());
+                    continue;
+                }
+                if let Some(c) = case(&l) {
+                    of = format!("/{c}");
+                }
+                v.push((format!("{name}{of}"), l));
+            }
+        }
+        v
+    }
+
+    #[test]
+    fn every_way_to_copy_is_listed() {
+        let listed: BTreeMap<&str, Copies> = WAYS.iter().copied().collect();
+        assert_eq!(listed.len(), WAYS.len(), "a row twice");
+        // What makes a copy: the two basic calls, and every function listed that uses them.
+        let calls: Vec<String> = ["add_card", "become_copy"]
+            .into_iter()
+            .chain(WAYS.iter().map(|w| w.0).filter(|w| !w.contains('/')))
+            .filter(|w| !["continue_resolving", "create_token", "w3cc_end", "w3cf_decide"].contains(w))
+            .map(|w| format!("self.{w}("))
+            .collect();
+        let places = places();
+        let mut found: BTreeSet<&str> = BTreeSet::new();
+        let mut basic: BTreeSet<&str> = BTreeSet::new();
+        let mut hooked: BTreeSet<&str> = BTreeSet::new();
+        for (at, l) in &places {
+            if NOT_WAYS.contains(&at.as_str()) {
+                continue;
+            }
+            if calls.iter().any(|c| l.contains(c)) {
+                found.insert(at);
+            }
+            if l.contains("self.add_card(") || l.contains("self.become_copy(") {
+                basic.insert(at);
+            }
+            if l.contains("w4cmut_") || l.contains("w3cc_copy_of(") {
+                hooked.insert(at);
+            }
+        }
+        let rows: BTreeSet<&str> = listed.keys().copied().collect();
+        let new: Vec<_> = found.difference(&rows).collect();
+        assert!(new.is_empty(), "new ways to copy, to add to `WAYS`: {new:?}");
+        // (`populate_copy` calls `create_token`; the read before it is checked below.)
+        let gone: Vec<_> = rows
+            .difference(&found)
+            .filter(|w| **w != "populate_copy")
+            .collect();
+        assert!(gone.is_empty(), "no longer in the source: {gone:?}");
+        for (&way, &copies) in &listed {
+            match copies {
+                No(_) => {}
+                // Given a definition by their callers, which are in the list themselves.
+                _ if ["w3cc_show", "w3cf_copies", "w3cc_token_copies"].contains(&way) => {}
+                By(_) | Permanent => assert!(
+                    !basic.contains(way) || hooked.contains(way),
+                    "{way} copies a permanent without `w4cmut_or`"
+                ),
+            }
+            if let By(other) = copies {
+                assert!(matches!(listed.get(other), Some(Permanent)), "{way}: {other}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_read_of_a_definition_to_copy_is_hooked() {
+        let places = places();
+        let mut raw = Vec::new();
+        for (k, (at, l)) in places.iter().enumerate() {
+            let read = l.starts_with("let ") && l.contains("self.obj(");
+            if !read || !(l.ends_with(".def;") || l.ends_with(".def);")) {
+                continue;
+            }
+            let next = places.get(k + 1).map_or("", |n| n.1.as_str());
+            let no = WAYS.iter().any(|w| w.0 == at && matches!(w.1, No(_)));
+            if !next.contains("w4cmut_") && !no && !OTHER_READS.iter().any(|r| r.0 == at) {
+                raw.push(format!("{at}: {l}"));
+            }
+        }
+        assert!(
+            raw.is_empty(),
+            "add `w4cmut_or` after these, or list them: {raw:#?}"
+        );
+    }
+
+    /// Runs the way to copy `way` on a merged permanent, and returns what became or was created as a
+    /// copy.
+    fn exercise(way: &str) -> (Game, Vec<ObjId>) {
+        let mut g = game();
+        let m = merged(&mut g);
+        let other = put(&mut g, 0, OTHER);
+        let slot = StackItem {
+            targets: vec![chosen(&g, m)],
+            x: 1,
+            ..Game::casting(other, 0)
+        };
+        let own = StackItem {
+            amount: 1,
+            ..Game::casting(m, 0)
+        };
+        let on_extra = StackItem {
+            extra: Some(m),
+            ..Game::casting(other, 0)
+        };
+        let run = |g: &mut Game, i: &StackItem, e: Effect| g.run_effect(i, &vec![true; i.targets.len()], e);
+        let mut seen = g.objects.len();
+        let mut became = Vec::new();
+        let (at_other, at_m) = (chosen(&g, other), (m, g.obj(m).zcc));
+        let name = way.rsplit("::").next().unwrap_or(way);
+        match name {
+            // ---- by name
+            "token_copy_of" => {
+                g.token_copy_of(0, m);
+            }
+            "populate_copy" => g.populate_copy(0, m),
+            "tapped_token_copies" => g.tapped_token_copies(0, vec![at_m]),
+            "myriad_copy" => {
+                g.combat = Some(Combat::default());
+                g.myriad_copy(0, m, 1);
+            }
+            "lppa_tokens_become_copy" => {
+                let token = put(&mut g, 0, TOKEN);
+                g.lppa_tokens_become_copy(0, m);
+                became.push(token);
+            }
+            "EnterAsCopy" => {
+                g.decision = Some(Decision::EnterAsCopy { card: other });
+                g.decide(0, Action::Pick(m));
+                became.push(other);
+            }
+            // ---- tokens
+            "OffspringCopy" => run(&mut g, &own, Effect::OffspringCopy),
+            "InsectOrCopyWithSixLands" => run(&mut g, &own, Effect::InsectOrCopyWithSixLands { def: TOKEN }),
+            "TokenCopyOfSourceArtifactIfNontoken" => {
+                run(&mut g, &own, Effect::TokenCopyOfSourceArtifactIfNontoken)
+            }
+            "UpkeepTokenCopyOfSource" => {
+                let kind = StackKind::UpkeepTokenCopy {
+                    zcc: at_m.1,
+                    def: g.w4cmut_def(m),
+                };
+                let item = StackItem { kind, ..own };
+                run(&mut g, &item, Effect::UpkeepTokenCopyOfSource);
+                assert!(whole(&g, ObjId(seen as u32)));
+                // It left before the trigger resolved: as it last was.
+                g.move_to(m, Zone::Exile);
+                run(&mut g, &item, Effect::UpkeepTokenCopyOfSource);
+                assert_eq!(g.objects.len(), seen + 2);
+            }
+            "PhalanxCopies" => {
+                let Chosen::Object(_, z) = at_other else {
+                    unreachable!()
+                };
+                g.obj_mut(m).paired_with = Some((other, z));
+                g.obj_mut(other).paired_with = Some(at_m);
+                run(&mut g, &own, Effect::PhalanxCopies);
+            }
+            "SquadCopies" => run(&mut g, &own, Effect::LaneW3cF(W3cFEffect::SquadCopies)),
+            "CopyAttackingModified" => {
+                g.obj_mut(m).counters = 1;
+                g.combat = Some(Combat {
+                    attackers: vec![m],
+                    ..Combat::default()
+                });
+                run(&mut g, &slot, Effect::LaneW3cF(W3cFEffect::CopyAttackingModified));
+            }
+            "CopyTokenTwiceIfSubtype" => {
+                let e = Effect::CopyTokenTwiceIfSubtype {
+                    slot: 0,
+                    sub: "Beast",
+                };
+                run(&mut g, &slot, e);
+                assert_eq!(g.objects.len(), seen + 2);
+            }
+            "CopyHasteDiesDrawSacrifice" => {
+                let e = Effect::CopyHasteDiesDrawSacrifice { slot: 0, trigger: 0 };
+                run(&mut g, &slot, e);
+            }
+            "CopyTokenX" => run(&mut g, &slot, Effect::CopyTokenX(0)),
+            "CopyEachTokenYouControl"
+            | "CopyEachCreatureTokenYouControl"
+            | "CopyTokensEnteredThisTurnIfBlessing" => {
+                g.city_blessing[0] = true;
+                g.token_copy_of(0, m);
+                seen = g.objects.len();
+                let e = match name {
+                    "CopyEachTokenYouControl" => Effect::CopyEachTokenYouControl,
+                    "CopyEachCreatureTokenYouControl" => Effect::CopyEachCreatureTokenYouControl,
+                    _ => Effect::CopyTokensEnteredThisTurnIfBlessing,
+                };
+                run(&mut g, &own, e);
+            }
+            "CopyToken" => {
+                let e = Effect::CopyToken {
+                    slot: Some(0),
+                    haste_and_sacrifice: false,
+                    extra_subtype: None,
+                };
+                run(&mut g, &slot, e);
+            }
+            "CopyAttachedNonlegendaryHaste" | "CopyAttachedThenEightSameNameWins" => {
+                g.obj_mut(other).attached_to = Some(at_m);
+                let e = match name {
+                    "CopyAttachedNonlegendaryHaste" => Effect::CopyAttachedNonlegendaryHaste,
+                    _ => Effect::CopyAttachedThenEightSameNameWins,
+                };
+                run(&mut g, &on_extra, e);
+            }
+            "TargetPlayerCreatesTokenCopyOf" => {
+                let item = StackItem {
+                    targets: vec![slot.targets[0], Chosen::Player(1)],
+                    ..slot
+                };
+                run(
+                    &mut g,
+                    &item,
+                    Effect::TargetPlayerCreatesTokenCopyOf { player: 1, slot: 0 },
+                );
+            }
+            "DestroyThenTwoHalfCopies" => {
+                run(&mut g, &slot, Effect::DestroyThenTwoHalfCopies(0));
+                assert_eq!(g.objects.len(), seen + 2);
+            }
+            "DelinaRoll" => run(&mut g, &slot, Effect::DelinaRoll(0)),
+            "TokenCopyOfSlot" => {
+                let e = Effect::TokenCopyOfSlot {
+                    slot: 0,
+                    subtype: None,
+                    nonlegendary: false,
+                };
+                run(&mut g, &slot, e);
+            }
+            "TokenCopyOfSlotNonlegendaryIfSubtype" => {
+                let e = Effect::TokenCopyOfSlotNonlegendaryIfSubtype {
+                    slot: 0,
+                    subtype: "Beast",
+                };
+                run(&mut g, &slot, e);
+            }
+            "TokenCopyOfSlotOnceEachTurn" => run(&mut g, &slot, Effect::TokenCopyOfSlotOnceEachTurn(0)),
+            "AttackingOneOneCopy" => run(
+                &mut g,
+                &slot,
+                Effect::Subsystem(SubsystemEffect::AttackingOneOneCopy(0)),
+            ),
+            "YennaCopy" => run(&mut g, &slot, Effect::GrowPd(GrowPdEffect::YennaCopy(0))),
+            "FirionCopy" => run(&mut g, &on_extra, Effect::LaneLpF(LpFEffect::FirionCopy)),
+            "TokenCopyOfEachYourArtifactCreature" => {
+                g.obj_mut(m).also_artifact = true;
+                run(
+                    &mut g,
+                    &slot,
+                    Effect::LaneLpGu(LpGuEffect::TokenCopyOfEachYourArtifactCreature),
+                );
+            }
+            "GrowTargetPlayerCopiesSource" => {
+                let item = StackItem {
+                    targets: vec![Chosen::Player(1)],
+                    ..own
+                };
+                run(
+                    &mut g,
+                    &item,
+                    Effect::LaneLpPb(LpPbEffect::GrowTargetPlayerCopiesSource(0)),
+                );
+            }
+            "TokenCopyOfExtraRobot" => run(
+                &mut g,
+                &on_extra,
+                Effect::LaneLpPb(LpPbEffect::TokenCopyOfExtraRobot),
+            ),
+            "RatadrabikCopy" => {
+                g.move_to(m, Zone::Graveyard);
+                assert_eq!(g.def_of(m).name, "Host");
+                run(&mut g, &on_extra, Effect::LaneLpPd(LpPdEffect::RatadrabikCopy));
+            }
+            "ArtifactCopyExileOthers" => run(
+                &mut g,
+                &slot,
+                Effect::LaneS16(S16Effect::ArtifactCopyExileOthers(0)),
+            ),
+            "Tokens" => run(&mut g, &slot, W3cTokens::of(W3cObjs::Slot(0)).effect()),
+            "Tempted" => {
+                g.tempt_who = vec![1];
+                run(&mut g, &slot, Effect::LaneW3cC(W3cCEffect::Tempted(0)));
+                assert_eq!(g.objects.len(), seen + 2);
+            }
+            // ---- becoming a copy
+            "BecomeCopyOfSlotUntilEot"
+            | "OthersBecomeCopyOfTarget"
+            | "SourceBecomesCopyOfSlot"
+            | "YourNonlandPermanentsBecomeCopyOf"
+            | "BecomeCopyOfSlotUntilEotKeepName"
+            | "BecomeCopyOfSlotUntilEotArtifact"
+            | "BecomeCopyOfSlotWithFlying"
+            | "Become" => {
+                let e = match name {
+                    "BecomeCopyOfSlotUntilEot" => Effect::BecomeCopyOfSlotUntilEot(0),
+                    "OthersBecomeCopyOfTarget" => Effect::OthersBecomeCopyOfTarget(0),
+                    "SourceBecomesCopyOfSlot" => Effect::SourceBecomesCopyOfSlot {
+                        slot: 0,
+                        keep_own: false,
+                    },
+                    "YourNonlandPermanentsBecomeCopyOf" => Effect::YourNonlandPermanentsBecomeCopyOf(0),
+                    "BecomeCopyOfSlotUntilEotKeepName" => {
+                        Effect::LaneLpPa(LpPaEffect::BecomeCopyOfSlotUntilEotKeepName(0))
+                    }
+                    "BecomeCopyOfSlotUntilEotArtifact" => {
+                        Effect::LaneLpU(LpUEffect::BecomeCopyOfSlotUntilEotArtifact(0))
+                    }
+                    "BecomeCopyOfSlotWithFlying" => Effect::LaneT8(T8Effect::BecomeCopyOfSlotWithFlying(0)),
+                    _ => become_slot(None, W3cUntil::EndOfTurn),
+                };
+                run(&mut g, &slot, e);
+                became.push(other);
+            }
+            "SlotBecomesCopyEot" => {
+                let item = StackItem {
+                    targets: vec![at_other, slot.targets[0]],
+                    ..slot
+                };
+                let e = LpPbEffect::SlotBecomesCopyEot {
+                    to: 0,
+                    of: 1,
+                    artifact: false,
+                    nonlegendary: false,
+                };
+                run(&mut g, &item, Effect::LaneLpPb(e));
+                became.push(other);
+            }
+            _ => panic!("{way} copies a permanent: give it a case here"),
+        }
+        let made = (seen..g.objects.len()).map(|n| ObjId(n as u32));
+        let made: Vec<ObjId> = made.filter(|&x| g.obj(x).zone == Zone::Battlefield).collect();
+        became.extend(made);
+        (g, became)
+    }
+
+    /// The source becomes a copy of the permanent in slot 0.
+    fn become_slot(rider: Option<W3cRider>, until: W3cUntil) -> Effect {
+        Effect::LaneW3cC(W3cCEffect::Become {
+            who: W3cObjs::Source,
+            of: W3cObjs::Slot(0),
+            rider,
+            until,
+        })
+    }
+
+    #[test]
+    fn every_way_to_copy_copies_all_of_a_merged_permanent() {
+        for &(way, copies) in WAYS {
+            if !matches!(copies, Permanent) {
+                continue;
+            }
+            let (g, made) = exercise(way);
+            assert!(made.iter().any(|&x| whole(&g, x)), "{way}: {made:?}");
+            for x in made {
+                let part = ["Host", "Mut"].contains(&g.def_of(x).name.as_str());
+                assert!(whole(&g, x) || !part, "{way}: {x:?} is only a part of it");
+                assert!(g.obj(x).def < g.defs.len(), "{way}: a number no card has");
+            }
+        }
+    }
+
+    // ---- Copy exceptions and durations (game/w3c_c.rs) -------------------------------------------
+
+    fn bird(d: &mut CardDef) {
+        d.keywords = d.keywords.with(Keywords::VIGILANCE);
+        d.subtypes.push("Bird".to_string());
+        (d.power, d.toughness) = (1, 1);
+    }
+
+    #[test]
+    fn a_copy_with_exceptions_of_a_merged_permanent_and_mutating_onto_one() {
+        let mut g = game();
+        let m = merged(&mut g);
+        let slot = StackItem {
+            targets: vec![chosen(&g, m)],
+            ..Game::casting(m, 0)
+        };
+        let n = g.objects.len();
+        let tokens = W3cTokens {
+            rider: Some(W3cRider(bird)),
+            ..W3cTokens::of(W3cObjs::Slot(0))
+        };
+        g.run_effect(&slot, &[true], tokens.effect());
+        let t = ObjId(n as u32);
+        assert!(whole(&g, t) && g.has_subtype(t, "Bird") && g.power(t) == 1);
+        assert!(whole(&g, m) && !g.has_subtype(m, "Bird") && g.power(m) == 4);
+        // Another card underneath: the exceptions are still there. On top: only the abilities.
+        let spell = g.add_card(0, MUT, Zone::Stack);
+        merge(&mut g, t, spell, false);
+        assert_eq!((g.power(t), g.def_of(t).triggers.len()), (1, 3));
+        assert!(g.has_subtype(t, "Bird") && g.keywords(t).has(Keywords::VIGILANCE));
+        let spell = g.add_card(0, MUT, Zone::Stack);
+        merge(&mut g, t, spell, true);
+        assert_eq!((g.power(t), g.def_of(t).triggers.len()), (4, 4));
+        assert!(!g.has_subtype(t, "Bird") && g.keywords(t).has(Keywords::VIGILANCE));
+    }
+
+    #[test]
+    fn a_card_that_merged_with_a_temporary_copy_stays_when_the_copy_ends() {
+        for until in [W3cUntil::EndOfTurn, W3cUntil::YourNextTurn] {
+            for on_top in [false, true] {
+                let mut g = game();
+                let host = put(&mut g, 0, HOST);
+                let other = put(&mut g, 0, OTHER);
+                let slot = StackItem {
+                    targets: vec![chosen(&g, other)],
+                    ..Game::casting(host, 0)
+                };
+                g.run_effect(&slot, &[true], become_slot(None, until));
+                assert_eq!(g.def_of(host).name, "Other");
+                let spell = g.add_card(0, MUT, Zone::Stack);
+                merge(&mut g, host, spell, on_top);
+                let name = if on_top { "Mut" } else { "Other" };
+                assert_eq!(g.def_of(host).name, name);
+                assert!(!g.keywords(host).has(Keywords::DEATHTOUCH));
+                g.w3cc_cleanup();
+                g.w3cc_turn_began(0);
+                let name = if on_top { "Mut" } else { "Host" };
+                assert_eq!(g.def_of(host).name, name);
+                let k = g.keywords(host);
+                assert!(k.has(Keywords::DEATHTOUCH) && k.has(Keywords::FLYING));
+                assert_eq!(g.obj(host).printed_def, None);
+                g.move_to(host, Zone::Exile);
+                assert_eq!(
+                    (g.def_of(host).name.as_str(), g.def_of(spell).name.as_str()),
+                    ("Host", "Mut")
+                );
+                assert_eq!(g.obj(spell).zone, Zone::Exile);
+            }
+        }
+    }
+
+    #[test]
+    fn a_merged_permanent_is_itself_again_after_copies_of_both_kinds() {
+        let mut g = game();
+        let m = merged(&mut g);
+        let other = put(&mut g, 0, OTHER);
+        let slot = StackItem {
+            targets: vec![chosen(&g, other)],
+            ..Game::casting(m, 0)
+        };
+        g.run_effect(&slot, &[true], Effect::BecomeCopyOfSlotUntilEot(0));
+        g.run_effect(
+            &slot,
+            &[true],
+            become_slot(Some(W3cRider(bird)), W3cUntil::YourNextTurn),
+        );
+        assert_eq!((g.def_of(m).name.as_str(), g.power(m)), ("Other", 1));
+        g.w3cc_cleanup();
+        assert_eq!((g.def_of(m).name.as_str(), g.power(m)), ("Other", 1));
+        g.w3cc_turn_began(0);
+        assert!(whole(&g, m));
+        assert_eq!((g.obj(m).printed_def, g.obj(m).w3cc.form), (None, 0));
+    }
+
+    // ---- Which card an id is ---------------------------------------------------------------------
+
+    #[test]
+    fn abilities_already_made_stay_their_own_when_the_identity_moves() {
+        let mut g = game();
+        let host = put(&mut g, 0, HOST);
+        // A trigger of `Host`'s on the stack, and one it delayed.
+        g.push_item(StackItem {
+            kind: StackKind::Trigger(0),
+            ..Game::casting(host, 0)
+        });
+        g.delayed_next_upkeep.push((host, 0, 0, 3));
+        g.delayed_this_turn.push((When::YouGainLife, host, 0, 0, 3));
+        let commander = g.add_card(0, MUT, Zone::Stack);
+        g.commanders[0] = Some(commander);
+        merge(&mut g, host, commander, true);
+        assert_eq!(g.commanders[0], Some(host), "the permanent is the commander");
+        g.move_to(host, Zone::Graveyard);
+        assert_eq!(
+            (g.def_of(host).name.as_str(), g.def_of(commander).name.as_str()),
+            ("Mut", "Host")
+        );
+        let hosts = &g.defs[HOST].triggers[0].ability;
+        assert_eq!(g.ability_of(&g.items[0]), hosts);
+        for n in [g.delayed_next_upkeep[0].1, g.delayed_this_turn[0].2] {
+            let item = StackItem {
+                kind: StackKind::Trigger(n),
+                ..Game::casting(host, 0)
+            };
+            assert_eq!(g.ability_of(&item), hosts);
+        }
+    }
+
+    #[test]
+    fn an_old_exile_link_does_not_find_another_card() {
+        let mut g = game();
+        let (host, source) = (put(&mut g, 0, HOST), put(&mut g, 0, OTHER));
+        let commander = g.add_card(0, MUT, Zone::Stack);
+        g.commanders[0] = Some(commander);
+        // It was exiled with `source`, and cast from there.
+        g.links.push((source, 0, commander));
+        g.obj_mut(source).linked_card = Some(commander);
+        merge(&mut g, host, commander, false);
+        assert_eq!(g.obj(source).linked_card, None);
+        g.move_to(host, Zone::Exile);
+        assert_eq!(g.obj(commander).zone, Zone::Exile);
+        g.move_to(source, Zone::Graveyard);
+        assert_eq!(g.obj(commander).zone, Zone::Exile, "Host wasn't exiled with it");
     }
 }

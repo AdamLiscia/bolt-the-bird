@@ -342,6 +342,7 @@ impl Game {
         match e {
             W3cFEffect::SquadCopies => {
                 let def = self.obj(item.source).def;
+                let def = self.w4cmut_or(item.source, def); // merged
                 self.last_created.clear();
                 let ids = self.w3cf_copies(p, def, item.amount, |_| {});
                 self.last_created = ids;
@@ -1364,6 +1365,7 @@ impl Game {
         let mut made = Vec::new();
         for (c, q, at) in all {
             let def = self.obj(c).def;
+            let def = self.w4cmut_or(c, def); // merged
             let token = self.add_card(p, def, Zone::Hand);
             let copy_token = !self.defs[def].token;
             self.obj_mut(token).copy_token = copy_token;

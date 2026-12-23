@@ -240,6 +240,14 @@ impl Game {
         if o.face_down {
             return (o.def, Some(self.def_of(id).clone())); // CR 708.2: a 2/2 with no name
         }
+        let whole; // a merged permanent is copied whole (game/w4c_mutate.rs)
+        let o = match o.w4c_merged {
+            Some(def) => {
+                whole = Object { def, ..o.clone() };
+                &whole
+            }
+            None => o,
+        };
         let mut d = match self.w3cc_ungained(o.w3cc.form) {
             0 => None,
             n => Some(self.w3cc_form_def(n).clone()),
@@ -380,6 +388,7 @@ impl Game {
     /// The form of what another lane's effect is making `id` a copy of card `of` from: the target or
     /// trigger's object with that card and an exception.
     fn w3cc_copied_form(&self, id: ObjId, of: usize) -> u32 {
+        let of = self.w4cmut_top(of); // game/w4c_mutate.rs
         let named = self
             .w3cc
             .copying
@@ -968,6 +977,7 @@ impl Game {
                     }
                     None => self.obj(id).def, // unreachable: the base was just opened
                 };
+                let printed = self.w4cmut_top(printed); // game/w4c_mutate.rs
                 self.w3cc_show(id, def, form, Flags::default());
                 self.obj_mut(id).printed_def = Some(printed);
             }
@@ -1014,12 +1024,22 @@ impl Game {
             mine: o.w3cc.mine,
             flags: now,
         };
+        let base = Base {
+            def: self.w4cmut_or(id, base.def), // merged
+            ..base
+        };
         // Another lane's until-end-of-turn copy it already has: under it is what it was before.
         let before = self
             .copy_until_eot
             .iter()
             .find(|e| e.0 == id && e.1 == zcc)
             .map(|e| e.2);
+        let base = Base {
+            printed: base
+                .printed
+                .filter(|&d| before.is_none_or(|b| d != self.w4cmut_top(b))), // merged
+            ..base
+        };
         if let Some(before) = before {
             self.w3cc.layers.push(Layer {
                 id,
@@ -1064,6 +1084,7 @@ impl Game {
             let mut held = Vec::new();
             if !self.w3cc.bases.iter().any(|b| b.id == id && b.zcc == zcc) {
                 if let Some(n) = self.copy_until_eot.iter().rposition(|e| {
+                    let e = &(e.0, e.1, self.w4cmut_top(e.2)); // game/w4c_mutate.rs
                     e.0 == id && e.1 == zcc && e.2 == self.obj(id).def && self.obj(id).printed_def.is_none()
                 }) {
                     held.push(self.copy_until_eot.remove(n));
@@ -1083,6 +1104,37 @@ impl Game {
             Flags::default().put(self.obj_mut(id));
         }
         self.obj_mut(id).w3cc.form = form;
+    }
+
+    /// The permanent `id` merged with `card` (game/w4c_mutate.rs). That's newer than every copy effect
+    /// it has here, so `card` is part of what it is once they end (CR 613.7a, 731.2a).
+    pub(super) fn w3cc_merged(&mut self, id: ObjId, card: usize, on_top: bool) {
+        let zcc = self.obj(id).zcc;
+        // The new top card's characteristics replace the exceptions to the old one's.
+        let flags = |f: Flags| match on_top {
+            true => Flags {
+                lost_soulbond: f.lost_soulbond,
+                sacrifice_when_targeted: f.sacrifice_when_targeted,
+                upkeep_copy_token: f.upkeep_copy_token,
+                ..Flags::default()
+            },
+            false => f,
+        };
+        let mut layers = std::mem::take(&mut self.w3cc.layers);
+        for l in layers.iter_mut().filter(|l| l.id == id && l.zcc == zcc) {
+            l.def = self.w4cmut_joined(l.def, l.form, card, on_top);
+            l.form = 0;
+            l.flags = flags(l.flags);
+        }
+        self.w3cc.layers = layers;
+        let mut bases = std::mem::take(&mut self.w3cc.bases);
+        for b in bases.iter_mut().filter(|b| b.id == id && b.zcc == zcc) {
+            b.def = self.w4cmut_joined(b.def, b.form, card, on_top);
+            b.form = 0;
+            b.flags = flags(b.flags);
+            b.printed = None; // which card it is, its pile knows
+        }
+        self.w3cc.bases = bases;
     }
 
     /// Ends the copy effects `done` picks: the latest one left shows, else what the permanent was.
@@ -1170,6 +1222,8 @@ impl Game {
         let o = self.obj(id);
         let (zcc, printed, was, mine) = (o.zcc, o.printed_def, o.w3cc, o.w3cc.mine);
         let last = (printed.is_some() || was.form > 0).then(|| (zcc - 1, o.def, was.form));
+        let merged = o.w4c_merged.map(|k| (zcc - 1, k, was.form)); // game/w4c_mutate.rs
+        let last = merged.or(last);
         let mut kept = Vec::new();
         if printed.is_some() && mine {
             for mut t in std::mem::take(&mut self.triggered) {
@@ -1479,6 +1533,7 @@ impl Game {
                 o.def = def;
                 o.printed_def = Some(own);
                 o.w3cc.form = form;
+                self.w4cmut_set_def(card, def); // merged
             } else {
                 self.w3cc_apply(card, def, form, None);
                 if let Some(l) = self.def_of(card).loyalty {

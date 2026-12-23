@@ -4575,7 +4575,7 @@ impl Game {
     #[inline]
     pub fn def_of(&self, id: ObjId) -> &CardDef {
         let o = self.obj(id);
-        if let Some(k) = o.w4c_merged {
+        if let Some(k) = o.w4c_merged.filter(|_| o.w3cc.form == 0) {
             if let Some(d) = self.defs.w4cmut_face(k, o.face_down, o.transformed) {
                 return d; // a merged permanent, or a copy of one (game/w4c_mutate.rs)
             }
@@ -11060,6 +11060,9 @@ impl Game {
                     .find(|e| e.0 == item.source && Some(e.1) == item.source_zcc && e.2 == n);
                 if let Some(e) = copied {
                     return mode_of(&e.3, item.mode);
+                }
+                if n >= w4c_mutate::W4C_MUTATE_KEPT {
+                    return mode_of(self.w4cmut_kept(n), item.mode); // game/w4c_mutate.rs
                 }
                 let printed = &self.defs[self.obj(item.source).def];
                 let trigger = def
@@ -20795,6 +20798,7 @@ impl Game {
             for mut t in new {
                 t.extra = Some(card); // "that spell" (Sarkhan's Unsealing)
                 let cond = match t.kind {
+                    StackKind::Trigger(n) if n >= w4c_mutate::W4C_MUTATE_KEPT => None, // delayed
                     StackKind::Trigger(n) => self.def_of(t.source).triggers[n].ability.condition.clone(),
                     _ => None,
                 };
@@ -30649,7 +30653,7 @@ impl Game {
                 }
             }
             Effect::TransformSelf => {
-                let d = &self.defs[self.obj(src).def];
+                let d = &self.defs[self.w4cmut_def(src)]; // merged: any of its cards (game/w4c_mutate.rs)
                 if self.obj(src).zone == Zone::Battlefield && d.back.is_some() {
                     let o = self.obj_mut(src);
                     o.transformed = !o.transformed;

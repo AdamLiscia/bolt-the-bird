@@ -1491,3 +1491,203 @@ fn random_four_seat_games_lose_and_duplicate_no_card() {
     }
     assert!(mutated > 20 && split > 5, "{mutated} merged, {split} came apart");
 }
+
+/// Nethroi's ruling (2020-04-17): "If the power of the target creature cards change while in your
+/// graveyard, most likely because one has a characteristic-defining ability that defines a * in its power,
+/// the total power of the creatures may become greater than 10. If this happens, the entire selection of
+/// targets is illegal and nothing is returned to the battlefield."
+#[test]
+fn nethroi_returns_nothing_if_the_total_power_rises_over_ten() {
+    for rises in [false, true] {
+        let mut g = game2();
+        let bear = put(&mut g, 0, BEAR);
+        let victim = put(&mut g, 0, BEAR);
+        let six = graveyard(&mut g, 0, "Colossal Dreadmaw");
+        let fright = graveyard(&mut g, 0, "Splinterfright");
+        for _ in 0..2 {
+            graveyard(&mut g, 0, BEAR);
+        }
+        assert_eq!(g.power(fright), 4, "the creature cards in the graveyard");
+        let nethroi = hand(&mut g, 0, "Nethroi, Apex of Death");
+        let murder = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::CastAlternative(nethroi));
+        act(&mut g, Action::Target(obj(bear)));
+        while g.decision.is_none() {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Mode(0));
+        act(&mut g, Action::Target(obj(six)));
+        act(&mut g, Action::Target(obj(fright)));
+        while !matches!(g.pending, Pending::Priority(_)) {
+            let a = first(&g);
+            act(&mut g, a);
+        }
+        assert_eq!(g.items.len(), 1, "the trigger, with two targets");
+        if rises {
+            untap_lands(&mut g, 0);
+            act(&mut g, Action::Cast(murder));
+            act(&mut g, Action::Target(obj(victim)));
+        }
+        run(&mut g, first);
+        let zone = if rises { Zone::Graveyard } else { Zone::Battlefield };
+        assert_eq!(
+            [six, fright].map(|c| g.obj(c).zone),
+            [zone; 2],
+            "6 + 5 is over 10"
+        );
+    }
+}
+
+/// CR 731.2i: "If a merged permanent contains one or more double-faced components that can transform (see
+/// rule 712), transforming or converting that permanent causes each of those double-faced components to turn
+/// so that its other face is up."
+#[test]
+fn transforming_turns_the_double_faced_card_on_top_or_underneath() {
+    for on_top in [true, false] {
+        let mut g = game2();
+        let etali = put(&mut g, 0, "Etali, Primal Conqueror // Etali, Primal Sickness");
+        let gem = hand(&mut g, 0, GEM);
+        mutate(&mut g, gem, etali, on_top);
+        assert!(!g.keywords(etali).has(Keywords::INDESTRUCTIBLE));
+        untap_lands(&mut g, 0);
+        let a = act_find(&g, |a| matches!(*a, Action::Activate(x, _) if x == etali));
+        act(&mut g, a);
+        run(&mut g, first);
+        let name = if on_top { GEM } else { "Etali, Primal Sickness" };
+        assert_eq!(g.def_of(etali).name, name);
+        let power = if on_top { 4 } else { 11 };
+        assert_eq!(g.power(etali), power);
+        // Its back's abilities, not its front's, and still Gemrazer's.
+        let k = g.keywords(etali);
+        assert!(k.has(Keywords::INDESTRUCTIBLE) && k.has(Keywords::REACH));
+        assert!(g.def_of(etali).activated.is_empty());
+        g.check_invariants().unwrap();
+        g.move_card(etali, Zone::Graveyard);
+        assert!(!g.obj(etali).transformed && !g.obj(gem).transformed);
+        g.check_invariants().unwrap();
+    }
+}
+
+// ---- The same id is the same thing across a merge ----
+
+#[test]
+fn a_spell_that_targets_the_creature_still_does_once_it_has_mutated() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, BEAR);
+    let shark = hand(&mut g, 0, "Pouncing Shoreshark");
+    let murder = hand(&mut g, 0, "Murder");
+    act(&mut g, Action::Cast(murder));
+    act(&mut g, Action::Target(obj(bear)));
+    untap_lands(&mut g, 0);
+    act(&mut g, Action::CastAlternative(shark)); // in response
+    act(&mut g, Action::Target(obj(bear)));
+    run(&mut g, |g| match g.decision {
+        Some(Decision::W4cMutateTopOrBottom { .. }) => Action::Mode(0),
+        _ => no_or_first(g),
+    });
+    assert_eq!(
+        [bear, shark].map(|c| g.obj(c).zone),
+        [Zone::Graveyard, Zone::Graveyard]
+    );
+    g.check_invariants().unwrap();
+}
+
+#[test]
+fn attachments_and_exile_links_follow_a_permanent_that_became_a_commander() {
+    let (mut g, otrimi) = game_commander(4, "Otrimi, the Ever-Playful");
+    let bear = put(&mut g, 0, BEAR);
+    cast_at(&mut g, "Rancor", bear);
+    let rancor = named(&g, 0, "Rancor")[0];
+    mutate(&mut g, otrimi, bear, true);
+    assert_eq!(g.obj(rancor).attached_to, Some((bear, g.obj(bear).zcc)));
+    assert_eq!(g.power(bear), g.def_of(bear).power + 2);
+    // Exiled until Oblivion Ring leaves: both cards return, each as itself.
+    let ring = hand(&mut g, 0, "Oblivion Ring");
+    untap_lands(&mut g, 0);
+    act(&mut g, Action::Cast(ring));
+    run(&mut g, answers(true, vec![bear]));
+    let exiled = cards_in(&g, 0, Zone::Exile);
+    let command = cards_in(&g, 0, Zone::Command);
+    assert!(exiled.contains(&BEAR.to_string()), "{exiled:?}");
+    assert_eq!(
+        exiled.len() + command.len(),
+        2,
+        "Otrimi in one of the two: {exiled:?} {command:?}"
+    );
+    let commander = g.commanders[0].unwrap();
+    assert_eq!(g.defs[g.obj(commander).def].name, "Otrimi, the Ever-Playful");
+    g.move_card(ring, Zone::Graveyard);
+    run(&mut g, first);
+    assert_eq!(cards_in(&g, 0, Zone::Exile), Vec::<String>::new());
+    assert_eq!(named(&g, 0, BEAR).len(), 1);
+    g.check_invariants().unwrap();
+}
+
+// ---- The same seed is the same game ----
+
+/// What a step leaves: every object with its card numbers (what the encoder reads), the zones, the stack
+/// and what's asked.
+fn snapshot(g: &Game) -> String {
+    let cards: Vec<(usize, Option<usize>, u8)> = g
+        .objects
+        .iter()
+        .map(|o| (o.def, o.printed_def, o.command_zone_casts))
+        .collect();
+    format!(
+        "{cards:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+        g.objects, g.players, g.battlefield, g.items, g.commanders, g.pending, g.decision
+    )
+}
+
+#[test]
+fn the_same_seed_plays_the_same_game_with_mutate() {
+    let mut spells: Vec<&str> = PLAIN.to_vec();
+    spells.extend(bolt_cards::scripts::W4_C_MUTATE_SCRIPTED);
+    let cmd = [
+        "Otrimi, the Ever-Playful",
+        "Illuna, Apex of Wishes",
+        "Nethroi, Apex of Death",
+        "Brokkos, Apex of Forever",
+    ];
+    let pool = set("CMD").unwrap().defs.len();
+    let mut swapped = 0;
+    for seed in 0..4 {
+        let mut one = random_seats(4, seed, &spells, &cmd);
+        let mut two = random_seats(4, seed, &spells, &cmd);
+        let mut rng = bolt_core::rng::Rng::new(seed);
+        let mut actions = Vec::new();
+        for step in 0..1500 {
+            if one.result.is_some() {
+                break;
+            }
+            let l = one.legal_actions();
+            assert_eq!(l, two.legal_actions(), "seed {seed} step {step}");
+            let alt = l.iter().find(|a| matches!(a, Action::CastAlternative(_)));
+            let a = match alt {
+                Some(&a) if rng.below(2) == 0 => a,
+                _ => l[rng.below(l.len())],
+            };
+            actions.push(a);
+            let was = one.commanders;
+            let (x, y) = (act(&mut one, a), act(&mut two, a));
+            assert_eq!(format!("{x:?}"), format!("{y:?}"), "seed {seed} step {step}");
+            swapped += usize::from(one.commanders != was);
+            // Every card number the encoder reads is a card of the pool.
+            for o in &one.objects {
+                assert!(o.def < pool && o.printed_def.is_none_or(|d| d < pool));
+            }
+            if step % 50 == 0 {
+                assert_eq!(snapshot(&one), snapshot(&two), "seed {seed} step {step}");
+            }
+        }
+        // A replay: the recorded actions on a new game.
+        let mut replay = random_seats(4, seed, &spells, &cmd);
+        for a in actions {
+            act(&mut replay, a);
+        }
+        assert_eq!(snapshot(&one), snapshot(&two), "seed {seed}");
+        assert_eq!(snapshot(&one), snapshot(&replay), "seed {seed}");
+        assert_eq!(one.result, replay.result);
+    }
+    assert!(swapped > 0, "no commander mutated onto a creature");
+}
