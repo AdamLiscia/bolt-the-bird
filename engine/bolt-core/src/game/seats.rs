@@ -228,6 +228,7 @@ impl Game {
             return;
         };
         if !self.has_left(q) {
+            self.w4c_gaps4_someone_left(); // what waits may have no answer left (game/w4c_gaps4.rs)
             return;
         }
         if self.w4c_gaps4_chooser_left(q) {

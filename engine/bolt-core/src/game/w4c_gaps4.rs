@@ -416,7 +416,8 @@ impl Game {
     }
 
     /// If an opponent chooses the next target of what's being put on the stack: gives them that
-    /// choice, or first asks its controller which opponent. False: an ordinary target.
+    /// choice, or first asks its controller which opponent; with none who could, it's taken back.
+    /// False: an ordinary target.
     pub(super) fn w4c_gaps4_opponent_targets(&mut self) -> bool {
         let Some(c) = self.choosing.as_ref() else {
             return false;
@@ -430,7 +431,7 @@ impl Game {
             c.item.about = None; // an ability's copy: chosen anew
         }
         match self.w4c_gaps4_target_opponents(&f)[..] {
-            [] => return false,
+            [] => self.w4c_gaps4_take_back(), // those who could have left the game
             [q] => self.w4c_gaps4_opponent_chosen(q),
             _ => self.w4c_gaps4_question(source, p, W4cGaps4Ask::ChoosingOpponent),
         }
@@ -470,20 +471,71 @@ impl Game {
         let Some(c) = self.choosing.as_ref() else {
             return false;
         };
-        let (p, then) = (c.item.controller, c.then);
-        if self.pending != Pending::ChooseTarget(q) || c.item.about != Some(q) || self.has_left(p) {
+        let asked = self.pending == Pending::ChooseTarget(q) && c.item.about == Some(q);
+        if !asked || self.has_left(c.item.controller) {
             return false;
         }
-        // The targets chosen before are still there, unless they were the leaving player's.
-        let there = c.item.targets.iter().all(|t| match *t {
+        self.w4c_gaps4_opponent_again();
+        true
+    }
+
+    /// Whether the targets chosen so far are still there: not those of a player who left.
+    fn w4c_gaps4_targets_there(&self) -> bool {
+        let chosen = self.choosing.iter().flat_map(|c| &c.item.targets);
+        chosen.into_iter().all(|t| match *t {
             Chosen::Object(x, z) => self.obj(x).zcc == z,
             Chosen::Player(r) => !self.has_left(r),
-        });
-        if !(there && self.w4c_gaps4_opponent_targets()) {
-            self.choosing = None;
-            self.give_priority(then);
+        })
+    }
+
+    /// An opponent chooses the next target, worked out again after a player left the game.
+    fn w4c_gaps4_opponent_again(&mut self) {
+        if !(self.w4c_gaps4_targets_there() && self.w4c_gaps4_opponent_targets()) {
+            self.w4c_gaps4_take_back();
         }
-        true
+    }
+
+    /// The spell or ability choosing targets can't get them all: an activation is taken back before
+    /// any cost was paid (CR 733.1), a trigger is removed (CR 603.3d).
+    fn w4c_gaps4_take_back(&mut self) {
+        if let Some(c) = self.choosing.take() {
+            self.give_priority(c.then);
+        }
+    }
+
+    /// A player other than the one asked has left the game. If that leaves this lane's question, or
+    /// its choice of a target, without an answer, the game goes on without one.
+    pub(super) fn w4c_gaps4_someone_left(&mut self) {
+        let slot = self.choosing.as_ref().and_then(|c| {
+            let filters = &self.ability_of(&c.item).targets;
+            let here = !self.has_left(c.item.controller);
+            filters.get(c.item.targets.len()).filter(|_| here)
+        });
+        let slot = slot.map_or(W4cGaps4Slot::Controller, |f| f.w4c_gaps4);
+        if let Pending::ChooseTarget(_) = self.pending {
+            if slot == W4cGaps4Slot::Controller
+                || (self.w4c_gaps4_targets_there() && !self.legal_actions().is_empty())
+            {
+                return;
+            }
+            if slot == W4cGaps4Slot::AnOpponent {
+                self.w4c_gaps4_opponent_again();
+            } else {
+                self.w4c_gaps4_take_back();
+            }
+            return;
+        }
+        let Some(Decision::LpPbAsk {
+            why: LpPbWhy::W4cGaps4Pick(ask),
+            ..
+        }) = self.decision
+        else {
+            return;
+        };
+        if ask == W4cGaps4Ask::ChoosingOpponent && slot == W4cGaps4Slot::AnOpponent {
+            self.decision = None;
+            self.w4c_gaps4_opponent_again();
+        }
     }
 
     // ---- questions ----
