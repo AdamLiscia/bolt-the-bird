@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane atktrig's effects (game/w4c_atktrig.rs).
+    LaneW4cAtktrig(W4cAtktrigEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6628,6 +6630,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4 core, lane atktrig's events (game/w4c_atktrig.rs).
+    W4cAtktrig(W4cAtktrigWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9775,4 +9779,76 @@ pub enum W3cHEffect {
     /// The card a `SearchTo::LpPaHold` search found goes onto the battlefield tapped, or into your
     /// hand.
     PutFound { battlefield: bool },
+}
+
+/// Push 4 core, lane atktrig's trigger events ([`When::W4cAtktrig`]), fired in game/w4c_atktrig.rs.
+/// Each trigger knows the creature ("it") and its defending player.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cAtktrigWhen {
+    /// "Whenever enchanted / equipped creature attacks". `granted`: the creature has the ability
+    /// ("has 'Whenever this creature attacks, ...'"), so its controller controls the trigger.
+    /// `alone`: only if it attacks alone (CR 506.5).
+    AttachedAttacks { granted: bool, alone: bool },
+    /// "Whenever enchanted player is attacked", "whenever a player attacks enchanted player with one
+    /// or more creatures": once each combat, about the attacking player.
+    EnchantedPlayerAttacked,
+    /// "Whenever N or more creatures you control with flying attack".
+    YourFliersAttack(u8),
+    /// "Whenever a commander you control enters or attacks", about that commander.
+    YourCommanderEntersOrAttacks,
+    /// "Whenever this creature attacks and isn't blocked", whatever it attacks.
+    ThisUnblocked,
+    /// "Whenever a [subtype] you control attacks and isn't blocked".
+    YourSubtypeUnblocked(&'static str),
+}
+
+/// Push 4 core, lane atktrig's effects ([`Effect::LaneW4cAtktrig`]), resolved in
+/// game/w4c_atktrig.rs. "It" is the creature the trigger is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cAtktrigEffect {
+    /// It gets +P/+T until end of turn.
+    ItGets {
+        power: i32,
+        toughness: i32,
+    },
+    /// It gets +X/+0 until end of turn, X the number of attacking artifact creatures.
+    ItGetsPerAttackingArtifactCreature,
+    /// Put N +1/+1 counters on it.
+    ItGetsCounters(u8),
+    UntapIt,
+    /// "It gains your choice of trample or deathtouch until end of turn."
+    ItGainsTrampleOrDeathtouch,
+    /// It deals damage equal to its power to the creature in the slot.
+    ItDealsItsPowerToSlot(u8),
+    /// It deals damage equal to its power to the player or planeswalker it's attacking.
+    ItDealsItsPowerToWhatItAttacks,
+    /// Defending player gets N rad counters; `trigger` as [`LpNEffect::GetRad`]'s.
+    DefendingPlayerGetsRad {
+        n: i32,
+        trigger: usize,
+    },
+    /// Defending player loses 1 life for each card in their graveyard.
+    DefendingPlayerLosesPerGraveyardCard,
+    /// Create a `def` token with a +1/+1 counter for each Aura and Equipment attached to it other
+    /// than the source.
+    TokenWithCountersPerOtherAttachment {
+        def: usize,
+    },
+    /// The attacking player may discard a card. If they do, they draw a card.
+    AttackerMayDiscardThenDraw,
+    /// The attacking player may create a tapped `def` token.
+    AttackerMayCreateTapped {
+        def: usize,
+    },
+    /// "Untap all nonland permanents you control. Each opponent attacking that player untaps all
+    /// nonland permanents they control."
+    YouAndAttackingOpponentUntapNonlands,
+    /// Attacking creatures with flying get +P/+T until end of turn.
+    AttackingFliersGet {
+        power: i32,
+        toughness: i32,
+    },
+    /// "Each player gains control of a nonland permanent of your choice controlled by the player to
+    /// their right."
+    EachPlayerTakesFromTheRight,
 }
