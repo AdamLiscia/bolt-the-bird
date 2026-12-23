@@ -1510,8 +1510,9 @@ impl Game {
     pub(super) fn enter_with_kind_counters(&mut self, id: ObjId) {
         let n = self.def_of(id).zones.enters_with_kind_counters as i32;
         if n > 0 {
-            self.obj_mut(id).kind_counters += n;
             let controller = self.obj(id).controller;
+            let n = self.w4c_doublers_effect_puts(controller, id, n);
+            self.obj_mut(id).kind_counters += n;
             self.counters_placed(controller, n);
         }
     }
@@ -1763,7 +1764,10 @@ impl Game {
             self.add_counters(card, 1);
         }
         if t.planeswalker {
-            self.obj_mut(card).loyalty += 1;
+            let by = self.obj(card).controller;
+            let had = self.def_of(card).loyalty.unwrap_or(0);
+            let n = self.w4c_doublers_one_more(by, card, had);
+            self.obj_mut(card).loyalty += n;
         }
     }
 

@@ -1406,7 +1406,7 @@ impl Game {
             }
             W3cADo::MinusCounters(on) => {
                 for (x, n) in objects(self, on) {
-                    let n = self.minus_counters_for(x, n); // Vizier of Remedies
+                    let n = self.w4c_doublers_minus_puts(p, x, n);
                     self.obj_mut(x).counters -= n;
                     self.counters_placed(p, n);
                 }

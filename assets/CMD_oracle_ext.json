@@ -171100,5 +171100,99 @@
  },
  {
   "token": "smoke_blessing"
+ },
+ {
+  "name": "Infest",
+  "mana_cost": "{1}{B}{B}",
+  "cmc": 3.0,
+  "type_line": "Sorcery",
+  "oracle_text": "All creatures get -2/-2 until end of turn.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "114"
+ },
+ {
+  "name": "Archangel",
+  "mana_cost": "{5}{W}{W}",
+  "cmc": 7.0,
+  "type_line": "Creature \u2014 Angel",
+  "oracle_text": "Flying, vigilance",
+  "power": "5",
+  "toughness": "5",
+  "keywords": [
+   "Flying",
+   "Vigilance"
+  ],
+  "colors": [
+   "W"
+  ],
+  "rarity": "uncommon",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "5"
+ },
+ {
+  "name": "Ever After",
+  "mana_cost": "{4}{B}{B}",
+  "cmc": 6.0,
+  "type_line": "Sorcery",
+  "oracle_text": "Return up to two target creature cards from your graveyard to the battlefield. Each of those creatures is a black Zombie in addition to its other colors and types. Put Ever After on the bottom of its owner's library.",
+  "power": null,
+  "toughness": null,
+  "keywords": [],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "133"
+ },
+ {
+  "name": "Blink",
+  "mana_cost": "{2}{U}{B}",
+  "cmc": 4.0,
+  "type_line": "Enchantment \u2014 Saga",
+  "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, III \u2014 Choose target creature. Its owner shuffles it into their library, then investigates. (They create a Clue token.)\nII, IV \u2014 Create a 2/2 black Alien Angel artifact creature token with first strike, vigilance, and \"Whenever an opponent casts a creature spell, this token isn't a creature until end of turn.\"",
+  "power": null,
+  "toughness": null,
+  "keywords": [
+   "Investigate",
+   "Vigilance"
+  ],
+  "colors": [
+   "B",
+   "U"
+  ],
+  "rarity": "rare",
+  "layout": "saga",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "116"
+ },
+ {
+  "token": "the_tiger_god"
+ },
+ {
+  "token": "robot_villain_2_2_artifact"
+ },
+ {
+  "token": "leviathan_6_5_blue_hexproof"
+ },
+ {
+  "token": "ninja_turtle_spirit_1_1_white"
+ },
+ {
+  "token": "ox_2_4_white"
  }
 ]

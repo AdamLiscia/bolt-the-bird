@@ -204,7 +204,7 @@ impl Game {
             GrowPcEffect::LoyaltyEachPlaneswalkerYouControl => {
                 for w in self.permanents(p).collect::<Vec<_>>() {
                     if self.types_of(w).planeswalker {
-                        let n = self.doubling(p);
+                        let n = self.w4c_doublers_effect_puts(p, w, 1);
                         self.obj_mut(w).loyalty += n;
                         self.counters_placed(p, n);
                     }
@@ -361,7 +361,9 @@ impl Game {
             }
             GrowPcEffect::FynnPoison => {
                 if let Some(q) = item.about {
-                    self.gain_poison(q, 2, Some(src));
+                    let n = self.vorinclex_scale(p, 2);
+                    self.gain_poison(q, n, Some(src));
+                    self.counters_placed(p, n);
                 }
             }
             GrowPcEffect::ChooseTypeThen { kind, def } => {
@@ -587,8 +589,11 @@ impl Game {
     pub(super) fn grpc_entered(&mut self, id: ObjId) {
         if self.def_of(id).gr_pc.enters_stunned_three_minus_x {
             let x = self.obj(id).x as i32;
+            let by = self.obj(id).controller;
+            let n = self.w4c_doublers_effect_puts(by, id, (3 - x).max(0));
+            self.counters_placed(by, n);
             let o = self.obj_mut(id);
-            o.stun += (3 - x).max(0);
+            o.stun += n;
             if x <= 2 {
                 o.tapped = true;
             }
@@ -1015,6 +1020,7 @@ impl Game {
                 .subtypes
                 .iter()
                 .any(|s| self.has_subtype(b, s) && self.has_subtype(a, s))
+            || (self.w4ty.on && self.w4ty_share_type(a, b)) // game/w4c_type.rs
     }
 }
 

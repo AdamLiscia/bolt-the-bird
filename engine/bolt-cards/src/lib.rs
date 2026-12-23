@@ -1453,6 +1453,11 @@ mod tests {
             scripts::W4_C_BECOMES2_SCRIPTED,
             scripts::W4_C_ASL_SCRIPTED,
             scripts::W4_C_GYRETURN_SCRIPTED,
+            scripts::W4_C_TYPES2_SCRIPTED,
+            scripts::W4_C_P3_SCRIPTED,
+            scripts::W4_C_CONVOKE_SCRIPTED,
+            scripts::W4_C_TYPE_SCRIPTED,
+            scripts::W4_C_SINGLES2_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t

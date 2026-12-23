@@ -88,6 +88,9 @@ pub enum W3cECards {
     CreatureNotFromBattlefieldThisTurn,
     /// A card milled this turn (put into the graveyard from a library).
     MilledThisTurn,
+    /// The same, but only by milling (CR 701.13): not by surveil, a search and so on
+    /// (game/w4c_singles.rs, for a card with `W4cSinglesExt::notes_milled`).
+    W4cSinglesMilled,
 }
 
 /// A permission for an exiled card.
@@ -732,6 +735,7 @@ impl Game {
                 t.creature && o.graveyard_turn == self.turn && !o.graveyard_from_battlefield
             }
             W3cECards::MilledThisTurn => o.milled_turn == self.turn,
+            W3cECards::W4cSinglesMilled => self.w4c_singles_milled(c),
         }
     }
 

@@ -442,15 +442,13 @@ impl Game {
             return self.add_counters(id, n);
         }
         if k == 14 {
-            for _ in 0..n {
-                self.add_lore(id); // each may trigger a chapter (CR 714.2c)
-            }
-            return;
+            let n = self.w4c_doublers_effect_puts(p, id, n);
+            return self.w4c_doublers_put_lore(p, id, n); // each chapter reached triggers (CR 715.2b)
         }
-        let controller = self.obj(id).controller;
-        let n = self
-            .vorinclex_scale(p, n)
-            .saturating_mul(self.doubling(controller));
+        let n = self.w4c_doublers_effect_puts(p, id, n);
+        if n <= 0 {
+            return; // an opponent's Vorinclex: half of one is none, for a keyword counter too
+        }
         let put = if k == 1 {
             let n = self.minus_counters_for(id, n);
             self.obj_mut(id).counters -= n;
@@ -1173,6 +1171,7 @@ impl Game {
                 let n = self.vorinclex_scale(p, self.players[p].poison);
                 self.gain_poison(p, n, Some(src));
                 let energy = self.vorinclex_scale(p, self.players[p].energy as i32);
+                let energy = energy + self.w4c_singles_energy_more(p, p, self.players[p].energy as i32);
                 self.players[p].energy += energy.max(0) as u32;
                 let exp = self.vorinclex_scale(p, self.grpd.experience[p] as i32);
                 self.grpd.experience[p] += exp.max(0) as u32;

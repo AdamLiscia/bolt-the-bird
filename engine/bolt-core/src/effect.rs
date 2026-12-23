@@ -4246,6 +4246,10 @@ pub enum Effect {
     LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
     /// Core lane W4 mana (game/w4c_mana.rs).
     LaneW4cMana(W4cManaEffect),
+    /// Push 4 core, lane TYPES2 (game/w4c_types2.rs).
+    LaneW4cTypes2(crate::game::w4c_types2::W4cTypes2Effect),
+    /// Push 4 core lane convoke's effects: game/w4c_convoke.rs.
+    LaneW4cConvoke(crate::game::w4c_convoke::W4cConvokeEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4258,6 +4262,10 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
+    /// Push 4 core, lane P3: choices by each player or an opponent (game/w4c_p3.rs).
+    LaneW4cP3(crate::game::w4c_p3::W4cP3Effect),
+    /// Push 4 core, lane type: type, color and base power/toughness changes (game/w4c_type.rs).
+    LaneW4cType(crate::game::w4c_type::W4cTypeEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5305,6 +5313,9 @@ pub enum EmblemKind {
     G9DomriRade,
     /// "Creatures you control get +N/+0." (Sorin, Lord of Innistrad; game/w4c_dietrig.rs)
     W4cDrPlusPower(i32),
+    /// "Creatures you control have haste and '{T}: This creature deals damage equal to its power to any
+    /// target.'" (Arlinn, Embraced by the Moon; lane TYPES2, game/w4c_types2.rs)
+    LaneW4cTypes2Arlinn,
 }
 
 /// Which looked-at card may be picked.
@@ -5680,6 +5691,9 @@ pub enum Condition {
     /// Lane p2: the source isn't a token (Merchant of Truth: "a nontoken creature you control dies",
     /// itself included).
     W4cP2SourceIsntToken,
+    /// Push 4 core, lane P3: you control this many untapped permanents of this subtype (High Perfect
+    /// Morcant's cost, with `Activated::w4c_p3_tap`).
+    W4cP3UntappedSubtypeAtLeast(&'static str, u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6816,6 +6830,8 @@ pub enum W4cAslWhen {
     /// An Aura's or Equipment's grant "Whenever this creature deals combat damage to a player" on the
     /// creature it's attached to, controlled by that creature's controller (Combat Research).
     AttachedDealsCombatDamageToPlayer,
+    /// "Whenever you cast a spell that has convoke" (game/w4c_convoke.rs).
+    W4cConvokeYouCastConvokeSpell,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

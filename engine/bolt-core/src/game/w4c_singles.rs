@@ -27,6 +27,8 @@ pub struct W4cSinglesExt {
     pub energy_doubled: bool,
     /// An Aura's "The monarch controls enchanted creature."
     pub monarch_controls_enchanted: bool,
+    /// Its filter asks for a milled card (`W3cECards::W4cSinglesMilled`): mills are noted.
+    pub notes_milled: bool,
 }
 
 /// The card that saves the second discard ([`W4cSinglesEffect::DiscardTwoUnless`]).
@@ -105,6 +107,9 @@ pub struct W4cSinglesState {
     tokens: Vec<Ref>,
     /// Creatures the monarch controls: (the creature, the Aura, who controlled it before).
     realm: Vec<(Ref, Ref, PlayerId)>,
+    /// The cards milled this turn that went to a graveyard: (the card, the turn), noted for a card with
+    /// [`W4cSinglesExt::notes_milled`]. (`Object::milled_turn` counts surveil and the like too.)
+    milled: Vec<(Ref, u32)>,
 }
 
 thread_local! {
@@ -163,6 +168,38 @@ impl Game {
             .filter(|&x| self.def_of(x).lp_pb.w4c_singles.energy_doubled && !self.lost_abilities(x))
             .count();
         n.saturating_mul(1 << doublers.min(20))
+    }
+
+    /// How many more {E} than `n` `q` gets when `by`'s effect gives them `n` energy counters (a
+    /// proliferate, a doubling); doubled before Vorinclex as in `w4c_doublers_get_energy`.
+    pub(super) fn w4c_singles_energy_more(&self, by: PlayerId, q: PlayerId, n: i32) -> i32 {
+        let refined = self.w4c_singles_energy(q, n);
+        if refined == n {
+            return 0;
+        }
+        (self.vorinclex_scale(by, refined) - self.vorinclex_scale(by, n)).max(0)
+    }
+
+    /// `cards` were just milled together.
+    pub(super) fn w4c_singles_note_milled(&mut self, cards: &[ObjId]) {
+        if !self.w4c_singles.on {
+            return;
+        }
+        let turn = self.turn;
+        self.w4c_singles.milled.retain(|m| m.1 == turn);
+        for &c in cards {
+            if self.obj(c).zone == Zone::Graveyard {
+                let zcc = self.obj(c).zcc;
+                self.w4c_singles.milled.push(((c, zcc), turn));
+            }
+        }
+    }
+
+    /// Whether the graveyard card `c` was milled this turn and hasn't left since.
+    pub(super) fn w4c_singles_milled(&self, c: ObjId) -> bool {
+        self.w4c_singles
+            .milled
+            .contains(&((c, self.obj(c).zcc), self.turn))
     }
 
     /// "The monarch controls enchanted creature.": gives it to the monarch, and back to who

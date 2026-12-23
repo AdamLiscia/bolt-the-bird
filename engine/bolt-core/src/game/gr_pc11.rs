@@ -202,7 +202,7 @@ impl Game {
                 if self.obj(src).zone != Zone::Battlefield || !self.lppd_exchange_control(src, c) {
                     return;
                 }
-                self.players[p].energy += 4;
+                self.w4c_doublers_get_energy(p, 4 + self.s16_laezels(p));
                 let mv = self.def_of(c).cost.mana_value();
                 if self.players[p].energy >= mv {
                     self.grpc.ask = Some(Ask11::StormdrakeEnergy(c, mv));
@@ -786,7 +786,9 @@ impl Game {
         let g = self.defs[printed].gr_pc;
         let zcc = self.obj(card).zcc;
         if g.copy_vanishing > 0 && self.def_of(card).vanishing == 0 {
-            self.obj_mut(card).kind_counters += g.copy_vanishing as i32;
+            let n = self.w4c_doublers_effect_puts(self.obj(card).controller, card, g.copy_vanishing as i32);
+            self.obj_mut(card).kind_counters += n;
+            self.counters_placed(self.obj(card).controller, n);
             self.grpc.vanishing.push((card, zcc));
         }
         if g.copy_as_vehicle_crew > 0 {

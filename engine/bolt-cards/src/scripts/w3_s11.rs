@@ -254,7 +254,7 @@ on(d, When::LandYouControlEnters, vec![], vec![Effect::GainLife { who: Who::You,
 }),
 "Drill Too Deep" => s(&["Choose one —", "• Put five charge counters on target Spacecraft or Planet you control.", "• Destroy target artifact."], |d, _| {
 let f = Filter { any_permanent: true, subtypes_any: &["Spacecraft", "Planet"], ..YOUR_CREATURE };
-let charge = vec![Effect::LaneLpPa(LpPaEffect::ChargeCounter(0)); 5];
+let charge = vec![Effect::LaneLpPb(bolt_core::LpPbEffect::G9(bolt_core::G9Effect::KindCountersOn(0, 5)))];
 modes(d, vec![Ability::new(vec![f], charge), Ability::new(vec![ARTIFACT], vec![Effect::Destroy(0)])]);
 }),
 "The Crystal's Chosen" => s(&["Create four 1/1 colorless Hero creature tokens. Then put a +1/+1 counter on each creature you control."], |d, t| {

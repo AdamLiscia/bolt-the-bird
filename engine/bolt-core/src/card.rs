@@ -620,6 +620,10 @@ pub struct Activated {
     /// Push 4 core, lane batch: "Activate only if an opponent was dealt combat damage by a [group]
     /// this turn." (Blitzball: a legendary creature; `Game::w4cbatch_may_activate`)
     pub w4c_batch_opponent_hit_by: Option<&'static crate::game::w4c_batch::W4cBatchGroup>,
+    /// Push 4 core, lane P3: "Tap N untapped [subtype] you control" in the cost, this permanent
+    /// included, the player choosing which (`Decision::W4cP3TapForCost`, game/w4c_p3.rs). Goes with
+    /// `lpa_only_if: Condition::W4cP3UntappedSubtypeAtLeast`.
+    pub w4c_p3_tap: Option<(&'static str, u8)>,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -2086,6 +2090,10 @@ pub struct ManaExt {
     pub w4c_mana: W4cManaExt,
     /// Push 4, lane p4: game/w4c_p4.rs.
     pub w4c_p4: crate::game::w4c_p4::W4cP4Ext,
+    /// Push 4 core lane convoke (game/w4c_convoke.rs).
+    pub w4c_convoke: crate::game::w4c_convoke::W4cConvokeExt,
+    /// Push 4 core, lane type: continuous type changes (game/w4c_type.rs).
+    pub w4c_type: crate::game::w4c_type::W4cTypeExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -4452,6 +4460,11 @@ pub struct LpPbExt {
     pub w4c_singles: crate::game::w4c_singles::W4cSinglesExt,
     /// Push 4 core, lane GYRETURN (game/w4c_gyreturn.rs).
     pub w4c_gyreturn: crate::game::w4c_gyreturn::W4cGyreturnExt,
+    /// Push 4 core, lane TYPES2 (game/w4c_types2.rs).
+    pub w4c_types2: crate::game::w4c_types2::W4cTypes2Ext,
+    /// Push 4 core, lane P3 (Shadrix Silverquill): "you may choose" its modal trigger's modes: none is
+    /// a choice (`No` to `Decision::ChooseMode`, game/w4c_p3.rs).
+    pub w4c_p3_may_decline: bool,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

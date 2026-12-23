@@ -1487,7 +1487,9 @@ impl Game {
             } else {
                 self.w3cc_apply(card, def, form, None);
                 if let Some(l) = self.def_of(card).loyalty {
+                    let l = self.w4c_doublers_effect_puts(p, card, l);
                     self.obj_mut(card).loyalty = l;
+                    self.counters_placed(p, l);
                 }
             }
             self.obj_mut(card).w3cc.mine = true;

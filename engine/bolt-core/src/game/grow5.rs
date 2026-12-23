@@ -836,6 +836,9 @@ impl Game {
     /// Whether `p` can't lose the game: Platinum Angel and its kin, or Angel's Grace this turn.
     /// "Your opponents can't win" is the same check on the losing side (CR 104.3e, 104.3f).
     pub(super) fn g5_cant_lose(&self, p: PlayerId) -> bool {
+        if self.w4c_types2.on && self.w4c_types2_cant_lose(p) {
+            return true; // an opponent's Abyssal Persecutor (game/w4c_types2.rs)
+        }
         self.permanents(p).any(|c| self.cant_lose_from(c))
             || self.lppb.g5.grace.iter().any(|&(q, t)| q == p && t == self.turn)
     }

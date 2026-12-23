@@ -438,11 +438,12 @@ impl Game {
     // ---------------------------------------------------------------- convoke
 
     /// Whether the spell `c` has convoke as `p` casts it.
-    fn w3cp_has_convoke(&self, p: PlayerId, c: ObjId) -> bool {
+    pub(super) fn w3cp_has_convoke(&self, p: PlayerId, c: ObjId) -> bool {
         self.def_of(c).mana_ext.convoke
             || (self.grpc.on && self.grpc_room_convoke(p, c)) // Dazzling Theater (game/gr_pc.rs)
             || self.exile_spell_convoke(p, c)
             || self.lpgu_artifact_convoke(p, c) // Chief Engineer (game/lp_gu.rs)
+            || self.w4c_convoke_given(p, PayFor::Spell(c)) // game/w4c_convoke.rs
     }
 
     /// Whether the payer may convoke with `x` now.
@@ -468,9 +469,11 @@ impl Game {
             extra: item.extra,
             mode: item.mode,
         };
-        if !matches!(spell, PayFor::Spell(_))
-            || !self.w3cp_has_convoke(p, card)
-            || self.alt_ext_tapping(card, mode).is_some()
+        let has = match spell {
+            PayFor::Spell(_) => self.w3cp_has_convoke(p, card),
+            _ => self.w4c_convoke_given(p, spell), // a half (game/w4c_convoke.rs)
+        };
+        if !has || self.alt_ext_tapping(card, mode).is_some()
         // (Sephara's own cost taps creatures first; the engine sorts out the rest.)
         {
             return false;
@@ -726,7 +729,7 @@ impl Game {
         if self.w3cp.convoke.is_none() {
             return false;
         }
-        let PayFor::Spell(card) = spell else {
+        let (PayFor::Spell(card) | PayFor::OmenSpell(card)) = spell else {
             return false;
         };
         let Some(picked) = self.w3cp.convoke.take().filter(|c| c.item.source == card) else {
