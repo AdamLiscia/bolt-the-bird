@@ -2714,7 +2714,8 @@ pub struct Modifier {
     pub power: i32,
     pub toughness: i32,
     pub keywords: Keywords,
-    /// A granted "when this creature dies" trigger: (card that has the trigger, its index, controller).
+    /// A granted "when this creature dies" trigger: (card that has the trigger, its index, who granted it:
+    /// the creature's last controller controls it).
     pub dies: Option<(ObjId, usize, PlayerId)>,
 }
 
@@ -10364,7 +10365,8 @@ impl Game {
             self.return_hand_links(id);
         }
         if dies {
-            // Granted "when this creature dies" triggers, from before it changed zones.
+            // Granted "when this creature dies" triggers, from before it changed zones. The ability is the
+            // creature's, so its last controller controls it (CR 109.5, 113.8, 603.10a), not who granted it.
             let was = self.obj(id).zcc - 1;
             let granted: Vec<(ObjId, usize, PlayerId)> = self
                 .until_eot
@@ -10373,10 +10375,10 @@ impl Game {
                 .filter_map(|m| m.dies)
                 .collect();
             let now = self.obj(id).zcc;
-            for (card, n, controller) in granted {
+            for (card, n, _) in granted {
                 self.triggered.push(StackItem {
                     source: card,
-                    controller,
+                    controller: last_controller,
                     kind: StackKind::Trigger(n),
                     targets: vec![Chosen::Object(id, now)],
                     kicked: false,

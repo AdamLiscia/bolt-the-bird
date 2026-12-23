@@ -991,7 +991,7 @@ pub enum Effect {
     /// "When you do": trigger number `n` of the source triggers now (CR 603.12).
     Reflexive(usize),
     /// Until end of turn, the creature in `slot` gains the source's trigger number `trigger` as a
-    /// dies trigger, controlled by this ability's controller.
+    /// dies trigger, controlled by whoever controls the creature as it dies.
     GrantDiesTrigger {
         slot: u8,
         trigger: usize,

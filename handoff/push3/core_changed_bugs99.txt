@@ -1,0 +1,25 @@
+# Lane bugs99 (core-w4-bugs99, on a3fa55aa): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+#
+# A granted "When this creature dies, ..." is the creature's ability, so whoever controlled the creature as it died controls
+# it (CR 109.5, 113.8, 603.10a), not the player whose spell granted it. For the cards that only return the creature "under its
+# owner's control" the one difference is who controls the trigger on the stack (its order, and what counts a player's triggers).
+Fake Your Own Death	bugs99: the creature's last controller makes the Treasure, not the caster
+Feign Death	bugs99: the creature's last controller controls the granted trigger
+Undying Malice	bugs99: the creature's last controller controls the granted trigger
+Malakir Rebirth // Malakir Mire	bugs99: the creature's last controller controls the granted trigger
+Pain 101	bugs99: the creature's last controller controls the granted trigger
+Perigee Beckoner	bugs99: the creature's last controller controls the granted trigger
+Vincent's Limit Break	bugs99: the creature's last controller controls the granted trigger
+Jaxis, the Troublemaker	bugs99: blitzed or a copy it made, it draws for whoever controlled it as it died
+#
+# Merge with core-w4-set2 (1b78b87b5 or later): one conflict, in game.rs where the granted triggers fire. Keep this lane's
+# `controller: last_controller` and drop set2's `match controller { w4c_set2::LAST_CONTROLLER => ... }`. Its own effect
+# `GrantDiesTriggerToCreature` then does what `Effect::GrantDiesTrigger` does; both work, so it can go later.
+#
+# Not in this lane, because other lanes have them already:
+# - "Enters with X charge counters" and Doubling Season: core-w4-doublers (d12dc6edb), `w4c_doublers_effect_puts`, for all the
+#   "enters with" counters, tests included.
+#   core-w4-bugs93 changes the same two lines in game.rs (X and multikicker) to its `w4b93_put`: one of the two lanes' lines
+#   is kept when they meet. This lane leaves them alone.
+# - A Class destroyed, or gone and back, with its trigger on the stack: core-w4-bugs16b (3f9d85a22),
+#   `w4bugs16_condition_still_holds`, Cases included; core-w4-bugs6b has the level as it last was, for the moment it triggers.
