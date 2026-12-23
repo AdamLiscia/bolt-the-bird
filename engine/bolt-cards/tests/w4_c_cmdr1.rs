@@ -1540,3 +1540,295 @@ fn blitz_goes_with_yawgmoths_will_any_number_of_times() {
         assert_eq!(g.obj(maw).zone, Zone::Exile, "exiled instead, {n} seats");
     }
 }
+
+// ---- Archangel Avacyn ----
+
+const AVACYN: &str = "Archangel Avacyn // Avacyn, the Purifier";
+
+/// Casts `spell` from seat 0's hand on `x`.
+fn aim(g: &mut Game, spell: &str, x: ObjId) {
+    let c = hand(g, 0, spell);
+    cast_with(g, c, pick(vec![Target::Object(x)]));
+}
+
+/// The next player's turn, past its upkeep and everything that triggered there.
+fn past_next_upkeep(g: &mut Game) {
+    let (turn, n) = (g.turn, g.n_players());
+    let q = (g.active + 1) % n;
+    turn_of(g, turn + 1, q);
+}
+
+#[test]
+fn avacyn_transforms_at_the_next_upkeep_and_burns_everything_else() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let avacyn = put(&mut g, 0, AVACYN);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let other = put(&mut g, 0, "Serra Angel");
+        let theirs: Vec<ObjId> = (1..n).map(|q| put(&mut g, q, "Grizzly Bears")).collect();
+        aim(&mut g, "Murder", mine);
+        assert!(
+            !g.obj(avacyn).transformed,
+            "not before the next upkeep, {n} seats"
+        );
+        let before = life(&g);
+        past_next_upkeep(&mut g);
+        assert_eq!(g.def_of(avacyn).name, "Avacyn, the Purifier");
+        assert_eq!((g.power(avacyn), g.toughness(avacyn)), (6, 5));
+        let now = life(&g);
+        assert_eq!(now[0], before[0], "{n} seats");
+        for q in 1..n {
+            assert_eq!(now[q], before[q] - 3, "opponent {q} of {n}");
+            assert_eq!(g.obj(theirs[q - 1]).zone, Zone::Graveyard);
+        }
+        assert_eq!(g.obj(other).zone, Zone::Battlefield, "3 damage on a 4/4");
+        assert_eq!(g.obj(avacyn).zone, Zone::Battlefield, "each other creature");
+        // Her back face has no such trigger, and the first one was for one upkeep only.
+        past_next_upkeep(&mut g);
+        assert!(g.obj(avacyn).transformed, "{n} seats");
+    }
+}
+
+#[test]
+fn avacyn_transforms_once_however_many_creatures_died() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let avacyn = put(&mut g, 0, AVACYN);
+        for _ in 0..2 {
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            aim(&mut g, "Murder", bear);
+        }
+        let before = life(&g);
+        past_next_upkeep(&mut g);
+        // CR 701.27g: the second delayed trigger does nothing.
+        assert!(g.obj(avacyn).transformed, "{n} seats");
+        assert_eq!(life(&g)[1], before[1] - 3, "one time, {n} seats");
+    }
+}
+
+#[test]
+fn avacyn_ignores_angels_other_players_creatures_and_what_was_before_she_left() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let avacyn = put(&mut g, 0, AVACYN);
+        let angel = put(&mut g, 0, "Serra Angel");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        aim(&mut g, "Murder", angel);
+        aim(&mut g, "Murder", theirs);
+        let mut h = g.clone();
+        past_next_upkeep(&mut g);
+        assert!(!g.obj(avacyn).transformed, "{n} seats");
+
+        let bear = put(&mut h, 0, "Grizzly Bears");
+        aim(&mut h, "Murder", bear);
+        aim(&mut h, "Cloudshift", avacyn);
+        assert_eq!(h.obj(avacyn).zone, Zone::Battlefield);
+        past_next_upkeep(&mut h);
+        assert!(!h.obj(avacyn).transformed, "a new object (CR 400.7), {n} seats");
+    }
+}
+
+#[test]
+fn avacyn_makes_your_creatures_indestructible_as_she_enters() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let avacyn = hand(&mut g, 0, AVACYN);
+        cast_with(&mut g, avacyn, first);
+        for x in [mine, avacyn] {
+            assert!(g.keywords(x).has(Keywords::INDESTRUCTIBLE), "{n} seats");
+        }
+        assert!(!g.keywords(theirs).has(Keywords::INDESTRUCTIBLE));
+        past_next_upkeep(&mut g);
+        assert!(
+            !g.keywords(mine).has(Keywords::INDESTRUCTIBLE),
+            "until end of turn"
+        );
+    }
+}
+
+// ---- Genestealer Patriarch ----
+
+const PATRIARCH: &str = "Genestealer Patriarch";
+
+fn infection(g: &Game, x: ObjId) -> i32 {
+    let kinds = g.w3ch_counters(x);
+    kinds
+        .iter()
+        .find(|k| k.0 == bolt_core::W4CMDR1_INFECTION)
+        .map_or(0, |k| k.1)
+}
+
+/// The Patriarch attacks seat 1 and infects `x`; then seat 0's second main phase.
+fn infect(g: &mut Game, patriarch: ObjId, x: ObjId) {
+    attack(g, &[patriarch], 1, pick(vec![Target::Object(x)]));
+    assert_eq!(infection(g, x), 1);
+    to_main2(g);
+}
+
+#[test]
+fn the_patriarch_infects_a_creature_of_the_player_it_attacks() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let patriarch = put(&mut g, 0, PATRIARCH);
+        put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Serra Angel");
+        let wall = put(&mut g, 1, "Grizzly Bears");
+        if n > 2 {
+            put(&mut g, 2, "Grizzly Bears");
+        }
+        let mut offered = Vec::new();
+        attack(&mut g, &[patriarch], 1, |g| {
+            offered = object_targets(g);
+            Action::Target(Target::Object(theirs))
+        });
+        offered.sort();
+        assert_eq!(offered, vec![theirs, wall], "defending player's only, {n} seats");
+        assert_eq!((infection(&g, theirs), infection(&g, wall)), (1, 0));
+        assert!(g.has_counter(theirs));
+        assert_eq!(g.power(theirs), 4, "the counter does nothing itself");
+    }
+}
+
+#[test]
+fn an_infected_creature_that_dies_leaves_you_a_tyranid_copy() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let patriarch = put(&mut g, 0, PATRIARCH);
+        let angel = put(&mut g, 1, "Serra Angel");
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        infect(&mut g, patriarch, angel);
+        aim(&mut g, "Murder", bear);
+        assert!(tokens(&g, 0, "Grizzly Bears").is_empty(), "it had no counter");
+        aim(&mut g, "Murder", angel);
+        assert_eq!(infection(&g, angel), 0, "CR 122.2");
+        let made = tokens(&g, 0, "Serra Angel");
+        assert_eq!(made.len(), 1, "{n} seats");
+        let t = made[0];
+        assert!(g.has_subtype(t, "Angel") && g.has_subtype(t, "Tyranid"));
+        assert!(g.keywords(t).has(Keywords::FLYING));
+        assert_eq!(infection(&g, t), 0, "counters aren't copied");
+        assert!((1..n).all(|q| tokens(&g, q, "Serra Angel").is_empty()));
+    }
+}
+
+#[test]
+fn the_patriarch_copies_a_creature_as_it_last_was() {
+    for n in [2, 4] {
+        // Face down: a 2/2 creature with no name (CR 708.2).
+        let mut g = multi(n);
+        let patriarch = put(&mut g, 0, PATRIARCH);
+        let hidden = put(&mut g, 1, "Serra Angel");
+        g.objects[hidden.0 as usize].face_down = true;
+        infect(&mut g, patriarch, hidden);
+        aim(&mut g, "Murder", hidden);
+        assert!(tokens(&g, 0, "Serra Angel").is_empty(), "{n} seats");
+        let made = tokens(&g, 0, "");
+        assert_eq!(made.len(), 1, "{n} seats");
+        assert_eq!((g.power(made[0]), g.toughness(made[0])), (2, 2));
+        assert!(g.has_subtype(made[0], "Tyranid"));
+
+        // Its back face up (CR 707.8a), and nothing transforms.
+        let mut g = multi(n);
+        let patriarch = put(&mut g, 0, PATRIARCH);
+        let avacyn = put(&mut g, 1, AVACYN);
+        g.objects[avacyn.0 as usize].transformed = true;
+        infect(&mut g, patriarch, avacyn);
+        let before = life(&g);
+        aim(&mut g, "Murder", avacyn);
+        assert_eq!(tokens(&g, 0, "Avacyn, the Purifier").len(), 1, "{n} seats");
+        assert!(tokens(&g, 0, "Archangel Avacyn").is_empty());
+        assert_eq!(life(&g), before);
+    }
+}
+
+#[test]
+fn a_patriarch_dying_with_infected_creatures_still_copies_them() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let patriarch = put(&mut g, 0, PATRIARCH);
+        let angel = put(&mut g, 1, "Serra Angel");
+        infect(&mut g, patriarch, angel);
+        let day = hand(&mut g, 0, "Day of Judgment");
+        cast_with(&mut g, day, first);
+        assert_eq!(g.obj(patriarch).zone, Zone::Graveyard);
+        assert_eq!(tokens(&g, 0, "Serra Angel").len(), 1, "CR 603.10a, {n} seats");
+    }
+}
+
+// ---- Skeleton Crew ----
+
+const CREW: &str = "Skeleton Crew";
+const CREW_TOKEN: &str = "Skeleton Pirate";
+
+fn size(g: &Game, x: ObjId) -> (i32, i32) {
+    (g.power(x), g.toughness(x))
+}
+
+#[test]
+fn skeleton_crew_leads_skeletons_and_pirates_once_each() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let crew = put(&mut g, 0, CREW);
+        let skeleton = put(&mut g, 0, "Reassembling Skeleton");
+        let pirate = put(&mut g, 0, "Swab Goblin");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Swab Goblin");
+        assert_eq!(size(&g, crew), (3, 3), "each other, {n} seats");
+        assert_eq!(size(&g, skeleton), (2, 2));
+        assert_eq!(size(&g, pirate), (3, 3));
+        assert_eq!(size(&g, bear), (2, 2));
+        assert_eq!(size(&g, theirs), (2, 2));
+        let second = put(&mut g, 0, CREW);
+        assert_eq!(size(&g, crew), (4, 4), "both types, one bonus");
+        assert_eq!(size(&g, second), (4, 4));
+        assert_eq!(size(&g, skeleton), (3, 3));
+    }
+}
+
+#[test]
+fn skeleton_crew_makes_one_token_for_creature_cards_leaving_together() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, CREW);
+        for q in 0..2 {
+            graveyard(&mut g, q, "Grizzly Bears");
+            graveyard(&mut g, q, "Serra Angel");
+        }
+        let empty = |g: &mut Game, q: usize| {
+            let crypt = put(g, 0, "Tormod's Crypt");
+            activate(g, crypt, 0, pick(vec![Target::Player(q)]));
+        };
+        empty(&mut g, 1);
+        assert!(
+            tokens(&g, 0, CREW_TOKEN).is_empty(),
+            "another graveyard, {n} seats"
+        );
+        empty(&mut g, 0);
+        let made = tokens(&g, 0, CREW_TOKEN);
+        assert_eq!(made.len(), 1, "one or more, {n} seats");
+        assert_eq!(size(&g, made[0]), (3, 3));
+        // The Crypts themselves went there: no creature card among them.
+        empty(&mut g, 0);
+        assert_eq!(tokens(&g, 0, CREW_TOKEN).len(), 1, "{n} seats");
+        assert!((1..n).all(|q| tokens(&g, q, CREW_TOKEN).is_empty()));
+    }
+}
+
+#[test]
+fn skeleton_crew_doesnt_see_itself_leave_the_graveyard() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let crew = graveyard(&mut g, 0, CREW);
+        activate(&mut g, crew, 0, first);
+        assert_eq!(g.obj(crew).zone, Zone::Battlefield);
+        assert!(g.obj(crew).tapped);
+        // It looks back in time (CR 603.10a), to when it wasn't on the battlefield.
+        assert!(tokens(&g, 0, CREW_TOKEN).is_empty(), "{n} seats");
+        let skeleton = graveyard(&mut g, 0, "Reassembling Skeleton");
+        activate(&mut g, skeleton, 0, first);
+        assert_eq!(g.obj(skeleton).zone, Zone::Battlefield);
+        assert_eq!(tokens(&g, 0, CREW_TOKEN).len(), 1, "it sees others, {n} seats");
+    }
+}
