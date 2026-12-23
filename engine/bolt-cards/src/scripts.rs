@@ -1786,6 +1786,14 @@ impl Tokens {
     }
 }
 
+/// Shared tokens recoloured in one set, where every card that makes one prints that colour:
+/// (set, token number among `token_defs`, its name, the colours WUBRG).
+pub const SET_RETINT: &[(&str, usize, &str, [bool; 5])] = &[
+    ("FDN", 0, "Insect", [false, false, true, false, true]), // Infestation Sage: black and green
+    ("FDN", 22, "Cat", [true, false, false, false, false]),  // Ajani, Caller of the Pride: white
+    ("BLC", 22, "Cat", [false, false, false, false, true]),  // Jolrael, Esika's Chariot: green
+];
+
 /// How many tokens pool-grow can add (`Tokens::grown`).
 pub const MAX_GROWN_TOKENS: usize = 256;
 

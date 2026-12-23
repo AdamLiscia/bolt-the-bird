@@ -81,6 +81,12 @@ impl CardSet {
         let mut supported: Vec<bool> = built.iter().map(|b| b.1).collect();
         let mut defs: Vec<CardDef> = built.into_iter().map(|b| b.0).collect();
         defs.extend(scripts::token_defs());
+        for &(set, i, name, colors) in scripts::SET_RETINT {
+            if set == code {
+                assert_eq!(defs[base + i].name, name, "{code} token {i}");
+                defs[base + i].colors = colors;
+            }
+        }
         let (mut grown_numbers, mut grown_tokens) = (Vec::new(), Vec::new());
         if !grown.is_empty() {
             supported.resize(base + n_tokens, false);

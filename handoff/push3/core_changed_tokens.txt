@@ -4,3 +4,8 @@ Awaken the Woods	its token is now green (was colorless)
 Nissa, Vastwood Seer // Nissa, Sage Animist	its token is now green (was colorless)
 Staff of Titania	its token is now green (was colorless)
 Wrenn and Seven	its token is now green (was colorless)
+# A2: coloured in FDN or BLC only; same number
+Ajani, Caller of the Pride	FDN: its Cat tokens are now white (were colorless)
+Infestation Sage	FDN: its Insect token is now black and green (was colorless)
+Esika's Chariot	BLC: its Cat tokens are now green (were colorless)
+Jolrael, Mwonvuli Recluse	BLC: its Cat tokens are now green (were colorless)
