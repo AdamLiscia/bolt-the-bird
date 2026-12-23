@@ -680,6 +680,33 @@ fn arlinns_emblem_gives_your_creatures_haste_and_a_bite() {
     ok(&g);
 }
 
+/// A soulbond ability whose pair ended while it was on the stack is still the soulbond ability, with
+/// Arlinn's emblem in the game too, its controller's or an opponent's.
+#[test]
+fn arlinns_emblem_leaves_a_soulbond_ability_alone() {
+    for owner in [0, 1] {
+        let (mut g, arlinn, _) = embraced();
+        let kind = bolt_core::effect::EmblemKind::LaneW4cTypes2Arlinn;
+        g.w4c_types2.on = true;
+        g.emblems.push((owner, kind, arlinn));
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let nav = put(&mut g, 0, "Deadeye Navigator");
+        let zcc = |g: &Game, x: ObjId| g.obj(x).zcc;
+        let (b, n) = (zcc(&g, bears), zcc(&g, nav));
+        g.objects[bears.0 as usize].paired_with = Some((nav, n));
+        g.objects[nav.0 as usize].paired_with = Some((bears, b));
+        // Your own emblem's ability comes first.
+        let flicker = if owner == 0 { 1 } else { 0 };
+        act(&mut g, Action::Activate(bears, flicker));
+        cast_at(&mut g, "Murder", nav);
+        assert_eq!(g.obj(nav).zone, Zone::Graveyard);
+        assert_eq!(g.obj(bears).zone, Zone::Battlefield);
+        assert!(zcc(&g, bears) > b, "exiled and returned");
+        assert_eq!(life(&g), vec![40; 4]);
+        ok(&g);
+    }
+}
+
 // ---------------------------------------------------------------- Brine Elemental
 
 #[test]
@@ -846,6 +873,46 @@ fn ever_after_may_return_nothing() {
     cast_with(&mut g, c, no_or_first);
     assert_eq!(g.obj(elf).zone, Zone::Graveyard);
     assert_eq!(g.players[0].library[0], c);
+}
+
+/// They enter together: Twilight Diviner, moved second, sees the first (CR 603.6a).
+#[test]
+fn ever_after_returns_both_at_once() {
+    let mut g = game_n(4);
+    let elf = graveyard(&mut g, 0, "Elvish Mystic");
+    let diviner = graveyard(&mut g, 0, "Twilight Diviner");
+    let c = hand(&mut g, 0, "Ever After");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(elf)));
+    act(&mut g, Action::Target(Target::Object(diviner)));
+    run(&mut g, |g| {
+        if g.legal_actions().contains(&Action::Pick(elf)) {
+            Action::Pick(elf)
+        } else {
+            first(g)
+        }
+    });
+    let copies = tokens(&g, 0, "Elvish Mystic");
+    assert_eq!(copies.len(), 1);
+    ok(&g);
+}
+
+/// A card that couldn't return isn't a Zombie when something else returns it later.
+#[test]
+fn ever_after_leaves_no_zombie_behind_in_the_graveyard() {
+    let mut g = game_with(4, 10);
+    let cage = put(&mut g, 1, "Grafdigger's Cage");
+    let elf = graveyard(&mut g, 0, "Elvish Mystic");
+    let c = hand(&mut g, 0, "Ever After");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Object(elf)));
+    run(&mut g, no_or_first);
+    assert_eq!(g.obj(elf).zone, Zone::Graveyard);
+    disenchant(&mut g, cage);
+    cast_at(&mut g, "Reanimate", elf);
+    assert_eq!(g.obj(elf).zone, Zone::Battlefield);
+    assert!(!g.has_subtype(elf, "Zombie") && g.has_subtype(elf, "Elf"));
+    assert_eq!(g.colors_of(elf), [false, false, false, false, true]);
 }
 
 // ---------------------------------------------------------------- The Eternal Wanderer's pieces

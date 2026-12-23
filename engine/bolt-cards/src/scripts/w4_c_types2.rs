@@ -95,7 +95,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Return up to two target creature cards from your graveyard to the battlefield. Each of those creatures is a black Zombie in addition to its other colors and types. Put Ever After on the bottom of its owner's library."],
             |d, _| {
                 let card = graveyard_cards(true, Controller::You);
-                let fx = vec![op(T2::ReanimateBlackZombie(0)), op(T2::ReanimateBlackZombie(1)), op(T2::SpellToBottom)];
+                let fx = vec![op(T2::ReanimateBlackZombies), op(T2::SpellToBottom)];
                 d.spell = Some(up_to(vec![card, card], fx));
             },
         ),

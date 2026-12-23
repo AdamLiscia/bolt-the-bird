@@ -47,9 +47,9 @@ pub enum W4cTypes2Effect {
     OwnerShufflesAwayInvestigates { slot: u8, clue: usize },
     /// The source isn't a creature until end of turn.
     SourceNotCreature,
-    /// Return the card in this slot to the battlefield under your control; it's a black Zombie in
-    /// addition to its other colors and types.
-    ReanimateBlackZombie(u8),
+    /// Return the target cards to the battlefield under your control, all at once; each is a black
+    /// Zombie in addition to its other colors and types.
+    ReanimateBlackZombies,
     /// Put this spell on the bottom of its owner's library.
     SpellToBottom,
     /// You get an emblem with "Creatures you control have haste and '{T}: This creature deals damage
@@ -109,6 +109,10 @@ impl Game {
 
     /// Whether `id`, which has only one creature type this turn, has creature type `s`; `None` if
     /// it's no such creature (or something newer gave it another form).
+    ///
+    /// Limit: a static ability that starts to apply later in the turn (Maskwood Nexus entering, an
+    /// Equipment or Aura that adds a type) has the newer timestamp (CR 613.7) but doesn't count here;
+    /// permanents have no timestamps to compare with.
     pub(super) fn w4c_types2_has_type(&self, id: ObjId, s: &str) -> Option<bool> {
         let o = self.obj(id);
         if o.zone != Zone::Battlefield {
@@ -220,14 +224,12 @@ impl Game {
         self.w4c_types2_arlinn(id).then(arlinn_ability)
     }
 
-    /// The ability `id` had from Arlinn's emblem as it was activated, now that it's gone or has lost
-    /// its abilities.
-    pub(super) fn w4c_types2_granted_before(&self, id: ObjId) -> Option<&'static Activated> {
-        let kind = crate::effect::EmblemKind::LaneW4cTypes2Arlinn;
-        (self.w4c_types2.on
-            && !self.granted_fight.iter().any(|e| e.0 == id)
-            && self.emblems.iter().any(|e| e.1 == kind))
-        .then(arlinn_ability)
+    /// The ability of Arlinn's emblem, if `id`'s ability `n` was that one as it was last activated: it's
+    /// gone or has lost its abilities since.
+    pub(super) fn w4c_types2_granted_before(&self, id: ObjId, n: usize) -> Option<&'static Activated> {
+        let a = arlinn_ability();
+        let was = |e: &(ObjId, usize, Activated)| (e.0, e.1) == (id, n) && e.2 == *a;
+        (self.w4c_types2.on && self.activated_snapshots.iter().any(was)).then_some(a)
     }
 
     // ---------------------------------------------------------------- effects
@@ -308,25 +310,30 @@ impl Game {
                     self.w4c_types2.not_creatures.push(((src, zcc), turn));
                 }
             }
-            W4cTypes2Effect::ReanimateBlackZombie(slot) => {
-                let Some(id) = Game::slot_object(item, legal, slot) else {
-                    return;
-                };
-                if self.obj(id).zone != Zone::Graveyard {
-                    return;
+            W4cTypes2Effect::ReanimateBlackZombies => {
+                let cards: Vec<ObjId> = (0..item.targets.len() as u8)
+                    .filter_map(|slot| Game::slot_object(item, legal, slot))
+                    .filter(|&c| self.obj(c).zone == Zone::Graveyard)
+                    .collect();
+                for &id in &cards {
+                    let mut colors = self.colors_of(id);
+                    colors[2] = true;
+                    // For the object it becomes on the battlefield, so it enters as a Zombie.
+                    let zcc = self.obj(id).zcc + 1;
+                    self.obj_mut(id).type_changes.push(TypeChange {
+                        zcc,
+                        turn: u32::MAX,
+                        colors: Some(colors),
+                        subtypes: &["Zombie"],
+                        ..TypeChange::default()
+                    });
+                    self.move_to_under(id, p);
+                    if self.obj(id).zone != Zone::Battlefield {
+                        // It didn't return (Grafdigger's Cage): nor will it as a Zombie another time.
+                        self.obj_mut(id).type_changes.retain(|c| c.zcc != zcc);
+                    }
                 }
-                let mut colors = self.colors_of(id);
-                colors[2] = true;
-                // For the object it becomes on the battlefield, so it enters as a Zombie.
-                let zcc = self.obj(id).zcc + 1;
-                self.obj_mut(id).type_changes.push(TypeChange {
-                    zcc,
-                    turn: u32::MAX,
-                    colors: Some(colors),
-                    subtypes: &["Zombie"],
-                    ..TypeChange::default()
-                });
-                self.move_to_under(id, p);
+                self.entered_together(&cards);
             }
             W4cTypes2Effect::SpellToBottom => {
                 // Cast with flashback, it's exiled instead as it leaves the stack (CR 702.34a).
