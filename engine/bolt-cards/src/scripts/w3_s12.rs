@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPbEffect;
+use bolt_core::{LpPbEffect};
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -69,12 +69,85 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::PumpSelf { power: 1, toughness: 0 }]),
         ),
         "Chitinous Graspling" => s(&["Changeling"], |d, _| d.changeling = true),
+        "Momo, Playful Pet" => s(
+            &[
+                "When Momo leaves the battlefield, choose one —",
+                "• Create a Food token.",
+                "• Put a +1/+1 counter on target creature you control.",
+                "• Scry 2.",
+            ],
+            |d, t| {
+                let modes = vec![
+                    Ability::new(vec![], vec![make(t.food)]),
+                    Ability::new(vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]),
+                    Ability::new(vec![], vec![Effect::Scry { n: 2 }]),
+                ];
+                on_modal(d, When::LeavesBattlefield, None, modes);
+            },
+        ),
+        "Sokka's Haiku" => s(&["Counter target spell.", "Draw a card, then mill three cards.", "Untap target land."], |d, _| {
+            let effects = vec![Effect::Counter(0), draw(1), Effect::Mill { who: Who::You, n: 3 }, Effect::UntapTarget(1)];
+            spell(d, vec![SPELL, LAND], effects);
+        }),
+        "Fire Nation Engineer" => s(
+            &["Raid — At the beginning of your end step, if you attacked this turn, put a +1/+1 counter on another target creature or Vehicle you control."],
+            |d, _| {
+                let other = Filter { other: true, controller: Controller::You, ..CREATURE_OR_VEHICLE };
+                let counter = vec![Effect::Counters { slot: 0, n: 1 }];
+                conditional(d, When::EndStep { your_turn_only: true }, Condition::Attacked, vec![other], counter);
+            },
+        ),
+        "Twin Blades" => s(
+            &[
+                "When this Equipment enters, attach it to target creature you control. That creature gains double strike until end of turn.",
+                "Equipped creature gets +1/+1.",
+                "Equip {2}",
+            ],
+            |d, _| {
+                let strike = Effect::Grant { slot: 0, keywords: Keywords::DOUBLE_STRIKE };
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::Attach { slot: 0 }, strike]);
+                attached(d, false, 1, 1, Keywords::NONE);
+                equip(d, "{2}");
+            },
+        ),
+        "Professor Zei, Anthropologist" => s(
+            &[
+                "{T}, Discard a card: Draw a card.",
+                "{1}, {T}, Sacrifice Professor Zei: Return target instant or sorcery card from your graveyard to your hand. Activate only during your turn.",
+            ],
+            |d, _| {
+                let n = activated(d, "", true, vec![], vec![draw(1)]);
+                d.activated[n].discard_any_card = true;
+                let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::You) };
+                let n = activated(d, "{1}", true, vec![card], vec![Effect::Bounce(0)]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].your_turn_only = true;
+            },
+        ),
+        "Fire Nation Warship" => s(&["When this Vehicle dies, create a Clue token.", "Crew 2"], |d, t| {
+            on(d, When::ThisPutIntoGraveyardFromBattlefield, vec![], vec![make(t.clue)]);
+            crew(d, 2);
+        }),
         _ => None,
     }
 }
 
 fn pb(e: LpPbEffect) -> Effect {
     Effect::LaneLpPb(e)
+}
+
+const LAND: Filter = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
+
+/// "Target creature or Vehicle" (as Agonasaur Rex).
+const CREATURE_OR_VEHICLE: Filter = Filter { artifacts: true, grpc_creature_or_vehicle: true, ..CREATURE };
+
+fn make(def: usize) -> Effect {
+    Effect::CreateToken { who: Who::You, def, n: 1 }
+}
+
+fn crew(d: &mut CardDef, n: u8) {
+    let i = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+    d.activated[i].crew = n;
 }
 
 pub const W3_S12_SCRIPTED: &[&str] = &[
@@ -86,4 +159,10 @@ pub const W3_S12_SCRIPTED: &[&str] = &[
     "Enraged Flamecaster",
     "Crossroads Watcher",
     "Chitinous Graspling",
+    "Momo, Playful Pet",
+    "Sokka's Haiku",
+    "Fire Nation Engineer",
+    "Twin Blades",
+    "Professor Zei, Anthropologist",
+    "Fire Nation Warship",
 ];

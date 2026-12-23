@@ -197,6 +197,8 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
     }
 }
 
+
+
 fn hand_len(g: &Game, p: usize) -> usize {
     g.players[p].hand.len()
 }
@@ -263,6 +265,18 @@ fn every_lane_w3_s12_card_is_supported() {
     // Puca's Eye: needs become the chosen color on entering — and "activate only if there are five colors among permanents you control".
     // Spiral into Solitude: needs exile enchanted creature after its Aura is sacrificed for the cost — LpOEffect::ExileEnchanted needs the Aura on the battlefield.
     // Wary Farmer: needs creature entered under your control this turn condition — only the last-turn condition exists.
+    // The Rise of Sozin // Fire Lord Sozin: needs firebending mana that lasts until end of combat — attack-trigger mana empties at the end of the declare attackers step; also a named-card exile from a graveyard, hand and library.
+    // White Lotus Tile: needs mana equal to your largest shared creature type — only damage counts it (DamageSlotGreatestSharedType).
+    // Waterbender Ascension: needs waterbend costs — tapping artifacts and creatures to pay for an activation.
+    // Firebending Student: needs firebending mana that lasts until end of combat — attack-trigger mana empties at the end of the declare attackers step.
+    // Elemental Teachings: needs an opponent-splits search for land cards onto the battlefield — SearchDifferentNamesOpponentSplits takes any cards, and only to hand or graveyard.
+    // Iroh, Grand Lotus: needs firebending mana that lasts until end of combat — attack-trigger mana empties at the end of the declare attackers step; also granted flashback to graveyard cards on your turn.
+    // Toph, the First Metalbender: needs nontoken artifacts you control are lands — no static that adds the land type.
+    // Destined Confrontation: needs each player keeps creatures with total power N or less — no such choice.
+    // Ember Island Production: needs token copy with a set size and an added creature type — no copy that is a 4/4 Hero or 2/2 Coward in addition.
+    // Ruinous Waterbending: needs waterbend costs — tapping artifacts and creatures to pay for a spell's additional cost.
+    // Fire Nation Attacks: needs a new token — "2/2 red Soldier creature token with firebending 1".
+    // Yip Yip!: needs keyword grant if the target has a subtype — only PumpIfSubtype exists.
     for name in bolt_cards::scripts::W3_S12_SCRIPTED {
         supported(name);
     }
@@ -344,10 +358,7 @@ fn silvergill_peddler_loots_when_tapped() {
     declare(&mut g, &[p]);
     run(&mut g, |g| {
         let l = g.legal_actions();
-        l.iter()
-            .copied()
-            .find(|&a| a == Action::Discard(bolt))
-            .unwrap_or(l[0])
+        l.iter().copied().find(|&a| a == Action::Discard(bolt)).unwrap_or(l[0])
     });
     assert_eq!(hand_len(&g, 0), n, "drew one, discarded one");
     assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
@@ -360,11 +371,7 @@ fn boggart_prankster_pumps_an_attacking_goblin() {
     let goblin = put(&mut g, 0, "Skirk Prospector");
     let bears = put(&mut g, 0, "Grizzly Bears");
     declare(&mut g, &[goblin, bears]);
-    assert_eq!(
-        object_targets(&g),
-        vec![goblin],
-        "attacking Goblins only: not {p:?}, {bears:?}"
-    );
+    assert_eq!(object_targets(&g), vec![goblin], "attacking Goblins only: not {p:?}, {bears:?}");
     act(&mut g, Action::Target(Target::Object(goblin)));
     settle(&mut g);
     assert_eq!((g.power(goblin), g.toughness(goblin)), (2, 1));
@@ -402,3 +409,157 @@ fn chitinous_graspling_is_every_creature_type_with_reach() {
     assert!(g.has_subtype(c, "Goblin") && g.has_subtype(c, "Merfolk"));
     assert!(g.keywords(c).has(Keywords::REACH));
 }
+
+/// Chooses mode `m` when asked, and the target `t` when it's offered.
+fn mode_then(m: u8, t: Option<ObjId>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        [Some(Action::Mode(m)), t.map(|t| Action::Target(Target::Object(t)))]
+            .into_iter()
+            .flatten()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+/// Crews `v` (its ability `n`) with `by` (enough power alone).
+fn crew_with(g: &mut Game, v: ObjId, n: usize, by: ObjId) {
+    act(g, Action::ActivateWith(v, n, by));
+    settle(g);
+    assert!(g.types_of(v).creature, "crewed");
+    assert!(g.obj(by).tapped);
+}
+
+#[test]
+fn momo_leaves_with_a_choice_of_three() {
+    for m in 0..3u8 {
+        let mut g = game2();
+        let momo = put(&mut g, 0, "Momo, Playful Pet");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let mut scried = false;
+        let mut choose = mode_then(m, Some(bears));
+        murder(&mut g, momo, |g| {
+            scried |= matches!(g.decision, Some(Decision::Scry { .. }));
+            assert!(!object_targets(g).contains(&theirs), "a creature you control");
+            choose(g)
+        });
+        assert_eq!(tokens(&g, 0, "Food").len(), usize::from(m == 0));
+        assert_eq!(g.power(bears), if m == 1 { 3 } else { 2 });
+        assert_eq!(scried, m == 2);
+    }
+}
+
+#[test]
+fn sokkas_haiku_counters_draws_mills_and_untaps_a_land() {
+    let mut g = game2();
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    let haiku = hand(&mut g, 0, "Sokka's Haiku");
+    let island = put(&mut g, 1, "Island");
+    g.objects[island.0 as usize].tapped = true;
+    let library = g.players[0].library.len();
+    act(&mut g, Action::Cast(bears));
+    act(&mut g, Action::Cast(haiku));
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Target(Target::Object(bears)));
+    cast_target(&mut g, island);
+    assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), n + 1);
+    assert_eq!(g.players[0].library.len(), library - 4, "one drawn, three milled");
+    assert_eq!(g.players[0].graveyard.len(), 5, "the spell, the Haiku and three milled");
+    assert!(!g.obj(island).tapped);
+}
+
+#[test]
+fn fire_nation_engineer_rewards_a_raid() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Fire Nation Engineer");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let ship = put(&mut g, 0, "Fire Nation Warship");
+    let ring = put(&mut g, 0, "Sol Ring");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    attack(&mut g, &[bears]);
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    assert_eq!(g.step, Step::End);
+    let l = object_targets(&g);
+    assert!(l.contains(&bears) && l.contains(&ship), "a creature or an uncrewed Vehicle");
+    assert!(!l.contains(&e) && !l.contains(&ring) && !l.contains(&theirs));
+    cast_target(&mut g, ship);
+    assert_eq!(g.obj(ship).counters, 1);
+
+    let mut g = game2();
+    put(&mut g, 0, "Fire Nation Engineer");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    advance(&mut g, |g| g.turn == 4);
+    assert_eq!(g.obj(bears).counters, 0, "you didn't attack");
+}
+
+#[test]
+fn twin_blades_enters_attached_with_double_strike() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let blades = hand(&mut g, 0, "Twin Blades");
+    act(&mut g, Action::Cast(blades));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(!object_targets(&g).contains(&theirs));
+    cast_target(&mut g, bears);
+    assert_eq!((g.power(bears), g.toughness(bears)), (3, 3));
+    assert!(g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
+    attack(&mut g, &[bears]);
+    assert_eq!(life(&g), vec![40, 34]);
+    advance(&mut g, |g| g.turn == 4);
+    assert!(!g.keywords(bears).has(Keywords::DOUBLE_STRIKE));
+    assert_eq!(g.power(bears), 3, "still equipped");
+    let other = put(&mut g, 0, "Elvish Warrior");
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Activate(blades, 0));
+    cast_target(&mut g, other);
+    assert_eq!((g.power(other), g.power(bears)), (3, 2));
+}
+
+#[test]
+fn professor_zei_loots_and_returns_a_spell_on_your_turn() {
+    let mut g = game2();
+    let zei = put(&mut g, 0, "Professor Zei, Anthropologist");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::ActivateWith(zei, 0, bolt));
+    settle(&mut g);
+    assert_eq!(g.obj(bolt).zone, Zone::Graveyard);
+    assert_eq!(hand_len(&g, 0), n);
+
+    advance(&mut g, |g| g.turn == 4 && g.pending == Pending::Priority(0));
+    g.objects[zei.0 as usize].tapped = false;
+    let l = g.legal_actions();
+    assert!(!l.contains(&Action::Activate(zei, 1)), "only during your turn");
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Activate(zei, 1));
+    assert_eq!(object_targets(&g), vec![bolt], "not {bears:?}");
+    cast_target(&mut g, bolt);
+    assert_eq!(g.obj(bolt).zone, Zone::Hand);
+    assert_eq!(g.obj(zei).zone, Zone::Graveyard);
+}
+
+#[test]
+fn fire_nation_warship_is_crewed_and_leaves_a_clue() {
+    let mut g = game2();
+    let ship = put(&mut g, 0, "Fire Nation Warship");
+    let small = put(&mut g, 0, "Llanowar Elves");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    assert!(!g.types_of(ship).creature);
+    assert!(
+        !g.legal_actions().contains(&Action::ActivateWith(ship, 0, ship)),
+        "it can't crew itself"
+    );
+    crew_with(&mut g, ship, 0, bears);
+    assert!(!g.obj(small).tapped);
+    assert_eq!((g.power(ship), g.toughness(ship)), (4, 4));
+    murder(&mut g, ship, first);
+    assert_eq!(g.obj(ship).zone, Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Clue").len(), 1);
+}
+
