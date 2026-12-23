@@ -44,6 +44,22 @@ fn prepare(d: &mut CardDef, name: &str, cost: &str, spell: Ability) {
     });
 }
 
+/// `n` `def` tokens for you.
+fn make_token(def: usize, n: u8) -> Effect {
+    Effect::CreateToken {
+        who: Who::You,
+        def,
+        n,
+    }
+}
+
+/// Recruit, as Patient Instructor's: the white Human Soldier.
+fn recruit(t: &Tokens) -> Effect {
+    Effect::GrowPd(bolt_core::GrowPdEffect::Recruit {
+        def: t.grown("human_soldier_1_1_white"),
+    })
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -365,6 +381,99 @@ pub fn script(name: &str) -> Option<Script> {
             d.mana_ext.convoke = true;
             spell(d, vec![Filter { in_combat: true, ..CREATURE }], vec![Effect::Destroy(0)]);
         }),
+        // ---- Token sweep Y3 ----
+        "Gaseous Anomaly" => s(
+            &[
+                "{T}: Add {C}.",
+                "{5}{U}, {T}, Sacrifice this land: Draw two cards. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\"",
+            ],
+            |d, t| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let planet = Effect::CreateTokensTapped { def: t.grown("new_planet"), n: 1 };
+                let n = activated(d, "{5}{U}", true, vec![], vec![draw(2), planet]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Prudent Fateseer // Peer Review" => s(
+            &[
+                "This creature enters prepared.",
+                "Whenever you scry or surveil, creatures you control get +1/+0 until end of turn. This ability triggers only once each turn.",
+            ],
+            |d, t| {
+                let review = vec![make_token(t.grown("cadet"), 1), Effect::Surveil { n: 1 }];
+                prepare(d, "Peer Review", "{2}{W/U}", Ability::new(vec![], review));
+                let pump = Effect::PumpAll { who: Who::You, power: 1, toughness: 0 };
+                on(d, When::YouScryOrSurveil, vec![], vec![Effect::OnlyOnceEachTurn, pump]);
+            },
+        ),
+        // The exile as Grasp of Fate's: one optional target per opponent.
+        "Celebrate the Mountain-king" => s(
+            &[
+                "When this enchantment enters, for each opponent, exile up to one target nonland permanent that player controls until this enchantment leaves the battlefield.",
+                "When this enchantment enters, recruit.",
+            ],
+            |d, t| {
+                let targets = per_player(OPP_NONLAND, bolt_core::LpPdSlot::EachUpTo);
+                let effects = per_slot(OPP_NONLAND, Effect::ExileUntilSourceLeaves);
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(targets, effects) });
+                on(d, When::Enters, vec![], vec![recruit(t)]);
+            },
+        ),
+        // Genghis Frog is a Mutant, so its own entering counts too.
+        "Genghis Frog" => s(
+            &["Whenever Genghis Frog or another Mutant you control enters, create a Mutagen token."],
+            |d, t| on(d, When::SubtypeYouControlEnters("Mutant"), vec![], vec![make_token(t.grown("mutagen"), 1)]),
+        ),
+        "Return to the Sewers" => s(
+            &["Target creature's owner puts it on their choice of the top or bottom of their library. You create a Mutagen token."],
+            |d, t| spell(d, vec![CREATURE], vec![Effect::Tuck(0), make_token(t.grown("mutagen"), 1)]),
+        ),
+        "Mouser Foundry" => s(
+            &[
+                "When this artifact enters or leaves the battlefield, create a 1/1 colorless Robot artifact creature token.",
+                "{4}{R}, Sacrifice this artifact: It deals 3 damage to target creature.",
+            ],
+            |d, t| {
+                for when in [When::Enters, When::LeavesBattlefield] {
+                    on(d, when, vec![], vec![make_token(t.grown("robot_1_1_artifact"), 1)]);
+                }
+                let n = activated(d, "{4}{R}", false, vec![CREATURE], vec![damage(3, Recipient::Target(0))]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "The Sentry, Golden Guardian" => s(
+&["When The Sentry enters, target opponent creates The Void, a legendary 5/5 black Horror Villain creature token with flying, indestructible, and \"The Void attacks each combat if able.\""],
+|d, t| {
+let void = Effect::CreateToken { who: Who::TargetPlayer(0), def: t.grown("the_void"), n: 1 };
+on(d, When::Enters, vec![Filter::PLAYER.controlled_by(Controller::Opponent)], vec![void]);
+},
+),
+        "Eternal Student" => s(
+&["{1}{B}, Exile this card from your graveyard: Create two 1/1 white and black Inkling creature tokens with flying."],
+|d, t| {
+let inklings = make_token(t.grown("inkling_1_1_white_black_flying"), 2);
+let n = activated(d, "{1}{B}", false, vec![], vec![inklings]);
+d.activated[n].from_graveyard = true;
+d.activated[n].exile_self = true;
+},
+),
+        "Artistic Process" => s(
+&["Choose one —", "• Artistic Process deals 6 damage to target creature.", "• Artistic Process deals 2 damage to each creature you don't control.", "• Create a 3/3 blue and red Elemental creature token with flying. It gains haste until end of turn."],
+|d, t| {
+let theirs = Effect::DamageEachOpponentAndTheirs { amount: 2, player: false, planeswalkers: false };
+let elemental = make_token(t.grown("elemental_3_3_blue_red_flying"), 1);
+modes(d, vec![
+Ability::new(vec![CREATURE], vec![damage(6, Recipient::Target(0))]),
+Ability::new(vec![], vec![theirs]),
+Ability::new(vec![], vec![elemental, Effect::GrantCreated(Keywords::HASTE)]),
+]);
+},
+),
+        "Mutable Explorer" => s(&["Changeling", "When this creature enters, create a tapped Mutavault token."], |d, t| {
+d.changeling = true;
+let land = Effect::LaneLpPa(LpPaEffect::TokenTapped(t.grown("mutavault")));
+on(d, When::Enters, vec![], vec![land]);
+}),
         _ => None,
     }
 }
@@ -430,4 +539,14 @@ pub const W3_S5_SCRIPTED: &[&str] = &[
     "EPF Point Squad",
     "Clachan Festival",
     "Protective Response",
+    "Gaseous Anomaly",
+    "Prudent Fateseer // Peer Review",
+    "Celebrate the Mountain-king",
+    "Genghis Frog",
+    "Return to the Sewers",
+    "Mouser Foundry",
+    "The Sentry, Golden Guardian",
+    "Eternal Student",
+    "Artistic Process",
+    "Mutable Explorer",
 ];

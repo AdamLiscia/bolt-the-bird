@@ -181,11 +181,34 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        // The madness as Markov Baron's.
+        "Call to the Netherworld" => s(
+            &["Return target black creature card from your graveyard to your hand.", "Madness {0}"],
+            |d, _| {
+                let card = Filter { color: Some(Color::Black as u8), ..graveyard_cards(true, Controller::You) };
+                spell(d, vec![card], vec![Effect::Bounce(0)]);
+                d.mana_ext.madness = Some(ManaCost::parse("{0}").expect("cost"));
+                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+            },
+        ),
         // Two triggers: no card is both a Spirit and Arcane, so no spell sets off both.
         "Sire of the Storm" => s(&["Whenever you cast a Spirit or Arcane spell, you may draw a card."], |d, _| {
             may(d, When::YouCastSubtype("Spirit"), vec![], vec![draw(1)]);
             may(d, When::YouCastSubtype("Arcane"), vec![], vec![draw(1)]);
         }),
+        "Retreat to Emeria" => s(
+            &[
+                "Landfall \u{2014} Whenever a land you control enters, choose one \u{2014}",
+                "\u{2022} Create a 1/1 white Kor Ally creature token.",
+                "\u{2022} Creatures you control get +1/+1 until end of turn.",
+            ],
+            |d, t| {
+                let ally = Effect::CreateToken { who: Who::You, def: t.grown("kor_ally_1_1_white"), n: 1 };
+                let pump = Effect::PumpAll { who: Who::You, power: 1, toughness: 1 };
+                let modes = vec![Ability::new(vec![], vec![ally]), Ability::new(vec![], vec![pump])];
+                on_modal(d, When::LandYouControlEnters, None, modes);
+            },
+        ),
         _ => None,
     }
 }
@@ -212,5 +235,7 @@ pub const W3_D5_SCRIPTED: &[&str] = &[
     "Skorpekh Destroyer",
     "Dismantling Blow",
     "Bloodtithe Harvester",
+    "Call to the Netherworld",
     "Sire of the Storm",
+    "Retreat to Emeria",
 ];
