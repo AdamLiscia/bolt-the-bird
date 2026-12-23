@@ -1500,6 +1500,51 @@ pub struct CardDef {
     pub mp_mb: MpMbExt,
 }
 
+/// A card's core lane C pieces (see [`GrowPcExt::w3c_c`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W3cCExt {
+    pub enter: Option<W3cEnter>,
+}
+
+/// "You may have this enter as a copy of [a permanent], except ..." (CR 707.5, 614.12): asked as
+/// `Decision::EnterAsCopy` before a resolving spell enters, so it enters as the copy; a permanent
+/// that enters another way is asked before anything else can happen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W3cEnter {
+    /// It may copy one of these kinds of permanent (`any`: any permanent; an enchantment: not an
+    /// Aura, which would enter with nothing to enchant).
+    pub creature: bool,
+    pub artifact: bool,
+    pub land: bool,
+    pub enchantment: bool,
+    pub any: bool,
+    /// `Some(true)`: one you control; `Some(false)`: one an opponent controls.
+    pub yours: Option<bool>,
+    pub min_power: Option<i32>,
+    /// Instead: a creature card in your graveyard put there from the battlefield this turn.
+    pub died_this_turn: bool,
+    pub rider: crate::effect::W3cRider,
+    pub extra: crate::effect::W3cEnterExtra,
+}
+
+impl W3cEnter {
+    /// A copy of any creature on the battlefield, except `rider`.
+    pub fn creature(rider: fn(&mut CardDef)) -> W3cEnter {
+        W3cEnter {
+            creature: true,
+            artifact: false,
+            land: false,
+            enchantment: false,
+            any: false,
+            yours: None,
+            min_power: None,
+            died_this_turn: false,
+            rider: crate::effect::W3cRider(rider),
+            extra: crate::effect::W3cEnterExtra::None,
+        }
+    }
+}
+
 /// A card's multiplayer lane MB pieces (see [`CardDef::mp_mb`]). A two-player game never reads
 /// them.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -4767,6 +4812,8 @@ pub struct GrowPcExt {
     pub life_or_generic: Option<(u8, u8)>,
     /// Subtlety: its target is a creature spell or a planeswalker spell.
     pub target_creature_or_planeswalker_spell: bool,
+    /// Push 3, core lane C's pieces (copy effects), read in game/w3c_c.rs.
+    pub w3c_c: W3cCExt,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.

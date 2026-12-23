@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 3, core lane C: copy effects (game/w3c_c.rs).
+pub mod w3c_c;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -577,6 +579,8 @@ pub struct Object {
     pub copy_changeling: bool,
     /// Its `chosen_type` as it last left the battlefield (Dawn-Blessed Pennant's sacrifice ability).
     pub last_chosen_type: Option<String>,
+    /// Core lane C: its copiable values, when a copy exception makes them no card's (game/w3c_c.rs).
+    pub w3cc: w3c_c::W3cObj,
 }
 
 /// One resolved effect's change to a permanent's characteristics (lane d3's type-changing store):
@@ -3546,6 +3550,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
+    pub w3cc: w3c_c::W3cCState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4055,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w3cc: w3c_c::W3cCState::default(),
         }
     }
 
@@ -4249,6 +4256,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w3cc_note_def(def); // game/w3c_c.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4411,6 +4419,7 @@ impl Game {
             graveyard_from_battlefield: false,
             copy_changeling: false,
             last_chosen_type: None,
+            w3cc: w3c_c::W3cObj::default(),
         });
         self.zone_list(owner, zone).push(id);
         if zone == Zone::Battlefield {
@@ -4440,6 +4449,9 @@ impl Game {
         let o = self.obj(id);
         if o.face_down {
             return self.face_down_def_of(id);
+        }
+        if o.w3cc.form > 0 {
+            return self.w3cc_def(id); // a copy with exceptions (game/w3c_c.rs)
         }
         let d = &self.defs[o.def];
         match &d.back {
@@ -6044,6 +6056,7 @@ impl Game {
         let def = self.obj(of).def;
         let id = self.add_card(p, def, Zone::Hand);
         self.obj_mut(id).copy_token = true;
+        self.w3cc_inherit(of, id);
         self.move_to(id, Zone::Battlefield);
         self.inherit_copy_grants(of, id);
         Some(id)
@@ -6052,6 +6065,7 @@ impl Game {
     /// Abilities a copy exception granted `from` are part of its copiable values (CR 707.9b): a
     /// copy of it, `to`, has them too (Progenitor Mimic's upkeep trigger).
     fn inherit_copy_grants(&mut self, from: ObjId, to: ObjId) {
+        self.w3cc_inherit(from, to); // a copy with exceptions (game/w3c_c.rs)
         let f = self.obj(from);
         if f.upkeep_copy_token.is_some_and(|z| z == f.zcc) {
             let zcc = self.obj(to).zcc;
@@ -8890,6 +8904,9 @@ impl Game {
         }
         let before = self.triggered.len();
         self.zone_triggers_once(id, from, to, last_controller);
+        if self.w3cc.watch {
+            self.w3cc_zone_triggers(id, from, to, last_controller); // game/w3c_c.rs
+        }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
@@ -9036,6 +9053,9 @@ impl Game {
             let before = self.triggered.len();
             self.fire(owner, When::YouDiscard, None);
             self.fill_triggering(before, id);
+            if self.w3cc.watch {
+                self.w3cc_discarded(id, owner); // game/w3c_c.rs
+            }
             self.fire_batched(owner, |w| w == When::YouDiscardOneOrMore);
             if self.grpc.on {
                 self.grpc11_discarded(owner); // Rielle (game/gr_pc11.rs)
@@ -9683,6 +9703,9 @@ impl Game {
             if def.zones.enters_as_land_copy_tapped {
                 self.obj_mut(id).land_copy_pending = true; // Vesuva
             }
+            if def.gr_pc.w3c_c.enter.is_some() && from != Zone::Stack {
+                self.w3cc_note_entered(id); // game/w3c_c.rs
+            }
             if def.types.creature {
                 let before = self.triggered.len();
                 self.fire_opponents_of(controller_now, When::CreatureOpponentControlsEnters, None);
@@ -10243,11 +10266,13 @@ impl Game {
         // A copy leaving the battlefield is its own card again (CR 707.2). Its leave triggers were
         // collected from the copied card; they'd now point at the wrong abilities, so they're dropped.
         if from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w3cc_left(id); // sets its leave triggers apart, if core lane C made the copy
             if let Some(d) = self.obj_mut(id).printed_def.take() {
                 self.obj_mut(id).def = d;
                 self.triggered
                     .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
             }
+            self.w3cc_left_triggers();
             // CR 711.8: a transformed permanent that leaves is front face up again; leave triggers
             // collected from its back face would point at the front's abilities, so they're dropped.
             self.obj_mut(id).copy_exceptions = false;
@@ -19414,6 +19439,7 @@ impl Game {
     }
 
     fn become_copy(&mut self, id: ObjId, of: usize) {
+        self.w3cc_other_copy(id, of); // game/w3c_c.rs
         let o = self.obj_mut(id);
         if o.printed_def.is_none() {
             o.printed_def = Some(o.def);
@@ -20522,6 +20548,9 @@ impl Game {
             }
             let earlier = self.instants_sorceries_cast[p];
             self.instants_sorceries_cast[p] += 1;
+            if self.w3cc.watch {
+                self.w3cc_instant_sorcery_cast(p, card, earlier); // game/w3c_c.rs
+            }
             let before = self.triggered.len();
             self.fire(p, When::YouCastInstantOrSorceryCounted, None);
             for t in &mut self.triggered[before..] {
@@ -21517,6 +21546,9 @@ impl Game {
             } else if r.acts && self.types_of(source).is_permanent() {
                 if r.item.alt {
                     self.lppa_impending_cast(source); // Overlord of the Hauntwoods (game/lp_pa.rs)
+                }
+                if self.w3cc_asks_as_cast(source, r.item.controller) {
+                    return; // it enters once that's answered (game/w3c_c.rs)
                 }
                 self.move_to_under(source, r.item.controller);
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
@@ -22591,6 +22623,9 @@ impl Game {
                     .collect();
                 v.push(Action::No);
                 v
+            }
+            Decision::EnterAsCopy { card } if self.w3cc_enter_of(*card).is_some() => {
+                self.w3cc_enter_actions(*card) // game/w3c_c.rs
             }
             Decision::EnterAsCopy { card } if self.s13_is_mimeoplasm(*card) => {
                 self.s13_mimeoplasm_options(*card)
@@ -24151,6 +24186,9 @@ impl Game {
             return self.cast_now(p, c, CastMode::default());
         }
         if let Decision::EnterAsCopy { card } = d {
+            if self.w3cc_enter_of(card).is_some() {
+                return self.w3cc_entered(p, card, a); // game/w3c_c.rs
+            }
             // The Mimeoplasm: the first pick is the card to copy, the second the other (game/s13.rs).
             let (a, extra) = match self.s13_mimeoplasm_answer(p, card, a) {
                 Some(x) => x,
@@ -25959,6 +25997,7 @@ impl Game {
                 self.lppa_revoker_named(c); // Phyrexian Revoker (game/lp_pa.rs)
             }
             (Decision::PickOneOf { .. }, Action::Pick(c)) if self.lppa.copy_tokens_pick => {
+                self.w3cc_copying(c); // game/w3c_c.rs
                 self.lppa_tokens_become_copy(p, c); // Brudiclad (game/lp_pa.rs)
             }
             (Decision::PickOneOf { to_hand, .. }, Action::Pick(c)) => {
@@ -29695,6 +29734,7 @@ impl Game {
                 self.last_created.clear();
                 for _ in 0..self.token_doubling(item.controller) {
                     let id = self.add_card(item.controller, def, Zone::Hand);
+                    self.w3cc_inherit(src, id);
                     let o = self.obj_mut(id);
                     o.copy_token = true;
                     o.copy_base_pt = Some((1, 1));
@@ -29721,6 +29761,7 @@ impl Game {
                     for _ in 0..n {
                         for _ in 0..self.token_doubling(item.controller) {
                             let id = self.add_card(item.controller, def, Zone::Hand);
+                            self.w3cc_inherit(t, id);
                             let o = self.obj_mut(id);
                             o.copy_token = copy;
                             o.copy_base_pt = base;
@@ -29925,6 +29966,7 @@ impl Game {
                     for _ in 0..self.token_doubling(p) {
                         let id = self.add_card(p, original, Zone::Hand);
                         self.obj_mut(id).copy_token = true;
+                        self.w3cc_inherit(src, id);
                         self.move_to(id, Zone::Battlefield);
                     }
                 } else {
@@ -31340,6 +31382,7 @@ impl Game {
                     for _ in 0..item.x {
                         for _ in 0..self.token_doubling(item.controller) {
                             let id = self.add_card(item.controller, def, Zone::Hand);
+                            self.w3cc_inherit(t, id);
                             let o = self.obj_mut(id);
                             o.copy_token = copy;
                             o.copy_base_pt = base;
@@ -31736,6 +31779,7 @@ impl Game {
                     let card_copy = self.obj(o).copy_token;
                     for _ in 0..self.token_doubling(item.controller) {
                         let id = self.add_card(item.controller, def, Zone::Hand);
+                        self.w3cc_inherit(o, id);
                         self.obj_mut(id).copy_token = card_copy || !self.defs[def].token;
                         self.obj_mut(id).copy_base_pt = base;
                         self.move_to(id, Zone::Battlefield);
@@ -34184,6 +34228,7 @@ impl Game {
                     for _ in 0..self.token_doubling(item.controller) {
                         let id = self.add_card(item.controller, def, Zone::Hand);
                         self.obj_mut(id).copy_token = true;
+                        self.w3cc_inherit(o, id);
                         self.move_to(id, Zone::Battlefield);
                         self.last_created.push(id);
                         let ob = self.obj_mut(id);
@@ -35049,6 +35094,7 @@ impl Game {
                     let id = self.add_card(item.controller, def, Zone::Hand);
                     self.obj_mut(id).copy_token = true;
                     self.obj_mut(id).not_legendary = true;
+                    self.w3cc_inherit(c, id);
                     self.move_to(id, Zone::Battlefield);
                     self.last_created.push(id);
                     let ob = self.obj_mut(id);
@@ -35090,6 +35136,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -36157,6 +36204,7 @@ impl Game {
                     for _ in 0..self.token_doubling(q) {
                         let id = self.add_card(q, def, Zone::Hand);
                         self.obj_mut(id).copy_token = true;
+                        self.w3cc_inherit(o, id);
                         self.move_to(id, Zone::Battlefield);
                         self.last_created.push(id);
                     }
@@ -39003,6 +39051,7 @@ impl Game {
             Some(Condition::LpPdEnchantedPlayersTurn) => {
                 self.obj(source).enchanted_player == Some(self.active)
             }
+            Some(Condition::W3cC(c)) => self.w3cc_condition(*c, controller, source),
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
@@ -39748,6 +39797,9 @@ impl Game {
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
         }
+        if self.w3cc.on && self.w3cc_before_priority() {
+            return; // "enter as a copy", however it entered (game/w3c_c.rs)
+        }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
@@ -40032,6 +40084,7 @@ impl Game {
             }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
         }
@@ -40178,6 +40231,8 @@ impl Game {
                 for id in self.permanents(a).collect::<Vec<_>>() {
                     if std::mem::take(&mut self.obj_mut(id).skip_untap) {
                         // "It doesn't untap during its controller's next untap step."
+                    } else if self.w3cc.on && self.w3cc_held(id) {
+                        // Wall of Stolen Identity (game/w3c_c.rs)
                     } else if self.obj(id).stun > 0 && self.obj(id).tapped {
                         self.obj_mut(id).stun -= 1; // CR 122.1d: a stun counter is removed instead
                     } else if !self.def_of(id).doesnt_untap
@@ -40720,6 +40775,7 @@ impl Game {
     /// CR 514.2: damage wears off. No player gets priority in cleanup (CR 514.3).
     fn finish_cleanup(&mut self) {
         self.until_eot.clear(); // CR 514.2
+        self.w3cc_cleanup(); // copies until end of turn (game/w3c_c.rs)
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
                 self.obj_mut(id).def = before;
