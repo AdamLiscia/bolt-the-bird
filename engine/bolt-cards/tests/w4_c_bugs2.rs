@@ -762,3 +762,189 @@ fn probe_10_a_doubled_once_each_turn_ability_works_twice() {
         );
     }
 }
+
+// ---------------------------------------------------------------- 12. dredge and doubled draws
+
+const DRAW_DOUBLERS: [&str; 2] = ["Alhammarret's Archive", "Teferi's Ageless Insight"];
+
+/// Resolves everything, answering the `i`th dredge question with `dredge(i)` (`None`: no dredge);
+/// how many were asked. More than 40 is a failure, so it can't hang.
+fn run_dredging(g: &mut Game, dredge: impl Fn(usize) -> Option<ObjId>) -> usize {
+    let mut asked = 0;
+    run(g, |g: &Game| {
+        if !matches!(g.decision, Some(Decision::Dredge { .. })) {
+            return first(g);
+        }
+        assert!(asked < 40, "dredge is offered again and again");
+        asked += 1;
+        dredge(asked - 1).map_or(Action::No, Action::Pick)
+    });
+    asked
+}
+
+/// Casts `spell` for seat 0 and resolves everything: (dredge questions, cards more in hand than
+/// just after the cast, cards fewer in the library).
+fn draw_with(g: &mut Game, spell: &str, dredge: impl Fn(usize) -> Option<ObjId>) -> (usize, usize, usize) {
+    supported(spell);
+    let c = hand(g, 0, spell);
+    act(g, Action::Cast(c));
+    let (cards, library) = (g.players[0].hand.len(), g.players[0].library.len());
+    let asked = run_dredging(g, dredge);
+    (
+        asked,
+        g.players[0].hand.len() - cards,
+        library - g.players[0].library.len(),
+    )
+}
+
+/// Seat 0 with `doubler` on the battlefield and Life from the Loam (dredge 3) in the graveyard.
+fn doubled_with_loam(n: usize, doubler: &str) -> (Game, ObjId) {
+    supported(doubler);
+    supported("Life from the Loam");
+    let mut g = multi(n);
+    put(&mut g, 0, doubler);
+    let loam = graveyard(&mut g, 0, "Life from the Loam");
+    (g, loam)
+}
+
+#[test]
+fn declining_dredge_every_time_draws_twice_as_many_cards() {
+    for n in [2, 4] {
+        for doubler in DRAW_DOUBLERS {
+            // Each draw is asked about, and then each of the two it becomes (CR 614.5, 616.1).
+            for (spell, draws) in [("Elvish Visionary", 1), ("Night's Whisper", 2), ("Harmonize", 3)] {
+                let (mut g, loam) = doubled_with_loam(n, doubler);
+                let got = draw_with(&mut g, spell, |_| None);
+                assert_eq!(got, (3 * draws, 2 * draws, 2 * draws), "{doubler}, {spell}");
+                assert_eq!(g.obj(loam).zone, Zone::Graveyard);
+            }
+        }
+    }
+}
+
+#[test]
+fn dredging_one_of_the_doubled_draws_leaves_the_others_doubled_once() {
+    for n in [2, 4] {
+        for doubler in DRAW_DOUBLERS {
+            // Night's Whisper's two draws: Loam replaces the whole first draw (question 0), one of
+            // the two it became (1, 2), the whole second draw (3), or one of its two (4, 5).
+            for (k, drawn) in [(0, 2), (1, 3), (2, 3), (3, 2), (4, 3), (5, 3)] {
+                let (mut g, loam) = doubled_with_loam(n, doubler);
+                let got = draw_with(&mut g, "Night's Whisper", |i| (i == k).then_some(loam));
+                // Loam comes back to the hand and mills three; it isn't in the graveyard any more.
+                assert_eq!(got, (k + 1, drawn + 1, drawn + 3), "{doubler}, question {k}");
+                assert_eq!(g.obj(loam).zone, Zone::Hand);
+            }
+        }
+    }
+}
+
+#[test]
+fn with_two_dredge_cards_the_other_half_of_a_doubled_draw_asks_too() {
+    supported("Dakmor Salvage");
+    for n in [2, 4] {
+        for doubler in DRAW_DOUBLERS {
+            // The draw isn't dredged; the first of its two is, the second isn't: one card drawn.
+            let (mut g, loam) = doubled_with_loam(n, doubler);
+            let salvage = graveyard(&mut g, 0, "Dakmor Salvage");
+            let got = draw_with(&mut g, "Elvish Visionary", |i| (i == 1).then_some(loam));
+            assert_eq!(got, (3, 1 + 1, 1 + 3), "{doubler}");
+            assert_eq!(g.obj(salvage).zone, Zone::Graveyard);
+            // Both dredged: no card drawn.
+            let (mut g, loam) = doubled_with_loam(n, doubler);
+            let salvage = graveyard(&mut g, 0, "Dakmor Salvage");
+            let got = draw_with(&mut g, "Elvish Visionary", |i| {
+                [None, Some(loam), Some(salvage)][i]
+            });
+            assert_eq!(got, (3, 2, 3 + 2), "{doubler}");
+        }
+    }
+}
+
+#[test]
+fn an_extra_draw_in_the_draw_step_is_doubled_once_with_dredge() {
+    supported("Howling Mine");
+    for n in [2, 4] {
+        for doubler in DRAW_DOUBLERS {
+            for dredge in [false, true] {
+                let (mut g, loam) = doubled_with_loam(n, doubler);
+                put(&mut g, 0, "Howling Mine");
+                advance(&mut g, |g| {
+                    g.active == 0 && g.turn > 3 && matches!(g.decision, Some(Decision::Dredge { .. }))
+                });
+                assert_eq!((g.turn, g.step), (3 + n as u32, Step::Draw));
+                let (cards, library) = (g.players[0].hand.len(), g.players[0].library.len());
+                act(&mut g, Action::No);
+                assert_eq!(
+                    g.players[0].hand.len(),
+                    cards + 1,
+                    "the step's first draw: one card"
+                );
+                // Howling Mine's draw becomes two; the first of those may be dredged.
+                let asked = run_dredging(&mut g, |i| (dredge && i == 1).then_some(loam));
+                assert_eq!(asked, if dredge { 2 } else { 3 }, "{doubler}");
+                assert_eq!(g.players[0].hand.len(), cards + 3, "{doubler}");
+                let gone = if dredge { 1 + 3 + 1 } else { 1 + 2 };
+                assert_eq!(library - g.players[0].library.len(), gone, "{doubler}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_doubled_draw_goes_on_after_out_of_the_tombs() {
+    supported("Out of the Tombs");
+    for n in [2, 4] {
+        for doubler in DRAW_DOUBLERS {
+            let (mut g, _) = doubled_with_loam(n, doubler);
+            put(&mut g, 0, "Out of the Tombs");
+            let dead = [
+                graveyard(&mut g, 0, "Sun Titan"),
+                graveyard(&mut g, 0, "Sun Titan"),
+            ];
+            while g.players[0].library.len() > 3 {
+                g.players[0].library.remove(0);
+            }
+            // Four draws: three cards, then the library is empty and a creature comes back.
+            let got = draw_with(&mut g, "Night's Whisper", |_| None);
+            assert_eq!(got, (2, 3, 3), "{doubler}: Loam needs three cards to mill");
+            let back = dead.iter().filter(|&&c| g.obj(c).zone == Zone::Battlefield);
+            assert_eq!(back.count(), 1, "{doubler}");
+            assert!(!g.is_over());
+        }
+    }
+}
+
+#[test]
+fn notion_thieves_and_doubled_draws_with_dredge_come_to_an_end() {
+    supported("Notion Thief");
+    for n in [2, 4] {
+        let q = seat(n);
+        for both in [false, true] {
+            let (mut g, _) = doubled_with_loam(n, DRAW_DOUBLERS[0]);
+            put(&mut g, q, "Notion Thief");
+            put(&mut g, q, DRAW_DOUBLERS[1]);
+            graveyard(&mut g, q, "Life from the Loam");
+            if both {
+                put(&mut g, 0, "Notion Thief");
+            }
+            let theirs = g.players[q].hand.len();
+            let (asked, mine, _) = draw_with(&mut g, "Elvish Visionary", |_| None);
+            // Seat `q` draws instead, twice; with a Thief of its own, seat 0 takes that draw back.
+            let theirs = g.players[q].hand.len() - theirs;
+            assert_eq!((asked, mine, theirs), if both { (3, 2, 0) } else { (3, 0, 2) });
+        }
+    }
+    // Two opponents with a Thief: the first in turn order takes the draw, the second takes theirs,
+    // and each Thief replaces the draw only once, also after it has waited (CR 614.5).
+    let (mut g, _) = doubled_with_loam(4, DRAW_DOUBLERS[0]);
+    for q in [1, 2] {
+        put(&mut g, q, "Notion Thief");
+        put(&mut g, q, DRAW_DOUBLERS[1]);
+        graveyard(&mut g, q, "Life from the Loam");
+    }
+    let before: Vec<usize> = (0..4).map(|p| g.players[p].hand.len()).collect();
+    let (asked, ..) = draw_with(&mut g, "Elvish Visionary", |_| None);
+    let more: Vec<usize> = (0..4).map(|p| g.players[p].hand.len() - before[p]).collect();
+    assert_eq!((asked, more), (3, vec![0, 0, 2, 0]));
+}
