@@ -11,6 +11,7 @@ fn grants_sunburst(d: &mut CardDef) {
 }
 
 pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Script { lines, build };
     Some(match name {
         "Crystalline Crawler" => s(
             &[
