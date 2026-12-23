@@ -560,6 +560,7 @@ impl Game {
     pub(super) fn w3cc_spell_cast(&mut self, item: &StackItem) {
         let (card, p) = (item.source, item.controller);
         let d = self.def_of(card);
+        let cost = self.cast_mana_cost(item);
         let mut objects = item.targets.iter().map(|t| match t {
             Chosen::Object(x, _) => Some(*x),
             Chosen::Player(_) => None,
@@ -587,10 +588,10 @@ impl Game {
             }),
             subtypes: d.subtypes.clone(),
             changeling: d.changeling,
-            has_x: d.cost.x > 0,
+            has_x: cost.x > 0,
             flying: d.keywords.has(Keywords::FLYING),
             copy: self.obj(card).card_copy,
-            mana_value: d.cost.mana_value() + d.cost.x as u32 * item.x as u32,
+            mana_value: cost.mana_value() + cost.x as u32 * item.x as u32,
             only_target: only.filter(|_| objects.all(|x| x == only)),
         };
         self.w3cc.casts.push(cast.clone());

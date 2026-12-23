@@ -127,9 +127,7 @@ impl Game {
                 }
             }
             LpBEffect::IncubateSpellManaValue(def) => {
-                let x = item.extra.map_or(0, |s| {
-                    self.stack_mana_cost(s).with_x(self.obj(s).x).mana_value() as i32
-                });
+                let x = item.extra.map_or(0, |s| self.w4b58_spell_mv(s) as i32);
                 self.create_token(p, def);
                 for t in self.last_created.clone() {
                     if x > 0 && self.obj(t).zone == Zone::Battlefield {
@@ -147,9 +145,7 @@ impl Game {
                 }
             }
             LpBEffect::CountersSlotSpellManaValue(slot) => {
-                let mv = item.extra.map_or(0, |s| {
-                    self.stack_mana_cost(s).with_x(self.obj(s).x).mana_value() as i32
-                });
+                let mv = item.extra.map_or(0, |s| self.w4b58_spell_mv(s) as i32);
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     if mv > 0 && self.obj(c).zone == Zone::Battlefield {
                         self.add_counters(c, mv);

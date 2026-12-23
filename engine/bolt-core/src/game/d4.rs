@@ -752,57 +752,20 @@ impl Game {
             && self.w3cp_commanders(self.obj(id).controller, id).is_empty()
     }
 
-    /// A split card's mana cost now (CR 709.3b, 709.4): on the stack, only the half being cast;
-    /// anywhere else (and for every other card), its `cost`. Mana value checks on spells read this.
+    /// The mana cost of `id` now: on the stack, that of the half or prototype that was cast (CR 709.3b,
+    /// 716.3b, 719.3b, 721.3b; game/w4c_bugs58.rs); anywhere else its `cost`, a split card's both halves
+    /// (CR 709.4). Mana value checks on spells read this.
     pub fn stack_mana_cost(&self, id: ObjId) -> ManaCost {
-        let def = self.def_of(id);
-        if def.subsystems.split_card && self.obj(id).zone == Zone::Stack {
-            if let Some(half) = self.split_half_cost(id) {
-                return half;
-            }
+        let on_stack = self.obj(id).zone == Zone::Stack;
+        match on_stack.then(|| self.w4b58_mode(id)).flatten() {
+            Some(mode) => self.w4b36_cost(id, mode),
+            None => self.def_of(id).cost,
         }
-        def.cost
     }
 
-    /// `stack_mana_cost` for a spell being cast as `item` (its stack entry may not be on the
-    /// stack yet): a split card's cast half, by `item.mode` (CR 709.3b).
+    /// `stack_mana_cost` for a spell being cast as `item` (its stack entry may not be on the stack yet).
     pub(super) fn cast_mana_cost(&self, item: &StackItem) -> ManaCost {
-        let def = self.def_of(item.source);
-        if def.subsystems.split_card {
-            if item.kicked && def.lp_pc.fuse {
-                return def.cost; // fused: both halves (CR 702.102c)
-            }
-            if let Some(half) = self.split_half_cost_by_mode(item.source, item.mode) {
-                return half;
-            }
-        }
-        def.cost
-    }
-
-    /// A split card on the stack: the mana cost of the half being cast, or None if its stack
-    /// entry isn't found.
-    fn split_half_cost(&self, id: ObjId) -> Option<ManaCost> {
-        let item = self
-            .items
-            .iter()
-            .chain(self.resolving.as_ref().map(|r| &r.item))
-            .chain(self.choosing.as_ref().map(|c| &c.item))
-            .find(|i| i.source == id && matches!(i.kind, StackKind::Spell | StackKind::SpellCopy))?;
-        if item.kicked && self.def_of(id).lp_pc.fuse {
-            return Some(self.def_of(id).cost); // fused: both halves (CR 702.102c)
-        }
-        self.split_half_cost_by_mode(id, item.mode)
-    }
-
-    /// A split card's half for a spell cast with `mode`: the right half's (an Omen-mode cast) or
-    /// the left half's.
-    fn split_half_cost_by_mode(&self, id: ObjId, mode: Option<u8>) -> Option<ManaCost> {
-        let def = self.def_of(id);
-        if mode == Some(OMEN_MODE) {
-            Some(def.omen.as_ref()?.cost)
-        } else {
-            def.subsystems.left_cost
-        }
+        self.w4b36_cost(item.source, w4c_bugs48::w4b48_mode(item))
     }
 
     // ---- The Ring (CR 701.54) ----

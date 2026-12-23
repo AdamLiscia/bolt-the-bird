@@ -27,6 +27,7 @@ mod w4c_bugs;
 mod w4c_bugs35;
 mod w4c_bugs45;
 mod w4c_bugs48;
+mod w4c_bugs58;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -11198,9 +11199,8 @@ impl Game {
                         })
                         && f.spell_creature.is_none_or(|c| c == ty.creature)
                         && (!f.spell_artifact_or_creature || ty.artifact || ty.creature)
-                        // A split spell has only its cast half's mana value (CR 709.3b).
-                        && f.max_mana_value
-                            .is_none_or(|m| self.stack_mana_cost(id).mana_value() <= m);
+                        // A half's own mana value, with its X (CR 202.3; game/w4c_bugs58.rs).
+                        && f.max_mana_value.is_none_or(|m| self.w4b58_spell_mv(id) <= m);
                 }
                 // Angel of Serenity (lane A): a battlefield creature is checked as one below.
                 let graveyard = f
@@ -11354,7 +11354,7 @@ impl Game {
         if f.spell_sorcery && !(on_stack && self.types_of(id).sorcery) {
             return false;
         }
-        if f.mana_value_even && !self.def_of(id).cost.mana_value().is_multiple_of(2) {
+        if f.mana_value_even && !self.w4b58_mv_now(id).is_multiple_of(2) {
             return false;
         }
         if on_stack {
@@ -11366,13 +11366,7 @@ impl Game {
                 return false;
             }
             if let Some(m) = f.spell_min_mana_value {
-                let cost = &self.def_of(id).cost;
-                let x = self
-                    .items
-                    .iter()
-                    .rfind(|i| i.source == id && matches!(i.kind, StackKind::Spell | StackKind::SpellCopy))
-                    .map_or(0, |i| i.x as u32);
-                if cost.mana_value() + x * (cost.x as u32) < m {
+                if self.w4b58_spell_mv(id) < m {
                     return false;
                 }
             }
@@ -11692,7 +11686,7 @@ impl Game {
         if f.spell_not_from_hand_unless_alt && !item.alt && self.obj(x).from_hand {
             return false;
         }
-        if f.mana_value_is_x && self.def_of(x).cost.mana_value() != item.x as u32 {
+        if f.mana_value_is_x && self.w4b58_mv_now(x) != item.x as u32 {
             return false;
         }
         if f.artifact_or_creature_card && !(self.types_of(x).artifact || self.types_of(x).creature) {
@@ -20989,7 +20983,7 @@ impl Game {
             self.grpc.finale_copies = true;
         }
         self.push_item(item);
-        self.w4b48.casting = None;
+        self.w4b58_cast_done(); // game/w4c_bugs58.rs
         if casts_this {
             // Storm counts the spells cast before this one, as it's cast (CR 702.40a).
             let before = self.triggered.len();
@@ -29487,7 +29481,7 @@ impl Game {
             }
             Effect::CounterThenColorlessAtYourNextMain(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    let mv = self.def_of(id).cost.mana_value();
+                    let mv = self.w4b58_spell_mv(id);
                     let (turn, step) = (self.turn, self.step);
                     self.next_main_colorless.push((item.controller, mv, turn, step));
                 }
@@ -30494,9 +30488,7 @@ impl Game {
             }
             Effect::LoseLifeCastSpellManaValue => {
                 if let Some(s) = item.extra {
-                    let o = self.obj(s);
-                    // d4's stack_mana_cost: a split spell's cast half only (CR 709.3b).
-                    let mv = self.stack_mana_cost(s).with_x(o.x).mana_value() as i32;
+                    let mv = self.w4b58_spell_mv(s) as i32;
                     self.lose_life(item.controller, mv);
                 }
             }
@@ -31345,7 +31337,7 @@ impl Game {
             }
             Effect::SearchCreatureLesserManaValue => {
                 if let Some(spell) = item.extra {
-                    let mv = self.def_of(spell).cost.mana_value();
+                    let mv = self.w4b58_spell_mv(spell);
                     if mv > 0 {
                         let what = SearchFor::CreatureMvAtMost(mv - 1);
                         self.ask(
@@ -32714,13 +32706,7 @@ impl Game {
             }
             Effect::CreateTokenXxTriggeringSpellManaValue { def } => {
                 if let Some(spell) = item.extra {
-                    // X counts on the stack (CR 202.3e): the spell's entry if it's still there.
-                    let x = self
-                        .items
-                        .iter()
-                        .find(|i| i.source == spell && matches!(i.kind, StackKind::Spell))
-                        .map_or(0, |i| i.x as u32);
-                    let mv = (self.def_of(spell).cost.mana_value() + x) as i32;
+                    let mv = self.w4b58_spell_mv(spell) as i32;
                     self.create_token(item.controller, def);
                     for t in self.last_created.clone() {
                         self.obj_mut(t).copy_base_pt = Some((mv, mv));
@@ -35825,7 +35811,7 @@ impl Game {
                 let Some(spell) = item.extra else {
                     return;
                 };
-                let mv = self.def_of(spell).cost.mana_value();
+                let mv = self.w4b58_spell_mv(spell);
                 let p = item.controller;
                 let mut exiled = Vec::new();
                 let mut hit = None;
@@ -35857,13 +35843,7 @@ impl Game {
                 let Some(spell) = item.extra else {
                     return;
                 };
-                let x = self
-                    .items
-                    .iter()
-                    .rfind(|i| i.source == spell && i.kind == StackKind::Spell)
-                    .map_or(0, |i| i.x as u32);
-                let cost = self.stack_mana_cost(spell);
-                let mv = cost.mana_value() + cost.x as u32 * x;
+                let mv = self.w4b58_spell_mv(spell);
                 let p = item.controller;
                 let limit = FreeLimit::new(mv, w3c_e::W3cECards::Any);
                 let (mut hits, mut rest) = (Vec::new(), Vec::new());
@@ -36816,7 +36796,7 @@ impl Game {
             }
             Effect::LoseLifeSlotSpellManaValue(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    let mv = self.def_of(id).cost.with_x(self.obj(id).x).mana_value() as i32;
+                    let mv = self.w4b58_spell_mv(id) as i32;
                     self.lose_life(item.controller, mv);
                 }
             }
@@ -37146,13 +37126,7 @@ impl Game {
             }
             Effect::PumpSelfByExtraMv(keywords) => {
                 if let (Some(spell), true) = (item.extra, self.obj(src).zone == Zone::Battlefield) {
-                    let x = self
-                        .items
-                        .iter()
-                        .rfind(|i| i.source == spell && i.kind == StackKind::Spell)
-                        .map_or(0, |i| i.x as u32);
-                    let cost = self.stack_mana_cost(spell);
-                    let mv = (cost.mana_value() + cost.x as u32 * x) as i32;
+                    let mv = self.w4b58_spell_mv(spell) as i32;
                     let zcc = self.obj(src).zcc;
                     self.until_eot.push(Modifier {
                         obj: src,
@@ -38574,13 +38548,7 @@ impl Game {
                 let Some(spell) = item.extra else {
                     return;
                 };
-                let x = self
-                    .items
-                    .iter()
-                    .rfind(|i| i.source == spell && i.kind == StackKind::Spell)
-                    .map_or(0, |i| i.x as u32);
-                let cost = self.stack_mana_cost(spell);
-                let mv = (cost.mana_value() + cost.x as u32 * x) as i32;
+                let mv = self.w4b58_spell_mv(spell) as i32;
                 let target = match item.targets.get(slot as usize) {
                     Some(&Chosen::Object(b, _)) if legal[slot as usize] => Target::Object(b),
                     Some(&Chosen::Player(q)) if legal[slot as usize] => Target::Player(q),
@@ -39487,7 +39455,7 @@ impl Game {
             }
             Effect::DamageEachOpponentCastSpellManaValue => {
                 if let Some(s) = item.extra {
-                    let mv = self.stack_mana_cost(s).with_x(self.obj(s).x).mana_value() as i32;
+                    let mv = self.w4b58_spell_mv(s) as i32;
                     if mv > 0 {
                         for q in self.opponents(item.controller) {
                             self.deal_damage(src, Target::Player(q), mv);
@@ -40777,6 +40745,7 @@ impl Game {
         self.extra_lands_this_turn = [0; MAX_SEATS];
         self.graveyard_types_used = [[false; 5]; MAX_SEATS];
         self.cast_snapshots.clear();
+        self.w4b48.last.clear();
         self.attacked_this_turn = [false; MAX_SEATS];
         self.attacked_creatures_this_turn.clear();
         self.life_gains_this_turn = [0; MAX_SEATS];

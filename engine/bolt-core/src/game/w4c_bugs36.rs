@@ -153,6 +153,17 @@ impl Game {
         }
     }
 
+    /// The mana cost of `c`, cast in `mode`: a half's or a prototype's, else that of the face it shows (none
+    /// for a face-down spell).
+    pub(super) fn w4b36_cost(&self, c: ObjId, mode: CastMode) -> ManaCost {
+        let d = self.def_of(c);
+        match (self.w4b36_half_cost(c, mode), d.mana_ext.prototype) {
+            (Some(half), _) => half,
+            (None, Some(p)) if mode.alt && d.alt_cost.is_none() => p.0, // CR 719.3b
+            _ => d.cost,
+        }
+    }
+
     /// What's forbidden to `p` now by what the spell is.
     fn w4b36_bans(&self, p: PlayerId) -> W4b36Bans {
         let creature = Types {

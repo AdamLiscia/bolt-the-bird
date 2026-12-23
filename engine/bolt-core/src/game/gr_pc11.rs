@@ -157,7 +157,7 @@ impl Game {
                     Some(c) => self.def_of(c).cost.mana_value(),
                     None => item.x as u32,
                 };
-                let mv = self.def_of(id).cost.with_x(self.obj(id).x).mana_value();
+                let mv = self.w4b58_spell_mv(id);
                 if mv == x {
                     self.counter_from(id);
                 }

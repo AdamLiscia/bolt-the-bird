@@ -2048,9 +2048,7 @@ impl Game {
             }
             W3cEEffect::CounterNoting(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
-                    let x = self.obj(c).x as u32;
-                    let cost = self.def_of(c).cost;
-                    self.w3ce.noted_mv = cost.mana_value() + x * cost.x as u32;
+                    self.w3ce.noted_mv = self.w4b58_spell_mv(c);
                 }
                 self.run_effect(item, legal, Effect::Counter(slot));
             }

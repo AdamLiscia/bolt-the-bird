@@ -3882,14 +3882,7 @@ impl Game {
         let adventure = item
             .as_ref()
             .is_some_and(|i| i.mode == Some(OMEN_MODE) && self.def_of(card).adventure);
-        let mv = match (&item, &self.def_of(card).omen) {
-            (Some(i), Some(o)) if adventure => o.cost.mana_value() + o.cost.x as u32 * i.x as u32,
-            (Some(i), _) => {
-                let cost = self.cast_mana_cost(i);
-                cost.mana_value() + cost.x as u32 * i.x as u32
-            }
-            (None, _) => self.def_of(card).cost.mana_value(),
-        } as i32;
+        let mv = self.w4b58_spell_mv(card) as i32;
         for x in self.lppa_watched() {
             let (c, e) = (self.obj(x).controller, &self.def_of(x).lp_pa);
             let mut hits = Vec::new();

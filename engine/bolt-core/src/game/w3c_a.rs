@@ -674,14 +674,7 @@ impl Game {
         if self.obj(id).eternalized {
             return 0; // no mana cost
         }
-        let cost = self.def_of(id).cost;
-        let x = self
-            .items
-            .iter()
-            .chain(self.resolving.as_ref().map(|r| &r.item))
-            .find(|i| matches!(i.kind, StackKind::Spell | StackKind::SpellCopy) && i.source == id)
-            .map_or(0, |i| i.x);
-        (cost.mana_value() + cost.x as u32 * x as u32) as i32
+        self.w4b58_mv_now(id) as i32
     }
 
     /// One of the numbers of `id` as it is now, wherever it is.

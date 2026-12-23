@@ -14,6 +14,8 @@ pub struct W4b48State {
     /// The spell whose costs were just paid and how it's cast, until it has its entry in `Game::items`:
     /// what triggers on its casting reads its colors in between.
     pub(super) casting: Option<(ObjId, CastMode)>,
+    /// How cards were last cast this turn, where that changes their mana value (game/w4c_bugs58.rs).
+    pub(super) last: Vec<(ObjId, CastMode)>,
 }
 
 impl Game {
@@ -23,16 +25,7 @@ impl Game {
         if d.omen.is_none() && !d.subsystems.split_card && d.mana_ext.prototype.is_none() {
             return None;
         }
-        let casting = self.w4b48.casting.filter(|e| e.0 == id).map(|e| e.1);
-        let entry = || {
-            self.items
-                .iter()
-                .chain(self.resolving.as_ref().map(|r| &r.item))
-                .chain(self.choosing.as_ref().map(|c| &c.item))
-                .find(|i| i.source == id && matches!(i.kind, StackKind::Spell | StackKind::SpellCopy))
-                .map(w4b48_mode)
-        };
-        self.w4b36_colors(id, casting.or_else(entry)?)
+        self.w4b36_colors(id, self.w4b58_mode(id)?)
     }
 
     /// Whether `p` may cast spells with these characteristics as though they had flash. What a card says

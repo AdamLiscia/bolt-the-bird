@@ -500,8 +500,7 @@ impl Game {
             return;
         }
         self.grpc.codie.retain(|e| !(e.0 == p && e.2 == turn));
-        let d = self.def_of(card);
-        let mv = d.cost.mana_value() + self.obj(card).x as u32 * d.cost.x as u32;
+        let mv = self.w4b58_spell_mv(card);
         for codie in mine {
             let Some(n) = self
                 .def_of(codie)

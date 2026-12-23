@@ -1,0 +1,60 @@
+//! Push 4 core, lane bugs58: what a spell on the stack is, by how it was cast.
+//!
+//! "While on the stack as an Adventure, the spell has only its alternative characteristics" (CR 716.3b; an
+//! Omen, 721.3b); a split card's half has only its own (709.3b, 202.3d), a prototyped spell the prototype's
+//! mana cost (719.3b). Colors are in game/w4c_bugs48.rs, what a cast in some mode is in game/w4c_bugs36.rs.
+
+use super::*;
+
+impl Game {
+    /// How the spell `id` was cast: one whose costs were just paid, or with an entry on the stack (being
+    /// chosen for or resolving included).
+    pub(super) fn w4b58_mode(&self, id: ObjId) -> Option<CastMode> {
+        let casting = self.w4b48.casting.filter(|e| e.0 == id).map(|e| e.1);
+        casting.or_else(|| {
+            self.items
+                .iter()
+                .chain(self.resolving.as_ref().map(|r| &r.item))
+                .chain(self.choosing.as_ref().map(|c| &c.item))
+                .find(|i| i.source == id && matches!(i.kind, StackKind::Spell | StackKind::SpellCopy))
+                .map(w4c_bugs48::w4b48_mode)
+        })
+    }
+
+    /// The spell just cast has its entry on the stack: `w4b48.casting` is done, and kept as how the card was
+    /// last cast this turn if its mana value depends on that.
+    pub(super) fn w4b58_cast_done(&mut self) {
+        let Some((id, mode)) = self.w4b48.casting.take() else {
+            return;
+        };
+        let last = &mut self.w4b48.last;
+        last.retain(|e| e.0 != id);
+        let printed = self.def_of(id).cost;
+        if printed.x > 0 || self.w4b36_cost(id, mode) != printed {
+            self.w4b48.last.push((id, mode));
+        }
+    }
+
+    /// The mana value of the spell `id`, the X chosen for it included (CR 202.3e). A spell that left the
+    /// stack this turn has the one it had there (CR 608.2h).
+    pub fn w4b58_spell_mv(&self, id: ObjId) -> u32 {
+        let on_stack = self.obj(id).zone == Zone::Stack;
+        let mode = on_stack.then(|| self.w4b58_mode(id)).flatten().or_else(|| {
+            let last = self.w4b48.last.iter().find(|e| e.0 == id);
+            last.map(|e| e.1)
+        });
+        let Some(mode) = mode else {
+            return self.def_of(id).cost.mana_value();
+        };
+        let cost = self.w4b36_cost(id, mode);
+        cost.mana_value() + u32::from(cost.x) * u32::from(mode.x)
+    }
+
+    /// The mana value of the object `id` where it is now: a spell's on the stack, else its card's.
+    pub(super) fn w4b58_mv_now(&self, id: ObjId) -> u32 {
+        match self.obj(id).zone {
+            Zone::Stack => self.w4b58_spell_mv(id),
+            _ => self.def_of(id).cost.mana_value(),
+        }
+    }
+}
