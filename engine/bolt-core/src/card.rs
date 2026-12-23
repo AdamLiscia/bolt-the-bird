@@ -4982,6 +4982,9 @@ pub struct W3cHExt {
     pub enters_with_if_cast_from_hand: Option<crate::effect::W3cHKinds>,
     /// "Enters with N +1/+1 counters on it if you didn't cast it from your hand."
     pub enters_plus_unless_cast_from_hand: u8,
+    /// "Instant and sorcery spells you cast cost {1} less to cast for each experience counter you
+    /// have."
+    pub instant_sorcery_less_per_experience: bool,
     /// "As this enters, remove all counters from all permanents. It enters with a +1/+1 counter on
     /// it for each counter removed this way."
     pub enters_taking_all_counters: bool,

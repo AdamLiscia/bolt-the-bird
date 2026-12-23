@@ -9778,6 +9778,9 @@ impl Game {
             for t in &mut self.triggered[entering..] {
                 t.extra = Some(id); // the entering permanent (Kodama of the East Tree)
             }
+            if self.w3ch.on {
+                self.w3ch_entered(c, id); // game/w3c_h.rs
+            }
             if self.types_of(id).creature || self.types_of(id).artifact {
                 self.fire(c, When::AnotherCreatureOrArtifactYouControlEnters, Some(id));
                 // Weftstalker
@@ -11697,6 +11700,9 @@ impl Game {
         }
         if f.mana_value_at_most_x && self.def_of(x).cost.mana_value() > item.x as u32 {
             return false;
+        }
+        if f.w3ch_not_event && item.extra == Some(x) {
+            return false; // Puca's Covenant (game/w3c_h.rs)
         }
         if f.lpu_toughness_at_most_x && self.toughness(x) > item.x as i32 {
             return false; // Finale of Eternity (lane U)
@@ -13704,6 +13710,9 @@ impl Game {
             n += self.lpf_spell_discount_from(x, c, mode.mode == Some(OMEN_MODE));
             if t.instant || t.sorcery || (mode.mode == Some(OMEN_MODE) && !room) {
                 n += e.instant_sorcery_discount as usize; // Case of the Ransacked Lab
+            }
+            if (t.instant || t.sorcery) && self.def_of(x).lp_pb.w3c_h.instant_sorcery_less_per_experience {
+                n += self.grpd.experience[p] as usize; // Mizzix (game/w3c_h.rs)
             }
             if !creature {
                 n += e.noncreature_spell_discount as usize; // Valeria Richards
@@ -20974,6 +20983,9 @@ impl Game {
             self.fire(p, When::YouCastInstantOrSorcery, None);
             for t in &mut self.triggered[before..] {
                 t.extra.get_or_insert(card); // the spell (Metallurgic Summonings: its mana value)
+            }
+            if self.w3ch.on {
+                self.w3ch_cast(p, card); // game/w3c_h.rs
             }
             if self.obj(card).from_hand {
                 let before = self.triggered.len();
@@ -41880,6 +41892,9 @@ impl Game {
         self.mppd_hit_players(&hit_player); // Hydra Omnivore, more than two players (game/mp_pd.rs)
         self.mppb_combat_hits(&hit_player); // Edric, Nelly, Super State, 3+ players (game/mp_pb.rs)
         self.lppb_cipher_hits(&hit_player); // cipher (game/lp_pb.rs)
+        if self.w3ch.on {
+            self.w3ch_hits(&hit_player); // Marcus (game/w3c_h.rs)
+        }
         if self.lppb.events_seen {
             self.lppb_grenzo_hits(&hit_player); // Grenzo (game/lp_pb.rs)
         }
