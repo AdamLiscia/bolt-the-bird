@@ -364,7 +364,8 @@ fn without_these_cards_the_lane_does_nothing() {
     let defs = &set("CMD").unwrap().defs;
     let mine = bolt_cards::scripts::W4_C_ATKTRIG_SCRIPTED;
     for d in defs.iter() {
-        if mine.contains(&d.name.as_str()) {
+        // Scriv's token has a trigger of this lane.
+        if mine.contains(&d.name.as_str()) || (d.token && d.name == "Contract") {
             continue;
         }
         assert_eq!(
@@ -2609,4 +2610,40 @@ fn a_contract_is_created_attached_only_where_it_can_be() {
     run(&mut g, pick(vec![Target::Object(witch)]));
     assert!(tokens(&g, 0, "Contract").is_empty());
     assert!(g.players[0].graveyard.is_empty(), "never created");
+}
+
+#[test]
+fn scriv_makes_a_contract_as_it_enters_and_as_it_attacks() {
+    let mut g = multi(4);
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let scriv = hand(&mut g, 0, "Scriv, the Obligator");
+    act(&mut g, Action::Cast(scriv));
+    run(&mut g, |g| {
+        assert!(!object_targets(g).contains(&mine), "an opponent's creature");
+        pick(vec![Target::Object(a)])(g)
+    });
+    let t = tokens(&g, 0, "Contract");
+    assert_eq!(t.len(), 1);
+    let d = g.def_of(t[0]);
+    assert_eq!(d.colors, [true, false, false, false, false]);
+    assert!(d.aura && d.types.enchantment && !d.types.creature);
+    assert_eq!(d.subtypes, vec!["Aura".to_string()], "not a Role");
+    assert_eq!(g.obj(t[0]).attached_to.map(|e| e.0), Some(a));
+    turn_of(&mut g, 0);
+    declare(&mut g, &[(scriv, At::P(3))]);
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!(tokens(&g, 0, "Contract").len(), 2);
+
+    // "Your" is the Contract's controller (seat 0), not the creatures' (seat 1): one attacks a third
+    // player and grows, the other attacks seat 0, so that seat 1 loses 2.
+    turn_of(&mut g, 1);
+    let before = life(&g);
+    declare(&mut g, &[(a, At::P(2)), (b, At::P(0))]);
+    settle(&mut g);
+    assert_eq!((pt(&g, a), pt(&g, b)), ((4, 2), (2, 2)));
+    let after = life(&g);
+    assert_eq!(after[1], before[1] - 2);
+    assert_eq!((after[0], after[2], after[3]), (before[0], before[2], before[3]));
 }

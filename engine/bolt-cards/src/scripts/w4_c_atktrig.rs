@@ -63,6 +63,29 @@ fn curse(d: &mut CardDef, e: W4cAtktrigEffect) {
     );
 }
 
+/// Scriv's grown token `contract`: "a white Aura enchantment token named Contract", with "enchant
+/// creature" and "Whenever enchanted creature attacks, it gets +2/+0 until end of turn if it's
+/// attacking one of your opponents. Otherwise, its controller loses 2 life." Not a Role.
+#[inline(never)]
+pub(super) fn contract_token() -> Option<CardDef> {
+    let mut d = CardDef {
+        name: "Contract".to_string(),
+        subtypes: vec!["Aura".to_string()],
+        colors: [true, false, false, false, false],
+        token: true,
+        ..CardDef::default()
+    };
+    d.types.enchantment = true;
+    aura_on_creature(&mut d);
+    let e = W4cAtktrigEffect::ItGetsOrItsControllerLoses {
+        power: 2,
+        toughness: 0,
+        life: 2,
+    };
+    on(&mut d, ATTACHED_ATTACKS, vec![], vec![a(e)]);
+    Some(d)
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -554,6 +577,17 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, attack, vec![], vec![a(W4cAtktrigEffect::YouAndThoseDraw), discard]);
             },
         ),
+        "Scriv, the Obligator" => s(
+            &[
+                "Whenever Scriv enters or attacks, create a white Aura enchantment token named Contract attached to target creature an opponent controls. The token has enchant creature and \"Whenever enchanted creature attacks, it gets +2/+0 until end of turn if it's attacking one of your opponents. Otherwise, its controller loses 2 life.\"",
+            ],
+            |d, t| {
+                let contract = W4cAtktrigEffect::AuraTokenAttached { def: t.grown("contract"), slot: 0 };
+                for when in [When::Enters, When::Attacks] {
+                    on(d, when, vec![OPP_CREATURE], vec![a(contract)]);
+                }
+            },
+        ),
         // ---- Onto the battlefield attacking ----
         "Inquisitorial Rosette" => s(
             &[
@@ -706,4 +740,5 @@ pub const W4_C_ATKTRIG_SCRIPTED: &[&str] = &[
     "Inquisitorial Rosette",
     "Parhelion II",
     "Indulge // Excess",
+    "Scriv, the Obligator",
 ];
