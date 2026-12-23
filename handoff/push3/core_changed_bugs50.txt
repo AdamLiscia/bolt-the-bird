@@ -1,0 +1,13 @@
+# Push 4 core, lane bugs50 (branch core-w4-bugs50): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# 22 places in bolt-core/src/game.rs moved a sacrificed permanent to the graveyard without calling `sacrificed`. Only a game with a
+# card that watches for sacrifices changes. The places: evoke; "sacrifice this" (Ball Lightning, "unless it escaped", "unless you
+# pay", Gitrog without a land); vanishing; end step and end of combat; Animate Dead's creature; "sacrifices the rest" (Cataclysmic
+# Gearhulk, Mythos of Snapdax, Promise of Loyalty, Liliana, Dreadhorde General); Emrakul, the World Anew leaving; Wave of Vitriol;
+# Deadly Brew; Braids and her opponents; the Oubliette and the Sandfall Cell; the costs of Zopandrel and Mondrak.
+# The two costs: the usual route (a decision for the second permanent) counted already; only the direct route in `activate` changes.
+@text	(?:[Ww]hen|[Ww]henever|time) [^.\n]*\bsacrific|\bsacrificed\b[^.\n]*this turn|this turn[^.\n]*\bsacrificed\b	bugs50: a permanent sacrificed by its own ability, by an effect on all players, or for a cost counts as sacrificed
+@needs	Liliana, Dreadhorde General	bugs50: her last ability takes nothing from Sigarda's player	Sigarda, Host of Herons
+# MERGE NOTE. bugs39 (825d4e3c) also makes Gitrog's sacrifice count when there's no land (`Effect::SacrificeLandOrSource`): it adds
+# `self.sacrificed(src, p)` there and a check that the source is still the same object. Keep bugs39's version of that arm and drop
+# bugs50's `by` lines, or it counts twice. tests/w4_c_bugs50.rs gitrog_without_a_land_is_sacrificed fails if both are kept.
+# fill3 contains this branch.
