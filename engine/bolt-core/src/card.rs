@@ -2075,6 +2075,8 @@ pub struct ManaExt {
     pub w4c_addcost: crate::game::w4c_addcost::W4cAddcostExt,
     /// Push 4 core lane cond's pieces (game/w4c_cond.rs).
     pub w4c_cond: crate::game::w4c_cond::W4cCondExt,
+    /// Push 4 core, lane facedown: megamorph and the rest (game/w4c_facedown.rs).
+    pub w4c_facedown: crate::game::w4c_facedown::W4cFacedownExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
