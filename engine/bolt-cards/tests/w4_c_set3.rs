@@ -713,22 +713,29 @@ fn sorin_takes_the_creatures_and_planeswalkers_he_destroys() {
 
 #[test]
 fn sorin_returns_only_cards_put_into_a_graveyard_this_way() {
-    let mut g = game2();
-    let sorin = walker(&mut g, 0, "Sorin, Lord of Innistrad", 6);
-    let old = graveyard(&mut g, 1, "Serra Angel");
-    let bears = put(&mut g, 1, "Grizzly Bears");
-    act(&mut g, Action::Loyalty(sorin, 2));
-    // "Up to": one target only. In response it leaves.
-    act(&mut g, Action::Target(on(bears)));
-    while !matches!(g.pending, Pending::Priority(_)) {
-        let a = no_or_first(&g);
-        act(&mut g, a);
+    for n in [2, 4] {
+        let q = aim(n);
+        let mut g = multi(n);
+        let sorin = walker(&mut g, 0, "Sorin, Lord of Innistrad", 6);
+        let old = graveyard(&mut g, q, "Serra Angel");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let dragon = put(&mut g, q, "Shivan Dragon");
+        act(&mut g, Action::Loyalty(sorin, 2));
+        // "Up to": two targets only. In response one of them leaves.
+        act(&mut g, Action::Target(on(bears)));
+        act(&mut g, Action::Target(on(dragon)));
+        while !matches!(g.pending, Pending::Priority(_)) {
+            let a = no_or_first(&g);
+            act(&mut g, a);
+        }
+        let murder = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(murder));
+        run(&mut g, pick(vec![on(bears)]));
+        assert!(alive(&g, dragon), "destroyed by Sorin");
+        assert_eq!(g.obj(dragon).controller, 0);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard, "Murder put it there");
+        assert_eq!(g.obj(old).zone, Zone::Graveyard, "{n} seats");
     }
-    let murder = hand(&mut g, 0, "Murder");
-    act(&mut g, Action::Cast(murder));
-    run(&mut g, pick(vec![on(bears)]));
-    assert_eq!(g.obj(bears).zone, Zone::Graveyard, "Murder put it there");
-    assert_eq!(g.obj(old).zone, Zone::Graveyard);
 }
 
 #[test]
@@ -954,7 +961,44 @@ fn angelic_sell_sword_checks_its_power_again() {
     assert_eq!(g.players[0].hand.len(), before);
 }
 
+#[test]
+fn angelic_sell_sword_draws_with_its_last_power() {
+    // It's gone as the ability resolves: its power as it last existed counts (CR 608.2h).
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let card = put(&mut g, 0, "Angelic Sell-Sword");
+        g.objects[card.0 as usize].counters = 2;
+        declare(&mut g, aim(n), &[card]);
+        assert_eq!(g.items.len(), 1);
+        pass_to(&mut g, 0);
+        let before = g.players[0].hand.len();
+        let murder = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(murder));
+        run(&mut g, pick(vec![on(card)]));
+        assert!(!alive(&g, card));
+        assert_eq!(g.players[0].hand.len(), before + 1, "{n} seats");
+    }
+}
+
 // ---- March of the Canonized ----
+
+#[test]
+#[ignore = "needs bugs103"]
+fn march_of_the_canonized_that_left_still_brings_x_vampires() {
+    // The trigger's X is the spell's, though the card is gone (CR 107.3m).
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let march = hand(&mut g, 0, "March of the Canonized");
+        act(&mut g, Action::CastX(march, 3));
+        resolve_one(&mut g, first);
+        assert_eq!(g.items.len(), 1, "the trigger");
+        let card = hand(&mut g, 0, "Disenchant");
+        cast_with(&mut g, card, pick(vec![on(march)]));
+        assert_eq!(g.obj(march).zone, Zone::Graveyard);
+        assert_eq!(tokens(&g, 0, "Vampire").len(), 3, "{n} seats");
+        assert!((1..n).all(|p| tokens(&g, p, "Vampire").is_empty()));
+    }
+}
 
 #[test]
 fn march_of_the_canonized_brings_x_vampires_and_a_demon_for_devotion() {
