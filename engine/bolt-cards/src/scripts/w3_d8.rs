@@ -203,23 +203,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![OPP_CREATURE], vec![lose, Effect::Destroy(0)]);
             },
         ),
-        // "Whenever you cast a spell this turn": a creature spell or a noncreature one, each once.
-        "Showdown of the Skalds" => s(
-            &[
-                "I \u{2014} Exile the top four cards of your library. Until the end of your next turn, you may play those cards.",
-                "II, III \u{2014} Whenever you cast a spell this turn, put a +1/+1 counter on target creature you control.",
-            ],
-            |d, _| {
-                chapter(d, 1, Ability::new(vec![], vec![Effect::ExileTopToPlayAll(4)]));
-                let k = d.triggers.len();
-                on(d, When::Never, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
-                for c in [2, 3] {
-                    let whens = [When::YouCastCreature, When::YouCastNoncreature];
-                    let delayed = whens.map(|when| Effect::DelayedThisTurn { when, trigger: k });
-                    chapter(d, c, Ability::new(vec![], delayed.to_vec()));
-                }
-            },
-        ),
         "Cleric Class" => s(
             &[
                 "If you would gain life, you gain that much life plus 1 instead.",
@@ -331,7 +314,6 @@ pub const W3_D8_SCRIPTED: &[&str] = &[
     "Thalia's Lieutenant",
     "Stronghold Assassin",
     "Dalek Drone",
-    "Showdown of the Skalds",
     "Cleric Class",
     "Waker of the Wilds",
     "Weirding Wood",
