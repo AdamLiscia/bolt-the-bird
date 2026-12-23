@@ -105,6 +105,7 @@ pub use game::w3c_e::{
 };
 pub use game::w4c_singles::{W4cSinglesAsk, W4cSinglesEffect, W4cSinglesExt, W4cSinglesKind};
 pub use game::w4c_types2::{W4cTypes2Effect, W4cTypes2Ext};
+pub use game::w4c_p3::{W4cP3Effect, W4cP3From, W4cP3Keep, W4cP3Pick, W4cP3Then, W4cP3What, W4cP3Who};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

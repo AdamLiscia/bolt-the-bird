@@ -4198,6 +4198,8 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
+    /// Push 4 core, lane P3: choices by each player or an opponent (game/w4c_p3.rs).
+    LaneW4cP3(crate::game::w4c_p3::W4cP3Effect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5569,6 +5571,9 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Push 4 core, lane P3: you control this many untapped permanents of this subtype (High Perfect
+    /// Morcant's cost, with `Activated::w4c_p3_tap`).
+    W4cP3UntappedSubtypeAtLeast(&'static str, u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
