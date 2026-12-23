@@ -1110,12 +1110,12 @@ fn gisas_creatures_gain_decayed_without_a_counter() {
         let offered = proliferate(&mut g, q, &[]);
         assert!(!offered.contains(&Action::Pick(bear)), "{n} seats");
         cast(&mut g, "Exotic Pets", first);
-        assert!(
-            tokens(&g, 0, "Fish").iter().all(|&x| !g.has_counter(x)),
-            "no kind to share"
-        );
+        let fish = tokens(&g, 0, "Fish");
+        assert_eq!(fish.len(), 2);
+        assert!(fish.iter().all(|&x| !g.has_counter(x)), "no kind to share");
 
         // It does have decayed: when it attacks, it's sacrificed at end of combat.
+        g.objects[bear.0 as usize].since_turn = 0; // no summoning sickness
         combat(&mut g, &[(bear, q)], first);
         assert_ne!(g.obj(bear).zone, Zone::Battlefield, "{n} seats");
     }
