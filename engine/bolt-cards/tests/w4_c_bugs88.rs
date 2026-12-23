@@ -185,3 +185,113 @@ fn tokens_still_enter() {
         assert_eq!(g.obj(next).zone, Zone::Battlefield, "another one");
     }
 }
+
+// ---- 2. Teysa Karlov and Gandalf the White leaving ----
+
+/// `x`, a creature, dies: how often seat `p`'s one Blood Artist triggers (each time gains 1 life).
+fn drains(g: &mut Game, p: usize, x: ObjId) -> i32 {
+    put(g, p, "Blood Artist");
+    let life = g.players[p].life;
+    let other = if p == 0 { 1 } else { 0 };
+    g.move_card(x, Zone::Graveyard);
+    settle(g, &mut |g: &Game| {
+        let at = Action::Target(Target::Player(other));
+        if g.legal_actions().contains(&at) {
+            at
+        } else {
+            first(g)
+        }
+    });
+    assert_ne!(g.obj(x).zone, Zone::Battlefield);
+    g.players[p].life - life
+}
+
+/// Seat 0 gains control of `x` until end of turn.
+fn steal(g: &mut Game, x: ObjId) {
+    let c = hand(g, 0, "Zealous Conscripts");
+    act(g, Action::Cast(c));
+    settle(g, &mut |g: &Game| {
+        let it = Action::Target(obj(x));
+        if g.legal_actions().contains(&it) {
+            it
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(g.obj(x).controller, 0, "stolen");
+}
+
+const DOUBLERS: [&str; 2] = ["Teysa Karlov", "Gandalf the White"];
+
+#[test]
+fn a_doubler_leaving_doubles_what_that_triggers() {
+    // CR 603.10a: abilities that trigger on something leaving look at the game as it was before.
+    for name in DOUBLERS {
+        supported(name);
+        for (mut g, _) in tables() {
+            let x = put(&mut g, 0, name);
+            assert_eq!(drains(&mut g, 0, x), 2, "{name}");
+        }
+        for (mut g, q) in tables() {
+            let x = put(&mut g, q, name);
+            assert_eq!(drains(&mut g, 0, x), 1, "{name}: an opponent's");
+        }
+    }
+}
+
+#[test]
+fn a_stolen_doubler_is_its_last_controllers() {
+    for name in DOUBLERS {
+        for owners in [false, true] {
+            for (mut g, q) in tables() {
+                let x = put(&mut g, q, name);
+                steal(&mut g, x);
+                let (p, want) = if owners { (q, 1) } else { (0, 2) };
+                assert_eq!(drains(&mut g, p, x), want, "{name}, its owner's Artist: {owners}");
+                assert_eq!(g.obj(x).controller, q, "in its owner's graveyard");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_copy_of_a_doubler_counts_as_it_leaves() {
+    for name in DOUBLERS {
+        for (mut g, q) in tables() {
+            let x = put(&mut g, q, name);
+            let image = hand(&mut g, 0, "Phantasmal Image");
+            act(&mut g, Action::Cast(image));
+            settle(&mut g, &mut |g: &Game| {
+                let it = Action::Pick(x);
+                if g.legal_actions().contains(&it) {
+                    it
+                } else {
+                    first(g)
+                }
+            });
+            assert_eq!(g.def_of(image).name, name);
+            assert_eq!(drains(&mut g, 0, image), 2, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_doubler_without_abilities_doubles_nothing_as_it_leaves() {
+    for name in DOUBLERS {
+        for (mut g, _) in tables() {
+            let x = put(&mut g, 0, name);
+            let c = hand(&mut g, 0, "Darksteel Mutation");
+            cast(&mut g, c, &[obj(x)]);
+            assert_eq!(drains(&mut g, 0, x), 1, "{name}");
+        }
+    }
+}
+
+#[test]
+fn gandalf_doubles_only_for_legends_and_artifacts() {
+    for (mut g, _) in tables() {
+        put(&mut g, 0, "Gandalf the White");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        assert_eq!(drains(&mut g, 0, bears), 1);
+    }
+}
