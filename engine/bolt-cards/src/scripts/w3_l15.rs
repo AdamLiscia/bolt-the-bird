@@ -167,6 +167,14 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpPbEncodedCreatureHit, vec![], vec![Effect::LaneLpPb(LpPbEffect::CastCipherCopy)]);
             },
         ),
+        // Rhystic Study's "unless that player pays"; annihilator's sacrifice, by "that player".
+        "Spelltithe Enforcer" => s(
+            &["Whenever an opponent casts a spell, that player sacrifices a permanent of their choice unless they pay {1}."],
+            |d, _| {
+                let sacrifice = Effect::SacrificePermanents { who: Who::ThatPlayer, n: 1 };
+                on(d, When::OpponentCasts, vec![], vec![Effect::UnlessOpponentPays(1), sacrifice]);
+            },
+        ),
         _ => None,
     }
 }
@@ -188,4 +196,5 @@ pub const W3_L15_SCRIPTED: &[&str] = &[
     "Kona, Rescue Beastie",
     "Wrexial, the Risen Deep",
     "Arcane Heist",
+    "Spelltithe Enforcer",
 ];

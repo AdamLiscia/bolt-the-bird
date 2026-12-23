@@ -203,8 +203,45 @@ fn hand_len(g: &Game, p: usize) -> usize {
 
 #[test]
 fn every_lane_w3_l15_card_is_supported() {
-    // Parked (each needs a bolt-core piece or a new token): Devil's Play (a flashback cost with
-    // {X}: Action::CastFlashback casts at X 0, never through cast_maybe_x).
+    // Parked (each needs a bolt-core piece or a new token): Devil's Play (Action::CastFlashback
+    // casts at X 0, never through cast_maybe_x), Boggart Shenanigans (no "another Goblin you
+    // control put into a graveyard from the battlefield", noncreature Goblins included), Lathiel
+    // (no targeted distribute up to life gained), Gempalm Incinerator (no damage per Goblins on the
+    // battlefield, anyone's), Phelia (no return-at-end-step with a counter if it came back under
+    // you), Bishop of Binding (no pump by the exiled card's power), Goblin Piledriver (no pump per
+    // other attacking Goblin), Ironheart (no "noncreature spells you cast have improvise"),
+    // Amphibian Downpour (no storm copies of an Aura), Leaf-Crowned Elder (Descendants' Path shares
+    // with any creature you control, not this one, and casts only creatures, not play), Bomat
+    // Courier (no linked face-down exile pile to hand), Kudo (no base P/T + Bear static on every
+    // other creature), Hellkite Igniter (no self pump per artifact you control), Scythe Specter (no
+    // greatest-discarded-mana-value loss), Fallen Shinobi (no play-two-free from the damaged
+    // player's top), Intet (no pay-then-face-down exile playable while it stays), Silverquill
+    // Lecturer (no demonstrate), Dance with Calamity (no repeated exile under a total), Avatar of
+    // Woe (no cost reduction for ten creature cards in all graveyards), Esix (no token replacement
+    // with copies), Deploy to the Front (no tokens per creature on the battlefield), Catti-brie (no
+    // counters per attached Equipment, no remove-all-counters cost), The Reaper (no take-once-each-
+    // turn of an opponent's creature with a -1/-1 counter), Borderland Explorer (no each-player
+    // discard-then-search), Acquired Mutation (rad counters from an Aura trigger go to the Aura
+    // controller's opponent, not the enchanted attacker's defending player), Planar Chaos (no coin
+    // flips per spell), Arlinn (no daybound, no flash-creatures-until-your-next-turn), Traverse
+    // Eternity (no draw by greatest historic mana value), Zimone (no prime-lands check; Primo token
+    // "Primo, the Indivisible", legendary 0/0 green and blue Fractal creature token, not grown),
+    // Mask of the Schemer (no connive by combat damage dealt), Gavi (no free first cycling each
+    // turn), Panther Habit (no damage-to-counters replacement on the equipped creature), Dark
+    // Salvation (no -1/-1 per Zombie the target player controls), Departed Deckhand (no "can't be
+    // blocked except by Spirits"), Azlask (no pump by experience counters, no granted annihilator),
+    // Soul of Eternity (no encore), Gollum (no "dealt combat damage this game by Gollum" memory),
+    // Anowon (no Rogue-batch combat damage mill-per-damage), Birth of the
+    // Imperium (no draw per opponent with fewer creatures; token "2/2 white Astartes Warrior with
+    // vigilance" not checked as grown), Fey Steed (YourCreatureTargetedByOpponent counts creature
+    // spells, misses planeswalkers), Towering Titan (no counters by total toughness of others),
+    // Bigger on the Inside (no granted mana-plus-cascade ability), Archivist of Gondor (no
+    // commander-combat-damage trigger, no monarch's-end-step draw), Human Torch (no noncreature-
+    // spell-this-turn combat check, no damage-mirroring), Notorious Throng (no tokens per damage to
+    // opponents this turn), Extinction Event (no odd mana value filter), Xander's Pact (no cast
+    // for life from opponents' exiled tops), Hatut Zeraze Strike Force (no copy per commander
+    // cast), Silumgar Assassin (no megamorph, no greater-power can't-block), Cryptic Trilobite (no
+    // ability-only {C}{C} from removing a counter), The Parting of the Ways (no time travel).
     for name in bolt_cards::scripts::W3_L15_SCRIPTED {
         supported(name);
     }
@@ -449,4 +486,20 @@ fn arcane_heist_casts_an_opponents_spell_and_ciphers() {
     assert_eq!(life(&g)[1], 37);
     assert_eq!(g.obj(bolt).zone, Zone::Exile);
     assert_eq!(g.obj(h).zone, Zone::Exile, "encoded on the Bears");
+}
+
+#[test]
+fn spelltithe_enforcer_taxes_an_opponents_spell_with_a_sacrifice() {
+    let mut g = game2();
+    put(&mut g, 0, "Spelltithe Enforcer");
+    turn_of(&mut g, 4, 1);
+    let before = g.permanents(1).count();
+    let bear = hand(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Cast(bear));
+    run(&mut g, no_or_first);
+    assert_eq!(
+        g.permanents(1).count(),
+        before,
+        "the Bears in, one permanent sacrificed"
+    );
 }
