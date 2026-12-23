@@ -104,6 +104,7 @@ pub use game::w3c_e::{
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
 pub use game::w4c_p5::{P5Is, P5Static, W4cP5Effect};
+pub use game::w4c_scope::{W4cScopeEffect, W4cScopeExt, W4cScopeFrom};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

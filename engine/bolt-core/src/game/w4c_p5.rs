@@ -47,6 +47,14 @@ pub enum P5Is {
     /// It has all these keywords. In a static this leaves out keywords that other statics give, so
     /// that statics never depend on each other (as `Scope::OtherYourFliers`).
     Has(Keywords),
+    /// It has two or more colors.
+    Multicolored,
+    Untapped,
+    /// It's blocking (until combat ends or it leaves combat).
+    Blocking,
+    /// Its base power and toughness are exactly these, its `*` and effects that set them included,
+    /// counters and bonuses not. Only for effects and triggers: in a static it could ask itself.
+    BasePt(i32, i32),
     /// At least one of these holds.
     Any(&'static [P5Is]),
     /// All of these hold (inside an `Any`).
@@ -161,7 +169,7 @@ impl Game {
     }
 
     /// The permanents in a group as an effect of `src`, controlled by `you`, resolves.
-    fn w4c_p5_group(&self, who: &[P5Is], src: ObjId, you: PlayerId) -> Vec<ObjId> {
+    pub(super) fn w4c_p5_group(&self, who: &[P5Is], src: ObjId, you: PlayerId) -> Vec<ObjId> {
         self.battlefield
             .iter()
             .copied()
@@ -171,7 +179,7 @@ impl Game {
 
     /// Whether `t` is true of the permanent `id`. `settled`: no static is being worked out, so
     /// keywords can be read with everything that grants them.
-    fn w4c_p5_is(&self, t: P5Is, id: ObjId, src: ObjId, you: PlayerId, settled: bool) -> bool {
+    pub(super) fn w4c_p5_is(&self, t: P5Is, id: ObjId, src: ObjId, you: PlayerId, settled: bool) -> bool {
         match t {
             P5Is::You => self.obj(id).controller == you,
             P5Is::Other => id != src,
@@ -200,6 +208,10 @@ impl Game {
                     .fold(own.with(o.keyword_counters), |k, m| k.with(m.keywords))
                     .has(k)
             }
+            P5Is::Multicolored => self.colors_of(id).iter().filter(|&&c| c).count() >= 2,
+            P5Is::Untapped => !self.obj(id).tapped,
+            P5Is::Blocking => self.combat.as_ref().is_some_and(|c| c.is_blocking(id)),
+            P5Is::BasePt(power, toughness) => self.w4c_scope_base_pt(id) == (power, toughness),
             P5Is::Any(ts) => ts.iter().any(|&t| self.w4c_p5_is(t, id, src, you, settled)),
             P5Is::All(ts) => ts.iter().all(|&t| self.w4c_p5_is(t, id, src, you, settled)),
             P5Is::Not(t) => !self.w4c_p5_is(*t, id, src, you, settled),
@@ -351,7 +363,13 @@ impl Game {
         }
     }
 
-    fn w4c_p5_until_eot(&mut self, ids: Vec<ObjId>, power: i32, toughness: i32, keywords: Keywords) {
+    pub(super) fn w4c_p5_until_eot(
+        &mut self,
+        ids: Vec<ObjId>,
+        power: i32,
+        toughness: i32,
+        keywords: Keywords,
+    ) {
         for obj in ids {
             let zcc = self.obj(obj).zcc;
             self.until_eot.push(Modifier {

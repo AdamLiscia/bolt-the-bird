@@ -4184,6 +4184,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 lane "scope": more effects on groups of permanents (game/w4c_scope.rs).
+    LaneW4cScope(crate::game::w4c_scope::W4cScopeEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6636,6 +6638,9 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// "Whenever a [group] attacks": once for each such attacker, in `extra` with its zone-change
+    /// count as `amount` (Duskana, the Rage Mother; game/w4c_scope.rs).
+    W4cScopeGroupAttacks(&'static [crate::game::w4c_p5::P5Is]),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
