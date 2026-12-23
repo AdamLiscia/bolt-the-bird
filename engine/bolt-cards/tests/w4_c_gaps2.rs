@@ -769,6 +769,37 @@ fn reincarnation_does_nothing_after_its_controller_left() {
     }
 }
 
+/// A player chose a permanent they had stolen and left before the others had chosen: it's its owner's
+/// again (CR 800.4a), who only loses what they choose themselves.
+#[test]
+fn a_chosen_stolen_permanent_is_not_sacrificed_for_its_owner() {
+    let mut g = multi(4);
+    let goblins = put(&mut g, 0, "Shattergang Brothers");
+    let mine = put(&mut g, 0, BEARS);
+    let stolen = put(&mut g, 3, ANGEL);
+    g.objects[stolen.0 as usize].controller = 1;
+    put(&mut g, 1, BEARS);
+    let theirs: Vec<[ObjId; 2]> = [2, 3].map(|q| [(); 2].map(|()| put(&mut g, q, BEARS))).to_vec();
+    act(&mut g, Action::ActivateWith(goblins, 0, mine));
+    until_asked(&mut g);
+    assert_eq!(g.pending, Pending::Decide(1));
+    act(&mut g, Action::Pick(stolen));
+    assert_eq!(g.pending, Pending::Decide(2));
+    g.concede(1);
+    assert_eq!(g.pending, Pending::Decide(2));
+    act(&mut g, Action::Pick(theirs[0][0]));
+    assert_eq!(g.pending, Pending::Decide(3));
+    act(&mut g, Action::Pick(theirs[1][0]));
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, stolen), g.obj(stolen).controller),
+        (Zone::Battlefield, 3)
+    );
+    for t in theirs {
+        assert_eq!(t.map(|x| zone(&g, x)), [Zone::Graveyard, Zone::Battlefield]);
+    }
+}
+
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
 /// in content and order, and every outcome is the same.
 fn same_with_hooks_on(n: usize, seed: u64, cards: &[&str]) {
