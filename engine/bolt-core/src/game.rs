@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 lane P5: statics and effects for groups of permanents (game/w4c_p5.rs).
+pub mod w4c_p5;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3546,6 +3548,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 lane P5: group statics (game/w4c_p5.rs).
+    pub w4c_p5: w4c_p5::W4cP5State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4053,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_p5: w4c_p5::W4cP5State::default(),
         }
     }
 
@@ -4249,6 +4254,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4c_p5_note_def(def); // game/w4c_p5.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5381,6 +5387,7 @@ impl Game {
                                         .as_deref()
                                         .is_some_and(|t| self.has_base_subtype(id, t))
                             }
+                            Scope::W4cP5(g) => self.w4c_p5_applies(&g, src, id), // game/w4c_p5.rs
                         };
                         if !applies {
                             // The condition only matters where the scope does; reading it anyway
@@ -5840,6 +5847,9 @@ impl Game {
         }
         if self.attached_type_protected(id, source) {
             return true; // Unquestioned Authority: protection from creatures
+        }
+        if self.w4c_p5.guards && self.w4c_p5_protected(id, source) {
+            return true; // Feline Sovereign: protection from Dogs (game/w4c_p5.rs)
         }
         if self.lpdk_aura_subtype_protected(id, source) {
             return true; // Katilda's Rising Dawn: protection from Vampires (game/lp_dk.rs)
@@ -17437,6 +17447,7 @@ impl Game {
                 && self
                     .permanents(self.obj(blocker).controller)
                     .any(|x| self.types_of(x).land && self.has_subtype(x, "Island")))
+            || (self.w4c_p5.walks && self.w4c_p5_landwalk(attacker, blocker)) // Goblin King (game/w4c_p5.rs)
             || (self.lppa_nonbasic_landwalk(attacker)
                 && self.permanents(self.obj(blocker).controller).any(|x| {
                     let t = self.types_of(x);
@@ -21224,6 +21235,9 @@ impl Game {
                         },
                         ..Game::casting(id, controller)
                     });
+                }
+                if self.w4c_p5.on {
+                    self.w4c_p5_ward(id, item.source); // Flowering of the White Tree (game/w4c_p5.rs)
                 }
                 if let Some(cost) = self.def_of(id).ward {
                     self.triggered.push(StackItem {
@@ -38929,6 +38943,7 @@ impl Game {
                 }
                 self.draw(p);
             }
+            Effect::LaneW4cP5(e) => self.w4c_p5_effect(item, legal, e), // game/w4c_p5.rs
         }
     }
 
@@ -39430,6 +39445,9 @@ impl Game {
 
     /// CR 701.8: destroy moves a permanent to its owner's graveyard, unless it is indestructible.
     fn destroy(&mut self, id: ObjId) {
+        if self.w4c_p5.shields && self.w4c_p5_spared(id) {
+            return; // Bastion Protector destroyed by the same effect (game/w4c_p5.rs)
+        }
         if self.keywords(id).has(Keywords::INDESTRUCTIBLE) {
             return;
         }
@@ -39479,6 +39497,9 @@ impl Game {
 
     /// "Destroy ... It can't be regenerated."
     fn destroy_no_regen(&mut self, id: ObjId) {
+        if self.w4c_p5.shields && self.w4c_p5_spared(id) {
+            return; // Bastion Protector destroyed by the same effect (game/w4c_p5.rs)
+        }
         if !self.keywords(id).has(Keywords::INDESTRUCTIBLE) && self.use_shield_counter(id) {
             return;
         }
@@ -41244,6 +41265,9 @@ impl Game {
                     t.about = q; // "that player" (Angel of Destiny)
                 }
             }
+        }
+        if self.w4c_p5.hits {
+            self.w4c_p5_group_hits(events_before); // Feline Sovereign (game/w4c_p5.rs)
         }
         self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
         self.mppd_hit_players(&hit_player); // Hydra Omnivore, more than two players (game/mp_pd.rs)

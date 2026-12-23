@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 lane P5's effects on groups of permanents: game/w4c_p5.rs.
+    LaneW4cP5(crate::game::w4c_p5::W4cP5Effect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -4913,6 +4915,9 @@ pub enum Scope {
     G9OtherYourUntappedCreatures,
     /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
     G9OtherYourArtifacts,
+    /// Push 4 lane P5: the permanents that pass a list of tests, with ward for them if wanted
+    /// (`P5Static`, game/w4c_p5.rs).
+    W4cP5(crate::game::w4c_p5::P5Static),
 }
 
 /// What a scaled static ability counts.
@@ -6496,6 +6501,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// "Whenever one or more [group] deal combat damage to a player": once for each player dealt
+    /// damage, that player as `about` (Feline Sovereign; game/w4c_p5.rs).
+    W4cP5GroupHitsPlayer(&'static [crate::game::w4c_p5::P5Is]),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
