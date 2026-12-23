@@ -34616,7 +34616,7 @@ impl Game {
                 for _ in 0..n {
                     self.create_token(item.controller, def);
                     for t in self.last_created.clone() {
-                        self.obj_mut(t).tapped = tapped;
+                        self.obj_mut(t).tapped |= tapped; // else as it entered (Authority of the Consuls)
                     }
                 }
             }

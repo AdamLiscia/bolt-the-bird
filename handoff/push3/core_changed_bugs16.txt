@@ -29,9 +29,85 @@ Seshiro the Anointed	bugs16b: triggers once for each Snake that deals combat dam
 @text	if (it|he|she|they) was kicked|if the gift was promised|if you cast (it|him|her|them)\b|was spent to cast (it|this)|[Aa]s [^.]{1,60} enters, choose|\bLevel [23]\b|\bSolved\b|[Hh]arnessed?\b|quest counters? on it	bugs16b: the ability still resolves when its source has left (it was kicked, cast, chosen or levelled up)
 Raging Ravine	bugs16b: its attack trigger still resolves when it has left
 Den of the Bugbear	bugs16b: its attack trigger still makes a Goblin when it has left
-# A card found and put onto the battlefield (not "tapped") enters tapped if it or another permanent says so (CR 614.1c)
-@text	[Ss]earch(es)? [^.]*library[^.]*(onto the battlefield)	bugs16b: a found card that enters tapped (a Triome, or under Blind Obedience) isn't untapped any more
-@text	[Ll]ands? [^.]*enters? tapped\.	bugs16b: enters tapped when a search puts it onto the battlefield
+# A card found and put onto the battlefield (not "tapped") enters tapped if it or another permanent says so (CR 614.1c). Every live card with such a search
+Academy Rector	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Arcum Dagsson	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Arid Mesa	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Assassin's Trophy	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Bad River	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Beanstalk Giant // Fertile Footsteps	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Birthing Pod	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Bloodstained Mire	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Boseiju, Who Endures	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Chord of Calling	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Crop Rotation	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Defense of the Heart	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Demolition Field	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Dragon's Approach	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Eldritch Evolution	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Fiend Artisan	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Flood Plain	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Flooded Strand	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Ghost Quarter	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Grasslands	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Green Sun's Zenith	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Grow from the Ashes	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Harrow	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Honored Knight-Captain	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Knight of the White Orchid	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Kuldotha Forgemaster	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Magda, Brazen Outlaw	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Marsh Flats	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Maze's End	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Misty Rainforest	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Mountain Valley	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Natural Order	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Nature's Lore	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Nature's Rhythm	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Neoform	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Oswald Fiddlebender	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Pattern of Rebirth	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Planar Bridge	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Polluted Delta	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Primal Growth	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Prime Speaker Vannifar	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Prismatic Vista	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Quandrix Cultivator	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Repurposing Bay	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Reshape	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Rocco, Cabaretti Caterer	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Rocky Tar Pit	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Scalding Tarn	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Search for Tomorrow	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Skyshroud Claim	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Skyshroud Poacher	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Spoils of Victory	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Sword of Hearth and Home	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Tempt with Discovery	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Terramorph	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+The World Tree	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+There and Back Again	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Three Visits	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Untamed Wilds	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Urza's Saga	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Verdant Catacombs	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Veteran Explorer	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Vivien on the Hunt	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Vivien, Monsters' Advocate	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Volatile Fault	bugs16b: a found basic land isn't untapped any more when something has it enter tapped
+Wargate	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Whir of Invention	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Windswept Heath	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Wood Elves	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Wooded Foothills	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Woodland Bellower	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Yisan, the Wanderer Bard	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+Zur the Enchanter	bugs16b: a found card that enters tapped (a Triome, or by another permanent's text) isn't untapped any more
+# Tokens for each creature card in your graveyard enter tapped if something says so (Authority of the Consuls, CR 614.1c)
+Bladewing, Deathless Tyrant	bugs16b: its tokens enter tapped when an opponent's permanent says so
+Hallowed Spiritkeeper	bugs16b: its tokens enter tapped when an opponent's permanent says so
+Izoni, Thousand-Eyed	bugs16b: its tokens enter tapped when an opponent's permanent says so
+Spider Spawning	bugs16b: its tokens enter tapped when an opponent's permanent says so
 # "Lands you control enter untapped" also for a land an effect puts onto the battlefield tapped (CR 614.12): only games with one of these
 Horizon Explorer	bugs16b: a land put onto the battlefield tapped by an effect enters untapped; for one that would enter tapped by its own text or another permanent's, its controller is asked (LpPbAsk W4Bugs16EntersUntapped); one that enters together with it still enters tapped
 Spelunking	bugs16b: a land put onto the battlefield tapped by an effect enters untapped; for one that would enter tapped by its own text or another permanent's, its controller is asked (LpPbAsk W4Bugs16EntersUntapped); one that enters together with it still enters tapped
