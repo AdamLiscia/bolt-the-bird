@@ -152,6 +152,9 @@ pub mod w3c_g;
 pub mod w3c_h;
 // Push 4 core, lane bugs9: storm, exiled-with, conspire (game/w4c_bugs9.rs).
 pub mod w4c_bugs9;
+// Push 4 core, lane changeling: which subtypes are creature types (game/w4c_changeling.rs).
+mod w4c_changeling;
+use w4c_changeling::w4c_changeling_creature_type;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -637,74 +640,156 @@ pub struct TypeChange {
     pub creature_form: Option<&'static str>,
 }
 
-/// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
-const NONCREATURE_SUBTYPES: [&str; 28] = [
-    "Plains",
-    "Island",
-    "Swamp",
-    "Mountain",
-    "Forest",
-    "Desert",
-    "Gate",
-    "Cave",
-    "Lair",
-    "Locus",
-    "Sphere",
-    "Town",
-    "Saga",
-    "Equipment",
-    "Aura",
-    "Vehicle",
-    "Food",
-    "Clue",
-    "Treasure",
-    "Shrine",
-    "Curse",
-    "Class",
-    "Cloud",
-    "Planet",
-    "Mine",
-    "Power-Plant",
-    "Tower",
-    "Urza's",
-];
-
-/// The other subtypes that aren't creature types (CR 205.3g to 205.3q): never offered as one.
-const MORE_NONCREATURE_SUBTYPES: [&str; 34] = [
+/// Every subtype that isn't a creature type, sorted (`w4c_changeling_creature_type` searches it): the
+/// artifact, enchantment, land, planeswalker, spell and battle types (CR 205.3g to 205.3k, 205.3q).
+const NONCREATURE_SUBTYPES: [&str; 147] = [
+    "Adventure",
+    "Ajani",
+    "Aminatou",
+    "Angrath",
+    "Arcane",
+    "Arlinn",
+    "Arzakon",
+    "Ashiok",
     "Attraction",
+    "Aura",
+    "Background",
+    "Bahamut",
+    "Basri",
     "Blood",
     "Bobblehead",
+    "Bolas",
     "Book",
-    "Communicator",
-    "Contraption",
-    "Fortification",
-    "Gold",
-    "Heartwood",
-    "Incubator",
-    "Infinity",
-    "Junk",
-    "Lander",
-    "Map",
-    "Mutagen",
-    "Powerstone",
-    "Spacecraft",
-    "Stone",
-    "Vibranium",
-    "Background",
+    "Calix",
     "Cartouche",
     "Case",
+    "Cave",
+    "Chandra",
+    "Class",
+    "Clue",
+    "Comet",
+    "Communicator",
+    "Contraption",
+    "Curse",
+    "Dack",
+    "Dakkon",
+    "Daretti",
+    "Davriel",
+    "Dellian",
+    "Desert",
+    "Dihada",
+    "Domri",
+    "Dovin",
+    "Dyfed",
+    "Ellywick",
+    "Elminster",
+    "Elspeth",
+    "Equipment",
+    "Estrid",
+    "Feroz",
+    "Food",
+    "Forest",
+    "Fortification",
+    "Freyalise",
+    "Garruk",
+    "Gate",
+    "Gideon",
+    "Gold",
+    "Greensleeves",
+    "Grist",
+    "Guff",
+    "Heartwood",
+    "Huatli",
+    "Incubator",
+    "Infinity",
+    "Island",
+    "Jace",
+    "Jared",
+    "Jaya",
+    "Jeska",
+    "Junk",
+    "Kaito",
+    "Karn",
+    "Kasmina",
+    "Kaya",
+    "Kiora",
+    "Koth",
+    "Lair",
+    "Lander",
+    "Lesson",
+    "Liliana",
+    "Locus",
+    "Lolth",
+    "Lukka",
+    "Map",
+    "Mine",
+    "Minsc",
+    "Mordenkainen",
+    "Mountain",
+    "Mutagen",
+    "Nahiri",
+    "Narset",
+    "Niko",
+    "Nissa",
+    "Nixilis",
+    "Oko",
+    "Omen",
+    "Plains",
     "Plan",
+    "Planet",
+    "Power-Plant",
+    "Powerstone",
+    "Quintorius",
+    "Ral",
     "Role",
     "Room",
+    "Rowan",
     "Rune",
+    "Saga",
+    "Saheeli",
+    "Samut",
+    "Sarkhan",
+    "Serra",
     "Shard",
-    "Planet",
-    "Adventure",
-    "Arcane",
-    "Lesson",
-    "Omen",
-    "Trap",
+    "Shrine",
     "Siege",
+    "Sifa",
+    "Sivitri",
+    "Sorin",
+    "Spacecraft",
+    "Sphere",
+    "Stone",
+    "Swamp",
+    "Szat",
+    "Tamiyo",
+    "Tasha",
+    "Teferi",
+    "Teyo",
+    "Tezzeret",
+    "Thomil",
+    "Tibalt",
+    "Tower",
+    "Town",
+    "Trap",
+    "Treasure",
+    "Tyvar",
+    "Ugin",
+    "Urza",
+    "Urza's",
+    "Vehicle",
+    "Venser",
+    "Vibranium",
+    "Vivien",
+    "Vraska",
+    "Vronos",
+    "Will",
+    "Windgrace",
+    "Worzel",
+    "Wrenn",
+    "Xenagos",
+    "Yanggu",
+    "Yanling",
+    "Zariel",
 ];
 
 /// The nonbasic land types (CR 205.3i), for "this land is every nonbasic land type" (Planar Nexus).
@@ -5239,9 +5324,10 @@ impl Game {
         if self.eot_creature(id).is_some_and(|e| e.3 == s) {
             return true;
         }
-        if self.type_changes(id).any(|c| {
-            c.subtypes.contains(&s) || (c.all_creature_types && w4c_bugs9::w4c_bugs9_creature_type(s))
-        }) {
+        if self
+            .type_changes(id)
+            .any(|c| c.subtypes.contains(&s) || (c.all_creature_types && w4c_changeling_creature_type(s)))
+        {
             return true; // a manland's types, Mirror Entity's "all creature types"
         }
         if s == "Elemental" && self.bello_animates(id) {
@@ -5269,7 +5355,7 @@ impl Game {
         }
         if o.animated.is_some()
             && o.zone == Zone::Battlefield
-            && w4c_bugs9::w4c_bugs9_creature_type(s)
+            && w4c_changeling_creature_type(s)
             && !self.w4c_bugs9_only_elemental(id)
         {
             return true; // "all creature types"
@@ -5294,7 +5380,7 @@ impl Game {
         let Some(_level) = subtype_depth::Level::enter() else {
             return self.has_base_subtype(id, s);
         };
-        let creature_type = !NONCREATURE_SUBTYPES.contains(&s);
+        let creature_type = w4c_changeling_creature_type(s);
         if self.obj(id).bestowed {
             // CR 702.103b: the Aura subtype, and no creature types.
             if s == "Aura" {
@@ -5314,12 +5400,12 @@ impl Game {
             if self.lpb_equipped_subtype(id, s) {
                 return true; // Black Mage's Rod (lane B)
             }
-            if self.maskwood_every_type(id) && w4c_bugs9::w4c_bugs9_creature_type(s) {
+            if self.maskwood_every_type(id) {
                 return true; // Maskwood Nexus
             }
         }
         if (self.def_of(id).changeling || self.obj(id).copy_changeling)
-            && w4c_bugs9::w4c_bugs9_creature_type(s)
+            && creature_type
             && !self.lost_abilities(id)
         {
             return true; // changeling: every creature type
@@ -16831,10 +16917,7 @@ impl Game {
     fn nameable_creature_types(&self, p: PlayerId, kindred: bool) -> Vec<String> {
         const MAX: usize = 64;
         const OWN: usize = 48;
-        let is_creature_type = |t: &String| {
-            let t = t.as_str();
-            !NONCREATURE_SUBTYPES.contains(&t) && !MORE_NONCREATURE_SUBTYPES.contains(&t)
-        };
+        let is_creature_type = |t: &String| w4c_changeling_creature_type(t);
         type Counts = std::collections::BTreeMap<String, usize>;
         let hidden: Vec<ObjId> = self.hidden_face_down(p).into_iter().map(|h| h.0).collect();
         let (mut own, mut field, mut public) = (Counts::new(), Counts::new(), Counts::new());
@@ -16908,7 +16991,7 @@ impl Game {
         }
         v.sort_unstable();
         v.dedup();
-        v.retain(|t| !NONCREATURE_SUBTYPES.contains(t) && self.has_subtype(id, t));
+        v.retain(|t| w4c_changeling_creature_type(t) && self.has_subtype(id, t));
         v.into_iter().map(str::to_string).collect()
     }
 

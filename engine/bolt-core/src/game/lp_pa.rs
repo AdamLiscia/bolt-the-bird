@@ -2180,20 +2180,14 @@ impl Game {
         let creatures: Vec<ObjId> = self.creatures(p).collect();
         let mut types: Vec<String> = Vec::new();
         for &c in &creatures {
-            for t in &self.def_of(c).subtypes {
-                if !types.contains(t) {
-                    types.push(t.clone());
-                }
-            }
+            types.extend(self.current_creature_types(c)); // no Vehicle or Equipment
         }
-        let best = types
-            .iter()
-            .map(|t| creatures.iter().filter(|&&c| self.has_subtype(c, t)).count())
-            .max()
-            .unwrap_or(0);
         // Changelings share every type with each other (CR 702.73a).
-        let changelings = creatures.iter().filter(|&&c| self.def_of(c).changeling).count();
-        best.max(changelings) as i32
+        types.push(w4c_bugs9::W4C_BUGS9_ANY.to_string());
+        types.sort_unstable();
+        types.dedup();
+        let with = |t: &String| creatures.iter().filter(|&&c| self.has_subtype(c, t)).count();
+        types.iter().map(with).max().unwrap_or(0) as i32
     }
 
     /// Academy Elite: +1/+1 counters it enters with (the instant and sorcery cards in all

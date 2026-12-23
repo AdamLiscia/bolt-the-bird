@@ -390,7 +390,7 @@ impl Game {
                 v.push(t); // Roaming Throne, Metallic Mimic
             }
         }
-        v.retain(|s| !NONCREATURE_SUBTYPES.contains(s));
+        v.retain(|s| w4c_changeling_creature_type(s));
         v
     }
 

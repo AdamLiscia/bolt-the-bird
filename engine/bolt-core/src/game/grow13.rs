@@ -663,20 +663,10 @@ impl Game {
                     if !self.types_of(x).creature {
                         continue;
                     }
-                    for s in self.def_of(x).subtypes.iter().chain(
-                        self.obj(x)
-                            .extra_subtypes
-                            .iter()
-                            .map(|s| s.to_string())
-                            .collect::<Vec<_>>()
-                            .iter(),
-                    ) {
-                        if !options.contains(s) {
-                            options.push(s.clone());
-                        }
-                    }
+                    options.extend(self.current_creature_types(x));
                 }
                 options.sort();
+                options.dedup();
                 options.truncate(255);
                 options.push(String::new());
                 let mut k = G13Pick::new(G13PickKind::ChooseType, src, p, Vec::new(), 1, false);

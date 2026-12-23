@@ -587,7 +587,7 @@ impl Game {
                 Chosen::Player(_) => false,
             }),
             subtypes: d.subtypes.clone(),
-            changeling: d.changeling,
+            changeling: self.w4c_changeling_spell(card, p, item.mode), // or Maskwood Nexus
             has_x: d.cost.x > 0,
             flying: d.keywords.has(Keywords::FLYING),
             copy: self.obj(card).card_copy,
@@ -1353,7 +1353,7 @@ impl Game {
             && which.yours.is_none_or(|y| y == (c == p))
             && which
                 .subtype
-                .is_none_or(|s| self.has_subtype(id, s) || (died && o.last_subtypes.contains(&s)))
+                .is_none_or(|s| self.has_subtype(id, s) || (died && self.w4c_bugs9_was(id, s)))
     }
 
     // ---------------------------------------------------------------------- entering as a copy
@@ -1842,7 +1842,8 @@ fn w3cc_cast_fits(c: &Cast, which: W3cCast, this: ObjId) -> bool {
         W3cKind::InstantOrSorcery => c.instant_or_sorcery,
         W3cKind::Creature => c.creature,
     };
-    let subtype = |s: &str| c.changeling || c.subtypes.iter().any(|x| x == s);
+    let subtype =
+        |s: &str| (c.changeling && w4c_changeling_creature_type(s)) || c.subtypes.iter().any(|x| x == s);
     kind && (which.subtypes.is_empty() || which.subtypes.iter().any(|s| subtype(s)))
         && which
             .from
@@ -1869,7 +1870,7 @@ pub fn w3c_also(d: &mut CardDef, subtypes: &[&str]) {
 /// This creature type and no other ("a 4/4 black Zombie", without "in addition"). A copied ability
 /// that sets its creature types isn't copied (CR 707.9d).
 pub fn w3c_only_creature_type(d: &mut CardDef, s: &str) {
-    d.subtypes.retain(|x| NONCREATURE_SUBTYPES.contains(&x.as_str()));
+    d.subtypes.retain(|x| !w4c_changeling_creature_type(x));
     d.changeling = false;
     d.subtypes.push(s.to_string());
 }

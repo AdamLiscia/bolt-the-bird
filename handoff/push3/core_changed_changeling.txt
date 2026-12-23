@@ -1,0 +1,32 @@
+# Push 4 core, lane changeling (core-w4-changeling): live behaviour that changes on purpose, besides the lists of
+# bugs9 (core_changed_bugs9.txt) and seetypes, which are in this branch. Format: CORE_CHANGED.md.
+# "Is this subtype a creature type?" is asked in one function, w4c_changeling_creature_type (game/w4c_changeling.rs): every
+# subtype but those of CR 205.3g to 205.3k and 205.3q. That a changeling is no Food, Treasure, Gate ... is bugs9's change.
+Kindred Dominance	changeling: only creature types are offered (no Vehicle, Equipment or Spacecraft), and also those a creature gained
+Kindred Judgment	changeling: only creature types are offered (no Vehicle, Equipment or Spacecraft), and also those a creature gained
+Basalt Ravager	changeling: Vehicle isn't a creature type in common
+Winnowing	changeling: Vehicle isn't a shared creature type; gained creature types are
+Coat of Arms	changeling: Spacecraft creatures share no creature type
+Shared Animosity	changeling: Spacecraft creatures share no creature type
+Double Down	changeling: with your Maskwood Nexus every creature spell you cast is an outlaw spell
+Endless Evil	changeling: a creature that died under Maskwood Nexus was a Horror
+#
+# Merge notes
+# - core-w4-seetypes e08a6639 is the base; core-w4-bugs9 ca7721957 is merged in. Of bugs9 only its list and
+#   w4c_bugs9_creature_type are gone: every call is now to w4c_changeling_creature_type, with the same answers.
+# - NONCREATURE_SUBTYPES (game.rs) keeps its name but is the one full list now, sorted; keep it sorted (it is searched by
+#   halves; a unit test checks it). MORE_NONCREATURE_SUBTYPES is gone. Nothing uses the entry numbers.
+#   NONBASIC_LAND_TYPES is bugs9's, word for word.
+# - core-w4-bugs21 34b466e1 (ecf2d6ca) adds "Planet" to the old list: take the list here. Its NONBASIC_LAND_TYPES is the same.
+# - core-w4-bugs67 39e6e836: w4b67_creature_type(sub) has the same argument and meaning; replace it with
+#   w4c_changeling_creature_type and drop W4B67_NOT_CREATURE_TYPES (all of it is in the list here). bugs67 and bugs9 fix many of the
+#   same places (w4b67_card_is and w4c_bugs9_card / w4c_bugs9_spell) and conflict there, with or without this lane.
+# - core-w4-bugs2 03c6e6f65: w4bugs2_card_has_subtype(def, sub) should ask w4c_changeling_creature_type(sub); it still compiles and is
+#   right as it stands. Where it conflicts with bugs9 (discounts, Momo), bugs9's w4c_bugs9_spell covers it, and Maskwood Nexus too.
+# - core-w4-gaps1 (w4c_gaps1_changeling), trek4 50e0de5b, bugs58 cccd7972: in has_subtype keep their condition for "has changeling"
+#   and add `creature_type &&`, the variable set at the top of has_subtype; the local list of 8 goes. The same in lp_u.rs, lp_v.rs and
+#   w3c_k.rs, where bugs9 asks w4c_bugs9_static: their "not if it's assimilated" belongs in w4c_bugs9_static_every.
+# - core-w4-type3 b8dac500 asks w4ty_subtype first, behind w4ty.on, in has_subtype and has_base_subtype: keep that at the top of both.
+#   It has its own MORE_NONCREATURE_SUBTYPES and one function over both lists (game/w4c_type.rs): let that function call
+#   w4c_changeling_creature_type; its line that reads MORE_NONCREATURE_SUBTYPES itself should ask it too, and the list goes.
+# - Any other list of "not creature types" in a lane should become this function.

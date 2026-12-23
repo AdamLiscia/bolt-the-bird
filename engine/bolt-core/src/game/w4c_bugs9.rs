@@ -2,170 +2,6 @@
 
 use super::*;
 
-/// Every subtype a card can have that isn't a creature type, from the Comprehensive Rules of
-/// November 6, 2026 (CR 205.3g-205.3k, 205.3q). Planar and dungeon cards aren't in the engine.
-const W4C_BUGS9_OTHER_SUBTYPES: [&str; 147] = [
-    // Artifact types (CR 205.3g).
-    "Attraction",
-    "Blood",
-    "Bobblehead",
-    "Book",
-    "Clue",
-    "Communicator",
-    "Contraption",
-    "Equipment",
-    "Food",
-    "Fortification",
-    "Gold",
-    "Heartwood",
-    "Incubator",
-    "Infinity",
-    "Junk",
-    "Lander",
-    "Map",
-    "Mutagen",
-    "Powerstone",
-    "Spacecraft",
-    "Stone",
-    "Treasure",
-    "Vehicle",
-    "Vibranium",
-    // Enchantment types (CR 205.3h).
-    "Aura",
-    "Background",
-    "Cartouche",
-    "Case",
-    "Class",
-    "Curse",
-    "Plan",
-    "Role",
-    "Room",
-    "Rune",
-    "Saga",
-    "Shard",
-    "Shrine",
-    // Land types (CR 205.3i).
-    "Cave",
-    "Desert",
-    "Forest",
-    "Gate",
-    "Island",
-    "Lair",
-    "Locus",
-    "Mine",
-    "Mountain",
-    "Plains",
-    "Planet",
-    "Power-Plant",
-    "Sphere",
-    "Swamp",
-    "Tower",
-    "Town",
-    "Urza's",
-    // Spell types (CR 205.3k).
-    "Adventure",
-    "Arcane",
-    "Lesson",
-    "Omen",
-    "Trap",
-    // The battle type (CR 205.3q).
-    "Siege",
-    // Planeswalker types (CR 205.3j).
-    "Ajani",
-    "Aminatou",
-    "Angrath",
-    "Arlinn",
-    "Arzakon",
-    "Ashiok",
-    "Bahamut",
-    "Basri",
-    "Bolas",
-    "Calix",
-    "Chandra",
-    "Comet",
-    "Dack",
-    "Dakkon",
-    "Daretti",
-    "Davriel",
-    "Dellian",
-    "Dihada",
-    "Domri",
-    "Dovin",
-    "Dyfed",
-    "Ellywick",
-    "Elminster",
-    "Elspeth",
-    "Estrid",
-    "Feroz",
-    "Freyalise",
-    "Garruk",
-    "Gideon",
-    "Greensleeves",
-    "Grist",
-    "Guff",
-    "Huatli",
-    "Jace",
-    "Jared",
-    "Jaya",
-    "Jeska",
-    "Kaito",
-    "Karn",
-    "Kasmina",
-    "Kaya",
-    "Kiora",
-    "Koth",
-    "Liliana",
-    "Lolth",
-    "Lukka",
-    "Minsc",
-    "Mordenkainen",
-    "Nahiri",
-    "Narset",
-    "Niko",
-    "Nissa",
-    "Nixilis",
-    "Oko",
-    "Quintorius",
-    "Ral",
-    "Rowan",
-    "Saheeli",
-    "Samut",
-    "Sarkhan",
-    "Serra",
-    "Sifa",
-    "Sivitri",
-    "Sorin",
-    "Szat",
-    "Tamiyo",
-    "Tasha",
-    "Teferi",
-    "Teyo",
-    "Tezzeret",
-    "Thomil",
-    "Tibalt",
-    "Tyvar",
-    "Ugin",
-    "Urza",
-    "Venser",
-    "Vivien",
-    "Vraska",
-    "Vronos",
-    "Will",
-    "Windgrace",
-    "Worzel",
-    "Wrenn",
-    "Xenagos",
-    "Yanggu",
-    "Yanling",
-    "Zariel",
-];
-
-/// Whether "every creature type" (changeling, CR 702.73a; Maskwood Nexus, Mutavault) includes
-/// subtype `s`: creature types only.
-pub(super) fn w4c_bugs9_creature_type(s: &str) -> bool {
-    !W4C_BUGS9_OTHER_SUBTYPES.contains(&s)
-}
-
 /// A creature type no card names: only what is every creature type has it.
 pub(super) const W4C_BUGS9_ANY: &str = "any creature type";
 
@@ -322,7 +158,7 @@ impl Game {
             W4cBugs9As::Card if o.zone == Zone::Battlefield => return self.has_subtype(c, sub),
             W4cBugs9As::Static => {
                 return self.has_base_subtype(c, sub)
-                    || (w4c_bugs9_creature_type(sub) && self.w4c_bugs9_static_every(c));
+                    || (w4c_changeling_creature_type(sub) && self.w4c_bugs9_static_every(c));
             }
             W4cBugs9As::LastExisted => {
                 if o.last_subtypes.contains(&sub) {
@@ -343,7 +179,7 @@ impl Game {
                         self.def_of(x).your_creatures_every_creature_type && !self.lost_abilities(x)
                     }))
         };
-        d.subtypes.iter().any(|s| s == sub) || (w4c_bugs9_creature_type(sub) && every())
+        d.subtypes.iter().any(|s| s == sub) || (w4c_changeling_creature_type(sub) && every())
     }
 
     /// `id` just became a creature by an effect that doesn't end: an Elemental and nothing else
@@ -397,7 +233,8 @@ impl Game {
     pub(super) fn w4c_bugs9_shares_with_commander(&self, p: PlayerId, spell: ObjId, cmdr: ObjId) -> bool {
         let own = |c: ObjId| {
             let subs = self.def_of(c).subtypes.iter().map(String::as_str);
-            subs.filter(|s| w4c_bugs9_creature_type(s)).collect::<Vec<&str>>()
+            subs.filter(|s| w4c_changeling_creature_type(s))
+                .collect::<Vec<&str>>()
         };
         if self.w4c_bugs9_card(cmdr, W4C_BUGS9_ANY) {
             return self.w4c_bugs9_spell(p, spell, W4C_BUGS9_ANY) || !own(spell).is_empty();
@@ -408,11 +245,11 @@ impl Game {
     /// Whether the card `c`, in a library, shares a creature type with something of these printed
     /// types, or of every type (`every`).
     pub(super) fn w4c_bugs9_card_shares(&self, c: ObjId, every: bool, types: &[String]) -> bool {
-        let own = |v: &[String]| v.iter().any(|s| w4c_bugs9_creature_type(s));
+        let own = |v: &[String]| v.iter().any(|s| w4c_changeling_creature_type(s));
         if every {
             return self.w4c_bugs9_card(c, W4C_BUGS9_ANY) || own(&self.def_of(c).subtypes);
         }
-        let mut types = types.iter().filter(|s| w4c_bugs9_creature_type(s));
+        let mut types = types.iter().filter(|s| w4c_changeling_creature_type(s));
         types.any(|s| self.w4c_bugs9_card(c, s))
     }
 

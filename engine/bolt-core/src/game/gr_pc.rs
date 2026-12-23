@@ -977,7 +977,7 @@ impl Game {
         for (q, keep) in w.chosen {
             let doomed: Vec<ObjId> = self
                 .creatures(q)
-                .filter(|&x| x != keep && !self.shares_creature_type(x, keep))
+                .filter(|&x| x != keep && !self.w4c_changeling_share(x, keep))
                 .filter(|&x| !self.cant_be_sacrificed(x))
                 .collect();
             for x in doomed {
@@ -999,19 +999,6 @@ impl Game {
         if self.decision.is_none() {
             self.continue_resolving();
         }
-    }
-
-    /// Whether creatures `a` and `b` share a creature type (changelings have all).
-    fn shares_creature_type(&self, a: ObjId, b: ObjId) -> bool {
-        self.def_of(a)
-            .subtypes
-            .iter()
-            .any(|s| self.has_subtype(a, s) && self.has_subtype(b, s))
-            || self
-                .def_of(b)
-                .subtypes
-                .iter()
-                .any(|s| self.has_subtype(b, s) && self.has_subtype(a, s))
     }
 }
 
