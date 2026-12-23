@@ -13214,6 +13214,9 @@ impl Game {
 
     /// The mana a spell costs in `mode` with these targets (CR 601.2f).
     fn spell_cost(&self, p: PlayerId, c: ObjId, mode: CastMode, targets: &[Chosen]) -> ManaCost {
+        if let Some(h) = self.w4bugs_cast_face_down(c, mode) {
+            return h.spell_cost(p, c, mode, targets); // what changes its cost sees a 2/2 (CR 702.37c)
+        }
         let def = self.def_of(c);
         let o = self.obj(c);
         let in_hand = o.zone == Zone::Hand || (o.zone == Zone::Stack && o.from_hand);
@@ -13250,6 +13253,8 @@ impl Game {
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
         let mut cost = if let Some(k) = self.w4bugs_granted_cost(c, mode) {
             k // chosen over the card's own alternative cost (game/w4c_bugs.rs)
+        } else if let Some(k) = self.w4b97_morph_cost(c, mode) {
+            k // face down (game/w4c_bugs97.rs)
         } else if free || pitched || energized {
             ManaCost::default()
         } else if mode.alt && self.lppb.g5.alt_seen && self.g5_alt_cost_for(p, c).is_some() {
