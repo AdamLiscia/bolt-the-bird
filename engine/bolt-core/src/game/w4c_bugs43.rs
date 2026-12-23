@@ -184,11 +184,11 @@ impl Game {
     ) -> bool {
         let item = &self.items[i];
         if chosen == item.targets[slot] {
-            let had = match chosen {
-                Chosen::Object(x, _) => self.w4cb26_in_slot(item, slot as u8, x),
-                Chosen::Player(_) => None,
+            let same = match (n, chosen) {
+                (Some(_), Chosen::Object(x, _)) => n == self.w4cb26_in_slot(item, slot as u8, x),
+                _ => self.w3cp_picked(item, slot).is_none(), // (not an ability of it that's gone)
             };
-            if n.is_none() || n == had {
+            if same {
                 return false;
             }
         }
