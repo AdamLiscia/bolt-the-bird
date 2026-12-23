@@ -4,3 +4,6 @@
 # Auras on a player with protection from everything go to the graveyard (CR 702.16c, 704.5m)
 The One Ring	trek: Auras on its protected player go to the graveyard
 @text	[Ee]nchant (player|opponent)	trek: an Aura on a player with protection from everything goes to the graveyard
+
+# Absolute Virtue: an opponent's Aura on you goes to the graveyard (CR 702.16c, 704.5m)
+Absolute Virtue	trek: opponents' Auras on its controller go to the graveyard

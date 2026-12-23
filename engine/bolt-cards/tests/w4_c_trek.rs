@@ -1442,6 +1442,38 @@ fn the_one_rings_protection_takes_auras_off_you() {
     }
 }
 
+/// "You have protection from each of your opponents": their Auras fall off you, your own stays.
+#[test]
+fn absolute_virtue_takes_opponents_auras_off_you() {
+    for n in [2, 4] {
+        for virtue in [false, true] {
+            let mut g = multi(n);
+            let opp = n - 1;
+            let curse = put(&mut g, opp, "Curse of Opulence");
+            let own = put(&mut g, 0, "Paradox Haze");
+            let theirs = put(&mut g, opp, "Paradox Haze");
+            let yours = put(&mut g, 0, "Curse of Opulence");
+            for (aura, q) in [(curse, 0), (own, 0), (theirs, opp), (yours, opp)] {
+                enchant(&mut g, aura, q);
+            }
+            if virtue {
+                put(&mut g, 0, "Absolute Virtue");
+            }
+            drive(&mut g, Step::Main2, first);
+            assert!(!g.w4ctrek.on, "no lane trek card");
+            let want = if virtue {
+                Zone::Graveyard
+            } else {
+                Zone::Battlefield
+            };
+            assert_eq!(zone(&g, curse), want, "seats {n}");
+            for aura in [own, theirs, yours] {
+                assert_eq!(zone(&g, aura), Zone::Battlefield);
+            }
+        }
+    }
+}
+
 // ---- games without a lane trek card ----
 
 #[test]

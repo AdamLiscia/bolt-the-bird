@@ -1071,6 +1071,21 @@ impl Game {
         }
     }
 
+    /// Absolute Virtue, "You have protection from each of your opponents": an Aura an opponent controls
+    /// that's attached to you goes to its owner's graveyard (CR 702.16c, 704.5m; hook in
+    /// `state_based_actions`). Your own stays.
+    pub(super) fn w4c_trek_opponents_auras_off(&self, dies: &mut Vec<ObjId>) {
+        for &id in &self.battlefield {
+            let o = self.obj(id);
+            let off = o
+                .enchanted_player
+                .is_some_and(|q| self.grpd_player_protected(q, o.controller));
+            if off && !dies.contains(&id) {
+                dies.push(id);
+            }
+        }
+    }
+
     /// `RestrictedManaUse::W4cTrekYourCommander`: `c` is `p`'s commander.
     pub(super) fn w4c_trek_own_commander(&self, p: u8, c: ObjId) -> bool {
         self.is_commander(c) && self.obj(c).owner == p as PlayerId

@@ -42935,6 +42935,9 @@ impl Game {
             {
                 self.w4c_trek_auras_on_protected_players(&mut dies); // The One Ring (game/w4c_trek.rs)
             }
+            if self.grpd.on {
+                self.w4c_trek_opponents_auras_off(&mut dies); // Absolute Virtue (game/w4c_trek.rs)
+            }
             // CR 704.5d: a token outside the battlefield ceases to exist.
             let ceased: Vec<ObjId> = self
                 .objects
