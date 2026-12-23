@@ -1,0 +1,11 @@
+# Lane bugs68 (core-w4-bugs68, on a3fa55aa): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# Flash for creature spells isn't flash for a bestowed one: an Aura spell, no creature spell (CR 702.103b, 702.103d).
+# Merge with core-w4-bugs48, bugs58 or bugs69: they changed the arguments of `g9_flash`. Keep theirs in the line that sets
+# `as_creature`, and keep the line itself out of the `normal_timing` chain. core-w4-facex has `unless_bestowed` for its own
+# two cards right there: both can stay.
+Yeva, Nature's Herald	bugs68: green creatures can no longer be bestowed at instant speed through her
+Radagast of Rhosgobel	bugs68: the first creature can no longer be bestowed at instant speed through him
+Springheart Nantuko	bugs68: not bestowed at instant speed through Yeva or Radagast
+Nighthowler	bugs68: not bestowed at instant speed through Radagast
+Ghostblade Eidolon	bugs68: not bestowed at instant speed through Radagast
+Chromanticore	bugs68: not bestowed at instant speed through Yeva or Radagast

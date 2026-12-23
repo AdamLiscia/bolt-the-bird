@@ -12073,8 +12073,10 @@ impl Game {
                 || (self.lppd.seen2 & lp_pd::SEEN2_GANDALF != 0 && self.lppd_gandalf_flash(p, c)) // Gandalf
                 || (def.lp_pd.flash_if_graveyard_mana_values > 0
                     && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values) // Graveyard Shift
-                || (self.lppb.g9.flash_seen && self.g9_flash(p, c)) // Radagast, Yeva (game/grow9.rs)
                 || (self.grpd.on && self.grpd12_flash(p, c)); // Bard's Company (game/gr_pd12.rs)
+                                                              // Radagast, Yeva (game/grow9.rs): creature spells, so not as a bestowed Aura (CR 702.103b, d).
+            let as_creature = !normal_timing && self.lppb.g9.flash_seen && self.g9_flash(p, c);
+            let normal_timing = normal_timing || as_creature;
 
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
             let behold_flash = !normal_timing && def.behold == Behold::MayForFlash && self.can_behold(p, c);
@@ -12151,6 +12153,9 @@ impl Game {
                 && !self.graveyard_cast_permitted(p, c, self.spells_cast[p] == 0);
             for (action, mode) in self.s16_with_conspire(p, c, self.cast_modes(p, c, from_graveyard)) {
                 if behold_flash && !mode.kicked {
+                    continue;
+                }
+                if as_creature && mode.alt && def.mana_ext.bestow {
                     continue;
                 }
                 if offers && !normal_timing && !matches!(action, Action::CastWith(..)) {
