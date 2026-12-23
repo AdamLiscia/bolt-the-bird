@@ -34,9 +34,8 @@ const OWN_TRIGGERS: usize = 1 << 30;
 const MOST_REPLICATES: u8 = 60;
 
 /// The nonbasic land types (CR 205.3i), in the order `W4cCopy2Why::LandType`'s answers name them.
-pub const NONBASIC_LAND_TYPE_CHOICES: [&str; 13] = [
+pub const NONBASIC_LAND_TYPE_CHOICES: [&str; 12] = [
     "Cave",
-    "Cloud",
     "Desert",
     "Gate",
     "Lair",
@@ -69,7 +68,7 @@ pub struct W4cCopy2State {
     seen: Vec<Seen>,
     /// The number of the event now, and the kind of effect it belongs to.
     event: u32,
-    effect: Option<std::mem::Discriminant<Effect>>,
+    effect: Option<String>,
     /// What `CardsLeftYourGraveyard` triggers are about, by number.
     groups: Vec<(i32, Vec<Left>)>,
     last_group: i32,
@@ -180,6 +179,18 @@ fn add_times(a: &mut ManaCost, b: &ManaCost, n: u8) {
     }
     for i in 0..10 {
         add(&mut a.hybrid[i], b.hybrid[i]);
+    }
+}
+
+/// The kind of an effect: its name, and for the effects a lane keeps in its own enum the name there.
+fn effect_kind(e: Effect) -> String {
+    let text = format!("{e:?}");
+    let mut names = text.split(|c: char| !c.is_alphanumeric());
+    let own = names.next().unwrap_or_default();
+    let lane = ["Lane", "GrowP", "MpPb", "Subsystem"];
+    match names.next() {
+        Some(inner) if lane.iter().any(|l| own.starts_with(l)) => format!("{own} {inner}"),
+        _ => own.to_string(),
     }
 }
 
@@ -414,11 +425,18 @@ impl Game {
     /// `e` is about to happen. A run of one kind of effect is one event: "return those cards" is
     /// often written as an effect for each.
     pub(super) fn w4copy2_next_effect(&mut self, e: Effect) {
-        let kind = Some(std::mem::discriminant(&e));
+        let kind = Some(effect_kind(e));
         if self.w4copy2.effect != kind {
             self.w4copy2.effect = kind;
             self.w4copy2.event += 1;
         }
+    }
+
+    /// What leaves a graveyard from here on doesn't leave together with what left before. A spell cast
+    /// from a graveyard goes onto the stack first (CR 601.2a); the cards exiled for its cost leave when
+    /// that is paid (CR 601.2h).
+    pub(super) fn w4copy2_new_event(&mut self) {
+        self.w4copy2.event += 1;
     }
 
     /// The card `id` is about to leave `owner`'s graveyard. The triggers look back (CR 603.10a): the
@@ -1126,6 +1144,15 @@ mod tests {
         }
         assert_eq!(groups(&mut g), [2, 1]);
         assert!(groups(&mut g).is_empty());
+        // The effects of a lane: by their own kind.
+        let become_of = |n| Effect::LaneW4cCopy2(W4cCopy2Effect::RevealAndBecome(n));
+        let (mut g, _, [a, b, c]) = game();
+        let lands = Effect::LaneW4cCopy2(W4cCopy2Effect::LandsBecome(0));
+        for (card, e) in [(a, become_of(0)), (b, become_of(1)), (c, lands)] {
+            g.w4copy2_next_effect(e);
+            g.move_to(card, Zone::Hand);
+        }
+        assert_eq!(groups(&mut g), [2, 1]);
     }
 
     #[test]
