@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:23. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:30. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -236,54 +236,54 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 
 | Lane | Hash | State |
 |---|---|---|
-| dmgmod | 66b7c847 | not compiled; merge with bugs3, see handoff/push3/merge_dmgmod.txt |
-| prevent | a306c427 | HOLD: review faults are being fixed |
+| dmgmod | 135c0930 | not compiled; reviewed; one test waits for bugs3 in handoff/push4/later_tests_dmgmod.rs |
+| prevent | 5f36d564 | not compiled; reviewed and fixed; contains dmgmod |
 | castx | 131f14cb | not compiled |
 | cycle | 81042a14 | not compiled |
 | defender | 26ba8eee | not compiled |
-| p5 | feb7d7f8 | not compiled; one line on top of b32dfcbf, which passed its full run |
+| p5 | 85a61d52 | not compiled; reviewed; its list is now in the text check |
 | p11 | 5fb28350 | see its check message |
 | c2 | 136c78e6 | not compiled |
-| dmgtrig | 3eca33f5 | not compiled; not reviewed; contains dmgmod 66b7c847 |
-| asl | 5d87d728 | not compiled |
+| dmgtrig | 9fbf3666 | not compiled; reviewed |
+| asl | 7f2b246e | not compiled; reviewed and fixed; ready2 needs it |
 | search | ebcf2936 | not compiled |
 | gyreturn | 2e533921 | not compiled; new question W4cGyreturnAttacks needs a screen text |
 | p11b | 204f8533 | see its check message |
-| prevent2 | cb2f391e | HOLD: review faults are being fixed |
-| castx2 | fd5e18f8 | not compiled |
+| prevent2 | d212b394 | not compiled; reviewed and fixed; contains prevent; conflicts with costs2 in six files (additions) |
+| castx2 | 271f19b2 | not compiled; reviewed |
 | defender2 | f7cbc311 | not compiled; contains defender |
-| p5b | 49e9cdf5 | not compiled; reviewed, no faults; merge p5 feb7d7f8 as well (it contains an older p5) |
-| dmgtrig2 | 55b5631e | not compiled; contains dmgmod 66b7c847 |
-| trig3 | afd3dc90 | not compiled; contains dmgtrig2 |
+| p5b | 687cc7b4 | not compiled; reviewed; merge p5 as well |
+| dmgtrig2 | 3675fcee | not compiled; contains dmgtrig; one more fix coming |
+| trig3 | 28b6df59 | not compiled; contains dmgtrig2; one more fix coming |
 | copy2 | 868ec13a | not compiled |
 | copy3 | 049d8756 | not compiled; contains copy2 868ec13a and bugs21 |
 | copy4 | ec8748e1 | not compiled; contains copy3 |
-| copy5 | fb1a5115 | not compiled; being reviewed; contains copy4 |
+| copy5 | a5a8959d | not compiled; reviewed; contains copy4 |
 | count2 | b8138e13 | not compiled |
 | count3 | b0691030 | not compiled |
 | count4 | 6e7f2a6e | not compiled; contains count2 b8138e13 |
 | scope | 63ba822b | not compiled; contains p5 feb7d7f8 |
-| scope2 | 7b3c8eec | not compiled; contains p5 feb7d7f8 and scope 63ba822b |
-| seetypes | e08a6639 | not compiled |
+| scope2 | 5af03b60 | not compiled; contains p5 and scope |
+| seetypes | 622b43a2 | not compiled |
 | everyone | f469b1e3 | not compiled |
 | monarch | daa4befb | not compiled |
-| tokpieces | c2e84f67 | HOLD: one review fault is being fixed |
-| counters | 45732156 | HOLD: review faults are being fixed |
+| tokpieces | a44958a3 | not compiled; reviewed and fixed |
+| counters | c6f7e35e | not compiled; reviewed and fixed; contains scope |
 | become | 5f383ea4 | not compiled |
 | becomes2 | b990a9f2 | not compiled |
 | singles | df4e7052 | not compiled; reviewed, no faults |
 | singles2 | 8f969d0b | not compiled |
 | types2 | 9a862cfd | not compiled |
-| gypick | 466f54af | not compiled |
+| gypick | e4c49103 | not compiled; reviewed |
 | gyback | 01b73bfc | not compiled |
-| table | 640d6f95 | not compiled |
+| table | d26b3f6a | not compiled; reviewed |
 | toplib | cb89a692 | not compiled; contains looks2 ca91c716 |
 | turnorder | 3652283d | not compiled; contains bugs11c 53d71c03 |
 | turnorder2 | ab4a2745 | not compiled; contains bugs11c 53d71c03 |
 | attack2 | 398c2ce4 | not compiled; adds approved lines in bolt-py lib.rs |
-| extort | 0fc57018 | not compiled |
+| extort | 6c7c4d28 | not compiled; one test waits for bugs11b in handoff/push4/later_tests_extort.rs |
 | drain | 8a789197 | not compiled |
-| modified | 1bd3268f | not compiled |
+| modified | d44d97f6 | not compiled; reviewed and fixed; has sunburst's gained_decayed word for word |
 | blockedby | 3c76df0b | not compiled |
 | blockedby2 | ef40b530 | not compiled |
 | flip | 4a4dd995 | not compiled |
@@ -298,37 +298,38 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | ready1 | 78391413 | not compiled |
 | ready2 | 0ef9036d | not compiled |
 | ready3 | 7d83b0f8 | not compiled |
-| costs2 | 1c537f9a | HOLD: review faults are being fixed |
-| sunburst | 3c156fcb | HOLD: review faults are being fixed |
+| costs2 | fa86e684 | not compiled; reviewed and fixed; spell_cost adds every increase first (spell_cost_increases): keep its side, move another lane's own tax there (want10, want11) |
+| sunburst | e11f1467 | not compiled; reviewed and fixed; Object::gained_decayed, same as modified |
 | picks | 79177e33 | not compiled |
 | last1 | 3af979fb | not compiled |
 | last5 | 7d5308c0 | not compiled |
-| last3 | 6c315de7 | not compiled |
+| last3 | e243cf80 | not compiled; reviewed and fixed; a lane that sets sacrifice_at_end needs self.w4c_last3_doom(id) |
 | last4 | dc6bc71a | not compiled |
-| costs3 | 06cc3357 | not compiled |
+| costs3 | f9ea3d29 | not compiled; reviewed, but its actcost2 and addcost are not yet; merge costs2 too |
 | last2 | 71070dba | not compiled |
-| last6 | d5324dd7 | not compiled; not reviewed |
-| copy6 | 30414d13 | not compiled; being reviewed; contains copy5 |
+| last6 | d5324dd7 | not compiled; reviewed, no faults; needs the new trig3 |
+| copy6 | 214b1a72 | not compiled; reviewed; contains copy5 and facedown (that one not reviewed) |
 | count5 | 68dce35a | not compiled; contains count4 6e7f2a6e |
 | ruxa | 9c13a398 | not compiled |
-| dblcount | da195c3f | not compiled |
-| lastpower | 80e313a8 | HOLD: only together with lastknown, see handoff/push3/merge_lastpower.txt |
+| dblcount | da195c3f | not compiled; reviewed, no faults |
+| lastpower | 6d3c9185 | HOLD: one more fix; only with lastknown |
 | last7 | 9ed0a202 | not compiled |
 | rest2 | f9f20207 | not compiled; contains scope2 7b3c8eec and count2 b8138e13 |
 | oldbugs | 8df73777 | not compiled |
 | rest1 | 08a8a528 | not compiled |
-| cmdhand | 8b1aba65 | HOLD: Bolt would know the place of a commander that shuffles itself in (Progenitus); being fixed |
+| cmdhand | 9e0ecfbb | not compiled; replaces 8b1aba65 (leak); mutate: same question |
 | staysblocked | a79c5d31 | not compiled; see its merge note for control |
-| rest3 | 7e037e3e | not compiled; contains gypick, gyreturn, types2; not reviewed |
+| rest3 | 53bf9afb | not compiled; reviewed and fixed |
 | skipslots | 129140bb | not compiled |
-| lastcopy | d29586ea | not compiled |
-| landtypes | edde26bc | not compiled; reviewed and fixed; see its merge_landtypes.txt for rest2, type3, bugs16b, bugs60 |
+| lastcopy | 6745e014 | HOLD: waits for lastpower; only with lastknown |
+| landtypes | 012c824a | HOLD for the next train (lands entering under Blood Moon); tonight only landtypes1 |
 | umbra | f6dcbae5 | compiles; reviewed, one small known limit |
-| oldbugs2 | 54d7978c | not compiled |
-| entercopy | a91efd57 | not compiled; reviewed |
-| changeling | 138e4edc | not compiled; contains seetypes and bugs9 |
+| oldbugs2 | e774e931 | not compiled; reviewed; with landtypes, in untapped_sources_uncached: keep both, its block after n is worked out and before Nyxbloom Ancient |
+| entercopy | a91efd57 | COMPILES, clippy and fmt clean; reviewed |
+| changeling | 35fa5285 | the version before it compiled; since then only formatting and clippy; contains seetypes and bugs9 |
 | consult | f5ef48e8 | compiles; reviewed, no faults; changes one answer in a merged test (pg_d2.rs) |
-| ready4 | aa8d1e15 | not compiled; not reviewed |
-| mdfcback | d3d9fbc8 | not compiled; being reviewed; changes one check in pg_grow_r3_pd.rs |
-| untaplands | 596344e2 | not compiled; being reviewed; contains count4; changes answers in pg_d1.rs and pg_c.rs |
-| entercopy2 | 6e0e1c3f | not compiled; not reviewed; contains entercopy 8d7dab20 |
+| ready4 | aa8d1e15 | not compiled; reviewed, no faults |
+| mdfcback | 32015054 | not compiled; reviewed; changes one check in pg_grow_r3_pd.rs |
+| untaplands | f2816f4b | not compiled; reviewed; contains count4; changes answers in pg_d1.rs and pg_c.rs |
+| entercopy2 | e38bcc14 | not compiled; reviewed; contains entercopy |
+| landtypes1 | 331bcb16 | HOLD: the small version for tonight; a speed fix is coming |
