@@ -6356,6 +6356,9 @@ impl Game {
             .copied()
             .filter(|&a| self.obj(a).attached_to == Some((x, zcc)))
             .collect();
+        if self.w4c_dmgtrig.on && self.battlefield.contains(&x) {
+            self.w4c_dmgtrig_phasing_out(x); // game/w4c_dmgtrig.rs
+        }
         for y in std::iter::once(x).chain(attached) {
             if let Some(pos) = self.battlefield.iter().position(|&b| b == y) {
                 self.battlefield.remove(pos);

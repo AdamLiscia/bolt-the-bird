@@ -96,7 +96,7 @@ pub enum W4cDmgtrigEffect {
     HostsPowerTo(u8),
 }
 
-/// What a permanent was as it left the battlefield.
+/// What a permanent was as it left the battlefield or phased out.
 #[derive(Clone, Copy, Debug)]
 pub struct LeftPermanent {
     pub id: ObjId,
@@ -174,14 +174,27 @@ impl Game {
 
     /// `id` is about to leave the battlefield (`last_power` is set): remembers what it is.
     pub(super) fn w4c_dmgtrig_leaving(&mut self, id: ObjId) {
+        self.w4c_dmgtrig_note_last(id, self.obj(id).last_power);
+    }
+
+    /// `id` is about to phase out, with what is attached to it: abilities can't see it then, and use
+    /// what it last was (CR 702.26b, 608.2h).
+    pub(super) fn w4c_dmgtrig_phasing_out(&mut self, id: ObjId) {
+        self.w4c_dmgtrig_note_last(id, self.power(id));
+    }
+
+    fn w4c_dmgtrig_note_last(&mut self, id: ObjId, power: i32) {
         let o = self.obj(id);
         let entry = LeftPermanent {
             id,
             zcc: o.zcc,
-            power: o.last_power,
+            power,
             controller: o.controller,
             lifelink: self.keywords(id).has(Keywords::LIFELINK),
         };
+        // It may have phased out before.
+        let same = |e: &LeftPermanent| (e.id, e.zcc) == (entry.id, entry.zcc);
+        self.w4c_dmgtrig.left.retain(|e| !same(e));
         if self.w4c_dmgtrig.left.len() >= 64 {
             // Keep what an ability still waiting or on the stack may ask about.
             let mut left = std::mem::take(&mut self.w4c_dmgtrig.left);
@@ -286,8 +299,15 @@ impl Game {
                 && !matches!(r.item.kind, StackKind::Spell | StackKind::SpellCopy)
                 && !self.still_same_source(&r.item)
         });
-        let permanent =
-            self.obj(source).zone == Zone::Battlefield && !self.w4c_dmgtrig.by_old_object && !old_ability;
+        // Nor is an emblem, whose `source` is the card that made it.
+        let emblem = self
+            .resolving
+            .as_ref()
+            .is_some_and(|r| r.item.source == source && self.w4c_dmgmod_from_emblem(&r.item));
+        let permanent = self.obj(source).zone == Zone::Battlefield
+            && !self.w4c_dmgtrig.by_old_object
+            && !old_ability
+            && !emblem;
         let mut fired: Vec<(ObjId, usize, ObjId)> = Vec::new();
         for &x in &self.battlefield {
             let triggers = &self.def_of(x).triggers;
@@ -399,8 +419,9 @@ impl Game {
         Some((item.extra?, u32::from_le_bytes(zcc)))
     }
 
+    /// Whether the permanent `id` with zone-change count `zcc` is still there, and not phased out.
     fn w4c_dmgtrig_here(&self, id: ObjId, zcc: u32) -> bool {
-        self.obj(id).zone == Zone::Battlefield && self.obj(id).zcc == zcc
+        self.obj(id).zone == Zone::Battlefield && self.obj(id).zcc == zcc && !self.phased_out_now(id)
     }
 
     fn w4c_dmgtrig_left(&self, id: ObjId, zcc: u32) -> Option<LeftPermanent> {
@@ -515,7 +536,7 @@ impl Game {
                 self.w4c_dmgtrig_deal_as(c, zcc, target, power);
             }
             W4cDmgtrigEffect::ToItself(n) => {
-                if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
+                if self.w4c_dmgtrig_here(src, item.source_zcc.unwrap_or(self.obj(src).zcc)) {
                     self.deal_damage(src, Target::Object(src), n);
                 }
             }
@@ -530,7 +551,12 @@ impl Game {
                 let Some(target) = Game::w4c_dmgtrig_target(item, legal, d.slot) else {
                     return;
                 };
-                self.deal_damage(src, target, d.n);
+                // An ability's source that has left deals it as it last was, and gets nothing.
+                let zcc = item.source_zcc.unwrap_or(self.obj(src).zcc);
+                self.w4c_dmgtrig_deal_as(src, zcc, target, d.n);
+                if matches!(d.then, Effect::PumpSelf { .. }) && !self.w4c_dmgtrig_here(src, zcc) {
+                    return;
+                }
                 let hit = self
                     .w4c_dmgtrig_creatures_since(from, src)
                     .into_iter()
