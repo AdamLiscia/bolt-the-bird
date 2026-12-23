@@ -349,4 +349,4 @@ pub const W4_C_P11_SCRIPTED: &[&str] = &[
 ];
 
 // Parked:
-// Abstruse Archaic: [needs:choice] naming one activated or triggered ability on the stack as a target — `Filter::abilities` names its source and takes that source's topmost ability, so the player can't pick a lower one. The rest is ready: `Filter { spells: false, abilities: true, lppc_ability_you_control: true, w4c_p11: &[Colorless], ..SPELL }` with `Effect::CopyTargetAbilityYouControl(0)`, as Weaver of Harmony.
+// Abstruse Archaic: [needs:choice] naming one activated or triggered ability on the stack as a target — `Filter::abilities` names its source and takes that source's topmost ability, so the player can't pick a lower one. It may be possible once lane C2 is merged: its `W4cC2Ask` with reason `Which` asks for one ability of several. The rest is ready: `Filter { spells: false, abilities: true, lppc_ability_you_control: true, w4c_p11: &[Colorless], ..SPELL }` with `Effect::CopyTargetAbilityYouControl(0)`, as Weaver of Harmony.

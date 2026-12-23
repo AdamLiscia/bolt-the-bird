@@ -22,6 +22,11 @@
 //! (`Game::w4c_p11_asks`); and the players who can't cast noncreature spells until someone's next
 //! turn, checked where Rule of Law is (the priority offer, free-cast windows, paradigm and
 //! Panglacial Wurm).
+//!
+//! Lane P11b, each also gated: `Game::loyalty_actions` skips a planeswalker that lost its abilities
+//! once `LoseAllAbilitiesUntilEndOfTurn` was used; the Aura state-based action asks
+//! `Game::w4c_p11_aura_fits`; and `Decision::GraveyardAuraEntersAttachedTo` has its own options and
+//! answer while `W4cP11State::returning` is that Aura.
 
 use super::*;
 
@@ -82,6 +87,8 @@ pub enum W4cP11Check {
     OwnedByYou,
     /// A card with flashback printed on it (CR 702.34), so not harmonize.
     Flashback,
+    /// A card with warp printed on it (CR 702.185), however it got where it is (Blade of the Swarm).
+    Warp,
     /// A player the ability's source dealt combat damage to this turn, for a filter of players; no
     /// object passes. Only at the top of the list (Hope of Ghirapur).
     DealtCombatDamageBySource,
@@ -122,6 +129,10 @@ pub struct W4cP11State {
     /// with `DealtCombatDamageBySource`, `DealtDamageThisTurn`.
     pub asked: (usize, bool, bool),
     pub locks: Vec<NoncreatureLock>,
+    /// Something lost all its abilities to this lane's effect: the loyalty offer looks from then on.
+    pub abilities_lost: bool,
+    /// The Aura card being returned, while its controller chooses what it enters attached to.
+    pub returning: Option<ObjId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,6 +144,13 @@ pub enum W4cP11Effect {
     /// their library (Quandrix Command). With no card chosen the library is still shuffled (CR
     /// 701.24e); with some chosen and none left to move, it isn't (CR 701.24d).
     ShuffleTargetsIntoLibrary { player: u8, first: u8, n: u8 },
+    /// The permanent in `slot` loses all abilities until end of turn, a planeswalker's loyalty
+    /// abilities too (Flourishing Grapple).
+    LoseAllAbilitiesUntilEndOfTurn { slot: u8 },
+    /// Return the card in `slot` from your graveyard to the battlefield. For an Aura you choose what
+    /// it enters attached to (CR 303.4f): a permanent, a player, or for Animate Dead's kind a creature
+    /// card in a graveyard. If there's nothing, it stays where it is (CR 303.4g; Rescue Skiff).
+    ReturnFromYourGraveyard { slot: u8 },
 }
 
 /// Subtypes of noncreature types missing from `NONCREATURE_SUBTYPES` that a creature can have.
@@ -179,8 +197,8 @@ impl Game {
         let o = self.obj(id);
         let here = o.zone == Zone::Battlefield;
         Some(match c {
-            C::Colorless => !self.colors_of(id).contains(&true),
-            C::OfColor(k) => self.colors_of(id)[k as usize],
+            C::Colorless => !self.w4c_p11_colors(id).contains(&true),
+            C::OfColor(k) => self.w4c_p11_colors(id)[k as usize],
             C::Artifact => self.w4c_p11_types(id).artifact,
             C::Creature => self.w4c_p11_types(id).creature,
             C::Enchantment => self.w4c_p11_types(id).enchantment,
@@ -259,6 +277,7 @@ impl Game {
                 let d = self.def_of(id);
                 d.flashback.is_some() && !d.harmonize && !self.w4c_p11_hidden(id)
             }
+            C::Warp => self.def_of(id).warp.is_some() && !self.w4c_p11_hidden(id),
             C::DealtCombatDamageBySource => false,
             C::DealtDamageThisTurn => {
                 let damaged = (Chosen::Object(id, o.zcc), self.turn);
@@ -338,6 +357,23 @@ impl Game {
             Zone::Exile if self.w4c_p11_hidden(id) => crate::card::Types::default(),
             _ => d.types,
         }
+    }
+
+    /// Its colors now; a spell cast as an Adventure or Omen has that half's (CR 715.3b), a prototyped
+    /// one its prototype's (CR 718.3b).
+    fn w4c_p11_colors(&self, id: ObjId) -> [bool; 5] {
+        let d = self.def_of(id);
+        let lattice = !self.lppa.lattices.is_empty() && self.lppa_lattice_on(); // everything is colorless
+        if let (false, Some(i)) = (lattice, self.w4c_p11_spell(id)) {
+            match (&d.omen, d.mana_ext.prototype) {
+                (Some(half), _) if i.mode == Some(OMEN_MODE) && !d.subsystems.split_card => {
+                    return cost_colors(&half.cost);
+                }
+                (_, Some((.., colors))) if self.obj(id).prototyped => return colors,
+                _ => {}
+            }
+        }
+        self.colors_of(id)
     }
 
     /// A card face down in exile has no characteristics (CR 406.3).
@@ -572,8 +608,118 @@ impl Game {
                     self.shuffle_library(q);
                 }
             }
+            W4cP11Effect::LoseAllAbilitiesUntilEndOfTurn { slot } => {
+                let on = Game::slot_object(item, legal, slot);
+                if let Some(id) = on.filter(|&x| self.obj(x).zone == Zone::Battlefield) {
+                    self.w4c_p11.abilities_lost = true;
+                    let change = TypeChange {
+                        turn: self.turn,
+                        lose_abilities: true,
+                        ..TypeChange::default()
+                    };
+                    self.add_type_change(id, change);
+                }
+            }
+            W4cP11Effect::ReturnFromYourGraveyard { slot } => {
+                let card = Game::slot_object(item, legal, slot);
+                let Some(id) = card.filter(|&x| self.obj(x).zone == Zone::Graveyard) else {
+                    return;
+                };
+                let p = item.controller;
+                let d = self.def_of(id);
+                if !d.aura && !d.reanimating_aura {
+                    self.move_to_under(id, p);
+                } else if !self.w4c_p11_aura_options(id, p).is_empty() {
+                    self.w4c_p11.returning = Some(id);
+                    self.ask(
+                        p,
+                        Decision::GraveyardAuraEntersAttachedTo {
+                            aura: id,
+                            auras: Vec::new(),
+                            others: Vec::new(),
+                            chosen: Vec::new(),
+                            creatures_only: false,
+                        },
+                    );
+                }
+            }
         }
     }
+
+    /// What the Aura card `aura` in a graveyard could enter attached to under `p`'s control: `Pick` an
+    /// object, `ChoosePlayer` a player. Nothing here targets, so hexproof doesn't matter.
+    pub(super) fn w4c_p11_aura_options(&self, aura: ObjId, p: PlayerId) -> Vec<Action> {
+        if self.def_of(aura).reanimating_aura {
+            return self
+                .seats()
+                .flat_map(|q| self.players[q].graveyard.iter().copied())
+                .filter(|&c| self.def_of(c).types.creature)
+                .map(Action::Pick)
+                .collect();
+        }
+        let mut v: Vec<Action> = self.aura_hosts(aura, p).into_iter().map(Action::Pick).collect();
+        let enchants = self.def_of(aura).spell.as_ref().and_then(|s| s.targets.first());
+        if let Some(f) = enchants.filter(|f| f.players) {
+            let protected = |q: PlayerId| {
+                self.player_protected_until[q].is_some_and(|until| self.turn < until)
+                    || (self.lppc.chaos_game && self.lpl_player_protected(q, p))
+                    || (self.grpd.on && self.grpd_player_protected(q, p))
+            };
+            v.extend(
+                self.seats()
+                    .filter(|&q| Game::controller_ok(f.controller, p, q) && !protected(q))
+                    .map(Action::ChoosePlayer),
+            );
+        }
+        v
+    }
+
+    /// `p` chose `a` for the Aura card being returned.
+    pub(super) fn w4c_p11_aura_returns(&mut self, aura: ObjId, a: Action, p: PlayerId) {
+        self.w4c_p11.returning = None;
+        match a {
+            Action::Pick(x) if self.def_of(aura).reanimating_aura => {
+                self.move_to_under(aura, p);
+                if self.obj(aura).zone == Zone::Battlefield {
+                    self.reanimate_attach(aura, x, p);
+                }
+            }
+            Action::Pick(x) => {
+                let zcc = self.obj(x).zcc;
+                self.put_aura_attached(aura, x, zcc, p);
+            }
+            Action::ChoosePlayer(q) => {
+                self.move_to_under(aura, p);
+                if self.obj(aura).zone == Zone::Battlefield {
+                    self.obj_mut(aura).enchanted_player = Some(q);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether the Aura `aura` may stay on `on` as far as its own list goes: "enchant creature or
+    /// Spacecraft" lets go of an artifact that is neither any more (CR 704.5m; Tractor Beam).
+    pub(super) fn w4c_p11_aura_fits(&self, aura: ObjId, on: ObjId) -> bool {
+        let d = self.def_of(aura);
+        let enchants = d.spell.as_ref().and_then(|s| s.targets.first());
+        !d.aura
+            || enchants.is_none_or(|f| {
+                f.w4c_p11.is_empty() || self.w4c_p11_filter_ok(f, self.obj(aura).controller, on, None)
+            })
+    }
+}
+
+/// The colors of a mana cost (CR 105.2).
+fn cost_colors(cost: &ManaCost) -> [bool; 5] {
+    let mut c = [0, 1, 2, 3, 4].map(|i| cost.colored[i] > 0 || cost.twobrid[i] > 0);
+    for (&(a, b), &n) in crate::mana::PAIRS.iter().zip(&cost.hybrid) {
+        if n > 0 {
+            c[a] = true;
+            c[b] = true;
+        }
+    }
+    c
 }
 
 /// Gives card `k` a role it fits, moving earlier cards to other roles if needed (augmenting paths).
