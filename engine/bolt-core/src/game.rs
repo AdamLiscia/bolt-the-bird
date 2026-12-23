@@ -40733,6 +40733,9 @@ impl Game {
                         self.obj_mut(id).skip_untap = true;
                     }
                 }
+                // Permanents that lost a stun counter instead of untapping now: these effects untap
+                // together, once (CR 502.3, 122.1d).
+                let mut stunned: Vec<ObjId> = Vec::new();
                 // Drumbellower: "Untap all creatures you control during each other player's untap step."
                 for o in self.opponents(a) {
                     if self
@@ -40744,6 +40747,7 @@ impl Game {
                         for id in self.creatures(o).collect::<Vec<_>>() {
                             if self.obj(id).stun > 0 && self.obj(id).tapped {
                                 self.obj_mut(id).stun -= 1;
+                                stunned.push(id);
                             } else if !self.w4bugs3_cant_become_untapped(id) {
                                 // Another player's untap step (game/w4c_bugs3.rs)
                                 self.obj_mut(id).tapped = false;
@@ -40759,9 +40763,11 @@ impl Game {
                         .any(|x| self.def_of(x).untaps_on_others_untap && !self.lost_abilities(x))
                     {
                         for id in self.permanents(o).collect::<Vec<_>>() {
-                            if std::mem::take(&mut self.obj_mut(id).skip_untap) {
+                            // "Its controller's next untap step" (`skip_untap`) isn't this one.
+                            if stunned.contains(&id) {
                             } else if self.obj(id).stun > 0 && self.obj(id).tapped {
                                 self.obj_mut(id).stun -= 1;
+                                stunned.push(id);
                             } else if !self.w4bugs3_cant_become_untapped(id) {
                                 let was_tapped = self.obj(id).tapped;
                                 self.obj_mut(id).tapped = false;
@@ -40771,7 +40777,7 @@ impl Game {
                             }
                         }
                     }
-                    self.lpgu_untap_artifacts_on_others_untap(o); // Unwinding Clock (game/lp_gu.rs)
+                    self.lpgu_untap_artifacts_on_others_untap(o, &stunned); // Unwinding Clock (game/lp_gu.rs)
                 }
                 // CR 502.3: untap everything the active player controls. No priority (CR 502.4).
                 // Winter Moon (pool-grow): its tapped nonbasic lands wait for the one choice.

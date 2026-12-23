@@ -339,7 +339,7 @@ impl Game {
     /// active player, untaps all artifacts they control if they control one with the ability. A
     /// stun counter is removed instead (CR 122.1d). "Doesn't untap during its controller's untap
     /// step" effects don't apply: this isn't its controller's untap step.
-    pub(super) fn lpgu_untap_artifacts_on_others_untap(&mut self, o: PlayerId) {
+    pub(super) fn lpgu_untap_artifacts_on_others_untap(&mut self, o: PlayerId, stunned: &[ObjId]) {
         let clock = self
             .permanents(o)
             .any(|x| self.def_of(x).lp_gu.untaps_artifacts_on_others_untap && !self.lost_abilities(x));
@@ -349,6 +349,7 @@ impl Game {
         let tapped: Vec<ObjId> = self
             .permanents(o)
             .filter(|&x| self.obj(x).tapped && self.types_of(x).artifact)
+            .filter(|x| !stunned.contains(x)) // a stun counter was removed instead already
             .collect();
         for id in tapped {
             if self.obj(id).stun > 0 {
