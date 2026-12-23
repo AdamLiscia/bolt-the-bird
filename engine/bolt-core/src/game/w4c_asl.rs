@@ -110,6 +110,14 @@ pub enum W4cAslEffect {
     /// "If you discard a land card this way, put it from your graveyard onto the battlefield tapped."
     /// (Silvan Reveler)
     PutDiscardedLandTapped,
+    /// "If an Equipment is put onto the battlefield this way, you may attach it to a creature you
+    /// control": what the `Put` before it put there (Vault 101: Birthday Party), asked as lane F's
+    /// `Decision::LpFAttachEach`.
+    MayAttachPutEquipment,
+    /// "Return target [card in this slot] to the battlefield. It gains haste. Exile it at the
+    /// beginning of the next end step. If it would leave the battlefield, exile it instead": as
+    /// `Effect::ReanimateUnearthed`, and an Aura gets what it enchants chosen (Moira and Teshar).
+    ReturnSlotUnearthed(u8),
 }
 
 /// What a `Decision::W4cAslAsk` asks.
@@ -143,6 +151,8 @@ struct Putting {
     source: ObjId,
     what: W4cAslPut,
     left: u8,
+    /// Haste, exiled at the next end step or if it would leave ([`W4cAslEffect::ReturnSlotUnearthed`]).
+    unearthed: bool,
     /// The cards chosen so far with their zone-change counts, and what an Aura will enchant.
     chosen: Vec<(ObjId, u32, Option<Chosen>)>,
 }
@@ -155,6 +165,8 @@ pub struct W4cAslState {
     /// A card with a [`W4cAslExt::graveyard_grant`] is in the game (any zone).
     pub graveyard: bool,
     putting: Option<Putting>,
+    /// What the last put put onto the battlefield, with their zone-change counts.
+    last_put: Vec<(ObjId, u32)>,
     /// Creatures declared as attackers: (creature, its zcc, the turn). Only this turn's matter.
     attacked: Vec<(ObjId, u32, u32)>,
     /// To be sacrificed at the beginning of the next end step: (source, its trigger number, who
@@ -313,11 +325,13 @@ impl Game {
         let p = item.controller;
         match e {
             W4cAslEffect::Put(what) => {
+                self.asl.last_put.clear();
                 self.asl.putting = Some(Putting {
                     p,
                     source: item.source,
                     what,
                     left: if what.up_to_x { item.x } else { 1 },
+                    unearthed: false,
                     chosen: Vec::new(),
                 });
                 self.asl_put_next();
@@ -343,17 +357,7 @@ impl Game {
                     return;
                 }
                 let owner = self.obj(x).owner;
-                self.asl.putting = Some(Putting {
-                    p: owner,
-                    source: item.source,
-                    what: W4cAslPut {
-                        tapped: true,
-                        ..W4cAslPut::one(&[], W4cAslFrom::YourHand)
-                    },
-                    left: 0,
-                    chosen: Vec::new(),
-                });
-                self.asl_put_chosen(x);
+                self.asl_put_card(owner, item.source, x, true, false);
             }
             W4cAslEffect::MaySacrificeSubtype(sub) => {
                 if self.asl_sacrifices(p, sub).is_empty() {
@@ -369,6 +373,28 @@ impl Game {
                     );
                 }
             }
+            W4cAslEffect::MayAttachPutEquipment => {
+                for (what, zcc) in std::mem::take(&mut self.asl.last_put) {
+                    let o = self.obj(what);
+                    let mine = o.zone == Zone::Battlefield && o.zcc == zcc && o.controller == p;
+                    let d = Decision::LpFAttachEach {
+                        what,
+                        rest: Vec::new(),
+                    };
+                    // One card at most (`W4cAslPut::one`). Not asked with no creature to attach it to.
+                    if mine && self.has_subtype(what, "Equipment") && self.lpf_answers(p, &d).len() > 1 {
+                        self.ask(p, d);
+                        return;
+                    }
+                }
+            }
+            W4cAslEffect::ReturnSlotUnearthed(slot) => {
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if self.obj(c).zone == Zone::Graveyard {
+                        self.asl_put_card(p, item.source, c, false, true);
+                    }
+                }
+            }
             W4cAslEffect::NoteDiscard => self.t8.last_discarded = None,
             W4cAslEffect::PutDiscardedLandTapped => {
                 let Some(c) = self.t8.last_discarded.take() else {
@@ -376,20 +402,26 @@ impl Game {
                 };
                 let o = self.obj(c);
                 if o.zone == Zone::Graveyard && o.owner == p && self.types_of(c).land {
-                    self.asl.putting = Some(Putting {
-                        p,
-                        source: item.source,
-                        what: W4cAslPut {
-                            tapped: true,
-                            ..W4cAslPut::one(&[], W4cAslFrom::YourHand)
-                        },
-                        left: 0,
-                        chosen: Vec::new(),
-                    });
-                    self.asl_put_chosen(c);
+                    self.asl_put_card(p, item.source, c, true, false);
                 }
             }
         }
+    }
+
+    /// Puts the one card `c` onto the battlefield under `p`'s control.
+    fn asl_put_card(&mut self, p: PlayerId, source: ObjId, c: ObjId, tapped: bool, unearthed: bool) {
+        self.asl.putting = Some(Putting {
+            p,
+            source,
+            what: W4cAslPut {
+                tapped,
+                ..W4cAslPut::one(&[], W4cAslFrom::YourHand)
+            },
+            left: 0,
+            unearthed,
+            chosen: Vec::new(),
+        });
+        self.asl_put_chosen(c);
     }
 
     /// "If you do" and they didn't: the rest of the resolving ability does nothing.
@@ -541,6 +573,7 @@ impl Game {
             // "onto the battlefield tapped" (CR 614.1c), read as each one enters.
             self.grpd.enter_tapped = put.chosen.iter().map(|e| e.0).collect();
         }
+        self.asl.last_put.clear();
         let mut entered: Vec<ObjId> = Vec::new();
         for &(c, zcc, host) in &put.chosen {
             if self.obj(c).zcc != zcc || self.obj(c).zone == Zone::Battlefield {
@@ -577,6 +610,12 @@ impl Game {
         self.entered_together(&entered);
         for c in entered {
             let zcc = self.obj(c).zcc;
+            self.asl.last_put.push((c, zcc));
+            if put.unearthed {
+                let o = self.obj_mut(c);
+                o.unearthed = true;
+                o.suspend_haste = true;
+            }
             match put.what.haste {
                 W4cAslHaste::No => {}
                 W4cAslHaste::UntilEndOfTurn => self.until_eot.push(Modifier {

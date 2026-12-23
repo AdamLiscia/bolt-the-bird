@@ -346,10 +346,11 @@ fn until_asked(g: &mut Game) {
     let mut guard = 0;
     while asked(g).is_none() {
         guard += 1;
-        assert!(guard < 200, "never asked: {:?}", g.pending);
+        assert!(guard < 500, "never asked: {:?}", g.pending);
         let a = match g.pending {
             Pending::Priority(_) => Action::PassPriority,
             Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
             _ => first(g),
         };
         act(g, a);
@@ -1378,6 +1379,132 @@ fn soul_of_windgrace_discards_lands_for_its_abilities() {
     }
     assert_eq!(life(&g)[0], 43);
     assert!(g.obj(soul).tapped && has(&g, soul, Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn a_blinked_commander_returns() {
+    let mut g = game2();
+    let bello = (0..g.objects.len() as u32)
+        .map(ObjId)
+        .find(|&x| g.obj(x).zone == Zone::Command && g.obj(x).owner == 0)
+        .expect("a commander");
+    act(&mut g, Action::Cast(bello));
+    settle(&mut g);
+    cast_confluence(&mut g, (1, 2, 2), pick(t(bello)));
+    assert_eq!(
+        (g.obj(bello).zone, g.obj(bello).controller),
+        (Zone::Battlefield, 0)
+    );
+    assert!(g.obj(bello).tapped);
+    ok(&g);
+}
+
+// ---------------------------------------------------------------- part 3
+
+#[test]
+fn meek_attack_puts_a_small_creature_with_haste_until_the_end_step() {
+    let mut g = multi(4);
+    let meek = put(&mut g, 0, "Meek Attack");
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    let nighthawk = hand(&mut g, 0, "Vampire Nighthawk"); // 2/3
+    let lord = hand(&mut g, 0, "Lord of Extinction"); // 0/0 with every graveyard empty
+    for big in ["Fire Elemental", "Krenko, Mob Boss", "Smuggler's Copter"] {
+        hand(&mut g, 0, big);
+    }
+    act(&mut g, Action::Activate(meek, 0));
+    until_asked(&mut g);
+    assert_eq!(picks(&g), vec![bear, nighthawk, lord]);
+    act(&mut g, Action::Pick(nighthawk));
+    settle(&mut g);
+    assert!(has(&g, nighthawk, Keywords::HASTE));
+    for _ in 0..3 {
+        graveyard(&mut g, 2, "Forest");
+    }
+    act(&mut g, Action::Activate(meek, 0));
+    until_asked(&mut g);
+    assert_eq!(picks(&g), vec![bear], "the Lord is 3/3 now");
+    act(&mut g, Action::No);
+    settle(&mut g);
+    attack(&mut g, &[(nighthawk, 2)], first);
+    assert_eq!(life(&g), vec![40, 40, 38, 40]);
+    end_step(&mut g);
+    assert_eq!(g.obj(nighthawk).zone, Zone::Graveyard);
+    ok(&g);
+}
+
+#[test]
+fn birthday_party_makes_tokens_then_puts_an_equipment_and_an_aura() {
+    let mut g = game2();
+    let v = hand(&mut g, 0, "Vault 101: Birthday Party");
+    cast_with(&mut g, v, first);
+    let soldier = tokens(&g, 0, "Human Soldier")[0];
+    assert_eq!(tokens(&g, 0, "Food").len(), 1);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let split = hand(&mut g, 0, "Bonesplitter");
+    let rancor = graveyard(&mut g, 0, "Rancor");
+    hand(&mut g, 0, "Sol Ring");
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 1, "Rancor");
+    // Chapter II: an Equipment, attached to a creature of yours, or not.
+    until_asked(&mut g);
+    assert_eq!(g.turn, 5);
+    assert_eq!(picks(&g), vec![split, rancor]);
+    act(&mut g, Action::Pick(split));
+    assert_eq!(g.obj(split).zone, Zone::Battlefield);
+    assert!(matches!(g.decision, Some(Decision::LpFAttachEach { what, .. }) if what == split));
+    let p = picks(&g);
+    assert!(p.contains(&bear) && p.contains(&soldier) && !p.contains(&theirs));
+    assert!(can(&g, Action::No), "you may");
+    act(&mut g, Action::Pick(bear));
+    settle(&mut g);
+    assert_eq!(pt(&g, bear), (4, 2));
+    // Chapter III: an Aura from the graveyard, on any creature it can enchant.
+    until_asked(&mut g);
+    assert_eq!(g.turn, 7);
+    assert_eq!(picks(&g), vec![rancor]);
+    act(&mut g, Action::Pick(rancor));
+    assert_eq!(asked(&g), Some(W4cAslWhy::AuraHost));
+    assert!(can(&g, Action::Pick(theirs)));
+    act(&mut g, Action::Pick(soldier));
+    settle(&mut g);
+    assert_eq!(pt(&g, soldier), (3, 1));
+    assert_eq!(g.obj(v).zone, Zone::Graveyard);
+    ok(&g);
+}
+
+#[test]
+fn moira_and_teshar_returns_a_permanent_card_for_a_turn() {
+    let mut g = game2();
+    put(&mut g, 0, "Moira and Teshar");
+    let bear = graveyard(&mut g, 0, "Grizzly Bears");
+    let land = graveyard(&mut g, 0, "Forest");
+    let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+    let theirs = graveyard(&mut g, 1, "Grizzly Bears");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::Cast(ring));
+    run(&mut g, |g: &Game| {
+        let o = object_targets(g);
+        assert!(o.contains(&bear), "{o:?}");
+        assert!(![land, bolt, theirs].iter().any(|x| o.contains(x)), "{o:?}");
+        Action::Target(Target::Object(bear))
+    });
+    assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+    assert!(has(&g, bear, Keywords::HASTE));
+    // An Aura: what it enchants is chosen, and it's exiled if it would leave.
+    let rancor = graveyard(&mut g, 0, "Rancor");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::Cast(ring));
+    run(&mut g, ours(t(rancor), vec![Action::Pick(bear)]));
+    let zcc = g.obj(bear).zcc;
+    assert_eq!(g.obj(rancor).attached_to, Some((bear, zcc)));
+    assert_eq!(pt(&g, bear), (4, 2));
+    let n = hand(&mut g, 0, "Naturalize");
+    cast_with(&mut g, n, pick(t(rancor)));
+    assert_eq!(g.obj(rancor).zone, Zone::Exile);
+    end_step(&mut g);
+    assert_eq!(g.obj(bear).zone, Zone::Exile);
+    ok(&g);
 }
 
 // ---------------------------------------------------------------- the decision, and other cards

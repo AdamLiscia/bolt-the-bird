@@ -274,6 +274,43 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{G}", true, vec![], vec![asl(W4cAslEffect::Put(put))]);
             },
         ),
+        // ---- Part 3: cards these pieces make possible ----
+        "Meek Attack" => s(
+            &["{1}{R}: You may put a creature card with total power and toughness 5 or less from your hand onto the battlefield. That creature gains haste. At the beginning of the next end step, sacrifice that creature."],
+            |d, _| {
+                on(d, When::Never, vec![], vec![asl(W4cAslEffect::SacrificeRemembered)]);
+                let put = W4cAslPut {
+                    haste: W4cAslHaste::Gains,
+                    sacrifice_trigger: Some(0),
+                    ..W4cAslPut::one(&[W4cAslKind::CreatureTotalAtMost(5)], W4cAslFrom::YourHand)
+                };
+                activated(d, "{1}{R}", false, vec![], vec![asl(W4cAslEffect::Put(put))]);
+            },
+        ),
+        "Vault 101: Birthday Party" => s(
+            &[
+                "I — Create a 1/1 white Human Soldier creature token and a Food token.",
+                "II, III — You may put an Aura or Equipment card from your hand or graveyard onto the battlefield. If an Equipment is put onto the battlefield this way, you may attach it to a creature you control.",
+            ],
+            |d, t| {
+                let token = |def| Effect::CreateToken { who: Who::You, def, n: 1 };
+                chapter(d, 1, Ability::new(vec![], vec![token(t.human_soldier), token(t.food)]));
+                for n in [2, 3] {
+                    let put = put_one(
+                        &[W4cAslKind::Subtype("Aura"), W4cAslKind::Subtype("Equipment")],
+                        W4cAslFrom::YourHandOrGraveyard,
+                    );
+                    chapter(d, n, Ability::new(vec![], vec![put, asl(W4cAslEffect::MayAttachPutEquipment)]));
+                }
+            },
+        ),
+        "Moira and Teshar" => s(
+            &["Whenever you cast a historic spell, return target nonland permanent card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step. If it would leave the battlefield, exile it instead of putting it anywhere else."],
+            |d, _| {
+                let card = Filter { permanent_cards: true, nonland_cards: true, ..graveyard_cards(false, Controller::You) };
+                on(d, When::LpPcYouCastHistoric, vec![card], vec![asl(W4cAslEffect::ReturnSlotUnearthed(0))]);
+            },
+        ),
         _ => None,
     }
 }
@@ -288,11 +325,14 @@ pub const W4_C_ASL_SCRIPTED: &[&str] = &[
     "Goblin Lackey",
     "Hero's Heirloom",
     "Incandescent Soulstoke",
+    "Meek Attack",
+    "Moira and Teshar",
     "Oviya, Automech Artisan",
     "Silvan Reveler",
     "Sorin, Imperious Bloodlord",
     "Soul of Windgrace",
     "Tenza, Godo's Maul",
+    "Vault 101: Birthday Party",
     "Wonder",
     "Worldsoul's Rage",
 ];
