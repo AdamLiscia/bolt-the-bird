@@ -12,6 +12,8 @@
 //! - "Becomes attached" (CR 701.3) is seen by comparing what each Aura is attached to with what it was
 //!   attached to when last looked, after each effect and before each check of state-based actions. A
 //!   change of controller or phasing isn't an attachment.
+//! - Permanents that one effect puts onto the battlefield enter together, whatever the order the engine
+//!   moves them in, so a static of one of them doesn't change how the others enter (CR 614.12).
 //! - An Aura that has left is asked for the creature it enchanted as it left (CR 608.2h).
 
 use super::*;
@@ -140,6 +142,9 @@ pub struct W4cSmall2State {
     pub attached: Vec<(ObjId, u32, ObjId, u32)>,
     /// What each attached permanent was attached to as it last left the battlefield.
     pub left_attached: Vec<(ObjId, ObjId, u32)>,
+    /// Permanents that give others bloodthirst and entered since the last effect, resolution or check
+    /// of state-based actions began: what enters now enters together with them (CR 614.12).
+    pub entering_now: Vec<(ObjId, u32)>,
     /// Permanents that are exiled if they would leave: (permanent, its zone-change count).
     pub exile_if_leaves: Vec<(ObjId, u32)>,
 }
@@ -285,8 +290,13 @@ impl Game {
     // ---- entering ----
 
     /// Twins of Discord: `id` enters under the control of a player whose permanents give its kind
-    /// bloodthirst (CR 702.54a), each instance on its own (CR 702.54c).
+    /// bloodthirst (CR 702.54a), each instance on its own (CR 702.54c). A permanent entering together
+    /// with `id` gives it none, whichever is moved first (CR 614.12).
     pub(super) fn w4s2_entered(&mut self, id: ObjId) {
+        if self.def_of(id).lp_pb.w4c_small2.others_colorless_bloodthirst > 0 {
+            let zcc = self.obj(id).zcc;
+            self.w4s2.entering_now.push((id, zcc));
+        }
         if self.obj(id).zone != Zone::Battlefield
             || !self.types_of(id).creature
             || self.lost_abilities(id)
@@ -305,6 +315,7 @@ impl Game {
         let instances: Vec<u8> = self
             .permanents(p)
             .filter(|&x| x != id && !self.lost_abilities(x))
+            .filter(|&x| !self.w4s2.entering_now.contains(&(x, self.obj(x).zcc)))
             .map(|x| self.def_of(x).lp_pb.w4c_small2.others_colorless_bloodthirst)
             .filter(|&n| n > 0)
             .collect();

@@ -21978,6 +21978,9 @@ impl Game {
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
+            if self.w4s2.on {
+                self.w4s2.entering_now.clear(); // what enters next enters later (game/w4c_small2.rs)
+            }
             if self.w4s2.watch_auras {
                 self.w4s2_look_at_auras(); // what the last effect attached (game/w4c_small2.rs)
             }
@@ -42798,6 +42801,9 @@ impl Game {
         }
         loop {
             self.work();
+            if self.w4s2.on {
+                self.w4s2.entering_now.clear(); // game/w4c_small2.rs
+            }
             if self.w4s2.watch_auras {
                 self.w4s2_look_at_auras(); // Siona (game/w4c_small2.rs)
             }

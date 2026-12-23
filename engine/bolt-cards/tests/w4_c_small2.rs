@@ -887,6 +887,219 @@ fn celes_draws_one_with_an_empty_hand() {
     assert_eq!(hands(&g)[0], 1);
 }
 
+/// CR 614.12: a permanent entering at the same time as Twins doesn't have bloodthirst yet, whichever of
+/// them the engine moves first.
+#[test]
+fn twins_of_discord_give_nothing_to_what_enters_with_them() {
+    let mut g = game2();
+    cast(&mut g, "Lightning Bolt", pick(vec![Target::Player(1)]));
+    let before = graveyard(&mut g, 0, "Memnite");
+    let twins = graveyard(&mut g, 0, "Twins of Discord");
+    let after = graveyard(&mut g, 0, "Memnite");
+    cast(&mut g, "Rise of the Dark Realms", first);
+    for c in [before, twins, after] {
+        assert_eq!((zone(&g, c), g.obj(c).counters), (Zone::Battlefield, 0));
+    }
+    let later = cast(&mut g, "Memnite", first);
+    assert_eq!(g.obj(later).counters, 2, "it enters under Twins");
+}
+
+/// "When this Aura enters, enchanted creature fights up to one target creature you don't control.":
+/// "enchanted creature" is the one it enchants as the ability resolves (CR 608.2h).
+#[test]
+fn warbriar_blessing_fights_with_what_it_enchants_as_the_ability_resolves() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 0, "Serra Angel");
+    let foe = put(&mut g, 1, "Grizzly Bears");
+    let w = hand(&mut g, 0, "Warbriar Blessing");
+    act(&mut g, Action::Cast(w));
+    act(&mut g, Action::Target(obj(bears)));
+    pass_until(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    act(&mut g, Action::Target(obj(foe)));
+    // The Aura is moved while the ability waits.
+    let zcc = g.obj(angel).zcc;
+    g.objects[w.0 as usize].attached_to = Some((angel, zcc));
+    settle(&mut g);
+    assert_eq!(zone(&g, foe), Zone::Graveyard);
+    assert_eq!((g.obj(bears).damage, g.obj(angel).damage), (0, 2));
+}
+
+/// Cards of this lane, in exile, where they do nothing: its hooks are on.
+fn wake(g: &mut Game, lane: bool) {
+    if lane {
+        for name in bolt_cards::scripts::W4_C_SMALL2_SCRIPTED {
+            g.add_card(1, cid(name), Zone::Exile);
+        }
+    }
+    assert_eq!((g.w4s2.on, g.w4s2.watch_auras), (lane, lane));
+}
+
+/// Every way to get, pay or lose {E} moves the same energy as before; the lane only counts it.
+#[test]
+fn energy_payments_are_unchanged() {
+    for lane in [false, true] {
+        let game = |have: u32| {
+            let mut g = game2();
+            wake(&mut g, lane);
+            g.players[0].energy = have;
+            g
+        };
+        // (energy left, spent this turn)
+        let now = |g: &Game, p: usize| (g.players[p].energy, g.w4s2_energy_spent(p));
+        let spent = |n: u32| if lane { n } else { 0 };
+
+        // An activation cost.
+        let mut g = game(3);
+        let demon = put(&mut g, 0, "Demon of Dark Schemes");
+        graveyard(&mut g, 1, "Llanowar Elves");
+        assert!(!can(&g, Action::Activate(demon, 0)), "three aren't four");
+        g.players[0].energy = 5;
+        activate(&mut g, demon, 0, first);
+        assert_eq!(now(&g, 0), (1, spent(4)));
+
+        // An alternative cost.
+        let mut g = game(9);
+        let nissa = put(&mut g, 0, "Nissa, Worldsoul Speaker");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::CastWith(bears, nissa));
+        settle(&mut g);
+        assert_eq!((zone(&g, bears), now(&g, 0)), (Zone::Battlefield, (1, spent(8))));
+
+        // Got, then paid on resolution: by mana value, and by amount.
+        let mut g = game(0);
+        let foe = put(&mut g, 1, "Grizzly Bears");
+        cast(&mut g, "Volatile Stormdrake", yes_or_first);
+        assert_eq!((g.obj(foe).controller, now(&g, 0)), (0, (2, spent(2))));
+        let mut g = game(6);
+        let runner = put(&mut g, 0, "Lightning Runner");
+        attack(&mut g, &[(runner, 1)], yes_or_first);
+        assert_eq!(now(&g, 0), (0, spent(8)));
+
+        // Paid as an effect's X (Chthonian Nightmare).
+        let mut g = game(4);
+        let c = put(&mut g, 0, "Chthonian Nightmare");
+        let fodder = put(&mut g, 0, "Grizzly Bears");
+        let back = graveyard(&mut g, 0, "Llanowar Elves");
+        act(&mut g, Action::ActivateWith(c, 0, fodder));
+        run(&mut g, pick(vec![obj(back)]));
+        assert_eq!((zone(&g, back), zone(&g, c)), (Zone::Battlefield, Zone::Hand));
+        assert_eq!(now(&g, 0), (3, spent(1)));
+
+        // An opponent's, all lost: Final Act's last mode only.
+        let mut g = game(4);
+        g.players[1].energy = 3;
+        let act_ = hand(&mut g, 0, "Final Act");
+        act(&mut g, Action::CastModal(act_, 0b10000 - 1));
+        settle(&mut g);
+        assert_eq!((now(&g, 0), now(&g, 1)), ((4, 0), (0, spent(3))));
+
+        // Proliferated.
+        let mut g = game(1);
+        let karn = put(&mut g, 0, "Karn's Bastion");
+        let n = g.def_of(karn).activated.len() - 1;
+        activate(&mut g, karn, n, first); // `Mode(0)`: seat 0, the only one with a counter
+        assert_eq!(now(&g, 0), (2, 0));
+    }
+}
+
+/// "Activate only once each turn", exhaust and "activate only once" limit what they did before.
+#[test]
+fn activation_limits_are_unchanged() {
+    for lane in [false, true] {
+        let mut g = game2();
+        wake(&mut g, lane);
+        let b = put(&mut g, 0, "Beledros Witherbloom");
+        activate(&mut g, b, 0, first);
+        assert_eq!(life(&g)[0], 30);
+        assert!(!can(&g, Action::Activate(b, 0)), "once each turn");
+        let goblin = put(&mut g, 0, "Greasewrench Goblin");
+        activate(&mut g, goblin, 0, no_or_first);
+        assert_eq!(g.obj(goblin).counters, 1);
+        let red = put(&mut g, 0, "Redshift, Rocketeer Chief");
+        let n = g.def_of(red).activated.len() - 1;
+        untap_basics(&mut g);
+        activate(&mut g, red, n, no_or_first);
+        untap_basics(&mut g);
+        assert!(!can(&g, Action::Activate(goblin, 0)) && !can(&g, Action::Activate(red, n)));
+        // A new turn gives back only the one that says so.
+        turn_of(&mut g, 5, 0);
+        assert!(can(&g, Action::Activate(b, 0)));
+        assert!(!can(&g, Action::Activate(goblin, 0)) && !can(&g, Action::Activate(red, n)));
+        // An ability without a limit.
+        let yawgmoth = put(&mut g, 0, "Yawgmoth, Thran Physician");
+        let fodder = [put(&mut g, 0, "Memnite"), put(&mut g, 0, "Memnite")];
+        for c in fodder {
+            act(&mut g, Action::ActivateWith(yawgmoth, 0, c));
+            run(&mut g, no_or_first);
+            assert_eq!(zone(&g, c), Zone::Graveyard);
+        }
+    }
+}
+
+/// Each discarded card is discarded once, and triggers and the turn's count see it as before.
+#[test]
+fn discards_are_unchanged() {
+    for lane in [false, true] {
+        let mut g = game2();
+        wake(&mut g, lane);
+        let v = put(&mut g, 0, "Shadowstorm Vizier");
+        let power = g.power(v);
+        let gone = [hand(&mut g, 0, "Memnite"), hand(&mut g, 0, "Lightning Bolt")];
+        cast(&mut g, "Faithless Looting", |g| {
+            let l = g.legal_actions();
+            l.iter()
+                .copied()
+                .find(|a| {
+                    gone.iter()
+                        .any(|&c| *a == Action::Discard(c) || *a == Action::Pick(c))
+                })
+                .unwrap_or(l[0])
+        });
+        assert!(gone.iter().all(|&c| zone(&g, c) == Zone::Graveyard));
+        assert_eq!(g.power(v), power + 2, "one trigger for each");
+        assert_eq!(g.discarded_turn[0], (g.turn, 2));
+        assert_eq!(hands(&g), [2, 0]);
+        // A card that goes there without being discarded isn't one.
+        cast(&mut g, "Lightning Bolt", pick(vec![Target::Player(1)]));
+        assert_eq!((g.power(v), g.discarded_turn[0]), (power + 2, (g.turn, 2)));
+    }
+}
+
+/// Twilight Diviner entering together with others still triggers once, for each of them.
+#[test]
+fn entering_together_is_unchanged() {
+    for lane in [false, true] {
+        for diviner_first in [false, true] {
+            let mut g = game2();
+            wake(&mut g, lane);
+            let d = diviner_first.then(|| graveyard(&mut g, 0, "Twilight Diviner"));
+            let (elves, bears) = (
+                graveyard(&mut g, 0, "Llanowar Elves"),
+                graveyard(&mut g, 0, "Grizzly Bears"),
+            );
+            let d = d.unwrap_or_else(|| graveyard(&mut g, 0, "Twilight Diviner"));
+            let mut offers = Vec::new();
+            cast(&mut g, "Rise of the Dark Realms", |g| {
+                let l = g.legal_actions();
+                if l.contains(&Action::Pick(elves)) {
+                    offers.push(l);
+                    Action::Pick(elves)
+                } else {
+                    no_or_first(g)
+                }
+            });
+            assert!([elves, bears, d]
+                .iter()
+                .all(|&c| zone(&g, c) == Zone::Battlefield));
+            assert_eq!(offers.len(), 1, "one trigger");
+            assert!(offers[0].contains(&Action::Pick(bears)) && !offers[0].contains(&Action::Pick(d)));
+            assert_eq!(tokens(&g, 0, "Llanowar Elves").len(), 1);
+            assert!([elves, bears, d].iter().all(|&c| g.obj(c).counters == 0));
+        }
+    }
+}
+
 /// Cards that go through this lane's hooks do the same with and without a lane card in the game.
 #[test]
 fn other_cards_are_unchanged() {
