@@ -39736,7 +39736,8 @@ impl Game {
                     .any(|&(s, _, t)| t == turn && self.obj(s).controller == controller)
             }
             Some(Condition::PlayerLostLifeThisTurnAtLeast(n)) => {
-                self.life_lost_now(0) >= *n || self.life_lost_now(1) >= *n
+                // Any player, one who has left the game since included.
+                (0..self.n_players()).any(|q| self.life_lost_now(q) >= *n)
             }
             Some(Condition::ManaSpentToCastIncludes(need)) => {
                 self.obj(source).was_cast && self.spent_could_include(source, *need)
