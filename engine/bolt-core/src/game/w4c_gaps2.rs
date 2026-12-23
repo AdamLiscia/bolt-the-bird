@@ -106,6 +106,9 @@ pub struct W4cGaps2Sacrifice {
 #[derive(Clone, Debug, Default)]
 pub struct W4cGaps2State {
     pub on: bool,
+    /// Who puts counters now, if that isn't the controller of what's resolving
+    /// (`Game::counter_putter`).
+    pub putter: Option<PlayerId>,
     pub sacrifice: Option<W4cGaps2Sacrifice>,
     /// (creature, its zone change count, the spell, its controller, the turn): `WatchDeath`.
     pub watched: Vec<(ObjId, u32, ObjId, PlayerId, u32)>,
@@ -480,7 +483,9 @@ impl Game {
     pub(super) fn w4cg2_exiled(&mut self, id: ObjId, slime: ObjId) {
         let n = self.obj(id).last_power;
         if n > 0 && self.obj(slime).zone == Zone::Battlefield {
+            self.w4cg2.putter = Some(self.obj(slime).controller);
             self.add_counters(slime, n);
+            self.w4cg2.putter = None;
         }
     }
 }

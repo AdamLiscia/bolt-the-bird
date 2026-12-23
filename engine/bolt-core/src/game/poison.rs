@@ -101,6 +101,9 @@ impl Game {
     /// The player putting counters now: the controller of what's resolving, else `fallback` (the
     /// permanent's controller, or a damage source's).
     pub(super) fn counter_putter(&self, fallback: PlayerId) -> PlayerId {
+        if let Some(p) = self.w4cg2.putter {
+            return p; // Ravenous Slime's replacement effect (game/w4c_gaps2.rs)
+        }
         self.resolving.as_ref().map_or(fallback, |r| r.item.controller)
     }
 
