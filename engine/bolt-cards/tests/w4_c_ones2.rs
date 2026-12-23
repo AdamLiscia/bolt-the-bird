@@ -1466,6 +1466,44 @@ fn tovolars_huntmaster() {
 }
 
 #[test]
+fn copies_of_tovolars_huntmaster_by_night() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let c = cast_new(&mut g, 0, "Tovolar's Huntmaster", first);
+        // A card that's a copy of it isn't double-faced; a token copy is, with an exception too.
+        let mut chose = false;
+        let clone = cast_new(&mut g, 0, "Phyrexian Metamorph", |g| {
+            chose |= g.legal_actions().contains(&Action::Pick(c));
+            pick_card(g, c)
+        });
+        assert!(chose);
+        turn_of(&mut g, 4, 1);
+        let evil = put(&mut g, 0, "Endless Evil"); // a 1/1 copy at seat 0's upkeep
+        attach(&mut g, evil, c);
+        for turn in 4..3 + n as u32 {
+            // It stays day.
+            turn_of(&mut g, turn, turn as usize - 3);
+            cast_new(&mut g, turn as usize - 3, BEAR, first);
+        }
+        turn_of(&mut g, 3 + n as u32, 0);
+        let rite = cast_new(&mut g, 0, "Rite of Replication", |g| match g.pending {
+            Pending::ChooseTarget(_) => Action::Target(obj(c)),
+            _ => no_or_first(g),
+        });
+        assert_eq!(g.obj(rite).zone, Zone::Graveyard);
+        let made = tokens(&g, 0, "Tovolar's Huntmaster");
+        assert_eq!(made.len(), 2);
+        assert_eq!(made.iter().filter(|&&x| g.power(x) == 1).count(), 1);
+        g.lppc.night = Some(true);
+        cast_new(&mut g, 0, "Opt", first);
+        assert_eq!(g.def_of(clone).name, "Tovolar's Huntmaster");
+        for x in [c, made[0], made[1]] {
+            assert_eq!(g.def_of(x).name, "Tovolar's Packleader");
+        }
+    }
+}
+
+#[test]
 fn arlinn_the_packs_hope() {
     for n in [2, 4] {
         let mut g = multi(n);

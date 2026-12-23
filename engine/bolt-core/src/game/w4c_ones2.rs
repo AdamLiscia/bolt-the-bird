@@ -310,12 +310,19 @@ impl Game {
 
     // ---- daybound and nightbound (CR 702.145) ----
 
-    /// The double-faced card behind `id`, unless it's face down or a copy with exceptions.
+    /// The faces of the double-faced card or token `id` is (CR 701.27a), unless it's face down. Something
+    /// that became a copy of a double-faced permanent has no back for that; a token made as a copy of one
+    /// has (CR 707.8a), also with an exception.
     fn w4c_ones2_faces(&self, id: ObjId) -> Option<(&CardDef, &CardDef)> {
         let o = self.obj(id);
-        let front = &self.defs[o.def];
-        let back = front.back.as_deref()?;
-        (!o.face_down && o.w3cc.form == 0).then_some((front, back))
+        if o.face_down || o.printed_def.is_some() {
+            return None;
+        }
+        let front = match o.w3cc.form {
+            0 => &self.defs[o.def],
+            form => self.w3cc.forms[form as usize - 1].as_ref(),
+        };
+        front.back.as_deref().map(|back| (front, back))
     }
 
     /// Hook of `Game::move_to` onto the battlefield: "if it is night and this permanent is represented
