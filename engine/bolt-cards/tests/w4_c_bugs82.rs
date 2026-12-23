@@ -5,7 +5,7 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Game, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{Action, CommanderOptions, Game, ObjId, Pending, Step, Zone};
 use common::{act, obj};
 
 /// (seats, an opponent of seat 0): two players and four.
