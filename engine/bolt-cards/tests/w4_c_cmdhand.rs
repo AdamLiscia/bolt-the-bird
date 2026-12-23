@@ -464,6 +464,289 @@ fn a_creature_that_is_no_commander_asks_nothing() {
     assert_eq!(zone(&g, elf), Zone::Hand);
 }
 
+// ---------------------------------------------------------------- the search's guesses (`determinize`)
+
+/// Commander `c` of `p` in its hand or library without anyone knowing: placed there by hand.
+fn hide(g: &mut Game, p: usize, zone: Zone) -> ObjId {
+    let c = commander(g, p);
+    g.battlefield.retain(|&x| x != c);
+    g.objects[c.0 as usize].zone = zone;
+    match zone {
+        Zone::Hand => g.players[p].hand.push(c),
+        _ => g.players[p].library.insert(50, c),
+    }
+    c
+}
+
+/// The worlds `viewer`'s search imagines, each checked: `c` is still its card, no other object is, and
+/// it's in one place, its zone's list. Hands and libraries keep their sizes.
+fn imagined(g: &Game, viewer: usize, c: ObjId, seeds: u64) -> Vec<Game> {
+    let p = g.obj(c).owner;
+    let sizes = |g: &Game| -> Vec<(usize, usize)> {
+        let all = g.players.iter();
+        all.map(|q| (q.hand.len(), q.library.len())).collect()
+    };
+    let world = |seed| {
+        let mut h = g.clone();
+        h.determinize(viewer, seed);
+        assert_eq!(h.obj(c).def, g.obj(c).def, "seed {seed}: it's still that card");
+        let same = |o: &&bolt_core::game::Object| o.owner == p && o.def == g.obj(c).def;
+        assert_eq!(h.objects.iter().filter(same).count(), 1, "seed {seed}: one of it");
+        let count = |v: &[ObjId]| v.iter().filter(|&&x| x == c).count();
+        let places = (count(&h.players[p].hand), count(&h.players[p].library));
+        assert_eq!(
+            places,
+            match h.obj(c).zone {
+                Zone::Hand => (1, 0),
+                Zone::Library => (0, 1),
+                _ => (0, 0),
+            }
+        );
+        for q in &h.players {
+            assert!(q.hand.iter().all(|&x| h.obj(x).zone == Zone::Hand));
+            assert!(q.library.iter().all(|&x| h.obj(x).zone == Zone::Library));
+        }
+        assert_eq!(sizes(&h), sizes(g), "seed {seed}");
+        h
+    };
+    (0..seeds).map(world).collect()
+}
+
+/// In how many of these worlds `c` is in its owner's hand.
+fn in_hand(worlds: &[Game], c: ObjId) -> usize {
+    worlds.iter().filter(|h| zone(h, c) == Zone::Hand).count()
+}
+
+fn library_place(g: &Game, c: ObjId) -> Option<usize> {
+    let lib = &g.players[g.obj(c).owner].library;
+    lib.iter().position(|&x| x == c)
+}
+
+/// How many different places in the library `c` has in these worlds.
+fn library_places(worlds: &[Game], c: ObjId) -> usize {
+    let places = worlds.iter().filter_map(|h| library_place(h, c));
+    places.collect::<std::collections::BTreeSet<_>>().len()
+}
+
+/// Answers `No` to the question about `c`, at the first chance.
+fn stays(g: &mut Game, p: usize, c: ObjId) {
+    if matches!(g.pending, Pending::Priority(_)) {
+        act(g, Action::PassPriority);
+    }
+    asked(g, p, c);
+    act(g, Action::No);
+}
+
+#[test]
+fn a_hidden_commander_is_itself_somewhere_among_its_owners_hidden_cards() {
+    for n in [2, 4] {
+        for place in [Zone::Hand, Zone::Library] {
+            let (mut g, p) = (game(n), n - 1);
+            let c = hide(&mut g, p, place);
+            for _ in 0..30 {
+                hand(&mut g, p, "Plains");
+            }
+            let worlds = imagined(&g, 0, c, 200);
+            // About a quarter of the hidden cards are in hand, wherever it really is.
+            let k = in_hand(&worlds, c);
+            assert!(
+                (20..=80).contains(&k),
+                "{n} seats, really in {place:?}: {k} of 200"
+            );
+            assert!(library_places(&worlds, c) > 30);
+        }
+    }
+}
+
+#[test]
+fn your_own_commander_in_your_library_is_somewhere_in_it() {
+    for n in [2, 4] {
+        let mut g = game(n);
+        let c = hide(&mut g, 0, Zone::Library);
+        let kept = [hand(&mut g, 0, "Plains"), hand(&mut g, 0, "Unsummon")];
+        let worlds = imagined(&g, 0, c, 60);
+        assert_eq!(in_hand(&worlds, c), 0);
+        assert!(library_places(&worlds, c) > 20);
+        assert!(worlds.iter().all(|h| h.players[0].hand == kept));
+        // In your own hand you see it.
+        let mut g = game(n);
+        let c = hide(&mut g, 0, Zone::Hand);
+        assert_eq!(in_hand(&imagined(&g, 0, c, 20), c), 20);
+    }
+}
+
+#[test]
+fn a_commander_everyone_saw_go_to_a_hand_stays_there_while_thats_certain() {
+    for n in [2, 4] {
+        let (mut g, p) = (game(n), n - 1);
+        let c = aim(&mut g, "Unsummon", p);
+        act(&mut g, Action::No);
+        let certain = |g: &Game| in_hand(&imagined(g, 0, c, 40), c) == 40;
+        assert!(certain(&g));
+        let top = *g.players[p].library.last().unwrap();
+        g.move_card(top, Zone::Hand); // a draw changes nothing about it
+        assert!(certain(&g));
+        // Another card of that hand goes face down into exile: it could be the commander.
+        g.move_card(top, Zone::Exile);
+        assert!(certain(&g), "face up it isn't");
+        let zcc = g.obj(top).zcc;
+        g.face_down_exiled.push((top, zcc));
+        assert!(!certain(&g));
+        g.face_down_exiled.clear();
+        assert!(certain(&g));
+        // A card of that hand goes to the library, and nobody else sees which.
+        let other = hand(&mut g, p, "Plains");
+        g.move_card(other, Zone::Library);
+        assert!(!certain(&g));
+    }
+}
+
+#[test]
+fn a_commander_everyone_saw_go_on_top_is_there_until_its_drawn() {
+    for (n, p) in [(2, 1), (4, 2)] {
+        let mut g = game(n);
+        let c = commander(&g, p);
+        g.move_card(c, Zone::Graveyard);
+        stays(&mut g, p, c);
+        while g.pending != Pending::Priority(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        aim(&mut g, "Noxious Revival", p);
+        act(&mut g, Action::No);
+        let top = |h: &Game| h.players[p].library.last() == Some(&c);
+        assert!(imagined(&g, 0, c, 40).iter().all(top));
+        // Cards that come and go on top of it don't matter.
+        let plains = hand(&mut g, p, "Plains");
+        g.move_card(plains, Zone::Library);
+        let place = library_place(&g, c);
+        let worlds = imagined(&g, 0, c, 40);
+        assert!(worlds.iter().all(|h| library_place(h, c) == place));
+        g.move_card(plains, Zone::Hand);
+        // Drawn from there, it's in hand for all to know.
+        g.move_card(c, Zone::Hand);
+        stays(&mut g, p, c);
+        assert_eq!(in_hand(&imagined(&g, 0, c, 40), c), 40);
+    }
+}
+
+#[test]
+fn once_its_owner_could_have_moved_it_only_they_know_where_it_is() {
+    let mut g = game(4);
+    let c = commander(&g, 0);
+    g.move_card(c, Zone::Graveyard);
+    stays(&mut g, 0, c);
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    aim(&mut g, "Noxious Revival", 0);
+    act(&mut g, Action::No);
+    let s = hand(&mut g, 0, "Opt"); // "Scry 1. Draw a card."
+    cast_at(&mut g, s, &[]);
+    run(&mut g);
+    assert!(
+        matches!(g.decision, Some(Decision::Scry { .. })),
+        "{:?}",
+        g.decision
+    );
+    let place = library_place(&g, c);
+    let worlds = imagined(&g, 0, c, 20);
+    assert!(worlds.iter().all(|h| library_place(h, c) == place));
+    assert!(library_places(&imagined(&g, 2, c, 40), c) > 10);
+}
+
+#[test]
+fn a_commander_shuffled_in_is_anywhere() {
+    let mut g = game(4);
+    let c = aim(&mut g, "Chaos Warp", 2);
+    act(&mut g, Action::No);
+    if zone(&g, c) == Zone::Library {
+        assert!(library_places(&imagined(&g, 0, c, 60), c) > 20);
+    }
+}
+
+#[test]
+fn two_partners_are_both_themselves() {
+    let mut g = game(4);
+    let c = hide(&mut g, 2, Zone::Hand);
+    let partner = g.add_card(2, cid("Reyhan, Last of the Abzan"), Zone::Library);
+    g.partners[2] = Some(partner);
+    for _ in 0..30 {
+        hand(&mut g, 2, "Plains");
+    }
+    let (a, b) = (imagined(&g, 0, c, 200), imagined(&g, 0, partner, 200));
+    for (worlds, x) in [(a, c), (b, partner)] {
+        let k = in_hand(&worlds, x);
+        assert!((20..=80).contains(&k), "{k} of 200");
+    }
+}
+
+#[test]
+fn while_its_owner_is_asked_the_commander_stays_put() {
+    for viewer in [0, 1, 2] {
+        let mut g = game(4);
+        let c = aim(&mut g, "Unsummon", 2);
+        assert_eq!(in_hand(&imagined(&g, viewer, c, 20), c), 20);
+        act(&mut g, Action::Yes);
+        let mut g = game(4);
+        let c = aim(&mut g, "Chaos Warp", 2);
+        for h in imagined(&g, viewer, c, 20) {
+            waits(&h, 2, c);
+            asked(&h, 2, c);
+        }
+    }
+}
+
+/// What a commander is besides its card (`w3cc.form`: Clara Oswald's chosen color) stays with it.
+#[test]
+fn a_hidden_commander_keeps_its_own_form() {
+    for place in [Zone::Hand, Zone::Library] {
+        let mut g = game(4);
+        let c = hide(&mut g, 2, place);
+        let mut d = g.def_of(c).clone();
+        d.name = "Blue Elves".to_string();
+        g.w3cc.forms.push(std::sync::Arc::new(d));
+        g.objects[c.0 as usize].w3cc.form = g.w3cc.forms.len() as u32;
+        for h in imagined(&g, 0, c, 40) {
+            assert_eq!(h.def_of(c).name, "Blue Elves");
+            let blue = h.objects.iter().filter(|o| h.def_of(o.id).name == "Blue Elves");
+            assert_eq!(blue.count(), 1);
+        }
+    }
+}
+
+/// With no commander in a hidden zone the guesses are the ones made before: the same random numbers for
+/// the same cards.
+#[test]
+fn without_a_hidden_commander_the_guesses_are_as_before() {
+    for n in [2, 4] {
+        let mut g = game(n);
+        for p in 0..n {
+            for name in ["Unsummon", "Harmonize", "Damnation", "Plains"] {
+                hand(&mut g, p, name);
+                g.add_card(p, cid(name), Zone::Library);
+            }
+        }
+        for seed in 0..10 {
+            let mut h = g.clone();
+            h.determinize(0, seed);
+            let mut rng = bolt_core::rng::Rng::new(seed);
+            for p in (1..n).chain([0]) {
+                let q = &g.players[p];
+                let mut ids = q.library.clone();
+                if p != 0 {
+                    ids = [&q.hand[..], &q.library].concat();
+                }
+                let mut defs: Vec<usize> = ids.iter().map(|&c| g.obj(c).def).collect();
+                rng.shuffle(&mut defs);
+                let guessed: Vec<usize> = ids.iter().map(|&c| h.obj(c).def).collect();
+                assert_eq!(guessed, defs, "{n} seats, player {p}");
+            }
+            let next = bolt_core::rng::Rng::new(rng.next_u64());
+            assert_eq!(h.rng_state(), next.state());
+        }
+    }
+}
+
 // Sanctum of Eternity ("{2}, {T}: Return target commander you own from the battlefield to your hand.
 // Activate only during your turn.") is on lane ready3's branch: goes live once merged with ready3.
 //
