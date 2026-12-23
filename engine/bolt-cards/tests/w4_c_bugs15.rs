@@ -13,7 +13,9 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::{StackKind, MAX_SEATS};
 use bolt_core::rng::Rng;
-use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{
+    Action, CommanderOptions, Decision, Game, Keywords, ObjId, Outcome, Pending, Step, Target, Zone,
+};
 use common::{act, obj, resolve_all};
 
 fn cid(name: &str) -> usize {
@@ -373,25 +375,27 @@ fn flashback(g: &mut Game, q: usize) -> ObjId {
 fn jump_start(g: &mut Game) -> ObjId {
     let spell = graveyard(g, 0, "Chemister's Insight");
     hand(g, 0, "Grizzly Bears");
+    cast_another_way(g, spell);
+    spell
+}
+
+/// Seat 0 casts `spell` the way that game/w3c_e.rs offers for it (X is 1), up to choosing its targets.
+fn cast_another_way(g: &mut Game, spell: ObjId) {
     let way = g
         .legal_actions()
         .into_iter()
         .find(|a| format!("{a:?}").contains(&format!("{spell:?}")))
-        .expect("jump-start is offered");
+        .expect("a way to cast it is offered");
     act(g, way);
     let mut guard = 0;
-    while zone(g, spell) != Zone::Stack {
+    while zone(g, spell) != Zone::Stack || !matches!(g.pending, Pending::Priority(_)) {
         guard += 1;
         assert!(guard < 20, "stuck at {:?}", g.pending);
         let l = g.legal_actions();
-        let a = if l.contains(&Action::Cast(spell)) {
-            Action::Cast(spell)
-        } else {
-            l[0]
-        };
+        let wanted = [Action::Cast(spell), Action::CastX(spell, 1)];
+        let a = wanted.into_iter().find(|a| l.contains(a)).unwrap_or(l[0]);
         act(g, a);
     }
-    spell
 }
 
 /// Seat 0 casts Think Twice with Torrential Gearhulk: "If that spell would be put into your graveyard,
@@ -594,7 +598,6 @@ fn a_copy_of_wisdom_of_ages_leaves_the_original_on_the_stack() {
         let wisdom = hand(&mut g, q, "Wisdom of Ages");
         act(&mut g, Action::Cast(wisdom));
         respond(&mut g, "Twincast", wisdom);
-        let copies = |g: &Game| g.items.iter().filter(|i| i.kind == StackKind::SpellCopy).count();
         assert_eq!((copies(&g), g.items.len()), (1, 2));
         let mut guard = 0;
         while copies(&g) > 0 {
@@ -637,4 +640,255 @@ fn the_original_can_be_returned_after_its_copy_resolved() {
     respond(&mut g, "Reprieve", wisdom);
     assert_eq!(zone(&g, wisdom), Zone::Hand);
     assert!(g.items.is_empty());
+}
+
+fn copies(g: &Game) -> usize {
+    g.items.iter().filter(|i| i.kind == StackKind::SpellCopy).count()
+}
+
+/// Seat `q` casts `name` in their main phase, and seat 0 copies it with Twincast. The spell and its
+/// copy, seat 0's, are on the stack. Choices are answered with `f`.
+fn copied(g: &mut Game, q: usize, name: &str, mut f: impl FnMut(&Game) -> Action) -> ObjId {
+    let spell = hand(g, q, name);
+    act(g, Action::Cast(spell));
+    while !matches!(g.pending, Pending::Priority(_)) {
+        let a = f(g);
+        act(g, a);
+    }
+    respond(g, "Twincast", spell);
+    while !matches!(g.pending, Pending::Priority(_)) {
+        let a = f(g);
+        act(g, a);
+    }
+    assert_eq!((copies(g), g.items.len()), (1, 2));
+    spell
+}
+
+/// The copy resolves, and nothing else, answering with `f`. The spell it copied must be untouched.
+fn copy_resolves(g: &mut Game, spell: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    let zcc = o(g, spell).zcc;
+    let mut guard = 0;
+    while copies(g) > 0 || !(matches!(g.pending, Pending::Priority(_)) || g.result.is_some()) {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    assert_eq!(
+        (zone(g, spell), o(g, spell).zcc),
+        (Zone::Stack, zcc),
+        "the original stays"
+    );
+    assert_eq!(g.items.iter().filter(|i| i.source == spell).count(), 1);
+}
+
+/// An `n`-seat game at seat `q`'s first main phase.
+fn main_of(n: usize, q: usize) -> Game {
+    let mut g = multi(n);
+    if q != 0 {
+        turn_of(&mut g, 3 + q as u32, q);
+    }
+    g
+}
+
+fn seventh_from_top(g: &Game, q: usize) -> Option<ObjId> {
+    g.players[q].library.iter().rev().nth(6).copied()
+}
+
+const APPROACH: &str = "Approach of the Second Sun";
+
+/// Ruling (2017-04-18): "A copy of a spell isn't cast, so it won't count as the first nor as the second
+/// Approach of the Second Sun." Here the copy would be the second.
+#[test]
+fn a_copy_of_approach_does_not_win_but_the_second_one_cast_does() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        cast(&mut g, APPROACH, first);
+        assert_eq!(life(&g)[0], 47);
+        untap_basics(&mut g);
+        let second = copied(&mut g, 0, APPROACH, first);
+        copy_resolves(&mut g, second, first);
+        assert_eq!(g.result, None, "{n} seats: a copy isn't cast from a hand");
+        assert_eq!(life(&g)[0], 54, "it still gains 7 life");
+        let mut guard = 0;
+        while g.result.is_none() {
+            guard += 1;
+            assert!(guard < 20, "stuck at {:?}", g.pending);
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.result, Some(Outcome::Winner(0)), "{n} seats: the original");
+    }
+}
+
+/// The same ruling: the copy doesn't count as the first one either. And (2017-04-18) "you'll lift up the
+/// top six cards without looking at them and place Approach of the Second Sun just under them": the
+/// original goes there as it resolves, not as its copy does.
+#[test]
+fn a_copy_of_approach_is_not_the_first_one_cast_and_leaves_the_original() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = main_of(n, q);
+        let theirs = copied(&mut g, q, APPROACH, first);
+        copy_resolves(&mut g, theirs, first);
+        assert_eq!((life(&g)[0], life(&g)[q]), (47, 40), "the copy's controller");
+        settle(&mut g);
+        assert_eq!(life(&g)[q], 47);
+        assert_eq!(seventh_from_top(&g, q), Some(theirs));
+        // Seat 0 has cast none so far.
+        turn_of(&mut g, 3 + n as u32, 0);
+        let mine = cast(&mut g, APPROACH, first);
+        assert_eq!(g.result, None);
+        assert_eq!(life(&g)[0], 54);
+        assert_eq!(seventh_from_top(&g, 0), Some(mine));
+    }
+}
+
+/// Ruling of Distortion Strike (2010-06-15): "Rebound will have no effect on copies of spells because
+/// you don't cast them from your hand." CR 702.88a.
+#[test]
+fn a_copy_does_not_rebound_and_the_original_does() {
+    for (n, q) in [(2, 0), (2, 1), (4, 2)] {
+        let mut g = main_of(n, q);
+        let bear = put(&mut g, q, "Grizzly Bears");
+        let strike = copied(&mut g, q, "Distortion Strike", pick(vec![obj(bear)]));
+        copy_resolves(&mut g, strike, pick(vec![obj(bear)]));
+        assert_eq!(g.power(bear), 3);
+        settle(&mut g);
+        assert_eq!(g.power(bear), 4);
+        assert_eq!(zone(&g, strike), Zone::Exile, "rebound");
+        let turn = g.turn;
+        advance(&mut g, |g| matches!(g.pending, Pending::FreeCast(_)));
+        assert_eq!(
+            (g.turn, g.active),
+            (turn + n as u32, q),
+            "its caster's next upkeep"
+        );
+        assert_eq!(g.step, Step::Upkeep);
+        assert!(can(&g, Action::Cast(strike)));
+    }
+}
+
+/// "Exile Pair o' Dice Lost.": each of them, as it resolves.
+#[test]
+fn a_copy_of_pair_o_dice_lost_returns_cards_and_leaves_the_original() {
+    for (n, q) in [(2, 0), (2, 1), (4, 2)] {
+        let mut g = main_of(n, q);
+        let mine = graveyard(&mut g, 0, "Opt");
+        // Any roll is at least 2.
+        let take = |c: ObjId| {
+            move |g: &Game| {
+                let l = g.legal_actions();
+                let wanted = [Action::Pick(c), Action::No];
+                wanted.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+            }
+        };
+        let pair = copied(&mut g, q, "Pair o' Dice Lost", first);
+        copy_resolves(&mut g, pair, take(mine));
+        assert_eq!(zone(&g, mine), Zone::Hand);
+        let theirs = graveyard(&mut g, q, "Opt");
+        run(&mut g, take(theirs));
+        assert_eq!(zone(&g, theirs), Zone::Hand);
+        assert_eq!(zone(&g, pair), Zone::Exile);
+    }
+}
+
+const DRAGONS: &str = "Dragon's Approach";
+
+/// Ruling (2021-04-16): "if Dragon's Approach is a copy, you can still exile it along with four cards
+/// named Dragon's Approach from your graveyard to search for a Dragon card. The exiled copy will then
+/// cease to exist."
+#[test]
+fn a_copy_of_dragons_approach_finds_a_dragon_and_leaves_the_original() {
+    for (n, q) in [(2, 0), (2, 1), (4, 2)] {
+        let mut g = main_of(n, q);
+        let four: Vec<ObjId> = (0..4).map(|_| graveyard(&mut g, 0, DRAGONS)).collect();
+        g.add_card(0, cid("Shivan Dragon"), Zone::Library);
+        let spell = copied(&mut g, q, DRAGONS, first);
+        copy_resolves(&mut g, spell, yes_or_first);
+        assert_eq!(named(&g, 0, "Shivan Dragon").len(), 1);
+        assert!(four.iter().all(|&c| zone(&g, c) == Zone::Exile));
+        for s in 0..n {
+            assert_eq!(life(&g)[s], if s == 0 { 40 } else { 37 }, "seat {s} of {n}");
+        }
+        // The original has no four cards left to exile, so it isn't exiled either.
+        run(&mut g, yes_or_first);
+        assert_eq!(zone(&g, spell), Zone::Graveyard);
+    }
+}
+
+/// The copy doesn't need the original: here that is in its owner's hand by then.
+#[test]
+fn a_copy_of_dragons_approach_works_after_the_original_is_gone() {
+    let mut g = game2();
+    for _ in 0..4 {
+        graveyard(&mut g, 0, DRAGONS);
+    }
+    let spell = copied(&mut g, 0, DRAGONS, first);
+    respond(&mut g, "Reprieve", spell);
+    assert_eq!((zone(&g, spell), copies(&g)), (Zone::Hand, 1));
+    g.add_card(0, cid("Shivan Dragon"), Zone::Library); // now, so that Reprieve didn't draw it
+    run(&mut g, yes_or_first);
+    assert_eq!(named(&g, 0, "Shivan Dragon").len(), 1);
+    assert_eq!(zone(&g, spell), Zone::Hand);
+}
+
+/// Unchanged: declining exiles nothing, for a copy too.
+#[test]
+fn a_copy_of_dragons_approach_may_exile_nothing() {
+    let mut g = game2();
+    let four: Vec<ObjId> = (0..4).map(|_| graveyard(&mut g, 0, DRAGONS)).collect();
+    let spell = copied(&mut g, 0, DRAGONS, first);
+    copy_resolves(&mut g, spell, no_or_first);
+    assert!(four.iter().all(|&c| zone(&g, c) == Zone::Graveyard));
+    // The original then does it, and is exiled with them.
+    g.add_card(0, cid("Shivan Dragon"), Zone::Library);
+    run(&mut g, yes_or_first);
+    assert_eq!(named(&g, 0, "Shivan Dragon").len(), 1);
+    assert!(four.iter().all(|&c| zone(&g, c) == Zone::Exile));
+    assert_eq!(zone(&g, spell), Zone::Exile);
+}
+
+/// Remand's ruling (2021-03-19): "If you target a card that was cast with flashback with Remand, the card
+/// will still be exiled." Jump-start says the same (CR 702.133a).
+#[test]
+fn remand_exiles_a_spell_cast_with_any_flashback_or_jump_start() {
+    for (n, q) in [(2, 0), (2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let spell = flashback(&mut g, q);
+        respond(&mut g, "Remand", spell);
+        assert_eq!(zone(&g, spell), Zone::Exile);
+        assert_eq!(g.players[0].hand.len(), 1, "Remand drew a card");
+    }
+    let mut g = game2();
+    let spell = jump_start(&mut g);
+    respond(&mut g, "Remand", spell);
+    assert_eq!(zone(&g, spell), Zone::Exile);
+    // Devil's Play: its flashback has an X, so game/w3c_e.rs handles it.
+    let mut g = game2();
+    let spell = graveyard(&mut g, 0, "Devil's Play");
+    cast_another_way(&mut g, spell);
+    respond(&mut g, "Remand", spell);
+    assert_eq!(zone(&g, spell), Zone::Exile);
+    assert_eq!(life(&g), vec![40, 40]);
+}
+
+/// Unchanged: other spells are returned, "would be put into your graveyard" ones too.
+#[test]
+fn remand_still_returns_other_spells() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        while g.pending != Pending::Priority(q) {
+            act(&mut g, Action::PassPriority);
+        }
+        let spell = hand(&mut g, q, "Think Twice");
+        act(&mut g, Action::Cast(spell));
+        respond(&mut g, "Remand", spell);
+        assert_eq!(g.players[q].hand, vec![spell]);
+    }
+    let mut g = game2();
+    let spell = gearhulk(&mut g);
+    respond(&mut g, "Remand", spell);
+    assert_eq!(zone(&g, spell), Zone::Hand);
 }
