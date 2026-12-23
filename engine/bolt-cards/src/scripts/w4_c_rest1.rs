@@ -103,6 +103,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.enters_with_x_counters = true;
                 // `No` on the first target goes on to the creatures (lane targets).
+                // "Other target creatures": read as other than this creature. That's our reading, not an
+                // official ruling; an artifact creature chosen first can be chosen again here.
                 let small = Filter {
                     mana_value_at_most_x: true,
                     w4c: W4cTargetsRule { skippable: true, ..W4cTargetsRule::NONE },
