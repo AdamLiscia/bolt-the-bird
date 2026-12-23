@@ -21,8 +21,8 @@
 use super::*;
 
 /// Trigger numbers for triggers whose source's card doesn't have them (any more): over any card's own
-/// count, and apart from lane P's (`OWN_TRIGGERS`). `Game::trigger_snapshots` has the ability.
-const KEPT_TRIGGERS: usize = 1 << 25;
+/// count, and apart from those of lp_p.rs (1 << 24) and w3c_f.rs (1 << 25). `Game::trigger_snapshots` has the ability.
+const KEPT_TRIGGERS: usize = 1 << 26;
 
 /// What happens to the permanent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
