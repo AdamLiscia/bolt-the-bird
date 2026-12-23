@@ -204,6 +204,8 @@ pub mod w4c_count2;
 pub mod w4c_small;
 // Push 4 core, lane type: type, color and base power/toughness changes (game/w4c_type.rs).
 pub mod w4c_type;
+// Push 4, lane last2 (game/w4c_last2.rs).
+pub mod w4c_last2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3688,6 +3690,8 @@ pub struct Game {
     pub w4cs: w4c_small::W4cSmallState,
     /// Push 4 core, lane type (game/w4c_type.rs).
     pub w4ty: w4c_type::W4cTypeState,
+    /// Push 4, lane last2 (game/w4c_last2.rs).
+    pub last2: w4c_last2::W4cLast2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4210,6 +4214,7 @@ impl Game {
             w4c_count2: w4c_count2::W4cCount2State::default(),
             w4cs: w4c_small::W4cSmallState::default(),
             w4ty: w4c_type::W4cTypeState::default(),
+            last2: w4c_last2::W4cLast2State::default(),
         }
     }
 
@@ -4416,6 +4421,7 @@ impl Game {
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
         self.w4c_p5_note_def(def); // game/w4c_p5.rs
         self.w4c_scope_note_def(def); // game/w4c_scope.rs
+        self.last2_note_def(def); // game/w4c_last2.rs
         self.w4cp1_note_def(def); // game/w4c_p1.rs
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
@@ -10933,7 +10939,8 @@ impl Game {
                         (self.def_of(c).must_attack
                             || forced
                             || self.is_goaded(c)
-                            || self.mpmb_must_attack(c))
+                            || self.mpmb_must_attack(c)
+                            || self.last2_must_attack(c))
                             && can_still
                     })
                 {
@@ -15792,7 +15799,9 @@ impl Game {
                     != in_hand
                     || (!in_hand && a.from_graveyard != in_graveyard)
                     || a.from_command_zone != in_command
-                    || (!in_graveyard && self.lost_abilities(id))
+                    || (!in_graveyard
+                        && self.lost_abilities(id)
+                        && !(self.w4ty.forms_on && self.w4ty_clue_ability(id, n)))
                     || self.activation_stopped(id)
                     || a.granted_to_attached
                 {
@@ -18044,6 +18053,9 @@ impl Game {
         }
         if !self.mpmb.unblockable_by.is_empty() && self.mpmb_cant_block(blocker, attacker) {
             return false; // The Black Gate (game/mp_mb.rs)
+        }
+        if self.last2_cant_block(blocker, attacker) {
+            return false; // Graaz, Unstoppable Juggernaut (game/w4c_last2.rs)
         }
         if self.lpo_cant_block(blocker, attacker) {
             return false; // suspected; Immortal Obligation's duty counter (game/lp_o.rs)
@@ -41009,6 +41021,7 @@ impl Game {
             }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        self.last2_turn_came(active); // Mass Diminish (game/w4c_last2.rs)
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
@@ -43263,7 +43276,14 @@ impl Game {
                             false
                         }
                         // "Enchant permanent" (Curator's Ward; game/w4c_p1.rs).
-                        Some(f) if self.w4p1.on && f.any_permanent && self.def_of(id).aura => true,
+                        Some(f)
+                            if self.w4p1.on
+                                && f.any_permanent
+                                && f.w4c_p11.is_empty()
+                                && self.def_of(id).aura =>
+                        {
+                            true
+                        }
                         Some(f) if self.def_of(id).aura => {
                             (ty.creature && f.creatures)
                                 || (ty.land && f.lands)

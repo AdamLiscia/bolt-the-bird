@@ -1437,6 +1437,7 @@ mod tests {
             scripts::W4_C_COUNT2_SCRIPTED,
             scripts::W4_C_SMALL_SCRIPTED,
             scripts::W4_C_TYPE_SCRIPTED,
+            scripts::W4_C_LAST2_SCRIPTED,
             scripts::W4_C_READY3_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {

@@ -979,7 +979,8 @@ impl Game {
                             && (self.def_of(c).must_attack
                                 || forced
                                 || self.is_goaded(c)
-                                || self.mpmb_must_attack(c))
+                                || self.mpmb_must_attack(c)
+                                || self.last2_must_attack(c))
                             && left(c)
                     });
                     if !other {

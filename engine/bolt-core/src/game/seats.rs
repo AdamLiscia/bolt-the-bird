@@ -122,6 +122,7 @@ impl Game {
             }
             if self.has_left(q) {
                 self.until_your_next_turn.retain(|e| e.3 != q);
+                self.last2_turn_came(q); // Mass Diminish (game/w4c_last2.rs)
                 self.lppa.combat_damage_draws.retain(|e| e.4 != q);
                 self.control_until_your_next_turn.retain(|e| e.3 != q);
                 self.w4c_p11.locks.retain(|l| l.until_turn_of != q); // Hope of Ghirapur
@@ -1060,8 +1061,13 @@ impl Game {
                     at_player || !walkers.is_empty() || !battles.is_empty() || !g.lppb_attack_you_full(q);
                 if g.lptax_attack_free(p, &walkers, &battles)
                     && can_still
-                    && g.attack_candidates(p)
-                        .any(|c| g.def_of(c).must_attack || forced || g.is_goaded(c) || g.mpmb_must_attack(c))
+                    && g.attack_candidates(p).any(|c| {
+                        g.def_of(c).must_attack
+                            || forced
+                            || g.is_goaded(c)
+                            || g.mpmb_must_attack(c)
+                            || g.last2_must_attack(c)
+                    })
                 {
                     finish = false;
                 }

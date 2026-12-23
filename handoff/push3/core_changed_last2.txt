@@ -1,0 +1,1 @@
+Boneclub Berserker	its +2/+0 "for each other Goblin" no longer counts itself on top where something sets its base power and toughness
