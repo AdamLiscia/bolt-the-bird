@@ -11,6 +11,7 @@ mod common;
 use bolt_cards::set;
 use bolt_core::effect::{Ability, Effect, Who};
 use bolt_core::game::MAX_SEATS;
+use bolt_core::rng::Rng;
 use bolt_core::{
     Action, CardDef, CommanderOptions, Decision, Event, Filter, Game, Keywords, ObjId, Pending, StackKind,
     Step, Target, When, Zone,
@@ -3039,7 +3040,10 @@ fn attack_seats(g: &mut Game, attacks: &[(ObjId, usize)]) {
     }
     act(g, Action::FinishAttacks);
     // Priority, or an attack trigger's target first (Alesha).
-    assert!(matches!(g.pending, Pending::Priority(0) | Pending::ChooseTarget(0)));
+    assert!(matches!(
+        g.pending,
+        Pending::Priority(0) | Pending::ChooseTarget(0)
+    ));
 }
 
 #[test]
@@ -3444,6 +3448,203 @@ fn a_modal_spell_cast_for_wubrg_has_its_mode_chosen() {
             assert_eq!(g.players[q].life, if mode == 0 { 36 } else { 40 });
             let indestructible = g.keywords(bears).has(Keywords::INDESTRUCTIBLE);
             assert_eq!(indestructible, mode == 1);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- created attacking
+
+/// Seat `other` gets a Jace Beleren, controlled by seat 0 if `walker` is false: nobody else has a
+/// planeswalker then.
+fn jace_of(g: &mut Game, other: usize, walker: bool) -> ObjId {
+    supported("Jace Beleren");
+    let jace = put(g, other, "Jace Beleren");
+    g.objects[jace.0 as usize].loyalty = 5;
+    if !walker {
+        g.objects[jace.0 as usize].controller = 0;
+    }
+    jace
+}
+
+#[test]
+fn tokens_created_attacking_attack_what_their_controller_chooses() {
+    // CR 508.4: "If a creature is put onto the battlefield attacking, its controller chooses which
+    // defending player, planeswalker a defending player controls, or battle a defending player
+    // protects it's attacking as it enters the battlefield (unless the effect that put it onto the
+    // battlefield specifies what it's attacking)."
+    for (card, count) in [
+        ("Dalkovan Packbeasts", 3), // "Mobilize 3"
+        ("Hero of Bladehold", 2),
+        ("General Kreat, the Boltbringer", 1),
+        ("Najeela, the Blade-Blossom", 1),
+        ("Anim Pakal, Thousandth Moon", 1),
+        ("Delina, Wild Mage", 1),
+        ("Otharri, Suns' Glory", 1),
+        ("Flamerush Rider", 1),
+        // Creature cards, the same rule.
+        ("Raph & Mikey, Troublemakers", 1),
+        ("Doors of Durin", 1),
+        ("Persistent Marshstalker", 1),
+    ] {
+        supported(card);
+        for (n, walker) in [(2, false), (2, true), (4, false), (4, true)] {
+            let mut g = multi(n);
+            let other = n - 1; // not the seat attacked with four players
+            let jace = jace_of(&mut g, other, walker);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            for _ in 0..4 {
+                on_top(&mut g, 0, "Grizzly Bears");
+            }
+            let source = match card {
+                "Doors of Durin" => {
+                    put(&mut g, 0, card);
+                    bears
+                }
+                "Persistent Marshstalker" => {
+                    for _ in 0..7 {
+                        graveyard(&mut g, 0, "Opt");
+                    }
+                    graveyard(&mut g, 0, card);
+                    put(&mut g, 0, "Rat Colony")
+                }
+                _ => put(&mut g, 0, card),
+            };
+            let mut attacks = vec![(bears, attacked(n))];
+            if source != bears {
+                attacks.push((source, attacked(n)));
+            }
+            attack_seats(&mut g, &attacks);
+            let chosen = if walker {
+                Action::Pick(jace)
+            } else {
+                Action::ChoosePlayer(other)
+            };
+            let mut asked = 0;
+            run(&mut g, |g: &Game| {
+                let l = g.legal_actions();
+                if l.contains(&Action::ChoosePlayer(other)) {
+                    assert_eq!(l.len(), n - 1 + walker as usize, "every opponent, and Jace");
+                    asked += 1;
+                    return chosen;
+                }
+                if matches!(g.decision, Some(Decision::DelinaAgain { .. })) {
+                    return Action::No;
+                }
+                let want = [Action::Target(obj(bears)), Action::Yes];
+                want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+            });
+            let c = g.combat.as_ref().expect("in combat");
+            let new: Vec<ObjId> = c
+                .attackers
+                .iter()
+                .copied()
+                .filter(|&a| a != bears && a != source)
+                .collect();
+            assert_eq!(new.len(), count, "{card}");
+            let choice = n > 2 || walker;
+            assert_eq!(
+                asked,
+                if choice { count } else { 0 },
+                "{card}: only if there's a choice"
+            );
+            for x in new {
+                assert!(g.obj(x).tapped);
+                assert_eq!(g.defending_player(x), other, "{card} at {n} seats");
+                assert_eq!(c.at_planeswalker.contains(&(x, jace)), walker, "{card}");
+            }
+        }
+    }
+}
+
+#[test]
+fn each_mobilized_warrior_attacks_what_is_chosen_for_it() {
+    supported("Dalkovan Packbeasts");
+    let mut g = multi(4);
+    let jace = jace_of(&mut g, 3, true);
+    let beasts = put(&mut g, 0, "Dalkovan Packbeasts");
+    attack_seats(&mut g, &[(beasts, 2)]);
+    let mut answers = vec![
+        Action::ChoosePlayer(1),
+        Action::Pick(jace),
+        Action::ChoosePlayer(2),
+    ];
+    run(&mut g, |_: &Game| answers.pop().expect("one question for each"));
+    assert!(answers.is_empty());
+    let power = g.power(beasts);
+    finish_combat(&mut g);
+    let life: Vec<i32> = g.players.iter().map(|p| p.life).collect();
+    assert_eq!(life, [40, 39, 40 - power - 1, 40]);
+    assert_eq!(g.obj(jace).loyalty, 4);
+}
+
+#[test]
+fn delinas_copy_attacks_before_she_rolls_again() {
+    // "15-20 | Create one of those tokens. You may roll again."
+    supported("Delina, Wild Mage");
+    for (n, walker) in [(2, true), (4, false)] {
+        let mut g = multi(n);
+        jace_of(&mut g, n - 1, walker);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let delina = put(&mut g, 0, "Delina, Wild Mage");
+        attack_seats(&mut g, &[(delina, attacked(n))]);
+        while !matches!(g.pending, Pending::ChooseTarget(0)) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Target(obj(bears)));
+        let seed = (0..1_000_000u64)
+            .find(|&s| {
+                let mut r = Rng::new(s);
+                r.below(20) == 14 && r.below(20) == 13 // 15, then 14
+            })
+            .expect("a seed for these rolls");
+        g.w3cg_seed(seed);
+        let mut asked = Vec::new();
+        run(&mut g, |g: &Game| {
+            let again = matches!(g.decision, Some(Decision::DelinaAgain { .. }));
+            asked.push(again);
+            if again {
+                Action::Yes
+            } else {
+                first(g)
+            }
+        });
+        assert_eq!(asked, [false, true, false], "{n} seats");
+        assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 2);
+    }
+}
+
+#[test]
+fn a_token_attacking_that_player_has_no_choice() {
+    // Soaring Lightbringer: "Whenever you attack a player, create a 1/1 white Glimmer enchantment
+    // creature token that's tapped and attacking that player." Ainok Strike Leader: "for each
+    // opponent, create a 1/1 red Goblin creature token that's tapped and attacking that player."
+    for (card, token) in [
+        ("Soaring Lightbringer", "Glimmer"),
+        ("Ainok Strike Leader", "Goblin"),
+    ] {
+        supported(card);
+        for n in [2, 4] {
+            let mut g = multi(n);
+            jace_of(&mut g, n - 1, true);
+            let x = put(&mut g, 0, card);
+            attack_seats(&mut g, &[(x, attacked(n))]);
+            run(&mut g, |g: &Game| panic!("{card} asked {:?}", g.decision));
+            let mut at: Vec<usize> = tokens(&g, 0, token)
+                .iter()
+                .map(|&t| g.defending_player(t))
+                .collect();
+            at.sort_unstable();
+            let each: Vec<usize> = (1..n).collect();
+            assert_eq!(
+                at,
+                if token == "Goblin" {
+                    each
+                } else {
+                    vec![attacked(n)]
+                }
+            );
+            let c = g.combat.as_ref().expect("in combat");
+            assert!(c.at_planeswalker.is_empty());
         }
     }
 }
