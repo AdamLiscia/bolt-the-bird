@@ -380,7 +380,6 @@ fn planar_nexus_is_every_nonbasic_land_type() {
         let nexus = put(&mut g, n - 1, "Planar Nexus");
         for t in [
             "Cave",
-            "Cloud",
             "Desert",
             "Gate",
             "Lair",
@@ -395,7 +394,7 @@ fn planar_nexus_is_every_nonbasic_land_type() {
         ] {
             assert!(g.has_subtype(nexus, t), "{t}");
         }
-        for t in ["Plains", "Island", "Swamp", "Mountain", "Forest", "Bear"] {
+        for t in ["Plains", "Island", "Swamp", "Mountain", "Forest", "Bear", "Cloud"] {
             assert!(!g.has_subtype(nexus, t), "{t}");
         }
         put(&mut g, 0, "Blood Moon");
@@ -519,4 +518,303 @@ fn a_plain_cast_from_hand_asks_nothing_more() {
     assert!(matches!(g.pending, Pending::ChooseTarget(_)));
     assert!(!rally(&mut g, two, true));
     assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
+}
+
+// ---- Creature types and the others (CR 205.3g-205.3m) ----
+
+#[test]
+fn planet_isnt_offered_as_a_creature_type() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Evendo, Waking Haven"); // Land — Planet
+        put(&mut g, 0, "Grizzly Bears");
+        let melody = hand(&mut g, 0, "Distant Melody");
+        act(&mut g, Action::Cast(melody));
+        while !matches!(g.decision, Some(Decision::ChooseCreatureType { .. })) {
+            act(&mut g, Action::PassPriority);
+        }
+        let types = g.creature_type_options();
+        assert!(types.iter().any(|t| t == "Bear"));
+        assert!(!types.iter().any(|t| t == "Planet"), "{types:?}");
+    }
+}
+
+/// A changeling creature and a changeling artifact creature of seat `p`'s.
+fn changelings(g: &mut Game, p: usize) -> [ObjId; 2] {
+    [put(g, p, "Changeling Outcast"), put(g, p, "Universal Automaton")]
+}
+
+#[test]
+fn a_changeling_has_every_creature_type_and_no_other() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        for x in changelings(&mut g, n - 1) {
+            for t in [
+                "Shapeshifter",
+                "Goblin",
+                "Ally",
+                "Time Lord",
+                "Elf",
+                "Bear",
+                "Mount",
+                "Assembly-Worker",
+            ] {
+                assert!(g.has_subtype(x, t), "{t} (CR 702.73a)");
+            }
+            for t in [
+                "Treasure",
+                "Food",
+                "Clue",
+                "Blood",
+                "Map",
+                "Vehicle",
+                "Spacecraft",
+                "Equipment",
+                "Aura",
+                "Saga",
+                "Shrine",
+                "Room",
+                "Role",
+                "Curse",
+                "Class",
+                "Background",
+                "Gate",
+                "Desert",
+                "Cave",
+                "Locus",
+                "Town",
+                "Planet",
+                "Mine",
+                "Urza's",
+                "Plains",
+                "Forest",
+                "Lesson",
+                "Arcane",
+                "Siege",
+                "Jace",
+            ] {
+                assert!(!g.has_subtype(x, t), "{t}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_changeling_isnt_a_gate() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        changelings(&mut g, 0);
+        put(&mut g, 0, "Basilisk Gate");
+        let ram = put(&mut g, 0, "Gatebreaker Ram"); // 2/2, +1/+1 for each Gate
+        assert_eq!((g.power(ram), g.toughness(ram)), (3, 3));
+        let angel = hand(&mut g, 0, "Archway Angel");
+        cast_with(&mut g, angel, first);
+        assert_eq!(life(&g)[0], 42, "one Gate");
+    }
+}
+
+#[test]
+fn a_changeling_card_isnt_a_gate_card() {
+    let mut g = multi(2);
+    let one = g.add_card(0, cid("Changeling Outcast"), Zone::Library);
+    let gate = g.add_card(0, cid("Basilisk Gate"), Zone::Library);
+    let open = hand(&mut g, 0, "Open the Gates");
+    act(&mut g, Action::Cast(open));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let l = g.legal_actions();
+    assert!(
+        l.contains(&Action::Pick(gate)) && !l.contains(&Action::Pick(one)),
+        "{l:?}"
+    );
+}
+
+#[test]
+fn a_changeling_isnt_a_locus() {
+    let mut g = multi(4);
+    changelings(&mut g, 2);
+    let post = hand(&mut g, 0, "Glimmerpost");
+    act(&mut g, Action::PlayLand(post));
+    settle(&mut g);
+    assert_eq!(life(&g)[0], 41, "itself");
+}
+
+#[test]
+fn a_changeling_isnt_a_treasure() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        changelings(&mut g, 0);
+        let evin = put(&mut g, 0, "Evin, Waterdeep Opportunist"); // +2/+0 for each Treasure
+        let plain = g.def_of(evin).power;
+        assert_eq!(g.power(evin), plain);
+    }
+}
+
+#[test]
+fn a_changeling_cant_be_sacrificed_as_food() {
+    let mut g = multi(2);
+    changelings(&mut g, 0);
+    let hunter = put(&mut g, 0, "Savvy Hunter");
+    let l = g.legal_actions();
+    let uses =
+        |a: &Action| matches!(a, Action::Activate(x, _) | Action::ActivateWith(x, _, _) if *x == hunter);
+    assert!(!l.iter().any(uses), "no Food: {l:?}");
+}
+
+#[test]
+fn a_changeling_spell_isnt_a_vehicle_spell() {
+    let mut g = multi(2);
+    put(&mut g, 0, "Sram, Senior Edificer");
+    let c = hand(&mut g, 0, "Changeling Outcast");
+    let before = g.players[0].hand.len();
+    cast_with(&mut g, c, first);
+    assert_eq!(g.players[0].hand.len(), before - 1);
+    let copter = hand(&mut g, 0, "Smuggler's Copter");
+    cast_with(&mut g, copter, first);
+    assert_eq!(g.players[0].hand.len(), before, "a Vehicle draws a card");
+}
+
+#[test]
+fn a_changeling_isnt_equipment_an_aura_or_a_swamp() {
+    let mut g = multi(2);
+    let own = changelings(&mut g, 0);
+    put(&mut g, 0, "Puresteel Paladin");
+    let before = g.players[0].hand.len();
+    let c = hand(&mut g, 0, "Universal Automaton");
+    cast_with(&mut g, c, yes_or_first);
+    assert_eq!(g.players[0].hand.len(), before, "no Equipment entered");
+    let gear = hand(&mut g, 0, "Bonesplitter");
+    cast_with(&mut g, gear, yes_or_first);
+    assert_eq!(g.players[0].hand.len(), before + 1);
+    for x in own.into_iter().chain([c]) {
+        for t in ["Equipment", "Aura", "Swamp"] {
+            assert!(!g.has_subtype(x, t), "{t}");
+        }
+    }
+}
+
+#[test]
+fn a_changeling_card_isnt_a_shrine_or_lesson_card() {
+    let mut g = multi(2);
+    let one = g.add_card(0, cid("Changeling Outcast"), Zone::Library);
+    let shrine = g.add_card(0, cid("Sanctum of Stone Fangs"), Zone::Library);
+    let guru = hand(&mut g, 0, "Guru Pathik");
+    act(&mut g, Action::Cast(guru));
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let l = g.legal_actions();
+    assert!(
+        l.contains(&Action::Pick(shrine)) && !l.contains(&Action::Pick(one)),
+        "{l:?}"
+    );
+}
+
+#[test]
+fn a_changeling_is_still_each_lords_creature() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let [one, two] = changelings(&mut g, 0);
+        let (a, b) = (g.power(one), g.power(two));
+        put(&mut g, 0, "Goblin Chieftain");
+        assert_eq!((g.power(one), g.power(two)), (a + 1, b + 1));
+    }
+}
+
+/// Subtypes that aren't creature types, one or more of each kind.
+const OTHER: [&str; 12] = [
+    "Gate",
+    "Desert",
+    "Planet",
+    "Plains",
+    "Treasure",
+    "Clue",
+    "Map",
+    "Vehicle",
+    "Equipment",
+    "Shrine",
+    "Room",
+    "Lesson",
+];
+
+/// `x` has every creature type, and of `OTHER` only `also`.
+fn check_types(g: &Game, x: ObjId, also: &[&str]) {
+    for t in ["Goblin", "Ally", "Time Lord"] {
+        assert!(g.has_subtype(x, t), "{t}");
+    }
+    for t in OTHER {
+        assert_eq!(g.has_subtype(x, t), also.contains(&t), "{t}");
+    }
+}
+
+#[test]
+fn a_changeling_token_has_creature_types_only() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "Stalactite Dagger");
+    cast_with(&mut g, c, first);
+    let made = tokens(&g, 0, "Shapeshifter");
+    assert_eq!(made.len(), 1);
+    check_types(&g, made[0], &[]);
+}
+
+#[test]
+fn every_creature_type_from_another_card_is_creature_types_only() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Maskwood Nexus");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        check_types(&g, bears, &[]);
+        for name in ["Mutavault", "Soulstone Sanctuary"] {
+            let mut g = multi(n);
+            let land = put(&mut g, 0, name);
+            act(&mut g, Action::Activate(land, 0));
+            settle(&mut g);
+            assert!(g.types_of(land).creature, "{name}");
+            check_types(&g, land, &[]);
+        }
+    }
+}
+
+#[test]
+fn a_crewed_vehicle_of_every_creature_type_is_still_a_vehicle() {
+    let mut g = multi(2);
+    put(&mut g, 0, "Maskwood Nexus");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let copter = put(&mut g, 0, "Smuggler's Copter");
+    assert!(!g.has_subtype(copter, "Goblin"), "not a creature yet");
+    act(&mut g, Action::ActivateWith(copter, 0, bears));
+    settle(&mut g);
+    assert!(g.types_of(copter).creature, "crewed");
+    check_types(&g, copter, &["Vehicle"]);
+}
+
+#[test]
+fn a_changeling_made_a_food_is_both() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let own = changelings(&mut g, n - 1);
+        assert!(own.iter().all(|&x| !g.has_subtype(x, "Food")));
+        put(&mut g, 0, "Ygra, Eater of All"); // other creatures are Food artifacts too
+        for x in own {
+            assert!(g.has_subtype(x, "Food"));
+            check_types(&g, x, &[]);
+        }
+    }
+}
+
+#[test]
+fn a_changeling_made_a_treasure_is_one() {
+    let mut g = multi(2);
+    let evin = put(&mut g, 0, "Evin, Waterdeep Opportunist"); // +2/+0 for each Treasure
+    let plain = g.def_of(evin).power;
+    let [one, _] = changelings(&mut g, 0);
+    let v = put(&mut g, 0, "Vraska, Betrayal's Sting");
+    g.objects[v.0 as usize].loyalty = 6;
+    act(&mut g, Action::Loyalty(v, 1));
+    act(&mut g, Action::Target(Target::Object(one)));
+    settle(&mut g);
+    // It loses its abilities, changeling too: a Treasure and nothing else.
+    assert!(g.has_subtype(one, "Treasure") && !g.has_subtype(one, "Goblin"));
+    assert_eq!(g.power(evin), plain + 2, "one Treasure, not the other changeling");
 }
