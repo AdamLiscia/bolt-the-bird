@@ -376,6 +376,8 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// "permanent spell" (Lithoform Engine; core push 4, lane bugs69).
+    W4b69PermanentSpell,
 }
 
 impl Filter {

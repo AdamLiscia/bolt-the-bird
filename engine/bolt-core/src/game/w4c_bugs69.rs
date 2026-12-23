@@ -18,6 +18,17 @@ impl Game {
             || (item.alt && self.defs[self.w4b69_card(item.source)].morph.is_some())
     }
 
+    /// The card types of the spell `card`, just cast or copied: once it has left the stack, those of the half
+    /// it was cast as this turn (CR 608.2h).
+    pub(super) fn w4b69_copied_types(&self, card: ObjId) -> Types {
+        if self.obj(card).zone != Zone::Stack && self.def_of(card).omen.is_some() {
+            if let Some(s) = self.cast_snapshots.iter().rfind(|s| s.source == card) {
+                return self.w4b36_types(card, w4c_bugs48::w4b48_mode(s));
+            }
+        }
+        self.types_of(card)
+    }
+
     /// The card number for a copy of a face-down spell of card `def`. Its values are a form's (CR 707.2,
     /// 708.2), but the number is public: it's a plain colorless 2/2 creature token's, never the hidden card's
     /// (a card pool without such a token has nothing better than the card itself).

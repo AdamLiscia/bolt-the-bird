@@ -8005,7 +8005,8 @@ impl Game {
     /// Magecraft: `p` cast or copied the spell `card` ("whenever you cast or copy an instant or
     /// sorcery spell"). Copies call it for instants and sorceries only.
     fn copied_or_cast_instant_sorcery(&mut self, p: PlayerId, card: ObjId) {
-        if !(self.types_of(card).instant || self.types_of(card).sorcery) {
+        let types = self.w4b69_copied_types(card); // game/w4c_bugs69.rs
+        if !(types.instant || types.sorcery) {
             return;
         }
         let before = self.triggered.len();

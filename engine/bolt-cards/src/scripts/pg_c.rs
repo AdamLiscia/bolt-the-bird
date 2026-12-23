@@ -2152,14 +2152,14 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 // "you control" for an ability: the ability's controller, checked as it's targeted
-                // (`Game::target_ok`) and as it resolves; "permanent spell" as it resolves (no
-                // filter for it yet).
+                // (`Game::target_ok`) and as it resolves.
                 let ability = Filter { spells: false, abilities: true, controller: Controller::You, ..SPELL };
                 activated(d, "{2}", true, vec![ability], vec![Effect::CopyTargetAbilityYouControl(0)]);
                 let instant = Filter { spell_instant_or_sorcery: true, controller: Controller::You, ..SPELL };
                 let copy = |permanent| Effect::CopyTargetSpellYouControl { slot: 0, permanent };
                 activated(d, "{3}", true, vec![instant], vec![copy(false)]);
-                let permanent = Filter { controller: Controller::You, ..SPELL };
+                let check = bolt_core::LpPdCheck::W4b69PermanentSpell;
+                let permanent = Filter { controller: Controller::You, lp_pd_check: check, ..SPELL };
                 activated(d, "{4}", true, vec![permanent], vec![copy(true)]);
             },
         ),
