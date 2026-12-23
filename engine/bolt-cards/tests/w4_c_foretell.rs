@@ -582,6 +582,89 @@ fn foretelling_isnt_activating_an_ability() {
     }
 }
 
+/// Zirda's "{1}, {T}: Target creature can't block this turn", at `t`: on the stack, seat 0 to act.
+fn zirda_ability(g: &mut Game, zirda: ObjId, t: ObjId) {
+    act(g, Action::Activate(zirda, 0));
+    while g.pending != Pending::Priority(0) {
+        let want = Action::Target(obj(t));
+        let a = if can(g, want) { want } else { first(g) };
+        act(g, a);
+    }
+}
+
+/// Elrond ("Whenever you activate an ability of a creature, draw a card. This ability triggers only
+/// once each turn."): foretelling a creature card neither triggers him nor uses up the turn's trigger.
+#[test]
+fn foretelling_a_creature_card_doesnt_trigger_elrond() {
+    for seats in [2, 4] {
+        let mut g = game_n(seats);
+        put(&mut g, 0, "Elrond, Moon-Reader");
+        let zirda = put(&mut g, 0, "Zirda, the Dawnwaker");
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let sage = hand(&mut g, 0, "Sage of the Beyond");
+        let before = hands(&g)[0];
+        act(&mut g, Action::Activate(sage, 0));
+        assert!(g.items.is_empty() && g.triggered.is_empty(), "{seats} seats");
+        assert_eq!(hands(&g)[0], before - 1, "{seats} seats: no card drawn");
+        zirda_ability(&mut g, zirda, bear);
+        settle(&mut g);
+        assert_eq!(
+            hands(&g)[0],
+            before,
+            "{seats} seats: a creature's ability draws one"
+        );
+    }
+}
+
+/// "Spend this mana only to activate abilities." (Redshift) and "Spend this mana only to cast creature
+/// spells or activate abilities of creature sources." (Gwenna): neither pays for a special action
+/// (CR 116.2h, 116.2k).
+#[test]
+fn mana_for_abilities_alone_doesnt_pay_for_foretelling_or_plotting() {
+    for seats in [2, 4] {
+        // Redshift: four blue mana, for {2} and for {3}{U}.
+        let mut g = game_n(seats);
+        let redshift = put(&mut g, 0, "Redshift, Rocketeer Chief");
+        g.objects[redshift.0 as usize].counters = 2; // 4/5
+        let zirda = put(&mut g, 0, "Zirda, the Dawnwaker");
+        let foretell = Action::Activate(hand(&mut g, 0, "Behold the Multiverse"), 0);
+        let plot = Action::Activate(hand(&mut g, 0, "Lock and Load"), 0);
+        assert!(can(&g, foretell) && can(&g, plot), "{seats} seats: with lands");
+        tap_lands(&mut g, 0);
+        act(&mut g, Action::Activate(redshift, 1));
+        assert!(can(&g, Action::Activate(zirda, 0)), "{seats} seats: an ability");
+        assert!(!can(&g, foretell), "{seats} seats: foretell");
+        assert!(!can(&g, plot), "{seats} seats: plot");
+        // One land more pays for neither, two pay for the foretelling, and Redshift's mana stays.
+        leave(&mut g, 0, &["Swamp"]);
+        assert!(!can(&g, foretell), "{seats} seats: one land");
+        leave(&mut g, 0, &["Swamp", "Forest"]);
+        act(&mut g, foretell);
+        assert_eq!(untapped(&g, 0), 0, "{seats} seats: both lands");
+        assert!(
+            can(&g, Action::Activate(zirda, 0)),
+            "{seats} seats: Redshift's mana is still there"
+        );
+
+        // Gwenna, untapped: two mana, and creature cards to foretell and plot.
+        let mut g = game_n(seats);
+        put(&mut g, 0, "Gwenna, Eyes of Gaea");
+        let zirda = put(&mut g, 0, "Zirda, the Dawnwaker");
+        let foretell = Action::Activate(hand(&mut g, 0, "Sage of the Beyond"), 0);
+        let plot = Action::Activate(hand(&mut g, 0, "Outcaster Trailblazer"), 0); // {2}{G}
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        assert!(can(&g, foretell) && can(&g, plot), "{seats} seats: with lands");
+        leave(&mut g, 0, &["Forest"]);
+        assert!(
+            can(&g, Action::Activate(zirda, 0)),
+            "{seats} seats: a creature's ability"
+        );
+        assert!(can(&g, Action::Cast(bears)), "{seats} seats: a creature spell");
+        assert!(!can(&g, foretell), "{seats} seats: foretell");
+        assert!(!can(&g, plot), "{seats} seats: plot");
+    }
+}
+
 // ---- plot is a special action ----
 
 /// Plays on until `p` has priority in `step` of turn `turn`, seat `q`'s, with an empty stack.
