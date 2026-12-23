@@ -172,11 +172,22 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// The start of seat `q`'s turn `turn`, played through so cleanup steps happen.
+fn begin_turn(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active) == (turn, q)
+    });
+}
+
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -641,7 +652,7 @@ fn hua_tuo_puts_a_creature_card_on_top_before_attackers() {
     declare(&mut g, &[other]);
     assert!(!g.legal_actions().contains(&Action::Activate(h, 0)));
     let mut g = start;
-    g.start_turn(4, 1);
+    begin_turn(&mut g, 4, 1);
     advance(&mut g, |g| {
         g.step == Step::Main1 && g.pending == Pending::Priority(0)
     });
@@ -663,18 +674,18 @@ fn boon_reflection_doubles_your_life_gain_only() {
 fn asylum_visitor_draws_on_an_empty_handed_upkeep() {
     let mut g = game2();
     put(&mut g, 0, "Asylum Visitor");
-    let h = hand_len(&g, 0);
+    let h = hand_len(&g, 0).min(7);
     let mut full = g.clone();
     for c in std::mem::take(&mut g.players[1].hand) {
         g.objects[c.0 as usize].zone = Zone::Exile;
     }
-    g.start_turn(4, 1);
+    begin_turn(&mut g, 4, 1);
     advance(&mut g, |g| g.step == Step::Draw || g.step == Step::Main1);
     assert_eq!(hand_len(&g, 0), h + 1, "you draw at their upkeep");
     assert_eq!(life(&g), vec![39, 40]);
     // Cards in that player's hand: nothing.
     assert!(hand_len(&full, 1) > 0);
-    full.start_turn(4, 1);
+    begin_turn(&mut full, 4, 1);
     advance(&mut full, |g| g.step == Step::Draw || g.step == Step::Main1);
     assert_eq!(life(&full), vec![40, 40]);
 }

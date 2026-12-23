@@ -172,11 +172,22 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// The start of seat `q`'s turn `turn`, played through so cleanup steps happen.
+fn begin_turn(g: &mut Game, turn: u32, q: usize) {
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active) == (turn, q)
+    });
+}
+
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
-    g.start_turn(turn, q);
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
     advance(g, |g| {
-        g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(q)
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
     });
 }
 
@@ -807,7 +818,7 @@ fn darkness_iv(n: usize, steal: &[usize]) -> (Game, ObjId, Vec<ObjId>) {
     let mut g = multi(n);
     let saga = hand(&mut g, 0, "In the Darkness Bind Them");
     cast_with(&mut g, saga, first);
-    for (turn, lore) in [(3, 1), (5, 2), (7, 3)] {
+    for (turn, lore) in [(3, 1), (3 + n as u32, 2), (3 + 2 * n as u32, 3)] {
         if lore > 1 {
             turn_of(&mut g, turn, 0);
         }
@@ -820,11 +831,13 @@ fn darkness_iv(n: usize, steal: &[usize]) -> (Game, ObjId, Vec<ObjId>) {
     assert_eq!(g.def_of(w).colors, [false, false, true, false, false]);
     assert!(g.keywords(w).has(Keywords::MENACE));
     let angels: Vec<ObjId> = (1..n).map(|p| put(&mut g, p, "Serra Angel")).collect();
-    for (k, &a) in angels.iter().enumerate() {
-        put(&mut g, k + 1, "Grizzly Bears");
+    for p in 1..n {
+        put(&mut g, p, "Grizzly Bears");
+    }
+    begin_turn(&mut g, 3 + 3 * n as u32, 0);
+    for &a in &angels {
         g.objects[a.0 as usize].tapped = true;
     }
-    g.start_turn(9, 0);
     let mut guard = 0;
     while !(g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(0)) {
         guard += 1;
