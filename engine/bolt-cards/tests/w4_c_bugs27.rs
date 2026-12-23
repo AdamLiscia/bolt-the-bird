@@ -605,3 +605,31 @@ fn zimone_doubles_each_kind_of_counter() {
         assert_eq!(o(&g, talisman).kind_counters, 6, "{n} seats: wish counters");
     }
 }
+
+// ---- Gallia, Tragic Host ----
+
+/// "Return this card from your graveyard to the battlefield tapped with a +1/+1 counter on her":
+/// the counter is part of entering, one event with Grumgully's.
+#[test]
+fn gallias_counter_is_part_of_entering() {
+    for n in [2, 4] {
+        for (others, want) in [
+            (vec![], 1),
+            (vec![SCALES], 2),
+            (vec![GRUMGULLY], 2),
+            (vec![SCALES, GRUMGULLY], 3),
+        ] {
+            let mut g = table(n, &others);
+            let will = put(&mut g, 0, ALL_WILL_BE_ONE);
+            let gallia = graveyard(&mut g, 0, "Gallia, Tragic Host");
+            let bears = graveyard(&mut g, 0, "Grizzly Bears");
+            clear_log();
+            act(&mut g, Action::ActivateWith(gallia, 0, bears));
+            settle(&mut g);
+            let it = o(&g, gallia);
+            assert_eq!((it.zone, it.tapped), (Zone::Battlefield, true), "{n} seats");
+            assert_eq!(it.counters, want, "{n} seats, {others:?}");
+            assert_eq!(triggered(will), 1, "{n} seats, {others:?}: one event");
+        }
+    }
+}
