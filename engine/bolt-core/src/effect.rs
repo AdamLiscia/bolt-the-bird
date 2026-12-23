@@ -4200,6 +4200,11 @@ pub enum Effect {
     LaneW4cOneoff2(crate::game::w4c_oneoff2::W4cOneoff2Effect),
     /// Cards push 4, core lane eachpick: "each player chooses" (game/w4c_eachpick.rs).
     LaneW4cEachpick(crate::game::w4c_eachpick::W4cEachpickEffect),
+    /// Core lane mass (cards push 4): effects on everything that passes a list of tests:
+    /// game/w4c_mass.rs.
+    LaneW4cMass(W4cMassEffect),
+    /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
+    LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4212,11 +4217,6 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
-    /// Core lane mass (cards push 4): effects on everything that passes a list of tests:
-    /// game/w4c_mass.rs.
-    LaneW4cMass(W4cMassEffect),
-    /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
-    LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
