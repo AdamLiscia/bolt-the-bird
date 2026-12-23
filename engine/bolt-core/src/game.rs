@@ -20694,9 +20694,8 @@ impl Game {
             self.w4cb6_sacrifice_there(sac.into_iter().take(alt.sacrifice as usize));
             // Gush, Thwart: return the Islands (after the mana, so they could tap for it first).
             let returns = self.alt_ext_returns(p, &alt);
-            for r in self.lpec_alt_list(p, card, 2, returns) {
-                self.move_to(r, Zone::Hand);
-            }
+            let returns = self.lpec_alt_list(p, card, 2, returns);
+            self.w4bugs18_return_all(returns); // one cost (game/w4c_bugs18.rs)
             self.lp_ec.alt_chosen = None; // used up (game/lp_ec.rs)
         } else if let (true, true, Some((life, _))) =
             (item.alt, self.grpc.on, self.def_of(card).gr_pc.life_or_generic)

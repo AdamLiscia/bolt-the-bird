@@ -192,12 +192,10 @@ impl Game {
             .copied()
             .filter(|&a| self.obj(a).attached_to == Some((c, z)) && self.lpt_is_aura_card(a))
             .collect();
-        self.move_to(c, Zone::Exile);
+        // All at once (game/w4c_bugs18.rs).
+        self.w4bugs18_exile_all(std::iter::once(c).chain(auras.iter().copied()).collect());
         let mut exiled = Vec::new();
         for a in auras {
-            if self.obj(a).zone == Zone::Battlefield {
-                self.move_to(a, Zone::Exile);
-            }
             if self.obj(a).zone == Zone::Exile && !self.is_token(a) {
                 exiled.push((a, self.obj(a).zcc));
             }

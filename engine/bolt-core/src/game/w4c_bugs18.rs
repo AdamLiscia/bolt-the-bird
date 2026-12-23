@@ -542,4 +542,23 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn lane_cs_exile_moves_its_set_at_once() {
+        // Shaun, Father of Synths: "exile all Synth tokens you control".
+        use crate::effect::{W3cCEffect, W3cObjs};
+        for n in [2, 4] {
+            let mut g = game(n, 9);
+            let source = g.add_card(0, DEVICE, Zone::Battlefield);
+            let synths: Vec<ObjId> = (0..3).map(|_| g.add_card(0, SYNTH, Zone::Battlefield)).collect();
+            let theirs = g.add_card(1, SYNTH, Zone::Battlefield);
+            let (what, stop) = (W3cObjs::YourSubtypeTokens("Synth"), false);
+            let e = Effect::LaneW3cC(W3cCEffect::Exile { what, stop });
+            g.run_effect(&Game::casting(source, 0), &[], e);
+            assert_eq!(creatures(&g), [theirs], "{n} seats");
+            for x in synths {
+                assert_eq!(waiting(&g, x).len(), 3, "{n} seats: all three, itself too");
+            }
+        }
+    }
 }

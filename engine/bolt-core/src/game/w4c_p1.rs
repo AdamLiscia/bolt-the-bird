@@ -821,11 +821,13 @@ impl Game {
         self.w4p1.this_way.clear();
         self.w4p1.destroyed.clear();
         self.w4p1.recording = true;
-        for id in ids {
-            let (zcc, who) = (self.obj(id).zcc, self.obj(id).controller);
-            let creature = self.types_of(id).creature;
-            self.destroy(id);
-            if self.obj(id).zcc != zcc {
+        let were: Vec<(ObjId, PlayerId, bool)> = ids
+            .iter()
+            .map(|&id| (id, self.obj(id).controller, self.types_of(id).creature))
+            .collect();
+        let gone = self.w4bugs18_destroy_all(ids, true); // all at once (game/w4c_bugs18.rs)
+        for (id, who, creature) in were {
+            if gone.contains(&id) {
                 self.w4p1.destroyed.push((who, creature));
             }
         }

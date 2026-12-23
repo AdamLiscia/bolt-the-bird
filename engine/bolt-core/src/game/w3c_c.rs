@@ -1805,8 +1805,16 @@ impl Game {
             W3cCEffect::Exile { what, stop } => {
                 self.w3cc.found.clear();
                 self.w3cc.found_from = None;
-                for id in self.w3cc_objs(item, legal, what) {
-                    let from = self.obj(id).zone;
+                let ids = self.w3cc_objs(item, legal, what);
+                let were: Vec<(Zone, PlayerId)> = ids
+                    .iter()
+                    .map(|&x| (self.obj(x).zone, self.obj(x).controller))
+                    .collect();
+                if what != W3cObjs::Extra {
+                    // The permanents, all at once (game/w4c_bugs18.rs); the cards below.
+                    self.w4bugs18_exile_all(ids.clone());
+                }
+                for (id, (from, whose)) in ids.into_iter().zip(were) {
                     if !matches!(from, Zone::Battlefield | Zone::Graveyard | Zone::Hand) {
                         continue;
                     }
@@ -1815,8 +1823,10 @@ impl Game {
                         continue;
                     }
                     let last = self.obj(id).w3cc.last;
-                    self.w3cc.found_from = Some(self.obj(id).controller);
-                    self.move_to(id, Zone::Exile);
+                    self.w3cc.found_from = Some(whose);
+                    if from != Zone::Battlefield {
+                        self.move_to(id, Zone::Exile);
+                    }
                     if self.obj(id).zone == Zone::Exile {
                         if from == Zone::Graveyard {
                             self.obj_mut(id).w3cc.last = last;

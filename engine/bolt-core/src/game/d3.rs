@@ -487,11 +487,7 @@ impl Game {
         if !bounce {
             return self.w4cb10_sacrifice_all(&rest);
         }
-        for x in rest {
-            if self.obj(x).zone == Zone::Battlefield {
-                self.move_to(x, Zone::Hand); // else an Aura that went with its creature
-            }
-        }
+        self.w4bugs18_return_all(rest); // all at once (game/w4c_bugs18.rs)
     }
 
     /// The library cards `p` may find next for `d` (a `Decision::SearchDifferentNames`).

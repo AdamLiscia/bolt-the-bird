@@ -11,6 +11,8 @@
 //!   712.8a). Its waiting triggers keep the abilities they have ([`Game::w4bugs73_keep_own`]; they were
 //!   dropped before), and it sees the others leave like any watcher
 //!   ([`Game::w4bugs73_take_as_it_was`]).
+//! - Lane p1's own destroying, `W3cCEffect::Exile`, Flickerform, "each player chooses a nonland permanent
+//!   ... return the rest" and permanents returned as one cost go through that function too.
 
 use super::*;
 

@@ -335,3 +335,50 @@ fn a_copy_of_blood_artist_sees_itself_die() {
         assert_eq!(life(&g)[q], theirs - 2, "{n} seats: the Artist's and its own");
     }
 }
+
+#[test]
+fn a_blood_artist_sees_all_that_lane_p1_destroys() {
+    // "Destroy all creatures, then return a creature card put into a graveyard this way ..."
+    for n in [2, 4] {
+        let q = seat(n);
+        for early in [true, false] {
+            let mut g = multi(n);
+            let bears = [(0, "Grizzly Bears"), (q, "Grizzly Bears"), (q, "Grizzly Bears")];
+            board(&mut g, 0, "Blood Artist", &bears, early);
+            let theirs = life(&g)[q];
+            let asked = wipe(&mut g, "Necromantic Selection", q);
+            assert_eq!(asked[0], 4, "first: {early}, {n} seats");
+            assert_eq!(life(&g)[q], theirs - 4, "first: {early}, {n} seats");
+            let back = (0..n)
+                .flat_map(|p| g.permanents(p))
+                .filter(|&x| g.types_of(x).creature);
+            assert_eq!(back.count(), 1, "one of them returned");
+        }
+    }
+}
+
+#[test]
+fn a_rat_king_sees_the_rest_returned_with_it() {
+    for n in [2, 4] {
+        for early in [true, false] {
+            let mut g = multi(n);
+            let kept = put(&mut g, 0, "Grizzly Bears");
+            let bears = [
+                (0, "Grizzly Bears"),
+                (seat(n), "Grizzly Bears"),
+                (0, "Grizzly Bears"),
+            ];
+            let king = board(&mut g, 0, "Rat King, Pale Piper", &bears, early);
+            supported(RETURNER);
+            let c = hand(&mut g, 0, RETURNER);
+            cast_with(&mut g, c, aim(vec![kept]));
+            assert_eq!(g.obj(kept).zone, Zone::Battlefield);
+            assert_eq!(g.obj(king).zone, Zone::Hand);
+            // "Rat King or another nontoken creature you control": itself and two Bears.
+            assert_eq!(tokens(&g, 0, "Rat").len(), 3, "first: {early}, {n} seats");
+        }
+    }
+}
+
+/// Each player keeps a nonland permanent, and the rest are returned to their owners' hands.
+const RETURNER: &str = "Consuming Tide";
