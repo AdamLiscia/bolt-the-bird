@@ -1247,9 +1247,8 @@ fn henzies_blitz_works_from_exile_a_graveyard_and_the_library() {
 }
 
 #[test]
-fn a_copy_of_a_spell_cast_with_blitz_has_blitz() {
-    // CR 707.10: "A copy of a spell or ability copies both the characteristics of the spell or ability and
-    // all decisions made for it, including [...] additional or alternative costs."
+fn a_copy_of_a_spell_henzie_gave_blitz_has_none() {
+    // CR 707.2: what another card gives the spell isn't copied, though how it was cast is (CR 707.10).
     for n in [2, 4] {
         let mut g = multi(n);
         put(&mut g, 0, "Henzie \"Toolbox\" Torre");
@@ -1260,15 +1259,14 @@ fn a_copy_of_a_spell_cast_with_blitz_has_blitz() {
         run(&mut g, pick(vec![Target::Object(maw)]));
         let copies = tokens(&g, 0, "Colossal Dreadmaw");
         assert_eq!(copies.len(), 1, "{n} seats");
-        for c in [maw, copies[0]] {
-            assert!(g.keywords(c).has(Keywords::HASTE), "{n} seats");
-        }
+        assert!(g.keywords(maw).has(Keywords::HASTE), "{n} seats");
+        assert!(!g.keywords(copies[0]).has(Keywords::HASTE), "{n} seats");
         let cards = g.players[0].hand.len();
         to_end_step(&mut g);
         settle(&mut g);
-        assert!(tokens(&g, 0, "Colossal Dreadmaw").is_empty(), "{n} seats");
+        assert_eq!(tokens(&g, 0, "Colossal Dreadmaw"), copies, "{n} seats");
         assert_eq!(g.obj(maw).zone, Zone::Graveyard);
-        assert_eq!(g.players[0].hand.len(), cards + 2, "one for each");
+        assert_eq!(g.players[0].hand.len(), cards + 1, "for the card only");
 
         // Not for a copy of one cast for its mana cost.
         let mut g = multi(n);
@@ -1284,7 +1282,7 @@ fn a_copy_of_a_spell_cast_with_blitz_has_blitz() {
 }
 
 #[test]
-fn a_copy_with_an_exception_has_blitz_too() {
+fn a_copy_with_an_exception_has_no_given_blitz_either() {
     // Jackal's copies are spells of their own (game/w3c_c.rs), not the card again.
     for n in [2, 4] {
         let mut g = multi(n);
@@ -1297,10 +1295,11 @@ fn a_copy_with_an_exception_has_blitz_too() {
         cast_way(&mut g, maw, first);
         let copies = tokens(&g, 0, "Colossal Dreadmaw");
         assert_eq!(copies.len(), 1, "{n} seats");
-        assert!(g.keywords(copies[0]).has(Keywords::HASTE), "{n} seats");
+        assert!(!g.keywords(copies[0]).has(Keywords::HASTE), "{n} seats");
         to_end_step(&mut g);
         settle(&mut g);
-        assert!(tokens(&g, 0, "Colossal Dreadmaw").is_empty(), "{n} seats");
+        assert_eq!(g.obj(maw).zone, Zone::Graveyard);
+        assert_eq!(tokens(&g, 0, "Colossal Dreadmaw"), copies, "{n} seats");
     }
 }
 
@@ -1354,6 +1353,77 @@ fn a_copy_of_jaxis_cast_with_its_printed_blitz_has_blitz() {
         assert_eq!(g.obj(jaxis).zone, Zone::Stack, "the copy resolved first");
         assert!(g.keywords(copy).has(Keywords::HASTE), "{n} seats");
         assert!(g.obj(copy).sacrifice_at_end, "{n} seats");
+    }
+}
+
+/// Jaxis cast for its printed blitz cost, or for the one Henzie gives it: only the printed one is copied.
+#[test]
+fn only_a_printed_blitz_is_copied_with_henzie_there() {
+    for n in [2, 4] {
+        for given in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Henzie \"Toolbox\" Torre");
+            let engine = put(&mut g, 0, "Lithoform Engine");
+            let jaxis = hand(&mut g, 0, "Jaxis, the Troublemaker");
+            if given {
+                announce_way(&mut g, jaxis);
+            } else {
+                act(&mut g, Action::CastAlternative(jaxis));
+            }
+            act(&mut g, Action::Activate(engine, 2));
+            let mut guard = 0;
+            while tokens(&g, 0, "Jaxis, the Troublemaker").is_empty() {
+                guard += 1;
+                assert!(guard < 100);
+                let a = match g.pending {
+                    Pending::Priority(_) => Action::PassPriority,
+                    _ => pick(vec![Target::Object(jaxis)])(&g),
+                };
+                act(&mut g, a);
+            }
+            let copy = tokens(&g, 0, "Jaxis, the Troublemaker")[0];
+            let has = (
+                g.keywords(copy).has(Keywords::HASTE),
+                g.obj(copy).sacrifice_at_end,
+            );
+            assert_eq!(has, (!given, !given), "given: {given}, {n} seats");
+        }
+    }
+}
+
+/// The same with Jackal's copy, which isn't legendary, so both stay: each with blitz draws a card.
+#[test]
+fn only_a_printed_blitz_is_copied_with_an_exception() {
+    for n in [2, 4] {
+        for given in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Henzie \"Toolbox\" Torre");
+            let jackal = put(&mut g, 0, "Jackal, Genius Geneticist");
+            let power = g.power(jackal);
+            g.objects[jackal.0 as usize].counters += 4 - power;
+            let jaxis = hand(&mut g, 0, "Jaxis, the Troublemaker");
+            if given {
+                cast_way(&mut g, jaxis, first);
+            } else {
+                act(&mut g, Action::CastAlternative(jaxis));
+                settle(&mut g);
+            }
+            let copies = tokens(&g, 0, "Jaxis, the Troublemaker");
+            assert_eq!(copies.len(), 1, "given: {given}, {n} seats");
+            assert!(g.keywords(jaxis).has(Keywords::HASTE));
+            assert_eq!(g.keywords(copies[0]).has(Keywords::HASTE), !given, "{n} seats");
+            let cards = g.players[0].hand.len();
+            to_end_step(&mut g);
+            settle(&mut g);
+            assert_eq!(g.obj(jaxis).zone, Zone::Graveyard);
+            assert_eq!(tokens(&g, 0, "Jaxis, the Troublemaker").len(), usize::from(given));
+            let drawn = if given { 1 } else { 2 };
+            assert_eq!(
+                g.players[0].hand.len(),
+                cards + drawn,
+                "given: {given}, {n} seats"
+            );
+        }
     }
 }
 
