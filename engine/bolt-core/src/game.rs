@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane gypick: picks as an effect resolves, library placement (game/w4c_gypick.rs).
+pub mod w4c_gypick;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2555,6 +2557,9 @@ pub enum Decision {
     /// cast it. Otherwise, as its effect resolves: `Pick` the card to exile, or `Yes`/`No` to exile
     /// the card `source`.
     W3cE { source: ObjId, cost: bool },
+    /// Push 4 core, lane gypick (game/w4c_gypick.rs): `Pick` a card or permanent, or `No` where it's
+    /// optional.
+    LaneW4cGypick(w4c_gypick::W4cGypickAsk),
 }
 
 /// What a `Decision::LpPbAsk` is for.
@@ -3642,6 +3647,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane gypick (game/w4c_gypick.rs).
+    pub w4c_gypick: w4c_gypick::W4cGypickState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4162,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4c_gypick: w4c_gypick::W4cGypickState::default(),
         }
     }
 
@@ -4362,6 +4370,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_gypick_note_def(def); // game/w4c_gypick.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -9420,6 +9429,9 @@ impl Game {
             }
             self.lpa_creature_died(id, last_controller); // Breathkeeper Seraph (game/lp_a.rs)
             self.w3ca_creature_died(id, last_controller); // game/w3c_a.rs
+            if self.w4c_gypick.deaths {
+                self.w4c_gypick_creature_died(id, last_controller); // Cass (game/w4c_gypick.rs)
+            }
             for q in self.seats() {
                 self.fire(q, When::AnotherCreatureDies, Some(id));
             }
@@ -24517,6 +24529,7 @@ impl Game {
             | Decision::W3cPStackAbility { .. }
             | Decision::W3cPRemoveCounter { .. } => Vec::new(), // answered above (game/w3c_p.rs)
             Decision::LaneW3cG(k) => self.w3cg_legal(k), // game/w3c_g.rs
+            Decision::LaneW4cGypick(k) => self.w4c_gypick_legal(p, *k), // game/w4c_gypick.rs
         }
     }
 
@@ -27809,6 +27822,7 @@ impl Game {
             }
             (Decision::LaneW3cG(k), a) => self.w3cg_decide(p, k, a), // game/w3c_g.rs
             (Decision::W3cE { .. }, a) => self.w3ce_answer(p, a),    // game/w3c_e.rs
+            (Decision::LaneW4cGypick(k), a) => self.w4c_gypick_decide(p, k, a), // game/w4c_gypick.rs
             (d, a) => unreachable!("legal action {a:?} unhandled for {d:?}"),
         }
         if self.decision.is_none() {
@@ -35656,6 +35670,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cGypick(e) => self.w4c_gypick_effect(item, legal, e), // game/w4c_gypick.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
