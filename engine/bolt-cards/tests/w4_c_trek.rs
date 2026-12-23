@@ -1252,6 +1252,34 @@ fn jhoira_takes_seat_twos_first_historic_permanent() {
     assert!(above.iter().all(|c| library[..2].contains(c)), "the bottom two");
 }
 
+/// "Lose life equal to that permanent's mana value": of what it entered as a copy of.
+#[test]
+fn jhoira_counts_the_mana_value_of_the_copy() {
+    for n in [2, 4] {
+        for (copied, loss) in [(Some("Shivan Dragon"), 6), (Some("Memnite"), 0), (None, 5)] {
+            let mut g = multi(n);
+            let of = put(&mut g, 1, copied.unwrap_or("Shivan Dragon"));
+            let synth = top(&mut g, n - 1, "Synth Infiltrator"); // {3}{U}{U}
+            let mut asked = 0;
+            cast(&mut g, "Jhoira, Weatherlight Corsair", |g| {
+                if matches!(g.decision, Some(Decision::EnterAsCopy { .. })) {
+                    asked += 1;
+                    assert_eq!(life(g)[0], 40, "nothing lost before the choice");
+                    return if copied.is_some() {
+                        Action::Pick(of)
+                    } else {
+                        Action::No
+                    };
+                }
+                pick(vec![Target::Player(n - 1)])(g)
+            });
+            assert_eq!(asked, 1, "{n} seats");
+            assert_eq!(life(&g)[0], 40 - loss, "{n} seats: {copied:?}");
+            assert_eq!(zone(&g, synth) == Zone::Battlefield, copied.is_some());
+        }
+    }
+}
+
 // ---- goad (CR 701.15) ----
 
 #[test]
