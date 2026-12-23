@@ -1,0 +1,2 @@
+# Lane actcost2 (cards push 4): live behaviour that changes on purpose. Format as core_changed_cards.txt.
+@needs	Birgi, God of Storytelling // Harnfel, Horn of Bounty	A2: creatures you control can boast twice each turn (no other card had boast before)	Broadside Bombardiers;Dragonkin Berserker

@@ -28,6 +28,14 @@
 use super::s16::ObjectsCost;
 use super::*;
 
+/// More costs (cards push 4, core lane actcost2): game/w4c_actcost2.rs.
+#[path = "w4c_actcost2.rs"]
+mod second;
+pub use second::{
+    w4c_actcost2_other_kind, w4c_actcost2_x, W4cActcost2Cost, W4cActcost2Ext, W4cActcost2State, W4cActcost2X,
+    W4C_ACTCOST2_MOST,
+};
+
 /// What is done with an object that pays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cActcostVerb {
@@ -38,6 +46,8 @@ pub enum W4cActcostVerb {
     Untap,
     ReturnToHand,
     ExileFromGraveyard,
+    /// From one player's graveyard, anyone's: every object of the part from the same one.
+    ExileFromOneGraveyard,
     Discard,
     /// Remove a +1/+1 counter from it; the same permanent may be named again while it has more.
     TakePlusCounter,
@@ -65,6 +75,11 @@ pub struct W4cActcostWhat {
     /// Has the source's name (grandeur).
     pub same_name: bool,
     pub keyword: Option<Keywords>,
+    pub nontoken: bool,
+    /// Or a planeswalker ("a creature or planeswalker").
+    pub planeswalker: bool,
+    /// All of the card types set, not any of them ("an artifact creature").
+    pub all_types: bool,
 }
 
 impl W4cActcostWhat {
@@ -83,6 +98,9 @@ impl W4cActcostWhat {
         tapped: false,
         same_name: false,
         keyword: None,
+        nontoken: false,
+        planeswalker: false,
+        all_types: false,
     };
     pub const ARTIFACT: W4cActcostWhat = W4cActcostWhat {
         artifact: true,
@@ -225,6 +243,13 @@ pub enum W4cActcostEffect {
     /// `SearchTo::LpPaHold`. The search shuffles the rest at once, which nothing can tell from doing
     /// it after the cast; a card that isn't cast is shuffled in again.
     CastFoundFromLibraryFree,
+    /// "Put this card from your graveyard on top of your library."
+    PutSelfOnTopOfLibrary,
+    /// "If [the creature that entered] has greater power than this, put a +1/+1 counter on this."
+    CounterIfWeaker,
+    /// "Transform this", where "as this transforms, it becomes a copy of a creature card exiled with
+    /// it, except [the rider]", and gets a +1/+1 counter for each creature card exiled with it.
+    TransformCopyingExiled(crate::effect::W3cRider),
 }
 
 /// What `LpPbWhy::W4cActcostPick` asks. `source` is always the spell or permanent whose effect it is.
@@ -245,6 +270,8 @@ pub enum W4cActcostAsk {
     Keep,
     /// `Mode(c)`: the color (WUBRG) of the mana.
     ManaColor,
+    /// `Pick` the exiled card the source becomes a copy of.
+    CopyExiled,
 }
 
 /// A question being asked as something resolves.
@@ -261,6 +288,7 @@ enum Asked {
         to: PlayerId,
         n: i32,
     },
+    CopyExiled(crate::effect::W3cRider),
 }
 
 #[derive(Clone, Debug)]
@@ -286,6 +314,8 @@ pub struct W4cActcostState {
     held: Vec<ObjId>,
     /// The card in the library a free-cast window is open for ([`W4cActcostEffect::CastFoundFromLibraryFree`]).
     library_cast: Option<(PlayerId, ObjId)>,
+    /// Lane actcost2's part.
+    second: W4cActcost2State,
 }
 
 /// A mana payment made together with other things.
@@ -330,6 +360,7 @@ impl Game {
                     .iter()
                     .any(|a| a.w4c_actcost != W4cActcostCost::default())
         });
+        self.w4ca2_note(def); // game/w4c_actcost2.rs
     }
 
     // ---- objects that pay ----
@@ -345,6 +376,7 @@ impl Game {
             || (w.instant && t.instant)
             || (w.sorcery && t.sorcery)
             || (w.or_token && self.is_token(x));
+        let typed = self.w4ca2_typed(w, x, t, typed); // game/w4c_actcost2.rs
         typed
             && (w.subtypes.is_empty() || w.subtypes.iter().any(|s| self.has_subtype(x, s)))
             && (!w.token || self.is_token(x))
@@ -370,6 +402,10 @@ impl Game {
         match verb {
             W4cActcostVerb::ExileFromGraveyard => {
                 self.players[p].graveyard.iter().copied().filter(ok).collect()
+            }
+            W4cActcostVerb::ExileFromOneGraveyard => {
+                let graveyards = self.players.iter().flat_map(|q| q.graveyard.iter());
+                graveyards.copied().filter(ok).collect()
             }
             W4cActcostVerb::Discard => self.players[p].hand.iter().copied().filter(ok).collect(),
             _ => self
@@ -411,6 +447,7 @@ impl Game {
                 v.remove(i);
             }
         }
+        self.w4ca2_one_graveyard(part, chosen, &mut v); // game/w4c_actcost2.rs
         v
     }
 
@@ -595,6 +632,9 @@ impl Game {
                 W4cActcostVerb::Untap if field => self.untap_by_effect(x),
                 W4cActcostVerb::ReturnToHand if field => self.move_to(x, Zone::Hand),
                 W4cActcostVerb::ExileFromGraveyard if zone == Zone::Graveyard => self.move_to(x, Zone::Exile),
+                W4cActcostVerb::ExileFromOneGraveyard if zone == Zone::Graveyard => {
+                    self.move_to(x, Zone::Exile)
+                }
                 W4cActcostVerb::Discard if zone == Zone::Hand => self.move_to(x, Zone::Graveyard),
                 W4cActcostVerb::TakePlusCounter if field => self.obj_mut(x).counters -= 1,
                 _ => {}
@@ -681,6 +721,9 @@ impl Game {
     fn w4ca_bill(&self, p: PlayerId, id: ObjId, n: usize, x: u8) -> Bill {
         let mut a = self.activated_of(id, n).clone();
         let c = a.w4c_actcost;
+        if a.w4c_actcost2.x.is_some() {
+            a.mana = a.mana.with_x(x); // {X} in its mana cost
+        }
         a.mana.generic = a
             .mana
             .generic
@@ -707,12 +750,16 @@ impl Game {
                     .obj(id)
                     .attached_to
                     .is_some_and(|(e, z)| self.obj(e).zcc == z))
+            && self.w4ca2_cost_ok(p, id, a) // game/w4c_actcost2.rs
     }
 
     /// The ways to activate ability `n` of `id`, everything else about it being fine: one per first
     /// object, or for waterbend the ability itself (one per X).
     pub(super) fn w4ca_offers(&self, p: PlayerId, id: ObjId, n: usize) -> Vec<Action> {
         let c = self.activated_of(id, n).w4c_actcost;
+        if let Some(x) = self.activated_of(id, n).w4c_actcost2.x {
+            return self.w4ca2_offers(p, id, n, x); // game/w4c_actcost2.rs
+        }
         if !c.parts.is_empty() {
             let b = self.w4ca_bill(p, id, n, 0);
             return self
@@ -750,6 +797,7 @@ impl Game {
 
     fn w4ca_more(&mut self, p: PlayerId, id: ObjId, n: usize, chosen: Vec<ObjId>) {
         let parts = self.activated_of(id, n).w4c_actcost.parts;
+        let parts = self.w4ca2_parts(id, n, parts, self.w4ca.x); // game/w4c_actcost2.rs
         let options = self.w4ca_cost_objects(p, id, n, &chosen);
         if options.is_empty() {
             return self.w4ca_activate(p, id, n, chosen);
@@ -772,6 +820,9 @@ impl Game {
 
     fn w4ca_activate(&mut self, p: PlayerId, id: ObjId, n: usize, chosen: Vec<ObjId>) {
         self.w4ca.picks = chosen;
+        if self.w4ca2_has_x(id, n) {
+            return self.activate_x(p, id, n, None, self.w4ca.x); // game/w4c_actcost2.rs: X may be 0
+        }
         match self.w4ca.x {
             0 => self.activate(p, id, n, None),
             x => self.activate_x(p, id, n, None, x),
@@ -781,6 +832,10 @@ impl Game {
     /// For `Decision::PayWithObjects`: what could be picked next.
     pub(super) fn w4ca_cost_objects(&self, p: PlayerId, id: ObjId, n: usize, chosen: &[ObjId]) -> Vec<ObjId> {
         let parts = self.activated_of(id, n).w4c_actcost.parts;
+        let parts = self.w4ca2_parts(id, n, parts, self.w4ca.x); // game/w4c_actcost2.rs
+        if parts.is_empty() && self.w4ca2_has_x(id, n) {
+            return Vec::new(); // X is 0
+        }
         let b = self.w4ca_bill(p, id, n, self.w4ca.x);
         if parts.is_empty() {
             self.w4ca_bend_options(&b, chosen)
@@ -798,6 +853,7 @@ impl Game {
             return false;
         }
         let parts = self.activated_of(id, n).w4c_actcost.parts;
+        let parts = self.w4ca2_parts(id, n, parts, self.w4ca.x); // game/w4c_actcost2.rs
         let b = self.w4ca_bill(p, id, n, self.w4ca.x);
         if parts.is_empty() {
             self.w4ca_bend_rest(&b, chosen)
@@ -848,6 +904,11 @@ impl Game {
             return;
         }
         let b = self.w4ca_bill(p, id, n, 0);
+        let b = if self.w4ca2_has_x(id, n) {
+            self.w4ca_bill(p, id, n, self.w4ca.x) // game/w4c_actcost2.rs
+        } else {
+            b
+        };
         let paid = self.w4ca_paid(&b, parts, &self.w4ca.picks);
         // `None` (it can't be paid after all): the payment below fails and is rolled back.
         self.w4ca.held = self.w4ca_plan(&b, &paid).unwrap_or_else(|| {
@@ -877,6 +938,7 @@ impl Game {
             let paid = self.w4ca_paid(&b, c.parts, &picks);
             self.w4ca_perform(p, &paid);
         }
+        self.w4ca2_pay(id, n, &picks); // game/w4c_actcost2.rs
         if c.mill > 0 {
             self.mill(p, c.mill as usize);
         }
@@ -984,6 +1046,7 @@ impl Game {
             Asked::PayX(_) => W4cActcostAsk::PayX,
             Asked::Keep(_) => W4cActcostAsk::Keep,
             Asked::ManaColor { .. } => W4cActcostAsk::ManaColor,
+            Asked::CopyExiled(_) => W4cActcostAsk::CopyExiled,
         };
         let (source, player) = (k.src, k.player);
         self.w4ca.ask = Some(k);
@@ -1060,6 +1123,7 @@ impl Game {
                     .map(Action::Pick),
             ),
             Asked::ManaColor { .. } => return (0..5).map(Action::Mode).collect(),
+            Asked::CopyExiled(_) => return self.w4ca2_exiled(src).into_iter().map(Action::Pick).collect(),
         }
         v.push(Action::No);
         v
@@ -1113,6 +1177,8 @@ impl Game {
                 }
             }
             (Asked::ManaColor { .. }, _) => {}
+            (Asked::CopyExiled(rider), Action::Pick(x)) => self.w4ca2_transform(src, Some(x), rider),
+            (Asked::CopyExiled(_), _) => {}
         }
     }
 
@@ -1247,6 +1313,21 @@ impl Game {
                 for to in self.players_for(item, legal, crate::effect::Who::TargetPlayer(slot)) {
                     let n = item.amount * i32::from(n);
                     self.w4ca_question(new(Asked::ManaColor { to, n }));
+                }
+            }
+            W4cActcostEffect::PutSelfOnTopOfLibrary => {
+                if self.obj(src).zone == Zone::Graveyard && self.still_same_source(item) {
+                    self.move_to(src, Zone::Library);
+                }
+            }
+            W4cActcostEffect::CounterIfWeaker => self.w4ca2_counter_if_weaker(item),
+            W4cActcostEffect::TransformCopyingExiled(rider) => {
+                if self.w4ca2_can_transform(item) {
+                    match self.w4ca2_exiled(src)[..] {
+                        [] => self.w4ca2_transform(src, None, rider),
+                        [one] => self.w4ca2_transform(src, Some(one), rider),
+                        _ => self.w4ca_question(new(Asked::CopyExiled(rider))),
+                    }
                 }
             }
             W4cActcostEffect::CastFoundFromLibraryFree => {

@@ -746,6 +746,9 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     def.lp_pa.kindred = o.type_line.contains("Kindred") || o.type_line.contains("Tribal");
     def.phyrexian = phyrexian;
     def.mana_ext.phyrexian_hybrid = phyrexian_hybrid;
+    // Which kind its own counters are (lane actcost2, bolt-core game/w4c_actcost2.rs).
+    def.lp_pb.w4c_actcost2.other_kind =
+        bolt_core::w4c_actcost2_other_kind(o.oracle_text.as_deref().unwrap_or(""));
     // An Omen's spell half: its lines must be claimed too, written "Omen: <line>" in the script.
     if let Some(face) = &o.omen {
         rest.extend(
@@ -1369,6 +1372,7 @@ mod tests {
             scripts::W4_U19_SCRIPTED,
             scripts::W4_U20_SCRIPTED,
             scripts::W4_C_ACTCOST_SCRIPTED,
+            scripts::W4_C_ACTCOST2_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,

@@ -15657,6 +15657,7 @@ impl Game {
                         && !a.x_from_victim_mana_value // Kozilek: checked per discard below
                         && !a.grow_sacrifice_x_artifacts // Ruthless Technomancer: checked per X below
                         && !a.w3c_h.takes_x() // game/w3c_h.rs: checked per X below
+                        && a.w4c_actcost2.x.is_none() // game/w4c_actcost2.rs: checked per X below
                         && (a.mana.x == 0 || a.tap_x_untapped_tokens || a.ability.targets_exactly_x)
                         && !self.trigger_can_target(
                             &StackItem {
@@ -16215,6 +16216,7 @@ impl Game {
         let mut item = item;
         if self.w4ca.on {
             item.amount = self.w4ca_amount(id, n).unwrap_or(0); // game/w4c_actcost.rs
+            item.extra = self.w4ca2_extra(id, n, item.extra); // game/w4c_actcost2.rs
         }
         self.w3cp_equip_target(&mut item); // the commander chosen (game/w3c_p.rs)
         if let (true, Some(v)) = (self.activated_of(id, n).amount_from_victim_toughness, victim) {
@@ -17633,6 +17635,9 @@ impl Game {
         self.obj_mut(c).attacks_turn = (turn, if t == turn { n.saturating_add(1) } else { 1 });
         if !self.attacked_creatures_this_turn.contains(&c) {
             self.attacked_creatures_this_turn.push(c);
+        }
+        if self.w4ca.on {
+            self.w4ca2_attacked(c); // game/w4c_actcost2.rs
         }
         if self.is_decayed(c) {
             self.obj_mut(c).sacrifice_end_combat = true; // decayed (CR 702.147)
@@ -19626,6 +19631,7 @@ impl Game {
             && a.blight == 0
             && !a.lpq_remove_plus_counter_from_yours
             && a.w4c_actcost == w4c_actcost::W4cActcostCost::default() // game/w4c_actcost.rs
+            && a.w4c_actcost2 == w4c_actcost::W4cActcost2Cost::default() // game/w4c_actcost2.rs
             && a.w3c_h == crate::card::W3cHCost::default()
     }
 

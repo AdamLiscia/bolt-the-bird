@@ -9441,6 +9441,8 @@ pub struct W3cWhich {
     /// `Some(true)`: you control it; `Some(false)`: an opponent does.
     pub yours: Option<bool>,
     pub subtype: Option<&'static str>,
+    /// "If it has greater power than this" (lane actcost2): than the ability's source.
+    pub w4c_stronger: bool,
 }
 
 impl W3cWhich {
@@ -9453,6 +9455,7 @@ impl W3cWhich {
         legendary: false,
         yours: None,
         subtype: None,
+        w4c_stronger: false,
     };
     /// "Another nontoken creature you control".
     pub const YOUR_OTHER_NONTOKEN_CREATURE: W3cWhich = W3cWhich {
