@@ -238,6 +238,84 @@ fn can(g: &Game, a: Action) -> bool {
 #[test]
 fn every_lane_w3_d7_card_is_supported() {
     // Parked, with what each is missing:
+    // Tidus, Yuna's Guardian: nothing keeps the second target creature different from the first; no batched "creatures with counters deal combat damage" trigger.
+    // Dodgy Jalopy: no power scale on the greatest mana value among your creatures; no scavenge.
+    // The Eleventh Doctor: no "exile a card from your hand with time counters equal to its mana value and give it suspend".
+    // The Master, Gallifrey's End: no "dying nontoken artifact creature" exile-then-villainous-choice (4 life or a copy token).
+    // Branch of Vitu-Ghazi: no two mana of one chosen color that stays through steps and phases.
+    // Junktown: token needed: "Junk", colorless Junk artifact, "{T}, Sacrifice this token: Exile the top card of your library. You may play that card this turn. Activate only as a sorcery."
+    // Galazeth Prismari: no grant to your artifacts of an any-color mana ability restricted to instants and sorceries.
+    // Geometric Nexus: no "remove all charge counters" cost giving X, and no counters equal to the cast spell's mana value.
+    // Eye of Duskmantle: cards surveilled this turn aren't tracked, nor cast from the graveyard for life.
+    // Varina, Lich Queen: no "discard that many, gain that much life" after an attack count; no "exile two cards from your graveyard" cost.
+    // Lily Bowen, Raging Grandma: no "double its counters, or remove all but one and gain life" by its power.
+    // Ravenous Slime: the exile-instead-of-dying replacement puts no counters (that creature's power) on the source.
+    // Loyal Retainers: `legendary_only` isn't checked for graveyard targets.
+    // Izzet Generatorium: no "that many plus one" energy replacement; energy paid or lost this turn isn't tracked.
+    // Gluttonous Troll: no "sacrifice another nonland permanent" cost where the player names it.
+    // Martok, Hero of the Empire: no "up to X targets" with X the opponents attacked this turn.
+    // Gorma, the Gullet: no enters-with-counters per creature that died under your control this turn.
+    // Ancient Stirrings: no colorless-card `Pick` for a look at the top cards.
+    // Neyam Shai Murad: no exchange of graveyard cards with the damaged player (they return one, then choose one of yours).
+    // Arvinox, the Mind Flail: permanents you control but don't own aren't counted; no bottom-card face-down exile you may cast from.
+    // Jedit Ojanen of Efrava: token needed: "Cat Warrior", green Cat Warrior creature 2/2, forestwalk.
+    // Become the Pilot: no "can't be blocked unless it's attacking its owner".
+    // The Guardian of Forever: no nontoken restriction on the sacrifice cost, nor that card's return to its owner at the next end step.
+    // Trial of a Time Lord: no innocent-or-guilty vote that bottoms the cards exiled with the source.
+    // Foreboding Steamboat: no "each player chooses two nontoken, non-Vehicle creatures" exile until the source leaves.
+    // Belt of Giant Strength: no equip cost reduced by the target's power.
+    // Helbrute: no graveyard cast by exiling another creature card.
+    // Be'lakor, the Dark Master: "another [subtype] you control enters" doesn't carry the entering permanent, and `SubtypeYouControlEnters`, which does, also triggers on Be'lakor itself.
+    // Kefnet the Mindful: no "can't attack or block unless you have seven or more cards in hand".
+    // Titans' Vanguard: no +1/+1 counter on each colorless creature you control.
+    // Rooting Moloch: no "card with a cycling ability" target filter.
+    // HELIOS One: no "Pay X {E}" cost with a target of mana value X.
+    // Reinterpret: the free cast from hand can't be limited by the countered spell's mana value.
+    // Mandate of Peace: no "end the combat phase".
+    // Manascape Refractor: no "has all activated abilities of all lands on the battlefield".
+    // Sanctum of Eternity: no "commander you own" target filter (`commander_unless_sorcery_timing` lets any creature through in your main phase).
+    // Overclocked Electromancer: no "you may pay {E}" on a trigger, and excess damage to the creature isn't given to the trigger.
+    // Concord with the Kami: no "if you control an enchanted creature" or "an equipped creature" effect gate, and no target with a counter of any kind.
+    // Council of Reeds: `no_legend_rule` covers all your permanents, not only creatures.
+    // U.S.S. Stargazer, Here and There: no attacking token exiled at end of combat; token needed: "Spacecraft Illusion", colorless Spacecraft Illusion artifact creature 4/3, flying.
+    // Amy Pond: no removal of time counters from a suspended card equal to the damage.
+    // In the Darkness Bind Them: token needed: "Wraith", black Wraith creature 3/3, menace.
+    // Arahbo, Roar of the World: no eminence trigger at the beginning of combat, and no pay-to-pump of an attacking Cat by its power.
+    // Dreamtail Heron: no mutate.
+    // Game Over: no cost reduction for a player at half their starting life or less.
+    // Balan, Wandering Knight: no "two or more Equipment attached" condition, and no "attach all Equipment you control".
+    // Slinn Voda, the Rising Deep: no "return all creatures except [subtypes]".
+    // Jenny Flint: no training, and nothing keeps the sacrifice trigger to one for a permanent that is both a Clue and a Food.
+    // Undead Alchemist: no mill instead of Zombie combat damage, and no trigger on a creature card milled by an opponent.
+    // Foot Chopper: token needed: "Ninja", black Ninja creature 1/1; also no "sacrifice equipped creature, draw its power".
+    // Expel the Interlopers: no number chosen as the spell resolves.
+    // Scrabbling Claws: no "target player exiles a card from their graveyard" of that player's choice.
+    // Biogenic Ooze: token needed: "Ooze", green Ooze creature 2/2.
+    // Genestealer Patriarch: no infection counters.
+    // Eight-and-a-Half-Tails: no "becomes white until end of turn" for a target spell or permanent.
+    // Strata Scythe: no library search that imprints a land, nor a scale on lands with that name.
+    // Ray of Command: no "when you lose control of the creature, tap it".
+    // Uyo, Silent Prophet: no "return two lands you control" cost (only one).
+    // Double Vision: no "first instant or sorcery spell each turn" trigger.
+    // Shielding Plax: hexproof on the enchanted creature protects from its controller's opponents, not from the Aura controller's opponents.
+    // Kaima, the Fractured Calm: no goad of creatures enchanted by your Auras, nor a count of those goaded.
+    // Strength of the Tajuru: {X} and multikicker can't both be chosen for one cast.
+    // Earth-Cult Elemental: no d20 results table with sacrifices.
+    // Mishra, Eminent One: no copy token renamed Mishra's Warform that is also a 4/4 Construct artifact creature.
+    // Heart-Shaped Herb: no "prevent 1 of that damage" from opponents' sources, nor the sacrifice-and-return with counters.
+    // Vengeful Regrowth: token needed: "Plant Warrior", green Plant Warrior creature 4/2, reach; also no count of the cards returned.
+    // Zndrsplt's Judgment: friend or foe exists only for Khorvath's Fury.
+    // Szarel, Genesis Shepherd: no +1/+1 counters on a target equal to the source's power.
+    // Grave Scrabbler: no "if its madness cost was paid" condition.
+    // Ashad, the Lone Cyberman: no casualty grant to the first nonlegendary artifact spell each turn.
+    // Janice Rand, Essential Aide: the "commander enters or attacks" trigger doesn't carry that commander.
+    // Ring of Valkas: no "if equipped creature is red" gate on an effect, nor a counter on the equipped creature by its upkeep trigger.
+    // Gatewatch Beacon: no move of a loyalty counter from the source onto the entering planeswalker.
+    // Inferno Project: no enters-with-counters equal to a total mana value in your graveyard.
+    // Repeated Reverberation: no "when you next cast or activate" that also covers loyalty abilities and copies twice.
+    // Archipelagore: no mutate.
+    // Feral Ghoul: rad counters are a fixed number, not the source's power.
+    // Aetherwind Basker: no energy for each creature you control.
     for name in bolt_cards::scripts::W3_D7_SCRIPTED {
         supported(name);
     }
