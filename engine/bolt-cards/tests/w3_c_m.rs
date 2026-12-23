@@ -228,7 +228,6 @@ fn advance_to_attacks(g: &mut Game) {
 fn every_lane_w3_c_m_card_is_supported() {
     // Parked, one line per card (the power-up ability itself is ready):
     // White Tiger, Ava Ayala: [needs:token=The Tiger God, legendary 4/4 green Cat God creature, "The Tiger God can't be blocked by more than one creature."] everything else exists
-    // Pet Avengers: [needs:token=3/2 white Hero creature with vigilance] everything else exists
     // Ultron Drone: [needs:token=2/2 colorless Robot Villain artifact creature] everything else exists
     for name in bolt_cards::scripts::W3_C_M_SCRIPTED {
         supported(name);
@@ -997,4 +996,24 @@ fn nick_fury() {
     settle(&mut g);
     assert_eq!(g.players[0].library.len(), size);
     assert!(g.obj(hero).zone == Zone::Library && g.obj(equipment).zone == Zone::Library);
+}
+
+#[test]
+fn pet_avengers() {
+    let (g, c) = both("Pet Avengers", 7, 3, 1);
+    assert!(pt(&g, c) == (5, 5) && has(&g, c, Keywords::REACH));
+    let heroes = tokens(&g, 0, "Hero");
+    assert_eq!((heroes.len(), tokens(&g, 1, "Hero").len()), (1, 0));
+    let hero = heroes[0];
+    assert!(pt(&g, hero) == (3, 2) && has(&g, hero, Keywords::VIGILANCE));
+    assert_eq!(g.colors_of(hero), [true, false, false, false, false]);
+    // Blinked in response: the new creature gets no counter, and the token is still made.
+    let mut g = game_with(2, 10);
+    let c = put(&mut g, 0, "Pet Avengers");
+    let blink = hand(&mut g, 0, "Cloudshift");
+    act(&mut g, Action::Activate(c, 0));
+    act(&mut g, Action::Cast(blink));
+    run(&mut g, pick(t(c)));
+    assert_eq!((counters(&g, c), tokens(&g, 0, "Hero").len()), (0, 1));
+    assert!(offers(&g, c));
 }

@@ -171,6 +171,17 @@ pub fn script(name: &str) -> Option<Script> {
                 power_up(d, "{W}{U}{B}{R}{G}", no_target(effects));
             },
         ),
+        "Pet Avengers" => s(
+            &["Power-up — {6}{G}: Put a +1/+1 counter on this creature and create a 3/2 white Hero creature token with vigilance."],
+            |d, t| {
+                let hero = Effect::CreateToken {
+                    who: Who::You,
+                    def: t.grown("hero_3_2_white_vigilance"),
+                    n: 1,
+                };
+                power_up(d, "{6}{G}", no_target(vec![put!(1), hero]));
+            },
+        ),
         _ => None,
     }
 }
@@ -197,4 +208,5 @@ pub const W3_C_M_SCRIPTED: &[&str] = &[
     "Thanos, the Mad Titan",
     "Loki Laufeyson",
     "Nick Fury, Agent of S.H.I.E.L.D.",
+    "Pet Avengers",
 ];
