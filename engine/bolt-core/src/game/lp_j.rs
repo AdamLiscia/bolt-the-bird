@@ -41,7 +41,7 @@ impl Game {
                 }
             }
             LpJEffect::CreateTokensPerKindCounter { def } => {
-                for _ in 0..self.obj(src).kind_counters.max(0) {
+                for _ in 0..self.w4bugs2_kind_counters(item).max(0) {
                     self.create_token(p, def);
                 }
             }
@@ -52,9 +52,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.is_token(c))
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             LpJEffect::DestroyAllCreaturesNoRegenTokenPerDestroyed { def } => {
                 let all: Vec<(ObjId, PlayerId)> = self
@@ -65,9 +63,9 @@ impl Game {
                     .map(|c| (c, self.obj(c).controller))
                     .collect();
                 let mut made = [0u32; crate::game::MAX_SEATS];
+                let gone = self.w4bugs18_destroy_all(all.iter().map(|e| e.0).collect(), false);
                 for (c, q) in all {
-                    self.destroy_no_regen(c);
-                    if self.obj(c).zone != Zone::Battlefield {
+                    if gone.contains(&c) {
                         made[q] += 1;
                     }
                 }

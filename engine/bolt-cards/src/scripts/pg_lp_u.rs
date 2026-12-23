@@ -127,6 +127,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Finale of Eternity" => s(
             &["Destroy up to three target creatures with toughness X or less. If X is 10 or more, return all creature cards from your graveyard to the battlefield."],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 let small = Filter { lpu_toughness_at_most_x: true, ..CREATURE };
                 let effects = vec![
                     Effect::Destroy(0),

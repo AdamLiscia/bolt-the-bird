@@ -1179,13 +1179,9 @@ impl Game {
             W3cAEffect::Destroy(on) => {
                 let hit = self.w3ca_on(on, &at);
                 let notes: Vec<W3cAMoved> = hit.iter().map(|&x| self.w3ca_note(x, &at)).collect();
+                let gone = self.w4bugs18_destroy_all(hit, true);
                 for m in notes {
-                    let zcc = self.obj(m.id).zcc;
-                    if self.obj(m.id).zone != Zone::Battlefield {
-                        continue; // an earlier one took it along
-                    }
-                    self.destroy(m.id);
-                    if self.obj(m.id).zcc != zcc {
+                    if gone.contains(&m.id) {
                         self.w3ca.moved.push(m);
                     }
                 }
@@ -1235,9 +1231,13 @@ impl Game {
 
     fn w3ca_exile(&mut self, hit: Vec<ObjId>, at: &At) {
         let notes: Vec<W3cAMoved> = hit.iter().map(|&x| self.w3ca_note(x, at)).collect();
-        for m in notes {
-            let zcc = self.obj(m.id).zcc;
-            self.move_to(m.id, Zone::Exile);
+        let were: Vec<u32> = notes.iter().map(|m| self.obj(m.id).zcc).collect();
+        self.w4bugs18_exile_all(hit);
+        for (m, zcc) in notes.into_iter().zip(were) {
+            // A card that wasn't on the battlefield.
+            if self.obj(m.id).zcc == zcc && self.obj(m.id).zone != Zone::Battlefield {
+                self.move_to(m.id, Zone::Exile);
+            }
             if self.obj(m.id).zcc != zcc {
                 self.w3ca.moved.push(m);
             }
@@ -1450,10 +1450,9 @@ impl Game {
                     .filter(|&x| self.w3ca_now(x, stat, &at) <= n)
                     .collect();
                 let notes: Vec<W3cAMoved> = hit.iter().map(|&x| self.w3ca_note(x, &at)).collect();
+                let gone = self.w4bugs18_return_all(hit);
                 for m in notes {
-                    let zcc = self.obj(m.id).zcc;
-                    self.move_to(m.id, Zone::Hand);
-                    if self.obj(m.id).zcc != zcc {
+                    if gone.contains(&m.id) {
                         self.w3ca.moved.push(m); // "returned this way"
                     }
                 }

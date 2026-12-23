@@ -95,6 +95,9 @@ pub use effect::{LpEEffect, LpSEffect, MpPaEffect, OneTypeMana, S13Effect, S15Ef
 pub use effect::{LpPaCount, LpPaEffect};
 pub use effect::{W3cBAct, W3cBCond, W3cBEffect, W3cBWho};
 pub use effect::{W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds, W3cHSet, W3cHWhen};
+pub use effect::{
+    W4cMassAct, W4cMassCards, W4cMassCmp, W4cMassEffect, W4cMassKind, W4cMassNum, W4cMassTest, W4cMassWho,
+};
 pub use game::mp_md::SecretChoice;
 pub use game::w3c_d::{
     W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents,

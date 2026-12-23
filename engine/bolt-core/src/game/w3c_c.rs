@@ -1477,7 +1477,8 @@ impl Game {
             _ => None,
         };
         let as_spell = self.obj(card).zone == Zone::Stack;
-        let own = self.obj(card).def;
+        // Its card: a clone that chose to copy a card with a [`W3cEnter`] is asked again as that.
+        let own = self.obj(card).printed_def.unwrap_or(self.obj(card).def);
         if let Some(of) = of {
             let (def, form) = self.w3cc_copy_of(of, false, true, Some(e.rider), None);
             self.w3cc.on = true;

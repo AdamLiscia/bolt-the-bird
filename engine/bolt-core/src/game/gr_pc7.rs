@@ -226,11 +226,7 @@ impl Game {
             GrowPcEffect::BounceNonlandTargetPlayerControls(slot) => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
                     let theirs: Vec<ObjId> = self.permanents(q).filter(|&x| !self.types_of(x).land).collect();
-                    for x in theirs {
-                        if self.obj(x).zone == Zone::Battlefield {
-                            self.move_to(x, Zone::Hand);
-                        }
-                    }
+                    self.w4bugs18_return_all(theirs);
                 }
             }
             GrowPcEffect::CasualtyCopy => {
@@ -1001,7 +997,8 @@ impl Game {
     /// the original instances (`before..end`) are copied, not another doubler's copies.
     pub(super) fn grpc7_dying_triggers_again(&mut self, before: usize, end: usize) {
         let mut extra = Vec::new();
-        for t in &self.triggered[before..end] {
+        for i in before..end {
+            let t = self.triggered[i].clone();
             if !matches!(t.kind, StackKind::Trigger(_)) {
                 continue;
             }
@@ -1010,6 +1007,7 @@ impl Game {
             let creature = self.types_of(s).creature || self.def_of(s).types.creature;
             if k > 0 && creature {
                 for _ in 0..k {
+                    self.w4bugs2_triggers_again(i); // "only once each turn"
                     extra.push(t.clone());
                 }
             }
@@ -1096,7 +1094,7 @@ impl Game {
     }
 
     /// Creature `id` was sacrificed: Zodiark's "Whenever a player sacrifices another creature".
-    pub(super) fn grpc7_sacrificed(&mut self, id: ObjId) {
+    pub(super) fn grpc7_sacrificed(&mut self, id: ObjId, p: PlayerId) {
         if !self.types_of(id).creature && !self.def_of(id).types.creature {
             return;
         }
@@ -1117,6 +1115,9 @@ impl Game {
                 });
             }
         }
+        self.w4cb6_fire(id, p, |w, _, own| {
+            w == When::GrPcPlayerSacrificesAnotherCreature && !own
+        });
     }
 
     /// Endrek Sahr's state trigger (CR 603.8): seven or more Thrulls, unless it's waiting or on the

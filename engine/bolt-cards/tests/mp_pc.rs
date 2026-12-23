@@ -801,6 +801,9 @@ fn each_opponent_drains_and_pings_hit_all_three_opponents() {
         cast_mode(&mut g, c, None, &mut first);
         let d = deltas(&before, &life(&g));
         assert!(d[1] > 0 && d[1] == d[2] && d[2] == d[3], "{perm}: {d:?}");
+        if perm == "Zulaport Cutthroat" {
+            assert_eq!(d[1], 2, "itself and the Bears that died with it (CR 603.10a)");
+        }
     }
     // Activated: "{T}: This creature deals 1 damage to each opponent."
     for perm in ["Blisterspit Gremlin", "Thermo-Alchemist", "Unruly Catapult"] {

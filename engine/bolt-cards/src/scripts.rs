@@ -3936,6 +3936,29 @@ fn may(d: &mut CardDef, when: When, targets: Vec<Filter>, effects: Vec<Effect>) 
     });
 }
 
+/// "Sacrifice this. If you do / When you do, <then>", with "you may" if `may`: `then` only follows if
+/// the source was still there, yours, and sacrificed (CR 608.2c, 603.12; core lane bugs10).
+fn sacrifice_this_if_you_do(may: bool, then: Vec<Effect>) -> Effect {
+    use bolt_core::effect::{W3cBAct, W3cBEffect, W3cBWho};
+    let (who, act) = (W3cBWho::You, W3cBAct::SacrificeSource);
+    let then: &'static [Effect] = then.leak();
+    Effect::LaneW3cB(if may {
+        W3cBEffect::May {
+            who,
+            act,
+            then,
+            otherwise: &[],
+        }
+    } else {
+        W3cBEffect::Must {
+            who,
+            act,
+            then,
+            otherwise: &[],
+        }
+    })
+}
+
 /// A Siege battle (CR 310) with this printed defense: the reminder text's "When it's defeated,
 /// exile it, then cast it transformed" as its trigger (cast it free, or don't).
 fn siege_battle(d: &mut CardDef, defense: i32) {
@@ -4513,6 +4536,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_casting::script(name))
         .or_else(|| w4_c_suspend::script(name))
         .or_else(|| w4_c_fill5::script(name))
+        .or_else(|| w4_c_mass::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4988,6 +5012,8 @@ mod w4_c_suspend;
 pub use w4_c_suspend::W4_C_SUSPEND_SCRIPTED;
 mod w4_c_fill5;
 pub use w4_c_fill5::W4_C_FILL5_SCRIPTED;
+mod w4_c_mass;
+pub use w4_c_mass::W4_C_MASS_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -5627,7 +5653,10 @@ fn script_core(name: &str) -> Option<Script> {
         ),
         "Run Away Together" => s(
             &["Choose two target creatures controlled by different players. Return those creatures to their owners' hands."],
-            |d, _| spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]),
+            |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
+                spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bounce(0), Effect::Bounce(1)]);
+            },
         ),
         "Goldvein Pick" => s(
             &[
@@ -6473,7 +6502,7 @@ fn script_core(name: &str) -> Option<Script> {
                 d.activated.push(Activated {
                     mana: ManaCost::parse("{G}{U}").expect("cost"),
                     tap: true,
-                    ability: up_to(vec![f, f], vec![Effect::DoubleCounters(0), Effect::DoubleCounters(1)]),
+                    ability: up_to(vec![f, f], vec![Effect::DoubleEachCounter(0), Effect::DoubleEachCounter(1)]),
                     ..Activated::default()
                 });
             },
@@ -8043,6 +8072,7 @@ fn script_core(name: &str) -> Option<Script> {
                 "Omen: Draw three cards, then discard a card.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 let other = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, other: true, ..Filter::ANY };
                 d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![other, other], vec![Effect::Bounce(0), Effect::Bounce(1)]) });
                 omen(d, Ability::new(vec![], vec![draw(3), discard(1)]));
@@ -8883,6 +8913,7 @@ mod one_script_per_card {
             ("w4_c_casting", W4_C_CASTING_SCRIPTED),
             ("w4_c_suspend", W4_C_SUSPEND_SCRIPTED),
             ("w4_c_fill5", W4_C_FILL5_SCRIPTED),
+            ("w4_c_mass", W4_C_MASS_SCRIPTED),
         ]
     }
 

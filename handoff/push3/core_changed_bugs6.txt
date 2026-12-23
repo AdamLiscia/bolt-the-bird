@@ -12,11 +12,72 @@ Ghostblade Eidolon	BUGS6: cast bestowed, an Aura spell for its cost and its mana
 Nighthowler	BUGS6: cast bestowed, an Aura spell for its cost and its mana
 Springheart Nantuko	BUGS6: cast bestowed, an Aura spell for its cost and its mana
 
+# 9c120fa1: the taxes, discounts and mana that differ for a bestowed spell. Every such game has a live bestow
+# card, named above.
+@needs	Boon Satyr;Chromanticore;Ghostblade Eidolon;Nighthowler;Springheart Nantuko	BUGS6: cast bestowed, an Aura spell and no creature spell for its cost and its mana	Danitha Capashen, Paragon;Hero of Iroas;Transcendent Envoy;Codsworth, Handy Helper;Thalia, Guardian of Thraben;Thalia, the Survivor;Geist of Saint Thalia;Lyse Hext;Valeria Richards, Precocious;Nardole, Resourceful Cyborg;Animar, Soul of Elements;Nylea, Keen-Eyed;The Sibsig Ceremony;Goreclaw, Terror of Qal Sisma;Ezzaroot Channeler;Conduit of Ruin;Radagast of Rhosgobel;Shadow in the Warp;Doran, Besieged by Time;Momo, Friendly Flier;Watcher of the Spheres;Warden of Evos Isle;Vizier of the Menagerie;Bontu's Monument;Hazoret's Monument;Kefnet's Monument;Oketra's Monument;Rhonas's Monument;Herald's Horn;Urza's Incubator;Cavern of Souls;Unclaimed Territory;Secluded Courtyard;Eclipsed Realms;Ancient Ziggurat;Beastcaller Savant;Herd Heirloom;Humble Naturalist;Mudflat Village;Castle Garenbrig;Food Chain;Somberwald Sage;Shaman of Forgotten Ways;Gwenna, Eyes of Gaea;Helga, Skittish Seer
+
 # b3fc5f70: a copy isn't cast (CR 707.10).
 Unbreakable Formation	BUGS6: a copy has no addendum
 
 # da0c8f9e: whichever creatures have no flying as blocks are declared (CR 611.2c).
 Sundering Eruption // Volcanic Fissure	BUGS6: creatures that enter or gain flying later count too
 
-# eeec8def: leaving looks back in time (CR 603.10a).
-Skittering Precursor	BUGS6: sees itself and what is sacrificed with it
+# eeec8def and later: what is sacrificed in one event sees itself and the rest (CR 603.10a), in any order.
+Skittering Precursor	BUGS6: sees itself sacrificed, and what goes with it
+Korvold, Fae-Cursed King	BUGS6: sees itself sacrificed, and what goes with it
+Scavenger's Talent	BUGS6: sees itself sacrificed, and what goes with it
+Savra, Queen of the Golgari	BUGS6: sees itself sacrificed, and what goes with it
+Tolls of War	BUGS6: sees itself sacrificed, and what goes with it
+Evin, Waterdeep Opportunist	BUGS6: sees itself sacrificed, and what goes with it
+# These two trigger, though nothing is left to get the counter.
+Juri, Master of the Revue	BUGS6: sees itself sacrificed, and what goes with it
+Ravenous Squirrel	BUGS6: sees itself sacrificed, and what goes with it
+# "Another": not themselves, but what goes with them.
+Zhao, Ruthless Admiral	BUGS6: sees what is sacrificed with it
+Pirate Peddlers	BUGS6: sees what is sacrificed with it
+Sandbender Scavengers	BUGS6: sees what is sacrificed with it
+Lightless Evangel	BUGS6: sees what is sacrificed with it
+Mazirek, Kraul Death Priest	BUGS6: sees what is sacrificed with it
+Zodiark, Umbral God	BUGS6: sees what is sacrificed with it
+Thraximundar	BUGS6: sees what is sacrificed with it
+# The other sacrifice triggers, by the same rule.
+Mayhem Devil	BUGS6: sees what is sacrificed with it
+Martha Jones	BUGS6: sees what is sacrificed with it
+Bloodroot Apothecary	BUGS6: sees what is sacrificed with it
+Nuka-Cola Vending Machine	BUGS6: sees what is sacrificed with it
+Eloise, Nephalia Sleuth	BUGS6: sees what is sacrificed with it
+Biotech Specialist	BUGS6: sees what is sacrificed with it
+Experimental Confectioner	BUGS6: sees what is sacrificed with it
+Scouring Swarm	BUGS6: sees what is sacrificed with it
+Rapacious Guest	BUGS6: sees what is sacrificed with it
+Camellia, the Seedmiser	BUGS6: sees what is sacrificed with it
+Hearthhull, the Worldseed	BUGS6: sees what is sacrificed with it
+Jenny Flint	BUGS6: sees what is sacrificed with it
+Mirkwood Bats	BUGS6: sees what is sacrificed with it
+It That Betrays	BUGS6: sees what is sacrificed with it
+Graf Mole	BUGS6: sees what is sacrificed with it
+Ulvenwald Mysteries	BUGS6: sees what is sacrificed with it
+Fleeting Memories	BUGS6: sees what is sacrificed with it
+Daring Sleuth // Bearer of Overwhelming Truths	BUGS6: sees what is sacrificed with it
+Moonstone Eulogist	BUGS6: sees what is sacrificed with it
+Crime Novelist	BUGS6: sees what is sacrificed with it
+Thorough Investigation	BUGS6: sees what is sacrificed with it
+Malik, Grim Manipulator	BUGS6: sees what is sacrificed with it
+Tireless Tracker	BUGS6: sees what is sacrificed with it
+Tergrid, God of Fright // Tergrid's Lantern	BUGS6: sees what is sacrificed with it
+Captain Lannery Storm	BUGS6: sees what is sacrificed with it
+# "Only once each turn" holds for an ability whose permanent has left since it triggered.
+@text	[Tt]his ability triggers only once each turn	BUGS6: once each turn, also after its permanent left
+# Sacrifices for one effect or cost, by one player or several, are one event: all are chosen first, then leave together.
+@text	[Ee]ach (other )?(player|opponent) sacrifices	BUGS6: the players' sacrifices are one event
+@text	[Ss]acrifices? (two|three|four|five|six|seven|eight|ten|thirteen|X|any number of|half|one or more|up to)\b	BUGS6: several sacrifices are one event
+Dread Return	BUGS6: several sacrifices are one event
+God-Eternal Bontu	BUGS6: several sacrifices are one event
+Liliana, Dreadhorde General	BUGS6: several sacrifices are one event
+Crackling Doom	BUGS6: several sacrifices are one event
+Plaguecrafter	BUGS6: several sacrifices are one event
+Plumb the Forbidden	BUGS6: several sacrifices are one event
+Make an Example	BUGS6: several sacrifices are one event
+Zurgo, Thunder's Decree	BUGS6: what can't be sacrificed isn't offered, sacrificed or paid with
+Hithlain Rope	BUGS6: what can't be sacrificed isn't offered, sacrificed or paid with
+@needs	Sigarda, Host of Herons	BUGS6: what can't be sacrificed isn't offered, sacrificed or paid with	Mogis, God of Slaughter

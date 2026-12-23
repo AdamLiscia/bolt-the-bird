@@ -134,10 +134,10 @@ earthbend_return(d);
 let fx = vec![damage(2, Recipient::Target(0)), Effect::Discard { who: Who::TargetPlayer(0), n: 2 }];
 spell(d, vec![Filter::PLAYER], fx);
 }),
-// Firebending 2 as Ozai, the Phoenix King's. Zhao himself has left as he's sacrificed, so "another" holds.
+// Firebending 2 as Ozai, the Phoenix King's.
 "Zhao, Ruthless Admiral" => s(&["Firebending 2", "Whenever you sacrifice another permanent, creatures you control get +1/+0 until end of turn."], |d, _| {
 on(d, When::Attacks, vec![], vec![Effect::AddMana { color: Color::Red, n: 2 }]);
-on(d, When::YouSacrifice, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 0 }]);
+on(d, When::YouSacrificeAnother, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 0 }]);
 }),
 "Curious Farm Animals" => s(&["When this creature dies, you gain 3 life.", "{2}, Sacrifice this creature: Destroy up to one target artifact or enchantment."], |d, _| {
 on(d, When::Dies, vec![], vec![Effect::GainLife { who: Who::You, n: 3 }]);

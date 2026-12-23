@@ -122,6 +122,7 @@ pub fn script(name: &str) -> Option<Script> {
             d.activated[n].sacrifice_self = true;
         }),
         "Numot, the Devastator" => s(&["Whenever Numot deals combat damage to a player, you may pay {2}{R}. If you do, destroy up to two target lands."], |d, _| {
+            d.mana_ext.w4c_bugs18.leaves_at_once = true;
             let land = Filter { players: false, creatures: false, planeswalkers: false, lands: true, ..Filter::ANY };
             let pay = Effect::MayPay(ManaCost::parse("{2}{R}").expect("cost"));
             d.triggers.push(Trigger {

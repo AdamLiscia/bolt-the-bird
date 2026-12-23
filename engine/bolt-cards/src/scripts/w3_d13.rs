@@ -127,6 +127,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Rampaging War Mammoth" => s(
             &["Cycling {X}{2}{R}", "When you cycle this card, destroy up to X target artifacts."],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 let n = activated(d, "{X}{2}{R}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
                 const UP_TO: u8 = 12;

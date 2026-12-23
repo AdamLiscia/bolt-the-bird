@@ -598,9 +598,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).creature && self.obj(x).tapped)
                     .collect();
-                for x in tapped {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(tapped, true);
             }
             LpPbEffect::GrowRevealTopLandTappedElseDraw => {
                 if let Some(&top) = self.players[p].library.last() {
@@ -943,7 +941,7 @@ impl Game {
             }
             LpPbEffect::ActivePlayerSacrificesCreatureOrDamage(n) => {
                 let a = self.active;
-                if self.creatures(a).next().is_some() {
+                if self.creatures(a).any(|c| !self.cant_be_sacrificed(c)) {
                     self.ask(
                         a,
                         Decision::LpPbAsk {
@@ -1222,6 +1220,7 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
                 LpPbWhy::W4cSuspend(k) => self.w4c_suspend_decide(player, k, a), // game/w4c_suspend.rs
                 LpPbWhy::W4cRestrictPick(_) => self.w4rs_decide(a), // game/w4c_restrict.rs
+                LpPbWhy::W4cMassOddOrEven => self.w4cmass.chosen_odd = Some(a == Action::Mode(1)),
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::GrowCounterOnto => {
@@ -1244,9 +1243,7 @@ impl Game {
                             }
                         })
                         .collect();
-                    for x in doomed {
-                        self.destroy(x);
-                    }
+                    self.w4bugs18_destroy_all(doomed, true);
                 }
                 LpPbWhy::GrowTalentSacrifice => match a {
                     Action::Pick(c) => {
@@ -1261,12 +1258,8 @@ impl Game {
                                 },
                             );
                         } else {
-                            for c in std::mem::take(&mut self.lppb.talent) {
-                                if self.obj(c).zone == Zone::Battlefield {
-                                    self.move_to(c, Zone::Graveyard);
-                                    self.sacrificed(c, player);
-                                }
-                            }
+                            let picked = std::mem::take(&mut self.lppb.talent);
+                            self.w4cb6_sacrifice_there(picked);
                             let cards = self.grow_talent_creature_cards(player);
                             match cards.len() {
                                 0 => {}
@@ -1353,6 +1346,7 @@ impl Game {
                 | LpPbWhy::GrPdCourtDiscard => Vec::new(), // above
                 LpPbWhy::SacrificeOrDamage => self
                     .creatures(*player)
+                    .filter(|&c| !self.cant_be_sacrificed(c))
                     .map(Action::Pick)
                     .chain(std::iter::once(Action::No))
                     .collect(),
@@ -1367,6 +1361,7 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::W4cSuspend(k) => self.w4c_suspend_legal(*player, *k), // game/w4c_suspend.rs
                 LpPbWhy::W4cRestrictPick(ask) => self.w4rs_legal(*ask),        // game/w4c_restrict.rs
+                LpPbWhy::W4cMassOddOrEven => vec![Action::Mode(0), Action::Mode(1)],
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::GrowTalentReturn => self
@@ -1658,7 +1653,7 @@ impl Game {
             (LpPbManaUse::SubtypeSpellsOrAbilities(sub), PayFor::Spell(c) | PayFor::Ability(c)) => {
                 self.has_subtype(c, sub)
             }
-            (LpPbManaUse::NoncreatureSpells, PayFor::Spell(c)) => !self.def_of(c).types.creature,
+            (LpPbManaUse::NoncreatureSpells, PayFor::Spell(c)) => !self.is_creature_spell(c),
             // Gwenna, Eyes of Gaea: creature spells, or abilities of creature sources.
             (LpPbManaUse::CreatureSpellsOrAbilities, PayFor::Spell(c) | PayFor::Ability(c)) => {
                 self.types_of(c).creature
@@ -1906,7 +1901,7 @@ impl Game {
     }
 
     /// Asks the next player of the number round, or finishes it.
-    fn lppb_number_next(&mut self) {
+    pub(super) fn lppb_number_next(&mut self) {
         let Some(r) = self.lppb.numbers.as_mut() else {
             return;
         };

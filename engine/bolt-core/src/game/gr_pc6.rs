@@ -82,7 +82,7 @@ impl Game {
                 }
             }
             GrowPcEffect::MaySacrificePermanent => {
-                if self.permanents(p).next().is_some() {
+                if self.permanents(p).any(|c| !self.cant_be_sacrificed(c)) {
                     self.grpc.sacrifice_any = true;
                     self.ask(p, Decision::SacrificeNonland);
                 } else {

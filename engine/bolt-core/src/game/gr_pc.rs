@@ -395,16 +395,13 @@ impl Game {
                     .filter(|e| e.0 == src && e.1 == zcc)
                     .flat_map(|e| e.2.clone())
                     .collect();
-                let all: Vec<ObjId> = self.battlefield.clone();
-                for x in all {
+                let mut all: Vec<ObjId> = self.battlefield.clone();
+                all.retain(|&x| {
                     let t = self.types_of(x);
                     let spared = t.creature && kin.iter().any(|k| self.has_subtype(x, k));
-                    if ((t.creature && !spared) || t.artifact || t.enchantment)
-                        && self.obj(x).zone == Zone::Battlefield
-                    {
-                        self.move_to(x, Zone::Exile);
-                    }
-                }
+                    (t.creature && !spared) || t.artifact || t.enchantment
+                });
+                self.w4bugs18_exile_all(all);
                 self.grpc.convoked.retain(|e| e.0 != src);
             }
             GrowPcEffect::Winnowing => {
@@ -974,17 +971,15 @@ impl Game {
             return;
         }
         let w = self.grpc.winnow.take().expect("winnow");
+        let mut doomed: Vec<ObjId> = Vec::new();
         for (q, keep) in w.chosen {
-            let doomed: Vec<ObjId> = self
-                .creatures(q)
-                .filter(|&x| x != keep && !self.shares_creature_type(x, keep))
-                .filter(|&x| !self.cant_be_sacrificed(x))
-                .collect();
-            for x in doomed {
-                self.move_to(x, Zone::Graveyard);
-                self.sacrificed(x, q);
-            }
+            doomed.extend(
+                self.creatures(q)
+                    .filter(|&x| x != keep && !self.shares_creature_type(x, keep))
+                    .filter(|&x| !self.cant_be_sacrificed(x)),
+            );
         }
+        self.w4cb10_sacrifice_all(&doomed);
     }
 
     /// Winnowing: the chooser picked `c` for the next player.

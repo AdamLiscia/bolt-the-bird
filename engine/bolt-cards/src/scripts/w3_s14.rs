@@ -525,7 +525,7 @@ pub fn script(name: &str) -> Option<Script> {
         // Sacrificing the Evangel itself triggers it too, but by then it can't get the counter.
         "Lightless Evangel" => s(
             &["Whenever you sacrifice another creature or artifact, put a +1/+1 counter on this creature."],
-            |d, _| on(d, When::YouSacrificeArtifactOrCreature, vec![], vec![Effect::CountersSelf { n: 1 }]),
+            |d, _| on(d, When::YouSacrificeAnotherArtifactOrCreature, vec![], vec![Effect::CountersSelf { n: 1 }]),
         ),
         "Vote Out" => s(&["Convoke", "Destroy target creature."], |d, _| {
             d.mana_ext.convoke = true;

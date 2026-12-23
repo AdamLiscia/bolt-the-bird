@@ -282,6 +282,7 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![CREATURE], vec![Effect::Bounce(0), draw(1)])
         }),
         "Reckless Spite" => s(&["Destroy two target nonblack creatures. You lose 5 life."], |d, _| {
+            d.mana_ext.w4c_bugs18.leaves_at_once = true;
             let nonblack = Filter { not_color: Some(2), ..CREATURE };
             spell(
                 d,

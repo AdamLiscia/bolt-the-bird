@@ -250,15 +250,11 @@ impl Game {
                 }
             }
         }
+        let mut doomed: Vec<ObjId> = Vec::new();
         for p in std::iter::once(me).chain(self.opponents(me)) {
-            let mine: Vec<ObjId> = self.creatures(p).collect();
-            for c in mine {
-                if !self.cant_be_sacrificed(c) {
-                    self.move_to(c, Zone::Graveyard);
-                    self.sacrificed(c, p);
-                }
-            }
+            doomed.extend(self.creatures(p).filter(|&c| !self.cant_be_sacrificed(c)));
         }
+        self.w4cb10_sacrifice_all(&doomed);
         // All of them enter at the same time (CR 603.6a: each sees the others enter).
         let mut entered = Vec::new();
         for c in exiled {
@@ -402,8 +398,7 @@ impl Game {
         match mine.len() {
             0 => false,
             1 => {
-                self.move_to(mine[0], Zone::Graveyard);
-                self.sacrificed(mine[0], p);
+                self.w4cb6_pick(mine[0]);
                 false
             }
             _ => {
@@ -489,16 +484,12 @@ impl Game {
                 }
             })
             .collect();
+        if !bounce {
+            return self.w4cb10_sacrifice_all(&rest);
+        }
         for x in rest {
-            if self.obj(x).zone != Zone::Battlefield {
-                continue; // an Aura that went with its creature
-            }
-            if bounce {
-                self.move_to(x, Zone::Hand);
-            } else {
-                let q = self.obj(x).controller;
-                self.move_to(x, Zone::Graveyard);
-                self.sacrificed(x, q);
+            if self.obj(x).zone == Zone::Battlefield {
+                self.move_to(x, Zone::Hand); // else an Aura that went with its creature
             }
         }
     }
@@ -968,16 +959,14 @@ impl Game {
         def: usize,
         picked: Vec<ObjId>,
     ) {
-        let mut n = 0;
-        for x in picked {
-            if self.obj(source).zone != Zone::Battlefield || self.obj(x).zone != Zone::Battlefield {
-                continue;
-            }
-            self.move_to(x, Zone::Exile);
+        // CR 610.3c: if the source already left, nothing is exiled.
+        let there = self.obj(source).zone == Zone::Battlefield;
+        let gone = self.w4bugs18_exile_all(if there { picked } else { Vec::new() });
+        let n = gone.len(); // a token exiled this way counts too (it ceases to exist afterwards)
+        for x in gone {
             if self.obj(x).zone == Zone::Exile {
                 self.links.push((source, self.obj(source).zcc, x));
             }
-            n += 1; // a token exiled this way counts too (it ceases to exist afterwards)
         }
         for _ in 0..n {
             self.create_token(p, def);

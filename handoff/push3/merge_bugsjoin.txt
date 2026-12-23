@@ -1,0 +1,18 @@
+# Push 4 core, core-w4-bugsjoin: bugs6b ff50814a (contains bugs2, bugs6, bugs10, bugs18) with bugs17b 63452b67 (contains
+# bugs12, bugs17). By reading only; every test file is exactly the one of its own lane.
+1. Alhammarret's Archive with a declined dredge: bugs2's stays (T9State::w4bugs2_marks, w4bugs2_doubled_by). It notes WHICH
+   permanent has doubled a draw, so Archive and Teferi's Ageless Insight each apply once (CR 614.5: four cards, not two), and it
+   keeps the order of the queue (CR 121.2). bugs12's w4b12_archived_draw, _archive_queued, _next_queued, _queued_done and their two
+   fields are gone. bugs12's three tests, followed by hand: (3 asked, 2 cards), (2, 2), (1, 1), and 4 then 4 more for Divination.
+2. "Return each ... to its owner's hand" (W3cADo::ReturnToHandAtMost): both, since they are about different things. They leave through
+   bugs18's w4bugs18_return_all, all at once (CR 603.10a: leaves-the-battlefield triggers look back at the moment before). bugs12's
+   notes for "returned this way" are taken before that and kept for those w4bugs18_return_all says are gone, as
+   W3cAEffect::Destroy beside it does. bugs12's own loop moved them one by one, so an earlier one didn't see a later one leave.
+3. The resolution loop (continue_resolving): w4b17_event(true), then w4bugs18_one_instruction; if that did the instruction,
+   w4b17_event(false) before the `continue`. The other `continue`s come before the event is opened. A new early exit between
+   w4b17_event(true) and (false) has to close it.
+4. Effect::CopyToken with haste_and_sacrifice: w4cb10_token_ability (bugs10) and w4b17_created_with (bugs17), both.
+5. Mods and state fields: both sides.
+6. With fill5 (p11, casting, suspend, restrict), done in core-w4-fill5b: both sides everywhere, except bugs6's older
+   `sacrificed_watchers.clear()` in the resolution loop, which goes (bugs6b has no such field any more). Effect::DoubleEachCounter:
+   suspend's w4c_suspend_put, then bugs2's w4bugs2_double_other_kinds.
