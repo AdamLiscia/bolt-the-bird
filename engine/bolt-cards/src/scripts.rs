@@ -2023,6 +2023,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "treefolk_x_green", // Assemble the Entmoot: "X/X green Treefolk creature tokens" (X as they're created)
     "wasteland_survival_guide", // Moira Brown: "a colorless Book Equipment artifact token named Wasteland Survival Guide"
     "wolf_1_1_black_deathtouch", // Garruk, the Veil-Cursed: "a 1/1 black Wolf creature token with deathtouch"
+    "construct_1_1_artifact",   // Myriad Construct: "1/1 colorless Construct artifact creature tokens"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3915,6 +3916,11 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::DEATHTOUCH,
             [false, false, true, false, false],
         )),
+        "construct_1_1_artifact" => {
+            let mut t = token("Construct", "Construct", 1, 1, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
         _ => None,
     }
 }

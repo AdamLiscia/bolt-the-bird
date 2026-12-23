@@ -1877,3 +1877,46 @@ fn garruk_the_veil_cursed_makes_wolves_feeds_and_overruns() {
         assert_eq!(g.obj(him).loyalty, 2);
     }
 }
+
+// ---- Myriad Construct ----
+
+#[test]
+fn myriad_construct_counts_opponents_nonbasic_lands_if_kicked() {
+    for (n, q) in TABLES {
+        for kicked in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Command Tower"); // yours doesn't count
+            put(&mut g, 1, "Command Tower");
+            put(&mut g, q, "Command Tower");
+            let myriad = hand(&mut g, 0, "Myriad Construct");
+            act(
+                &mut g,
+                if kicked {
+                    Action::CastKicked(myriad)
+                } else {
+                    Action::Cast(myriad)
+                },
+            );
+            settle(&mut g);
+            let want = if kicked { 2 } else { 0 };
+            assert_eq!(g.obj(myriad).counters, want, "{n} seats, kicked: {kicked}");
+        }
+    }
+}
+
+#[test]
+fn myriad_construct_breaks_into_constructs() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let myriad = put(&mut g, 0, "Myriad Construct");
+        plus(&mut g, myriad, 2);
+        zap(&mut g, "Shock", myriad, first);
+        assert_eq!(g.obj(myriad).zone, Zone::Graveyard, "{n} seats");
+        let made = tokens(&g, 0, "Construct");
+        assert_eq!(made.len(), 6, "{n} seats: its power, before Shock resolves");
+        for c in made {
+            assert_eq!((g.power(c), g.toughness(c)), (1, 1));
+            assert!(g.types_of(c).artifact && g.colors_of(c) == [false; 5]);
+        }
+    }
+}

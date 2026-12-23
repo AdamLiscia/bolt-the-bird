@@ -54,6 +54,9 @@ pub struct W4cCounters3Ext {
     /// Winding Constrictor: counters put on an artifact or creature you control, and counters you get,
     /// are that many plus one of each kind.
     pub your_counters_plus_one: bool,
+    /// "If this creature was kicked, it enters with a +1/+1 counter on it for each nonbasic land your
+    /// opponents control."
+    pub kicked_plus_per_nonbasic: bool,
     /// "You gain life rather than lose life from radiation."
     pub radiation_heals: bool,
     /// "If damage would be dealt to this while it has a +1/+1 counter on it, prevent that damage,
@@ -121,6 +124,8 @@ pub enum W4cCounters3Effect {
     PutSameOnEntered,
     /// "Transform this", if it's still the same permanent (CR 701.27).
     TransformSource,
+    /// "Sacrifice it and create a number of `def` tokens equal to its power."
+    SacrificeSourceThenPowerTokens { def: usize },
 }
 
 /// What `LpPbWhy::W4cCounters3` asks, with what each answer means.
@@ -296,7 +301,13 @@ impl Game {
             .filter_map(|&x| self.def_of(x).lp_pb.w4c_counters3.graveyard_enter_plus)
             .filter(|&sub| self.has_subtype(id, sub))
             .count() as i32;
-        here + there
+        let kicked = if self.def_of(id).lp_pb.w4c_counters3.kicked_plus_per_nonbasic && self.obj(id).kicked {
+            let lands = self.opponents_permanents(p).map(|x| self.types_of(x));
+            lands.filter(|t| t.land && !t.basic).count() as i32
+        } else {
+            0
+        };
+        here + there + kicked
     }
 
     /// `id` entered under `c`: "whenever a nontoken creature you control enters, if this has counters
@@ -668,6 +679,24 @@ impl Game {
             W4cCounters3Effect::TransformSource => {
                 if self.w4c_counters3_source_here(item) {
                     self.run_effect(item, legal, Effect::TransformSelf);
+                }
+            }
+            W4cCounters3Effect::SacrificeSourceThenPowerTokens { def } => {
+                // Its power just before, or as it last was on the battlefield (CR 608.2h). The tokens
+                // come either way: it isn't "if you do".
+                let power = if self.w4c_counters3_source_here(item) {
+                    let power = self.power(src);
+                    if self.obj(src).controller == p {
+                        self.run_effect(item, legal, Effect::SacrificeSource);
+                    }
+                    power
+                } else {
+                    self.obj(src).last_power
+                };
+                if power > 0 {
+                    let n = power.min(i32::from(u8::MAX)) as u8;
+                    let who = Who::You;
+                    self.run_effect(item, legal, Effect::CreateToken { who, def, n });
                 }
             }
         }

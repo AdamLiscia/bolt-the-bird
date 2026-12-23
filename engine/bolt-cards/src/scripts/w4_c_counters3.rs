@@ -329,6 +329,21 @@ pub fn script(name: &str) -> Option<Script> {
                 loyalty(b, -3, Ability::new(vec![], vec![trample, grow]));
             },
         ),
+        "Myriad Construct" => s(
+            &[
+                "Kicker {3}",
+                "If this creature was kicked, it enters with a +1/+1 counter on it for each nonbasic land your opponents control.",
+                "When this creature becomes the target of a spell, sacrifice it and create a number of 1/1 colorless Construct artifact creature tokens equal to its power.",
+            ],
+            |d, t| {
+                counters3(d);
+                d.kicker = ManaCost::parse("{3}");
+                d.lp_pb.w4c_counters3.kicked_plus_per_nonbasic = true;
+                let def = t.grown("construct_1_1_artifact");
+                let shatter = c3(Do::SacrificeSourceThenPowerTokens { def });
+                on(d, When::BecomesTargetOfSpell, vec![], vec![shatter]);
+            },
+        ),
         _ => None,
     }
 }
@@ -354,4 +369,5 @@ pub const W4_C_COUNTERS3_SCRIPTED: &[&str] = &[
     "Winding Constrictor",
     "Moira Brown, Guide Author",
     "Garruk Relentless",
+    "Myriad Construct",
 ];
