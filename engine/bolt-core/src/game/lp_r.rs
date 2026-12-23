@@ -315,6 +315,9 @@ impl Game {
             t.amount = amount;
             t.extra = t.extra.or(Some(source));
         }
+        if self.w4co2.on {
+            self.w4c_ones2_dealt_damage(id, source, amount); // Archfiend of Spite (game/w4c_ones2.rs)
+        }
         if self.lppb.g5.damage_seen {
             self.g5_damaged(id, amount); // Smaug (game/grow5.rs)
         }

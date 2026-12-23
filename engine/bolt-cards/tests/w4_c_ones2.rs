@@ -950,6 +950,21 @@ fn archfiend_of_spite_and_its_own_side() {
 }
 
 #[test]
+fn archfiend_of_spite_and_damage_from_wither() {
+    // Damage dealt as -1/-1 counters is damage dealt to it (CR 120.3d).
+    for n in [2, 4] {
+        let q = n - 1;
+        let (mut g, v) = table(n, &[(0, "Midnight Banshee"), (q, "Archfiend of Spite")]);
+        let mut want = life(&g);
+        blocked(&mut g, q, &[v[0]], &[(v[1], v[0])]);
+        on_until(&mut g, |g| g.step == Step::Main2);
+        want[0] -= 5;
+        assert_eq!(life(&g), want);
+        assert_eq!((g.power(v[1]), g.obj(v[1]).damage), (1, 0));
+    }
+}
+
+#[test]
 fn archfiend_of_spite_has_madness() {
     let (mut g, _) = table(2, &[]);
     for c in g.players[0].hand.clone() {
