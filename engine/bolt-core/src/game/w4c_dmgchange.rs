@@ -56,8 +56,8 @@ pub enum W4cDmgchangeEffect {
     /// "Each opponent faces a villainous choice": `a` or `b`, about "that player"
     /// (`Game::damaged_player`). `token`: the card [`W4cDmgchangeEffect::VillainToken`] makes.
     EachOpponentVillainous { a: Fx, b: Fx, token: usize },
-    /// "For each of [the targets], its controller faces a villainous choice", in the slots' order: the two
-    /// options for each slot.
+    /// "For each of [the targets], its controller faces a villainous choice", one player at a time in
+    /// APNAP order (CR 701.55d): the two options for each slot.
     EachTargetVillainous(&'static [(Fx, Fx)]),
     /// The resolving ability is about this seat from here on (the engine's own).
     About(PlayerId),
@@ -572,13 +572,21 @@ impl Game {
                 self.w4dc_queue(v);
             }
             W4cDmgchangeEffect::EachTargetVillainous(options) => {
-                let mut v = Vec::new();
-                for (k, &(a, b)) in options.iter().enumerate() {
-                    if Game::slot_object(item, legal, k as u8).is_some() {
-                        let about = W4cDmgchangeEffect::AboutControllerOf(k as u8);
-                        v.push(Effect::LaneW4cDmgchange(about));
-                        v.push(Effect::LaneW4cP3(w4c_p3::W4cP3Effect::Villainous { a, b }));
+                // One player at a time in APNAP order (CR 701.55d), a player's in the slots' order.
+                let mut slots: Vec<(usize, u8, (Fx, Fx))> = Vec::new();
+                for (k, &o) in options.iter().enumerate() {
+                    if let Some(x) = Game::slot_object(item, legal, k as u8) {
+                        let q = self.obj(x).controller;
+                        let turn = self.apnap().position(|s| s == q);
+                        slots.push((turn.unwrap_or(MAX_SEATS), k as u8, o));
                     }
+                }
+                slots.sort_by_key(|&(turn, k, _)| (turn, k));
+                let mut v = Vec::new();
+                for (_, k, (a, b)) in slots {
+                    let about = W4cDmgchangeEffect::AboutControllerOf(k);
+                    v.push(Effect::LaneW4cDmgchange(about));
+                    v.push(Effect::LaneW4cP3(w4c_p3::W4cP3Effect::Villainous { a, b }));
                 }
                 self.w4dc_queue(v);
             }
