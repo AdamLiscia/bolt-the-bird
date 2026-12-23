@@ -386,6 +386,84 @@ fn terrapact_intimidator_landers_or_counters() {
     assert_eq!((g.obj(t).counters, tokens(&g, 0, "Lander").len()), (2, 0));
 }
 
+/// A small card pool of its own: `names` with their CMD definitions, Terrapact Intimidator scripted
+/// afresh for this pool's token numbers, then the tokens.
+fn small_pool(names: &[&str]) -> Vec<bolt_core::CardDef> {
+    let cmd = set("CMD").unwrap();
+    let mut defs: Vec<_> = names.iter().map(|n| cmd.defs[cid(n)].clone()).collect();
+    let at = bolt_cards::scripts::Tokens::starting_at(defs.len());
+    for d in defs.iter_mut().filter(|d| d.name == "Terrapact Intimidator") {
+        d.triggers.clear(); // the script's only change to the definition
+        let script = bolt_cards::scripts::script(&d.name).unwrap();
+        (script.build)(d, &at);
+        assert_eq!(d.triggers.len(), 1);
+    }
+    defs.extend(bolt_cards::scripts::token_defs());
+    defs
+}
+
+// Two pools number their tokens differently; each one's Terrapact Intimidator makes its own Landers.
+#[test]
+fn terrapact_intimidator_makes_landers_in_two_pools_with_different_token_numbers() {
+    let number = |defs: &[bolt_core::CardDef], name: &str| defs.iter().position(|d| d.name == name).unwrap();
+    let first_pool = set("CMD").unwrap().defs.clone();
+    let second_pool = std::sync::Arc::new(small_pool(&[
+        "Plains",
+        "Mountain",
+        "Bello, Bard of the Brambles",
+        "Terrapact Intimidator",
+    ]));
+    let landers = [number(&first_pool, "Lander"), number(&second_pool, "Lander")];
+    assert_ne!(
+        landers[0], landers[1],
+        "the pools must number the Lander differently"
+    );
+    let tokens = bolt_cards::scripts::token_defs();
+    let real = &tokens[number(&tokens, "Lander")];
+    // Both pools exist by now; play each one's card.
+    for (defs, lander) in [(first_pool, landers[0]), (second_pool, landers[1])] {
+        let n = |name: &str| number(&defs, name);
+        let deck = vec![n("Plains"); 99];
+        let commander = vec![n("Bello, Bard of the Brambles")];
+        let options = CommanderOptions {
+            starting_life: 40,
+            auto_command_zone: [false; MAX_SEATS],
+        };
+        let decks: [&[usize]; 2] = [&deck, &deck];
+        let commanders: [&[usize]; 2] = [&commander, &commander];
+        let mut g = Game::new_commander_seats(defs.clone(), &decks, &commanders, options, 7, 0);
+        g.auto_pass = false;
+        for _ in 0..4 {
+            g.add_card(0, n("Mountain"), Zone::Battlefield);
+        }
+        g.start_turn(3, 0);
+        while g.step != Step::Main1 {
+            act(&mut g, Action::PassPriority);
+        }
+        let c = g.add_card(0, n("Terrapact Intimidator"), Zone::Hand);
+        act(&mut g, Action::Cast(c));
+        let log = answer(&mut g, &[(1, Yes)]);
+        assert_eq!(seats_asked(&log, "W4cP3Offer"), [1]);
+        assert_eq!(g.obj(c).counters, 0);
+        let made: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+        assert_eq!(made.len(), 2);
+        for &x in &made {
+            assert_eq!(g.obj(x).def, lander);
+            assert_eq!(g.def_of(x), real);
+        }
+        // "{2}, {T}, Sacrifice this token: Search your library for a basic land card ..."
+        let lands = |g: &Game| g.permanents(0).filter(|&x| g.types_of(x).land).count();
+        let before = lands(&g);
+        act(&mut g, Action::Activate(made[0], 0));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            l.iter().copied().find(|a| *a != No).unwrap_or(l[0])
+        });
+        assert_eq!(lands(&g), before + 1);
+        assert!(!here(&g, made[0]) && here(&g, made[1]));
+    }
+}
+
 // Only one seat chooses each time it resolves (printed so): different seats, one after another.
 #[test]
 fn demanding_dragon_damage_unless_that_player_sacrifices() {
