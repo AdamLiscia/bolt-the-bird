@@ -235,6 +235,45 @@ pub fn script(name: &str) -> Option<Script> {
             &["Look at the top five cards of your library. Put one of them into your hand and the rest on top of your library in any order."],
             |d, _| spell(d, vec![], vec![Effect::LookTopReorder(5), Effect::LaneLpU(LpUEffect::TopCardToHand)]),
         ),
+        "Junktown" => s(
+            &["{T}: Add {C}.", "{4}{R}, {T}, Sacrifice this land: Create three Junk tokens."],
+            |d, t| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let junk = Effect::CreateToken { who: Who::You, def: t.grown("junk"), n: 3 };
+                let n = activated(d, "{4}{R}", true, vec![], vec![junk]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // IV: one target slot per opponent, as Tri-Sentinel's.
+        "In the Darkness Bind Them" => s(
+            &[
+                "I, II, III \u{2014} Create a 3/3 black Wraith creature token with menace. The Ring tempts you.",
+                "IV \u{2014} For each opponent, gain control of up to one target creature that player controls until end of turn. Untap those creatures. They gain haste until end of turn. The Ring tempts you.",
+            ],
+            |d, t| {
+                let tempts = Effect::Subsystem(bolt_core::SubsystemEffect::RingTempts);
+                for n in 1..=3 {
+                    let wraith = Effect::CreateToken { who: Who::You, def: t.grown("wraith_3_3_black_menace"), n: 1 };
+                    chapter(d, n, Ability::new(vec![], vec![wraith, tempts]));
+                }
+                let mut effects = per_slot(OPP_CREATURE, Effect::GainControlUntilEot);
+                effects.extend(per_slot(OPP_CREATURE, Effect::UntapTarget));
+                effects.extend(per_slot(OPP_CREATURE, |slot| Effect::Grant { slot, keywords: Keywords::HASTE }));
+                effects.push(tempts);
+                chapter(d, 4, up_to(per_player(OPP_CREATURE, LpPdSlot::EachUpTo), effects));
+            },
+        ),
+        "Jedit Ojanen of Efrava" => s(
+            &[
+                "Whenever Jedit Ojanen attacks or blocks, create a 2/2 green Cat Warrior creature token with forestwalk.",
+            ],
+            |d, t| {
+                let cat = Effect::CreateToken { who: Who::You, def: t.grown("cat_warrior_2_2_green_forestwalk"), n: 1 };
+                for when in [When::Attacks, When::Blocks] {
+                    on(d, when, vec![], vec![cat]);
+                }
+            },
+        ),
         _ => None,
     }
 }
@@ -263,4 +302,7 @@ pub const W3_D7_SCRIPTED: &[&str] = &[
     "Lita, Little Orphan Amphibian",
     "N'Yami-Class Mother Ship",
     "Diabolic Vision",
+    "Junktown",
+    "In the Darkness Bind Them",
+    "Jedit Ojanen of Efrava",
 ];
