@@ -335,9 +335,14 @@ impl Game {
     /// `item` was cast.
     pub(super) fn w4c_gaps1_cast(&mut self, item: &StackItem) {
         let (card, p, turn) = (item.source, item.controller, self.turn);
-        let t = self.types_of(card);
+        // An Adventure or Omen is only what that half says (CR 716.3a).
+        let t = self.w3ck_cast_types(card, item.mode);
+        let d = self.def_of(card);
+        let half = item.mode == Some(OMEN_MODE)
+            && d.omen.is_some()
+            && !d.zones.room
+            && !d.subsystems.split_card;
         if t.instant || t.sorcery {
-            let d = self.def_of(card);
             let cost = match (&d.omen, item.mode) {
                 (Some(o), Some(OMEN_MODE)) => o.cost,
                 _ => d.cost,
@@ -353,7 +358,7 @@ impl Game {
             let whens: Vec<When> = self.def_of(x).triggers.iter().map(|t| t.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
                 if let When::W4cGaps1(W4cGaps1When::YouCastSubtypeOrArtifact(s)) = w {
-                    if t.artifact || self.has_subtype(card, s) {
+                    if t.artifact || (!half && self.has_subtype(card, s)) {
                         self.triggered.push(StackItem {
                             kind: StackKind::Trigger(n),
                             extra: Some(card),
