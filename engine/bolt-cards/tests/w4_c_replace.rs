@@ -1466,3 +1466,63 @@ fn conceding_at_the_archangels_question_with_two_players() {
     g.concede(1);
     assert!(g.is_over() && g.players[1].lost && !g.players[0].lost);
 }
+
+/// The Archangel and the Throne are both seat 3's, and seat 3 concedes while seat 2 is choosing: neither is
+/// left, so seat 2 loses and the others play on.
+#[test]
+fn the_archangel_and_the_throne_leave_while_the_question_is_open() {
+    let mut g = multi(4);
+    for name in ["The Golden Throne", "Exquisite Archangel"] {
+        let x = put(&mut g, 3, name);
+        g.objects[x.0 as usize].controller = 2;
+    }
+    g.players[2].life = 3;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_at(&mut g, bolt, Target::Player(2));
+    assert_eq!(asked(&g), Some((2, Ask::LoseInstead)));
+    g.concede(3);
+    assert_eq!(asked(&g), Some((2, Ask::LoseInstead)));
+    assert_eq!(g.legal_actions(), vec![Action::No]);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert!(g.players[2].lost && !g.is_over());
+    assert!(matches!(g.pending, Pending::Priority(0 | 1)), "{:?}", g.pending);
+}
+
+/// Esix and Moonlit Meditation could both only copy seat 3's creature, which leaves with seat 3 while their
+/// order is being chosen: the tokens are what they were.
+#[test]
+fn the_only_creature_to_copy_leaves_while_the_question_is_open() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Esix, Fractal Bloom");
+    let titan = put(&mut g, 3, "Grave Titan");
+    g.objects[titan.0 as usize].controller = 0;
+    let aura = hand(&mut g, 0, "Moonlit Meditation");
+    cast_at(&mut g, aura, Target::Object(titan));
+    settle(&mut g);
+    assert_eq!(zone(&g, aura), Zone::Battlefield);
+    cast_name(&mut g, "Dragon Fodder");
+    assert_eq!(asked(&g), Some((0, Ask::TokenOrder)));
+    assert_eq!(g.legal_actions().len(), 2, "Esix or the Meditation");
+    g.concede(3);
+    assert_eq!(asked(&g), Some((0, Ask::TokenOrder)));
+    assert_eq!(g.legal_actions(), vec![Action::No]);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Goblin").len(), 2);
+    assert!(!g.is_over());
+}
+
+/// With two players there is always something to pick: the only other player can't leave a game that goes on.
+#[test]
+fn the_choice_with_two_players_has_no_way_out() {
+    let mut g = game2();
+    let throne = put(&mut g, 1, "The Golden Throne");
+    let angel = put(&mut g, 1, "Exquisite Archangel");
+    g.players[1].life = 3;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_at(&mut g, bolt, Target::Player(1));
+    assert_eq!(g.legal_actions(), vec![Action::Pick(angel), Action::Pick(throne)]);
+    g.concede(0);
+    assert!(g.is_over() && !g.players[1].lost);
+}

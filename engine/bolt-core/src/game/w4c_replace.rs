@@ -316,6 +316,15 @@ impl Game {
     }
 
     pub(super) fn w4r_legal(&self, p: PlayerId, k: W4cReplaceAsk) -> Vec<Action> {
+        let v = self.w4r_answers(p, k);
+        if v.is_empty() {
+            // What could be picked left with a player who conceded: the game goes on without it.
+            return vec![Action::No];
+        }
+        v
+    }
+
+    fn w4r_answers(&self, p: PlayerId, k: W4cReplaceAsk) -> Vec<Action> {
         match k {
             W4cReplaceAsk::Draw => {
                 let eruth = self.w4r_eruth(p).is_some();
