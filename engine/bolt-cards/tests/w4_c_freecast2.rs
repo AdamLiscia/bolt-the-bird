@@ -17,6 +17,9 @@ use bolt_core::{
 };
 use common::{act, obj, resolve_all};
 
+/// A card and the action that casts its other half or face.
+type Way = (&'static str, fn(ObjId) -> Action);
+
 fn cid(name: &str) -> usize {
     set("CMD")
         .unwrap()
@@ -441,8 +444,7 @@ fn an_exiled_adventure_keeps_its_own_timing() {
 #[test]
 fn an_airbent_card_costs_two_as_any_half_or_face() {
     for n in [2, 4] {
-        let ways: [(&str, fn(ObjId) -> Action); 2] =
-            [(BIRGI, |c| Action::CastModal(c, 1)), (KNIGHT, Action::CastOmen)];
+        let ways: [Way; 2] = [(BIRGI, |c| Action::CastModal(c, 1)), (KNIGHT, Action::CastOmen)];
         for (name, other) in ways {
             let mut g = multi(n);
             let c = put(&mut g, 0, name);
