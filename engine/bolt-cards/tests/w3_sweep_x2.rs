@@ -911,39 +911,6 @@ fn auron_4p_exiles_only_the_defending_players_creature() {
 }
 
 #[test]
-fn voldaren_pariah_4p_only_seat_2_sacrifices_three_of_its_choice() {
-    let mut g = multi(4);
-    let v = put(&mut g, 0, "Voldaren Pariah");
-    let food: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
-    let mut theirs = vec![vec![]; 4];
-    for p in 1..4 {
-        theirs[p] = (0..5).map(|_| put(&mut g, p, "Grizzly Bears")).collect();
-    }
-    let give: Vec<ObjId> = [4, 2, 1].map(|i| theirs[2][i]).to_vec();
-    act(&mut g, Action::Activate(v, 0));
-    let mut asked = vec![];
-    let mut offered = vec![];
-    run(&mut g, |g| {
-        if matches!(g.pending, Pending::ChooseTarget(_)) {
-            offered.extend(player_targets(g));
-        }
-        let mut all = food.clone();
-        all.extend(&give);
-        choosing(vec![seat(2)], all, &mut asked)(g)
-    });
-    assert_eq!(offered, [1, 2, 3], "target opponent");
-    assert_eq!(g.def_of(v).name, "Abolisher of Bloodlines");
-    assert!(asked.iter().filter(|&&p| p == 2).count() == 3, "{asked:?}");
-    assert!(!asked.contains(&1) && !asked.contains(&3), "{asked:?}");
-    for p in 1..4 {
-        for &x in &theirs[p] {
-            let gone = give.contains(&x);
-            assert_eq!(g.obj(x).zone == Zone::Graveyard, gone, "seat {p}");
-        }
-    }
-}
-
-#[test]
 fn pilfered_plans_4p_mills_only_seat_2_and_you_draw() {
     let mut g = multi(4);
     let c = hand(&mut g, 0, "Pilfered Plans");

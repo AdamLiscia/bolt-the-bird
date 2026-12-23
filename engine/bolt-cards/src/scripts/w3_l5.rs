@@ -74,14 +74,6 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
-        // Combat damage to a planeswalker isn't seen (as Grateful Apparition): players only.
-        "Bladewing, Deathless Tyrant" => s(
-            &["Whenever Bladewing deals combat damage to a player or planeswalker, for each creature card in your graveyard, create a 2/2 black Zombie Knight creature token with menace."],
-            |d, t| {
-                let def = t.grown("zombie_knight_2_2_black_menace");
-                on(d, When::DealsCombatDamageToPlayer, vec![], vec![Effect::CreateTokensPerGraveyardCreature { def, tapped: false }]);
-            },
-        ),
         // The Adventure as Stormkeld Vanguard's.
         "Embereth Shieldbreaker // Battle Display" => s(&["Omen: Destroy target artifact."], |d, _| {
             omen(d, Ability::new(vec![ARTIFACT], vec![Effect::Destroy(0)]));
@@ -114,7 +106,6 @@ pub const W3_L5_SCRIPTED: &[&str] = &[
     "Anje's Ravager",
     "Chocobo Knights",
     "Tyrant Guard",
-    "Bladewing, Deathless Tyrant",
     "Embereth Shieldbreaker // Battle Display",
     "Aethersphere Harvester",
 ];

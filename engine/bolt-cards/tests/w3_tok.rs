@@ -317,10 +317,9 @@ fn every_lane_w3_tok_card_is_supported() {
     // Commander Sofia Daguerre: [needs:other] the destroyed permanent's controller creates the Junk.
     // Chishiro, the Shattered Blade: [needs:keyword-trigger] Aura or Equipment you control enters; counters on modified creatures.
     // Mortarion, Daemon Primarch: [needs:cost] pay X capped by life lost this turn.
-    // Genesis Effect: [needs:other] its creature and land-you-control slots can be the same land creature.
     // Aerid Konstrari: [needs:count] +X/+0 per artifact you control.
     // Doctor Doom: [needs:other] indestructible while you control an artifact creature or a Plan.
-    // Way of the Deathbringer: [needs:other] empower Jace and a granted planeswalker ability; Garruk, Veiled Butcher: [needs:other] until your next turn -4/-1 and the each-player-sacrifices branch.
+    // Garruk, Veiled Butcher: [needs:other] until your next turn -4/-1 and the each-player-sacrifices branch.
     // Splinter, the Mentor: [needs:keyword-trigger] "this or another nontoken creature you control leaves".
     // Grismold, the Dreadsower: [needs:keyword-trigger] "whenever a creature token dies".
     // Launch the Fleet: [needs:cost] strive. Ulasht: [needs:counters] enters with counters per other red and green creature. Night Soil: [needs:cost] exile two creature cards from a single graveyard.

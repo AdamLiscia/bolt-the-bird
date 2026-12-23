@@ -286,7 +286,7 @@ fn every_lane_w3_d2_card_is_supported() {
     // Oona's Blackguard: the plus-counter combat-damage trigger doesn't carry the damaged player ("that player", 3+ seats).
     // Haldir, Lórien Lieutenant: no pump of other Elves by the source's +1/+1 counters.
     // Archon of Valor's Reach: no card type chosen as it enters that players can't cast.
-    // Mog, Moogle Warrior: no each-player-may-discard with the two riders; token "a 1/2 white Moogle creature token with lifelink".
+    // Mog, Moogle Warrior: no each-player-may-discard with the two riders (its Moogle token is grown now: moogle_1_2_white_lifelink).
     // Admiral Beckett Brass: no "controlled by a player dealt combat damage by three or more Pirates this turn" filter.
     // Abstract Performance: no face-down and face-up piles an opponent chooses from.
     // Master of Predicaments: no guess about a chosen card's mana value.
