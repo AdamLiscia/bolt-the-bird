@@ -960,7 +960,7 @@ impl Game {
             W3cEOnce::EachTurn => unused(),
             W3cEOnce::EachYourTurn => self.active == p && unused(),
         };
-        once && self.players[p].life >= r.way.life
+        once && self.life_to_pay(p) >= r.way.life
             && match r.way.while_ {
                 W3cEWhile::Always => true,
                 W3cEWhile::TappedSubtypes(n, subs) => {
@@ -996,7 +996,7 @@ impl Game {
                     && self.w3ce_exile_options(p, c, &r.way).len() >= r.way.exile as usize
                     && self.players[p].hand.len() >= r.way.discard as usize
                     && (!r.way.life_for_mana
-                        || self.players[p].life >= r.way.life + d.cost.mana_value() as i32)
+                        || self.life_to_pay(p) >= r.way.life + d.cost.mana_value() as i32)
             })
             .collect()
     }

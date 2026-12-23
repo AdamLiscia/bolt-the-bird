@@ -145,7 +145,7 @@ impl Game {
     pub(super) fn lpg_answers(&self, p: PlayerId, d: &Decision) -> Vec<Action> {
         match d {
             Decision::LpGPayLifeUpkeep { life, .. } => {
-                if self.players[p].life >= *life {
+                if self.life_to_pay(p) >= *life {
                     vec![Action::Yes, Action::No]
                 } else {
                     vec![Action::No]

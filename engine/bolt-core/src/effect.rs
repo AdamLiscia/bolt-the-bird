@@ -4217,6 +4217,22 @@ pub enum W4cOnes1Effect {
     MayExileOwnNontokenCreatureThen(usize),
     /// "Exile all Warriors." (The War Games)
     ExileAllWarriors,
+    /// "Players gain hexproof until end of turn. Players can't lose life this turn and players can't
+    /// lose the game or win the game this turn." (Everybody Lives!)
+    EverybodyLives,
+    /// Miracle {0}'s trigger: "you may cast it [the card in `extra`] by paying [cost] rather than its
+    /// mana cost". (Molecule Man)
+    MiracleZeroWindow,
+    /// "Exile the top `n` cards of your library face down", exiled with the source. (Expert-Level Safe)
+    ExileTopFaceDownWithSource(u8),
+    /// "You and target opponent [slot 0] each secretly choose 1, 2, or 3. Then those choices are
+    /// revealed. If they match, sacrifice this artifact and put all cards exiled with it into their
+    /// owners' hands. Otherwise, exile the top card of your library face down." (Expert-Level Safe)
+    SafeCombination,
+    /// The creature exiled to pay for this (`extra`) is `W3cObjs::Found`. (Curie)
+    PaidCreatureIsFound,
+    /// "Draw cards equal to its base power." (Curie, Emergent Intelligence)
+    DrawSourceBasePower,
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

@@ -1186,7 +1186,7 @@ impl Game {
         let a = self.activated_of(id, n);
         let bill = |g: &Game| {
             let (cost, exclude, source, life) = g.activation_bill(p, id, a, victim, x, None);
-            g.players[p].life >= life && g.can_pay_for(p, &cost, exclude, PayFor::Ability(source))
+            g.life_to_pay(p) >= life && g.can_pay_for(p, &cost, exclude, PayFor::Ability(source))
         };
         let Some(targets) = targets else {
             return bill(self);

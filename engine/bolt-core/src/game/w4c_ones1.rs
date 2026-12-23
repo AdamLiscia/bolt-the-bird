@@ -15,6 +15,14 @@
 //! - Sally Sparrow: creature spells as though they had flash; "one or more other creatures you
 //!   control leave the battlefield", once each turn.
 //! - The War Games: tokens goaded for as long as the Saga remains; all Warriors.
+//! - Everybody Lives!: for the turn, no player loses life (so none pays any, CR 119.8), loses the
+//!   game or wins it.
+//! - Molecule Man: miracle {0} (CR 702.94) for each nonland card in your hand, beside a miracle of
+//!   the card's own: each is its own reveal, the card's own (or Lorehold's) asked first.
+//! - Expert-Level Safe: cards exiled with it face down, and two secret numbers (game/mp_md.rs).
+//! - Curie, Emergent Intelligence: "exile another nontoken artifact creature you control" as a cost,
+//!   the copy as it last existed (game/w3c_c.rs); cards drawn for its base power.
+//! - Elbrus, the Binding Blade: Withengar's "whenever a player loses the game".
 
 use super::*;
 use crate::effect::W4cOnes1Effect;
@@ -47,6 +55,17 @@ pub struct W4cOnes1Pick {
     pub n: usize,
 }
 
+/// Expert-Level Safe's ability as its two players choose.
+#[derive(Clone, Debug)]
+pub struct W4cOnes1Safe {
+    /// The Safe, and the object it was as the ability was activated.
+    pub src: (ObjId, u32),
+    pub you: PlayerId,
+    pub opponent: PlayerId,
+    /// Your number, once chosen.
+    pub yours: Option<u8>,
+}
+
 /// Lane ones1's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cOnes1State {
@@ -68,6 +87,15 @@ pub struct W4cOnes1State {
     pub leaving: Option<(ObjId, PlayerId)>,
     /// Goaded for as long as a permanent remains: (creature, zcc, permanent, zcc, by whom).
     pub goads: Vec<(ObjId, u32, ObjId, u32, PlayerId)>,
+    /// Everybody Lives!: the turn it resolved in (0: none).
+    pub lives: u32,
+    /// The first card drawn in a turn that has miracle {0}: (card, zcc, turn), its reveal not asked
+    /// yet.
+    pub miracle_zero: Vec<(ObjId, u32, u32)>,
+    /// The `Decision::LpNsMiracleReveal` asked now is for miracle {0}.
+    pub miracle_zero_asked: bool,
+    /// Expert-Level Safe's ability resolving.
+    pub safe: Option<W4cOnes1Safe>,
 }
 
 /// A requirement on blocks: one of these creatures blocks that attacker.
@@ -202,6 +230,67 @@ impl Game {
                     self.move_to(x, Zone::Exile);
                 }
             }
+            W4cOnes1Effect::EverybodyLives => {
+                for q in self.apnap() {
+                    self.player_hexproof_turn[q] = self.turn;
+                }
+                self.ones1.lives = self.turn;
+            }
+            W4cOnes1Effect::ExileTopFaceDownWithSource(n) => {
+                let from = (src, item.source_zcc.unwrap_or(self.obj(src).zcc));
+                for _ in 0..n {
+                    self.ones1_exile_top(p, from);
+                }
+            }
+            W4cOnes1Effect::SafeCombination => {
+                let Some(&Chosen::Player(opponent)) = item.targets.first() else {
+                    return;
+                };
+                self.ones1.safe = Some(W4cOnes1Safe {
+                    src: (src, item.source_zcc.unwrap_or(self.obj(src).zcc)),
+                    you: p,
+                    opponent,
+                    yours: None,
+                });
+                self.mpmd_open(src, vec![p, opponent]);
+                self.ask(
+                    p,
+                    Decision::ChooseNumber {
+                        card: src,
+                        min: 1,
+                        max: 3,
+                    },
+                );
+            }
+            W4cOnes1Effect::PaidCreatureIsFound => {
+                self.w3cc.found = item.extra.into_iter().collect();
+            }
+            W4cOnes1Effect::DrawSourceBasePower => {
+                for _ in 0..self.base_pt(src).0.max(0) {
+                    self.draw(p);
+                }
+            }
+            W4cOnes1Effect::MiracleZeroWindow => {
+                let Some(c) = item.extra else { return };
+                let (zone, zcc) = (self.obj(c).zone, self.obj(c).zcc);
+                let revealed = self
+                    .lpns
+                    .miracle_revealed
+                    .iter()
+                    .position(|e| e.0 == c && e.1 == zcc);
+                if let Some(i) = revealed {
+                    self.lpns.miracle_revealed.remove(i);
+                }
+                if zone != Zone::Hand || revealed.is_none() {
+                    return; // it left the hand
+                }
+                // A cost of {0} is none but for taxes and additional costs, with X 0 (CR 107.3b): the
+                // window of a spell cast without paying its mana cost.
+                self.obj_mut(c).cast_free = true;
+                self.free_casts.push(c);
+                self.free_caster = p;
+                self.free_casts_one = true;
+            }
         }
     }
 
@@ -314,6 +403,157 @@ impl Game {
                 }
             }
         }
+    }
+
+    // ---- Expert-Level Safe ----
+
+    /// The top card of `p`'s library is exiled face down with the permanent `from`.
+    fn ones1_exile_top(&mut self, p: PlayerId, from: (ObjId, u32)) {
+        let Some(&c) = self.players[p].library.last() else {
+            return;
+        };
+        self.move_to(c, Zone::Exile);
+        if self.obj(c).zone == Zone::Exile {
+            let zcc = self.obj(c).zcc;
+            self.face_down_exiled.push((c, zcc));
+            self.exiled_with.push((from.0, from.1, c, zcc));
+        }
+    }
+
+    /// `Decision::ChooseNumber` answered: true if it was for the Safe `card`.
+    pub(super) fn ones1_number_answered(&mut self, card: ObjId, n: u8) -> bool {
+        let Some(mut s) = self.ones1.safe.take_if(|s| s.src.0 == card) else {
+            return false;
+        };
+        let Some(yours) = s.yours else {
+            self.mpmd_voted(s.you, SecretChoice::Number(n));
+            s.yours = Some(n);
+            let opponent = s.opponent;
+            self.ones1.safe = Some(s);
+            self.ask(opponent, Decision::ChooseNumber { card, min: 1, max: 3 });
+            return true;
+        };
+        self.mpmd_voted(s.opponent, SecretChoice::Number(n));
+        self.mpmd_reveal();
+        if yours != n {
+            self.ones1_exile_top(s.you, s.src);
+            return true;
+        }
+        let with: Vec<(ObjId, u32)> = self
+            .exiled_with
+            .iter()
+            .filter(|e| (e.0, e.1) == s.src)
+            .map(|e| (e.2, e.3))
+            .collect();
+        let o = self.obj(card);
+        if o.zone == Zone::Battlefield
+            && o.zcc == s.src.1
+            && o.controller == s.you
+            && !self.cant_be_sacrificed(card)
+        {
+            self.move_to(card, Zone::Graveyard);
+            self.sacrificed(card, s.you);
+        }
+        for (c, zcc) in with {
+            if self.obj(c).zone == Zone::Exile && self.obj(c).zcc == zcc {
+                self.move_to(c, Zone::Hand);
+            }
+        }
+        true
+    }
+
+    // ---- Elbrus, the Binding Blade ----
+
+    /// `n` players just lost a game that goes on: "whenever a player loses the game", for each.
+    pub(super) fn ones1_players_lost(&mut self, n: usize) {
+        if !self.ones1.on {
+            return;
+        }
+        for x in self.battlefield.clone() {
+            let Some(t) = self.def_of(x).mana_ext.w4c_ones1.player_loses else {
+                continue;
+            };
+            if self.lost_abilities(x) {
+                continue;
+            }
+            let controller = self.obj(x).controller;
+            for _ in 0..n {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(t),
+                    ..Game::casting(x, controller)
+                });
+            }
+        }
+    }
+
+    // ---- Everybody Lives! ----
+
+    /// Whether "players can't lose life this turn and players can't lose the game or win the game
+    /// this turn" holds now.
+    pub(super) fn ones1_no_life_loss(&self) -> bool {
+        self.ones1.lives > 0 && self.ones1.lives == self.turn
+    }
+
+    // ---- Molecule Man ----
+
+    /// `p`'s Molecule Man and its trigger for a revealed card.
+    fn ones1_molecule(&self, p: PlayerId) -> Option<(ObjId, usize)> {
+        self.permanents(p).find_map(|x| {
+            let n = self.def_of(x).mana_ext.w4c_ones1.nonland_miracle_zero?;
+            (!self.lost_abilities(x)).then_some((x, n))
+        })
+    }
+
+    /// `p` just drew `card`: with miracle {0}, if it's the first one this turn (CR 702.94a).
+    pub(super) fn ones1_drew(&mut self, p: PlayerId, card: ObjId) {
+        if !self.ones1.on || self.turn == 0 || self.draws_this_turn[p] != 1 {
+            return;
+        }
+        if self.def_of(card).types.land || self.ones1_molecule(p).is_none() {
+            return;
+        }
+        let entry = (card, self.obj(card).zcc, self.turn);
+        self.ones1.miracle_zero.push(entry);
+    }
+
+    /// Asks whether to reveal a waiting card for its miracle {0}. True if that's now pending.
+    pub(super) fn ones1_ask_miracle(&mut self, then: PlayerId) -> bool {
+        while !self.ones1.miracle_zero.is_empty() {
+            let (c, zcc, turn) = self.ones1.miracle_zero.remove(0);
+            let o = self.obj(c);
+            let owner = o.owner;
+            if o.zone != Zone::Hand
+                || o.zcc != zcc
+                || turn != self.turn
+                || self.ones1_molecule(owner).is_none()
+            {
+                continue;
+            }
+            self.lpns.miracle_then = then;
+            self.ones1.miracle_zero_asked = true;
+            self.ask(owner, Decision::LpNsMiracleReveal { card: c });
+            return true;
+        }
+        false
+    }
+
+    /// `Decision::LpNsMiracleReveal` answered: true if it was about miracle {0}. `Yes` reveals the
+    /// card, and its trigger waits to go on the stack.
+    pub(super) fn ones1_miracle_answered(&mut self, card: ObjId, a: Action) -> bool {
+        if !std::mem::take(&mut self.ones1.miracle_zero_asked) {
+            return false;
+        }
+        let (zcc, turn, owner) = (self.obj(card).zcc, self.turn, self.obj(card).owner);
+        if let (Action::Yes, Some((source, n))) = (a, self.ones1_molecule(owner)) {
+            self.lpns.miracle_revealed.retain(|e| e.2 == turn);
+            self.lpns.miracle_revealed.push((card, zcc, turn));
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(card),
+                ..Game::casting(source, owner)
+            });
+        }
+        true
     }
 
     // ---- Gorgon Recluse ----

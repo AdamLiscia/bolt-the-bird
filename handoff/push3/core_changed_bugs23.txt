@@ -1,0 +1,21 @@
+# Core lane bugs23 (core-w4-bugs23): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# How the lists were made: every script whose text pays life or has a Phyrexian mana symbol. Not run against games.
+
+# 1. A player whose life total can't change can't pay life other than 0 (CR 119.8, 119.4b). The three cards that do that:
+Teferi's Protection	bugs23: no life can be paid while your life total can't change
+Flare of Fortitude	bugs23: no life can be paid while your life total can't change
+Perch Protection	bugs23: no life can be paid while your life total can't change
+# What they stop, in a game with one of the three:
+@needs	Teferi's Protection;Flare of Fortitude;Perch Protection	bugs23: a life payment isn't offered while your life total can't change	Hazel of the Rootbloom;Beledros Witherbloom;Wooded Foothills;Defiler of Vigor;Yawgmoth, Thran Physician;Birthing Pod;Mondrak, Glory Dominus;Fountainport;Necrologia;Bolas's Citadel;Erebos, God of the Dead;Sylvan Library;Valgavoth, Terror Eater;Bloodstained Mire;Polluted Delta;Windswept Heath;Doom Whisperer;Etali, Primal Conqueror // Etali, Primal Sickness;Zopandrel, Hunger Dominus;Prismatic Vista;Mystic Forge;Rona, Herald of Invasion // Rona, Tolarian Obliterator;Phyrexian Reclamation;Warren Soultrader;Sunbaked Canyon;Toxic Deluge;Force of Will;Demon of Death's Gate;Mana Confluence;K'rrik, Son of Yawgmoth;Hall of the Bandit Lord;Spire of Industry;War Room;Snuff Out;Westvale Abbey // Ormendahl, Profane Prince;Tekuthal, Inquiry Dominus;Timeline Culler;Bitter Triumph;Strands of Night;Erebos, Bleak-Hearted;Aetherflux Reservoir;Vilis, Broker of Blood;Lunar Convocation;Necropotence;Call of the Ring;Tymna the Weaver;G'raha Tia, Scion Reborn;Razaketh, the Foulblooded;Flooded Strand;Greed;Spellskite;Savra, Queen of the Golgari;Heliod, the Radiant Dawn // Heliod, the Warped Eclipse;Fiery Islet;Prismari, the Inspiration;Apple of Eden, Isu Relic;Captain Howler, Sea Scourge;Necrodominance;Redirect Lightning;Blood Celebrant;Killing Wave;Fix What's Broken;Plague of Vermin;Hexing Squelcher;Valgavoth, Harrower of Souls;Boseiju, Who Shelters All;Horizon of Progress;Sivitri, Dragon Master;Horizon Canopy;Waterlogged Grove;Eumidian Hatchery;Gisa, the Hellraiser;Meathook Massacre II;Temporal Extortion;Starting Town;Glacial Chasm;Nurturing Peatland;Polukranos Reborn // Polukranos, Engine of Ruin;Solphim, Mayhem Dominus;Norn's Annex;Vona, Butcher of Magan;Sedgemoor Witch;Nine-Fingers Keene;Mite Overseer;Myr Convert;Skrelv, Defector Mite;Marrow Bats;Krumar Initiate;Griselbrand;Hashep Oasis;The Last Ride;Bloodtracker;Indulgent Tormentor;Arco-Flagellant;Lashwrithe;Underworld Coinsmith;Silent Clearing;Shefet Dunes;Hatred;M.O.D.O.K.;Dark Knight's Greatsword;Seymour Flux;Ring of the Lucii;Desolation Prowler;Strife Scholar // Awaken the Ages;Hive Mind Coprocessor;Staff of Compleation;Dwarven Forge-Chanter;Underworld Connections;Wall of Blood;Ramunap Ruins;Ifnir Deadlands;Street Wraith;Priest of Fell Rites;Trading Post;Invigorate;Stomping Ground;Temple Garden;Godless Shrine;Sundering Eruption // Volcanic Fissure;The Black Gate;Turntimber Symbiosis // Turntimber, Serpentine Wood;Hallowed Fountain;Steam Vents;Multiversal Passage;Sea Gate Restoration // Sea Gate, Reborn;Boggart Trawler // Boggart Bog;Shatterskull Smashing // Shatterskull, the Hammer Pass;Sink into Stupor // Soporific Springs;Witch Enchanter // Witch-Blessed Meadow;Razorgrass Ambush // Razorgrass Field;Pinnacle Monk // Mystic Peak
+# Without them, too: a land's "you may pay 2 life" is offered only to a player who has it (CR 119.4), and the same for the
+# 3 life of a spell aimed at Terror of the Peaks.
+@text	[Yy]ou may pay \d life\. If you don't, it enters tapped	bugs23: at less than 2 (or 3) life the payment isn't offered
+Terror of the Peaks	bugs23: a spell can't target it unless its caster can pay the 3 life
+Indulgent Tormentor	bugs23: its 3 life is a payment ("whenever you pay life" sees it)
+# At 0 or less life (Angel's Grace, Platinum Angel) a cost of 0 life can be paid.
+
+# 2. Two or more landfalls in one main phase: one combat for each, not one more (CR 500.8).
+Moraug, Fury of Akoum	bugs23: each landfall adds one combat
+
+# 3. X is Warden's counters of every kind, as it last existed if it's gone (CR 608.2h).
+Warden of the Grove	bugs23: X is its last known number of counters

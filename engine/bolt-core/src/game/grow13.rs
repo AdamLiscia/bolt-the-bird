@@ -239,7 +239,7 @@ impl Game {
             G13PickKind::PayLife => {
                 // Any amount up to their life total, ten at a time at most: the auction repeats
                 // until no one pays, so every total can be reached.
-                let life = self.players[k.player].life.clamp(0, 10);
+                let life = self.life_to_pay(k.player).min(10);
                 return (0..=life).map(|i| Action::Mode(i as u8)).collect();
             }
             _ => {}
@@ -267,7 +267,7 @@ impl Game {
                 let Some(q) = self.lppb.g13.pick.as_ref().map(|k| k.player) else {
                     return;
                 };
-                let n = (i as i32).min(self.players[q].life.max(0));
+                let n = (i as i32).min(self.life_to_pay(q));
                 if n > 0 {
                     self.pay_life(q, n);
                 }

@@ -291,6 +291,7 @@ impl Game {
                     self.lppc.pa_extra_after_control.retain(|q| !who.contains(q));
                     // Emrakul (game/pa_ctl.rs)
                 }
+                self.ones1_players_lost(who.len()); // Withengar (game/w4c_ones1.rs)
             }
         }
     }

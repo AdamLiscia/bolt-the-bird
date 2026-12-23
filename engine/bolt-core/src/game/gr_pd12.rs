@@ -901,7 +901,7 @@ impl Game {
                 self.grpd.ask.as_mut().expect("asking").cards.remove(0);
                 continue;
             }
-            if self.players[q].life >= life {
+            if self.life_to_pay(q) >= life {
                 return self.grpd_ask(q, LpPbWhy::GrPdKillingWave);
             }
             self.grpd.ask.as_mut().expect("asking").cards.remove(0);

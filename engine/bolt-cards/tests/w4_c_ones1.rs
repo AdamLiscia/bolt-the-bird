@@ -310,6 +310,11 @@ fn every_card_is_scripted() {
         "Barbflare Gremlin",
         "Sally Sparrow",
         "The War Games",
+        "Everybody Lives!",
+        "Molecule Man",
+        "Expert-Level Safe",
+        "Curie, Emergent Intelligence",
+        "Elbrus, the Binding Blade",
     ] {
         supported(name);
     }
@@ -1028,6 +1033,399 @@ fn the_war_games_counters_and_its_end() {
     }
 }
 
+// -------------------------------------------------------- Last Night Together and Moraug together
+
+/// CR 500.8: two additional combats with no main phase after them, the most recently created first.
+#[test]
+fn last_night_together_and_moraug_add_one_combat_each() {
+    for n in [2, 4] {
+        for moraug_first in [true, false] {
+            let mut g = game_with(n, 7);
+            g.multi_combat = n > 2;
+            let moraug = put(&mut g, 0, "Moraug, Fury of Akoum");
+            let a = put(&mut g, 0, "Grizzly Bears");
+            let b = put(&mut g, 0, "Elvish Warrior");
+            let forest = hand(&mut g, 0, "Forest");
+            if moraug_first {
+                act(&mut g, Action::PlayLand(forest));
+                settle(&mut g);
+            }
+            cast_last_night(&mut g, a, b);
+            if !moraug_first {
+                act(&mut g, Action::PlayLand(forest));
+                settle(&mut g);
+            }
+            let two = (Step::DeclareAttackers, vec![a, b]);
+            let all = (Step::DeclareAttackers, vec![moraug, a, b]);
+            let mut want = if moraug_first {
+                vec![two, all.clone()]
+            } else {
+                vec![all.clone(), two]
+            };
+            want.extend([all, (Step::Main2, vec![])]);
+            assert_eq!(rest_of_turn(&mut g), want, "Moraug first {moraug_first}");
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------ Everybody Lives!
+
+fn everybody_lives(g: &mut Game) {
+    let c = hand(g, 0, "Everybody Lives!");
+    cast_with(g, c, first);
+}
+
+/// CR 119.8: "If an effect says that a player can't lose life, [...] a cost that involves having that
+/// player pay life can't be paid."
+#[test]
+fn everybody_lives_stops_life_loss_and_life_payments_for_the_turn() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let wraith = hand(&mut g, 0, "Street Wraith"); // cycling: pay 2 life
+        let whisper = hand(&mut g, 0, "Night's Whisper");
+        let gary = hand(&mut g, 0, "Gray Merchant of Asphodel");
+        for q in 1..n {
+            g.players[q].life = 1;
+        }
+        assert!(g.legal_actions().contains(&Action::Activate(wraith, 0)));
+        everybody_lives(&mut g);
+        assert!(!g.legal_actions().contains(&Action::Activate(wraith, 0)));
+        let cards = g.players[0].hand.len();
+        cast_with(&mut g, whisper, first);
+        assert_eq!(g.players[0].hand.len(), cards - 1 + 2, "drawn all the same");
+        cast_with(&mut g, gary, first);
+        let mut want = vec![1; n];
+        want[0] = 40;
+        assert_eq!(life(&g), want, "none lost, so none gained");
+        // Only this turn.
+        end_turn(&mut g);
+        while g.pending != Pending::Priority(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Activate(wraith, 0));
+        assert_eq!(g.players[0].life, 38);
+    }
+}
+
+#[test]
+fn everybody_lives_gives_every_creature_and_player_hexproof() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, q, "Elvish Warrior");
+        let bolt = hand(&mut g, q, "Lightning Bolt");
+        everybody_lives(&mut g);
+        for x in [mine, theirs] {
+            assert!(g.keywords(x).has(Keywords::HEXPROOF) && g.keywords(x).has(Keywords::INDESTRUCTIBLE));
+        }
+        while g.pending != Pending::Priority(q) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Cast(bolt));
+        let l = g.legal_actions();
+        for p in 0..n {
+            assert_eq!(l.contains(&Action::Target(Target::Player(p))), p == q, "seat {p}");
+        }
+        assert_eq!(object_targets(&g), vec![theirs], "your own, only");
+        act(&mut g, Action::Target(obj(theirs)));
+        run(&mut g, first);
+        assert_eq!(zone(&g, theirs), Zone::Battlefield, "indestructible");
+        end_turn(&mut g);
+        assert!(!g.keywords(mine).has(Keywords::HEXPROOF));
+    }
+}
+
+/// CR 704.5b: "If a player attempted to draw a card from a library with no cards in it since the last
+/// time state-based actions were checked, that player loses the game."
+#[test]
+fn nobody_loses_or_wins_the_game_that_turn() {
+    for n in [2, 4] {
+        // A draw from an empty library: never punished later.
+        let mut g = multi(n);
+        g.players[0].library.clear();
+        let whisper = hand(&mut g, 0, "Night's Whisper");
+        everybody_lives(&mut g);
+        cast_with(&mut g, whisper, first);
+        turn_of(&mut g, 4, 1);
+        assert!(!g.players[0].lost && !g.is_over());
+        // Ten poison counters are still there once the turn ends.
+        let q = far(n);
+        let mut g = multi(n);
+        everybody_lives(&mut g);
+        g.players[q].poison = 10;
+        advance(&mut g, |g| g.step == Step::End);
+        assert!(!g.players[q].lost && !g.is_over());
+        advance(&mut g, |g| g.is_over() || g.turn > 3 && g.step != Step::Untap);
+        assert!(g.players[q].lost);
+        // "Players can't ... win the game": Thassa's Oracle with an empty library.
+        let mut g = multi(n);
+        g.players[0].library.clear();
+        let oracle = hand(&mut g, 0, "Thassa's Oracle");
+        everybody_lives(&mut g);
+        cast_with(&mut g, oracle, first);
+        assert!(!g.is_over() && (0..n).all(|p| !g.players[p].lost));
+    }
+}
+
+// ---------------------------------------------------------------------------------- Molecule Man
+
+/// `name` on top of seat 0's library.
+fn on_top(g: &mut Game, name: &str) -> ObjId {
+    let c = g.add_card(0, cid(name), Zone::Library);
+    g.players[0].library.retain(|&x| x != c);
+    g.players[0].library.push(c);
+    c
+}
+
+fn reveal_asked(g: &Game) -> bool {
+    matches!(g.decision, Some(Decision::LpNsMiracleReveal { .. }))
+}
+
+/// Seat 0 with Molecule Man, in its next turn's draw step, asked about `name`, the card it drew.
+fn molecule_draws(n: usize, name: &str) -> (Game, ObjId) {
+    let mut g = multi(n);
+    put(&mut g, 0, "Molecule Man");
+    let c = on_top(&mut g, name);
+    advance(&mut g, reveal_asked);
+    assert_eq!((g.turn, g.step), (3 + n as u32, Step::Draw));
+    assert_eq!(g.pending, Pending::Decide(0));
+    (g, c)
+}
+
+/// Passes until the revealed card may be cast.
+fn to_window(g: &mut Game) {
+    while matches!(g.pending, Pending::Priority(_)) {
+        act(g, Action::PassPriority);
+    }
+    assert_eq!(g.pending, Pending::FreeCast(0));
+}
+
+#[test]
+fn molecule_man_casts_the_first_card_drawn_for_nothing() {
+    for n in [2, 4] {
+        for cast_it in [true, false] {
+            let (mut g, maw) = molecule_draws(n, "Colossal Dreadmaw");
+            act(&mut g, Action::Yes);
+            to_window(&mut g);
+            let lands = untapped_lands(&g, 0);
+            assert!(g.legal_actions().contains(&Action::Cast(maw)));
+            if cast_it {
+                act(&mut g, Action::Cast(maw));
+                settle(&mut g);
+                assert_eq!(zone(&g, maw), Zone::Battlefield, "a creature in the draw step");
+            } else {
+                act(&mut g, Action::PassPriority);
+                assert_eq!(zone(&g, maw), Zone::Hand);
+                assert!(!g.legal_actions().contains(&Action::Cast(maw)), "only then");
+            }
+            assert_eq!(untapped_lands(&g, 0), lands);
+        }
+        // Not revealed: it stays in hand.
+        let (mut g, maw) = molecule_draws(n, "Colossal Dreadmaw");
+        act(&mut g, Action::No);
+        assert!(g.items.is_empty() && zone(&g, maw) == Zone::Hand);
+    }
+}
+
+#[test]
+fn molecule_man_gives_no_miracle_to_lands_or_later_draws() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Molecule Man");
+        let whisper = hand(&mut g, 0, "Night's Whisper");
+        on_top(&mut g, "Grizzly Bears");
+        on_top(&mut g, "Grizzly Bears");
+        on_top(&mut g, "Forest");
+        advance(&mut g, |g| {
+            assert!(!reveal_asked(g), "a land");
+            (g.turn, g.step) == (3 + n as u32, Step::Main1) && g.pending == Pending::Priority(0)
+        });
+        act(&mut g, Action::Cast(whisper));
+        run(&mut g, |g| {
+            assert!(!reveal_asked(g), "not the first card drawn this turn");
+            first(g)
+        });
+    }
+}
+
+/// The cost is {0} and any increases: Thalia's {1} for a noncreature spell.
+#[test]
+fn a_tax_is_added_to_miracle_zero() {
+    for n in [2, 4] {
+        let (mut g, bolt) = molecule_draws(n, "Lightning Bolt");
+        put(&mut g, 1, "Thalia, Guardian of Thraben");
+        act(&mut g, Action::Yes);
+        to_window(&mut g);
+        let lands = untapped_lands(&g, 0);
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(far(n))));
+        settle(&mut g);
+        assert_eq!(untapped_lands(&g, 0), lands - 1);
+        assert_eq!(g.players[far(n)].life, 37);
+    }
+}
+
+/// Entreat the Angels has miracle {X}{W}{W} of its own: the player may reveal it for either.
+#[test]
+fn a_card_with_its_own_miracle_may_be_revealed_for_either_cost() {
+    for n in [2, 4] {
+        for own in [true, false] {
+            let (mut g, entreat) = molecule_draws(n, "Entreat the Angels");
+            act(&mut g, if own { Action::Yes } else { Action::No });
+            assert!(reveal_asked(&g), "then the other one");
+            act(&mut g, if own { Action::No } else { Action::Yes });
+            to_window(&mut g);
+            let l = g.legal_actions();
+            assert_eq!(l.contains(&Action::Cast(entreat)), !own);
+            assert_eq!(l.contains(&Action::CastAlternative(entreat)), own);
+            if !own {
+                act(&mut g, Action::Cast(entreat));
+                settle(&mut g);
+                assert!(tokens(&g, 0, "Angel").is_empty(), "X is 0 (CR 107.3b)");
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------ Expert-Level Safe
+
+#[test]
+fn expert_level_safe_opens_on_a_match_and_takes_a_card_otherwise() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let top: Vec<ObjId> = ["Grizzly Bears", "Sol Ring", "Murder"]
+            .iter()
+            .map(|name| on_top(&mut g, name))
+            .collect();
+        let safe = hand(&mut g, 0, "Expert-Level Safe");
+        cast_with(&mut g, safe, first);
+        assert_eq!(zone(&g, top[0]), Zone::Library);
+        for &c in &top[1..] {
+            assert!(zone(&g, c) == Zone::Exile && g.exiled_face_down(c));
+        }
+        for (mine, theirs) in [(1, 3), (2, 2)] {
+            g.objects[safe.0 as usize].tapped = false;
+            act(&mut g, Action::Activate(safe, 0));
+            let mut chosen = Vec::new();
+            run(&mut g, |g| {
+                let l = g.legal_actions();
+                let at = Action::Target(Target::Player(q));
+                if l.contains(&at) {
+                    return at;
+                }
+                assert_eq!(l, (1..=3).map(Action::Amount).collect::<Vec<_>>());
+                let Pending::Decide(p) = g.pending else {
+                    unreachable!()
+                };
+                chosen.push(p);
+                if p == 0 {
+                    return Action::Amount(mine);
+                }
+                let vote = g.mpmd.vote.as_ref().expect("still secret");
+                assert_eq!(vote.waiting(), vec![q]);
+                Action::Amount(theirs)
+            });
+            assert_eq!(chosen, vec![0, q]);
+            let shut = mine != theirs;
+            assert_eq!(zone(&g, safe) == Zone::Battlefield, shut);
+            for &c in &top {
+                assert_eq!(zone(&g, c), if shut { Zone::Exile } else { Zone::Hand });
+            }
+        }
+    }
+}
+
+// ----------------------------------------------------------------- Curie, Emergent Intelligence
+
+/// Attacks `q` with `c`, unblocked: how many cards seat 0 drew for it.
+fn drawn_by_hit(g: &mut Game, q: usize, c: ObjId) -> usize {
+    let before = g.players[0].hand.len();
+    attack(g, 0, q, c);
+    advance(g, |g| {
+        g.step == Step::Main2 && g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+    g.players[0].hand.len() - before
+}
+
+#[test]
+fn curie_draws_for_her_base_power() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let curie = put(&mut g, 0, "Curie, Emergent Intelligence"); // 1/3
+        g.objects[curie.0 as usize].counters = 2;
+        let q = far(n);
+        assert_eq!(drawn_by_hit(&mut g, q, curie), 1);
+        assert_eq!(g.players[q].life, 37);
+    }
+}
+
+#[test]
+fn curie_becomes_a_copy_of_the_artifact_creature_she_exiles() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let curie = put(&mut g, 0, "Curie, Emergent Intelligence");
+        let solemn = put(&mut g, 0, "Solemn Simulacrum"); // 2/2
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let ring = put(&mut g, 0, "Sol Ring");
+        let theirs = put(&mut g, 1, "Solemn Simulacrum");
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::ActivateWith(curie, 0, solemn)));
+        for x in [curie, bears, ring, theirs] {
+            assert!(
+                !l.contains(&Action::ActivateWith(curie, 0, x)),
+                "{}",
+                g.def_of(x).name
+            );
+        }
+        act(&mut g, Action::ActivateWith(curie, 0, solemn));
+        assert_eq!(zone(&g, solemn), Zone::Exile, "a cost");
+        settle(&mut g);
+        assert_eq!(g.def_of(curie).name, "Solemn Simulacrum");
+        assert_eq!((g.power(curie), g.toughness(curie)), (2, 2));
+        assert!(g.def_of(curie).activated.is_empty(), "no longer Curie's ability");
+        assert_eq!(drawn_by_hit(&mut g, far(n), curie), 2);
+    }
+}
+
+// --------------------------------------------------------------------- Elbrus, the Binding Blade
+
+#[test]
+fn elbrus_becomes_withengar_who_grows_as_a_player_loses() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let elbrus = put(&mut g, 0, "Elbrus, the Binding Blade");
+        activate(&mut g, elbrus, 0, Some(bears));
+        assert_eq!((g.power(bears), g.toughness(bears)), (3, 2));
+        attack(&mut g, 0, q, bears);
+        advance(&mut g, |g| {
+            g.step == Step::Main2 && g.items.is_empty() && g.pending == Pending::Priority(0)
+        });
+        assert_eq!(g.players[q].life, 37);
+        assert_eq!(g.def_of(elbrus).name, "Withengar Unbound");
+        assert_eq!(g.obj(elbrus).attached_to, None);
+        assert_eq!(
+            (g.power(bears), g.power(elbrus), g.toughness(elbrus)),
+            (2, 13, 13)
+        );
+        for k in [Keywords::FLYING, Keywords::INTIMIDATE, Keywords::TRAMPLE] {
+            assert!(g.keywords(elbrus).has(k));
+        }
+        if n > 2 {
+            // "Whenever a player loses the game": seats 1 and 3 at once.
+            g.players[1].life = 0;
+            g.players[3].life = 0;
+            act(&mut g, Action::PassPriority);
+            run(&mut g, first);
+            assert!(g.players[1].lost && g.players[3].lost && !g.is_over());
+            assert_eq!(g.obj(elbrus).counters, 26, "thirteen for each");
+        }
+    }
+}
+
 // ----------------------------------------------------------------- Games without these cards
 
 /// The gates turned on by cards that stay in a library change nothing: a turn with a creature cast,
@@ -1044,6 +1442,8 @@ fn games_without_these_cards_in_play_go_the_same() {
                     "Sally Sparrow",
                     "Barbflare Gremlin",
                     "Gorgon Recluse",
+                    "Molecule Man",
+                    "Elbrus, the Binding Blade",
                 ] {
                     let x = g.add_card(1, cid(name), Zone::Library);
                     let bottom = g.players[1].library.pop().expect("just added");

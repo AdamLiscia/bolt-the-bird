@@ -273,6 +273,9 @@ impl Game {
                 }
                 let toughness = self.toughness(src);
                 let life = self.players[q].life;
+                if toughness < life && self.ones1_no_life_loss() {
+                    return; // CR 119.8: no exchange that would lower it (Everybody Lives!)
+                }
                 if toughness > life {
                     self.gain_life(q, toughness - life);
                 } else if toughness < life {

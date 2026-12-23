@@ -131,7 +131,7 @@ impl Game {
             .filter(|&k| {
                 let mut c = cost;
                 c.colored[2] -= k;
-                self.players[p].life >= 2 * k as i32 + extra && self.can_pay_mana(p, &c, exclude, spell)
+                self.life_to_pay(p) >= 2 * k as i32 + extra && self.can_pay_mana(p, &c, exclude, spell)
             })
             .collect()
     }
@@ -154,7 +154,7 @@ impl Game {
         let k = k.min(cost.colored[2]);
         let mut c = *cost;
         c.colored[2] -= k;
-        (self.players[p].life >= 2 * k as i32 && self.can_pay_mana(p, &c, exclude, spell)).then_some(k)
+        (self.life_to_pay(p) >= 2 * k as i32 && self.can_pay_mana(p, &c, exclude, spell)).then_some(k)
     }
 
     /// As a spell's costs are about to be paid (`finish_cast`): asks how many {B} K'rrik pays with
@@ -231,7 +231,7 @@ impl Game {
                 .filter(|&k| {
                     let (cost, exclude, source, life) =
                         self.activation_bill(p, id, &a, r.victim, r.x, Some(k));
-                    self.players[p].life >= life + a.life
+                    self.life_to_pay(p) >= life + a.life
                         && self.can_pay_for(p, &cost, exclude, PayFor::Ability(source))
                 })
                 .collect();

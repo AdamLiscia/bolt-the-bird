@@ -4,6 +4,7 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::effect::{W3cCEffect, W3cObjs, W3cRider, W3cUntil};
 use bolt_core::W4cOnes1Effect as One;
 
 /// One of this lane's effects.
@@ -35,6 +36,14 @@ const YOUR_BASIC_LAND: Filter = Filter {
 fn madness(d: &mut CardDef, cost: &str) {
     d.mana_ext.madness = Some(ManaCost::parse(cost).expect("cost"));
     on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+}
+
+/// "Whenever this creature deals combat damage to a player, draw cards equal to its base power."
+/// (Curie, and what it's "except" as a copy.)
+fn draws_base_power(d: &mut CardDef) {
+    let ability = Ability::new(vec![], vec![one(One::DrawSourceBasePower)]);
+    let when = When::DealsCombatDamageToPlayer;
+    d.triggers.push(Trigger { when, ability });
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -150,6 +159,69 @@ pub fn script(name: &str) -> Option<Script> {
                 chapter(d, 4, Ability::new(vec![], vec![end]));
             },
         ),
+        "Everybody Lives!" => s(
+            &["All creatures gain hexproof and indestructible until end of turn. Players gain hexproof until end of turn. Players can't lose life this turn and players can't lose the game or win the game this turn."],
+            |d, _| {
+                let keywords = Keywords::HEXPROOF.with(Keywords::INDESTRUCTIBLE);
+                let all = |who| Effect::GrantAll { who, keywords };
+                spell(d, vec![], vec![all(Who::You), all(Who::EachOpponent), one(One::EverybodyLives)]);
+            },
+        ),
+        "Molecule Man" => s(&["Nonland cards in your hand have miracle {0}."], |d, _| {
+            on(d, When::Never, vec![], vec![one(One::MiracleZeroWindow)]);
+            d.mana_ext.w4c_ones1.nonland_miracle_zero = Some(d.triggers.len() - 1);
+        }),
+        "Expert-Level Safe" => s(
+            &[
+                "When this artifact enters, exile the top two cards of your library face down.",
+                "{1}, {T}: You and target opponent each secretly choose 1, 2, or 3. Then those choices are revealed. If they match, sacrifice this artifact and put all cards exiled with it into their owners' hands. Otherwise, exile the top card of your library face down.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![one(One::ExileTopFaceDownWithSource(2))]);
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                activated(d, "{1}", true, vec![opponent], vec![one(One::SafeCombination)]);
+            },
+        ),
+        "Curie, Emergent Intelligence" => s(
+            &[
+                "Whenever Curie deals combat damage to a player, draw cards equal to its base power.",
+                "{1}{U}, Exile another nontoken artifact creature you control: Curie becomes a copy of the exiled creature, except it has \"Whenever this creature deals combat damage to a player, draw cards equal to its base power.\"",
+            ],
+            |d, _| {
+                draws_base_power(d);
+                let copy = Effect::LaneW3cC(W3cCEffect::Become {
+                    who: W3cObjs::Source,
+                    of: W3cObjs::Found,
+                    rider: Some(W3cRider(draws_base_power)),
+                    until: W3cUntil::ForGood,
+                });
+                let n = activated(d, "{1}{U}", false, vec![], vec![one(One::PaidCreatureIsFound), copy]);
+                let a = &mut d.activated[n];
+                a.exile_creature_you_control = true;
+                a.exile_another_nontoken_artifact = true;
+                a.victim_in_extra = true;
+            },
+        ),
+        "Elbrus, the Binding Blade" => s(
+            &[
+                "Equipped creature gets +1/+0.",
+                "When equipped creature deals combat damage to a player, unattach Elbrus, then transform it.",
+                "Equip {1}",
+                "Back: Whenever a player loses the game, put thirteen +1/+1 counters on Withengar Unbound.",
+            ],
+            |d, _| {
+                attached(d, false, 1, 0, Keywords::NONE);
+                let off = Effect::LaneLpPa(bolt_core::LpPaEffect::ReconfigureUnattach);
+                on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![off, Effect::TransformSelf]);
+                equip(d, "{1}");
+                let cost = d.cost;
+                let b = d.back.as_mut().expect("Withengar Unbound");
+                b.cost = cost; // turned over, not cast: the front's mana value (CR 712.8e)
+                b.keywords = b.keywords.with(Keywords::FLYING).with(Keywords::INTIMIDATE).with(Keywords::TRAMPLE);
+                on(b, When::Never, vec![], vec![Effect::CountersSelf { n: 13 }]);
+                b.mana_ext.w4c_ones1.player_loses = Some(b.triggers.len() - 1);
+            },
+        ),
         _ => None,
     }
 }
@@ -170,4 +242,9 @@ pub const W4_C_ONES1_SCRIPTED: &[&str] = &[
     "Barbflare Gremlin",
     "Sally Sparrow",
     "The War Games",
+    "Everybody Lives!",
+    "Molecule Man",
+    "Expert-Level Safe",
+    "Curie, Emergent Intelligence",
+    "Elbrus, the Binding Blade",
 ];

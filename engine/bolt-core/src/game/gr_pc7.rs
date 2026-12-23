@@ -158,7 +158,7 @@ impl Game {
                 if self.obj(c).zone != Zone::Graveyard {
                     return;
                 }
-                if self.players[p].life >= 3 {
+                if self.life_to_pay(p) >= 3 {
                     self.grpc.meathook = Some((c, p, true));
                     self.ask(p, Decision::MayPayLife { life: 3 });
                 }
@@ -169,7 +169,7 @@ impl Game {
                     return;
                 }
                 let q = item.about.unwrap_or_else(|| self.obj(c).owner);
-                if self.players[q].life >= 3 {
+                if self.life_to_pay(q) >= 3 {
                     self.grpc.meathook = Some((c, p, false));
                     self.ask(q, Decision::MayPayLife { life: 3 });
                 } else {
@@ -393,7 +393,7 @@ impl Game {
             }
             let q = left[0];
             self.grpc.extortion = Some((spell, left[1..].to_vec()));
-            let life = self.players[q].life;
+            let life = self.life_to_pay(q); // all or nothing: half of it is payable, too
             if life > 0 {
                 let half = (life + 1) / 2;
                 self.ask(q, Decision::MayPayLife { life: half });

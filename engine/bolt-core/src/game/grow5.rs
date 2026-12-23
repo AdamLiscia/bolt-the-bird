@@ -752,8 +752,7 @@ impl Game {
 
     /// Whether `p` can pay Sivitri's life tax (CR 119.4, 119.8).
     pub(super) fn g5_life_tax_payable(&self, p: PlayerId) -> bool {
-        let n = self.g5_life_tax();
-        n == 0 || (!self.life_locked(p) && self.players[p].life >= n)
+        self.life_to_pay(p) >= self.g5_life_tax()
     }
 
     /// Kyodai's indestructible and Zurgo and Ojutai's hexproof (`G5State::kw_seen`).
@@ -834,6 +833,7 @@ impl Game {
     pub(super) fn g5_cant_lose(&self, p: PlayerId) -> bool {
         self.permanents(p).any(|c| self.cant_lose_from(c))
             || self.lppb.g5.grace.iter().any(|&(q, t)| q == p && t == self.turn)
+            || self.ones1_no_life_loss() // Everybody Lives!: nobody wins, either (game/w4c_ones1.rs)
     }
 
     /// The life `p` loses to `amount` damage: under Angel's Grace, not below 1 (CR 615 is not

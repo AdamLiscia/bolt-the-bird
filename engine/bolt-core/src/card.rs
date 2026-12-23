@@ -452,6 +452,9 @@ pub struct Activated {
     /// "Exile a creature you control" in the cost (Food Chain): one `Action::ActivateWith` per
     /// creature you control; with `victim_in_extra` the effect sees the exiled card.
     pub exile_creature_you_control: bool,
+    /// `exile_creature_you_control` is "exile another nontoken artifact creature you control" (Curie,
+    /// Emergent Intelligence).
+    pub exile_another_nontoken_artifact: bool,
     /// "Activate only during combat." (Najeela, the Blade-Blossom)
     pub only_during_combat: bool,
     /// "Sacrifice a [first] and a [second]" in the cost: two different permanents you control,
@@ -4892,6 +4895,11 @@ pub struct W4cOnes1Ext {
     /// "As long as equipped creature is attacking, it has first strike and must be blocked by a
     /// Dalek if able." (Ace's Baseball Bat)
     pub blocked_by_a_dalek: bool,
+    /// "Nonland cards in your hand have miracle {0}." The trigger is a revealed card's (CR
+    /// 702.94a), the card as `extra`. (Molecule Man)
+    pub nonland_miracle_zero: Option<usize>,
+    /// "Whenever a player loses the game." (Withengar Unbound)
+    pub player_loses: Option<usize>,
 }
 
 /// A card's keyword-trigger pieces (cards push 3, core lane F; see [`ManaExt::w3c_f`]), read in

@@ -139,13 +139,15 @@ impl Game {
             self.ask(owner, Decision::LpNsMiracleReveal { card: c });
             return true;
         }
-        false
+        self.ones1_ask_miracle(then) // Molecule Man (game/w4c_ones1.rs)
     }
 
     /// `Decision::LpNsMiracleReveal` answered: `Yes` reveals `card`, and its miracle trigger
     /// (CR 702.94a: "When you reveal this card this way") waits to go on the stack.
     pub(super) fn lpns_miracle_answer(&mut self, card: ObjId, a: Action) {
-        if a == Action::Yes {
+        if self.ones1_miracle_answered(card, a) {
+            // Molecule Man's miracle {0} (game/w4c_ones1.rs)
+        } else if a == Action::Yes {
             let n = self
                 .def_of(card)
                 .triggers
