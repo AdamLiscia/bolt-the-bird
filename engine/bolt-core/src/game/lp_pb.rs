@@ -1366,7 +1366,7 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
-                LpPbWhy::W4cSmall2Pick(_) => self.w4s2_legal(),
+                LpPbWhy::W4cSmall2Pick(_) => self.w4s2_legal(*player),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()

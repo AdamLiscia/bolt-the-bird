@@ -424,7 +424,7 @@ impl Game {
     }
 
     /// `LpPbWhy::W4cSmall2Pick`'s answers.
-    pub(super) fn w4s2_legal(&self) -> Vec<Action> {
+    pub(super) fn w4s2_legal(&self, player: PlayerId) -> Vec<Action> {
         let Some(k) = self.w4s2.pick.as_ref() else {
             return vec![Action::No];
         };
@@ -440,6 +440,12 @@ impl Game {
                 .options
                 .iter()
                 .filter(|x| !k.chosen.contains(x))
+                // A player may have left the game since it was asked (CR 800.4a).
+                .filter(|&&x| {
+                    let o = self.obj(x);
+                    o.zone == Zone::Battlefield
+                        && (k.ask == W4cSmall2Ask::CounterOnCreature || o.controller == player)
+                })
                 .map(|&x| Action::Pick(x))
                 .chain(std::iter::once(Action::No))
                 .collect(),
