@@ -42449,6 +42449,7 @@ impl Game {
                 self.counters_placed(by, amount);
             }
             Target::Object(id) if infect && self.types_of(id).creature => {
+                let dealt = amount;
                 let amount = self.vorinclex_scale(self.obj(source).controller, amount); // lane T
                 let amount = self.minus_counters_for(id, amount); // Vizier of Remedies
                 self.obj_mut(id).counters -= amount; // CR 702.90c: -1/-1 counters
@@ -42457,6 +42458,7 @@ impl Game {
                 if self.w3ch.on && amount > 0 {
                     self.w3ch_put_on_creature(by, id); // game/w3c_h.rs
                 }
+                self.w4bugs3_dealt_as_counters(source, id, dealt); // it was dealt damage (CR 120.3d)
             }
             Target::Player(p) => {
                 let turn = self.turn;

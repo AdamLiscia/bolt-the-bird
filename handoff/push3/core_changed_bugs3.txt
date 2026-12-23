@@ -46,3 +46,5 @@ Yedora, Grave Gardener	bugs3 11: a manifested card with morph looks like any oth
 @text	\b[Mm]anifests?\b|\b[Cc]loaks?\b	bugs3 11: manifested or cloaked cards in bots' samples
 # 12: manifested, no ward
 Hunted Bonebrute	bugs3 12: manifested, no ward
+# 15
+@text	\b[Ii]nfect\b|\b[Ww]ither\b	bugs3 15: infect and wither damage is dealt to the creature

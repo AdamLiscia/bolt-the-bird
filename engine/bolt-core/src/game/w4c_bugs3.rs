@@ -178,4 +178,36 @@ impl Game {
     pub(super) fn w4bugs3_cant_become_untapped(&self, id: ObjId) -> bool {
         self.attached_aura_has(id, |d| d.enchanted_cant_become_untapped)
     }
+
+    // ---- Item 15: damage dealt in the form of -1/-1 counters ----
+
+    /// Creature `id` was dealt `amount` damage by a source with infect: the counters are the result
+    /// of damage that was dealt (CR 120.3d, 702.90c), so what looks at damage dealt to a creature
+    /// sees it, in `deal_damage`'s order.
+    pub(super) fn w4bugs3_dealt_as_counters(&mut self, source: ObjId, id: ObjId, amount: i32) {
+        if amount <= 0 {
+            return;
+        }
+        let (by, turn) = (self.obj(source).controller, self.turn);
+        let o = self.obj_mut(id);
+        if o.damage_by.0 != turn {
+            o.damage_by = (turn, [0; MAX_SEATS]);
+        }
+        o.damage_by.1[by] += amount;
+        if self.grpd.on {
+            self.grpd_creature_dealt_damage(id, amount); // She-Hulk (game/gr_pd.rs)
+        }
+        let before = self.triggered.len();
+        self.fire_source(id, When::DealtDamage);
+        for t in &mut self.triggered[before..] {
+            t.amount = amount;
+            t.extra = t.extra.or(Some(source));
+        }
+        if !self.lppa.watch.is_empty() {
+            self.lppa_dealt_damage(id, amount); // Wrathful Red Dragon (game/lp_pa.rs)
+        }
+        if self.lppb.g5.damage_seen {
+            self.g5_damaged(id, amount); // Smaug (game/grow5.rs)
+        }
+    }
 }

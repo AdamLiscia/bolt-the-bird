@@ -307,11 +307,17 @@ impl Game {
         }
         o.damage_by.1[by] += amount;
         o.deathtouched |= deathtouch;
+        if self.grpd.on {
+            self.grpd_creature_dealt_damage(id, amount); // She-Hulk (game/gr_pd.rs)
+        }
         let before = self.triggered.len();
         self.fire_source(id, When::DealtDamage);
         for t in &mut self.triggered[before..] {
             t.amount = amount;
             t.extra = t.extra.or(Some(source));
+        }
+        if !self.lppa.watch.is_empty() {
+            self.lppa_dealt_damage(id, amount); // Wrathful Red Dragon (game/lp_pa.rs)
         }
         if self.lppb.g5.damage_seen {
             self.g5_damaged(id, amount); // Smaug (game/grow5.rs)
