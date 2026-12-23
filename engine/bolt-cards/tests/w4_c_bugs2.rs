@@ -1158,6 +1158,25 @@ fn once_a_turn_event(g: &mut Game, card: &str) {
             cast_at(g, spell, Some(bear));
             assert_ne!(g.obj(bear).zone, Zone::Battlefield);
         }
+        "Kwia Vigorbloom" => once_a_turn_event(g, "Bloombrute"), // you gain life
+        "Hologram Stalker" => once_a_turn_event(g, "Vash, Freelance Archaeologist"),
+        "Prudent Fateseer // Peer Review" => cast_at(g, "Opt", None),
+        "Moon Girl and Devil Dinosaur" => cast_at(g, "Sol Ring", None),
+        "Flying Octobot" => cast_at(g, "Agents of HYDRA", None),
+        "Mary Jane Watson" => cast_at(g, "Attercop", None),
+        "Sand Scout" => {
+            supported("Thought Scour"); // two Plains from the library
+            let c = hand(g, 0, "Thought Scour");
+            cast_with(g, c, want(vec![player(0)]));
+        }
+        "Tolls of War" => {
+            supported("Village Rites");
+            let bear = put(g, 0, "Grizzly Bears");
+            let c = hand(g, 0, "Village Rites");
+            act(g, Action::CastWith(c, bear)); // the sacrificed one
+            settle(g);
+            assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+        }
         _ => unreachable!("{card}"),
     }
 }
@@ -1169,6 +1188,11 @@ fn once_a_turn_acts(g: &Game, card: &str, x: ObjId) -> i32 {
         "Ingenious Smith" | "Crossbones, Malicious Mercenary" => g.obj(x).counters,
         "Sarah Jane Smith" => tokens(g, 0, "Clue").len() as i32,
         "Saheeli, Consul of Oversight" => tokens(g, 0, "Thopter").len() as i32,
+        "Flying Octobot" => g.obj(x).counters,
+        "Prudent Fateseer // Peer Review" => g.power(x),
+        "Kwia Vigorbloom" | "Hologram Stalker" | "Sand Scout" | "Tolls of War" => {
+            g.permanents(0).filter(|&t| g.is_token(t)).count() as i32
+        }
         _ => g.draws_this_turn[0] as i32,
     }
 }
@@ -1189,6 +1213,16 @@ fn a_doubled_once_each_turn_ability_acts_twice_the_first_time_only() {
             ("Bloombrute", "Plant"),
             ("G'raha Tia", "Cat"),
             ("G'raha Tia", teysa),
+            // Those that share the effect.
+            ("Sand Scout", delney),
+            ("Hologram Stalker", delney),
+            ("Mary Jane Watson", pan),
+            ("Kwia Vigorbloom", "Sphinx"),
+            ("Prudent Fateseer // Peer Review", delney),
+            ("Moon Girl and Devil Dinosaur", pan),
+            ("Flying Octobot", pan),
+            // Not a doubler for an enchantment's trigger: the ability still acts once.
+            ("Tolls of War", delney),
         ] {
             supported(card);
             for doubled in [false, true] {
@@ -1196,14 +1230,14 @@ fn a_doubled_once_each_turn_ability_acts_twice_the_first_time_only() {
                 let x = put(&mut g, 0, card);
                 if doubled {
                     match doubler {
-                        "Human" | "Plant" | "Cat" => throne(&mut g, doubler),
+                        "Human" | "Plant" | "Cat" | "Sphinx" => throne(&mut g, doubler),
                         _ => {
                             supported(doubler);
                             put(&mut g, 0, doubler);
                         }
                     }
                 }
-                let times = if doubled { 2 } else { 1 };
+                let times = if doubled && card != "Tolls of War" { 2 } else { 1 };
                 let what = format!("{card}, {doubler} {doubled}, {n} seats");
                 let acted = |g: &mut Game| {
                     let (before, lives) = (once_a_turn_acts(g, card, x), life(g));

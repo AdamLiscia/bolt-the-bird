@@ -419,6 +419,15 @@ impl Game {
     /// leave the way a mass effect's permanents do (`w4cmass_leave`, game/w4c_mass.rs).
     pub(super) fn w4bugs2_die_together(&mut self, dies: Vec<ObjId>) {
         let earlier = &dies[..dies.len().saturating_sub(1)];
+        // As they last existed: all of them still there (CR 608.2h; "power equal to the number of
+        // creatures you control").
+        let last: Vec<(ObjId, i32, i32)> = match dies.len() {
+            0 | 1 => Vec::new(),
+            _ => dies
+                .iter()
+                .map(|&x| (x, self.power(x), self.toughness(x)))
+                .collect(),
+        };
         let together = earlier.iter().any(|&x| self.w4cmass_leave_rank(x) > 0).then(|| {
             let mut g = self.clone();
             g.w4cmass_leave(dies.clone(), Zone::Graveyard);
@@ -431,6 +440,13 @@ impl Game {
         if let Some(g) = together {
             if !self.w4bugs2_same_deaths(&g, &dies) {
                 *self = g;
+                return;
+            }
+        }
+        for (x, power, toughness) in last {
+            if self.obj(x).zone != Zone::Battlefield {
+                let o = self.obj_mut(x);
+                (o.last_power, o.last_toughness) = (power, toughness);
             }
         }
     }
