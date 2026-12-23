@@ -404,7 +404,7 @@ mod tests {
         let mut dog = colored("Dog", &[0]);
         dog.power = 3;
         dog.toughness = 6;
-        dog.subtypes = &["Dog"];
+        dog.subtypes = vec!["Dog".to_string()];
         let mut emmara = noncreature("Emmara");
         emmara.types.enchantment = true;
         emmara.zones.w4c_dmgmod.mods = EMMARA_MODS;
