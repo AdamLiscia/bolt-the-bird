@@ -285,7 +285,8 @@ pub enum W4cBorrowEffect {
     /// "You may exile an artifact or creature card from your hand or graveyard and put a [counter]
     /// counter on it." (Mairsil)
     MayExileFromHandOrGraveyard { counter: &'static str },
-    /// "You may exile it": the card the trigger is about, from the graveyard, with the source (Koh).
+    /// "You may exile it": the card the trigger is about (`Game::w4cb_died`), from the graveyard it
+    /// went to, with the source (Koh).
     MayExileExtra,
     /// "Choose a creature card exiled with this": the linked card (Koh).
     ChooseExiledCreature,
@@ -1743,7 +1744,10 @@ impl Game {
                 );
             }
             W4cBorrowEffect::MayExileExtra => {
-                let died = item.extra.filter(|&c| self.obj(c).zone == Zone::Graveyard);
+                // Not if it has left that graveyard since, even if it's back (CR 400.7).
+                let died = item.extra.filter(|&c| {
+                    self.obj(c).zone == Zone::Graveyard && self.obj(c).zcc as i32 == item.amount
+                });
                 let cards = died.into_iter().collect();
                 self.w4cb_ask(p, W4cBorrowAsk::ExileDied, src, None, cards);
             }
@@ -1798,6 +1802,16 @@ impl Game {
             W4cBorrowEffect::Restricted { colors, n, use_, .. } => {
                 self.add_restricted_mana(p, RestrictedManaUse::W4cBorrow(use_), colors, n as u32);
             }
+        }
+    }
+
+    /// The triggers from `before` on are about `id`, which died: the card, and its zone-change count in
+    /// the graveyard as their amount.
+    pub(super) fn w4cb_died(&mut self, before: usize, id: ObjId) {
+        let zcc = self.obj(id).zcc as i32;
+        for t in &mut self.triggered[before..] {
+            t.extra = Some(id);
+            t.amount = zcc;
         }
     }
 

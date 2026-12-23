@@ -949,6 +949,30 @@ fn koh_has_the_abilities_of_the_last_chosen_card() {
     }
 }
 
+#[test]
+fn koh_doesnt_exile_a_card_that_left_the_graveyard_since() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 9);
+        let koh = put(&mut g, 0, "Koh, the Face Stealer");
+        let mage = put(&mut g, far(n), "Azure Mage");
+        let kill = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(kill));
+        act(&mut g, Action::Target(obj(mage)));
+        while g.obj(mage).zone == Zone::Battlefield {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.items.len(), 1, "Koh's trigger");
+        assert_eq!((g.items[0].source, g.items[0].extra), (koh, Some(mage)));
+        // The card goes to its owner's hand and back: another object (CR 400.7).
+        g.objects[mage.0 as usize].zcc += 2;
+        run(&mut g, |g| {
+            assert!(!can(g, Action::Pick(mage)));
+            first(g)
+        });
+        assert_eq!(g.obj(mage).zone, Zone::Graveyard);
+    }
+}
+
 /// Koh's "Choose a creature card exiled with Koh", choosing `c`.
 fn use_it_picking(g: &mut Game, koh: ObjId, c: ObjId) {
     let v = usable_with(g, koh, "ChooseExiledCreature");

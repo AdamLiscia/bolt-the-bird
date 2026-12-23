@@ -9780,8 +9780,12 @@ impl Game {
                         self.triggered[i].targets = vec![Chosen::Object(id, zcc)];
                     }
                 }
+                let before = self.triggered.len();
                 for q in self.seats() {
                     self.fire(q, When::AnotherNontokenCreatureDies, Some(id));
+                }
+                if self.w4cb.on {
+                    self.w4cb_died(before, id); // Koh's "exile it" (game/w4c_borrow.rs)
                 }
             }
         }
