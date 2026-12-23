@@ -20,6 +20,28 @@ pub struct W4BugsState {
     pub face_down: Vec<FaceDownExile>,
 }
 
+/// What a permanent is as it leaves the battlefield (last known information, CR 608.2h, 603.10a).
+#[derive(Default)]
+pub(super) struct LeftAs {
+    types: Types,
+    colors: [bool; 5],
+    /// The subtypes something may ask about once it has left, and whether it had them.
+    subtypes: Vec<(&'static str, bool)>,
+}
+
+impl LeftAs {
+    /// Kept on the object that left: `subtypes` are those it's recorded with otherwise.
+    pub(super) fn keep(self, o: &mut Object, mut subtypes: Vec<&'static str>) {
+        for (s, had) in self.subtypes {
+            subtypes.retain(|&x| x != s);
+            if had {
+                subtypes.push(s);
+            }
+        }
+        (o.last_types, o.last_colors, o.last_subtypes) = (self.types, self.colors, subtypes);
+    }
+}
+
 impl Game {
     /// `c` has just been exiled face down (nothing if it went elsewhere: a commander). `looker` may
     /// look at it; so may the controller of `by`, the permanent with hideaway.
@@ -226,5 +248,48 @@ impl Combat {
             let cost = self.lpf_equip_cost(p, id, a, base, Some(c));
             self.can_pay_for(p, &cost, None, PayFor::Ability(id))
         });
+    }
+
+    /// What `id` is now, about to leave zone `from`, to be kept with `LeftAs::keep`: before anything
+    /// changes, so its own static abilities and what's attached to it count. A `When` that asks for
+    /// a subtype by name once the permanent has left belongs in this list.
+    pub(super) fn w4bugs_leaving(&self, id: ObjId, from: Zone) -> LeftAs {
+        if from != Zone::Battlefield {
+            return LeftAs::default();
+        }
+        let mut asked = vec!["Clue", "Food"]; // counted, or asked by a hook (`sacrificed`)
+        for &x in &self.battlefield {
+            for t in &self.def_of(x).triggers {
+                if let When::YouSacrificeSubtype(s) | When::YouSacrificeOneOrMoreSubtype(s) = t.when {
+                    if !asked.contains(&s) {
+                        asked.push(s);
+                    }
+                }
+            }
+        }
+        LeftAs {
+            types: self.types_of(id),
+            colors: self.colors_of(id),
+            subtypes: asked.into_iter().map(|s| (s, self.has_subtype(id, s))).collect(),
+        }
+    }
+
+    /// The card types and colors `id` had as it last left the battlefield (CR 608.2h); what they are
+    /// now if it hasn't left it.
+    pub(super) fn w4bugs_left_as(&self, id: ObjId) -> (Types, [bool; 5]) {
+        let o = self.obj(id);
+        if o.zone == Zone::Battlefield {
+            return (self.types_of(id), self.colors_of(id));
+        }
+        (o.last_types, o.last_colors)
+    }
+
+    /// Whether `id` had subtype `s` as it last left the battlefield: `s` is one `w4bugs_leaving` asks.
+    pub(super) fn w4bugs_had_subtype(&self, id: ObjId, s: &str) -> bool {
+        let o = self.obj(id);
+        if o.zone == Zone::Battlefield {
+            return self.has_subtype(id, s);
+        }
+        o.last_subtypes.contains(&s)
     }
 }

@@ -1630,7 +1630,7 @@ impl Game {
 
     /// `id` was just sacrificed by `p`.
     pub(super) fn w3cf_sacrificed(&mut self, id: ObjId, p: PlayerId) {
-        if self.has_subtype(id, "Clue") || self.has_subtype(id, "Food") {
+        if self.w4bugs_had_subtype(id, "Clue") || self.w4bugs_had_subtype(id, "Food") {
             self.fire(p, When::W3cFYouSacrificeClueOrFood, None);
         }
     }

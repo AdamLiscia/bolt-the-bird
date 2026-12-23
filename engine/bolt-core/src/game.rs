@@ -358,6 +358,10 @@ pub struct Object {
     pub granted: Keywords,
     /// Gained types when it last left the battlefield (last known information).
     pub last_subtypes: Vec<&'static str>,
+    /// Its card types and colors as it last left the battlefield (last known information): see
+    /// `Game::w4bugs_left_as`.
+    pub last_types: Types,
+    pub last_colors: [bool; 5],
     /// An "activate only once" ability has been used.
     pub used_once: bool,
     /// Flashback granted until end of turn.
@@ -4429,6 +4433,8 @@ impl Game {
             subtype_override: None,
             granted: Keywords::NONE,
             last_subtypes: Vec::new(),
+            last_types: Types::default(),
+            last_colors: [false; 5],
             used_once: false,
             flashback_eot: false,
             soul: 0,
@@ -8158,7 +8164,8 @@ impl Game {
     /// `id` was just sacrificed by `p` (it's already moved): "whenever you sacrifice" and "whenever
     /// a player sacrifices" triggers.
     fn sacrificed(&mut self, id: ObjId, p: PlayerId) {
-        if self.has_subtype(id, "Clue") {
+        let (was, colors) = self.w4bugs_left_as(id); // as it last existed (CR 608.2h)
+        if self.w4bugs_had_subtype(id, "Clue") {
             // Briarbridge Patrol: "if you sacrificed three or more Clues this turn".
             let turn = self.turn;
             let (t, n) = self.clues_sacrificed[p];
@@ -8168,13 +8175,13 @@ impl Game {
             self.w3cf_sacrificed(id, p); // Jenny Flint (game/w3c_f.rs)
         }
         self.fire(p, When::YouSacrifice, None);
-        if self.types_of(id).land {
+        if was.land {
             self.fire(p, When::YouSacrificeLand, None); // Hearthhull
         }
-        if self.types_of(id).artifact {
+        if was.artifact {
             self.fire(p, When::YouSacrificeArtifact, None);
         }
-        if self.types_of(id).artifact || self.types_of(id).creature {
+        if was.artifact || was.creature {
             self.fire(p, When::YouSacrificeArtifactOrCreature, None);
         }
         for q in self.seats() {
@@ -8184,7 +8191,7 @@ impl Game {
         if self.grpc.on {
             self.grpc7_sacrificed(id); // Zodiark (game/gr_pc7.rs)
         }
-        if self.is_token(id) && !self.types_of(id).creature {
+        if self.is_token(id) && !was.creature {
             self.fire_opponents_of(p, When::OpponentSacrificesNoncreatureToken, None);
         }
         if self.is_token(id) {
@@ -8195,7 +8202,7 @@ impl Game {
             self.fire_opponents_of(p, When::OpponentSacrificesNontoken, None);
             self.fill_triggering(before, id);
         }
-        if self.types_of(id).creature {
+        if was.creature {
             self.fire_opponents_of(p, When::OpponentSacrificesCreature, None); // Malik
                                                                                // Evin, Waterdeep Opportunist: once each turn, for any player's.
             let before = self.triggered.len();
@@ -8210,9 +8217,8 @@ impl Game {
                 }
             }
         }
-        let subs: Vec<String> = self.def_of(id).subtypes.clone();
-        if self.types_of(id).creature {
-            let colors = self.colors_of(id);
+        let subs = self.obj(id).last_subtypes.clone();
+        if was.creature {
             for any in self.permanents(p).collect::<Vec<_>>() {
                 if self.lost_abilities(any) {
                     continue;
@@ -8233,7 +8239,7 @@ impl Game {
         let batch_subs = subs.clone();
         self.fire_batched(
             p,
-            |w| matches!(w, When::YouSacrificeOneOrMoreSubtype(sub) if batch_subs.iter().any(|s| s == sub)),
+            |w| matches!(w, When::YouSacrificeOneOrMoreSubtype(sub) if batch_subs.contains(&sub)),
         );
         for any in self.permanents(p).collect::<Vec<_>>() {
             if self.lost_abilities(any) {
@@ -8242,7 +8248,7 @@ impl Game {
             let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
                 if let When::YouSacrificeSubtype(sub) = w {
-                    if subs.iter().any(|s| s == sub) {
+                    if subs.contains(&sub) {
                         self.triggered.push(StackItem {
                             kind: StackKind::Trigger(n),
                             ..Game::casting(any, p)
@@ -8731,6 +8737,9 @@ impl Game {
                 to = Zone::Exile;
             }
         }
+        // What it is now, kept as it leaves the battlefield (game/w4c_bugs.rs).
+        let left_as = self.w4bugs_leaving(id, from);
+
         // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
         // become a copy since it was listed); entering: listed by the face it enters with.
         if from == Zone::Battlefield {
@@ -8944,7 +8953,7 @@ impl Game {
                     last.push(s);
                 }
             }
-            o.last_subtypes = last;
+            left_as.keep(o, last);
             o.left_as_artifact = was_artifact;
             o.granted = Keywords::NONE;
             o.keyword_counters = Keywords::NONE;

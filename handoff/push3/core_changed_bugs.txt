@@ -144,3 +144,33 @@ Unstable Molecule Suit	BUGS: Equip commander targets your commander, so shroud s
 # "Equip commander" is an equip ability: free and cheaper equips count, and it is instant speed with Forge Anew. A game
 # needs one of the two Equipment and one of the helpers.
 @needs	Commander's Plate;Unstable Molecule Suit	BUGS: Equip commander is an equip ability (cost, Forge Anew's timing)	Bruenor Battlehammer;Bureau Headmaster;Cloud, Planet's Champion;Dwarven Mauler;Fighter Class;Firion, Wild Rose Warrior;Forge Anew;Puresteel Paladin
+
+# What was sacrificed is read as it last existed on the battlefield (types, colors, the subtype asked for), not off
+# its card: animated lands, crewed Vehicles, copies, Ygra's Food. Same result for a permanent that was what it is printed as.
+Biotech Specialist	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Bloodroot Apothecary	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Briarbridge Patrol	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Camellia, the Seedmiser	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Captain Lannery Storm	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Crime Novelist	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Daring Sleuth // Bearer of Overwhelming Truths	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Evin, Waterdeep Opportunist	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Experimental Confectioner	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Fleeting Memories	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Graf Mole	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Hearthhull, the Worldseed	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Jenny Flint	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Lightless Evangel	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Malik, Grim Manipulator	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Martha Jones	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Moonstone Eulogist	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Nuka-Cola Vending Machine	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Rapacious Guest	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Ravenous Squirrel	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Savra, Queen of the Golgari	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Scouring Swarm	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Thorough Investigation	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Thraximundar	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Tireless Tracker	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Ulvenwald Mysteries	BUGS: counts a sacrificed permanent as what it last was on the battlefield
+Zodiark, Umbral God	BUGS: counts a sacrificed permanent as what it last was on the battlefield
