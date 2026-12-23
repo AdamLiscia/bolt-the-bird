@@ -14,13 +14,16 @@
 //! - **A creature that would die** moves at once, since every competing effect exiles it; whose
 //!   effect it was, and so the Zombie or whatever else comes with it, is asked before anyone has
 //!   priority. An exiled creature never triggers "dies" (CR 614.6).
+//! - **A player who would lose** with both Exquisite Archangel and The Golden Throne stays in the game
+//!   until they've said, before anyone has priority, which one applies.
 //!
 //! # Known caps (the order isn't asked)
 //! - Benevolent Hydra with a counter doubler or halver: `Game::plus_counter_replacements`' own order, as
 //!   Hardened Scales has it (plus one, then double, then halve).
 //! - A card that shuffles itself into its library instead (Darksteel Colossus) ignores
 //!   "exile it instead" of this lane: the two would put it in different zones.
-//! - Exquisite Archangel with The Golden Throne: the Archangel goes first.
+//! - Exquisite Archangel with The Golden Throne: whichever is left when the player is asked, if one of
+//!   them dies in the same check in which they would lose.
 //! - Ojer Taq triples by what the token was going to be. Stridehangar Automaton's extra Thopter for an
 //!   artifact creature token comes before Divine Visitation, and is an Angel or a Thopter as chosen.
 //! - A draw the engine reads at once (`T9State::no_defer`), or made outside a resolution and the draw
@@ -51,6 +54,9 @@ pub enum W4cReplaceAsk {
     WhoseExile,
     /// Look at two additional cards as you surveil? `Yes` or `No`.
     SurveilMore,
+    /// You would lose the game: `Pick` the permanent that's exiled instead (Exquisite Archangel or
+    /// The Golden Throne).
+    LoseInstead,
 }
 
 /// A replacement of the tokens a player would create.
@@ -168,6 +174,8 @@ pub struct W4cReplaceState {
     /// happening now is one.
     archived: Vec<PlayerId>,
     archived_now: bool,
+    /// Players who would have lost and have two different replacements to choose from.
+    losing: Vec<PlayerId>,
     /// Surveil: the number so far, and the permanents still to ask about.
     surveil: Option<(u8, u8)>,
     surveil_ready: bool,
@@ -250,7 +258,7 @@ impl Game {
                 ..
             }
         );
-        if mine || (self.w4r.held.is_empty() && self.w4r.riders.is_empty()) {
+        if mine || (self.w4r.held.is_empty() && self.w4r.riders.is_empty() && self.w4r.losing.is_empty()) {
             return false;
         }
         self.w4r.stashed.push((p, d.clone()));
@@ -277,7 +285,7 @@ impl Game {
                 self.w4r_become(id, def, None);
             }
         }
-        self.w4r_tokens_next() || self.w4r_riders_next()
+        self.w4r_losing_next() || self.w4r_tokens_next() || self.w4r_riders_next()
     }
 
     /// The game goes on after an answer.
@@ -342,6 +350,10 @@ impl Game {
                     .chain(picks.into_iter().map(Action::Pick))
                     .collect()
             }
+            W4cReplaceAsk::LoseInstead => {
+                let both = [self.w4r_archangel(p), self.w4r_throne(p)];
+                both.into_iter().flatten().map(Action::Pick).collect()
+            }
             W4cReplaceAsk::WhoseExile => {
                 let Some(r) = self.w4r.riders.first() else {
                     return Vec::new();
@@ -361,6 +373,12 @@ impl Game {
             W4cReplaceAsk::Bottom => return self.w4r_bottom_answer(a),
             W4cReplaceAsk::SurveilMore => self.w4r_surveil_answer(a),
             W4cReplaceAsk::WhoseExile => self.w4r_exile_answer(a),
+            W4cReplaceAsk::LoseInstead => {
+                if let (Action::Pick(x), false) = (a, self.w4r.losing.is_empty()) {
+                    let p = self.w4r.losing.remove(0);
+                    self.w4r_exiled_to_stay_in(p, x);
+                }
+            }
             W4cReplaceAsk::TokenOrder => {
                 if let (Action::Pick(src), Some(g)) = (a, self.w4r.group.as_mut()) {
                     if let Some(i) = g.steps.iter().position(|s| s.0 == src) {
@@ -693,9 +711,8 @@ impl Game {
                 .any(|x| f(x) && !self.lost_abilities(x))
         };
         let dies = from == Zone::Battlefield && self.types_of(id).creature;
-        let madness = from == Zone::Hand
-            && self.def_of(id).mana_ext.madness.is_some()
-            && !self.lost_abilities(id);
+        let madness =
+            from == Zone::Hand && self.def_of(id).mana_ext.madness.is_some() && !self.lost_abilities(id);
         let gisa = dies
             && self
                 .opponents_permanents(o.controller)
@@ -1196,23 +1213,76 @@ impl Game {
         }
     }
 
-    /// Exquisite Archangel: "If you would lose the game, instead exile this creature and your life
-    /// total becomes equal to your starting life total." Returns whether it did.
+    fn w4r_archangel(&self, p: PlayerId) -> Option<ObjId> {
+        self.w4r_with(p, |e| e.lose_exiles_this_resets_life)
+            .first()
+            .copied()
+    }
+
+    /// The Golden Throne (`CardDef::lose_replacement`).
+    fn w4r_throne(&self, p: PlayerId) -> Option<ObjId> {
+        self.permanents(p)
+            .find(|&x| self.def_of(x).lose_replacement && !self.lost_abilities(x))
+    }
+
+    /// `p` would lose the game: whether Exquisite Archangel replaces that. With The Golden Throne too,
+    /// `p` chooses which applies (CR 616.1): they're asked before anyone has priority.
     pub(super) fn w4r_lose_instead(&mut self, p: PlayerId) -> bool {
-        let Some(&x) = self.w4r_with(p, |e| e.lose_exiles_this_resets_life).first() else {
-            return false;
+        let Some(x) = self.w4r_archangel(p) else {
+            return self.w4r.losing.contains(&p);
+        };
+        if self.w4r_throne(p).is_none() {
+            self.w4r.losing.retain(|&q| q != p);
+            self.w4r_exiled_to_stay_in(p, x);
+        } else {
+            self.players[p].lost = false;
+            if !self.w4r.losing.contains(&p) {
+                self.w4r.losing.push(p);
+            }
+        }
+        true
+    }
+
+    /// Asks the first player with two ways not to lose; one that's alone by now just applies.
+    fn w4r_losing_next(&mut self) -> bool {
+        while let Some(&p) = self.w4r.losing.first() {
+            if !self.has_left(p) {
+                match (self.w4r_archangel(p), self.w4r_throne(p)) {
+                    (Some(x), Some(_)) => {
+                        self.w4r_ask(p, x, W4cReplaceAsk::LoseInstead);
+                        return true;
+                    }
+                    (Some(x), None) | (None, Some(x)) => self.w4r_exiled_to_stay_in(p, x),
+                    (None, None) => {
+                        self.w4r.losing.remove(0);
+                        self.lose_game_now(p);
+                        continue;
+                    }
+                }
+            }
+            self.w4r.losing.retain(|&q| q != p);
+        }
+        false
+    }
+
+    /// "Instead exile [`x`] and your life total becomes" your starting life total (Exquisite
+    /// Archangel) or 1 (The Golden Throne).
+    fn w4r_exiled_to_stay_in(&mut self, p: PlayerId, x: ObjId) {
+        let life = if self.def_of(x).lose_replacement {
+            1
+        } else {
+            self.starting_life
         };
         self.move_to(x, Zone::Exile);
         self.players[p].lost = false;
         self.players[p].drew_from_empty = false;
         // A life total that becomes a number is a gain or loss of the difference (CR 119.5).
-        let by = self.starting_life - self.players[p].life;
+        let by = life - self.players[p].life;
         match by {
             1.. => self.gain_life(p, by),
             0 => {}
             _ => self.lose_life(p, -by),
         }
-        true
     }
 
     /// "Sacrifice another Vampire or Zombie": the ones with only the second subtype (Kalitas).

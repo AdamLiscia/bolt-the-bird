@@ -1227,19 +1227,64 @@ fn exquisite_archangel_answers_nine_lives() {
     assert_eq!((zone(&g, angel), g.players[0].life), (Zone::Exile, 40));
 }
 
-/// Known cap (game/w4c_replace.rs): with The Golden Throne too, the Archangel's applies first.
+/// CR 616.1: seat 2 would lose with both, and chooses which is exiled. Here it's seat 0's spell.
 #[test]
-fn exquisite_archangel_goes_before_the_golden_throne() {
-    let mut g = game2();
-    let throne = put(&mut g, 0, "The Golden Throne");
-    let angel = put(&mut g, 0, "Exquisite Archangel");
-    g.players[0].life = 3;
-    let bolt = hand(&mut g, 0, "Lightning Bolt");
-    cast_at(&mut g, bolt, Target::Player(0));
-    settle(&mut g);
-    assert_eq!(
-        (zone(&g, angel), zone(&g, throne)),
-        (Zone::Exile, Zone::Battlefield)
-    );
-    assert_eq!(g.players[0].life, 40);
+fn exquisite_archangel_or_the_golden_throne_is_that_players_choice() {
+    for archangel_first in [true, false] {
+        let mut g = multi(4);
+        let throne = put(&mut g, 2, "The Golden Throne");
+        let angel = put(&mut g, 2, "Exquisite Archangel");
+        g.players[2].life = 3;
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_at(&mut g, bolt, Target::Player(2));
+        assert_eq!(asked(&g), Some((2, Ask::LoseInstead)));
+        assert_eq!(g.legal_actions(), vec![Action::Pick(angel), Action::Pick(throne)]);
+        assert_eq!(
+            (zone(&g, angel), zone(&g, throne)),
+            (Zone::Battlefield, Zone::Battlefield)
+        );
+        let (first, second) = if archangel_first {
+            (angel, throne)
+        } else {
+            (throne, angel)
+        };
+        act(&mut g, Action::Pick(first));
+        settle(&mut g);
+        assert_eq!(
+            (zone(&g, first), zone(&g, second)),
+            (Zone::Exile, Zone::Battlefield)
+        );
+        assert_eq!(g.players[2].life, if archangel_first { 40 } else { 1 });
+        assert!(matches!(g.pending, Pending::Priority(0)), "{:?}", g.pending);
+        // The other one is alone now: nothing to choose.
+        g.players[2].life = 1;
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_at(&mut g, bolt, Target::Player(2));
+        settle(&mut g);
+        assert_eq!(zone(&g, second), Zone::Exile);
+        assert_eq!(g.players[2].life, if archangel_first { 1 } else { 40 });
+        assert!(!g.players[2].lost && !g.is_over());
+        assert_eq!([0, 1, 3].map(|p| g.players[p].life), [40, 40, 40]);
+    }
+}
+
+/// The same when an effect says "you lose the game" (Nine Lives leaving).
+#[test]
+fn exquisite_archangel_or_the_golden_throne_when_an_effect_makes_you_lose() {
+    for archangel in [true, false] {
+        let mut g = game2();
+        let throne = put(&mut g, 0, "The Golden Throne");
+        let angel = put(&mut g, 0, "Exquisite Archangel");
+        let lives = put(&mut g, 0, "Nine Lives");
+        g.players[0].life = 7;
+        let within = hand(&mut g, 0, "Beast Within");
+        cast_at(&mut g, within, Target::Object(lives));
+        assert_eq!(asked(&g), Some((0, Ask::LoseInstead)));
+        act(&mut g, Action::Pick(if archangel { angel } else { throne }));
+        settle(&mut g);
+        assert!(!g.is_over() && !g.players[0].lost);
+        assert_eq!(g.players[0].life, if archangel { 40 } else { 1 });
+        assert_eq!(zone(&g, angel) == Zone::Exile, archangel);
+        assert_eq!(zone(&g, throne) == Zone::Exile, !archangel);
+    }
 }
