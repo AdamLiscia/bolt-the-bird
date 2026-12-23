@@ -58,6 +58,12 @@ fn seven_lands(d: &mut CardDef, power: i32, toughness: i32) {
     more.condition = Some(StaticCondition::ControlLandsAtLeast(7));
 }
 
+/// "Cycling {cost}" (CR 702.29a).
+fn cycling(d: &mut CardDef, cost: &str) {
+    let n = activated(d, cost, false, vec![], vec![draw(1)]);
+    d.activated[n].from_hand_discard = true;
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -609,6 +615,57 @@ pub fn script(name: &str) -> Option<Script> {
                 }
             },
         ),
+        "Phantom Train" => s(
+            &["Sacrifice another artifact or creature: Put a +1/+1 counter on this Vehicle. It becomes a Spirit artifact creature in addition to its other types until end of turn."],
+            |d, _| {
+                let effects = vec![Effect::CountersSelf { n: 1 }, Effect::CrewedSelf, Effect::SubtypeUntilEotSelf("Spirit")];
+                let n = activated(d, "", false, vec![], effects);
+                d.activated[n].sacrifice_artifact_or_creature = true;
+                d.activated[n].sacrifice_another = true;
+            },
+        ),
+        "Lindblum, Industrial Regency // Mage Siege" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {R}.",
+                "Omen: Create a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"",
+            ],
+            |d, t| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Red]));
+                omen(d, Ability::new(vec![], vec![token(t.wizard_ping)]));
+                d.adventure = true;
+            },
+        ),
+        "Shefet Archfiend" => s(
+            &["When this creature enters, all other creatures get -2/-2 until end of turn.", "Cycling {2}"],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![earth(LpPaEffect::OtherCreaturesGetUntilEot(-2, -2))]);
+                cycling(d, "{2}");
+            },
+        ),
+        "Haunted Hellride" => s(
+            &["Whenever you attack, target creature you control gets +1/+0 and gains deathtouch until end of turn. Untap it.", "Crew 1"],
+            |d, _| {
+                let effects = vec![
+                    Effect::Pump { slot: 0, power: 1, toughness: 0 },
+                    Effect::Grant { slot: 0, keywords: Keywords::DEATHTOUCH },
+                    Effect::UntapTarget(0),
+                ];
+                on(d, When::YouAttack, vec![YOUR_CREATURE], effects);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 1;
+            },
+        ),
+        "Lightshield Parry" => s(&["Target creature gets +2/+2 until end of turn.", "Cycling {2}"], |d, _| {
+            spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 2, toughness: 2 }]);
+            cycling(d, "{2}");
+        }),
+        "Skybox Ferry" => s(&["Crew 2", "Cycling {2}"], |d, _| {
+            let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+            d.activated[n].crew = 2;
+            cycling(d, "{2}");
+        }),
         _ => None,
     }
 }
@@ -680,4 +737,10 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Crossroads Village",
     "Vector, Imperial Capital",
     "Summon: Primal Garuda",
+    "Phantom Train",
+    "Lindblum, Industrial Regency // Mage Siege",
+    "Shefet Archfiend",
+    "Haunted Hellride",
+    "Lightshield Parry",
+    "Skybox Ferry",
 ];

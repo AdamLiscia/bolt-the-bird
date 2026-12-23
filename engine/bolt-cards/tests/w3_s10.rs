@@ -301,6 +301,28 @@ fn end_turn(g: &mut Game) {
     }
 }
 
+/// The offered crew activation of `v`, if any.
+fn crew_action(g: &Game, v: ObjId) -> Option<Action> {
+    g.legal_actions().into_iter().find(|a| match *a {
+        Action::Activate(x, n) | Action::ActivateWith(x, n, _) => x == v && g.def_of(v).activated[n].crew > 0,
+        _ => false,
+    })
+}
+
+/// Cycles `card` from hand: discarded, one card drawn.
+fn cycles(g: &mut Game, card: ObjId) {
+    let n = g
+        .def_of(card)
+        .activated
+        .iter()
+        .position(|a| a.from_hand_discard)
+        .expect("cycling");
+    let l = lib(g, 0);
+    act(g, Action::Activate(card, n));
+    settle(g);
+    assert_eq!((g.obj(card).zone, lib(g, 0)), (Zone::Graveyard, l - 1));
+}
+
 #[test]
 fn every_lane_w3_s10_card_is_supported() {
     for name in bolt_cards::scripts::W3_S10_SCRIPTED {
@@ -366,6 +388,15 @@ fn every_lane_w3_s10_card_is_supported() {
     // Galuf's Final Act: [needs:counters] granting a dies trigger that puts its power in counters on a target — no effect grants one
     // Cloud of Darkness: [needs:count] -X/-X for the permanent cards in your graveyard on one target — only the all-creatures version exists
     // Ultimecia, Time Sorceress // Ultimecia, Omnipotent: [needs:choice] surveil order choice
+    // Eden, Seat of the Sanctum: [needs:branch] "you may sacrifice this land. When you do" reflexive trigger — no effect makes the sacrifice optional before Reflexive
+    // Hazoret, Godseeker: [needs:keyword-trigger] start your engines and max speed — no speed in the engine
+    // Pyrewood Gearhulk: [needs:other] "damage can't be prevented this turn" — only permanents' statics say it
+    // Skyseer's Chariot: [needs:cost] tax on activated abilities of sources with a chosen name — no such cost increase
+    // Waxen Shapethief: [needs:copy] entering as a copy of an artifact or creature you control — copy_artifact ignores who controls it
+    // Daretti, Rocketeer Engineer: [needs:branch][needs:count] optional artifact sacrifice on resolution with a returned target — and a base power of the greatest artifact mana value
+    // Aatchik, Emerald Radian: [needs:count] tokens per artifact and/or creature card in your graveyard — no such count
+    // Samut, the Driving Force: [needs:keyword-trigger] start your engines and max speed — no speed in the engine
+    // Canyon Vaulter: [needs:keyword-trigger] trigger for saddling a Mount or crewing a Vehicle — no When for the crewing creature
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -1686,4 +1717,110 @@ fn summon_primal_garuda_blasts_a_tapped_creature_then_lifts_another() {
         assert!(g.keywords(b).has(Keywords::FLYING));
     }
     assert_eq!(g.obj(s).zone, Zone::Graveyard, "sacrificed after III");
+}
+#[test]
+fn phantom_train_feeds_on_another_artifact_or_creature() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Phantom Train");
+    assert!(
+        !g.legal_actions()
+            .iter()
+            .any(|a| matches!(a, Action::ActivateWith(x, ..) if *x == t)),
+        "not itself"
+    );
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let r = put(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::ActivateWith(t, 0, b));
+    settle(&mut g);
+    assert_eq!((g.obj(b).zone, pt(&g, t)), (Zone::Graveyard, (5, 5)));
+    assert!(g.types_of(t).creature && g.types_of(t).artifact);
+    assert!(g.has_subtype(t, "Spirit") && g.has_subtype(t, "Vehicle"));
+    act(&mut g, Action::ActivateWith(t, 0, r));
+    settle(&mut g);
+    assert_eq!(pt(&g, t), (6, 6));
+    turn_of(&mut g, 4, 1);
+    assert!(!g.types_of(t).creature && !g.has_subtype(t, "Spirit"));
+    assert_eq!(g.obj(t).counters, 2);
+}
+
+#[test]
+fn lindblum_is_a_land_or_mage_siege_first() {
+    let mut g = game_n(4);
+    let l = hand(&mut g, 0, "Lindblum, Industrial Regency // Mage Siege");
+    act(&mut g, Action::CastOmen(l));
+    settle(&mut g);
+    let w = tokens(&g, 0, "Wizard");
+    assert_eq!((w.len(), pt(&g, w[0]), g.colors_of(w[0])[2]), (1, (0, 1), true));
+    assert_eq!(g.obj(l).zone, Zone::Exile, "on an adventure");
+    let o = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, o, first);
+    assert_eq!(life(&g), vec![40, 39, 39, 39], "each opponent");
+    assert!(
+        g.legal_actions().contains(&Action::PlayLand(l)),
+        "the land from exile"
+    );
+    act(&mut g, Action::PlayLand(l));
+    assert_eq!(g.obj(l).zone, Zone::Battlefield);
+    assert!(g.obj(l).tapped);
+}
+
+#[test]
+fn shefet_archfiend_shrinks_all_others_and_cycles() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Colossal Dreadmaw");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let s = hand(&mut g, 0, "Shefet Archfiend");
+    cast_with(&mut g, s, first);
+    assert_eq!(
+        (pt(&g, s), pt(&g, a), g.obj(b).zone),
+        ((5, 5), (4, 4), Zone::Graveyard)
+    );
+    let s = hand(&mut g, 0, "Shefet Archfiend");
+    cycles(&mut g, s);
+}
+
+#[test]
+fn haunted_hellride_boosts_an_attacker_and_untaps_it() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Haunted Hellride");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    declare(&mut g, &[b]);
+    assert!(g.obj(b).tapped);
+    assert!(!object_targets(&g).contains(&theirs));
+    run(&mut g, only(vec![obj(b)]));
+    assert_eq!(pt(&g, b), (3, 2));
+    assert!(g.keywords(b).has(Keywords::DEATHTOUCH) && !g.obj(b).tapped);
+    turn_of(&mut g, 5, 0);
+    let a = crew_action(&g, h).expect("crew 1");
+    act(&mut g, a);
+    settle(&mut g);
+    assert!(g.types_of(h).creature);
+}
+
+#[test]
+fn lightshield_parry_pumps_or_cycles() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Lightshield Parry");
+    cast_with(&mut g, c, only(vec![obj(b)]));
+    assert_eq!(pt(&g, b), (4, 4));
+    let c = hand(&mut g, 0, "Lightshield Parry");
+    cycles(&mut g, c);
+}
+
+#[test]
+fn skybox_ferry_is_crewed_by_two_power_or_cycled() {
+    let mut g = game2();
+    let f = put(&mut g, 0, "Skybox Ferry");
+    let e = put(&mut g, 0, "Llanowar Elves");
+    assert_eq!(crew_action(&g, f), None, "power 1");
+    let e2 = put(&mut g, 0, "Llanowar Elves");
+    let a = crew_action(&g, f).expect("two Elves");
+    act(&mut g, a);
+    settle(&mut g);
+    assert!(g.types_of(f).creature && g.obj(e).tapped && g.obj(e2).tapped);
+    assert_eq!(pt(&g, f), (4, 4));
+    let c = hand(&mut g, 0, "Skybox Ferry");
+    cycles(&mut g, c);
 }
