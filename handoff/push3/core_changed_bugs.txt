@@ -255,3 +255,30 @@ Electric Revelation	BUGS: with flashback its additional cost is paid too
 Eviscerator's Insight	BUGS: with flashback its additional cost is paid too
 Laughing Mad	BUGS: with flashback its additional cost is paid too
 @needs	Backdraft Hellkite;Flashback;Iroh, Grand Lotus;Lier, Disciple of the Drowned;Past in Flames;Return the Past;Snapcaster Mage;Sphinx of Forgotten Lore;Stingcaster Mage;The Fugitive Doctor;Will of the Jeskai	BUGS: with flashback the additional cost is paid too	A Little Chat;Altar of Bone;Altar's Reap;Atlantis Attacks;Audacious Swap;Beseech the Mirror;Big Score;Bitter Triumph;Bogslither's Embrace;Bone Shards;Burning Curiosity;Burnt Offering;Calamity of the Titans;Cathartic Reunion;Caustic Exhale;Celestial Reunion;Channeled Force;Cinder Strike;Close Encounter;Corrupted Conviction;Countersculpt;Crashing Wave;Crop Rotation;Cruel Alliance;Culling the Weak;Cut Your Losses;Deadly Dispute;Deadly Precision;Demand Answers;Diabolic Intent;Disaster Radius;Dispelling Exhale;Dragon's Fire;Duty Beyond Death;Earth's Mightiest Heroes;Eaten Alive;Eldritch Evolution;Electric Revelation;Eliminate the Competition;Embrace Oblivion;Eviscerator's Insight;Feed the Cycle;Fire Covenant;Firestorm;Fix What's Broken;Flawless Forgery;Foggy Swamp Visions;Go Nuts!;Goblin Grenade;Grab the Prize;HULK SMASH!;Harrow;Hatred;Helicarrier Strike;Hellish Sideswipe;Illicit Shipment;Immoral Bargain;Infernal Plunge;Laughing Mad;Life's Legacy;Louisoix's Sacrifice;Magmatic Insight;Make Disappear;March of Swirling Mist;March of Wretched Sorrow;Momentous Fall;Murdock's Crusade;Nasty End;Natural Order;Necrologia;Neoform;New Blood;Osseous Exhale;Piercing Exhale;Pirate's Pillage;Plumb the Forbidden;Pumpkin Bombardment;Pyrrhic Strike;Redirect Lightning;Repulsor Blast;Requiting Hex;Reshape;Rite of Oblivion;Ruinous Waterbending;Sacrifice;Sazacap's Brew;Scrounge for Eternity;Secret of Bloodbending;Seize the Spoils;Silence the Echo;Skeletal Scrying;Soul Immolation;Spirit Water Revival;Stir Up Trouble;Team Tactics;Tend the Pests;The Needs of the Many;Thrill of Possibility;Thunderherd Migration;Titan's Presence;Too Evil to Stay Dead;Tormenting Voice;Toxic Deluge;Trash for Treasure;Ultimate Nullification;Unexpected Windfall;Vicious Rivalry;Village Rites;We Say Thee Nay!;Widow's Bite;Wild Unraveling;Worthy Cost;Xander's Pact
+
+# Commander damage is the damage dealt: infect counts, and doubled life loss counts once.
+Blight Mamba	BUGS: commander damage is the damage dealt, not the life lost
+Blighted Agent	BUGS: commander damage is the damage dealt, not the life lost
+Blightsteel Colossus	BUGS: commander damage is the damage dealt, not the life lost
+Carrion Call	BUGS: commander damage is the damage dealt, not the life lost
+Corrupted Conscience	BUGS: commander damage is the damage dealt, not the life lost
+Flesh-Eater Imp	BUGS: commander damage is the damage dealt, not the life lost
+Grafted Exoskeleton	BUGS: commander damage is the damage dealt, not the life lost
+Ichor Rats	BUGS: commander damage is the damage dealt, not the life lost
+Ichorclaw Myr	BUGS: commander damage is the damage dealt, not the life lost
+Inkmoth Nexus	BUGS: commander damage is the damage dealt, not the life lost
+Phyresis	BUGS: commander damage is the damage dealt, not the life lost
+Phyrexian Hydra	BUGS: commander damage is the damage dealt, not the life lost
+Phyrexian Swarmlord	BUGS: commander damage is the damage dealt, not the life lost
+Plague Myr	BUGS: commander damage is the damage dealt, not the life lost
+Plague Stinger	BUGS: commander damage is the damage dealt, not the life lost
+Skithiryx, the Blight Dragon	BUGS: commander damage is the damage dealt, not the life lost
+Tainted Strike	BUGS: commander damage is the damage dealt, not the life lost
+Triumph of the Hordes	BUGS: commander damage is the damage dealt, not the life lost
+Viral Drake	BUGS: commander damage is the damage dealt, not the life lost
+Viridian Corrupter	BUGS: commander damage is the damage dealt, not the life lost
+Flare of Fortitude	BUGS: commander damage is the damage dealt, not the life lost
+Bloodletter of Aclazotz	BUGS: commander damage is the damage dealt, not the life lost
+Teferi's Protection	BUGS: commander damage is the damage dealt, not the life lost
+Perch Protection	BUGS: commander damage is the damage dealt, not the life lost
+Angel's Grace	BUGS: commander damage is the damage dealt, not the life lost

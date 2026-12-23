@@ -466,4 +466,18 @@ impl Game {
         let ways = self.cast_modes_base(p, c, false);
         Some(ways.into_iter().filter_map(with_flashback).collect())
     }
+
+    /// The damage `source` has dealt to player `q` since event `from`: after doubling and
+    /// prevention, whatever it did to their life total (CR 120.3, 120.4).
+    pub(super) fn w4bugs_damage_dealt(&self, from: usize, source: ObjId, q: PlayerId) -> i32 {
+        let dealt = |e: &Event| match *e {
+            Event::Damage {
+                source: s,
+                target: Target::Player(p),
+                amount,
+            } if s == source && p == q => amount.max(0),
+            _ => 0,
+        };
+        self.events[from..].iter().map(dealt).sum()
+    }
 }
