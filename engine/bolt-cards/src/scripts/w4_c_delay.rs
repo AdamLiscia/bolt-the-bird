@@ -4,7 +4,10 @@
 
 use super::*;
 use bolt_core::effect::W3cIf;
-use bolt_core::{MpPdEffect, W4cDelayBy, W4cDelayEffect, W4cDelayTo, W4cDelayUntil, W4cDelayWhen};
+use bolt_core::{
+    MpPdEffect, W4cDelayBy, W4cDelayEffect, W4cDelayTo, W4cDelayUntil, W4cDelayWhen, W4cP11Check, W4cP1Event,
+    W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose,
+};
 
 /// A lane delay effect; every card using one, or the lane's trigger, turns the lane on.
 fn lane(d: &mut CardDef, e: W4cDelayEffect) -> Effect {
@@ -54,7 +57,73 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![other], vec![e]);
             },
         ),
+        "Together Forever" => s(
+            &[
+                "When this enchantment enters, support 2.",
+                "{1}: Choose target creature with a counter on it. When that creature dies this turn, return that card to its owner's hand.",
+            ],
+            |d, _| {
+                // Support from an enchantment: any two creatures (CR 701.41a).
+                let support = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Counters { slot: 1, n: 1 }];
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![CREATURE, CREATURE], support) });
+                let countered = Filter { w4c_p11: &[W4cP11Check::HasCounter], ..CREATURE };
+                let e = this_turn(d, W4cDelayWhen::SlotDies(0), vec![that_card()], vec![Effect::Bounce(0)]);
+                activated(d, "{1}", false, vec![countered], vec![e]);
+            },
+        ),
+        // ---- The next end step ----
+        "Resurrection Orb" => s(
+            &[
+                "Equipped creature has lifelink.",
+                "Whenever equipped creature dies, return that card to the battlefield under its owner's control at the beginning of the next end step.",
+                "Equip {4}",
+            ],
+            |d, _| {
+                attached(d, false, 0, 0, Keywords::LIFELINK);
+                // As it was when the creature died, even if it left at the same time (CR 603.10a).
+                let dies = W4cP1When::new(W4cP1Event::Dies, W4cP1Who::Attached, W4cP1Whose::Anyone, &[W4cP1Was::Creature]);
+                let trigger = d.triggers.len() + 1;
+                let e = lane(d, W4cDelayEffect::DelayedNextEndStep { slot: 0, trigger });
+                on(d, When::LaneW4cP1(dies), vec![that_card()], vec![e]);
+                on(d, When::Never, vec![that_card()], vec![Effect::ReanimateUnderOwner(0)]);
+                equip(d, "{4}");
+            },
+        ),
         // ---- Combat damage for a while ----
+        "The Sea Devils" => s(
+            &[
+                "I, II — Create a 2/2 green Alien Salamander creature token with islandwalk.",
+                "III — Until end of turn, whenever a Salamander deals combat damage to a player, it deals that much damage to target creature that player controls.",
+            ],
+            |d, t| {
+                let token = Effect::CreateToken { who: Who::You, def: t.grown("alien_salamander_2_2_green_islandwalk"), n: 1 };
+                chapter(d, 1, Ability::new(vec![], vec![token]));
+                chapter(d, 2, Ability::new(vec![], vec![token]));
+                // Anyone's Salamander; the Salamander is the source of that damage.
+                let when = W4cDelayWhen::CombatDamage { by: W4cDelayBy::AnySubtype("Salamander"), to: W4cDelayTo::AnyPlayer };
+                let theirs = Filter { lppa_about_controls: true, ..CREATURE };
+                let hit = lane(d, W4cDelayEffect::ThatCreatureDealsAmountToSlot(0));
+                let e = this_turn(d, when, vec![theirs], vec![hit]);
+                chapter(d, 3, Ability::new(vec![], vec![e]));
+            },
+        ),
+        "Vraska the Unseen" => s(
+            &[
+                "+1: Until your next turn, whenever a creature deals combat damage to Vraska, destroy that creature.",
+                "−3: Destroy target nonland permanent.",
+                "−7: Create three 1/1 black Assassin creature tokens with \"Whenever this token deals combat damage to a player, that player loses the game.\"",
+            ],
+            |d, t| {
+                let when = W4cDelayWhen::CombatDamage { by: W4cDelayBy::AnyCreature, to: W4cDelayTo::This };
+                let destroy = lane(d, W4cDelayEffect::DestroyThatCreature);
+                let e = delayed(d, when, W4cDelayUntil::YourNextTurn, Ability::new(vec![], vec![destroy]));
+                loyalty(d, 1, Ability::new(vec![], vec![e]));
+                let nonland = Filter { controller: Controller::Any, ..OPP_NONLAND };
+                loyalty(d, -3, Ability::new(vec![nonland], vec![Effect::Destroy(0)]));
+                let three = Effect::CreateToken { who: Who::You, def: t.grown("assassin_1_1_black_lose"), n: 3 };
+                loyalty(d, -7, Ability::new(vec![], vec![three]));
+            },
+        ),
         "Human Torch" => s(
             &[
                 "At the beginning of combat on your turn, if you've cast a noncreature spell this turn, Human Torch gains flying, double strike, and haste until end of turn.",
@@ -135,4 +204,8 @@ pub const W4_C_DELAY_SCRIPTED: &[&str] = &[
     "Predators' Hour",
     "Okoye, Mighty and Adored",
     "Ride the Avalanche",
+    "Together Forever",
+    "Resurrection Orb",
+    "The Sea Devils",
+    "Vraska the Unseen",
 ];
