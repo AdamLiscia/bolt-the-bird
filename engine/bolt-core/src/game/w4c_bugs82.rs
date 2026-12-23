@@ -21,7 +21,10 @@ impl Game {
             }
             for (n, t) in self.def_of(any).triggers.iter().enumerate() {
                 let hit = match t.when {
-                    When::NontokenYouControlEntersWithSubtype(sub) => !token && self.has_subtype(id, sub),
+                    // "This or another nontoken ...": itself, token or not and whatever its types are.
+                    When::NontokenYouControlEntersWithSubtype(sub) => {
+                        any == id || (!token && self.has_subtype(id, sub))
+                    }
                     When::AnotherYouControlEntersWithSubtype(sub) => any != id && self.has_subtype(id, sub),
                     _ => false,
                 };
