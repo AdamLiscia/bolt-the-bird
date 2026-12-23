@@ -33,6 +33,14 @@ const NONLAND_PERMANENT: Filter = Filter {
     ..OPP_NONLAND
 };
 
+const LAND: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    lands: true,
+    ..Filter::ANY
+};
+
 /// "Target permanent or player".
 const PERMANENT_OR_PLAYER: Filter = Filter {
     creatures: false,
