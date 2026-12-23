@@ -29,6 +29,10 @@ fn game_n(n: usize) -> Game {
 
 /// `game_n` with `k` of each basic land per player.
 fn game_with(n: usize, k: usize) -> Game {
+    game_seeded(n, k, 7)
+}
+
+fn game_seeded(n: usize, k: usize, seed: u64) -> Game {
     let plains = vec![cid("Plains"); 99];
     let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
     let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
@@ -38,7 +42,7 @@ fn game_with(n: usize, k: usize) -> Game {
         starting_life: 40,
         auto_command_zone: [false; MAX_SEATS],
     };
-    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, seed, 0);
     g.auto_pass = false;
     for p in 0..n {
         for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
@@ -570,4 +574,129 @@ fn fang_druid_summoner_only_the_graveyard() {
     resolve(&mut g);
     assert_eq!([bears, lions].map(|x| zone(&g, x)), [Zone::Library, Zone::Hand]);
     assert_eq!(g.players[0].library, library, "not searched, not shuffled");
+}
+
+// ---- A skipped word is no target: "targets only", "a single target" (Yawgmoth's Vile Offering) ----
+
+/// Seat 0 casts Yawgmoth's Vile Offering (its card in a graveyard, its creature): it's on the stack.
+/// Seat 0 needs a legendary creature. A Serra Angel is in seat 3's graveyard.
+fn offering(g: &mut Game, card: bool, creature: ObjId) -> [ObjId; 2] {
+    let angel = graveyard(g, 3, "Serra Angel");
+    let c = hand(g, 0, "Yawgmoth's Vile Offering");
+    act(g, Action::Cast(c));
+    words(g, &[card.then_some(angel), Some(creature)]);
+    [c, angel]
+}
+
+fn zones(g: &Game, all: &[ObjId]) -> Vec<Zone> {
+    all.iter().map(|&x| zone(g, x)).collect()
+}
+
+#[test]
+fn feather_sees_a_spell_that_targets_only_her() {
+    let mut g = game_n(4);
+    let feather = put(&mut g, 0, "Feather, Radiant Arbiter");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let [c, angel] = offering(&mut g, false, feather);
+    resolve(&mut g);
+    let l = g.legal_actions();
+    assert!(
+        l.contains(&Action::Pick(mine)) && l.contains(&Action::Pick(theirs)),
+        "{:?}: {l:?}",
+        g.pending
+    );
+    act(&mut g, Action::Pick(theirs));
+    act(&mut g, Action::Yes);
+    run(&mut g, first);
+    // The copy destroys theirs (its first word is skipped too), then the spell Feather.
+    assert_eq!(
+        zones(&g, &[theirs, feather, mine, angel, c]),
+        [
+            Zone::Graveyard,
+            Zone::Graveyard,
+            Zone::Battlefield,
+            Zone::Graveyard,
+            Zone::Exile
+        ]
+    );
+}
+
+#[test]
+fn zada_copies_for_each_other_creature() {
+    let mut g = game_n(4);
+    let zada = put(&mut g, 0, "Zada, Hedron Grinder");
+    let mine = [0; 2].map(|_| put(&mut g, 0, "Grizzly Bears"));
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let [_, angel] = offering(&mut g, false, zada);
+    run(&mut g, first);
+    assert_eq!(zones(&g, &[zada, mine[0], mine[1]]), [Zone::Graveyard; 3]);
+    assert_eq!(zones(&g, &[theirs, angel]), [Zone::Battlefield, Zone::Graveyard]);
+}
+
+/// With both words used it doesn't target only Zada.
+#[test]
+fn zada_does_nothing_for_two_targets() {
+    let mut g = game_n(4);
+    let zada = put(&mut g, 0, "Zada, Hedron Grinder");
+    let mine = put(&mut g, 0, "Grizzly Bears");
+    let [_, angel] = offering(&mut g, true, zada);
+    run(&mut g, first);
+    assert_eq!(
+        zones(&g, &[zada, mine, angel]),
+        [Zone::Graveyard, Zone::Battlefield, Zone::Battlefield]
+    );
+}
+
+#[test]
+fn radiate_copies_a_spell_with_a_skipped_word() {
+    for both in [false, true] {
+        let mut g = game_n(4);
+        let k = put(&mut g, 0, "Katsumasa, the Animator");
+        let bears = [1, 2, 3].map(|p| put(&mut g, p, "Grizzly Bears"));
+        let [c, _] = offering(&mut g, both, bears[1]);
+        let r = hand(&mut g, 0, "Radiate");
+        let castable = g.legal_actions().contains(&Action::Cast(r));
+        assert_eq!(castable, !both, "a single permanent or player");
+        if castable {
+            act(&mut g, Action::Cast(r));
+            assert_eq!(object_targets(&g), [c]);
+            act(&mut g, target(c));
+            run(&mut g, first);
+            assert_eq!(
+                zones(&g, &[k, bears[0], bears[1], bears[2]]),
+                [Zone::Graveyard; 4]
+            );
+        }
+    }
+}
+
+#[test]
+fn grip_of_chaos_reselects_the_one_target() {
+    let mut changed = 0;
+    for seed in 0..12 {
+        let mut g = game_seeded(4, 5, seed);
+        put(&mut g, 0, "Grip of Chaos");
+        let k = put(&mut g, 0, "Katsumasa, the Animator");
+        let bears = [1, 2, 3].map(|p| put(&mut g, p, "Grizzly Bears"));
+        let [_, angel] = offering(&mut g, false, bears[1]);
+        assert_eq!(g.items.len(), 2, "the spell, and Grip's trigger on it");
+        run(&mut g, first);
+        let all = [k, bears[0], bears[1], bears[2]];
+        let dead = all.iter().filter(|&&x| zone(&g, x) == Zone::Graveyard).count();
+        assert_eq!(dead, 1);
+        assert_eq!(zone(&g, angel), Zone::Graveyard, "its word stays skipped");
+        changed += usize::from(zone(&g, bears[1]) != Zone::Graveyard);
+    }
+    assert!(changed > 0, "never another creature in 12 games");
+}
+
+#[test]
+fn grip_of_chaos_ignores_two_targets() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Grip of Chaos");
+    put(&mut g, 0, "Katsumasa, the Animator");
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    offering(&mut g, true, bears);
+    assert_eq!(g.items.len(), 1);
 }

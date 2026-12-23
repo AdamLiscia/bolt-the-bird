@@ -189,10 +189,11 @@ impl Game {
         if item.kind != StackKind::Spell || self.types_of(item.source).creature {
             return;
         }
-        let Some(&Chosen::Object(f, z)) = item.targets.first() else {
+        let targets = self.w4ct_real_targets(item); // (without skipped words)
+        let Some(&Chosen::Object(f, z)) = targets.first() else {
             return;
         };
-        if !item.targets.iter().all(|&t| t == Chosen::Object(f, z)) {
+        if !targets.iter().all(|&t| t == Chosen::Object(f, z)) {
             return; // "targets only Feather"
         }
         let o = self.obj(f);
@@ -222,7 +223,8 @@ impl Game {
     /// The other creatures the spell `snap` could target (every one of its targets: they were all
     /// Feather), not `feather` and not already `chosen`, as `snap`'s controller chooses targets.
     fn lpns_feather_options(&self, snap: &StackItem, feather: ObjId, chosen: &[ObjId]) -> Vec<ObjId> {
-        let filters = self.ability_of(snap).targets.clone();
+        let skipping = self.w4ct_real_filters(snap); // game/w4c_targets.rs
+        let filters = skipping.unwrap_or_else(|| self.ability_of(snap).targets.clone());
         if filters.is_empty() {
             return Vec::new();
         }
@@ -285,13 +287,12 @@ impl Game {
                     ..ManaCost::default()
                 };
                 self.pay_mana(p, &cost, None);
-                let slots = snap.targets.len();
                 for c in chosen {
                     // CR 707.10: a copy, controlled by Feather's controller, targeting that creature.
                     let copy = StackItem {
                         kind: StackKind::SpellCopy,
                         controller: p,
-                        targets: vec![Chosen::Object(c, self.obj(c).zcc); slots],
+                        targets: self.w4ct_all_to(&snap, Chosen::Object(c, self.obj(c).zcc)),
                         ..snap.clone()
                     };
                     self.ward_check(&copy);

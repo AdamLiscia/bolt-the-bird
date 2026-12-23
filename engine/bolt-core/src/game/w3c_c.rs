@@ -560,7 +560,8 @@ impl Game {
     pub(super) fn w3cc_spell_cast(&mut self, item: &StackItem) {
         let (card, p) = (item.source, item.controller);
         let d = self.def_of(card);
-        let mut objects = item.targets.iter().map(|t| match t {
+        let targets = self.w4ct_real_targets(item); // (without skipped words)
+        let mut objects = targets.iter().map(|t| match t {
             Chosen::Object(x, _) => Some(*x),
             Chosen::Player(_) => None,
         });
@@ -711,12 +712,13 @@ impl Game {
 
     /// The one permanent or player `spell` targets.
     fn w3cc_one_target(&self, spell: &StackItem) -> Option<Chosen> {
-        let &target = spell.targets.first()?;
+        let targets = self.w4ct_real_targets(spell); // (without skipped words)
+        let &target = targets.first()?;
         let there = match target {
             Chosen::Object(x, z) => self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == z,
             Chosen::Player(_) => true,
         };
-        (there && spell.targets.iter().all(|&t| t == target)).then_some(target)
+        (there && targets.iter().all(|&t| t == target)).then_some(target)
     }
 
     /// `Filter::w3cc_one_target`, for the spell `id`.
@@ -744,7 +746,9 @@ impl Game {
             targets: Vec::new(),
             ..spell.clone()
         };
-        let filters = self.ability_of(spell).targets[..spell.targets.len()].to_vec();
+        let skipping = self.w4ct_real_filters(spell); // game/w4c_targets.rs
+        let filters =
+            skipping.unwrap_or_else(|| self.ability_of(spell).targets[..spell.targets.len()].to_vec());
         let could = |t: Target| filters.iter().all(|f| self.slot_ok(&fresh, f, t));
         let others: Vec<Chosen> = self
             .candidates(&filters[0], q)
@@ -762,7 +766,7 @@ impl Game {
             .collect();
         for t in others {
             let copy = StackItem {
-                targets: vec![t; spell.targets.len()],
+                targets: self.w4ct_all_to(spell, t),
                 ..fresh.clone()
             };
             self.ward_check(&copy);

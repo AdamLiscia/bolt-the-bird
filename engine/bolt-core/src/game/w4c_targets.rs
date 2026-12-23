@@ -38,6 +38,7 @@
 //! Every hook in game.rs is behind [`W4cTargetsState::on`] or a rule field that's off by default.
 
 use super::*;
+use std::borrow::Cow;
 
 /// How many targets "up to X target ..." allows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -364,6 +365,58 @@ impl Game {
         (0..item.targets.len())
             .filter(|&i| self.w4ct_is_skipped(item, i))
             .count()
+    }
+
+    /// The slots of `item` that hold a chosen target, if its ability has a skippable word: a skipped
+    /// slot is no target (CR 115.1), so "targets only", "a single target" and the like go by these.
+    /// `None`, almost always: every slot does.
+    fn w4ct_chosen_slots(&self, item: &StackItem) -> Option<Vec<usize>> {
+        if !self.w4ct.on || !self.ability_of(item).targets.iter().any(|f| f.w4c.skippable) {
+            return None;
+        }
+        let slots = 0..item.targets.len();
+        Some(slots.filter(|&i| !self.w4ct_is_skipped(item, i)).collect())
+    }
+
+    /// `item`'s targets, without the placeholders of skipped slots.
+    pub(super) fn w4ct_real_targets<'a>(&self, item: &'a StackItem) -> Cow<'a, [Chosen]> {
+        match self.w4ct_chosen_slots(item) {
+            None => Cow::Borrowed(&item.targets),
+            Some(slots) => slots.into_iter().map(|i| item.targets[i]).collect(),
+        }
+    }
+
+    /// What the targets of `item` must be, for a new target every one of them could be: the filters of
+    /// the slots with a target, if it has a skippable word (`None`: the caller's own).
+    pub(super) fn w4ct_real_filters(&self, item: &StackItem) -> Option<Vec<Filter>> {
+        let filters = &self.ability_of(item).targets;
+        let slots = self.w4ct_chosen_slots(item)?;
+        Some(
+            slots
+                .into_iter()
+                .filter_map(|i| filters.get(i).copied())
+                .collect(),
+        )
+    }
+
+    /// The targets of a copy of `item` that targets only `t`: a slot skipped for the original is
+    /// skipped for the copy (CR 707.10: the number of targets isn't changed).
+    pub(super) fn w4ct_all_to(&self, item: &StackItem, t: Chosen) -> Vec<Chosen> {
+        let mut targets = vec![t; item.targets.len()];
+        for (i, new) in targets.iter_mut().enumerate() {
+            if self.w4ct.on && self.w4ct_is_skipped(item, i) {
+                *new = item.targets[i];
+            }
+        }
+        targets
+    }
+
+    /// The one slot of `item` with a target, if it has a single target.
+    pub(super) fn w4ct_single_slot(&self, item: &StackItem) -> Option<usize> {
+        match self.w4ct_chosen_slots(item) {
+            None => (item.targets.len() == 1).then_some(0),
+            Some(slots) => (slots.len() == 1).then(|| slots[0]),
+        }
     }
 
     /// `Action::No` while choosing targets. On a skippable word with another word after it: on to

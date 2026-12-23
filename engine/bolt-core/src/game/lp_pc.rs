@@ -585,7 +585,7 @@ impl Game {
     /// of Chaos on the battlefield triggers (an intervening "if", CR 603.4: checked again on
     /// resolution).
     pub(super) fn lppc_put_on_stack(&mut self, i: usize) {
-        if self.items[i].targets.len() != 1 {
+        if self.w4ct_single_slot(&self.items[i]).is_none() {
             return;
         }
         let source = self.items[i].source;
@@ -613,11 +613,11 @@ impl Game {
         let Some(item) = self.items.get(i).filter(|it| Some(it.source) == grip.extra) else {
             return;
         };
-        if item.targets.len() != 1 {
+        let Some(slot) = self.w4ct_single_slot(item) else {
             return;
-        }
+        };
         let item = item.clone();
-        let Some(&filter) = self.ability_of(&item).targets.first() else {
+        let Some(&filter) = self.ability_of(&item).targets.get(slot) else {
             return;
         };
         let options: Vec<Target> = self
@@ -633,8 +633,8 @@ impl Game {
             Target::Player(q) => Chosen::Player(q),
             Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
         };
-        if chosen != item.targets[0] {
-            self.items[i].targets[0] = chosen;
+        if chosen != item.targets[slot] {
+            self.items[i].targets[slot] = chosen;
             let changed = self.items[i].clone();
             self.ward_check(&changed); // it became the target (CR 702.21a)
         }

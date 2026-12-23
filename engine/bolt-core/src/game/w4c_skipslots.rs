@@ -18,12 +18,6 @@
 //!
 //! Another lane's effect on several such targets can take them from [`Game::w4cs_targets`].
 //!
-//! Limits, all of them when an earlier word was skipped and a permanent is the only target: the
-//! "targets only [this]" checks (`Game::lpns_spell_cast`, `Game::w3cc_spell_cast`,
-//! `Game::w3cc_one_target`) and Grip of Chaos's "a single target" (`Game::lppc_put_on_stack`) count the
-//! skipped word's player as a target, so they don't trigger. Lane targets' own skippable card has the
-//! same.
-//!
 //! Nothing here runs without one of these effects.
 
 use super::w3c_e::W3cECards;
