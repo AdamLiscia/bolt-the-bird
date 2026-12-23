@@ -16874,6 +16874,7 @@ impl Game {
             .filter(|&c| self.obj(c).zone == Zone::Exile)
             .collect();
         for (id, m) in base {
+            let before = out.len();
             let life_cost = self.def_of(id).mana_ext.mana_life_cost;
             if life_cost > 0 && self.players[p].life < life_cost {
                 continue; // Mana Confluence: can't pay the life
@@ -17064,6 +17065,12 @@ impl Game {
                 n
             };
             out.extend(std::iter::repeat_n((id, m), n));
+            if n == 0 && !self.liliana_swamp(p, id) {
+                // Serra's Sanctum with no enchantment: it isn't tapped for mana when its ability makes
+                // none, so nothing adds any (CR 106.12a).
+                out.truncate(before);
+                continue;
+            }
             // Kinnan: a nonland permanent tapped for mana adds one more of a type it produced.
             if !self.types_of(id).land && !untapping {
                 let kinnans = self

@@ -101,6 +101,9 @@ impl Game {
             // A goaded creature isn't offered an attack on who goaded it while it can attack someone
             // else, but could still go there once the others have no place left.
             for q in self.opponents(p) {
+                if self.lppb_attack_you_full(q) {
+                    continue; // no place left there for a goaded creature either
+                }
                 let there: Vec<ObjId> = self.as_defender(q, |g| {
                     g.attack_candidates(p)
                         .filter(|&c| g.goaders(c).contains(&q))

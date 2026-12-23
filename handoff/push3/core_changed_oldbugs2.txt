@@ -4,5 +4,25 @@ Alhammarret's Archive	oldbugs2: together with another draw doubler (Teferi's Age
 Teferi's Ageless Insight	oldbugs2: together with another draw doubler (Alhammarret's Archive) a draw becomes four cards, not two; alone unchanged
 Bard, King of Dale	oldbugs2: together with another draw doubler (Alhammarret's Archive, Teferi's Ageless Insight) a draw becomes four cards, not two; alone unchanged
 Academy Manufactor	oldbugs2: two of them make three of each token, three make nine; one alone is unchanged
-Vorinclex, Voice of Hunger	oldbugs2: adds one mana to what a land made, not as much again (Ancient Tomb: three, not four); two of them add two; none once it lost its abilities
-Crawlspace	oldbugs2: its two places are kept for creatures that attack if able, those with the most requirements first (CR 508.1d); without such creatures unchanged
+Vorinclex, Voice of Hunger	oldbugs2: adds one mana to what a land made, not as much again (Ancient Tomb: three, not four); two of them add two; none once it lost its abilities, or when the land made no mana (CR 106.12a)
+Crawlspace	oldbugs2: its two places are kept for creatures that attack if able, those with the most requirements first (CR 508.1d), also when another Crawlspace is full; without such creatures unchanged
+Mirari's Wake	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Zendikar Resurgent	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Nikya of the Old Ways	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Regal Behemoth	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Groundchuck & Dirtbag	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Nissa, Who Shakes the World	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Kinnan, Bonder Prodigy	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Dictate of Karametra	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Mana Flare	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Heartbeat of Spring	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Extraplanar Lens	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Crypt Ghast	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Nirkana Revenant	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Leyline of Abundance	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Badgermole Cub	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Utopia Sprawl	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Wild Growth	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Wolfwillow Haven	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Shimmerwilds Growth	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Caged Sun	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
