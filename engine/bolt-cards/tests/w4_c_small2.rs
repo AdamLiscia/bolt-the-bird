@@ -1238,3 +1238,30 @@ fn choices_offer_nothing_of_a_player_who_left() {
     );
     assert_eq!(zone(&g, taken), Zone::Left);
 }
+
+/// A card milled this turn that was a permanent since is a new object (CR 400.7), put into the graveyard
+/// from the battlefield.
+#[test]
+fn ghost_of_ramirez_leaves_a_milled_card_that_died_since() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let ghost = put(&mut g, 0, "Ghost of Ramirez DePietro");
+        let bears = g.add_card(q, cid("Grizzly Bears"), Zone::Library);
+        let angel = g.add_card(q, cid("Serra Angel"), Zone::Library);
+        cast(&mut g, "Thought Scour", pick(vec![Target::Player(q)]));
+        assert_eq!(
+            (zone(&g, bears), zone(&g, angel)),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+        zap(&mut g, "Reanimate", bears, first);
+        assert_eq!(zone(&g, bears), Zone::Battlefield);
+        zap(&mut g, "Murder", bears, first);
+        assert_eq!(zone(&g, bears), Zone::Graveyard);
+        attack(&mut g, &[(ghost, q)], first);
+        advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+        assert_eq!(object_targets(&g), [angel]);
+        act(&mut g, Action::Target(obj(angel)));
+        settle(&mut g);
+        assert!(g.players[q].hand.contains(&angel));
+    }
+}
