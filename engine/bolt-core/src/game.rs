@@ -5176,6 +5176,15 @@ impl Game {
     /// out static abilities, so they don't depend on each other).
     fn has_base_subtype(&self, id: ObjId, s: &str) -> bool {
         let o = self.obj(id);
+        if o.bestowed {
+            // CR 702.103b: the Aura subtype, and no creature types.
+            if s == "Aura" {
+                return true;
+            }
+            if !NONCREATURE_SUBTYPES.contains(&s) {
+                return false;
+            }
+        }
         // Roaming Throne: "This creature is the chosen type in addition to its other types."
         if o.zone == Zone::Battlefield
             && self.def_of(id).doubles_chosen_type_triggers
@@ -13652,7 +13661,8 @@ impl Game {
             cost.colorless = 0;
         }
         w3cd.mark(&cost);
-        if !def.types.creature || mode.mode == Some(OMEN_MODE) {
+        let bestowed = mode.alt && def.mana_ext.bestow; // an Aura spell (CR 702.103b)
+        if !def.types.creature || mode.mode == Some(OMEN_MODE) || bestowed {
             // Thalia, Guardian of Thraben: "Noncreature spells cost {1} more to cast." (anyone's)
             let tax: u32 = self
                 .battlefield
@@ -13693,7 +13703,8 @@ impl Game {
     fn mana_ext_discount(&self, p: PlayerId, c: ObjId, mode: CastMode) -> u8 {
         let def = self.def_of(c);
         let t = def.types;
-        let creature = t.creature && mode.mode != Some(OMEN_MODE);
+        let bestowed = mode.alt && def.mana_ext.bestow; // an Aura spell (CR 702.103b)
+        let creature = t.creature && mode.mode != Some(OMEN_MODE) && !bestowed;
         let room = def.zones.room; // a Room's right door is an enchantment spell, not an Omen half
         let mut n = 0usize;
         for x in self.permanents(p) {
@@ -13721,7 +13732,12 @@ impl Game {
                 n += self.grpd_discount_from(x, c); // Grand Arbiter, Herald of War (game/gr_pd.rs)
             }
             if let Some((sub, less)) = e.subtype_spell_discount {
-                if mode.mode != Some(OMEN_MODE) && def.subtypes.iter().any(|s| s == sub) {
+                let is = if bestowed {
+                    sub == "Aura"
+                } else {
+                    def.subtypes.iter().any(|s| s == sub)
+                };
+                if mode.mode != Some(OMEN_MODE) && is {
                     n += less as usize; // Nogi: Dragon spells
                 }
             }
@@ -13990,6 +14006,13 @@ impl Game {
         {
             let mut h = self.clone();
             h.obj_mut(c).x = mode.x;
+            return h.mode_affordable_now(p, c, mode);
+        }
+        // CR 702.103b: bestowed, it's an Aura spell and no creature spell for its cost and for what
+        // may pay it (Codsworth), as `cast` has it on the stack.
+        if mode.alt && self.def_of(c).mana_ext.bestow && !self.obj(c).bestowed {
+            let mut h = self.clone();
+            h.obj_mut(c).bestowed = true;
             return h.mode_affordable_now(p, c, mode);
         }
         let mut cost = self.spell_cost(p, c, mode, &[]);
@@ -14722,7 +14745,8 @@ impl Game {
             .filter(|s| self.lppb_mana_may_pay(s.0, spell)) // part-3 mana dorks (game/lp_pb.rs)
             .filter(|s| {
                 !self.def_of(s.0).mana_only_for_creatures
-                    || matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature)
+                    || matches!(spell, PayFor::Spell(c)
+                        if self.def_of(c).types.creature && !self.obj(c).bestowed)
             })
             .filter(|s| {
                 // Powerstone: "This mana can't be spent to cast a nonartifact spell."
