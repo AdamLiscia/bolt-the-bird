@@ -1222,8 +1222,8 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
                 LpPbWhy::W4cCosts2RedGreenSpent => self.w4c_costs2_spent_chosen(source, a),
                 LpPbWhy::W4cActcostPick(_) => self.w4ca_decide(a), // game/w4c_actcost.rs
-                LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
-                LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
+                LpPbWhy::W3cFPick(_) => self.w3cf_decide(a),       // game/w3c_f.rs
+                LpPbWhy::W3cHPick(_) => self.w3ch_decide(a),       // game/w3c_h.rs
                 LpPbWhy::W4cAddcostPick(_) => self.w4ac_decide(_p, a), // game/w4c_addcost.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
