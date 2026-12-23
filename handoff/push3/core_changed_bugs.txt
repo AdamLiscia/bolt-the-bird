@@ -408,3 +408,6 @@ Voice of Victory	BUGS: its controller chooses what the creature created or put i
 War Effort	BUGS: its controller chooses what the creature created or put in attacking attacks
 Zurgo's Vanguard	BUGS: its controller chooses what the creature created or put in attacking attacks
 Zurgo, Thunder's Decree	BUGS: its controller chooses what the creature created or put in attacking attacks
+
+# A land card with morph can be cast face down for {3} (CR 702.37c); until now it could only be played.
+Zoetic Cavern	BUGS: may be cast face down with morph
