@@ -848,6 +848,73 @@ fn every_star_card_has_its_star_in_its_base() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
+/// Every supported card with numbers for power and toughness: its base ones are the printed ones.
+/// (Cards with `*`: the test above.) It's the turn of the other player, for what a card has "during
+/// your turn".
+#[test]
+fn every_printed_power_and_toughness_is_the_base() {
+    let set = set("CMD").unwrap();
+    let g = game2();
+    let mut seen = 0;
+    let mut wrong = Vec::new();
+    for json in [
+        include_str!("../../../assets/CMD_oracle.json"),
+        include_str!("../../../assets/CMD_oracle_ext.json"),
+    ] {
+        for r in serde_json::from_str::<Vec<serde_json::Value>>(json).unwrap() {
+            let printed = |k: &str| r[k].as_str().and_then(|v| v.parse::<i32>().ok());
+            let (Some(power), Some(toughness)) = (printed("power"), printed("toughness")) else {
+                continue;
+            };
+            let name = r["name"].as_str().unwrap_or("");
+            if !set.index_of(name).is_some_and(|i| set.supported[i]) {
+                continue;
+            }
+            let mut h = g.clone();
+            let x = put(&mut h, 1, name);
+            seen += 1;
+            let base = h.w4c_scope_base_pt(x);
+            if base != (power, toughness) {
+                wrong.push(format!("{name}: {base:?}, printed {:?}", (power, toughness)));
+            }
+        }
+    }
+    assert!(seen > 1000, "{seen}");
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+#[test]
+fn a_bonus_for_each_other_is_not_in_the_base() {
+    let mut g = multi(4);
+    let [a, b] = [0; 2].map(|q| put(&mut g, q, "Rat Colony"));
+    let stalker = put(&mut g, 0, "Persistent Marshstalker");
+    let theirs = put(&mut g, 2, "Rat Colony");
+    let goblins = [0; 2].map(|q| put(&mut g, q, "Boneclub Berserker"));
+    let bases = |g: &Game| [a, b, stalker, theirs, goblins[0]].map(|x| g.w4c_scope_base_pt(x));
+    let printed = [(2, 1), (2, 1), (3, 1), (2, 1), (2, 4)];
+    assert_eq!(
+        [a, b, stalker, theirs, goblins[0]].map(|x| pt(&g, x)),
+        [(4, 1), (4, 1), (5, 1), (2, 1), (4, 4)]
+    );
+    assert_eq!(bases(&g), printed);
+    // Minn's token, and an Illusion token without the bonus.
+    let set = set("CMD").unwrap();
+    let mut seen = [0, 0];
+    for (n, d) in set.defs.iter().enumerate() {
+        if !d.token || d.name != "Illusion" || (d.toughness, d.power > 1) != (1, false) {
+            continue;
+        }
+        let x = g.add_card(3, n, Zone::Battlefield);
+        assert_eq!(g.w4c_scope_base_pt(x), (1, 1));
+        seen[usize::from(d.statics.is_empty())] += 1;
+    }
+    assert!(seen[0] == 1 && seen[1] >= 1, "{seen:?}");
+    // An effect that sets the base replaces it.
+    let m = put(&mut g, 0, "Mirror Entity");
+    activate_x(&mut g, m, 4);
+    assert_eq!(bases(&g), [(4, 4), (4, 4), (4, 4), (2, 1), (4, 4)]);
+}
+
 // ---- Arcane Lighthouse ----
 
 /// Seat 0 uses an Arcane Lighthouse.

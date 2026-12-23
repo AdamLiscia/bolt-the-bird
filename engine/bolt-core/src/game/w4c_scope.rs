@@ -137,6 +137,17 @@ const STARS: [&str; 61] = [
     "Treefolk",
 ];
 
+/// Creatures that get a bonus "for each other [subtype] you control" and are defined with that much
+/// less power than printed, plus the bonus for each one, themselves included: (name, the power left
+/// out, the subtype). Their base power is the printed one. The Illusion is Minn's token.
+/// tests/w4_c_scope.rs compares every supported card with its printed numbers.
+const LEFT_OUT: [(&str, i32, &str); 4] = [
+    ("Boneclub Berserker", 2, "Goblin"),
+    ("Illusion", 1, "Illusion"),
+    ("Persistent Marshstalker", 1, "Rat"),
+    ("Rat Colony", 1, "Rat"),
+];
+
 impl Game {
     /// Sets this lane's flags (called from `note_def_gates`).
     pub(super) fn w4c_scope_note_def(&mut self, def: usize) {
@@ -230,7 +241,9 @@ impl Game {
         let (power, toughness) = self.base_pt(id);
         let (o, d) = (self.obj(id), self.def_of(id));
         // The card as copied, so that a copy with another name is still known.
-        if !STARS.contains(&self.defs[o.def].name.as_str()) || self.lost_abilities(id) {
+        let star = STARS.contains(&self.defs[o.def].name.as_str()) && !self.lost_abilities(id);
+        let left_out = self.w4c_scope_left_out(id);
+        if !star && left_out == 0 {
             return (power, toughness);
         }
         // An effect that sets both replaces the `*`, whatever it sets them to.
@@ -245,6 +258,9 @@ impl Game {
             || (self.lppb.g13.gallery_seen && self.g13_gallery_pt(id).is_some());
         if set {
             return (power, toughness);
+        }
+        if left_out > 0 {
+            return (power + if power == d.power { left_out } else { 0 }, toughness);
         }
         // So does one that sets only the toughness.
         let toughness_set = self.lpn_set_toughness(id).is_some()
@@ -261,6 +277,25 @@ impl Game {
                     0
                 },
         )
+    }
+
+    /// The printed power that `id`'s definition leaves out ([`LEFT_OUT`]): 0 for any other card, and
+    /// for a copy with another power (CR 707.9b). It's no ability, so losing its abilities changes
+    /// nothing here.
+    fn w4c_scope_left_out(&self, id: ObjId) -> i32 {
+        let card = &self.defs[self.obj(id).def];
+        let Some(&(_, n, kind)) = LEFT_OUT.iter().find(|e| e.0 == card.name) else {
+            return 0;
+        };
+        // Other Illusion tokens have no such bonus.
+        let counts = card.statics.iter().any(|s| {
+            s.scope == Scope::This && s.power == n && s.scale == Some(Scale::PerYouControlSubtype(kind))
+        });
+        if counts && self.def_of(id).power == card.power {
+            n
+        } else {
+            0
+        }
     }
 
     /// What `power` and `toughness` add for the `*` of a card in [`STARS`].
