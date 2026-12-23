@@ -42,9 +42,12 @@ pub enum W4cL2Effect {
     MeleeOfSlot(u8),
     /// Draw a card for each player who was dealt combat damage this turn (Vivien's Stampede).
     DrawPerPlayerDealtCombatDamage,
-    /// Return the card in this slot to the battlefield under its owner's control. When it enters, the
+    /// Return the card in this slot from a graveyard to the battlefield under its owner's control, who
+    /// chooses what an Aura enchants (CR 303.4f; Jailbreak).
+    ReturnToOwner(u8),
+    /// After `ReturnToOwner`, once an Aura's choice is made: "when that permanent enters", the
     /// source's trigger `trigger`, whose X is its mana value (Jailbreak).
-    ReturnToOwnerThen { slot: u8, trigger: usize },
+    WhenThatEnters { trigger: usize },
     /// `Effect::DividedDamage`, then for each creature dealt damage this way the source's trigger
     /// `trigger` when it dies this turn (Ghired's Belligerence).
     DividedDamageThenAsEachDies { trigger: usize },
@@ -96,6 +99,8 @@ pub struct W4cL2State {
     /// The base power and toughness of the tokens `Game::create_token` makes next, if they're this
     /// definition's.
     pub(super) token_xx: Option<(usize, (i32, i32))>,
+    /// The card `W4cL2Effect::ReturnToOwner` returns, for `W4cL2Effect::WhenThatEnters`.
+    returned: Option<ObjId>,
 }
 
 impl Game {
@@ -228,11 +233,21 @@ impl Game {
                     self.draw(p);
                 }
             }
-            W4cL2Effect::ReturnToOwnerThen { slot: n, trigger } => {
-                let Some(c) = slot(n).filter(|&c| self.obj(c).zone == Zone::Graveyard) else {
+            W4cL2Effect::ReturnToOwner(n) => {
+                self.w4cl2.returned = slot(n).filter(|&c| self.obj(c).zone == Zone::Graveyard);
+                let Some(c) = self.w4cl2.returned else { return };
+                let d = self.def_of(c);
+                if d.aura || d.reanimating_aura {
+                    // Asks its owner; with nothing to enchant it stays there (game/lp_t.rs).
+                    self.lpt_graveyard_permanents_enter(vec![c], Vec::new(), Vec::new(), false);
+                } else {
+                    self.move_to_under(c, self.obj(c).owner);
+                }
+            }
+            W4cL2Effect::WhenThatEnters { trigger } => {
+                let Some(c) = self.w4cl2.returned.take() else {
                     return;
                 };
-                self.move_to_under(c, self.obj(c).owner);
                 if self.obj(c).zone == Zone::Battlefield {
                     let mana_value = self.def_of(c).cost.mana_value().min(u8::MAX as u32) as u8;
                     self.triggered.push(StackItem {

@@ -248,9 +248,10 @@ pub fn script(name: &str) -> Option<Script> {
                 let card = |controller| Filter { permanent_cards: true, ..graveyard_cards(false, controller) };
                 // Its X is that permanent's mana value.
                 let yours = Filter { mana_value_at_most_x: true, ..card(Controller::You) };
-                let trigger = later(d, up_to(vec![yours], vec![Effect::Reanimate(0)]));
-                let first = Effect::LaneW4cL2(W4cL2Effect::ReturnToOwnerThen { slot: 0, trigger });
-                spell(d, vec![card(Controller::Opponent)], vec![first]);
+                let back = Effect::LaneW4cL2(W4cL2Effect::ReturnToOwner(0));
+                let trigger = later(d, up_to(vec![yours], vec![back]));
+                let enters = Effect::LaneW4cL2(W4cL2Effect::WhenThatEnters { trigger });
+                spell(d, vec![card(Controller::Opponent)], vec![back, enters]);
                 d.mana_ext.w4c_delay.card = true;
             },
         ),

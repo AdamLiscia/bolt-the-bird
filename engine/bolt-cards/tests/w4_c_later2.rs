@@ -1133,6 +1133,70 @@ fn jailbreak_frees_one_of_theirs_and_one_of_yours() {
 }
 
 #[test]
+fn jailbreak_asks_what_an_aura_enchants() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = aim(n);
+        let angel = put(&mut g, 0, "Serra Angel");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let theirs = graveyard(&mut g, q, "Pacifism"); // mana value 2
+        let mine = graveyard(&mut g, 0, "Pacifism");
+        graveyard(&mut g, 0, "Glorious Anthem"); // mana value 3
+        let jail = hand(&mut g, 0, "Jailbreak");
+        act(&mut g, Action::Cast(jail));
+        act(&mut g, Action::Target(obj(theirs)));
+        while !matches!(g.pending, Pending::Decide(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        // The player it enters under chooses, among what it could enchant.
+        assert_eq!(g.pending, Pending::Decide(q));
+        let hosts = [angel, bears].map(Action::Pick);
+        let mut l = g.legal_actions();
+        l.sort_by_key(|a| format!("{a:?}"));
+        assert_eq!(l, hosts);
+        act(&mut g, Action::Pick(angel));
+        let on = |g: &Game, x: ObjId| g.obj(x).attached_to.map(|a| a.0);
+        assert_eq!((g.obj(theirs).controller, on(&g, theirs)), (q, Some(angel)));
+        // Only now it has entered: your card of equal or lesser mana value, an Aura again.
+        assert!(matches!(g.pending, Pending::ChooseTarget(0)), "{:?}", g.pending);
+        assert_eq!(object_targets(&g), [mine]);
+        act(&mut g, Action::Target(obj(mine)));
+        while !matches!(g.pending, Pending::Decide(_)) {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!(g.pending, Pending::Decide(0));
+        act(&mut g, Action::Pick(bears));
+        run(&mut g, |g| panic!("no more questions: {:?}", g.decision));
+        assert_eq!((g.obj(mine).controller, on(&g, mine)), (0, Some(bears)));
+        assert_eq!(on(&g, theirs), Some(angel));
+    }
+}
+
+#[test]
+fn jailbreak_leaves_an_aura_with_nothing_to_enchant() {
+    for n in [2, 4] {
+        // CR 303.4g: it stays in the graveyard, so nothing entered.
+        let mut g = multi(n);
+        let theirs = graveyard(&mut g, aim(n), "Pacifism");
+        let mine = graveyard(&mut g, 0, "Sol Ring");
+        let jail = hand(&mut g, 0, "Jailbreak");
+        act(&mut g, Action::Cast(jail));
+        act(&mut g, Action::Target(obj(theirs)));
+        run(&mut g, |g| panic!("a question: {:?} {:?}", g.pending, g.decision));
+        assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+        assert_eq!(g.obj(mine).zone, Zone::Graveyard);
+        // The same for the second half.
+        let mut g = multi(n);
+        let theirs = graveyard(&mut g, aim(n), "Glorious Anthem");
+        let mine = graveyard(&mut g, 0, "Pacifism");
+        let jail = hand(&mut g, 0, "Jailbreak");
+        cast_with(&mut g, jail, pick(vec![obj(theirs), obj(mine)]));
+        assert!(alive(&g, theirs));
+        assert_eq!(g.obj(mine).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
 fn tiana_returns_auras_and_equipment_at_the_end_step() {
     for n in [2, 4] {
         let mut g = game_with(n, 9);
