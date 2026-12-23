@@ -2030,6 +2030,9 @@ pub struct ManaExt {
     /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
     /// bolt-cards builds `CardDef` itself field by field.
     pub w3c_d: crate::game::w3c_d::W3cDExt,
+    /// The card has rules text (reminder text isn't), so it has an ability even if nothing else here
+    /// says so: devoid, partner. Set from the card's text by bolt-cards (game/w4c_ruxa.rs).
+    pub w4c_ruxa_rules_text: bool,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

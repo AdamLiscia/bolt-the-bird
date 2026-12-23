@@ -88,6 +88,8 @@ pub enum W3cECards {
     CreatureNotFromBattlefieldThisTurn,
     /// A card milled this turn (put into the graveyard from a library).
     MilledThisTurn,
+    /// A creature card with no abilities (game/w4c_ruxa.rs).
+    CreatureWithoutAbilities,
 }
 
 /// A permission for an exiled card.
@@ -732,6 +734,7 @@ impl Game {
                 t.creature && o.graveyard_turn == self.turn && !o.graveyard_from_battlefield
             }
             W3cECards::MilledThisTurn => o.milled_turn == self.turn,
+            W3cECards::CreatureWithoutAbilities => t.creature && d.w4c_ruxa_no_abilities(),
         }
     }
 
