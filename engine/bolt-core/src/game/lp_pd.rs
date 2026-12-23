@@ -1648,6 +1648,8 @@ impl Game {
             C::InstantOrAuraSpell => on_stack && (ty.instant || self.has_subtype(x, "Aura")),
             C::ArtifactOrEnchantmentSpell => on_stack && (ty.artifact || ty.enchantment),
             C::W3cFSpellWithX => on_stack && self.def_of(x).cost.x > 0,
+            C::W4cGybackSorceryCard => ty.sorcery,
+            C::W4cGybackActivatedAbility => self.w4c_gyback_activated_on_stack(x), // game/w4c_gyback.rs
             C::LegendarySpell => !on_stack || ty.legendary,
             C::Multicolored => self.colors_of(x).iter().filter(|&&c| c).count() >= 2,
             C::NeitherOwnNorControl => self.obj(x).owner != p && self.obj(x).controller != p,

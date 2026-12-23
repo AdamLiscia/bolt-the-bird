@@ -167649,5 +167649,23 @@
  },
  {
   "token": "insect_1_1_black_flying"
+ },
+ {
+  "name": "Auramancer",
+  "mana_cost": "{2}{W}",
+  "cmc": 3.0,
+  "type_line": "Creature \u2014 Human Wizard",
+  "oracle_text": "When this creature enters, you may return target enchantment card from your graveyard to your hand.",
+  "power": "2",
+  "toughness": "2",
+  "keywords": [],
+  "colors": [
+   "W"
+  ],
+  "rarity": "common",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "97"
  }
 ]

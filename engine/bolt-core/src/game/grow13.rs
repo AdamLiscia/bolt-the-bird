@@ -78,6 +78,8 @@ pub enum G13PickKind {
     PayLife,
     /// Empower Jace: the Jace token you control that gets the loyalty counters.
     JaceToken,
+    /// Vault 21: House Gambit: the cards to reveal from your hand (game/w4c_gyback.rs).
+    W4cGybackReveal,
 }
 
 /// A run of `Pick`s from `cards` (each at most once), up to `max`, with `No` to stop when
@@ -436,6 +438,7 @@ impl Game {
                     }
                 }
             }
+            G13PickKind::W4cGybackReveal => self.w4c_gyback_revealed(p, &k.chosen, k.token),
         }
     }
 

@@ -373,6 +373,10 @@ pub enum LpPdCheck {
     HasTapActivatedAbility,
     /// "spell with {X} in its mana cost" (Frontline Medic; core push 3, lane F).
     W3cFSpellWithX,
+    /// A sorcery card (Nucklavee; core push 4, lane gyback).
+    W4cGybackSorceryCard,
+    /// "activated ability", with `Filter::abilities` (Azorius Guildmage; core push 4, lane gyback).
+    W4cGybackActivatedAbility,
 }
 
 impl Filter {
@@ -4182,6 +4186,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane gyback: a few graveyard effects (game/w4c_gyback.rs).
+    LaneW4cGyback(&'static crate::game::w4c_gyback::W4cGybackEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

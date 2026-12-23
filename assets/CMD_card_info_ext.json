@@ -67214,5 +67214,13 @@
   "types": [
    "Creature"
   ]
+ },
+ {
+  "name": "Auramancer",
+  "color": "W",
+  "rarity": "common",
+  "types": [
+   "Creature"
+  ]
  }
 ]
