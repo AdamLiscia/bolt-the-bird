@@ -246,23 +246,34 @@ fn attacked(seats: usize, q: PlayerId) -> (Game, ObjId, ObjId) {
     let mut g = table(seats);
     g.multi_combat = true;
     let c = leonin(&mut g, q);
-    let bear = put(&mut g, 2, "Grizzly Bears");
-    // Played through to seat 2's next attack.
-    while g.pending != Pending::DeclareAttackers(2) {
+    let bear = attack(&mut g, 0);
+    (g, c, bear)
+}
+
+/// Plays on until seat 2's Bears attack `who`, who has priority.
+fn attack(g: &mut Game, who: PlayerId) -> ObjId {
+    let bear = put(g, 2, "Grizzly Bears");
+    advance(g, |g| g.pending == Pending::DeclareAttackers(2));
+    act(g, Action::AttackPlayer(bear, who));
+    act(g, Action::FinishAttacks);
+    advance(g, |g| g.pending == Pending::Priority(who));
+    bear
+}
+
+/// Passes, with no attacks or blocks, until `done`.
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
         let a = match g.pending {
             Pending::Priority(_) => Action::PassPriority,
             Pending::DeclareAttackers(_) => Action::FinishAttacks,
             Pending::DeclareBlockers(_) => Action::FinishBlocks,
             _ => g.legal_actions()[0],
         };
-        act(&mut g, a);
+        act(g, a);
     }
-    act(&mut g, Action::AttackPlayer(bear, 0));
-    act(&mut g, Action::FinishAttacks);
-    while g.pending != Pending::Priority(0) {
-        act(&mut g, Action::PassPriority);
-    }
-    (g, c, bear)
 }
 
 /// "Reveal the player you chose: ..." is the ability's cost (CR 602.1a, 602.2b): public as it's
@@ -324,4 +335,49 @@ fn the_choice_counts_after_the_leonin_has_left() {
             }
         }
     }
+}
+
+/// "Reveal the player you chose" can't be paid without a player you chose (CR 602.2b, 118.3): not by a
+/// Leonin whose choice hasn't been made, and not by a new controller, who chose nobody.
+#[test]
+fn only_the_player_who_chose_can_pay_for_the_ability() {
+    for seats in [3, 4] {
+        let (mut g, c, _) = attacked(seats, 2);
+        let other = put(&mut g, 0, "Stalking Leonin"); // put there: nothing chosen
+        let legal = g.legal_actions();
+        assert!(legal.contains(&Action::Activate(c, 0)), "{seats} seats: chosen");
+        assert!(
+            !legal.contains(&Action::Activate(other, 0)),
+            "{seats} seats: nobody chosen"
+        );
+
+        // Seat 1 takes it on turn 4, and is attacked on turn 5.
+        let mut g = table(seats);
+        g.multi_combat = true;
+        let c = leonin(&mut g, 2);
+        advance(&mut g, |g| {
+            (g.turn, g.step, g.pending) == (4, Step::Main1, Pending::Priority(1)) && g.items.is_empty()
+        });
+        let steal = hand(&mut g, 1, "Control Magic");
+        let target = |g: &Game| {
+            matches!(g.pending, Pending::ChooseTarget(_)).then_some(Action::Target(Target::Object(c)))
+        };
+        round(&mut g, Action::Cast(steal), &[], &target);
+        assert_eq!(g.obj(c).controller, 1);
+        attack(&mut g, 1);
+        let legal = g.legal_actions();
+        assert!(
+            !legal.contains(&Action::Activate(c, 0)),
+            "{seats} seats: seat 0 chose, not seat 1"
+        );
+    }
+    // Two players: the only opponent, as before.
+    let mut g = table(2);
+    let c = put(&mut g, 0, "Stalking Leonin");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(1));
+    act(&mut g, Action::Attack(bear));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.pending == Pending::Priority(0));
+    assert!(g.legal_actions().contains(&Action::Activate(c, 0)));
 }
