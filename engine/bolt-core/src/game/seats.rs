@@ -246,8 +246,11 @@ impl Game {
                 self.give_priority(a);
             }
             _ => {
-                self.decision = None;
+                let asked = self.decision.take();
                 if self.resolving.is_some() {
+                    if let Some(Decision::BraidsOpponent { controller, types }) = asked {
+                        self.braids_after(controller, q, types);
+                    }
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {
                         self.give_priority(q);
@@ -529,20 +532,59 @@ impl Game {
 }
 
 impl Game {
-    /// Braids, Arisen Nightmare: opponent `q` (then each after them in turn order, until it's back
-    /// to `controller`) may sacrifice a permanent sharing a type with the sacrificed one; each who
-    /// doesn't loses 2 life and `controller` draws.
+    /// Braids, Arisen Nightmare: opponent `q`, then each after them in turn order, may sacrifice a
+    /// permanent sharing a type with the sacrificed one; each who doesn't loses 2 life. After the last
+    /// of them `controller` draws a card for each who didn't, one instruction (Alms Collector).
     pub(crate) fn braids_next(&mut self, controller: PlayerId, mut q: PlayerId, types: Types) {
-        while q != controller {
+        // Seats from `controller` on in turn order: `controller` may have left.
+        let (n, back) = (self.n_players(), self.lppc.reversed);
+        let away = |q: PlayerId| {
+            (if back {
+                controller + n - q
+            } else {
+                q + n - controller
+            }) % n
+        };
+        while away(q) != 0 {
             if !self.braids_options(q, Some(types)).is_empty() {
                 self.ask(q, Decision::BraidsOpponent { controller, types });
                 return;
             }
-            self.lose_life(q, 2);
-            self.w4calms_new_instruction(); // one card for each of them (game/w4c_alms.rs)
-            self.draw(controller);
-            q = self.next_seat(q);
+            self.braids_pays(q);
+            let next = self.next_seat(q);
+            if away(next) <= away(q) {
+                break;
+            }
+            q = next;
         }
+        let draws = std::mem::take(&mut self.w4calms.braids);
+        if !self.has_left(controller) {
+            for _ in 0..draws {
+                self.draw(controller);
+            }
+        }
+    }
+
+    /// Opponent `q` was asked, or left the game instead of answering: on to the one after them.
+    pub(crate) fn braids_after(&mut self, controller: PlayerId, q: PlayerId, types: Types) {
+        let (n, back) = (self.n_players(), self.lppc.reversed);
+        let away = |q: PlayerId| {
+            (if back {
+                controller + n - q
+            } else {
+                q + n - controller
+            }) % n
+        };
+        let next = self.next_seat(q);
+        // Round the table, past a controller who left too: the draws.
+        let next = if away(next) <= away(q) { controller } else { next };
+        self.braids_next(controller, next, types);
+    }
+
+    /// `q` doesn't sacrifice for Braids.
+    pub(crate) fn braids_pays(&mut self, q: PlayerId) {
+        self.lose_life(q, 2);
+        self.w4calms.braids += 1;
     }
 }
 

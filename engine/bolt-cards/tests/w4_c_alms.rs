@@ -405,29 +405,83 @@ fn two_single_draws_are_not_two_cards() {
     }
 }
 
-/// Braids: "For each opponent who doesn't, that player loses 2 life and you draw a card": a card for
-/// each, drawn one after the other.
-#[test]
-fn braids_draws_a_card_for_each_opponent() {
+/// Plays Braids's end step: seat 0 sacrifices its first permanent, and each opponent in `pays` one too.
+fn braids(g: &mut Game, pays: &[usize]) {
     supported("Braids, Arisen Nightmare");
-    for n in [2, 4] {
+    put(g, 0, "Braids, Arisen Nightmare");
+    advance(g, |g| g.step == Step::End);
+    drive(
+        g,
+        settled,
+        |_, _| false,
+        |g| match (g.decision.as_ref(), g.pending) {
+            (Some(Decision::BraidsOpponent { .. }), Pending::Decide(q)) if !pays.contains(&q) => Action::No,
+            _ => willing(g),
+        },
+    );
+}
+
+/// Braids: "For each opponent who doesn't, that player loses 2 life and you draw a card": one
+/// instruction to draw that many cards.
+#[test]
+fn braids_draws_for_all_opponents_at_once() {
+    // One opponent who doesn't: one card.
+    for (n, pays) in [(2, vec![]), (4, vec![1, 2])] {
         let mut g = table(n, &[n - 1]);
+        braids(&mut g, &pays);
+        assert_eq!(held(&g), only(n, &[(0, 1)]), "{n} seats");
+    }
+    // Two or three: the Collector applies, wherever in the round they are.
+    for pays in [vec![], vec![1], vec![2], vec![3]] {
+        let mut g = table(4, &[3]);
+        let before = life(&g);
+        braids(&mut g, &pays);
+        assert_eq!(held(&g), only(4, &[(0, 1), (3, 1)]), "{pays:?} paid");
+        for q in 1..4 {
+            let loss = if pays.contains(&q) { 0 } else { 2 };
+            assert_eq!(life(&g)[q], before[q] - loss);
+        }
+        // Without one, a card for each.
+        let mut g = table(4, &[]);
+        braids(&mut g, &pays);
+        assert_eq!(held(&g), only(4, &[(0, 3 - pays.len())]), "{pays:?} paid");
+    }
+}
+
+/// A player leaves in the middle of Braids's round.
+#[test]
+fn braids_goes_on_as_a_player_leaves() {
+    supported("Braids, Arisen Nightmare");
+    for (gone, own) in [(2, 2), (0, 0)] {
+        let mut g = table(4, &[]);
         put(&mut g, 0, "Braids, Arisen Nightmare");
         let before = life(&g);
-        advance(&mut g, |g| g.step == Step::End);
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::BraidsSacrifice)));
+        let a = willing(&g);
+        act(&mut g, a);
+        assert_eq!(g.pending, Pending::Decide(1));
+        act(&mut g, Action::No);
+        assert_eq!(g.pending, Pending::Decide(2));
+        g.concede(gone);
+        let mut asked = Vec::new();
         drive(
             &mut g,
             settled,
             |_, _| false,
-            |g| match g.decision {
-                Some(Decision::BraidsOpponent { .. }) => Action::No,
-                _ => willing(g),
+            |g| {
+                if let (Some(Decision::BraidsOpponent { .. }), Pending::Decide(q)) =
+                    (g.decision.as_ref(), g.pending)
+                {
+                    asked.push(q);
+                }
+                Action::No
             },
         );
-        assert_eq!(held(&g), only(n, &[(0, n - 1)]));
-        for q in 1..n {
-            assert_eq!(life(&g)[q], before[q] - 2);
-        }
+        // The players after the one who left are still asked, each once.
+        let rest = if gone == 2 { vec![3] } else { vec![2, 3] };
+        assert_eq!(asked, rest, "seat {gone} left");
+        assert_eq!((life(&g)[1], life(&g)[3]), (before[1] - 2, before[3] - 2));
+        assert_eq!(held(&g)[0], own, "seat {gone} left");
     }
 }
 

@@ -27609,6 +27609,7 @@ impl Game {
             (Decision::BraidsSacrifice, Action::Pick(c)) => {
                 let types = self.types_of(c);
                 self.move_to(c, Zone::Graveyard);
+                self.w4calms.braids = 0;
                 self.braids_next(p, self.next_seat(p), types);
             }
             (Decision::BraidsSacrifice, _) => {}
@@ -27660,12 +27661,11 @@ impl Game {
             (Decision::TaintedPact { exiled }, _) => self.tainted_pact_next(p, exiled),
             (Decision::BraidsOpponent { controller, types }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Graveyard);
-                self.braids_next(controller, self.next_seat(p), types);
+                self.braids_after(controller, p, types);
             }
             (Decision::BraidsOpponent { controller, types }, _) => {
-                self.lose_life(p, 2);
-                self.draw(controller);
-                self.braids_next(controller, self.next_seat(p), types);
+                self.braids_pays(p);
+                self.braids_after(controller, p, types);
             }
             (d @ (Decision::ChooseDungeon { .. } | Decision::ChooseRoom { .. }), a) => {
                 self.subsystem_decide(p, d, a)

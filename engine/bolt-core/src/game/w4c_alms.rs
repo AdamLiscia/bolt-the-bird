@@ -46,6 +46,9 @@ pub struct W4cAlmsState {
     instruction: u32,
     /// The draws `draws_with_dredge` gets next are the rest of an instruction already looked at.
     rest: bool,
+    /// Braids, Arisen Nightmare: the cards its controller draws once every opponent has been asked. Used
+    /// without Alms Collector too (`Game::braids_next`).
+    pub(super) braids: u8,
     /// The question which Collector applies: the drawing player, and what the draws carry.
     asked: Option<(PlayerId, t9::W4Bugs2DrawMark)>,
 }
