@@ -4,8 +4,8 @@
 
 use super::*;
 use bolt_core::{
-    W3cEFrom, W3cEWay, W4cAddcostEffect, W4cAdditional, W4cCards, W4cCastcostExt, W4cObjects, W4cPay,
-    W4cPermanents,
+    W3cEEffect, W3cEFrom, W3cEN, W3cEPlay, W3cEUntil, W3cEWay, W3cEWho, W3cFEffect, W4cAddcostEffect,
+    W4cAdditional, W4cCards, W4cCastcostExt, W4cObjects, W4cPay, W4cPermanents,
 };
 
 fn lane(e: W4cAddcostEffect) -> Effect {
@@ -26,6 +26,19 @@ fn create(def: usize, n: u8) -> Effect {
         def,
         n,
     }
+}
+
+/// "Squad\u{2014}{mana}, [n of `pay`]" (CR 702.157), as w3_c_f's with the objects added.
+fn squad(d: &mut CardDef, mana: ManaCost, pay: W4cPay, n: u8) {
+    d.mana_ext.multikicker = Some(mana);
+    d.mana_ext.w3c_f.squad = true;
+    pieces(d).squad = Some((pay, n));
+    on(
+        d,
+        When::W3cFSquadEnters,
+        vec![],
+        vec![Effect::LaneW3cF(W3cFEffect::SquadCopies)],
+    );
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -208,7 +221,101 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].w4c_exile_x_graveyard = true;
             },
         ),
-        // ---- waited for a token ----
+        // ---- squad and blitz ----
+        "Ruthless Radrat" => s(&["Squad\u{2014}Exile four cards from your graveyard."], |d, _| {
+            squad(d, ManaCost::default(), W4cPay::ExileFromGraveyard, 4);
+        }),
+        "Thrill-Kill Disciple" => s(
+            &["Squad\u{2014}{1}, Discard a card.", "When this creature dies, create a Junk token."],
+            |d, t| {
+                squad(d, cost("{1}"), W4cPay::Discard { land: false }, 1);
+                on(d, When::Dies, vec![], vec![create(t.grown("junk"), 1)]);
+            },
+        ),
+        "Sabin, Master Monk" => s(
+            &["Blitz\u{2014}{2}{R}{R}, Discard a card.", "You may cast this card from your graveyard using its blitz ability."],
+            |d, _| {
+                on(d, When::Never, vec![], vec![draw(1)]); // blitz's granted "when this creature dies, draw a card"
+                let blitz = cost("{2}{R}{R}");
+                d.alt_cost = Some((blitz, 0));
+                d.blitz = Some(0);
+                let discard = Some(W4cObjects::new(W4cPay::Discard { land: false }, 1));
+                pieces(d).alt_objects = discard;
+                // From the graveyard for that cost and no other: the engine's escape, with no cards
+                // to exile.
+                d.mana_ext.escape = Some((blitz, 0, 0));
+                pieces(d).escape_objects = discard;
+            },
+        ),
+        "Skaab Ruinator" => s(
+            &[
+                "As an additional cost to cast this spell, exile three creature cards from your graveyard.",
+                "You may cast this card from your graveyard.",
+            ],
+            |d, _| {
+                let three = W4cObjects::new(W4cPay::ExileCreatureFromGraveyard, 3);
+                d.mana_ext.w4c_addcost.additional = W4cAdditional::Must(three);
+                let from = W3cEFrom::ThisCard;
+                d.zones.w3c_e.ways = vec![W3cEWay { from, w4c_own_cost: true, ..W3cEWay::NONE }];
+            },
+        ),
+        "Wastescape Battlemage" => s(
+            &[
+                "Kicker {G} and/or {1}{U}",
+                "When you cast this spell, if it was kicked with its {G} kicker, exile target artifact or enchantment an opponent controls.",
+                "When you cast this spell, if it was kicked with its {1}{U} kicker, return target creature an opponent controls to its owner's hand.",
+            ],
+            |d, _| {
+                pieces(d).kickers = Some([cost("{G}"), cost("{1}{U}")]);
+                let theirs = Filter { controller: Controller::Opponent, ..ARTIFACT_OR_ENCHANTMENT };
+                let exile = vec![Effect::Exile(0)];
+                conditional(d, When::YouCastThis, Condition::W4cCastcostKickedWith(0), vec![theirs], exile);
+                let bounce = vec![Effect::Bounce(0)];
+                conditional(d, When::YouCastThis, Condition::W4cCastcostKickedWith(1), vec![OPP_CREATURE], bounce);
+            },
+        ),
+        // ---- abilities given to the spells you cast ----
+        "Ashad, the Lone Cyberman" => s(
+            &[
+                "The first nonlegendary artifact spell you cast each turn has casualty 2.",
+                "Whenever you sacrifice another creature, put a +1/+1 counter on Ashad.",
+            ],
+            |d, _| {
+                pieces(d).first_artifact_casualty = 2;
+                on(d, When::W4cYouSacrificeAnotherCreature, vec![], vec![Effect::CountersSelf { n: 1 }]);
+            },
+        ),
+        // "Doctor's companion" is a deck-building rule (CR 702.124m), nothing in play.
+        "Ian Chesterton" => s(
+            &[
+                "Science Teacher \u{2014} Each Saga spell you cast has replicate. The replicate cost is equal to its mana cost.",
+                "Doctor's companion",
+            ],
+            |d, _| pieces(d).sagas_replicate = true,
+        ),
+        "Peri Brown" => s(
+            &["The first historic spell you cast each turn has convoke.", "Doctor's companion"],
+            |d, _| pieces(d).first_historic_convoke = true,
+        ),
+        "Rassilon, the War President" => s(
+            &[
+                "At the beginning of your upkeep, you lose 2 life and exile the top card of your library. You may play that card for as long as it remains exiled.",
+                "Each noncreature spell you cast from exile has conspire.",
+            ],
+            |d, _| {
+                let exile = Effect::LaneW3cE(W3cEEffect::ExileTop {
+                    who: W3cEWho::Who(Who::You),
+                    n: W3cEN::Fixed(1),
+                    play: Some(W3cEPlay::play(W3cEUntil::WhileExiled)),
+                    link: false,
+                    face_down: false,
+                });
+                let effects = vec![Effect::LoseLife { who: Who::You, n: 2 }, exile];
+                on(d, When::Upkeep { your_turn_only: true }, vec![], effects);
+                pieces(d).exile_conspire = true;
+            },
+        ),
+        // ---- web-slinging ----
         "Silk, Web Weaver" => s(
             &[
                 "Web-slinging {1}{G}{W}",
@@ -246,4 +353,13 @@ pub const W4_C_CASTCOST_SCRIPTED: &[&str] = &[
     "Marshland Bloodcaster",
     "Necropolis Fiend",
     "Silk, Web Weaver",
+    "Ruthless Radrat",
+    "Thrill-Kill Disciple",
+    "Sabin, Master Monk",
+    "Skaab Ruinator",
+    "Wastescape Battlemage",
+    "Ashad, the Lone Cyberman",
+    "Ian Chesterton",
+    "Peri Brown",
+    "Rassilon, the War President",
 ];

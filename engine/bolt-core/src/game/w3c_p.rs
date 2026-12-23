@@ -444,6 +444,7 @@ impl Game {
             || (self.grpc.on && self.grpc_room_convoke(p, c)) // Dazzling Theater (game/gr_pc.rs)
             || self.exile_spell_convoke(p, c)
             || self.lpgu_artifact_convoke(p, c) // Chief Engineer (game/lp_gu.rs)
+            || (self.w4ac.on && self.w4cc_historic_convoke(p, c)) // game/w4c_castcost.rs
     }
 
     /// Whether the payer may convoke with `x` now.

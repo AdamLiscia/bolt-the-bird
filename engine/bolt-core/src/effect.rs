@@ -6596,6 +6596,8 @@ pub enum When {
     GrPcMountainYouControlEnters,
     /// "Whenever a player sacrifices another creature" (Zodiark, Umbral God).
     GrPcPlayerSacrificesAnotherCreature,
+    /// Cards push 4, core lane castcost: "Whenever you sacrifice another creature" (Ashad).
+    W4cYouSacrificeAnotherCreature,
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,

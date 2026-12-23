@@ -67,6 +67,8 @@ pub enum W4cPay {
     },
     /// Exile a card from your graveyard.
     ExileFromGraveyard,
+    /// Exile a creature card from your graveyard.
+    ExileCreatureFromGraveyard,
     /// Exile a permanent you control.
     ExilePermanent(W4cPermanents),
     /// Reveal a card from your hand; it stays there.
@@ -201,6 +203,8 @@ pub enum W4cAddcostEffect {
     MayPayXSearch(&'static str),
     /// Replicate's copies of the source spell (`W4cCastcostExt::replicate`).
     ReplicateCopies,
+    /// This many copies of the source spell, for an ability another permanent gave it.
+    CopyThisSpell(u8),
     /// X damage to each creature without flying you don't control.
     DamageXToOthersCreaturesWithoutFlying,
     ExileAllCreaturesAndGraveyards,
@@ -243,6 +247,13 @@ pub enum W4cAddcostAsk {
     Kickers,
     /// `Amount` of extra mana to pay for that many +1/+1 counters.
     MoreMana,
+    /// `Amount` of times to pay the replicate cost another permanent gives the spell.
+    Replicate,
+    /// `Pick` a creature to sacrifice for casualty another permanent gives the spell, or `No`.
+    Casualty,
+    /// `Pick` a creature to tap for conspire another permanent gives the spell, or `No`; then the
+    /// second creature.
+    Conspire,
     /// On `source`'s trigger: `Amount(x)` pays {X}, `No` doesn't pay.
     PayX,
 }
@@ -542,17 +553,21 @@ impl Game {
             self.permanents(p).filter(|&x| x != card && f(x)).collect()
         };
         match pay {
-            W4cPay::Sacrifice(k) => on_board(&|x| self.w4ac_is(x, k) && !self.cant_be_sacrificed(x)),
+            W4cPay::Sacrifice(k) => on_board(&|x| {
+                self.w4ac_is(x, k) && !self.cant_be_sacrificed(x) && !self.w4cc_spoken_for(card, x)
+            }),
             W4cPay::Tap(k) => on_board(&|x| self.w4ac_is(x, k) && !self.obj(x).tapped),
-            W4cPay::Return(k) => on_board(&|x| self.w4ac_is(x, k)),
-            W4cPay::ReturnTappedCreature => on_board(&|x| self.types_of(x).creature && self.obj(x).tapped),
+            W4cPay::Return(k) => on_board(&|x| self.w4ac_is(x, k) && !self.w4cc_spoken_for(card, x)),
+            W4cPay::ReturnTappedCreature => on_board(&|x| {
+                self.types_of(x).creature && self.obj(x).tapped && !self.w4cc_spoken_for(card, x)
+            }),
             W4cPay::Discard { land } => self.players[p]
                 .hand
                 .iter()
                 .copied()
                 .filter(|&x| x != card && (!land || self.def_of(x).types.land))
                 .collect(),
-            W4cPay::ExilePermanent(k) => on_board(&|x| self.w4ac_is(x, k)),
+            W4cPay::ExilePermanent(k) => on_board(&|x| self.w4ac_is(x, k) && !self.w4cc_spoken_for(card, x)),
             W4cPay::Reveal(k) => self.players[p]
                 .hand
                 .iter()
@@ -560,6 +575,12 @@ impl Game {
                 .filter(|&x| x != card && self.w4ac_card_is(x, k))
                 .collect(),
             W4cPay::RemoveCounter => self.w4cc_counter_creatures(p, &[]),
+            W4cPay::ExileCreatureFromGraveyard => self.players[p]
+                .graveyard
+                .iter()
+                .copied()
+                .filter(|&x| x != card && self.def_of(x).types.creature)
+                .collect(),
             W4cPay::ExileFromGraveyard => self.players[p]
                 .graveyard
                 .iter()
@@ -582,14 +603,18 @@ impl Game {
             .copied()
             .filter(|&x| self.w4ac_paid_first(pay, x))
             .collect();
-        if first.is_empty() && pay != W4cPay::ExileFromGraveyard {
+        let from_graveyard = matches!(
+            pay,
+            W4cPay::ExileFromGraveyard | W4cPay::ExileCreatureFromGraveyard
+        );
+        if first.is_empty() && !from_graveyard {
             return self.mode_affordable_now(p, c, mode);
         }
         let mut g = self.clone();
         for x in first {
             g.obj_mut(x).tapped = true;
         }
-        if pay == W4cPay::ExileFromGraveyard {
+        if from_graveyard {
             g.players[p].graveyard.retain(|x| !used.contains(x)); // not delved too
         }
         g.mode_affordable_now(p, c, mode)
@@ -1000,7 +1025,9 @@ impl Game {
                     W4cPay::Tap(_) => W4cAddcostAsk::Tap,
                     W4cPay::Return(_) | W4cPay::ReturnTappedCreature => W4cAddcostAsk::ReturnToHand,
                     W4cPay::Discard { .. } => W4cAddcostAsk::Discard,
-                    W4cPay::ExileFromGraveyard => W4cAddcostAsk::ExileFromGraveyard,
+                    W4cPay::ExileFromGraveyard | W4cPay::ExileCreatureFromGraveyard => {
+                        W4cAddcostAsk::ExileFromGraveyard
+                    }
                     W4cPay::ExilePermanent(_) => W4cAddcostAsk::ExilePermanent,
                     W4cPay::Reveal(_) => W4cAddcostAsk::Reveal,
                     W4cPay::RemoveCounter => W4cAddcostAsk::RemoveCounter,
@@ -1049,6 +1076,7 @@ impl Game {
     /// Before the spell's mana is paid: what can't also make that mana (`w4ac_paid_first`).
     pub(super) fn w4ac_pay_first(&mut self, item: &StackItem) {
         let (p, card) = (item.controller, item.source);
+        self.w4cc_pay_first(item);
         let Some((pay, _)) = self.w4ac_due(card, w4ac_mode_of(item)) else {
             return;
         };
@@ -1159,7 +1187,11 @@ impl Game {
                     self.move_to(x, Zone::Hand)
                 }
                 W4cPay::Discard { .. } if zone == Zone::Hand => self.move_to(x, Zone::Graveyard),
-                W4cPay::ExileFromGraveyard if zone == Zone::Graveyard => self.move_to(x, Zone::Exile),
+                W4cPay::ExileFromGraveyard | W4cPay::ExileCreatureFromGraveyard
+                    if zone == Zone::Graveyard =>
+                {
+                    self.move_to(x, Zone::Exile)
+                }
                 W4cPay::ExilePermanent(_) if zone == Zone::Battlefield => self.move_to(x, Zone::Exile),
                 W4cPay::RemoveCounter if zone == Zone::Battlefield => self.obj_mut(x).counters -= 1,
                 _ => {}
@@ -1192,11 +1224,29 @@ impl Game {
     /// What was paid for the spell the permanent `id` was: on the battlefield, or just gone.
     fn w4ac_paid_for(&self, id: ObjId) -> Option<&Paid> {
         let o = self.obj(id);
-        let since = if o.zone == Zone::Battlefield { 1 } else { 2 };
+        let since = match o.zone {
+            Zone::Battlefield => 1..=1,
+            Zone::Stack => 0..=0,
+            _ => 1..=2, // countered, or gone from the battlefield
+        };
         self.w4ac
             .paid
             .iter()
-            .find(|e| e.card == id && e.zcc + since == o.zcc)
+            .find(|e| e.card == id && since.contains(&o.zcc.wrapping_sub(e.zcc)))
+    }
+
+    /// The token `id`, about to enter, copies the spell `from`: what was paid for it too, but it
+    /// wasn't cast by web-slinging.
+    pub(super) fn w4ac_copy_paid(&mut self, from: ObjId, id: ObjId) {
+        let zcc = self.obj(id).zcc;
+        if let Some(e) = self.w4ac.paid.iter().find(|e| e.card == from).copied() {
+            self.w4ac.paid.push(Paid {
+                card: id,
+                zcc,
+                web: false,
+                ..e
+            });
+        }
     }
 
     /// Whether the permanent `id` was kicked with its first (0) or second (1) kicker.

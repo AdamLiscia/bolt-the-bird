@@ -15,6 +15,11 @@
 //! - `alt_if_destroyed`: the alternative cost's condition (Cobra Trap).
 //! - [`W4cAddcostEffect::NextSpellForLife`]: the next spell this turn may be paid with life
 //!   (CR 118.9), asked as it's cast when mana would do too.
+//! - `squad`: a squad cost (CR 702.157) with objects in it, on top of `W3cFExt::squad`'s mana.
+//! - `alt_objects`: the objects of the card's alternative cost ("Blitz—{2}{R}{R}, Discard a card").
+//! - A permanent's `first_artifact_casualty`, `sagas_replicate` and `exile_conspire`: spells you cast
+//!   have casualty (CR 702.153), replicate or conspire (CR 702.78), each asked about as it's cast.
+//!   `first_historic_convoke`: convoke.
 //! - `Activated::w4c_exile_x_graveyard`: "Exile X cards from your graveyard" in an ability's cost.
 //!
 //! What is asked as a spell is cast comes before the objects and targets (CR 601.2b), and only
@@ -40,6 +45,17 @@ pub struct W4cCastcostExt {
     pub alt_if_destroyed: bool,
     /// "Choose another target for each time this spell was kicked": no more kicks than targets.
     pub kicks_need_targets: bool,
+    /// Each time the squad cost is paid, this many of these.
+    pub squad: Option<(W4cPay, u8)>,
+    pub alt_objects: Option<W4cObjects>,
+    /// "The first nonlegendary artifact spell you cast each turn has casualty N."
+    pub first_artifact_casualty: u8,
+    /// "Each Saga spell you cast has replicate. The replicate cost is equal to its mana cost."
+    pub sagas_replicate: bool,
+    /// "Each noncreature spell you cast from exile has conspire."
+    pub exile_conspire: bool,
+    /// "The first historic spell you cast each turn has convoke."
+    pub first_historic_convoke: bool,
 }
 
 /// What a player has been asked about the spell being cast, and answered.
@@ -52,6 +68,14 @@ struct Steps {
     /// The kickers paid: 1 the first, 2 the second.
     kicks: Option<u8>,
     more: Option<u8>,
+    /// Times a granted replicate cost is paid.
+    replicate: Option<u8>,
+    /// The creatures sacrificed for granted casualty, one for each time.
+    casualty: Vec<ObjId>,
+    casualty_done: bool,
+    /// The creatures tapped for granted conspire, two for each time.
+    conspire: Vec<ObjId>,
+    conspire_done: bool,
 }
 
 impl Steps {
@@ -62,6 +86,11 @@ impl Steps {
             life: None,
             kicks: None,
             more: None,
+            replicate: None,
+            casualty: Vec::new(),
+            casualty_done: false,
+            conspire: Vec::new(),
+            conspire_done: false,
         }
     }
 }
@@ -98,6 +127,13 @@ pub struct W4cCastcostState {
     destroyed: Vec<(PlayerId, u32)>,
     /// The cards picked for the cost of the ability being activated.
     exiling: Option<(ObjId, Vec<ObjId>)>,
+    /// (player, turn, whether it was historic, whether it was a nonlegendary artifact) of each spell
+    /// cast this turn.
+    cast: Vec<(PlayerId, u32, bool, bool)>,
+    /// The granted abilities paid for as this card was cast: replicate, casualty, conspire.
+    granted: Option<(ObjId, [u8; 3])>,
+    /// The spells those copy, as they were cast.
+    copying: Vec<StackItem>,
 }
 
 /// The most mana or counters an answer names, as for {X} everywhere in the engine.
@@ -145,8 +181,14 @@ impl Game {
         if mode.alt && from_graveyard && self.def_of(c).mana_ext.escape.is_some() {
             return e.escape_objects;
         }
-        if mode.flashback || mode.alt {
+        if mode.flashback {
             return None;
+        }
+        if let Some((pay, n)) = e.squad {
+            return Some(W4cObjects::new(pay, n.saturating_mul(mode.x)));
+        }
+        if mode.alt {
+            return e.alt_objects;
         }
         if flash && e.flash_objects.is_some() {
             return e.flash_objects;
@@ -200,6 +242,9 @@ impl Game {
                 }
             }
             cost.generic = cost.generic.saturating_add(s.more.unwrap_or(0));
+            for _ in 0..s.replicate.unwrap_or(0) {
+                cost = add_costs(&cost, &d.cost);
+            }
         }
         cost
     }
@@ -247,6 +292,11 @@ impl Game {
     fn w4cc_payable(&self, p: PlayerId, mode: CastMode, s: Steps) -> bool {
         let mut g = self.clone();
         let c = s.card;
+        for &x in s.conspire.iter().chain(&s.casualty) {
+            if s.conspire.contains(&x) || self.sacs_for_mana(x) {
+                g.obj_mut(x).tapped = true; // it can't make mana for the spell too
+            }
+        }
         g.w4ac.castcost.steps = Some(s);
         g.mode_affordable(p, c, mode)
     }
@@ -332,8 +382,177 @@ impl Game {
             }
             s.more = Some(0);
         }
+        let Some(s) = self.w4cc_offer_granted(p, card, mode, s) else {
+            return true;
+        };
         self.w4ac.castcost.steps = Some(s);
         false
+    }
+
+    /// The types of the spell `c` cast in `mode`.
+    fn w4cc_types(&self, c: ObjId, mode: CastMode) -> Types {
+        if mode.alt && self.def_of(c).morph.is_some() {
+            return Types {
+                creature: true, // face down (CR 708.2)
+                ..Types::default()
+            };
+        }
+        self.w3ck_cast_types(c, mode.mode)
+    }
+
+    fn w4cc_granters(&self, p: PlayerId, has: impl Fn(&W4cCastcostExt) -> bool) -> Vec<ObjId> {
+        self.permanents(p)
+            .filter(|&x| has(ext(self.def_of(x))) && !self.lost_abilities(x))
+            .collect()
+    }
+
+    fn w4cc_first_this_turn(&self, p: PlayerId, k: impl Fn(&(PlayerId, u32, bool, bool)) -> bool) -> bool {
+        !self
+            .w4cc()
+            .cast
+            .iter()
+            .any(|e| e.0 == p && e.1 == self.turn && k(e))
+    }
+
+    /// Whether `c`, cast by `p`, has convoke as their first historic spell this turn.
+    pub(super) fn w4cc_historic_convoke(&self, p: PlayerId, c: ObjId) -> bool {
+        self.lppc_historic(c)
+            && self.w4cc_first_this_turn(p, |e| e.2)
+            && !self.w4cc_granters(p, |e| e.first_historic_convoke).is_empty()
+    }
+
+    /// Whether `x` is to be sacrificed for the casualty of the spell being cast.
+    pub(super) fn w4cc_spoken_for(&self, card: ObjId, x: ObjId) -> bool {
+        self.w4cc_steps(card).is_some_and(|s| s.casualty.contains(&x))
+    }
+
+    /// Colors of the spell `c` cast in `mode`: an Adventure or Omen half has its own (CR 715.3b).
+    fn w4cc_colors(&self, c: ObjId, mode: CastMode) -> [bool; 5] {
+        let half = self
+            .def_of(c)
+            .omen
+            .as_ref()
+            .filter(|_| mode.mode == Some(OMEN_MODE));
+        let Some(cost) = half.map(|h| h.cost) else {
+            return self.colors_of(c);
+        };
+        std::array::from_fn(|k| {
+            let hybrid = |j: usize| j != k && cost.hybrid[crate::mana::pair_index(j, k)] > 0;
+            cost.colored[k] > 0 || (0..5).any(hybrid)
+        })
+    }
+
+    /// Asks about the additional costs other permanents give this spell. `None`: it asked. Each
+    /// instance is paid for on its own (CR 702.56b, 702.78b, 702.153b); replicate's all at once.
+    fn w4cc_offer_granted(&mut self, p: PlayerId, card: ObjId, mode: CastMode, s: Steps) -> Option<Steps> {
+        let mut s = s;
+        let t = self.w4cc_types(card, mode);
+        if s.replicate.is_none() {
+            let saga = mode.mode != Some(OMEN_MODE) && self.has_subtype(card, "Saga");
+            let mut max = 0;
+            if saga && !self.w4cc_granters(p, |e| e.sagas_replicate).is_empty() {
+                let payable = |n: &u8| {
+                    let replicate = Some(*n);
+                    self.w4cc_payable(
+                        p,
+                        mode,
+                        Steps {
+                            replicate,
+                            ..s.clone()
+                        },
+                    )
+                };
+                max = (1..=MOST).take_while(payable).last().unwrap_or(0);
+            }
+            if max > 0 {
+                self.w4ac.castcost.steps = Some(s);
+                let options = (0..=max).map(Action::Amount).collect();
+                self.w4cc_step(p, card, mode, W4cAddcostAsk::Replicate, options);
+                return None;
+            }
+            s.replicate = Some(0);
+        }
+        if !s.casualty_done {
+            let mut powers = Vec::new();
+            if t.artifact && !t.legendary && self.w4cc_first_this_turn(p, |e| e.3) {
+                for x in self.w4cc_granters(p, |e| e.first_artifact_casualty > 0) {
+                    powers.push(ext(self.def_of(x)).first_artifact_casualty as i32);
+                }
+            }
+            if let Some(&power) = powers.get(s.casualty.len()) {
+                let mut options = vec![Action::No];
+                for x in self.creatures(p).collect::<Vec<_>>() {
+                    let fits = x != card
+                        && mode.extra != Some(x)
+                        && !s.casualty.contains(&x)
+                        && self.power(x) >= power
+                        && !self.cant_be_sacrificed(x);
+                    let mut with = s.clone();
+                    with.casualty.push(x);
+                    if fits && self.w4cc_payable(p, mode, with) {
+                        options.push(Action::Pick(x));
+                    }
+                }
+                if options.len() > 1 {
+                    self.w4ac.castcost.steps = Some(s);
+                    self.w4cc_step(p, card, mode, W4cAddcostAsk::Casualty, options);
+                    return None;
+                }
+            }
+            s.casualty_done = true;
+        }
+        if !s.conspire_done {
+            let from_exile = {
+                let o = self.obj(card);
+                o.zone == Zone::Exile || (o.zone == Zone::Stack && o.from_exile)
+            };
+            let times = if from_exile && !t.creature {
+                self.w4cc_granters(p, |e| e.exile_conspire).len()
+            } else {
+                0
+            };
+            if s.conspire.len() < 2 * times {
+                let second = s.conspire.len() % 2 == 1;
+                let picks = self.w4cc_conspirators(p, mode, &s);
+                if !picks.is_empty() {
+                    let no = (!second).then_some(Action::No);
+                    let options = no
+                        .into_iter()
+                        .chain(picks.into_iter().map(Action::Pick))
+                        .collect();
+                    self.w4ac.castcost.steps = Some(s);
+                    self.w4cc_step(p, card, mode, W4cAddcostAsk::Conspire, options);
+                    return None;
+                }
+            }
+            s.conspire_done = true;
+        }
+        Some(s)
+    }
+
+    /// The creatures that can be tapped next for conspire, with the pair still to be completed and
+    /// the spell still payable.
+    fn w4cc_conspirators(&self, p: PlayerId, mode: CastMode, s: &Steps) -> Vec<ObjId> {
+        let colors = self.w4cc_colors(s.card, mode);
+        let all: Vec<ObjId> = self
+            .creatures(p)
+            .filter(|&x| x != s.card && !self.obj(x).tapped && !s.conspire.contains(&x))
+            .filter(|&x| (0..5).any(|k| colors[k] && self.colors_of(x)[k]))
+            .collect();
+        let payable = |more: &[ObjId]| {
+            let mut with = s.clone();
+            with.conspire.extend(more);
+            self.w4cc_payable(p, mode, with)
+        };
+        let second = s.conspire.len() % 2 == 1;
+        let fits = |x: ObjId| {
+            if second {
+                payable(&[x])
+            } else {
+                all.iter().any(|&y| y != x && payable(&[x, y]))
+            }
+        };
+        all.iter().copied().filter(|&x| fits(x)).collect()
     }
 
     fn w4cc_step(
@@ -378,13 +597,27 @@ impl Game {
         };
         match (asking, a) {
             (Asking::Step { card, mode, what, .. }, a) => {
+                let mut pair = Vec::new();
                 if let Some(s) = self.w4ac.castcost.steps.as_mut() {
                     match (what, a) {
                         (W4cAddcostAsk::LifeInstead, a) => s.life = Some(a == Action::Yes),
                         (W4cAddcostAsk::Kickers, Action::Mode(k)) => s.kicks = Some(k),
                         (W4cAddcostAsk::MoreMana, Action::Amount(n)) => s.more = Some(n),
+                        (W4cAddcostAsk::Replicate, Action::Amount(n)) => s.replicate = Some(n),
+                        (W4cAddcostAsk::Casualty, Action::Pick(x)) => s.casualty.push(x),
+                        (W4cAddcostAsk::Casualty, _) => s.casualty_done = true,
+                        (W4cAddcostAsk::Conspire, Action::Pick(x)) => {
+                            s.conspire.push(x);
+                            if s.conspire.len() % 2 == 0 {
+                                pair = s.conspire[s.conspire.len() - 2..].to_vec();
+                            }
+                        }
+                        (W4cAddcostAsk::Conspire, _) => s.conspire_done = true,
                         _ => unreachable!("legal action {a:?} unhandled for {what:?}"),
                     }
+                }
+                for x in pair {
+                    self.become_tapped(x); // now, as printed conspire's: they can't convoke it too
                 }
                 self.cast(p, card, mode);
             }
@@ -424,7 +657,34 @@ impl Game {
     pub(super) fn w4cc_paid(&mut self, p: PlayerId, item: &mut StackItem, revealed: bool) -> (u8, bool) {
         let card = item.source;
         let steps = self.w4ac.castcost.steps.take().filter(|s| s.card == card);
-        let (kicks, more) = steps.map_or((0, 0), |s| (s.kicks.unwrap_or(0), s.more.unwrap_or(0)));
+        let s = steps.unwrap_or_else(|| Steps::new(card));
+        let (kicks, more) = (s.kicks.unwrap_or(0), s.more.unwrap_or(0));
+        for &x in &s.casualty {
+            if self.obj(x).zone == Zone::Battlefield {
+                self.move_to(x, Zone::Graveyard);
+                self.sacrificed(x, p);
+            }
+        }
+        let times = [
+            s.replicate.unwrap_or(0),
+            s.casualty.len() as u8,
+            s.conspire.len() as u8 / 2,
+        ];
+        self.w4ac.castcost.granted = (times != [0; 3]).then_some((card, times));
+        let mode = CastMode {
+            alt: item.alt,
+            mode: item.mode,
+            ..CastMode::default()
+        };
+        let t = self.w4cc_types(card, mode);
+        let whole = t == self.types_of(card); // not face down, and not the other half
+        let historic = whole && self.lppc_historic(card);
+        let turn = self.turn;
+        self.w4ac.castcost.cast.retain(|e| e.1 == turn);
+        self.w4ac
+            .castcost
+            .cast
+            .push((p, turn, historic, t.artifact && !t.legendary));
         if kicks > 0 {
             item.kicked = true;
             self.obj_mut(card).kicked = true;
@@ -436,6 +696,45 @@ impl Game {
         // "As you cast this spell": as its casting is finished.
         let dragon = revealed || self.permanents(p).any(|x| self.has_subtype(x, "Dragon"));
         (kicks, dragon)
+    }
+
+    /// Before the spell's mana is paid: the creatures sacrificed for casualty that would make mana.
+    pub(super) fn w4cc_pay_first(&mut self, item: &StackItem) {
+        let (p, card) = (item.controller, item.source);
+        let casualty = self
+            .w4cc_steps(card)
+            .map_or_else(Vec::new, |s| s.casualty.clone());
+        for x in casualty {
+            if self.obj(x).zone == Zone::Battlefield && self.sacs_for_mana(x) {
+                self.move_to(x, Zone::Graveyard);
+                self.sacrificed(x, p);
+            }
+        }
+    }
+
+    /// The spell `item` was cast: the triggers of the abilities other permanents gave it.
+    pub(super) fn w4cc_cast(&mut self, item: &StackItem) {
+        let (p, card) = (item.controller, item.source);
+        let granted = self.w4ac.castcost.granted.take().filter(|g| g.0 == card);
+        let Some((_, [replicate, casualty, conspire])) = granted else {
+            return;
+        };
+        self.w4ac.castcost.copying.retain(|s| s.source != card);
+        self.w4ac.castcost.copying.push(item.clone());
+        let mut triggers = vec![1; (casualty + conspire) as usize];
+        if replicate > 0 {
+            triggers.push(replicate);
+        }
+        for n in triggers {
+            let copy = Effect::LaneW4cAddcost(W4cAddcostEffect::CopyThisSpell(n));
+            self.w4c_push_trigger(card, p, Ability::new(vec![], vec![copy]));
+        }
+    }
+
+    /// The token `id` is about to enter as a copy of the permanent spell `from` (CR 707.10f): what
+    /// was paid for the spell was copied with it.
+    pub(super) fn w4cc_copy_enters(&mut self, from: ObjId, id: ObjId) {
+        self.w4ac_copy_paid(from, id);
     }
 
     // ------------------------------------------------------------------ counters to remove
@@ -611,6 +910,19 @@ impl Game {
                     };
                     self.pending_copies.push(copy); // its controller may choose new targets (CR 707.10c)
                     self.copied_or_cast_instant_sorcery(p, src);
+                }
+            }
+            W4cAddcostEffect::CopyThisSpell(n) => {
+                let spell = self.w4cc().copying.iter().rfind(|s| s.source == src).cloned();
+                if let Some(spell) = spell {
+                    for _ in 0..n {
+                        self.pending_copies.push(StackItem {
+                            kind: StackKind::SpellCopy,
+                            controller: p,
+                            ..spell.clone()
+                        });
+                        self.copied_or_cast_instant_sorcery(p, src);
+                    }
                 }
             }
             W4cAddcostEffect::DamageXToOthersCreaturesWithoutFlying => {

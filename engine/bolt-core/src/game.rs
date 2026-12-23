@@ -8177,6 +8177,9 @@ impl Game {
         for q in self.seats() {
             self.fire(q, When::PlayerSacrificesAnother, Some(id));
         }
+        if self.w4ac.on && self.types_of(id).creature {
+            self.fire(p, When::W4cYouSacrificeAnotherCreature, None); // game/w4c_castcost.rs
+        }
         self.w3ck_sacrificed(id, p); // Mayhem Devil (game/w3c_k.rs)
         if self.grpc.on {
             self.grpc7_sacrificed(id); // Zodiark (game/gr_pc7.rs)
@@ -14953,6 +14956,7 @@ impl Game {
         let convoke = self.def_of(c).mana_ext.convoke
             || (self.grpc.on && self.grpc_room_convoke(p, c)) // Dazzling Theater (game/gr_pc.rs)
             || self.exile_spell_convoke(p, c)
+            || (self.w4ac.on && self.w4cc_historic_convoke(p, c)) // game/w4c_castcost.rs
             || self.lpgu_artifact_convoke(p, c); // Chief Engineer (game/lp_gu.rs)
         if !convoke && !improvise {
             return Vec::new();
@@ -20952,6 +20956,9 @@ impl Game {
         if self.w3cf.on {
             self.w3cf_cast(&item); // squad, demonstrate (game/w3c_f.rs)
         }
+        if self.w4ac.on {
+            self.w4cc_cast(&item); // game/w4c_castcost.rs
+        }
         self.ward_check(&item);
         self.lpt_heroic(&item); // Hero of Iroas (lane T)
         self.lpns_spell_cast(&item); // Feather, Radiant Arbiter (game/lp_ns.rs)
@@ -22022,6 +22029,9 @@ impl Game {
             }
             if self.w3cf.on {
                 self.w3cf_squad_copy_enters(id, &r.item); // squad (game/w3c_f.rs)
+            }
+            if self.w4ac.on {
+                self.w4cc_copy_enters(source, id); // game/w4c_castcost.rs
             }
             // It becomes a token; it isn't created (Jinnie Fay doesn't apply, game/lp_jn.rs).
             self.lpjn.not_created = true;

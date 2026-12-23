@@ -227,6 +227,9 @@ pub struct W3cEWay {
     pub exile_if_leaves: bool,
     /// Cards push 4, core lane castcost: sacrifice this many creatures (game/w4c_castcost.rs).
     pub w4c_sacrifice: u8,
+    /// Cards push 4, core lane castcost: the card's own additional cost names objects, so this is
+    /// listed as a way though it costs nothing itself.
+    pub w4c_own_cost: bool,
 }
 
 impl W3cEWay {
@@ -279,6 +282,7 @@ impl W3cEWay {
         enters_tapped: false,
         exile_if_leaves: false,
         w4c_sacrifice: 0,
+        w4c_own_cost: false,
     };
 
     /// Nothing to pay, track or do beyond casting it: offered as the card's ordinary actions.

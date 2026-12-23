@@ -1062,6 +1062,284 @@ fn silk_makes_citizens_and_pumps() {
         .all(|&x| g.keywords(x).has(Keywords::VIGILANCE)));
 }
 
+// ---------------------------------------------------------------- squad and blitz
+
+#[test]
+fn ruthless_radrat_squads_for_four_cards_each() {
+    let mut g = game2();
+    let card = hand(&mut g, 0, "Ruthless Radrat");
+    for _ in 0..9 {
+        graveyard(&mut g, 0, "Grizzly Bears");
+    }
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::CastX(card, 0)) && l.contains(&Action::CastX(card, 2)));
+    assert!(!l.contains(&Action::CastX(card, 3)), "nine cards");
+    act(&mut g, Action::CastX(card, 2));
+    assert_eq!(asked(&g), Some(W4cAddcostAsk::ExileFromGraveyard));
+    settle(&mut g);
+    assert_eq!((g.players[0].graveyard.len(), tapped_lands(&g, 0)), (1, 3));
+    assert_eq!(tokens(&g, 0, "Ruthless Radrat").len(), 2);
+    assert!(g.keywords(card).has(Keywords::MENACE));
+}
+
+#[test]
+fn thrill_kill_disciple_squads_for_mana_and_a_card() {
+    let mut g = game2();
+    let card = hand(&mut g, 0, "Thrill-Kill Disciple");
+    let a = hand(&mut g, 0, "Grizzly Bears");
+    let b = hand(&mut g, 0, "Sol Ring");
+    let held = g.players[0].hand.len();
+    act(&mut g, Action::CastX(card, 1));
+    assert_eq!(asked(&g), Some(W4cAddcostAsk::Discard));
+    assert!(can(&g, Action::Pick(a)) && !can(&g, Action::Pick(card)));
+    act(&mut g, Action::Pick(b));
+    assert_eq!((zone(&g, b), tapped_lands(&g, 0)), (Zone::Graveyard, 4));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), held - 2);
+    let copy = tokens(&g, 0, "Thrill-Kill Disciple");
+    assert_eq!(copy.len(), 1);
+    g.objects[card.0 as usize].damage = 5;
+    act(&mut g, Action::PassPriority);
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, card), tokens(&g, 0, "Junk").len()),
+        (Zone::Graveyard, 1)
+    );
+}
+
+#[test]
+fn sabin_blitzes_from_the_hand_and_the_graveyard() {
+    for from_hand in [true, false] {
+        let mut g = game2();
+        let z = if from_hand { Zone::Hand } else { Zone::Graveyard };
+        let card = g.add_card(0, cid("Sabin, Master Monk"), z);
+        let held = g.players[0].hand.clone();
+        for x in held.into_iter().filter(|&x| x != card) {
+            g.players[0].hand.retain(|&c| c != x);
+            g.objects[x.0 as usize].zone = Zone::Exile;
+            g.exile.push(x);
+        }
+        assert!(!can(&g, Action::CastAlternative(card)), "nothing to discard");
+        assert_eq!(can(&g, Action::Cast(card)), from_hand);
+        let fodder = hand(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::CastAlternative(card));
+        assert_eq!((zone(&g, fodder), tapped_lands(&g, 0)), (Zone::Graveyard, 4));
+        settle(&mut g);
+        assert!(g.keywords(card).has(Keywords::HASTE) && g.keywords(card).has(Keywords::DOUBLE_STRIKE));
+        let before = g.players[0].hand.len();
+        advance(&mut g, |g| g.turn == 4);
+        assert_eq!(zone(&g, card), Zone::Graveyard, "sacrificed at the end step");
+        assert_eq!(g.players[0].hand.len(), before + 1, "and a card drawn");
+    }
+}
+
+#[test]
+fn skaab_ruinator_exiles_three_creature_cards_from_either_zone() {
+    for from_hand in [true, false] {
+        let mut g = game2();
+        let z = if from_hand { Zone::Hand } else { Zone::Graveyard };
+        let card = g.add_card(0, cid("Skaab Ruinator"), z);
+        let mut dead: Vec<ObjId> = (0..2).map(|_| graveyard(&mut g, 0, "Grizzly Bears")).collect();
+        let ring = graveyard(&mut g, 0, "Sol Ring");
+        let way = Action::CastFromGraveyardAs(card, bolt_core::W3CE_WAY);
+        assert!(!castable(&g, card) && !can(&g, way), "two creature cards");
+        dead.extend((0..2).map(|_| graveyard(&mut g, 0, "Grizzly Bears")));
+        if !from_hand {
+            act(&mut g, way);
+        }
+        assert!(!can(&g, Action::Cast(card)) && !can(&g, Action::CastWith(card, ring)));
+        act(&mut g, Action::CastWith(card, dead[1]));
+        assert_eq!(asked(&g), Some(W4cAddcostAsk::ExileFromGraveyard));
+        assert!(!can(&g, Action::Pick(ring)));
+        run(&mut g, picks_then(&[dead[0], dead[3]], first));
+        assert_eq!((zone(&g, card), tapped_lands(&g, 0)), (Zone::Battlefield, 3));
+        let left = [0, 1, 2, 3].map(|i| zone(&g, dead[i]) == Zone::Graveyard);
+        assert_eq!(left, [false, false, true, false]);
+    }
+}
+
+#[test]
+fn wastescape_battlemage_triggers_as_its_cast() {
+    for n in [2, 4] {
+        for kicks in 0..4 {
+            let mut g = multi(n);
+            let q = if n == 4 { 2 } else { 1 };
+            for _ in 0..2 {
+                put(&mut g, 0, "Sol Ring"); // {C}
+            }
+            let card = hand(&mut g, 0, "Wastescape Battlemage");
+            let ring = put(&mut g, q, "Sol Ring");
+            let bear = put(&mut g, q, "Grizzly Bears");
+            act(&mut g, Action::Cast(card));
+            act(&mut g, Action::Mode(kicks));
+            let mut guard = 0;
+            while g.items.iter().any(|i| i.source != card) || g.items.len() > 1 || !g.triggered.is_empty() {
+                guard += 1;
+                assert!(guard < 100);
+                let a = match g.pending {
+                    Pending::Priority(_) => Action::PassPriority,
+                    _ => pick(vec![obj(ring), obj(bear)])(&g),
+                };
+                act(&mut g, a);
+            }
+            assert_eq!(zone(&g, ring) == Zone::Exile, kicks & 1 != 0, "kickers {kicks}");
+            assert_eq!(zone(&g, bear) == Zone::Hand, kicks & 2 != 0, "kickers {kicks}");
+            settle(&mut g);
+            assert_eq!(zone(&g, card), Zone::Battlefield);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- abilities given to spells
+
+#[test]
+fn ashad_gives_the_first_artifact_casualty() {
+    let mut g = game2();
+    let ashad = put(&mut g, 0, "Ashad, the Lone Cyberman");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let small = put(&mut g, 0, "Llanowar Elves");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    let next = hand(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::Cast(ring));
+    assert_eq!(asked(&g), Some(W4cAddcostAsk::Casualty));
+    assert!(can(&g, Action::No) && can(&g, Action::Pick(ashad)) && !can(&g, Action::Pick(small)));
+    act(&mut g, Action::Pick(bear));
+    assert_eq!(zone(&g, bear), Zone::Graveyard);
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, ring), tokens(&g, 0, "Sol Ring").len()),
+        (Zone::Battlefield, 1)
+    );
+    assert_eq!(counters(&g, ashad), 1);
+    act(&mut g, Action::Cast(next));
+    assert_eq!(asked(&g), None, "only the first");
+}
+
+#[test]
+fn ashads_casualty_can_be_declined_and_is_used_up() {
+    let mut g = game2();
+    let ashad = put(&mut g, 0, "Ashad, the Lone Cyberman");
+    let bear = hand(&mut g, 0, "Grizzly Bears");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    act(&mut g, Action::Cast(bear));
+    assert_eq!(asked(&g), None, "not an artifact");
+    settle(&mut g);
+    act(&mut g, Action::Cast(ring));
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert!(tokens(&g, 0, "Sol Ring").is_empty());
+    assert_eq!(
+        (zone(&g, ashad), zone(&g, bear)),
+        (Zone::Battlefield, Zone::Battlefield)
+    );
+}
+
+#[test]
+fn ian_chesterton_replicates_a_saga() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = if n == 4 { 2 } else { 1 };
+        put(&mut g, 0, "Ian Chesterton");
+        let saga = hand(&mut g, 0, "Binding the Old Gods");
+        let theirs: Vec<ObjId> = (0..3).map(|_| put(&mut g, q, "Serra Angel")).collect();
+        act(&mut g, Action::Cast(saga));
+        assert_eq!(asked(&g), Some(W4cAddcostAsk::Replicate));
+        // {2}{B}{G} five times: five Swamps and five Forests.
+        assert!(can(&g, Action::Amount(4)) && !can(&g, Action::Amount(5)));
+        act(&mut g, Action::Amount(2));
+        assert_eq!(tapped_lands(&g, 0), 12);
+        let mut left = theirs.clone();
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            if let Some(i) = left.iter().position(|&x| l.contains(&Action::Target(obj(x)))) {
+                return Action::Target(obj(left.remove(i)));
+            }
+            yes_or_first(g)
+        });
+        assert_eq!(tokens(&g, 0, "Binding the Old Gods").len(), 2);
+        assert_eq!(zone(&g, saga), Zone::Battlefield);
+        assert!(
+            theirs.iter().all(|&x| zone(&g, x) == Zone::Graveyard),
+            "chapter I three times"
+        );
+    }
+}
+
+#[test]
+fn peri_brown_convokes_the_first_historic_spell() {
+    let mut g = game2();
+    put(&mut g, 0, "Peri Brown");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let ring = hand(&mut g, 0, "Sol Ring");
+    let next = hand(&mut g, 0, "Sol Ring");
+    let plain = hand(&mut g, 0, "Llanowar Elves");
+    leave_each(&mut g, 0, 0);
+    assert!(
+        can(&g, Action::Cast(ring)) && !can(&g, Action::Cast(plain)),
+        "historic only"
+    );
+    act(&mut g, Action::Cast(ring));
+    run(&mut g, |g| {
+        if can(g, Action::Pick(bear)) {
+            Action::Pick(bear)
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!((zone(&g, ring), g.obj(bear).tapped), (Zone::Battlefield, true));
+    tap(&mut g, ring);
+    assert!(!can(&g, Action::Cast(next)), "only the first");
+}
+
+#[test]
+fn rassilon_exiles_a_card_and_conspires_with_it() {
+    let mut g = game2();
+    put(&mut g, 0, "Rassilon, the War President");
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Library);
+    let a = put(&mut g, 0, "Goblin Motivator");
+    let b = put(&mut g, 0, "Goblin Motivator");
+    let green = put(&mut g, 0, "Grizzly Bears");
+    turn_of(&mut g, 4, 1);
+    // Turn 4's draw is seat 1's; the Bolt is still on top for seat 0's upkeep.
+    turn_of(&mut g, 5, 0);
+    assert_eq!((zone(&g, bolt), life(&g)[0]), (Zone::Exile, 38));
+    let own = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(own));
+    assert_eq!(asked(&g), None, "from hand");
+    run(&mut g, pick(vec![Target::Player(1)]));
+    let cast = g
+        .legal_actions()
+        .into_iter()
+        .find(|x| matches!(x, Action::Cast(c) | Action::CastFromGraveyard(c) if *c == bolt))
+        .expect("the exiled card");
+    act(&mut g, cast);
+    assert_eq!(asked(&g), Some(W4cAddcostAsk::Conspire));
+    assert!(
+        can(&g, Action::No) && !can(&g, Action::Pick(green)),
+        "a shared color"
+    );
+    act(&mut g, Action::Pick(a));
+    assert_eq!(g.legal_actions(), [Action::Pick(b)]);
+    act(&mut g, Action::Pick(b));
+    assert!(g.obj(a).tapped && g.obj(b).tapped && !g.obj(green).tapped);
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g)[1], 40 - 9);
+}
+
+#[test]
+fn stormscape_battlemage_copied_keeps_its_kickers() {
+    // CR 707.10, 707.10f: the token the copy becomes was kicked the same way.
+    let mut g = game2();
+    let card = hand(&mut g, 0, "Stormscape Battlemage");
+    let copier = hand(&mut g, 0, "See Double");
+    act(&mut g, Action::Cast(card));
+    act(&mut g, Action::Mode(1));
+    act(&mut g, Action::CastModal(copier, 0));
+    run(&mut g, pick(vec![obj(card)]));
+    assert_eq!(tokens(&g, 0, "Stormscape Battlemage").len(), 1);
+    assert_eq!(life(&g)[0], 46);
+}
+
 // ---------------------------------------------------------------- existing cards unchanged
 
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
