@@ -871,3 +871,39 @@ fn skola_grovedancer_doesnt_look_back() {
         assert_eq!(life(&g)[0], 41);
     }
 }
+
+#[test]
+fn skola_grovedancer_counts_no_land_milled_before_it_entered() {
+    // CR 603.6c: "from anywhere" isn't a leaves-the-battlefield ability, and Skola has to be there as
+    // the land is put into the graveyard. One effect mills and then puts a card onto the battlefield.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let skola = library(&mut g, 0, "Skola Grovedancer");
+        let quest = hand(&mut g, 0, "Bramble Familiar // Fetch Quest");
+        act(&mut g, Action::CastOmen(quest));
+        run(&mut g, prefer(vec![Action::Pick(skola)]));
+        assert_eq!((zone(&g, skola), grave_len(&g, 0)), (Zone::Battlefield, 6));
+        assert_eq!(life(&g)[0], 40, "milled together with it");
+        let quest = hand(&mut g, 0, "Bramble Familiar // Fetch Quest");
+        act(&mut g, Action::CastOmen(quest));
+        settle(&mut g);
+        assert_eq!(grave_len(&g, 0), 12, "seven milled, one put onto the battlefield");
+        assert_eq!(life(&g)[0], 47, "it was there for these");
+
+        let mut g = multi(n);
+        while let Some(c) = g.players[0].library.pop() {
+            g.objects[c.0 as usize].zone = Zone::Exile;
+        }
+        let skola = library(&mut g, 0, "Skola Grovedancer");
+        for _ in 0..3 {
+            library(&mut g, 0, "Forest");
+        }
+        cast(&mut g, "Random Encounter", vec![]);
+        assert_eq!(zone(&g, skola), Zone::Battlefield);
+        assert_eq!(
+            (grave_len(&g, 0), life(&g)[0]),
+            (4, 40),
+            "three Forests and the spell"
+        );
+    }
+}
