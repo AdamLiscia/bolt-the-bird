@@ -122,6 +122,10 @@ pub use game::w4c_actcost::{
     W4cActcostAsk, W4cActcostCost, W4cActcostEffect, W4cActcostExt, W4cActcostPart, W4cActcostPrice,
     W4cActcostThen, W4cActcostVerb, W4cActcostWhat,
 };
+pub use game::w4c_casttrig::{
+    W4cCasttrigAmount, W4cCasttrigEffect, W4cCasttrigEvent, W4cCasttrigFrom, W4cCasttrigKind,
+    W4cCasttrigSpell, W4cCasttrigTargets, W4cCasttrigTo, W4cCasttrigWhen, W4cCasttrigWho,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

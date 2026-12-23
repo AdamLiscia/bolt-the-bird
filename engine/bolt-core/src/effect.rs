@@ -4195,6 +4195,8 @@ pub enum Effect {
     LaneW4cCond(crate::game::w4c_cond::W4cCondEffect),
     /// Push 4 core, lane count2: effects that take a count (game/w4c_count2.rs).
     LaneW4cCount2(&'static crate::game::w4c_count2::W4cCount2Effect),
+    /// Push 4 core, lane casttrig's effects: game/w4c_casttrig.rs.
+    LaneW4cCasttrig(crate::game::w4c_casttrig::W4cCasttrigEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6702,6 +6704,8 @@ pub enum When {
     /// Push 4 core lane cond: another creature you control with this subtype became blocked ("Other
     /// Zombies you control have afflict 3"). `extra` is that creature, `about` its defending player.
     W4cCondOtherYourSubtypeBecomesBlocked(&'static str),
+    /// Push 4 core, lane casttrig: cast triggers, and triggers from a graveyard (game/w4c_casttrig.rs).
+    W4cCasttrig(crate::game::w4c_casttrig::W4cCasttrigWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

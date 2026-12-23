@@ -317,6 +317,9 @@ impl Game {
         if r.checks {
             self.ward_check(&r.item);
             self.crime_check(&r.item);
+            if self.w4ccasttrig.on {
+                self.w4ccasttrig_aimed(&r.item); // Bill Potts (game/w4c_casttrig.rs)
+            }
         }
         self.push_item(r.item);
         self.give_priority(r.then);

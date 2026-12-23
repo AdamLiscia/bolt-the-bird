@@ -4515,6 +4515,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_cond::script(name))
         .or_else(|| w4_c_parked::script(name))
         .or_else(|| w4_c_count2::script(name))
+        .or_else(|| w4_c_casttrig::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4994,6 +4995,8 @@ mod w4_c_parked;
 pub use w4_c_parked::W4_C_PARKED_SCRIPTED;
 mod w4_c_count2;
 pub use w4_c_count2::W4_C_COUNT2_SCRIPTED;
+mod w4_c_casttrig;
+pub use w4_c_casttrig::W4_C_CASTTRIG_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8891,6 +8894,7 @@ mod one_script_per_card {
             ("w4_c_cond", W4_C_COND_SCRIPTED),
             ("w4_c_parked", W4_C_PARKED_SCRIPTED),
             ("w4_c_count2", W4_C_COUNT2_SCRIPTED),
+            ("w4_c_casttrig", W4_C_CASTTRIG_SCRIPTED),
         ]
     }
 
