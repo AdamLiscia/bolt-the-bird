@@ -5,9 +5,47 @@
 //! a copy has another definition once it has left. [`Game::ability_of`] knows them all; the code that
 //! looks at triggers as a spell is cast asks it instead of indexing the definition.
 
+//!
+//! An emblem has its ability for good (CR 114), so one made by a copy (Spark Double as Venser) can't look
+//! it up on that card later: it's kept here, under a number from `KEPT` up.
+
 use super::*;
 
+/// The first number of the abilities kept for emblems: past lane P's and lane F's.
+const KEPT: usize = 1 << 26;
+
+/// This lane's state on [`Game`].
+#[derive(Clone, Debug, Default)]
+pub struct W4cBugs34State {
+    /// The emblems' abilities: trigger number `KEPT + i` is entry `i`.
+    kept: Vec<Ability>,
+}
+
 impl Game {
+    /// The emblem `kind`, made by `src`: with its ability kept, if `src` is a copy now.
+    pub(super) fn w4cb34_emblem(&mut self, mut kind: EmblemKind, src: ObjId) -> EmblemKind {
+        let o = self.obj(src);
+        if o.printed_def.is_none() && o.w3cc.form == 0 {
+            return kind; // its card has the ability wherever it goes
+        }
+        if let EmblemKind::OnAnySpellCast { trigger }
+        | EmblemKind::OnYourColorSpellCast { trigger, .. }
+        | EmblemKind::Triggered { trigger, .. } = &mut kind
+        {
+            let ability = self.def_of(src).triggers.get(*trigger).map(|t| t.ability.clone());
+            if let Some(a) = ability {
+                *trigger = KEPT + self.w4cb34.kept.len();
+                self.w4cb34.kept.push(a);
+            }
+        }
+        kind
+    }
+
+    /// The ability kept under the trigger number `n`, if it's one of these.
+    pub(super) fn w4cb34_kept(&self, n: usize) -> Option<&Ability> {
+        self.w4cb34.kept.get(n.checked_sub(KEPT)?)
+    }
+
     /// The condition of a trigger waiting to go on the stack, whatever its number.
     pub(super) fn w4cb34_trigger_condition(&self, t: &StackItem) -> Option<Condition> {
         match t.kind {

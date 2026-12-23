@@ -573,6 +573,7 @@ impl Game {
             SubsystemEffect::EmblemForTarget { slot, kind } => {
                 if legal.get(slot as usize).copied().unwrap_or(false) {
                     if let Some(&Chosen::Player(q)) = item.targets.get(slot as usize) {
+                        let kind = self.w4cb34_emblem(kind, item.source); // game/w4c_bugs34.rs
                         self.emblems.push((q, kind, item.source));
                     }
                 }

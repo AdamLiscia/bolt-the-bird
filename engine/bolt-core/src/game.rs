@@ -25,7 +25,7 @@ mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
 mod w4c_bugs26;
-mod w4c_bugs34;
+pub mod w4c_bugs34;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3606,6 +3606,8 @@ pub struct Game {
     pub lpns: lp_ns::LpNsState,
     /// Push 3 core, lane P: picks for costs and targets in progress: game/w3c_p.rs.
     pub w3cp: w3c_p::W3cPState,
+    /// Push 4, lane bugs34: the abilities of emblems made by copies (game/w4c_bugs34.rs).
+    pub w4cb34: w4c_bugs34::W4cBugs34State,
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
@@ -4139,6 +4141,7 @@ impl Game {
             lpjn: lp_jn::LpJnState::default(),
             lpns: lp_ns::LpNsState::default(),
             w3cp: w3c_p::W3cPState::default(),
+            w4cb34: w4c_bugs34::W4cBugs34State::default(),
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
@@ -11004,6 +11007,9 @@ impl Game {
             // Vastwood Seer: two lands entered, and the first trigger transformed her) still
             // resolves as the face it triggered from.
             StackKind::Trigger(n) => {
+                if let Some(a) = self.w4cb34_kept(n) {
+                    return mode_of(a, item.mode); // a copy's emblem (game/w4c_bugs34.rs)
+                }
                 // A copy's trigger: the copied card's, as it went on the stack.
                 let copied = self
                     .trigger_snapshots
@@ -34783,7 +34789,10 @@ impl Game {
                     self.create_token(item.controller, def);
                 }
             }
-            Effect::Emblem(kind) => self.emblems.push((item.controller, kind, src)),
+            Effect::Emblem(kind) => {
+                let kind = self.w4cb34_emblem(kind, src); // game/w4c_bugs34.rs
+                self.emblems.push((item.controller, kind, src));
+            }
             Effect::KeepOneOfEachType => {
                 let Some(opp) = self.effect_each_opponent(item.controller, e) else {
                     return;
