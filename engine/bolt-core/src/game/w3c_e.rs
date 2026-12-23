@@ -2293,6 +2293,40 @@ impl Game {
         let window = self.w3ce.window.as_ref();
         window.is_some_and(|w| w.way && w.cards.contains(&c))
     }
+
+    /// `p` may play the exiled cards as `play` says, from now.
+    pub(super) fn w3ce_allow(&mut self, p: PlayerId, cards: &[ObjId], play: W3cEPlay) {
+        self.w3ce_permit(p, cards, play);
+    }
+
+    /// `p` exiles cards from the top of their library until they exile a nonland card. The cards
+    /// exiled, with their zone-change counts, and that card.
+    pub(super) fn w3ce_exile_until_nonland(&mut self, p: PlayerId) -> (Vec<(ObjId, u32)>, Option<ObjId>) {
+        let mut exiled = Vec::new();
+        while !self.players[p].library.is_empty() {
+            let Some(c) = self.w3ce_exile_top(p) else {
+                continue; // a commander
+            };
+            exiled.push((c, self.obj(c).zcc));
+            if !self.def_of(c).types.land {
+                return (exiled, Some(c));
+            }
+        }
+        (exiled, None)
+    }
+
+    /// `p` may cast one of these cards free, now; `rest` goes to the bottom of `p`'s library in a
+    /// random order, but for what was cast.
+    pub(super) fn w3ce_offer(
+        &mut self,
+        p: PlayerId,
+        source: (ObjId, u32),
+        cards: Vec<ObjId>,
+        rest: Vec<(ObjId, u32)>,
+    ) {
+        self.w3ce.on = true;
+        self.w3ce_offer_one(p, source, cards, rest);
+    }
 }
 
 #[cfg(test)]

@@ -2683,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Core push 4, lane zonecast2 (game/w4c_zonecast2.rs): `Pick` a card to exile.
+    W4cZonecast2(w4c_zonecast2::W4zc2Why),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -11096,6 +11098,8 @@ impl Game {
                 f.players
                     && Game::controller_ok(f.controller, controller, p)
                     && (p == controller || !self.player_has_hexproof(p))
+                    // Cmdr. Troi: "whose turn it is" (game/w4c_zonecast2.rs).
+                    && (!f.mppb_active_player || p == self.active)
                     // The One Ring: protection from everything (CR 702.16b).
                     && self.player_protected_until[p].is_none_or(|until| self.turn >= until)
                     // Eon Frolicker: protection from that player (game/lp_pc_l.rs).
@@ -13261,6 +13265,9 @@ impl Game {
         } else {
             def.cost.with_x(mode.x)
         };
+        if self.w4zc2.on {
+            cost.generic += self.w4zc2_price(c); // Blue Mage's Cane (game/w4c_zonecast2.rs)
+        }
         // Spree: each chosen + mode's additional cost.
         if let Some(extra) = mode.mode.and_then(|m| def.mode_costs.get(m as usize)) {
             cost = add_costs(&cost, extra);
@@ -19318,6 +19325,9 @@ impl Game {
                     }
                     // The Ur-Dragon (lane U, game/lp_u.rs).
                     self.lpu_attacked();
+                    if self.w4zc2.on {
+                        self.w4zc2_attackers_declared(); // game/w4c_zonecast2.rs
+                    }
                     self.lpv_attackers_declared(); // lane V: Shared Animosity
                     if self.grpc.on {
                         self.grpc.attackers_declared_turn = self.turn; // Norwood Priestess (game/gr_pc6.rs)
@@ -20140,6 +20150,8 @@ impl Game {
             self.grpc_cast_from_library(p, card); // Thundermane Dragon (game/gr_pc6.rs)
         }
         let citadel = self.citadel_top(p, card);
+        // Cast free from the top instead (game/w4c_zonecast2.rs).
+        let citadel = citadel && !self.w4zc2_window_zone(Zone::Library);
         let from_command = self.obj(card).zone == Zone::Command;
         self.obj_mut(card).from_command = from_command;
         if from_command {
@@ -20166,6 +20178,9 @@ impl Game {
         }
         // Lane E's ways and windows (game/w3c_e.rs).
         let any_graveyard = (self.w3ce.on && self.w3ce_cast(p, card)) || any_graveyard;
+        if self.w4zc2.on {
+            self.w4zc2_window_cast(p, card); // game/w4c_zonecast2.rs
+        }
         self.move_to(card, Zone::Stack);
         if mode.alt && self.def_of(card).mana_ext.bestow {
             self.obj_mut(card).bestowed = true; // CR 702.103b
@@ -21232,9 +21247,8 @@ impl Game {
                 || (lib && z == Zone::Library)
                 || (hand && z == Zone::Hand)
         };
-        // The top of your library, for one of lane zonecast2's ways (game/w4c_zonecast2.rs).
-        let top = self.w4zc2_library_window();
-        let free_zone = |z: Zone| free_zone(z) || (top && z == Zone::Library);
+        // The top of your library, or graveyards, for lane zonecast2 (game/w4c_zonecast2.rs).
+        let free_zone = |z: Zone| free_zone(z) || self.w4zc2_window_zone(z);
         if self.free_casts_one && self.free_casts.iter().any(|&c| !free_zone(self.obj(c).zone)) {
             return v; // one spell, already cast (Rishkar's Expertise)
         }
@@ -21243,6 +21257,9 @@ impl Game {
         }
         for &c in &self.free_casts {
             let def = self.def_of(c);
+            if self.w4zc2_window_land(p, c) {
+                v.push(Action::PlayLand(c)); // Djinn of Wishes (game/w4c_zonecast2.rs)
+            }
             if def.types.land {
                 // Evercoat Ursine: a hidden land, played (not cast) with a land play left.
                 let zone = self.obj(c).zone;
@@ -21280,6 +21297,9 @@ impl Game {
         }
         if self.w3ce.on {
             self.w3ce_filter(p, &mut v); // game/w3c_e.rs
+        }
+        if self.w4zc2.on {
+            self.w4zc2_window_filter(p, &mut v); // game/w4c_zonecast2.rs
         }
         v
     }
@@ -21338,6 +21358,9 @@ impl Game {
         }
         if let Some(p) = self.w3ce.on.then(|| self.w3ce_window_closed()).flatten() {
             return self.give_priority(p); // cast from priority (game/w3c_e.rs)
+        }
+        if self.w4zc2.on && self.w4zc2_window_closed() {
+            return; // the ability goes on (game/w4c_zonecast2.rs)
         }
         self.give_priority(self.active);
     }
@@ -35685,7 +35708,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
-            Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, e), // game/w4c_zonecast2.rs
+            Effect::LaneW4cZonecast2(e) => self.w4zc2_effect(item, legal, e), // game/w4c_zonecast2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
