@@ -294,6 +294,24 @@ fn murder(g: &mut Game, c: ObjId) {
     cast_with(g, m, only(vec![c]));
 }
 
+/// Everyone passes until `c` is in zone `to`; the rest of the stack stays.
+fn pass_until_in(g: &mut Game, c: ObjId, to: Zone) {
+    let mut guard = 0;
+    while zone(g, c) != to {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+}
+
+/// Two Goblin tokens for seat 0.
+fn goblins(g: &mut Game) -> [ObjId; 2] {
+    let c = hand(g, 0, "Krenko's Command");
+    cast_with(g, c, first);
+    let two: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+    two.try_into().expect("two tokens")
+}
+
 #[test]
 fn every_lane_oneoff2_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_ONEOFF2_SCRIPTED {
@@ -358,6 +376,48 @@ fn endless_sands_returns_every_creature_card_to_its_owner() {
             [0, n - 1],
             "{n} seats"
         );
+    }
+}
+
+/// "Exiled with it": a Warden that was blinked since is a new object (CR 400.7).
+#[test]
+fn trove_warden_returns_nothing_that_an_earlier_one_exiled() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let warden = put(&mut g, 0, "Trove Warden");
+        let stone = graveyard(&mut g, 0, "Mind Stone");
+        let land = hand(&mut g, 0, "Forest");
+        act(&mut g, Action::PlayLand(land));
+        settle(&mut g);
+        assert_eq!(zone(&g, stone), Zone::Exile);
+        let shift = hand(&mut g, 0, "Cloudshift");
+        cast_with(&mut g, shift, only(vec![warden]));
+        assert_eq!(zone(&g, warden), Zone::Battlefield);
+        murder(&mut g, warden);
+        assert_eq!(zone(&g, warden), Zone::Graveyard);
+        assert_eq!(zone(&g, stone), Zone::Exile);
+    }
+}
+
+/// CR 111.8: a token that left the battlefield can't come back.
+#[test]
+fn endless_sands_returns_no_token() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let sands = put(&mut g, 0, "Endless Sands");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let [gone, stays] = goblins(&mut g);
+        for c in [bear, gone] {
+            act(&mut g, Action::Activate(sands, 0));
+            run(&mut g, only(vec![c]));
+            assert_ne!(zone(&g, c), Zone::Battlefield);
+            untap(&mut g, sands);
+        }
+        act(&mut g, Action::Activate(sands, 1));
+        settle(&mut g);
+        assert_eq!(zone(&g, bear), Zone::Battlefield);
+        let left: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+        assert_eq!(left, [stays]);
     }
 }
 
@@ -441,6 +501,43 @@ fn brago_may_choose_nothing() {
     assert_eq!((g.obj(wall).zcc, g.players[0].hand.len()), before);
 }
 
+/// Brago himself, a token, and a target that's gone as the ability resolves.
+#[test]
+fn brago_blinks_himself_but_no_token_and_no_illegal_target() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let brago = put(&mut g, 0, "Brago, King Eternal");
+        let wall = put(&mut g, 0, "Wall of Omens");
+        let elf = put(&mut g, 0, "Elvish Visionary");
+        let [gone, stays] = goblins(&mut g);
+        let m = hand(&mut g, 0, "Murder");
+        let before = g.players[0].hand.len();
+        let zcc = [brago, wall].map(|c| g.obj(c).zcc);
+        attack(&mut g, &[brago], n - 1, first);
+        assert!(g.obj(brago).tapped);
+        advance(&mut g, |g| g.pending == Pending::ChooseTarget(0));
+        let mut choose = only(vec![brago, wall, elf, gone]);
+        while g.pending == Pending::ChooseTarget(0) {
+            let a = choose(&g);
+            act(&mut g, a);
+        }
+        assert_eq!(g.items.len(), 1, "{:?}", g.pending);
+        assert_eq!(g.items[0].targets.len(), 4);
+        act(&mut g, Action::Cast(m));
+        act(&mut g, Action::Target(obj(elf)));
+        pass_until_in(&mut g, elf, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!([brago, wall].map(|c| zone(&g, c)), [Zone::Battlefield; 2]);
+        assert_eq!([brago, wall].map(|c| g.obj(c).zcc), zcc.map(|z| z + 2));
+        assert!(!g.obj(brago).tapped, "a new object");
+        assert_eq!(zone(&g, elf), Zone::Graveyard, "not a target any more");
+        let left: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+        assert_eq!(left, [stays]);
+        // Murder is gone, the Wall drew a card, the Visionary didn't enter again.
+        assert_eq!(g.players[0].hand.len(), before);
+    }
+}
+
 // ---------------------------------------------------------------- Holy Avenger
 
 #[test]
@@ -493,6 +590,33 @@ fn holy_avenger_triggers_on_damage_to_a_blocker() {
     attack(&mut g, &[bear], 1, first);
     to_main2(&mut g, &[(wall, bear)], or_else(Action::Pick(rancor), first));
     assert_eq!(g.obj(rancor).attached_to, Some((bear, g.obj(bear).zcc)));
+}
+
+/// "Attached to it": the creature isn't a target (CR 115.10a), so protection from white, the color of
+/// Holy Avenger, doesn't stop the ability. A green Aura may be attached to it.
+#[test]
+fn holy_avenger_puts_an_aura_on_a_creature_with_protection_from_white() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let giver = put(&mut g, 0, "Giver of Runes");
+        let sword = put(&mut g, 0, "Holy Avenger");
+        g.objects[sword.0 as usize].attached_to = Some((bear, g.obj(bear).zcc));
+        let rancor = hand(&mut g, 0, "Rancor");
+        attack(&mut g, &[bear], n - 1, first);
+        advance(&mut g, |g| !g.items.is_empty());
+        assert_eq!(g.pending, Pending::Priority(0));
+        act(&mut g, Action::Activate(giver, 0));
+        act(&mut g, Action::Target(obj(bear)));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            let want = [Action::Pick(rancor), Action::Mode(0)];
+            want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+        });
+        assert!(g.protection(bear)[0], "protection from white");
+        assert_eq!(zone(&g, rancor), Zone::Battlefield);
+        assert_eq!(g.obj(rancor).attached_to, Some((bear, g.obj(bear).zcc)));
+    }
 }
 
 // ---------------------------------------------------------------- Relic Seeker
@@ -584,6 +708,30 @@ fn revival_experiment_may_skip_types_and_take_an_artifact_creature_as_the_creatu
     assert_eq!(life(&g), vec![37, 40]);
 }
 
+/// A copy ceases to exist as it resolves (CR 704.5e): the original spell stays on the stack until it
+/// resolves itself, and then exiles itself.
+#[test]
+fn revival_experiment_copied_leaves_the_original_on_the_stack() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let creatures = ["Grizzly Bears", "Serra Angel"].map(|c| graveyard(&mut g, 0, c));
+        let spell = hand(&mut g, 0, "Revival Experiment");
+        let copy = hand(&mut g, 0, "Reverberate");
+        act(&mut g, Action::Cast(spell));
+        act(&mut g, Action::Cast(copy));
+        act(&mut g, Action::Target(obj(spell)));
+        let mut asked = Vec::new();
+        run(&mut g, |g| {
+            asked.push((zone(g, spell), g.items.len()));
+            first(g)
+        });
+        // The copy resolves above the original, then the original.
+        assert_eq!(asked, [(Zone::Stack, 1), (Zone::Stack, 0)]);
+        assert_eq!(creatures.map(|c| zone(&g, c)), [Zone::Battlefield; 2]);
+        assert_eq!((zone(&g, spell), life(&g)[0]), (Zone::Exile, 40 - 6));
+    }
+}
+
 // ---------------------------------------------------------------- Niko Defies Destiny
 
 #[test]
@@ -627,6 +775,41 @@ fn niko_counts_foretold_cards_and_makes_mana_for_foretell_only() {
         settle(&mut g);
         assert_eq!(zone(&g, saw), Zone::Exile);
         assert!(!can(&g, Action::Cast(behold)), "spent");
+    }
+}
+
+/// With a card around that changes what abilities cost (Fluctuator, somebody else's here), offers are
+/// checked a second time. Niko's mana foretells and doesn't cycle, whichever card is looked at last.
+#[test]
+fn niko_mana_is_for_foretelling_whatever_ability_was_looked_at_before() {
+    for n in [2, 4] {
+        for foretell_last in [true, false] {
+            let mut g = multi(n);
+            put(&mut g, n - 1, "Fluctuator");
+            let niko = hand(&mut g, 0, "Niko Defies Destiny");
+            cast_with(&mut g, niko, first);
+            turn_of(&mut g, 3 + n as u32, 0);
+            settle(&mut g);
+            tap_lands(&mut g, 0);
+            let mut names = ["Saw It Coming", "Secluded Steppe"];
+            if foretell_last {
+                names.reverse();
+            }
+            let cards = names.map(|c| hand(&mut g, 0, c));
+            let [saw, steppe] = if foretell_last {
+                [cards[1], cards[0]]
+            } else {
+                cards
+            };
+            assert!(
+                can(&g, Action::Activate(saw, 0)),
+                "{n} seats, last {foretell_last}"
+            );
+            assert!(!can(&g, Action::Activate(steppe, 0)), "cycling {{W}}");
+            act(&mut g, Action::Activate(saw, 0));
+            settle(&mut g);
+            assert_eq!(zone(&g, saw), Zone::Exile);
+        }
     }
 }
 
