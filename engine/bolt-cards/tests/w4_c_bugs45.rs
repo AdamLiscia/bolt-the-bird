@@ -885,3 +885,121 @@ fn chandras_plus_one_looks_at_the_color_of_the_card() {
         assert!(can(&g, Action::Cast(split)) && can(&g, Action::CastOmen(split)));
     }
 }
+
+// ----- 5. Lands from a graveyard -----
+//
+// CR 712.9: "A player playing a modal double-faced card or a copy of a modal double-faced card as a land
+// chooses one of its faces that's a land before putting it onto the battlefield." So "you may play lands from
+// your graveyard" covers a card that is only a sorcery there (CR 712.6a); the release notes of Zendikar Rising
+// say so of Sejiri Shelter // Sejiri Glacier. It doesn't let the front be cast.
+
+const BALA: &str = "Bala Ged Recovery // Bala Ged Sanctuary";
+
+/// Crucible of Worlds: "You may play lands from your graveyard."
+#[test]
+fn crucible_plays_a_modal_cards_land_back() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let card = graveyard(&mut g, 0, BALA);
+        let other = graveyard(&mut g, 0, BALA);
+        let bolt = graveyard(&mut g, 0, "Lightning Bolt");
+        assert!(!castable(&g, card));
+        put(&mut g, 0, "Crucible of Worlds");
+        assert!(can(&g, Action::PlayLand(card)) && !can(&g, Action::PlayLand(bolt)));
+        assert!(!can(&g, Action::Cast(card)) && way(&g, card).is_none());
+        // With your land plays, at the times you could play a land.
+        let mut h = g.clone();
+        advance(&mut h, |g| g.active == n - 1 && g.pending == Pending::Priority(0));
+        assert!(!castable(&h, card));
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && !g.types_of(card).sorcery);
+        assert_eq!((zone(&g, card), g.obj(card).tapped), (Zone::Battlefield, true));
+        assert!(!castable(&g, other), "one land a turn");
+    }
+}
+
+/// Muldrotha: "you may play a land ... from your graveyard" once in each of your turns.
+#[test]
+fn muldrotha_plays_one_land_back() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Oracle of Mul Daya"); // an additional land
+        put(&mut g, 0, "Muldrotha, the Gravetide");
+        let card = graveyard(&mut g, 0, BALA);
+        let other = graveyard(&mut g, 0, BALA);
+        let forest = hand(&mut g, 0, "Forest");
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && zone(&g, card) == Zone::Battlefield);
+        assert!(!castable(&g, other) && can(&g, Action::PlayLand(forest)));
+    }
+}
+
+/// Serra Paragon: "you may play a land from your graveyard or cast ..." once, with its rider.
+#[test]
+fn serra_paragon_plays_a_land_back() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Oracle of Mul Daya");
+        put(&mut g, 0, "Serra Paragon");
+        let card = graveyard(&mut g, 0, BALA);
+        let other = graveyard(&mut g, 0, BALA);
+        let ring = graveyard(&mut g, 0, "Sol Ring");
+        assert!(can(&g, Action::CastFromGraveyardAs(ring, PARAGON_CAST)));
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && zone(&g, card) == Zone::Battlefield);
+        assert!(!castable(&g, other) && !castable(&g, ring), "once");
+        let life = g.players[0].life;
+        g.move_card(card, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!((zone(&g, card), g.players[0].life), (Zone::Exile, life + 2));
+    }
+}
+
+/// Yawgmoth's Will: "you may play lands and cast spells from your graveyard", so either face.
+#[test]
+fn yawgmoths_will_plays_or_casts_a_modal_card() {
+    for n in [2, 4] {
+        let mut g = yawgmoth(n);
+        let card = graveyard(&mut g, 0, BALA);
+        graveyard(&mut g, 0, "Grizzly Bears");
+        assert!(can(&g, Action::CastFromGraveyardAs(card, YAWGMOTH_CAST)));
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && zone(&g, card) == Zone::Battlefield);
+    }
+}
+
+/// Snapcaster Mage's flashback lets the sorcery be cast; it doesn't let the land be played.
+#[test]
+fn flashback_does_not_play_the_land_back() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let card = graveyard(&mut g, 0, BALA);
+        graveyard(&mut g, 0, "Grizzly Bears");
+        let mage = hand(&mut g, 0, "Snapcaster Mage");
+        cast_with(&mut g, mage, pick(vec![Target::Object(card)]));
+        assert!(castable(&g, card), "with flashback");
+        assert!(!can(&g, Action::PlayLand(card)));
+    }
+}
+
+/// Hedonist's Trove: "You may play lands from among cards exiled with this enchantment."
+#[test]
+fn hedonists_trove_plays_a_land_back() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let card = graveyard(&mut g, q, BALA);
+        let trove = hand(&mut g, 0, "Hedonist's Trove");
+        act(&mut g, Action::Cast(trove));
+        run(&mut g, pick(vec![Target::Player(q)]));
+        assert_eq!(zone(&g, card), Zone::Exile);
+        act(&mut g, Action::PlayLand(card));
+        settle(&mut g);
+        assert!(g.types_of(card).land && zone(&g, card) == Zone::Battlefield);
+        assert_eq!((g.obj(card).controller, g.obj(card).owner), (0, q));
+    }
+}

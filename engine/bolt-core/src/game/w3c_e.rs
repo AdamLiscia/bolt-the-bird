@@ -1057,6 +1057,23 @@ impl Game {
         })
     }
 
+    /// The modal cards `p` may play as their land back: "you may play lands from among cards exiled with this
+    /// enchantment" (Hedonist's Trove; CR 712.9).
+    pub(super) fn w3ce_land_backs(&self, p: PlayerId) -> Vec<ObjId> {
+        self.w3ce_ways(p)
+            .into_iter()
+            .filter(|r| {
+                r.way.lands
+                    && r.way.from == W3cEFrom::ExiledWith
+                    && r.way.cards == W3cECards::Land
+                    && self.w3ce_usable(p, r)
+            })
+            .filter_map(|r| r.src)
+            .flat_map(|s| self.w3ce_exiled_with(s))
+            .filter(|&c| self.w4b45_land_back(c))
+            .collect()
+    }
+
     /// Cards outside `p`'s own graveyard that `w3ce_permits` allows and nothing else lists.
     pub(super) fn w3ce_candidates(&self, p: PlayerId) -> Vec<ObjId> {
         let mut v: Vec<ObjId> = Vec::new();
@@ -1233,7 +1250,9 @@ impl Game {
         let Some(p) = self.pending.player() else {
             return action;
         };
-        if !self.def_of(c).types.land || (tag.is_none() && !self.w3ce_permits(p, c)) {
+        let land_back = tag.is_none() && self.w3ce_land_backs(p).contains(&c);
+        let land = self.def_of(c).types.land && (tag.is_some() || self.w3ce_permits(p, c));
+        if !land && !land_back {
             return action;
         }
         if let Some(t) = tag {

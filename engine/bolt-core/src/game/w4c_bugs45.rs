@@ -114,6 +114,43 @@ impl Game {
         true
     }
 
+    // ----- Lands from a graveyard -----
+
+    /// Whether `c` is a modal card with a land back and another front.
+    pub(super) fn w4b45_land_back(&self, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        d.modal_back && !d.types.land && d.back.as_ref().is_some_and(|b| b.types.land)
+    }
+
+    /// Whether `p` may play lands from their graveyard now: Crucible of Worlds and the like, Muldrotha's one
+    /// land a turn, Serra Paragon.
+    fn w4b45_grave_lands(&self, p: PlayerId) -> bool {
+        let muldrotha = p == self.active
+            && !self.graveyard_types_used[p][3]
+            && self.permanents(p).any(|x| self.def_of(x).graveyard_permanents);
+        muldrotha || self.siege_graveyard_lands(p) || (self.grpd.on && self.grpd_paragon_for(p).is_some())
+    }
+
+    /// The modal cards `p` can play as their land back from their graveyard, or exiled with Hedonist's Trove.
+    /// In that zone the card has only its front's characteristics (CR 712.6a), but "a player playing a modal
+    /// double-faced card ... as a land chooses one of its faces that's a land" (CR 712.9), so "play lands
+    /// from your graveyard" covers it (the release notes of Zendikar Rising: Sejiri Glacier).
+    pub(super) fn w4b45_land_backs(&self, p: PlayerId, v: &mut Vec<Action>) {
+        let mut cards: Vec<ObjId> = Vec::new();
+        if self.w4b45_grave_lands(p) {
+            let grave = self.players[p].graveyard.iter().copied();
+            cards.extend(grave.filter(|&c| self.w4b45_land_back(c)));
+        }
+        if self.w3ce.on {
+            cards.extend(self.w3ce_land_backs(p)); // game/w3c_e.rs
+        }
+        for c in cards {
+            if !v.contains(&Action::PlayLand(c)) {
+                v.push(Action::PlayLand(c));
+            }
+        }
+    }
+
     // ----- The top of the library -----
 
     /// Whether `p` may play lands from the top of their library.

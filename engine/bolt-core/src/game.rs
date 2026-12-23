@@ -11991,8 +11991,7 @@ impl Game {
         // Which halves and faces, and what they pay in life: game/w4c_bugs45.rs.
         let top = self.players[p].library.last().copied().filter(|&c| {
             let d = self.def_of(c);
-            let land_back = d.modal_back && d.back.as_ref().is_some_and(|b| b.types.land);
-            ((d.types.land || land_back) && self.w4b45_top_lands(p))
+            ((d.types.land || self.w4b45_land_back(c)) && self.w4b45_top_lands(p))
                 || self.w4b45_top_faces(c).contains(&true)
         });
         let candidates: Vec<(ObjId, bool)> = hand
@@ -12030,6 +12029,7 @@ impl Game {
                 let cast_only = match self.obj(c).zone {
                     Zone::Exile => self.obj(c).playable_cast_only,
                     Zone::Library => !self.w4b45_top_lands(p), // "creature spells from the top"
+                    Zone::Graveyard => mdfc_land,              // `w4b45_land_backs`: only with "play lands"
                     _ => false,
                 };
                 if sorcery_timing && self.land_play_left(p) && !cast_only {
@@ -12382,6 +12382,9 @@ impl Game {
             self.grpd_paragon_actions(p, &mut v); // Serra Paragon (game/gr_pd.rs)
             self.grpd_tomb_actions(p, &mut v); // The Tomb of Aclazotz (game/gr_pd.rs)
             self.grpd_pit_actions(p, &mut v); // Into the Pit (game/gr_pd.rs)
+        }
+        if sorcery_timing && self.land_play_left(p) {
+            self.w4b45_land_backs(p, &mut v); // modal cards played as lands from a graveyard
         }
         self.w4b45_actions(p, &mut v); // other halves and faces from a graveyard (game/w4c_bugs45.rs)
         if self.w3ce.on {
