@@ -450,3 +450,101 @@ fn ajanis_chosen_offers_the_cat_only_an_aura_that_can_enchant_it() {
         }
     }
 }
+
+// ---- An Equipment that left and came back ----
+
+/// Seat 0 answers with Displacer Kitten: `e` leaves and comes back, a new object (CR 400.7).
+fn blink(g: &mut Game, e: ObjId) {
+    put(g, 0, "Displacer Kitten");
+    let bolt = hand(g, 0, "Lightning Bolt");
+    let last = g.n_players() - 1;
+    act(g, Action::Cast(bolt));
+    act(g, Action::Target(Target::Player(last)));
+    // The Kitten's trigger.
+    let offered = |g: &Game| g.legal_actions().contains(&Action::Target(obj(e)));
+    advance(g, offered);
+    act(g, Action::Target(obj(e)));
+    let zcc = g.obj(e).zcc;
+    advance(g, |g| {
+        g.obj(e).zcc != zcc && matches!(g.pending, Pending::Priority(_))
+    });
+    assert_eq!(g.obj(e).zone, Zone::Battlefield);
+}
+
+#[test]
+fn an_old_attach_ability_doesnt_find_an_equipment_that_came_back() {
+    // Equip, reconfigure, and equip commander with one commander and with two.
+    for seats in [2, 4] {
+        for (card, commanders) in [
+            ("Bonesplitter", 0),
+            ("Komainu Battle Armor", 0),
+            ("Unstable Molecule Suit", 1),
+            ("Unstable Molecule Suit", 2),
+        ] {
+            for blinked in [false, true] {
+                let why = format!("{card}, {commanders} commanders, {seats} seats");
+                let mut g = game_with(seats, 8);
+                let e = put(&mut g, 0, card);
+                let bears = put(&mut g, 0, "Grizzly Bears");
+                if commanders > 0 {
+                    g.commanders[0] = Some(bears);
+                }
+                if commanders > 1 {
+                    let lions = put(&mut g, 0, "Savannah Lions");
+                    g.partners[0] = Some(lions);
+                }
+                act(&mut g, Action::Activate(e, 0));
+                match g.pending {
+                    Pending::ChooseTarget(_) => act(&mut g, Action::Target(obj(bears))),
+                    Pending::Decide(_) => act(&mut g, Action::Pick(bears)),
+                    _ => {}
+                }
+                assert_eq!(g.items.len(), 1, "{why}");
+                if blinked {
+                    blink(&mut g, e);
+                }
+                settle(&mut g);
+                assert_eq!(holder(&g, e), (!blinked).then_some(bears), "{why}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_old_enters_ability_doesnt_move_an_equipment_that_came_back() {
+    // Living weapon and job select: the new Equipment has its own token, and keeps it.
+    for seats in [2, 4] {
+        for card in ["Batterskull", "Black Mage's Rod"] {
+            let mut g = game_with(seats, 8);
+            let e = hand(&mut g, 0, card);
+            act(&mut g, Action::Cast(e));
+            advance(&mut g, |g| {
+                g.obj(e).zone == Zone::Battlefield && g.items.iter().any(|i| i.source == e)
+            });
+            assert_eq!(g.items.len(), 1, "{card}: its first ability");
+            blink(&mut g, e);
+            advance(&mut g, |g| {
+                g.items.len() == 1 && g.triggered.is_empty() && matches!(g.pending, Pending::Priority(_))
+            });
+            let own = holder(&g, e);
+            assert!(own.is_some(), "{card}, {seats} seats: the new one's token");
+            settle(&mut g);
+            assert_eq!(holder(&g, e), own, "{card}, {seats} seats");
+        }
+    }
+}
+
+#[test]
+fn gryffs_boon_finds_itself_after_returning_itself() {
+    // CR 400.7j: its own ability put it onto the battlefield.
+    for seats in [2, 4] {
+        let mut g = game_with(seats, 8);
+        let theirs = put(&mut g, seats - 1, "Grizzly Bears");
+        let boon = graveyard(&mut g, 0, "Gryff's Boon");
+        act(&mut g, Action::Activate(boon, 0));
+        run(&mut g, pick(vec![obj(theirs)]));
+        assert_eq!(g.obj(boon).zone, Zone::Battlefield, "{seats} seats");
+        assert_eq!(holder(&g, boon), Some(theirs), "{seats} seats");
+        assert_eq!(g.power(theirs), 3, "{seats} seats");
+    }
+}
