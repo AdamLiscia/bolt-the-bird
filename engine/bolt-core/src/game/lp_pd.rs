@@ -328,8 +328,8 @@ impl Game {
                 }
             }
             LpPdEffect::SourceToControllerOf(slot) => {
-                if let Some(&Chosen::Object(c, _)) = item.targets.get(slot as usize) {
-                    let q = self.obj(c).controller;
+                if let Some(&Chosen::Object(c, zcc)) = item.targets.get(slot as usize) {
+                    let q = self.w4c_lastpower_controller(c, Some(zcc));
                     self.lppd_give_control(src, q);
                 }
             }

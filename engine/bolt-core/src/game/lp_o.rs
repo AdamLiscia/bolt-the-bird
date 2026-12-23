@@ -153,10 +153,10 @@ impl Game {
             }
             LpOEffect::ExtraDealsOneToItsController => {
                 if let Some(c) = item.extra {
-                    if self.obj(c).zone == Zone::Battlefield {
-                        let q = self.obj(c).controller;
-                        self.deal_damage(c, Target::Player(q), 1);
-                    }
+                    // The amount is its zone-change count as it attacked. Once it has left, its last
+                    // controller (CR 608.2h).
+                    let q = self.w4c_lastpower_controller(c, Some(item.amount as u32));
+                    self.deal_damage(c, Target::Player(q), 1);
                 }
             }
             LpOEffect::RedirectToChosenThisTurn => {
@@ -499,6 +499,7 @@ impl Game {
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(k),
                         extra: Some(c),
+                        amount: self.obj(c).zcc as i32,
                         ..Game::casting(x, q)
                     });
                 }

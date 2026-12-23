@@ -1,0 +1,9 @@
+Merge note for core-w4-lastpower (base a3fa55aa).
+
+TURN ON WITH core-w4-lastknown: the commented-out test `a_dragon_that_left_still_has_lifelink_and_deathtouch` in
+engine/bolt-cards/tests/w4_c_lastpower.rs. This lane goes in only together with lastknown: here a creature that has left
+deals its damage, but which keywords and which controller it had come from lastknown.
+
+"Its controller" (Fecundity, Phyrexian Obliterator, Edric): the trigger keeps the creature's zone-change count in
+`StackItem::division`, noted by `w4c_lastpower_about` right after `extra` is set. A lane that adds another trigger with one of
+the effects in `asks_controller` calls it there too; without it the last object of that card is asked about, as before.

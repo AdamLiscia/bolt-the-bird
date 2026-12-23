@@ -313,6 +313,7 @@ impl Game {
             t.amount = amount;
             t.extra = t.extra.or(Some(source));
         }
+        self.w4c_lastpower_about(before, source);
         if self.lppb.g5.damage_seen {
             self.g5_damaged(id, amount); // Smaug (game/grow5.rs)
         }

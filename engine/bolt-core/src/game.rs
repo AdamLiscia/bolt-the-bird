@@ -7923,6 +7923,9 @@ impl Game {
 
     /// CR 119.3: losing life, with "whenever an opponent loses life" triggers.
     fn lose_life(&mut self, p: PlayerId, n: i32) {
+        if self.has_left(p) {
+            return; // CR 800.4a: they aren't in the game any more
+        }
         if self.life_locked(p) {
             return; // Teferi's Protection: "your life total can't change"
         }
@@ -8253,6 +8256,9 @@ impl Game {
 
     /// CR 119.3: gaining life, with "first time each turn" triggers.
     fn gain_life(&mut self, p: PlayerId, n: i32) {
+        if self.has_left(p) {
+            return; // CR 800.4a
+        }
         if self.life_locked(p) {
             return;
         }
@@ -9454,6 +9460,7 @@ impl Game {
                 for t in &mut self.triggered[before..] {
                     t.extra = Some(id); // Fecundity: "that creature's controller"
                 }
+                self.w4c_lastpower_about(before, id);
             }
             let before = self.triggered.len();
             for q in self.seats() {
@@ -10511,6 +10518,9 @@ impl Game {
 
     /// `draw` without the queue: the draw happens now.
     fn draw_now(&mut self, p: PlayerId) {
+        if self.has_left(p) {
+            return; // CR 800.4a
+        }
         // Narset, Parter of Veils: an opponent of hers draws at most one card each turn.
         if self.draws_this_turn[p] >= 1
             && self.opponents(p).any(|q| {
@@ -28924,7 +28934,11 @@ impl Game {
         match who {
             Who::You => vec![item.controller],
             Who::EachOpponent => self.opponents(item.controller).collect(),
-            Who::TargetPlayer(n) | Who::ControllerOf(n) => slot_player(n).into_iter().collect(),
+            Who::TargetPlayer(n) => slot_player(n).into_iter().collect(),
+            Who::ControllerOf(n) => slot_player(n)
+                .or_else(|| self.w4c_lastpower_slots_controller(item, n))
+                .into_iter()
+                .collect(),
             // CR 800.4j: no active player once they've left during their turn (bugs-2p's APNAP
             // "each player" scripts start with `ActivePlayer`, lane MC's turn now goes on).
             Who::ActivePlayer => {
@@ -34868,7 +34882,7 @@ impl Game {
                 // CR 701.12b: if either creature is gone, no damage is dealt.
                 let me = src;
                 if let Some(them) = Game::slot_object(item, legal, n) {
-                    if self.obj(me).zone == Zone::Battlefield {
+                    if self.obj(me).zone == Zone::Battlefield && self.still_same_source(item) {
                         let (a, b) = (self.power(me), self.power(them));
                         if a > 0 {
                             self.deal_damage(me, Target::Object(them), a);
@@ -35365,7 +35379,7 @@ impl Game {
             }
             Effect::ExtrasControllerSacrificesAmount => {
                 if let (Some(s), true) = (item.extra, item.amount > 0) {
-                    let them = self.obj(s).controller;
+                    let them = self.w4c_lastpower_controller(s, w4c_lastpower::extra_zcc(item));
                     self.sacrifice_permanents(them, item.amount.min(255) as u8);
                 }
             }
@@ -38470,7 +38484,7 @@ impl Game {
             }
             Effect::ExtrasControllerMayDraw => {
                 if let Some(c) = item.extra {
-                    let q = self.obj(c).controller;
+                    let q = self.w4c_lastpower_controller(c, w4c_lastpower::extra_zcc(item));
                     self.ask(q, Decision::MayDrawCard { source: src });
                 }
             }
@@ -42151,6 +42165,9 @@ impl Game {
         } else {
             target
         };
+        if matches!(target, Target::Player(q) if self.has_left(q)) {
+            return; // CR 800.4a: no damage to a player who has left the game
+        }
         // A shield counter: even unpreventable damage is replaced (CR 122.1c).
         if let (true, Target::Object(id)) = (amount > 0, target) {
             if self.use_shield_counter(id) {
@@ -42648,6 +42665,7 @@ impl Game {
                         t.amount = amount;
                         t.extra = t.extra.or(Some(source)); // borrowed from d2: the damage source (Rona)
                     }
+                    self.w4c_lastpower_about(before, source);
                     if !self.lppa.watch.is_empty() {
                         self.lppa_dealt_damage(id, amount); // Wrathful Red Dragon (game/lp_pa.rs)
                     }
