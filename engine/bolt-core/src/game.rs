@@ -7212,7 +7212,7 @@ impl Game {
         let mut n = 0;
         // Vorinclex (lane T): "another counter" becomes 2 (or 0) of each kind; +1/+1 counters are
         // scaled in `add_counters` itself.
-        let m = self.w4c_doublers_effect_puts(p, id, 1 + self.s16_laezel_plus(p, id)); // Lae'zel (lane S16)
+        let m = self.w4c_doublers_effect_puts(p, id, 1);
         for k in self.counter_kinds_on(id) {
             if k == 14 && !self.cant_have_counters(id) {
                 self.w4c_doublers_put_lore(p, id, m); // one event
@@ -15301,8 +15301,7 @@ impl Game {
                                                 // CR 606.4: a plus cost puts counters on, as a cost: "if an
                                                 // effect would put" (Doubling Season) doesn't apply.
         let cost = if cost > 0 {
-            let c = cost + self.s16_laezel_plus(controller, id); // Lae'zel
-            self.w4c_doublers_cost_puts(controller, c)
+            self.w4c_doublers_cost_puts(controller, id, cost)
         } else {
             cost
         };
@@ -16627,7 +16626,7 @@ impl Game {
                 }
             } else if a.blight > 0 {
                 if self.obj(v).zone == Zone::Battlefield {
-                    let n = self.w4c_doublers_cost_puts(p, a.blight as i32);
+                    let n = self.w4c_doublers_cost_puts(p, v, a.blight as i32);
                     let n = self.minus_counters_for(v, n); // Vizier, Melira
                     self.obj_mut(v).counters -= n; // -1/-1 counters
                     self.w4c_doublers_report(p, n);
@@ -16689,7 +16688,7 @@ impl Game {
         }
         if a.minus_counter_cost && self.obj(id).zone == Zone::Battlefield {
             let controller = self.obj(id).controller;
-            let put = self.w4c_doublers_cost_puts(controller, 1);
+            let put = self.w4c_doublers_cost_puts(controller, id, 1);
             let n = self.minus_counters_for(id, put);
             self.obj_mut(id).counters -= n; // Devoted Druid: a -1/-1 counter
             self.counters_placed(controller, put);
@@ -20575,7 +20574,7 @@ impl Game {
         }
         if let (Some(n), Some(x)) = (blight, item.extra) {
             if self.obj(x).zone == Zone::Battlefield {
-                let n = self.w4c_doublers_cost_puts(p, n as i32);
+                let n = self.w4c_doublers_cost_puts(p, x, n as i32);
                 let n = self.minus_counters_for(x, n); // Vizier of Remedies, Melira
                 self.obj_mut(x).counters -= n;
                 self.w4c_doublers_report(p, n);
@@ -41389,7 +41388,7 @@ impl Game {
                 // A turn-based action, not an effect: Vorinclex sees it, Doubling Season doesn't.
                 for id in self.permanents(a).collect::<Vec<_>>() {
                     if self.is_saga(id) {
-                        let n = self.w4c_doublers_cost_puts(a, 1);
+                        let n = self.w4c_doublers_cost_puts(a, id, 1);
                         self.w4c_doublers_put_lore(a, id, n);
                     }
                 }

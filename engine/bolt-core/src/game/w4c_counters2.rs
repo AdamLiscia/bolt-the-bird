@@ -601,9 +601,9 @@ impl Game {
             return 0;
         }
         if self.w4cc2.paying {
-            self.w4c_doublers_cost_puts(by, annexes)
+            self.vorinclex_scale(by, annexes)
         } else {
-            self.w4c_doublers_effect_puts(by, x, annexes)
+            self.w4c_doublers_doubled(by, x, annexes)
         }
     }
 

@@ -1131,6 +1131,112 @@ fn laezel_adds_one_of_each_kind_on_yourself_only() {
     }
 }
 
+// ---- Lae'zel: "put that many plus one of each of those kinds of counters" ----
+
+const LAEZEL: &str = "Lae'zel, Vlaakith's Champion";
+
+#[test]
+fn laezel_adds_one_to_a_keyword_or_finality_counter() {
+    // Two are put and reported, though a creature only holds whether it has one.
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "All Will Be One");
+        put(&mut g, 0, LAEZEL);
+        let mai = put(&mut g, 0, "Mai, Jaded Edge");
+        let before = life(&g)[q];
+        activate(&mut g, mai, 0, aim(q, vec![]));
+        assert!(g.keywords(mai).has(Keywords::DOUBLE_STRIKE));
+        assert_eq!(before - life(&g)[q], 2, "{n} seats");
+        untap_basics(&mut g);
+        let veteran = graveyard(&mut g, 0, "Hundred-Battle Veteran");
+        act(&mut g, Action::CastFromGraveyard(veteran));
+        run(&mut g, aim(q, vec![]));
+        assert!(g.obj(veteran).finality);
+        assert_eq!(before - life(&g)[q], 4, "{n} seats");
+    }
+}
+
+#[test]
+fn laezel_adds_one_of_each_kind_lane_h_puts() {
+    // Skyship Plunderer goes through `w3ch_put`: a kind with one more each time.
+    for (n, q) in TABLES {
+        for (whose, card, more) in [
+            (0, "Grizzly Bears", 2),
+            (0, "Doubling Season", 4), // plus one first, then doubled: the engine's fixed order
+            (0, RAIDER, 4),
+            (q, RAIDER, 1),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, LAEZEL);
+            put(&mut g, whose, card);
+            let pirate = put(&mut g, 0, "Skyship Plunderer");
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            plus(&mut g, bear, 1);
+            g.objects[bear.0 as usize].quest = 1;
+            combat(&mut g, &[(pirate, q)], pick(vec![obj(bear)]));
+            let got = (g.obj(bear).counters, g.obj(bear).quest);
+            assert_eq!(got, (1 + more, 1 + more), "{n} seats, {card} of seat {whose}");
+        }
+    }
+}
+
+#[test]
+fn laezel_leaves_other_permanents_and_others_counters_alone() {
+    for (n, q) in TABLES {
+        // An artifact that's no creature, and a creature somebody else controls.
+        let mut g = multi(n);
+        put(&mut g, 0, LAEZEL);
+        let relic = put(&mut g, 0, "Coalition Relic");
+        activate(&mut g, relic, 0, first);
+        assert_eq!(kinds(&g, relic), 1, "{n} seats");
+        let pirate = put(&mut g, 0, "Skyship Plunderer");
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        g.objects[theirs.0 as usize].quest = 1;
+        combat(&mut g, &[(pirate, q)], pick(vec![obj(theirs)]));
+        assert_eq!(g.obj(theirs).quest, 2, "{n} seats");
+        // An opponent's Lae'zel: "a creature or planeswalker you control".
+        let mut g = multi(n);
+        put(&mut g, q, LAEZEL);
+        let pirate = put(&mut g, 0, "Skyship Plunderer");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        g.objects[bear.0 as usize].quest = 1;
+        combat(&mut g, &[(pirate, q)], pick(vec![obj(bear)]));
+        assert_eq!(g.obj(bear).quest, 2, "{n} seats");
+    }
+}
+
+#[test]
+fn laezel_sees_a_cost_and_counts_once() {
+    for (n, _) in TABLES {
+        // "If you would put": a cost too. Devoted Druid's -1/-1 counter becomes two.
+        let mut g = multi(n);
+        put(&mut g, 0, LAEZEL);
+        let druid = put(&mut g, 0, "Devoted Druid");
+        plus(&mut g, druid, 5);
+        g.objects[druid.0 as usize].tapped = true;
+        let untap = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(*a, Action::Activate(x, _) if x == druid));
+        act(&mut g, untap.expect("its untap ability"));
+        settle(&mut g);
+        assert_eq!(
+            (g.obj(druid).counters, g.obj(druid).tapped),
+            (3, false),
+            "{n} seats"
+        );
+
+        // A loyalty cost and proliferate had their one before: still one.
+        let ajani = put(&mut g, 0, "Ajani, Caller of the Pride");
+        g.objects[ajani.0 as usize].loyalty = 4;
+        act(&mut g, Action::Loyalty(ajani, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(ajani).loyalty, 6, "{n} seats: +1, plus one");
+        proliferate(&mut g, 1, &[Action::Pick(ajani)]);
+        assert_eq!(g.obj(ajani).loyalty, 8, "{n} seats");
+    }
+}
+
 // ---- Gisa: "They gain decayed" ----
 
 #[test]

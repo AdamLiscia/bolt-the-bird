@@ -4,9 +4,9 @@
 //! Season and Vorinclex, Monstrous Raider for themselves, or left them out. They ask here instead.
 //! +1/+1 counters have `Game::plus_counter_replacements` (game/lp_hs.rs), with the same order.
 //!
-//! Known limit: when a doubling and a halving both apply, the affected permanent's controller should
-//! choose the order (CR 616.1). The engine doubles first, always. Tests: bolt-cards
-//! tests/w4_c_doublers.rs.
+//! Known limit: when several of these replacements apply, the affected permanent's controller should
+//! choose the order (CR 616.1e). The engine's is fixed: "that many plus one" (Lae'zel), then Doubling
+//! Season, then Vorinclex. Tests: bolt-cards tests/w4_c_doublers.rs, tests/w4_c_counters3.rs.
 
 use super::*;
 
@@ -14,14 +14,26 @@ impl Game {
     /// How many counters are put when `by` would put `n` on the permanent `x`, by an effect ("enters
     /// with" included: CR 614.1c, 122.6). Not for +1/+1 counters.
     pub(super) fn w4c_doublers_effect_puts(&self, by: PlayerId, x: ObjId, n: i32) -> i32 {
+        if n <= 0 {
+            return n;
+        }
+        self.w4c_doublers_doubled(by, x, n + self.s16_laezel_plus(by, x))
+    }
+
+    /// `w4c_doublers_effect_puts` without "that many plus one", for counters another replacement adds
+    /// to an event it already counted in (Optimization Annex).
+    pub(super) fn w4c_doublers_doubled(&self, by: PlayerId, x: ObjId, n: i32) -> i32 {
         let n = n.saturating_mul(self.doubling(self.obj(x).controller));
         self.vorinclex_scale(by, n)
     }
 
     /// The same for counters put to pay a cost: Doubling Season says "if an effect would put", so it
-    /// doesn't apply; Vorinclex's "if you would put" does.
-    pub(super) fn w4c_doublers_cost_puts(&self, by: PlayerId, n: i32) -> i32 {
-        self.vorinclex_scale(by, n)
+    /// doesn't apply; Lae'zel's and Vorinclex's "if you would put" do.
+    pub(super) fn w4c_doublers_cost_puts(&self, by: PlayerId, x: ObjId, n: i32) -> i32 {
+        if n <= 0 {
+            return n;
+        }
+        self.vorinclex_scale(by, n + self.s16_laezel_plus(by, x))
     }
 
     /// "Enters with an additional counter": how many more than the `had` it enters with anyway. All of
