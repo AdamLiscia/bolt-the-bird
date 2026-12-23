@@ -122,6 +122,9 @@ struct W4cWant10Cost {
     from: Vec<ObjId>,
 }
 
+/// `Object::eot_creature`.
+type LastingCreature = (u32, i32, i32, &'static str, Keywords);
+
 /// A spell being cast that Defiler of Dreams' life may be paid for.
 #[derive(Clone, Debug)]
 struct W4cWant10Paying {
@@ -145,8 +148,8 @@ pub struct W4cWant10State {
     paying: Option<W4cWant10Paying>,
     /// Elspeth Conquers Death: (its controller, how much more, the turn that would be their next).
     taxes: Vec<(PlayerId, u8, u32)>,
-    /// Druid Class: (land, its zcc).
-    lands: Vec<(ObjId, u32)>,
+    /// Druid Class: (land, its zcc, what already made it a creature as this did).
+    lands: Vec<(ObjId, u32, Option<LastingCreature>)>,
 }
 
 /// Whether pair `k` of [`crate::mana::PAIRS`] has blue.
@@ -244,11 +247,17 @@ impl Game {
         i32::from(from == Zone::Graveyard && self.obj(id).owner == controller && !self.is_token(id))
     }
 
-    /// Druid Class: the power and toughness of a land it made a creature, unless something animated
-    /// that land again since. The ability is the land's: it can lose it.
+    /// Druid Class: the power and toughness of a land it made a creature, unless something set them
+    /// again since (CR 613.7). The ability is the land's: it can lose it.
     pub(super) fn w4c_want10_land_pt(&self, id: ObjId) -> Option<(i32, i32)> {
         let o = self.obj(id);
-        if o.animated != Some((0, 0)) || !self.w4c_want10.lands.contains(&(id, o.zcc)) {
+        let before = self
+            .w4c_want10
+            .lands
+            .iter()
+            .find(|e| (e.0, e.1) == (id, o.zcc))?
+            .2;
+        if o.animated != Some((0, 0)) || (self.eot_creature(id).is_some() && o.eot_creature != before) {
             return None;
         }
         if let Some(pt) = self.attached_base_pt(id) {
@@ -262,6 +271,11 @@ impl Game {
             .filter(|&x| self.types_of(x).land)
             .count() as i32;
         Some((n, n))
+    }
+
+    /// Another effect made `id` a 0/0 creature: Druid Class's earlier size is over.
+    pub(super) fn w4c_want10_resized(&mut self, id: ObjId) {
+        self.w4c_want10.lands.retain(|e| e.0 != id);
     }
 
     // ---- costs ----
@@ -756,8 +770,8 @@ impl Game {
                     let o = self.obj_mut(id);
                     o.animated = Some((0, 0)); // `w4c_want10_land_pt`
                     o.granted = o.granted.with(Keywords::HASTE);
-                    let entry = (id, o.zcc);
-                    self.w4c_want10.lands.retain(|e| e.0 != id);
+                    let entry = (id, o.zcc, o.eot_creature);
+                    self.w4c_want10_resized(id);
                     self.w4c_want10.lands.push(entry);
                 }
             }

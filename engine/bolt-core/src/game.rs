@@ -6579,16 +6579,16 @@ impl Game {
                 return pt; // Porcelain Gallery (game/grow13.rs)
             }
         }
+        if self.w4c_want10.on {
+            if let Some(pt) = self.w4c_want10_land_pt(id) {
+                return pt; // Druid Class (game/w4c_want10.rs)
+            }
+        }
         if let Some((_, p, t, _, _)) = self.eot_creature(id) {
             return (p, t);
         }
         if self.bello_animates(id) {
             return (4, 4);
-        }
-        if self.w4c_want10.on {
-            if let Some(pt) = self.w4c_want10_land_pt(id) {
-                return pt; // Druid Class (game/w4c_want10.rs)
-            }
         }
         if let Some(pt) = o.animated {
             return pt;
@@ -31816,6 +31816,7 @@ impl Game {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.add_counters(id, 3);
                         self.untap_by_effect(id);
+                        self.w4c_want10_resized(id); // game/w4c_want10.rs
                         let o = self.obj_mut(id);
                         o.animated = Some((0, 0));
                         o.granted = o.granted.with(Keywords::VIGILANCE).with(Keywords::HASTE);
@@ -34471,6 +34472,7 @@ impl Game {
             }
             Effect::BecomeCreatureSelf { power, toughness } => {
                 if self.obj(src).zone == Zone::Battlefield {
+                    self.w4c_want10_resized(src); // game/w4c_want10.rs
                     self.obj_mut(src).animated = Some((power, toughness));
                 }
             }
