@@ -1,0 +1,13 @@
+Lane dmgchange, limits and parked cards.
+
+Limits:
+- Gallifrey Falls // No More: "any number of target creatures you control" is up to 30 targets.
+- Loamcrafter Faun: "up to that many target" cards is up to 30 targets.
+- Ensnared by the Mara: the cards of all opponents who chose the first option are cast after the spell
+  has resolved, in one window (as every other free cast in this engine).
+
+Parked:
+- The Valeyard: "While voting, you may vote an additional time" needs a hook in every vote (gr_pd.rs,
+  gr_pd12.rs, w4c_ctype.rs); only Tivit's own vote has an additional vote.
+- Panoptic Projektor: needs lane facedown (954ebd20), a cost reduction for the next face-down spell, and
+  the triggers a permanent turning face up causes marked for the doubler.

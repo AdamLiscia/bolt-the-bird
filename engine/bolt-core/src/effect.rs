@@ -6134,6 +6134,8 @@ pub enum When {
     /// Reinforcements' melee): as `OtherCreatureAttacksGranted`, with the attacker's zone-change count as
     /// the amount.
     W4cYourOtherSubtypeAttacksGranted(&'static str),
+    /// Lane dmgchange: "Whenever this becomes untapped during your untap step".
+    W4cBecomesUntappedInYourUntapStep,
     /// "When the Nth [kind] counter is put on this" (Claim the Kingdom: the fourth plan counter), on
     /// `Object::kind_counters` reaching N as counters are put on it.
     KindCountersReachOnThis(i32),

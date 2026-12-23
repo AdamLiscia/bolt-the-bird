@@ -52,6 +52,8 @@ pub enum DmgSource {
     W4cPrevent2YoursOfSubtypes(&'static [&'static str]),
     /// Lane dmgchange: a source you control, while this Room's right door is unlocked (Torture Pit).
     W4cDmgchangeYoursRightDoor,
+    /// Lane dmgchange: a creature you control with a counter of any kind on it (Raphael, the Muscle).
+    W4cDmgchangeYourCreatureWithCounter,
 }
 
 /// What the damage would be dealt to.
@@ -167,6 +169,8 @@ pub struct LastSource {
     pub artifact: bool,
     pub creature: bool,
     pub plus_counter: bool,
+    /// Lane dmgchange: it has a counter of any kind.
+    pub any_counter: bool,
     pub mana_value: u32,
 }
 
@@ -264,6 +268,7 @@ impl Game {
             artifact: t.artifact,
             creature: t.creature,
             plus_counter: self.obj(id).counters > 0,
+            any_counter: self.has_counter(id),
             mana_value: self.w4c_dmgmod_mana_value(id),
         }
     }
@@ -313,6 +318,7 @@ impl Game {
         };
         if self.in_combat_damage {
             s.plus_counter = self.w4c_dmgmod.combat_plus.contains(&source);
+            s.any_counter = self.w4dc.combat_counters.contains(&source);
         } else if let Some(r) = &self.resolving {
             if r.item.source == source && r.item.kind == StackKind::SpellCopy {
                 s.controller = r.item.controller;
@@ -348,6 +354,9 @@ impl Game {
             DmgSource::CreatureOtherThanAttached => s.creature && attached != Some(s.id),
             DmgSource::W4cPreventOfChosenPlayer => self.w4c_prevent_other_chosen(x, s.controller).is_some(),
             DmgSource::W4cPrevent2Opponents => s.controller != c,
+            DmgSource::W4cDmgchangeYourCreatureWithCounter => {
+                s.controller == c && s.creature && s.any_counter
+            }
             DmgSource::W4cDmgchangeYoursRightDoor => s.controller == c && self.door_applies(x, 1),
             DmgSource::W4cPrevent2CreatureWhileThisUntapped => s.creature && !self.obj(x).tapped,
             DmgSource::W4cPrevent2YoursOfSubtypes(subs) => {
@@ -517,6 +526,7 @@ impl Game {
             .filter(|&x| self.obj(x).counters > 0)
             .collect();
         self.w4c_dmgmod.combat_plus = plus;
+        self.w4dc_note_counters(); // game/w4c_dmgchange.rs
         self.w4c_dmgmod.raised = false;
     }
 

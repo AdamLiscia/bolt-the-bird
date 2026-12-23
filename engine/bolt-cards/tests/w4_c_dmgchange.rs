@@ -710,3 +710,307 @@ fn fiery_encore_storms() {
         assert!(bears.iter().all(|&b| !alive(&g, b)), "the spell and one copy");
     }
 }
+
+// ---- villainous choices ----
+
+/// Answers seat `q`'s villainous choice with `mode(q)`, and everything else with the first answer.
+fn villain(mode: impl Fn(usize) -> u8) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| match (&g.decision, g.pending) {
+        (Some(Decision::W4cP3Villainous), Pending::Decide(q)) => Action::Mode(mode(q)),
+        _ => first(g),
+    }
+}
+
+fn on_top(g: &mut Game, p: usize, names: &[&str]) -> Vec<ObjId> {
+    // The last one added is the top card.
+    let mut v: Vec<ObjId> = names
+        .iter()
+        .rev()
+        .map(|n| g.add_card(p, cid(n), Zone::Library))
+        .collect();
+    v.reverse();
+    v
+}
+
+#[test]
+fn the_dalek_emperor_asks_each_opponent_at_combat() {
+    for n in SEATS {
+        let mut g = multi(n);
+        put(&mut g, 0, "The Dalek Emperor");
+        let bears: Vec<ObjId> = (1..n).map(|q| put(&mut g, q, "Grizzly Bears")).collect();
+        advance(&mut g, |g| {
+            g.step == Step::BeginCombat && g.pending == Pending::Priority(0)
+        });
+        // Seat 1 sacrifices, the others give you a Dalek.
+        run(&mut g, villain(|q| u8::from(q != 1)));
+        assert!(!alive(&g, bears[0]));
+        assert!(bears[1..].iter().all(|&b| alive(&g, b)));
+        let daleks = tokens(&g, 0, "Dalek");
+        assert_eq!(daleks.len(), n - 2);
+        for d in daleks {
+            assert_eq!(power(&g, d), (3, 3));
+            assert!(g.keywords(d).has(Keywords::HASTE) && g.keywords(d).has(Keywords::MENACE));
+        }
+    }
+}
+
+#[test]
+fn the_dalek_emperor_costs_less_for_each_dalek() {
+    for n in SEATS {
+        let mut g = multi_with(n, 0);
+        for _ in 0..5 {
+            put(&mut g, 0, "Swamp");
+        }
+        put(&mut g, 0, "Mountain");
+        let card = hand(&mut g, 0, "The Dalek Emperor");
+        assert!(!g.legal_actions().contains(&Action::Cast(card)));
+        put(&mut g, 0, "The Dalek Emperor");
+        assert!(
+            g.legal_actions().contains(&Action::Cast(card)),
+            "six mana for {{4}}{{B}}{{R}}"
+        );
+    }
+}
+
+#[test]
+fn ensnared_by_the_mara_casts_a_card_or_deals_the_total() {
+    for n in SEATS {
+        let mut g = multi(n);
+        let top = on_top(&mut g, 1, &["Plains", "Grizzly Bears", "Serra Angel"]);
+        if n > 2 {
+            on_top(
+                &mut g,
+                2,
+                &["Grizzly Bears", "Plains", "Serra Angel", "Grizzly Bears"],
+            );
+        }
+        let card = hand(&mut g, 0, "Ensnared by the Mara");
+        let before = life(&g);
+        // Seat 1: exile until a nonland card; seat 2: four cards; seat 3: four Plains.
+        cast_with(&mut g, card, villain(|q| u8::from(q != 1)));
+        assert_eq!(g.obj(top[0]).zone, Zone::Exile);
+        assert_eq!(g.obj(top[1]).zone, Zone::Exile);
+        assert_eq!(g.obj(top[2]).zone, Zone::Library);
+        let mut after = before.clone();
+        if n > 2 {
+            after[2] -= 2 + 5 + 2;
+        }
+        assert_eq!(life(&g), after);
+        assert_eq!(g.pending, Pending::FreeCast(0));
+        act(&mut g, Action::Cast(top[1]));
+        settle(&mut g);
+        assert!(alive(&g, top[1]));
+        assert_eq!(g.obj(top[1]).controller, 0);
+    }
+}
+
+#[test]
+fn ensnared_by_the_mara_hits_seat_one_for_four_cards() {
+    for n in SEATS {
+        let mut g = multi(n);
+        on_top(
+            &mut g,
+            1,
+            &["Serra Angel", "Plains", "Grizzly Bears", "Plains", "Serra Angel"],
+        );
+        let card = hand(&mut g, 0, "Ensnared by the Mara");
+        let got = lost(&mut g, 1, |g| cast_with(g, card, villain(|_| 1)));
+        assert_eq!(got, 5 + 2);
+    }
+}
+
+#[test]
+fn hunted_by_the_family_asks_each_creatures_controller() {
+    for n in SEATS {
+        let mut g = multi(n);
+        let angels = [put(&mut g, 1, "Serra Angel"), put(&mut g, n - 1, "Serra Angel")];
+        let mine = put(&mut g, 0, "Serra Angel");
+        let card = hand(&mut g, 0, "Hunted by The Family");
+        act(&mut g, Action::Cast(card));
+        assert!(!object_targets(&g).contains(&mine));
+        let mut target = only(vec![obj(angels[0]), obj(angels[1])]);
+        let mut asked = Vec::new();
+        run(&mut g, |g: &Game| match (&g.decision, g.pending) {
+            (Some(Decision::W4cP3Villainous), Pending::Decide(q)) => {
+                asked.push(q);
+                Action::Mode(u8::from(asked.len() == 2)) // the first becomes a Human
+            }
+            _ => target(g),
+        });
+        assert_eq!(asked, [1, n - 1]);
+        assert_eq!(power(&g, angels[0]), (1, 1));
+        assert!(!g.keywords(angels[0]).has(Keywords::FLYING) && g.has_subtype(angels[0], "Human"));
+        assert_eq!(power(&g, angels[1]), (4, 4));
+        let copies = tokens(&g, 0, "Serra Angel");
+        assert_eq!(copies.len(), 1);
+        assert!(g.keywords(copies[0]).has(Keywords::FLYING));
+    }
+}
+
+// ---- steps and phases ----
+
+/// The steps of the turn being played, from here to its end.
+fn steps(g: &mut Game) -> Vec<Step> {
+    let turn = g.turn;
+    let mut v = vec![g.step];
+    advance_noting(g, &mut v, |g| g.turn != turn);
+    v
+}
+
+fn advance_noting(g: &mut Game, v: &mut Vec<Step>, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+        if !done(g) && v.last() != Some(&g.step) {
+            v.push(g.step);
+        }
+    }
+}
+
+#[test]
+fn fatespinner_skips_what_the_active_player_chose() {
+    for n in SEATS {
+        for (mode, gone) in [
+            (0, vec![Step::Draw]),
+            (1, vec![Step::Main1, Step::Main2]),
+            (
+                2,
+                vec![Step::BeginCombat, Step::DeclareAttackers, Step::EndCombat],
+            ),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Fatespinner");
+            advance(&mut g, |g| {
+                g.active == 1 && matches!(g.pending, Pending::Decide(_))
+            });
+            assert_eq!(g.pending, Pending::Decide(1), "that player chooses");
+            act(&mut g, Action::Mode(mode));
+            let seen = steps(&mut g);
+            let all = [Step::Draw, Step::Main1, Step::BeginCombat, Step::Main2, Step::End];
+            for s in all {
+                assert_eq!(seen.contains(&s), !gone.contains(&s), "{mode}: {s:?} in {seen:?}");
+            }
+            // Your own turn isn't changed.
+            if n == 2 {
+                advance(&mut g, |g| g.active == 0 && g.step == Step::Main1);
+                let mine = steps(&mut g);
+                assert!(mine.contains(&Step::BeginCombat) && mine.contains(&Step::Main2));
+            }
+        }
+    }
+}
+
+#[test]
+fn mandate_of_peace_ends_the_combat_phase() {
+    for n in SEATS {
+        let mut g = multi(n);
+        let card = hand(&mut g, 0, "Mandate of Peace");
+        assert!(
+            !g.legal_actions().contains(&Action::Cast(card)),
+            "only during combat"
+        );
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        declare(&mut g, 1, &[bear]);
+        let before = life(&g);
+        cast_with(&mut g, card, first);
+        assert_eq!(g.step, Step::Main2);
+        assert_eq!(life(&g), before);
+        assert_eq!(g.obj(card).zone, Zone::Exile);
+        let theirs = hand(&mut g, 1, "Lightning Bolt");
+        act(&mut g, Action::PassPriority);
+        assert!(!g.legal_actions().contains(&Action::Cast(theirs)));
+    }
+}
+
+#[test]
+fn merciful_mandate_untaps_and_may_end_the_combat_phase() {
+    for n in SEATS {
+        for end in [true, false] {
+            let mut g = multi(n);
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            let card = hand(&mut g, 0, "Merciful Mandate");
+            declare(&mut g, 1, &[bear]);
+            assert!(g.obj(bear).tapped);
+            let answer = if end { yes_or_first } else { no_or_first };
+            cast_with(&mut g, card, answer);
+            assert!(!g.obj(bear).tapped);
+            assert_eq!(g.step == Step::Main2, end);
+            let want = if end { Zone::Exile } else { Zone::Graveyard };
+            assert_eq!(g.obj(card).zone, want);
+        }
+        // Outside combat nobody is asked.
+        let mut g = multi(n);
+        let card = hand(&mut g, 0, "Merciful Mandate");
+        cast_with(&mut g, card, |g: &Game| panic!("{:?}", g.decision));
+        assert_eq!(g.step, Step::Main1);
+        assert_eq!(g.obj(card).zone, Zone::Graveyard);
+    }
+}
+
+#[test]
+fn the_ninth_doctor_gives_another_upkeep_when_untapped() {
+    for n in SEATS {
+        for tapped in [true, false] {
+            let mut g = multi(n);
+            let doctor = put(&mut g, 0, "The Ninth Doctor");
+            put(&mut g, 0, "Fatespinner"); // no question in your own upkeeps
+            g.objects[doctor.0 as usize].tapped = tapped;
+            let turn = g.turn + n as u32;
+            advance(&mut g, |g| g.turn == turn && g.step == Step::Main1);
+            assert_eq!(g.active, 0);
+            assert_eq!(g.upkeeps_this_turn, (turn, if tapped { 2 } else { 1 }));
+        }
+    }
+}
+
+// ---- counters, more discards ----
+
+#[test]
+fn raphael_doubles_damage_of_your_creatures_with_counters() {
+    for n in SEATS {
+        let mut g = multi(n);
+        let card = hand(&mut g, 0, "Raphael, the Muscle");
+        cast_with(&mut g, card, first);
+        assert_eq!(tokens(&g, 0, "Mutagen").len(), 1);
+        let (with, without) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears"));
+        g.objects[with.0 as usize].counters = 1;
+        let got = lost(&mut g, 1, |g| fight(g, 1, &[with, without], &[], first));
+        assert_eq!(got, 6 + 2);
+        assert_eq!(lost(&mut g, 1, |g| bolt(g, 0, Target::Player(1))), 3);
+    }
+}
+
+#[test]
+fn loamcrafter_faun_returns_up_to_as_many_as_discarded() {
+    for n in SEATS {
+        for k in 0..=2 {
+            let mut g = multi(n);
+            let lands = [hand(&mut g, 0, "Plains"), hand(&mut g, 0, "Island")];
+            let cards: Vec<ObjId> = (0..3).map(|_| graveyard(&mut g, 0, "Grizzly Bears")).collect();
+            let spell = graveyard(&mut g, 0, "Lightning Bolt");
+            let card = hand(&mut g, 0, "Loamcrafter Faun");
+            let mut left = lands[..k].iter();
+            let mut targets = 0;
+            cast_with(&mut g, card, |g: &Game| {
+                let l = g.legal_actions();
+                if matches!(g.pending, Pending::ChooseTarget(_)) {
+                    assert!(!object_targets(g).contains(&spell) && !object_targets(g).contains(&lands[0]));
+                    targets += 1;
+                    return l[0];
+                }
+                left.next().map_or(Action::No, |&c| Action::Discard(c))
+            });
+            assert_eq!(targets, k);
+            let back = cards.iter().filter(|&&c| g.obj(c).zone == Zone::Hand).count();
+            assert_eq!(back, k);
+        }
+    }
+}

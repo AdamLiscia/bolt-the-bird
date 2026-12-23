@@ -1222,7 +1222,7 @@ impl Game {
                 LpPbWhy::G5Pick => self.g5_decide(source, player, a),
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
                 LpPbWhy::W4cPreventColor(w) => self.w4c_prevent_color_chosen(player, w, a),
-                LpPbWhy::W4cDmgchangePick(_) => self.w4dc_decide(source, player, a),
+                LpPbWhy::W4cDmgchangePick(ask) => self.w4dc_decide(source, player, ask, a),
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::GrowCounterOnto => {
@@ -1367,7 +1367,7 @@ impl Game {
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::W4cPreventColor(_) => Game::w4c_prevent_colors(),
-                LpPbWhy::W4cDmgchangePick(_) => self.w4dc_legal(*player),
+                LpPbWhy::W4cDmgchangePick(ask) => self.w4dc_legal(*player, *ask),
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::GrowTalentReturn => self

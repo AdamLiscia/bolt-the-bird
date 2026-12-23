@@ -8085,6 +8085,9 @@ impl Game {
     /// Aura's granted once-each-turn one (Well Rested).
     fn became_untapped(&mut self, id: ObjId) {
         self.fire_source(id, When::BecomesUntapped);
+        if self.step == Step::Untap && self.obj(id).controller == self.active {
+            self.fire_source(id, When::W4cBecomesUntappedInYourUntapStep); // The Ninth Doctor
+        }
         // "Whenever a permanent becomes untapped" (Mesmeric Orb), anyone's.
         for q in self.seats() {
             let before = self.triggered.len();
@@ -22432,6 +22435,10 @@ impl Game {
         }
         if self.end_turn {
             self.end_the_turn();
+            return;
+        }
+        if self.w4dc.end_combat {
+            self.w4dc_end_combat(); // game/w4c_dmgchange.rs
             return;
         }
         if !self.free_casts.is_empty() {
@@ -40870,6 +40877,10 @@ impl Game {
                 return;
             }
         };
+        if let Some(step) = self.w4dc_skipped(next) {
+            self.step = step; // Fatespinner (game/w4c_dmgchange.rs)
+            return self.end_step();
+        }
         self.enter(next);
     }
 

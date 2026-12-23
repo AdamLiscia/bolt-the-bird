@@ -6,6 +6,10 @@
 //!   (game/w4c_ctype.rs). Which triggers some damage caused is noted as it's dealt
 //!   ([`Game::w4dc_damaged`], [`Game::w4dc_step`], [`Game::w4dc_hits`]), with the doublers there then;
 //!   loss of life, counters and lifelink that come with the damage are other events and don't count.
+//! - Villainous choices (CR 701.55) of each opponent, or about each target, in turn: lane P3's choice
+//!   (game/w4c_p3.rs), asked once for each with the ability "about" that player.
+//! - Steps and phases: a chosen step or phase skipped this turn, "end the combat phase" (CR 724.2), an
+//!   additional upkeep.
 //! - Melee granted to your other creatures of a type, a sweep that exiles what it kills, an exchange of
 //!   power until end of combat, and discards of land or nonland cards.
 use super::w4c_ctype::W4cCtypeDoubler;
@@ -31,13 +35,52 @@ pub enum W4cDmgchangeEffect {
     /// "You may discard any number of land cards. Put that many +1/+1 counters on this creature and draw
     /// that many cards." (Nantuko Cultivator)
     DiscardLandsForCountersAndCards,
+    /// "You may discard one or more land cards. When you do", the source's trigger with this number, its
+    /// amount how many (Loamcrafter Faun).
+    DiscardLandsThen(usize),
+    /// "Each opponent faces a villainous choice": `a` or `b`, about "that player"
+    /// (`Game::damaged_player`). `token`: the card [`W4cDmgchangeEffect::VillainToken`] makes.
+    EachOpponentVillainous { a: Fx, b: Fx, token: usize },
+    /// "For each of [the targets], its controller faces a villainous choice", in the slots' order: the two
+    /// options for each slot.
+    EachTargetVillainous(&'static [(Fx, Fx)]),
+    /// The resolving ability is about this seat from here on (the engine's own).
+    About(PlayerId),
+    /// ... about the controller of the permanent in the slot (the engine's own).
+    AboutControllerOf(u8),
+    /// You create the token named by `EachOpponentVillainous`.
+    VillainToken,
+    /// That player exiles cards from the top of their library until they exile a nonland card, then you
+    /// may cast that card without paying its mana cost.
+    TheyExileUntilNonlandYouMayCast,
+    /// That player exiles the top N cards of their library and the source deals damage equal to their
+    /// total mana value to that player.
+    TheyExileTopAndTakeTotal(u8),
+    /// "That player chooses draw step, main phase, or combat phase", and skips each instance of it this
+    /// turn (Fatespinner). The active player.
+    ActivePlayerChoosesSkip,
+    /// An additional upkeep step after this one (The Ninth Doctor).
+    AdditionalUpkeep,
+    /// End the combat phase, the resolving spell exiled.
+    EndCombatPhase,
+    /// "If it's a combat phase, you may end the combat phase."
+    MayEndCombatPhase,
 }
+
+/// A list of effects run in order.
+pub type Fx = &'static [Effect];
 
 /// This lane's questions (`LpPbWhy::W4cDmgchangePick`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cDmgchangeAsk {
     /// `Discard` a land card, one at a time (they're all discarded together); `No`: no more.
     DiscardLands,
+    /// The same, for [`W4cDmgchangeEffect::DiscardLandsThen`] with this trigger number.
+    DiscardLandsThen(usize),
+    /// `Mode(0)` the draw step, `Mode(1)` the main phase, `Mode(2)` the combat phase, to be skipped.
+    Skip,
+    /// `Yes` ends the combat phase, `No` doesn't.
+    EndCombatPhase,
 }
 
 /// An exchanged power (CR 701.12, layer 7b), until the combat ends.
@@ -59,6 +102,14 @@ pub struct W4cDmgchangeState {
     pub(super) powers: Vec<SetPower>,
     /// The cards chosen so far for [`W4cDmgchangeAsk`].
     chosen: Vec<ObjId>,
+    /// The creatures with a counter as this combat damage step's damage began to be dealt.
+    pub(super) combat_counters: Vec<ObjId>,
+    /// The token of the villainous choice being made.
+    token: usize,
+    /// What's skipped, and in which turn (as [`W4cDmgchangeAsk::Skip`]'s modes).
+    skips: Vec<(u32, u8)>,
+    /// The combat phase ends once the resolving spell or ability is done.
+    pub(super) end_combat: bool,
 }
 
 impl Game {
@@ -194,6 +245,14 @@ impl Game {
 
     // ---- damage changes ----
 
+    pub(super) fn w4dc_note_counters(&mut self) {
+        let combat = self.combat.as_ref();
+        self.w4dc.combat_counters = combat.map_or(Vec::new(), |_| {
+            let all = self.battlefield.iter().copied();
+            all.filter(|&x| self.has_counter(x)).collect()
+        });
+    }
+
     /// The player chosen as `x` entered (`LpPdExt::enter_mode_opponent_chosen`).
     pub(super) fn w4dc_chosen_player(&self, x: ObjId) -> Option<PlayerId> {
         let you = self.obj(x).controller;
@@ -234,7 +293,79 @@ impl Game {
         (o.zone == Zone::Battlefield && self.w4dc_times_set(id) <= e.set_before).then_some(e.power)
     }
 
+    // ---- steps and phases ----
+
+    fn w4dc_in_combat(&self) -> bool {
+        matches!(
+            self.step,
+            Step::BeginCombat
+                | Step::DeclareAttackers
+                | Step::DeclareBlockers
+                | Step::FirstStrikeDamage
+                | Step::CombatDamage
+                | Step::EndCombat
+        )
+    }
+
+    /// `next` is about to begin: if it's skipped, the step it would have ended with (a skipped step or
+    /// phase is passed over as though it didn't exist, CR 500.11).
+    pub(super) fn w4dc_skipped(&self, next: Step) -> Option<Step> {
+        if self.w4dc.skips.is_empty() {
+            return None;
+        }
+        let (what, end) = match next {
+            Step::Draw => (0, Step::Draw),
+            Step::Main1 | Step::Main2 => (1, next),
+            Step::BeginCombat => (2, Step::EndCombat),
+            _ => return None,
+        };
+        self.w4dc.skips.contains(&(self.turn, what)).then_some(end)
+    }
+
+    /// CR 724.2: everything on the stack is exiled, triggers not yet on it are gone, everything leaves
+    /// combat, and what follows the combat phase begins. There's no end of combat step.
+    pub(super) fn w4dc_end_combat(&mut self) {
+        self.w4dc.end_combat = false;
+        let spells: Vec<ObjId> = self
+            .items
+            .drain(..)
+            .filter(|i| i.kind == StackKind::Spell)
+            .map(|i| i.source)
+            .collect();
+        for s in spells {
+            self.move_to(s, Zone::Exile);
+        }
+        self.triggered.clear();
+        self.triggered_scanned = 0;
+        self.lppa.veyran.clear();
+        self.w4cct.triggers_cleared();
+        self.combat = None;
+        self.w4dc.powers.clear();
+        self.step = Step::EndCombat;
+        self.end_step();
+    }
+
     // ---- effects ----
+
+    /// Puts `v` in front of the resolving entry's remaining effects.
+    fn w4dc_queue(&mut self, v: Vec<Effect>) {
+        if let Some(r) = self.resolving.as_mut() {
+            for e in v.into_iter().rev() {
+                r.remaining.push_front(e);
+            }
+        }
+    }
+
+    fn w4dc_about(&mut self, q: PlayerId) {
+        if let Some(r) = self.resolving.as_mut() {
+            r.item.about = Some(q);
+        }
+    }
+
+    fn w4dc_ask_why(&mut self, source: ObjId, player: PlayerId, ask: W4cDmgchangeAsk) {
+        let why = LpPbWhy::W4cDmgchangePick(ask);
+        self.ask(player, Decision::LpPbAsk { source, player, why });
+    }
 
     pub(super) fn w4dc_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cDmgchangeEffect) {
         let (src, p) = (item.source, item.controller);
@@ -329,7 +460,90 @@ impl Game {
             }
             W4cDmgchangeEffect::DiscardLandsForCountersAndCards => {
                 self.w4dc.chosen.clear();
-                self.w4dc_ask(p, src);
+                self.w4dc_ask(p, src, W4cDmgchangeAsk::DiscardLands);
+            }
+            W4cDmgchangeEffect::DiscardLandsThen(n) => {
+                self.w4dc.chosen.clear();
+                self.w4dc_ask(p, src, W4cDmgchangeAsk::DiscardLandsThen(n));
+            }
+            W4cDmgchangeEffect::EachOpponentVillainous { a, b, token } => {
+                self.w4dc.token = token;
+                let choice = Effect::LaneW4cP3(w4c_p3::W4cP3Effect::Villainous { a, b });
+                let them = self.apnap().filter(|&q| q != p);
+                let each =
+                    them.flat_map(|q| [Effect::LaneW4cDmgchange(W4cDmgchangeEffect::About(q)), choice]);
+                let v = each.collect();
+                self.w4dc_queue(v);
+            }
+            W4cDmgchangeEffect::EachTargetVillainous(options) => {
+                let mut v = Vec::new();
+                for (k, &(a, b)) in options.iter().enumerate() {
+                    if Game::slot_object(item, legal, k as u8).is_some() {
+                        let about = W4cDmgchangeEffect::AboutControllerOf(k as u8);
+                        v.push(Effect::LaneW4cDmgchange(about));
+                        v.push(Effect::LaneW4cP3(w4c_p3::W4cP3Effect::Villainous { a, b }));
+                    }
+                }
+                self.w4dc_queue(v);
+            }
+            W4cDmgchangeEffect::About(q) => self.w4dc_about(q),
+            W4cDmgchangeEffect::AboutControllerOf(slot) => {
+                if let Some(x) = Game::slot_object(item, legal, slot) {
+                    let q = self.obj(x).controller;
+                    self.w4dc_about(q);
+                }
+            }
+            W4cDmgchangeEffect::VillainToken => {
+                let (who, def) = (Who::You, self.w4dc.token);
+                self.w4dc_queue(vec![Effect::CreateToken { who, def, n: 1 }]);
+            }
+            W4cDmgchangeEffect::TheyExileUntilNonlandYouMayCast => {
+                let q = self.damaged_player(item);
+                while let Some(&c) = self.players[q].library.last() {
+                    self.move_to(c, Zone::Exile);
+                    if self.def_of(c).types.land {
+                        continue;
+                    }
+                    if self.obj(c).zone == Zone::Exile {
+                        self.obj_mut(c).cast_free = true;
+                        self.free_casts.push(c);
+                        self.free_caster = p;
+                    }
+                    break;
+                }
+            }
+            W4cDmgchangeEffect::TheyExileTopAndTakeTotal(n) => {
+                let q = self.damaged_player(item);
+                let mut total = 0;
+                for _ in 0..n {
+                    let Some(&c) = self.players[q].library.last() else {
+                        break;
+                    };
+                    self.move_to(c, Zone::Exile);
+                    total += self.w4c_dmgmod_mana_value(c) as i32;
+                }
+                if total > 0 {
+                    self.deal_damage(src, Target::Player(q), total);
+                }
+            }
+            W4cDmgchangeEffect::ActivePlayerChoosesSkip => {
+                if !self.has_left(self.active) {
+                    self.w4dc_ask_why(src, self.active, W4cDmgchangeAsk::Skip);
+                }
+            }
+            W4cDmgchangeEffect::AdditionalUpkeep => {
+                self.extra_upkeeps = self.extra_upkeeps.saturating_add(1);
+            }
+            W4cDmgchangeEffect::EndCombatPhase => {
+                if self.w4dc_in_combat() {
+                    self.w4dc.end_combat = true;
+                    self.w4dc_queue(vec![Effect::ExileSourceSpell]);
+                }
+            }
+            W4cDmgchangeEffect::MayEndCombatPhase => {
+                if self.w4dc_in_combat() {
+                    self.w4dc_ask_why(src, p, W4cDmgchangeAsk::EndCombatPhase);
+                }
             }
         }
     }
@@ -349,47 +563,70 @@ impl Game {
     // ---- questions ----
 
     /// Asks for a land card to discard, or goes on if there's none left.
-    fn w4dc_ask(&mut self, p: PlayerId, source: ObjId) {
-        if self.w4dc_legal(p).len() < 2 {
-            return self.w4dc_discard(p, source);
-        }
-        let why = LpPbWhy::W4cDmgchangePick(W4cDmgchangeAsk::DiscardLands);
-        self.ask(
-            p,
-            Decision::LpPbAsk {
-                source,
-                player: p,
-                why,
-            },
-        );
-    }
-
-    pub(super) fn w4dc_legal(&self, p: PlayerId) -> Vec<Action> {
-        let hand = self.players[p].hand.iter().copied();
-        hand.filter(|c| self.def_of(*c).types.land && !self.w4dc.chosen.contains(c))
-            .map(Action::Discard)
-            .chain(std::iter::once(Action::No))
-            .collect()
-    }
-
-    pub(super) fn w4dc_decide(&mut self, source: ObjId, p: PlayerId, a: Action) {
-        if let Action::Discard(c) = a {
-            self.w4dc.chosen.push(c);
-            self.w4dc_ask(p, source);
+    fn w4dc_ask(&mut self, p: PlayerId, source: ObjId, ask: W4cDmgchangeAsk) {
+        if self.w4dc_legal(p, ask).len() < 2 {
+            self.w4dc_discard(p, source, ask);
         } else {
-            self.w4dc_discard(p, source);
+            self.w4dc_ask_why(source, p, ask);
         }
     }
 
-    /// The chosen land cards are discarded; then the counters and the cards.
-    fn w4dc_discard(&mut self, p: PlayerId, source: ObjId) {
+    pub(super) fn w4dc_legal(&self, p: PlayerId, ask: W4cDmgchangeAsk) -> Vec<Action> {
+        match ask {
+            W4cDmgchangeAsk::DiscardLands | W4cDmgchangeAsk::DiscardLandsThen(_) => {
+                let hand = self.players[p].hand.iter().copied();
+                hand.filter(|c| self.def_of(*c).types.land && !self.w4dc.chosen.contains(c))
+                    .map(Action::Discard)
+                    .chain(std::iter::once(Action::No))
+                    .collect()
+            }
+            W4cDmgchangeAsk::Skip => (0..3).map(Action::Mode).collect(),
+            W4cDmgchangeAsk::EndCombatPhase => vec![Action::Yes, Action::No],
+        }
+    }
+
+    pub(super) fn w4dc_decide(&mut self, source: ObjId, p: PlayerId, ask: W4cDmgchangeAsk, a: Action) {
+        match (ask, a) {
+            (W4cDmgchangeAsk::Skip, Action::Mode(m)) => {
+                let turn = self.turn;
+                self.w4dc.skips.retain(|e| e.0 == turn);
+                self.w4dc.skips.push((turn, m));
+            }
+            (W4cDmgchangeAsk::Skip, _) => {}
+            (W4cDmgchangeAsk::EndCombatPhase, a) => {
+                if a == Action::Yes {
+                    self.w4dc_queue(vec![Effect::LaneW4cDmgchange(W4cDmgchangeEffect::EndCombatPhase)]);
+                }
+            }
+            (_, Action::Discard(c)) => {
+                self.w4dc.chosen.push(c);
+                self.w4dc_ask(p, source, ask);
+            }
+            _ => self.w4dc_discard(p, source, ask),
+        }
+    }
+
+    /// The chosen land cards are discarded; then what that is for.
+    fn w4dc_discard(&mut self, p: PlayerId, source: ObjId, ask: W4cDmgchangeAsk) {
         let cards = std::mem::take(&mut self.w4dc.chosen);
+        if cards.is_empty() {
+            return;
+        }
         for &c in &cards {
             self.move_to(c, Zone::Graveyard);
         }
+        if let W4cDmgchangeAsk::DiscardLandsThen(n) = ask {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                amount: cards.len() as i32,
+                ..Game::casting(source, p)
+            });
+            self.w4cct_apart(source, n); // reflexive
+            return;
+        }
         let item = self.resolving.as_ref().map(|r| r.item.clone());
         let same = item.is_some_and(|i| self.still_same_source(&i));
-        if !cards.is_empty() && same && self.obj(source).zone == Zone::Battlefield {
+        if same && self.obj(source).zone == Zone::Battlefield {
             self.add_counters(source, cards.len() as i32);
         }
         for _ in &cards {
