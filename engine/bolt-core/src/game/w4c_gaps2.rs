@@ -106,6 +106,10 @@ pub struct W4cGaps2Sacrifice {
 #[derive(Clone, Debug, Default)]
 pub struct W4cGaps2State {
     pub on: bool,
+    /// Permanents are leaving at the same time: Ravenous Slime's counters wait until they all have.
+    pub hold: bool,
+    /// (exiled creature, the Slime that exiled it): those counters.
+    pub due: Vec<(ObjId, ObjId)>,
     /// Who puts counters now, if that isn't the controller of what's resolving
     /// (`Game::counter_putter`).
     pub putter: Option<PlayerId>,
@@ -479,8 +483,32 @@ impl Game {
             .find(|&x| self.def_of(x).lp_pb.w4c_gaps2.exiles_dying_for_counters && !self.lost_abilities(x))
     }
 
-    /// `id` was exiled by `slime`: the counters, by the power it last had.
+    /// Permanents start to leave at the same time. Returns what `w4cg2_release` needs.
+    pub(super) fn w4cg2_hold(&mut self) -> bool {
+        std::mem::replace(&mut self.w4cg2.hold, true)
+    }
+
+    /// They all have, and their last known power is known (CR 608.2h).
+    pub(super) fn w4cg2_release(&mut self, held: bool) {
+        self.w4cg2.hold = held;
+        if !held {
+            for (id, slime) in std::mem::take(&mut self.w4cg2.due) {
+                self.w4cg2_grow(id, slime);
+            }
+        }
+    }
+
+    /// `id` was exiled by `slime`.
     pub(super) fn w4cg2_exiled(&mut self, id: ObjId, slime: ObjId) {
+        if self.w4cg2.hold {
+            self.w4cg2.due.push((id, slime));
+        } else {
+            self.w4cg2_grow(id, slime);
+        }
+    }
+
+    /// The counters for `id`, by the power it last had.
+    fn w4cg2_grow(&mut self, id: ObjId, slime: ObjId) {
         let n = self.obj(id).last_power;
         if n > 0 && self.obj(slime).zone == Zone::Battlefield {
             self.w4cg2.putter = Some(self.obj(slime).controller);

@@ -120,7 +120,14 @@ impl Game {
     /// leave (CR 603.10a), or its static ability still applied. Then they leave the way a mass
     /// effect's permanents do (`w4cmass_leave_how`, game/w4c_mass.rs), on a copy of the game: without
     /// such a permanent the game isn't copied. Returns the ones that are gone.
-    pub(super) fn w4bugs18_leave_together(&mut self, mut set: Vec<ObjId>, how: W4Bugs18Leave) -> Vec<ObjId> {
+    pub(super) fn w4bugs18_leave_together(&mut self, set: Vec<ObjId>, how: W4Bugs18Leave) -> Vec<ObjId> {
+        let held = self.w4cg2_hold(); // Ravenous Slime (game/w4c_gaps2.rs)
+        let gone = self.w4bugs18_leave_now(set, how);
+        self.w4cg2_release(held);
+        gone
+    }
+
+    fn w4bugs18_leave_now(&mut self, mut set: Vec<ObjId>, how: W4Bugs18Leave) -> Vec<ObjId> {
         set.retain(|&x| self.obj(x).zone == Zone::Battlefield);
         let earlier = &set[..set.len().saturating_sub(1)];
         // As they last existed: all of them still there (CR 608.2h; "power equal to the number of
