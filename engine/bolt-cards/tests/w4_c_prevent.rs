@@ -9,6 +9,7 @@
 mod common;
 
 use bolt_cards::set;
+use bolt_core::effect::EmblemKind;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
 use common::{act, obj, resolve_all};
@@ -488,6 +489,91 @@ fn chant_of_vitu_ghazi_counts_one_effects_damage_as_one_gain() {
     want[0] += 12;
     assert_eq!(life(&g), want);
     assert_eq!(g.obj(mate).counters, 1);
+}
+
+#[test]
+fn chant_of_vitu_ghazi_gives_life_with_other_prevention_on() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let guard = put(&mut g, 1, "Guard Gomazoa");
+        for name in ["Hindervines", "Chant of Vitu-Ghazi"] {
+            let card = hand(&mut g, 0, name);
+            cast_with(&mut g, card, first);
+        }
+        // Seat 1's own prevention: it wouldn't choose the Chant, which gives seat 0 life.
+        let before = life(&g);
+        fight(&mut g, 1, &[bears], &[(guard, bears)], first);
+        let mut want = before;
+        want[0] += 1; // the Gomazoa's 1 to seat 0's Bears: seat 0 chooses the Chant
+        assert_eq!(life(&g), want, "{n} seats");
+        assert_eq!((g.obj(bears).damage, g.obj(guard).damage), (0, 0));
+    }
+}
+
+#[test]
+fn urzas_rage_kicked_leaves_deflecting_palm_waiting() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        mountains(&mut g, 0);
+        let rage = hand(&mut g, 0, "Urza's Rage");
+        let palm = hand(&mut g, 1, "Deflecting Palm");
+        cast_only(&mut g, Action::CastKicked(rage), Some(Target::Player(1)));
+        priority_to(&mut g, 1);
+        act(&mut g, Action::Cast(palm));
+        let before = life(&g);
+        let mut chosen = false;
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            let source = Action::Pick(rage);
+            if l.contains(&source) {
+                chosen = true;
+                source
+            } else {
+                l[0]
+            }
+        });
+        assert!(chosen);
+        let mut want = before;
+        want[1] -= 10;
+        assert_eq!(life(&g), want, "{n} seats: nothing prevented, nothing dealt back");
+        assert_eq!(g.damage_shields.len(), 1, "not used up (CR 615.12)");
+    }
+}
+
+#[test]
+fn sehts_tiger_doesnt_stop_a_red_planeswalkers_emblem() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        mountains(&mut g, 0);
+        // The emblem's trigger, as Chandra's third ability makes it.
+        let chandra = graveyard(&mut g, 0, "Chandra, Dressed to Kill");
+        let kind = EmblemKind::OnYourColorSpellCast { color: 3, trigger: 0 };
+        g.emblems.push((0, kind, chandra));
+        let tiger = hand(&mut g, 0, "Seht's Tiger");
+        cast_choosing(&mut g, tiger, 0, 3); // red
+        let card = hand(&mut g, 0, "Lightning Bolt");
+        let before = life(&g);
+        act(&mut g, Action::Cast(card));
+        let mut asked = 0;
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            let you = Action::Target(Target::Player(0));
+            asked += 1;
+            if asked == 1 {
+                assert!(!l.contains(&you), "the Bolt is red");
+                Action::Target(Target::Player(1))
+            } else {
+                assert!(l.contains(&you), "an emblem is colorless");
+                you
+            }
+        });
+        assert_eq!(asked, 2);
+        let mut want = before;
+        want[0] -= 1; // one mana was spent
+        want[1] -= 3;
+        assert_eq!(life(&g), want, "{n} seats");
+    }
 }
 
 #[test]

@@ -42240,7 +42240,15 @@ impl Game {
         let unpreventable = unpreventable || self.w4c_prevent.this_damage_unpreventable;
         let unpreventable = unpreventable || self.w4c_dmgmod.unpreventable_turn == Some(self.turn); // Stomp
                                                                                                     // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
-        if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
+
+        // CR 616.1: a prevention that gives the affected player life comes before the ones below, which
+        // give nothing (game/w4c_prevent.rs).
+        let life_first = self.w4c_prevent.on
+            && !unpreventable
+            && amount > 0
+            && self.w4c_prevent_life_first(source, target);
+        let not_these = unpreventable || life_first;
+        if let (false, Target::Player(q), true) = (not_these, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
                 || (self.lppc.chaos_game && self.lpl_player_protected(q, self.obj(source).controller))
@@ -42267,7 +42275,7 @@ impl Game {
         if self.w4c_dmgmod.on && !unpreventable && self.w4c_dmgmod_into_counters(source, target, amount) {
             return; // Panther Habit (game/w4c_dmgmod.rs)
         }
-        if !unpreventable {
+        if !not_these {
             if self.grpd.on && (self.grpd_damage_prevented(source) || self.grpd12_damage_prevented_to(target))
             {
                 return self.lpns_damage_prevented(target, amount); // Obscuring Haze (game/gr_pd.rs)
@@ -42318,13 +42326,13 @@ impl Game {
                 }
             }
         }
-        if let (false, Target::Player(q)) = (unpreventable, target) {
+        if let (false, Target::Player(q)) = (not_these, target) {
             if self.protects_from_chosen_type(q, source) {
                 // Serra's Emissary: damage to you from that card type is prevented
                 return self.lpns_damage_prevented(target, amount);
             }
         }
-        if let (false, Target::Object(id)) = (unpreventable, target) {
+        if let (false, Target::Object(id)) = (not_these, target) {
             if amount > 0 && self.lppd_betrayed(id) {
                 return; // Khârn the Betrayer (game/lp_pd.rs)
             }
@@ -42405,6 +42413,9 @@ impl Game {
         };
         // Ojer Axonil (game/lp_pb.rs): after the other replacements (CR 616.1, see there).
         let amount = self.lppb_at_least_power(source, target, amount);
+        if life_first && self.w4c_prevent_prevents(source, target, amount, false) {
+            return; // Chant of Vitu-Ghazi (game/w4c_prevent.rs)
+        }
         let amount = if self.w4c_dmgmod.on {
             match self.w4c_dmgmod_prevent(source, target, amount, unpreventable) {
                 Some(left) => left,
@@ -42433,7 +42444,8 @@ impl Game {
             return self.lpns_damage_prevented(target, amount); // Angel of Suffering
         }
         let mut amount = amount;
-        if let Target::Player(p) = target {
+        // Damage that can't be prevented leaves these shields as they are (CR 615.12).
+        if let (false, Target::Player(p)) = (unpreventable, target) {
             let turn = self.turn;
             if let Some(pos) = self
                 .damage_shields
