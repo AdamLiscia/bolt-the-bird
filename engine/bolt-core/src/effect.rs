@@ -4190,6 +4190,8 @@ pub enum Effect {
     LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
     /// Push 4 core, lane dietrig (game/w4c_dietrig.rs).
     LaneW4cDr(crate::game::w4c_dietrig::W4cDrEffect),
+    /// Push 4 core, lane ASL: putting cards onto the battlefield (game/w4c_asl.rs).
+    LaneW4cAsl(crate::game::w4c_asl::W4cAslEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -5031,6 +5033,9 @@ pub enum Scope {
     /// Push 4 lane P5: the permanents that pass a list of tests, with ward for them if wanted
     /// (`P5Static`, game/w4c_p5.rs).
     W4cP5(crate::game::w4c_p5::P5Static),
+    /// Push 4 core, lane ASL: each creature that's attacking one of your opponents, anyone's (Oviya,
+    /// Automech Artisan; `Game::asl_attacks_opponent_of`).
+    W4cAslAttackingYourOpponents,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
 }
@@ -5219,6 +5224,17 @@ pub enum StaticCondition {
     /// Push 4, core lane C2: at least this many Equipment are attached to what the source is
     /// attached to (Brass Knuckles).
     W4cC2AttachedHasEquipment(u8),
+    /// Push 4 core, lane ASL (game/w4c_asl.rs).
+    W4cAsl(W4cAslStatic),
+}
+
+/// Push 4 core, lane ASL's "as long as" conditions (`Game::asl_condition`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cAslStatic {
+    /// The creature the source is attached to is legendary (Champion's Helm, Hero's Heirloom).
+    AttachedIsLegendary,
+    /// The source was declared as an attacker this turn (Agent Frank Horrigan).
+    AttackedThisTurn,
     /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
     /// control this turn" (game/w3c_f.rs).
     W3cFCelebration,
@@ -6703,6 +6719,19 @@ pub enum When {
     /// "Whenever a land card is put into your graveyard from anywhere", once for each
     /// (game/w4c_dietrig.rs).
     W4cDrLandCardToYourGraveyard,
+    /// Push 4 core, lane ASL (game/w4c_asl.rs).
+    W4cAsl(W4cAslWhen),
+}
+
+/// Push 4 core, lane ASL's trigger events.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cAslWhen {
+    /// "Whenever this creature deals damage to a player", combat damage or not, any player (Goblin
+    /// Lackey): `about` is the player.
+    DealsDamageToPlayer,
+    /// An Aura's or Equipment's grant "Whenever this creature deals combat damage to a player" on the
+    /// creature it's attached to, controlled by that creature's controller (Combat Research).
+    AttachedDealsCombatDamageToPlayer,
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).

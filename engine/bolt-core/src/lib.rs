@@ -95,6 +95,7 @@ pub use effect::{LpPaCount, LpPaEffect};
 pub use effect::{W3cBAct, W3cBCond, W3cBEffect, W3cBWho};
 pub use effect::{W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds, W3cHSet, W3cHWhen};
 pub use effect::{W4cManaCount, W4cManaEffect, W4cManaRider, W4cManaUse};
+pub use effect::{W4cAslStatic, W4cAslWhen};
 pub use game::mp_md::SecretChoice;
 pub use game::w3c_d::{
     W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents,
@@ -144,6 +145,7 @@ pub use game::w4c_p4::{
     W4cP4Ask, W4cP4Count, W4cP4Effect, W4cP4Ext, W4cP4From, W4cP4How, W4cP4HowMany, W4cP4If, W4cP4Look,
     W4cP4Match, W4cP4Rest, W4cP4Take, W4cP4To, W4cP4When, W4cP4Who,
 };
+pub use game::w4c_asl::{W4cAslEffect, W4cAslExt, W4cAslFrom, W4cAslHaste, W4cAslKind, W4cAslPut, W4cAslWhy};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
