@@ -1,4 +1,0 @@
-# Push 4 core, lane bugs11c (branch core-w4-bugs11c): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
-Rakdos, Patron of Chaos	bugs11c: you draw two cards when they don't sacrifice, not one per player; also when they leave the game instead of answering
-Charismatic Conqueror	bugs11c: you create the token when they leave the game instead of answering
-Malik, Grim Manipulator	bugs11c: its secret choice is over when a chooser leaves the game

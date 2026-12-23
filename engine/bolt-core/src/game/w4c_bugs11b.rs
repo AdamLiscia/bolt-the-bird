@@ -154,17 +154,6 @@ impl Game {
                 let more = more.into_iter().filter(|e| !self.has_left(e.0)).collect();
                 self.draws_with_dredge(more, draw_step);
             }
-            // "If they don't": a cost they don't pay (CR 118.12, 800.4f).
-            Decision::PatronOfChaosSacrifice { controller, .. } => {
-                self.patron_of_chaos_decide(q, controller, None, Action::No);
-            }
-            Decision::MayTapElseOpponentToken { def, .. } => {
-                if let Some(you) = self.resolving.as_ref().map(|r| r.item.controller) {
-                    self.create_token(you, def);
-                }
-            }
-            // Malik: a secret choice nobody finishes is over, unrevealed (game/mp_md.rs).
-            Decision::SecretlyChooseCreature { .. } => self.mpmd_close(),
             Decision::LpJnTokensInstead { tokens, .. } => self.w4c_bugs11b_tokens_gone(&tokens),
             // Not done. What waited for the answer mustn't take the next one for it.
             d @ (Decision::May | Decision::MayPay { .. } | Decision::MayPayLife { .. }) => {
