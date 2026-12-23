@@ -557,7 +557,7 @@ mod tests {
             g.run_effect(&Game::casting(source, 0), &[], e);
             assert_eq!(creatures(&g), [theirs], "{n} seats");
             for x in synths {
-                assert_eq!(waiting(&g, x).len(), 3, "{n} seats: all three, itself too");
+                assert_eq!(waiting(&g, x).len(), 2, "{n} seats: the other two");
             }
         }
     }

@@ -422,3 +422,45 @@ fn put_on(g: &mut Game, p: usize, name: &str, host: ObjId) -> ObjId {
     g.objects[x.0 as usize].attached_to = Some((host, zcc));
     x
 }
+
+#[test]
+fn a_rat_king_sees_himself_leave_alone() {
+    // "Whenever Rat King or another nontoken creature you control leaves the battlefield, create a
+    // 1/1 black Rat creature token."
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let king = put(&mut g, 0, "Rat King, Pale Piper");
+        put(&mut g, 0, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, c, aim(vec![king]));
+        assert_eq!(g.obj(king).zone, Zone::Graveyard);
+        assert_eq!(tokens(&g, 0, "Rat").len(), 1, "{n} seats");
+    }
+}
+
+/// Dress Down: "Creatures lose all abilities." A creature that leaves together with it had none (CR
+/// 603.10a), whichever the engine moves first.
+#[test]
+fn a_creature_leaving_together_with_dress_down_has_no_trigger() {
+    supported("Dress Down");
+    for n in [2, 4] {
+        let q = seat(n);
+        for spell in ["Akroma's Vengeance", "Apocalypse"] {
+            for early in [true, false] {
+                let mut g = multi(n);
+                let there = early.then(|| put(&mut g, q, "Dress Down"));
+                put(&mut g, 0, "Rat King, Pale Piper");
+                put(&mut g, 0, "Grizzly Bears");
+                put(&mut g, q, "Blood Artist");
+                let dress = there.unwrap_or_else(|| put(&mut g, q, "Dress Down"));
+                let before = life(&g);
+                let asked = wipe(&mut g, spell, 0);
+                let what = format!("{spell}, {n} seats, Dress Down first: {early}");
+                assert_ne!(g.obj(dress).zone, Zone::Battlefield, "{what}");
+                assert_eq!(asked[q], 0, "{what}: no Blood Artist trigger");
+                assert_eq!(life(&g), before, "{what}");
+                assert!(tokens(&g, 0, "Rat").is_empty(), "{what}");
+            }
+        }
+    }
+}

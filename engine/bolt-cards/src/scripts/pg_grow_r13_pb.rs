@@ -520,7 +520,10 @@ pub fn script(name: &str) -> Option<Script> {
                 "{2}, Sacrifice a token: Draw a card.",
             ],
             |d, t| {
-                on(d, When::CreatureYouControlLeavesBattlefield, vec![], vec![token(t.rat)]);
+                // The "another" trigger doesn't see Rat King himself; his own leaving is `LeavesBattlefield`.
+                for when in [When::CreatureYouControlLeavesBattlefield, When::LeavesBattlefield] {
+                    on(d, when, vec![], vec![token(t.rat)]);
+                }
                 d.lp_pb.g13_leaves_nontoken_only = true; // `Game::g13_leave_filter`
                 let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
                 d.activated[n].sacrifice_token = true;

@@ -61,3 +61,4 @@ Thwart	bugs73: the Islands it returns leave at once
 Flickerform	bugs73: all it moves leaves at once
 Shaun, Father of Synths	bugs73: all it moves leaves at once
 Consuming Tide	bugs73: all it moves leaves at once
+Rat King, Pale Piper	bugs73: he triggers for his own leaving too
