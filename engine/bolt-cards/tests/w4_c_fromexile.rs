@@ -1691,3 +1691,29 @@ fn colfenors_urn_looks_at_what_was_a_creature() {
         assert_eq!(there, [Zone::Battlefield, Zone::Graveyard]);
     }
 }
+
+/// CR 603.10a: the Urn sees the creatures that leave together with it, whichever the engine moves first.
+#[test]
+fn colfenors_urn_sees_what_dies_with_it() {
+    for (n, _) in TABLES {
+        for urn_first in [true, false] {
+            let mut g = game_n(n);
+            let mut names = ["Colfenor's Urn", "Colossal Dreadmaw"];
+            if !urn_first {
+                names.reverse();
+            }
+            let both = names.map(|c| put(&mut g, 0, c));
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let (urn, maw) = if urn_first {
+                (both[0], both[1])
+            } else {
+                (both[1], both[0])
+            };
+            cast(&mut g, "Akroma's Vengeance", yes_or_first);
+            assert_eq!(
+                [urn, maw, bears].map(|c| zone(&g, c)),
+                [Zone::Graveyard, Zone::Exile, Zone::Graveyard]
+            );
+        }
+    }
+}
