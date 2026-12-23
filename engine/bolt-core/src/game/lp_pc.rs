@@ -142,14 +142,11 @@ impl Game {
             }
             LpPcEffect::AnyOpponentMaySacrifice(from) => {
                 let active = self.active;
-                let mut opps: Vec<PlayerId> = self.opponents(p).collect();
-                opps.sort_by_key(|&q| self.turn_dist(active, q));
-                let next = opps
-                    .iter()
-                    .enumerate()
-                    .skip(from as usize)
-                    .find(|&(_, &q)| self.creatures(q).next().is_some());
-                let Some((i, &q)) = next else {
+                // `from`: a place in turn order from the active player, whoever has left.
+                let next = (from as usize..self.n_players())
+                    .filter_map(|k| Some((k, self.w4c_bugs11b_seat(active, k)?)))
+                    .find(|&(_, q)| q != p && self.creatures(q).next().is_some());
+                let Some((i, q)) = next else {
                     return;
                 };
                 if let Some(r) = self.resolving.as_mut() {

@@ -209,10 +209,11 @@ impl Game {
                     .iter()
                     .any(|&(s, z, t)| s == src && z == zcc && t == turn);
                 if hit {
-                    let q = self.defender_of(self.obj(src).controller); // the player it hit
+                    let players = self.w4c_bugs11_hit_by(src); // the player it hit, or players
                     let x = item.x as u32;
-                    let all: Vec<ObjId> = self
-                        .permanents(q)
+                    let all: Vec<ObjId> = players
+                        .into_iter()
+                        .flat_map(|q| self.permanents(q))
                         .filter(|&c| !self.types_of(c).land && self.def_of(c).cost.mana_value() == x)
                         .collect();
                     for c in all {
@@ -271,11 +272,7 @@ impl Game {
 
     /// The last turn of "until the end of your next turn" for `p` (CR 611.2c).
     pub(super) fn lpd_until_next_turn_end(&self, p: PlayerId) -> u32 {
-        if self.active == p {
-            self.turn + 2
-        } else {
-            self.turn + 1
-        }
+        self.w4c_bugs11_your_next_turn(p)
     }
 
     /// Birgi's red mana each player keeps as this step ends: as much as is still in their pool,

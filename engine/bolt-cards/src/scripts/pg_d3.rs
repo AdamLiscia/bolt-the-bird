@@ -536,7 +536,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Displace" => s(
             &["Exile up to two target creatures you control, then return those cards to the battlefield under their owner's control."],
-            |d, _| d.spell = Some(up_to(vec![YOUR_CREATURE, YOUR_CREATURE], vec![Effect::BlinkSlot(0), Effect::BlinkSlot(1)])),
+            |d, _| d.spell = Some(up_to(vec![YOUR_CREATURE, YOUR_CREATURE], vec![Effect::BlinkSlotToOwner(0), Effect::BlinkSlotToOwner(1)])),
         ),
         "Ghostly Flicker" => s(
             &["Exile two target artifacts, creatures, and/or lands you control, then return those cards to the battlefield under your control."],
@@ -557,7 +557,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Exile target creature you control, then return that card to the battlefield under its owner's control.",
                 "Draw a card.",
             ],
-            |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::BlinkSlot(0), draw(1)]),
+            |d, _| spell(d, vec![YOUR_CREATURE], vec![Effect::BlinkSlotToOwner(0), draw(1)]),
         ),
         "Botanical Sanctum" => s(
             &["This land enters tapped unless you control two or fewer other lands.", "{T}: Add {G} or {U}."],
@@ -617,7 +617,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let yours = Filter { controller: Controller::Any, ..OPP_NONLAND }.controlled_by(Controller::You);
                 d.triggers.push(Trigger {
                     when: When::YouCastNoncreature,
-                    ability: up_to(vec![yours], vec![Effect::BlinkSlot(0)]),
+                    ability: up_to(vec![yours], vec![Effect::BlinkSlotToOwner(0)]),
                 });
             },
         ),

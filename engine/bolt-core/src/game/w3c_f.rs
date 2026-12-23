@@ -1514,7 +1514,7 @@ impl Game {
     }
 
     /// Eumidian Wastewaker: the next player chooses, or all that was chosen goes at once.
-    fn w3cf_waste_next(&mut self, src: ObjId, you: PlayerId, chosen: Vec<ObjId>) {
+    pub(super) fn w3cf_waste_next(&mut self, src: ObjId, you: PlayerId, chosen: Vec<ObjId>) {
         while !self.w3cf.waste.is_empty() {
             let q = self.w3cf.waste.remove(0);
             let mut cards = self.players[q].hand.clone();

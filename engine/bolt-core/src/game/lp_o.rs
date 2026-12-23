@@ -367,7 +367,13 @@ impl Game {
 
     /// Asks `voter` whether to put two +1/+1 counters on a creature they control (if they have
     /// one); otherwise moves on to `next`.
-    fn lpo_ask_counters(&mut self, src: PlayerId, voter: PlayerId, next: Option<PlayerId>, goad: bool) {
+    pub(super) fn lpo_ask_counters(
+        &mut self,
+        src: PlayerId,
+        voter: PlayerId,
+        next: Option<PlayerId>,
+        goad: bool,
+    ) {
         if self.creatures(voter).next().is_some() {
             self.ask(
                 voter,
@@ -443,7 +449,9 @@ impl Game {
             }
             (Decision::LpOSilenceOrSnitch { caster, card }, a) => {
                 let word = if a == Action::Yes { "silence" } else { "snitch" };
-                self.mpmd_voted(p, SecretChoice::Word(word));
+                if !self.has_left(p) {
+                    self.mpmd_voted(p, SecretChoice::Word(word));
+                }
                 if self.n_players() == 2 {
                     self.mpmd_reveal();
                     // Two players: silence is 4 damage, snitch 8.
@@ -451,7 +459,9 @@ impl Game {
                     self.deal_damage(card, Target::Player(p), n);
                     return;
                 }
-                self.lpo.dilemma.push((p, a == Action::Yes));
+                if !self.has_left(p) {
+                    self.lpo.dilemma.push((p, a == Action::Yes)); // else they chose nothing
+                }
                 if let Some(n) = self.chain_after(p) {
                     self.ask(n, Decision::LpOSilenceOrSnitch { caster, card });
                     return;
