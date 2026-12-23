@@ -1,0 +1,45 @@
+# core-w4-control 254e18dc: live behaviour that changes on purpose, read by mp_gate_attrib2.py.
+# Format: 'Card<TAB>cause'. A permanent that changes controller during combat is removed from combat (CR 506.4),
+# both when one of these gives it away and when it hands it back. Nothing changes outside combat.
+Act of Aggression	control: a control change removes it from combat
+Blatant Thievery	control: a control change removes it from combat
+Captivating Crew	control: a control change removes it from combat
+Captivating Vampire	control: a control change removes it from combat
+Claim the Firstborn	control: a control change removes it from combat
+Control Magic	control: a control change removes it from combat
+Corrupted Conscience	control: a control change removes it from combat
+Coveted Jewel	control: a control change removes it from combat
+Dominus of Fealty	control: a control change removes it from combat
+Emrakul, the World Anew	control: a control change removes it from combat
+Expropriate	control: a control change removes it from combat
+Flayer of Loyalties	control: a control change removes it from combat
+Gilded Drake	control: a control change removes it from combat
+Goatnap	control: a control change removes it from combat
+Hellkite Tyrant	control: a control change removes it from combat
+Herald of Leshrac	control: a control change removes it from combat
+Hideous Taskmaster	control: a control change removes it from combat
+Homeward Path	control: a control change removes it from combat
+Hot Pursuit	control: a control change removes it from combat
+Humble Defector	control: a control change removes it from combat
+Involuntary Employment	control: a control change removes it from combat
+Karrthus, Tyrant of Jund	control: a control change removes it from combat
+Mass Mutiny	control: a control change removes it from combat
+Master Thief	control: a control change removes it from combat
+Memnarch	control: a control change removes it from combat
+Mind Flayer	control: a control change removes it from combat
+New Blood	control: a control change removes it from combat
+Nicol Bolas, Planeswalker	control: a control change removes it from combat
+Olivia Voldaren	control: a control change removes it from combat
+Pyreswipe Hawk	control: a control change removes it from combat
+Roil Elemental	control: a control change removes it from combat
+Shield Broker	control: a control change removes it from combat
+Sower of Temptation	control: a control change removes it from combat
+Steal Enchantment	control: a control change removes it from combat
+Treachery	control: a control change removes it from combat
+Treasure Nabber	control: a control change removes it from combat
+Trostani Discordant	control: a control change removes it from combat
+Wishclaw Talisman	control: a control change removes it from combat
+Word of Seizing	control: a control change removes it from combat
+Yes Man, Personal Securitron	control: a control change removes it from combat
+Yuffie, Materia Hunter	control: a control change removes it from combat
+Zealous Conscripts	control: a control change removes it from combat
