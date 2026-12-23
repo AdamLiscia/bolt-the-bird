@@ -129,11 +129,9 @@ impl Game {
             return false;
         }
         while let Some(&t) = self.w4copy6.turning.first() {
-            if t.asked {
-                return false;
-            }
             let you = self.obj(t.id).controller;
-            if !self.w4copy6_here(t.id, t.zcc) || self.has_left(you) {
+            // Asked already: whoever was to answer has left the game.
+            if t.asked || !self.w4copy6_here(t.id, t.zcc) || self.has_left(you) {
                 self.w4copy6.turning.remove(0);
                 self.w4copy6_turned_up(t, None);
                 continue;
@@ -143,13 +141,10 @@ impl Game {
             return true;
         }
         while let Some(h) = self.w4copy6.held.first() {
-            if h.asked {
-                return false;
-            }
-            let (card, zcc) = (h.id, h.zcc);
+            let (card, zcc, asked) = (h.id, h.zcc, h.asked);
             let creatures: Vec<ObjId> = h.copies.iter().map(|c| c.0).collect();
             let you = self.obj(card).controller;
-            if !self.w4copy6_here(card, zcc) || self.has_left(you) {
+            if asked || !self.w4copy6_here(card, zcc) || self.has_left(you) {
                 let h = self.w4copy6.held.remove(0);
                 self.w4copy6_let_enter(h, 0);
                 continue;
@@ -529,7 +524,12 @@ impl Game {
         o.def = def;
         o.w3cc.form = form;
         o.w3cc.mine = true;
-        o.offspring_paid = false; // that trigger is an ability it doesn't have now
+        // What was paid for the spell was for its own abilities; those it has now are linked to costs
+        // nobody paid (CR 607.2i, 702.33e).
+        o.offspring_paid = false;
+        o.kicked = false;
+        self.w3cf.squad.retain(|e| e.0 != id);
+        self.evoked.retain(|e| e.0 != id);
         if self.obj(id).zone == Zone::Battlefield {
             self.lppa_watch_enter(id);
             self.resync_static_source(id);
@@ -576,24 +576,26 @@ impl Game {
         self.zone_triggers(h.id, h.from, Zone::Battlefield, h.last_controller);
     }
 
-    /// What a spell's alternative cost still does when it entered as a copy without that ability: the
-    /// delayed parts of dash, blitz and warp come from the spell (CR 702.109a, 702.152a, 702.185a).
-    pub(super) fn w4copy6_alternative_cost(&mut self, id: ObjId, alt: bool) {
+    /// What a spell's alternative cost still does when it entered as a copy: the delayed parts of dash,
+    /// blitz and warp come from the spell (CR 702.109a, 702.152a, 702.185a). True if so: the copied card's
+    /// alternative costs weren't paid.
+    pub(super) fn w4copy6_alternative_cost(&mut self, id: ObjId, alt: bool) -> bool {
         let o = self.obj(id);
         let (true, Zone::Battlefield, Some(own)) = (alt && o.w3cc.mine, o.zone, o.printed_def) else {
-            return;
+            return false;
         };
         let zcc = o.zcc;
-        let (card, now) = (&self.defs[own], self.def_of(id));
-        let dash = card.mana_ext.dash && !now.mana_ext.dash;
-        let blitz = card.blitz.is_some() && now.blitz.is_none();
-        let warp = card.warp.is_some() && now.warp.is_none();
+        let card = &self.defs[own];
+        let (dash, blitz) = (card.mana_ext.dash, card.blitz.is_some());
+        let warp = card.warp.is_some() || self.lppb.g5.warp_casts.contains(&id);
+        self.lppb.g5.warp_casts.retain(|&x| x != id);
         if dash {
             self.return_to_hand_at_end.push((id, zcc));
         }
         let o = self.obj_mut(id);
         o.sacrifice_at_end |= blitz;
         o.warped |= warp;
+        true
     }
 
     // ---------------------------------------------------------------- "when this Aura enters"

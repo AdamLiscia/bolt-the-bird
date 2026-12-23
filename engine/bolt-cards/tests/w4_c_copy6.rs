@@ -1000,6 +1000,54 @@ fn a_permanent_that_enters_as_no_creature_isnt_copied() {
 }
 
 #[test]
+fn what_was_paid_for_the_spell_isnt_paid_for_the_copied_card() {
+    // Kicker (CR 702.33e, 607.2i): the Shambler was kicked, the Kor Sanctifiers it is weren't.
+    let mut g = game2();
+    let kor = put(&mut g, 1, "Kor Sanctifiers");
+    let a = reflection(&mut g, 0, kor);
+    let c = hand(&mut g, 0, "Mold Shambler");
+    act(&mut g, Action::CastKicked(c));
+    run(&mut g, never);
+    assert_eq!((name(&g, c), zone(&g, a)), ("Kor Sanctifiers", Zone::Battlefield));
+    // Evoke: no sacrifice, though Shriekmaw has evoke too.
+    let mut g = game2();
+    let maw = put(&mut g, 1, "Shriekmaw");
+    reflection(&mut g, 0, maw);
+    let c = hand(&mut g, 0, "Mulldrifter");
+    act(&mut g, Action::CastAlternative(c));
+    settle(&mut g);
+    assert_eq!((name(&g, c), zone(&g, c)), ("Shriekmaw", Zone::Battlefield));
+    // Evoked, not dashed: it stays, without haste.
+    let mut g = game2();
+    let ragavan = put(&mut g, 1, "Ragavan, Nimble Pilferer");
+    reflection(&mut g, 0, ragavan);
+    let c = hand(&mut g, 0, "Mulldrifter");
+    act(&mut g, Action::CastAlternative(c));
+    settle(&mut g);
+    assert_eq!(name(&g, c), "Ragavan, Nimble Pilferer");
+    assert!(!g.keywords(c).has(Keywords::HASTE));
+    onward(&mut g, |g| g.turn == 4);
+    assert_eq!(zone(&g, c), Zone::Battlefield);
+}
+
+#[test]
+fn a_player_who_leaves_with_the_question_open_doesnt_stop_the_next_one() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let two = put_down(&mut g, 2, "Vesuvan Shapeshifter");
+    let three = put_down(&mut g, 3, "Vesuvan Shapeshifter");
+    priority_of(&mut g, 2);
+    act(&mut g, Action::Activate(two, 0));
+    assert_eq!(g.pending, Pending::Decide(2));
+    g.concede(2);
+    priority_of(&mut g, 3);
+    act(&mut g, Action::Activate(three, 0));
+    assert_eq!(g.pending, Pending::Decide(3));
+    act(&mut g, Action::Pick(bears));
+    assert_eq!(name(&g, three), "Grizzly Bears");
+}
+
+#[test]
 fn a_dashed_creature_still_goes_back_to_its_owners_hand() {
     let mut g = game2();
     let bears = put(&mut g, 1, "Grizzly Bears");

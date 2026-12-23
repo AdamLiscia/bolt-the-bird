@@ -19187,7 +19187,9 @@ impl Game {
                     },
                 );
             }
-            (Pending::Priority(p), Action::ActivateX { id, .. }) if self.w4copy6.on && self.w4copy6_odd(id) => {
+            (Pending::Priority(p), Action::ActivateX { id, .. })
+                if self.w4copy6.on && self.w4copy6_odd(id) =>
+            {
                 self.w4copy6_turn_up_for_mana(p, id); // game/w4c_copy6.rs
             }
             (Pending::Priority(p), Action::ActivateX { id, x, .. }) if self.w4cfd_turns_up(id) => {
@@ -22235,7 +22237,7 @@ impl Game {
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
-        let r = self.resolving.take().expect("resolving");
+        let mut r = self.resolving.take().expect("resolving");
         let source = r.item.source;
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
         if r.item.kind == StackKind::SpellCopy && r.acts && self.w4c2_permanent_spell(&r.item) {
@@ -22312,6 +22314,9 @@ impl Game {
                     return; // it enters once that's answered (game/w3c_c.rs)
                 }
                 self.move_to_under(source, r.item.controller);
+                if self.w4copy6.on && self.w4copy6_alternative_cost(source, r.item.alt) {
+                    r.item.alt = false; // it entered as another card's copy (game/w4c_copy6.rs)
+                }
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
                 if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
                     self.obj_mut(source).prototyped = true; // prototype: its smaller size and color
@@ -22330,9 +22335,6 @@ impl Game {
                     }
                 }
                 self.obj_mut(source).was_cast = true;
-                if self.w4copy6.on {
-                    self.w4copy6_alternative_cost(source, r.item.alt); // game/w4c_copy6.rs
-                }
                 // Dash: haste, and back to its owner's hand at the beginning of the next end step.
                 if r.item.alt
                     && self.def_of(source).mana_ext.dash
