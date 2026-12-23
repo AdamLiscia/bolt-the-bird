@@ -240,6 +240,9 @@ impl Game {
     /// The power `c` crews Vehicles and saddles Mounts with (CR 702.122a, 702.171a): its power,
     /// plus the Pilot token's "as though its power were 2 greater"; never below 0.
     pub(super) fn crew_power(&self, c: ObjId) -> i32 {
+        if let Some(n) = self.w3co.on.then(|| self.w3co_crew_toughness(c)).flatten() {
+            return n; // Interface Ace (game/w3c_o.rs)
+        }
         let plus = if self.lost_abilities(c) {
             0
         } else {

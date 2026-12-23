@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Cards push 3, core lane O: saddled Mounts, behind `W3cOState::on` (game/w3c_o.rs).
+pub mod w3c_o;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3538,6 +3540,8 @@ pub struct Game {
     pub grpc: gr_pc::GrowPcState,
     /// Pool-grow round 3 (lane PD): game/gr_pd.rs.
     pub grpd: gr_pd::GrowPdState,
+    /// Cards push 3, core lane O (saddle): game/w3c_o.rs.
+    pub w3co: w3c_o::W3cOState,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
@@ -4045,6 +4049,7 @@ impl Game {
             lppc: lp_pc::LpPcState::default(),
             grpc: gr_pc::GrowPcState::default(),
             grpd: gr_pd::GrowPdState::default(),
+            w3co: w3c_o::W3cOState::default(),
             prepare: prepare::PrepareState::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
@@ -4248,6 +4253,7 @@ impl Game {
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
+        self.w3co_note_def(def); // game/w3c_o.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
     }
 
@@ -5380,6 +5386,10 @@ impl Game {
                                         .chosen_type
                                         .as_deref()
                                         .is_some_and(|t| self.has_base_subtype(id, t))
+                            }
+                            Scope::W3cOYourMountsAndVehicles => {
+                                mine && (self.has_base_subtype(id, "Mount")
+                                    || self.has_base_subtype(id, "Vehicle"))
                             }
                         };
                         if !applies {
@@ -8890,6 +8900,9 @@ impl Game {
         }
         let before = self.triggered.len();
         self.zone_triggers_once(id, from, to, last_controller);
+        if self.w3co.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w3co_entered(id); // Kolodin (game/w3c_o.rs)
+        }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
@@ -16164,6 +16177,9 @@ impl Game {
                 for &c in &extra {
                     self.become_tapped(c); // the others picked with Decision::CrewTap
                 }
+                if self.w3co.on {
+                    self.w3co_rode(p, id, v, &extra); // Canyon Vaulter (game/w3c_o.rs)
+                }
                 if a.crew > 0 {
                     // Every creature that crewed it, for "each creature that crewed it this turn".
                     let (vz, turn) = (self.obj(id).zcc, self.turn);
@@ -17300,6 +17316,9 @@ impl Game {
         }
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
+        if self.w3co.on {
+            self.w3co_attacks(c); // attacks while saddled (game/w3c_o.rs)
+        }
 
         // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
         for q in self.seats() {
@@ -18688,6 +18707,13 @@ impl Game {
                 } else {
                     self.activate(p, id, n, None)
                 }
+            }
+            (Pending::Priority(p), Action::ActivateWith(id, n, victim))
+                if self.w3co_more_riders(p, id, n, victim) =>
+            {
+                // Crewing or saddling with more than it needs (game/w3c_o.rs).
+                let (source, chosen) = (id, vec![victim]);
+                self.ask(p, Decision::CrewTap { source, n, chosen });
             }
             (Pending::Priority(p), Action::ActivateWith(id, n, victim)) => {
                 let a = self.activated_of(id, n);
@@ -22307,6 +22333,9 @@ impl Game {
                         (d.types.basic && d.subtypes.iter().any(|s| s == "Plains"))
                             || (d.types.creature && d.cost.mana_value() <= 1)
                     }
+                    SearchFor::W3cONonlandPermanentMvAtMost(mv) => {
+                        d.types.is_permanent() && !d.types.land && d.cost.mana_value() <= mv
+                    }
                 }
             })
             .collect()
@@ -25756,6 +25785,7 @@ impl Game {
                     SearchTo::LpPaThirdFromTop => {} // placed after the shuffle
                     SearchTo::LpPaHold => self.lppa.found = Some(c), // Dina's Guidance (game/lp_pa.rs)
                     SearchTo::LpPdHold => self.lppd.held.push(c), // Verdant Mastery (game/lp_pd.rs)
+                    SearchTo::W3cOBattlefield => self.w3co_search_put(p, c), // game/w3c_o.rs
                 }
                 // Reach the Horizon: the rest have a different name from the first found.
                 let what = if let SearchFor::LpPdBasicOrTownNot(None) = what {
@@ -35090,6 +35120,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW3cO(e) => self.w3co_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

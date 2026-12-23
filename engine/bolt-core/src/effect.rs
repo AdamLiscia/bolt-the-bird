@@ -4142,6 +4142,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Cards push 3, core lane O's effects (saddle): game/w3c_o.rs.
+    LaneW3cO(W3cOEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -4768,6 +4770,9 @@ pub enum SearchFor {
     /// Pool-grow round 8 (lane PD): an artifact card with exactly this mana value (Oswald
     /// Fiddlebender).
     GrPdArtifactMvExactly(u32),
+    /// Cards push 3, core lane O: a nonland permanent card with mana value N or less (Guardian
+    /// Sunmare).
+    W3cONonlandPermanentMvAtMost(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4811,6 +4816,9 @@ pub enum SearchTo {
     /// Lane PD: the card stays in the library, held in `LpPdState::held` for the effect after the
     /// search (Verdant Mastery); held cards aren't offered again.
     LpPdHold,
+    /// Cards push 3, core lane O: onto the battlefield untapped, an Aura card attached to what the
+    /// player chooses (`Decision::AuraEntersAttachedTo`, CR 303.4f; Guardian Sunmare).
+    W3cOBattlefield,
 }
 
 /// What a static ability affects.
@@ -4913,6 +4921,9 @@ pub enum Scope {
     G9OtherYourUntappedCreatures,
     /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
     G9OtherYourArtifacts,
+    /// Cards push 3, core lane O: "Mounts and Vehicles you control" (Kolodin, Cloudspire Captain),
+    /// one that is both only once.
+    W3cOYourMountsAndVehicles,
 }
 
 /// What a scaled static ability counts.
@@ -6496,6 +6507,15 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// "Whenever this creature attacks while saddled" (CR 702.171b), checked as it's declared
+    /// (game/w3c_o.rs).
+    W3cOAttacksWhileSaddled,
+    /// "Whenever this creature saddles a Mount or crews a Vehicle during your main phase" (Canyon
+    /// Vaulter); with a triggering filter, that Mount or Vehicle.
+    W3cORidesInMainPhase,
+    /// "Whenever a [subtype] you control enters", creature or not (Kolodin's Vehicles), the source
+    /// itself included; with a triggering filter, that permanent.
+    W3cOSubtypeYouControlEnters(&'static str),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -8780,4 +8800,18 @@ pub enum LpPcEffect {
     /// Cruel Entertainment: target player (slot 0) controls target player (slot 1) during the
     /// second's next turn, and the second controls the first during the first's next turn (CR 722).
     ControlEachOthersNextTurn,
+}
+
+/// Cards push 3, core lane O's effects ([`Effect::LaneW3cO`]), resolved in game/w3c_o.rs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cOEffect {
+    /// "it" is this ability's source: the rest of the effects are skipped if it left the
+    /// battlefield, even if it's back as a new object (CR 400.7).
+    StopIfThisLeft,
+    /// The object in `slot` becomes saddled until end of turn (CR 702.171b), by an effect, so with
+    /// no riders; with `if_mount`, only if it's a Mount as this resolves (Alacrian Armory).
+    SlotBecomesSaddled { slot: u8, if_mount: bool },
+    /// The object in `slot` becomes an artifact creature until end of turn, keeping its other types
+    /// and its power and toughness; with `if_vehicle`, only if it's a Vehicle as this resolves.
+    SlotBecomesArtifactCreature { slot: u8, if_vehicle: bool },
 }
