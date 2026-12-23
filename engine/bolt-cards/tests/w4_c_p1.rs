@@ -1271,3 +1271,356 @@ fn boggart_shenanigans_may_ping_for_each_of_your_other_goblins() {
     cast(&mut g, "Disenchant", vec![aim(s), seat(2), Action::Yes]);
     assert_eq!(life(&g), vec![40, 40, 39, 40], "another Goblin");
 }
+
+// ---- the reader's faults (reviews/p1.md) ----
+
+/// The last opponent: seat 1 of 2, seat 2 of 4.
+fn far(g: &Game) -> usize {
+    g.n_players() / 2
+}
+
+/// Each opponent of seat 0 but `not` has `k` Diregraf Ghouls (Zombies).
+fn ghouls(g: &mut Game, k: usize, not: usize) {
+    for q in 1..g.n_players() {
+        for _ in 0..k {
+            if q != not {
+                put(g, q, "Diregraf Ghoul");
+            }
+        }
+    }
+}
+
+/// CR 101.4: "Then the actions happen simultaneously." Vengeful Dead, sacrificed by the active player,
+/// sees the Zombies the others sacrifice, with or without a choice.
+#[test]
+fn each_player_sacrifices_at_once() {
+    for n in [2, 4] {
+        for choices in [false, true] {
+            let mut g = multi(n);
+            let dead = put(&mut g, 0, "Vengeful Dead");
+            ghouls(&mut g, 1 + choices as usize, 0);
+            if choices {
+                cast(&mut g, "Fleshbag Marauder", vec![Action::Pick(dead)]); // one creature each
+            } else {
+                cast(&mut g, "Tergrid's Shadow", vec![]); // two each
+            }
+            assert_eq!(zone(&g, dead), Zone::Graveyard);
+            let mut lives = vec![40 - n as i32; n];
+            lives[0] = 40;
+            assert_eq!(
+                life(&g),
+                lives,
+                "itself and a Zombie of each opponent, choices: {choices}"
+            );
+        }
+    }
+}
+
+/// The same for "each opponent": the first one's Vengeful Dead sees the other opponents' Zombies.
+#[test]
+fn each_opponent_sacrifices_at_once() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let dead = put(&mut g, 1, "Vengeful Dead");
+        ghouls(&mut g, 1, 1);
+        let portal = hand(&mut g, 0, "Portal to Phyrexia");
+        g.move_card(portal, Zone::Battlefield);
+        act(&mut g, Action::PassPriority);
+        settle(&mut g);
+        assert_eq!(zone(&g, dead), Zone::Graveyard);
+        let mut lives = vec![40 - (n as i32 - 1); n];
+        lives[1] = 40;
+        assert_eq!(life(&g), lives);
+    }
+}
+
+/// Death Cloud: "Each player loses X life, then discards X cards, then sacrifices X creatures of their
+/// choice, then sacrifices X lands of their choice."
+#[test]
+fn death_cloud_sacrifices_at_once() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Vengeful Dead");
+        ghouls(&mut g, 1, 0);
+        let cloud = hand(&mut g, 0, "Death Cloud");
+        act(&mut g, Action::CastX(cloud, 1));
+        settle(&mut g);
+        let mut lives = vec![40 - 1 - n as i32; n];
+        lives[0] = 39;
+        assert_eq!(life(&g), lives);
+    }
+}
+
+/// Vile Mutilator: "each opponent sacrifices a nontoken enchantment of their choice, then sacrifices a
+/// nontoken creature of their choice": two events. Hateful Eidolon went in the first, so it doesn't see
+/// the enchanted creature of the second.
+#[test]
+fn what_comes_then_is_another_event() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        let eidolon = put(&mut g, q, "Hateful Eidolon");
+        let bear = put(&mut g, q, "Grizzly Bears");
+        let aura = put(&mut g, q, "Pacifism");
+        attach(&mut g, aura, bear);
+        let before = hand_len(&g, q);
+        let mutilator = hand(&mut g, 0, "Vile Mutilator");
+        g.move_card(mutilator, Zone::Battlefield);
+        act(&mut g, Action::PassPriority);
+        run(&mut g, prefer(vec![Action::Pick(eidolon)]));
+        assert_eq!(
+            (zone(&g, eidolon), zone(&g, bear)),
+            (Zone::Graveyard, Zone::Graveyard)
+        );
+        assert_eq!(hand_len(&g, q), before, "{n} seats");
+    }
+}
+
+/// Seat 0's end step comes; how many Treasures Hunt the Mark made.
+fn hunted(g: &mut Game) -> usize {
+    end_step(g);
+    settle(g);
+    tokens(g, 0, "Treasure").len()
+}
+
+const HUNT: &str = "Sidequest: Hunt the Mark // Yiazmat, Ultimate Mark";
+
+/// CR 903.9a: a commander is put into the graveyard first, so an opponent's that goes to the command zone
+/// died. One that would be exiled didn't.
+#[test]
+fn hunt_the_mark_counts_a_commander_that_died() {
+    for n in [2, 4] {
+        for (kill, treasures) in [("Murder", 1), ("Swords to Plowshares", 0)] {
+            let mut g = multi(n);
+            let q = far(&g);
+            put(&mut g, 0, HUNT);
+            let c = g.commanders[q].expect("a commander");
+            g.move_card(c, Zone::Battlefield);
+            cast(&mut g, kill, vec![aim(c)]);
+            assert_eq!(zone(&g, c), Zone::Command);
+            assert_eq!(hunted(&mut g), treasures, "{n} seats, {kill}");
+        }
+        // Your own commander isn't an opponent's creature.
+        let mut g = multi(n);
+        put(&mut g, 0, HUNT);
+        let c = g.commanders[0].expect("a commander");
+        g.move_card(c, Zone::Battlefield);
+        murder(&mut g, c, vec![]);
+        assert_eq!(hunted(&mut g), 0, "{n} seats");
+    }
+}
+
+/// CR 800.4i: what an opponent who has left the game did this turn still counts. (With two players the
+/// game is over then: there the same without anyone leaving.)
+#[test]
+fn hunt_the_mark_counts_an_opponent_who_left() {
+    for (n, q) in [(2, 1), (4, 1), (4, 2), (4, 3)] {
+        for theirs in [true, false] {
+            let mut g = multi(n);
+            put(&mut g, 0, HUNT);
+            let bear = put(&mut g, if theirs { q } else { 0 }, "Grizzly Bears");
+            murder(&mut g, bear, vec![]);
+            if n == 4 {
+                g.players[q].life = 0;
+            }
+            assert_eq!(hunted(&mut g), theirs as usize, "seat {q} of {n}");
+            assert_eq!(g.has_left(q), n == 4);
+        }
+    }
+}
+
+/// CR 614.12: what it is as it enters counts. Tom, Bert, and William come back as an artifact, not a
+/// creature: no "creature enters", no riot, not tapped; but an artifact enters.
+#[test]
+fn tom_bert_and_william_enter_as_an_artifact_only() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        for name in ["Soul Warden", "Rhythm of the Wild", "Reckless Fireweaver"] {
+            put(&mut g, 0, name);
+        }
+        for name in ["Soul Warden", "Authority of the Consuls"] {
+            put(&mut g, q, name);
+        }
+        let t = put(&mut g, 0, "Tom, Bert, and William");
+        murder(&mut g, t, vec![]);
+        assert_eq!(zone(&g, t), Zone::Battlefield);
+        assert!(g.types_of(t).artifact && !g.types_of(t).creature);
+        let mut lives = vec![39; n]; // the Fireweaver
+        lives[0] = 40;
+        assert_eq!(life(&g), lives, "{n} seats");
+        assert!(!g.obj(t).tapped);
+        assert_eq!(g.obj(t).counters, 0, "no riot");
+        assert!(!g.keywords(t).has(Keywords::HASTE));
+    }
+}
+
+/// Containment Priest: "If a nontoken creature would enter and it wasn't cast, exile it instead."
+#[test]
+fn containment_priest_lets_an_artifact_in() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        put(&mut g, q, "Containment Priest");
+        let t = put(&mut g, 0, "Tom, Bert, and William");
+        murder(&mut g, t, vec![]);
+        assert_eq!(zone(&g, t), Zone::Battlefield, "{n} seats");
+        assert!(!g.types_of(t).creature);
+    }
+}
+
+/// A creature card can't leave the graveyard under Grafdigger's Cage. What comes back later, by another
+/// card, is a creature.
+#[test]
+fn a_return_that_fails_changes_nothing_later() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        let cage = put(&mut g, q, "Grafdigger's Cage");
+        let t = put(&mut g, 0, "Tom, Bert, and William");
+        murder(&mut g, t, vec![]);
+        assert_eq!(zone(&g, t), Zone::Graveyard);
+        cast(&mut g, "Disenchant", vec![aim(cage)]);
+        cast(&mut g, "Reanimate", vec![aim(t)]);
+        assert_eq!(zone(&g, t), Zone::Battlefield);
+        assert!(g.types_of(t).creature, "{n} seats");
+    }
+}
+
+/// CR 608.2k: "it" is the creature that attacked, also when the Aura has left or is on another creature as
+/// the trigger resolves.
+#[test]
+fn ordeal_of_nylea_remembers_the_attacker() {
+    for n in [2, 4] {
+        for had in [0, 2] {
+            for moved in [false, true] {
+                let mut g = multi(n);
+                let q = far(&g);
+                let bear = put(&mut g, 0, "Grizzly Bears");
+                let other = put(&mut g, 0, "Grizzly Bears");
+                let ordeal = cast(&mut g, "Ordeal of Nylea", vec![aim(bear)]);
+                g.objects[bear.0 as usize].counters = had;
+                g.objects[other.0 as usize].counters = 3;
+                let lands = |g: &Game| g.permanents(0).filter(|&x| g.def_of(x).types.land).count();
+                let before = lands(&g);
+                advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+                let attack = if n > 2 {
+                    Action::AttackPlayer(bear, q)
+                } else {
+                    Action::Attack(bear)
+                };
+                act(&mut g, attack);
+                act(&mut g, Action::FinishAttacks);
+                assert_eq!(g.pending, Pending::Priority(0));
+                assert_eq!(g.items.len(), 1, "the attack trigger");
+                if moved {
+                    attach(&mut g, ordeal, other);
+                    settle(&mut g);
+                } else {
+                    cast(&mut g, "Disenchant", vec![aim(ordeal)]);
+                }
+                assert_eq!(g.obj(bear).counters, had + 1, "{n} seats, moved: {moved}");
+                assert_eq!(g.obj(other).counters, 3);
+                // Sacrificed only if it's there and the attacker has three.
+                let sacrificed = moved && had == 2;
+                assert_eq!(lands(&g) - before, if sacrificed { 2 } else { 0 });
+                let there = zone(&g, ordeal) == Zone::Battlefield;
+                assert_eq!(there, moved && !sacrificed);
+            }
+        }
+    }
+}
+
+/// CR 800.4d: a triggered ability of a player who has left isn't put on the stack. The far seat had taken
+/// seat 0's Ghoulish Impetus: it comes back for that player, or not at all.
+#[test]
+fn ghoulish_impetus_doesnt_return_for_a_player_who_left() {
+    for (n, leaves) in [(2, false), (4, false), (4, true)] {
+        let mut g = multi(n);
+        let q = far(&g);
+        let bear = put(&mut g, 1, "Grizzly Bears");
+        let aura = cast(&mut g, "Ghoulish Impetus", vec![aim(bear)]);
+        g.objects[aura.0 as usize].controller = q;
+        let angel = put(&mut g, 0, "Serra Angel");
+        murder(&mut g, bear, vec![]);
+        assert_eq!(zone(&g, aura), Zone::Graveyard);
+        if leaves {
+            g.players[q].life = 0;
+        }
+        end_step(&mut g);
+        settle(&mut g);
+        assert_eq!(g.has_left(q), leaves);
+        if leaves {
+            assert_eq!(zone(&g, aura), Zone::Graveyard);
+        } else {
+            assert_eq!(g.obj(aura).attached_to.map(|t| t.0), Some(angel), "{n} seats");
+            assert_eq!(g.obj(aura).controller, q);
+        }
+    }
+}
+
+// ---- what the first tests left out ----
+
+/// "Power or toughness 1 or less": either is enough.
+#[test]
+fn arnyn_asks_for_either_one() {
+    for n in [2, 4] {
+        for (name, drained) in [
+            ("Fleshbag Marauder", 2),
+            ("Wall of Omens", 2),
+            ("Grizzly Bears", 0),
+        ] {
+            let mut g = multi(n);
+            let q = far(&g);
+            put(&mut g, 0, "Arnyn, Deathbloom Botanist");
+            let c = put(&mut g, 0, name); // 3/1, 0/4, 2/2
+            murder(&mut g, c, vec![seat(q)]);
+            assert_eq!(
+                (life(&g)[0], life(&g)[q]),
+                (40 + drained, 40 - drained),
+                "{name}, {n} seats"
+            );
+        }
+    }
+}
+
+/// Modified (CR 700.9): equipped, or enchanted by an Aura its controller controls.
+#[test]
+fn costume_closet_knows_every_kind_of_modified() {
+    for n in [2, 4] {
+        for (name, whose, more) in [
+            ("Bonesplitter", 0, 1),
+            ("Pacifism", 0, 1),
+            ("Pacifism", n / 2, 0),
+            ("Bonesplitter", n / 2, 1),
+        ] {
+            let mut g = multi(n);
+            let closet = cast(&mut g, "Costume Closet", vec![]);
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            let on_it = put(&mut g, whose, name);
+            attach(&mut g, on_it, bear);
+            cast(&mut g, "Unsummon", vec![aim(bear)]);
+            assert_eq!(
+                g.obj(closet).counters,
+                2 + more,
+                "seat {whose}'s {name}, {n} seats"
+            );
+        }
+    }
+}
+
+/// "Under its owner's control": a Villain you'd taken goes back to its owner.
+#[test]
+fn thunderbolts_conspiracy_returns_a_taken_villain_to_its_owner() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        put(&mut g, 0, "Thunderbolts Conspiracy");
+        let kraven = put(&mut g, q, "Kraven the Hunter");
+        g.objects[kraven.0 as usize].controller = 0;
+        murder(&mut g, kraven, vec![]);
+        assert_eq!(zone(&g, kraven), Zone::Battlefield);
+        assert_eq!(g.obj(kraven).controller, q, "{n} seats");
+        assert!(g.obj(kraven).finality && g.has_subtype(kraven, "Hero"));
+    }
+}
