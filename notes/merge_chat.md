@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:34. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:36. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -37,7 +37,7 @@ Updated 2026-12-23, 17:34. Only notes that still hold. **Most of these come from
 
 **l) scope with lane type:** type takes its amounts from scope's `LEFT_OUT` and adds `w4ty_base` to `set` in `w4c_scope_base_pt`, with a test of Kudo and Persistent Marshstalker together. Test Sludge Monster and becomes2 with type as well (order of effects).
 
-**m) cycle with c2:** c2 has its own cycling helper with a shorter exclusion list. Use `W3cDAbilityCost::is_cycling`.
+**m) cycle with c2:** nothing to do. c2 964b8e98 already uses `W3cDAbilityCost::is_cycling`.
 
 **n) defender and tokens3:** defender replaces tokens3's small record of the player who was hit. defender conflicts with atktrig and group only in bolt-cards/src/scripts.rs; afterwards group's Neyam Shai Murad switches to `StackItem::about`.
 
@@ -86,6 +86,35 @@ Updated 2026-12-23, 17:34. Only notes that still hold. **Most of these come from
 **ai) staysblocked (da0ec7bf, on bugs-blocked 3f63843d) with control, count4 and type:** whatever removes `x` from combat needs TWO calls before its `blocks` entries go: `w4bugs_removed(x)` and `w4sb_not_attacked(x)`. In control's `w4c_control_out_of_combat`, add both just before `c.blocks.retain(..)`; git shows no conflict there. In `state_based_actions`, `w4sb_leave_combat` comes after `w4ty_tick`. For count4, see handoff/push4/MERGE_staysblocked.md on that branch.
 
 **aj) lastpower (2f430dd5) with bugs39:** one conflict, in `move_to` (game.rs). Take bugs39's side and keep lastpower's three lines (`if self.w4c_lastpower.on ...`). They go BEFORE the point where the leaving card's own static abilities are dropped, otherwise the last power is too low.
+
+**ak) dmgmod with bugs3: damage triggers fire twice.** git shows no conflict and it compiles. bugs3 adds the calls to `grpd_creature_dealt_damage` (She-Hulk) and `lppa_dealt_damage` (Wrathful Red Dragon) in `lpr_wither_damage` (lp_r.rs). dmgmod does the same two calls there through a helper while Everlasting Torment is out. Delete dmgmod's three lines at the end of that function, `if self.w4c_dmgmod.on { self.w4c_dmgmod_withered(id, amount); }`, and the function `w4c_dmgmod_withered` in w4c_dmgmod.rs. No test covers it.
+
+**al) bugs16b with count4, table and search: lands put onto the battlefield tapped.** No conflict in git. bugs16b does this through `w4bugs16_put_tapped`, so that Spelunking applies. Four places still set `tapped` themselves right after a `move_to`; each becomes `self.w4bugs16_put_tapped(c);` (in search: `(first)`):
+- count4: game.rs, `Decision::ExiledToBattlefield`, the line marked "Rampant Frogantua"; and w4c_count4.rs, `W4cCount4Effect::ReturnTapped`
+- table: w4c_table.rs, `w4c_table_onto_battlefield_tapped`
+- search: w4c_search.rs, `w4csearch_place`, `OneThenHand`
+
+**am) bugs21 with copy3 (also in copy4 to copy6): an emblem's trigger has the wrong source.** No conflict in git. bugs21 makes the emblem itself the source (CR 113.7). In `w4copy3_emblems` (w4c_copy3.rs), change `Some((card, trigger))` to `Some((self.w4c_bugs21_emblem(owner, kind, card), trigger))`.
+
+**an) defender2 with castx, bugs3 or bugs16b: DON'T take defender2's side.** Two conflicts in game.rs (`condition_failed` in `resolve`, and `put_triggers_on_stack`). Its `trigger_condition_holds` asks the plain `condition_holds` and undoes the other fixes. Keep the lines from section 4 at both places, delete `trigger_condition_holds` from seats.rs, and put its one special case first in `w4bugs3_condition_holds` (w4c_bugs3.rs):
+```
+if let (Some(Condition::W3cKDefendingPlayerControlsMoreLands), Some(q)) = (&ability.condition, item.about) {
+    return self.w3ck_player_more_lands(item.controller, q);
+}
+```
+
+**ao) bugs21 with bugs34, `Effect::Emblem`: both sides are needed, but NOT one block after the other** (the player would get two emblems). In game.rs:
+```
+Effect::Emblem(kind) => {
+    let kind = self.w4cb34_emblem(kind, src);
+    self.w4c_bugs21_get_emblem(item.controller, kind, src);
+}
+```
+In d4.rs (`subsystem_effect`) the same two lines, with `item.source` for `src` and `q` for `item.controller`.
+
+**ap) A script for what git can't see:** `python3 -I trialcheck.py REPO [MERGE]` (next to this file; about 10 seconds, reads only, default HEAD). It compares a merge with both parents and lists functions both sides changed, helpers reached twice, helpers replaced on one side only, lost lines and brackets, trigger numbers and token rows. BAD: wrong, or a line replaced on purpose. LOOK: read it. `--lost` checks lost lines and brackets only and copes with several merge bases. `trialcheck.py REPO WORK OURS THEIRS` checks before you commit. "BAD 0" doesn't prove a merge is right.
+
+ak to ao come from reading the merged code in a trial merge. The merge up to ak's lanes compiled; the fixes themselves weren't compiled yet, and no tests were run.
 
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
@@ -232,3 +261,5 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | rest1 | 91f95cb4 | not compiled |
 | cmdhand | 02210178 | not compiled |
 | staysblocked | da0ec7bf | not compiled |
+| rest3 | 8f335608 | not compiled |
+| skipslots | 6a66abf9 | not compiled |
