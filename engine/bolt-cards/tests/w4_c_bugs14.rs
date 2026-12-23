@@ -757,17 +757,16 @@ fn a_spell_cast_free_has_no_alternative_cost() {
         let mut g = multi(n);
         put(&mut g, far(n), "Shivan Dragon"); // a nonland, nonblack target
         let cards = ["Cyclonic Rift", "Mulldrifter", "Snuff Out"].map(|c| hand(&mut g, 0, c));
+        // Overload (scripted as a kicker of the difference), evoke, 4 life: offered normally.
+        let other = |c| [Action::CastAlternative(c), Action::CastKicked(c)];
         for c in cards {
-            // Overload, evoke and 4 life are offered for these when they're cast normally.
-            if g.def_of(c).name != "Cyclonic Rift" {
-                assert!(can(&g, Action::CastAlternative(c)), "{}", g.def_of(c).name);
-            }
+            assert!(other(c).iter().any(|&a| can(&g, a)), "{}", g.def_of(c).name);
         }
         free_window(&mut g);
         for c in cards {
             assert!(can(&g, Action::Cast(c)), "{}, {n} seats", g.def_of(c).name);
             assert!(
-                !can(&g, Action::CastAlternative(c)),
+                !other(c).iter().any(|&a| can(&g, a)),
                 "{}, {n} seats",
                 g.def_of(c).name
             );
@@ -849,11 +848,18 @@ fn a_permission_to_cast_free_still_lets_you_pay() {
         put(&mut g, 0, "Omniscience");
         let ballista = hand(&mut g, 0, "Walking Ballista");
         let drifter = hand(&mut g, 0, "Mulldrifter");
+        let rift = hand(&mut g, 0, "Cyclonic Rift");
+        put(&mut g, far(n), "Shivan Dragon");
         assert!(can(&g, Action::CastAlternative(drifter)));
         assert!(xs(&g, ballista).contains(&0));
         let left = mana(&g);
         act(&mut g, Action::CastX(ballista, 3));
         settle(&mut g);
         assert_eq!((g.obj(ballista).counters, mana(&g)), (3, left - 6), "{n} seats");
+        // Overload is paid in full: {6}{U}, not only the difference.
+        let left = mana(&g);
+        act(&mut g, Action::CastKicked(rift));
+        settle(&mut g);
+        assert_eq!(mana(&g), left - 7, "{n} seats");
     }
 }
