@@ -282,6 +282,10 @@ fn every_lane_w3_s13_card_is_supported() {
     // Fire Navy Trebuchet: needs token "Ballistic Boulder", 2/1 colorless Construct artifact creature with flying — ungrown (tapped and attacking, sacrificed at end step)
     // Tundra Tank: needs firebending — mana that lasts until end of combat (the pool empties each step)
     // Fire Sages: needs firebending — mana that lasts until end of combat (the pool empties each step)
+    // Flopsie, Bumi's Buddy: needs can't be blocked by more than one creature for your creatures with power 4 or greater — also power-filtered scope
+    // Toph, the Blind Bandit: needs power equal to the counters on your lands — no such characteristic-defining count
+    // Sokka, Lateral Strategist: needs attack trigger that counts other attackers as they are declared — GateAttackingAtLeast counts again on resolution
+    // First-Time Flyer: needs static on a subtype card in your graveyard — no Lesson-in-graveyard condition
     for name in bolt_cards::scripts::W3_S13_SCRIPTED {
         supported(name);
     }
@@ -518,4 +522,99 @@ fn earth_kingdom_jailer_jails_mana_value_three_or_more() {
     let kill = hand(&mut g, 0, "Murder");
     cast_with(&mut g, kill, pick(vec![Target::Object(c)]));
     assert_eq!(g.obj(honden).zone, Zone::Battlefield);
+}
+
+#[test]
+fn ty_lee_pays_one_to_stop_a_blocker() {
+    for pay in [true, false] {
+        let mut g = game2();
+        let c = put(&mut g, 0, "Ty Lee, Artful Acrobat");
+        let b = put(&mut g, 1, "Grizzly Bears");
+        let shock = hand(&mut g, 0, "Shock");
+        cast_with(&mut g, shock, pick(vec![Target::Player(1)]));
+        assert_eq!(stat(&g, c), (4, 3), "prowess");
+        let before = untapped(&g, 0);
+        declare(&mut g, &[c]);
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            if l.contains(&target(b)) {
+                target(b)
+            } else if pay {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        });
+        assert_eq!(before - untapped(&g, 0), usize::from(pay));
+        assert_eq!(g.keywords(b).has(Keywords::CANT_BLOCK), pay);
+    }
+}
+
+#[test]
+fn foggy_swamp_spirit_keeper_makes_a_spirit_on_the_second_draw() {
+    let mut g = game2();
+    put(&mut g, 0, "Foggy Swamp Spirit Keeper");
+    let opt = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, opt, first);
+    assert_eq!(
+        tokens(&g, 0, "Spirit").len(),
+        1,
+        "the draw step's card, then Opt's"
+    );
+    let opt = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, opt, first);
+    let s = tokens(&g, 0, "Spirit");
+    assert_eq!(s.len(), 1, "only the second");
+    assert_eq!(stat(&g, s[0]), (1, 1));
+    assert_eq!(g.colors_of(s[0]), [false; 5]);
+    g.objects[s[0].0 as usize].since_turn = 0;
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let spirit = put(&mut g, 1, "Spinner of Souls");
+    declare(&mut g, &[s[0]]);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+    assert!(!can_block(&g, bears) && can_block(&g, spirit));
+}
+
+#[test]
+fn trusty_boomerang_taps_a_creature_and_comes_back() {
+    let mut g = game2();
+    let e = put(&mut g, 0, "Trusty Boomerang");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let foe = put(&mut g, 1, "Grizzly Bears");
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(e, 0)),
+        "attached to nothing"
+    );
+    act(&mut g, Action::Activate(e, 1));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!(g.obj(e).attached_to.map(|a| a.0), Some(b));
+    act(&mut g, Action::Activate(e, 0));
+    run(&mut g, pick(vec![Target::Object(foe)]));
+    assert!(g.obj(b).tapped && g.obj(foe).tapped);
+    assert_eq!(g.obj(e).zone, Zone::Hand);
+}
+
+#[test]
+fn jeong_jeongs_deserters_puts_a_counter_on_a_creature() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Jeong Jeong's Deserters");
+    cast_with(&mut g, c, pick(vec![Target::Object(b)]));
+    assert_eq!(g.obj(b).counters, 1);
+    assert_eq!(g.obj(c).counters, 0);
+}
+
+#[test]
+fn octopus_form_pumps_protects_and_untaps() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    g.objects[b.0 as usize].tapped = true;
+    let c = hand(&mut g, 0, "Octopus Form");
+    act(&mut g, Action::Cast(c));
+    assert!(!object_targets(&g).contains(&theirs));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!(stat(&g, b), (3, 3));
+    assert!(g.keywords(b).has(Keywords::HEXPROOF));
+    assert!(!g.obj(b).tapped);
 }

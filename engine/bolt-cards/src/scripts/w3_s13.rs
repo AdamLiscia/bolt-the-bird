@@ -65,6 +65,33 @@ static_on(d, Scope::This, true, Keywords::FIRST_STRIKE);
 let target = Filter { min_mana_value: Some(3), ..ART_ENCH.controlled_by(Controller::Opponent) };
 d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![target], vec![Effect::ExileUntilSourceLeaves(0)]) });
 }),
+        // Trigger 2 is the "when you do".
+        "Ty Lee, Artful Acrobat" => s(&["Prowess", "Whenever Ty Lee attacks, you may pay {1}. When you do, target creature can't block this turn."], |d, _| {
+on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+let one = ManaCost { generic: 1, ..ManaCost::default() };
+on(d, When::Attacks, vec![], vec![Effect::MayPay(one), Effect::Reflexive(2)]);
+on(d, When::Never, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::CANT_BLOCK }]);
+}),
+        "Foggy Swamp Spirit Keeper" => s(&["Whenever you draw your second card each turn, create a 1/1 colorless Spirit creature token with \"This token can't block or be blocked by non-Spirit creatures.\""], |d, t| {
+on(d, When::YouDrawSecond, vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit_koh, n: 1 }]);
+}),
+        "Trusty Boomerang" => s(&["Equipped creature has \"{1}, {T}: Tap target creature. Return Trusty Boomerang to its owner's hand.\"", "Equip {1}"], |d, _| {
+let n = activated(d, "{1}", false, vec![CREATURE], vec![Effect::Tap(0), Effect::BounceSelf]);
+d.activated[n].granted_to_attached = true;
+d.activated[n].tap_attached = true; // {T}: the equipped creature taps
+equip(d, "{1}");
+}),
+        "Jeong Jeong's Deserters" => s(&["When this creature enters, put a +1/+1 counter on target creature."], |d, _| {
+on(d, When::Enters, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+}),
+        "Octopus Form" => s(&["Target creature you control gets +1/+1 and gains hexproof until end of turn. Untap it."], |d, _| {
+let effects = vec![
+    Effect::Pump { slot: 0, power: 1, toughness: 1 },
+    Effect::Grant { slot: 0, keywords: Keywords::HEXPROOF },
+    Effect::UntapTarget(0),
+];
+spell(d, vec![YOUR_CREATURE], effects);
+}),
         _ => None,
     }
 }
@@ -81,4 +108,9 @@ pub const W3_S13_SCRIPTED: &[&str] = &[
     "Gilt-Leaf's Embrace",
     "Feisty Spikeling",
     "Earth Kingdom Jailer",
+    "Ty Lee, Artful Acrobat",
+    "Foggy Swamp Spirit Keeper",
+    "Trusty Boomerang",
+    "Jeong Jeong's Deserters",
+    "Octopus Form",
 ];
