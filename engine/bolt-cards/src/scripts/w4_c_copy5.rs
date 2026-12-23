@@ -5,7 +5,7 @@ use super::*;
 use bolt_core::card::W3cEnter;
 use bolt_core::effect::{
     W3cCEffect, W3cObjs, W3cRider, W3cSpell, W3cThen, W3cTimes, W3cTokens, W4cC2Effect, W4cC2Only, W4cC2When,
-    W4cCopy3Effect, W4cCopy5Effect, W4cCopy5When,
+    W4cCopy5Effect, W4cCopy5When,
 };
 
 const fn fx(e: W4cCopy5Effect) -> Effect {
@@ -130,7 +130,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let card = |whose| Filter { instant_or_sorcery: true, ..graveyard_cards(false, whose) };
                 let targets = vec![card(Controller::You), card(Controller::Opponent)];
-                spell(d, targets, vec![fx(W4cCopy5Effect::ExileTargetsCastCopies), Effect::LaneW4cCopy3(W4cCopy3Effect::ExileThisSpell)]);
+                spell(d, targets, vec![fx(W4cCopy5Effect::ExileTargetsCastCopies), Effect::ExileSourceSpell]);
             },
         ),
         "Nemesis Trap" => s(
