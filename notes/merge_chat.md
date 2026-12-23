@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:06. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:07. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -229,26 +229,26 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 
 | Lane | Hash | State |
 |---|---|---|
-| dmgmod | 9c7221c3 | HOLD: a review found 6 faults, fixes are being written |
-| prevent | dfff4912 | compiles |
+| dmgmod | 66b7c847 | not compiled; merge with bugs3, see handoff/push3/merge_dmgmod.txt |
+| prevent | dfff4912 | HOLD: contains the old dmgmod |
 | castx | 131f14cb | not compiled |
 | cycle | d7dab864 | compiles |
 | defender | fbfdcac9 | compiles |
 | p5 | b32dfcbf | full run passed |
 | p11 | 5fb28350 | see its check message |
 | c2 | 136c78e6 | not compiled |
-| dmgtrig | 5dee27b7 | see its check message |
+| dmgtrig | 5dee27b7 | HOLD: contains the old dmgmod |
 | asl | 5d87d728 | not compiled |
 | search | 188c8ad0 | see its check message |
 | gyreturn | 7784f09b | see its check message |
 | p11b | 204f8533 | see its check message |
-| prevent2 | 86a58f03 | not compiled |
+| prevent2 | 86a58f03 | HOLD: contains the old dmgmod |
 | castx2 | fd5e18f8 | not compiled |
 | defender2 | 2eb04284 | not compiled |
 | p5b | 49e9cdf5 | not compiled |
 | dmgtrig2 | 6260fe04 | HOLD: contains dmgmod, which gets fixes; own faults fixed |
 | trig3 | 96dedd99 | HOLD: contains dmgmod, which gets fixes; own faults fixed |
-| copy2 | 4285ae7f | HOLD: fixes from a review are being written |
+| copy2 | 868ec13a | not compiled |
 | copy3 | 1675feac | HOLD: fixes from a review are being written |
 | copy4 | 487250a6 | HOLD: fixes from a review are being written |
 | copy5 | 930f67b6 | HOLD: fixes from a review are being written |
@@ -273,7 +273,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | toplib | c86ede75 | not compiled |
 | turnorder | 3652283d | not compiled; contains bugs11c 53d71c03 |
 | turnorder2 | ab4a2745 | not compiled; contains bugs11c 53d71c03 |
-| attack2 | efecd727 | not compiled |
+| attack2 | 398c2ce4 | not compiled; adds approved lines in bolt-py lib.rs |
 | extort | 0fc57018 | not compiled |
 | drain | 8a789197 | not compiled |
 | modified | 1bd3268f | not compiled |
@@ -300,7 +300,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | last4 | dc6bc71a | not compiled |
 | costs3 | 06cc3357 | not compiled |
 | last2 | 71070dba | not compiled |
-| last6 | ef1452a2 | not compiled |
+| last6 | ef1452a2 | HOLD: contains the old dmgmod |
 | copy6 | 536c79da | HOLD: fixes from a review are being written |
 | count5 | a1210be8 | HOLD: review faults are being fixed |
 | ruxa | 9c13a398 | not compiled |
@@ -312,9 +312,11 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | rest1 | 08a8a528 | not compiled |
 | cmdhand | 8b1aba65 | not compiled |
 | staysblocked | da0ec7bf | not compiled |
-| rest3 | 8f335608 | not compiled |
+| rest3 | 8f335608 | HOLD: contains the old dmgmod |
 | skipslots | f3b4ca0a | not compiled |
 | lastcopy | d29586ea | not compiled |
 | landtypes | 64c5be46 | not compiled |
 | umbra | 8b25acce | not compiled |
 | oldbugs2 | 0d2868d9 | not compiled |
+| entercopy | 8d7dab20 | not compiled; not reviewed |
+| changeling | b1d862e2 | not compiled; not reviewed; contains seetypes and bugs9 |
