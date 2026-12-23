@@ -1,0 +1,14 @@
+Lane fill1 (core-w4-fill1): notes for the merge.
+
+1. bugs85 5b75b1f2 has two small conflicts with cond2, which is in this lane:
+   - game.rs: the `mod` lines (keep both sides), and the `StaticCondition` match: take bugs85's `Threshold` arm
+     (`self.w4c_bugs85_threshold(so.controller)`) and keep cond2's `W4cCond` arm.
+   - game/w3c_d.rs, the match on `W3cDSpells`: take bugs85's `Subtype` arm, and let cond2's arm call the same function, because
+     its own test misses Maskwood Nexus:
+       W3cDSpells::W4cCondSubtypes(subs) => {
+           !s.half
+               && !s.face_down
+               && subs.iter().any(|sub| self.w4c_bugs85_spell_is(p, s.card, s.bestowed, sub))
+       }
+2. bugs50 ced5996c or later: `o.sacrifice_at_end_by = Some(p)` after `o.sacrifice_at_end = true` in w4c_atktrig.rs
+   (`W4cAtktrigAfter::SacrificeAtNextEndStep`). git shows no conflict.
