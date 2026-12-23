@@ -437,6 +437,38 @@ fn regal_sliver_makes_you_the_monarch_or_grows_your_slivers() {
     }
 }
 
+/// Slivers that enter together each have what the other gives as they enter (CR 603.6a), whichever is moved
+/// first: two artifacts are destroyed, and the second of the two monarch triggers grows both.
+#[test]
+fn regal_and_harmonic_sliver_entering_together_each_have_both_abilities() {
+    for names in [
+        ["Regal Sliver", "Harmonic Sliver"],
+        ["Harmonic Sliver", "Regal Sliver"],
+    ] {
+        let mut g = multi(4);
+        let mut rings: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Sol Ring")).collect();
+        let all = rings.clone();
+        let slivers = names.map(|name| graveyard(&mut g, 0, name));
+        let c = hand(&mut g, 0, "Return to the Light Realms");
+        cast_with(&mut g, c, |g| {
+            let targets = object_targets(g);
+            match rings.iter().position(|r| targets.contains(r)) {
+                Some(k) => Action::Target(obj(rings.remove(k))),
+                None => first(g),
+            }
+        });
+        for x in slivers {
+            assert_eq!(zone(&g, x), Zone::Battlefield);
+        }
+        let gone = all.iter().filter(|&&r| zone(&g, r) == Zone::Graveyard).count();
+        assert_eq!(gone, 2, "{names:?}: one for each Sliver");
+        assert_eq!(monarch(&g), Some(0));
+        let mut sizes = slivers.map(|x| (power(&g, x), g.toughness(x)));
+        sizes.sort_unstable();
+        assert_eq!(sizes, [(2, 2), (4, 4)], "{names:?}: crowned, then +1/+1 once");
+    }
+}
+
 #[test]
 fn taunting_sliver_goads_until_your_next_turn() {
     for n in [2, 4] {
@@ -1069,6 +1101,33 @@ fn crippling_fear_spares_the_chosen_type() {
     assert_eq!(power(&g, late), 2, "only those there as it resolves");
     turn_of(&mut g, 4, 1);
     assert_eq!((power(&g, serra), power(&g, own)), (4, 5), "until end of turn");
+}
+
+/// A changeling is of the chosen type, whichever it is, one that no other creature here has included
+/// (CR 702.73a).
+#[test]
+fn crippling_fear_spares_changelings() {
+    let mut g = multi(4);
+    let changeling = put(&mut g, 1, "Universal Automaton");
+    let elves = put(&mut g, 2, "Llanowar Elves");
+    let bears = put(&mut g, 3, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Crippling Fear");
+    act(&mut g, Action::Cast(c));
+    advance(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+    let Some(Decision::ChooseCreatureType { options, .. }) = g.decision.clone() else {
+        panic!("{:?}", g.decision);
+    };
+    // "" is a type that no creature here has by name.
+    for (choice, spares_elves) in [("Elf", true), ("", false)] {
+        let mut g = g.clone();
+        let n = options.iter().position(|s| s == choice).expect("offered");
+        act(&mut g, Action::Mode(n as u8));
+        settle(&mut g);
+        assert_eq!(zone(&g, changeling), Zone::Battlefield, "{choice:?}");
+        assert_eq!((power(&g, changeling), g.toughness(changeling)), (1, 1));
+        assert_eq!(zone(&g, elves) == Zone::Battlefield, spares_elves, "{choice:?}");
+        assert_eq!(zone(&g, bears), Zone::Graveyard, "{choice:?}");
+    }
 }
 
 #[test]

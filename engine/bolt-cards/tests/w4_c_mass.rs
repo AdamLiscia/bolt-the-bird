@@ -328,7 +328,14 @@ fn plus(g: &mut Game, id: ObjId, n: i32) {
 #[test]
 fn only_this_lanes_cards_use_its_effects_and_flags() {
     // Every other card's definition is untouched: none can reach the new code.
-    let names: Vec<&str> = bolt_cards::scripts::W4_C_MASS_SCRIPTED.to_vec();
+    let mut names: Vec<&str> = bolt_cards::scripts::W4_C_MASS_SCRIPTED.to_vec();
+    // Lane ready5's cards built on this lane.
+    names.extend([
+        "Crippling Fear",
+        "Knights' Charge",
+        "Thundermaw Hellkite",
+        "Angel of Glory's Rise",
+    ]);
     for d in set("CMD").unwrap().defs.iter() {
         let text = format!("{d:?}");
         let uses = text.contains("LaneW4cMass")
