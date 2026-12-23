@@ -261,7 +261,6 @@ fn every_lane_w3_s10_card_is_supported() {
         supported(name);
     }
     // Parked: what each card needs from bolt-core.
-    // Deepchannel Duelist: needs a lord scope that counts changelings — Scope::OtherYourSubtype reads has_base_subtype, so changelings miss the bonus
     // Wanderwine Farewell: needs a 1/1 white and blue Merfolk token, one per permanent returned — no such token (key would be merfolk_1_1_white_blue)
     // Bristlebane Outrider: needs a "creature entered this turn" static condition — no StaticCondition for another creature entering under your control this turn
     // Reluctant Dounguard: needs a -1/-1 counter trigger condition — no Condition for the source having a -1/-1 counter as another creature enters
@@ -271,13 +270,19 @@ fn every_lane_w3_s10_card_is_supported() {
     // Bumi, Unleashed: needs an extra combat phase only land creatures can attack in — AdditionalCombat has no attacker restriction
     // Obsessive Pursuit: needs a count of permanents you've sacrificed this turn — no such X or condition
     // Fire Lord Azula: needs a cast trigger while the source is attacking — no Condition for the source attacking
-    // White Lotus Reinforcements: needs a lord scope that counts changelings — Scope::OtherYourSubtype reads has_base_subtype, so changelings miss the bonus
     // Boomerang Basics: needs a draw if you controlled the returned permanent — no bounce effect checks who controlled the target
     // North Pole Patrol: needs waterbend costs — no activated cost lets you tap artifacts and creatures to help pay
     // Combustion Technique: needs a count of Lesson cards in your graveyard — no damage effect counts a subtype in your graveyard
     // Solstice Revelations: needs an exile-until-nonland free cast limited by the number of Mountains you control — no effect compares the spell's mana value with a land count
     // Bumi, King of Three Trials: needs a count of Lesson cards in your graveyard — no "choose up to X" modes for a trigger
     // Cruel Administrator: needs a 2/2 red Soldier token with firebending 1 — no such token (key would be soldier_2_2_red_firebending_1)
+    // Platypus-Bear: [needs:other] "attack as though it didn't have defender" condition — no static checks for a Lesson card in your graveyard
+    // Anti-Venom, Horrifying Healer: [needs:counters] damage to itself replaced by +1/+1 counters — no static prevents it and puts that many counters
+    // Miles Morales // Ultimate Spider-Man: [needs:counters] doubling each kind of counter on several creatures — DoubleCounters takes only target slots, and becoming colorless has no effect
+    // Rent Is Due: [needs:choice] choice of untapped creatures and/or Treasures to tap on resolution — no such Decision
+    // Spider-Sense: [needs:cost] web-slinging — no alternative cost returns a tapped creature you control
+    // J. Jonah Jameson: [needs:other] attack trigger filtered by keyword — no When for your creature with menace attacking
+    // Spider-Ham, Peter Porker: [needs:other] lord scope over several subtypes — Scope::OtherYourSubtype takes one, and stacking it counts a creature with two types twice
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -522,18 +527,18 @@ fn cat_gator_burns_for_your_swamps() {
 
 #[test]
 fn northern_air_temple_drains_for_shrines_then_for_each_new_one() {
-    let mut g = game_with(3, 9);
+    let mut g = game_with(4, 9);
     put(&mut g, 0, "Honden of Cleansing Fire");
     put(&mut g, 1, "Honden of Cleansing Fire");
     let c = hand(&mut g, 0, "Northern Air Temple");
     cast_with(&mut g, c, first);
-    assert_eq!(life(&g), vec![42, 38, 38], "two Shrines; you gain X once");
+    assert_eq!(life(&g), vec![42, 38, 38, 38], "two Shrines; you gain X once");
     let h = hand(&mut g, 0, "Honden of Seeing Winds");
     cast_with(&mut g, h, first);
-    assert_eq!(life(&g), vec![43, 37, 37]);
+    assert_eq!(life(&g), vec![43, 37, 37, 37]);
     let o = hand(&mut g, 0, "Glorious Anthem");
     cast_with(&mut g, o, first);
-    assert_eq!(life(&g), vec![43, 37, 37], "not a Shrine");
+    assert_eq!(life(&g), vec![43, 37, 37, 37], "not a Shrine");
 }
 
 #[test]
@@ -701,4 +706,164 @@ fn deserters_disciple_makes_a_small_creature_unblockable() {
     );
     settle(&mut g);
     assert!(g.keywords(b).has(Keywords::UNBLOCKABLE) && g.obj(d).tapped);
+}
+
+#[test]
+fn deepchannel_duelist_leads_merfolk_and_untaps_one() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Deepchannel Duelist");
+    let m = put(&mut g, 0, "Merfolk Looter");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let t = put(&mut g, 1, "Merfolk Looter");
+    let stats = [d, m, b, t].map(|x| pt(&g, x));
+    assert_eq!(stats, [(2, 2), (2, 2), (2, 2), (1, 1)]);
+    for x in [m, b, t] {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    assert_eq!(g.step, Step::End);
+    let mut targets = object_targets(&g);
+    targets.sort_by_key(|x| x.0);
+    assert_eq!(targets, vec![d, m], "Merfolk you control");
+    act(&mut g, Action::Target(obj(m)));
+    settle(&mut g);
+    assert!(!g.obj(m).tapped && g.obj(b).tapped);
+    turn_of(&mut g, 4, 1);
+    advance(&mut g, |g| {
+        assert!(
+            !matches!(g.pending, Pending::ChooseTarget(_)),
+            "your end step only"
+        );
+        g.turn == 5
+    });
+}
+
+#[test]
+fn white_lotus_reinforcements_lead_your_other_allies() {
+    let mut g = game2();
+    let w = put(&mut g, 0, "White Lotus Reinforcements");
+    let a = put(&mut g, 0, "Zulaport Cutthroat");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let t = put(&mut g, 1, "Zulaport Cutthroat");
+    let stats = [w, a, b, t].map(|x| pt(&g, x));
+    assert_eq!(stats, [(2, 3), (2, 2), (2, 2), (1, 1)]);
+    let w2 = put(&mut g, 0, "White Lotus Reinforcements");
+    assert_eq!((pt(&g, w), pt(&g, w2), pt(&g, a)), ((3, 4), (3, 4), (3, 3)));
+}
+
+#[test]
+fn yuyan_archers_may_trade_a_card() {
+    for yes in [true, false] {
+        let mut g = game2();
+        let x = hand(&mut g, 0, "Sol Ring");
+        let c = hand(&mut g, 0, "Yuyan Archers");
+        let l = lib(&g, 0);
+        act(&mut g, Action::Cast(c));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            if !yes && l.contains(&Action::No) {
+                return Action::No;
+            }
+            [Action::Discard(x), Action::Pick(x), Action::Yes]
+                .into_iter()
+                .find(|a| l.contains(a))
+                .unwrap_or(l[0])
+        });
+        assert_eq!(g.obj(x).zone == Zone::Graveyard, yes);
+        assert_eq!(l - lib(&g, 0), usize::from(yes));
+    }
+}
+
+#[test]
+fn saber_tooth_moose_lion_forestcycles_for_any_forest() {
+    let mut g = game2();
+    let m = hand(&mut g, 0, "Saber-Tooth Moose-Lion");
+    let f = g.add_card(0, cid("Overgrown Tomb"), Zone::Library);
+    act(&mut g, Action::Activate(m, 0));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        assert!(
+            !l.iter()
+                .any(|a| matches!(a, Action::Pick(x) if g.def_of(*x).name == "Plains")),
+            "Forests only"
+        );
+        if l.contains(&Action::Pick(f)) {
+            Action::Pick(f)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!((g.obj(m).zone, g.obj(f).zone), (Zone::Graveyard, Zone::Hand));
+}
+
+#[test]
+fn foggy_bottom_swamp_enters_tapped_and_cashes_in() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Foggy Bottom Swamp");
+    act(&mut g, Action::PlayLand(c));
+    assert!(g.obj(c).tapped);
+    assert!(!g.legal_actions().contains(&Action::Activate(c, 0)));
+    turn_of(&mut g, 5, 0);
+    let l = lib(&g, 0);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!((g.obj(c).zone, lib(&g, 0)), (Zone::Graveyard, l - 1));
+    let m = g.mana_sources(0);
+    assert!(!m.is_empty());
+}
+
+#[test]
+fn daily_bugle_building_filters_mana_and_smears_a_legend() {
+    let mut g = game_with(2, 0);
+    let d = put(&mut g, 0, "Daily Bugle Building");
+    put(&mut g, 0, "Plains");
+    let opt = hand(&mut g, 0, "Opt");
+    assert!(
+        g.legal_actions().contains(&Action::Cast(opt)),
+        "blue from {{1}}, {{T}}"
+    );
+    let l = put(&mut g, 1, "Yargle, Glutton of Urborg");
+    put(&mut g, 1, "Grizzly Bears");
+    let n = (0..g.def_of(d).activated.len())
+        .find(|&n| g.legal_actions().contains(&Action::Activate(d, n)))
+        .unwrap();
+    act(&mut g, Action::Activate(d, n));
+    assert_eq!(object_targets(&g), vec![l]);
+    settle(&mut g);
+    assert!(g.keywords(l).has(Keywords::MENACE) && g.obj(d).tapped);
+}
+
+#[test]
+fn wild_pack_squad_boosts_up_to_one_creature_at_combat() {
+    let mut g = game2();
+    put(&mut g, 0, "Wild Pack Squad");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        step(&mut g);
+    }
+    assert_eq!(g.step, Step::BeginCombat);
+    assert!(g.legal_actions().contains(&Action::No), "up to one");
+    run(&mut g, only(vec![obj(b)]));
+    assert!(g.keywords(b).has(Keywords::FIRST_STRIKE) && g.keywords(b).has(Keywords::VIGILANCE));
+}
+
+#[test]
+fn green_goblin_draws_for_every_card_discarded_this_turn() {
+    let mut g = game2();
+    let gg = put(&mut g, 0, "Green Goblin, Revenant");
+    for _ in 0..4 {
+        hand(&mut g, 0, "Plains");
+    }
+    let r = put(&mut g, 0, "Rummaging Goblin");
+    let x = hand(&mut g, 0, "Plains");
+    act(&mut g, Action::ActivateWith(r, 0, x));
+    settle(&mut g);
+    declare(&mut g, &[gg]);
+    let (h, l) = (hand_len(&g, 0), lib(&g, 0));
+    settle(&mut g);
+    assert_eq!(
+        (hand_len(&g, 0), lib(&g, 0)),
+        (h + 1, l - 2),
+        "one discarded now, two this turn"
+    );
 }

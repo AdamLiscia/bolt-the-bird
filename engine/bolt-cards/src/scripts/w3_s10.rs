@@ -32,6 +32,14 @@ fn earthbend_return(d: &mut CardDef) {
     on(d, When::Never, vec![], vec![earth(LpPaEffect::ReturnExtraTapped)]);
 }
 
+/// "{T}: Add {C}."
+fn colorless(d: &mut CardDef) {
+    d.mana = Some(ManaSource {
+        colorless: true,
+        ..ManaSource::default()
+    });
+}
+
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
     match name {
@@ -235,6 +243,66 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "", true, vec![small], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
             },
         ),
+        "Deepchannel Duelist" => s(
+            &["At the beginning of your end step, untap target Merfolk you control.", "Other Merfolk you control get +1/+1."],
+            |d, _| {
+                let merfolk = Filter {
+                    subtype: Some("Merfolk"),
+                    artifacts: true,
+                    enchantments: true,
+                    lands: true,
+                    planeswalkers: true,
+                    ..YOUR_CREATURE
+                };
+                on(d, When::EndStep { your_turn_only: true }, vec![merfolk], vec![Effect::UntapTarget(0)]);
+                lord(d, "Merfolk");
+            },
+        ),
+        "White Lotus Reinforcements" => s(&["Other Allies you control get +1/+1."], |d, _| lord(d, "Ally")),
+        "Yuyan Archers" => s(&["When this creature enters, you may discard a card. If you do, draw a card."], |d, _| {
+            on(d, When::Enters, vec![], vec![Effect::MayDiscardToDraw]);
+        }),
+        "Saber-Tooth Moose-Lion" => s(&["Forestcycling {2}"], |d, _| {
+            let forest = search(SearchFor::LandTypes { types: land_types(&["Forest"]), basic: false }, SearchTo::Hand);
+            let n = activated(d, "{2}", false, vec![], vec![forest]);
+            d.activated[n].from_hand_discard = true;
+        }),
+        "Foggy Bottom Swamp" => s(
+            &["This land enters tapped.", "{T}: Add {B} or {G}.", "{4}, {T}, Sacrifice this land: Draw a card."],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Black, Color::Green]));
+                let n = activated(d, "{4}", true, vec![], vec![draw(1)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Daily Bugle Building" => s(
+            &[
+                "{T}: Add {C}.",
+                "{1}, {T}: Add one mana of any color.",
+                "Smear Campaign — {1}, {T}: Target legendary creature gains menace until end of turn. Activate only as a sorcery.",
+            ],
+            |d, _| {
+                colorless(d);
+                let any = ManaSource::of(&Color::ALL);
+                d.paid_mana = Some((ManaCost::parse("{1}").expect("a mana cost"), [any, ManaSource::default()]));
+                let legend = Filter { legendary_only: true, ..CREATURE };
+                let n = activated(d, "{1}", true, vec![legend], vec![Effect::Grant { slot: 0, keywords: Keywords::MENACE }]);
+                d.activated[n].sorcery = true;
+            },
+        ),
+        "Wild Pack Squad" => s(
+            &["At the beginning of combat on your turn, up to one target creature gains first strike and vigilance until end of turn."],
+            |d, _| {
+                let keywords = Keywords::FIRST_STRIKE.with(Keywords::VIGILANCE);
+                let ability = up_to(vec![CREATURE], vec![Effect::Grant { slot: 0, keywords }]);
+                d.triggers.push(Trigger { when: When::BeginCombatYourTurn, ability });
+            },
+        ),
+        "Green Goblin, Revenant" => s(
+            &["Whenever Green Goblin attacks, discard a card. Then draw a card for each card you've discarded this turn."],
+            |d, _| on(d, When::Attacks, vec![], vec![discard(1), Effect::DrawPerCardYouDiscardedThisTurn]),
+        ),
         _ => None,
     }
 }
@@ -262,4 +330,12 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Azula Always Lies",
     "Hog-Monkey",
     "Deserter's Disciple",
+    "Deepchannel Duelist",
+    "White Lotus Reinforcements",
+    "Yuyan Archers",
+    "Saber-Tooth Moose-Lion",
+    "Foggy Bottom Swamp",
+    "Daily Bugle Building",
+    "Wild Pack Squad",
+    "Green Goblin, Revenant",
 ];
