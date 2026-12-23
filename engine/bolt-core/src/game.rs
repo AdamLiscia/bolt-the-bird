@@ -22062,6 +22062,9 @@ impl Game {
             self.lpjn.not_created = true;
             self.move_to_under(id, r.item.controller);
             self.lpjn.not_created = false;
+            if r.item.alt && self.def_of(id).mana_ext.prototype.is_some() {
+                self.obj_mut(id).prototyped = true; // CR 719.3c
+            }
             if self.def_of(id).aura {
                 if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
                     self.obj_mut(id).attached_to = Some((t, z));
