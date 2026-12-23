@@ -13552,7 +13552,7 @@ impl Game {
         };
         let discount: u8 = if def.types.instant || def.types.sorcery {
             self.permanents(p).map(|x| self.def_of(x).spell_discount).sum()
-        } else if def.types.creature && mode.mode != Some(OMEN_MODE) {
+        } else if def.types.creature && mode.mode != Some(OMEN_MODE) && !(mode.alt && def.mana_ext.bestow) {
             let big = if def.power >= 4 {
                 self.permanents(p)
                     .map(|x| self.def_of(x).big_creature_spell_discount)
@@ -13677,7 +13677,9 @@ impl Game {
             cost.hybrid = [0; 10];
             cost.twobrid = [0; 5];
         }
+        let bestowed = mode.alt && def.mana_ext.bestow; // an Aura spell (CR 702.103b)
         if def.types.creature
+            && !bestowed
             && self
                 .permanents(p)
                 .any(|x| self.def_of(x).mana_ext.creature_spells_any_type_mana && !self.lost_abilities(x))
@@ -13693,7 +13695,6 @@ impl Game {
             cost.colorless = 0;
         }
         w3cd.mark(&cost);
-        let bestowed = mode.alt && def.mana_ext.bestow; // an Aura spell (CR 702.103b)
         if !def.types.creature || mode.mode == Some(OMEN_MODE) || bestowed {
             // Thalia, Guardian of Thraben: "Noncreature spells cost {1} more to cast." (anyone's)
             let tax: u32 = self
@@ -14140,6 +14141,12 @@ impl Game {
         false
     }
 
+    /// Whether mana spent on casting `c` goes to a creature spell: a creature card, not cast bestowed
+    /// (CR 702.103b).
+    fn is_creature_spell(&self, c: ObjId) -> bool {
+        self.def_of(c).types.creature && !self.obj(c).bestowed
+    }
+
     /// Whether a permanent can pay a {T} cost: creatures need to have been under your control since
     /// your turn began, or haste (CR 302.6).
     fn can_tap(&self, id: ObjId) -> bool {
@@ -14194,7 +14201,7 @@ impl Game {
             self.spell_mana_eot[p].0 -= klauth; // Klauth
         }
         // Somberwald Sage's mana first (a creature spell only), then Castle Garenbrig's.
-        let creature_spell = matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature);
+        let creature_spell = matches!(spell, PayFor::Spell(c) if self.is_creature_spell(c));
         let creature_ability = matches!(spell, PayFor::Ability(s) if self.types_of(s).creature);
         let sage = self.creature_color_mana_now(p);
         for (k, n) in used_colors.into_iter().enumerate() {
@@ -14777,8 +14784,7 @@ impl Game {
             .filter(|s| self.lppb_mana_may_pay(s.0, spell)) // part-3 mana dorks (game/lp_pb.rs)
             .filter(|s| {
                 !self.def_of(s.0).mana_only_for_creatures
-                    || matches!(spell, PayFor::Spell(c)
-                        if self.def_of(c).types.creature && !self.obj(c).bestowed)
+                    || matches!(spell, PayFor::Spell(c) if self.is_creature_spell(c))
             })
             .filter(|s| {
                 // Powerstone: "This mana can't be spent to cast a nonartifact spell."
@@ -18079,7 +18085,7 @@ impl Game {
         cost: &ManaCost,
         spell: PayFor,
     ) -> (ManaCost, u32, [u32; 5], u32, u32) {
-        let creature = matches!(spell, PayFor::Spell(c) if self.def_of(c).types.creature);
+        let creature = matches!(spell, PayFor::Spell(c) if self.is_creature_spell(c));
         let mut cost = *cost;
         // Somberwald Sage: each color's mana pays that color's pips, hybrid pips with it, its
         // two-brid ({2/G}) pips, then generic.
