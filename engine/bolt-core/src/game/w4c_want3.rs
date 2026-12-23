@@ -246,7 +246,9 @@ impl Game {
                 toughness,
                 counter,
             } => {
-                let others: Vec<ObjId> = self.creatures(p).filter(|&c| c != src).collect();
+                // A source that left and came back is another creature (CR 400.7).
+                let same = self.still_same_source(item);
+                let others: Vec<ObjId> = self.creatures(p).filter(|&c| c != src || !same).collect();
                 for &id in &others {
                     let zcc = self.obj(id).zcc;
                     self.until_eot.push(Modifier {
