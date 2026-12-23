@@ -5,8 +5,8 @@
 
 use super::*;
 use bolt_core::{
-    LpJEffect, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDPermanents, W3cDSpellCost, W3cDSpells,
-    W3cDWhose,
+    LpJEffect, W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDPermanents,
+    W3cDSpellCost, W3cDSpells, W3cDWhose,
 };
 
 /// "This spell costs {n} less to cast if ..."
@@ -271,6 +271,135 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::FirstMainPhaseYourTurn, vec![], both);
             },
         ),
+        // ---- "This ability costs {N} less to activate ..." ----
+        // As Mutavault's animation (`BecomeCreatureUntilEotWith`).
+        "Mobilized District" => s(
+            &[
+                "{T}: Add {C}.",
+                "{4}: This land becomes a 3/3 Citizen creature with vigilance until end of turn. It's still a land. This ability costs {1} less to activate for each legendary creature and planeswalker you control.",
+            ],
+            |d, _| {
+                d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
+                let animate = Effect::BecomeCreatureUntilEotWith {
+                    power: 3,
+                    toughness: 3,
+                    subtypes: &["Citizen"],
+                    keywords: Keywords::VIGILANCE,
+                    colors: None,
+                    artifact: false,
+                    all_creature_types: false,
+                };
+                let n = activated(d, "{4}", false, vec![], vec![animate]);
+                let each = W3cDCount::YouControl(W3cDPermanents::LegendaryCreaturesAndPlaneswalkers);
+                d.activated[n].w3c_d_less = Some(W3cDAmount::Per(each, 1));
+            },
+        ),
+        "Towashi Guide-Bot" => s(
+            &[
+                "When this creature enters, put a +1/+1 counter on target creature you control.",
+                "{4}, {T}: Draw a card. This ability costs {1} less to activate for each modified creature you control.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
+                let n = activated(d, "{4}", true, vec![], vec![draw(1)]);
+                let each = W3cDCount::YouControl(W3cDPermanents::ModifiedCreatures);
+                d.activated[n].w3c_d_less = Some(W3cDAmount::Per(each, 1));
+            },
+        ),
+        "Belt of Giant Strength" => s(
+            &[
+                "Equipped creature has base power and toughness 10/10.",
+                "Equip {10}. This ability costs {X} less to activate, where X is the power of the creature it targets.",
+            ],
+            |d, _| {
+                d.statics.push(Static {
+                    scope: Scope::Attached,
+                    subtype: None,
+                    lose_abilities: false,
+                    base_pt: Some((10, 10)),
+                    protection: [false; 5],
+                    scale: None,
+                    your_turn_only: false,
+                    condition: None,
+                    power: 0,
+                    toughness: 0,
+                    keywords: Keywords::NONE,
+                    set_colors: None,
+                    becomes_land: false,
+                });
+                equip(d, "{10}");
+                let n = d.activated.len() - 1;
+                d.activated[n].w3c_d_less = Some(W3cDAmount::Per(W3cDCount::PowerOfTarget, 1));
+            },
+        ),
+        // ---- "[Abilities] cost {N} less (more) to activate." ----
+        "Suppression Field" => s(
+            &["Activated abilities cost {2} more to activate unless they're mana abilities."],
+            |d, _| d.mana_ext.w3c_d.ability_costs.push(W3cDAbilityCost::more(W3cDWhose::Anyone, W3cDAbilities::NonMana, 2)),
+        ),
+        "Bladegraft Aspirant" => s(
+            &[
+                "Equipment spells you cast cost {1} less to cast.",
+                "Activated abilities of Equipment you control that target this creature cost {1} less to activate.",
+            ],
+            |d, _| {
+                let one = W3cDAmount::Flat(1);
+                d.mana_ext.w3c_d.spell_costs.push(W3cDSpellCost::less(W3cDSpells::Subtype("Equipment"), one));
+                let equipment = W3cDAbilities::OfSubtypeTargetingSource("Equipment");
+                d.mana_ext.w3c_d.ability_costs.push(W3cDAbilityCost::less(equipment, one));
+            },
+        ),
+        "Forensic Gadgeteer" => s(
+            &[
+                "Whenever you cast an artifact spell, investigate.",
+                "Activated abilities of artifacts you control cost {1} less to activate. This effect can't reduce the mana in that cost to less than one mana.",
+            ],
+            |d, t| {
+                on(d, When::YouCastArtifact, vec![], vec![Effect::Investigate { def: t.clue, n: 1 }]);
+                let mut c = W3cDAbilityCost::less(W3cDAbilities::OfArtifacts, W3cDAmount::Flat(1));
+                c.keeps_one = true;
+                d.mana_ext.w3c_d.ability_costs.push(c);
+            },
+        ),
+        "Fluctuator" => s(&["Cycling abilities you activate cost {2} less to activate."], |d, _| {
+            d.mana_ext.w3c_d.ability_costs.push(W3cDAbilityCost::less(W3cDAbilities::Cycling, W3cDAmount::Flat(2)));
+        }),
+        "Convergence of Dominion" => s(
+            &[
+                "Dynastic Command Node — As long as you control your commander, activated abilities of cards in your graveyard cost {2} less to activate. This effect can't reduce the mana in that ability's activation cost to less than one mana.",
+                "Translocation Protocols — {3}, {T}: Mill three cards.",
+            ],
+            |d, _| {
+                let two = W3cDAmount::If(W3cDCond::YouControlYourCommander, 2);
+                let mut c = W3cDAbilityCost::less(W3cDAbilities::OfGraveyardCards, two);
+                c.keeps_one = true;
+                d.mana_ext.w3c_d.ability_costs.push(c);
+                activated(d, "{3}", true, vec![], vec![Effect::Mill { who: Who::You, n: 3 }]);
+            },
+        ),
+        "Doc Aurlock, Grizzled Genius" => s(
+            &[
+                "Spells you cast from your graveyard or from exile cost {2} less to cast.",
+                "Plotting cards from your hand costs {2} less.",
+            ],
+            |d, _| {
+                let two = W3cDAmount::Flat(2);
+                d.mana_ext.w3c_d.spell_costs.push(W3cDSpellCost::less(W3cDSpells::FromGraveyardOrExile, two));
+                d.mana_ext.w3c_d.ability_costs.push(W3cDAbilityCost::less(W3cDAbilities::Plotting, two));
+            },
+        ),
+        "Kopala, Warden of Waves" => s(
+            &[
+                "Spells your opponents cast that target a Merfolk you control cost {2} more to cast.",
+                "Abilities your opponents activate that target a Merfolk you control cost {2} more to activate.",
+            ],
+            |d, _| {
+                let two = W3cDAmount::Flat(2);
+                d.mana_ext.w3c_d.spell_costs.push(W3cDSpellCost::opponents_more(W3cDSpells::TargetsYour("Merfolk"), two));
+                let theirs = W3cDAbilities::TargetsYour("Merfolk");
+                d.mana_ext.w3c_d.ability_costs.push(W3cDAbilityCost::more(W3cDWhose::Opponents, theirs, 2));
+            },
+        ),
         _ => None,
     }
 }
@@ -300,4 +429,14 @@ pub const W3_C_D_SCRIPTED: &[&str] = &[
     "Director Nick Fury",
     "Kaza, Roil Chaser",
     "Võx, Child of the Collective",
+    "Mobilized District",
+    "Towashi Guide-Bot",
+    "Belt of Giant Strength",
+    "Suppression Field",
+    "Bladegraft Aspirant",
+    "Forensic Gadgeteer",
+    "Fluctuator",
+    "Convergence of Dominion",
+    "Doc Aurlock, Grizzled Genius",
+    "Kopala, Warden of Waves",
 ];

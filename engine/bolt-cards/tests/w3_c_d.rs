@@ -1058,3 +1058,326 @@ fn rowan_discounts_black_and_red_spells_by_the_life_lost() {
         assert!(!can(&g, Action::Activate(rowan, 0)));
     }
 }
+
+// ---- What activated abilities cost ----
+
+/// Ability `n` of `id` costs `p` exactly this: what's paid, enough with it, not with one less.
+fn ability_costs(g: &Game, p: usize, a: Action, n: usize) {
+    assert_eq!(paid(g, p, a, &[]), n, "the mana paid");
+    let mut h = g.clone();
+    leave(&mut h, p, &[("Plains", n)]);
+    assert!(can(&h, a), "with {n}");
+    if n > 0 {
+        leave(&mut h, p, &[("Plains", n - 1)]);
+        assert!(!can(&h, a), "not with {}", n - 1);
+    }
+}
+
+#[test]
+fn mobilized_district_counts_legends() {
+    let mut g = game2();
+    let land = put(&mut g, 0, "Mobilized District");
+    g.objects[land.0 as usize].tapped = true; // it can't pay for itself here
+    let a = Action::Activate(land, 0);
+    ability_costs(&g, 0, a, 4);
+    put(&mut g, 0, "Serra Angel"); // not legendary
+    put(&mut g, 1, "Tomik, Wielder of Law"); // not yours
+    ability_costs(&g, 0, a, 4);
+    put(&mut g, 0, "Tomik, Wielder of Law");
+    put(&mut g, 0, "Chandra, Torch of Defiance");
+    ability_costs(&g, 0, a, 2);
+    for name in [
+        "Kaza, Roil Chaser",
+        "Doc Aurlock, Grizzled Genius",
+        "Director Nick Fury",
+    ] {
+        put(&mut g, 0, name);
+    }
+    ability_costs(&g, 0, a, 0);
+    act(&mut g, a);
+    settle(&mut g);
+    let t = g.types_of(land);
+    assert!(t.creature && t.land && g.has_subtype(land, "Citizen"));
+    assert_eq!((g.power(land), g.toughness(land)), (3, 3));
+    assert!(g.keywords(land).has(Keywords::VIGILANCE));
+    turn_of(&mut g, 1);
+    assert!(!g.types_of(land).creature);
+}
+
+#[test]
+fn towashi_guide_bot_counts_modified_creatures() {
+    let mut g = game2();
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let bot = hand(&mut g, 0, "Towashi Guide-Bot");
+    act(&mut g, Action::Cast(bot));
+    run(&mut g, |g| {
+        assert!(!object_targets(g).contains(&theirs));
+        Action::Target(obj(elves))
+    });
+    assert_eq!(g.power(elves), 2);
+    turn_of(&mut g, 0);
+    ability_costs(&g, 0, Action::Activate(bot, 0), 3);
+    g.objects[theirs.0 as usize].counters = 1;
+    g.objects[bot.0 as usize].counters = 1;
+    ability_costs(&g, 0, Action::Activate(bot, 0), 2);
+    let n = g.players[0].hand.len();
+    act(&mut g, Action::Activate(bot, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].hand.len(), n + 1);
+}
+
+#[test]
+fn belt_of_giant_strength_costs_less_by_the_targets_power() {
+    let mut g = game2();
+    let belt = put(&mut g, 0, "Belt of Giant Strength");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let equip = Action::Activate(belt, 0);
+    assert_eq!(paid(&g, 0, equip, &[elves]), 9);
+    let angel = put(&mut g, 0, "Serra Angel");
+    put(&mut g, 1, "Lumbering Megasloth"); // not yours
+    assert_eq!(paid(&g, 0, equip, &[elves]), 9);
+    assert_eq!(paid(&g, 0, equip, &[angel]), 6);
+    leave(&mut g, 0, &[("Plains", 5)]);
+    assert!(!can(&g, equip), "five is one short for the best target");
+    leave(&mut g, 0, &[("Plains", 5), ("Swamp", 1)]);
+    act(&mut g, equip);
+    assert_eq!(object_targets(&g), vec![angel], "the Elves would cost nine");
+    act(&mut g, Action::Target(obj(angel)));
+    assert_eq!(lands_untapped(&g, 0), 0);
+    settle(&mut g);
+    assert_eq!((g.power(angel), g.toughness(angel)), (10, 10));
+    // Equipped, it has power 10: free.
+    assert_eq!(paid(&g, 0, equip, &[angel]), 0);
+}
+
+#[test]
+fn suppression_field_taxes_everyones_abilities_but_not_mana_abilities() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let stones: Vec<ObjId> = (0..n).map(|p| put(&mut g, p, "Mind Stone")).collect();
+        let draw = |g: &Game, id: ObjId| {
+            (0..g.def_of(id).activated.len())
+                .map(|k| Action::Activate(id, k))
+                .find(|&a| can(g, a))
+                .expect("its draw ability")
+        };
+        let a = draw(&g, stones[0]);
+        assert_eq!(paid(&g, 0, a, &[]), 1);
+        put(&mut g, 0, "Suppression Field");
+        for (q, &stone) in stones.iter().enumerate() {
+            turn_of(&mut g, q);
+            let a = draw(&g, stone);
+            assert_eq!(paid(&g, q, a, &[]), 3, "seat {q}");
+            leave(&mut g, q, &[("Plains", 2)]);
+            // Its own mana can't pay for it: it's tapped for the cost.
+            assert!(!can(&g, a));
+            // The Stone's mana ability isn't taxed: two lands and it cast a three-drop.
+            leave(&mut g, q, &[("Island", 1), ("Plains", 1)]);
+            let c = hand(&mut g, q, "Divination");
+            assert!(can(&g, Action::Cast(c)));
+            untap(&mut g, q);
+        }
+    }
+}
+
+#[test]
+fn suppression_field_taxes_loyalty_abilities() {
+    let mut g = game2();
+    let jace = put(&mut g, 0, "Jace, the Mind Sculptor");
+    let start = g.obj(jace).loyalty;
+    put(&mut g, 1, "Suppression Field");
+    leave(&mut g, 0, &[("Plains", 1)]);
+    let is = |a: &Action| matches!(a, Action::Loyalty(x, _) if *x == jace);
+    assert!(!g.legal_actions().iter().any(is), "{{2}} isn't there");
+    leave(&mut g, 0, &[("Plains", 3)]);
+    act(&mut g, Action::Loyalty(jace, 1)); // 0: draw three, put two back
+    assert_eq!(lands_untapped(&g, 0), 1);
+    assert_eq!(g.obj(jace).loyalty, start);
+    settle(&mut g);
+    // The +2 has a target: paid once it's chosen.
+    turn_of(&mut g, 0);
+    leave(&mut g, 0, &[("Plains", 3)]);
+    act(&mut g, Action::Loyalty(jace, 0));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert_eq!(lands_untapped(&g, 0), 1);
+    assert_eq!(g.obj(jace).loyalty, start + 2);
+}
+
+#[test]
+fn bladegraft_aspirant_helps_equipment() {
+    let mut g = game2();
+    let asp = put(&mut g, 0, "Bladegraft Aspirant");
+    assert!(g.keywords(asp).has(Keywords::MENACE));
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Loxodon Warhammer"); // {3}, equip {3}
+    assert_eq!(paid(&g, 0, Action::Cast(c), &[]), 2);
+    let other = hand(&mut g, 0, "Mind Stone");
+    assert_eq!(paid(&g, 0, Action::Cast(other), &[]), 2);
+    let hammer = put(&mut g, 0, "Loxodon Warhammer");
+    let equip = Action::Activate(hammer, 0);
+    assert_eq!(paid(&g, 0, equip, &[asp]), 2);
+    assert_eq!(paid(&g, 0, equip, &[elves]), 3);
+    leave(&mut g, 0, &[("Plains", 1)]);
+    assert!(!can(&g, equip));
+    leave(&mut g, 0, &[("Plains", 2)]);
+    act(&mut g, equip);
+    assert_eq!(object_targets(&g), vec![asp]);
+    act(&mut g, Action::Target(obj(asp)));
+    settle(&mut g);
+    assert_eq!(g.obj(hammer).attached_to.map(|e| e.0), Some(asp));
+    assert_eq!(lands_untapped(&g, 0), 0);
+}
+
+#[test]
+fn forensic_gadgeteer_investigates_and_keeps_one_mana() {
+    let mut g = game2();
+    put(&mut g, 0, "Forensic Gadgeteer");
+    let c = hand(&mut g, 0, "Mind Stone");
+    cast_with(&mut g, c, first);
+    let clue = tokens(&g, 0, "Clue");
+    assert_eq!(clue.len(), 1);
+    let theirs = put(&mut g, 1, "Loxodon Warhammer");
+    let bear = put(&mut g, 1, "Llanowar Elves");
+    untap(&mut g, 0);
+    g.objects[c.0 as usize].tapped = true; // the Stone's mana isn't a land's
+    ability_costs(&g, 0, Action::Activate(clue[0], 0), 1);
+    // {1} stays {1}; {3} is {2}.
+    let boots = put(&mut g, 0, "Swiftfoot Boots");
+    let hammer = put(&mut g, 0, "Loxodon Warhammer");
+    let mine = named(&g, 0, "Forensic Gadgeteer")[0];
+    assert_eq!(paid(&g, 0, Action::Activate(boots, 0), &[mine]), 1);
+    assert_eq!(paid(&g, 0, Action::Activate(hammer, 0), &[mine]), 2);
+    turn_of(&mut g, 1);
+    assert_eq!(paid(&g, 1, Action::Activate(theirs, 0), &[bear]), 3);
+}
+
+#[test]
+fn fluctuator_is_for_cycling_only() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Decree of Pain"); // cycling {3}{B}{B}
+    let boseiju = hand(&mut g, 0, "Boseiju, Who Endures"); // channel, {1}{G}
+    put(&mut g, 1, "Sol Ring");
+    let cycle = Action::Activate(c, 0);
+    assert_eq!(paid(&g, 0, cycle, &[]), 5);
+    put(&mut g, 0, "Fluctuator");
+    assert_eq!(paid(&g, 0, cycle, &[]), 3);
+    leave(&mut g, 0, &[("Swamp", 2), ("Plains", 1)]);
+    assert!(can(&g, cycle));
+    leave(&mut g, 0, &[("Swamp", 1), ("Plains", 4)]);
+    assert!(!can(&g, cycle), "{{B}}{{B}} stays");
+    leave(&mut g, 0, &[("Forest", 1)]);
+    assert!(!can(&g, Action::Activate(boseiju, 0)), "channel isn't cycling");
+    leave(&mut g, 0, &[("Forest", 1), ("Plains", 1)]);
+    assert!(can(&g, Action::Activate(boseiju, 0)));
+}
+
+/// `W3cDAbilityCost::is_cycling` tells cycling from the other abilities that discard their card from
+/// hand (channel, bloodrush, ...), for every card in the pool.
+#[test]
+fn cycling_is_recognized_on_every_card() {
+    let s = set("CMD").unwrap();
+    let (mut seen, mut wrong) = (0, Vec::new());
+    for o in s.oracle.iter() {
+        let Some(k) = s.index_of(&o.name).filter(|&k| s.supported[k]) else {
+            continue;
+        };
+        // "Cycling {2}", "Basic landcycling {1}{R}": each a line of its own.
+        let text = o.oracle_text.as_deref().unwrap_or("");
+        let printed = text
+            .lines()
+            .flat_map(|l| l.split(", ")) // "Mountaincycling {2}, forestcycling {2}"
+            .filter(|l| {
+                let words: Vec<&str> = l
+                    .split(['{', '—'])
+                    .next()
+                    .unwrap_or("")
+                    .split_whitespace()
+                    .collect();
+                words
+                    .last()
+                    .is_some_and(|w| w.to_lowercase().ends_with("cycling"))
+                    && words.len() <= 2
+            })
+            .count();
+        let ours = s.defs[k]
+            .activated
+            .iter()
+            .filter(|a| bolt_core::W3cDAbilityCost::is_cycling(&s.defs[k], a))
+            .count();
+        if ours != printed {
+            wrong.push(format!("{}: {ours}, printed {printed}", o.name));
+        }
+        seen += ours;
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+    assert!(seen > 20, "{seen}");
+}
+
+#[test]
+fn convergence_of_dominion_needs_your_commander() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Convergence of Dominion");
+    let bones = graveyard(&mut g, 0, "Reassembling Skeleton"); // {1}{B}
+    let a = Action::Activate(bones, 0);
+    assert_eq!(paid(&g, 0, a, &[]), 2);
+    let chief = g.commanders[0].expect("a commander");
+    assert_eq!(g.obj(chief).zone, Zone::Command);
+    g.command.retain(|&x| x != chief);
+    g.objects[chief.0 as usize].zone = Zone::Battlefield;
+    g.battlefield.push(chief);
+    assert_eq!(paid(&g, 0, a, &[]), 1, "{{1}}{{B}} is {{B}}: one mana stays");
+    ability_costs(&g, 0, Action::Activate(c, 0), 3);
+    let n = g.players[0].graveyard.len();
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(g.players[0].graveyard.len(), n + 3);
+}
+
+#[test]
+fn doc_aurlock_discounts_the_graveyard_exile_and_plotting() {
+    let mut g = game2();
+    let looting = graveyard(&mut g, 0, "Faithless Looting"); // flashback {2}{R}
+    let fresh = hand(&mut g, 0, "Divination");
+    let plot = hand(&mut g, 0, "Outcaster Trailblazer"); // plot {2}{G}
+    assert_eq!(paid(&g, 0, Action::CastFlashback(looting), &[]), 3);
+    assert_eq!(paid(&g, 0, Action::Activate(plot, 0), &[]), 3);
+    put(&mut g, 0, "Doc Aurlock, Grizzled Genius");
+    assert_eq!(paid(&g, 0, Action::CastFlashback(looting), &[]), 1);
+    leave(&mut g, 0, &[("Mountain", 1)]);
+    assert!(can(&g, Action::CastFlashback(looting)));
+    leave(&mut g, 0, &[("Forest", 1)]);
+    assert!(can(&g, Action::Activate(plot, 0)));
+    assert!(!can(&g, Action::CastFlashback(looting)), "{{R}} stays");
+    untap(&mut g, 0);
+    assert_eq!(paid(&g, 0, Action::Activate(plot, 0), &[]), 1);
+    assert_eq!(paid(&g, 0, Action::Cast(fresh), &[]), 3, "from hand");
+}
+
+#[test]
+fn kopala_taxes_spells_and_abilities_aimed_at_your_merfolk() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let kopala = put(&mut g, 0, "Kopala, Warden of Waves");
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        let own = put(&mut g, q, "Merfolk Looter"); // their Merfolk
+        let murder = hand(&mut g, q, "Murder");
+        let masticore = put(&mut g, q, "Lesser Masticore"); // {4}
+        turn_of(&mut g, q);
+        let kill = Action::Cast(murder);
+        assert_eq!(paid(&g, q, kill, &[kopala]), 5);
+        assert_eq!(paid(&g, q, kill, &[elves]), 3);
+        assert_eq!(paid(&g, q, kill, &[own]), 3, "not yours");
+        let boom = Action::Activate(masticore, 0);
+        assert_eq!(paid(&g, q, boom, &[kopala]), 6);
+        assert_eq!(paid(&g, q, boom, &[elves]), 4);
+        leave(&mut g, q, &[("Plains", 5)]);
+        act(&mut g, boom);
+        let mut offered = object_targets(&g);
+        offered.sort();
+        let mut want = vec![elves, own, masticore];
+        want.sort();
+        assert_eq!(offered, want, "five lands");
+    }
+}

@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use bolt_core::{
-    Ability, Action, CardDef, Color, CommanderOptions, Effect, Filter, Game, Keywords, ObjId, Pending, Step,
-    Target, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDPermanents, W3cDSpellCost, W3cDSpells,
-    W3cDWhose, Who, Zone,
+    Ability, Action, Activated, CardDef, Color, CommanderOptions, Effect, Filter, Game, Keywords, ObjId,
+    Pending, Step, Target, W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect,
+    W3cDPermanents, W3cDSpellCost, W3cDSpells, W3cDWhose, Who, Zone,
 };
 
 const MOUNTAIN: usize = 0;
@@ -776,4 +776,192 @@ fn a_player_who_attacked_you_during_their_last_turn() {
         main_of(&mut g, 0);
         assert_eq!(price(&mut g, CARD), 8);
     }
+}
+
+// ---- Activated abilities ----
+
+/// A game with `SOURCE` having "{4}: Draw a card." (`less` off it) and "{4}: Destroy target
+/// creature.", and `BEAR` with the static changes `costs`.
+fn with_abilities(less: Option<W3cDAmount>, costs: &[W3cDAbilityCost], n: usize) -> (Game, ObjId) {
+    let mut d = defs();
+    let four = Activated {
+        mana: bolt_core::ManaCost::parse("{4}").expect("cost"),
+        ..Activated::default()
+    };
+    d[SOURCE].activated = vec![
+        Activated {
+            ability: draw(),
+            w3c_d_less: less,
+            ..four.clone()
+        },
+        Activated {
+            ability: Ability::new(vec![Filter::CREATURE], vec![Effect::Destroy(0)]),
+            ..four
+        },
+    ];
+    d[BEAR].mana_ext.w3c_d.ability_costs = costs.to_vec();
+    let mut g = game(d, n, 12);
+    let s = put(&mut g, 0, SOURCE);
+    (g, s)
+}
+
+/// What player `p` pays for ability `k` of `s`, checking it's offered with exactly that mana and not
+/// with one less.
+fn ability_price(g: &Game, p: usize, s: ObjId, k: usize, targets: &[ObjId]) -> usize {
+    let mut h = g.clone();
+    let before = untapped(&h, p);
+    act(&mut h, Action::Activate(s, k));
+    for &t in targets {
+        act(&mut h, Action::Target(Target::Object(t)));
+    }
+    assert_eq!(h.items.len(), 1);
+    let n = before - untapped(&h, p);
+    if targets.is_empty() {
+        for (k2, legal) in [(Some(n), true), (n.checked_sub(1), false)] {
+            let Some(k2) = k2 else { continue };
+            let mut h = g.clone();
+            leave(&mut h, p, k2);
+            assert_eq!(
+                h.legal_actions().contains(&Action::Activate(s, k)),
+                legal,
+                "{k2} lands"
+            );
+        }
+    }
+    n
+}
+
+#[test]
+fn an_ability_can_cost_less_by_itself() {
+    let amount = W3cDAmount::If(W3cDCond::CreatureWithPower(5), 3);
+    let (mut g, s) = with_abilities(Some(amount), &[], 2);
+    assert_eq!(ability_price(&g, 0, s, 0, &[]), 4);
+    put(&mut g, 1, OGRE); // not yours
+    assert_eq!(ability_price(&g, 0, s, 0, &[]), 4);
+    let ogre = put(&mut g, 0, OGRE);
+    assert_eq!(ability_price(&g, 0, s, 0, &[]), 1);
+    assert_eq!(
+        ability_price(&g, 0, s, 1, &[ogre]),
+        4,
+        "its other ability doesn't"
+    );
+}
+
+#[test]
+fn a_permanent_changes_what_abilities_cost() {
+    for n in [2, 4] {
+        let q = far(n);
+        let tax = W3cDAbilityCost::more(W3cDWhose::Opponents, W3cDAbilities::NonMana, 2);
+        let (mut g, s) = with_abilities(None, &[tax], n);
+        assert_eq!(ability_price(&g, 0, s, 0, &[]), 4);
+        put(&mut g, q, BEAR);
+        assert_eq!(ability_price(&g, 0, s, 0, &[]), 6, "{n} seats");
+        // Not its controller's own.
+        let theirs = put(&mut g, q, SOURCE);
+        main_of(&mut g, q);
+        assert_eq!(ability_price(&g, q, theirs, 0, &[]), 4);
+    }
+}
+
+#[test]
+fn a_floor_of_one_mana_is_kept_only_by_its_own_reduction() {
+    let floor = W3cDAbilityCost {
+        keeps_one: true,
+        ..W3cDAbilityCost::less(W3cDAbilities::NonMana, W3cDAmount::Flat(9))
+    };
+    let (mut g, s) = with_abilities(None, &[floor], 2);
+    put(&mut g, 0, BEAR);
+    assert_eq!(ability_price(&g, 0, s, 0, &[]), 1);
+    // CR 601.2f: the player picks the order, so the other reduction takes the last mana.
+    let (mut g, s) = with_abilities(Some(W3cDAmount::Flat(1)), &[floor], 2);
+    put(&mut g, 0, BEAR);
+    assert_eq!(ability_price(&g, 0, s, 0, &[]), 0);
+}
+
+#[test]
+fn an_ability_taxed_for_its_target_offers_only_payable_targets() {
+    for n in [2, 4] {
+        let q = far(n);
+        let tax = W3cDAbilityCost::more(W3cDWhose::Opponents, W3cDAbilities::TargetsYour("Guard"), 2);
+        let mut d = defs();
+        d[OGRE].subtypes = vec!["Guard".into()];
+        d[BEAR].mana_ext.w3c_d.ability_costs = vec![tax];
+        d[SOURCE].activated = vec![Activated {
+            mana: bolt_core::ManaCost::parse("{4}").expect("cost"),
+            ability: Ability::new(vec![Filter::CREATURE], vec![Effect::Destroy(0)]),
+            ..Activated::default()
+        }];
+        let mut g = game(d, n, 12);
+        let s = put(&mut g, 0, SOURCE);
+        put(&mut g, q, BEAR);
+        let guard = put(&mut g, q, OGRE);
+        let other = put(&mut g, 1, BIRD);
+        assert_eq!(ability_price(&g, 0, s, 0, &[guard]), 6);
+        assert_eq!(ability_price(&g, 0, s, 0, &[other]), 4);
+        leave(&mut g, 0, 5);
+        act(&mut g, Action::Activate(s, 0));
+        let offered = |t: ObjId| g.legal_actions().contains(&Action::Target(Target::Object(t)));
+        assert!(!offered(guard) && offered(other), "{n} seats");
+    }
+}
+
+#[test]
+fn existing_abilities_are_unchanged_at_the_ability_hooks() {
+    let build = |lane_d: bool| {
+        let mut d = defs();
+        d[SOURCE].activated = vec![Activated {
+            mana: bolt_core::ManaCost::parse("{4}").expect("cost"),
+            ability: Ability::new(vec![Filter::CREATURE], vec![Effect::Destroy(0)]),
+            ..Activated::default()
+        }];
+        let mut walker = CardDef::creature("Walker", "{3}", 0, 0, Keywords::NONE);
+        walker.types.creature = false;
+        walker.types.planeswalker = true;
+        walker.loyalty = Some(3);
+        walker.loyalty_abilities = vec![(1, draw())];
+        d.push(walker);
+        let mut idle = CardDef::creature("Idle", "{2}", 1, 1, Keywords::NONE);
+        idle.mana_ext.w3c_d.ability_costs = vec![W3cDAbilityCost::more(
+            W3cDWhose::Anyone,
+            W3cDAbilities::NonMana,
+            2,
+        )];
+        d.push(idle);
+        let mut g = game(d, 2, 7);
+        let s = put(&mut g, 0, SOURCE);
+        let w = put(&mut g, 0, DEFS);
+        g.objects[w.0 as usize].loyalty = 3;
+        let ogre = put(&mut g, 1, OGRE);
+        if lane_d {
+            g.add_card(1, DEFS + 1, Zone::Library); // last, so every other number is the same
+        }
+        assert_eq!(g.w3cd.abilities, lane_d, "set by a lane D card's definition only");
+        (g, s, w, ogre)
+    };
+    let (mut a, s, w, ogre) = build(false);
+    let (mut b, ..) = build(true);
+    let same = |a: &Game, b: &Game| {
+        assert_eq!(a.legal_actions(), b.legal_actions());
+        assert_eq!(untapped(a, 0), untapped(b, 0));
+    };
+    same(&a, &b);
+    let steps = [Action::Activate(s, 0), Action::Target(Target::Object(ogre))];
+    for step in steps {
+        for g in [&mut a, &mut b] {
+            act(g, step);
+        }
+        same(&a, &b);
+    }
+    assert_eq!(untapped(&a, 0), 3, "{{4}} was paid");
+    for g in [&mut a, &mut b] {
+        resolve(g);
+        let plus = g
+            .legal_actions()
+            .into_iter()
+            .find(|x| matches!(x, Action::Loyalty(i, _) if *i == w));
+        act(g, plus.expect("the loyalty ability"));
+        assert_eq!(g.obj(w).loyalty, 4);
+        assert_eq!(untapped(g, 0), 3, "no tax");
+    }
+    same(&a, &b);
 }

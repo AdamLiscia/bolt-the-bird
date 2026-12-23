@@ -601,6 +601,8 @@ pub struct Activated {
     /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
     /// a permanent": any permanent you control.
     pub lppa_sacrifice_any_permanent: bool,
+    /// Push 3 core lane D: "This ability costs {N} less to activate ..." (game/w3c_d.rs).
+    pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,

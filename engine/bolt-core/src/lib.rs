@@ -91,8 +91,8 @@ pub use effect::{LpEEffect, LpSEffect, MpPaEffect, OneTypeMana, S13Effect, S15Ef
 pub use effect::{LpPaCount, LpPaEffect};
 pub use game::mp_md::SecretChoice;
 pub use game::w3c_d::{
-    W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents, W3cDSpellCost, W3cDSpells,
-    W3cDTurnChange, W3cDWhose,
+    W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents,
+    W3cDSpellCost, W3cDSpells, W3cDTurnChange, W3cDWhose,
 };
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};

@@ -12118,6 +12118,7 @@ impl Game {
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
         v.extend(self.loyalty_actions(p, sorcery_timing));
+        self.w3cd_ability_actions(p, &mut v); // game/w3c_d.rs
         v
     }
 
@@ -15014,6 +15015,7 @@ impl Game {
         };
         self.passes = 0;
         if ability.targets.is_empty() {
+            self.w3cd_pay_loyalty_tax(p, id, n); // game/w3c_d.rs
             self.pay_loyalty(id, cost);
             self.push_item(item);
             self.give_priority(p);
@@ -16132,6 +16134,7 @@ impl Game {
             self.become_tapped(v);
         }
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
+        self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls the activation back
@@ -20899,6 +20902,7 @@ impl Game {
         if c.cast {
             self.finish_cast(c.item);
         } else {
+            self.w3cd_note_ability_targets(&c.item); // game/w3c_d.rs
             if let Some((pw, cost)) = c.loyalty {
                 self.pay_loyalty(pw, cost);
             }
