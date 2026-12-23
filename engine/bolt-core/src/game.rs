@@ -190,6 +190,8 @@ pub mod w3c_d;
 pub mod w4c_p4;
 // Push 4, lane reveal: "reveal until" (game/w4c_reveal.rs).
 pub mod w4c_reveal;
+// Push 4, lane looks2: what goes with a look at the top cards (game/w4c_looks2.rs).
+pub mod w4c_looks2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -17682,6 +17684,10 @@ impl Game {
         }
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
+                                     // Conjurer's Mantle (game/w4c_looks2.rs).
+        if self.w4p4.looks2.on {
+            self.w4c_looks2_attacks(c);
+        }
 
         // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
         for q in self.seats() {
@@ -25285,6 +25291,14 @@ impl Game {
             return;
         }
         if let (Decision::ChooseCreatureType { card, options }, Action::Mode(i)) = (&d, a) {
+            // For the Ancestors, chosen as it resolves (game/w4c_looks2.rs).
+            if self.w4p4.looks2.choosing.is_some() && self.w4c_looks2_type_chosen(*card, &options[i as usize])
+            {
+                if self.decision.is_none() {
+                    self.continue_resolving();
+                }
+                return;
+            }
             if self.grpc.type_choice.is_some() && self.grpc_type_chosen(*card, &options[i as usize]) {
                 // Kindred Charge, Orcrist (game/gr_pc.rs).
                 if self.decision.is_none() {
@@ -35694,6 +35708,7 @@ impl Game {
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cP4(e) => self.w4p4_effect(item, legal, e),
             Effect::LaneW4cReveal(e) => self.w4c_reveal_effect(item, legal, e),
+            Effect::LaneW4cLooks2(e) => self.w4c_looks2_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

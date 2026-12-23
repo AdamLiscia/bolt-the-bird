@@ -4189,6 +4189,8 @@ pub enum Effect {
     LaneW4cP4(crate::game::w4c_p4::W4cP4Effect),
     /// Push 4, lane reveal: "reveal until", game/w4c_reveal.rs.
     LaneW4cReveal(crate::game::w4c_reveal::W4cRevealEffect),
+    /// Push 4, lane looks2: what goes with a look at the top cards, game/w4c_looks2.rs.
+    LaneW4cLooks2(crate::game::w4c_looks2::W4cLooks2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6652,6 +6654,9 @@ pub enum When {
     /// "Enchanted creature has 'At the beginning of your upkeep, ...'" (Shifting Shadow): the
     /// creature's controller controls it, with the creature as the triggering object.
     W4cRevealHostsUpkeep,
+    /// Push 4, lane looks2: "Whenever equipped creature attacks", that creature as the triggering
+    /// object (Conjurer's Mantle; game/w4c_looks2.rs).
+    W4cLooks2EquippedAttacks,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

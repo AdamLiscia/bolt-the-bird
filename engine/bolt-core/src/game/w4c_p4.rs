@@ -52,6 +52,10 @@ pub enum W4cP4Count {
     SourceLoyalty,
     /// What lane A's `Keep` stored earlier in this resolution ("that many", of what was just exiled).
     Kept,
+    /// The mana value of the creature just sacrificed (`W4cLooks2Effect::MaySacrificeCreature`).
+    SacrificedManaValue,
+    /// How many permanents `W4cLooks2Effect::SacrificeX` sacrificed.
+    SacrificedX,
 }
 
 /// Which cards match, by what's printed on them. Types anything adds to cards in a library count too
@@ -73,7 +77,8 @@ pub enum W4cP4Match {
     /// The creature type chosen for the source.
     SourceChosenType,
     ManaValueAtMost(W4cP4Count),
-    /// Shares a creature type with the creature [`W4cP4Effect::MaySacrificeOneThatHit`] sacrificed.
+    /// Shares a creature type with the creature [`W4cP4Effect::MaySacrificeOneThatHit`] sacrificed, or
+    /// the one `W4cLooks2Effect::NoteTypesOfAttacker` noted.
     SharesTypeWithSacrificed,
     Not(&'static W4cP4Match),
     All(&'static [W4cP4Match]),
@@ -82,6 +87,14 @@ pub enum W4cP4Match {
     SharesCardTypeWithBottomed,
     /// A card with doctor's companion (CR 702.124m).
     DoctorsCompanion,
+    /// No colors (CR 105.2c).
+    Colorless,
+    /// A card with this keyword. Hexproof: or "hexproof from [quality]" (CR 702.11).
+    Keyword(Keywords),
+    /// The creature type `W4cLooks2Effect::ChooseCreatureType` chose.
+    ChosenType,
+    /// "The chosen cards": those an earlier take chose ([`W4cP4To::Choose`]) that aren't dealt with.
+    Chosen,
 }
 
 /// Whose library.
@@ -99,6 +112,8 @@ pub enum W4cP4From {
     Top(W4cP4Count),
     /// From the top until N matching cards have been seen.
     Until(W4cP4Match, W4cP4Count),
+    /// No library cards: the player's hand (Dream Cache).
+    YourHand,
 }
 
 /// Who sees the cards.
@@ -128,6 +143,14 @@ pub enum W4cP4HowMany {
         kinds: &'static [W4cP4Match],
         least: u8,
     },
+    /// "A card with [this], a card with [that], and so on": one card for each that any card not chosen
+    /// yet can fill. The player picks what each card is chosen for, so may stop once some way of
+    /// filling them leaves none that another card could fill.
+    OneForEachMust(&'static [W4cP4Match]),
+    /// Any number with total mana value at most this.
+    AnyNumberTotalManaValue(u8),
+    /// This many (or all there are), or none; the take after it is what happens with none.
+    ExactlyOrNone(u8),
 }
 
 /// Where the cards taken go.
@@ -136,8 +159,12 @@ pub enum W4cP4To {
     Hand,
     Battlefield,
     BattlefieldTapped,
-    /// The top of the library.
+    /// The top of the library. Several go there one at a time, each on top of the last.
     Top,
+    /// The bottom of the library, one at a time, each under the last.
+    Bottom,
+    /// Nowhere yet: they're "the chosen cards" ([`W4cP4Match::Chosen`]) of the takes after this.
+    Choose,
 }
 
 /// The question a `Decision::LookPick` of this lane asks ([`Pick::W4cP4`]).
@@ -156,6 +183,15 @@ pub enum W4cP4Ask {
     ToBattlefieldTappedElseHand,
     /// "Choose the card to put on top of your library."
     ToTop,
+    /// "Choose a card with a listed keyword none of your chosen cards is chosen for."
+    ForAKeyword,
+    /// "Choose a card from your hand to put on top of your library, or none to put cards on the bottom
+    /// instead."
+    HandToTopElseBottom,
+    /// "Choose a card from your hand to put on top of your library."
+    HandToTop,
+    /// "Choose a card from your hand to put on the bottom of your library."
+    HandToBottom,
     /// "You looked at these cards. There is nothing to take." The only answer is `No`.
     NothingToTake,
 }
@@ -174,6 +210,9 @@ pub enum W4cP4Rest {
     /// "Put that card onto the battlefield and the rest on the bottom ... in a random order", with
     /// [`W4cP4From::Until`] one card: that card isn't one of the rest even if it couldn't enter.
     BottomRandomButFound,
+    /// "Put that card onto the battlefield and all other cards revealed this way into your graveyard",
+    /// likewise.
+    GraveyardButFound,
 }
 
 /// Whether a take happens.
@@ -352,6 +391,8 @@ pub struct W4cP4State {
     hits_this_turn: Vec<(ObjId, u32, usize, PlayerId, u32)>,
     /// Lane reveal (game/w4c_reveal.rs).
     pub reveal: w4c_reveal::W4cRevealState,
+    /// Lane looks2 (game/w4c_looks2.rs).
+    pub looks2: w4c_looks2::W4cLooks2State,
 }
 
 /// Subtypes that aren't creature types, beyond `NONCREATURE_SUBTYPES`.
@@ -383,16 +424,18 @@ impl Game {
             },
             W4cP4Count::SourceLoyalty => self.obj(item.source).loyalty,
             W4cP4Count::Kept => self.w3ca.kept,
+            W4cP4Count::SacrificedManaValue => self.w4p4.looks2.sacrificed_mana_value,
+            W4cP4Count::SacrificedX => self.w4p4.looks2.sacrificed,
         };
         n.max(0) as usize // CR 107.1b
     }
 
-    fn w4p4_is(&self, c: ObjId, sub: &str) -> bool {
+    pub(super) fn w4p4_is(&self, c: ObjId, sub: &str) -> bool {
         let printed = self.def_of(c).subtypes.iter().any(|s| s == sub);
         printed || (creature_type(sub) && self.has_subtype(c, sub))
     }
 
-    fn w4p4_matches(&self, item: &StackItem, c: ObjId, m: W4cP4Match) -> bool {
+    pub(super) fn w4p4_matches(&self, item: &StackItem, c: ObjId, m: W4cP4Match) -> bool {
         let d = self.def_of(c);
         match m {
             W4cP4Match::Any => true,
@@ -420,6 +463,13 @@ impl Game {
             W4cP4Match::AnyOf(ms) => ms.iter().any(|&m| self.w4p4_matches(item, c, m)),
             W4cP4Match::SharesCardTypeWithBottomed => self.w4c_reveal_shares_card_type(c),
             W4cP4Match::DoctorsCompanion => d.mana_ext.w4c_p4.doctors_companion,
+            W4cP4Match::Colorless => self.colors_of(c) == [false; 5],
+            W4cP4Match::Keyword(k) => self.w4c_looks2_has_keyword(c, k),
+            W4cP4Match::ChosenType => {
+                let t = self.w4p4.looks2.chosen_type.as_deref();
+                t.is_some_and(|t| self.w4p4_is(c, t))
+            }
+            W4cP4Match::Chosen => self.w4p4.looks2.chosen.contains(&c),
         }
     }
 
@@ -487,12 +537,7 @@ impl Game {
                     .map(|&(c, _)| c)
                     .filter(|&c| !self.cant_be_sacrificed(c))
                     .collect();
-                if mine.is_empty() || self.has_left(p) {
-                    self.w4p4_stop();
-                } else {
-                    self.w4p4.may_sacrifice = Some((item.source, item.amount, mine));
-                    self.ask(p, Decision::May);
-                }
+                self.w4p4_may_sacrifice(item, mine);
             }
             W4cP4Effect::WheneverYoursHitThisTurn { trigger } => {
                 let (src, turn) = (item.source, self.turn);
@@ -547,8 +592,19 @@ impl Game {
         }
     }
 
+    /// "You may sacrifice [one of these]. If you do, ...": the rest of the ability happens only then.
+    pub(super) fn w4p4_may_sacrifice(&mut self, item: &StackItem, cards: Vec<ObjId>) {
+        let p = item.controller;
+        if cards.is_empty() || self.has_left(p) {
+            self.w4p4_stop();
+        } else {
+            self.w4p4.may_sacrifice = Some((item.source, item.amount, cards));
+            self.ask(p, Decision::May);
+        }
+    }
+
     /// The rest of the resolving ability doesn't happen.
-    fn w4p4_stop(&mut self) {
+    pub(super) fn w4p4_stop(&mut self) {
         if let Some(r) = self.resolving.as_mut() {
             r.remaining.clear();
         }
@@ -560,6 +616,7 @@ impl Game {
         self.w4p4.now = None;
         self.w4p4.taken.clear();
         self.w4p4.binned = 0;
+        self.w4c_looks2_look_begins();
         let player = match look.who {
             W4cP4Who::You => item.controller,
             W4cP4Who::ItsController => match self.w4p4.its_controller {
@@ -592,6 +649,7 @@ impl Game {
                 }
                 seen
             }
+            W4cP4From::YourHand => self.players[player].hand.clone(),
         };
         self.w4p4.now = Some(W4cP4Now {
             look,
@@ -618,7 +676,9 @@ impl Game {
     /// Whether `c`, one of the look's cards, is still where the look left it.
     fn w4p4_still_there(&self, look: &W4cP4Look, c: ObjId) -> bool {
         let zone = self.obj(c).zone;
-        if look.how == W4cP4How::Mill {
+        if look.from == W4cP4From::YourHand {
+            zone == Zone::Hand
+        } else if look.how == W4cP4How::Mill {
             // CR 701.17c: a milled card is found in the public zone it went to.
             matches!(zone, Zone::Graveyard | Zone::Exile | Zone::Command)
         } else {
@@ -677,6 +737,13 @@ impl Game {
                     (n as usize, n as usize)
                 }
                 W4cP4HowMany::OneForEach { kinds, least } => (least as usize, kinds.len()),
+                W4cP4HowMany::OneForEachMust(kinds) => {
+                    let forced = self.w4p4_one_for_each(&now.item, &now.offer, kinds, 0)
+                        && self.w4c_looks2_all_forced(&now.item, &now.offer, kinds);
+                    (if forced { all } else { 0 }, kinds.len())
+                }
+                W4cP4HowMany::AnyNumberTotalManaValue(_) => (0, all),
+                W4cP4HowMany::ExactlyOrNone(n) => (n as usize, n as usize),
             };
             now.least = now.least.min(all);
             now.most = now.most.min(all);
@@ -684,7 +751,8 @@ impl Game {
             now.decided = now.most == 0;
             let private = now.look.how == W4cP4How::Look;
             // All of them: no choice (but a card that stays in the library is still shown).
-            if all > 0 && now.least == all && !(private && t.to == W4cP4To::Top) {
+            let in_order = matches!(t.to, W4cP4To::Top | W4cP4To::Bottom);
+            if all > 0 && now.least == all && !(private && in_order) {
                 now.chosen = now.offer.clone();
                 now.decided = true;
             }
@@ -735,7 +803,14 @@ impl Game {
             .filter(|&c| !now.taken.contains(&c) && !now.chosen.contains(&c))
             .filter(|&c| self.w4p4_still_there(now.look, c))
             .collect();
-        let rest = (now.chosen.len() < now.least).then_some(LookRest::W4cP4Must);
+        let must = match now.look.takes.get(now.at).map(|t| t.n) {
+            Some(W4cP4HowMany::OneForEachMust(kinds)) => {
+                !self.w4c_looks2_may_stop(&now.item, &now.chosen, &now.offer, kinds)
+            }
+            Some(W4cP4HowMany::ExactlyOrNone(_)) if now.chosen.is_empty() => false,
+            _ => now.chosen.len() < now.least,
+        };
+        let rest = must.then_some(LookRest::W4cP4Must);
         // "If you don't, ... into your hand": what `No` leads to, while nothing is chosen yet.
         let next = now.look.takes.get(now.at + 1).map(|t| t.when);
         let or_hand =
@@ -748,7 +823,14 @@ impl Game {
                 (W4cP4Ask::ToBattlefieldTappedElseHand, LookTo::BattlefieldTapped)
             }
             W4cP4To::BattlefieldTapped => (W4cP4Ask::ToBattlefieldTapped, LookTo::BattlefieldTapped),
+            W4cP4To::Top if now.look.from == W4cP4From::YourHand && or_hand => {
+                (W4cP4Ask::HandToTopElseBottom, LookTo::Top)
+            }
+            W4cP4To::Top if now.look.from == W4cP4From::YourHand => (W4cP4Ask::HandToTop, LookTo::Top),
             W4cP4To::Top => (W4cP4Ask::ToTop, LookTo::Top),
+            // `LookTo` has no value for the bottom; the question says it.
+            W4cP4To::Bottom => (W4cP4Ask::HandToBottom, LookTo::Top),
+            W4cP4To::Choose => (W4cP4Ask::ForAKeyword, LookTo::Hand),
         };
         let ask = if now.offer.is_empty() {
             W4cP4Ask::NothingToTake
@@ -786,6 +868,15 @@ impl Game {
             W4cP4HowMany::OneForEach { kinds, .. } => {
                 let with: Vec<ObjId> = now.chosen.iter().copied().chain([c]).collect();
                 self.w4p4_one_for_each(&now.item, &with, kinds, 0)
+            }
+            W4cP4HowMany::OneForEachMust(kinds) => {
+                let with: Vec<ObjId> = now.chosen.iter().copied().chain([c]).collect();
+                self.w4p4_one_for_each(&now.item, &with, kinds, 0)
+            }
+            W4cP4HowMany::AnyNumberTotalManaValue(n) => {
+                let with = now.chosen.iter().chain([&c]);
+                let total: u32 = with.map(|&x| self.def_of(x).cost.mana_value()).sum();
+                total <= u32::from(n)
             }
             _ => true,
         }
@@ -937,6 +1028,7 @@ impl Game {
             chosen.retain(|&c| self.w4p4_matches(&now.item, c, take.what));
         }
         self.w4p4.now = Some(now);
+        self.w4c_looks2_dealt_with(&chosen);
         let taken: Vec<ObjId> = match to {
             W4cP4To::Hand => {
                 for &c in &chosen {
@@ -957,6 +1049,16 @@ impl Game {
                     }
                 }
                 chosen
+            }
+            W4cP4To::Bottom => {
+                for &c in &chosen {
+                    self.put_on_bottom(c);
+                }
+                chosen
+            }
+            W4cP4To::Choose => {
+                self.w4p4.looks2.chosen = chosen;
+                Vec::new()
             }
             W4cP4To::Battlefield | W4cP4To::BattlefieldTapped => {
                 self.w4p4_enter(p, chosen, &hosts, to == W4cP4To::BattlefieldTapped)
@@ -1092,7 +1194,14 @@ impl Game {
             .iter()
             .copied()
             .filter(|&c| !now.taken.contains(&c) && self.w4p4_still_there(now.look, c))
+            .filter(|c| !self.w4p4.looks2.dealt_with.contains(c)) // chosen, so not one of the rest
             .collect();
+        self.w4p4.looks2.seen = now.cards.len();
+        // The card found is the last one revealed.
+        let found = now.cards.last().copied().filter(|&c| match now.look.from {
+            W4cP4From::Until(m, _) => self.w4p4_matches(&now.item, c, m),
+            W4cP4From::Top(_) | W4cP4From::YourHand => false,
+        });
         self.w4p4.taken = now.taken;
         match now.look.rest {
             W4cP4Rest::BottomRandom => self.put_among_rest(p, rest, false),
@@ -1106,13 +1215,14 @@ impl Game {
             W4cP4Rest::Stay => {}
             W4cP4Rest::Shuffle => self.shuffle_library(p),
             W4cP4Rest::BottomRandomButFound => {
-                // The card found is the last one revealed.
-                let found = now.cards.last().copied().filter(|&c| match now.look.from {
-                    W4cP4From::Until(m, _) => self.w4p4_matches(&now.item, c, m),
-                    W4cP4From::Top(_) => false,
-                });
                 let rest = rest.into_iter().filter(|&c| Some(c) != found).collect();
                 self.put_among_rest(p, rest, false);
+            }
+            W4cP4Rest::GraveyardButFound => {
+                for c in rest.into_iter().filter(|&c| Some(c) != found) {
+                    self.move_to(c, Zone::Graveyard);
+                    self.w4p4.binned += usize::from(self.obj(c).zone == Zone::Graveyard);
+                }
             }
         }
     }
@@ -1121,6 +1231,9 @@ impl Game {
 
     /// Whether `Decision::May` or `SacrificeOneOf` is this lane's.
     pub(super) fn w4p4_sacrificing(&self) -> bool {
+        if self.w4c_looks2_sacrificing() {
+            return true;
+        }
         // Checked against what's resolving: a player who left mid-question leaves it unanswered.
         self.w4p4.may_sacrifice.as_ref().is_some_and(|m| {
             let r = self.resolving.as_ref();
@@ -1130,6 +1243,9 @@ impl Game {
 
     /// The answer to it.
     pub(super) fn w4p4_sacrifice_answer(&mut self, p: PlayerId, a: Action) {
+        if self.w4c_looks2_sacrificing() {
+            return self.w4c_looks2_sacrifice_picked(p, a);
+        }
         let Some((source, amount, cards)) = self.w4p4.may_sacrifice.take() else {
             return;
         };
@@ -1142,14 +1258,20 @@ impl Game {
             }
             _ => return self.w4p4_stop(),
         };
-        // Its creature types as it last existed on the battlefield (CR 608.2h): compared now.
+        // Its creature types and mana value as it last existed on the battlefield (CR 608.2h).
+        self.w4p4_note_sharing(p, c);
+        self.w4c_looks2_note_mana_value(c);
+        self.move_to(c, Zone::Graveyard);
+        self.sacrificed(c, p);
+    }
+
+    /// Compares creature `c` with `p`'s library now ([`W4cP4Match::SharesTypeWithSacrificed`]).
+    pub(super) fn w4p4_note_sharing(&mut self, p: PlayerId, c: ObjId) {
         let lib = self.players[p].library.iter().copied();
         self.w4p4.sharing = lib
             .chain([c]) // it could go to the library instead of dying
             .filter(|&x| self.w4p4_shares_creature_type(c, x))
             .collect();
-        self.move_to(c, Zone::Graveyard);
-        self.sacrificed(c, p);
     }
 
     fn w4p4_shares_creature_type(&self, a: ObjId, b: ObjId) -> bool {
@@ -1188,6 +1310,7 @@ impl Game {
         let d = &self.defs[def];
         self.w4p4.on |= needs(d) || d.back.as_deref().is_some_and(needs);
         self.w4c_reveal_note_def(def);
+        self.w4c_looks2_note_def(def);
     }
 
     /// Whether `card` can't be cast with this X ("X can't be greater than the number of players in
