@@ -41,6 +41,7 @@ pub fn script(name: &str) -> Option<Script> {
             colorless(d);
             let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Village Bell-Ringer" => s(&["When this creature enters, untap all creatures you control."], |d, _| {
             on(d, When::Enters, vec![], vec![Effect::UntapCreaturesYouControl]);

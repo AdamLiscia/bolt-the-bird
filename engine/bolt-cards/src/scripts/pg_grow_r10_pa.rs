@@ -438,6 +438,7 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouCastNoncreatureMv, vec![], vec![Effect::CreateTokenXxAmount { def: shark }]);
                 let n = activated(d, "{X}{1}{U}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
                 on(d, When::YouCycleThis, vec![], vec![lane(LpPaEffect::CreateTokenXxX { def: shark })]);
             },
         ),

@@ -41,6 +41,7 @@ fn job_select(d: &mut CardDef, t: &Tokens, subtype: &'static str, cost: &str) {
 fn cycling(d: &mut CardDef, cost: &str, effect: Effect) {
     let n = activated(d, cost, false, vec![], vec![effect]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 fn colorless(d: &mut CardDef) {

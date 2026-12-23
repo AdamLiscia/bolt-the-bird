@@ -1061,6 +1061,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.gr_pc.w3c_c.enter = Some(W3cEnter { artifact: true, yours: Some(true), ..W3cEnter::creature(|_| {}) });
                 let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         "Kimahri, Valiant Guardian" => s(

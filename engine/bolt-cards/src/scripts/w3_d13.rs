@@ -40,6 +40,7 @@ pub fn script(name: &str) -> Option<Script> {
             let mountain = SearchFor::LandTypes { types: land_types(&["Mountain"]), basic: false };
             let n = activated(d, "{2}", false, vec![], vec![search(mountain, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         // Madness as Markov Baron's.
         "Big Game Hunter" => s(
@@ -129,6 +130,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let n = activated(d, "{X}{2}{R}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
                 const UP_TO: u8 = 12;
                 let artifact = Filter { up_to_x: true, ..ARTIFACT };
                 d.triggers.push(Trigger {

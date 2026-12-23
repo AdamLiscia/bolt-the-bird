@@ -510,6 +510,7 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![card], vec![lane(W3cEEffect::ExileSlot { slot: 0, play })]);
                 let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         "Desdemona, Freedom's Edge" => s(

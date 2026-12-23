@@ -62,6 +62,7 @@ fn seven_lands(d: &mut CardDef, power: i32, toughness: i32) {
 fn cycling(d: &mut CardDef, cost: &str) {
     let n = activated(d, cost, false, vec![], vec![draw(1)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 const CREATURE_OR_VEHICLE: Filter = Filter {
@@ -296,6 +297,7 @@ pub fn script(name: &str) -> Option<Script> {
             let forest = search(SearchFor::LandTypes { types: land_types(&["Forest"]), basic: false }, SearchTo::Hand);
             let n = activated(d, "{2}", false, vec![], vec![forest]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Foggy Bottom Swamp" => s(
             &["This land enters tapped.", "{T}: Add {B} or {G}.", "{4}, {T}, Sacrifice this land: Draw a card."],

@@ -8,6 +8,7 @@ use super::*;
 fn cycling(d: &mut CardDef, cost: &str) {
     let n = activated(d, cost, false, vec![], vec![draw(1)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 /// A pain land: {C}, or one of two colors for 1 damage.

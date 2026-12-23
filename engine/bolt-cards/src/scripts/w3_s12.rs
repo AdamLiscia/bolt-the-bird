@@ -610,6 +610,7 @@ fn on_up_to(d: &mut CardDef, when: When, targets: Vec<Filter>, effects: Vec<Effe
 fn cycling(d: &mut CardDef, cost: &str) {
     let n = activated(d, cost, false, vec![], vec![draw(1)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 fn typecycling(d: &mut CardDef, cost: &str, sub: &'static str) {
@@ -621,6 +622,7 @@ fn typecycling(d: &mut CardDef, cost: &str, sub: &'static str) {
         vec![search(SearchFor::Subtype(sub), SearchTo::Hand)],
     );
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 fn static_if(d: &mut CardDef, condition: StaticCondition, keywords: Keywords) {

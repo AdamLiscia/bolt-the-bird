@@ -145,6 +145,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let n = activated(d, "{2}{B}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
                 let counter = Effect::KeywordCounter { slot: 0, keywords: Keywords::DEATHTOUCH };
                 on(d, When::YouCycleThis, vec![YOUR_CREATURE], vec![counter]);
             },

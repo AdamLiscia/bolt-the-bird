@@ -227,6 +227,7 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![g13(G13Effect::SearchBasicTappedIfLandsAtMost(4))]);
                 let n = activated(d, "", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
                 d.activated[n].sacrifice_land = true;
             },
         ),

@@ -68,6 +68,7 @@ fn evoke(d: &mut CardDef, cost: &str) {
 fn cycling(d: &mut CardDef, cost: &str) {
     let n = activated(d, cost, false, vec![], vec![draw(1)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 /// "Foretell {cost}", as pg_d1's.
@@ -86,6 +87,7 @@ fn typecycling(d: &mut CardDef, land: &'static str, cost: &str) {
     };
     let n = activated(d, cost, false, vec![], vec![search(find, SearchTo::Hand)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 /// "Delirium — This creature gets +P/+T as long as there are four or more card types among cards
@@ -364,6 +366,7 @@ pub fn script(name: &str) -> Option<Script> {
             // As Ash Barrens.
             let n = activated(d, "{1}{G}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Eagles of the North" => s(
             &["When this creature enters, creatures you control get +1/+0 and gain first strike until end of turn.", "Plainscycling {1}"],

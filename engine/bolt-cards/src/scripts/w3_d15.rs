@@ -110,6 +110,7 @@ pub fn script(name: &str) -> Option<Script> {
             d.mana = Some(ManaSource::of(&[Color::Blue, Color::Red, Color::White]));
             let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Auron, Venerated Guardian" => s(
             &["Shooting Star — Whenever Auron attacks, put a +1/+1 counter on it. When you do, exile target creature defending player controls with power less than Auron's power until Auron leaves the battlefield."],

@@ -30,6 +30,7 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![CREATURE], vec![damage(5, Recipient::Target(0))]);
             let n = activated(d, "{1}{R}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Aethergeode Miner" => s(&["Whenever this creature attacks, you get {E}{E} .", "Pay {E}{E}: Exile this creature, then return it to the battlefield under its owner's control."], |d, _| {
             on(d, When::Attacks, vec![], vec![Effect::Energy(2)]);

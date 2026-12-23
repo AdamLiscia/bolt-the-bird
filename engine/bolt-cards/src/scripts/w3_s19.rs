@@ -40,6 +40,7 @@ pub fn script(name: &str) -> Option<Script> {
             d.paid_mana = Some((ManaCost::parse("{1}").expect("a mana cost"), [any, ManaSource::default()]));
             let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Gaelicat" => s(&["As long as you control two or more artifacts, this creature gets +2/+0."], |d, _| {
             static_on(d, Scope::This, false, Keywords::NONE);
@@ -85,6 +86,7 @@ pub fn script(name: &str) -> Option<Script> {
             // The trigger's X is the cycling cost's (as Shark Typhoon).
             let n = activated(d, "{X}{G}{G}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
             let target = Filter { mana_value_is_x: true, ..ARTIFACT_OR_ENCHANTMENT };
             d.triggers.push(Trigger { when: When::YouCycleThis, ability: up_to(vec![target], vec![Effect::Destroy(0)]) });
         }),

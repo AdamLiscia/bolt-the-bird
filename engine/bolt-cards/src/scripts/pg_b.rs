@@ -1203,6 +1203,7 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![two]);
                 let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         "Joint Exploration" => s(

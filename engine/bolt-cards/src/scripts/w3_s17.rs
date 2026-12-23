@@ -325,6 +325,7 @@ pub fn script(name: &str) -> Option<Script> {
             let plains = SearchFor::LandTypes { types: land_types(&["Plains"]), basic: false };
             let n = activated(d, "{2}", false, vec![], vec![search(plains, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Rebellious Captives" => s(&["Exhaust — {6}: Put two +1/+1 counters on this creature, then earthbend 2."], |d, _| {
             let n = activated(d, "{6}", false, vec![YOUR_LAND], vec![Effect::CountersSelf { n: 2 }, earthbend(0, 2)]);

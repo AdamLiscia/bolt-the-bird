@@ -85,6 +85,7 @@ fn evoke(d: &mut CardDef, cost: &str) {
 fn cycling(d: &mut CardDef, cost: &str) {
     let n = activated(d, cost, false, vec![], vec![draw(1)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 /// "Creatures [you control] of the chosen color get +1/+1." (Caged Sun, Gauntlet of Power)
@@ -334,6 +335,7 @@ pub fn script(name: &str) -> Option<Script> {
             d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
             let n = activated(d, "{1}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Dismiss" => s(&["Counter target spell.", "Draw a card."], |d, _| spell(d, vec![SPELL], vec![Effect::Counter(0), draw(1)])),
         "Exclude" => s(&["Counter target creature spell.", "Draw a card."], |d, _| {
@@ -2836,18 +2838,21 @@ pub fn script(name: &str) -> Option<Script> {
             d.mana = Some(ManaSource::of(&[Color::Green, Color::White]));
             let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Raugrin Triome" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
             d.enters_tapped = true;
             d.mana = Some(ManaSource::of(&[Color::Blue, Color::Red, Color::White]));
             let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Indatha Triome" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
             d.enters_tapped = true;
             d.mana = Some(ManaSource::of(&[Color::White, Color::Black, Color::Green]));
             let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         // ---- Wave A: Triomes, mana creatures, removal ----
         "Spara's Headquarters" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
@@ -2855,12 +2860,14 @@ pub fn script(name: &str) -> Option<Script> {
             d.mana = Some(ManaSource::of(&[Color::Green, Color::White, Color::Blue]));
             let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Xander's Lounge" => s(&["This land enters tapped.", "Cycling {3}"], |d, _| {
             d.enters_tapped = true;
             d.mana = Some(ManaSource::of(&[Color::Blue, Color::Black, Color::Red]));
             let n = activated(d, "{3}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Leaden Myr" => s(&["{T}: Add {B}."], |d, _| d.mana = Some(ManaSource::of(&[Color::Black]))),
         "Copper Myr" => s(&["{T}: Add {G}."], |d, _| d.mana = Some(ManaSource::of(&[Color::Green]))),

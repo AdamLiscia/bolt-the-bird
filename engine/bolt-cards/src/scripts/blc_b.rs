@@ -13,6 +13,7 @@ fn dual(d: &mut CardDef, a: Color, b: Color) {
 fn cycling(d: &mut CardDef, cost: &str) {
     let n = activated(d, cost, false, vec![], vec![draw(1)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 /// "This land enters tapped." / "{T}: Add {C}." / "Cycling {C}" (the cycling lands).
@@ -608,6 +609,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let plains = SearchFor::LandTypes { types: land_types(&["Plains"]), basic: false };
                 let n = activated(d, "{2}", false, vec![], vec![search(plains, SearchTo::Hand)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         "Berserkers' Onslaught" => s(&["Attacking creatures you control have double strike."], |d, _| {

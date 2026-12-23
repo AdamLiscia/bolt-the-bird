@@ -291,6 +291,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let n = activated(d, "{2}{G}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
                 let target = Filter { artifacts: true, grpc_creature_or_vehicle: true, ..CREATURE };
                 let effects = vec![
                     Effect::Counters { slot: 0, n: 2 },

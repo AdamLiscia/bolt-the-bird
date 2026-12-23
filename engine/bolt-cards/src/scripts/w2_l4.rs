@@ -281,6 +281,7 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![damage(4, Recipient::EachCreature { without_flying: false })]);
                 let n = activated(d, "{2}{R}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
                 may(d, When::YouCycleThis, vec![], vec![damage(1, Recipient::EachCreature { without_flying: false })]);
             },
         ),

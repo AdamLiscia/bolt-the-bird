@@ -1806,18 +1806,8 @@ impl Game {
 }
 
 impl W3cDAbilityCost {
-    /// Whether an activated ability is cycling or typecycling (CR 702.29): from hand, discarding the
-    /// card, to draw a card or search for one. (Channel, bloodrush and the like discard the card too;
-    /// two cards' channel abilities do just that, so they're told apart by name.)
-    pub fn is_cycling(card: &CardDef, a: &Activated) -> bool {
-        a.from_hand_discard
-            && !["Mnemonic Sphere", "Greater Tanuki", "The Masters of Evil"].contains(&card.name.as_str())
-            && !a.sorcery
-            && a.ability.targets.is_empty()
-            && a.ability.effects.len() == 1
-            && matches!(
-                a.ability.effects[0],
-                Effect::Draw { who: Who::You, n: 1 } | Effect::Search { .. }
-            )
+    /// Whether an activated ability is cycling or typecycling (CR 702.29): [`Activated::cycling`].
+    pub fn is_cycling(_card: &CardDef, a: &Activated) -> bool {
+        a.cycling
     }
 }

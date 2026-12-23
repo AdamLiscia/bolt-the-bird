@@ -16741,12 +16741,14 @@ impl Game {
             self.move_to(id, Zone::Exile); // Elvish Spirit Guide: "Exile this card from your hand"
         }
         if a.from_hand_discard && self.obj(id).zone == Zone::Hand {
-            if self.w3ce.on {
+            if self.w3ce.on && a.cycling {
                 self.w3ce_cycling(id); // Abandoned Sarcophagus (game/w3c_e.rs)
             }
             self.move_to(id, Zone::Graveyard); // cycling: "Discard this card"
             let before = self.triggered.len();
-            self.fire_source(id, When::YouCycleThis);
+            if a.cycling {
+                self.fire_source(id, When::YouCycleThis);
+            }
             if x > 0 {
                 for t in &mut self.triggered[before..] {
                     t.x = x; // Shark Typhoon: "an X/X Shark", the cycling cost's X

@@ -613,6 +613,7 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], vec![token(t.grown("cadet"), 3), empower_jace(2, t)]);
                 let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         "Bestial Incursion" => s(

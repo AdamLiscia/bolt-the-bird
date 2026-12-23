@@ -81,6 +81,7 @@ fn colorless(d: &mut CardDef) {
 fn cycling(d: &mut CardDef, cost: &str) {
     let n = activated(d, cost, false, vec![], vec![draw(1)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 /// "{cost}, {T}: Add" two mana: the first `a`, the second `b` (Signets, Darkwater Catacombs).
@@ -1432,6 +1433,7 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::YouDiscard, vec![], vec![Effect::MinusCounterEach(Who::EachOpponent)]);
                 let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         "The Meathook Massacre" => s(

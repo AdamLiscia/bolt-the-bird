@@ -54,6 +54,7 @@ const INSTANT_OR_SORCERY_SPELL: Filter = Filter {
 fn cycling(d: &mut CardDef, cost: &str) {
     let n = activated(d, cost, false, vec![], vec![draw(1)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 /// "{T}, Tap an untapped `what` you control: Add `effect`'s mana."

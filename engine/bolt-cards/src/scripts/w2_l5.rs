@@ -62,6 +62,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let what = SearchFor::LandTypes { types: land_types(&[land]), basic: false };
                 let n = activated(d, "{2}", false, vec![], vec![search(what, SearchTo::Hand)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             }
         }),
         // As Campus Guide, for an enchantment card.

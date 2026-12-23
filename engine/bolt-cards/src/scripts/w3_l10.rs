@@ -70,6 +70,7 @@ pub fn script(name: &str) -> Option<Script> {
             let island = SearchFor::LandTypes { types: land_types(&["Island"]), basic: false };
             let n = activated(d, "{1}", false, vec![], vec![search(island, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         // Convoke as Harmonized Crescendo's; the kill as Hero's Downfall's.
         "Pile On" => s(&["Convoke", "Destroy target creature or planeswalker. Surveil 2."], |d, _| {

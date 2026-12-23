@@ -66,6 +66,7 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![SPELL], vec![Effect::Counter(0)]);
             let n = activated(d, "{1}{U}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Aethersnipe" => s(
             &["When this creature enters, return target nonland permanent to its owner's hand.", "Evoke {1}{U}{U}"],

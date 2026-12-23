@@ -330,6 +330,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].tap_attached = true;
                 let n = activated(d, "{1}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         // As Involuntary Employment, for any permanent; split second as Wipe Away.

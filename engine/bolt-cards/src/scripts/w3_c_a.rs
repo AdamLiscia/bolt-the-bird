@@ -611,6 +611,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Gempalm Incinerator" => s(&["Cycling {1}{R}", "When you cycle this card, you may have it deal X damage to target creature, where X is the number of Goblins on the battlefield."], |d, _| {
             let n = activated(d, "{1}{R}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
             let goblins = N::Permanents(W::Everyone, What::sub(&["Goblin"]));
             may(d, When::YouCycleThis, vec![CREATURE], vec![run(goblins, Do::Damage(To::Slot(0)))]);
         }),
@@ -910,6 +911,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Gempalm Polluter" => s(&["Cycling {B}{B}", "When you cycle this card, you may have target player lose life equal to the number of Zombies on the battlefield."], |d, _| {
             let n = activated(d, "{B}{B}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
             let zombies = N::Permanents(W::Everyone, What::sub(&["Zombie"]));
             may(d, When::YouCycleThis, vec![Filter::PLAYER], vec![run(zombies, Do::LoseLife(W::Slot(0)))]);
         }),

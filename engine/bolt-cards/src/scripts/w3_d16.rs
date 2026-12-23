@@ -194,6 +194,7 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![], all.to_vec());
                 let n = activated(d, "{1}{B}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
                 may(d, When::YouCycleThis, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::FEAR }]);
             },
         ),
