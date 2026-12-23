@@ -54,8 +54,10 @@ pub(super) enum FreeFace {
 
 #[derive(Clone, Debug, Default)]
 pub struct W4fcState {
-    /// What each card (with its zone-change count) may be cast as.
-    limits: Vec<(ObjId, u32, FreeLimit)>,
+    /// What each card (with its zone-change count) may be cast as, and whether its front was within
+    /// that when the effect said so. The front isn't measured again: in a bot's search a hidden card may
+    /// have become another (`Game::determinize`), and which of those the search casts is its business.
+    limits: Vec<(ObjId, u32, FreeLimit, bool)>,
     /// The cards lane E exiled last were exiled until one fit (`W3cEEffect::ExileUntil`): the
     /// "that card" of the cast that follows.
     pub(super) that_card: bool,
@@ -66,8 +68,11 @@ impl Game {
     /// called wherever `cast_free` is set.
     pub(super) fn w4fc_allow(&mut self, cards: &[ObjId], limit: FreeLimit) {
         let mut limits = std::mem::take(&mut self.w4fc.limits);
-        limits.retain(|&(c, zcc, _)| self.obj(c).zcc == zcc && !cards.contains(&c));
-        limits.extend(cards.iter().map(|&c| (c, self.obj(c).zcc, limit)));
+        limits.retain(|e| self.obj(e.0).zcc == e.1 && !cards.contains(&e.0));
+        limits.extend(cards.iter().map(|&c| {
+            let front = limit == FreeLimit::ANY || self.w4fc_fits(c, FreeFace::Front, limit);
+            (c, self.obj(c).zcc, limit, front)
+        }));
         self.w4fc.limits = limits;
     }
 
@@ -83,21 +88,24 @@ impl Game {
             .any(|f| self.w4fc_fits(c, f, limit))
     }
 
-    /// What `c` may be cast as without paying; `None` if no effect said.
-    fn w4fc_limit(&self, c: ObjId) -> Option<FreeLimit> {
+    /// What `c` may be cast as without paying, and whether its front may; `None` if no effect said.
+    fn w4fc_limit(&self, c: ObjId) -> Option<(FreeLimit, bool)> {
         let o = self.obj(c);
         if !o.cast_free {
             return None;
         }
         if o.plotted.is_some_and(|(_, zcc)| zcc == o.zcc) {
-            return Some(FreeLimit::ANY); // CR 702.170d: "that card"
+            return Some((FreeLimit::ANY, true)); // CR 702.170d: "that card"
         }
         let held = self.w4fc.limits.iter().find(|e| e.0 == c && e.1 == o.zcc);
-        let limit = held.map(|e| e.2)?;
+        let (limit, front) = held.map(|e| (e.2, e.3))?;
         // Maralen, Fae Ascendant counts as the spell is cast (game/lp_pa.rs).
         Some(match self.lppa_maralen_cap(c) {
-            Some(max_mv) => FreeLimit { max_mv, ..limit },
-            None => limit,
+            Some(max_mv) => {
+                let limit = FreeLimit { max_mv, ..limit };
+                (limit, self.w4fc_fits(c, FreeFace::Front, limit))
+            }
+            None => (limit, front),
         })
     }
 
@@ -105,7 +113,8 @@ impl Game {
     /// card no effect spoke about is always fine.
     pub(super) fn w4fc_ok(&self, c: ObjId, face: FreeFace) -> bool {
         match self.w4fc_limit(c) {
-            Some(limit) => self.w4fc_fits(c, face, limit),
+            Some((_, front)) if face == FreeFace::Front => front,
+            Some((limit, _)) => self.w4fc_fits(c, face, limit),
             None => face == FreeFace::Front,
         }
     }
