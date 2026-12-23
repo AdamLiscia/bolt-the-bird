@@ -289,7 +289,7 @@ impl Game {
 
     /// Pushes one of this module's own triggers: `ability` from `source`, controlled by
     /// `controller`, with `extra`, resolving as written whatever `source` is by then.
-    fn lpp_push_trigger(
+    pub(super) fn lpp_push_trigger(
         &mut self,
         source: ObjId,
         controller: PlayerId,

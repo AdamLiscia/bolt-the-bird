@@ -12,6 +12,55 @@ use crate::effect::{
     W4cMassAct, W4cMassCards, W4cMassCmp, W4cMassEffect, W4cMassKind, W4cMassNum, W4cMassTest, W4cMassWho,
 };
 
+/// Artifact and enchantment types (CR 205.3g, 205.3h) that `NONCREATURE_SUBTYPES` doesn't have:
+/// never a creature type to choose.
+const MORE_NONCREATURE_SUBTYPES: [&str; 26] = [
+    "Attraction",
+    "Background",
+    "Blood",
+    "Bobblehead",
+    "Book",
+    "Cartouche",
+    "Case",
+    "Communicator",
+    "Contraption",
+    "Fortification",
+    "Gold",
+    "Heartwood",
+    "Incubator",
+    "Infinity",
+    "Junk",
+    "Lander",
+    "Map",
+    "Mutagen",
+    "Plan",
+    "Powerstone",
+    "Role",
+    "Room",
+    "Rune",
+    "Shard",
+    "Spacecraft",
+    "Vibranium",
+];
+
+/// Stands for a creature type no card names: only what is every creature type has it.
+const ANY_OTHER_TYPE: &str = "(any other creature type)";
+
+/// Cards a `Reanimate` is about to put onto the battlefield together, while `player` chooses what
+/// each Aura among them will enchant (CR 303.4f).
+#[derive(Clone, Debug)]
+pub struct W4cMassReturning {
+    player: PlayerId,
+    how: W4cMassCards,
+    /// The Aura asked about now.
+    asked: Option<ObjId>,
+    /// The Auras still to ask about.
+    auras: Vec<ObjId>,
+    /// The cards that aren't Auras.
+    others: Vec<ObjId>,
+    chosen: Vec<(ObjId, Chosen)>,
+}
+
 /// This lane's state on [`Game`].
 #[derive(Clone, Debug, Default)]
 pub struct W4cMassState {
@@ -26,9 +75,18 @@ pub struct W4cMassState {
     /// Cards put on the bottom of their owners' libraries together, each owner's still to be
     /// ordered.
     pub tucked: Vec<(PlayerId, Vec<ObjId>)>,
-    /// "Until end of turn, whenever a [subtype] attacks": the source, its trigger, its controller,
+    /// "Until end of turn, whenever a [subtype] attacks": the source, the ability that triggers
+    /// (kept here: a source that was a copy is its own card again once it leaves), its controller,
     /// the turn, the subtypes.
-    pub attack_watch: Vec<(ObjId, usize, PlayerId, u32, &'static [&'static str])>,
+    pub attack_watch: Vec<(ObjId, Ability, PlayerId, u32, &'static [&'static str])>,
+    /// A mass move to the graveyard destroys what it moves (else it's sacrificed, or a state-based
+    /// action's): Karmic Justice looks for that.
+    pub destroying: bool,
+    /// The Auras' hosts are being chosen.
+    pub returning: Option<W4cMassReturning>,
+    /// "You control enchanted creature" Auras a later, lasting control effect overrides: the Aura,
+    /// its zone-change count, the creature, its zone-change count (CR 613.7).
+    pub outranked: Vec<(ObjId, u32, ObjId, u32)>,
 }
 
 impl W4cMassCmp {
@@ -75,7 +133,9 @@ impl Game {
             W4cMassEffect::WatchAttacks { subtypes, trigger } => {
                 let turn = self.turn;
                 self.w4cmass.attack_watch.retain(|w| w.3 == turn);
-                self.w4cmass.attack_watch.push((src, trigger, p, turn, subtypes));
+                if let Some(ability) = self.w4cmass_watch_ability(src, trigger, e) {
+                    self.w4cmass.attack_watch.push((src, ability, p, turn, subtypes));
+                }
             }
             W4cMassEffect::ChooseCreatureType => {
                 self.w4cmass.asked = Some(src);
@@ -159,7 +219,8 @@ impl Game {
             W4cMassTest::Power(c, n) => compare(self.power(x), c, n),
             W4cMassTest::Toughness(c, n) => compare(self.toughness(x), c, n),
             W4cMassTest::ManaValue(c, n) => compare(self.w4cmass_mana_value(x), c, n),
-            W4cMassTest::NotSource => x != item.source,
+            // A source that left and came back is another object (CR 400.7).
+            W4cMassTest::NotSource => x != item.source || !self.still_same_source(item),
             W4cMassTest::NotReturned(slot) => self.w4cmass_returned(item, slot).is_some_and(|c| c != x),
             W4cMassTest::NotEnteredThisTurn => self.obj(x).entered_turn != self.turn,
             W4cMassTest::NamedLikeSlot(slot) => Game::slot_object(item, legal, slot).is_some_and(|y| {
@@ -170,11 +231,13 @@ impl Game {
                 .w4cmass
                 .chosen_color
                 .is_some_and(|c| self.colors_of(x)[c as usize]),
-            W4cMassTest::NotChosenType => self
-                .w4cmass
-                .chosen_type
-                .as_ref()
-                .is_some_and(|s| s.is_empty() || !self.has_subtype(x, s)),
+            W4cMassTest::NotChosenType => self.w4cmass.chosen_type.as_ref().is_some_and(|s| {
+                if s.is_empty() {
+                    !self.w4cmass_every_type(x) // else it has the type named, whichever it is
+                } else {
+                    !self.has_subtype(x, s)
+                }
+            }),
             W4cMassTest::ChosenParity => self
                 .w4cmass
                 .chosen_odd
@@ -218,9 +281,14 @@ impl Game {
 
     /// The mana value of `x` now: X is 0 off the stack, a token that isn't a copy has no mana cost,
     /// and a permanent with its back face up has its front face's (CR 202.3b, 202.3d) unless it's a
-    /// modal double-faced card.
+    /// modal double-faced card. A prototyped permanent has its prototype cost (CR 719.3b).
     pub(super) fn w4cmass_mana_value(&self, x: ObjId) -> i32 {
         let o = self.obj(x);
+        if o.zone == Zone::Battlefield && o.prototyped {
+            if let Some((cost, ..)) = self.def_of(x).mana_ext.prototype {
+                return cost.mana_value() as i32;
+            }
+        }
         let front = &self.defs[o.def];
         let d = if o.zone == Zone::Battlefield && o.transformed && !front.modal_back {
             front
@@ -258,16 +326,17 @@ impl Game {
             match act {
                 W4cMassAct::Destroy => {
                     let doomed = self.w4cmass_not_saved(now, true, stripped);
-                    self.w4cmass_leave(doomed, Zone::Graveyard);
+                    self.w4cmass_destroy(doomed);
                 }
                 W4cMassAct::DestroyNoRegeneration => {
                     let doomed = self.w4cmass_not_saved(now, false, stripped);
-                    self.w4cmass_leave(doomed, Zone::Graveyard);
+                    self.w4cmass_destroy(doomed);
                 }
                 W4cMassAct::Exile => self.w4cmass_leave(now, Zone::Exile),
                 W4cMassAct::ExileUntilSourceLeaves => {
-                    // CR 610.3c: if the source already left, nothing is exiled.
-                    if self.obj(src).zone == Zone::Battlefield {
+                    // CR 610.3b: if the source already left, nothing is exiled, even if its card
+                    // is back as a new object (CR 400.7).
+                    if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
                         let cards: Vec<ObjId> = now.iter().copied().filter(|&x| !self.is_token(x)).collect();
                         let zcc = self.obj(src).zcc;
                         self.w4cmass_leave(now, Zone::Exile);
@@ -352,16 +421,20 @@ impl Game {
                         self.counter_put_on(x);
                     }
                 }
-                W4cMassAct::GainControlUntilEot | W4cMassAct::GainControl => {
+                W4cMassAct::GainControl => {
+                    for x in now {
+                        self.w4cmass_control_for_good(x);
+                        self.lppd_give_control(x, p);
+                    }
+                }
+                W4cMassAct::GainControlUntilEot => {
                     let turn = self.turn;
                     for x in now {
                         let (before, zcc) = (self.obj(x).controller, self.obj(x).zcc);
                         if before == p {
                             continue;
                         }
-                        if act == W4cMassAct::GainControlUntilEot {
-                            self.control_until_eot.push((x, zcc, before));
-                        }
+                        self.control_until_eot.push((x, zcc, before));
                         let o = self.obj_mut(x);
                         o.controller = p;
                         o.since_turn = turn; // CR 302.6
@@ -390,6 +463,32 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// `x` is about to be controlled by someone for good, perhaps by its controller now: no older
+    /// effect takes it away again (CR 613.7).
+    fn w4cmass_control_for_good(&mut self, x: ObjId) {
+        self.control_until_eot.retain(|e| e.0 != x);
+        self.control_until_your_next_turn.retain(|e| e.0 != x);
+        self.control_while.retain(|e| e.0 != x);
+        self.control_while_shielded.retain(|e| e.0 != x);
+        self.lppa.control_while_on_battlefield.retain(|e| e.0 != x);
+        let zcc = self.obj(x).zcc;
+        for &a in &self.battlefield {
+            if self.def_of(a).controls_enchanted && self.obj(a).attached_to == Some((x, zcc)) {
+                let older = (a, self.obj(a).zcc, x, zcc);
+                if !self.w4cmass.outranked.contains(&older) {
+                    self.w4cmass.outranked.push(older);
+                }
+            }
+        }
+    }
+
+    /// Whether the Aura `a` ("You control enchanted creature") is overridden for `x` by a later
+    /// control effect without a duration.
+    pub(super) fn w4cmass_outranks(&self, a: ObjId, x: ObjId) -> bool {
+        let pair = (a, self.obj(a).zcc, x, self.obj(x).zcc);
+        self.w4cmass.outranked.contains(&pair)
     }
 
     fn w4cmass_until_eot(&mut self, x: ObjId, power: i32, toughness: i32, keywords: Keywords) {
@@ -424,7 +523,15 @@ impl Game {
 
     // ---- leaving together ----
 
-    /// Moves every permanent of `set` to `to` at the same time. The engine moves one at a time, so
+    /// Destroys every permanent of `set` at the same time; what could save one was looked at already.
+    fn w4cmass_destroy(&mut self, set: Vec<ObjId>) {
+        self.w4cmass.destroying = true;
+        self.w4cmass_leave(set, Zone::Graveyard);
+        self.w4cmass.destroying = false;
+    }
+
+    /// Moves every permanent of `set` to `to` at the same time. To the graveyard that's no
+    /// destruction by itself (a sacrifice isn't one, CR 701.21a): see `w4cmass_destroy`. The engine moves one at a time, so
     /// the ones whose going would change how the others go (their statics and replacement effects)
     /// go last, and a trigger-holder that already went still gets the triggers for the ones after it:
     /// the same move is made on a copy of the game from before anything left, and the triggers that
@@ -493,7 +600,7 @@ impl Game {
         } else {
             self.move_to(x, to);
         }
-        if to == Zone::Graveyard {
+        if self.w4cmass.destroying {
             self.fire_destroyed_by_opponent(x, before);
         }
     }
@@ -605,15 +712,122 @@ impl Game {
             .iter()
             .copied()
             .partition(|&c| self.def_of(c).aura && !self.types_of(c).creature);
-        if !auras.is_empty() {
-            // Their controller chooses what each enters attached to, then all enter together.
-            return self.lpt_graveyard_permanents_enter(auras, others, Vec::new(), false);
+        self.w4cmass_return(W4cMassReturning {
+            player: p,
+            how,
+            asked: None,
+            auras,
+            others,
+            chosen: Vec::new(),
+        });
+    }
+
+    /// Asks what the next Aura will enchant; once all are answered, every card enters together. An
+    /// Aura with nothing to enchant stays where it is (CR 303.4g).
+    fn w4cmass_return(&mut self, mut r: W4cMassReturning) {
+        let p = r.player;
+        while !r.auras.is_empty() {
+            let aura = r.auras.remove(0);
+            if self.w4cmass_aura_hosts(p, aura, &r.others).is_empty() {
+                continue;
+            }
+            let on_objects = r.chosen.iter().filter_map(|&(a, to)| match to {
+                Chosen::Object(x, zcc) => Some((a, x, zcc)),
+                Chosen::Player(_) => None,
+            });
+            let ask = Decision::GraveyardAuraEntersAttachedTo {
+                aura,
+                auras: r.auras.clone(),
+                others: r.others.clone(),
+                chosen: on_objects.collect(),
+                creatures_only: false,
+            };
+            r.asked = Some(aura);
+            self.w4cmass.returning = Some(r);
+            self.ask(p, ask);
+            return;
         }
-        let entered = self.w4cmass_enter(others, p, how.tapped);
-        if how.haste {
+        let mut cards = r.others;
+        cards.extend(r.chosen.iter().map(|c| c.0));
+        let entered = self.w4cmass_enter(cards, p, r.how.tapped);
+        for (aura, to) in r.chosen {
+            if !entered.contains(&aura) {
+                continue;
+            }
+            match to {
+                Chosen::Player(q) => self.obj_mut(aura).enchanted_player = Some(q),
+                Chosen::Object(c, _) if self.def_of(aura).reanimating_aura => {
+                    // Animate Dead: its enters trigger, done at once as when it's cast.
+                    self.reanimate_attach(aura, c, p);
+                    if self.obj(aura).attached_to.is_none() {
+                        self.move_to(aura, Zone::Graveyard); // it enchants nothing (CR 704.5m)
+                    }
+                }
+                Chosen::Object(x, zcc) => self.obj_mut(aura).attached_to = Some((x, zcc)),
+            }
+        }
+        if r.how.haste {
             for c in entered {
                 self.w4cmass_until_eot(c, 0, 0, Keywords::HASTE);
             }
+        }
+    }
+
+    /// What the Aura card `aura` could enchant as it enters under `p`'s control (CR 303.4f), as
+    /// answers: permanents, for Animate Dead and its like creature cards in graveyards, and
+    /// players. It targets nothing, so hexproof doesn't matter; protection does. `entering`, the
+    /// cards entering with it, can't be chosen.
+    fn w4cmass_aura_hosts(&self, p: PlayerId, aura: ObjId, entering: &[ObjId]) -> Vec<Action> {
+        let d = self.def_of(aura);
+        let Some(f) = d.spell.as_ref().and_then(|s| s.targets.first()).copied() else {
+            return Vec::new();
+        };
+        let everyone = || std::iter::once(p).chain(self.opponents(p));
+        if d.reanimating_aura {
+            let f = Filter {
+                triggering: true, // not targeting
+                ..f
+            };
+            return everyone()
+                .flat_map(|q| self.players[q].graveyard.iter().copied())
+                .filter(|&c| c != aura && !entering.contains(&c) && self.target_ok(&f, p, Target::Object(c)))
+                .map(Action::Pick)
+                .collect();
+        }
+        let hosts = self.aura_hosts(aura, p).into_iter().map(Action::Pick);
+        let players = everyone().filter(|&q| {
+            f.players
+                && Game::controller_ok(f.controller, p, q)
+                && self.player_protected_until[q].is_none_or(|until| self.turn >= until)
+                && !self.lpl_player_protected(q, p)
+                && !(self.grpd.on && self.grpd_player_protected(q, p))
+        });
+        hosts.chain(players.map(Action::ChoosePlayer)).collect()
+    }
+
+    /// The answers to this lane's question about `aura`, or `None` if it isn't this lane's.
+    pub(super) fn w4cmass_aura_answers(&self, aura: ObjId) -> Option<Vec<Action>> {
+        let r = self.w4cmass.returning.as_ref()?;
+        (r.asked == Some(aura)).then(|| self.w4cmass_aura_hosts(r.player, aura, &r.others))
+    }
+
+    /// What an Aura will enchant was chosen. Returns whether it was this lane's question.
+    pub(super) fn w4cmass_aura_answered(&mut self, d: &Decision, a: Action) -> bool {
+        let Decision::GraveyardAuraEntersAttachedTo { aura, .. } = d else {
+            return false;
+        };
+        let to = match a {
+            Action::Pick(x) => Chosen::Object(x, self.obj(x).zcc),
+            Action::ChoosePlayer(q) => Chosen::Player(q),
+            _ => return false,
+        };
+        match self.w4cmass.returning.take() {
+            Some(mut r) if r.asked == Some(*aura) => {
+                r.chosen.push((*aura, to));
+                self.w4cmass_return(r);
+                true
+            }
+            _ => false,
         }
     }
 
@@ -650,12 +864,15 @@ impl Game {
         };
         let pre = (cards.len() > 1 && cards.iter().any(|&c| watches(self, c))).then(|| self.clone());
         let mut entered = Vec::new();
+        let mut had = Vec::new();
         for &c in &cards {
             if enter(self, c) {
                 entered.push(c);
+                had.push(self.w4cmass_enters_abilities(c));
             }
         }
         self.entered_together(&entered);
+        self.w4cmass_gained_enters(&entered, had);
         let Some(pre) = pre else { return entered };
         for (i, &x) in entered.iter().enumerate() {
             let later: Vec<ObjId> = entered[i + 1..]
@@ -703,28 +920,105 @@ impl Game {
         entered
     }
 
-    // ---- choices ----
+    /// The "when this enters" abilities `x` has now, with their trigger numbers.
+    fn w4cmass_enters_abilities(&self, x: ObjId) -> Vec<(usize, Ability)> {
+        let triggers = self.def_of(x).triggers.iter().enumerate();
+        triggers
+            .filter(|(_, t)| t.when == When::Enters)
+            .map(|(n, t)| (n, t.ability.clone()))
+            .collect()
+    }
 
-    /// Every creature type a creature on the battlefield has, then "" for a type none of them has
-    /// (any other type does exactly the same).
-    fn w4cmass_creature_types(&self) -> Vec<String> {
-        let mut options: Vec<String> = Vec::new();
-        for &x in &self.battlefield {
-            if !self.types_of(x).creature {
+    /// `entered` came together from graveyards, one after another in this order; `had` are the "when
+    /// this enters" abilities each had as it did. One that a later one gives it (two Slivers)
+    /// triggers too: all of them were there as they entered (CR 603.6a). Only a lane whose permanents
+    /// give others triggered abilities changes a definition this way.
+    fn w4cmass_gained_enters(&mut self, entered: &[ObjId], had: Vec<Vec<(usize, Ability)>>) {
+        for (&x, mut had) in entered.iter().zip(had) {
+            if self.obj(x).zone != Zone::Battlefield {
                 continue;
             }
-            let o = self.obj(x);
-            let printed = self.def_of(x).subtypes.iter().map(|s| s.as_str());
-            let more = o.extra_subtypes.iter().map(|s| s as &str);
-            let changed = self.type_changes(x).flat_map(|c| c.subtypes.iter().copied());
-            for s in printed.chain(more).chain(changed) {
-                if !NONCREATURE_SUBTYPES.contains(&s) && !options.iter().any(|t| t == s) {
-                    options.push(s.to_string());
+            let mut gained = Vec::new();
+            for (n, ability) in self.w4cmass_enters_abilities(x) {
+                match had.iter().position(|h| h.1 == ability) {
+                    Some(k) => drop(had.remove(k)),
+                    None => gained.push(n),
                 }
             }
+            if gained.is_empty() {
+                continue;
+            }
+            // Found on a copy in which it enters with all of them there, so that what stops or
+            // repeats such triggers does so here too.
+            let mut g = self.clone();
+            let known = g.triggered.len();
+            let owner = g.obj(x).owner;
+            g.lpjn.not_created = true; // not to be asked about again
+            g.zone_triggers(x, Zone::Graveyard, Zone::Battlefield, owner);
+            let its = |t: &&StackItem| {
+                t.source == x && matches!(t.kind, StackKind::Trigger(n) if gained.contains(&n))
+            };
+            self.triggered
+                .extend(g.triggered.iter().skip(known).filter(its).cloned());
         }
-        options.sort();
-        options.truncate(254);
+    }
+
+    // ---- choices ----
+
+    /// Whether `x` is every creature type (changeling, Maskwood Nexus, "all creature types").
+    fn w4cmass_every_type(&self, x: ObjId) -> bool {
+        self.has_subtype(x, ANY_OTHER_TYPE)
+    }
+
+    /// Every creature type a creature on the battlefield has, whatever gives it, then "" for any
+    /// other type (they all do the same: only what is every creature type has it). A creature that
+    /// is every type adds only its printed ones.
+    fn w4cmass_creature_types(&self) -> Vec<String> {
+        let creatures: Vec<(ObjId, bool)> = self
+            .battlefield
+            .iter()
+            .filter(|&&x| self.types_of(x).creature)
+            .map(|&x| (x, self.w4cmass_every_type(x)))
+            .collect();
+        // Every type a card or an effect names, then only those `has_subtype` finds.
+        let mut known: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+        known.extend(["Citizen", "Detective", "Elemental", "Spirit"]); // named in `has_base_subtype`
+        for d in self.defs.iter() {
+            if d.types.creature || !d.types.planeswalker {
+                known.extend(d.subtypes.iter().map(|s| s.as_str()));
+            }
+            known.extend(d.statics.iter().filter_map(|s| s.subtype));
+            known.extend(d.stages.iter().flat_map(|s| s.subtypes.iter().copied()));
+            known.extend(d.lp_b.equipped_subtype);
+        }
+        for &(x, _) in &creatures {
+            let o = self.obj(x);
+            known.extend(o.extra_subtypes.iter().copied());
+            known.extend(o.subtype_override);
+            known.extend(o.eot_subtype.map(|e| e.1));
+            known.extend(o.chosen_type.as_deref());
+            known.extend(self.eot_creature(x).map(|e| e.3));
+            known.extend(self.attached_creature_type(x));
+            for c in self.type_changes(x) {
+                known.extend(c.subtypes.iter().copied());
+                known.extend(c.creature_form);
+            }
+        }
+        let has = |x: ObjId, every: bool, s: &str| {
+            if every {
+                self.def_of(x).subtypes.iter().any(|t| t == s)
+            } else {
+                self.has_subtype(x, s)
+            }
+        };
+        let mut options: Vec<String> = known
+            .into_iter()
+            .filter(|&s| !s.is_empty())
+            .filter(|&s| !NONCREATURE_SUBTYPES.contains(&s) && !MORE_NONCREATURE_SUBTYPES.contains(&s))
+            .filter(|&s| creatures.iter().any(|&(x, every)| has(x, every, s)))
+            .take(254)
+            .map(String::from)
+            .collect();
         options.push(String::new());
         options
     }
@@ -752,20 +1046,30 @@ impl Game {
     pub(super) fn w4cmass_attackers_declared(&mut self) {
         let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
         let turn = self.turn;
-        for (source, n, controller, t, subtypes) in self.w4cmass.attack_watch.clone() {
+        for (source, ability, controller, t, subtypes) in self.w4cmass.attack_watch.clone() {
             if t != turn || self.has_left(controller) {
                 continue;
             }
             for &a in &attackers {
                 if subtypes.iter().any(|s| self.has_subtype(a, s)) {
-                    self.triggered.push(StackItem {
-                        kind: StackKind::Trigger(n),
-                        extra: Some(a),
-                        ..Game::casting(source, controller)
-                    });
+                    // It resolves as written, whatever the source is by then (CR 603.7e).
+                    self.lpp_push_trigger(source, controller, ability.clone(), Some(a));
                 }
             }
         }
+    }
+
+    /// The ability `WatchAttacks` `e` waits with: trigger number `trigger` of the card that says so.
+    /// That's the source, unless it was a copy and has left since.
+    fn w4cmass_watch_ability(&self, src: ObjId, trigger: usize, e: W4cMassEffect) -> Option<Ability> {
+        let find = |d: &CardDef| {
+            let says = |t: &crate::effect::Trigger| t.ability.effects.contains(&Effect::LaneW4cMass(e));
+            if !d.triggers.iter().any(says) {
+                return None;
+            }
+            d.triggers.get(trigger).map(|t| t.ability.clone())
+        };
+        find(self.def_of(src)).or_else(|| self.defs.iter().find_map(find))
     }
 
     /// Cascade (CR 702.85a) for a spell with {X} in its cost: on the stack X is the number chosen,
@@ -796,6 +1100,47 @@ impl Game {
             self.free_casts.push(c);
             self.free_caster = p;
             self.free_casts_to_bottom = true;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::Color;
+
+    /// Karmic Justice's event: a mass destruction is one, permanents sacrificed together aren't
+    /// (CR 701.21a).
+    #[test]
+    fn only_a_mass_destruction_counts_as_destroying() {
+        for destroys in [false, true] {
+            let mut land = CardDef::basic_land("Plains", Color::White);
+            land.triggers.push(crate::effect::Trigger {
+                when: When::OpponentDestroysYourNoncreature,
+                ability: Ability::default(),
+            });
+            let mut g = Game::empty(Arc::new(vec![land]), 1, 0);
+            let source = g.add_card(0, 0, Zone::Battlefield);
+            let watcher = g.add_card(1, 0, Zone::Battlefield);
+            let set: Vec<ObjId> = (0..2).map(|_| g.add_card(1, 0, Zone::Battlefield)).collect();
+            let item = Game::casting(source, 0);
+            g.resolving = Some(Resolving {
+                item: item.clone(),
+                legal: Vec::new(),
+                remaining: Default::default(),
+                acts: true,
+            });
+            g.triggered.clear();
+            if destroys {
+                g.w4cmass_acts(&item, &[], set.clone(), &[W4cMassAct::Destroy]);
+            } else {
+                g.w4cmass_leave(set.clone(), Zone::Graveyard);
+            }
+            assert!(set.iter().all(|&x| g.obj(x).zone == Zone::Graveyard));
+            let seen = g.triggered.iter().filter(|t| t.source == watcher).count();
+            assert_eq!(seen, if destroys { 2 } else { 0 });
         }
     }
 }
