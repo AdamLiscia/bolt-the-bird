@@ -585,6 +585,58 @@ fn observed_stasis_takes_a_blocker_out_of_combat() {
     assert_eq!(g.objects[angel.0 as usize].damage, 0);
 }
 
+/// At 4 seats: the enchanted attacker deals no damage and is dealt none, what blocked it is still a
+/// blocking creature (CR 509.1g), and the other attacker goes on.
+#[test]
+fn observed_stasis_takes_an_attacker_out_of_combat() {
+    let mut g = multi(4);
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let other = put(&mut g, 1, "Grizzly Bears");
+    let bird = put(&mut g, 0, "Serra Angel"); // it can block a flier
+    advance(&mut g, |g| g.active == 1);
+    let stasis = hand(&mut g, 0, "Observed Stasis");
+    attack_players(&mut g, &[(angel, 0), (other, 2)]);
+    let mut guard = 0;
+    while !(g.step == Step::DeclareBlockers && g.pending == Pending::Priority(0)) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        let block = Action::Block {
+            blocker: bird,
+            attacker: angel,
+        };
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) if g.legal_actions().contains(&block) => block,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(&mut g, a);
+    }
+    assert!(g.combat.as_ref().unwrap().is_blocking(bird));
+    act(&mut g, Action::Cast(stasis));
+    let mut answer = pick(vec![Target::Object(angel)]);
+    while zone(&g, stasis) != Zone::Battlefield {
+        guard += 1;
+        assert!(guard < 100, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => answer(&g),
+        };
+        act(&mut g, a);
+    }
+    let combat = g.combat.as_ref().expect("in combat");
+    assert_eq!(combat.attackers, [other]);
+    assert!(combat.is_blocking(bird), "still a blocking creature");
+    to_main2(&mut g);
+    assert_eq!(life(&g), [40, 40, 38, 40]);
+    for x in [bear, bird, angel] {
+        assert_eq!(
+            (zone(&g, x), g.objects[x.0 as usize].damage),
+            (Zone::Battlefield, 0)
+        );
+    }
+}
+
 fn advance_to_blocks(g: &mut Game) {
     while !matches!(g.pending, Pending::DeclareBlockers(_)) {
         act(g, Action::PassPriority);
@@ -630,6 +682,37 @@ fn shriekwood_devourer_untaps_up_to_the_greatest_power() {
         attack(&mut g, &[bear, tree], 1, answer);
         assert_eq!(lands(&g, 0, true), if stop { 12 } else { 12 - 7 });
     }
+}
+
+#[test]
+fn shriekwood_devourer_untaps_any_players_lands() {
+    let mut g = multi(4);
+    let tree = put(&mut g, 0, "Shriekwood Devourer");
+    let land = |g: &Game, p: usize, n: usize| -> Vec<ObjId> {
+        let lands = g.permanents(p).filter(|&x| g.types_of(x).land);
+        lands.take(n).collect()
+    };
+    let (mine, theirs) = (land(&g, 0, 2), land(&g, 2, 3));
+    for &l in mine.iter().chain(&theirs) {
+        g.objects[l.0 as usize].tapped = true;
+    }
+    let want = theirs[1];
+    let mut asked = 0;
+    attack(&mut g, &[tree], 1, |g| {
+        if !matches!(g.decision, Some(Decision::UntapLandsUpTo { .. })) {
+            return first(g);
+        }
+        asked += 1;
+        if asked == 1 {
+            assert_eq!(g.pending, Pending::Decide(0));
+            assert_eq!(g.legal_actions().len(), 2 + 3 + 1, "each tapped land, or no more");
+            return Action::Pick(want);
+        }
+        Action::No
+    });
+    assert_eq!(asked, 2);
+    assert!(!g.objects[want.0 as usize].tapped);
+    assert_eq!((lands(&g, 0, true), lands(&g, 2, true)), (2, 2));
 }
 
 #[test]
@@ -837,6 +920,25 @@ fn hobgoblin_bandit_lord_counts_goblins_that_entered() {
     play(&mut g, "Elvish Mystic", first);
     activate(&mut g, lord, 0, pick(vec![SEAT2]));
     assert_eq!(moved(&g), vec![0, 0, -3, 0]);
+}
+
+/// CR 707.5, 614.12: a clone enters as the copy, and Titan of Littjara as the chosen type.
+#[test]
+fn hobgoblin_bandit_lord_counts_what_entered_as_a_goblin() {
+    let mut g = game_with(4, 10);
+    let lord = put(&mut g, 0, "Hobgoblin Bandit Lord");
+    let goblin = put(&mut g, 0, "Goblin Electromancer"); // there before
+    let image = play(&mut g, "Phantasmal Image", choose(vec![], vec![goblin]));
+    assert!(g.has_subtype(image, "Goblin"));
+    let titan = play(&mut g, "Titan of Littjara", |g| {
+        match g.creature_type_options().iter().position(|t| t == "Goblin") {
+            Some(n) => Action::Mode(n as u8),
+            None => no_or_first(g),
+        }
+    });
+    assert!(g.has_subtype(titan, "Goblin"));
+    activate(&mut g, lord, 0, pick(vec![SEAT2]));
+    assert_eq!(moved(&g), vec![0, 0, -2, 0]);
 }
 
 #[test]

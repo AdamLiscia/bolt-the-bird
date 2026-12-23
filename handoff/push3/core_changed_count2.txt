@@ -1,0 +1,7 @@
+# Lane count2 (push 4 core): live cards whose behaviour changes.
+# A player who concedes when asked for Victimize's required sacrifice no longer makes the next optional "you may sacrifice another creature" required.
+Victimize	its required sacrifice ends if the player concedes at the question
+# Search only (`determinize`): a card whose trigger waits for its controller's next upkeep keeps its identity while it's in a hidden zone, as emblems' and links' cards do. The game itself doesn't change.
+Pact of Negation	determinized games keep the card while its upkeep trigger waits
+Summoner's Pact	determinized games keep the card while its upkeep trigger waits
+Casey Jones, Vigilante	determinized games keep the card while its upkeep trigger waits

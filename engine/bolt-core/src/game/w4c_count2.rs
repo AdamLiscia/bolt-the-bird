@@ -392,8 +392,11 @@ impl Game {
         while let Some(k) = &mut self.w4c_count2.picks {
             let n = k.n;
             let Some(q) = k.waiting.pop_front() else {
-                let chosen = std::mem::take(&mut k.chosen);
+                let mut chosen = std::mem::take(&mut k.chosen);
                 self.w4c_count2.picks = None;
+                // A player may have left since they chose: their creatures left with them, and those
+                // they only controlled went back to their owners (CR 800.4a).
+                chosen.retain(|&(q, c)| self.obj(c).zone == Zone::Battlefield && self.obj(c).controller == q);
                 for &(_, c) in &chosen {
                     self.move_to(c, Zone::Graveyard);
                 }

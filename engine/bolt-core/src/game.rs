@@ -8392,6 +8392,9 @@ impl Game {
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
+        // Triggers waiting for an upkeep (Pact of Negation; Vanish into Memory, game/w4c_count2.rs).
+        pinned.extend(self.delayed_next_upkeep.iter().map(|e| e.0));
+        pinned.extend(self.w4c_count2.returns.iter().map(|r| r.source));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
         // shown) sees which ones they may pick: those keep their identity, and the rest of each such
         // zone is redealt only within it, so no card there becomes pickable or stops being. Their
@@ -24813,6 +24816,9 @@ impl Game {
                 if extra > 0 {
                     self.add_counters(card, extra); // The Mimeoplasm: the other card's power
                 }
+                if self.w4c_count4.enters {
+                    self.w4c_count4_entered_as(card); // it entered as the copy (game/w4c_count4.rs)
+                }
                 // It entered as the copy: the copied creature's "when this enters" triggers apply.
                 let enters: Vec<usize> = self
                     .def_of(card)
@@ -25372,6 +25378,9 @@ impl Game {
             let o = self.obj_mut(card);
             o.chosen_type = Some(t);
             o.fellowship = n;
+            if self.w4c_count4.enters {
+                self.w4c_count4_entered_as(card); // Titan of Littjara (game/w4c_count4.rs)
+            }
             if self.end_turn {
                 self.end_the_turn();
             } else {
@@ -33914,7 +33923,10 @@ impl Game {
                     }
                 }
             }
-            Effect::UntapLandsUpToChosen(n) => self.ask_untap_lands(item.controller, n),
+            Effect::UntapLandsUpToChosen(n) => {
+                self.w4c_count4.any_lands = false;
+                self.ask_untap_lands(item.controller, n)
+            }
             Effect::EnterTheInfinite => {
                 let p = item.controller;
                 for _ in 0..self.players[p].library.len() {
@@ -41630,6 +41642,8 @@ impl Game {
             if power > 0
                 && self.obj(b).zone == Zone::Battlefield
                 && self.obj(a).zone == Zone::Battlefield
+                && combat.is_blocking(b)
+                && combat.attackers.contains(&a) // not one that left and returned (CR 400.7)
                 && self.deals_damage_now(b, first_strike_step)
             {
                 assigned.push((b, Target::Object(a), power));
