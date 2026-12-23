@@ -125,6 +125,7 @@ impl Game {
                 self.lppa.combat_damage_draws.retain(|e| e.4 != q);
                 self.control_until_your_next_turn.retain(|e| e.3 != q);
                 self.w4cl.kept_until.retain(|e| e.2 != q); // Stilt-Man (game/w4c_control.rs)
+                self.w4c_control_phased_passed(q, to); // CR 702.26n (game/w4c_control.rs)
             }
         }
     }
@@ -310,6 +311,7 @@ impl Game {
         }
         // Temporary control effects (game/w4c_control.rs).
         self.w4c_control_lists_left(who);
+        self.w4c_control_phased_left(who);
         // Control effects end: others' permanents go back to their owners.
         for x in self.battlefield.clone() {
             let o = self.obj(x);

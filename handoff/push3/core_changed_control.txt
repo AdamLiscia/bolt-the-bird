@@ -84,3 +84,19 @@ Treasure Nabber	control: what a player who left had goes to the right player
 Word of Seizing	control: what a player who left had goes to the right player
 Yuffie, Materia Hunter	control: what a player who left had goes to the right player
 Zealous Conscripts	control: what a player who left had goes to the right player
+
+# More than two players, when a player leaves: another player's permanent that phased out under their control phases
+# back in once their next turn would have begun (CR 702.26n); before, it never did.
+Brokers Confluence	control: phases back in after its controller left
+Change of Plans	control: phases back in after its controller left
+Clever Concealment	control: phases back in after its controller left
+Galadriel's Dismissal	control: phases back in after its controller left
+Guardian of Faith	control: phases back in after its controller left
+March of Swirling Mist	control: phases back in after its controller left
+Perch Protection	control: phases back in after its controller left
+Ripples of Potential	control: phases back in after its controller left
+Slip Out the Back	control: phases back in after its controller left
+Talon Gates of Madara	control: phases back in after its controller left
+Teferi's Protection	control: phases back in after its controller left
+Teferi, Master of Time	control: phases back in after its controller left
+Unite the Coalition	control: phases back in after its controller left

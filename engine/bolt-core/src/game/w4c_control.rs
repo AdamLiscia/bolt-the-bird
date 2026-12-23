@@ -869,6 +869,30 @@ impl Game {
         }
     }
 
+    /// Hook of `Game::remove_left_players`, for every game: phased-out permanents a leaving player
+    /// controlled but doesn't own are their owners' now (CR 800.4a; phasing out changes nobody's
+    /// control, CR 702.26d).
+    pub(super) fn w4c_control_phased_left(&mut self, who: &[PlayerId]) {
+        for (x, _) in self.phased_out.clone() {
+            let (now, owner) = (self.obj(x).controller, self.obj(x).owner);
+            if who.contains(&now) && !who.contains(&owner) {
+                let turn = self.turn;
+                let o = self.obj_mut(x);
+                o.controller = owner;
+                o.since_turn = turn; // CR 302.6
+            }
+        }
+    }
+
+    /// Hook of `Game::mpmc_passed_left_seats`, for every game: the turn of `q`, who left, would have
+    /// begun, so what phased out under their control phases in during the next untap step (CR
+    /// 702.26n): `to`'s, whose turn it is instead.
+    pub(super) fn w4c_control_phased_passed(&mut self, q: PlayerId, to: PlayerId) {
+        for e in self.phased_out.iter_mut().filter(|e| e.1 == q) {
+            e.1 = to;
+        }
+    }
+
     // ---- what follows from who controls what ----
 
     /// Looks at who controls what now: "when you lose control of it", "goaded for as long as they
