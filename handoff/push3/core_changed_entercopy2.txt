@@ -24,6 +24,8 @@ Chameleon, Master of Disguise	entercopy2: put onto the battlefield without being
 Altered Ego	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
 Body Double	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
 The Mimeoplasm	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Voq, Torchbearer	entercopy2: put onto the battlefield without being cast (reanimated, blinked) it is asked what it copies; before, it never was
+Dress Down	entercopy2: a creature put onto the battlefield while it's out isn't asked what to copy (CR 614.12)
 Deceptive Frostkite	entercopy2: can't copy what entered at the same time as it (CR 614.12)
 Malleable Impostor	entercopy2: can't copy what entered at the same time as it (CR 614.12)
 Synth Infiltrator	entercopy2: can't copy what entered at the same time as it (CR 614.12)
@@ -45,3 +47,5 @@ Callidus Assassin	entercopy2: can't copy what entered at the same time as it (CR
 #   Flicker, Victimize, the returns at the next end step) still offer a clone what came with it.
 # - Abilities of other permanents that watch what enters see the clone as it was before the choice (Crown of Gondor excepted).
 # - A copied "whenever this or another ... enters" doesn't see its own arrival.
+# - A clone that is cast while Dress Down is out is still asked (`resolve` in game.rs and w3cc_asks_as_cast).
+# - Body Double and the others that copy from a graveyard don't see the cards that left it together with them.

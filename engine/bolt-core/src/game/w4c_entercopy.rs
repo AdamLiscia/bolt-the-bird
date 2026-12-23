@@ -31,6 +31,9 @@ impl Game {
     /// Whether `card`, which entered without being cast, may be a copy of something now. (Not if it's
     /// face down, or was put onto the battlefield as a copy of something else.)
     pub(super) fn w4c_entercopy_asks(&mut self, card: ObjId) -> bool {
+        if self.lpc_dressed_down(card) {
+            return false; // no such ability as it entered (CR 614.12)
+        }
         if self.w3cc_enter_of(card).is_some() {
             return !self.w3cc_enter_options(card).is_empty();
         }
