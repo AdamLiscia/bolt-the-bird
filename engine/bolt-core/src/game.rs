@@ -16394,6 +16394,7 @@ impl Game {
         x: u8,
         phy: Option<u8>,
     ) -> (ManaCost, Option<ObjId>, ObjId, i32) {
+        self.w4c_oneoff2_paying_for(a.foretell); // Niko's mana (game/w4c_oneoff2.rs)
         let uses_self = a.tap || a.sacrifice_self;
         // A sacrificed token (a Treasure) can't also pay the mana.
         let exclude = if uses_self {
@@ -16477,7 +16478,6 @@ impl Game {
         {
             self.become_tapped(v);
         }
-        self.w4c_oneoff2_paying_for(a.foretell); // Niko's mana (game/w4c_oneoff2.rs)
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
         self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)

@@ -127,7 +127,8 @@ impl Game {
         }
     }
 
-    /// The mana being worked out is for an ability that foretells (`foretell`), or isn't.
+    /// The mana being worked out is for an ability that foretells (`foretell`), or isn't. Every bill of
+    /// an ability says so (`activation_bill`), and the list of legal actions for each ability.
     pub(super) fn w4c_oneoff2_paying_for(&self, foretell: bool) {
         self.w4c_oneoff2.foretelling.set(foretell.then_some(0));
     }
