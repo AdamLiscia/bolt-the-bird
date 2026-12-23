@@ -2505,6 +2505,33 @@ fn nettling_nuisance_gives_the_player_it_hits_a_goaded_pirate() {
     }
 }
 
+/// The hit that puts a player out of the game: they've left when the ability resolves, so nobody creates a
+/// Pirate (CR 800.4b). With two players the game is over.
+#[test]
+fn nettling_nuisance_gives_nothing_to_a_player_who_has_left() {
+    for (seats, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(seats);
+        let n = put(&mut g, 0, "Nettling Nuisance");
+        g.players[q].life = 3;
+        attack_with(&mut g, &[n], q, first);
+        let mut guard = 0;
+        while !g.is_over() && !(g.step == Step::Main2 && g.items.is_empty()) {
+            guard += 1;
+            assert!(guard < 300, "stuck at {:?}", g.pending);
+            let l = g.legal_actions();
+            let quiet = [Action::FinishBlocks, Action::PassPriority];
+            act(&mut g, quiet.into_iter().find(|a| l.contains(a)).unwrap_or(l[0]));
+        }
+        assert_eq!(g.is_over(), seats == 2);
+        if seats > 2 {
+            assert!(g.has_left(q));
+        }
+        for p in 0..seats {
+            assert!(tokens(&g, p, "Pirate").is_empty(), "seat {p} of {seats}");
+        }
+    }
+}
+
 #[test]
 fn nettling_nuisance_triggers_for_each_player_hit_and_only_for_faeries() {
     let mut g = multi(4);
