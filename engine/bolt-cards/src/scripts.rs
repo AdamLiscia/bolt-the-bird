@@ -4522,6 +4522,8 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_u20::script(name))
         .or_else(|| w4_c_restrict::script(name))
         .or_else(|| w4_c_restrict2::script(name))
+        .or_else(|| w4_c_actcost::script(name))
+        .or_else(|| w4_c_actcost2::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4988,6 +4990,10 @@ mod w4_c_restrict;
 pub use w4_c_restrict::W4_C_RESTRICT_SCRIPTED;
 mod w4_c_restrict2;
 pub use w4_c_restrict2::W4_C_RESTRICT2_SCRIPTED;
+mod w4_c_actcost;
+pub use w4_c_actcost::W4_C_ACTCOST_SCRIPTED;
+mod w4_c_actcost2;
+pub use w4_c_actcost2::W4_C_ACTCOST2_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -8907,6 +8913,8 @@ mod one_script_per_card {
             ("w4_u20", W4_U20_SCRIPTED),
             ("w4_c_restrict", W4_C_RESTRICT_SCRIPTED),
             ("w4_c_restrict2", W4_C_RESTRICT2_SCRIPTED),
+            ("w4_c_actcost", W4_C_ACTCOST_SCRIPTED),
+            ("w4_c_actcost2", W4_C_ACTCOST2_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),
