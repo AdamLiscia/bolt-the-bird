@@ -1381,7 +1381,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["At the beginning of your upkeep, you lose 1 life and create a 1/1 blue and black Faerie creature token with flying."],
             |d, t| {
                 let effects =
-                    vec![Effect::LoseLife { who: Who::You, n: 1 }, Effect::CreateToken { who: Who::You, def: t.faerie, n: 1 }];
+                    vec![Effect::LoseLife { who: Who::You, n: 1 }, Effect::CreateToken { who: Who::You, def: t.faerie_ub, n: 1 }];
                 // The engine's 1/1 flying Faerie token (token colors aren't modeled).
                 on(d, When::Upkeep { your_turn_only: true }, vec![], effects);
             },
@@ -2384,7 +2384,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Sharding Sphinx" => s(
             &["Whenever an artifact creature you control deals combat damage to a player, you may create a 1/1 blue Thopter artifact creature token with flying."],
             |d, t| {
-                let thopter = Effect::CreateToken { who: Who::You, def: t.thopter, n: 1 };
+                let thopter = Effect::CreateToken { who: Who::You, def: t.grown("thopter_1_1_blue_artifact_flying"), n: 1 };
                 may(d, When::YourArtifactCreatureDealsCombatDamageToPlayer, vec![], vec![thopter]);
             },
         ),
