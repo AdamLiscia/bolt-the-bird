@@ -4500,6 +4500,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_p4::script(name))
         .or_else(|| w4_c_reveal::script(name))
         .or_else(|| w4_c_looks2::script(name))
+        .or_else(|| w4_c_toplib::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4961,6 +4962,8 @@ mod w4_c_reveal;
 pub use w4_c_reveal::W4_C_REVEAL_SCRIPTED;
 mod w4_c_looks2;
 pub use w4_c_looks2::W4_C_LOOKS2_SCRIPTED;
+mod w4_c_toplib;
+pub use w4_c_toplib::W4_C_TOPLIB_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -8867,6 +8870,7 @@ mod one_script_per_card {
             ("w4_c_p4", W4_C_P4_SCRIPTED),
             ("w4_c_reveal", W4_C_REVEAL_SCRIPTED),
             ("w4_c_looks2", W4_C_LOOKS2_SCRIPTED),
+            ("w4_c_toplib", W4_C_TOPLIB_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),

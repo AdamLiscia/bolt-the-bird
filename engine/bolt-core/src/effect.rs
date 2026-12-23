@@ -4196,6 +4196,8 @@ pub enum Effect {
     LaneW4cReveal(crate::game::w4c_reveal::W4cRevealEffect),
     /// Push 4, lane looks2: what goes with a look at the top cards, game/w4c_looks2.rs.
     LaneW4cLooks2(crate::game::w4c_looks2::W4cLooks2Effect),
+    /// Push 4, lane toplib: game/w4c_toplib.rs.
+    LaneW4cToplib(crate::game::w4c_toplib::W4cToplibEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5072,6 +5074,9 @@ pub enum Scale {
     W3cA(&'static crate::game::w3c_a::W3cACount),
     /// Core lane H: "for each [kind] counter on" the source.
     W3cHPerCounterOnSource(W3cHKinds),
+    /// Push 4, lane toplib: lands on the battlefield with the same name as the card exiled with the
+    /// source (Strata Scythe; game/w4c_toplib.rs).
+    W4cToplibLandsNamedAsImprinted,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5270,6 +5275,8 @@ pub enum Pick {
     /// Push 4, lane p4: the cards the look in progress offers; which question it is
     /// (game/w4c_p4.rs).
     W4cP4(crate::game::w4c_p4::W4cP4Ask),
+    /// Push 4, lane toplib: what the question allows (game/w4c_toplib.rs).
+    W4cToplib(crate::game::w4c_toplib::W4cToplibAsk),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6670,6 +6677,9 @@ pub enum When {
     /// Push 4, lane looks2: "Whenever equipped creature attacks", that creature as the triggering
     /// object (Conjurer's Mantle; game/w4c_looks2.rs).
     W4cLooks2EquippedAttacks,
+    /// Push 4, lane toplib: "Whenever an equipped creature you control attacks", for an ability about
+    /// "defending player" (`about`; Nazahn, Revered Bladesmith; game/w4c_toplib.rs).
+    W4cToplibEquippedYouControlAttacks,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

@@ -170842,5 +170842,25 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "117"
+ },
+ {
+  "name": "Technomancer",
+  "mana_cost": "{5}{B}{B}",
+  "cmc": 7.0,
+  "type_line": "Artifact Creature \u2014 Necron Wizard",
+  "oracle_text": "When this creature enters, mill three cards, then return any number of artifact creature cards with total mana value 6 or less from your graveyard to the battlefield.",
+  "power": "5",
+  "toughness": "1",
+  "keywords": [
+   "Mill"
+  ],
+  "colors": [
+   "B"
+  ],
+  "rarity": "rare",
+  "layout": "normal",
+  "loyalty": null,
+  "produced_mana": null,
+  "collector_number": "61"
  }
 ]

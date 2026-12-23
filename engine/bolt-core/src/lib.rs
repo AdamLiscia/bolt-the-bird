@@ -109,6 +109,7 @@ pub use game::w4c_p4::{
     W4cP4Match, W4cP4Rest, W4cP4Take, W4cP4To, W4cP4When, W4cP4Who,
 };
 pub use game::w4c_reveal::W4cRevealEffect;
+pub use game::w4c_toplib::{W4cToplibAsk, W4cToplibEffect};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

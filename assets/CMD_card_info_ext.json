@@ -68524,5 +68524,14 @@
   "types": [
    "Enchantment"
   ]
+ },
+ {
+  "name": "Technomancer",
+  "color": "B",
+  "rarity": "rare",
+  "types": [
+   "Artifact",
+   "Creature"
+  ]
  }
 ]

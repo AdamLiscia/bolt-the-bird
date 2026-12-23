@@ -1377,6 +1377,7 @@ mod tests {
             scripts::W4_C_P4_SCRIPTED,
             scripts::W4_C_REVEAL_SCRIPTED,
             scripts::W4_C_LOOKS2_SCRIPTED,
+            scripts::W4_C_TOPLIB_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
             scripts::W3_C_P_SCRIPTED,

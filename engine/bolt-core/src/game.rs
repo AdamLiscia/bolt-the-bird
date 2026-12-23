@@ -193,6 +193,8 @@ pub mod w4c_p4;
 pub mod w4c_reveal;
 // Push 4, lane looks2: what goes with a look at the top cards (game/w4c_looks2.rs).
 pub mod w4c_looks2;
+// Push 4, lane toplib: library cards looked at, named, found or exiled (game/w4c_toplib.rs).
+pub mod w4c_toplib;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3655,6 +3657,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4, lane p4: game/w4c_p4.rs.
     pub w4p4: w4c_p4::W4cP4State,
+    /// Push 4, lane toplib: game/w4c_toplib.rs.
+    pub w4c_toplib: w4c_toplib::W4cToplibState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4170,6 +4174,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4p4: w4c_p4::W4cP4State::default(),
+            w4c_toplib: w4c_toplib::W4cToplibState::default(),
         }
     }
 
@@ -4379,6 +4384,7 @@ impl Game {
         self.w4c2_note_def(def); // game/w4c_c2.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4p4_note_def(def); // game/w4c_p4.rs
+        self.w4c_toplib_note_def(def); // game/w4c_toplib.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5830,6 +5836,9 @@ impl Game {
                                     .count(),
                             ),
                             Some(Scale::W3cA(c)) => Some(self.w3ca_scale(c, src, id) as usize),
+                            Some(Scale::W4cToplibLandsNamedAsImprinted) => {
+                                Some(self.w4c_toplib_scale(src)) // Strata Scythe (game/w4c_toplib.rs)
+                            }
                             _ => None,
                         };
                         if let Some(n) = scaled {
@@ -17734,6 +17743,9 @@ impl Game {
         if self.w4p4.looks2.on {
             self.w4c_looks2_attacks(c);
         }
+        if self.w4c_toplib.on {
+            self.w4c_toplib_attacks(c); // Nazahn (game/w4c_toplib.rs)
+        }
 
         // "Whenever a [subtype] attacks" (anyone's): the attacker in slot 0.
         for q in self.seats() {
@@ -22511,6 +22523,7 @@ impl Game {
             }
             Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
             Pick::W4cP4(_) => self.w4p4_offered(c), // game/w4c_p4.rs
+            Pick::W4cToplib(_) => self.w4c_toplib_offered(c), // game/w4c_toplib.rs
         }
     }
 
@@ -25828,6 +25841,14 @@ impl Game {
             (Decision::SacrificeAnother { .. }, Action::No) => {
                 self.resolving.as_mut().expect("resolving").remaining.clear();
             }
+            // Push 4, lane toplib (game/w4c_toplib.rs).
+            (
+                Decision::LookPick {
+                    pick: Pick::W4cToplib(_),
+                    ..
+                },
+                a,
+            ) => self.w4c_toplib_picked(a),
             // Push 4, lane p4 (game/w4c_p4.rs).
             (
                 Decision::LookPick {
@@ -35783,6 +35804,7 @@ impl Game {
             Effect::LaneW4cP4(e) => self.w4p4_effect(item, legal, e),
             Effect::LaneW4cReveal(e) => self.w4c_reveal_effect(item, legal, e),
             Effect::LaneW4cLooks2(e) => self.w4c_looks2_effect(item, legal, e),
+            Effect::LaneW4cToplib(e) => self.w4c_toplib_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41413,6 +41435,8 @@ impl Game {
             }
             Step::Main1 => {
                 self.next_main_mana(a);
+                // Scattering Stroke (game/w4c_toplib.rs)
+                self.w4c_toplib_main_begins(a);
                 // CR 714.3b: as your precombat main phase begins, a lore counter on each Saga you control.
                 for id in self.permanents(a).collect::<Vec<_>>() {
                     if self.is_saga(id) {
@@ -41429,6 +41453,8 @@ impl Game {
             }
             Step::Main2 => {
                 self.next_main_mana(a);
+                // Scattering Stroke (game/w4c_toplib.rs)
+                self.w4c_toplib_main_begins(a);
                 self.fire(a, When::PostcombatMainYourTurn, None); // Tymna the Weaver
                 self.give_priority(a);
             }
