@@ -355,6 +355,18 @@ pub fn script(name: &str) -> Option<Script> {
             let target = Filter { creatures: false, ..Filter::ANY };
             on(d, When::Enters, vec![target], vec![damage(2, Recipient::Target(0))]);
         }),
+        "Melded Moxite" => s(
+            &[
+                "When this artifact enters, you may discard a card. If you do, draw two cards.",
+                "{3}, Sacrifice this artifact: Create a tapped 2/2 colorless Robot artifact creature token.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::MayDiscardToDrawN(2)]);
+                let robot = Effect::CreateTokensTapped { def: t.grown("robot_2_2_artifact"), n: 1 };
+                let n = activated(d, "{3}", false, vec![], vec![robot]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -422,4 +434,5 @@ pub const W3_S18_SCRIPTED: &[&str] = &[
     "Swab Goblin",
     "Uncharted Haven",
     "Viashino Pyromancer",
+    "Melded Moxite",
 ];
