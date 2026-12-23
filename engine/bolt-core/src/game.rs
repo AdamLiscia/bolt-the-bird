@@ -12068,8 +12068,8 @@ impl Game {
             }
             // CR 307.1, 302.1, 304.1, 702.8a: only instants and flash ignore sorcery timing.
             let flash_all = self.flash_all(p);
-            // An Omen half from hand, with its own type's timing and targets; an aftermath half
-            // from the graveyard instead.
+            // An Omen half from hand (a commander's from the command zone too, CR 903.8), with its own
+            // type's timing and targets; an aftermath half from the graveyard instead.
             let omen_zone = if def.aftermath {
                 Zone::Graveyard
             } else {
@@ -12077,7 +12077,8 @@ impl Game {
             };
             // A prepare card's spell half is cast only as a copy while it's prepared (game/prepare.rs).
             // A card an effect lets be cast without paying: its half too (game/w4c_freecast.rs).
-            let half_here = self.obj(c).zone == omen_zone || self.w4fc_ok(c, FreeFace::Half);
+            let commander = self.obj(c).zone == Zone::Command && !def.aftermath;
+            let half_here = self.obj(c).zone == omen_zone || commander || self.w4fc_ok(c, FreeFace::Half);
             if let (Some(o), true) = (&def.omen, half_here && !def.prepare.card) {
                 let omen_mode = CastMode {
                     mode: Some(OMEN_MODE),
