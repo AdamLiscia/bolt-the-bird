@@ -482,6 +482,22 @@ fn a_changeling_instant_is_replicated_with_new_targets() {
     }
 }
 
+/// Cast without paying its mana cost, it still has replicate to pay for (CR 118.9d).
+#[test]
+fn a_free_sliver_spell_can_be_replicated() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Hatchery Sliver");
+        put(&mut g, 0, "Omniscience");
+        let c = hand(&mut g, 0, "Galerider Sliver");
+        act(&mut g, Action::Cast(c));
+        times(&mut g, 2, 5); // {U} each, from five Islands: the spell itself is free
+        assert_eq!(untapped_lands(&g, 0), 23, "{n} seats");
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Galerider Sliver").len(), 2);
+    }
+}
+
 // ----------------------------------------------------------------- Firja's Retribution
 
 /// The abilities of `x` that can be activated now.
@@ -512,7 +528,8 @@ fn firjas_retribution_makes_an_angel_and_arms_your_angels() {
         assert!(kw.has(Keywords::FLYING) && kw.has(Keywords::VIGILANCE));
         assert_eq!(g.colors_of(angel), [true, false, false, false, false]);
         assert!(g.has_subtype(angel, "Angel") && g.has_subtype(angel, "Warrior"));
-        assert!(usable(&g, angel).is_empty());
+        g.objects[angel.0 as usize].since_turn = 0;
+        assert!(usable(&g, angel).is_empty(), "nothing before II");
         let small = put(&mut g, q, "Grizzly Bears");
         let equal = put(&mut g, q, "Serra Angel");
         let mine = put(&mut g, 0, "Grizzly Bears");
@@ -577,6 +594,30 @@ fn firjas_angels_compare_the_powers_again() {
         g.objects[bears.0 as usize].counters = 2; // 4/4 now
         settle(&mut g);
         assert_eq!(zone(&g, bears), Zone::Battlefield, "not less than 4 any more");
+    }
+}
+
+/// The Angel gone in response: its power as it last was (CR 608.2h).
+#[test]
+fn firjas_angel_that_died_destroys_with_its_last_power() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let saga = hand(&mut g, 0, "Firja's Retribution");
+        cast_with(&mut g, saga, first);
+        let angel = tokens(&g, 0, "Angel Warrior")[0];
+        let bears = put(&mut g, q, "Grizzly Bears");
+        turn_of(&mut g, 3 + n as u32, 0);
+        settle(&mut g);
+        let k = usable(&g, angel)[0];
+        act(&mut g, Action::Activate(angel, k));
+        act(&mut g, Action::Target(obj(bears)));
+        respond(&mut g, q, "Murder", angel);
+        resolve_top(&mut g);
+        assert!(tokens(&g, 0, "Angel Warrior").is_empty());
+        assert_eq!(zone(&g, bears), Zone::Battlefield);
+        settle(&mut g);
+        assert_eq!(zone(&g, bears), Zone::Graveyard, "{n} seats");
     }
 }
 
@@ -658,6 +699,27 @@ fn aragorn_otherwise_stops_only_the_target() {
             act(&mut g, Action::Target(obj(bears)));
             settle(&mut g);
             assert_eq!(blockers(&mut g, q), [elves], "{n} seats, {monarch:?}");
+        }
+    }
+}
+
+/// Who the monarch is counts as the ability resolves.
+#[test]
+fn aragorn_asks_who_the_monarch_is_on_resolution() {
+    for n in [2, 4] {
+        for (then, now) in [(0, 1), (1, 0)] {
+            let q = far(n);
+            let mut g = multi(n);
+            let c = put(&mut g, 0, "Aragorn, King of Gondor");
+            g.monarch = Some((then, c));
+            let bears = put(&mut g, q, "Grizzly Bears");
+            attack(&mut g, 0, q, c);
+            act(&mut g, Action::No);
+            assert_eq!(g.items.len(), 1);
+            g.monarch = Some((now, c));
+            settle(&mut g);
+            let want = if now == 0 { vec![] } else { vec![bears] };
+            assert_eq!(blockers(&mut g, q), want, "{n} seats, {then} then {now}");
         }
     }
 }
@@ -856,6 +918,83 @@ fn ace_gets_no_counter_if_the_target_is_gone() {
         settle(&mut g);
         assert_eq!(zone(&g, bears), Zone::Graveyard);
         assert_eq!(g.obj(ace).counters, 0, "{n} seats");
+    }
+}
+
+/// Ace gone before the attack trigger resolves: the artifact may still be sacrificed, for nothing.
+#[test]
+fn ace_that_died_gets_no_counter_and_fights_nothing() {
+    for n in [2, 4] {
+        let q = far(n);
+        let mut g = multi(n);
+        let ace = put(&mut g, 0, "Ace, Fearless Rebel");
+        let ring = put(&mut g, 0, "Sol Ring");
+        let bears = put(&mut g, q, "Grizzly Bears");
+        let mut others = Vec::new();
+        for p in (0..n).filter(|&p| p != q) {
+            others.push(put(&mut g, p, "Savannah Lions"));
+        }
+        attack(&mut g, 0, q, ace);
+        respond(&mut g, q, "Lightning Bolt", ace);
+        resolve_top(&mut g);
+        assert_eq!(zone(&g, ace), Zone::Graveyard);
+        run(&mut g, |g| {
+            let at = object_targets(g);
+            assert!(
+                others.iter().all(|x| !at.contains(x)),
+                "still the player Ace attacked"
+            );
+            let l = g.legal_actions();
+            let want = [Action::Pick(ring), Action::Target(obj(bears))];
+            want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+        });
+        assert_eq!(zone(&g, ring), Zone::Graveyard);
+        assert_eq!((g.obj(ace).counters, g.obj(bears).damage), (0, 0), "{n} seats");
+    }
+}
+
+/// The defending player controls no creature: just the counter.
+#[test]
+fn ace_grows_without_a_creature_to_fight() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let ace = put(&mut g, 0, "Ace, Fearless Rebel");
+        let ring = put(&mut g, 0, "Sol Ring");
+        attack(&mut g, 0, far(n), ace);
+        run(&mut g, |g| {
+            assert!(object_targets(g).is_empty());
+            let l = g.legal_actions();
+            let want = [Action::Pick(ring), Action::No];
+            want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+        });
+        assert_eq!((g.obj(ace).counters, g.obj(ace).damage), (1, 0), "{n} seats");
+    }
+}
+
+/// The player Ace attacked has left the game: no other player is the defending player (CR 508.5). With two
+/// players the game would be over.
+#[test]
+fn ace_fights_nobody_elses_creature_when_the_defending_player_has_left() {
+    for q in [1, 2, 3] {
+        let mut g = multi(4);
+        let ace = put(&mut g, 0, "Ace, Fearless Rebel");
+        let ring = put(&mut g, 0, "Sol Ring");
+        let all: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+        attack(&mut g, 0, q, ace);
+        assert_eq!(g.items.len(), 1, "the attack trigger");
+        g.concede(q);
+        assert!(g.has_left(q) && !g.is_over());
+        run(&mut g, |g| {
+            assert!(object_targets(g).is_empty(), "seat {q} has left");
+            let l = g.legal_actions();
+            let want = [Action::Pick(ring), Action::No];
+            want.into_iter().find(|a| l.contains(a)).unwrap_or(l[0])
+        });
+        assert_eq!(zone(&g, ring), Zone::Graveyard);
+        assert_eq!((g.obj(ace).counters, g.obj(ace).damage), (1, 0), "seat {q}");
+        for p in (0..4).filter(|&p| p != q) {
+            assert_eq!(g.obj(all[p]).damage, 0);
+        }
     }
 }
 
