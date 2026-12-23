@@ -7,10 +7,8 @@
 // The Water Crystal: [needs:choice] replacement order on a mill amount (Bruvac the Grandiloquent on the same player)
 // The Darkness Crystal: [needs:other] a target "creature card exiled with" the source, in exile
 // Topography Tracker: [needs:token=Map]
-// Loading Zone: [needs:zone-cast] warp
-// Twinning Staff: [needs:copy] one more copy of a spell, with new targets
+// Loading Zone: [needs:other] core-w4-doublers, the one place that says how many counters are put
 // Donatello: [needs:token=Mutagen]
-// Fear of Sleep Paralysis: [needs:counters] "can't be removed" for stun counters
 #![allow(
     dead_code,
     unused_imports,

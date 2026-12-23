@@ -485,14 +485,10 @@ fn fear_of_sleep_paralysis_and_nesting_grounds() {
         stun(&mut g, from, 1);
         g.objects[from.0 as usize].counters = 1;
         act(&mut g, Action::Activate(grounds, 0));
+        let mut targets = vec![obj(from), obj(to)].into_iter();
         run(&mut g, |g: &Game| {
             assert!(matches!(g.pending, Pending::ChooseTarget(_)), "{:?}", g.decision);
-            let to_first = Action::Target(obj(from));
-            if g.legal_actions().contains(&to_first) {
-                to_first
-            } else {
-                Action::Target(obj(to))
-            }
+            Action::Target(targets.next().expect("two targets"))
         });
         assert_eq!((g.obj(from).counters, g.obj(from).stun), (0, 1));
         assert_eq!((g.obj(to).counters, g.obj(to).stun), (1, 0));

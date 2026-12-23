@@ -8,7 +8,6 @@ pub fn script(name: &str) -> Option<Script> {
     match name {
         "Fear of Sleep Paralysis" => s(
             &[
-                "Flying",
                 "Eerie \u{2014} Whenever this creature or another enchantment you control enters and whenever you fully unlock a Room, tap up to one target creature and put a stun counter on it.",
                 "Stun counters can't be removed from permanents your opponents control.",
             ],
