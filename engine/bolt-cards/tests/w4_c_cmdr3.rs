@@ -523,6 +523,10 @@ fn aminatou_miracle_isnt_impending() {
 
 #[test]
 fn aminatou_miracle_casts_either_half_of_a_room() {
+    // The {4} comes off the chosen half's cost, not both halves' together. CR 709.3a: "Only the chosen
+    // half is evaluated to see if it can be cast." CR 709.3b: "While on the stack, only the
+    // characteristics of the half being cast exist. The other half's characteristics are treated as
+    // though they didn't exist."
     for (right, cost) in [(false, 1), (true, 2)] {
         let (mut g, _, c) = first_draw(2, "Dollmaker's Shop // Porcelain Gallery"); // {1}{W} // {4}{W}{W}
         reveal(&mut g);
