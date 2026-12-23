@@ -30669,6 +30669,9 @@ impl Game {
                 self.counters_placed(p, n);
             }
             Effect::CounterSpellOrAbility(n) => {
+                if self.grpc.on && self.grpc11_nothing_countered() {
+                    return; // Spider-Punk: abilities too (game/gr_pc11.rs)
+                }
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     if let Some(pos) = self.w4cb26_in_slot(item, n, id) {
                         let it = self.items[pos].clone();
@@ -31411,6 +31414,9 @@ impl Game {
                 self.life_locked_until[p] = Some(next);
             }
             Effect::CounterExtra => {
+                if self.grpc.on && self.grpc11_nothing_countered() {
+                    return; // Spider-Punk: abilities too (game/gr_pc11.rs)
+                }
                 if let Some(s) = item.extra {
                     if let Some(pos) = self.targeted_item(s) {
                         let it = self.items[pos].clone();
