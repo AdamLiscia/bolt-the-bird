@@ -15,7 +15,7 @@ use bolt_core::{
 };
 
 /// Token definitions, appended after the 286 cards. Indices are [`Tokens`] fields.
-pub fn token_defs() -> Vec<CardDef> {
+fn token_defs_inner() -> Vec<CardDef> {
     let token = |name: &str, sub: &str, p, t, k| {
         let mut d = CardDef::creature(name, "", p, t, k);
         d.token = true;
@@ -2021,7 +2021,7 @@ pub const GROWN_TOKENS: &[&str] = &[
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
-pub fn grown_token_def(key: &str) -> Option<CardDef> {
+fn grown_token_def_inner(key: &str) -> Option<CardDef> {
     let token = |name: &str, sub: &str, p, t, k, colors: [bool; 5]| {
         let mut d = CardDef::creature(name, "", p, t, k);
         d.token = true;
@@ -4512,6 +4512,8 @@ pub fn script(name: &str) -> Option<Script> {
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
+mod token_stack;
+pub use token_stack::{grown_token_def, token_defs};
 mod tdm_b;
 mod tdm_c;
 pub use tdm_b::TDM_B_SCRIPTED;
