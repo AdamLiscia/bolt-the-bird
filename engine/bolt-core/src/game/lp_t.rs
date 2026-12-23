@@ -251,7 +251,7 @@ impl Game {
             return;
         }
         let mut seen = Vec::new();
-        for &t in &item.targets {
+        for t in self.w4cb29_targets(item).into_owned() {
             if let Chosen::Object(id, _) = t {
                 let o = self.obj(id);
                 if o.zone == Zone::Battlefield && o.controller == item.controller && !seen.contains(&id) {

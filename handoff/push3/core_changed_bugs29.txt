@@ -1,0 +1,30 @@
+# Push 4 core, lane bugs29 (branch core-w4-bugs29): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# What targets an ability doesn't target its source (CR 113.7a, 115.10a): only games where one of these is cast or activated
+Adric, Mathematical Genius	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Bolt Bend	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Brokers Confluence	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Deflecting Swat	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Disallow	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Ertai Resurrected	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud; the controller of the ability draws, not its source's
+Kirol, Attentive First-Year	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Lithoform Engine	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Not of This World	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Overcharged Amalgam	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Peter Parker's Camera	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Redirect Lightning	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Return the Favor	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Siren Stormtamer	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Sister of Silence	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Spellskite	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud; it can't take the place of a targeted ability
+Stifle	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Strionic Resonator	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Subcommander T'Pol	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Tale's End	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Tishana's Tidebinder	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Untimely Malfunction	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Verdant Command	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Voidslime	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Weaver of Harmony	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+Willbender	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
+# Spells and abilities can't be countered
+Spider-Punk	bugs29: abilities can't be countered by Stifle and the like, or by Kira

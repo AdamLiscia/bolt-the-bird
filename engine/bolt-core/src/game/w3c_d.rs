@@ -693,6 +693,11 @@ impl Game {
         if !self.w3cd.on {
             return change;
         }
+        let filters = self
+            .spell_ability_for(c, mode)
+            .map_or(&[][..], |a| &a.targets[..]);
+        let targets = self.w4cb29_not_abilities(filters, targets); // game/w4c_bugs29.rs
+        let targets = &targets[..];
         let spell = self.w3cd_spell(c, mode);
         if let Some(amount) = self.def_of(c).mana_ext.w3c_d.reduction {
             if !spell.half && !spell.face_down {
@@ -931,10 +936,11 @@ impl Game {
             ..CastMode::default()
         };
         let spell = self.w3cd_spell(item.source, mode);
+        let targets = self.w4cb29_targets(item).into_owned();
         let mut changes = std::mem::take(&mut self.w3cd.turn_changes);
         changes.retain(|t| {
             t.turn == turn
-                && !(t.next && t.player == p && self.w3cd_is(p, &spell, t.spells, t.source, &item.targets))
+                && !(t.next && t.player == p && self.w3cd_is(p, &spell, t.spells, t.source, &targets))
         });
         self.w3cd.turn_changes = changes;
         self.w3cd.casts.retain(|c| c.1 == turn);
@@ -1000,6 +1006,8 @@ impl Game {
         a: &Activated,
         targets: &[Chosen],
     ) -> Vec<(W3cDAbilityCost, u32)> {
+        let targets = self.w4cb29_not_abilities(&a.ability.targets, targets); // game/w4c_bugs29.rs
+        let targets = &targets[..];
         let mut v = Vec::new();
         for &x in &self.battlefield {
             let costs = &self.def_of(x).mana_ext.w3c_d.ability_costs;

@@ -578,7 +578,7 @@ impl Game {
                 let t = self.types_of(card);
                 t.artifact || t.legendary || self.has_subtype(card, "Saga")
             },
-            targets_artifact_or_land: item.targets.iter().any(|t| match t {
+            targets_artifact_or_land: self.w4cb29_targets(item).iter().any(|t| match t {
                 Chosen::Object(x, _) => {
                     let t = self.types_of(*x);
                     self.obj(*x).zone == Zone::Battlefield && (t.artifact || t.land)
@@ -591,7 +591,8 @@ impl Game {
             flying: d.keywords.has(Keywords::FLYING),
             copy: self.obj(card).card_copy,
             mana_value: d.cost.mana_value() + d.cost.x as u32 * item.x as u32,
-            only_target: only.filter(|_| objects.all(|x| x == only)),
+            only_target: only
+                .filter(|_| objects.all(|x| x == only) && self.w4cb29_without_abilities(item).is_none()),
         };
         self.w3cc.casts.push(cast.clone());
         let own: Vec<When> = self.def_of(card).triggers.iter().map(|t| t.when).collect();
@@ -716,7 +717,8 @@ impl Game {
             Chosen::Object(x, z) => self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == z,
             Chosen::Player(_) => true,
         };
-        (there && spell.targets.iter().all(|&t| t == target)).then_some(target)
+        let same = spell.targets.iter().all(|&t| t == target);
+        (there && same && self.w4cb29_without_abilities(spell).is_none()).then_some(target)
     }
 
     /// `Filter::w3cc_one_target`, for the spell `id`.

@@ -192,7 +192,9 @@ impl Game {
         let Some(&Chosen::Object(f, z)) = item.targets.first() else {
             return;
         };
-        if !item.targets.iter().all(|&t| t == Chosen::Object(f, z)) {
+        if !item.targets.iter().all(|&t| t == Chosen::Object(f, z))
+            || self.w4cb29_without_abilities(item).is_some()
+        {
             return; // "targets only Feather"
         }
         let o = self.obj(f);

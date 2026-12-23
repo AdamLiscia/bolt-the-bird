@@ -25,6 +25,7 @@ mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
 mod w4c_bugs26;
+mod w4c_bugs29;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -11328,7 +11329,7 @@ impl Game {
             let Some(n) = self.targeted_item(id) else {
                 return false;
             };
-            return self.items[n].targets.iter().any(|t| match *t {
+            return self.w4cb29_targets(&self.items[n]).iter().any(|t| match *t {
                 Chosen::Player(_) => false,
                 Chosen::Object(x, z) => {
                     let o = self.obj(x);
@@ -11350,7 +11351,7 @@ impl Game {
             let Some(n) = self.targeted_item(id) else {
                 return false;
             };
-            return self.items[n].targets.iter().any(|t| match *t {
+            return self.w4cb29_targets(&self.items[n]).iter().any(|t| match *t {
                 Chosen::Player(p) => p == controller,
                 Chosen::Object(x, _) => {
                     self.obj(x).zone == Zone::Battlefield
@@ -11592,7 +11593,7 @@ impl Game {
         {
             return false; // Beguiler of Wills, Spawnbroker (game/lp_pa.rs)
         }
-        if self.protected_from(x, item.source) {
+        if !f.abilities && self.protected_from(x, item.source) {
             return false; // CR 702.16c
         }
         if self.n_players() > 2 && !self.mppc_slot_ok(item, x) {
@@ -11601,7 +11602,7 @@ impl Game {
         if self.grpc.on && !self.grpc7_slot_ok(item, x) {
             return false; // Moseo, Tinybones (game/gr_pc7.rs)
         }
-        if self.grpc.on && !self.grpc11_slot_ok(item, x) {
+        if self.grpc.on && !f.abilities && !self.grpc11_slot_ok(item, x) {
             return false; // Volatile Stormdrake, Flash Photography (game/gr_pc11.rs)
         }
         if self.hexproof_from_colors_blocks(x, item) {
@@ -13448,7 +13449,7 @@ impl Game {
             Some(Reduction::IfTargetsItemTargetingYourCreaturePowerAtLeast(power, n)) => {
                 let big = match targets.first() {
                     Some(&Chosen::Object(x, _)) => self.w4cb26_aimed(p, c, x).into_iter().any(|i| {
-                        self.items[i].targets.iter().any(|t| match *t {
+                        self.w4cb29_targets(&self.items[i]).iter().any(|t| match *t {
                             Chosen::Object(y, z) => {
                                 let o = self.obj(y);
                                 o.zone == Zone::Battlefield
@@ -13612,6 +13613,12 @@ impl Game {
                 cost.generic = cost.generic.saturating_add(n);
             }
         }
+        // (Not for the abilities it targets: game/w4c_bugs29.rs.)
+        let filters = self
+            .spell_ability_for(c, mode)
+            .map_or(&[][..], |a| &a.targets[..]);
+        let targets = self.w4cb29_not_abilities(filters, targets);
+        let targets = &targets[..];
         // Jubilant Skybonder (lane D): "cost {2} more" for each opposing flier it targets.
         cost.generic = cost.generic.saturating_add(self.lpd_targeted_tax(p, targets));
         // Charix, the Raging Isle (lane P): "cost {2} more" for each targeted Charix.
@@ -21522,7 +21529,7 @@ impl Game {
     /// spell or ability), for their permanents and the cards in their graveyard (Forsaken Miner).
     fn crime_check(&mut self, item: &StackItem) {
         let p = item.controller;
-        let crime = item.targets.iter().any(|&t| match t {
+        let crime = self.w4cb29_targets(item).iter().any(|&t| match t {
             Chosen::Player(q) => q != p,
             Chosen::Object(id, _) => {
                 let o = self.obj(id);
@@ -21533,7 +21540,7 @@ impl Game {
                 }
             }
         });
-        if !crime {
+        if !crime && !self.w4cb29_opposing_ability(item) {
             return;
         }
         self.fire(p, When::YouCommitCrime, None);
@@ -21554,6 +21561,9 @@ impl Game {
     /// CR 702.21a: whenever a permanent with ward becomes the target of a spell or ability an
     /// opponent controls, its ward triggers.
     fn ward_check(&mut self, item: &StackItem) {
+        // An ability it targets isn't the permanent it's from (game/w4c_bugs29.rs).
+        let own = self.w4cb29_without_abilities(item);
+        let item = own.as_ref().unwrap_or(item);
         if self.w3cf.on {
             self.w3cf_targeted(item); // valiant (game/w3c_f.rs)
         }
