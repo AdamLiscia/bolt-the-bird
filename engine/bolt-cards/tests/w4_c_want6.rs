@@ -1144,6 +1144,84 @@ fn a_hallcreeper_that_became_another_card_has_all_of_its_modes() {
     }
 }
 
+/// Lazav, who keeps his name, as a Silent Hallcreeper.
+#[test]
+fn a_hallcreeper_with_another_name_chooses_each_mode_once() {
+    for n in [2, 4] {
+        let q = aim(n);
+        let mut g = multi(n);
+        let lazav = put(&mut g, 0, "Lazav, the Multifarious");
+        let card = graveyard(&mut g, 0, "Silent Hallcreeper");
+        let gandalf = graveyard(&mut g, 0, "Gandalf the Grey");
+        let become_it = |g: &mut Game, card: ObjId, x: u8| {
+            let a = Action::ActivateX {
+                id: lazav,
+                n: 0,
+                victim: None,
+                x,
+            };
+            act(g, a);
+            run(g, reply(vec![card], true));
+        };
+        become_it(&mut g, card, 2);
+        assert!(has(&g, lazav, Keywords::UNBLOCKABLE), "a Hallcreeper");
+        let l = hallcreeper_hits(&mut g, q, lazav, 1, None);
+        assert_eq!(l, vec![Action::Mode(0), Action::Mode(1)]);
+        my_turn(&mut g, 1);
+        let l = hallcreeper_hits(&mut g, q, lazav, 0, None);
+        assert_eq!(l, vec![Action::Mode(0)], "{n} seats: a card was drawn already");
+
+        // As Gandalf he has other modes, though his name is the same.
+        become_it(&mut g, gandalf, 5);
+        let mut offered = Vec::new();
+        let card = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, card, |g: &Game| {
+            let l = g.legal_actions();
+            if l.iter().any(|a| matches!(a, Action::Mode(_))) {
+                offered = l.clone();
+                return Action::Mode(1);
+            }
+            let at = Action::Target(Target::Player(q));
+            if l.contains(&at) {
+                at
+            } else {
+                l[0]
+            }
+        });
+        assert_eq!(offered.len(), 4, "{n} seats");
+    }
+}
+
+#[test]
+fn a_blinked_hallcreeper_is_another_creature() {
+    for n in [2, 4] {
+        let q = aim(n);
+        let mut g = multi(n);
+        let h = put(&mut g, 0, "Silent Hallcreeper");
+        let angel = put(&mut g, 0, "Serra Angel");
+        declare(&mut g, q, &[h]);
+        let mut guard = 0;
+        while g.items.is_empty() {
+            guard += 1;
+            assert!(guard < 100, "stuck at {:?}", g.pending);
+            let l = g.legal_actions();
+            let a = match g.pending {
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ if l.contains(&Action::Mode(2)) => Action::Mode(2),
+                _ => reply(vec![angel], true)(&g),
+            };
+            act(&mut g, a);
+        }
+        pass_to(&mut g, 0);
+        assert_eq!(g.items.len(), 1, "the copy trigger waits");
+        let card = hand(&mut g, 0, "Ephemerate");
+        cast_with(&mut g, card, reply(vec![h], true));
+        assert!(alive(&g, h));
+        assert_eq!(g.def_of(h).name, "Silent Hallcreeper", "{n} seats: CR 400.7");
+    }
+}
+
 // ---- Splash Portal ----
 
 #[test]
@@ -1188,7 +1266,7 @@ fn splash_portal_returns_it_to_its_owner() {
 }
 
 #[test]
-fn splash_portal_on_a_token_brings_nothing_back() {
+fn splash_portal_on_a_token_brings_nothing_back_and_a_bird_draws() {
     for n in [2, 4] {
         let mut g = multi(n);
         cast(&mut g, 0, "Migratory Route", vec![]);
@@ -1197,7 +1275,14 @@ fn splash_portal_on_a_token_brings_nothing_back() {
         let k = drawn(&mut g, 0, |g| {
             cast(g, 0, "Splash Portal", vec![on(birds[0])]);
         });
-        assert_eq!((tokens(&g, 0, "Bird").len(), k), (3, 0), "CR 111.8");
+        assert_eq!((tokens(&g, 0, "Bird").len(), k), (3, 1), "CR 111.8, 608.2h");
+
+        cast(&mut g, 0, "Dragon Fodder", vec![]);
+        let goblin = tokens(&g, 0, "Goblin")[0];
+        let k = drawn(&mut g, 0, |g| {
+            cast(g, 0, "Splash Portal", vec![on(goblin)]);
+        });
+        assert_eq!((tokens(&g, 0, "Goblin").len(), k), (1, 0), "{n} seats");
     }
 }
 
@@ -1319,6 +1404,26 @@ fn time_twist_targets_your_permanents_and_an_aura_finds_a_host() {
             "its owner chose"
         );
         assert_eq!((size(&g, theirs), g.obj(aura).counters), ((6, 6), 0));
+    }
+}
+
+#[test]
+fn a_time_twisted_clone_gets_the_counter_for_what_it_becomes() {
+    for n in [2, 4] {
+        for (name, counters) in [("Grizzly Bears", 1), ("Mind Stone", 0)] {
+            let mut g = multi(n);
+            let was = put(&mut g, aim(n), "Serra Angel");
+            let now = put(&mut g, aim(n), name);
+            let clone = hand(&mut g, 0, "Clever Impersonator");
+            cast_with(&mut g, clone, reply(vec![was], true));
+            assert_eq!(g.def_of(clone).name, "Serra Angel");
+            cast(&mut g, 0, "Teferi's Time Twist", vec![on(clone)]);
+            at_end_step(&mut g, 3);
+            run(&mut g, reply(vec![now], true));
+            assert_eq!(g.def_of(clone).name, name);
+            assert_eq!(g.obj(clone).counters, counters, "as {name}, {n} seats");
+            assert_eq!(g.obj(now).counters, 0);
+        }
     }
 }
 
