@@ -16,7 +16,8 @@ use bolt_core::effect::{Ability, Effect, EmblemKind, When, Who};
 use bolt_core::game::MAX_SEATS;
 use bolt_core::game::{Chosen, StackItem, StackKind};
 use bolt_core::{
-    Action, Color, CommanderOptions, Decision, Game, Keywords, ManaSource, ObjId, Pending, Step, Target, Zone,
+    Action, Color, CommanderOptions, Decision, Game, Keywords, LpPbWhy, ManaSource, ObjId, Pending, Step,
+    Target, W4cWant3Ask, Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -1046,5 +1047,357 @@ fn azog_beside_the_crystal() {
             (Zone::Battlefield, 0),
             "{n} seats"
         );
+    }
+}
+
+// ---- after the review: who is asked, and what stays ----
+
+const WHOSE: LpPbWhy = LpPbWhy::W4cWant3Pick(W4cWant3Ask::WhoseExile);
+
+/// The player asked whose exile it was, if that's the question now.
+fn asked_whose(g: &Game) -> Option<usize> {
+    match (&g.decision, g.pending) {
+        (Some(Decision::LpPbAsk { why, .. }), Pending::Decide(p)) if *why == WHOSE => Some(p),
+        _ => None,
+    }
+}
+
+/// Everything resolves, with the first legal answers: who was asked whose exile it was, in order.
+fn askers(g: &mut Game) -> Vec<usize> {
+    let mut who = Vec::new();
+    run(g, |g| {
+        who.extend(asked_whose(g));
+        first(g)
+    });
+    who
+}
+
+/// A creature `owner` owns and `controller` controls.
+fn borrowed(g: &mut Game, owner: usize, controller: usize) -> ObjId {
+    let c = put(g, owner, "Grizzly Bears");
+    g.objects[c.0 as usize].controller = controller;
+    c
+}
+
+/// "A nontoken creature an opponent controls": whoever owns it.
+#[test]
+fn the_crystal_goes_by_the_controller() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, CRYSTAL);
+        let q = far(&g);
+        let (theirs, mine) = (borrowed(&mut g, 0, q), borrowed(&mut g, q, 0));
+        let before = life(&g)[0];
+        wrath(&mut g, vec![]);
+        assert_eq!(zone(&g, theirs), Zone::Exile, "{n} seats");
+        assert_eq!(zone(&g, mine), Zone::Graveyard, "{n} seats");
+        assert_eq!(life(&g)[0], before + 2, "{n} seats");
+    }
+}
+
+/// CR 616.1: "If two or more players have to make these choices at the same time, choices are made in
+/// APNAP order (see rule 101.4)."
+#[test]
+fn several_players_are_asked_in_turn_order() {
+    for n in [2, 4] {
+        for active in [0, 1] {
+            let mut g = multi(n);
+            // The last seat's creature is the first to go.
+            let bears: Vec<ObjId> = (0..n).rev().map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+            if active == 1 {
+                turn_of(&mut g, 4, 1);
+            }
+            for p in 0..n {
+                put(&mut g, p, CRYSTAL); // everyone's creature has an opponent's Crystal
+            }
+            put(&mut g, 0, "Rest in Peace"); // and another exile to choose from
+            let who = if active == 0 {
+                let c = hand(&mut g, 0, "Day of Judgment");
+                act(&mut g, Action::Cast(c));
+                askers(&mut g)
+            } else {
+                for &b in &bears {
+                    hurt(&mut g, b, -2);
+                }
+                act(&mut g, Action::PassPriority);
+                askers(&mut g)
+            };
+            let order: Vec<usize> = (0..n).map(|k| (active + k) % n).collect();
+            assert_eq!(who, order, "{n} seats, seat {active}'s turn");
+            assert!(bears.iter().all(|&b| zone(&g, b) == Zone::Exile));
+        }
+    }
+}
+
+/// CR 800.4h: "If a rule requires a player who has left the game to make a choice, the next player in turn
+/// order makes that choice." Two players: the game is over.
+#[test]
+fn the_next_player_is_asked_if_the_asked_one_has_left() {
+    for n in [2, 4] {
+        for left in [1, 2] {
+            let mut g = multi(n);
+            let crystal = put(&mut g, 0, CRYSTAL);
+            put(&mut g, 0, "Rest in Peace");
+            let q = far(&g);
+            // Seat 1's card (seat 0's, of two): it stays in the game.
+            let dead = borrowed(&mut g, if n == 4 { 1 } else { 0 }, q);
+            let before = life(&g)[0];
+            kill_until_asked(&mut g, dead, q);
+            assert_eq!(asked_whose(&g), Some(q));
+            g.concede(q);
+            if n == 2 {
+                assert!(g.is_over());
+                break;
+            }
+            let mut next = 3;
+            if left == 2 {
+                g.concede(3);
+                next = 0;
+            }
+            assert_eq!(asked_whose(&g), Some(next), "{left} have left");
+            assert_eq!(g.legal_actions(), vec![Action::Pick(crystal), Action::No]);
+            act(&mut g, Action::Pick(crystal));
+            settle(&mut g);
+            assert_eq!(life(&g)[0], before + 2);
+            pass_to_main(&mut g);
+            assert!(
+                g.legal_actions().contains(&Action::Activate(crystal, 0)),
+                "exiled with it"
+            );
+        }
+    }
+}
+
+/// A concession while the question is open outside a resolution: priority goes where it was going, and a
+/// later spell that asks in its middle does everything it says.
+#[test]
+fn a_concession_leaves_nothing_behind_for_a_later_question() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, CRYSTAL);
+        put(&mut g, 0, "Rest in Peace");
+        let q = far(&g);
+        let dead = borrowed(&mut g, if n == 4 { 1 } else { 0 }, q);
+        hurt(&mut g, dead, -2);
+        act(&mut g, Action::PassPriority);
+        assert_eq!(asked_whose(&g), Some(q), "{n} seats");
+        g.concede(q);
+        if n == 2 {
+            assert!(g.is_over());
+            continue;
+        }
+        while asked_whose(&g).is_some() {
+            act(&mut g, Action::No);
+        }
+        assert_eq!(g.pending, Pending::Priority(1), "seat 0 had passed");
+        advance(&mut g, |g| {
+            g.step == Step::Main2 && g.pending == Pending::Priority(0)
+        });
+        assert_eq!(g.turn, 3);
+        let c = put(&mut g, 3, "Serra Angel");
+        let z = hand(&mut g, 0, AZOG);
+        act(&mut g, Action::Cast(z));
+        run_until(&mut g, prefer(vec![aim(c)]), |g| asked_whose(g) == Some(3));
+        act(&mut g, Action::No);
+        settle(&mut g);
+        assert!(g.resolving.is_none());
+        let army = tokens(&g, 3, "Goblin Army");
+        assert_eq!(army.len(), 1, "Azog's ability goes on after the question");
+        assert_eq!(g.power(army[0]), 4);
+        assert_eq!(g.pending, Pending::Priority(0));
+    }
+}
+
+/// CR 400.7: Knights of Round that left and came back in response to chapter V is another creature.
+#[test]
+fn knights_blinked_in_response_are_another_creature() {
+    for n in [2, 4] {
+        for blink in [true, false] {
+            let mut g = multi(n);
+            cast(&mut g, KNIGHTS, vec![]);
+            let saga = named(&g, 0, KNIGHTS)[0];
+            let power = g.power(saga);
+            g.objects[saga.0 as usize].lore = 4;
+            let next = 3 + n as u32;
+            advance(&mut g, |g| {
+                assert!(g.turn <= next, "{n} seats: chapter V never came");
+                g.turn == next
+                    && g.step == Step::Main1
+                    && g.pending == Pending::Priority(0)
+                    && !g.items.is_empty()
+            });
+            if blink {
+                let e = hand(&mut g, 0, "Ephemerate");
+                act(&mut g, Action::Cast(e));
+                run(&mut g, prefer(vec![aim(saga)]));
+                assert_eq!(zone(&g, saga), Zone::Battlefield, "{n} seats");
+                assert_eq!(g.power(saga), power + 2, "{n} seats");
+                assert!(g.obj(saga).keyword_counters.has(Keywords::INDESTRUCTIBLE));
+            } else {
+                settle(&mut g);
+                assert!(
+                    !g.obj(saga).keyword_counters.has(Keywords::INDESTRUCTIBLE),
+                    "{n} seats: \"other\""
+                );
+            }
+            let knights = tokens(&g, 0, "Knight");
+            assert_eq!(knights.len(), if blink { 6 } else { 3 }, "{n} seats");
+            for k in knights {
+                assert_eq!(g.power(k), 4, "{n} seats: chapter I resolved before V");
+            }
+        }
+    }
+}
+
+/// The restricted red mana seat 0 has now, by kind, and the other colors of it.
+fn restricted(g: &Game) -> (Vec<u32>, u32) {
+    let now = |t: u32, s: Step| (t, s) == (g.turn, g.step);
+    let c = g.creature_color_mana[0];
+    let a = g.creature_ability_color_mana[0];
+    let b = g.big_spell_color_mana[0];
+    let s = g.s13.ability_mana[0];
+    let pools = [(c.0, c.1, c.2), (a.0, a.1, a.2), (b.0, b.1, b.2), (s.0, s.1, s.2)];
+    let (mut red, mut rest) = (Vec::new(), 0);
+    for (p, t, s) in pools {
+        let p = if now(t, s) { p } else { [0; 5] };
+        red.push(p[3]);
+        rest += p.iter().sum::<u32>() - p[3];
+    }
+    let any = g.creature_spell_mana[0];
+    if now(any.1, any.2) {
+        rest += any.0;
+    }
+    let mut dragons = 0;
+    for e in g.rmana.pool.iter().filter(|e| e.0 == 0 && now(e.4, e.5)) {
+        if e.2 == [false, false, false, true, false] {
+            dragons += e.3;
+        } else {
+            rest += e.3;
+        }
+    }
+    red.push(dragons);
+    (red, rest)
+}
+
+/// Mana that may be spent only on some things is kept too, its red part, in every place the engine has it.
+#[test]
+fn restricted_red_mana_stays_and_only_red() {
+    use bolt_core::effect::RestrictedManaUse::DragonSpell;
+    for n in [2, 4] {
+        for his in [true, false] {
+            let mut g = multi(n);
+            let q = far(&g);
+            put(&mut g, if his { 0 } else { q }, ELECTRO);
+            let (t, s) = (g.turn, g.step);
+            g.creature_color_mana[0] = ([0, 1, 0, 2, 0], t, s);
+            g.creature_spell_mana[0] = (3, t, s); // any color: Food Chain's
+            g.creature_ability_color_mana[0] = ([1, 0, 0, 1, 0], t, s);
+            g.big_spell_color_mana[0] = ([0, 0, 1, 4, 0], t, s, 5);
+            g.s13.ability_mana[0] = ([0, 0, 0, 2, 1], t, s);
+            g.rmana.pool.push((0, DragonSpell, [true; 5], 2, t, s));
+            g.rmana
+                .pool
+                .push((0, DragonSpell, [true, false, false, false, false], 1, t, s));
+            let kept = if his { vec![5, 1, 4, 2, 2] } else { vec![0; 5] };
+            next_step(&mut g);
+            assert_eq!(restricted(&g), (kept.clone(), 0), "{n} seats, the next step");
+            advance(&mut g, |g| g.turn == t + 1 && g.step == Step::Main1);
+            assert_eq!(restricted(&g), (kept, 0), "{n} seats, the next turn");
+        }
+    }
+}
+
+/// It keeps its restriction, and it can be spent in the step it was kept for.
+#[test]
+fn restricted_red_mana_pays_for_a_creature_later() {
+    for n in [2, 4] {
+        for electro in [true, false] {
+            let mut g = game_with(n, 0);
+            if electro {
+                put(&mut g, 0, ELECTRO);
+            }
+            g.creature_color_mana[0] = ([0, 0, 0, 1, 0], g.turn, g.step);
+            let fanatic = hand(&mut g, 0, "Mogg Fanatic");
+            let shock = hand(&mut g, 0, "Shock");
+            advance(&mut g, |g| {
+                g.step == Step::Main2 && g.pending == Pending::Priority(0)
+            });
+            let l = g.legal_actions();
+            assert_eq!(l.contains(&Action::Cast(fanatic)), electro, "{n} seats");
+            assert!(!l.contains(&Action::Cast(shock)), "{n} seats");
+            if electro {
+                act(&mut g, Action::Cast(fanatic));
+                settle(&mut g);
+                assert_eq!(zone(&g, fanatic), Zone::Battlefield, "{n} seats");
+                assert_eq!(restricted(&g).0[0], 0, "{n} seats: spent");
+            }
+        }
+    }
+}
+
+// ---- games without these cards ----
+
+/// A game with none of the four cards: the same decks and seed, and the lane's hooks looking (`on`) or not.
+/// Every question, answer, event and random number is the same.
+#[test]
+fn games_without_these_cards_stay_the_same() {
+    let names = [
+        "Grizzly Bears",
+        "Llanowar Elves",
+        "Mogg Fanatic",
+        "Serra Angel",
+        "Omnath, Locus of Mana",
+        "Gisa, Glorious Resurrector",
+        "Darksteel Colossus",
+        "Murder",
+        "Shock",
+        "Unsummon",
+        "Ephemerate",
+        "Swords to Plowshares",
+        "Day of Judgment",
+        "Akroma's Vengeance",
+        "Rest in Peace",
+        "Horizon Stone",
+    ];
+    let lands = ["Plains", "Island", "Swamp", "Mountain", "Forest"];
+    let mut deck: Vec<usize> = (0..48).map(|k| cid(names[k % names.len()])).collect();
+    deck.extend((0..51).map(|k| cid(lands[k % lands.len()])));
+    for n in [2, 4] {
+        for seed in 0..3 {
+            let decks: Vec<&[usize]> = (0..n).map(|_| deck.as_slice()).collect();
+            let cmd = [cid("Bello, Bard of the Brambles")];
+            let cmds: Vec<&[usize]> = (0..n).map(|_| cmd.as_slice()).collect();
+            let options = CommanderOptions {
+                starting_life: 40,
+                auto_command_zone: [false; MAX_SEATS],
+            };
+            let defs = set("CMD").unwrap().defs.clone();
+            let mut off = Game::new_commander_seats(defs, &decks, &cmds, options, seed, 0);
+            assert!(!off.w4cw3.on, "none of the lane's cards is here");
+            let mut on = off.clone();
+            on.w4cw3.on = true;
+            let mut r = seed + 1;
+            for k in 0..2500 {
+                if off.is_over() {
+                    break;
+                }
+                let l = off.legal_actions();
+                assert_eq!(l, on.legal_actions(), "{n} seats, seed {seed}, action {k}");
+                r = r
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                let a = l[(r >> 33) as usize % l.len()];
+                let (x, y) = (act(&mut off, a), act(&mut on, a));
+                assert_eq!(
+                    format!("{x:?}"),
+                    format!("{y:?}"),
+                    "{n} seats, seed {seed}, action {k}"
+                );
+                assert_eq!((off.pending, off.rng_state()), (on.pending, on.rng_state()));
+                assert_eq!(format!("{:?}", off.decision), format!("{:?}", on.decision));
+            }
+            assert_eq!(life(&off), life(&on));
+            assert!(!off.w4cw3.on && off.turn > n as u32, "{n} seats: a real game");
+        }
     }
 }
