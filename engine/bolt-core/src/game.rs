@@ -12558,7 +12558,7 @@ impl Game {
             && !v.iter().any(|(a, _)| matches!(a, Action::CastAlternative(_)))
             && self.g5_grant_cost(p, c).is_some()
             && (self.def_of(c).modes.is_empty() || !self.w4bugs_alt_modes(p, c).is_empty())
-            && !self.w4bugs_has_extras(p, c) // see `w4bugs_alt_begins`
+            && !self.w4bugs_has_extras(p, c)
         {
             v.push((
                 Action::CastAlternative(c),
