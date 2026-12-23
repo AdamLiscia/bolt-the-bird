@@ -232,3 +232,6 @@ Takenuma, Abandoned Mire	BUGS: the return can't be declined
 # Targets are chosen before the creatures are sacrificed.
 Priest of Forgotten Gods	BUGS: targets are chosen before the sacrifices
 Whisper, Blood Liturgist	BUGS: targets are chosen before the sacrifices
+
+# A land card with morph can be cast face down for {3} (CR 702.37c); until now it could only be played.
+Zoetic Cavern	BUGS: may be cast face down with morph

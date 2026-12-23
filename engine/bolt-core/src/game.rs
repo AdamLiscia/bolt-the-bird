@@ -12415,6 +12415,7 @@ impl Game {
                 _ => true,
             });
         }
+        v.extend(self.w4bugs_lands_face_down(p, sorcery_timing)); // morph (game/w4c_bugs.rs)
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
         v.extend(self.loyalty_actions(p, sorcery_timing));
@@ -20163,7 +20164,12 @@ impl Game {
         if self.grpc.on && self.obj(card).zone == Zone::Exile {
             self.grpc11_played(p, card); // Apple of Eden (game/gr_pc11.rs)
         }
-        if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0 && self.lppd_prelate_forbids(card, mode.x) {
+        // A card cast face down is a creature spell (CR 702.37c), a land card too.
+        let face_down = mode.alt && self.def_of(card).morph.is_some();
+        if self.lppd.seen2 & lp_pd::SEEN2_PRELATE != 0
+            && !face_down
+            && self.lppd_prelate_forbids(card, mode.x)
+        {
             // Sanctum Prelate (game/lp_pd.rs): every way to cast is checked before this; a cast
             // that reaches here anyway doesn't happen (CR 601.2).
             if let Some((q, d)) = self.cast_return.take() {
