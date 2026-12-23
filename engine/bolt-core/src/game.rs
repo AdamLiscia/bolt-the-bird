@@ -28,6 +28,7 @@ mod w4c_bugs35;
 mod w4c_bugs45;
 mod w4c_bugs48;
 mod w4c_bugs58;
+mod w4c_bugs69;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -22049,11 +22050,19 @@ impl Game {
                 .w4b36_types(source, w4c_bugs48::w4b48_mode(&r.item))
                 .is_permanent()
         {
-            let def = self.obj(source).def;
+            let mut def = self.obj(source).def;
+            // A copy of a face-down spell is a 2/2 with no name (CR 707.2; game/w4c_bugs69.rs).
+            let blank = self.w4b69_face_down(&r.item);
+            if blank {
+                def = self.w4b69_blank(def);
+            }
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
             if self.w3cc.on {
                 self.w3cc_spell_copy_resolved(source, id); // game/w3c_c.rs
+            }
+            if blank {
+                self.obj_mut(id).w3cc.form = self.w3cc_blank_form();
             }
             if self.w3cf.on {
                 self.w3cf_squad_copy_enters(id, &r.item); // squad (game/w3c_f.rs)

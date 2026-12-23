@@ -209,6 +209,11 @@ impl Game {
         without.map_or(form, |g| g.1)
     }
 
+    /// The form of a copy of a face-down spell: a 2/2 creature with no name (CR 708.2).
+    pub(super) fn w3cc_blank_form(&mut self) -> u32 {
+        self.w3cc_intern(face_down_def().clone())
+    }
+
     /// The number of the form with these values, new if there's none.
     fn w3cc_intern(&mut self, d: CardDef) -> u32 {
         self.w3cc.on = true;
@@ -227,6 +232,9 @@ impl Game {
     /// battlefield. Exceptions other lanes keep as flags are folded in.
     fn w3cc_copiable(&self, id: ObjId, lki: bool) -> Copiable {
         let o = self.obj(id);
+        if o.zone == Zone::Stack && o.face_down {
+            return (self.w4b69_blank(o.def), Some(face_down_def().clone())); // game/w4c_bugs69.rs
+        }
         if o.zone != Zone::Battlefield && !(o.zone == Zone::Gone && o.copy_token) {
             // A card anywhere else is its card, except as the permanent it last was.
             if let (true, Some((zcc, def, form))) = (lki, o.w3cc.last) {
