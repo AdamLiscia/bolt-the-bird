@@ -435,11 +435,35 @@ fn speed_outlives_the_permanent_and_several_engines_are_one_speed() {
     let mut g = game2();
     let a = put(&mut g, 0, "Walking Sarcophagus");
     put(&mut g, 0, "Walking Sarcophagus");
+    // On an opponent's turn (CR 702.179), their loss leaves it at 1.
+    let mut h = g.clone();
+    turn_of(&mut h, 4, 1);
+    advance(&mut h, |h| h.pending == Pending::Priority(0));
+    assert_eq!((h.turn, h.active, speeds(&h)), (4, 1, vec![1, 0]));
+    let before = life(&h)[1];
+    shock(&mut h, 0, 1);
+    assert_eq!((h.active, life(&h)[1]), (1, before - 2));
+    assert_eq!(speeds(&h), vec![1, 0], "not your turn");
+    // On your own turn: speed is 1, from the state-based action, while Shock waits to resolve.
+    let c = hand(&mut g, 0, "Shock");
+    act(&mut g, Action::Cast(c));
+    act(&mut g, Action::Target(Target::Player(1)));
+    assert_eq!(
+        (g.active, g.items.len(), life(&g)[1]),
+        (0, 1, 40),
+        "Shock is on the stack"
+    );
+    assert_eq!(speeds(&g), vec![1, 0], "just before Shock resolves");
+    settle(&mut g);
+    assert_eq!((g.active, life(&g)[1]), (0, 38));
+    assert_eq!(
+        speeds(&g),
+        vec![2, 0],
+        "one trigger, whatever the number of engines"
+    );
     shock(&mut g, 0, 1);
-    // Speed 1 as a state-based action before the Shock resolved, then one increase from it.
-    assert_eq!(speeds(&g)[0], 2, "one trigger, whatever the number of engines");
-    shock(&mut g, 0, 1);
-    assert_eq!(speeds(&g)[0], 2, "once each turn, whatever the number of engines");
+    assert_eq!((g.active, life(&g)[1]), (0, 36), "a second loss in the same turn");
+    assert_eq!(speeds(&g), vec![2, 0], "once each turn");
     murder(&mut g, a);
     for x in named(&g, 0, "Walking Sarcophagus") {
         murder(&mut g, x);
