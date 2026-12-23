@@ -39,6 +39,8 @@ pub enum W4cCmdr4Effect {
     PutEquipment,
     /// Lord Windgrace: discard a card.
     DiscardOne,
+    /// Lord Windgrace: return the targeted cards from the graveyard to the battlefield, all at once.
+    ReturnTargets,
     /// Lord Windgrace: "If a land card is discarded this way, draw an additional card."
     DrawIfLandDiscarded,
     /// The Prismatic Bridge: reveal cards from the top of your library until you reveal a creature or
@@ -371,6 +373,16 @@ impl Game {
                 self.w4cm.land_discarded = false;
                 self.w4cm_ask(p, src, W4cCmdr4Ask::Discard);
             }
+            W4cCmdr4Effect::ReturnTargets => {
+                let mut back: Vec<ObjId> = (0..item.targets.len() as u8)
+                    .filter_map(|n| Game::slot_object(item, legal, n))
+                    .collect();
+                back.retain(|&c| self.obj(c).zone == Zone::Graveyard);
+                for &c in &back {
+                    self.move_to_under(c, p);
+                }
+                self.entered_together(&back); // CR 603.6a: each sees the others enter
+            }
             W4cCmdr4Effect::DrawIfLandDiscarded => {
                 if std::mem::take(&mut self.w4cm.land_discarded) {
                     self.run_effect(item, legal, Effect::Draw { who: Who::You, n: 1 });
@@ -499,7 +511,7 @@ impl Game {
     }
 
     /// Whether `c` is a modal double-faced commander in the command zone whose back face can be cast
-    /// (CR 712.11b, 903.8): the backs `back_face_castable` takes from a hand, so never a land.
+    /// (CR 712.8b, 712.8c, 903.8): the backs `back_face_castable` takes from a hand, so never a land.
     pub(super) fn w4cm_has_command_back(&self, c: ObjId) -> bool {
         let o = self.obj(c);
         let d = &self.defs[o.def];
@@ -584,6 +596,7 @@ impl Game {
             ..Game::casting(id, p)
         };
         self.passes = 0;
+        self.snapshot_activated(id, n);
         self.pay_activation(p, id, n, None, 0);
         if self.pay_failed.is_some() {
             return; // unpayable: `apply` rolls it back

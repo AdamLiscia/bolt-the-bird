@@ -103,7 +103,7 @@ pub(super) fn script(name: &str) -> Option<Script> {
             |d, t| {
                 loyalty(d, 2, Ability::new(vec![], vec![lane(W4cCmdr4Effect::DiscardOne), draw(1), lane(W4cCmdr4Effect::DrawIfLandDiscarded)]));
                 let land = Filter { land_cards: true, ..graveyard_cards(false, Controller::You) };
-                loyalty(d, -3, up_to(vec![land; 2], vec![Effect::Reanimate(0), Effect::Reanimate(1)]));
+                loyalty(d, -3, up_to(vec![land; 2], vec![lane(W4cCmdr4Effect::ReturnTargets)]));
                 let nonland = Filter { controller: Controller::Any, ..OPP_NONLAND };
                 let mut effects: Vec<Effect> = (0..6).map(Effect::Destroy).collect();
                 effects.push(token(t.grown("cat_warrior_2_2_green_forestwalk"), 6));
