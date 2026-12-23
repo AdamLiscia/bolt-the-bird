@@ -84,6 +84,22 @@ impl Game {
         aura
     }
 
+    /// The Aura card `aura`, found in a library by `p`'s search, enters under `p`'s control attached to
+    /// what `p` chooses, or stays there if it can't enchant anything (lane bugs55).
+    pub(super) fn w4c_bugs8_found(&mut self, aura: ObjId, p: PlayerId, tapped: bool) {
+        let r = Return {
+            barred: vec![aura],
+            auras: VecDeque::from([(aura, self.obj(aura).zcc, p)]),
+            with: W4cBugs8With {
+                tapped,
+                ..W4cBugs8With::default()
+            },
+            ..Return::default()
+        };
+        self.w4c_bugs8.then = None;
+        self.w4c_bugs8_next(r);
+    }
+
     /// [`Game::w4c_bugs8_returns`], whether or not an Aura is among the cards.
     pub(super) fn w4c_bugs8_return_all(
         &mut self,

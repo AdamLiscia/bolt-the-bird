@@ -1,0 +1,5 @@
+# Push 4 core, lane bugs55 (core-w4-bugs55). Names only.
+Academy Rector	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library
+Planar Bridge	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library
+Wargate	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library
+Zur the Enchanter	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library

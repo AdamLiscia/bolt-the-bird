@@ -176,6 +176,8 @@ pub mod w3c_k;
 pub mod w3c_b;
 // Lane bugs8: returning Auras choose what they enchant (game/w4c_bugs8.rs).
 pub mod w4c_bugs8;
+// Lane bugs55: found Auras, lost attack triggers, once each turn (game/w4c_bugs55.rs).
+pub mod w4c_bugs55;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
 pub mod w3c_p;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
@@ -3638,6 +3640,8 @@ pub struct Game {
     pub w3cb: w3c_b::W3cBState,
     /// Lane bugs8: returning cards waiting on what an Aura enchants (game/w4c_bugs8.rs).
     pub w4c_bugs8: w4c_bugs8::W4cBugs8State,
+    /// Lane bugs55: a search waiting on what its Aura enchants (game/w4c_bugs55.rs).
+    pub w4bugs55: w4c_bugs55::W4cBugs55State,
     /// Push 3 core, lane A (game/w3c_a.rs).
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
@@ -4157,6 +4161,7 @@ impl Game {
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w4c_bugs8: w4c_bugs8::W4cBugs8State::default(),
+            w4bugs55: w4c_bugs55::W4cBugs55State::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
@@ -21940,6 +21945,9 @@ impl Game {
             if self.w4c_bugs8_ask_due(None) {
                 continue; // an Aura returned as something left the battlefield (game/w4c_bugs8.rs)
             }
+            if self.w4bugs55_search_on() {
+                continue; // the search that found an Aura (game/w4c_bugs55.rs)
+            }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
@@ -26244,6 +26252,8 @@ impl Game {
                     self.w3ck_surveil_done(p);
                 }
             }
+            (Decision::Search { what, to, left }, Action::Pick(c))
+                if self.w4bugs55_found_aura(p, what, to, left, c) => {} // game/w4c_bugs55.rs
             (Decision::Search { what, to, left }, Action::Pick(c)) => {
                 let agent_owner = self.oa_controller_for(p); // the latest Agent's (game/oa.rs)
                 let agent = agent_owner.is_some();
