@@ -905,9 +905,9 @@ impl Game {
             if o.controller != p || o.kind_counters <= 0 {
                 continue;
             }
-            if !self.lost_abilities(x) {
-                // A trigger (game/w4c_bugs2.rs).
-                self.w4bugs2_push_time(x, p, W4Bugs2TimeTrigger::CopyVanishTick);
+            self.obj_mut(x).kind_counters -= 1;
+            if self.obj(x).kind_counters == 0 {
+                self.grpc11_sacrifice(x, p);
             }
         }
         self.grpc

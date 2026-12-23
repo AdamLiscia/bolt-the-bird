@@ -1052,31 +1052,8 @@ pub enum StackKind {
     },
     /// Myriad's attack trigger (CR 702.116a), one per instance; multi_combat only.
     Myriad,
-    /// Lane bugs2: a trigger about the source's time counters, for the object with this zone-change
-    /// count (game/w4c_bugs2.rs).
-    W4Bugs2Time {
-        zcc: u32,
-        what: W4Bugs2TimeTrigger,
-    },
     /// Lane bugs2: Arcane Denial's delayed trigger: `about` draws `amount` cards.
     W4Bugs2UpkeepDraw,
-}
-
-/// `StackKind::W4Bugs2Time`: which trigger it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum W4Bugs2TimeTrigger {
-    /// Suspend (CR 702.62a): "At the beginning of your upkeep, if this card is suspended, remove a
-    /// time counter from it."
-    SuspendTick,
-    /// Suspend: "When the last time counter is removed from this card, if it's exiled, you may play
-    /// it without paying its mana cost if able."
-    SuspendCast,
-    /// Flesh Duplicate's vanishing (CR 702.63a), whose time counters are its `kind_counters`: "At
-    /// the beginning of your upkeep, if this permanent has a time counter on it, remove a time
-    /// counter from it."
-    CopyVanishTick,
-    /// Vanishing: "When the last time counter is removed from this permanent, sacrifice it."
-    VanishSacrifice,
 }
 
 /// The ability of a ward trigger, which has no targets or effects of its own.
@@ -6974,7 +6951,6 @@ impl Game {
 
     /// One counter of kind `k` (`counter_kinds_on`' codes) off `id`; false if it has none.
     fn remove_counter_kind(&mut self, id: ObjId, k: u8) -> bool {
-        let vanishing = self.w4bugs2_vanishing_counters(id);
         let o = self.obj_mut(id);
         match k {
             0 if o.counters > 0 => o.counters -= 1,
@@ -6994,7 +6970,6 @@ impl Game {
             14 if o.lore > 0 => o.lore -= 1,
             _ => return false,
         }
-        self.w4bugs2_time_counters_removed(id, vanishing); // CR 702.63a
         true
     }
 
@@ -10879,7 +10854,6 @@ impl Game {
             StackKind::MonarchDraw => monarch_draw_ability(),
             StackKind::UpkeepTokenCopy { .. } => upkeep_token_copy_ability(),
             StackKind::Myriad => myriad_ability(),
-            StackKind::W4Bugs2Time { .. } => w4c_bugs2::w4bugs2_time_ability(),
             StackKind::W4Bugs2UpkeepDraw => w4c_bugs2::w4bugs2_upkeep_draw_ability(),
         }
     }
@@ -32573,11 +32547,11 @@ impl Game {
                 }
             }
             Effect::VanishingTick => {
-                let here = self.obj(src).zone == Zone::Battlefield && self.still_same_source(item);
-                if here && self.obj(src).time_counters > 0 {
-                    let before = self.w4bugs2_vanishing_counters(src);
+                if self.obj(src).zone == Zone::Battlefield && self.obj(src).time_counters > 0 {
                     self.obj_mut(src).time_counters -= 1;
-                    self.w4bugs2_time_counters_removed(src, before); // CR 702.63a: a second trigger
+                    if self.obj(src).time_counters == 0 && !self.cant_be_sacrificed(src) {
+                        self.move_to(src, Zone::Graveyard); // CR 702.63a: sacrifice it
+                    }
                 }
             }
             Effect::TapFreeze(slot) => {
@@ -35721,7 +35695,6 @@ impl Game {
                     self.draw(item.controller);
                 }
             }
-            Effect::W4Bugs2TimeTrigger => self.w4bugs2_time_trigger(item),
             Effect::W4Bugs2AfterDraws(what) => self.w4bugs2_finish_draws(item, what),
             Effect::W4Bugs2UpkeepDraw => self.w4bugs2_upkeep_draw(item),
             Effect::UpkeepTokenCopyOfSource => {
@@ -38577,7 +38550,6 @@ impl Game {
             }
             Effect::RemoveEveryKindOfCounter(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    let vanishing = self.w4bugs2_vanishing_counters(id);
                     let o = self.obj_mut(id);
                     o.counters = 0;
                     o.stun = 0;
@@ -38589,7 +38561,6 @@ impl Game {
                     o.fellowship = 0;
                     o.kind_counters = 0;
                     o.void_counter = false;
-                    self.w4bugs2_time_counters_removed(id, vanishing); // CR 702.63a
                 }
             }
             Effect::ReturnPickFromGraveyardToHand(pick) => {
@@ -40678,15 +40649,19 @@ impl Game {
                     },
                     None,
                 );
-                // Suspend (CR 702.62a): a trigger removes a time counter (game/w4c_bugs2.rs).
+                // Suspend (CR 702.62a): remove a time counter; with the last one gone, cast it free.
                 let suspended: Vec<ObjId> = self
                     .exile
                     .iter()
                     .copied()
                     .filter(|&c| self.obj(c).owner == a && self.obj(c).time_counters > 0)
                     .collect();
+                let mut ready = Vec::new();
                 for c in suspended {
-                    self.w4bugs2_push_time(c, a, W4Bugs2TimeTrigger::SuspendTick);
+                    self.obj_mut(c).time_counters -= 1;
+                    if self.obj(c).time_counters == 0 {
+                        ready.push(c);
+                    }
                 }
                 // Rebound: "you may cast this card from exile without paying its mana cost."
                 let (now, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.rebound)
@@ -40698,7 +40673,13 @@ impl Game {
                     .filter(|&(c, z)| self.obj(c).zcc == z && self.obj(c).zone == Zone::Exile)
                     .map(|(c, _)| c)
                     .collect();
-                if !rebounds.is_empty() {
+                if !ready.is_empty() || !rebounds.is_empty() {
+                    for c in ready {
+                        let o = self.obj_mut(c);
+                        o.cast_free = true;
+                        o.suspend_haste = true;
+                        self.free_casts.push(c);
+                    }
                     for c in rebounds {
                         self.obj_mut(c).cast_free = true;
                         self.free_casts.push(c);

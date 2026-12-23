@@ -2464,8 +2464,6 @@ pub enum Effect {
     /// a token, create a token that's a copy of this creature" (the token keeps the trigger,
     /// CR 707.9b).
     UpkeepTokenCopyOfSource,
-    /// Lane bugs2: what a `StackKind::W4Bugs2Time` trigger does (game/w4c_bugs2.rs).
-    W4Bugs2TimeTrigger,
     /// Lane bugs2: the rest of an effect that reads the cards it drew, once its draws are done
     /// (game/w4c_bugs2.rs).
     W4Bugs2AfterDraws(W4Bugs2AfterDraws),
