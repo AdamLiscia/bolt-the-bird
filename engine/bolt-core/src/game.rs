@@ -8760,6 +8760,9 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
+            if self.w4cs.on && to != Zone::Battlefield {
+                self.w4cs_leaving(id); // Narci, Fable Singer (game/w4c_small.rs)
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -13205,6 +13208,8 @@ impl Game {
             && !mode.flashback;
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
+        // A guessed card's multikicker or "pay X life": no {X} either (game/w4c_small.rs).
+        let free = free || (self.w4cs.on && self.w4cs_free(c, mode));
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
             || def.gr_pc.pitch_blue > 0
@@ -13867,6 +13872,9 @@ impl Game {
     fn x_castable(&self, p: PlayerId, card: ObjId, mode: CastMode, x: u8) -> bool {
         if x == 0 && self.def_of(card).zones.lpn_x_cant_be_zero {
             return false; // "X can't be 0." (Mind Grind, lane N)
+        }
+        if x > 0 && self.w4cs.on && self.w4cs_x_is_zero(card, mode) {
+            return false; // a guessed card, cast free (game/w4c_small.rs)
         }
         if !self.mode_affordable(p, card, CastMode { x, ..mode }) {
             return false;
@@ -17670,6 +17678,9 @@ impl Game {
                     about: None,
                 });
             }
+        }
+        if self.w4cs.on {
+            self.w4cs_note_defender(before, c); // The Seventh Doctor (game/w4c_small.rs)
         }
         let zcc_now = self.obj(c).zcc;
         for (g, z, src, n, t) in self.granted_attack.clone() {

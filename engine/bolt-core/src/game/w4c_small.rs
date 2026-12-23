@@ -25,16 +25,22 @@
 //! - Read ahead's chapter is asked just before the next priority, not during the resolution that put
 //!   the Saga onto the battlefield.
 //! - A doubled "enters" (Yarok) doesn't double it: the chapter is chosen, and triggers, once.
-//! - The window for a guessed card offers only a plain free cast: X is 0, no alternative costs.
+//! - The window for a guessed card offers only casting it free, with its additional costs: X is 0, no
+//!   other alternative cost. Not offered there: a prototyped cast, and Redirect Lightning's 5 life
+//!   instead of {2} (both are `CastAlternative`, which `Game::spell_cost` prices with mana).
+//! - Barbara Wright entering at the same time as a Saga, but moved first, gives it read ahead. She
+//!   shouldn't (CR 614.12: only effects that already exist count).
 //!
 //! Live fault, being fixed elsewhere (lane bugs, with a snapshot of the group that leaves), not a cap:
 //! permanents leaving at the same time leave one after another, so a trigger whose source went first
 //! misses the rest (CR 603.10a). Nothing here needs that order. To read the snapshot, once it's there:
-//! [`Game::w4cs_died`] and [`Game::w4cs_sacrificed`] (whose sources, controllers and types are looked
-//! up after the move), and `w4cs_sacrifice_next`, which moves a group.
+//! [`Game::w4cs_died`], [`Game::w4cs_leaving`] and [`Game::w4cs_sacrificed`] (whose sources,
+//! controllers and types are looked up as each one moves), and `w4cs_sacrifice_next`, which moves a
+//! group.
 //!
-//! If the guesser leaves the game mid-guess, a number is revealed and nothing else happens; a card
-//! wasn't guessed wrong, so it can't be cast (and The Seventh Doctor investigates).
+//! If the guesser leaves the game before guessing, whoever chose the secret names another opponent,
+//! who guesses instead (CR 800.4g, as in lane P3); so too for a defending player who left before the
+//! ability resolved. If whoever chose it leaves, the ability is gone (CR 800.4a) and nobody guesses.
 //!
 //! Every question is a `Decision::LpPbAsk` with `LpPbWhy::W4cSmall`, answered with existing actions.
 //! Every hook is behind [`W4cSmallState::on`], which only the lane's own cards set.
@@ -181,6 +187,8 @@ pub struct W4cSmallState {
     /// Sagas that left with an ability still to resolve: (Saga, the zcc it had, its final chapter
     /// abilities, its mana value).
     sagas_left: Vec<(ObjId, u32, Vec<usize>, i32)>,
+    /// The objects that were enchantments as they last left the battlefield (CR 603.10a).
+    left_enchantments: Vec<ObjId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -196,9 +204,9 @@ struct Guess {
     source: ObjId,
     /// The source's zcc.
     zcc: u32,
-    /// Who chose the secret, and who guesses.
+    /// Who chose the secret, and who guesses, once that's known.
     player: PlayerId,
-    guesser: PlayerId,
+    guesser: Option<PlayerId>,
     secret: Secret,
     /// For a card: the number its mana value is compared with, the answer (greater?), the Clue.
     than: u32,
@@ -391,11 +399,11 @@ impl Game {
             (W4cSmallAsk::SecretNumber, Action::Mode(n)) => self.w4cs_number_chosen(n),
             (W4cSmallAsk::WhoGuesses, Action::ChoosePlayer(q)) => {
                 if let Some(g) = self.w4cs.guess.as_mut() {
-                    g.guesser = q;
+                    g.guesser = Some(q);
                 }
-                self.w4cs_ask(q, source, W4cSmallAsk::GuessNumber);
+                self.w4cs_ask_guesser();
             }
-            (W4cSmallAsk::GuessNumber, Action::Mode(n)) => self.w4cs_number_guessed(Some(n)),
+            (W4cSmallAsk::GuessNumber, Action::Mode(n)) => self.w4cs_number_guessed(n),
             (W4cSmallAsk::SecretCard, Action::Pick(c)) => self.w4cs_card_chosen(c),
             (W4cSmallAsk::GuessGreater, a) => self.w4cs_card_guessed(a == Action::Yes),
             (W4cSmallAsk::CastGuessed, a) => self.w4cs_cast_guessed(a == Action::Yes),
@@ -414,24 +422,37 @@ impl Game {
         self.w4cs.modes = None; // theirs, so the spell left with them
         self.w4cs.exploring.clear();
         self.w4cs.lore.clear();
-        if let Some(g) = self.w4cs.guess.clone() {
-            if g.player == q {
-                self.w4cs.guess = None;
-                self.mpmd_close();
-            } else if self.resolving.is_some() {
-                match g.secret {
-                    Secret::Number(_) => self.w4cs_number_guessed(None),
-                    _ => {
-                        self.mpmd_close();
-                        self.w4cs_ask(g.player, g.source, W4cSmallAsk::CastGuessed);
-                    }
-                }
-            }
+        if self.w4cs.window.is_some_and(|w| w.2 == q) {
+            self.w4cs.window = None;
+        }
+        if self.w4cs.guess.is_some() && self.resolving.is_some() {
+            self.w4cs_ask_guesser(); // `q` was to guess: another opponent does
         }
         if self.w4cs.sacrifice.is_some() && self.resolving.is_some() {
             let source = self.resolving.as_ref().map(|r| r.item.source);
             self.w4cs_sacrifice_next(source.expect("resolving"));
         }
+    }
+
+    /// Someone left the game: if it was whoever chose the secret of the guess in progress, that
+    /// ability is gone (CR 800.4a), whoever was being asked. False if there's no such guess.
+    pub(super) fn w4cs_guess_ends(&mut self) -> bool {
+        let theirs = |g: &Guess| self.has_left(g.player);
+        if !self.w4cs.guess.as_ref().is_some_and(theirs) {
+            return false;
+        }
+        self.w4cs.guess = None;
+        self.mpmd_close();
+        let Some(r) = self.resolving.as_mut() else {
+            return false;
+        };
+        r.remaining.clear();
+        self.decision = None;
+        self.continue_resolving();
+        if self.pending.player().is_some_and(|x| self.has_left(x)) {
+            self.give_priority(self.active);
+        }
+        true
     }
 
     // ---------------------------------------------------------------- life and toughness
@@ -723,9 +744,18 @@ impl Game {
         }
     }
 
+    /// `id` is about to leave the battlefield: whether it's an enchantment there (Secret Arcade, a copy
+    /// of one) is noted, as its sacrifice looks back in time (CR 603.10a).
+    pub(super) fn w4cs_leaving(&mut self, id: ObjId) {
+        self.w4cs.left_enchantments.retain(|&x| x != id);
+        if self.types_of(id).enchantment {
+            self.w4cs.left_enchantments.push(id);
+        }
+    }
+
     /// `p` sacrificed `id` (it has moved).
     pub(super) fn w4cs_sacrificed(&mut self, id: ObjId, p: PlayerId) {
-        if self.types_of(id).enchantment {
+        if self.w4cs.left_enchantments.contains(&id) {
             let when = When::LaneW4cSmall(W4cSmallWhen::YouSacrificeEnchantment);
             self.fire(p, when, None);
         }
@@ -815,7 +845,7 @@ impl Game {
             source,
             zcc: item.source_zcc.unwrap_or(self.obj(source).zcc),
             player,
-            guesser: player,
+            guesser: None,
             secret: Secret::None,
             than: 0,
             said: None,
@@ -834,24 +864,42 @@ impl Game {
             return;
         };
         g.secret = Secret::Number(n);
-        let (source, p) = (g.source, g.player);
+        let p = g.player;
         self.mpmd_voted(p, SecretChoice::Number(n));
-        let them: Vec<PlayerId> = self.opponents(p).collect();
+        self.w4cs_ask_guesser();
+    }
+
+    /// The secret is chosen: asks whoever guesses. If that's nobody yet, or a player who has left (CR
+    /// 800.4g), whoever chose it names an opponent first, unless there's only one.
+    fn w4cs_ask_guesser(&mut self) {
+        let Some(g) = self.w4cs.guess.clone() else {
+            return;
+        };
+        let guess = match g.secret {
+            Secret::Number(_) => W4cSmallAsk::GuessNumber,
+            _ => W4cSmallAsk::GuessGreater,
+        };
+        if let Some(q) = g.guesser.filter(|&q| !self.has_left(q)) {
+            return self.w4cs_ask(q, g.source, guess);
+        }
+        let them: Vec<PlayerId> = self.opponents(g.player).collect();
         match them.as_slice() {
-            [] => self.w4cs_number_guessed(None),
+            [] => {
+                self.w4cs.guess = None; // the game is over
+                self.mpmd_close();
+            }
             &[q] => {
                 if let Some(g) = self.w4cs.guess.as_mut() {
-                    g.guesser = q;
+                    g.guesser = Some(q);
                 }
-                self.w4cs_ask(q, source, W4cSmallAsk::GuessNumber);
+                self.w4cs_ask(q, g.source, guess);
             }
-            _ => self.w4cs_ask(p, source, W4cSmallAsk::WhoGuesses),
+            _ => self.w4cs_ask(g.player, g.source, W4cSmallAsk::WhoGuesses),
         }
     }
 
-    /// The guess is in (`None`: whoever was to guess is gone): the number is revealed, then the rest
-    /// of The Toymaker's Trap's text.
-    fn w4cs_number_guessed(&mut self, said: Option<u8>) {
+    /// The guess is in: the number is revealed, then the rest of The Toymaker's Trap's text.
+    fn w4cs_number_guessed(&mut self, said: u8) {
         let Some(g) = self.w4cs.guess.take() else {
             return;
         };
@@ -860,29 +908,39 @@ impl Game {
         };
         self.mpmd_reveal();
         self.w4cs.revealed_numbers.push((g.source, g.zcc, n));
-        match said {
-            Some(k) if k != n => {
-                self.lose_life(g.guesser, k as i32);
-                if !self.has_left(g.player) {
-                    self.draw(g.player);
-                }
+        if said != n {
+            if let Some(q) = g.guesser {
+                self.lose_life(q, said as i32);
             }
-            Some(_) if self.obj(g.source).zcc == g.zcc => self.sacrifice_chosen(g.player, &[g.source]),
-            _ => {}
+            self.draw(g.player);
+        } else if self.obj(g.source).zcc == g.zcc {
+            self.sacrifice_chosen(g.player, &[g.source]);
         }
     }
 
-    /// The defending player of the attack that triggered `item`: also once the attacker has left
-    /// combat or the battlefield.
-    fn w4cs_defending(&self, item: &StackItem) -> PlayerId {
-        let attacked = self
-            .combat
-            .as_ref()
-            .and_then(|c| c.attacked.iter().find(|e| e.0 == item.source))
-            .map(|e| e.1);
-        item.about
-            .or(attacked)
-            .unwrap_or_else(|| self.damaged_player(item))
+    /// Attacker `c`'s "whenever this attacks" triggers are `triggered[before..]`: a guess's keeps its
+    /// defending player, who stays the one it's about after `c` left combat, or they left the game (CR
+    /// 508.5).
+    pub(super) fn w4cs_note_defender(&mut self, before: usize, c: ObjId) {
+        if self.n_players() == 2 {
+            return;
+        }
+        let guesses = |e: &Effect| matches!(e, Effect::LaneW4cSmall(W4cSmallEffect::GuessCardValue { .. }));
+        let ours: Vec<bool> = self
+            .def_of(c)
+            .triggers
+            .iter()
+            .map(|t| t.ability.effects.iter().any(guesses))
+            .collect();
+        if !ours.contains(&true) {
+            return;
+        }
+        let q = self.defending_player(c);
+        for t in &mut self.triggered[before..] {
+            if matches!(t.kind, StackKind::Trigger(n) if t.source == c && ours.get(n) == Some(&true)) {
+                t.about = Some(q);
+            }
+        }
     }
 
     fn w4cs_secret_card(&mut self, item: &StackItem, than: W4cSmallThan, clue: Option<usize>) {
@@ -901,7 +959,7 @@ impl Game {
             source,
             zcc: self.obj(source).zcc,
             player,
-            guesser: self.w4cs_defending(item),
+            guesser: Some(self.damaged_player(item)),
             secret: Secret::None,
             than,
             said: None,
@@ -916,14 +974,9 @@ impl Game {
             return;
         };
         g.secret = Secret::Card(c);
-        let (source, p, q) = (g.source, g.player, g.guesser);
+        let p = g.player;
         self.mpmd_voted(p, SecretChoice::Object(c));
-        if self.has_left(q) {
-            self.mpmd_close(); // nobody guesses
-            self.w4cs_ask(p, source, W4cSmallAsk::CastGuessed);
-        } else {
-            self.w4cs_ask(q, source, W4cSmallAsk::GuessGreater);
-        }
+        self.w4cs_ask_guesser();
     }
 
     fn w4cs_card_guessed(&mut self, greater: bool) {
@@ -992,16 +1045,51 @@ impl Game {
     }
 
     /// In the window a guess opened, only casting without paying the mana cost (CR 118.9a): no
-    /// other alternative cost, and X is 0 (CR 107.3b).
+    /// other alternative cost, and X is 0 (CR 107.3b). Additional costs stay (CR 118.9d).
     pub(super) fn w4cs_filter_casts(&self, v: &mut Vec<Action>) {
         if self.w4cs.window.is_some() {
-            v.retain(|a| {
-                !matches!(
-                    a,
-                    Action::CastX(_, 1..) | Action::CastAlternative(_) | Action::CastFlashback(_)
-                )
+            v.retain(|a| match *a {
+                Action::CastAlternative(_) | Action::CastFlashback(_) => false,
+                Action::CastWith(c, x) => !self.w4cs_paid_with(c, x),
+                Action::CastX(c, 1..) => !self.w4cs_x_is_zero(c, CastMode::default()),
+                _ => true,
             });
         }
+    }
+
+    /// Whether `Action::CastWith(c, x)` pays an alternative cost, as `Game::spell_cost` has it: a card
+    /// exiled or a creature sacrificed rather than the mana cost (Solitude, Flare of Fortitude), or
+    /// energy (Nissa, Worldsoul Speaker). Every other `CastWith` pays an additional cost.
+    fn w4cs_paid_with(&self, c: ObjId, x: ObjId) -> bool {
+        let d = self.def_of(c);
+        d.pitch_not_your_turn.is_some()
+            || d.mana_ext.pitch_with_life.is_some()
+            || d.mana_ext.alt_sacrifice_nontoken_color.is_some()
+            || d.gr_pc.pitch_blue > 0
+            || d.gr_pc.pitch_mv_is_x
+            || (d.extra_cost.is_none() && d.types.is_permanent() && self.def_of(x).permanents_for_energy > 0)
+    }
+
+    /// Whether X must be 0 for `c` cast in `mode`: a guess's card, and that mana cost has {X} (CR
+    /// 107.3b).
+    pub(super) fn w4cs_x_is_zero(&self, c: ObjId, mode: CastMode) -> bool {
+        let d = self.def_of(c);
+        let cost = match &d.omen {
+            Some(o) if mode.mode == Some(OMEN_MODE) => o.cost,
+            _ => d.cost,
+        };
+        cost.x > 0 && self.w4cs.window.is_some_and(|w| w.0 == c)
+    }
+
+    /// Whether `c`, a guess's card cast in `mode`, costs no mana but its additional costs, though
+    /// `mode.x` isn't 0: x is how often multikicker or squad is paid, the life paid or the cards
+    /// discarded, not an {X} in its mana cost (CR 107.3b, 118.9d).
+    pub(super) fn w4cs_free(&self, c: ObjId, mode: CastMode) -> bool {
+        self.w4cs.window.is_some_and(|w| w.0 == c)
+            && self.obj(c).cast_free
+            && !mode.alt
+            && !mode.flashback
+            && !self.w4cs_x_is_zero(c, mode)
     }
 
     /// The free-cast window closes: if it was a guess's and the card is still in hand, it wasn't

@@ -780,6 +780,50 @@ fn read_ahead_covers_the_whole_turn_the_saga_entered() {
     }
 }
 
+/// The same with read ahead only from Barbara Wright: Binding the Old Gods goes from one counter to
+/// three. The turn it entered chapter II (a Forest from the library) doesn't trigger; later it does.
+#[test]
+fn barbara_wrights_read_ahead_covers_the_whole_turn_too() {
+    for this_turn in [true, false] {
+        let mut g = game_n(4);
+        put(&mut g, 0, "Barbara Wright");
+        let forest = on_top(&mut g, 0, &["Forest"])[0];
+        let ring = put(&mut g, 2, "Sol Ring");
+        let saga = read_ahead(&mut g, "Binding the Old Gods", 1);
+        run(&mut g, pick(vec![obj(ring)]));
+        assert_eq!(g.obj(ring).zone, Zone::Graveyard); // chapter I
+        if !this_turn {
+            g.objects[saga.0 as usize].entered_turn = 1;
+        }
+        let any = Filter {
+            players: false,
+            creatures: false,
+            planeswalkers: false,
+            any_permanent: true,
+            ..Filter::ANY
+        };
+        let two = Effect::LaneW3cH(W3cHEffect::Put {
+            on: W3cHFrom::Slot(0),
+            kind: W3cHKinds::One(14),
+            n: 2,
+        });
+        let ability = Ability::new(vec![any], vec![two]);
+        let def = made_up(&mut g, CardDef::spell("Test Lore", "{W}", false, ability));
+        let spell = g.add_card(0, def, Zone::Hand);
+        act(&mut g, Action::Cast(spell));
+        act(&mut g, Action::Target(obj(saga)));
+        run(&mut g, |g| {
+            if can(g, Action::Pick(forest)) {
+                Action::Pick(forest)
+            } else {
+                first(g)
+            }
+        });
+        assert_eq!(o(&g, saga).zone, Zone::Graveyard); // finished
+        assert_eq!(g.obj(forest).zone == Zone::Battlefield, !this_turn, "chapter II");
+    }
+}
+
 /// Seat 2 proliferates seat 0's Saga the turn it entered: seat 2 puts the counters, and the chapter
 /// ability is seat 0's. With seat 2's Vorinclex it's two counters at once, so chapter II is passed.
 #[test]
@@ -990,17 +1034,62 @@ fn a_search_does_not_know_the_toymakers_number() {
     }
 }
 
+/// CR 800.4g: "If an object requires a player who has left the game to make a choice other than whether
+/// to pay a cost, the controller of the object chooses another player to make that choice. If the
+/// original choice was to be made by an opponent of the controller of the object, that player chooses
+/// another opponent if possible."
 #[test]
-fn the_toymakers_guesser_leaving_ends_the_guess() {
+fn the_toymakers_guesser_leaving_has_another_opponent_guess() {
     let (mut g, trap) = trap();
     act(&mut g, Action::Mode(3));
     act(&mut g, Action::ChoosePlayer(2));
     g.concede(2);
     assert!(!g.is_over());
-    assert_eq!(why(&g), None);
-    assert!(g.mpmd.vote.is_none());
+    assert_eq!((g.pending, why(&g)), (Pending::Decide(0), Some(Ask::WhoGuesses)));
+    assert_eq!(g.legal_actions(), [1, 3].map(Action::ChoosePlayer).to_vec());
+    assert!(g.mpmd.vote.is_some()); // still secret
+    act(&mut g, Action::ChoosePlayer(3));
+    assert_eq!((g.pending, why(&g)), (Pending::Decide(3), Some(Ask::GuessNumber)));
+
+    // That one leaves too: only seat 1 is left to guess, so nobody is asked who.
+    g.concede(3);
+    assert_eq!((g.pending, why(&g)), (Pending::Decide(1), Some(Ask::GuessNumber)));
+    let before = hands(&g)[0];
+    let events = act(&mut g, Action::Mode(5));
+    assert_eq!(revealed(&events), vec![SecretChoice::Number(3)]);
+    assert_eq!((g.players[0].life, g.players[1].life), (40, 35));
+    assert_eq!(hands(&g)[0], before + 1);
     assert_eq!(g.obj(trap).zone, Zone::Battlefield);
-    assert_eq!((g.players[1].life, g.players[3].life), (40, 40));
+}
+
+/// CR 800.4a: "... if that player controlled any objects on the stack not represented by cards, those
+/// objects cease to exist."
+#[test]
+fn a_guess_ends_when_whoever_chose_the_secret_leaves() {
+    let (mut g, _) = trap();
+    act(&mut g, Action::Mode(3));
+    act(&mut g, Action::ChoosePlayer(2));
+    g.concede(0);
+    let gone = |g: &Game| {
+        assert!(!g.is_over());
+        assert_eq!(why(g), None);
+        assert!(g.mpmd.vote.is_none());
+        assert!(g.pending.player().is_some_and(|p| p != 0), "{:?}", g.pending);
+        assert_eq!(life(g)[1..], [40, 40, 40]);
+    };
+    gone(&g);
+    act(&mut g, Action::PassPriority); // the game goes on
+    assert_eq!(why(&g), None);
+
+    // The Seventh Doctor, seat 1's, under seat 0.
+    let (mut g, doctor, cards) = doctor(&["Colossal Dreadmaw"]);
+    to_ask(&mut g);
+    act(&mut g, Action::Pick(cards[0]));
+    assert_eq!(g.pending, Pending::Decide(2));
+    g.concede(0);
+    gone(&g);
+    assert_eq!(o(&g, doctor).controller, 1);
+    assert_eq!(clues(&g), 0);
 }
 
 /// The Seventh Doctor (owned by seat 1) attacks seat 2 with two artifacts and these cards in hand.
@@ -1126,17 +1215,140 @@ fn a_search_does_not_know_the_doctors_card() {
     }
 }
 
+/// CR 800.4g, as for the Trap.
 #[test]
-fn the_seventh_doctors_guesser_leaving_means_no_wrong_guess() {
+fn the_seventh_doctors_guesser_leaving_has_another_opponent_guess() {
     let (mut g, _, cards) = doctor(&["Colossal Dreadmaw"]);
     to_ask(&mut g);
     act(&mut g, Action::Pick(cards[0]));
     g.concede(2);
-    assert_eq!((g.pending, why(&g)), (Pending::Decide(0), Some(Ask::CastGuessed)));
-    assert!(g.mpmd.vote.is_none());
-    assert_eq!(g.legal_actions(), vec![Action::No]);
-    act(&mut g, Action::No);
-    assert_eq!(clues(&g), 1);
+    assert_eq!((g.pending, why(&g)), (Pending::Decide(0), Some(Ask::WhoGuesses)));
+    assert_eq!(g.legal_actions(), [1, 3].map(Action::ChoosePlayer).to_vec());
+    act(&mut g, Action::ChoosePlayer(3));
+    assert_eq!(
+        (g.pending, why(&g)),
+        (Pending::Decide(3), Some(Ask::GuessGreater))
+    );
+    act(&mut g, Action::No); // wrong
+    assert_eq!(g.legal_actions(), vec![Action::Yes, Action::No]);
+    act(&mut g, Action::Yes);
+    act(&mut g, Action::Cast(cards[0]));
+    settle(&mut g);
+    assert_eq!(g.obj(cards[0]).zone, Zone::Battlefield);
+    assert_eq!(clues(&g), 0);
+}
+
+/// CR 508.5: "... If that creature is no longer attacking, the defending player it's referring to is
+/// the player that creature was attacking before it was removed from combat ..." They left (CR 800.4g).
+#[test]
+fn the_defending_player_leaving_first_has_seat_0_name_who_guesses() {
+    for multi_combat in [true, false] {
+        let mut g = game_n(4);
+        g.multi_combat = multi_combat;
+        let doctor = put(&mut g, 0, "The Seventh Doctor");
+        let card = hand(&mut g, 0, "Colossal Dreadmaw");
+        while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+            // Without `multi_combat` the one defending player is chosen first.
+            let choose = matches!(g.pending, Pending::Decide(_));
+            let a = if choose {
+                Action::ChoosePlayer(2)
+            } else {
+                Action::PassPriority
+            };
+            act(&mut g, a);
+        }
+        declare(&mut g, doctor, 2);
+        assert_eq!(why(&g), None, "the ability is still on the stack");
+        g.concede(2);
+        assert_eq!(to_ask(&mut g), Ask::SecretCard);
+        act(&mut g, Action::Pick(card));
+        assert_eq!((g.pending, why(&g)), (Pending::Decide(0), Some(Ask::WhoGuesses)));
+        assert_eq!(g.legal_actions(), [1, 3].map(Action::ChoosePlayer).to_vec());
+    }
+}
+
+/// The Seventh Doctor's window for `name`, guessed wrong, with `other` in hand and a Savannah Lions:
+/// the game, the card, and `other`. Two artifacts, so the card's mana value is compared with 2.
+fn window(name: &str, other: &str) -> (Game, ObjId, ObjId) {
+    let (mut g, _, cards) = doctor(&[name, other]);
+    put(&mut g, 0, "Savannah Lions");
+    for ring in named(&g, 0, "Sol Ring") {
+        g.objects[ring.0 as usize].tapped = true; // so costs are paid with lands
+    }
+    to_ask(&mut g);
+    act(&mut g, Action::Pick(cards[0]));
+    let greater = g.def_of(cards[0]).cost.mana_value() > 2;
+    act(&mut g, if greater { Action::No } else { Action::Yes });
+    act(&mut g, Action::Yes);
+    assert_eq!(g.pending, Pending::FreeCast(0));
+    (g, cards[0], cards[1])
+}
+
+/// What the window offers but passing.
+fn offered(g: &Game) -> Vec<Action> {
+    let mut v = g.legal_actions();
+    v.retain(|&a| a != Action::PassPriority);
+    v
+}
+
+fn tapped_lands(g: &Game) -> usize {
+    g.permanents(0)
+        .filter(|&x| g.types_of(x).land && o(g, x).tapped)
+        .count()
+}
+
+/// CR 118.9a: "Only one alternative cost can be applied to any one spell as it's being cast."
+#[test]
+fn a_guessed_card_is_not_cast_for_another_alternative_cost() {
+    // Evoke by exiling a white card; a white creature sacrificed instead.
+    let (g, solitude, _) = window("Solitude", "Swords to Plowshares");
+    assert_eq!(offered(&g), vec![Action::Cast(solitude)]);
+    let (g, flare, _) = window("Flare of Fortitude", "Opt");
+    assert_eq!(offered(&g), vec![Action::Cast(flare)]);
+}
+
+/// CR 107.3b: "If a player is casting a spell that has an {X} in its mana cost, the value of X isn't
+/// defined by the text of that spell, and an effect lets that player cast that spell while paying
+/// neither its mana cost nor an alternative cost that includes X, then the only legal choice for X is
+/// 0."
+#[test]
+fn a_guessed_card_has_x_0() {
+    let (g, storm, _) = window("Comet Storm", "Opt");
+    assert_eq!(offered(&g), vec![Action::CastX(storm, 0)]);
+    let (mut g, command, _) = window("Kozilek's Command", "Opt");
+    act(&mut g, Action::CastModal(command, 0));
+    assert_eq!(g.legal_actions(), vec![Action::Amount(0)]);
+}
+
+/// CR 118.9d: "If an alternative cost is being paid to cast a spell, any additional costs, cost
+/// increases, and cost reductions that affect that spell are applied to that alternative cost."
+#[test]
+fn a_guessed_cards_additional_costs_are_still_paid() {
+    // Multikicker {2}, twice.
+    let (mut g, chalice, _) = window("Everflowing Chalice", "Opt");
+    act(&mut g, Action::CastX(chalice, 2));
+    settle(&mut g);
+    assert_eq!((o(&g, chalice).kind_counters, tapped_lands(&g)), (2, 4));
+    // Squad {2}, twice; not its {3}{U}.
+    let (mut g, squad, _) = window("Vanguard Suppressor", "Opt");
+    act(&mut g, Action::CastX(squad, 2));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Vanguard Suppressor").len(), 2);
+    assert_eq!(tapped_lands(&g), 4);
+    // Pay 3 life; not its {2}{B}.
+    let (mut g, deluge, _) = window("Toxic Deluge", "Opt");
+    act(&mut g, Action::CastX(deluge, 3));
+    settle(&mut g);
+    assert_eq!((g.players[0].life, tapped_lands(&g)), (37, 0));
+    assert!(named(&g, 0, "Savannah Lions").is_empty());
+    // Sacrifice a creature.
+    let (mut g, rites, _) = window("Village Rites", "Opt");
+    let lions = named(&g, 0, "Savannah Lions")[0];
+    assert!(!can(&g, Action::Cast(rites)));
+    act(&mut g, Action::CastWith(rites, lions));
+    settle(&mut g);
+    assert_eq!(g.obj(lions).zone, Zone::Graveyard);
+    assert_eq!((hands(&g)[0], tapped_lands(&g)), (3, 0)); // Opt and two drawn
 }
 
 // ---- counted amass, commanders, sacrificed enchantments, lore counters ----
@@ -1309,6 +1521,24 @@ fn narci_triggers_for_a_copied_final_chapter_ability_too() {
     assert_eq!(tokens(&g, 0, "Dragon").len(), 2);
     assert_eq!(life(&g), vec![48, 32, 32, 32]);
     assert_eq!(hands(&g)[0], 1); // sacrificed once
+}
+
+/// CR 603.10a: abilities that trigger when a player sacrifices a permanent look back in time.
+#[test]
+fn narci_draws_for_a_creature_that_was_an_enchantment_on_the_battlefield() {
+    let mut g = game_n(4);
+    put(&mut g, 0, "Narci, Fable Singer");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    // "Nonland permanents you control ... are enchantments in addition to their other types."
+    cast(&mut g, "Secret Arcade // Dusty Parlor", first);
+    assert!(g.types_of(bear).enchantment);
+    assert_eq!(hands(&g)[0], 0);
+    let rites = hand(&mut g, 0, "Village Rites"); // "Draw two cards."
+    act(&mut g, Action::CastWith(rites, bear));
+    settle(&mut g);
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    assert!(!g.types_of(bear).enchantment);
+    assert_eq!(hands(&g)[0], 3);
 }
 
 #[test]
