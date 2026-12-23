@@ -6587,6 +6587,13 @@ pub enum When {
     /// "Whenever an attacking creature dies", anyone's (Kardur, Doomscourge; game/w4c_restrict.rs): the
     /// creature as `extra`.
     W4cRestrictAttackingCreatureDies,
+    /// "Whenever you put one or more counters on a creature", anyone's (Rikku; game/w4c_restrict2.rs):
+    /// the creature as `extra`, as for the next two.
+    W4cRestrictYouPutCountersOnCreature,
+    /// "Whenever equipped creature attacks", for an effect about that creature (Grappling Hook).
+    W4cRestrictEquippedCreatureAttacks,
+    /// Flanking (CR 702.25): "Whenever a creature without flanking blocks this creature".
+    W4cRestrictFlanking,
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).

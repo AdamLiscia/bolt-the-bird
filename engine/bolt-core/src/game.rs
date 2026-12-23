@@ -7868,6 +7868,9 @@ impl Game {
         if self.w3ch.on {
             self.w3ch_put_on_creature(self.counter_putter(p), id); // game/w3c_h.rs
         }
+        if self.w4rs.on {
+            self.w4rs2_counters_put(self.counter_putter(p), id); // Rikku (game/w4c_restrict2.rs)
+        }
         let turn = self.turn;
         if self.obj(id).counters_put_turn != turn {
             self.obj_mut(id).counters_put_turn = turn;
@@ -17701,6 +17704,9 @@ impl Game {
             .collect();
         for e in gear {
             self.fire_source(e, When::EquippedAttacks);
+            if self.w4rs.on {
+                self.w4rs2_equipped_attacks(e, c); // Grappling Hook (game/w4c_restrict2.rs)
+            }
         }
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)
@@ -19498,6 +19504,9 @@ impl Game {
                     .unwrap_or_default();
                 for a in blocked {
                     self.fire_source(a, When::BecomesBlocked);
+                }
+                if self.w4rs.on {
+                    self.w4rs2_blocks_declared(); // flanking (game/w4c_restrict2.rs)
                 }
                 self.fire_unblocked_at_player();
                 self.passes = 0;
@@ -42528,6 +42537,9 @@ impl Game {
                 self.counters_placed(by, amount);
                 if self.w3ch.on && amount > 0 {
                     self.w3ch_put_on_creature(by, id); // game/w3c_h.rs
+                }
+                if self.w4rs.on && amount > 0 {
+                    self.w4rs2_counters_put(by, id); // Rikku (game/w4c_restrict2.rs)
                 }
             }
             Target::Player(p) => {
