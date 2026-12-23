@@ -661,12 +661,13 @@ pub enum Effect {
     ChooseDiscard {
         slot: u8,
     },
-    /// Look at the top `n` cards; put any number into the graveyard, the rest back on top (CR 701.25).
+    /// Look at the top `n` cards; put any number into the graveyard, the rest back on top in any
+    /// order (CR 701.25a: `Decision::ScryOrder` when two or more are kept, game/w3c_k.rs).
     Surveil {
         n: u8,
     },
-    /// Scry: look at the top `n`; put any number on the bottom, the rest back on top (CR 701.22). Kept
-    /// cards stay in their order (a simplification: no reordering).
+    /// Scry: look at the top `n`; put any number on the bottom, the rest back on top in any order
+    /// (CR 701.22a: `Decision::ScryOrder` when two or more are kept).
     Scry {
         n: u8,
     },
@@ -4142,6 +4143,20 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
+    LaneW3cK(W3cKEffect),
+}
+
+/// Push 3 core, lane K's effects (game/w3c_k.rs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cKEffect {
+    /// Heavenly Blademaster: "you may attach any number of Auras and Equipment you control to it",
+    /// the source itself as `LpFEffect::AttachAnyNumberToSlot`'s target
+    /// (`Decision::LpFAttachAnyNumber`).
+    AttachAnyNumberToSource,
+    /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
+    /// (Brotherhood Outcast, Protection Magic).
+    ShieldCounterOnSlot(u8),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5478,6 +5493,10 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 3 core, lane K: the defending player of the source (an attacker) controls more lands
+    /// than you (Aerial Surveyor; CR 506.2, 508.5). Two players: the opponent, as
+    /// `OpponentControlsMoreLands` (game/w3c_k.rs).
+    W3cKDefendingPlayerControlsMoreLands,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6496,6 +6515,10 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
+    /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
+    /// own sacrifice triggers it (game/w3c_k.rs).
+    W3cKPlayerSacrificesAPermanent,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
