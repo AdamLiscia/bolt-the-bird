@@ -455,6 +455,19 @@ impl Game {
         });
         Some(yes)
     }
+
+    // ---- Devotion: a back face without a mana cost ----
+
+    /// Whether permanent `id` shows the back face of a transforming card. It has the front's mana
+    /// value (CR 202.3b), for which its `cost` is the front's, but no mana cost, so no mana symbols
+    /// (CR 202.1b, 700.5). A modal card's back face has its own cost.
+    pub(super) fn w4bugs3_back_without_cost(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        o.transformed && !o.face_down && {
+            let d = self.w4bugs3_both_faces(id);
+            d.back.is_some() && !d.modal_back
+        }
+    }
 }
 
 /// What mana paid of `cost`, and that mana, with the most colors: `convoked` creatures (their colors)

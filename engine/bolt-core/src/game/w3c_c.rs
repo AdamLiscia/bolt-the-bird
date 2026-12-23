@@ -199,6 +199,15 @@ impl Game {
         }
     }
 
+    /// The definition of `id` with both its faces: its form's, or its card's.
+    pub(super) fn w4bugs3_both_faces(&self, id: ObjId) -> &CardDef {
+        let o = self.obj(id);
+        match o.w3cc.form {
+            0 => &self.defs[o.def],
+            form => self.w3cc_form_def(form),
+        }
+    }
+
     fn w3cc_form_def(&self, form: u32) -> &CardDef {
         &self.w3cc.forms[form as usize - 1]
     }
@@ -323,7 +332,16 @@ impl Game {
             let c = d.as_ref().unwrap_or(&self.defs[def]);
             if let Some(back) = &c.back {
                 let up = if self.obj(of).transformed && self.obj(of).zone == Zone::Battlefield {
-                    (**back).clone()
+                    // (No mana cost, and as a copy mana value 0: CR 202.3b.)
+                    let cost = if c.modal_back {
+                        back.cost
+                    } else {
+                        ManaCost::default()
+                    };
+                    CardDef {
+                        cost,
+                        ..(**back).clone()
+                    }
                 } else {
                     CardDef {
                         back: None,

@@ -6158,6 +6158,7 @@ impl Game {
     pub fn devotion(&self, p: PlayerId, colors: [bool; 5]) -> u32 {
         self.permanents(p)
             .filter(|&x| !self.obj(x).eternalized) // no mana cost
+            .filter(|&x| !self.w4bugs3_back_without_cost(x)) // nor here (game/w4c_bugs3.rs)
             .map(|x| {
                 let c = self.def_of(x).cost;
                 let mono: u32 = (0..5)

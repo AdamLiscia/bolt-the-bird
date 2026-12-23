@@ -2173,6 +2173,26 @@ fn a_modal_back_face_has_its_own_symbols_for_devotion() {
     }
 }
 
+#[test]
+fn a_copy_of_a_back_face_has_mana_value_0() {
+    // CR 202.3b: "If a permanent or spell is a copy of the back face of a nonmodal double-faced object
+    // ..., the mana value of the copy is 0."
+    let hulk = "Jennifer Walters // The Sensational She-Hulk"; // {1}{W}
+    supported("Zygon Infiltrator");
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let hulk = put(&mut g, seat(n), hulk);
+        g.objects[hulk.0 as usize].transformed = true;
+        let copier = put(&mut g, 0, "Zygon Infiltrator");
+        act(&mut g, Action::Activate(copier, 0));
+        run(&mut g, want(vec![at(hulk)]));
+        assert_eq!(g.def_of(copier).name, g.def_of(hulk).name, "{n} seats");
+        assert_eq!(g.def_of(copier).cost.mana_value(), 0, "{n} seats");
+        assert_eq!(g.def_of(hulk).cost.mana_value(), 2, "{n} seats");
+        assert_eq!(g.devotion(0, [true, false, false, false, false]), 0, "{n} seats");
+    }
+}
+
 // ---------------------------------------------------------------- deathtouch, once checked (3)
 
 /// `name` attached to `c`.
