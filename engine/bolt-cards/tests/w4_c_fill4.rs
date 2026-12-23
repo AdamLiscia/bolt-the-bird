@@ -294,12 +294,81 @@ fn every_lane_w4_c_fill4_card_is_supported() {
     // Exchange of Words: [needs:other] exchanging the text boxes of two creatures
 }
 
+/// Games of cards that pass through every hook (payments, mana abilities, lands that make two mana,
+/// Auras and Equipment, deaths, blocks, copies) go the same way with the lane's flag on and off.
 #[test]
 fn games_without_the_lanes_cards_are_the_same() {
-    for n in [2, 4] {
-        let (mut g, _) = table(n, &[(0, BEAR), (1, TURTLE)]);
-        turn_of(&mut g, 3 + n as u32, 0);
-        assert!(!g.w4cf4.on);
+    let pool = [
+        "Lightning Bolt",
+        BEAR,
+        LIONS,
+        TURTLE,
+        "Divination",
+        "Murder",
+        "Damnation",
+        "Shivan Dragon",
+        "Giant Growth",
+        "Sol Ring",
+        "Breeding Pool",
+        "Simic Growth Chamber",
+        "Yavimaya Coast",
+        "Llanowar Elves",
+        "Bonesplitter",
+        "Rancor",
+        "Wild Growth",
+        "Clone",
+        "Village Rites",
+        "Swords to Plowshares",
+        "Forest",
+        "Swamp",
+    ];
+    let set = set("CMD").unwrap();
+    let known: Vec<usize> = pool
+        .iter()
+        .filter_map(|n| set.index_of(n))
+        .filter(|&d| set.supported[d])
+        .collect();
+    assert!(known.len() >= 16, "{} cards", known.len());
+    for (seats, seed) in [(2, 1u64), (2, 2), (4, 3), (4, 4)] {
+        let mut g = multi(seats);
+        for p in 0..seats {
+            for (i, &d) in known.iter().enumerate() {
+                let zone = [Zone::Hand, Zone::Battlefield, Zone::Library][(i + p) % 3];
+                let permanent = set.defs[d].types.is_permanent() && !set.defs[d].aura;
+                let zone = if permanent { zone } else { Zone::Hand };
+                g.add_card(p, d, zone);
+            }
+        }
+        assert!(!g.w4cf4.on, "set only by the lane's own cards");
+        let mut on = g.clone();
+        on.w4cf4.on = true;
+        let mut roll = seed;
+        for _ in 0..500 {
+            if g.is_over() {
+                break;
+            }
+            let (a, b) = (g.legal_actions(), on.legal_actions());
+            assert_eq!(a, b, "{seats} seats, seed {seed}");
+            roll = roll
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            let pick = a[(roll >> 33) as usize % a.len()];
+            act(&mut g, pick);
+            act(&mut on, pick);
+            let state = |g: &Game| {
+                let o: Vec<_> = g
+                    .objects
+                    .iter()
+                    .map(|o| (o.zone, o.zcc, o.def, o.controller, o.tapped, o.attached_to))
+                    .collect();
+                (o, life(g), g.items.len(), g.triggered.len(), g.pending)
+            };
+            assert_eq!(
+                state(&g),
+                state(&on),
+                "{seats} seats, seed {seed}, after {pick:?}"
+            );
+        }
         put(&mut g, 0, "C.A.M.P.");
         assert!(g.w4cf4.on);
     }
@@ -412,6 +481,39 @@ fn camp_asks_which_color_when_the_payment_leaves_it_open() {
             assert_eq!(tokens(&g, 0, "Junk").len(), junk);
             assert_eq!(g.obj(ring).zone, Zone::Battlefield);
         }
+    }
+}
+
+/// Another ability that waits at the same moment keeps its own number, also one below zero: Minn's
+/// trigger for an Illusion with power -1, sacrificed for the spell the fortified land paid for.
+#[test]
+fn camp_leaves_other_waiting_triggers_as_they_are() {
+    for n in [2, 4] {
+        let (mut g, v) = bare(
+            n,
+            &[
+                (0, "C.A.M.P."),
+                (0, "Swamp"),
+                (0, "Minn, Wily Illusionist"),
+                (0, "Dream Stalker"), // an Illusion, 1/5
+            ],
+        );
+        attach(&mut g, v[0], v[1]);
+        g.objects[v[3].0 as usize].counters = -2;
+        assert_eq!(g.power(v[3]), -1);
+        let bear = hand(&mut g, 0, BEAR);
+        let rites = hand(&mut g, 0, "Village Rites");
+        act(&mut g, Action::CastWith(rites, v[3]));
+        run(&mut g, |g| {
+            assert!(
+                !g.legal_actions().contains(&Action::Pick(bear)),
+                "mana value 2, power -1"
+            );
+            first(g)
+        });
+        assert_eq!(g.obj(v[3]).zone, Zone::Graveyard);
+        assert_eq!(g.obj(bear).zone, Zone::Hand);
+        assert_eq!(g.obj(v[2]).counters, 1, "C.A.M.P. triggered as well");
     }
 }
 
