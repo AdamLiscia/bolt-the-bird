@@ -4477,6 +4477,18 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_s22::script(name))
         .or_else(|| w3_s23::script(name))
         .or_else(|| w3_s24::script(name))
+        .or_else(|| w4_u1::script(name))
+        .or_else(|| w4_u2::script(name))
+        .or_else(|| w4_u3::script(name))
+        .or_else(|| w4_u4::script(name))
+        .or_else(|| w4_u5::script(name))
+        .or_else(|| w4_u6::script(name))
+        .or_else(|| w4_u7::script(name))
+        .or_else(|| w4_u8::script(name))
+        .or_else(|| w4_u9::script(name))
+        .or_else(|| w4_u10::script(name))
+        .or_else(|| w4_u11::script(name))
+        .or_else(|| w4_u12::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4891,6 +4903,30 @@ mod w3_s23;
 pub use w3_s23::W3_S23_SCRIPTED;
 mod w3_s24;
 pub use w3_s24::W3_S24_SCRIPTED;
+mod w4_u1;
+pub use w4_u1::W4_U1_SCRIPTED;
+mod w4_u2;
+pub use w4_u2::W4_U2_SCRIPTED;
+mod w4_u3;
+pub use w4_u3::W4_U3_SCRIPTED;
+mod w4_u4;
+pub use w4_u4::W4_U4_SCRIPTED;
+mod w4_u5;
+pub use w4_u5::W4_U5_SCRIPTED;
+mod w4_u6;
+pub use w4_u6::W4_U6_SCRIPTED;
+mod w4_u7;
+pub use w4_u7::W4_U7_SCRIPTED;
+mod w4_u8;
+pub use w4_u8::W4_U8_SCRIPTED;
+mod w4_u9;
+pub use w4_u9::W4_U9_SCRIPTED;
+mod w4_u10;
+pub use w4_u10::W4_U10_SCRIPTED;
+mod w4_u11;
+pub use w4_u11::W4_U11_SCRIPTED;
+mod w4_u12;
+pub use w4_u12::W4_U12_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -8772,6 +8808,18 @@ mod one_script_per_card {
             ("w3_s22", W3_S22_SCRIPTED),
             ("w3_s23", W3_S23_SCRIPTED),
             ("w3_s24", W3_S24_SCRIPTED),
+            ("w4_u1", W4_U1_SCRIPTED),
+            ("w4_u2", W4_U2_SCRIPTED),
+            ("w4_u3", W4_U3_SCRIPTED),
+            ("w4_u4", W4_U4_SCRIPTED),
+            ("w4_u5", W4_U5_SCRIPTED),
+            ("w4_u6", W4_U6_SCRIPTED),
+            ("w4_u7", W4_U7_SCRIPTED),
+            ("w4_u8", W4_U8_SCRIPTED),
+            ("w4_u9", W4_U9_SCRIPTED),
+            ("w4_u10", W4_U10_SCRIPTED),
+            ("w4_u11", W4_U11_SCRIPTED),
+            ("w4_u12", W4_U12_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),
