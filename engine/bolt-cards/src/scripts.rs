@@ -3936,6 +3936,29 @@ fn may(d: &mut CardDef, when: When, targets: Vec<Filter>, effects: Vec<Effect>) 
     });
 }
 
+/// "Sacrifice this. If you do / When you do, <then>", with "you may" if `may`: `then` only follows if
+/// the source was still there, yours, and sacrificed (CR 608.2c, 603.12; core lane bugs10).
+fn sacrifice_this_if_you_do(may: bool, then: Vec<Effect>) -> Effect {
+    use bolt_core::effect::{W3cBAct, W3cBEffect, W3cBWho};
+    let (who, act) = (W3cBWho::You, W3cBAct::SacrificeSource);
+    let then: &'static [Effect] = then.leak();
+    Effect::LaneW3cB(if may {
+        W3cBEffect::May {
+            who,
+            act,
+            then,
+            otherwise: &[],
+        }
+    } else {
+        W3cBEffect::Must {
+            who,
+            act,
+            then,
+            otherwise: &[],
+        }
+    })
+}
+
 /// A Siege battle (CR 310) with this printed defense: the reminder text's "When it's defeated,
 /// exile it, then cast it transformed" as its trigger (cast it free, or don't).
 fn siege_battle(d: &mut CardDef, defense: i32) {

@@ -229,7 +229,10 @@ impl Game {
             W3cBAct::PayMana(_) | W3cBAct::PayGenericGreatestPowerYouControl => true,
             W3cBAct::PayGenericSlotManaValue(s) => Game::slot_object(item, legal, s).is_some(),
             W3cBAct::PayLife(n) => self.players[p].life >= n,
-            W3cBAct::SacrificeSource => sacrificeable(item.source),
+            // Still the same permanent: not one that left and came back (CR 400.7).
+            W3cBAct::SacrificeSource => {
+                sacrificeable(item.source) && item.source_zcc.is_none_or(|z| z == self.obj(item.source).zcc)
+            }
             W3cBAct::SacrificeSlot(s) => Game::slot_object(item, legal, s).is_some_and(sacrificeable),
             W3cBAct::SacrificeCreature(sub) => !self.w3cb_sacrificeable_creatures(p, sub).is_empty(),
             W3cBAct::Discard(n) => self.players[p].hand.len() >= n as usize,
