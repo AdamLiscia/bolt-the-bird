@@ -13696,7 +13696,8 @@ impl Game {
             cost.generic = cost.generic.saturating_add(self.grpd_opponent_tax(p));
             // Grand Arbiter (game/gr_pd.rs)
         }
-        if self.w4c_want10.on && (!def.types.creature || mode.mode == Some(OMEN_MODE)) {
+        let aura = mode.alt && def.mana_ext.bestow; // cast bestowed: an Aura spell (CR 702.103b)
+        if self.w4c_want10.on && (!def.types.creature || mode.mode == Some(OMEN_MODE) || aura) {
             // Elspeth Conquers Death (game/w4c_want10.rs)
             cost.generic = cost.generic.saturating_add(self.w4c_want10_tax(p));
         }
