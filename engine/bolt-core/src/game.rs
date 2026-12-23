@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane bugs82: "whenever another [subtype] you control enters": game/w4c_bugs82.rs.
+mod w4c_bugs82;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -10231,15 +10233,10 @@ impl Game {
                     }
                 }
                 let entering_power = self.power(id);
-                let entering_token = self.is_token(id);
                 for any in self.permanents(controller).collect::<Vec<_>>() {
                     let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
                     for (n, w) in whens.into_iter().enumerate() {
                         let hit = match w {
-                            // As it is on the battlefield (CR 603.6a, 702.73a).
-                            When::NontokenYouControlEntersWithSubtype(sub) => {
-                                !entering_token && self.has_subtype(id, sub)
-                            }
                             When::YourCreatureEntersWithPowerAtLeast(p) => entering_power >= p,
                             // Core lane H: Ezuri, Overseer of Vault 76.
                             When::W3cH(crate::effect::W3cHWhen::YourCreatureEntersWithPowerAtMost(p)) => {
@@ -10299,38 +10296,8 @@ impl Game {
                         }
                     }
                 }
-                for other in self
-                    .permanents(controller)
-                    .filter(|&o| o != id)
-                    .collect::<Vec<_>>()
-                {
-                    let whens: Vec<When> = self.def_of(other).triggers.iter().map(|tr| tr.when).collect();
-                    for (n, w) in whens.into_iter().enumerate() {
-                        if let When::AnotherYouControlEntersWithSubtype(sub) = w {
-                            if self.has_subtype(id, sub) {
-                                // "that creature": a first `triggering` slot (Be'lakor; lane K).
-                                let targets = self.w3ck_triggering_slot(other, n, id);
-                                self.triggered.push(StackItem {
-                                    source: other,
-                                    controller,
-                                    kind: StackKind::Trigger(n),
-                                    targets,
-                                    kicked: false,
-                                    flashback: false,
-                                    extra: None,
-                                    mode: None,
-                                    amount: 0,
-                                    alt: false,
-                                    x: 0,
-                                    division: Vec::new(),
-                                    source_zcc: None,
-                                    about: None,
-                                });
-                            }
-                        }
-                    }
-                }
             }
+            self.w4b82_subtype_entered(id); // "another [subtype] you control enters" (game/w4c_bugs82.rs)
             self.chosen_type_permanent_entered(id); // Dawn-Blessed Pennant (game/d3.rs)
             self.lpu_entered(id); // Kindred Discovery (lane U, game/lp_u.rs)
             self.nontoken_subtype_entered(id); // Lathliss (game/d3.rs)
