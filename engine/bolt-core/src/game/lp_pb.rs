@@ -464,6 +464,7 @@ impl Game {
                     if self.obj(c).zone == Zone::Battlefield && !self.cant_have_counters(c) {
                         let n = self.minus_counters_for(c, 1);
                         self.obj_mut(c).counters -= n; // a -1/-1 counter (CR 122.1)
+                        self.w4c_gaps1_minus_put(c, n);
                     }
                 }
             }
@@ -1224,6 +1225,12 @@ impl Game {
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
                 LpPbWhy::W4cOnes2Pick(ask) => self.w4c_ones2_decide(source, player, ask, a), // game/w4c_ones2.rs
                 LpPbWhy::W4cControlPick(ask) => self.w4c_control_decide(source, player, ask, a), // game/w4c_control.rs
+                LpPbWhy::W4cOneoff2Pick(k) => self.w4c_oneoff2_answer(k, source, player, a),
+                LpPbWhy::W4cEachpickPick(k) => self.w4c_eachpick_answer(k, player, a),
+                LpPbWhy::W4cGaps1Pick(k) => self.w4c_gaps1_answer(k, player, a),
+                LpPbWhy::W4cMassOddOrEven => self.w4cmass.chosen_odd = Some(a == Action::Mode(1)),
+                LpPbWhy::W4cBatchPick(ask) => self.w4cbatch_answer(source, player, ask, a), // game/w4c_batch.rs
+                LpPbWhy::W4cRestrictPick(_) => self.w4rs_decide(a), // game/w4c_restrict.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1319,6 +1326,21 @@ impl Game {
             Decision::LpPbAsk { player, why, .. } if Game::grpd_why(*why) => {
                 self.grpd_legal(*player, *why) // pool-grow round 3 (game/gr_pd.rs)
             }
+            Decision::LpPbAsk {
+                source,
+                player,
+                why: LpPbWhy::W4cOneoff2Pick(k),
+            } => self.w4c_oneoff2_legal(*k, *source, *player), // game/w4c_oneoff2.rs
+            Decision::LpPbAsk {
+                source,
+                player,
+                why: LpPbWhy::W4cEachpickPick(k),
+            } => self.w4c_eachpick_legal(*k, *source, *player), // game/w4c_eachpick.rs
+            Decision::LpPbAsk {
+                player,
+                why: LpPbWhy::W4cGaps1Pick(k),
+                ..
+            } => self.w4c_gaps1_legal(*k, *player), // game/w4c_gaps1.rs
             Decision::LpPbAsk { player, why, .. } => match why {
                 LpPbWhy::GrPdMayDraw
                 | LpPbWhy::GrPdGluntchCounters
@@ -1369,6 +1391,12 @@ impl Game {
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
                 LpPbWhy::W4cOnes2Pick(ask) => self.w4c_ones2_legal(d, *player, *ask), // game/w4c_ones2.rs
                 LpPbWhy::W4cControlPick(ask) => self.w4c_control_legal(*player, *ask), // game/w4c_control.rs
+                LpPbWhy::W4cOneoff2Pick(_) | LpPbWhy::W4cEachpickPick(_) | LpPbWhy::W4cGaps1Pick(_) => {
+                    Vec::new() // above
+                }
+                LpPbWhy::W4cMassOddOrEven => vec![Action::Mode(0), Action::Mode(1)],
+                LpPbWhy::W4cBatchPick(ask) => self.w4cbatch_legal(*player, *ask),
+                LpPbWhy::W4cRestrictPick(ask) => self.w4rs_legal(*ask), // game/w4c_restrict.rs
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()

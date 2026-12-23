@@ -899,7 +899,7 @@ impl Game {
 
     /// `id`, just created, is tapped and attacking `q`, or whichever opponent its controller
     /// chooses (CR 508.4). Outside its controller's combat it only enters.
-    fn w3cc_put_attacking(&mut self, id: ObjId, q: Option<PlayerId>) {
+    pub(super) fn w3cc_put_attacking(&mut self, id: ObjId, q: Option<PlayerId>) {
         self.obj_mut(id).tapped = true;
         if self.combat.is_none() || self.obj(id).controller != self.active || !self.types_of(id).creature {
             return;
