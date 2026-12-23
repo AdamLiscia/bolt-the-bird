@@ -175,8 +175,9 @@ impl Game {
             return;
         }
         // Leave triggers collected from the meld result would point at the card's own abilities.
-        self.triggered
-            .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
+        self.triggered.retain(|t| {
+            !(t.source == id && matches!(t.kind, StackKind::Trigger(n) if !w4c_dmgtrig2::unlisted(n)))
+        });
         self.lpx_split(id, to);
     }
 
