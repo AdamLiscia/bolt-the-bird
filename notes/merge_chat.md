@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:02. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:25. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -43,15 +43,19 @@ Updated 2026-12-23, 17:02. Only notes that still hold. **Most of these come from
 
 **o) A new "can't gain life" rule** in `gain_life` must also go into `w4c_count3_can_gain` (count3).
 
-**p) Effect entries in the wrong enum, on many branches.** When both sides add a line at the end of an enum, git often puts one of them at the end of `W3cKEffect` instead of `Effect` in effect.rs. Nothing conflicts there, but it can't compile. Still on GitHub with it: delay2 ed707bb7 (P1), dmgchange ed757e2d (P3, Targets), eachpick 1590f377 (Mass, Batch), grants3 ee7452de (P2, P1, Restrict), p2b 0152e9fe (P2, P1) and ready4 94470d27 (Addcost, Batch, P2). Fixed since: mana 3530073e, p3 92e102b7. **After every merge that touches effect.rs, run one of the two scripts beside this file:**
+**p) Effect entries in the wrong enum, on many branches.** When both sides add a line at the end of an enum, git often puts one of them at the end of `W3cKEffect` instead of `Effect` in effect.rs. Nothing conflicts there, but it can't compile. Fixed since: mana 3530073e, p3 92e102b7, delay2 11c148d4, dmgchange 5e42d082, eachpick 900d3acd, grants3 7dc58cdc, p2b 0a346cf7, ready4 693ea9eb. The same happened to whole blocks of `When` and `StaticCondition` entries: asl 155070b7 has them in `W4cAslWhen` and `W4cAslStatic`; fixed in asl 5d87d728 and ready2 0ef9036d. **After every merge that touches effect.rs, run one of the two scripts beside this file:**
 - `python3 -I enumfix.py engine/bolt-core/src/effect.rs` lists misplaced `Lane...Effect` entries. With `--write` it moves them to the end of `Effect`.
-- `python3 -I enumcheck.py <lane or commit> ...`, run inside a clone with the core-w4 branches fetched, compares each entry with the lane it comes from, in all enums. It changes nothing.
+- `python3 -I enumcheck.py <lane or commit> ...` (HEAD for your own), run inside a clone after you have committed the merge. It goes through every merge since a3fa55aa and checks that what either side had is still there: each enum entry and struct field in the same enum or struct, and each w3 or w4 name in the same function and `match`, in every bolt-core/src file that both sides had changed. A name missing from a function is only marked "look", as it can be deliberate; exit code 1 means an entry or field is misplaced or lost. It doesn't see a line at the wrong place within the right `match`, nor bolt-cards. It changes nothing.
 
 **q) untilnext must not go in without untilnext2 (449dedba) or bugs11's guard.** On its own, `next_turn_of` can loop forever for a player who has left. The comment near line 373 of w4_c_bugs11.rs ("known gap") is out of date once untilnext is in: the stored turn number is put right as each turn begins, so an extra turn or a player leaving later also moves the end of the effect.
 
 **s) modified with counters2, without last4:** `modified` doesn't know counters2's named counters (feather, contested, bribery, cell), so a creature with only one of those wouldn't count as modified. last4 (dc6bc71a) has the one line in lp_h.rs that fixes it. last4's cell counter has number 99; counters3 uses 93 and 94.
 
 **r) last1 with prevent2:** both add a step in `deal_damage` just before damage is doubled. Keep both.
+
+**t) control (also in ones2, ones3, ones4) with bugs-blocked 3f63843d:** in `w4c_control_out_of_combat` (w4c_control.rs, about line 360), add `c.w4bugs_removed(x);` just before `c.blocks.retain(...)`. Without it, an attacker whose blocker is taken out of combat there counts as unblocked again (CR 509.1h). git shows no conflict.
+
+**u) count4 with bugs-blocked 3f63843d:** count4 has a placeholder for Observed Stasis. In `w4c_count4_leaves_combat` (w4c_count4.rs), remove `blocking`, `nobody` and the loop that swaps the blocker. Call `c.w4bugs_removed(id);`, then `c.blocks.retain(|b| b.0 != id && b.1 != id);`. The parameter `src` is then unused: remove it, also where the function is called.
 
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
@@ -124,7 +128,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | p11 | 5fb28350 | see its check message |
 | c2 | 964b8e98 | own tests, fuzz and clippy passed; full run missing |
 | dmgtrig | 5dee27b7 | see its check message |
-| asl | 155070b7 | see its check message |
+| asl | 5d87d728 | not compiled |
 | search | 188c8ad0 | see its check message |
 | gyreturn | 7784f09b | see its check message |
 | p11b | 204f8533 | see its check message |
@@ -179,7 +183,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | ready3 | 7d83b0f8 | not compiled |
 | costs2 | 1c537f9a | not compiled |
 | sunburst | 3c156fcb | not compiled |
-| picks | 1838e370 | not compiled |
+| picks | 1838e370 | compiles |
 | last1 | 3af979fb | not compiled |
 | last5 | 7d5308c0 | not compiled |
 | last3 | 4ecd34bd | not compiled |
