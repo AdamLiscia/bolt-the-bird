@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane cmdhand: a commander that would go to a hand or library (game/w4c_cmdhand.rs).
+pub mod w4c_cmdhand;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2938,7 +2940,8 @@ pub struct Game {
     pub graveyard_leave_pending: Seats<bool>,
     /// Commander: when on, a commander put into a graveyard or exile stays there until its owner
     /// chooses, as a state-based action, whether to move it to the command zone (CR 903.9a), so
-    /// "dies" triggers see it die. Off (the default): it goes straight to the command zone.
+    /// "dies" triggers see it die. Its owner chooses about a hand or library too (CR 903.9b,
+    /// game/w4c_cmdhand.rs). Off (the default): it goes straight to the command zone.
     pub commander_choice: bool,
     /// Who gets priority once a pending commander choice is made.
     commander_choice_then: PlayerId,
@@ -3574,6 +3577,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core, lane cmdhand: commanders on their way to a hand or library (game/w4c_cmdhand.rs).
+    pub w4c_cmdhand: w4c_cmdhand::W4cCmdhandState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4128,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4c_cmdhand: w4c_cmdhand::W4cCmdhandState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -7401,15 +7407,20 @@ impl Game {
     /// checked: its owner chooses whether to move it to the command zone. Asks, and returns true,
     /// if there's such a choice to make before `then` gets priority.
     fn ask_commander_choice(&mut self, then: PlayerId) -> bool {
+        let order: Vec<PlayerId> = self.apnap().collect(); // CR 101.4
         let Some(c) = self
             .commanders
             .iter()
             .chain(&self.partners)
             .flatten()
             .copied()
-            .find(|&c| {
+            .filter(|&c| {
                 self.obj(c).commander_choice_pending
                     && matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile)
+            })
+            .min_by_key(|&c| {
+                let owner = self.obj(c).owner;
+                order.iter().position(|&q| q == owner).unwrap_or(MAX_SEATS)
             })
         else {
             return false;
@@ -8689,7 +8700,8 @@ impl Game {
         let lpx_uncommanded = to;
         // CR 903.9: a commander that would go to a graveyard, exile, a hand or a library goes to the
         // command zone instead. (The owner may choose; always choosing it is what players do.)
-        let choose_later = self.commander_choice && matches!(to, Zone::Graveyard | Zone::Exile);
+        // A hand or library too (CR 903.9b): asked about once it's there (game/w4c_cmdhand.rs).
+        let choose_later = self.commander_choice;
         if self.is_commander(id)
             && matches!(to, Zone::Graveyard | Zone::Exile | Zone::Hand | Zone::Library)
             && !choose_later
@@ -8989,7 +9001,11 @@ impl Game {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
+        let (other_way, triggers) = (self.cmdhand_other_way(id, from, to), self.triggered.len());
         self.zone_triggers(id, from, to, last_controller);
+        if let Some(other) = other_way {
+            self.cmdhand_note(id, from, last_controller, triggers, other); // game/w4c_cmdhand.rs
+        }
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
         if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
@@ -19452,6 +19468,9 @@ impl Game {
         if let Some(what) = self.pay_failed.take() {
             return Ok(self.roll_back_cast(&format!("its mana can't be paid ({what})")));
         }
+        if self.cmdhand_waits() {
+            self.cmdhand_after_action(); // game/w4c_cmdhand.rs
+        }
         // The cast or activation is done (or none began) once a player has priority again; until
         // then (its targets, an additional cost picked in a decision, choices as it's cast) it can
         // still be rolled back.
@@ -21925,6 +21944,9 @@ impl Game {
             if self.decision.is_some() || self.is_over() {
                 return;
             }
+            if self.cmdhand_waits() && self.cmdhand_ask(w4c_cmdhand::W4cCmdhandThen::Resolve) {
+                continue; // a commander just went to a hand or library (game/w4c_cmdhand.rs)
+            }
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
             }
@@ -22478,6 +22500,9 @@ impl Game {
     /// (`Decision::Dredge`). Returns true if a decision is now pending (the caller stops; the
     /// rest happens as it's answered).
     fn draws_with_dredge(&mut self, mut draws: Vec<(PlayerId, u32)>, draw_step: bool) -> bool {
+        if self.cmdhand_waits() && !draw_step && self.t9_queue_draws(&draws) {
+            return false; // after a commander's owner has answered (game/w4c_cmdhand.rs)
+        }
         while !draws.is_empty() {
             let (p, left) = draws.remove(0);
             for k in 0..left {
@@ -22652,6 +22677,9 @@ impl Game {
         }
         if self.t9_stashes(p, &d) {
             return; // asked once the queued draws are done (game/t9.rs)
+        }
+        if self.cmdhand_stashes(p, &d) {
+            return; // asked once a commander's owner has answered (game/w4c_cmdhand.rs)
         }
         if self.grpc.on {
             self.grpc_search_locked(p, &d); // Stranglehold (game/gr_pc.rs)
@@ -24528,6 +24556,9 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if matches!(d, Decision::CommanderToCommandZone { .. }) && self.cmdhand_decide(a) {
+            return; // about a hand or library (game/w4c_cmdhand.rs)
+        }
         if self.w3cb.pending.is_some() && self.w3cb_decide(p, &d, a) {
             // Push 3 core lane B: a branch's "may" (game/w3c_b.rs).
             if self.decision.is_none() {
@@ -35088,11 +35119,7 @@ impl Game {
                     let owner = self.obj(id).owner;
                     self.move_to(id, Zone::Library);
                     self.shuffle_library(owner);
-                    if let Some(&top) = self.players[owner].library.last() {
-                        if self.types_of(top).is_permanent() {
-                            self.move_to(top, Zone::Battlefield);
-                        }
-                    }
+                    self.cmdhand_then(w4c_cmdhand::W4cCmdhandHalf::ChaosWarp(owner));
                 }
             }
             Effect::DestroyAllCreaturesDrawPerDestroyed => {
@@ -39502,6 +39529,7 @@ impl Game {
             }
             Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
             Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW4cCmdhand(e) => self.cmdhand_effect(e),     // game/w4c_cmdhand.rs
         }
     }
 
@@ -40339,8 +40367,14 @@ impl Game {
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
+        if self.cmdhand_waits() && self.cmdhand_ask(w4c_cmdhand::W4cCmdhandThen::Priority(p)) {
+            return; // a commander went to a hand or library (game/w4c_cmdhand.rs)
+        }
         self.state_based_actions();
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
+        if self.cmdhand_waits() && self.cmdhand_ask(w4c_cmdhand::W4cCmdhandThen::Priority(p)) {
+            return; // a melded pair's other card (game/lp_x.rs)
+        }
         if !self.is_over() && self.ask_commander_choice(p) {
             return;
         }

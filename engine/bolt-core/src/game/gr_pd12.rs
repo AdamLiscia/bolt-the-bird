@@ -642,13 +642,9 @@ impl Game {
                 for &c in &cards {
                     self.move_to(c, Zone::Library);
                 }
-                let n = cards
-                    .iter()
-                    .filter(|&&c| self.obj(c).zone == Zone::Library)
-                    .count();
                 self.shuffle_library(p);
                 if let Some(Target::Player(q)) = Game::grpd_slot_target(item, legal, slot) {
-                    self.mill(q, n);
+                    self.cmdhand_then(w4c_cmdhand::W4cCmdhandHalf::Mill { target: q, cards });
                 }
             }
             GrowPdEffect::DrawHandPlusOneNoMaxHandSize => {

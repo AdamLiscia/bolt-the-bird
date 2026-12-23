@@ -350,6 +350,11 @@ impl Game {
                 self.move_to(x, Zone::Gone); // a token shuffled in ceases to exist (CR 111.7)
             }
         }
+        self.cmdhand_then(w4c_cmdhand::W4cCmdhandHalf::Glimpse(p, n));
+    }
+
+    /// Glimpse of Tomorrow, its second half: `p` shuffles and reveals `n` cards.
+    pub(super) fn glimpse_reveal(&mut self, p: PlayerId, n: usize) {
         self.shuffle_library(p);
         let lib = &self.players[p].library;
         let revealed: Vec<ObjId> = lib.iter().rev().take(n).copied().collect();

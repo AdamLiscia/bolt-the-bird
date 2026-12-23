@@ -990,11 +990,7 @@ impl Game {
                     }
                     self.shuffle_library(q);
                 }
-                for _ in 0..10 {
-                    if let Some(&c) = self.players[p].library.last() {
-                        self.move_to(c, Zone::Exile);
-                    }
-                }
+                self.cmdhand_then(w4c_cmdhand::W4cCmdhandHalf::ExileTen(p));
             }
             LpPbEffect::CreateTokensPerSubtype { def, sub } => {
                 let n = self.permanents(p).filter(|&x| self.has_subtype(x, sub)).count();
