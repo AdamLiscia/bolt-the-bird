@@ -13422,9 +13422,11 @@ impl Game {
                 .filter(|&c| self.power(c) >= *n)
                 .count()
                 .min(255) as u8,
-            Some(Reduction::PerCreatureOnBattlefield) => {
-                self.seats().map(|q| self.creatures(q).count()).sum::<usize>().min(255) as u8
-            }
+            Some(Reduction::PerCreatureOnBattlefield) => self
+                .seats()
+                .map(|q| self.creatures(q).count())
+                .sum::<usize>()
+                .min(255) as u8,
             Some(Reduction::GreatestPowerAmongYourCreatures) => self
                 .creatures(p)
                 .map(|c| self.power(c))
@@ -28936,6 +28938,11 @@ impl Game {
         let src = item.source;
         self.w4c_bugs11_chain_pauses();
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
+        let e = if self.n_players() > 2 {
+            self.w4c_bugs11_per_opponent(item, e) // the number of opponents (game/w4c_bugs11.rs)
+        } else {
+            e
+        };
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
             return; // lane PC's cards at more than two players (game/mp_pc.rs)
         }
@@ -39724,6 +39731,9 @@ impl Game {
             Some(Condition::ControlNoCreatureWithDecayed) => !self
                 .creatures(controller)
                 .any(|c| self.def_of(c).decayed || self.obj(c).decayed),
+            Some(Condition::OpponentDealtCombatDamageThisTurn) if self.n_players() > 2 => {
+                self.w4c_bugs11_opponents_hit(controller) > 0
+            }
             Some(Condition::OpponentDealtCombatDamageThisTurn) => {
                 let turn = self.turn;
                 self.combat_damaged_player
@@ -41606,6 +41616,9 @@ impl Game {
             if let Some((q, dealt)) = dealt_to_player.filter(|_| combat.attackers.contains(&source)) {
                 hit_player.push((source, dealt));
                 hit_whom.push((source, dealt, q));
+                if self.n_players() > 2 {
+                    self.w4c_bugs11_hit(source, q); // who was hit this turn (game/w4c_bugs11.rs)
+                }
                 if !self.hit_players_step.contains(&q) {
                     self.hit_players_step.push(q);
                 }

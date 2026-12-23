@@ -2560,7 +2560,8 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 // 1v1: X is 1 when the opponent was dealt combat damage this turn, else the trigger
-                // does nothing.
+                // does nothing. More players: game/w4c_bugs11.rs.
+                d.mp_pc.role = bolt_core::MpPcRole::W4cBugs11PerOpponentHit;
                 let dealt = Condition::OpponentDealtCombatDamageThisTurn;
                 conditional(d, When::PostcombatMainYourTurn, dealt, vec![], vec![Effect::MayPayLife(1), draw(1)]);
             },

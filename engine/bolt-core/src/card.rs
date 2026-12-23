@@ -4481,6 +4481,14 @@ pub enum MpPcRole {
     /// Its script is right at any table.
     #[default]
     Plain,
+    /// Lane bugs11 (game/w4c_bugs11.rs): it investigates once for each opponent (Ethereal
+    /// Investigator).
+    W4cBugs11InvestigatePerOpponent,
+    /// Lane bugs11: the tokens it creates are one for each opponent (Chittering Witch).
+    W4cBugs11TokenPerOpponent,
+    /// Lane bugs11: the life paid and the cards drawn are one for each opponent dealt combat damage
+    /// this turn (Tymna the Weaver).
+    W4cBugs11PerOpponentHit,
     /// "Defending player" / "that player": the script's `Who::EachOpponent` (and "each creature
     /// they control", "each artifact that player controls") is the one player the ability is about
     /// (`Game::mppc_that_player`), and a target an opponent controls must be theirs (annihilator,

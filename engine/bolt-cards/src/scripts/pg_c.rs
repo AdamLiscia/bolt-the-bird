@@ -1251,6 +1251,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever you draw your second card each turn, create a 1/1 white Spirit creature token with flying.",
             ],
             |d, t| {
+                d.mp_pc.role = bolt_core::MpPcRole::W4cBugs11InvestigatePerOpponent; // more: game/w4c_bugs11.rs
                 on(d, When::Enters, vec![], vec![Effect::Investigate { def: t.clue, n: 1 }]); // one opponent
                 on(d, When::YouDrawSecond, vec![], vec![Effect::CreateToken { who: Who::You, def: t.spirit, n: 1 }]);
             },

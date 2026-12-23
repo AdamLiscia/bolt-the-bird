@@ -11,6 +11,9 @@ pub struct W4cBugs11State {
     steps: Steps,
     /// The turn each player's last turn but this one began, 0 if none (echo).
     pub turn_before: Seats<u32>,
+    /// More than two players: each hit of an attacker's combat damage on a player this turn: the
+    /// attacker, its `zcc`, the player, the turn.
+    pub hits: Vec<(ObjId, u32, PlayerId, u32)>,
 }
 
 /// Atomic (not a `Cell`) so `Game` stays `Sync`, as `DefenderProbe`; relaxed, single-threaded use.
@@ -107,6 +110,45 @@ impl Game {
             since >= self.w4c_bugs11.turn_before[p]
         } else {
             since + 2 >= self.turn
+        }
+    }
+
+    /// More than two players: attacker `source` dealt combat damage to `q`.
+    pub(super) fn w4c_bugs11_hit(&mut self, source: ObjId, q: PlayerId) {
+        let (zcc, turn) = (self.obj(source).zcc, self.turn);
+        self.w4c_bugs11.hits.retain(|h| h.3 == turn);
+        self.w4c_bugs11.hits.push((source, zcc, q, turn));
+    }
+
+    /// More than two players: how many of `p`'s opponents were dealt combat damage this turn, by
+    /// anyone (Tymna the Weaver).
+    pub(super) fn w4c_bugs11_opponents_hit(&self, p: PlayerId) -> usize {
+        let hits = &self.w4c_bugs11.hits;
+        self.opponents(p)
+            .filter(|&q| hits.iter().any(|h| h.2 == q && h.3 == self.turn))
+            .count()
+    }
+
+    /// More than two players: a "number of opponents" that the card's script has as 1
+    /// (`MpPcRole::W4cBugs11...`).
+    pub(super) fn w4c_bugs11_per_opponent(&self, item: &StackItem, e: Effect) -> Effect {
+        let p = item.controller;
+        let all = self.opponents(p).len() as u8;
+        match (self.def_of(item.source).mp_pc.role, e) {
+            (MpPcRole::W4cBugs11InvestigatePerOpponent, Effect::Investigate { def, .. }) => {
+                Effect::Investigate { def, n: all }
+            }
+            (MpPcRole::W4cBugs11TokenPerOpponent, Effect::CreateToken { who, def, .. }) => {
+                Effect::CreateToken { who, def, n: all }
+            }
+            (MpPcRole::W4cBugs11PerOpponentHit, Effect::MayPayLife(_)) => {
+                Effect::MayPayLife(self.w4c_bugs11_opponents_hit(p) as i32)
+            }
+            (MpPcRole::W4cBugs11PerOpponentHit, Effect::Draw { who, .. }) => Effect::Draw {
+                who,
+                n: self.w4c_bugs11_opponents_hit(p) as u8,
+            },
+            (_, e) => e,
         }
     }
 }
