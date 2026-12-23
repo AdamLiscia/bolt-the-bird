@@ -783,14 +783,15 @@ fn esix_and_moonlit_meditation_copy_a_transformed_permanent_as_it_is() {
                 go(&mut g);
                 assert_eq!(asked(&g), Some((0, Ask::TokenCopy)));
                 act(&mut g, Action::Pick(pk));
-                // Your own Polukranos and the token: the legend rule may ask now, both are still there.
+                // The legend rule keeps the newer one, the token, if you control the other one too.
                 let made: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
                 assert_eq!(made.len(), 1, "{n} seats");
                 let t = made[0];
                 assert_eq!(g.obj(t).transformed, transformed);
-                assert_eq!(g.def_of(t).name, g.def_of(pk).name);
                 assert_eq!(g.def_of(t).name == BACK, transformed);
-                assert_eq!((g.power(t), g.toughness(t)), (g.power(pk), g.toughness(pk)));
+                assert!(g.has_subtype(t, "Hydra"));
+                let size = if transformed { (6, 6) } else { (4, 5) };
+                assert_eq!((g.power(t), g.toughness(t)), size);
                 assert_eq!(g.keywords(t).has(Keywords::LIFELINK), transformed);
             }
         }
