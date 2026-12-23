@@ -33,6 +33,7 @@
 
 use std::sync::Arc;
 
+use super::w4c_borrow::W4cHome;
 use super::*;
 use crate::effect::Trigger;
 
@@ -54,6 +55,19 @@ pub enum W4cP2Gives {
     /// "Are [subtype]s in addition to their other types" (layer 4, so losing all abilities, layer 6,
     /// doesn't take it: CR 613.1d, 613.1f).
     Subtype(&'static str),
+    /// A trigger of another card, with or without its own event (`live`), whose number the borrowed
+    /// abilities use (lane borrow, game/w4c_borrow.rs).
+    From {
+        t: Box<Trigger>,
+        home: W4cHome,
+        live: bool,
+    },
+    /// A loyalty ability and its cost; `home` as an activated ability's (lane borrow).
+    Loyalty {
+        cost: i32,
+        ability: Box<Ability>,
+        home: Option<W4cHome>,
+    },
 }
 
 impl W4cP2Gives {
@@ -266,7 +280,7 @@ struct Given {
 /// Something whose timestamp matters: a permanent whose static ability gives or takes abilities (with
 /// what it's attached to, as attaching makes a new one, CR 613.7e), or a loss of abilities `id` has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Timed {
+pub(super) enum Timed {
     Static(ObjId, u32, Option<(ObjId, u32)>),
     /// A resolved effect made it lose its abilities, until `turn` (`TypeChange`): the nth such.
     Effect {
@@ -283,32 +297,48 @@ enum Timed {
     },
 }
 
+/// An object's definition (`Object::def`), its face, whether it's face down, and its copy exceptions
+/// (`w3c_c::W3cObj::form`).
+type BaseKey = (usize, bool, bool, u32);
+
 /// One added ability: its place in the list is kept while it's lost.
 #[derive(Clone, Debug)]
-struct Slot {
-    gives: Arc<W4cP2Gives>,
-    live: bool,
+pub(super) struct Slot {
+    pub(super) gives: Arc<W4cP2Gives>,
+    pub(super) live: bool,
 }
 
 /// An object's changed card definition.
 #[derive(Clone, Debug)]
-struct Changed {
+pub(super) struct Changed {
     /// Which definition it changes, to tell when the object has become something else.
-    base: (usize, bool, bool),
+    base: BaseKey,
     zcc: u32,
     /// It has lost its own abilities; what it was given since stays.
     stripped: bool,
     /// Where the added triggers and activated abilities begin.
     first_trigger: usize,
     first_activated: usize,
-    triggers: Vec<Slot>,
-    activated: Vec<Slot>,
+    pub(super) triggers: Vec<Slot>,
+    pub(super) activated: Vec<Slot>,
+    /// Loyalty abilities, after its own (lane borrow).
+    loyalty: Vec<Slot>,
+    first_loyalty: usize,
     /// Its mana ability with the added ones, if that changed it, and the amount of mana.
-    mana: Option<(ManaSource, u8)>,
+    pub(super) mana: Option<(ManaSource, u8)>,
     myriad: u8,
     statics: Vec<Static>,
     subtypes: Vec<&'static str>,
-    def: Arc<CardDef>,
+    pub(super) def: Arc<CardDef>,
+}
+
+impl Changed {
+    /// Whether it has a trigger that an ability it borrowed names, perhaps later (a delayed one).
+    fn lends_triggers(&self) -> bool {
+        self.triggers
+            .iter()
+            .any(|s| matches!(&*s.gives, W4cP2Gives::From { .. }))
+    }
 }
 
 /// Lane p2's state on [`Game`].
@@ -317,7 +347,7 @@ pub struct W4cP2State {
     /// Some object in the game has a lane p2 piece (never cleared).
     pub on: bool,
     /// By object number.
-    changed: Vec<Option<Box<Changed>>>,
+    pub(super) changed: Vec<Option<Box<Changed>>>,
     gifts: Vec<(&'static str, Arc<W4cP2Gives>)>,
     given: Vec<Given>,
     /// Dies triggers a copy was given (`Game::w4cp2_moved`), to trigger at the next refresh.
@@ -335,10 +365,11 @@ pub struct W4cP2State {
 
 /// What an object should have now.
 #[derive(Clone, Debug, Default)]
-struct Wanted {
-    triggers: Vec<Arc<W4cP2Gives>>,
-    activated: Vec<Arc<W4cP2Gives>>,
-    mana: Option<(ManaSource, u8)>,
+pub(super) struct Wanted {
+    pub(super) triggers: Vec<Arc<W4cP2Gives>>,
+    pub(super) activated: Vec<Arc<W4cP2Gives>>,
+    pub(super) loyalty: Vec<Arc<W4cP2Gives>>,
+    pub(super) mana: Option<(ManaSource, u8)>,
     myriad: u8,
     statics: Vec<Static>,
     subtypes: Vec<&'static str>,
@@ -368,7 +399,7 @@ fn stripped(d: &CardDef) -> CardDef {
 /// of one color): it can be joined with another like it, as one tap makes one or the other. Every
 /// field `Game::untapped_sources`, `Game::tap_for_mana` and `Game::payment_sources` read from the
 /// source's own definition is here.
-fn plain_mana(d: &CardDef) -> bool {
+pub(super) fn plain_mana(d: &CardDef) -> bool {
     let m = &d.mana_ext;
     !(d.sac_for_mana
         || d.filter_mana.is_some()
@@ -502,19 +533,30 @@ impl Game {
     /// `id`'s changed definition, if it has one for what it is now (`Game::def_of`).
     pub(super) fn w4cp2_def(&self, id: ObjId) -> Option<&CardDef> {
         let c = self.w4cp2.changed.get(id.0 as usize)?.as_deref()?;
-        (c.base == self.w4cp2_base_key(id)).then_some(&*c.def)
+        if c.base != self.w4cp2_base_key(id) {
+            return None;
+        }
+        if self.w4cb.on {
+            if let Some(d) = self.w4cb_probed(id) {
+                return Some(d); // a borrowed mana ability is being looked at (game/w4c_borrow.rs)
+            }
+        }
+        Some(&*c.def)
     }
 
-    fn w4cp2_base_key(&self, id: ObjId) -> (usize, bool, bool) {
+    fn w4cp2_base_key(&self, id: ObjId) -> BaseKey {
         let o = self.obj(id);
-        (o.def, o.transformed, o.face_down)
+        (o.def, o.transformed, o.face_down, o.w3cc.form)
     }
 
     /// Its definition without this lane's changes.
-    fn w4cp2_base(&self, id: ObjId) -> &CardDef {
+    pub(super) fn w4cp2_base(&self, id: ObjId) -> &CardDef {
         let o = self.obj(id);
         if o.face_down {
             return self.face_down_def_of(id);
+        }
+        if o.w3cc.form > 0 {
+            return self.w3cc_def(id); // a copy with exceptions (game/w3c_c.rs)
         }
         let d = &self.defs[o.def];
         match &d.back {
@@ -613,7 +655,7 @@ impl Game {
     }
 
     /// The permanents `to` means as `item` resolves.
-    fn w4cp2_to(&self, item: &StackItem, legal: &[bool], to: W4cP2To) -> Vec<ObjId> {
+    pub(super) fn w4cp2_to(&self, item: &StackItem, legal: &[bool], to: W4cP2To) -> Vec<ObjId> {
         match to {
             W4cP2To::Slot(n) => Game::slot_object(item, legal, n).into_iter().collect(),
             W4cP2To::AllSlots => (0..item.targets.len() as u8)
@@ -661,8 +703,37 @@ impl Game {
                 .any(|x| self.def_of(x).mana_ext.w4c_p2.spells_have_deathtouch && !self.lost_abilities(x))
     }
 
+    /// `id`, now in `zone`, has `gives` for a while, with the timestamp `time`.
+    pub(super) fn w4cp2_give(
+        &mut self,
+        id: ObjId,
+        gives: Arc<W4cP2Gives>,
+        until: W4cP2Until,
+        by: PlayerId,
+        time: u32,
+    ) {
+        let o = self.obj(id);
+        let (zone, zcc, turn) = (o.zone, o.zcc, self.turn);
+        self.w4cp2.given.push(Given {
+            id,
+            zone,
+            zcc,
+            gives,
+            until,
+            by,
+            turn,
+            time,
+        });
+    }
+
+    /// The next timestamp (CR 613.7).
+    pub(super) fn w4cp2_tick(&mut self) -> u32 {
+        self.w4cp2.clock += 1;
+        self.w4cp2.clock
+    }
+
     /// Whether `x` is one of `who` for player `p` and permanent `source`.
-    fn w4cp2_is(&self, who: W4cP2Who, p: PlayerId, source: ObjId, x: ObjId) -> bool {
+    pub(super) fn w4cp2_is(&self, who: W4cP2Who, p: PlayerId, source: ObjId, x: ObjId) -> bool {
         let o = self.obj(x);
         let of = if who.hand { o.owner } else { o.controller };
         if o.zone != (if who.hand { Zone::Hand } else { Zone::Battlefield })
@@ -704,7 +775,7 @@ impl Game {
         }
     }
 
-    fn w4cp2_static(&self, x: ObjId) -> Timed {
+    pub(super) fn w4cp2_static(&self, x: ObjId) -> Timed {
         let o = self.obj(x);
         Timed::Static(x, o.zcc, o.attached_to)
     }
@@ -712,7 +783,7 @@ impl Game {
     /// What makes `id` lose its abilities now, as `Game::lost_abilities` has it but one by one, and
     /// whether anything does. Blood Moon is in the second only: it works on what the land is (CR
     /// 305.7, layer 4), so it never takes a given ability.
-    fn w4cp2_losses(&self, id: ObjId) -> (Vec<Timed>, bool) {
+    pub(super) fn w4cp2_losses(&self, id: ObjId) -> (Vec<Timed>, bool) {
         let o = self.obj(id);
         let mut v = Vec::new();
         if o.zone != Zone::Battlefield {
@@ -765,7 +836,7 @@ impl Game {
         (v, any)
     }
 
-    fn w4cp2_time(&self, t: Timed) -> u32 {
+    pub(super) fn w4cp2_time(&self, t: Timed) -> u32 {
         self.w4cp2.times.iter().find(|e| e.0 == t).map_or(0, |e| e.1)
     }
 
@@ -862,6 +933,7 @@ impl Game {
             .filter(|&x| {
                 let d = self.w4cp2_base(x);
                 !d.mana_ext.w4c_p2.grants.is_empty()
+                    || !d.mana_ext.w4c_borrow.borrows.is_empty()
                     || d.statics.iter().any(|s| s.lose_abilities)
                     || d.lp_pd.toxicrene
                     || d.mana_ext.creatures_lose_all_abilities
@@ -884,6 +956,9 @@ impl Game {
         for &x in &self.battlefield {
             let w = self.w4cp2_wanted(&granters, x);
             all.push((x, w));
+        }
+        if self.w4cb.on {
+            self.w4cb_borrow(&granters, &mut all); // game/w4c_borrow.rs
         }
         let hands = granters.iter().any(|&g| {
             self.w4cp2_base(g)
@@ -933,6 +1008,9 @@ impl Game {
                 self.obj_mut(id).attached_to = None;
             }
         }
+        if self.w4cb.on {
+            self.w4cb_make_forms(); // game/w4c_borrow.rs
+        }
         // An activated ability remembered under a number that is now another's (`Game::ability_of`
         // looks there first), once nothing on the stack needs it.
         if !self.activated_snapshots.is_empty() {
@@ -963,6 +1041,16 @@ impl Game {
 
     /// The abilities `x` has from the statics of `granters` and from resolved effects.
     fn w4cp2_wanted(&self, granters: &[ObjId], x: ObjId) -> Wanted {
+        self.w4cp2_wanted_with(granters, x, &[])
+    }
+
+    /// The same with the abilities it has borrowed, each with its timestamp (game/w4c_borrow.rs).
+    pub(super) fn w4cp2_wanted_with(
+        &self,
+        granters: &[ObjId],
+        x: ObjId,
+        borrowed: &[(Arc<W4cP2Gives>, u32)],
+    ) -> Wanted {
         let mut w = Wanted::default();
         let mut mana: Vec<(ManaSource, u8)> = Vec::new();
         let (losses, lost) = self.w4cp2_losses(x);
@@ -990,9 +1078,20 @@ impl Game {
             .iter()
             .filter(|g| g.id == x && g.zcc == zcc && (!lost || g.time > last_loss))
             .map(|g| &g.gives);
-        for gives in statics.chain(effects) {
+        let borrowed = borrowed.iter().filter(|b| !lost || b.1 > last_loss).map(|b| &b.0);
+        for gives in statics.chain(effects).chain(borrowed) {
             match &**gives {
                 W4cP2Gives::Trigger(_) => w.triggers.push(gives.clone()),
+                W4cP2Gives::From { .. } => {
+                    if !w.triggers.contains(gives) {
+                        w.triggers.push(gives.clone());
+                    }
+                }
+                W4cP2Gives::Loyalty { .. } => {
+                    if !w.loyalty.contains(gives) {
+                        w.loyalty.push(gives.clone());
+                    }
+                }
                 W4cP2Gives::Activated(_) => w.activated.push(gives.clone()),
                 W4cP2Gives::Mana { source, amount } => mana.push((*source, (*amount).max(1))),
                 W4cP2Gives::Myriad => w.myriad += 1,
@@ -1029,7 +1128,7 @@ impl Game {
         let mut kept: Vec<Arc<W4cP2Gives>> = Vec::new();
         for a in std::mem::take(&mut w.activated) {
             let W4cP2Gives::Activated(act) = &*a else { continue };
-            let limited = act.once || act.once_each_turn || act.exhaust;
+            let limited = act.once || act.once_each_turn || act.exhaust || act.w4c_borrow.limited();
             let own = !lost && self.w4cp2_base(x).activated.contains(act);
             if limited || !(own || kept.contains(&a)) {
                 kept.push(a);
@@ -1038,6 +1137,7 @@ impl Game {
         w.activated = kept;
         let nothing = w.triggers.is_empty()
             && w.activated.is_empty()
+            && w.loyalty.is_empty()
             && w.mana.is_none()
             && w.myriad == 0
             && w.statics.is_empty();
@@ -1059,9 +1159,10 @@ impl Game {
         let (base, zcc) = (self.w4cp2_base_key(id), self.obj(id).zcc);
         let old = self.w4cp2.changed.get_mut(i).and_then(Option::take);
         // Once it has moved, what it had is gone unless something still uses it.
-        let old = old.filter(|c| c.zcc == zcc || self.w4cp2_in_use(id));
+        let old = old.filter(|c| c.zcc == zcc || c.lends_triggers() || self.w4cp2_in_use(id));
         let none = want.triggers.is_empty()
             && want.activated.is_empty()
+            && want.loyalty.is_empty()
             && want.mana.is_none()
             && want.myriad == 0
             && want.statics.is_empty()
@@ -1070,19 +1171,22 @@ impl Game {
             return;
         }
         let same_place = old.as_ref().is_some_and(|c| c.zcc == zcc);
-        let (mut triggers, mut activated) = old
+        let (mut triggers, mut activated, mut loyalty) = old
             .as_ref()
-            .map(|c| (c.triggers.clone(), c.activated.clone()))
+            .map(|c| (c.triggers.clone(), c.activated.clone(), c.loyalty.clone()))
             .unwrap_or_default();
         let changed_t = fill(&mut triggers, want.triggers, same_place);
         // The added abilities begin after those of either face, so turning over moves none of them.
         let printed = &self.defs[base.0];
-        let faces = || std::iter::once(printed).chain(printed.back.as_deref());
+        let own = self.w4cp2_base(id); // it may be a copy with exceptions
+        let faces = || [printed, own].into_iter().chain(printed.back.as_deref());
         let mut first_t = faces().map(|f| f.triggers.len()).max().unwrap_or(0);
         let mut first_a = faces().map(|f| f.activated.len()).max().unwrap_or(0);
+        let mut first_l = faces().map(|f| f.loyalty_abilities.len()).max().unwrap_or(0);
         if let Some(c) = &old {
             first_t = first_t.max(c.first_trigger);
             first_a = first_a.max(c.first_activated);
+            first_l = first_l.max(c.first_loyalty);
         }
         // A new slot isn't given the number of a borrowed ability that's still on the stack.
         let taken = self
@@ -1101,10 +1205,12 @@ impl Game {
             }
         }
         let changed_a = fill(&mut activated, want.activated, same_place);
+        let changed_l = fill(&mut loyalty, want.loyalty, same_place);
         if let Some(c) = &old {
             if c.base == base
                 && !changed_t
                 && !changed_a
+                && !changed_l
                 && c.mana == want.mana
                 && c.myriad == want.myriad
                 && c.stripped == want.stripped
@@ -1130,18 +1236,51 @@ impl Game {
             ability: Ability::default(),
         });
         d.activated.resize_with(first_a, Activated::default);
+        // Where trigger `n` of the card an ability is borrowed from is in this one's list.
+        let number = |home: W4cHome, n: usize| {
+            let is = |s: &Slot| {
+                matches!(&*s.gives, W4cP2Gives::From { home: h, .. }
+                    if (h.def, h.back, h.n as usize) == (home.def, home.back, n))
+            };
+            let live = triggers.iter().position(|s| s.live && is(s));
+            live.or_else(|| triggers.iter().position(is)).map(|k| first_t + k)
+        };
         for s in &triggers {
-            if let W4cP2Gives::Trigger(t) = &*s.gives {
-                let mut t = (**t).clone();
-                if !s.live {
-                    t.when = When::Never;
+            let mut t = match &*s.gives {
+                W4cP2Gives::Trigger(t) => (**t).clone(),
+                W4cP2Gives::From { t, home, .. } => {
+                    let mut t = (**t).clone();
+                    w4c_borrow::renumber(&mut t.ability, &|n| number(*home, n));
+                    t
                 }
-                d.triggers.push(t);
+                _ => continue,
+            };
+            if !s.live {
+                t.when = When::Never;
             }
+            d.triggers.push(t);
         }
         for s in &activated {
             if let W4cP2Gives::Activated(a) = &*s.gives {
-                d.activated.push((**a).clone());
+                let mut a = (**a).clone();
+                if let Some(home) = a.w4c_borrow.home {
+                    w4c_borrow::renumber(&mut a.ability, &|n| number(home, n));
+                }
+                d.activated.push(a);
+            }
+        }
+        if !loyalty.is_empty() {
+            d.loyalty_abilities
+                .resize_with(first_l, || (w4c_borrow::NO_LOYALTY, Ability::default()));
+        }
+        for s in &loyalty {
+            if let W4cP2Gives::Loyalty { cost, ability, home } = &*s.gives {
+                let mut a = (**ability).clone();
+                if let Some(home) = *home {
+                    w4c_borrow::renumber(&mut a, &|n| number(home, n));
+                }
+                let cost = if s.live { *cost } else { w4c_borrow::NO_LOYALTY };
+                d.loyalty_abilities.push((cost, a));
             }
         }
         if let Some((m, n)) = want.mana {
@@ -1166,6 +1305,8 @@ impl Game {
             first_activated: first_a,
             triggers,
             activated,
+            loyalty,
+            first_loyalty: first_l,
             mana: want.mana,
             myriad: want.myriad,
             statics: want.statics,

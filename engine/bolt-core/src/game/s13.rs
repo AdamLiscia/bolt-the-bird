@@ -91,7 +91,7 @@ impl Game {
         if self.s13_spend_any_color(p) {
             cost = Game::s13_colored_as_generic(cost);
         }
-        cost
+        self.w4cb_cost(p, source, a, cost) // game/w4c_borrow.rs
     }
 
     /// The {N} less `p`'s creatures' activated abilities cost: Training Grounds and Biomancer's

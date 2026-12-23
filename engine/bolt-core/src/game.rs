@@ -187,6 +187,8 @@ pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
 pub mod w4c_p2;
+// Push 4 core, lane borrow: "has all activated abilities of ...".
+pub mod w4c_borrow;
 // Push 4 core, lane p1: dying and leaving as it last was (game/w4c_p1.rs).
 pub mod w4c_p1;
 // Cards push 4, core lane atktrig: attack triggers that know attacker and defender.
@@ -2695,6 +2697,8 @@ pub enum LpPbWhy {
     /// Push 4 core, lane atktrig (game/w4c_atktrig.rs): `Pick`, `Yes` or `No`, the question named by
     /// `W4cAtktrigPick`.
     W4cAtktrig(w4c_atktrig::W4cAtktrigPick),
+    /// Push 4 core, lane borrow (game/w4c_borrow.rs): `Pick` a card or permanent on offer, or `No`.
+    W4cBorrow(w4c_borrow::W4cBorrowAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3590,6 +3594,8 @@ pub struct Game {
     pub w3ch: w3c_h::W3cHState,
     /// Push 4 core, lane p2: given abilities (game/w4c_p2.rs).
     pub w4cp2: w4c_p2::W4cP2State,
+    /// Push 4 core, lane borrow: borrowed abilities (game/w4c_borrow.rs).
+    pub w4cb: w4c_borrow::W4cBorrowState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4144,6 +4150,7 @@ impl Game {
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
             w4cp2: w4c_p2::W4cP2State::default(),
+            w4cb: w4c_borrow::W4cBorrowState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4392,6 +4399,7 @@ impl Game {
         self.w4cp1_note_def(def); // game/w4c_p1.rs
         self.w4cat_note_def(def); // game/w4c_atktrig.rs
         self.w4cp2b_note_def(def); // game/w4c_p2b.rs
+        self.w4cb_note_def(def); // game/w4c_borrow.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6704,6 +6712,7 @@ impl Game {
             + self.lpv_power_bonus(id) as i64 // Nighthawk Scavenger (lane V)
             + if self.grpd.on { self.grpd_power_bonus(id) as i64 } else { 0 } // Rising of the Day (game/gr_pd.rs)
             + if self.grpc.on { self.grpc11_power_bonus(id) as i64 } else { 0 } // Rielle
+            + self.w4cb_pt_bonus(id) as i64 // Idris (game/w4c_borrow.rs)
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
@@ -6740,6 +6749,7 @@ impl Game {
             + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
             + self.next_turn_pt(id).1 as i64
             + self.g5_strife(id).1 as i64 // Archangel of Strife (game/grow5.rs)
+            + self.w4cb_pt_bonus(id) as i64 // Idris (game/w4c_borrow.rs)
             + if self.lppb.g13.mirror_seen {
                 self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
             } else {
@@ -10380,7 +10390,16 @@ impl Game {
                 {
                     let whens: Vec<When> = self.def_of(other).triggers.iter().map(|tr| tr.when).collect();
                     for (n, w) in whens.into_iter().enumerate() {
-                        if let When::AnotherYouControlEntersWithSubtype(sub) = w {
+                        let sub = match w {
+                            When::AnotherYouControlEntersWithSubtype(sub) => Some(sub),
+                            When::W4cBorrowAnotherLegendaryYouControlEnters(sub)
+                                if self.types_of(id).legendary =>
+                            {
+                                Some(sub)
+                            }
+                            _ => None,
+                        };
+                        if let Some(sub) = sub {
                             if subs.iter().any(|s| s == sub) {
                                 // "that creature": a first `triggering` slot (Be'lakor; lane K).
                                 let targets = self.w3ck_triggering_slot(other, n, id);
@@ -14649,10 +14668,23 @@ impl Game {
     }
 
     fn tap_for_mana(&mut self, p: PlayerId, id: ObjId, c: u8) {
+        let tapped = self.tap_for_mana_now(p, id, c);
+        // CR 117.3c, 117.5: a player who activates a mana ability while holding priority receives
+        // priority again, so state-based actions are checked first: a pain land tapped at 1 life
+        // loses the game then, not after the next spell. (Forbidden Orchard's trigger goes on the
+        // stack here too.)
+        self.pending = Pending::Priority(p);
+        if tapped {
+            self.give_priority(p);
+        }
+    }
+
+    /// Taps `id` for mana of color `c` (5: {C}; 6: Liliana's emblem's; `w4c_borrow::TAP_ALL` and
+    /// `TAP_COLORED`: as it makes it), with all that costs. False if it has no such ability.
+    fn tap_for_mana_now(&mut self, p: PlayerId, id: ObjId, c: u8) -> bool {
         if self.lacks_chapter_mana(id) && !self.blood_mooned(id) && !self.toxic_land(id) {
             // Urza's Saga before chapter I: not a mana ability yet, so nothing taps.
-            self.pending = Pending::Priority(p);
-            return;
+            return false;
         }
         let mut made: Vec<ManaSource> = self
             .untapped_sources(p)
@@ -14689,8 +14721,13 @@ impl Game {
         let vivid = self.def_of(id).vivid_mana;
         let counter_mana = self.def_of(id).mana_ext.counter_mana_no_tap;
         for m in made.into_iter().take(if counter_mana { 1 } else { usize::MAX }) {
-            let one = if vivid {
+            let one = if vivid || c == w4c_borrow::TAP_ALL {
                 m
+            } else if c == w4c_borrow::TAP_COLORED {
+                ManaSource {
+                    colorless: m.colorless && !m.colors.iter().any(|&b| b),
+                    ..m
+                }
             } else if c == 6 {
                 ManaSource::of(&[crate::Color::Black]) // Liliana's emblem
             } else if c == 5 {
@@ -14772,12 +14809,7 @@ impl Game {
             self.move_to(id, Zone::Graveyard);
             self.sacrificed(id, by);
         }
-        // CR 117.3c, 117.5: a player who activates a mana ability while holding priority receives
-        // priority again, so state-based actions are checked first: a pain land tapped at 1 life
-        // loses the game then, not after the next spell. (Forbidden Orchard's trigger goes on the
-        // stack here too.)
-        self.pending = Pending::Priority(p);
-        self.give_priority(p);
+        true
     }
 
     fn can_pay(&self, p: PlayerId, cost: &ManaCost, exclude: Option<ObjId>) -> bool {
@@ -15431,6 +15463,9 @@ impl Game {
 
     /// An effect that adds mana: what makes an activated ability a mana ability (CR 605.1a).
     fn adds_mana(e: &Effect) -> bool {
+        if let Effect::LaneW4cBorrow(e) = e {
+            return e.adds_mana(); // game/w4c_borrow.rs
+        }
         if let Effect::LaneW3cH(
             crate::effect::W3cHEffect::With { e, .. } | crate::effect::W3cHEffect::Repeat { e, .. },
         ) = e
@@ -15531,7 +15566,7 @@ impl Game {
         // Excavation: "Any player may activate this ability." (game/grow13.rs)
         let anyones: Vec<ObjId> = if self.lppb.g13.any_seen {
             self.opponents_permanents(p)
-                .filter(|&x| self.def_of(x).lp_pb.g13_any_player_activates)
+                .filter(|&x| self.def_of(x).lp_pb.g13_any_player_activates || self.w4cb_any_player(x))
                 .collect()
         } else {
             Vec::new()
@@ -15581,6 +15616,9 @@ impl Game {
                 }
                 if self.w4cp2.on && self.w4cp2_lost_activated(id, n) {
                     continue; // given, and lost again (game/w4c_p2.rs)
+                }
+                if self.w4cb.on && !self.w4cb_may(p, id, n, a) {
+                    continue; // game/w4c_borrow.rs
                 }
                 if self.lacks_chapter_activated(id, n) {
                     continue; // Urza's Saga: not until its chapter grants it
@@ -15666,7 +15704,7 @@ impl Game {
                                 >= a.opponent_min_lands as usize
                         }))
                     || (a.your_turn_only && p != self.active)
-                    || (self.grpc.on && !self.grpc_activation_window_ok(id)) // Norwood Priestess
+                    || (self.grpc.on && !self.grpc_activation_window_ok(id, n)) // Norwood Priestess
                     || (a.not_your_turn_only && p == self.active)
                     || (self.w3cg.on && !self.w3cg_may_activate(p, id, n)) // Tomb Tyrant (game/w3c_g.rs)
                     || (a.needs_delirium && self.graveyard_card_types(p) < 4)
@@ -15817,7 +15855,12 @@ impl Game {
                     let least = self.grow_least_graveyard_creature_power(p);
                     for x in 1..=have {
                         if least.is_some_and(|m| m <= x as i32)
-                            && self.can_pay_for(p, &a.mana, uses_self.then_some(id), PayFor::Ability(id))
+                            && self.can_pay_for(
+                                p,
+                                &self.w4cb_cost(p, id, a, a.mana),
+                                uses_self.then_some(id),
+                                PayFor::Ability(id),
+                            )
                         {
                             v.push(Action::ActivateX {
                                 id,
@@ -15836,7 +15879,12 @@ impl Game {
                         .count()
                         .min(30) as u8;
                     for x in 0..=have {
-                        if self.can_pay_for(p, &a.mana, uses_self.then_some(id), PayFor::Ability(id)) {
+                        if self.can_pay_for(
+                            p,
+                            &self.w4cb_cost(p, id, a, a.mana),
+                            uses_self.then_some(id),
+                            PayFor::Ability(id),
+                        ) {
                             v.push(Action::ActivateX {
                                 id,
                                 n,
@@ -15850,7 +15898,12 @@ impl Game {
                 if a.tap_x_untapped_tokens {
                     let tokens = self.untapped_tokens(p, id).len().min(30) as u8;
                     for x in 0..=tokens {
-                        if self.can_pay_for(p, &a.mana, uses_self.then_some(id), PayFor::Ability(id)) {
+                        if self.can_pay_for(
+                            p,
+                            &self.w4cb_cost(p, id, a, a.mana),
+                            uses_self.then_some(id),
+                            PayFor::Ability(id),
+                        ) {
                             v.push(Action::ActivateX {
                                 id,
                                 n,
@@ -15899,7 +15952,7 @@ impl Game {
                             }
                             if self.can_pay_for(
                                 p,
-                                &a.mana.with_x(x),
+                                &self.w4cb_cost(p, id, a, a.mana.with_x(x)),
                                 uses_self.then_some(id),
                                 PayFor::Ability(id),
                             ) {
@@ -16127,7 +16180,13 @@ impl Game {
                         victims
                             .into_iter()
                             .filter(|&c| {
-                                uses_self || self.can_pay_for(p, &a.mana, Some(c), PayFor::Ability(id))
+                                uses_self
+                                    || self.can_pay_for(
+                                        p,
+                                        &self.w4cb_cost(p, id, a, a.mana),
+                                        Some(c),
+                                        PayFor::Ability(id),
+                                    )
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
@@ -16164,7 +16223,13 @@ impl Game {
                         victims
                             .into_iter()
                             .filter(|&c| {
-                                uses_self || self.can_pay_for(p, &a.mana, Some(c), PayFor::Ability(id))
+                                uses_self
+                                    || self.can_pay_for(
+                                        p,
+                                        &self.w4cb_cost(p, id, a, a.mana),
+                                        Some(c),
+                                        PayFor::Ability(id),
+                                    )
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
@@ -16180,7 +16245,13 @@ impl Game {
                         artifacts
                             .into_iter()
                             .filter(|&c| {
-                                uses_self || self.can_pay_for(p, &a.mana, Some(c), PayFor::Ability(id))
+                                uses_self
+                                    || self.can_pay_for(
+                                        p,
+                                        &self.w4cb_cost(p, id, a, a.mana),
+                                        Some(c),
+                                        PayFor::Ability(id),
+                                    )
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
@@ -16194,7 +16265,13 @@ impl Game {
                         tokens
                             .into_iter()
                             .filter(|&c| {
-                                uses_self || self.can_pay_for(p, &a.mana, Some(c), PayFor::Ability(id))
+                                uses_self
+                                    || self.can_pay_for(
+                                        p,
+                                        &self.w4cb_cost(p, id, a, a.mana),
+                                        Some(c),
+                                        PayFor::Ability(id),
+                                    )
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
@@ -16397,7 +16474,8 @@ impl Game {
         id: ObjId,
     ) -> (ManaCost, i32) {
         let pips: u8 = a.phyrexian.iter().sum();
-        if pips == 0 || self.can_pay_for(p, &a.mana, exclude, PayFor::Ability(id)) {
+        let printed = self.w4cb_cost(p, id, a, a.mana); // any mana as any color, perhaps (game/w4c_borrow.rs)
+        if pips == 0 || self.can_pay_for(p, &printed, exclude, PayFor::Ability(id)) {
             return (a.mana, 0);
         }
         let mut c = a.mana;
@@ -16767,6 +16845,7 @@ impl Game {
         if a.once_each_turn {
             self.obj_mut(id).activated_turn = Some(self.turn);
         }
+        self.w4cb_paid(id, n, &a); // a borrowed one's limits (game/w4c_borrow.rs)
         self.obj_mut(id).kind_counters -= a.remove_kind_counters;
         if a.lpa_add_kind_counter {
             self.lpa_put_kind_counter(id); // Mazemind Tome (game/lp_a.rs)
@@ -19683,6 +19762,8 @@ impl Game {
             && a.blight == 0
             && !a.lpq_remove_plus_counter_from_yours
             && a.w3c_h == crate::card::W3cHCost::default()
+            // It taps the borrower as it resolves (game/w4c_borrow.rs).
+            && !matches!(a.ability.effects.first(), Some(Effect::LaneW4cBorrow(_)))
     }
 
     /// Whether `action` activates a free ability already activated [`MAX_FREE_ACTIVATIONS`] times
@@ -29593,9 +29674,10 @@ impl Game {
                 }
             }
             Effect::Attach { slot } => {
-                // CR 701.3: attach the source if it's still on the battlefield.
+                // CR 701.3: attach the source if it's still on the battlefield. One that borrowed
+                // "equip" and isn't an Equipment can't be attached (CR 301.5; game/w4c_borrow.rs).
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if self.obj(src).zone == Zone::Battlefield {
+                    if self.obj(src).zone == Zone::Battlefield && self.w4cb_can_attach(src) {
                         let zcc = self.obj(id).zcc;
                         self.obj_mut(src).attached_to = Some((id, zcc));
                     }
@@ -35758,6 +35840,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cP2(e) => self.w4cp2_effect(item, legal, e),
+            Effect::LaneW4cBorrow(e) => self.w4cb_effect(item, legal, e), // game/w4c_borrow.rs
             Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
             Effect::LaneW4cAtktrig(e) => self.w4cat_effect(item, legal, e), // game/w4c_atktrig.rs
             Effect::Cascade => {

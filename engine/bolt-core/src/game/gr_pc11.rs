@@ -701,7 +701,8 @@ impl Game {
 
     /// Glint-Horn Buccaneer: ability `n` of `id` only while it's attacking.
     pub(super) fn grpc11_activation_blocked(&self, id: ObjId, n: usize) -> bool {
-        self.def_of(id).gr_pc.activate_only_attacking == Some(n as u8)
+        let (d, n) = self.w4cb_home(id, n); // perhaps borrowed (game/w4c_borrow.rs)
+        d.gr_pc.activate_only_attacking == Some(n as u8)
             && !self.combat.as_ref().is_some_and(|c| c.attackers.contains(&id))
     }
 

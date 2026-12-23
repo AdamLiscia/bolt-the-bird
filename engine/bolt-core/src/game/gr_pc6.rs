@@ -447,8 +447,8 @@ impl Game {
     }
 
     /// Norwood Priestess: "Activate only during your turn, before attackers are declared."
-    pub(super) fn grpc_activation_window_ok(&self, id: ObjId) -> bool {
-        if !self.def_of(id).gr_pc.activate_before_attackers {
+    pub(super) fn grpc_activation_window_ok(&self, id: ObjId, n: usize) -> bool {
+        if !self.w4cb_home(id, n).0.gr_pc.activate_before_attackers {
             return true;
         }
         matches!(

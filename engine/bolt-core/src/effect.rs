@@ -4200,6 +4200,8 @@ pub enum W3cKEffect {
     ShieldCounterOnSlot(u8),
     /// Push 4 core, lane p2: giving abilities (game/w4c_p2.rs).
     LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
+    /// Push 4 core, lane borrow: borrowed abilities (game/w4c_borrow.rs).
+    LaneW4cBorrow(crate::game::w4c_borrow::W4cBorrowEffect),
     /// Push 4 core, lane p1 (game/w4c_p1.rs).
     LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
 }
@@ -4217,6 +4219,8 @@ pub enum RestrictedManaUse {
     CreatureMvFourOrX,
     /// Pool-grow r13: {B} for creature spells (Mudflat Village).
     G13BlackCreatureSpell,
+    /// Push 4 core, lane borrow: a borrowed ability's (game/w4c_borrow.rs).
+    W4cBorrow(crate::game::w4c_borrow::W4cBorrowUse),
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -6653,6 +6657,8 @@ pub enum When {
     LaneW4cP1(crate::game::w4c_p1::W4cP1When),
     /// Push 4 core, lane atktrig's events (game/w4c_atktrig.rs).
     W4cAtktrig(W4cAtktrigWhen),
+    /// Push 4 core, lane borrow: "Whenever another legendary [subtype] you control enters" (Thranduil).
+    W4cBorrowAnotherLegendaryYouControlEnters(&'static str),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

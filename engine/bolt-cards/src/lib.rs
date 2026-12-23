@@ -1370,6 +1370,7 @@ mod tests {
             scripts::W4_U20_SCRIPTED,
             scripts::W4_C_P2_SCRIPTED,
             scripts::W4_C_P2B_SCRIPTED,
+            scripts::W4_C_BORROW_SCRIPTED,
             scripts::W4_C_P1_SCRIPTED,
             scripts::W3_TOK_SCRIPTED,
             scripts::W3_C_K_SCRIPTED,
