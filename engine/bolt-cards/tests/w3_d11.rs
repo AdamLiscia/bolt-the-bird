@@ -222,7 +222,7 @@ fn hand_len(g: &Game, p: usize) -> usize {
 // Cruel Ultimatum: a mandatory untargeted return (ReturnPickFromGraveyardToHand lets you decline)
 // Plague Boiler: "if you do" on the source's sacrifice; add-or-remove counter chosen on resolution
 // Vile Redeemer: tokens per nontoken creature that died under your control this turn
-// Splinter, the Mentor: token Mutagen
+// Splinter, the Mentor: [needs:other] creatures leaving at the same time (Day of Judgment): if Splinter leaves first, the others aren't seen (CR 603.10a). The rest works: Rat King, Pale Piper's recipe plus When::LeavesBattlefield for Splinter itself, with the mutagen token
 // K-9, Mark I: conditional ward {1} for other legendary creatures
 // Time Beetle: time travel; skulk
 // The Wedding of River Song: time travel; suspend from hand
@@ -236,7 +236,7 @@ fn hand_len(g: &Game, p: usize) -> usize {
 // Brood Sliver: any player's Sliver connecting, its controller choosing
 // Reverse the Polarity: counter all other spells; switch power and toughness
 // Lulu, Stern Guardian: stun counter on a target without tapping it
-// Dogmeat, Ever Loyal: token Junk; enchanted-or-equipped attack trigger
+// Dogmeat, Ever Loyal: [needs:other] enchanted-or-equipped attack trigger
 // Tato Farmer: land card milled this turn, from any graveyard
 // Tallyman of Nurgle: seven or more creatures died this turn
 // Everybody Lives!: players' hexproof, life and win/loss locks
@@ -251,10 +251,10 @@ fn hand_len(g: &Game, p: usize) -> usize {
 // Arbor Colossus: Monstrosity with a fixed N
 // B'Elanna Torres, Scrapper: needs surveil order choice; also optional reveal, draw if artifact, else counters
 // Paradise Plume: any player casts a spell of the chosen color
-// Ob Nixilis of the Black Oath: token 5/5 black Demon with flying; emblem with an activated ability
+// Ob Nixilis of the Black Oath: [needs:other] emblem with an activated ability
 // Whispersteel Dagger: cast from the damaged player's graveyard
 // The Ur-Sphinx: cast a milled card per player free
-// Sunset Revelry: token 1/1 white Human; three separate opponent-has-more conditions
+// Sunset Revelry: [needs:branch] three separate opponent-has-more conditions (life, creatures, cards in hand)
 // Rush of Knowledge: greatest mana value among your permanents
 // Zegana, Utopian Speaker: "another creature with a +1/+1 counter" (ours counts any counter, itself too)
 // Carnifex Demon: -1/-1 counter on each other creature; cost removing a -1/-1 counter
@@ -278,9 +278,7 @@ fn hand_len(g: &Game, p: usize) -> usize {
 // Kami of Celebration: modified-creature attack trigger
 // Gerrard, Weatherlight Hero: return artifact and creature cards that died this turn, untapped
 // Tanuki Transplanter: equipped creature's power as {G}, kept through steps
-// Termagant Swarm: token 1/1 green Tyranid
-// Lovestruck Beast // Heart's Desire: token 1/1 white Human; "can't attack unless you control a 1/1 creature"
-// Vitu-Ghazi Guildmage: token 3/3 green Centaur
+// Lovestruck Beast // Heart's Desire: [needs:other] "can't attack unless you control a 1/1 creature"
 // Bag of Tricks: d8, creature of exactly that mana value
 // Kang Dynasty: per-creature watched damage trigger; +1/+1 per card in hand
 // Fugitive of the Judoon: tokens 1/1 white Human with ward {2} and 4/4 white Alien Rhino; exile-two-then-search
@@ -289,9 +287,9 @@ fn hand_len(g: &Game, p: usize) -> usize {
 // Angelic Sell-Sword: token 1/1 red Mercenary with its tap ability; power-6 attack condition
 // The Chain Veil: extra loyalty activations; end-step check
 // West Coast Expansion: free Hero spell if X is 5 or more
-// Ceaseless Conflict: token 3/2 red and white Spirit, per nontoken creature of yours destroyed
+// Ceaseless Conflict: [needs:count] a token per nontoken creature you controlled that was destroyed this way
 // Void Attendant: processor cost
-// Joyful Stormsculptor: token 1/1 blue and red Elemental; cast-a-convoke-spell trigger
+// Joyful Stormsculptor: [needs:other] cast-a-convoke-spell trigger
 // Lost to Legend: put target fourth from the top
 // Jyoti, Moag Ancient: count of commander casts; +X/+X on land creatures
 

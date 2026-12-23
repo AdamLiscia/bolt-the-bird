@@ -1,0 +1,1343 @@
+//! Push 3 core, lane D: cost reductions and discounts (CR 118.7, 601.2f, 702.41, 702.125).
+//!
+//! - [`W3cDExt::reduction`]: "This spell costs {N} less to cast if ..." / "for each ...".
+//! - [`W3cDExt::spell_costs`]: a permanent's "[Spells] [you / your opponents / anyone] cast cost
+//!   {N} less (or more) to cast".
+//! - [`W3cDState::turn_changes`] with [`W3cDEffect::SpellsThisTurnLess`]: the same for this turn, or
+//!   for the next such spell only.
+//!
+//! - [`Activated::w3c_d_less`]: "This ability costs {N} less to activate ...".
+//! - [`W3cDExt::ability_costs`]: a permanent's "[Abilities] cost {N} less (or more) to activate".
+//!
+//! An amount is a [`W3cDAmount`], which reads a [`W3cDCond`] or a [`W3cDCount`]; the spells are a
+//! [`W3cDSpells`]. A reduction takes generic mana only (CR 118.7a, 118.7c), after every increase (CR
+//! 601.2f). Everything is behind [`W3cDState::on`], so a game without these cards computes its
+//! costs exactly as before.
+
+use super::*;
+
+/// How much a lane D cost change is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cDAmount {
+    /// {N}.
+    Flat(u8),
+    /// {N} if the condition holds, else nothing.
+    If(W3cDCond, u8),
+    /// {N} for each.
+    Per(W3cDCount, u8),
+}
+
+/// "... if ..." (see [`W3cDAmount::If`]). "You" is the player casting the spell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cDCond {
+    /// You have N or more instant and/or sorcery cards in your graveyard (Octavia, Living Thesis).
+    InstantsSorceriesInYourGraveyard(u8),
+    /// There are N or more creature cards total in all graveyards (Avatar of Woe).
+    CreatureCardsInAllGraveyards(u8),
+    /// You control a creature with flying (Winged Words).
+    CreatureWithFlying,
+    /// You control a creature with power N or greater (Bolt Bend).
+    CreatureWithPower(i32),
+    /// A player's life total is at most half their starting life total (Game Over).
+    PlayerAtHalfLife,
+    /// It targets a creature that was dealt damage this turn (Bitter Downfall).
+    TargetsDamagedCreature,
+    /// A player attacked you during their last turn (Avenge).
+    PlayerAttackedYouLastTurn,
+    /// You control your commander (Convergence of Dominion).
+    YouControlYourCommander,
+    /// You've cast a noncreature spell this turn (Traxos, Academy Guardian).
+    YouCastNoncreatureThisTurn,
+}
+
+/// "... for each ..." (see [`W3cDAmount::Per`]). "You" is the player casting the spell.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cDCount {
+    /// Each opponent (undaunted, CR 702.125).
+    Opponents,
+    /// Each different mana value among instant and sorcery cards in your graveyard (Eris).
+    InstantSorceryManaValuesInYourGraveyard,
+    /// Each permanent you control of this kind (affinity, CR 702.41).
+    YouControl(W3cDPermanents),
+    /// Each counter among players and permanents (Lumbering Megasloth).
+    CountersAmongPlayersAndPermanents,
+    /// Each opponent you attacked this turn (Fast Forward).
+    OpponentsYouAttackedThisTurn,
+    /// Each 1 life you gained this turn (Ezzaroot Channeler).
+    LifeYouGainedThisTurn,
+    /// Each 1 life you lost this turn (Rowan, Scion of War).
+    LifeYouLostThisTurn,
+    /// Each 1 life your opponents have lost this turn (Rakdos, Lord of Riots).
+    LifeOpponentsLostThisTurn,
+    /// Each experience counter you have (Mizzix of the Izmagnus).
+    YourExperienceCounters,
+    /// Each +1/+1 counter on the permanent the change comes from (Zimone, Infinite Analyst).
+    PlusCountersOnSource,
+    /// The power of the creature it targets (Belt of Giant Strength).
+    PowerOfTarget,
+}
+
+/// Permanents a lane D count counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cDPermanents {
+    Artifacts,
+    Planeswalkers,
+    /// Modified creatures (CR 700.9).
+    ModifiedCreatures,
+    Subtype(&'static str),
+    /// Legendary creatures and legendary planeswalkers (Mobilized District).
+    LegendaryCreaturesAndPlaneswalkers,
+}
+
+/// Which spells a lane D cost change is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cDSpells {
+    Any,
+    Creature,
+    Noncreature,
+    /// Spells of the first color, the second or both (0-4, WUBRG).
+    EitherColor(u8, u8),
+    InstantOrSorcery,
+    Enchantment,
+    Artifact,
+    ArtifactOrEnchantment,
+    ArtifactCreature,
+    Planeswalker,
+    Subtype(&'static str),
+    /// Face-down creature spells (Kadena).
+    FaceDownCreature,
+    /// Spells with {X} in their mana costs.
+    WithX,
+    /// Spells you cast but don't own.
+    NotOwned,
+    /// Spells cast from a graveyard or from exile (Doc Aurlock).
+    FromGraveyardOrExile,
+    /// Spells cast from anywhere other than your hand.
+    NotFromHand,
+    /// Spells that target the permanent the change comes from (Elderwood Scion).
+    TargetsSource,
+    /// Spells that target a permanent with this subtype the change's controller controls (Kopala).
+    TargetsYour(&'static str),
+}
+
+/// Whose spells a permanent's lane D cost change is about, from its controller's side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cDWhose {
+    You,
+    Opponents,
+    Anyone,
+}
+
+/// "[Spells] [whose] cast cost {N} less (`more`: more) to cast", a permanent's static ability.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W3cDSpellCost {
+    pub whose: W3cDWhose,
+    pub spells: W3cDSpells,
+    pub amount: W3cDAmount,
+    pub more: bool,
+    /// "The first [such] spell you cast each turn".
+    pub first_each_turn: bool,
+}
+
+impl W3cDSpellCost {
+    /// "[Spells] you cast cost {N} less to cast."
+    pub const fn less(spells: W3cDSpells, amount: W3cDAmount) -> W3cDSpellCost {
+        W3cDSpellCost {
+            whose: W3cDWhose::You,
+            spells,
+            amount,
+            more: false,
+            first_each_turn: false,
+        }
+    }
+
+    /// "[Spells] your opponents cast cost {N} more to cast."
+    pub const fn opponents_more(spells: W3cDSpells, amount: W3cDAmount) -> W3cDSpellCost {
+        W3cDSpellCost {
+            whose: W3cDWhose::Opponents,
+            spells,
+            amount,
+            more: true,
+            first_each_turn: false,
+        }
+    }
+}
+
+/// Which activated abilities a lane D cost change is about. Special actions (plot, foretell,
+/// suspend) aren't activated abilities (CR 116.2): only [`W3cDAbilities::Plotting`] is about one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cDAbilities {
+    /// Every one that isn't a mana ability, loyalty abilities included (Suppression Field).
+    NonMana,
+    /// Cycling and typecycling abilities (Fluctuator).
+    Cycling,
+    /// Those of artifacts (Forensic Gadgeteer).
+    OfArtifacts,
+    /// Those of permanents with this subtype that target the permanent the change comes from
+    /// (Bladegraft Aspirant).
+    OfSubtypeTargetingSource(&'static str),
+    /// Those of cards in a graveyard (Convergence of Dominion).
+    OfGraveyardCards,
+    /// Those that target a permanent with this subtype the change's controller controls (Kopala).
+    TargetsYour(&'static str),
+    /// Plotting a card from hand (Doc Aurlock).
+    Plotting,
+}
+
+/// "[Abilities] [whose] activate cost {N} less (`more`: more) to activate", a permanent's static
+/// ability.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W3cDAbilityCost {
+    pub whose: W3cDWhose,
+    pub abilities: W3cDAbilities,
+    pub amount: W3cDAmount,
+    pub more: bool,
+    /// "This effect can't reduce the mana in that cost to less than one mana."
+    pub keeps_one: bool,
+}
+
+impl W3cDAbilityCost {
+    /// "[Abilities] you activate cost {N} less to activate."
+    pub const fn less(abilities: W3cDAbilities, amount: W3cDAmount) -> W3cDAbilityCost {
+        W3cDAbilityCost {
+            whose: W3cDWhose::You,
+            abilities,
+            amount,
+            more: false,
+            keeps_one: false,
+        }
+    }
+
+    /// "[Abilities] [whose] activate cost {N} more to activate."
+    pub const fn more(whose: W3cDWhose, abilities: W3cDAbilities, n: u8) -> W3cDAbilityCost {
+        W3cDAbilityCost {
+            whose,
+            abilities,
+            amount: W3cDAmount::Flat(n),
+            more: true,
+            keeps_one: false,
+        }
+    }
+}
+
+/// A card's lane D pieces (see [`crate::card::ManaExt::w3c_d`]).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct W3cDExt {
+    /// "This spell costs {N} less to cast ...".
+    pub reduction: Option<W3cDAmount>,
+    /// The permanent's static changes to what spells cost.
+    pub spell_costs: Vec<W3cDSpellCost>,
+    /// The permanent's static changes to what activated abilities cost.
+    pub ability_costs: Vec<W3cDAbilityCost>,
+}
+
+/// Lane D's effects ([`Effect::LaneW3cD`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W3cDEffect {
+    /// "[Spells] you cast this turn cost {X} less to cast" (`next`: only the next such spell). The
+    /// amount is counted as the effect resolves with `fixed` ("where X is ... as this ability
+    /// resolves"), else as each spell is cast ("has affinity for ...").
+    SpellsThisTurnLess {
+        spells: W3cDSpells,
+        amount: W3cDAmount,
+        next: bool,
+        fixed: bool,
+    },
+}
+
+/// A cost change for one turn ([`W3cDEffect::SpellsThisTurnLess`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W3cDTurnChange {
+    pub player: PlayerId,
+    pub turn: u32,
+    pub source: ObjId,
+    pub spells: W3cDSpells,
+    pub amount: W3cDAmount,
+    pub next: bool,
+}
+
+/// What a spell is as it's cast, for [`W3cDSpells`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct W3cDSpell {
+    card: ObjId,
+    types: Types,
+    face_down: bool,
+    /// An adventure, Omen or split half: it doesn't have the card's subtypes.
+    half: bool,
+    x: bool,
+    colors: [bool; 5],
+}
+
+/// Lane D's state on [`Game`].
+#[derive(Clone, Debug, Default)]
+pub struct W3cDState {
+    /// Some object in the game has a lane D cost piece (never cleared), or an effect made a turn
+    /// change.
+    pub on: bool,
+    /// This turn's cost changes from resolved effects.
+    pub turn_changes: Vec<W3cDTurnChange>,
+    /// The spells cast this turn (player, turn, spell), for "the first ... each turn".
+    casts: Vec<(PlayerId, u32, W3cDSpell)>,
+    /// Some object in the game changes what activated abilities cost (never cleared).
+    pub abilities: bool,
+    /// While an ability with targets is paid for (or priced): its source and those targets.
+    paying: Option<(ObjId, Vec<Chosen>)>,
+}
+
+/// The colors of the mana symbols in a mana cost (CR 202.2).
+fn w3cd_cost_colors(cost: &ManaCost) -> [bool; 5] {
+    let mut v: [bool; 5] = std::array::from_fn(|i| cost.colored[i] > 0 || cost.twobrid[i] > 0);
+    for (k, &(a, b)) in crate::mana::PAIRS.iter().enumerate() {
+        if cost.hybrid[k] > 0 {
+            (v[a], v[b]) = (true, true);
+        }
+    }
+    v
+}
+
+impl W3cDSpells {
+    /// Whether a spell's being one of these depends on its targets.
+    fn by_target(self) -> bool {
+        matches!(self, W3cDSpells::TargetsSource | W3cDSpells::TargetsYour(_))
+    }
+}
+
+impl W3cDAmount {
+    /// Whether the amount depends on the spell's targets.
+    fn by_target(self) -> bool {
+        matches!(
+            self,
+            W3cDAmount::If(W3cDCond::TargetsDamagedCreature, _)
+                | W3cDAmount::Per(W3cDCount::PowerOfTarget, _)
+        )
+    }
+}
+
+/// A cost change worked out for one spell: the reductions still to apply. With no lane D card in the
+/// game it's all zeros and changes nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct W3cDChange {
+    more: u32,
+    less: u32,
+    /// The generic mana before the increases `Game::spell_cost` adds last.
+    before: u8,
+}
+
+impl W3cDChange {
+    /// CR 601.2f: the increases, then the reductions, from the generic mana only. What's left of the
+    /// reductions stays, for [`W3cDChange::take_from_later`].
+    fn apply(&mut self, cost: &mut ManaCost) {
+        cost.generic = (cost.generic as u32 + self.more).min(255) as u8;
+        self.more = 0;
+        let n = self.less.min(cost.generic as u32);
+        cost.generic -= n as u8;
+        self.less -= n;
+    }
+
+    /// More increases come next (Thalia, Grand Arbiter: `Game::spell_cost` adds them last).
+    pub(super) fn mark(&mut self, cost: &ManaCost) {
+        self.before = cost.generic;
+    }
+
+    /// The generic mana those increases added can be reduced by what's left too.
+    pub(super) fn take_from_later(&mut self, cost: &mut ManaCost) {
+        if self.less == 0 {
+            return;
+        }
+        let n = self.less.min(cost.generic.saturating_sub(self.before) as u32);
+        cost.generic -= n as u8;
+        self.less -= n;
+    }
+}
+
+impl Game {
+    /// Card `def` is in the game (`Game::note_def_gates`).
+    pub(super) fn w3cd_note_def(&mut self, def: usize) {
+        let d = &self.defs[def];
+        for f in std::iter::once(d).chain(d.back.as_deref()) {
+            self.w3cd.on |= f.mana_ext.w3c_d.reduction.is_some() || !f.mana_ext.w3c_d.spell_costs.is_empty();
+            self.w3cd.abilities |= !f.mana_ext.w3c_d.ability_costs.is_empty()
+                || f.activated.iter().any(|a| a.w3c_d_less.is_some());
+        }
+    }
+
+    pub(super) fn w3cd_effect(&mut self, item: &StackItem, e: W3cDEffect) {
+        let p = item.controller;
+        match e {
+            W3cDEffect::SpellsThisTurnLess {
+                spells,
+                amount,
+                next,
+                fixed,
+            } => {
+                let amount = if fixed {
+                    let n = self.w3cd_amount(p, amount, item.source, &[]);
+                    W3cDAmount::Flat(n.min(255) as u8)
+                } else {
+                    amount
+                };
+                let turn = self.turn;
+                self.w3cd.on = true;
+                self.w3cd.turn_changes.retain(|c| c.turn == turn);
+                self.w3cd.turn_changes.push(W3cDTurnChange {
+                    player: p,
+                    turn,
+                    source: item.source,
+                    spells,
+                    amount,
+                    next,
+                });
+            }
+        }
+    }
+
+    /// `amount` for player `p`, from permanent (or spell) `source`, with these targets.
+    fn w3cd_amount(&self, p: PlayerId, amount: W3cDAmount, source: ObjId, targets: &[Chosen]) -> u32 {
+        match amount {
+            W3cDAmount::Flat(n) => n as u32,
+            W3cDAmount::If(cond, n) => {
+                if self.w3cd_condition(p, cond, targets) {
+                    n as u32
+                } else {
+                    0
+                }
+            }
+            W3cDAmount::Per(count, n) => self
+                .w3cd_count(p, count, source, targets)
+                .saturating_mul(n as u32),
+        }
+    }
+
+    fn w3cd_condition(&self, p: PlayerId, cond: W3cDCond, targets: &[Chosen]) -> bool {
+        match cond {
+            W3cDCond::InstantsSorceriesInYourGraveyard(n) => {
+                self.w3cd_instants_sorceries(p).count() >= n as usize
+            }
+            W3cDCond::CreatureCardsInAllGraveyards(n) => {
+                self.seats()
+                    .flat_map(|q| self.players[q].graveyard.iter())
+                    .filter(|&&c| self.def_of(c).types.creature)
+                    .count()
+                    >= n as usize
+            }
+            W3cDCond::CreatureWithFlying => self.creatures(p).any(|c| self.keywords(c).has(Keywords::FLYING)),
+            W3cDCond::CreatureWithPower(n) => self.creatures(p).any(|c| self.power(c) >= n),
+            W3cDCond::PlayerAtHalfLife => self
+                .seats()
+                .any(|q| !self.players[q].lost && self.players[q].life * 2 <= self.starting_life),
+            W3cDCond::TargetsDamagedCreature => targets.iter().any(|t| match *t {
+                Chosen::Object(x, z) => {
+                    let o = self.obj(x);
+                    o.zone == Zone::Battlefield
+                        && o.zcc == z
+                        && self.types_of(x).creature
+                        && (o.damage > 0
+                            || (o.damage_by.0 == self.turn && o.damage_by.1.iter().any(|&n| n > 0)))
+                }
+                Chosen::Player(_) => false,
+            }),
+            W3cDCond::YouCastNoncreatureThisTurn => {
+                self.noncreature_casts[p].0 == self.turn && self.noncreature_casts[p].1 > 0
+            }
+            W3cDCond::PlayerAttackedYouLastTurn => self.opponents(p).any(|q| {
+                let last = self.lpu.turn_began[q];
+                last > 0
+                    && if self.n_players() == 2 {
+                        self.lpu.attacked_player_turn[q] == last
+                    } else {
+                        self.lpu.attacked_whom.contains(&(q, p, last))
+                    }
+            }),
+            W3cDCond::YouControlYourCommander => self.lpj_controls_commander(p),
+        }
+    }
+
+    fn w3cd_instants_sorceries(&self, p: PlayerId) -> impl Iterator<Item = ObjId> + '_ {
+        self.players[p].graveyard.iter().copied().filter(|&c| {
+            let t = self.def_of(c).types;
+            t.instant || t.sorcery
+        })
+    }
+
+    fn w3cd_count(&self, p: PlayerId, count: W3cDCount, source: ObjId, targets: &[Chosen]) -> u32 {
+        let n = match count {
+            W3cDCount::Opponents => self.opponents(p).count(),
+            W3cDCount::InstantSorceryManaValuesInYourGraveyard => {
+                let mut v: Vec<u32> = self
+                    .w3cd_instants_sorceries(p)
+                    .map(|c| self.def_of(c).cost.mana_value())
+                    .collect();
+                v.sort_unstable();
+                v.dedup();
+                v.len()
+            }
+            W3cDCount::YouControl(kind) => self
+                .permanents(p)
+                .filter(|&x| match kind {
+                    W3cDPermanents::Artifacts => self.types_of(x).artifact,
+                    W3cDPermanents::Planeswalkers => self.types_of(x).planeswalker,
+                    W3cDPermanents::ModifiedCreatures => self.types_of(x).creature && self.w3cd_modified(x),
+                    W3cDPermanents::Subtype(sub) => self.has_subtype(x, sub),
+                    W3cDPermanents::LegendaryCreaturesAndPlaneswalkers => {
+                        let t = self.types_of(x);
+                        t.legendary && (t.creature || t.planeswalker)
+                    }
+                })
+                .count(),
+            W3cDCount::CountersAmongPlayersAndPermanents => {
+                let players: u64 = self
+                    .seats()
+                    .map(|q| {
+                        let pl = &self.players[q];
+                        pl.poison.max(0) as u64
+                            + pl.energy as u64
+                            + self.grpd.experience[q] as u64
+                            + self.t8.rad[q].0.max(0) as u64
+                    })
+                    .sum();
+                let permanents: u64 = self.battlefield.iter().map(|&x| self.w3cd_counters_on(x)).sum();
+                (players + permanents) as usize
+            }
+            W3cDCount::OpponentsYouAttackedThisTurn => {
+                if self.n_players() == 2 {
+                    usize::from(self.turn > 0 && self.lpu.attacked_player_turn[p] == self.turn)
+                } else {
+                    self.opponents(p)
+                        .filter(|&q| self.lpu.attacked_whom.contains(&(p, q, self.turn)))
+                        .count()
+                }
+            }
+            W3cDCount::LifeYouGainedThisTurn => self.life_gained_this_turn[p].max(0) as usize,
+            W3cDCount::LifeYouLostThisTurn => match self.life_lost_turn[p] {
+                (turn, n) if turn == self.turn => n.max(0) as usize,
+                _ => 0,
+            },
+            W3cDCount::LifeOpponentsLostThisTurn => self
+                .opponents(p)
+                .filter(|&q| self.life_lost_turn[q].0 == self.turn)
+                .map(|q| self.life_lost_turn[q].1.max(0) as usize)
+                .sum(),
+            W3cDCount::YourExperienceCounters => self.grpd.experience[p] as usize,
+            W3cDCount::PlusCountersOnSource => self.obj(source).counters.max(0) as usize,
+            W3cDCount::PowerOfTarget => match targets.first() {
+                Some(&Chosen::Object(x, z)) if self.obj(x).zcc == z => self.power(x).max(0) as usize,
+                _ => 0,
+            },
+        };
+        n.min(u32::MAX as usize) as u32
+    }
+
+    /// Every counter on the permanent `id`, of any kind.
+    fn w3cd_counters_on(&self, id: ObjId) -> u64 {
+        let o = self.obj(id);
+        self.removable_counters(id).max(0) as u64
+            + Keywords::ALL
+                .iter()
+                .filter(|(k, _)| o.keyword_counters.has(*k))
+                .count() as u64
+            + u64::from(o.finality)
+            + u64::from(o.decayed)
+            + if self.types_of(id).battle {
+                o.defense.max(0) as u64
+            } else {
+                0
+            }
+    }
+
+    /// CR 700.9: a counter on it, equipped, or enchanted by an Aura its controller controls.
+    fn w3cd_modified(&self, id: ObjId) -> bool {
+        self.w3cd_counters_on(id) > 0 || self.lph_is_modified(id)
+    }
+
+    /// What `c` is as a spell cast in `mode`.
+    fn w3cd_spell(&self, c: ObjId, mode: CastMode) -> W3cDSpell {
+        let d = self.def_of(c);
+        let mut s = W3cDSpell {
+            card: c,
+            types: d.types,
+            face_down: false,
+            half: false,
+            x: d.cost.x > 0,
+            colors: self.colors_of(c),
+        };
+        if mode.mode == Some(OMEN_MODE) {
+            s.half = true;
+            let o = d.omen.as_ref();
+            s.x = o.is_some_and(|o| o.cost.x > 0);
+            s.colors = o.map_or([false; 5], |o| w3cd_cost_colors(&o.cost));
+            s.types = if d.zones.room {
+                Types {
+                    enchantment: true,
+                    ..Types::default()
+                }
+            } else {
+                Types {
+                    instant: o.is_some_and(|o| o.instant),
+                    sorcery: o.is_some_and(|o| !o.instant),
+                    ..Types::default()
+                }
+            };
+        } else if self.obj(c).face_down || (mode.alt && d.morph.is_some() && d.alt_cost.is_none()) {
+            // CR 708.4: a 2/2 creature spell with no name, mana cost, subtypes or color.
+            s.face_down = true;
+            s.colors = [false; 5];
+            s.x = false;
+            s.types = Types {
+                creature: true,
+                ..Types::default()
+            };
+        }
+        s
+    }
+
+    /// Whether the spell `s` cast by `p` with these targets is one of `spells`, from the permanent
+    /// `source` (its controller is "you").
+    fn w3cd_is(
+        &self,
+        p: PlayerId,
+        s: &W3cDSpell,
+        spells: W3cDSpells,
+        source: ObjId,
+        targets: &[Chosen],
+    ) -> bool {
+        let (t, o) = (s.types, self.obj(s.card));
+        match spells {
+            W3cDSpells::Any => true,
+            W3cDSpells::Creature => t.creature,
+            W3cDSpells::Noncreature => !t.creature,
+            W3cDSpells::EitherColor(a, b) => s.colors[a as usize] || s.colors[b as usize],
+            W3cDSpells::InstantOrSorcery => t.instant || t.sorcery,
+            W3cDSpells::Enchantment => t.enchantment,
+            W3cDSpells::Artifact => t.artifact,
+            W3cDSpells::ArtifactOrEnchantment => t.artifact || t.enchantment,
+            W3cDSpells::ArtifactCreature => t.artifact && t.creature,
+            W3cDSpells::Planeswalker => t.planeswalker,
+            W3cDSpells::Subtype(sub) => !s.half && !s.face_down && self.has_base_subtype(s.card, sub),
+            W3cDSpells::FaceDownCreature => s.face_down,
+            W3cDSpells::WithX => s.x,
+            W3cDSpells::NotOwned => o.owner != p,
+            W3cDSpells::FromGraveyardOrExile => {
+                matches!(o.zone, Zone::Graveyard | Zone::Exile)
+                    || (o.zone == Zone::Stack && (o.graveyard_origin || o.from_exile))
+            }
+            W3cDSpells::NotFromHand => !(o.zone == Zone::Hand || (o.zone == Zone::Stack && o.from_hand)),
+            W3cDSpells::TargetsSource => {
+                let z = self.obj(source).zcc;
+                targets.contains(&Chosen::Object(source, z))
+            }
+            W3cDSpells::TargetsYour(sub) => {
+                let you = self.obj(source).controller;
+                targets.iter().any(|t| match *t {
+                    Chosen::Object(x, _) => {
+                        let o = self.obj(x);
+                        o.zone == Zone::Battlefield && o.controller == you && self.has_subtype(x, sub)
+                    }
+                    Chosen::Player(_) => false,
+                })
+            }
+        }
+    }
+
+    /// The permanents' cost changes that could be about a spell `p` casts, with their sources.
+    fn w3cd_statics(&self, p: PlayerId) -> impl Iterator<Item = (ObjId, W3cDSpellCost)> + '_ {
+        self.battlefield
+            .iter()
+            .copied()
+            .filter(|&x| !self.def_of(x).mana_ext.w3c_d.spell_costs.is_empty() && !self.lost_abilities(x))
+            .flat_map(|x| {
+                self.def_of(x)
+                    .mana_ext
+                    .w3c_d
+                    .spell_costs
+                    .iter()
+                    .map(move |s| (x, *s))
+            })
+            .filter(move |&(x, s)| {
+                let you = self.obj(x).controller == p;
+                match s.whose {
+                    W3cDWhose::You => you,
+                    W3cDWhose::Opponents => !you,
+                    W3cDWhose::Anyone => true,
+                }
+            })
+    }
+
+    /// This turn's cost changes for `p`'s spells.
+    fn w3cd_turn_changes(&self, p: PlayerId) -> impl Iterator<Item = &W3cDTurnChange> + '_ {
+        self.w3cd
+            .turn_changes
+            .iter()
+            .filter(move |c| c.player == p && c.turn == self.turn)
+    }
+
+    /// `Game::spell_cost`: lane D's changes, made to `cost`. Returns what's left of the reductions.
+    pub(super) fn w3cd_change_cost(
+        &self,
+        p: PlayerId,
+        c: ObjId,
+        mode: CastMode,
+        targets: &[Chosen],
+        cost: &mut ManaCost,
+    ) -> W3cDChange {
+        if !self.w3cd.on {
+            return W3cDChange::default();
+        }
+        let mut change = self.w3cd_spell_change(p, c, mode, targets);
+        change.apply(cost);
+        change
+    }
+
+    /// What lane D's pieces change in the cost of `c`, cast by `p` in `mode` with these targets.
+    fn w3cd_spell_change(&self, p: PlayerId, c: ObjId, mode: CastMode, targets: &[Chosen]) -> W3cDChange {
+        let mut change = W3cDChange::default();
+        if !self.w3cd.on {
+            return change;
+        }
+        let spell = self.w3cd_spell(c, mode);
+        if let Some(amount) = self.def_of(c).mana_ext.w3c_d.reduction {
+            if !spell.half && !spell.face_down {
+                change.less += self.w3cd_amount(p, amount, c, targets);
+            }
+        }
+        for (x, s) in self.w3cd_statics(p) {
+            let first = || {
+                !self
+                    .w3cd
+                    .casts
+                    .iter()
+                    .any(|(q, t, k)| *q == p && *t == self.turn && self.w3cd_is(p, k, s.spells, x, &[]))
+            };
+            if self.w3cd_is(p, &spell, s.spells, x, targets) && (!s.first_each_turn || first()) {
+                let n = self.w3cd_amount(p, s.amount, x, targets);
+                if s.more {
+                    change.more = change.more.saturating_add(n);
+                } else {
+                    change.less = change.less.saturating_add(n);
+                }
+            }
+        }
+        for t in self.w3cd_turn_changes(p) {
+            if self.w3cd_is(p, &spell, t.spells, t.source, targets) {
+                let n = self.w3cd_amount(p, t.amount, t.source, targets);
+                change.less = change.less.saturating_add(n);
+            }
+        }
+        change
+    }
+
+    /// Whether what lane D's pieces do to `c`'s cost depends on its targets.
+    pub(super) fn w3cd_priced_by_target(&self, p: PlayerId, c: ObjId) -> bool {
+        self.w3cd.on
+            && (self
+                .def_of(c)
+                .mana_ext
+                .w3c_d
+                .reduction
+                .is_some_and(W3cDAmount::by_target)
+                || self
+                    .w3cd_statics(p)
+                    .any(|(_, s)| s.spells.by_target() || s.amount.by_target())
+                || self
+                    .w3cd_turn_changes(p)
+                    .any(|t| t.spells.by_target() || t.amount.by_target()))
+    }
+
+    /// The largest X to offer for `c`: `max`, the mana `p` has, and what lane D's pieces take off.
+    pub(super) fn w3cd_x_max(&self, p: PlayerId, c: ObjId, max: u8) -> u8 {
+        if !self.w3cd.on {
+            return max;
+        }
+        let less = self.w3cd_spell_change(p, c, CastMode::default(), &[]).less;
+        (max as u32 + less).min(30).max(max as u32) as u8
+    }
+
+    /// `Game::lifted_for_pricing` for a card with a lane D reduction and none of the older ones: the
+    /// game with it on the stack, as it is when its cost is locked in (CR 601.2a, 601.2f).
+    pub(super) fn w3cd_lifted_for_pricing(&self, p: PlayerId, c: ObjId) -> Option<Game> {
+        if !self.w3cd.on
+            || self.obj(c).zone == Zone::Stack
+            || self.def_of(c).mana_ext.w3c_d.reduction.is_none()
+        {
+            return None;
+        }
+        let mut h = self.clone();
+        let (owner, zone) = (h.obj(c).owner, h.obj(c).zone);
+        let citadel = self.citadel_top(p, c);
+        let o = h.obj_mut(c);
+        o.from_hand = zone == Zone::Hand;
+        o.from_command = zone == Zone::Command;
+        o.from_exile = zone == Zone::Exile;
+        o.graveyard_origin = zone == Zone::Graveyard;
+        o.commander_tax = o.command_zone_casts.saturating_mul(2);
+        o.citadel_cast = citadel;
+        h.zone_list(owner, zone).retain(|&x| x != c);
+        h.obj_mut(c).zone = Zone::Stack;
+        Some(h)
+    }
+
+    /// The target choices for the spell being cast, when lane D's pieces price it by its targets:
+    /// drops those it can't be paid for with. Returns whether `p` may stop choosing.
+    pub(super) fn w3cd_target_options(
+        &self,
+        c: &Choosing,
+        options: &mut Vec<Target>,
+        can_stop: bool,
+    ) -> bool {
+        if !c.cast && self.w3cd.abilities {
+            return self.w3cd_ability_target_options(c, options, can_stop);
+        }
+        if !c.cast || !self.w3cd_priced_by_target(c.item.controller, c.item.source) {
+            return can_stop;
+        }
+        options.retain(|&t| {
+            let mut so_far = c.item.targets.clone();
+            so_far.push(match t {
+                Target::Player(q) => Chosen::Player(q),
+                Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
+            });
+            self.w3cd_payable_with(&c.item, so_far, false)
+        });
+        can_stop && self.w3cd_payable_with(&c.item, c.item.targets.clone(), true)
+    }
+
+    /// The targets already in `item` and, for each slot left, the one that makes the spell cheapest
+    /// (an optional one only if it does), as `price` prices them. `None`: a required slot has no
+    /// legal target.
+    fn w3cd_cheapest_targets(
+        &self,
+        item: &StackItem,
+        ability: &Ability,
+        price: &dyn Fn(&[Chosen]) -> ManaCost,
+    ) -> Option<Vec<Chosen>> {
+        let slots = &ability.targets;
+        let required = ability.min_targets.unwrap_or(slots.len()).min(slots.len());
+        let mut it = item.clone();
+        for k in it.targets.len()..slots.len() {
+            let now = price(&it.targets).mana_value();
+            let same_word = Game::same_word_slots(slots, k);
+            let mut best: Option<(u32, Chosen)> = None;
+            for t in self.candidates(&slots[k], item.controller) {
+                let chosen = match t {
+                    Target::Player(q) => Chosen::Player(q),
+                    Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
+                };
+                if !self.slot_ok(&it, &slots[k], t)
+                    || same_word.iter().any(|&i| it.targets.get(i) == Some(&chosen))
+                {
+                    continue;
+                }
+                let mut with = it.targets.clone();
+                with.push(chosen);
+                let n = price(&with).mana_value();
+                if best.is_none_or(|(b, _)| n < b) {
+                    best = Some((n, chosen));
+                }
+            }
+            match best {
+                Some((n, t)) if k < required || n < now => it.targets.push(t),
+                None if k < required => return None,
+                _ => break,
+            }
+        }
+        Some(it.targets)
+    }
+
+    /// `Game::mode_affordable_now` for a spell whose cost depends on its targets: whether some legal
+    /// targets leave it payable.
+    pub(super) fn w3cd_affordable_for_targets(
+        &self,
+        p: PlayerId,
+        c: ObjId,
+        mode: CastMode,
+        exclude: Option<ObjId>,
+    ) -> bool {
+        let price = |targets: &[Chosen]| {
+            let mut cost = self.spell_cost(p, c, mode, targets);
+            cost.generic = cost.generic.saturating_sub(self.delve_available(p, c));
+            cost.generic = cost
+                .generic
+                .saturating_sub(self.lpc_blue_discount_available(p, c));
+            cost.generic = cost
+                .generic
+                .saturating_sub(self.lppb_assist_available(p, c, cost.generic));
+            cost
+        };
+        let none = Ability::new(Vec::new(), Vec::new());
+        let ability = self.w3cd_spell_ability(c, mode).unwrap_or(&none);
+        let item = StackItem {
+            x: mode.x,
+            alt: mode.alt,
+            kicked: mode.kicked,
+            flashback: mode.flashback,
+            extra: mode.extra,
+            mode: mode.mode,
+            ..Game::casting(c, p)
+        };
+        self.w3cd_cheapest_targets(&item, ability, &price)
+            .is_some_and(|t| self.can_pay_for(p, &price(&t), exclude, pay_for_spell(c, mode.mode)))
+    }
+
+    /// The ability the spell `c` has when cast in `mode`, an Omen half's included.
+    fn w3cd_spell_ability(&self, c: ObjId, mode: CastMode) -> Option<&Ability> {
+        if mode.mode == Some(OMEN_MODE) {
+            return self.def_of(c).omen.as_ref().map(|o| &o.spell);
+        }
+        self.spell_ability_for(c, mode)
+    }
+
+    /// While choosing the spell `item`'s targets, when its cost depends on them: whether it can
+    /// still be paid with `targets` as those chosen so far, whatever is chosen after them (CR
+    /// 601.2c, 601.2f). With `stop`, those are all of them.
+    fn w3cd_payable_with(&self, item: &StackItem, targets: Vec<Chosen>, stop: bool) -> bool {
+        let mode = CastMode {
+            x: item.x,
+            alt: item.alt,
+            kicked: item.kicked,
+            flashback: item.flashback,
+            extra: item.extra,
+            mode: item.mode,
+        };
+        let (p, c) = (item.controller, item.source);
+        let price = |t: &[Chosen]| self.spell_cost(p, c, mode, t);
+        let targets = if stop {
+            Some(targets)
+        } else {
+            let it = StackItem {
+                targets,
+                ..item.clone()
+            };
+            self.w3cd_cheapest_targets(&it, self.ability_of(item), &price)
+        };
+        targets.is_some_and(|t| {
+            self.can_pay_for(
+                p,
+                &price(&t),
+                self.harmonize_creature(c, mode),
+                pay_for_spell(c, mode.mode),
+            )
+        })
+    }
+
+    /// `p` cast the spell `item`: "the next spell" changes it used are gone, and it counts for "the
+    /// first ... each turn".
+    pub(super) fn w3cd_spell_cast(&mut self, item: &StackItem) {
+        if !self.w3cd.on {
+            return;
+        }
+        let (p, turn) = (item.controller, self.turn);
+        let mode = CastMode {
+            alt: item.alt,
+            mode: item.mode,
+            ..CastMode::default()
+        };
+        let spell = self.w3cd_spell(item.source, mode);
+        let mut changes = std::mem::take(&mut self.w3cd.turn_changes);
+        changes.retain(|t| {
+            t.turn == turn
+                && !(t.next && t.player == p && self.w3cd_is(p, &spell, t.spells, t.source, &item.targets))
+        });
+        self.w3cd.turn_changes = changes;
+        self.w3cd.casts.retain(|c| c.1 == turn);
+        self.w3cd.casts.push((p, turn, spell));
+    }
+    // ---- Activated abilities ----
+
+    /// Whether `a` of `source` is one of `abilities`, from the permanent `from`.
+    fn w3cd_ability_is(
+        &self,
+        source: ObjId,
+        a: &Activated,
+        abilities: W3cDAbilities,
+        from: ObjId,
+        targets: &[Chosen],
+    ) -> bool {
+        // Suspend is scripted as a plot with its own effect.
+        let special = a.plot || a.foretell;
+        if let W3cDAbilities::Plotting = abilities {
+            let suspend = a
+                .ability
+                .effects
+                .iter()
+                .any(|e| matches!(e, Effect::SuspendSource(_)));
+            return a.plot && !suspend;
+        }
+        if special {
+            return false;
+        }
+        let mana = a.ability.targets.is_empty() && a.ability.effects.iter().any(Game::adds_mana);
+        match abilities {
+            W3cDAbilities::NonMana => !mana,
+            W3cDAbilities::Cycling => W3cDAbilityCost::is_cycling(self.def_of(source), a),
+            W3cDAbilities::OfArtifacts => {
+                self.obj(source).zone == Zone::Battlefield && self.types_of(source).artifact
+            }
+            W3cDAbilities::OfSubtypeTargetingSource(sub) => {
+                self.obj(source).zone == Zone::Battlefield
+                    && self.has_subtype(source, sub)
+                    && targets.contains(&Chosen::Object(from, self.obj(from).zcc))
+            }
+            W3cDAbilities::OfGraveyardCards => self.obj(source).zone == Zone::Graveyard,
+            W3cDAbilities::TargetsYour(sub) => {
+                let you = self.obj(from).controller;
+                targets.iter().any(|t| match *t {
+                    Chosen::Object(x, _) => {
+                        let o = self.obj(x);
+                        o.zone == Zone::Battlefield && o.controller == you && self.has_subtype(x, sub)
+                    }
+                    Chosen::Player(_) => false,
+                })
+            }
+            W3cDAbilities::Plotting => false,
+        }
+    }
+
+    /// The permanents' changes to what `a` of `source` costs `p` with these targets, as (change,
+    /// amount).
+    fn w3cd_ability_statics(
+        &self,
+        p: PlayerId,
+        source: ObjId,
+        a: &Activated,
+        targets: &[Chosen],
+    ) -> Vec<(W3cDAbilityCost, u32)> {
+        let mut v = Vec::new();
+        for &x in &self.battlefield {
+            let costs = &self.def_of(x).mana_ext.w3c_d.ability_costs;
+            if costs.is_empty() || self.lost_abilities(x) {
+                continue;
+            }
+            let you = self.obj(x).controller == p;
+            for c in costs {
+                let whose = match c.whose {
+                    W3cDWhose::You => you,
+                    W3cDWhose::Opponents => !you,
+                    W3cDWhose::Anyone => true,
+                };
+                if whose && self.w3cd_ability_is(source, a, c.abilities, x, targets) {
+                    v.push((*c, self.w3cd_amount(p, c.amount, x, targets)));
+                }
+            }
+        }
+        v
+    }
+
+    fn w3cd_ability_increase(
+        &self,
+        p: PlayerId,
+        source: ObjId,
+        a: &Activated,
+        mut cost: ManaCost,
+        targets: &[Chosen],
+    ) -> ManaCost {
+        for (c, n) in self.w3cd_ability_statics(p, source, a, targets) {
+            if c.more {
+                cost.generic = (cost.generic as u32 + n).min(255) as u8;
+            }
+        }
+        cost
+    }
+
+    /// CR 601.2f, 602.2b: the player may apply reductions in any order, so the ones that keep one mana
+    /// come first.
+    fn w3cd_ability_reduce(
+        &self,
+        p: PlayerId,
+        source: ObjId,
+        a: &Activated,
+        mut cost: ManaCost,
+        targets: &[Chosen],
+    ) -> ManaCost {
+        let (mut keeps, mut less) = (0u32, 0u32);
+        for (c, n) in self.w3cd_ability_statics(p, source, a, targets) {
+            if c.more {
+                continue;
+            }
+            let sum = if c.keeps_one { &mut keeps } else { &mut less };
+            *sum = sum.saturating_add(n);
+        }
+        if let Some(amount) = a.w3c_d_less {
+            less = less.saturating_add(self.w3cd_amount(p, amount, source, targets));
+        }
+        let room = cost.mana_value().saturating_sub(1);
+        cost.generic -= keeps.min(room).min(cost.generic as u32) as u8;
+        cost.generic -= less.min(cost.generic as u32) as u8;
+        cost
+    }
+
+    /// Whether what `a` costs `p` depends on its targets.
+    fn w3cd_ability_priced_by_target(&self, a: &Activated) -> bool {
+        self.w3cd.abilities
+            && !a.ability.targets.is_empty()
+            && (a.w3c_d_less.is_some_and(W3cDAmount::by_target)
+                || self.battlefield.iter().any(|&x| {
+                    self.def_of(x).mana_ext.w3c_d.ability_costs.iter().any(|c| {
+                        matches!(
+                            c.abilities,
+                            W3cDAbilities::OfSubtypeTargetingSource(_) | W3cDAbilities::TargetsYour(_)
+                        ) || c.amount.by_target()
+                    })
+                }))
+    }
+
+    /// The targets `a` of `source` is priced with: those chosen, while it's being paid for; before
+    /// that, the cheapest legal ones (whether it can be activated at all).
+    fn w3cd_ability_targets(
+        &self,
+        p: PlayerId,
+        source: ObjId,
+        a: &Activated,
+        cost: &ManaCost,
+    ) -> Vec<Chosen> {
+        let attached = |x: ObjId| {
+            let z = self.obj(source).zcc;
+            self.obj(x).attached_to == Some((source, z))
+        };
+        if let Some((s, t)) = &self.w3cd.paying {
+            if *s == source || attached(*s) {
+                return t.clone(); // an Aura's or Equipment's granted ability is the creature's
+            }
+        }
+        if !self.w3cd_ability_priced_by_target(a) {
+            return Vec::new();
+        }
+        let number = |x: ObjId| {
+            let own = self.def_of(x).activated.len();
+            let n = own + self.kept_activated(x).count() + self.borrowed_activated(x).count();
+            (0..n).find(|&n| self.activated_of(x, n) == a)
+        };
+        let found = std::iter::once(source)
+            .chain(self.battlefield.iter().copied().filter(|&x| attached(x)))
+            .find_map(|x| number(x).map(|n| (x, StackKind::Activated(n))))
+            .or_else(|| {
+                let list = self.loyalty_list(source);
+                let n = list.iter().position(|(_, l)| *l == a.ability)?;
+                Some((source, StackKind::Loyalty(n)))
+            });
+        let Some((id, kind)) = found else {
+            return Vec::new();
+        };
+        let item = StackItem {
+            kind,
+            ..Game::casting(id, p)
+        };
+        let price = |t: &[Chosen]| {
+            let c = self.w3cd_ability_increase(p, source, a, *cost, t);
+            self.w3cd_ability_reduce(p, source, a, c, t)
+        };
+        self.w3cd_cheapest_targets(&item, &a.ability, &price)
+            .unwrap_or_default()
+    }
+
+    /// `Game::s13_ability_cost`: lane D's increases.
+    pub(super) fn w3cd_ability_more(
+        &self,
+        p: PlayerId,
+        source: ObjId,
+        a: &Activated,
+        cost: ManaCost,
+    ) -> ManaCost {
+        if !self.w3cd.abilities {
+            return cost;
+        }
+        let targets = self.w3cd_ability_targets(p, source, a, &cost);
+        self.w3cd_ability_increase(p, source, a, cost, &targets)
+    }
+
+    /// `Game::s13_ability_cost`: lane D's reductions, after every increase.
+    pub(super) fn w3cd_ability_less(
+        &self,
+        p: PlayerId,
+        source: ObjId,
+        a: &Activated,
+        cost: ManaCost,
+    ) -> ManaCost {
+        if !self.w3cd.abilities {
+            return cost;
+        }
+        let targets = self.w3cd_ability_targets(p, source, a, &cost);
+        self.w3cd_ability_reduce(p, source, a, cost, &targets)
+    }
+
+    /// The targets of the ability about to be paid for (a loyalty ability's tax is paid now).
+    pub(super) fn w3cd_note_ability_targets(&mut self, item: &StackItem) {
+        if !self.w3cd.abilities {
+            return;
+        }
+        self.w3cd.paying = Some((item.source, item.targets.clone()));
+        if let StackKind::Loyalty(n) = item.kind {
+            self.w3cd_pay_loyalty_tax(item.controller, item.source, n);
+        }
+    }
+
+    pub(super) fn w3cd_ability_paid(&mut self) {
+        self.w3cd.paying = None;
+    }
+
+    /// Whether `p` can pay for ability `n` of `id` with this victim, X and (if chosen) these targets.
+    fn w3cd_ability_payable(
+        &self,
+        p: PlayerId,
+        id: ObjId,
+        n: usize,
+        victim: Option<ObjId>,
+        x: u8,
+        targets: Option<Vec<Chosen>>,
+    ) -> bool {
+        let a = self.activated_of(id, n);
+        self.w4cmana_ability(id, n); // which ability is paid for (game/w4c_mana.rs)
+        let bill = |g: &Game| {
+            let (cost, exclude, source, life) = g.activation_bill(p, id, a, victim, x, None);
+            g.players[p].life >= life && g.can_pay_for(p, &cost, exclude, PayFor::Ability(source))
+        };
+        let Some(targets) = targets else {
+            return bill(self);
+        };
+        let mut h = self.clone();
+        h.lpf.equip_target = match targets.first() {
+            Some(&Chosen::Object(t, _)) => Some(t),
+            _ => None,
+        };
+        h.w3cd.paying = Some((id, targets));
+        bill(&h)
+    }
+
+    /// `w3cd_target_options` for an activated ability.
+    fn w3cd_ability_target_options(&self, c: &Choosing, options: &mut Vec<Target>, can_stop: bool) -> bool {
+        let (p, id) = (c.item.controller, c.item.source);
+        let loyalty;
+        let (a, pay) = match (c.item.kind, c.pay) {
+            (StackKind::Activated(n), Some((_, victim))) => (self.activated_of(id, n), Some((n, victim))),
+            (StackKind::Loyalty(_), _) if c.loyalty.is_some() => {
+                loyalty = Activated {
+                    ability: self.ability_of(&c.item).clone(),
+                    ..Activated::default()
+                };
+                (&loyalty, None)
+            }
+            _ => return can_stop,
+        };
+        if !self.w3cd_ability_priced_by_target(a) {
+            return can_stop;
+        }
+        let price = |t: &[Chosen]| {
+            let cost = self.w3cd_ability_increase(p, id, a, a.mana, t);
+            self.w3cd_ability_reduce(p, id, a, cost, t)
+        };
+        let payable = |t: Vec<Chosen>| match pay {
+            Some((n, victim)) => self.w3cd_ability_payable(p, id, n, victim, c.item.x, Some(t)),
+            None => self.can_pay_for(p, &price(&t), None, PayFor::Ability(id)),
+        };
+        options.retain(|&t| {
+            let mut it = c.item.clone();
+            it.targets.push(match t {
+                Target::Player(q) => Chosen::Player(q),
+                Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
+            });
+            self.w3cd_cheapest_targets(&it, &a.ability, &price)
+                .is_some_and(payable)
+        });
+        can_stop && payable(c.item.targets.clone())
+    }
+
+    /// `p`'s offers to activate abilities, with lane D's changes to their costs: those `v` priced
+    /// without them (the ones that name a cost's object, or X) that can't be paid for go, larger X's
+    /// that can come in, and a tax on loyalty abilities counts.
+    pub(super) fn w3cd_ability_actions(&self, p: PlayerId, v: &mut Vec<Action>) {
+        if !self.w3cd.abilities {
+            return;
+        }
+        let own = |id: ObjId, n: usize| !self.obj(id).face_down && n < self.def_of(id).activated.len();
+        v.retain(|a| match *a {
+            Action::Activate(id, n) if own(id, n) => self.w3cd_ability_payable(p, id, n, None, 0, None),
+            Action::ActivateWith(id, n, c) if own(id, n) => {
+                self.w3cd_ability_payable(p, id, n, Some(c), 0, None)
+            }
+            Action::ActivateX { id, n, victim, x } if own(id, n) => {
+                self.w3cd_ability_payable(p, id, n, victim, x, None)
+            }
+            Action::Loyalty(id, n) => {
+                let tax = self.w3cd_loyalty_tax(p, id, n);
+                tax.generic == 0 || self.can_pay_for(p, &tax, None, PayFor::Ability(id))
+            }
+            _ => true,
+        });
+        // {X} in the cost: the X's the mana alone doesn't reach.
+        let mut last: Vec<(ObjId, usize, Option<ObjId>, u8)> = Vec::new();
+        for a in v.iter() {
+            if let Action::ActivateX { id, n, victim, x } = *a {
+                match last.iter_mut().find(|e| (e.0, e.1, e.2) == (id, n, victim)) {
+                    Some(e) => e.3 = e.3.max(x),
+                    None => last.push((id, n, victim, x)),
+                }
+            }
+        }
+        for (id, n, victim, top) in last {
+            let a = self.activated_of(id, n);
+            let ab = &a.ability;
+            if !own(id, n) || a.mana.x == 0 || a.life_x {
+                continue;
+            }
+            for x in top + 1..=30 {
+                if !self.w3cd_ability_payable(p, id, n, victim, x, None) {
+                    break;
+                }
+                let item = StackItem {
+                    kind: StackKind::Activated(n),
+                    x,
+                    ..Game::casting(id, p)
+                };
+                let enough = !ab.targets_exactly_x
+                    || self
+                        .candidates(&ab.targets[0], p)
+                        .into_iter()
+                        .filter(|&t| self.slot_ok(&item, &ab.targets[0], t))
+                        .count()
+                        >= x as usize;
+                if enough && (ab.targets_exactly_x || self.trigger_can_target(&item, ab)) {
+                    v.push(Action::ActivateX { id, n, victim, x });
+                }
+            }
+        }
+    }
+
+    /// What loyalty ability `n` of `id` costs `p` in mana (they're activated abilities, CR 606.2): at
+    /// the targets chosen, or the cheapest.
+    fn w3cd_loyalty_tax(&self, p: PlayerId, id: ObjId, n: usize) -> ManaCost {
+        let Some((_, ability)) = self.loyalty_list(id).into_iter().nth(n) else {
+            return ManaCost::default();
+        };
+        let a = Activated {
+            ability,
+            ..Activated::default()
+        };
+        self.w3cd_ability_more(p, id, &a, ManaCost::default())
+    }
+
+    pub(super) fn w3cd_pay_loyalty_tax(&mut self, p: PlayerId, id: ObjId, n: usize) {
+        if !self.w3cd.abilities {
+            return;
+        }
+        let tax = self.w3cd_loyalty_tax(p, id, n);
+        self.w3cd.paying = None;
+        if tax.generic > 0 {
+            self.pay_mana_for(p, &tax, None, PayFor::Ability(id));
+        }
+    }
+}
+
+impl W3cDAbilityCost {
+    /// Whether an activated ability is cycling or typecycling (CR 702.29): from hand, discarding the
+    /// card, to draw a card or search for one. (Channel, bloodrush and the like discard the card too;
+    /// two cards' channel abilities do just that, so they're told apart by name.)
+    pub fn is_cycling(card: &CardDef, a: &Activated) -> bool {
+        a.from_hand_discard
+            && !["Mnemonic Sphere", "Greater Tanuki", "The Masters of Evil"].contains(&card.name.as_str())
+            && !a.sorcery
+            && a.ability.targets.is_empty()
+            && a.ability.effects.len() == 1
+            && matches!(
+                a.ability.effects[0],
+                Effect::Draw { who: Who::You, n: 1 } | Effect::Search { .. }
+            )
+    }
+}

@@ -26,6 +26,10 @@ fn supported(name: &str) {
 // change of this lane in place. To repeat it: check out cca87159, copy this file there up to the
 // line "the lane's cards", empty the table, run it and compare the lines it prints.
 // A difference here means an existing card's payment changed: fix the engine, never the table.
+// Since the merge of a3fa55aa (push 3) the engine itself pays differently from cca87159: lane P has the
+// player pick what convoke taps and delve exiles, and these rows cast such spells. So the lines to
+// compare with are the ones this file prints on a3fa55aa; the table waits for that run. The tests
+// `..._with_this_lanes_hooks_running` below need no recorded values.
 
 /// Existing nonland cards of every kind of cost: colored, generic, {X}, hybrid, {2/C}, Phyrexian,
 /// convoke, improvise, delve, mana makers, doublers, taxes and reductions.
@@ -268,7 +272,7 @@ fn commander_game(seats: usize, seed: u64, decks: &[Vec<usize>]) -> Game {
 
 /// One whole game played by seeded choices: every step's offered actions, the one taken, its events
 /// and what it left behind.
-fn played_game(k: u64) -> (String, String) {
+fn played_game(k: u64, prepare: fn(&mut Game)) -> (String, String) {
     let seats = [2, 4][k as usize % 2];
     let mut t = Trace::new(1000 + k);
     let decks: Vec<Vec<usize>> = (0..seats)
@@ -280,6 +284,7 @@ fn played_game(k: u64) -> (String, String) {
         })
         .collect();
     let mut g = commander_game(seats, 50 + k, &decks);
+    prepare(&mut g);
     g.auto_pass = false;
     g.multi_combat = seats > 2;
     g.smart_pay = k % 4 >= 2;
@@ -473,12 +478,13 @@ const BOARDS: &[(&str, &[&str])] = &[
 
 /// Every spell cast (each way offered, up to six) and every ability activated on one board, paid
 /// automatically (the plain and the smart payer), or after tapping two sources by hand.
-fn board_payments(b: usize, how: usize) -> (String, String) {
+fn board_payments(b: usize, how: usize, prepare: fn(&mut Game)) -> (String, String) {
     let (name, perms) = BOARDS[b];
     let how_name = ["auto", "smart", "by hand"][how];
     let mut t = Trace::new(1);
     let plains = vec![cid("Plains"); 99];
     let mut g = commander_game(2, 7, &[plains.clone(), plains]);
+    prepare(&mut g);
     g.auto_pass = false;
     let mut last_lands: Vec<ObjId> = Vec::new();
     for n in perms {
@@ -659,32 +665,32 @@ fn same_as_base(rows: Vec<(String, String)>) {
 
 #[test]
 fn existing_cards_pay_as_before_in_whole_games_1() {
-    same_as_base((0..6).map(played_game).collect());
+    same_as_base((0..6).map(|k| played_game(k, |_| ())).collect());
 }
 
 #[test]
 fn existing_cards_pay_as_before_in_whole_games_2() {
-    same_as_base((6..12).map(played_game).collect());
+    same_as_base((6..12).map(|k| played_game(k, |_| ())).collect());
 }
 
 #[test]
 fn existing_cards_pay_as_before_in_whole_games_3() {
-    same_as_base((12..18).map(played_game).collect());
+    same_as_base((12..18).map(|k| played_game(k, |_| ())).collect());
 }
 
 #[test]
 fn existing_cards_pay_as_before_on_boards_automatically() {
-    same_as_base((0..BOARDS.len()).map(|b| board_payments(b, 0)).collect());
+    same_as_base((0..BOARDS.len()).map(|b| board_payments(b, 0, |_| ())).collect());
 }
 
 #[test]
 fn existing_cards_pay_as_before_on_boards_smart() {
-    same_as_base((0..BOARDS.len()).map(|b| board_payments(b, 1)).collect());
+    same_as_base((0..BOARDS.len()).map(|b| board_payments(b, 1, |_| ())).collect());
 }
 
 #[test]
 fn existing_cards_pay_as_before_on_boards_by_hand() {
-    same_as_base((0..BOARDS.len()).map(|b| board_payments(b, 2)).collect());
+    same_as_base((0..BOARDS.len()).map(|b| board_payments(b, 2, |_| ())).collect());
 }
 
 // ---- the lane's cards ------------------------------------------------------------------------
@@ -2221,4 +2227,72 @@ fn at_the_door_makes_x_dwarves_and_the_party_is_cast_later() {
             "the chosen type only"
         );
     }
+}
+
+/// This lane's hooks all running, with none of its cards in the game.
+fn hooks_on(g: &mut Game) {
+    g.w4cmana.on = true;
+    g.w4cmana.doubles = true;
+    g.w4cmana.auras = true;
+}
+
+/// The same games and boards as `BASE_PAYMENTS`, with the hooks off (as they are without this lane's
+/// cards) and on: not a line may differ.
+fn same_with_the_hooks(run: impl Fn(fn(&mut Game)) -> (String, String)) {
+    let off = run(|g| assert!(!g.w4cmana.on && !g.w4cmana.doubles && !g.w4cmana.auras));
+    assert_eq!(off, run(hooks_on));
+}
+
+#[test]
+fn existing_cards_pay_the_same_in_whole_games_with_this_lanes_hooks_running() {
+    for k in 0..18 {
+        same_with_the_hooks(|prepare| played_game(k, prepare));
+    }
+}
+
+#[test]
+fn existing_cards_pay_the_same_on_boards_with_this_lanes_hooks_running() {
+    for b in 0..BOARDS.len() {
+        for how in 0..3 {
+            same_with_the_hooks(|prepare| board_payments(b, how, prepare));
+        }
+    }
+}
+
+/// Lane P's question for convoke counts this lane's floating mana.
+#[test]
+fn convoke_picks_count_restricted_mana() {
+    use bolt_core::game::w4c_mana::W4cManaUnit;
+    use bolt_core::{ManaSource, W4cManaUse};
+    let mut g = game_n(2);
+    let lands = puts(&mut g, 0, &["Mountain", "Mountain"]);
+    let bears = puts(&mut g, 0, &["Grizzly Bears", "Grizzly Bears", "Grizzly Bears"]);
+    for _ in 0..2 {
+        g.w4cmana.pool.push(W4cManaUnit {
+            player: 0,
+            mana: ManaSource::of(&[bolt_core::Color::Red]),
+            use_: Some(W4cManaUse::InstantSorceryOrSubtypeSpells(&[])),
+            rider: None,
+            source: lands[0],
+        });
+    }
+    let c = hand(&mut g, 0, "Stoke the Flames"); // {2}{R}{R}, convoke
+    act(&mut g, Action::Cast(c));
+    let mut picked = 0;
+    while !matches!(g.pending, Pending::Priority(_)) {
+        let l = g.legal_actions();
+        let a = if matches!(g.decision, Some(Decision::W3cPConvoke { .. })) {
+            let bear = bears.iter().map(|&b| Action::Pick(b)).find(|a| l.contains(a));
+            picked += bear.is_some() as usize;
+            bear.unwrap_or(Action::Yes)
+        } else {
+            l[0]
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(picked, 2, "the {{2}}; the red mana pays the rest");
+    assert_eq!(
+        (tapped(&g, &bears), tapped(&g, &lands), floating(&g)),
+        (2, 0, (0, 0))
+    );
 }

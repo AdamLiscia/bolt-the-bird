@@ -696,7 +696,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Foretell {U}",
             ],
             |d, t| {
-                let bird = Effect::CreateToken { who: Who::ControllerOf(0), def: t.bird, n: 1 };
+                let bird = Effect::CreateToken { who: Who::ControllerOf(0), def: t.grown("bird_1_1_blue_flying"), n: 1 };
                 spell(d, vec![ARTIFACT_OR_CREATURE], vec![Effect::Exile(0), bird]);
                 foretell(d, "{U}");
             },
