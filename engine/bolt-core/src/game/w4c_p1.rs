@@ -326,6 +326,25 @@ fn is_lane(e: &Effect) -> bool {
     matches!(e, Effect::LaneW4cP1(_))
 }
 
+/// Who sacrifices in `e`, and the same effect for you, to compare what is sacrificed.
+fn whose_sacrifice(e: Effect) -> Option<(Who, Effect)> {
+    let you = Who::You;
+    Some(match e {
+        Effect::SacrificeCreatures { who, n } => (who, Effect::SacrificeCreatures { who: you, n }),
+        Effect::SacrificePermanents { who, n } => (who, Effect::SacrificePermanents { who: you, n }),
+        Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who } => (
+            who,
+            Effect::SacrificeCreatureOrPlaneswalkerElseDiscard { who: you },
+        ),
+        Effect::SacrificeGreatestPower(who) => (who, Effect::SacrificeGreatestPower(you)),
+        Effect::SacrificeNontokenArtifact(who) => (who, Effect::SacrificeNontokenArtifact(you)),
+        Effect::SacrificeNontokenEnchantment(who) => (who, Effect::SacrificeNontokenEnchantment(you)),
+        Effect::SacrificeNontokenCreature(who) => (who, Effect::SacrificeNontokenCreature(you)),
+        Effect::SacrificeLandsBy(who, n) => (who, Effect::SacrificeLandsBy(you, n)),
+        _ => return None,
+    })
+}
+
 fn uses_lane(a: &Ability) -> bool {
     a.effects.iter().any(is_lane) || a.modes.iter().any(|m| m.effects.iter().any(is_lane))
 }
@@ -407,10 +426,33 @@ impl Game {
                 word_a == word_b || self.w4cp1_per_player(word_a, word_b)
             }
         });
-        if !same {
+        if !same && !self.w4cp1_same_sacrifice(item, e) {
             self.w4cp1_close();
         }
         self.w4p1.effect = Some(e);
+    }
+
+    /// "Each player sacrifices ...", "each opponent sacrifices ..." is one event (CR 101.4: "Then the
+    /// actions happen simultaneously."), in an effect for the active player and one for the others, and
+    /// at more than two players one for each of those (`Game::split_each_opponent`).
+    fn w4cp1_same_sacrifice(&self, item: &StackItem, e: Effect) -> bool {
+        let Some(last) = self.w4p1.effect else {
+            return false;
+        };
+        if self.opponent_cursor.is_some() && last == e {
+            return true; // the same instruction for the next opponent (`Game::effect_each_opponent`)
+        }
+        let (Some((a, was)), Some((b, is))) = (whose_sacrifice(last), whose_sacrifice(e)) else {
+            return false;
+        };
+        let next = match (a, b) {
+            (Who::ActivePlayer, Who::NonActivePlayers) => true,
+            (Who::NonActivePlayers | Who::EachOpponent | Who::Seat(_), Who::Seat(_)) => true,
+            // Its "each player" is you, then each opponent.
+            (Who::You, Who::EachOpponent) => self.ability_of(item).effects.contains(&Effect::DeathCloud),
+            _ => false,
+        };
+        next && was == is
     }
 
     /// "For each opponent, destroy up to one target ...": one instruction too.
