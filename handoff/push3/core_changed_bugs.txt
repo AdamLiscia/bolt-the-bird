@@ -196,3 +196,27 @@ Waste Not	BUGS: its trigger still acts once the creature or card it is about has
 # Modal instants and sorceries can be cast from the graveyard with these two, a mode each, as from hand.
 Kess, Dissident Mage	BUGS: offers modal spells in the graveyard
 Yawgmoth's Will	BUGS: offers modal spells in the graveyard
+
+# "Its controller" is who last controlled it, not its owner. Only for a permanent or spell another player controls.
+Acorn Catapult	BUGS: its controller is who last controlled it
+Afterlife	BUGS: its controller is who last controlled it
+An Offer You Can't Refuse	BUGS: its controller is who last controlled it
+Beast Within	BUGS: its controller is who last controlled it
+Bovine Intervention	BUGS: its controller is who last controlled it
+Contested War Zone	BUGS: its controller is who last controlled it
+Crib Swap	BUGS: its controller is who last controlled it
+Fateful Absence	BUGS: its controller is who last controlled it
+Foolish Fate	BUGS: its controller is who last controlled it
+Generous Gift	BUGS: its controller is who last controlled it
+Impossible Choice	BUGS: its controller is who last controlled it
+Lay Down Arms	BUGS: its controller is who last controlled it
+Nature's Claim	BUGS: its controller is who last controlled it
+Ob Nixilis, the Hate-Twisted	BUGS: its controller is who last controlled it
+Pongify	BUGS: its controller is who last controlled it
+Rapid Hybridization	BUGS: its controller is who last controlled it
+Ravenform	BUGS: its controller is who last controlled it
+Resculpt	BUGS: its controller is who last controlled it
+Season of the Burrow	BUGS: its controller is who last controlled it
+Stroke of Midnight	BUGS: its controller is who last controlled it
+Swan Song	BUGS: its controller is who last controlled it
+Zuko's Exile	BUGS: its controller is who last controlled it

@@ -374,4 +374,14 @@ impl Game {
             self.lppa.kess_cast.push(c);
         }
     }
+
+    /// "Its controller": of `id` as the object it was at zone-change count `zcc`, so whoever last
+    /// controlled it if it has left since (CR 608.2h), not its owner.
+    pub(super) fn w4bugs_controller_of(&self, id: ObjId, zcc: u32) -> PlayerId {
+        let o = self.obj(id);
+        match o.last_controller {
+            Some((z, p)) if z == zcc && o.zcc != zcc => p,
+            _ => o.controller,
+        }
+    }
 }

@@ -336,6 +336,9 @@ pub struct Object {
     pub attached_to: Option<(ObjId, u32)>,
     /// Power when it last left the battlefield (last known information, CR 608.2h).
     pub last_power: i32,
+    /// Who controlled it as it last left the battlefield or the stack, and its zone-change count
+    /// there (last known information, CR 608.2h).
+    pub last_controller: Option<(u32, PlayerId)>,
     /// Stun counters: each one replaces an untap (CR 122.1d).
     pub stun: i32,
     /// The turn a once-each-turn "counters put on this" trigger last fired.
@@ -4421,6 +4424,7 @@ impl Game {
             x: 0,
             attached_to: None,
             last_power: 0,
+            last_controller: None,
             stun: 0,
             counter_trigger_turn: 0,
             incubation: 0,
@@ -8764,6 +8768,9 @@ impl Game {
             }
         }
         let last_controller = self.obj(id).controller;
+        if matches!(from, Zone::Battlefield | Zone::Stack) {
+            self.obj_mut(id).last_controller = Some((self.obj(id).zcc, last_controller));
+        }
         if let Some(p) = enter_under {
             self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
         }
@@ -28950,7 +28957,7 @@ impl Game {
     fn players_for(&self, item: &StackItem, legal: &[bool], who: Who) -> Vec<PlayerId> {
         let slot_player = |n: u8| match item.targets.get(n as usize) {
             Some(&Chosen::Player(p)) if legal[n as usize] => Some(p),
-            Some(&Chosen::Object(id, _)) if legal[n as usize] => Some(self.obj(id).controller),
+            Some(&Chosen::Object(id, z)) if legal[n as usize] => Some(self.w4bugs_controller_of(id, z)),
             _ => None,
         };
         match who {
