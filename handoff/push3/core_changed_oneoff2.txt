@@ -1,0 +1,132 @@
+# Push 4 core, lane oneoff2 (core-w4-oneoff2): live behaviour that changes on purpose. Format as core_changed_cards.txt.
+# CR 115.10a: "it"/"that creature", the object that triggered an ability, isn't a target. Protection, hexproof from a color, and
+# "can't be the target of abilities" no longer stop the ability from affecting it. The list was made from the scripts with a
+# `triggering` filter, by a program, not by playing; only games where that object has such an ability change.
+# Copies that exile themselves: see core_changed_bugs15.txt (merged).
+Aclazotz, Deepest Betrayal // Temple of the Dead	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Amulet of Vigor	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Angelic Chorus	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Angelic Destiny	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Angelic Renewal	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Aquastrand Spider	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Archon of Redemption	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Ardoz, Cobbler of War	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Assaultron Dominator	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Atarka, World Render	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Avacyn, Angel of Horror	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Baron Strucker, HYDRA Overlord	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Breathkeeper Seraph	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Brilliant Wings	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Captain Kathryn Janeway	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Cazur, Ruthless Stalker	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Cloudstone Curio	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Confusion in the Ranks	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Containment Construct	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Contested War Zone	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Currency Converter	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Deadeye Navigator	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Dinosaur Egg	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Dragon Tempest	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Dread	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Dreadhorde Invasion	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Emiel the Blessed	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Enduring Courage	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Experiment One	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Faerie Artisans	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Fathom Mage	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Flameshadow Conjuring	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Francisco, Fowl Marauder	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Frontier Siege	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Gahiji, Honored One	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Ghyrson Starn, Kelermorph	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Glorious Purpose	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Good-Fortune Unicorn	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Grave Betrayal	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Gruul Ragebeast	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Guardian Project	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Gyre Sage	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Hammer of Nazahn	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Hero's Blade	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Hulkling, Burgeoning Bruiser	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Ikra Shidiqi, the Usurper	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Inalla, Archmage Ritualist	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+It That Betrays	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Jaws of Defeat	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Juniper Order Ranger	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Kaldra Compleat	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Kediss, Emberclaw Familiar	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Liesa, Forgotten Archangel	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Lieutenant Hikaru Sulu	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Lifeline	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Light-Paws, Emperor's Voice	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Liliana's Caress	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Liliana, Heretical Healer // Liliana, Defiant Necromancer	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Machinesmith Automaton	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Marchesa, the Black Rose	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Megrim	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Mesmeric Orb	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Miirym, Sentinel Wyrm	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Mikaeus, the Unhallowed	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Mirage Phalanx	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Mirror March	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Molten Echoes	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Moonstone, Harsh Mistress	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Myrkul, Lord of Bones	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Necroduality	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Necropolis Regent	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Necropotence	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Necroskitter	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Nim Deathmantle	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+No Mercy	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Norn's Inquisitor	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Nurgle's Rot	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Ogre Battledriver	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Ondu Spiritdancer	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Path of Discovery	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Pattern of Rebirth	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Plaxcaster Frogling	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Pollywog Prodigy	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Quilled Greatwurm	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Railway Brawler	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Rapid Augmenter	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Ray Fillet, Wave Warrior	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Remembrance	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Righteous Valkyrie	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Riku of Two Reflections	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Saffi Eriksdotter	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Sangromancer	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Sarkhan, Soul Aflame	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Saskia the Unyielding	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Scourge of Valkas	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Scurry Oak	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Securitron Squadron	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Selvala, Heart of the Wilds	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Shielded by Faith	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Sigarda's Aid	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Sosuke, Son of Seshiro	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Soul of the Harvest	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Sower of Discord	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Sphere Grid	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Stalwart Successor	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Surrak and Goreclaw	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Sword of the Squeak	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Tandem Lookout	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Tergrid, God of Fright // Tergrid's Lantern	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Terror of the Peaks	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+The Great Henge	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+The Naked Time	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+The Sibsig Ceremony	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Thornbite Staff	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Tinybones, Bauble Burglar	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Treasure Nabber	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Tribute to the World Tree	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Trostani, Selesnya's Voice	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Valkyrie's Call	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Verdant Sun's Avatar	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Vigean Graftmage	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Warden of the Grove	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Warstorm Surge	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Wartime Protestors	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Waste Not	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Wolverine Riders	oneoff2: protection and the like on the object that triggered it no longer stop its ability
+Yedora, Grave Gardener	oneoff2: protection and the like on the object that triggered it no longer stop its ability

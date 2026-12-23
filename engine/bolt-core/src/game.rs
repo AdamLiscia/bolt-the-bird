@@ -11618,6 +11618,7 @@ impl Game {
         }
         let from_ability = !matches!(item.kind, StackKind::Spell | StackKind::SpellCopy);
         if from_ability
+            && !f.triggering
             && self.def_of(x).untargetable_by_opponents_abilities
             && self.obj(x).controller != item.controller
             && self.obj(x).zone == Zone::Battlefield
@@ -11631,6 +11632,7 @@ impl Game {
         // Dragonfire Blade: "hexproof from monocolored" (CR 702.11d).
         let o = self.obj(x);
         if o.zone == Zone::Battlefield
+            && !f.triggering
             && o.controller != item.controller
             && self.colors_of(item.source).iter().filter(|&&b| b).count() == 1
             && self.battlefield.iter().any(|&e| {
@@ -29503,9 +29505,10 @@ impl Game {
                 }
             }
             Effect::Attach { slot } => {
-                // CR 701.3: attach the source if it's still on the battlefield.
+                // CR 701.3: attach the source if it's still on the battlefield. It stays where it is if
+                // the object is protected from it (CR 702.16d, 701.3b).
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if self.obj(src).zone == Zone::Battlefield {
+                    if self.obj(src).zone == Zone::Battlefield && !self.protected_from(id, src) {
                         let zcc = self.obj(id).zcc;
                         self.obj_mut(src).attached_to = Some((id, zcc));
                     }
