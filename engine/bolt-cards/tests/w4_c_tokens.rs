@@ -1768,6 +1768,8 @@ fn tarmogoyf_nest_makes_a_tarmogoyf() {
     // A creature card in your graveyard, an instant in theirs: two card types.
     graveyard(&mut g, 0, "Grizzly Bears");
     graveyard(&mut g, 1, "Shock");
+    // The Forest itself taps for the ability, so it mustn't be one of the lands that paid for the Nest.
+    g.objects[forest.0 as usize].tapped = false;
     act(&mut g, Action::Activate(nest, 0));
     settle(&mut g);
     assert!(g.obj(forest).tapped);
@@ -1891,7 +1893,9 @@ fn the_human_monk_taps_for_green_and_the_pirate_cant_block() {
     let mut g = game2();
     let monk = put_token(&mut g, 0, "human_monk_1_1_green_mana");
     let before = g.players[0].pool.len();
+    g.manual_mana[0] = true; // mana moves are offered only then
     act(&mut g, Action::TapForMana(monk, 4));
+    g.manual_mana[0] = false;
     assert!(g.obj(monk).tapped);
     assert_eq!(g.players[0].pool.len(), before + 1);
     put_token(&mut g, 1, "pirate_4_2_red_cant_block");
