@@ -79,9 +79,6 @@ pub enum W4cSmall2Effect {
     CantBlockByManaValue,
     /// "Target player [slot] loses all rad counters."
     LosesAllRad(u8),
-    /// "Sacrifice any number of creatures each with base power or toughness 1 or less. Create that many
-    /// [def] tokens."
-    SacrificeSmallForTokens(usize),
     /// "You may sacrifice a permanent that shares a card type with [the card in slot]. If you do, return
     /// it to the battlefield and it gains 'If this permanent would leave the battlefield, exile it
     /// instead of putting it anywhere else.'"
@@ -103,8 +100,6 @@ pub enum W4cSmall2Ask {
     BounceOddOrEven,
     /// `Mode(0)`: creatures with odd mana value can't block; `Mode(1)`: those with even.
     CantBlockOddOrEven,
-    /// `Pick` the next creature to sacrifice; `No`: no more.
-    SacrificeSmall,
     /// `Pick` the permanent to sacrifice; `No`: don't.
     SacrificeToReturn,
 }
@@ -114,10 +109,7 @@ pub enum W4cSmall2Ask {
 pub struct W4cSmall2Pick {
     pub ask: W4cSmall2Ask,
     pub options: Vec<ObjId>,
-    pub chosen: Vec<ObjId>,
     pub keywords: &'static [Keywords],
-    /// The token definition, for `SacrificeSmall`.
-    pub def: usize,
     /// The card to return, for `SacrificeToReturn`.
     pub card: Option<ObjId>,
 }
@@ -440,12 +432,9 @@ impl Game {
             W4cSmall2Ask::BounceOddOrEven | W4cSmall2Ask::CantBlockOddOrEven => {
                 vec![Action::Mode(0), Action::Mode(1)]
             }
-            W4cSmall2Ask::CounterOnCreature
-            | W4cSmall2Ask::SacrificeSmall
-            | W4cSmall2Ask::SacrificeToReturn => k
+            W4cSmall2Ask::CounterOnCreature | W4cSmall2Ask::SacrificeToReturn => k
                 .options
                 .iter()
-                .filter(|x| !k.chosen.contains(x))
                 // A player may have left the game since it was asked (CR 800.4a).
                 .filter(|&&x| {
                     let o = self.obj(x);
@@ -459,7 +448,7 @@ impl Game {
     }
 
     pub(super) fn w4s2_decide(&mut self, source: ObjId, player: PlayerId, a: Action) {
-        let Some(mut k) = self.w4s2.pick.take() else {
+        let Some(k) = self.w4s2.pick.take() else {
             return;
         };
         match (k.ask, a) {
@@ -494,15 +483,6 @@ impl Game {
                 self.w4s2.cant_block.retain(|e| e.0 == turn);
                 self.w4s2.cant_block.push((turn, m == 0));
             }
-            (W4cSmall2Ask::SacrificeSmall, Action::Pick(c)) => {
-                k.chosen.push(c);
-                if k.chosen.len() < k.options.len() {
-                    self.w4s2_ask(source, player, k);
-                } else {
-                    self.w4s2_sacrifice_small(player, k);
-                }
-            }
-            (W4cSmall2Ask::SacrificeSmall, _) => self.w4s2_sacrifice_small(player, k),
             (W4cSmall2Ask::SacrificeToReturn, Action::Pick(x)) => {
                 self.move_to(x, Zone::Graveyard);
                 self.sacrificed(x, player);
@@ -536,25 +516,6 @@ impl Game {
             if let Some(pos) = lib.iter().position(|&x| x == id) {
                 let c = lib.remove(pos);
                 lib.insert(0, c); // index 0 is the bottom
-            }
-        }
-    }
-
-    fn w4s2_sacrifice_small(&mut self, p: PlayerId, k: W4cSmall2Pick) {
-        let n = k.chosen.len().min(255) as u8;
-        for &c in &k.chosen {
-            self.move_to(c, Zone::Graveyard);
-        }
-        for c in k.chosen {
-            self.sacrificed(c, p);
-        }
-        if n > 0 {
-            if let Some(r) = self.resolving.as_mut() {
-                r.remaining.push_front(Effect::CreateToken {
-                    who: Who::You,
-                    def: k.def,
-                    n,
-                });
             }
         }
     }
@@ -600,9 +561,7 @@ impl Game {
         let pick = |ask: W4cSmall2Ask, options: Vec<ObjId>| W4cSmall2Pick {
             ask,
             options,
-            chosen: Vec::new(),
             keywords: &[],
-            def: 0,
             card: None,
         };
         match e {
@@ -640,20 +599,6 @@ impl Game {
             W4cSmall2Effect::LosesAllRad(slot) => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
                     self.t8.rad[q].0 = 0;
-                }
-            }
-            W4cSmall2Effect::SacrificeSmallForTokens(def) => {
-                let small: Vec<ObjId> = self
-                    .creatures(p)
-                    .filter(|&c| {
-                        let (power, toughness) = self.base_pt(c);
-                        (power <= 1 || toughness <= 1) && !self.cant_be_sacrificed(c)
-                    })
-                    .collect();
-                if !small.is_empty() {
-                    let mut k = pick(W4cSmall2Ask::SacrificeSmall, small);
-                    k.def = def;
-                    self.w4s2_ask(src, p, k);
                 }
             }
             W4cSmall2Effect::MaySacrificeToReturn(slot) => {

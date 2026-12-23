@@ -367,9 +367,6 @@ fn every_lane_w4_c_small2_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_SMALL2_SCRIPTED {
         supported(name);
     }
-    // Angelic Aberration: [needs: core-w4-scope] its effect is written
-    // (`W4cSmall2Effect::SacrificeSmallForTokens`), but `Game::base_pt` leaves out what a `*` is worth
-    // until that lane's `w4c_scope_base_pt` is merged, so a big Tarmogoyf would count as small.
 }
 
 #[test]
