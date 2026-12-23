@@ -193,6 +193,9 @@ impl Game {
         }
         let n = (n + self.s16_laezel_plus(p, jace)) * self.doubling(self.obj(jace).controller);
         let n = self.vorinclex_scale(p, n);
+        if n <= 0 {
+            return; // an opponent's Vorinclex halved 1: no counter was put
+        }
         self.obj_mut(jace).loyalty += n;
         self.counters_placed(p, n);
         self.counter_put_on(jace);
