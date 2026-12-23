@@ -339,16 +339,18 @@ impl Game {
                     (e.1, e.2)
                 });
                 self.obj_mut(src).transformed = true;
+                // CR 702.167c: the exiled cards' total power (as it enters: game/w4c_bugs101.rs).
+                self.obj_mut(src).copy_base_pt = Some((power, power));
                 let owner = self.obj(src).owner;
                 self.move_to_under(src, owner);
                 if self.obj(src).zone == Zone::Battlefield {
-                    // CR 702.167c: the exiled cards' total power; their keywords.
-                    self.obj_mut(src).copy_base_pt = Some((power, power));
+                    // Their keywords.
                     let zcc = self.obj(src).zcc;
                     self.grpc.crafted.retain(|e| e.0 != src);
                     self.grpc.crafted.push((src, zcc, keywords));
                 } else {
                     self.obj_mut(src).transformed = false;
+                    self.obj_mut(src).copy_base_pt = None;
                 }
             }
             _ => {}

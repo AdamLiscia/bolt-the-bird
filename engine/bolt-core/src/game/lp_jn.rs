@@ -197,6 +197,7 @@ impl Game {
         o.copy_token = false;
         o.card_copy = false;
         o.copy_base_pt = None;
+        o.eternalized = false;
         o.extra_subtypes.clear();
         o.subtype_override = None;
         o.copy_changeling = false;

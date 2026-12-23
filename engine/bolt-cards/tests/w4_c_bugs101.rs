@@ -708,9 +708,8 @@ fn tokens_added_to_a_sized_one_keep_their_own_size() {
 fn a_later_token_has_its_own_size() {
     for n in [2, 4] {
         let mut g = watching(n, 0);
-        let typhoon = put(&mut g, 0, "Shark Typhoon");
+        put(&mut g, 0, "Shark Typhoon");
         cast(&mut g, "Thran Dynamo", first);
-        g.objects[typhoon.0 as usize].tapped = false;
         untap_basics(&mut g);
         let c = hand(&mut g, 0, "Secure the Wastes");
         act(&mut g, Action::CastX(c, 2));

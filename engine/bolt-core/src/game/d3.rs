@@ -725,12 +725,12 @@ impl Game {
         self.last_created.clear();
         for _ in 0..self.token_doubling(p) {
             let id = self.add_card(p, def, Zone::Hand);
-            self.obj_mut(id).copy_token = true;
-            self.move_to(id, Zone::Battlefield);
             let o = self.obj_mut(id);
-            o.copy_base_pt = Some((4, 4));
+            o.copy_token = true;
+            o.copy_base_pt = Some((4, 4)); // before it enters: game/w4c_bugs101.rs
             o.eternalized = true;
             o.subtype_override = Some("Zombie");
+            self.move_to(id, Zone::Battlefield);
             self.last_created.push(id);
         }
     }

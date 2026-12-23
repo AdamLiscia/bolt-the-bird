@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs101: tokens with a size their effect gives them: game/w4c_bugs101.rs.
+mod w4c_bugs101;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3638,6 +3640,9 @@ pub struct Game {
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
     pub w3cc: w3c_c::W3cCState,
+    /// The base power and toughness of the token about to be created, if its effect gives it one
+    /// (`Game::w4b101_create_token_sized`).
+    w4b101_size: Option<(i32, i32)>,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4153,6 +4158,7 @@ impl Game {
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
+            w4b101_size: None,
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
         }
@@ -32311,10 +32317,7 @@ impl Game {
                 if let Some(c) = self.obj(src).linked_card {
                     let owner = self.obj(c).owner;
                     let x = self.def_of(c).cost.mana_value() as i32;
-                    self.create_token(owner, def);
-                    for t in self.last_created.clone() {
-                        self.obj_mut(t).copy_base_pt = Some((x, x));
-                    }
+                    self.w4b101_create_token_sized(owner, def, (x, x));
                 }
             }
             Effect::AttackingPlayerDrawsAndTakesSource(n) => {
@@ -32579,10 +32582,7 @@ impl Game {
                         .find(|i| i.source == spell && matches!(i.kind, StackKind::Spell))
                         .map_or(0, |i| i.x as u32);
                     let mv = (self.def_of(spell).cost.mana_value() + x) as i32;
-                    self.create_token(item.controller, def);
-                    for t in self.last_created.clone() {
-                        self.obj_mut(t).copy_base_pt = Some((mv, mv));
-                    }
+                    self.w4b101_create_token_sized(item.controller, def, (mv, mv));
                 }
             }
             Effect::ReturnAllInstantsAndSorceriesToHand => {
@@ -35468,13 +35468,13 @@ impl Game {
                 self.last_created.clear();
                 for _ in 0..self.token_doubling(item.controller) {
                     let id = self.add_card(item.controller, def, Zone::Hand);
-                    self.obj_mut(id).copy_token = true;
-                    self.move_to(id, Zone::Battlefield);
-                    self.last_created.push(id);
                     let ob = self.obj_mut(id);
-                    ob.copy_base_pt = Some((4, 4));
+                    ob.copy_token = true;
+                    ob.copy_base_pt = Some((4, 4)); // before it enters: game/w4c_bugs101.rs
                     ob.eternalized = true;
                     ob.extra_subtypes.push("Zombie");
+                    self.move_to(id, Zone::Battlefield);
+                    self.last_created.push(id);
                 }
             }
             Effect::AdditionalCombatAfterSecondMainUntapAttackers => {
@@ -38276,10 +38276,7 @@ impl Game {
             }
             Effect::CreateTokenXxSourceLoyalty { def } => {
                 let x = self.obj(src).loyalty.max(0);
-                self.create_token(item.controller, def);
-                for t in self.last_created.clone() {
-                    self.obj_mut(t).copy_base_pt = Some((x, x));
-                }
+                self.w4b101_create_token_sized(item.controller, def, (x, x));
             }
             Effect::PumpYourCreaturesPerSubtype { sub, keywords } => {
                 let p = item.controller;
@@ -38735,10 +38732,7 @@ impl Game {
             }
             Effect::CreateTokenXxAmount { def } => {
                 let x = item.amount.max(0);
-                self.create_token(item.controller, def);
-                for t in self.last_created.clone() {
-                    self.obj_mut(t).copy_base_pt = Some((x, x));
-                }
+                self.w4b101_create_token_sized(item.controller, def, (x, x));
             }
             Effect::ReturnInstantsAndSorceriesFromGraveyard => {
                 let p = item.controller;
@@ -39792,6 +39786,7 @@ impl Game {
     }
 
     fn create_token(&mut self, p: PlayerId, def: usize) {
+        let (asked, size) = (def, self.w4b101_size.take()); // game/w4c_bugs101.rs
         // Mirrormind Crown: any token creation uses up "the first time ... each turn", asked or not.
         if self.mirrormind_crown_creature(p).is_some() {
             self.mirrormind_used[p] = self.turn;
@@ -39804,6 +39799,7 @@ impl Game {
         } else {
             def
         };
+        let size = size.filter(|_| def == asked); // another token instead has its own size
         self.last_created.clear();
         let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
         for _ in 0..times {
@@ -39813,6 +39809,7 @@ impl Game {
             let id = self.add_card(p, def, Zone::Battlefield);
             self.last_created.push(id);
             self.obj_mut(id).since_turn = self.turn;
+            self.obj_mut(id).copy_base_pt = size;
             self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);
         }
         // Academy Manufactor: a Clue, Food or Treasure is one of each instead.

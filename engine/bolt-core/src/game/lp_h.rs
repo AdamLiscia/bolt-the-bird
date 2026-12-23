@@ -108,10 +108,7 @@ impl Game {
             LpHEffect::CreateXxTokensAmount { def } => {
                 let x = item.amount.max(0);
                 for _ in 0..x {
-                    self.create_token(p, def);
-                    for t in self.last_created.clone() {
-                        self.obj_mut(t).copy_base_pt = Some((x, x));
-                    }
+                    self.w4b101_create_token_sized(p, def, (x, x));
                 }
             }
             LpHEffect::MoorlandRescuer => {

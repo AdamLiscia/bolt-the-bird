@@ -1,0 +1,33 @@
+# Lane bugs101. Card name TAB what changes.
+#
+# A token whose size its effect gives it (and a 4/4 copy, and a crafted Wretched Bonemass) has that size as
+# it enters (game/w4c_bugs101.rs). Until now it entered as printed (1/1 or 0/0) and got its size afterwards,
+# so what looks at the power a creature enters with (Garruk's Uprising, Elemental Bond, Welcoming Vampire,
+# Ezuri, ...) saw the wrong one. Games without such a watcher change only as noted.
+Shark Typhoon	its Sharks enter as X/X
+Metallurgic Summonings	its Constructs enter as X/X; with Draconic Visitor the Dragon stays 5/5 (was X/X)
+Hydra Broodmaster	its Hydras enter as X/X
+Phyrexian Rebirth	its Horror enters as X/X; with Draconic Visitor the Dragon stays 5/5 (was X/X)
+Wurmquake	its Wurms enter as X/X
+Spoils of Blood	its Horror enters as X/X
+Skyclave Apparition	its Illusion enters as X/X
+Nissa, Ascended Animist	her Horrors enter as X/X
+The Skullspore Nexus	its Dinosaurs enter with the total power
+Champion of Wits	eternalized: enters as a 4/4 black Zombie; with Jinnie Fay the Cat or Dog has its own size, color and types
+Fanatic of Rhonas	eternalized: the same
+Timeless Dragon	eternalized: the same
+Timeless Witness	eternalized: the same
+The Scarab God	its copy enters as a 4/4 black Zombie; with Jinnie Fay as above
+Altar of the Wretched // Wretched Bonemass	crafted: enters with the exiled cards' total power
+#
+# Merging. All of these are SILENT: nothing conflicts, the token just enters too small.
+# - Any lane that writes copy_base_pt after create_token: call w4b101_create_token_sized(p, def, (x, x)).
+#   phases: w4c_phases.rs TokensExiledNextEnd (create_token, then "if let Some(x) = size" in the loop):
+#     match size { Some(x) => self.w4b101_create_token_sized(p, def, (x, x)), None => self.create_token(p, def) }
+#     and only tokens.push(..) stays in the loop.
+#   fill1: w4c_fill1.rs, Convert to Slime's Ooze: the call instead of create_token and its loop.
+# - replace (5d83fea40): keep the size line before zone_triggers. Its w4r_token_made then turns an X/X into
+#   the 4/4 Angel and clears the size (w4r_become), and nothing writes over it afterwards. Its list `clean`
+#   no longer has a size to clear for these tokens; it does no harm.
+# - bugs100 (endure_token): counters, not a size; it needs its own place before zone_triggers in create_token.
+# - bugs71: no overlap; it reads the power in the same block, after this.

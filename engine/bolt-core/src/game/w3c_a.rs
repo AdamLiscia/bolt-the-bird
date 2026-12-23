@@ -1394,10 +1394,7 @@ impl Game {
             }
             W3cADo::TokenXx { def } => {
                 let n = n(self);
-                self.create_token(p, def);
-                for t in self.last_created.clone() {
-                    self.obj_mut(t).copy_base_pt = Some((n, n));
-                }
+                self.w4b101_create_token_sized(p, def, (n, n));
             }
             W3cADo::Counters(on) => {
                 for (x, n) in objects(self, on) {
