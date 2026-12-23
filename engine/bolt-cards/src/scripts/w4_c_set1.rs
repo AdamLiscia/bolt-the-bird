@@ -1,6 +1,22 @@
-//! Cards push 4, lane set1: cards whose engine pieces already exist (no engine changes): the base,
-//! and lanes p910, search and p1.
+//! Cards push 4, lane set1: cards whose engine pieces already exist, in the base and in lanes p910,
+//! search and p1. The only engine change is Illusionist's Bracers' trigger, for Battlemage's Bracers
+//! (`Game::fire_equipped_activated`).
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_set1.rs.
+//!
+//! Limits, each the engine's:
+//! - Mothdust Changeling needs core-w4-bugs60 merged before this lane or with it. Without it, a creature
+//!   with shroud can't be tapped for the cost, and a Mothdust that was blinked with the ability on the
+//!   stack gains flying.
+//! - Stalking Vengeance needs core-w4-lastknown. Without it, the dead creature deals the damage as its
+//!   card is now: lifelink or infect that something gave it doesn't count, lifelink gives the life to
+//!   its owner, and if it's back on the battlefield the new object deals it. With it one case is left: a
+//!   creature that has moved again before the trigger goes on the stack (one effect kills and returns
+//!   it) still counts as it is then.
+//! - Continue?: the creatures enter one after another, so one that watches creatures enter (Soul Warden)
+//!   misses those before it. Lane mass's `w4cmass_enter` does it right; once that's merged, this needs an
+//!   effect that gives it the targets.
+//! - Mayael's Aria: with three or more players, an opponent's Platinum Angel protects only that opponent;
+//!   the others still lose (`Game::win_game`; lane core-w4-bugs102).
 #![allow(unused_imports)]
 
 use super::*;
@@ -114,12 +130,13 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].tap_named_includes_source = true;
             },
         ),
-        // As Gaea's Blessing (w4_c_p910). "Any number": 30 slots, as Ureni's (tdm_c).
+        // As Gaea's Blessing (w4_c_p910). "Any number": 100 slots after the player, all the cards a
+        // Commander deck has.
         "Loaming Shaman" => s(
             &["When this creature enters, target player shuffles any number of target cards from their graveyard into their library."],
             |d, _| {
                 let theirs = Filter { w4c_p910_first_targets_graveyard: true, ..graveyard_cards(false, Controller::Any) };
-                let mut targets = vec![theirs; 31];
+                let mut targets = vec![theirs; 101];
                 targets[0] = Filter::PLAYER;
                 let mut a = Ability::new(targets, vec![Effect::LaneW4cP910(W4cP910Effect::ShufflesTargetsIntoLibrary)]);
                 a.min_targets = Some(1); // the player
@@ -128,8 +145,6 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         // Lane p1's trigger: the creature as it last was, its power as the amount, and it deals the
         // damage (as Wrathful Red Dragon's Dragons).
-        // Cap (engine, `deal_damage`): lifelink or infect that another card gave it doesn't count, and a
-        // creature you don't own gives its lifelink's life to its owner.
         "Stalking Vengeance" => s(
             &["Whenever another creature you control dies, it deals damage equal to its power to target player or planeswalker."],
             |d, _| {

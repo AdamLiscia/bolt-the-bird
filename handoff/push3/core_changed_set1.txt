@@ -1,0 +1,2 @@
+# Core lane set1 (core-w4-set1): live behaviour that changes on purpose. Not run against games.
+Illusionist's Bracers	set1: triggers once the costs are paid, so not if it or the equipped creature was sacrificed as the cost; also when an opponent activates the equipped creature's ability, and its controller controls the copy (CR 602.2b, 601.2i, rulings)

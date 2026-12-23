@@ -15287,22 +15287,44 @@ impl Game {
         for t in &mut self.triggered[before..] {
             t.extra = Some(id);
         }
+        // Not Illusionist's Bracers: `fire_equipped_activated`, once the costs are paid.
+        let mut i = before;
+        while i < self.triggered.len() {
+            let s = self.triggered[i].source;
+            if self.def_of(s).mana_ext.copies_equipped_abilities {
+                self.triggered.remove(i);
+            } else {
+                i += 1;
+            }
+        }
         if self.lppb.events_seen {
             self.lppb_creature_ability(p, id); // Elrond (game/lp_pb.rs)
         }
         if self.lppb.g9.activate_seen {
             self.g9_activated(p, id); // Runic Armasaur (game/grow9.rs)
         }
-        // Illusionist's Bracers: only the equipped creature's abilities.
-        let mut i = before;
-        while i < self.triggered.len() {
-            let s = self.triggered[i].source;
-            if self.def_of(s).mana_ext.copies_equipped_abilities
-                && self.obj(s).attached_to.map(|a| a.0) != Some(id)
-            {
-                self.triggered.remove(i);
-            } else {
-                i += 1;
+    }
+
+    /// "Whenever an ability of equipped creature is activated, if it isn't a mana ability"
+    /// (Illusionist's Bracers), whoever controls the creature. An ability is activated once its costs
+    /// are paid (CR 602.2b, 601.2i), so this comes after them: if the creature or the Equipment was
+    /// sacrificed as a cost, nothing triggers (ruling).
+    fn fire_equipped_activated(&mut self, id: ObjId) {
+        if self.obj(id).zone != Zone::Battlefield {
+            return;
+        }
+        let on = Some((id, self.obj(id).zcc));
+        let worn: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&e| self.obj(e).attached_to == on && self.def_of(e).mana_ext.copies_equipped_abilities)
+            .collect();
+        for e in worn {
+            let before = self.triggered.len();
+            self.fire_source(e, When::YouActivateNonManaAbility);
+            for t in &mut self.triggered[before..] {
+                t.extra = Some(id);
             }
         }
     }
@@ -15332,6 +15354,7 @@ impl Game {
         o.loyalty_turn = turn;
         let controller = self.obj(id).controller;
         self.counters_placed(controller, cost);
+        self.fire_equipped_activated(id);
     }
 
     /// The largest X a `Decision::ChooseLoyaltyX` for `id` can offer: its loyalty (at most 60).
@@ -16528,7 +16551,8 @@ impl Game {
     }
 
     fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
-        if !self.is_mana_ability(id, n) {
+        let mana_ability = self.is_mana_ability(id, n);
+        if !mana_ability {
             self.fire_you_activate(p, id);
             if self.w4cp910.on {
                 self.w4cp910_activated(p, id, Some(n)); // Harsh Mentor (game/w4c_p910.rs)
@@ -16848,6 +16872,9 @@ impl Game {
             self.foretold.retain(|e| e.0 != id);
             self.foretold.push((id, zcc));
             self.lpdk_foretold(p); // "Whenever you foretell a card" (game/lp_dk.rs)
+        }
+        if !mana_ability {
+            self.fire_equipped_activated(id);
         }
     }
 
@@ -38768,8 +38795,12 @@ impl Game {
             }
             Effect::CopyExtraAbility => {
                 if let Some(n) = item.extra.and_then(|src| self.ability_on_stack(src)) {
-                    if self.items[n].controller == item.controller {
-                        let copy = self.items[n].clone();
+                    // Illusionist's Bracers also copies an opponent's; its controller controls the copy.
+                    if self.items[n].controller == item.controller
+                        || self.def_of(item.source).mana_ext.copies_equipped_abilities
+                    {
+                        let mut copy = self.items[n].clone();
+                        copy.controller = item.controller;
                         self.pending_copies.push(copy);
                     }
                 }

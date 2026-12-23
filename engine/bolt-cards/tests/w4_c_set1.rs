@@ -323,7 +323,6 @@ fn tapped_lands(g: &Game, p: usize) -> usize {
 
 #[test]
 fn every_lane_w4_c_set1_card_is_supported() {
-    // Troll of Khazad-d\u{fb}m: scripted by week_wb (live).
     for name in bolt_cards::scripts::W4_C_SET1_SCRIPTED {
         supported(name);
     }
@@ -373,20 +372,27 @@ fn celestial_archon_enters_as_a_creature_if_its_target_is_gone() {
     assert!(g.types_of(c).creature && g.obj(c).attached_to.is_none());
 }
 
-/// Seat 0's Mogg Fanatic, the equipped one or not, is sacrificed at seat 2; each payment offered is
-/// answered with `pay`, and a copy is aimed at seat 3. How often the payment was offered.
-fn fanatic(g: &mut Game, f: ObjId, pay: bool) -> usize {
+/// Resolves everything; each payment offered is answered with `pay`, and targets are chosen from
+/// `want`. How often the payment was offered.
+fn offers(g: &mut Game, pay: bool, want: &[Target]) -> usize {
     let mut offers = 0;
-    act(g, Action::Activate(f, 0));
-    act(g, Action::Target(Target::Player(2)));
     run(g, |g: &Game| {
         if matches!(g.decision, Some(Decision::MayPay { .. })) {
+            assert_eq!(g.pending, Pending::Decide(0), "the Bracers' controller pays");
             offers += 1;
             return if pay { Action::Yes } else { Action::No };
         }
-        pick(vec![Target::Player(3)])(g)
+        pick(want.to_vec())(g)
     });
     offers
+}
+
+/// Seat 0's `bracers`, already on `on`.
+fn worn(g: &mut Game, bracers: &str, on: ObjId) -> ObjId {
+    let b = put(g, 0, bracers);
+    let zcc = g.obj(on).zcc;
+    g.objects[b.0 as usize].attached_to = Some((on, zcc));
+    b
 }
 
 #[test]
@@ -394,8 +400,8 @@ fn battlemages_bracers_gives_haste_and_may_copy_for_one() {
     for pay in [true, false] {
         let mut g = multi(4);
         let b = put(&mut g, 0, "Battlemage's Bracers");
-        let f = put(&mut g, 0, "Mogg Fanatic");
-        let other = put(&mut g, 0, "Mogg Fanatic");
+        let f = put(&mut g, 0, "Thornwind Faeries");
+        let other = put(&mut g, 0, "Thornwind Faeries");
         assert!(!g.keywords(f).has(Keywords::HASTE));
         act(&mut g, Action::Activate(b, 0));
         run(&mut g, pick(vec![obj(f)]));
@@ -403,9 +409,15 @@ fn battlemages_bracers_gives_haste_and_may_copy_for_one() {
         assert!(g.keywords(f).has(Keywords::HASTE) && !g.keywords(other).has(Keywords::HASTE));
         assert_eq!(tapped_lands(&g, 0), 2, "equip");
 
-        assert_eq!(fanatic(&mut g, other, pay), 0, "not the equipped creature");
-        assert_eq!(life(&g), [40, 40, 39, 40]);
-        assert_eq!(fanatic(&mut g, f, pay), 1);
+        for (x, n) in [(other, 0), (f, 1)] {
+            act(&mut g, Action::Activate(x, 0));
+            act(&mut g, Action::Target(Target::Player(2)));
+            assert_eq!(
+                offers(&mut g, pay, &[Target::Player(3)]),
+                n,
+                "only the equipped one"
+            );
+        }
         if pay {
             assert_eq!(life(&g), [40, 40, 38, 39], "the copy had a new target");
             assert_eq!(tapped_lands(&g, 0), 3);
@@ -413,6 +425,68 @@ fn battlemages_bracers_gives_haste_and_may_copy_for_one() {
             assert_eq!(life(&g), [40, 40, 38, 40], "no copy");
             assert_eq!(tapped_lands(&g, 0), 2);
         }
+    }
+}
+
+const BRACERS: [&str; 2] = ["Battlemage's Bracers", "Illusionist's Bracers"];
+
+/// Ruling (Illusionist's Bracers): "If the cost of an activated ability requires Illusionist's Bracers
+/// or the equipped creature to be sacrificed, the ability won't be copied."
+#[test]
+fn bracers_copy_nothing_if_they_or_the_creature_were_sacrificed_as_the_cost() {
+    for bracers in BRACERS {
+        let mut g = multi(4);
+        let f = put(&mut g, 0, "Mogg Fanatic");
+        worn(&mut g, bracers, f);
+        act(&mut g, Action::Activate(f, 0));
+        act(&mut g, Action::Target(Target::Player(2)));
+        assert_eq!(offers(&mut g, true, &[Target::Player(3)]), 0, "{bracers}");
+        assert_eq!(life(&g), [40, 40, 39, 40], "{bracers}");
+
+        // Arcbound Ravager sacrifices another artifact (a copy), then the Bracers (none).
+        let mut g = multi(4);
+        let r = put(&mut g, 0, "Arcbound Ravager");
+        let had = g.obj(r).counters;
+        plus(&mut g, r, 3 - had);
+        let ring = put(&mut g, 0, "Sol Ring");
+        let b = worn(&mut g, bracers, r);
+        let asks = usize::from(bracers == "Battlemage's Bracers");
+        act(&mut g, Action::ActivateWith(r, 0, ring));
+        assert_eq!(offers(&mut g, true, &[]), asks, "{bracers}");
+        assert_eq!(g.obj(r).counters, 5, "{bracers}: twice");
+        act(&mut g, Action::ActivateWith(r, 0, b));
+        assert_eq!(g.obj(b).zone, Zone::Graveyard);
+        assert_eq!(offers(&mut g, true, &[]), 0, "{bracers}");
+        assert_eq!(g.obj(r).counters, 6, "{bracers}: once");
+    }
+}
+
+/// Ruling: if an opponent controls the equipped creature and activates its ability, "you will control
+/// the copy of that ability".
+#[test]
+fn bracers_copy_an_opponents_activation_for_their_own_controller() {
+    for bracers in BRACERS {
+        let mut g = multi(4);
+        let f = put(&mut g, 0, "Thornwind Faeries");
+        worn(&mut g, bracers, f);
+        g.objects[f.0 as usize].controller = 2;
+        while g.pending != Pending::Priority(2) {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Activate(f, 0));
+        act(&mut g, Action::Target(Target::Player(0)));
+        let mut aimed = 0;
+        run(&mut g, |g: &Game| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                assert_eq!(g.pending, Pending::ChooseTarget(0), "{bracers}");
+                aimed += 1;
+                return Action::Target(Target::Player(3));
+            }
+            assert_eq!(g.pending, Pending::Decide(0), "{bracers}");
+            yes_or_first(g)
+        });
+        assert_eq!(aimed, 1, "{bracers}: one copy");
+        assert_eq!(life(&g), [39, 40, 40, 39], "{bracers}");
     }
 }
 
@@ -631,6 +705,18 @@ fn loaming_shaman_shuffles_any_number_of_one_players_cards() {
     assert!(!offered.contains(&mine) && !offered.contains(&other));
 }
 
+/// More cards than fit in 30 slots, and all of them (CR 107.1c).
+#[test]
+fn loaming_shaman_can_take_a_whole_big_graveyard() {
+    let mut g = multi(4);
+    let theirs: Vec<ObjId> = (0..100).map(|_| graveyard(&mut g, 2, "Grizzly Bears")).collect();
+    let library = g.players[2].library.len();
+    loam(&mut g, 2, &theirs);
+    run(&mut g, first);
+    assert!(g.players[2].graveyard.is_empty());
+    assert_eq!(g.players[2].library.len(), library + 100);
+}
+
 /// Rulings: with no card chosen the player just shuffles; an illegal player means no effect.
 #[test]
 fn loaming_shaman_with_no_cards_or_no_player() {
@@ -646,15 +732,12 @@ fn loaming_shaman_with_no_cards_or_no_player() {
 
     let mut g = multi(4);
     let card = graveyard(&mut g, 2, "Grizzly Bears");
+    let before = g.players[2].library.clone();
     loam(&mut g, 2, &[card]);
-    g.players[2].life = 3;
-    untap_basics(&mut g);
-    let bolt = hand(&mut g, 0, "Lightning Bolt");
-    act(&mut g, Action::Cast(bolt));
-    act(&mut g, Action::Target(Target::Player(2)));
+    put(&mut g, 2, "Spirit of the Hearth"); // "You have hexproof."
     run(&mut g, first);
-    assert!(g.has_left(2));
-    assert_ne!(g.obj(card).zone, Zone::Library);
+    assert_eq!(g.obj(card).zone, Zone::Graveyard);
+    assert_eq!(g.players[2].library, before, "not shuffled");
 }
 
 #[test]

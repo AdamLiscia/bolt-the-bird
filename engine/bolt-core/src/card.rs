@@ -1929,7 +1929,8 @@ pub struct ManaExt {
     /// adds one mana of any type that land produced." (Extraplanar Lens: the source's `hideaway`)
     pub imprinted_name_lands_add_same: bool,
     /// Its `When::YouActivateNonManaAbility` triggers fire only for abilities of the creature it's
-    /// attached to (Illusionist's Bracers: "Whenever an ability of equipped creature is activated").
+    /// attached to, whoever activates them, once the costs are paid (Illusionist's Bracers:
+    /// "Whenever an ability of equipped creature is activated").
     pub copies_equipped_abilities: bool,
     /// Madness (CR 702.35): discarded, it's exiled instead and its `When::MadnessExiled` trigger
     /// lets its owner cast it for this cost (`Effect::MadnessCastWindow`).
