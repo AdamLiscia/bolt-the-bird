@@ -18,15 +18,16 @@
 //!   more than are needed.
 //! - **One creature pays once.** The chosen creatures are tapped before the mana is paid, and
 //!   `Game::payment_sources` leaves them out from the moment they're chosen. A creature named for
-//!   another part of the cost (harmonize) isn't offered.
+//!   another part of the cost (harmonize) isn't offered, and convoke's question leaves the chosen
+//!   ones out (`Game::w3cw_asks_convoke`).
 //! - **Every other way to cast** (flashback, an alternative cost, a graveyard permission) reaches
 //!   `Game::cast` without a `CastKicked` beside it, so the same decision is asked there; `No` then
 //!   casts the spell without teamwork. A copy of a card cast from exile (Isochron Scepter) is cast
 //!   from a free-cast window, so it's offered both ways like any other card.
 //!
 //! Known caps, all accepted:
-//! - From a graveyard (flashback, harmonize), a spell whose only legal target needs teamwork isn't
-//!   offered (`Game::w3cw_alt_can_target`).
+//! - From a graveyard (flashback, harmonize, a permission), a spell whose only legal target needs
+//!   teamwork isn't offered (`Game::w3cw_alt_can_target`).
 //! - The search for creatures that leave the mana payable stops after [`MAX_SETS`] sets, so on an
 //!   extreme board teamwork may not be offered though it could be paid.
 //! - Creatures put onto the battlefield together (Earth's Mightiest Heroes) enter one after another
@@ -166,11 +167,12 @@ impl Game {
     }
 
     /// `Game::cast_modes`: beside a teamwork card's plain ways to cast, the one using teamwork, if
-    /// it can be paid. Its targets are checked with every other way's (`Game::mode_can_target`).
+    /// it can be paid. Its targets are checked with every other way's (`Game::mode_can_target`). Not
+    /// beside a flashback cast, whose cost `Action::CastKicked` doesn't carry: `Game::cast` asks there.
     pub(super) fn w3cw_cast_mode(&self, p: PlayerId, c: ObjId, v: &mut Vec<(Action, CastMode)>) {
         let plain = v
             .iter()
-            .any(|(a, _)| matches!(a, Action::Cast(_) | Action::CastModal(..)));
+            .any(|(a, m)| matches!(a, Action::Cast(_) | Action::CastModal(..)) && !m.flashback);
         let mode = Game::w3cw_mode_of(CastMode::default());
         if plain && self.w3cw_feasible(p, c, mode, &[]) {
             v.push((Action::CastKicked(c), mode));
@@ -180,8 +182,8 @@ impl Game {
     /// `Game::mode_can_target`, for an alternative cost: a spell with no legal target of its own may
     /// have one with teamwork ("instead exile target creature"), asked as it's cast.
     ///
-    /// Cap: only for an alternative cost. Cast from a graveyard (flashback, harmonize), a spell whose
-    /// only legal target needs teamwork isn't offered.
+    /// Cap: only for an alternative cost. Cast from a graveyard (flashback, harmonize, a permission),
+    /// a spell whose only legal target needs teamwork isn't offered.
     pub(super) fn w3cw_alt_can_target(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
         let with = Game::w3cw_mode_of(mode);
         self.mode_can_target(p, c, with) && self.w3cw_feasible(p, c, with, &[])
@@ -319,6 +321,25 @@ impl Game {
                 self.fire_source(x, When::W3cWTappedForTeamwork); // Agent Maria Hill
             }
         }
+    }
+
+    /// `Game::w3cp_asks_convoke` for `item`, a spell that may be cast using teamwork: the creatures
+    /// chosen for teamwork, tapped only as the costs are paid, count as tapped while it looks for
+    /// creatures to convoke with, since one creature can't pay both.
+    pub(super) fn w3cw_asks_convoke(&mut self, item: &StackItem) -> bool {
+        let mut taps = match &self.w3cw.paying {
+            Some((card, taps)) if *card == item.source => taps.clone(),
+            _ => Vec::new(),
+        };
+        taps.retain(|&x| !self.obj(x).tapped);
+        for &x in &taps {
+            self.obj_mut(x).tapped = true;
+        }
+        let asked = self.w3cp_asks_convoke(item);
+        for &x in &taps {
+            self.obj_mut(x).tapped = false;
+        }
+        asked
     }
 
     /// Leaves the creatures chosen for the teamwork cost of the spell on the stack out of `v`, the

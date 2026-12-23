@@ -6,8 +6,9 @@
 //! - Cruel Alliance and Too Evil to Stay Dead cast from a graveyard need a target that's legal
 //!   without teamwork.
 //! - Earth's Mightiest Heroes: the creatures enter one after another.
-//! - Go Nuts!, HULK SMASH!, Murdock's Crusade and Widow's Bite cast with flashback and without
-//!   teamwork: the engine's flashback chooses no mode for a modal spell yet, so they do nothing.
+//! - The modal cards (Atlantis Attacks, Go Nuts!, HULK SMASH!, Murdock's Crusade, Widow's Bite) given
+//!   flashback and cast without teamwork do nothing until lane bugs' fix for every modal spell
+//!   ("a modal spell cast with flashback has its mode chosen") is merged.
 
 use super::*;
 use bolt_core::{LpPdCheck, W3cWEffect};
@@ -34,6 +35,29 @@ pub fn script(name: &str) -> Option<Script> {
         "Agent Maria Hill" => s(
             &["Whenever Agent Maria Hill becomes tapped to pay a teamwork cost, put a +1/+1 counter on her and draw a card."],
             |d, _| on(d, When::W3cWTappedForTeamwork, vec![], vec![Effect::CountersSelf { n: 1 }, draw(1)]),
+        ),
+        "Atlantis Attacks" => s(
+            &[
+                "Teamwork 4",
+                CHOOSE,
+                "\u{2022} Target player creates a 6/5 blue Leviathan creature token with hexproof.",
+                "\u{2022} Return one or two target nonland permanents to their owners' hands.",
+            ],
+            |d, t| {
+                let nonland = Filter { controller: Controller::Any, ..OPP_NONLAND };
+                let def = t.grown("leviathan_6_5_blue_hexproof");
+                let leviathan = Effect::CreateToken { who: Who::TargetPlayer(0), def, n: 1 };
+                let mut bounce = Ability::new(vec![nonland; 2], vec![Effect::Bounce(0), Effect::Bounce(1)]);
+                bounce.min_targets = Some(1);
+                modes(d, vec![Ability::new(vec![Filter::PLAYER], vec![leviathan]), bounce]);
+                // The "one or two" come last, so the second one is optional.
+                let mut both = Ability::new(
+                    vec![Filter::PLAYER, nonland, nonland],
+                    vec![leviathan, Effect::Bounce(1), Effect::Bounce(2)],
+                );
+                both.min_targets = Some(2);
+                teamwork(d, 4, both);
+            },
         ),
         "Cruel Alliance" => s(
             &[
@@ -216,6 +240,7 @@ pub fn script(name: &str) -> Option<Script> {
 
 pub const W3_C_W_SCRIPTED: &[&str] = &[
     "Agent Maria Hill",
+    "Atlantis Attacks",
     "Cruel Alliance",
     "Earth's Mightiest Heroes",
     "Go Nuts!",

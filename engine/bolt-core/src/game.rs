@@ -20286,8 +20286,8 @@ impl Game {
         if self.lpec_ask_spell_pips(&item) {
             return; // K'rrik: which {B} are paid with life first (game/lp_ec.rs)
         }
-        if self.w3cp_asks_convoke(&item) {
-            return; // convoke: which creatures it taps (game/w3c_p.rs)
+        if self.w3cw_asks_convoke(&item) {
+            return; // convoke: which creatures it taps (game/w3c_p.rs), teamwork's left out (game/w3c_w.rs)
         }
         let (p, card) = (item.controller, item.source);
         let flashback_cast = item.flashback;

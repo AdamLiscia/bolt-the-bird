@@ -250,8 +250,6 @@ fn every_w3_c_w_card_is_supported() {
     for &name in bolt_cards::scripts::W3_C_W_SCRIPTED {
         supported(name);
     }
-    // Still parked:
-    // Atlantis Attacks: [needs:token=6/5 blue Leviathan with hexproof] teamwork itself is done (game/w3c_w.rs)
 }
 
 /// The fence: only this lane's cards have teamwork, and a kicker is cast as it always was.
@@ -407,6 +405,61 @@ fn harmonize_and_flashback_ask_too() {
         assert!(h.keywords(a).has(Keywords::DOUBLE_STRIKE));
         assert_eq!(tapped(&h, b), teamwork);
     }
+}
+
+/// A modal card given flashback: teamwork is asked on the way, and pays the flashback cost, never the
+/// card's own cost from a graveyard.
+#[test]
+fn a_modal_flashback_cast_may_use_teamwork() {
+    let mut g = game2();
+    let helper = put(&mut g, 0, "Alpine Grizzly");
+    let crab = put(&mut g, 0, "Ancient Crab"); // 1/5
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let bite = graveyard(&mut g, 0, "Widow's Bite");
+    g.objects[bite.0 as usize].flashback_eot = true;
+    assert!(!offers(&g, Action::CastKicked(bite)));
+    // With or without a mode in the action: teamwork chooses both instead.
+    let cast = g.legal_actions().into_iter().find(|a| match a {
+        Action::CastFlashback(c) | Action::CastModal(c, _) => *c == bite,
+        _ => false,
+    });
+    act(&mut g, cast.expect("castable with flashback"));
+    tap_for_it(&mut g, &[helper]);
+    aim(&mut g, &[crab, theirs]);
+    settle(&mut g);
+    assert!(g.keywords(crab).has(Keywords::DEATHTOUCH));
+    assert_eq!(ob(&g, theirs).zone, Zone::Graveyard);
+    assert_eq!(ob(&g, bite).zone, Zone::Exile, "flashback");
+}
+
+/// Hoarding Broodlord gives a spell cast from exile convoke: a creature tapped for teamwork can't
+/// convoke too.
+#[test]
+fn a_creature_cant_pay_for_teamwork_and_convoke() {
+    let mut g = game_with(2, 0);
+    let broodlord = put(&mut g, 0, "Hoarding Broodlord");
+    let trader = put(&mut g, 0, "Dwarven Trader"); // the only red one
+    let (a, b) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Balduvian Bears"));
+    let tactics = seat_card(&mut g, 0, "Team Tactics", Zone::Exile); // {1}{R}, teamwork 1
+    g.objects[tactics.0 as usize].playable = Some((0, g.turn));
+    using_teamwork(&mut g, tactics, &[a]);
+    aim(&mut g, &[b]);
+    assert!(
+        matches!(g.decision, Some(Decision::W3cPConvoke { .. })),
+        "{:?}",
+        g.decision
+    );
+    assert!(!offers(&g, Action::Pick(a)), "tapped for teamwork");
+    assert!(offers(&g, Action::Pick(b)) && offers(&g, Action::Pick(broodlord)));
+    act(&mut g, Action::Pick(b));
+    if matches!(g.decision, Some(Decision::W3cPConvoke { .. })) {
+        act(&mut g, Action::Yes);
+    }
+    assert_eq!(ob(&g, tactics).zone, Zone::Stack);
+    let state = [broodlord, trader, a, b].map(|x| tapped(&g, x));
+    assert_eq!(state, [false, true, true, true]);
+    settle(&mut g);
+    assert!(g.keywords(b).has(Keywords::TRAMPLE));
 }
 
 /// An alternative cost (Fist of Suns) with teamwork's additional one, and a spell that has a legal
@@ -738,6 +791,69 @@ fn earths_mightiest_heroes_may_put_none() {
         assert_eq!(ob(&g, bear).zone, Zone::Graveyard);
         assert_eq!(g.players[0].graveyard.len(), 9, "all eight, and the spell");
     }
+}
+
+#[test]
+fn atlantis_attacks_does_one_or_both_4_seats() {
+    let mut g = multi(4);
+    let helper = put(&mut g, 0, "Gigantosaurus");
+    let ring = put(&mut g, 1, "Sol Ring");
+    let bear = put(&mut g, 3, "Grizzly Bears");
+    let attacks = hand(&mut g, 0, "Atlantis Attacks");
+    let leviathans = |g: &Game| -> Vec<usize> { (0..4).map(|p| tokens(g, p, "Leviathan").len()).collect() };
+    let zones = |g: &Game| [ring, bear].map(|x| ob(g, x).zone);
+    let there = Zone::Battlefield;
+
+    // The token alone, for any player.
+    let mut one = g.clone();
+    act(&mut one, Action::CastModal(attacks, 0));
+    for p in 0..4 {
+        assert!(offers(&one, Action::Target(Target::Player(p))));
+    }
+    act(&mut one, Action::Target(Target::Player(2)));
+    settle(&mut one);
+    assert_eq!(leviathans(&one), [0, 0, 1, 0]);
+    let t = tokens(&one, 2, "Leviathan")[0];
+    assert_eq!((one.power(t), one.toughness(t)), (6, 5));
+    assert!(one.keywords(t).has(Keywords::HEXPROOF));
+    assert_eq!(zones(&one), [there, there]);
+    assert!(!tapped(&one, helper));
+
+    // One or two nonland permanents, different ones.
+    let mut back = g.clone();
+    act(&mut back, Action::CastModal(attacks, 1));
+    let mut all = object_targets(&back);
+    all.sort();
+    assert_eq!(all, [helper, ring, bear], "no lands");
+    assert!(!offers(&back, Action::No), "at least one");
+    aim(&mut back, &[ring]);
+    assert!(!object_targets(&back).contains(&ring));
+    let mut two = back.clone();
+    act(&mut back, Action::No);
+    settle(&mut back);
+    assert_eq!(zones(&back), [Zone::Hand, there]);
+    assert!(back.players[1].hand.contains(&ring));
+    aim(&mut two, &[bear]);
+    settle(&mut two);
+    assert_eq!(zones(&two), [Zone::Hand, Zone::Hand]);
+    assert!(two.players[3].hand.contains(&bear));
+    assert_eq!(leviathans(&two), [0; 4]);
+
+    // Both, with one permanent or two.
+    using_teamwork(&mut g, attacks, &[helper]);
+    act(&mut g, Action::Target(Target::Player(2)));
+    assert!(!offers(&g, Action::No));
+    aim(&mut g, &[ring]);
+    let mut single = g.clone();
+    act(&mut single, Action::No);
+    settle(&mut single);
+    assert_eq!(leviathans(&single), [0, 0, 1, 0]);
+    assert_eq!(zones(&single), [Zone::Hand, there]);
+    aim(&mut g, &[bear]);
+    settle(&mut g);
+    assert_eq!(leviathans(&g), [0, 0, 1, 0]);
+    assert_eq!(zones(&g), [Zone::Hand, Zone::Hand]);
+    assert!(tapped(&g, helper));
 }
 
 #[test]
