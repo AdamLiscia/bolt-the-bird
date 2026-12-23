@@ -168,6 +168,8 @@ pub mod mp_mb;
 // Lane MD: secret choices, hidden until revealed together (game/mp_md.rs).
 pub mod mp_md;
 pub use mp_md::SecretChoice;
+// Push 4, lane P11: composable target and card restrictions (`Filter::w4c_p11`, game/w4c_p11.rs).
+pub mod w4c_p11;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
 // Push 4 core, lane delay: delayed triggers about a creature, player and amount (game/w4c_delay.rs).
@@ -3626,6 +3628,8 @@ pub struct Game {
     pub w3cf: w3c_f::W3cFState,
     /// Prepare (Secrets of Strixhaven): which permanents are prepared (game/prepare.rs).
     pub prepare: prepare::PrepareState,
+    /// Push 4, lane P11 (Hope of Ghirapur): who was hit this turn, noncreature locks: game/w4c_p11.rs.
+    pub w4c_p11: w4c_p11::W4cP11State,
     /// Lane PC (multiplayer phase 2): game/mp_pc.rs. Untouched in two-player games.
     pub mppc: mp_pc::MpPcState,
     /// Multiplayer lane MB: game/mp_mb.rs. Untouched in two-player games.
@@ -4151,6 +4155,7 @@ impl Game {
             w3ca: w3c_a::W3cAState::default(),
             w3cf: w3c_f::W3cFState::default(),
             prepare: prepare::PrepareState::default(),
+            w4c_p11: w4c_p11::W4cP11State::default(),
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
@@ -10775,6 +10780,12 @@ impl Game {
                                 || !c.item.targets.contains(&Chosen::Player(p)))
                     }
                 });
+                if !filter.w4c_p11.is_empty() {
+                    // Only a player damaged this turn: Hope of Ghirapur, Needle Drop (game/w4c_p11.rs).
+                    options.retain(
+                        |&t| !matches!(t, Target::Player(q) if !self.w4c_p11_player_ok(&filter, &c.item, q)),
+                    );
+                }
                 // Lane PD: per-player slots, one target per player (game/lp_pd.rs).
                 if filter.lp_pd_slot != crate::effect::LpPdSlot::None {
                     options.retain(|&t| self.lppd_slot_open(&c.item, &filter, t));
@@ -11115,6 +11126,9 @@ impl Game {
                 if !self.filter_extras_ok(f, controller, id) {
                     return false;
                 }
+                if !f.w4c_p11.is_empty() && o.zone == Zone::Exile {
+                    return w4c_p11::W4cP11Check::takes_exiled(f); // its checks just passed (game/w4c_p11.rs)
+                }
                 if let Some(n) = self
                     .ability_on_stack(id)
                     .filter(|_| f.abilities && o.zone != Zone::Stack)
@@ -11405,6 +11419,9 @@ impl Game {
                 return false;
             }
         }
+        if !f.w4c_p11.is_empty() && !self.w4c_p11_filter_ok(f, controller, id, None) {
+            return false; // push 4, lane P11 (game/w4c_p11.rs)
+        }
         true
     }
 
@@ -11426,6 +11443,7 @@ impl Game {
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
             .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
+            .chain(self.w4c_p11_exiled(f).iter().map(|&id| Target::Object(id))) // Sorceress's Schemes
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
     }
@@ -11578,6 +11596,9 @@ impl Game {
             }
             if self.grpd.on && self.grpd_player_protected(q, item.controller) {
                 return false; // Absolute Virtue (game/gr_pd.rs)
+            }
+            if !f.w4c_p11.is_empty() && !self.w4c_p11_player_ok(f, item, q) {
+                return false; // Hope of Ghirapur (game/w4c_p11.rs)
             }
         }
         let Target::Object(x) = t else { return true };
@@ -11750,6 +11771,9 @@ impl Game {
         }
         if f.different_mana_value && !self.lpw_different_mana_value_ok(item, x) {
             return false; // Agadeem's Awakening (game/lp_w.rs)
+        }
+        if !f.w4c_p11.is_empty() && !self.w4c_p11_filter_ok(f, item.controller, x, Some(item)) {
+            return false; // push 4, lane P11 (game/w4c_p11.rs)
         }
         true
     }
@@ -12385,6 +12409,9 @@ impl Game {
                 | Action::CastOmen(c) => !self.lppd_prelate_forbids(c, 0),
                 _ => true,
             });
+        }
+        if !self.w4c_p11.locks.is_empty() {
+            v.retain(|a| !self.w4c_p11_offer_locked(p, a)); // Hope of Ghirapur (game/w4c_p11.rs)
         }
         v.extend(self.activations(p));
         v.extend(self.granted_activations(p));
@@ -15148,6 +15175,9 @@ impl Game {
                 || self.activation_stopped(id)
             {
                 continue;
+            }
+            if self.w4c_p11.abilities_lost && self.lost_abilities(id) {
+                continue; // Flourishing Grapple (game/w4c_p11.rs)
             }
             let any_time = self.def_of(id).loyalty_at_instant_speed && !self.lost_abilities(id);
             if !sorcery_timing && !any_time {
@@ -20855,6 +20885,7 @@ impl Game {
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Teval)
         }
+        self.w4c_p11_note_spell(before, &item); // Hammerhead Tyrant (game/w4c_p11.rs)
         if self.w3cc.watch {
             self.w3cc_spell_cast(&item); // game/w3c_c.rs
         }
@@ -21269,6 +21300,9 @@ impl Game {
         // Rule of Law, Deafening Silence (game/lp_pb.rs): free casts count too (CR 101.2).
         if self.lppb.lock_seen {
             v.retain(|a| !self.lppb_offer_locked(p, a));
+        }
+        if !self.w4c_p11.locks.is_empty() {
+            v.retain(|a| !self.w4c_p11_offer_locked(p, a)); // Hope of Ghirapur (game/w4c_p11.rs)
         }
         if self.w3ce.on {
             self.w3ce_filter(p, &mut v); // game/w3c_e.rs
@@ -24428,6 +24462,9 @@ impl Game {
             }
             Decision::ExiledAuraEntersAttachedTo { aura, .. } => {
                 self.aura_hosts(*aura, p).into_iter().map(Action::Pick).collect()
+            }
+            Decision::GraveyardAuraEntersAttachedTo { aura, .. } if self.w4c_p11.returning == Some(*aura) => {
+                self.w4c_p11_aura_options(*aura, p) // Rescue Skiff (game/w4c_p11.rs)
             }
             Decision::GraveyardAuraEntersAttachedTo {
                 aura, creatures_only, ..
@@ -27725,6 +27762,11 @@ impl Game {
             ) => {
                 chosen.push((aura, x, self.obj(x).zcc));
                 self.exiled_permanents_enter(p, auras, others, chosen);
+            }
+            (Decision::GraveyardAuraEntersAttachedTo { aura, .. }, a)
+                if self.w4c_p11.returning == Some(aura) =>
+            {
+                self.w4c_p11_aura_returns(aura, a, p); // Rescue Skiff (game/w4c_p11.rs)
             }
             (
                 Decision::GraveyardAuraEntersAttachedTo {
@@ -39516,8 +39558,9 @@ impl Game {
                 }
                 self.draw(p);
             }
-            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
-            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW4cP11(e) => self.w4c_p11_effect(item, legal, e), // game/w4c_p11.rs
+            Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e),      // game/w3c_k.rs
+            Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e),      // game/w3c_g.rs
         }
     }
 
@@ -41629,6 +41672,7 @@ impl Game {
             }
             if let Some((q, dealt)) = dealt_to_player.filter(|_| combat.attackers.contains(&source)) {
                 hit_player.push((source, dealt));
+                self.w4c_p11_combat_hit(source, q); // Hope of Ghirapur (game/w4c_p11.rs)
                 hit_whom.push((source, dealt, q));
                 if !self.hit_players_step.contains(&q) {
                     self.hit_players_step.push(q);
@@ -42689,6 +42733,7 @@ impl Game {
             self.lppa_damage_dealt(source, target); // Elesh Norn (game/lp_pa.rs)
         }
         self.lppb_note_damage(source, amount); // Temple of Power (game/lp_pb.rs)
+        self.w4c_p11_damaged(target, amount); // Needle Drop (game/w4c_p11.rs)
         self.events.push(Event::Damage {
             source,
             target,
@@ -42885,6 +42930,7 @@ impl Game {
                         }
                         _ => ty.creature,
                     };
+                    let fits = fits && self.w4c_p11_aura_fits(id, t); // Tractor Beam (game/w4c_p11.rs)
                     let ok = o.zone == Zone::Battlefield && o.zcc == z && fits;
                     // CR 702.16d: protection from it removes it, except where a chosen-color
                     // protection Aura says its effect doesn't (game/lp_e.rs).

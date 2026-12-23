@@ -4,6 +4,7 @@
 //! that don't fit get hand-written behavior later; until then they are unsupported, never faked.
 
 use crate::card::Keywords;
+use crate::game::w4c_p11::{W4cP11Check, W4cP11Effect};
 
 /// Whose permanent or which player a target or effect may refer to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -311,6 +312,10 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4, lane P11: more restrictions, all of which must hold (game/w4c_p11.rs). They read the
+    /// object in whatever zone it's in, so the same checks work for permanents, cards in graveyards
+    /// and spells. Empty: no check.
+    pub w4c_p11: &'static [W4cP11Check],
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
 }
@@ -498,6 +503,7 @@ impl Filter {
         lppa_not_about: false,
         w3ch_counter: None,
         lppa_not_commander: false,
+        w4c_p11: &[],
         w3ce: crate::game::w3c_e::W3cECards::Any,
     };
 
@@ -4157,6 +4163,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4, lane P11's effects: game/w4c_p11.rs.
+    LaneW4cP11(W4cP11Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
