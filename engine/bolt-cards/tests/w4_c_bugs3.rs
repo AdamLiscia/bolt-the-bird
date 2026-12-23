@@ -13,7 +13,8 @@ use std::sync::Arc;
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
-    Ability, Action, CommanderOptions, Decision, Effect, Game, Keywords, ObjId, Pending, Step, Target, Zone,
+    Ability, Action, CommanderOptions, Condition, Decision, Effect, Game, Keywords, ObjId, Pending, Step,
+    Target, Trigger, W3cBCond, W3cBEffect, When, Who, Zone,
 };
 use common::{act, obj, resolve_all};
 
@@ -1917,6 +1918,392 @@ fn drumbellower_and_waterskin_make_things_become_untapped() {
             turn_of(&mut g, 4, 1);
             assert!(!g.obj(x).tapped);
             assert_eq!(library - g.players[0].library.len(), 1, "{n} seats, {name}");
+        }
+    }
+}
+
+// ---------------------------------------------------------------- B: improvise, increment, opus, an emblem
+
+/// Seat 0 casts Reverse Engineer ({3}{U}{U}, improvise) with two Islands and three artifacts that make
+/// no mana, with `watcher` on the battlefield with two +1/+1 counters: two mana is spent.
+fn improvised(n: usize, watcher: &str) -> (Game, ObjId) {
+    let collar = "Basilisk Collar";
+    for name in [watcher, "Reverse Engineer", collar] {
+        supported(name);
+    }
+    let mut g = game_n(n);
+    let w = put(&mut g, 0, watcher);
+    set_counters(&mut g, w, 2, 0);
+    only_mana(&mut g, 0, &["Island", "Island", collar, collar, collar]);
+    let c = hand(&mut g, 0, "Reverse Engineer");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert!(
+        named(&g, 0, collar).iter().all(|&x| g.obj(x).tapped),
+        "they improvised"
+    );
+    (g, w)
+}
+
+#[test]
+fn improvised_mana_isnt_spent_for_increment() {
+    // Increment: "Whenever you cast a spell, if the amount of mana you spent is greater than this
+    // creature's power or toughness, put a +1/+1 counter on this creature." Improvise, CR 702.126a:
+    // "you may tap an untapped artifact you control rather than pay that mana."
+    for n in [2, 4] {
+        let (g, colony) = improvised(n, "Cuboid Colony"); // 3/3
+        assert_eq!(g.obj(colony).counters, 2, "{n} seats: 2 isn't greater than 3");
+        // With mana alone, five is.
+        let mut g = game_n(n);
+        let colony = put(&mut g, 0, "Cuboid Colony");
+        set_counters(&mut g, colony, 2, 0);
+        let c = hand(&mut g, 0, "Reverse Engineer");
+        cast_with(&mut g, c, yes_or_first);
+        assert_eq!(g.obj(colony).counters, 3, "{n} seats");
+    }
+}
+
+#[test]
+fn convoked_mana_isnt_spent_for_increment() {
+    supported("Conclave Tribunal");
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let colony = put(&mut g, 0, "Cuboid Colony");
+        set_counters(&mut g, colony, 2, 0);
+        tap(&mut g, colony); // it doesn't convoke
+        only_mana(&mut g, 0, &["Plains", "Island", "Shivan Dragon", "Grizzly Bears"]);
+        let c = hand(&mut g, 0, "Conclave Tribunal"); // {3}{W}
+        cast_with(&mut g, c, yes_or_first);
+        assert_eq!(g.obj(colony).counters, 2, "{n} seats: two mana was spent");
+    }
+}
+
+#[test]
+fn improvised_mana_isnt_spent_for_opus() {
+    // "If five or more mana was spent to cast that spell, create a token that's a copy of this
+    // creature."
+    for n in [2, 4] {
+        let (g, _) = improvised(n, "Colorstorm Stallion");
+        assert_eq!(named(&g, 0, "Colorstorm Stallion").len(), 1, "{n} seats");
+        let mut g = game_n(n);
+        put(&mut g, 0, "Colorstorm Stallion");
+        let c = hand(&mut g, 0, "Reverse Engineer");
+        cast_with(&mut g, c, yes_or_first);
+        let all = named(&g, 0, "Colorstorm Stallion").len();
+        assert_eq!(all, 2, "{n} seats: five mana");
+    }
+}
+
+#[test]
+fn convoked_mana_isnt_in_chandras_emblems_damage() {
+    // "Whenever you cast a red spell, this emblem deals X damage to any target, where X is the amount
+    // of mana spent to cast that spell."
+    for name in ["Chandra, Dressed to Kill", "Stoke the Flames"] {
+        supported(name);
+    }
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        let chandra = put(&mut g, 0, "Chandra, Dressed to Kill");
+        g.objects[chandra.0 as usize].loyalty = 7;
+        act(&mut g, Action::Loyalty(chandra, 2));
+        run(&mut g, first);
+        only_mana(
+            &mut g,
+            0,
+            &["Mountain", "Mountain", "Grizzly Bears", "Grizzly Bears"],
+        );
+        let stoke = hand(&mut g, 0, "Stoke the Flames"); // {2}{R}{R}, 4 damage
+        act(&mut g, Action::Cast(stoke));
+        run(&mut g, want(vec![player(q)]));
+        assert_eq!(g.obj(stoke).zone, Zone::Graveyard);
+        assert_eq!(g.players[q].life, 40 - 4 - 2, "{n} seats: two mana was spent");
+    }
+}
+
+// ---------------------------------------------------------------- what only paid for a Signet (4)
+
+/// Seat 0 casts Wistfulness ({3}{G/U}{G/U}) with this mana; whether {G}{G} was spent on it: "exile
+/// target artifact or enchantment an opponent controls".
+fn green_green_with(n: usize, mana: &[&str]) -> bool {
+    supported("Wistfulness");
+    let mut g = game_n(n);
+    let ring = put(&mut g, seat(n), "Sol Ring");
+    only_mana(&mut g, 0, mana);
+    let c = hand(&mut g, 0, "Wistfulness");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, want(vec![at(ring)]));
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    g.obj(ring).zone == Zone::Exile
+}
+
+#[test]
+fn green_mana_that_paid_for_a_signet_isnt_green_mana_spent() {
+    let signet = "Azorius Signet"; // {W}{U}
+    for n in [2, 4] {
+        // One of the two Forests has to pay for the first Signet.
+        let forced = ["Forest", "Forest", signet, signet, signet];
+        assert!(!green_green_with(n, &forced), "{n} seats");
+        // The Plains can: the player spends both {G} on the spell.
+        let free = ["Forest", "Forest", "Plains", signet, signet];
+        assert!(green_green_with(n, &free), "{n} seats");
+    }
+}
+
+#[test]
+fn snow_mana_that_paid_for_a_signet_isnt_snow_mana_spent() {
+    // "You gain 1 life for each {S} spent to cast this spell."
+    supported("Search for Glory"); // {2}{W}
+    let (snow, signet) = ("Snow-Covered Island", "Azorius Signet");
+    for n in [2, 4] {
+        for (mana, spent) in [
+            ([snow, snow, signet], 1),
+            ([snow, "Island", signet], 1), // the Island pays for the Signet
+            ([snow, snow, "Plains"], 2),
+        ] {
+            let mut g = game_n(n);
+            only_mana(&mut g, 0, &mana);
+            let c = hand(&mut g, 0, "Search for Glory");
+            cast_with(&mut g, c, first);
+            assert_eq!(g.players[0].life, 40 + spent, "{n} seats: {mana:?}");
+        }
+    }
+}
+
+#[test]
+fn a_snow_artifact_that_improvises_isnt_snow_mana_spent() {
+    for name in ["Phyrexian Soulgorger", "Inspiring Statuary", "Search for Glory"] {
+        supported(name);
+    }
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        only_mana(
+            &mut g,
+            0,
+            &["Snow-Covered Island", "Plains", "Phyrexian Soulgorger"],
+        );
+        let statuary = put(&mut g, 0, "Inspiring Statuary"); // nonartifact spells have improvise
+        tap(&mut g, statuary);
+        let c = hand(&mut g, 0, "Search for Glory");
+        cast_with(&mut g, c, first);
+        assert_eq!(g.players[0].life, 41, "{n} seats");
+    }
+}
+
+#[test]
+fn colorless_mana_that_paid_for_a_signet_isnt_colorless_mana_spent() {
+    // Desecrate Reality ({7}): "Adamant — If at least three colorless mana was spent to cast this
+    // spell, return a permanent card with an odd mana value from your graveyard to the battlefield."
+    let (w, s) = ("Wastes", "Azorius Signet");
+    for name in [w, s, "Desecrate Reality"] {
+        supported(name);
+    }
+    for n in [2, 4] {
+        for (mana, returned) in [
+            ([w, w, w, s, s, s, s], false), // a Wastes pays for the first Signet: two {C} at most
+            ([w, w, w, "Plains", s, s, s], true), // the Plains does
+        ] {
+            let mut g = game_n(n);
+            only_mana(&mut g, 0, &mana);
+            let elves = graveyard(&mut g, 0, "Llanowar Elves");
+            let c = hand(&mut g, 0, "Desecrate Reality");
+            act(&mut g, Action::Cast(c));
+            run(&mut g, |g| {
+                let l = g.legal_actions();
+                if l.contains(&Action::Pick(elves)) {
+                    Action::Pick(elves)
+                } else if matches!(g.pending, Pending::ChooseTarget(_)) && l.contains(&Action::No) {
+                    Action::No
+                } else {
+                    yes_or_first(g)
+                }
+            });
+            let back = g.obj(elves).zone == Zone::Battlefield;
+            assert_eq!(back, returned, "{n} seats: {mana:?}");
+        }
+    }
+}
+
+// ---------------------------------------------------------------- devotion and back faces (1)
+
+const LILIANA: &str = "Liliana, Heretical Healer // Liliana, Defiant Necromancer"; // {1}{B}{B}
+const TERGRID: &str = "Tergrid, God of Fright // Tergrid's Lantern"; // {3}{B}{B}, {3}{B}
+
+#[test]
+fn a_transformed_permanent_has_no_symbols_for_devotion() {
+    // CR 700.5: devotion counts the mana symbols "among the mana costs of permanents that player
+    // controls". CR 202.3b gives a back face the front's mana value, not its mana cost.
+    for name in [LILIANA, "Gray Merchant of Asphodel"] {
+        supported(name);
+    }
+    for n in [2, 4] {
+        for back in [false, true] {
+            let mut g = game_n(n);
+            let l = put(&mut g, 0, LILIANA);
+            if back {
+                let o = &mut g.objects[l.0 as usize];
+                o.transformed = true;
+                o.loyalty = 3;
+            }
+            let merchant = hand(&mut g, 0, "Gray Merchant of Asphodel"); // {3}{B}{B}
+            cast_with(&mut g, merchant, first);
+            let x = if back { 2 } else { 4 };
+            let mut lives = vec![40 - x; n];
+            lives[0] = 40 + x * (n as i32 - 1);
+            assert_eq!(life(&g), lives, "{n} seats, back face up: {back}");
+        }
+    }
+}
+
+#[test]
+fn a_modal_back_face_has_its_own_symbols_for_devotion() {
+    supported(TERGRID);
+    let black = [false, false, true, false, false];
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let t = put(&mut g, 0, TERGRID);
+        assert_eq!(g.devotion(0, black), 2, "{n} seats");
+        g.objects[t.0 as usize].transformed = true;
+        assert_eq!(g.devotion(0, black), 1, "{n} seats: Tergrid's Lantern");
+    }
+}
+
+// ---------------------------------------------------------------- deathtouch, once checked (3)
+
+/// `name` attached to `c`.
+fn wear(g: &mut Game, p: usize, name: &str, c: ObjId) -> ObjId {
+    supported(name);
+    let e = put(g, p, name);
+    let zcc = g.obj(c).zcc;
+    g.objects[e.0 as usize].attached_to = Some((c, zcc));
+    e
+}
+
+#[test]
+fn deathtouch_damage_doesnt_wait_for_indestructible_to_end() {
+    // CR 702.2b: "A creature with toughness greater than 0 that's been dealt damage by a source with
+    // deathtouch since the last time state-based actions were checked is destroyed as a state-based
+    // action." CR 704.5h: "If a creature has toughness greater than 0, and it's been dealt damage by a
+    // source with deathtouch since the last time state-based actions were checked, that creature is
+    // destroyed." They were checked while it was indestructible, so it isn't destroyed later.
+    for n in [2, 4] {
+        for plated in [true, false] {
+            let q = seat(n);
+            let mut g = game_n(n);
+            let mine = put(&mut g, 0, "Grizzly Bears");
+            let dragon = put(&mut g, q, "Shivan Dragon"); // 5/5
+            wear(&mut g, 0, "Basilisk Collar", mine);
+            let plate = plated.then(|| wear(&mut g, q, "Darksteel Plate", dragon));
+            let clash = hand(&mut g, 0, "Clash of Titans");
+            let fight = vec![Target::Object(mine), Target::Object(dragon)];
+            cast_with(&mut g, clash, pick(fight));
+            let Some(plate) = plate else {
+                assert_eq!(g.obj(dragon).zone, Zone::Graveyard, "{n} seats");
+                continue;
+            };
+            assert_eq!(g.obj(dragon).zone, Zone::Battlefield, "{n} seats: indestructible");
+            assert_eq!(g.obj(dragon).damage, 2);
+            // The Plate comes off, and state-based actions are checked again.
+            g.objects[plate.0 as usize].attached_to = None;
+            assert!(!g.keywords(dragon).has(Keywords::INDESTRUCTIBLE));
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            cast_with(&mut g, bolt, pick(vec![Target::Player(q)]));
+            assert_eq!(g.players[q].life, 37);
+            assert_eq!(
+                g.obj(dragon).zone,
+                Zone::Battlefield,
+                "{n} seats: 2 damage on a 5/5"
+            );
+            // New damage with deathtouch does destroy it.
+            let again = hand(&mut g, 0, "Clash of Titans");
+            let other = put(&mut g, 0, "Grizzly Bears");
+            wear(&mut g, 0, "Basilisk Collar", other);
+            let fight = vec![Target::Object(other), Target::Object(dragon)];
+            cast_with(&mut g, again, pick(fight));
+            assert_eq!(g.obj(dragon).zone, Zone::Graveyard, "{n} seats");
+        }
+    }
+}
+
+// ---------------------------------------------------------------- the same card cast again (5)
+
+#[test]
+fn a_waiting_trigger_remembers_the_first_casts_x() {
+    // CR 608.2h: "that spell" is the one that triggered it, as it last existed on the stack, not the
+    // spell the same card has become since (CR 400.7).
+    for name in ["Metallurgic Summonings", "Remand", "Stroke of Genius"] {
+        supported(name);
+    }
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_with(n, 12);
+        put(&mut g, 0, "Metallurgic Summonings");
+        let s = hand(&mut g, 0, "Stroke of Genius"); // {X}{2}{U}
+        for x in [6, 4] {
+            // In response to its trigger, back to hand.
+            act(&mut g, Action::CastX(s, x));
+            act(&mut g, player(q));
+            respond_only(&mut g, 0, "Remand", vec![at(s)]);
+            assert_eq!(g.obj(s).zone, Zone::Hand);
+        }
+        act(&mut g, Action::CastX(s, 1));
+        run(&mut g, want(vec![player(q)]));
+        let made = g.permanents(0).filter(|&x| g.is_token(x));
+        let mut made: Vec<i32> = made.map(|x| g.power(x)).collect();
+        made.sort_unstable();
+        // (Remand itself: 2, twice.)
+        assert_eq!(made, [2, 2, 4, 7, 9], "{n} seats");
+    }
+}
+
+#[test]
+fn a_waiting_increment_trigger_remembers_the_first_casts_mana() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        let colony = put(&mut g, 0, "Cuboid Colony");
+        set_counters(&mut g, colony, 3, 0); // 4/4
+        let s = hand(&mut g, 0, "Stroke of Genius");
+        act(&mut g, Action::CastX(s, 6)); // nine mana
+        act(&mut g, player(q));
+        respond_only(&mut g, 0, "Remand", vec![at(s)]);
+        assert_eq!(g.obj(s).zone, Zone::Hand);
+        act(&mut g, Action::CastX(s, 1)); // four mana
+        run(&mut g, want(vec![player(q)]));
+        assert_eq!(g.obj(colony).counters, 4, "{n} seats: only the first");
+    }
+}
+
+// ---------------------------------------------------------------- 23, lane B's "if": X is 5 or more
+
+#[test]
+fn a_dead_creatures_own_x_counts_for_an_if_in_its_effect() {
+    // "When this creature dies, if X is 5 or more, you gain 3 life", with the "if" read as it resolves
+    // (`W3cBCond::Holds`): X as the creature last was (CR 107.3m, 608.2h). No card has it yet.
+    static FIVE: W3cBCond = W3cBCond::Holds(Condition::XAtLeast(5));
+    static GAIN: [Effect; 1] = [Effect::GainLife { who: Who::You, n: 3 }];
+    for n in [2, 4] {
+        for x in [4, 5] {
+            let mut g = game_n(n);
+            let mut defs = (*g.defs).clone();
+            let effect = W3cBEffect::If {
+                cond: &FIVE,
+                then: &GAIN,
+                otherwise: &[],
+            };
+            defs[cid("Grizzly Bears")].triggers.push(Trigger {
+                when: When::Dies,
+                ability: Ability::new(vec![], vec![Effect::LaneW3cB(effect)]),
+            });
+            g.defs = Arc::new(defs);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            g.objects[bears.0 as usize].x = x;
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            cast_with(&mut g, bolt, pick(vec![Target::Object(bears)]));
+            assert_eq!(g.obj(bears).zone, Zone::Graveyard);
+            let life = if x == 5 { 43 } else { 40 };
+            assert_eq!(g.players[0].life, life, "{n} seats, X = {x}");
         }
     }
 }
