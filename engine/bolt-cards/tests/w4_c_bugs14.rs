@@ -931,3 +931,109 @@ fn tree_of_perdition_blinked_in_response_exchanges_nothing() {
         }
     }
 }
+
+// ---- 5. "Your second main phase" ----
+//
+// CR 505.1b: "Phrases such as 'first main phase,' 'second main phase,' and so on count the number of
+// main phases that have occurred only in the current turn unless that text specifies otherwise." So
+// a third main phase isn't the second. "Each of your postcombat main phases" is every one after the
+// first (CR 505.1a).
+
+/// Plays out seat 0's turn, attacking once with Vampire Nighthawk (2 life gained) and casting
+/// Relentless Assault ("After this main phase, there is an additional combat phase followed by an
+/// additional main phase") in `when`. How often `card`'s trigger went on the stack.
+fn triggers_this_turn(g: &mut Game, card: ObjId, when: Option<Step>) -> usize {
+    let hawk = put(g, 0, "Vampire Nighthawk");
+    let assault = hand(g, 0, "Relentless Assault");
+    let hit = if g.n_players() > 2 {
+        Action::AttackPlayer(hawk, 2)
+    } else {
+        Action::Attack(hawk)
+    };
+    let (mut cast, mut attacked, mut seen, mut on) = (false, false, 0, 0);
+    let (turn, mut guard) = (g.turn, 0);
+    while g.turn == turn {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let now = g.items.iter().filter(|i| i.source == card).count();
+        seen += now.saturating_sub(on);
+        on = now;
+        let a = match g.pending {
+            Pending::Priority(0) if !cast && Some(g.step) == when && g.items.is_empty() => {
+                cast = true;
+                Action::Cast(assault)
+            }
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareAttackers(0) if !attacked => {
+                attacked = true;
+                hit
+            }
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+    assert_eq!(cast, when.is_some());
+    assert!(attacked);
+    seen
+}
+
+#[test]
+fn the_second_main_phase_comes_once_a_turn() {
+    for n in [2, 4] {
+        for name in [
+            "Ninja Pizza",
+            "Kona, Rescue Beastie",
+            "Michelangelo, the Heart",
+            "Scheming Silvertongue // Sign in Blood",
+        ] {
+            // Main1: main, combat, second main, combat, third main. Main2: main, combat, second
+            // main, combat, third main.
+            for when in [None, Some(Step::Main1), Some(Step::Main2)] {
+                let mut g = multi(n);
+                let card = put(&mut g, 0, name);
+                g.objects[card.0 as usize].tapped = true; // Kona: "if Kona is tapped"
+                assert_eq!(
+                    triggers_this_turn(&mut g, card, when),
+                    1,
+                    "{name}, {n} seats, {when:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_second_main_phase_is_the_additional_one_before_the_regular_combat() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Ninja Pizza");
+        let assault = hand(&mut g, 0, "Relentless Assault");
+        act(&mut g, Action::Cast(assault));
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Food").is_empty(), "the first main phase");
+        advance(&mut g, |g| {
+            g.step == Step::Main2 && g.items.is_empty() && g.triggered.is_empty()
+        });
+        assert_eq!(tokens(&g, 0, "Food").len(), 1, "{n} seats: the second one");
+        advance(&mut g, |g| g.step == Step::BeginCombat);
+        advance(&mut g, |g| g.step == Step::End);
+        assert_eq!(tokens(&g, 0, "Food").len(), 1, "{n} seats: not the third one");
+    }
+}
+
+#[test]
+fn each_postcombat_main_phase_still_counts_every_one() {
+    for n in [2, 4] {
+        for (when, times) in [(None, 1), (Some(Step::Main1), 2), (Some(Step::Main2), 2)] {
+            let mut g = multi(n);
+            let neheb = put(&mut g, 0, "Neheb, the Eternal");
+            assert_eq!(
+                triggers_this_turn(&mut g, neheb, when),
+                times,
+                "{n} seats, {when:?}"
+            );
+        }
+    }
+}
