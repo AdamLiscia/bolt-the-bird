@@ -66,10 +66,13 @@ impl Game {
             || def.gr_pc.pitch_blue > 0
             || def.mana_ext.alt_sacrifice_nontoken_color.is_some();
         v.retain(|&(_, m)| {
-            (!m.alt || self.w4c_bugs14_prototype(p, c, m))
-                && !(pitch && m.extra.is_some())
-                && !(m.kicked && def.zones.w4b14_overload)
-                && (m.x == 0 || Game::w4c_bugs14_x_is_a_count(def, m))
+            let alternative = m.alt && !self.w4c_bugs14_prototype(p, c, m);
+            let pitched = pitch && m.extra.is_some();
+            let overloaded = m.kicked && def.zones.w4b14_overload;
+            if alternative || pitched || overloaded {
+                return false;
+            }
+            m.x == 0 || Game::w4c_bugs14_x_is_a_count(def, m)
         });
         if v.is_empty() && self.lppb_mayhem_ok(p, c) {
             // `cast_modes_base` offers only the mayhem cost for a card discarded this turn.
