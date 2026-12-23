@@ -734,3 +734,111 @@ fn ashayas_creatures_are_mountains_under_blood_moon() {
         }
     }
 }
+
+/// `name` entering for `p` from the hand, every question answered with its first option; how many were asked.
+fn play_land(g: &mut Game, p: usize, name: &str) -> (ObjId, usize) {
+    let l = hand(g, p, name);
+    let mut asked = 0;
+    act(g, Action::PlayLand(l));
+    run(g, |g| {
+        asked += usize::from(matches!(g.pending, Pending::Decide(_)));
+        first(g)
+    });
+    (l, asked)
+}
+
+/// CR 614.12: whether and how a land enters tapped is checked with the Blood Moon that's already out,
+/// so its own "enters tapped" and "as this land enters" are gone (CR 305.7).
+#[test]
+fn lands_enter_as_mountains_under_blood_moon() {
+    for n in [2, 4] {
+        for (name, tapped, asks) in [
+            ("Arcane Sanctum", true, false),
+            ("Castle Ardenvale", true, false),
+            ("Canopy Vista", true, false),
+            ("Deathcap Glade", true, false),
+            ("Turbulent Moor", true, false),
+            ("Stomping Ground", false, true),
+            ("Thriving Bluff", true, true),
+            ("Thran Portal", false, true),
+            ("Secluded Courtyard", false, true),
+            ("Vesuva", true, true),
+        ] {
+            let mut g = game_with(n, 0);
+            put(&mut g, n - 1, "Forest"); // for Vesuva
+            let (land, asked) = play_land(&mut g, 0, name);
+            assert_eq!(asked > 0, asks, "{name}, {n} seats: asks as printed");
+            if !asks {
+                assert_eq!(
+                    g.objects[land.0 as usize].tapped, tapped,
+                    "{name}, {n} seats: as printed"
+                );
+            }
+            let mut g = game_with(n, 0);
+            put(&mut g, n - 1, "Forest"); // for Vesuva
+            let moon = put(&mut g, n - 1, "Blood Moon");
+            let before = life(&g);
+            let (land, asked) = play_land(&mut g, 0, name);
+            assert_eq!(
+                (asked, g.objects[land.0 as usize].tapped),
+                (0, false),
+                "{name}, {n} seats"
+            );
+            assert_eq!((zone(&g, land), life(&g)), (Zone::Battlefield, before));
+            assert_eq!(land_types(&g, land), ["Mountain"], "{name}");
+            assert_eq!(taps_for(&mut g, 0, land), RED, "{name}");
+            // The time to choose is over when the Blood Moon goes.
+            gone(&mut g, moon);
+            act(&mut g, Action::PassPriority);
+            assert!(!matches!(g.pending, Pending::Decide(_)), "{name}, {n} seats");
+            assert_eq!(g.def_of(land).name, name);
+        }
+    }
+}
+
+/// The lands to sacrifice and the counters are such replacement effects too (CR 614.1c).
+#[test]
+fn no_sacrifice_and_no_counters_as_a_land_enters_under_blood_moon() {
+    for n in [2, 4] {
+        for name in ["Scorched Ruins", "Lake of the Dead", "Blast Zone"] {
+            let mut g = game_with(n, 1);
+            put(&mut g, n - 1, "Blood Moon");
+            let lands = g.battlefield.len();
+            let (land, asked) = play_land(&mut g, 0, name);
+            assert_eq!(
+                (asked, zone(&g, land)),
+                (0, Zone::Battlefield),
+                "{name}, {n} seats"
+            );
+            assert_eq!(g.battlefield.len(), lands + 1, "{name}: nothing sacrificed");
+            assert_eq!(g.objects[land.0 as usize].kind_counters, 0, "{name}");
+        }
+        let mut g = game_with(n, 1);
+        let (land, _) = play_land(&mut g, 0, "Blast Zone");
+        assert_eq!(g.objects[land.0 as usize].kind_counters, 1);
+    }
+}
+
+/// A basic land and another player's rule still count: only the land's own text is gone.
+#[test]
+fn fetched_lands_and_archon_of_emeria_under_blood_moon() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 1);
+        put(&mut g, n - 1, "Blood Moon");
+        put(&mut g, n - 1, "Archon of Emeria");
+        let (land, _) = play_land(&mut g, 0, "Arcane Sanctum");
+        assert!(g.objects[land.0 as usize].tapped, "{n} seats: Archon of Emeria");
+        // A fetch land is a Mountain: it can't be sacrificed for its search.
+        let mut g = game_with(n, 1);
+        let delta = put(&mut g, 0, "Polluted Delta");
+        let uses = |g: &Game| {
+            g.legal_actions()
+                .iter()
+                .any(|a| matches!(a, Action::Activate(x, ..) if *x == delta))
+        };
+        assert!(uses(&g), "{n} seats: as printed");
+        put(&mut g, n - 1, "Blood Moon");
+        assert!(!uses(&g), "{n} seats");
+        assert_eq!(taps_for(&mut g, 0, delta), RED);
+    }
+}
