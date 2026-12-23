@@ -798,3 +798,38 @@ fn flash_for_a_kind_of_spell_looks_at_the_face_cast_with_disturb() {
         }
     }
 }
+
+// ----- 4. Chief Engineer: "Artifact spells you cast have convoke." -----
+
+/// Seat 0 with four untapped Grizzly Bears and one land: only an artifact spell can be paid for with the
+/// Bears. An Omen isn't one, though the card's front is; a back face is, though its front isn't.
+#[test]
+fn chief_engineer_looks_at_the_half_or_face_being_cast() {
+    for n in [2, 4] {
+        for (name, way, land, artifact) in [
+            (MANUAL, Front, "Forest", true),
+            (MANUAL, Half, "Forest", false),
+            (ARKENSTONE, Front, "Plains", true),
+            (ARKENSTONE, Half, "Plains", false),
+            (BIRGI, Front, "Mountain", false),
+            (BIRGI, Back, "Mountain", true),
+            (TERGRID, Front, "Swamp", false),
+            (TERGRID, Back, "Swamp", true),
+            (HELLKITE, Alternative, "Mountain", false), // face down (CR 708.4)
+        ] {
+            let mut g = game_with(n, 0);
+            put(&mut g, 0, land);
+            for _ in 0..4 {
+                put(&mut g, 0, "Grizzly Bears");
+            }
+            let c = hand(&mut g, 0, name);
+            assert!(!can(&g, by(c, way)), "{n} seats, {name} {way:?}: before");
+            put(&mut g, 0, "Chief Engineer");
+            assert_eq!(can(&g, by(c, way)), artifact, "{n} seats, {name} {way:?}");
+            if artifact {
+                cast_as(&mut g, c, way);
+                assert_eq!(zone(&g, c), Zone::Battlefield, "{n} seats, {name} {way:?}");
+            }
+        }
+    }
+}
