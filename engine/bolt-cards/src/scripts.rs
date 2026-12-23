@@ -5652,6 +5652,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_tokpieces::script(name))
         .or_else(|| w4_c_copy2::script(name))
         .or_else(|| w4_c_gypick::script(name))
+        .or_else(|| w4_c_mana::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -6165,6 +6166,8 @@ mod w4_c_copy2;
 pub use w4_c_copy2::W4_C_COPY2_SCRIPTED;
 mod w4_c_gypick;
 pub use w4_c_gypick::W4_C_GYPICK_SCRIPTED;
+mod w4_c_mana;
+pub use w4_c_mana::W4_C_MANA_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -10079,6 +10082,7 @@ mod one_script_per_card {
             ("w4_c_tokpieces", W4_C_TOKPIECES_SCRIPTED),
             ("w4_c_copy2", W4_C_COPY2_SCRIPTED),
             ("w4_c_gypick", W4_C_GYPICK_SCRIPTED),
+            ("w4_c_mana", W4_C_MANA_SCRIPTED),
         ]
     }
 

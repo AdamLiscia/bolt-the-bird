@@ -694,6 +694,9 @@ impl Game {
         if !self.rmana.pool.is_empty() {
             self.apply_restricted_mana(p, &mut cost, spell);
         }
+        if !self.w4cmana.pool.is_empty() {
+            self.w4cmana_reduce(p, &mut cost, bill.exclude, spell); // game/w4c_mana.rs
+        }
         let sources = self.payment_sources(p, bill.exclude, spell);
         let pool = &self.players[p].pool;
         let all: Vec<ManaSource> = pool.iter().copied().chain(sources.iter().map(|s| s.1)).collect();
