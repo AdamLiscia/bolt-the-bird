@@ -170842,5 +170842,8 @@
   "loyalty": null,
   "produced_mana": null,
   "collector_number": "117"
+ },
+ {
+  "token": "pirate_1_1_red_cant_block_yours_attack"
  }
 ]

@@ -4,6 +4,7 @@
 //! that don't fit get hand-written behavior later; until then they are unsupported, never faked.
 
 use crate::card::Keywords;
+use crate::game::w4c_p11::{W4cP11Check, W4cP11Effect};
 
 /// Whose permanent or which player a target or effect may refer to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -311,6 +312,10 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4, lane P11: more restrictions, all of which must hold (game/w4c_p11.rs). They read the
+    /// object in whatever zone it's in, so the same checks work for permanents, cards in graveyards
+    /// and spells. Empty: no check.
+    pub w4c_p11: &'static [W4cP11Check],
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
     /// Push 4 core, lane fromexile: which objects, past the rest (game/w4c_fromexile.rs).
@@ -500,6 +505,7 @@ impl Filter {
         lppa_not_about: false,
         w3ch_counter: None,
         lppa_not_commander: false,
+        w4c_p11: &[],
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c_fromexile: crate::game::w4c_fromexile::W4cFromexileTargets::Any,
     };
@@ -4168,6 +4174,10 @@ pub enum Effect {
     /// Push 4 core, prevent: damage prevented this turn, protection from a color for a player, and
     /// Urza's Rage's damage (game/w4c_prevent.rs).
     LaneW4cPrevent(crate::game::w4c_prevent::W4cPreventEffect),
+    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
+    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
+    /// Push 4, lane P11's effects: game/w4c_p11.rs.
+    LaneW4cP11(W4cP11Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -5165,6 +5175,8 @@ pub enum StaticCondition {
     /// Lane PB: you control at least `.1` permanents with printed subtype `.0` (Gatebreaker Ram:
     /// two or more Gates).
     LpPbControlSubtypeAtLeast(&'static str, u8),
+    /// The source isn't attacking or blocking (Tromokratis: hexproof; game/w4c_restrict.rs).
+    W4cRestrictNotInCombat,
     /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
     /// control this turn" (game/w3c_f.rs).
     W3cFCelebration,
@@ -6611,6 +6623,21 @@ pub enum When {
     /// "Whenever one or more [group] deal combat damage to a player": once for each player dealt
     /// damage, that player as `about` (Feline Sovereign; game/w4c_p5.rs).
     W4cP5GroupHitsPlayer(&'static [crate::game::w4c_p5::P5Is]),
+    /// "Whenever an attacking creature dies", anyone's (Kardur, Doomscourge; game/w4c_restrict.rs): the
+    /// creature as `extra`.
+    W4cRestrictAttackingCreatureDies,
+    /// "Whenever you put one or more counters on a creature", anyone's (Rikku; game/w4c_restrict2.rs):
+    /// the creature as `extra`, as for the next two.
+    W4cRestrictYouPutCountersOnCreature,
+    /// "Whenever equipped creature attacks", for an effect about that creature (Grappling Hook).
+    W4cRestrictEquippedCreatureAttacks,
+    /// Flanking (CR 702.25): "Whenever a creature without flanking blocks this creature".
+    W4cRestrictFlanking,
+    /// "Whenever a creature you control with power N or less attacks" (MacCready): it, as `extra`.
+    W4cRestrictYourCreatureAttacks(i32),
+    /// "Whenever a creature with power N or greater attacks you" (MacCready): it, as `extra`, and its
+    /// controller as `about`.
+    W4cRestrictCreatureAttacksYou(i32),
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).

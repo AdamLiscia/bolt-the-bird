@@ -2018,6 +2018,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    // Push 4 core, lane restrict2.
+    "pirate_1_1_red_cant_block_yours_attack", // Pursued Whale
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3130,6 +3132,27 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             [false, false, false, false, true],
         )),
         // Automated Assembly Line: "a tapped 3/3 colorless Robot artifact creature token".
+        // Pursued Whale: "a 1/1 red Pirate creature token with \"This token can't block\" and \"Creatures
+        // you control attack each combat if able.\""
+        "pirate_1_1_red_cant_block_yours_attack" => {
+            use bolt_core::{
+                W4cRestrictGoal as Goal, W4cRestrictRule as Rule, W4cRestrictWhen as When,
+                W4cRestrictWho as Who, W4cRestrictWhom as Whom,
+            };
+            let mut t = token(
+                "Pirate",
+                "Pirate",
+                1,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            t.mana_ext.w4c_restrict.rules = vec![
+                (When::Always, Rule::CantBlock(Who::THIS, Whom::Anyone)),
+                (When::Always, Rule::MustAttack(Who::YOURS, Goal::Any)),
+            ];
+            Some(t)
+        }
         "robot_3_3_artifact" => {
             let mut t = token("Robot", "Robot", 3, 3, Keywords::NONE, [false; 5]);
             t.types.artifact = true;
@@ -4497,6 +4520,8 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_u18::script(name))
         .or_else(|| w4_u19::script(name))
         .or_else(|| w4_u20::script(name))
+        .or_else(|| w4_c_restrict::script(name))
+        .or_else(|| w4_c_restrict2::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4514,6 +4539,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_dmgmod::script(name))
         .or_else(|| w4_c_prevent::script(name))
         .or_else(|| w4_c_batch::script(name))
+        .or_else(|| w4_c_p11::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4957,6 +4983,10 @@ mod w4_u19;
 pub use w4_u19::W4_U19_SCRIPTED;
 mod w4_u20;
 pub use w4_u20::W4_U20_SCRIPTED;
+mod w4_c_restrict;
+pub use w4_c_restrict::W4_C_RESTRICT_SCRIPTED;
+mod w4_c_restrict2;
+pub use w4_c_restrict2::W4_C_RESTRICT2_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -4991,6 +5021,8 @@ mod w4_c_prevent;
 pub use w4_c_prevent::W4_C_PREVENT_SCRIPTED;
 mod w4_c_batch;
 pub use w4_c_batch::W4_C_BATCH_SCRIPTED;
+mod w4_c_p11;
+pub use w4_c_p11::W4_C_P11_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8870,6 +8902,8 @@ mod one_script_per_card {
             ("w4_u18", W4_U18_SCRIPTED),
             ("w4_u19", W4_U19_SCRIPTED),
             ("w4_u20", W4_U20_SCRIPTED),
+            ("w4_c_restrict", W4_C_RESTRICT_SCRIPTED),
+            ("w4_c_restrict2", W4_C_RESTRICT2_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),
@@ -8887,6 +8921,7 @@ mod one_script_per_card {
             ("w4_c_dmgmod", W4_C_DMGMOD_SCRIPTED),
             ("w4_c_prevent", W4_C_PREVENT_SCRIPTED),
             ("w4_c_batch", W4_C_BATCH_SCRIPTED),
+            ("w4_c_p11", W4_C_P11_SCRIPTED),
         ]
     }
 

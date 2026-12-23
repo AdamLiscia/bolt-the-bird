@@ -1381,6 +1381,7 @@ mod tests {
             scripts::W3_C_H_SCRIPTED,
             scripts::W4_C_FROMEXILE_SCRIPTED,
             scripts::W4_C_PREVENT_SCRIPTED,
+            scripts::W4_C_P11_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
