@@ -2805,3 +2805,25 @@ fn a_blocker_that_stops_being_a_creature_leaves_combat() {
         assert!(alive(&g, bears) && damage(&g, bears) == 0 && alive(&g, c));
     }
 }
+
+// ---------------------------------------------------------------- face-down cards in exile
+
+#[test]
+fn crackling_drake_counts_only_face_up_cards_in_exile() {
+    // Crackling Drake: "Crackling Drake's power is equal to the total number of instant and sorcery
+    // cards you own in exile and in your graveyard." CR 406.3a: a card exiled face down has no
+    // characteristics, so it's neither.
+    supported("Crackling Drake");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let drake = put(&mut g, 0, "Crackling Drake");
+        assert_eq!(g.power(drake), 0);
+        let murder = g.add_card(0, cid("Murder"), Zone::Exile);
+        assert_eq!(g.power(drake), 1);
+        graveyard(&mut g, 0, "Murder");
+        assert_eq!(g.power(drake), 2);
+        g.objects[murder.0 as usize].face_down = true;
+        assert!(g.exiled_face_down(murder));
+        assert_eq!(g.power(drake), 1);
+    }
+}
