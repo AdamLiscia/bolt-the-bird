@@ -792,16 +792,16 @@ fn epharas_dispersal_is_cheap_at_an_attacker() {
         let attacker = put(&mut g, q, "Serra Angel");
         let home = put(&mut g, q, "Llanowar Elves");
         let spell = hand(&mut g, 0, "Ephara's Dispersal");
-        assert_eq!(paid(&g, 0, Action::Cast(spell), &[attacker]), 4);
+        assert_eq!(paid(&g, 0, Action::Cast(spell), &[attacker]), 3);
         turn_of(&mut g, q);
         // It attacks another player at four seats: attacking is enough.
         attack(&mut g, &[(attacker, if n == 2 { 0 } else { 1 })]);
         until_priority(&mut g, 0);
-        assert_eq!(paid(&g, 0, Action::Cast(spell), &[home]), 4);
-        assert_eq!(paid(&g, 0, Action::Cast(spell), &[attacker]), 2);
+        assert_eq!(paid(&g, 0, Action::Cast(spell), &[home]), 3);
+        assert_eq!(paid(&g, 0, Action::Cast(spell), &[attacker]), 1);
         leave(&mut g, 0, &[("Plains", 1)]);
         assert!(!can(&g, Action::Cast(spell)));
-        leave(&mut g, 0, &[("Island", 1), ("Plains", 1)]);
+        leave(&mut g, 0, &[("Island", 1)]);
         act(&mut g, Action::Cast(spell));
         assert_eq!(object_targets(&g), vec![attacker]);
         act(&mut g, Action::Target(obj(attacker)));

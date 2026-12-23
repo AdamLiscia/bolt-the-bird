@@ -32,7 +32,6 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Pteramander" => s(
             &[
-                "Flying",
                 "{7}{U}: Adapt 4. This ability costs {1} less to activate for each instant and sorcery card in your graveyard.",
             ],
             |d, _| {
@@ -44,7 +43,6 @@ pub fn script(name: &str) -> Option<Script> {
         "Rumbleweed" => s(
             &[
                 "This spell costs {1} less to cast for each land card in your graveyard.",
-                "Reach, vigilance, trample",
                 "When this creature enters, other creatures you control get +3/+3 and gain trample until end of turn.",
             ],
             |d, _| {
@@ -92,7 +90,6 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Sentry Bot" => s(
             &[
-                "Flash",
                 "This spell costs {1} less to cast for each creature attacking you.",
                 "When this creature enters, you get {E} for each creature attacking you.",
                 "At the beginning of combat on your turn, you may pay {E}{E}{E}. If you do, put a +1/+1 counter on each creature you control.",
@@ -162,7 +159,6 @@ pub fn script(name: &str) -> Option<Script> {
             &[
                 "Devoid",
                 "When you cast this spell, remove all counters from up to one target permanent or opponent. The next spell you cast this turn costs {1} less to cast for each counter removed this way.",
-                "Deathtouch",
             ],
             |d, _| {
                 d.colors = [false; 5]; // devoid (CR 702.114a)
