@@ -18,6 +18,13 @@ use bolt_core::game::MAX_SEATS;
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
 use common::{act, obj, resolve_all};
 
+/// A card, and what puts its counters and counts them.
+type Place = (&'static str, fn(&mut Game) -> i32);
+/// The same with how many it puts without a doubler.
+type PlaceOf = (&'static str, i32, fn(&mut Game) -> i32);
+/// A card, how many counters it puts, and what puts them.
+type Puts = (&'static str, i32, fn(&mut Game));
+
 fn cid(name: &str) -> usize {
     set("CMD")
         .unwrap()
@@ -325,11 +332,6 @@ fn hands(g: &Game) -> Vec<usize> {
 fn kinds(g: &Game, id: ObjId) -> i32 {
     g.obj(id).kind_counters
 }
-
-/// Puts counters somewhere in a game: how many are there then.
-type Counted = fn(&mut Game) -> i32;
-/// Puts counters somewhere in a game.
-type Setup = fn(&mut Game);
 
 const SEASON: &str = "Doubling Season";
 const RAIDER: &str = "Vorinclex, Monstrous Raider";
@@ -1241,7 +1243,7 @@ fn proliferating_puts_a_lore_counter() {
 #[test]
 fn counters_put_on_an_opponents_permanent() {
     // Doubling Season asks who controls the permanent, Vorinclex who puts the counters.
-    let places: [(&str, Counted); 4] = [
+    let places: [Place; 4] = [
         ("Shield Broker", |g| {
             let q = across(g);
             let bear = put(g, q, "Grizzly Bears");
@@ -1279,7 +1281,7 @@ fn counters_put_on_an_opponents_permanent() {
 
 #[test]
 fn minus_counters_an_effect_puts() {
-    let places: [(&str, i32, Counted); 11] = [
+    let places: [PlaceOf; 11] = [
         ("Skinrender", 3, |g| {
             let bear = sturdy(g, 0);
             cast(g, "Skinrender", pick(vec![obj(bear)]));
@@ -1354,7 +1356,7 @@ fn minus_counters_an_effect_puts() {
 
 #[test]
 fn minus_counters_put_as_a_cost() {
-    let places: [(&str, Counted); 3] = [
+    let places: [Place; 3] = [
         ("Devoted Druid", |g| {
             let druid = put(g, 0, "Devoted Druid");
             plus(g, druid, 20);
@@ -1392,7 +1394,7 @@ fn minus_counters_put_as_a_cost() {
 #[test]
 fn counters_on_a_player_are_not_doubled_by_doubling_season() {
     // Doubling Season: "on a permanent you control"; Vorinclex: "on a permanent or player".
-    let places: [(&str, i32, Counted); 5] = [
+    let places: [PlaceOf; 5] = [
         ("Aethertide Whale", 6, |g| {
             cast(g, "Aethertide Whale", first);
             g.players[0].energy as i32
@@ -1557,7 +1559,7 @@ fn blast_zone_puts_x_on_itself() {
 /// much damage to target opponent, ...") sees counters put by every one of these.
 #[test]
 fn counters_put_are_reported() {
-    let places: [(&str, i32, Setup); 24] = [
+    let places: [Puts; 24] = [
         ("Coretapper", 2, |g| {
             let relic = put(g, 0, "Coalition Relic");
             let tapper = put(g, 0, "Coretapper");
