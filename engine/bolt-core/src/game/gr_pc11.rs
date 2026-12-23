@@ -202,6 +202,7 @@ impl Game {
                     return;
                 }
                 self.players[p].energy += 4;
+                self.players[p].energy += self.w4s2_more_energy(p, 4) as u32; // game/w4c_small2.rs
                 let mv = self.def_of(c).cost.mana_value();
                 if self.players[p].energy >= mv {
                     self.grpc.ask = Some(Ask11::StormdrakeEnergy(c, mv));
@@ -359,6 +360,7 @@ impl Game {
                 self.grpc.ask = None;
                 if a == Action::Yes && self.players[p].energy >= mv {
                     self.players[p].energy -= mv;
+                    self.w4s2_energy_gone(p, mv); // game/w4c_small2.rs
                 } else {
                     self.grpc11_sacrifice(c, p);
                 }

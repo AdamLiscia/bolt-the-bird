@@ -559,6 +559,7 @@ impl Game {
             + self.players[q].energy as i32
             + self.grpd.experience[q] as i32
             + self.t8.rad[q].0;
+        self.w4s2_energy_gone(q, self.players[q].energy); // game/w4c_small2.rs
         self.players[q].poison = 0;
         self.players[q].energy = 0;
         self.grpd.experience[q] = 0;
@@ -859,6 +860,7 @@ impl Game {
     fn w3ch_pay_energy(&mut self, p: PlayerId, n: i32) {
         let n = (n.max(0) as u32).min(self.players[p].energy);
         self.players[p].energy -= n; // CR 107.14
+        self.w4s2_energy_gone(p, n); // game/w4c_small2.rs
         self.w3ch.removed = n as i32;
     }
 
@@ -1151,6 +1153,7 @@ impl Game {
                 let n = self.vorinclex_scale(p, self.players[p].poison);
                 self.gain_poison(p, n, Some(src));
                 let energy = self.vorinclex_scale(p, self.players[p].energy as i32);
+                let energy = energy + self.w4s2_more_scaled_energy(p, p, self.players[p].energy as i32);
                 self.players[p].energy += energy.max(0) as u32;
                 let exp = self.vorinclex_scale(p, self.grpd.experience[p] as i32);
                 self.grpd.experience[p] += exp.max(0) as u32;

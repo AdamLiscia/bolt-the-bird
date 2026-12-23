@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane small2: small pieces for a card or two each (game/w4c_small2.rs).
+pub mod w4c_small2;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2681,6 +2683,9 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Core lane small2 (game/w4c_small2.rs), the question named by `W4cSmall2Ask`;
+    /// `W4cSmall2State::pick`.
+    W4cSmall2Pick(w4c_small2::W4cSmall2Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3574,6 +3579,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Core lane small2 (game/w4c_small2.rs).
+    pub w4s2: w4c_small2::W4cSmall2State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4130,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4s2: w4c_small2::W4cSmall2State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4362,6 +4370,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4s2_note_def(def); // game/w4c_small2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8069,6 +8078,9 @@ impl Game {
     /// from a graveyard" trigger also gets the creatures moved before it (those moved after it were
     /// batched as they entered; Twilight Diviner returned with others).
     fn entered_together(&mut self, cards: &[ObjId]) {
+        if self.w4s2.on {
+            self.w4s2_entered_together(cards); // Celes (game/w4c_small2.rs)
+        }
         for (i, &d) in cards.iter().enumerate() {
             if self.obj(d).zone != Zone::Battlefield || self.lost_abilities(d) {
                 continue;
@@ -8683,6 +8695,14 @@ impl Game {
         if from == Zone::Battlefield && to != Zone::Battlefield && self.obj(id).corpse_counter {
             to = Zone::Exile;
         }
+        // Spirit-Sister's Call: "exile it instead of putting it anywhere else" (game/w4c_small2.rs).
+        if self.w4s2.on
+            && from == Zone::Battlefield
+            && to != Zone::Battlefield
+            && self.w4s2_exiled_if_leaves(id)
+        {
+            to = Zone::Exile;
+        }
         let mut shuffle = false;
         // Meld (lane X): where a melded permanent's other card follows it if this card is a
         // commander that goes to the command zone instead (each card is its own, CR 903.9).
@@ -8737,6 +8757,9 @@ impl Game {
             self.obj_mut(id).last_toughness = t;
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
+            }
+            if self.w4s2.on && to != Zone::Battlefield {
+                self.w4s2_leaving(id); // game/w4c_small2.rs
             }
         }
         let last_controller = self.obj(id).controller;
@@ -9204,6 +9227,9 @@ impl Game {
             let (t, n) = self.discarded_turn[owner];
             self.discarded_turn[owner] = (self.turn, if t == self.turn { n + 1 } else { 1 });
             self.t8_discarded(id); // The Ancient One: "a card discarded this way"
+            if self.w4s2.on {
+                self.w4s2_discarded(id, now); // Ghost of Ramirez DePietro (game/w4c_small2.rs)
+            }
             if self.def_of(id).lp_pb.mayhem.is_some() {
                 let turn = self.turn;
                 self.lppb.mayhem.push((id, now, turn)); // mayhem (game/lp_pb.rs)
@@ -9309,6 +9335,9 @@ impl Game {
             && self.types_of(id).creature
         {
             self.fire_graveyard_creature_batch(id); // Twilight Diviner
+            if self.w4s2.on {
+                self.w4s2_graveyard_creature(id, None); // Celes (game/w4c_small2.rs)
+            }
         }
         if to == Zone::Battlefield && from != Zone::Battlefield && self.types_of(id).artifact {
             // "Whenever one or more artifacts you control enter" (Ingenious Artillerist).
@@ -10012,6 +10041,9 @@ impl Game {
             if extra > 0 {
                 self.spell_enters_with_counters.retain(|e| e.0 != id);
                 self.enter_add_counters(id, extra);
+            }
+            if self.w4s2.on {
+                self.w4s2_entered(id); // Twins of Discord (game/w4c_small2.rs)
             }
             self.lpv_entered(id); // lane V: bloodthirst, Welcoming Vampire
                                   // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
@@ -11102,6 +11134,9 @@ impl Game {
                 !self.w3cp_ability_options(f, controller, id).is_empty()
             }
             Target::Object(id) => {
+                if f.w4c_small2 == w4c_small2::W4cSmall2Targets::OrAnyGraveyardCard {
+                    return self.w4s2_or_card_ok(f, controller, id); // Endless Detour (game/w4c_small2.rs)
+                }
                 let o = self.obj(id);
                 if !self.filter_extras_ok(f, controller, id) {
                     return false;
@@ -11249,6 +11284,9 @@ impl Game {
         }
         if f.w3ce != w3c_e::W3cECards::Any && !self.w3ce_target_ok(f.w3ce, id) {
             return false; // game/w3c_e.rs
+        }
+        if f.w4c_small2 != w4c_small2::W4cSmall2Targets::Any && !self.w4s2_target_ok(f, id) {
+            return false; // game/w4c_small2.rs
         }
         if f.loyalty_ability && !self.lpw_loyalty_ability_on_stack(id) {
             return false; // Verdant Command (game/lp_w.rs)
@@ -15586,6 +15624,7 @@ impl Game {
                     || (self.grpc.on && !self.grpc_activation_window_ok(id)) // Norwood Priestess
                     || (a.not_your_turn_only && p == self.active)
                     || (self.w3cg.on && !self.w3cg_may_activate(p, id, n)) // Tomb Tyrant (game/w3c_g.rs)
+                    || (self.w4s2.on && !self.w4s2_may_activate(p, id, n, a.w4c_small2)) // game/w4c_small2.rs
                     || (a.needs_delirium && self.graveyard_card_types(p) < 4)
                     || (a.needs_threshold && self.players[p].graveyard.len() < 7)
                     || (self.instants_sorceries_cast[p] < a.min_instants_sorceries_this_turn as u32)
@@ -16664,6 +16703,7 @@ impl Game {
         }
         if a.lppa_energy > 0 {
             self.players[p].energy -= a.lppa_energy as u32; // Demon of Dark Schemes (CR 107.14)
+            self.w4s2_energy_gone(p, a.lppa_energy as u32); // game/w4c_small2.rs
         }
         if a.w3c_h != crate::card::W3cHCost::default() {
             self.w3ch_pay(p, id, &a.w3c_h, victim, x); // game/w3c_h.rs
@@ -16680,6 +16720,9 @@ impl Game {
         }
         if a.exhaust {
             self.lppd_exhaust(id, n); // lane PD (game/lp_pd.rs)
+        }
+        if a.w4c_small2.unchosen_mode {
+            self.w4s2_mode_chosen(id, n); // Survivor's Med Kit (game/w4c_small2.rs)
         }
         if a.once_each_turn {
             self.obj_mut(id).activated_turn = Some(self.turn);
@@ -17775,6 +17818,9 @@ impl Game {
         }
         if self.w3ch.on && self.w3ch_unblockable(blocker, attacker) {
             return false; // Nightkin Ambusher (game/w3c_h.rs)
+        }
+        if self.w4s2.on && self.w4s2_cant_block(blocker, attacker) {
+            return false; // game/w4c_small2.rs
         }
         if self.def_of(blocker).cost.mana_value().is_multiple_of(2)
             && self.even_locked(self.obj(blocker).controller)
@@ -20347,6 +20393,7 @@ impl Game {
             .filter(|&x| item.alt && self.def_of(x).permanents_for_energy > 0);
         if let Some(x) = energy_by {
             let n = self.def_of(x).permanents_for_energy as u32;
+            self.w4s2_energy_gone(p, n.min(self.players[p].energy)); // game/w4c_small2.rs
             self.players[p].energy = self.players[p].energy.saturating_sub(n);
         } else if let (true, Some((_, n, _))) = (item.alt, self.def_of(card).mana_ext.escape) {
             // Escape: exile the other cards; it escapes with its counters (see `escaped`).
@@ -21930,6 +21977,9 @@ impl Game {
             }
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
+            }
+            if self.w4s2.watch_auras {
+                self.w4s2_look_at_auras(); // what the last effect attached (game/w4c_small2.rs)
             }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
@@ -27658,6 +27708,10 @@ impl Game {
                         if pl.energy > 0 {
                             pl.energy += m.max(0) as u32;
                         }
+                        if self.w4s2.on && self.players[q].energy > 0 {
+                            // game/w4c_small2.rs
+                            self.players[q].energy += self.w4s2_more_scaled_energy(p, q, 1).max(0) as u32;
+                        }
                         if q == p && (self.players[q].poison > 0 || self.players[q].energy > 0) {
                             // Lae'zel (lane S16): one more of each kind on yourself.
                             let more = self.s16_laezels(p);
@@ -30642,6 +30696,7 @@ impl Game {
             Effect::Energy(n) => {
                 let p = item.controller;
                 let n = n as i32 + if n > 0 { self.s16_laezels(p) } else { 0 }; // Lae'zel (lane S16)
+                let n = n + self.w4s2_more_energy(p, n); // Izzet Generatorium (game/w4c_small2.rs)
                 self.players[p].energy += n as u32;
                 self.counters_placed(p, n);
             }
@@ -35656,6 +35711,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cSmall2(e) => self.w4s2_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -42742,6 +42798,9 @@ impl Game {
         }
         loop {
             self.work();
+            if self.w4s2.watch_auras {
+                self.w4s2_look_at_auras(); // Siona (game/w4c_small2.rs)
+            }
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
                 self.runaway("board too large: over MAX_PERMANENTS permanents");

@@ -75,6 +75,8 @@ pub enum W3cDCount {
     PlusCountersOnSource,
     /// The power of the creature it targets (Belt of Giant Strength).
     PowerOfTarget,
+    /// Each {E} you've paid or lost this turn (Blaster Hulk; game/w4c_small2.rs).
+    W4cSmall2EnergySpentThisTurn,
 }
 
 /// Permanents a lane D count counts.
@@ -462,6 +464,7 @@ impl Game {
     fn w3cd_count(&self, p: PlayerId, count: W3cDCount, source: ObjId, targets: &[Chosen]) -> u32 {
         let n = match count {
             W3cDCount::Opponents => self.opponents(p).count(),
+            W3cDCount::W4cSmall2EnergySpentThisTurn => self.w4s2_energy_spent(p) as usize,
             W3cDCount::InstantSorceryManaValuesInYourGraveyard => {
                 let mut v: Vec<u32> = self
                     .w3cd_instants_sorceries(p)

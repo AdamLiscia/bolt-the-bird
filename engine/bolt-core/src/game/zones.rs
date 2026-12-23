@@ -1110,6 +1110,9 @@ impl Game {
     /// the player counters the engine has.
     pub(super) fn opponent_loses_all_counters(&mut self, p: PlayerId) {
         for o in self.opponents(p) {
+            self.w4s2_energy_gone(o, self.players[o].energy); // game/w4c_small2.rs
+        }
+        for o in self.opponents(p) {
             let q = &mut self.players[o];
             q.poison = 0;
             q.energy = 0;
