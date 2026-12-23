@@ -638,7 +638,7 @@ pub struct TypeChange {
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
-const NONCREATURE_SUBTYPES: [&str; 27] = [
+const NONCREATURE_SUBTYPES: [&str; 28] = [
     "Plains",
     "Island",
     "Swamp",
@@ -662,6 +662,7 @@ const NONCREATURE_SUBTYPES: [&str; 27] = [
     "Curse",
     "Class",
     "Cloud",
+    "Planet",
     "Mine",
     "Power-Plant",
     "Tower",
