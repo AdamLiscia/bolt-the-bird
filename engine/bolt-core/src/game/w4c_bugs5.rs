@@ -4,7 +4,8 @@ use super::*;
 /// Cards whose "[a player] may search their library" is one question with the search itself: declining
 /// and finding nothing are two answers there (`No` and `Yes`). A card scripted with `may(...)` around
 /// its search asks that first and isn't listed. Demolition Field's own search is such a one.
-const MAY_SEARCH: &[&str] = &[
+/// `every_may_search_card_can_be_declined` (tests/w4_c_bugs5.rs) fails for a card in neither group.
+pub const MAY_SEARCH: &[&str] = &[
     "Arcum Dagsson",
     "Assassin's Trophy",
     "Avengers Disassembled",

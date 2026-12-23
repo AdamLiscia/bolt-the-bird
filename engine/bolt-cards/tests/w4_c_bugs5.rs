@@ -1038,3 +1038,74 @@ fn a_villainous_choice_is_faced_in_apnap_order() {
         assert_eq!(asked, order, "seat {active} active");
     }
 }
+
+/// How many of `d`'s abilities ask "you may" before they search a library: `may(...)` around the
+/// search, or `Effect::MayContinue` before it.
+fn asks_before_searching(d: &bolt_core::CardDef) -> usize {
+    let searches = |e: &[bolt_core::Effect]| {
+        let s = format!("{e:?}");
+        s.contains("Search") || s.contains("FromLibrary")
+    };
+    let mut all: Vec<&bolt_core::Ability> = d.spell.iter().chain(&d.kicked_spell).chain(&d.modes).collect();
+    all.extend(d.triggers.iter().map(|t| &t.ability));
+    all.extend(d.activated.iter().map(|a| &a.ability));
+    all.extend(d.loyalty_abilities.iter().map(|(_, a)| a));
+    all.extend(d.omen.iter().map(|o| &o.spell));
+    let asks = |a: &&bolt_core::Ability| {
+        let after = a
+            .effects
+            .iter()
+            .position(|e| *e == bolt_core::Effect::MayContinue);
+        (a.optional && searches(&a.effects)) || after.is_some_and(|k| searches(&a.effects[k + 1..]))
+    };
+    let back = d.back.as_ref().map_or(0, |b| asks_before_searching(b));
+    all.into_iter().filter(asks).count() + back
+}
+
+/// CR 701.23a: "To search for a card in a zone, look at all cards in that zone (even if it's a hidden
+/// zone) and find a card that matches the given description." Declining a "may search" does neither. Every implemented card with those words either asks first, or is listed in
+/// `MAY_SEARCH`. A new card failing here: put `may(...)` around its search if the whole ability is
+/// "you may search", else add its name to `MAY_SEARCH` (engine/bolt-core/src/game/w4c_bugs5.rs).
+#[test]
+fn every_may_search_card_can_be_declined() {
+    use bolt_core::game::w4c_bugs5::MAY_SEARCH;
+    // Asked with a question of their own (`Decision::TemptOffer`).
+    const OWN_QUESTION: &[&str] = &["Tempt with Discovery"];
+    let mut missing = Vec::new();
+    let mut seen = Vec::new();
+    for code in ["FDN", "TDM", "BLC", "CMD"] {
+        let s = set(code).unwrap();
+        for (k, o) in s.oracle.iter().enumerate() {
+            let c = s.card_number(k);
+            let faces = [
+                Some(&o.oracle_text),
+                o.omen.as_ref().map(|f| &f.oracle_text),
+                o.back.as_ref().map(|f| &f.oracle_text),
+                o.split.as_ref().map(|f| &f.oracle_text),
+            ];
+            let times: usize = faces
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|t| t.to_lowercase().matches("may search").count())
+                .sum();
+            if times == 0 || !s.is_supported(c) {
+                continue;
+            }
+            let name = o.name.as_str();
+            seen.push(name);
+            let listed = MAY_SEARCH.contains(&name) || OWN_QUESTION.contains(&name);
+            if !listed && asks_before_searching(&s.defs[c]) < times {
+                missing.push(format!("{code}: {name}"));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "not in MAY_SEARCH: {missing:#?}");
+    // A misspelled or renamed entry would do nothing.
+    for name in MAY_SEARCH {
+        assert!(
+            seen.contains(name),
+            "{name} is in MAY_SEARCH, but no such card may search"
+        );
+    }
+}
