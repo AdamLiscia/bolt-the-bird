@@ -1,0 +1,11 @@
+Merge note, core-w4-ones4
+
+1. Explosion of Riches is fixed only here (f9c7c970), though its card is lane ones2's. core-w4-ones2 (712ae27e)
+   and core-w4-ones3 (91da0503) still have the fault: if the player asked concedes, the players after them are
+   never offered a card. Don't land ones2 or ones3 without ones4, which contains both.
+   The fix: `W4cOnes2Effect::NextMayDraw`, `w4c_ones2_queue_may_draw` and `w4c_ones2_next_may_draw` in
+   engine/bolt-core/src/game/w4c_ones2.rs. Test: `explosion_of_riches_when_a_player_leaves`
+   (engine/bolt-cards/tests/w4_c_ones2.rs). In a conflict, keep this version.
+
+2. ones4 goes in after control (79a2f2a5), restrict2 (ff76a816) and type2 (8db8e04d), all contained in it.
+   A plain keep-both merge of effect.rs puts `LaneW4cType` into enum `W3cKEffect`; it belongs in `Effect`.
