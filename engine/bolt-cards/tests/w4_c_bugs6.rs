@@ -12,6 +12,16 @@
 //! - `has_base_subtype` in a static's count: no live count names a type a bestow card has, or Auras.
 //!   The same reading in costs does go wrong: see the bestow tests.
 //! - `YouAttackWithSubtype` counts tokens and `YouScryOrSurveil` fires on both: so say all live users.
+//! - `basic_only` for cards in graveyards: only Groundskeeper would need it, and it has no script.
+//! - `DelayedThisTurn` with lane C's events: its one user, Theoretical Duplication, turns
+//!   `w3cc.watch` on itself.
+//! - `MaySacrificeNonland` offers the source: Felothar says "a nonland permanent", so she may go too,
+//!   and nothing asks what was sacrificed.
+//! - `W3cHCount::ManaValueOfSlot` without X: its one user, Confiscation Coup, targets a permanent,
+//!   whose X is 0 (CR 202.3e).
+//! - `ReflexiveWithDiscardedManaValue` for a land: The Ancient One says "a card" (it mills 0).
+//! - The damaged player missing from two combat damage events: Bred for the Hunt and the live users
+//!   of the other don't ask; Fynn does, and `grpc_combat_hit` fills it in.
 #![allow(
     dead_code,
     unused_imports,
@@ -577,5 +587,129 @@ fn a_copy_of_unbreakable_formation_has_no_addendum() {
             );
             assert_eq!(g.power(bears), 3, "{copier}, {n} seats: one counter, not two");
         }
+    }
+}
+
+// ---------------------------------------------------------------- "whenever you sacrifice" looks back
+//
+// CR 603.10a: leaves-the-battlefield abilities look back in time, so a permanent sees itself and
+// everything sacrificed at the same time leave. `sacrificed` fires `YouSacrificeNontoken` only for
+// permanents still on the battlefield. (`w3ck_sacrificed`, Mayhem Devil's, adds the permanent's own,
+// but not the ones sacrificed after it in the same event.)
+
+#[test]
+fn skittering_precursor_sees_itself_sacrificed() {
+    // "Whenever you sacrifice a nontoken permanent, create a 0/1 colorless Eldrazi Spawn ..."
+    supported("Skittering Precursor");
+    supported("Village Rites");
+    let mut g = game2();
+    let precursor = put(&mut g, 0, "Skittering Precursor");
+    let rites = hand(&mut g, 0, "Village Rites"); // sacrifice a creature: draw two cards
+    let a = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| *a == Action::CastWith(rites, precursor) || *a == Action::Cast(rites))
+        .expect("Village Rites");
+    act(&mut g, a);
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        let own = Action::Pick(precursor);
+        if l.contains(&own) {
+            own
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(precursor).zone, Zone::Graveyard);
+    assert_eq!(tokens(&g, 0, "Eldrazi Spawn").len(), 1);
+}
+
+#[test]
+fn skittering_precursor_sees_what_is_sacrificed_with_it() {
+    // Living Death: "Each player ... sacrifices all creatures they control": all at once.
+    supported("Living Death");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let precursor = put(&mut g, 0, "Skittering Precursor");
+        let bears = [0, 1].map(|_| put(&mut g, 0, "Grizzly Bears")); // after it in battlefield order
+        put(&mut g, 1, "Grizzly Bears");
+        let death = hand(&mut g, 0, "Living Death");
+        cast_with(&mut g, death, first);
+        assert!(!alive(&g, precursor) && !alive(&g, bears[0]) && !alive(&g, bears[1]));
+        let spawn = tokens(&g, 0, "Eldrazi Spawn").len();
+        assert_eq!(spawn, 3, "{n} seats: itself and both Bears");
+    }
+}
+
+// ---------------------------------------------------------------- "can't block this turn"
+//
+// CR 611.2c: the set of objects is fixed as the effect begins only if it changes characteristics or
+// controllers. One that doesn't "modifies the rules of the game, so it can affect objects that
+// weren't affected when that continuous effect began". Sundering Eruption: "Creatures without flying
+// can't block this turn."
+
+/// Seat 0 casts Sundering Eruption on a land of the seat to be attacked.
+fn erupt(g: &mut Game) {
+    let name = "Sundering Eruption // Volcanic Fissure";
+    supported(name);
+    let land = named(g, attacked(g.n_players()), "Forest")[0];
+    let c = hand(g, 0, name);
+    cast_with(g, c, pick(vec![obj(land)]));
+    assert_eq!(g.obj(land).zone, Zone::Graveyard);
+}
+
+/// Seat 0 attacks with `attacker`; whether each of `blockers` may block it. The defending seat needs
+/// some creature that can.
+fn may_block(g: &mut Game, attacker: ObjId, blockers: &[ObjId]) -> Vec<bool> {
+    let q = attacked(g.n_players());
+    advance(g, |g| g.pending == Pending::DeclareAttackers(0));
+    if g.n_players() == 2 {
+        act(g, Action::Attack(attacker));
+    } else {
+        act(g, Action::AttackPlayer(attacker, q));
+    }
+    act(g, Action::FinishAttacks);
+    while g.pending != Pending::DeclareBlockers(q) {
+        assert!(matches!(g.step, Step::DeclareAttackers | Step::DeclareBlockers));
+        act(g, Action::PassPriority);
+    }
+    let l = g.legal_actions();
+    blockers
+        .iter()
+        .map(|&blocker| l.contains(&Action::Block { blocker, attacker }))
+        .collect()
+}
+
+#[test]
+fn a_creature_that_enters_after_sundering_eruption_cant_block() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = attacked(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let angel = put(&mut g, q, "Serra Angel");
+        let there = put(&mut g, q, "Aegis Turtle");
+        erupt(&mut g);
+        let late = put(&mut g, q, "Aegis Turtle");
+        let can = may_block(&mut g, bears, &[angel, there, late]);
+        assert_eq!(can, [true, false, false], "{n} seats: Angel, Turtle, late Turtle");
+    }
+}
+
+#[test]
+fn a_creature_that_gains_flying_after_sundering_eruption_can_block() {
+    // Hamato Guardian Stance: "Target creature gets +1/+3 and gains flying until end of turn."
+    supported("Hamato Guardian Stance");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = attacked(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let angel = put(&mut g, q, "Serra Angel");
+        let turtle = put(&mut g, q, "Aegis Turtle");
+        erupt(&mut g);
+        let stance = hand(&mut g, 0, "Hamato Guardian Stance");
+        cast_with(&mut g, stance, pick(vec![obj(turtle)]));
+        assert!(g.keywords(turtle).has(Keywords::FLYING));
+        let can = may_block(&mut g, bears, &[angel, turtle]);
+        assert_eq!(can, [true, true], "{n} seats: Angel, flying Turtle");
     }
 }
