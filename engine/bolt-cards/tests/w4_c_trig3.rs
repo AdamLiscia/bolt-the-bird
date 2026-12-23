@@ -448,7 +448,21 @@ fn ohran_viper_destroys_what_it_damages_at_end_of_combat() {
     let blocker = put(&mut g, 2, "Colossal Dreadmaw");
     let other = put(&mut g, 2, "Grizzly Bears");
     let before = cards(&g, 0);
-    fight(&mut g, 2, &[viper], &[(blocker, viper)], yes_or_first);
+    declare(&mut g, 2, &[viper]);
+    advance(&mut g, |g| g.pending == Pending::DeclareBlockers(2));
+    act(
+        &mut g,
+        Action::Block {
+            blocker,
+            attacker: viper,
+        },
+    );
+    act(&mut g, Action::FinishBlocks);
+    advance(&mut g, |g| {
+        g.step == Step::CombatDamage && g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+    assert!(alive(&g, blocker), "not before the end of combat");
+    advance(&mut g, |g| g.step == Step::Main2);
     assert!(!alive(&g, viper), "6 damage: it left before the end of combat");
     assert!(!alive(&g, blocker) && alive(&g, other));
     assert_eq!(cards(&g, 0), before);
@@ -493,7 +507,7 @@ fn mathas_pays_the_opponents_of_the_creatures_controller() {
     let bear = put(&mut g, 1, "Grizzly Bears");
     let mine = put(&mut g, 0, "Grizzly Bears");
     turn_of(&mut g, 4, 1); // through seat 0's end step: the only creature an opponent controls
-    assert_eq!(g.w4c_trig3.bounties, [(bear, g.obj(bear).zcc)]);
+    assert_eq!(g.counter_kinds_on(bear), [16], "a bounty counter");
     let before = hands(&g);
     let c = change(&mut g, |g| bolt(g, 1, obj(mine)));
     assert_eq!((c, hands(&g)), (vec![0; 4], before.clone()), "no bounty on it");
@@ -508,6 +522,7 @@ fn bounty_on(g: &mut Game, creature: ObjId) {
     let zcc = g.obj(creature).zcc;
     g.w4c_trig3.on = true;
     g.w4c_trig3.bounties.push((creature, zcc));
+    g.objects[creature.0 as usize].w4cdr_counters[1] += 1;
 }
 
 #[test]
@@ -830,4 +845,137 @@ fn we_ride_at_dawn_lets_creatures_pay_for_a_legendary_creature() {
         assert_eq!(g.legal_actions().contains(&Action::Cast(kokusho)), dawn);
         assert!(!g.legal_actions().contains(&Action::Cast(bear)));
     }
+}
+
+#[test]
+fn ohran_vipers_trigger_waits_for_nobody_who_has_left() {
+    // Seat 2's Viper blocks. CR 800.4d: a trigger of a player who has left "isn't put on the stack".
+    for leaves in [false, true] {
+        let mut g = multi(4);
+        let elemental = put(&mut g, 0, "Fire Elemental");
+        let viper = put(&mut g, 2, "Ohran Viper");
+        declare(&mut g, 2, &[elemental]);
+        advance(&mut g, |g| g.pending == Pending::DeclareBlockers(2));
+        act(
+            &mut g,
+            Action::Block {
+                blocker: viper,
+                attacker: elemental,
+            },
+        );
+        act(&mut g, Action::FinishBlocks);
+        advance(&mut g, |g| {
+            g.step == Step::CombatDamage && g.items.is_empty() && g.pending == Pending::Priority(0)
+        });
+        assert!(alive(&g, elemental));
+        if leaves {
+            g.players[2].life = 3;
+            bolt(&mut g, 0, SEAT2);
+        }
+        assert_eq!(g.has_left(2), leaves);
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(alive(&g, elemental), leaves);
+    }
+}
+
+#[test]
+fn varchild_makes_no_survivors_for_a_player_she_kills() {
+    // CR 800.4d: "If an object that would be owned by a player who has left the game would be created in
+    // any zone, it isn't created."
+    let mut g = multi(4);
+    let varchild = put(&mut g, 0, "Varchild, Betrayer of Kjeldor");
+    g.players[2].life = 3;
+    fight(&mut g, 2, &[varchild], &[], first);
+    assert!(g.has_left(2));
+    let survivors = |g: &Game| -> usize { (0..4).map(|p| tokens(g, p, "Survivor").len()).sum() };
+    assert_eq!(survivors(&g), 0);
+    let downfall = hand(&mut g, 0, "Hero's Downfall");
+    cast_with(&mut g, downfall, pick(vec![obj(varchild)]));
+    assert!(!alive(&g, varchild));
+    assert_eq!(survivors(&g), 0, "nor any to take");
+}
+
+#[test]
+fn varchild_takes_attacking_survivors_out_of_combat() {
+    // CR 506.4: "A permanent is removed from combat if ... its controller or protector changes".
+    let mut g = multi(4);
+    let varchild = put(&mut g, 0, "Varchild, Betrayer of Kjeldor");
+    fight(&mut g, 2, &[varchild], &[], first);
+    let survivors = tokens(&g, 2, "Survivor");
+    let bear = put(&mut g, 2, "Grizzly Bears");
+    turn_of(&mut g, 5, 2);
+    declare(&mut g, 3, &[survivors[0], survivors[1], bear]);
+    priority_to(&mut g, 0);
+    let downfall = hand(&mut g, 0, "Hero's Downfall");
+    cast_with(&mut g, downfall, pick(vec![obj(varchild)]));
+    assert_eq!(tokens(&g, 0, "Survivor").len(), 3);
+    assert_eq!(g.combat.as_ref().map(|c| c.attackers.clone()), Some(vec![bear]));
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(g.players[3].life, 38, "only the Bears");
+}
+
+#[test]
+fn szadeks_damage_is_prevented_before_it_mills() {
+    // The damaged player orders the effects (CR 616.1): prevention first leaves less to mill. Seat 3's
+    // Gisela would double damage to seat 2.
+    for doubled in [false, true] {
+        let mut g = multi(4);
+        let szadek = put(&mut g, 0, "Szadek, Lord of Secrets");
+        put(&mut g, 2, "Gisela, Blade of Goldnight");
+        if doubled {
+            put(&mut g, 3, "Gisela, Blade of Goldnight");
+        }
+        let before = g.players[2].graveyard.len();
+        let c = change(&mut g, |g| fight(g, 2, &[szadek], &[], first));
+        assert_eq!(c, [0; 4]);
+        assert_eq!(counters(&g, szadek), 2, "half of 5, rounded up, is prevented");
+        assert_eq!(g.players[2].graveyard.len() - before, 2);
+    }
+}
+
+#[test]
+fn a_bounty_ends_with_its_counter() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Mathas, Fiend Seeker");
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    turn_of(&mut g, 4, 1);
+    let hexmage = put(&mut g, 1, "Vampire Hexmage");
+    act(&mut g, Action::Activate(hexmage, 0));
+    run(&mut g, pick(vec![obj(bear)]));
+    assert!(g.counter_kinds_on(bear).is_empty());
+    let before = hands(&g);
+    let c = change(&mut g, |g| bolt(g, 1, obj(bear)));
+    assert!(!alive(&g, bear));
+    assert_eq!((c, hands(&g)), (vec![0; 4], before));
+}
+
+#[test]
+fn awaken_the_sky_tyrant_asks_who_last_controlled_a_source() {
+    // CR 608.2h: a source that has left is as it last was.
+    for taken in [false, true] {
+        let mut g = multi(4);
+        let tyrant = put(&mut g, 2, "Awaken the Sky Tyrant");
+        let niv = put(&mut g, 0, "Niv-Mizzet, Dracogenius");
+        act(&mut g, Action::Activate(niv, 0));
+        while matches!(g.pending, Pending::ChooseTarget(_)) {
+            act(&mut g, Action::Target(SEAT2));
+        }
+        // It dies before its ability resolves; `taken`: under seat 2's control by then.
+        if taken {
+            g.objects[niv.0 as usize].controller = 2;
+        }
+        g.objects[niv.0 as usize].damage = 5;
+        settle(&mut g);
+        assert!(!alive(&g, niv));
+        assert_eq!(g.players[2].life, 39);
+        assert_eq!(alive(&g, tyrant), taken, "your own source, if it was yours");
+    }
+    // Stolen by seat 0 and sacrificed as the cost: seat 2's card again, but seat 0's damage.
+    let mut g = multi(4);
+    let tyrant = put(&mut g, 2, "Awaken the Sky Tyrant");
+    let fanatic = put(&mut g, 2, "Mogg Fanatic");
+    g.objects[fanatic.0 as usize].controller = 0;
+    act(&mut g, Action::Activate(fanatic, 0));
+    run(&mut g, pick(vec![SEAT2]));
+    assert!(!alive(&g, tyrant));
 }
