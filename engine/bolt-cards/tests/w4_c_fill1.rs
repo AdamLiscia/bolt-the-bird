@@ -594,7 +594,30 @@ fn a_stolen_jeskai_infiltrator_keeps_its_id() {
             assert_eq!(g.obj(monk).def, cid("Jeskai Infiltrator"));
             assert_eq!(g.obj(top).def, cid("Serra Angel"));
             assert_eq!((g.obj(monk).owner, g.obj(top).owner), (n - 1, 0));
+            for c in [monk, top] {
+                assert_eq!((g.obj(c).zone, g.obj(c).controller), (Zone::Battlefield, 0));
+            }
         }
+    }
+}
+
+/// A token is no card, so it can't be manifested (CR 701.40a manifests cards): only the library's top
+/// card is.
+#[test]
+fn a_token_jeskai_infiltrator_manifests_only_the_top_card() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let monk = put(&mut g, 0, "Jeskai Infiltrator");
+        cast(&mut g, 0, "Cackling Counterpart", vec![on(monk)]);
+        let copies = tokens(&g, 0, "Jeskai Infiltrator");
+        assert_eq!(copies.len(), 1);
+        g.objects[copies[0].0 as usize].since_turn = 0;
+        let top = library(&mut g, 0, "Serra Angel");
+        fight(&mut g, aim(n), &copies, &[], first);
+        assert_eq!(face_downs(&g, 0), vec![top], "{n} seats");
+        assert_eq!(g.obj(top).def, cid("Serra Angel"));
+        assert!(!alive(&g, copies[0]), "exiled");
+        assert!(alive(&g, monk) && !g.obj(monk).face_down, "it dealt no damage");
     }
 }
 
@@ -667,6 +690,37 @@ fn demonic_covenant_ignores_other_creatures() {
     declare(&mut g, 1, &[bear]);
     settle(&mut g);
     assert_eq!(marks(&g), before);
+}
+
+/// "Attack a player": a Demon attacking a planeswalker doesn't count (CR 508.3a).
+#[test]
+fn demonic_covenant_ignores_attacks_on_planeswalkers() {
+    for n in [2, 4] {
+        let q = aim(n);
+        for other_attacks_the_player in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Demonic Covenant");
+            let one = put(&mut g, 0, "Bloodcrusher of Khorne");
+            let two = put(&mut g, 0, "Griselbrand");
+            let jace = walker(&mut g, q, "Jace Beleren", 3);
+            let before = marks(&g);
+            advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+            act(&mut g, Action::AttackPlaneswalker(one, jace));
+            if other_attacks_the_player {
+                let at = if n > 2 {
+                    Action::AttackPlayer(two, q)
+                } else {
+                    Action::Attack(two)
+                };
+                act(&mut g, at);
+            }
+            act(&mut g, Action::FinishAttacks);
+            settle(&mut g);
+            let k = usize::from(other_attacks_the_player);
+            assert_eq!(marks(&g)[0], (before[0].0 - k as i32, before[0].1 + k));
+            assert_eq!(marks(&g)[1..], before[1..]);
+        }
+    }
 }
 
 /// Seat 0's end step with these two cards milled: whether the enchantment is still there.
@@ -965,7 +1019,7 @@ fn odric_shares_every_keyword_on_his_list() {
         let bear = put(&mut g, 0, "Grizzly Bears");
         for c in [
             "Zetalpa, Primal Dawn",
-            "Ball Lightning",
+            "Goblin Chieftain",
             "Invisible Stalker",
             "Vampire of the Dire Moon",
             "Skyraker Giant",
@@ -1009,21 +1063,27 @@ fn odric_shares_only_what_yours_have_as_it_resolves() {
     assert_eq!(shared(&g, bear), want);
 }
 
-/// Skulk (CR 702.118b): "a creature with skulk can't be blocked by creatures with greater power",
-/// printed or given by another permanent's rule.
+/// Skulk (CR 702.118b): "a creature with skulk can't be blocked by creatures with greater power". One
+/// creature has it: printed (Cybermat, Forgotten Creation: the engine keeps it in two ways) or given to it
+/// until end of turn, as The Master, Mesmerist gives it.
 #[test]
 fn odric_shares_skulk() {
     for n in [2, 4] {
         for (source, skulks) in [
             ("Cybermat", true),
             ("Forgotten Creation", true),
+            ("Llanowar Elves", true), // given it
             ("Llanowar Elves", false),
         ] {
             let q = aim(n);
             let mut g = multi(n);
             put(&mut g, 0, "Odric, Lunarch Marshal");
             let bear = put(&mut g, 0, "Grizzly Bears");
-            put(&mut g, 0, source);
+            let other = put(&mut g, 0, source);
+            if source == "Llanowar Elves" && skulks {
+                let given = (other, g.obj(other).zcc, g.turn);
+                g.w4c_dmgtrig2.skulk.push(given);
+            }
             let big = put(&mut g, q, "Skyraker Giant"); // 4/3
             let small = put(&mut g, q, "Grizzly Bears");
             declare(&mut g, q, &[bear]);
