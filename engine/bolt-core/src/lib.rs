@@ -107,6 +107,10 @@ pub use game::w4c_fromexile::{
     W4cFromexileAsk, W4cFromexileEffect, W4cFromexileExt, W4cFromexileIf, W4cFromexileTargets,
     W4cFromexileWhen,
 };
+pub use game::w4c_p1::{
+    W4cP1Amount, W4cP1Ask, W4cP1Effect, W4cP1Event, W4cP1Group, W4cP1Return, W4cP1Was, W4cP1When, W4cP1Who,
+    W4cP1Whose,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

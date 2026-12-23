@@ -4187,6 +4187,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Cards push 4, core lane fromexile (game/w4c_fromexile.rs).
     LaneW4cFromexile(crate::game::w4c_fromexile::W4cFromexileEffect),
+    /// Push 4 core, lane p1 (game/w4c_p1.rs).
+    LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5569,6 +5571,8 @@ pub enum Condition {
     W3cHLessThan(W3cHCount, i32),
     /// Core lane fromexile (game/w4c_fromexile.rs).
     W4cFromexile(crate::game::w4c_fromexile::W4cFromexileIf),
+    /// Push 4 core, lane p1: a creature died under an opponent's control this turn.
+    W4cP1CreatureDiedUnderOpponent,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6637,6 +6641,8 @@ pub enum When {
     W3cH(W3cHWhen),
     /// Core lane fromexile's triggers (game/w4c_fromexile.rs).
     W4cFromexile(crate::game::w4c_fromexile::W4cFromexileWhen),
+    /// Push 4 core, lane p1: a permanent dying or leaving, as it last was (game/w4c_p1.rs).
+    LaneW4cP1(crate::game::w4c_p1::W4cP1When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
