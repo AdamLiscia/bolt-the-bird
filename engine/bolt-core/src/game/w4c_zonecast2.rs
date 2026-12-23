@@ -91,6 +91,9 @@ pub enum W4zc2Cards {
     /// A land card (to play), or a noncreature card (to cast).
     LandOrNoncreature,
     ArtifactInstantOrSorcery,
+    ArtifactOrHuman,
+    /// One with a card type in this set (`nonland_types`' bits).
+    OfTypes(u8),
 }
 
 /// What `LpPbWhy::W4cZonecast2` asks: `Pick` a card, or `Yes` or `No`.
@@ -314,6 +317,8 @@ pub struct W4cZonecast2State {
     ask: Option<Ask>,
     /// Spells of the lane's cards cast from hand: (the card, its zone-change count as the permanent).
     from_hand: Vec<(ObjId, u32)>,
+    /// The card last cast, if it was as its other half (Adventure, Omen, right half or door).
+    half: Option<ObjId>,
     /// Copies of cards that cost this much generic mana rather than their mana cost.
     priced: Vec<(ObjId, u8)>,
     /// Who last attacked with a commander, and the turn.
@@ -350,6 +355,17 @@ pub(super) fn any_color_cost(mut cost: ManaCost) -> ManaCost {
     cost.hybrid = [0; 10];
     cost.twobrid = [0; 5];
     cost
+}
+
+/// Whether a card's other half or its back, with these types, is one of these cards.
+pub(super) fn w4zc2_is(cards: W4zc2Cards, t: Types, subtypes: &[String]) -> bool {
+    match cards {
+        W4zc2Cards::LandMilledThisTurn | W4zc2Cards::SurveilledThisTurn => false, // about the card
+        W4zc2Cards::LandOrNoncreature => !t.creature,
+        W4zc2Cards::ArtifactInstantOrSorcery => t.artifact || t.instant || t.sorcery,
+        W4zc2Cards::ArtifactOrHuman => t.artifact || subtypes.iter().any(|s| s == "Human"),
+        W4zc2Cards::OfTypes(set) => nonland_types(t) & set != 0,
+    }
 }
 
 /// The nonland card types of a card, a bit each. Kindred isn't kept by the loader, so it isn't one.
@@ -438,9 +454,9 @@ impl Game {
             }
             W4cZonecast2Effect::CastFromHandFreeIfX { at_least, sub } => {
                 if item.x >= at_least {
-                    let mut cards = self.w4zc2_nonland(&self.players[p].hand);
-                    cards.retain(|&c| self.has_subtype(c, sub));
-                    self.w4zc2_open(p, cards, true, Kind::Plain);
+                    let limit = FreeLimit::spells(W3cECards::Subtype(sub)); // "a Hero spell"
+                    let cards = self.w4zc2_castable(&self.players[p].hand, limit);
+                    self.w4zc2_open(p, cards, true, limit, Kind::Plain);
                 }
             }
             W4cZonecast2Effect::ExileInstantOrSorceryFromEachGraveyard => {
@@ -462,7 +478,7 @@ impl Game {
                 }
                 let (_, card) = self.w3ce_exile_until_nonland(p);
                 let cards = card.into_iter().collect();
-                self.w4zc2_open(p, cards, true, Kind::Energy);
+                self.w4zc2_open(p, cards, true, FreeLimit::ANY, Kind::Energy); // "that card"
             }
             W4cZonecast2Effect::ExileCastCopyFor { slot, generic } => {
                 let card = Game::slot_object(item, legal, slot);
@@ -477,7 +493,7 @@ impl Game {
                 let copy = self.add_card(p, def, Zone::Exile);
                 self.obj_mut(copy).card_copy = true;
                 self.w4zc2.priced = vec![(copy, generic)];
-                self.w4zc2_open(p, vec![copy], true, Kind::Plain);
+                self.w4zc2_open(p, vec![copy], true, FreeLimit::ANY, Kind::Plain);
             }
             W4cZonecast2Effect::ExileUntilNonlandFreeUpToPower => {
                 let zcc = item.source_zcc.unwrap_or(self.obj(src).zcc);
@@ -489,15 +505,18 @@ impl Game {
                 };
                 let (exiled, card) = self.w3ce_exile_until_nonland(p);
                 let mut cards: Vec<ObjId> = card.into_iter().collect();
-                cards.retain(|&c| self.def_of(c).cost.mana_value() as i32 <= power);
-                self.w3ce_offer(p, (src, zcc), cards, exiled);
+                // "If it's a spell with mana value less than or equal to Ryan's power".
+                let limit = FreeLimit::new(power.max(0) as u32, W3cECards::Any);
+                cards.retain(|&c| power >= 0 && self.w4fc_any(c, limit));
+                self.w3ce_offer(p, (src, zcc), cards.clone(), exiled);
+                self.w4fc_allow(&cards, limit);
             }
             W4cZonecast2Effect::EachPlayerMillsCastOneOfEach => {
                 let (mut cards, mut whose) = (Vec::new(), Vec::new());
                 let seats: Vec<PlayerId> = self.seats().collect();
                 for q in seats {
                     let milled = self.mill(q, item.amount.max(0) as usize);
-                    for c in self.w4zc2_nonland(&milled) {
+                    for c in self.w4zc2_castable(&milled, FreeLimit::ANY) {
                         // A public zone it went to instead counts too (CR 400.7j).
                         if matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile) {
                             cards.push(c);
@@ -505,23 +524,26 @@ impl Game {
                         }
                     }
                 }
-                self.w4zc2_open(p, cards, false, Kind::OnePerPlayer(whose));
+                let kind = Kind::OnePerPlayer(whose); // "a card that player milled"
+                self.w4zc2_open(p, cards, false, FreeLimit::ANY, kind);
             }
             W4cZonecast2Effect::PlayTopFreeOrExile => {
                 let top = self.players[p].library.last().copied();
-                self.w4zc2_open(p, top.into_iter().collect(), true, Kind::PlayOrExile);
+                let top = top.into_iter().collect(); // "that card"
+                self.w4zc2_open(p, top, true, FreeLimit::ANY, Kind::PlayOrExile);
             }
             W4cZonecast2Effect::TargetCastsFreeYouCopyOrDraw { slot } => {
                 let q = match item.targets.get(slot as usize) {
                     Some(&Chosen::Player(q)) if legal[slot as usize] => q,
                     _ => return,
                 };
-                let cards = self.w4zc2_nonland(&self.players[q].hand);
+                let cards = self.w4zc2_castable(&self.players[q].hand, FreeLimit::ANY); // "a spell"
                 if cards.is_empty() {
                     let draw = Effect::Draw { who: Who::You, n: 1 };
                     return self.run_effect(item, legal, draw);
                 }
-                self.w4zc2_open(q, cards, true, Kind::CopyOrDraw(Box::new(item.clone())));
+                let kind = Kind::CopyOrDraw(Box::new(item.clone()));
+                self.w4zc2_open(q, cards, true, FreeLimit::ANY, kind);
             }
             W4cZonecast2Effect::ExilePerTokenNamePlayOnCommanderTurns => {
                 let mut names: Vec<&str> = self
@@ -582,8 +604,8 @@ impl Game {
             }
             W4cZonecast2Effect::CastFromDamagedPlayersHand => {
                 let q = self.damaged_player(item);
-                let cards = self.w4zc2_nonland(&self.players[q].hand);
-                self.w4zc2_open(p, cards, true, Kind::Plain);
+                let cards = self.w4zc2_castable(&self.players[q].hand, FreeLimit::ANY); // "a spell"
+                self.w4zc2_open(p, cards, true, FreeLimit::ANY, Kind::Plain);
             }
             W4cZonecast2Effect::TargetExilesUntilNonlandToCastFree { slot } => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
@@ -605,8 +627,8 @@ impl Game {
                 let cards = self.w4zc2_exiled_with(src, zcc);
                 if !cards.is_empty() {
                     let card = cards[self.rng.below(cards.len())];
-                    let cards = self.w4zc2_nonland(&[card]);
-                    self.w4zc2_open(p, cards, true, Kind::Plain);
+                    let cards = self.w4zc2_castable(&[card], FreeLimit::ANY); // "cast it"
+                    self.w4zc2_open(p, cards, true, FreeLimit::ANY, Kind::Plain);
                 }
             }
             W4cZonecast2Effect::ExileUntilLegendaryPlayWhileSourceRemains => {
@@ -676,13 +698,14 @@ impl Game {
                     if self.def_of(c).types.land {
                         self.move_to_under(c, q);
                     } else {
-                        self.w4zc2_open(q, vec![c], true, Kind::Plain);
+                        self.w4zc2_open(q, vec![c], true, FreeLimit::ANY, Kind::Plain);
                     }
                 }
             }
             W4cZonecast2Effect::ExileUntilNonlandCastFree => {
                 let (_, card) = self.w3ce_exile_until_nonland(p);
-                self.w4zc2_open(p, card.into_iter().collect(), true, Kind::Plain);
+                let cards = card.into_iter().collect(); // "that card"
+                self.w4zc2_open(p, cards, true, FreeLimit::ANY, Kind::Plain);
             }
             W4cZonecast2Effect::VillainousDiscardOrCastFree => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(0)) {
@@ -816,8 +839,8 @@ impl Game {
                 }
             }
             (&mut Ask::Villainous { caster }, Action::No) => {
-                let cards = self.w4zc2_nonland(&self.players[caster].hand);
-                self.w4zc2_open(caster, cards, true, Kind::Plain);
+                let cards = self.w4zc2_castable(&self.players[caster].hand, FreeLimit::ANY); // "a spell"
+                self.w4zc2_open(caster, cards, true, FreeLimit::ANY, Kind::Plain);
             }
             (
                 Ask::Doctors {
@@ -908,20 +931,23 @@ impl Game {
 
     // ----- Casts during a resolution -----
 
-    fn w4zc2_nonland(&self, cards: &[ObjId]) -> Vec<ObjId> {
-        let nonland = |&c: &ObjId| !self.def_of(c).types.land;
-        cards.iter().copied().filter(nonland).collect()
+    /// Those with a half or a face that can be cast as a spell within `limit`.
+    fn w4zc2_castable(&self, cards: &[ObjId], limit: FreeLimit) -> Vec<ObjId> {
+        let fits = |&c: &ObjId| self.w4fc_any(c, limit);
+        cards.iter().copied().filter(fits).collect()
     }
 
     /// As the ability resolves, `p` may cast these cards without paying their mana costs: `one` of
-    /// them, or as `kind` says. The window opens once the ability's effects are done.
-    fn w4zc2_open(&mut self, p: PlayerId, cards: Vec<ObjId>, one: bool, kind: Kind) {
+    /// them, or as `kind` says, as anything within `limit` (game/w4c_freecast.rs). The window opens
+    /// once the ability's effects are done.
+    fn w4zc2_open(&mut self, p: PlayerId, cards: Vec<ObjId>, one: bool, limit: FreeLimit, kind: Kind) {
         if cards.is_empty() {
             return;
         }
         for &c in &cards {
             self.obj_mut(c).cast_free = true;
         }
+        self.w4fc_allow(&cards, limit);
         self.w4zc2.open = Some(Open {
             player: p,
             cards: cards.iter().map(|&c| (c, self.obj(c).zcc)).collect(),
@@ -974,6 +1000,7 @@ impl Game {
                 | Action::CastWith(c, _)
                 | Action::CastModal(c, _)
                 | Action::CastX(c, _)
+                | Action::CastOmen(c)
                 | Action::PlayLand(c) => c,
                 _ => return true,
             };
@@ -981,7 +1008,7 @@ impl Game {
                 return false; // it moved: another object now (CR 400.7)
             };
             match &w.kind {
-                Kind::Energy => self.players[p].energy >= self.def_of(c).cost.mana_value(),
+                Kind::Energy => self.players[p].energy >= self.w4zc2_action_mv(a, c),
                 Kind::OnePerPlayer(whose) => {
                     let used = |x: &ObjId| w.cards.iter().position(|e| e.0 == *x).map(|i| whose[i]);
                     !w.cast.iter().any(|x| used(x) == Some(whose[k]))
@@ -991,11 +1018,50 @@ impl Game {
         });
     }
 
-    /// `p` casts the card, still where it was: noted if it's from the open window, and its energy
-    /// paid.
-    pub(super) fn w4zc2_window_cast(&mut self, p: PlayerId, card: ObjId) {
+    /// The mana value of the spell this action makes of `c`: its half's or its back's own (CR 709.3b,
+    /// 712.8c, 716.3a).
+    fn w4zc2_action_mv(&self, a: &Action, c: ObjId) -> u32 {
+        let d = self.def_of(c);
+        let back = self.defs[self.obj(c).def].back.as_ref();
+        match (a, &d.omen, back) {
+            (Action::CastOmen(_), Some(o), _) => o.cost.mana_value(),
+            (Action::CastModal(_, 1), _, Some(b)) if self.casts_back_face(c) => b.cost.mana_value(),
+            _ => d.subsystems.left_cost.unwrap_or(d.cost).mana_value(),
+        }
+    }
+
+    /// The mana value, X aside, of the spell the card was just cast as.
+    pub(super) fn w4zc2_spell_mv(&self, card: ObjId) -> u32 {
+        let d = self.def_of(card);
+        match &d.omen {
+            Some(o) if self.w4zc2.half == Some(card) => o.cost.mana_value(),
+            _ => d.subsystems.left_cost.unwrap_or(d.cost).mana_value(),
+        }
+    }
+
+    /// Cast this way, half of the card `c` costs life rather than its mana cost (CR 118.9), so X is 0.
+    pub(super) fn w4zc2_life_instead(&self, c: ObjId, mode: CastMode) -> bool {
+        let half = mode.mode == Some(OMEN_MODE) || self.def_of(c).subsystems.left_cost.is_some();
+        half && mode.x == 0
+            && !mode.alt
+            && !mode.flashback
+            && self.w3ce_way_on(c).is_some_and(|w| w.life_for_mana)
+    }
+
+    /// A copy of a spell cast as an Adventure, an Omen or a split card's right half: an instant or
+    /// sorcery, whatever the card's front is. A Room's door is a permanent spell.
+    pub(super) fn w4zc2_copied_half(&self, item: &StackItem) -> bool {
+        item.kind == StackKind::SpellCopy
+            && item.mode == Some(OMEN_MODE)
+            && !self.def_of(item.source).zones.room
+    }
+
+    /// `p` casts the card, still where it was, as `mode` says: noted if it's from the open window, and
+    /// its energy paid.
+    pub(super) fn w4zc2_window_cast(&mut self, p: PlayerId, card: ObjId, mode: Option<u8>) {
+        self.w4zc2.half = (mode == Some(OMEN_MODE)).then_some(card);
         let zcc = self.obj(card).zcc;
-        let mana_value = self.def_of(card).cost.mana_value();
+        let mana_value = self.w4zc2_spell_mv(card);
         let open = self.w4zc2.open.as_mut();
         let Some(w) = open.filter(|w| w.player == p && w.cards.contains(&(card, zcc))) else {
             return;
@@ -1119,7 +1185,16 @@ impl Game {
         mv: u32,
     ) {
         let turn = self.turn;
-        self.w4zc2_cast_from_exile(p, card, mv);
+        let types = match &self.def_of(card).omen {
+            // A split card's right half, whatever the left one is (CR 709.3b).
+            Some(o) if self.w4zc2.half == Some(card) && !self.def_of(card).zones.room => Types {
+                instant: o.instant,
+                sorcery: !o.instant,
+                ..Types::default()
+            },
+            _ => types,
+        };
+        self.w4zc2_cast_from_exile(p, card, types, mv);
         let o = self.obj(card);
         if o.from_hand && (types.instant || types.sorcery) {
             for x in self.battlefield.clone() {
@@ -1172,7 +1247,7 @@ impl Game {
     }
 
     /// `p` cast the spell from exile: what this lane keeps about the exiled card.
-    fn w4zc2_cast_from_exile(&mut self, p: PlayerId, card: ObjId, mv: u32) {
+    fn w4zc2_cast_from_exile(&mut self, p: PlayerId, card: ObjId, types: Types, mv: u32) {
         let o = self.obj(card);
         if !o.from_exile {
             return;
@@ -1180,7 +1255,7 @@ impl Game {
         let (turn, zcc, owner) = (self.turn, o.zcc.saturating_sub(1), o.owner);
         self.links.retain(|e| e.2 != card); // nothing for Hostage Taker to give back any more
         let batches = &self.w4zc2.batches;
-        let types = nonland_types(self.def_of(card).types);
+        let types = nonland_types(types);
         let mut by_type = std::mem::take(&mut self.w4zc2.by_type);
         for e in &mut by_type {
             if batches.contains(&(e.0, card, zcc, turn)) {
@@ -1352,32 +1427,74 @@ impl Game {
             W4zc2From::Batch(n) => {
                 let batch = self.w4zc2.batches.iter().filter(|e| e.0 == n);
                 let mut cards: Vec<ObjId> = batch.filter(|e| there(e.1, e.2)).map(|e| e.1).collect();
-                if let Some(e) = self.w4zc2.by_type.iter().find(|e| e.0 == n) {
-                    // A card with more than one type counts for whichever leaves the others most room.
-                    cards.retain(|&c| {
-                        let mut all = e.2.clone();
-                        all.push(nonland_types(self.def_of(c).types));
-                        one_for_each_type(&all, 0)
-                    });
+                if let Some(limit) = self.w4zc2_types_left(n) {
+                    cards.retain(|&c| self.w4fc_any(c, limit));
                 }
                 cards
             }
             W4zc2From::QuestGraveyard => {
-                let quest = src.map_or(0, |(x, _)| self.obj(x).quest) as i64;
-                let fits = |&c: &ObjId| {
-                    let d = self.def_of(c);
-                    (d.types.artifact || self.has_subtype(c, "Human")) && d.cost.mana_value() as i64 <= quest
-                };
-                self.players[p].graveyard.iter().copied().filter(fits).collect()
+                let limit = self.w4zc2_quest_limit(src);
+                self.w4zc2_castable(&self.players[p].graveyard, limit)
             }
             W4zc2From::PlayableFromExile => {
                 let may = |&c: &ObjId| {
                     let play = self.obj(c).playable;
                     play.is_some_and(|(q, until)| q == p && self.turn <= until) || self.w3ce_permits(p, c)
                 };
-                self.exile.iter().copied().filter(may).collect()
+                // As a creature spell, by what that permission lets be cast ("noncreature spells").
+                let back = |c: ObjId| self.defs[self.obj(c).def].back.as_ref();
+                let creature = |c: &ObjId| {
+                    self.def_of(*c).types.creature && self.w4fc_ok(*c, FreeFace::Front)
+                        || back(*c).is_some_and(|b| b.types.creature) && self.w4fc_ok(*c, FreeFace::Back)
+                };
+                self.exile.iter().copied().filter(may).filter(creature).collect()
             }
         }
+    }
+
+    /// What a card may be cast as with one of this lane's ways, where `W3cEWay::cards` doesn't say it all
+    /// or the way is an alternative cost for spells, not for cards: checked against the half or face
+    /// being cast (game/w4c_freecast.rs). `None`: as lane E has it.
+    pub(super) fn w4zc2_way_limit(
+        &self,
+        p: PlayerId,
+        way: &W3cEWay,
+        src: Option<(ObjId, u32)>,
+    ) -> Option<FreeLimit> {
+        let mut limit = match way.from {
+            // "An artifact or Human spell with mana value less than or equal to ..." (Arcade Gannon)
+            W3cEFrom::W4zc2(W4zc2From::QuestGraveyard) => return Some(self.w4zc2_quest_limit(src)),
+            _ if !way.free && !way.life_for_mana => return None,
+            // "For each nonland card type, a spell of that type" (Aminatou's Augury)
+            W3cEFrom::W4zc2(W4zc2From::Batch(n)) => self.w4zc2_types_left(n).unwrap_or(FreeLimit::ANY),
+            _ => match way.cards {
+                // About the card where it is, not the spell.
+                W3cECards::W4zc2(W4zc2Cards::SurveilledThisTurn) => FreeLimit::ANY,
+                cards => FreeLimit::spells(cards), // "a creature spell" (Tlincalli Hunter)
+            },
+        };
+        if way.life_for_mana {
+            limit.max_mv = (self.players[p].life - way.life).max(0) as u32; // CR 119.4
+        }
+        Some(limit)
+    }
+
+    fn w4zc2_quest_limit(&self, src: Option<(ObjId, u32)>) -> FreeLimit {
+        let quest = src.map_or(0, |(x, _)| self.obj(x).quest) as i64;
+        FreeLimit::new(quest.max(0) as u32, W3cECards::W4zc2(W4zc2Cards::ArtifactOrHuman))
+    }
+
+    /// For a batch with one spell for each nonland card type, spells of the types still free. A spell with
+    /// more than one type counts for whichever leaves the others most room.
+    fn w4zc2_types_left(&self, n: u32) -> Option<FreeLimit> {
+        let cast = &self.w4zc2.by_type.iter().find(|e| e.0 == n)?.2;
+        let free = |t: &u8| {
+            let mut all = cast.clone();
+            all.push(*t);
+            one_for_each_type(&all, 0)
+        };
+        let left = (0..7).map(|k| 1u8 << k).filter(free).sum();
+        Some(FreeLimit::spells(W3cECards::W4zc2(W4zc2Cards::OfTypes(left))))
     }
 
     /// Whether the card is one of these.
@@ -1389,6 +1506,8 @@ impl Game {
             W4zc2Cards::SurveilledThisTurn => self.w4zc2.surveilled.contains(&(c, o.zcc, self.turn)),
             W4zc2Cards::LandOrNoncreature => t.land || !t.creature,
             W4zc2Cards::ArtifactInstantOrSorcery => t.artifact || t.instant || t.sorcery,
+            W4zc2Cards::ArtifactOrHuman => t.artifact || self.has_subtype(c, "Human"),
+            W4zc2Cards::OfTypes(set) => nonland_types(t) & set != 0,
         }
     }
 

@@ -2379,3 +2379,225 @@ fn aminatous_augury_never_fixes_which_type_a_spell_was_cast_as() {
         assert!(offered(&g).is_empty(), "after {}", g.def_of(second).name);
     }
 }
+
+// ----- The other half or face of a card (game/w4c_freecast.rs) -----
+
+const KNIGHT: &str = "Foulmire Knight // Profane Insight"; // {B} creature; {2}{B} instant: draw, lose 1 life
+const HALVAR: &str = "Halvar, God of Battle // Sword of the Realms"; // {2}{W}{W}; {1}{W} Equipment
+
+/// The casts offered now, in the order of `want` where they're the same.
+fn assert_offered(g: &Game, want: &[Action]) {
+    let mut casts = g.legal_actions();
+    casts.retain(|a| *a != Action::PassPriority);
+    assert_eq!(casts.len(), want.len(), "{casts:?}");
+    assert!(want.iter().all(|a| casts.contains(a)), "{casts:?}");
+}
+
+/// "A spell from their hand": the Adventure too. The copy is of the Adventure: no creature token.
+#[test]
+fn trois_opponent_can_cast_an_adventure_and_she_copies_that() {
+    let mut g = multi(4);
+    let knight = hand(&mut g, 0, KNIGHT);
+    let before = life(&g);
+    troi(&mut g);
+    assert_eq!(g.pending, Pending::FreeCast(0));
+    assert_offered(&g, &[Action::Cast(knight), Action::CastOmen(knight)]);
+    let mut creature = g.clone();
+    act(&mut g, Action::CastOmen(knight));
+    settle(&mut g);
+    assert_eq!(life(&g), [before[0] - 1, before[1] - 1, before[2], before[3]]);
+    assert_eq!((hand_len(&g, 0), hand_len(&g, 1)), (1, 1), "one from each spell");
+    assert_eq!(zone(&g, knight), Zone::Exile);
+    assert!(can(&g, Action::Cast(knight)), "on an adventure");
+    assert!((0..4).all(|p| g.permanents(p).all(|x| !g.is_token(x))));
+    assert_eq!(tapped_lands(&g, 0), 0);
+
+    act(&mut creature, Action::Cast(knight));
+    settle(&mut creature);
+    assert_eq!(zone(&creature, knight), Zone::Battlefield);
+    let copies = creature.permanents(1).filter(|&x| creature.is_token(x)).count();
+    assert_eq!((copies, hand_len(&creature, 1)), (1, 0));
+}
+
+/// Either half of a split card, and a modal card's back.
+#[test]
+fn trois_opponent_can_cast_a_right_half_or_a_back_face() {
+    let mut g = multi(4);
+    let fire = hand(&mut g, 0, "Fire // Ice");
+    let halvar = hand(&mut g, 0, HALVAR);
+    let commit = hand(&mut g, 0, "Commit // Memory"); // an aftermath half: from a graveyard only
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let elves = put(&mut g, 3, "Llanowar Elves");
+    troi(&mut g);
+    let casts = g.legal_actions();
+    for a in [
+        Action::CastOmen(fire),
+        Action::Cast(halvar),
+        Action::CastModal(halvar, 1),
+    ] {
+        assert!(casts.contains(&a), "{a:?} not in {casts:?}");
+    }
+    assert!(!casts.contains(&Action::CastOmen(commit)));
+    let mut sword = g.clone();
+    act(&mut g, Action::CastOmen(fire));
+    act(&mut g, Action::Target(Target::Object(bears)));
+    assert_eq!(g.pending, Pending::ChooseTarget(1), "Troi's player aims the copy");
+    act(&mut g, Action::Target(Target::Object(elves)));
+    settle(&mut g);
+    assert!(g.obj(bears).tapped && g.obj(elves).tapped);
+    assert_eq!((hand_len(&g, 0), hand_len(&g, 1)), (3, 1));
+    assert_eq!(zone(&g, fire), Zone::Graveyard);
+
+    act(&mut sword, Action::CastModal(halvar, 1));
+    settle(&mut sword);
+    assert_eq!(zone(&sword, halvar), Zone::Battlefield);
+    assert_eq!(sword.def_of(halvar).name, "Sword of the Realms");
+    assert_eq!(tapped_lands(&sword, 0), 0);
+}
+
+/// "If it's a spell with mana value less than or equal to Ryan's power" (2): the half or face cast.
+#[test]
+fn ryan_sinclair_measures_the_half_or_face_that_is_cast() {
+    let offer: [(&str, fn(ObjId) -> Action); 2] =
+        [(KNIGHT, Action::Cast), (HALVAR, |c| Action::CastModal(c, 1))];
+    for (name, only) in offer {
+        let mut g = multi(4);
+        let ryan = put(&mut g, 0, "Ryan Sinclair");
+        let card = library(&mut g, 0, name);
+        attack(&mut g, ryan, 1);
+        to_window(&mut g, vec![]);
+        assert_offered(&g, &[only(card)]);
+        act(&mut g, only(card));
+        settle(&mut g);
+        assert_eq!(zone(&g, card), Zone::Battlefield, "{name}");
+        assert_eq!(tapped_lands(&g, 0), 0);
+    }
+}
+
+/// "An amount of {E} equal to its mana value": the spell's own.
+#[test]
+fn amped_raptor_pays_the_energy_of_the_half_that_is_cast() {
+    for (more, both) in [(0, false), (2, true)] {
+        let mut g = multi(4);
+        g.players[0].energy = more;
+        let knight = library(&mut g, 0, KNIGHT);
+        let raptor = hand(&mut g, 0, "Amped Raptor");
+        act(&mut g, Action::Cast(raptor));
+        to_window(&mut g, vec![]);
+        assert_eq!(g.players[0].energy, 2 + more);
+        if !both {
+            assert_offered(&g, &[Action::Cast(knight)]);
+            continue;
+        }
+        assert_offered(&g, &[Action::Cast(knight), Action::CastOmen(knight)]);
+        act(&mut g, Action::CastOmen(knight));
+        settle(&mut g);
+        assert_eq!((g.players[0].energy, hand_len(&g, 0)), (1, 1));
+    }
+}
+
+/// "Pay life equal to its mana value rather than paying its mana cost", for the half too.
+#[test]
+fn nashi_casts_an_adventure_for_its_own_mana_value_in_life() {
+    let mut g = multi(4);
+    let nashi = put(&mut g, 0, "Nashi, Moon Sage's Scion");
+    let knight = library(&mut g, 2, KNIGHT);
+    attack(&mut g, nashi, 1);
+    main2(&mut g, 0);
+    // Life for the creature (1), not for the instant (3).
+    let mut poor = g.clone();
+    poor.players[0].life = 2;
+    use_way(&mut poor, knight);
+    assert_offered(&poor, &[Action::Cast(knight)]);
+
+    use_way(&mut g, knight);
+    assert_offered(&g, &[Action::Cast(knight), Action::CastOmen(knight)]);
+    let (before, cards) = (g.players[0].life, hand_len(&g, 0));
+    act(&mut g, Action::CastOmen(knight));
+    settle(&mut g);
+    assert_eq!(g.players[0].life, before - 3 - 1);
+    assert_eq!((hand_len(&g, 0), tapped_lands(&g, 0)), (cards + 1, 0));
+}
+
+/// "Noncreature spells": the instant only, and at instant speed on another player's turn.
+#[test]
+fn haldan_casts_the_noncreature_half_of_a_creature_card_at_its_timing() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Haldan, Avid Arcanist");
+    let pako = put(&mut g, 0, "Pako, Arcane Retriever");
+    let knight = library(&mut g, 1, KNIGHT);
+    let divination = library(&mut g, 2, "Divination");
+    attack(&mut g, pako, 1);
+    main2(&mut g, 0);
+    let mut now = g.clone();
+    use_way(&mut now, knight);
+    assert_offered(&now, &[Action::CastOmen(knight)]);
+    advance(&mut g, |g| g.active == 1 && g.pending == Pending::Priority(0));
+    assert!(way(&g, divination).is_none(), "a sorcery");
+    use_way(&mut g, knight);
+    assert_offered(&g, &[Action::CastOmen(knight)]);
+}
+
+/// "An artifact or Human spell ... with mana value less than or equal to the number of quest counters".
+#[test]
+fn arcade_gannon_casts_an_artifact_back_within_his_quest_counters() {
+    let mut g = multi(4);
+    let gannon = put(&mut g, 0, "Arcade Gannon");
+    let halvar = graveyard(&mut g, 0, HALVAR);
+    g.objects[gannon.0 as usize].quest = 1;
+    assert!(way(&g, halvar).is_none());
+    g.objects[gannon.0 as usize].quest = 9;
+    use_way(&mut g, halvar);
+    assert_offered(&g, &[Action::CastModal(halvar, 1)]);
+    act(&mut g, Action::CastModal(halvar, 1));
+    settle(&mut g);
+    assert_eq!(g.def_of(halvar).name, "Sword of the Realms");
+    assert_eq!(tapped_lands(&g, 0), 2);
+}
+
+/// "For each nonland card type, a spell of that type": a creature card's Adventure is an instant spell.
+#[test]
+fn aminatous_augury_counts_the_type_of_the_half_that_is_cast() {
+    let mut g = multi(4);
+    let cards: Vec<ObjId> = [
+        "Plains",
+        "Plains",
+        "Plains",
+        "Plains",
+        "Shock",
+        "Grizzly Bears",
+        KNIGHT,
+        KNIGHT,
+    ]
+    .iter()
+    .map(|n| library(&mut g, 0, n))
+    .collect();
+    let (shock, bears, knight, other) = (cards[4], cards[5], cards[6], cards[7]);
+    let augury = hand(&mut g, 0, "Aminatou's Augury");
+    act(&mut g, Action::Cast(augury));
+    to_choice(&mut g);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    cast_way(&mut g, bears);
+    use_way(&mut g, knight);
+    assert_offered(&g, &[Action::CastOmen(knight)]);
+    act(&mut g, Action::CastOmen(knight));
+    settle(&mut g);
+    assert!(way(&g, shock).is_none() && way(&g, other).is_none());
+    assert_eq!(tapped_lands(&g, 0), 8, "only the Augury was paid for");
+}
+
+/// "A creature spell you cast from exile": not that card's Adventure.
+#[test]
+fn tlincalli_hunter_pays_only_for_the_creature() {
+    let mut g = multi(4);
+    let hunter = hand(&mut g, 0, "Tlincalli Hunter // Retrieve Prey");
+    let knight = graveyard(&mut g, 0, KNIGHT);
+    act(&mut g, Action::CastOmen(hunter));
+    act(&mut g, Action::Target(Target::Object(knight)));
+    settle(&mut g);
+    assert!(can(&g, Action::Cast(knight)) && can(&g, Action::CastOmen(knight)));
+    put(&mut g, 0, "Tlincalli Hunter // Retrieve Prey");
+    use_way(&mut g, knight);
+    assert_offered(&g, &[Action::Cast(knight)]);
+}

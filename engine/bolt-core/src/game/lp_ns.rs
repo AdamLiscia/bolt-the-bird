@@ -104,6 +104,7 @@ impl Game {
                     return; // it left the hand: nothing to cast
                 }
                 self.lpns.miracle_casts.push(c);
+                self.w4fc_allow(&[c], FreeLimit::ANY); // a split card's halves (game/w4c_freecast.rs)
                 self.free_casts.push(c);
                 self.free_caster = owner;
                 self.free_casts_one = true;

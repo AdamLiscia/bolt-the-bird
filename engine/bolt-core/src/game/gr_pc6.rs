@@ -236,6 +236,7 @@ impl Game {
                 }
                 if let Some(c) = found {
                     let turn = self.turn;
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     let o = self.obj_mut(c);
                     o.playable = Some((p, turn));
                     o.cast_free = true;
@@ -277,6 +278,7 @@ impl Game {
                     let zcc = self.obj(c).zcc;
                     self.lpp.exile_casts.push((c, zcc)); // exiled instead of a graveyard (game/lp_p.rs)
                     self.obj_mut(c).cast_free = true;
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     self.free_casts.push(c);
                     self.free_caster = p;
                     self.grpc.on = true;
