@@ -1815,7 +1815,8 @@ fn subjugate_the_hobbits_keeps_a_creature_you_already_borrowed() {
 
 #[test]
 fn subjugate_the_hobbits_outlasts_what_others_borrowed_with() {
-    let mut g = table4();
+    let mut g = game_with(4, 12); // Plains pay generic costs too
+    g.multi_combat = true;
     let ring = put(&mut g, 2, "Sol Ring");
     let (r, rz) = zcc(&g, ring);
     // Seat 2 has three of seat 1's creatures: until end of turn, while it controls the Ring, and
@@ -1975,7 +1976,8 @@ fn a_prototyped_permanent_has_its_prototype_costs_mana_value() {
 
 #[test]
 fn banishment_that_left_and_came_back_exiles_only_for_its_new_trigger() {
-    let mut g = table4();
+    let mut g = game_with(4, 12); // Plains pay generic costs too
+    g.multi_combat = true;
     let bears = put(&mut g, 1, "Grizzly Bears");
     let far = put(&mut g, 2, "Grizzly Bears");
     let serra = put(&mut g, 3, "Serra Angel");
