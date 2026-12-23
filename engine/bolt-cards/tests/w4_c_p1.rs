@@ -1409,3 +1409,22 @@ fn hunt_the_mark_counts_a_commander_that_died() {
         assert_eq!(hunted(&mut g), 0, "{n} seats");
     }
 }
+
+/// CR 800.4i: what an opponent who has left the game did this turn still counts. (With two players the
+/// game is over then: there the same without anyone leaving.)
+#[test]
+fn hunt_the_mark_counts_an_opponent_who_left() {
+    for (n, q) in [(2, 1), (4, 1), (4, 2), (4, 3)] {
+        for theirs in [true, false] {
+            let mut g = multi(n);
+            put(&mut g, 0, HUNT);
+            let bear = put(&mut g, if theirs { q } else { 0 }, "Grizzly Bears");
+            murder(&mut g, bear, vec![]);
+            if n == 4 {
+                g.players[q].life = 0;
+            }
+            assert_eq!(hunted(&mut g), theirs as usize, "seat {q} of {n}");
+            assert_eq!(g.has_left(q), n == 4);
+        }
+    }
+}
