@@ -1,0 +1,2 @@
+# Push 4 core, lane dmgtrig2: live cards that change on purpose. Formats: core_changed_cards.txt.
+# None of its own: every change is behind the lane's cards. The merged tokens lane has its own list (core_changed_tokens.txt).
