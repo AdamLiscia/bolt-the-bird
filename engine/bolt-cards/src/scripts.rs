@@ -1722,7 +1722,7 @@ impl Tokens {
 }
 
 /// How many tokens pool-grow can add (`Tokens::grown`).
-pub const MAX_GROWN_TOKENS: usize = 128;
+pub const MAX_GROWN_TOKENS: usize = 256;
 
 /// Tokens grown into a pool after its existing tokens (pool-grow), by key, append-only. A set lists
 /// one with a `{"token": "<key>"}` row in `assets/{SET}_oracle_ext.json`, which gives it the next
@@ -1851,6 +1851,49 @@ pub const GROWN_TOKENS: &[&str] = &[
     "dragon_6_6_black_red_wake", // Wake the Dragon: the 6/6 flying, menace artifact-stealing Dragon
     // Cards push 2 merge: Thragtusk and Garruk Wildspeaker ("a 3/3 green Beast creature token").
     "beast_3_3_green",
+    // Cards push 3, lane T (the token lane).
+    "demon_5_5_black_flying",               // Skirsdag High Priest
+    "astartes_warrior_2_2_white_vigilance", // Marneus Calgar, Thunderhawk Gunship, Belisarius Cawl, Birth of the Imperium
+    "human_soldier_1_1_white",              // Sigarda, Trynn, Oath of Eorl, Vault 101, White Glove Gourmand
+    "soldier_1_1_white", // Captain of the Watch, Company Commander, Mobilization, Kimoyo Beads, ...
+    "carnivore",         // Tooth and Claw: "a 3/1 red Beast creature token named Carnivore"
+    "robot_1_1_artifact", // Big Mother Mouser
+    "beast_6_6_artifact", // Architect of the Untamed
+    "bird_2_2_blue_flying", // Song of Earendil, Radagast, Wizard of Wilds
+    "spirit_3_2_red_white", // Quintorius
+    "bear_4_4_green",    // The Earth King
+    "centaur_3_3_green", // Trostani's Summoner, Vitu-Ghazi Guildmage
+    "rhino_4_4_green_trample", // Trostani's Summoner, Ghired
+    "alien_0_0_blue",    // Recon Craft Theta
+    "human_1_1_white",   // Visions of Glory
+    "warrior_2_1_black", // Mardu Strike Leader
+    "horror_x_black",    // Spoils of Blood: "an X/X black Horror creature token"
+    "junk",              // Fallout's Junk
+    "elf_1_1_green",     // Thranduil, Down in the Valley
+    "scrap",             // Farid: "a colorless artifact token named Scrap"
+    "elemental_1_1_blue_red", // Prismari Pianist
+    "elemental_8_8_green_white_vigilance", // Grove of the Guardian
+    "graveborn_3_1_black_red_haste", // Sek'Kuar
+    "saproling_1_1_green", // Sprouting Thrinax
+    "ragavan",           // Kari Zev: "Ragavan, a legendary 2/1 red Monkey creature token"
+    "dalek_3_3_black_artifact_menace", // Doomsday Confluence
+    "bird_3_3_white_flying", // Roc Egg
+    "bird_3_4_white_flying", // Wingmate Roc
+    "cat_soldier_1_1_white_vigilance", // Brimaz, King of Oreskos
+    "insect_1_1_green",  // Broodhatch Nantuko
+    "robot_3_3_artifact", // Automated Assembly Line
+    "tiny",              // Sophia: "Tiny, a legendary 2/2 green Dog Detective creature token with trample"
+    "elemental_2_2_green", // Zendikar's Roil
+    "elemental_4_4_green", // Walker of the Grove
+    "elemental_7_7_green_trample", // Voice of the Woods
+    "wraith_3_3_black_menace", // Lord of the Nazgul, In the Darkness Bind Them
+    "map",               // Map (Topography Tracker, Restless Anchorage, Storm Fleet Negotiator)
+    "cat_dragon_3_3_brg_flying", // Wasitora, Nekoru Queen
+    "scarecrow_2_2_artifact", // Wickersmith's Tools
+    "settlement",        // Preston Garvey: the green Settlement Aura
+    "ooze_2_2_green",    // Biogenic Ooze
+    "tyranid_1_1_green", // Termagant Swarm
+    "monster_role",      // Syr Armont: the Monster Role
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2698,6 +2741,406 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [false, false, false, false, true],
         )),
+        // Skirsdag High Priest: "a 5/5 black Demon creature token with flying".
+        "demon_5_5_black_flying" => Some(token(
+            "Demon",
+            "Demon",
+            5,
+            5,
+            Keywords::FLYING,
+            [false, false, true, false, false],
+        )),
+        // "2/2 white Astartes Warrior creature tokens with vigilance".
+        "astartes_warrior_2_2_white_vigilance" => Some(token(
+            "Astartes Warrior",
+            "Astartes Warrior",
+            2,
+            2,
+            Keywords::VIGILANCE,
+            [true, false, false, false, false],
+        )),
+        // "a 1/1 white Human Soldier creature token".
+        "human_soldier_1_1_white" => Some(token(
+            "Human Soldier",
+            "Human Soldier",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // "a 1/1 white Soldier creature token".
+        "soldier_1_1_white" => Some(token(
+            "Soldier",
+            "Soldier",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Tooth and Claw: "a 3/1 red Beast creature token named Carnivore".
+        "carnivore" => Some(token(
+            "Carnivore",
+            "Beast",
+            3,
+            1,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Big Mother Mouser: "1/1 colorless Robot artifact creature tokens".
+        "robot_1_1_artifact" => {
+            let mut t = token("Robot", "Robot", 1, 1, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Architect of the Untamed: "a 6/6 colorless Beast artifact creature token".
+        "beast_6_6_artifact" => {
+            let mut t = token("Beast", "Beast", 6, 6, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // "a 2/2 blue Bird creature token with flying".
+        "bird_2_2_blue_flying" => Some(token(
+            "Bird",
+            "Bird",
+            2,
+            2,
+            Keywords::FLYING,
+            [false, true, false, false, false],
+        )),
+        // Quintorius: "a 3/2 red and white Spirit creature token".
+        "spirit_3_2_red_white" => Some(token(
+            "Spirit",
+            "Spirit",
+            3,
+            2,
+            Keywords::NONE,
+            [true, false, false, true, false],
+        )),
+        // The Earth King: "a 4/4 green Bear creature token".
+        "bear_4_4_green" => Some(token(
+            "Bear",
+            "Bear",
+            4,
+            4,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // "a 3/3 green Centaur creature token".
+        "centaur_3_3_green" => Some(token(
+            "Centaur",
+            "Centaur",
+            3,
+            3,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // "a 4/4 green Rhino creature token with trample".
+        "rhino_4_4_green_trample" => Some(token(
+            "Rhino",
+            "Rhino",
+            4,
+            4,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // Recon Craft Theta: "a 0/0 blue Alien creature token".
+        "alien_0_0_blue" => Some(token(
+            "Alien",
+            "Alien",
+            0,
+            0,
+            Keywords::NONE,
+            [false, true, false, false, false],
+        )),
+        // Visions of Glory: "a 1/1 white Human creature token".
+        "human_1_1_white" => Some(token(
+            "Human",
+            "Human",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Mardu Strike Leader: "a 2/1 black Warrior creature token".
+        "warrior_2_1_black" => Some(token(
+            "Warrior",
+            "Warrior",
+            2,
+            1,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Spoils of Blood: "an X/X black Horror creature token" (0/0, P/T set from X).
+        "horror_x_black" => Some(token(
+            "Horror",
+            "Horror",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Fallout's Junk: 'an artifact with "{T}, Sacrifice this token: Exile the top card of your
+        // library. You may play that card this turn. Activate only as a sorcery."' (CR 111.10s)
+        "junk" => {
+            let mut d = artifact_token("Junk");
+            d.activated.push(Activated {
+                tap: true,
+                sacrifice_self: true,
+                sorcery: true,
+                ability: Ability::new(vec![], vec![Effect::ExileTopToPlayThisTurn(1)]),
+                ..Activated::default()
+            });
+            Some(d)
+        }
+        // Farid: "a colorless artifact token named Scrap" (no subtype, no abilities).
+        "scrap" => {
+            let mut d = artifact_token("Scrap");
+            d.subtypes.clear();
+            Some(d)
+        }
+        // "a 1/1 green Elf creature token".
+        "elf_1_1_green" => Some(token(
+            "Elf",
+            "Elf",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Prismari Pianist: "a 1/1 blue and red Elemental creature token".
+        "elemental_1_1_blue_red" => Some(token(
+            "Elemental",
+            "Elemental",
+            1,
+            1,
+            Keywords::NONE,
+            [false, true, false, true, false],
+        )),
+        // Grove of the Guardian: "an 8/8 green and white Elemental creature token with vigilance".
+        "elemental_8_8_green_white_vigilance" => Some(token(
+            "Elemental",
+            "Elemental",
+            8,
+            8,
+            Keywords::VIGILANCE,
+            [true, false, false, false, true],
+        )),
+        // Sek'Kuar: "a 3/1 black and red Graveborn creature token with haste".
+        "graveborn_3_1_black_red_haste" => Some(token(
+            "Graveborn",
+            "Graveborn",
+            3,
+            1,
+            Keywords::HASTE,
+            [false, false, true, true, false],
+        )),
+        // Sprouting Thrinax: "1/1 green Saproling creature tokens".
+        "saproling_1_1_green" => Some(token(
+            "Saproling",
+            "Saproling",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Kari Zev: "Ragavan, a legendary 2/1 red Monkey creature token".
+        "ragavan" => {
+            let mut t = token(
+                "Ragavan",
+                "Monkey",
+                2,
+                1,
+                Keywords::NONE,
+                [false, false, false, true, false],
+            );
+            t.types.legendary = true;
+            Some(t)
+        }
+        // Doomsday Confluence: "a 3/3 black Dalek artifact creature token with menace".
+        "dalek_3_3_black_artifact_menace" => {
+            let mut t = token(
+                "Dalek",
+                "Dalek",
+                3,
+                3,
+                Keywords::MENACE,
+                [false, false, true, false, false],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Roc Egg: "a 3/3 white Bird creature token with flying".
+        "bird_3_3_white_flying" => Some(token(
+            "Bird",
+            "Bird",
+            3,
+            3,
+            Keywords::FLYING,
+            [true, false, false, false, false],
+        )),
+        // Wingmate Roc: "a 3/4 white Bird creature token with flying".
+        "bird_3_4_white_flying" => Some(token(
+            "Bird",
+            "Bird",
+            3,
+            4,
+            Keywords::FLYING,
+            [true, false, false, false, false],
+        )),
+        // Brimaz: "a 1/1 white Cat Soldier creature token with vigilance".
+        "cat_soldier_1_1_white_vigilance" => Some(token(
+            "Cat Soldier",
+            "Cat Soldier",
+            1,
+            1,
+            Keywords::VIGILANCE,
+            [true, false, false, false, false],
+        )),
+        // Broodhatch Nantuko: "1/1 green Insect creature tokens".
+        "insect_1_1_green" => Some(token(
+            "Insect",
+            "Insect",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Automated Assembly Line: "a tapped 3/3 colorless Robot artifact creature token".
+        "robot_3_3_artifact" => {
+            let mut t = token("Robot", "Robot", 3, 3, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Sophia: "Tiny, a legendary 2/2 green Dog Detective creature token with trample".
+        "tiny" => {
+            let mut t = token(
+                "Tiny",
+                "Dog Detective",
+                2,
+                2,
+                Keywords::TRAMPLE,
+                [false, false, false, false, true],
+            );
+            t.types.legendary = true;
+            Some(t)
+        }
+        // Zendikar's Roil: "a 2/2 green Elemental creature token".
+        "elemental_2_2_green" => Some(token(
+            "Elemental",
+            "Elemental",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Walker of the Grove: "a 4/4 green Elemental creature token".
+        "elemental_4_4_green" => Some(token(
+            "Elemental",
+            "Elemental",
+            4,
+            4,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Voice of the Woods: "a 7/7 green Elemental creature token with trample".
+        "elemental_7_7_green_trample" => Some(token(
+            "Elemental",
+            "Elemental",
+            7,
+            7,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // "a 3/3 black Wraith creature token with menace".
+        "wraith_3_3_black_menace" => Some(token(
+            "Wraith",
+            "Wraith",
+            3,
+            3,
+            Keywords::MENACE,
+            [false, false, true, false, false],
+        )),
+        // Map: 'an artifact with "{1}, {T}, Sacrifice this token: Target creature you control
+        // explores. Activate only as a sorcery."' (CR 111.10r)
+        "map" => {
+            let mut d = artifact_token("Map");
+            d.activated.push(Activated {
+                mana: ManaCost::parse("{1}").expect("cost"),
+                tap: true,
+                sacrifice_self: true,
+                sorcery: true,
+                ability: Ability::new(vec![YOUR_CREATURE], vec![Effect::Explore(0)]),
+                ..Activated::default()
+            });
+            Some(d)
+        }
+        // Wasitora: "a 3/3 black, red, and green Cat Dragon creature token with flying".
+        "cat_dragon_3_3_brg_flying" => Some(token(
+            "Cat Dragon",
+            "Cat Dragon",
+            3,
+            3,
+            Keywords::FLYING,
+            [false, false, true, true, true],
+        )),
+        // Wickersmith's Tools: "2/2 colorless Scarecrow artifact creature tokens".
+        "scarecrow_2_2_artifact" => {
+            let mut t = token("Scarecrow", "Scarecrow", 2, 2, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Preston Garvey: 'a green Aura enchantment token named Settlement ... It has enchant land and
+        // "Enchanted land has '{T}: Add one mana of any color.'"' (as Abundant Growth's grant).
+        "settlement" => {
+            let mut d = CardDef {
+                name: "Settlement".to_string(),
+                types: Types {
+                    enchantment: true,
+                    ..Types::default()
+                },
+                subtypes: vec!["Aura".to_string()],
+                token: true,
+                aura: true,
+                ..CardDef::default()
+            };
+            d.colors = [false, false, false, false, true];
+            d.gr_pd.enchanted_land_any_color = true;
+            Some(d)
+        }
+        // Biogenic Ooze: "a 2/2 green Ooze creature token".
+        "ooze_2_2_green" => Some(token(
+            "Ooze",
+            "Ooze",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // Termagant Swarm: "1/1 green Tyranid creature tokens".
+        "tyranid_1_1_green" => Some(token(
+            "Tyranid",
+            "Tyranid",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // The Monster Role (CR 111.10j): an Aura token, "Enchanted creature gets +1/+1 and has trample."
+        "monster_role" => {
+            let mut d = CardDef {
+                name: "Monster Role".to_string(),
+                types: Types {
+                    enchantment: true,
+                    ..Types::default()
+                },
+                subtypes: vec!["Aura".to_string(), "Role".to_string()],
+                token: true,
+                aura: true,
+                ..CardDef::default()
+            };
+            attached(&mut d, false, 1, 1, Keywords::TRAMPLE);
+            Some(d)
+        }
         _ => None,
     }
 }
