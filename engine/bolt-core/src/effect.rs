@@ -4971,6 +4971,9 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Core lane atktrig: creatures you control with this creature type, the source too if it's one
+    /// (Altar of the Goyf), as `OtherYourSubtype` otherwise.
+    W4cAtktrigYourSubtype(&'static str),
 }
 
 /// What a scaled static ability counts.

@@ -38,6 +38,18 @@ pub struct W4cAtktrigAttack {
 /// Equipment attached to it as it left).
 type Left = (ObjId, u32, u32, Vec<ObjId>);
 
+/// An attacker that left the battlefield, as it last was there.
+#[derive(Clone, Copy, Debug)]
+struct Gone {
+    creature: ObjId,
+    zcc: u32,
+    controller: PlayerId,
+    /// The player it was attacking (`Game::w4cat_attacked_player`).
+    attacking: Option<PlayerId>,
+    /// How many counters it had, of every kind.
+    counters: i32,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct W4cAtktrigState {
     /// A card with one of this lane's pieces is in the game.
@@ -47,8 +59,8 @@ pub struct W4cAtktrigState {
     /// The creatures that left this turn with something attached (CR 608.2h).
     left: Vec<Left>,
     /// The attackers of the latest declaration that left the battlefield, as they last were (CR
-    /// 608.2h): (it, its zone-change count, its controller, the player it was attacking).
-    gone: Vec<(ObjId, u32, PlayerId, Option<PlayerId>)>,
+    /// 608.2h).
+    gone: Vec<Gone>,
     /// The creatures each `OneOrMoreAttack` trigger of the latest declaration is about, with their
     /// zone-change counts: the trigger's `amount` is the place in this list.
     groups: Vec<Vec<(ObjId, u32)>>,
@@ -382,6 +394,9 @@ impl Game {
         let (blocked, unblocked): (Vec<ObjId>, Vec<ObjId>) =
             c.attackers.iter().copied().partition(|&a| c.is_blocked(a));
         for (s, n, q, _) in self.w4cat.block_watch.clone() {
+            if self.has_left(q) {
+                continue; // CR 800.4d
+            }
             for &b in &blockers {
                 let whose = self.obj(b).controller;
                 self.w4cat_push(s, q, n, Some(b), Some(whose));
@@ -469,9 +484,22 @@ impl Game {
             .iter()
             .any(|a| a.creature == id && a.zcc == zcc)
         {
-            let (whose, at) = (self.obj(id).controller, self.w4cat_attacked_player(id));
-            self.w4cat.gone.push((id, zcc, whose, at));
+            let gone = Gone {
+                creature: id,
+                zcc,
+                controller: self.obj(id).controller,
+                attacking: self.w4cat_attacked_player(id),
+                counters: self.w3ch_counters(id).iter().map(|e| e.1).sum(),
+            };
+            self.w4cat.gone.push(gone);
         }
+    }
+
+    /// The creature `item` is about as it last was on the battlefield (CR 608.2h), if it was
+    /// declared as an attacker and left since.
+    fn w4cat_last(&self, item: &StackItem) -> Option<Gone> {
+        let is_it = |e: &&Gone| Some(e.creature) == item.extra && e.zcc as i32 == item.amount;
+        self.w4cat.gone.iter().find(is_it).copied()
     }
 
     /// The player `c` is attacking now: none if it left combat, or attacks a planeswalker or battle.
@@ -721,11 +749,10 @@ impl Game {
                 }
             }
             W4cAtktrigEffect::SurveilPerItsCounters => {
-                let n = match (it, item.extra) {
-                    (Some(c), _) => self.w3ch_count_on(c, crate::effect::W3cHKinds::Any),
+                let n = match it {
+                    Some(c) => self.w3ch_count_on(c, crate::effect::W3cHKinds::Any),
                     // As it left (CR 608.2h).
-                    (None, Some(c)) => self.obj(c).last_counters.0 + self.obj(c).last_counters.1,
-                    (None, None) => 0,
+                    None => self.w4cat_last(item).map_or(0, |last| last.counters),
                 };
                 if n > 0 {
                     self.run_effect(item, legal, Effect::Surveil { n: n.min(255) as u8 });
@@ -952,12 +979,10 @@ impl Game {
                 let (whose, at) = match it {
                     Some(c) => (self.obj(c).controller, self.w4cat_attacked_player(c)),
                     None => {
-                        let mut gone = self.w4cat.gone.iter();
-                        let last = gone.find(|e| Some(e.0) == item.extra && e.1 as i32 == item.amount);
-                        let Some(&(_, _, whose, at)) = last else {
+                        let Some(last) = self.w4cat_last(item) else {
                             return;
                         };
-                        (whose, at)
+                        (last.controller, last.attacking)
                     }
                 };
                 if at.is_some_and(|q| q != p) {

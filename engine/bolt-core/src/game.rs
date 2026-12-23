@@ -5441,6 +5441,10 @@ impl Game {
                             Scope::OtherYourSubtype(sub) => {
                                 mine && creature && src != id && self.w3ck_lord_subtype(id, sub)
                             }
+                            // Altar of the Goyf (lane atktrig)
+                            Scope::W4cAtktrigYourSubtype(sub) => {
+                                mine && creature && self.w3ck_lord_subtype(id, sub)
+                            }
                             Scope::OtherYourSubtypePermanents(sub) => {
                                 mine && src != id && self.w3ck_lord_subtype(id, sub)
                             }
@@ -8752,11 +8756,12 @@ impl Game {
             self.obj_mut(id).last_power = p;
             let t = self.toughness(id);
             self.obj_mut(id).last_toughness = t;
-            if self.w3ch.on && to != Zone::Battlefield {
-                self.w3ch_leaving(id); // game/w3c_h.rs
-            }
+            // Before `w3ch_leaving`, which clears some counters: this one counts them.
             if self.w4cat.on && to != Zone::Battlefield {
                 self.w4cat_leaving(id); // game/w4c_atktrig.rs
+            }
+            if self.w3ch.on && to != Zone::Battlefield {
+                self.w3ch_leaving(id); // game/w3c_h.rs
             }
         }
         let last_controller = self.obj(id).controller;

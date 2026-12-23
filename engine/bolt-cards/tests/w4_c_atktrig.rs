@@ -427,6 +427,32 @@ fn acquired_mutation_gives_rad_to_its_own_controller_with_two_players() {
 }
 
 #[test]
+fn acquired_mutations_rad_counters_mill_as_the_players_main_phase_begins() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(n);
+        let a = put(&mut g, 0, "Grizzly Bears");
+        attach(&mut g, 1, "Acquired Mutation", a);
+        declare(&mut g, &[(a, At::P(q))]);
+        settle(&mut g);
+        assert_eq!(rad(&g)[q], 2);
+        advance(&mut g, |g| g.step == Step::Main2);
+        // From the top: the card drawn that turn, then the two milled.
+        let stone = g.add_card(q, cid("Mind Stone"), Zone::Library);
+        let land = g.add_card(q, cid("Plains"), Zone::Library);
+        let drawn = g.add_card(q, cid("Plains"), Zone::Library);
+        let mut want = life(&g);
+        turn_of(&mut g, q);
+        assert_eq!(g.obj(drawn).zone, Zone::Hand);
+        assert_eq!(g.obj(stone).zone, Zone::Graveyard);
+        assert_eq!(g.obj(land).zone, Zone::Graveyard);
+        want[q] -= 1; // one nonland card
+        assert_eq!(life(&g), want);
+        assert_eq!(rad(&g)[q], 1);
+    }
+}
+
+#[test]
 fn lothlorien_blade_targets_only_the_defending_players_creatures() {
     let mut g = multi(4);
     let a = put(&mut g, 0, "Armory Mice");
@@ -633,14 +659,30 @@ fn shield_spy_kit_needs_a_lone_attacker() {
         let b = put(&mut g, 0, "Grizzly Bears");
         attach(&mut g, 0, "S.H.I.E.L.D. Spy Kit", a);
         assert_eq!((g.power(a), g.toughness(a)), (3, 3));
+        let top = g.add_card(0, cid("Mind Stone"), Zone::Library);
         let mut who = vec![(a, At::P(2))];
         if !alone {
             who.push((b, At::P(3)));
         }
         declare(&mut g, &who);
         assert!(g.obj(a).tapped);
-        settle(&mut g);
+        let mut scried = Vec::new();
+        run(&mut g, |g| {
+            if let (Pending::Decide(p), Some(Decision::Scry { cards, .. })) = (&g.pending, &g.decision) {
+                scried.push((*p, cards.clone()));
+                return Action::Yes; // to the bottom
+            }
+            first(g)
+        });
         assert_eq!(g.obj(a).tapped, !alone);
+        let library = &g.players[0].library;
+        if alone {
+            assert_eq!(scried, vec![(0, vec![top])], "scry 1");
+            assert_eq!(library.first(), Some(&top));
+        } else {
+            assert!(scried.is_empty());
+            assert_eq!(library.last(), Some(&top));
+        }
     }
 }
 
@@ -1252,6 +1294,19 @@ fn altar_of_the_goyf_counts_card_types_in_all_graveyards() {
 }
 
 #[test]
+fn altar_of_the_goyf_is_a_lhurgoyf_itself_once_its_a_creature() {
+    let mut g = multi(4);
+    let altar = put(&mut g, 0, "Altar of the Goyf");
+    let theirs = put(&mut g, 1, "Altar of the Goyf");
+    assert!(!g.keywords(altar).has(Keywords::TRAMPLE));
+    let shine = hand(&mut g, 0, "Rise and Shine");
+    cast_with(&mut g, shine, pick(vec![obj(altar)]));
+    assert_eq!(pt(&g, altar), (4, 4));
+    assert!(g.keywords(altar).has(Keywords::TRAMPLE));
+    assert!(!g.keywords(theirs).has(Keywords::TRAMPLE), "not a creature");
+}
+
+#[test]
 fn thoughtweft_imbuer_counts_your_kithkin() {
     let mut g = multi(4);
     put(&mut g, 0, "Thoughtweft Imbuer"); // a Kithkin itself
@@ -1319,29 +1374,44 @@ fn luke_cage_only_when_he_attacks_alone_himself() {
 
 #[test]
 fn spider_man_noir_surveils_for_each_counter() {
-    let mut g = multi(4);
-    put(&mut g, 0, "Spider-Man Noir");
-    let bears = put(&mut g, 0, "Grizzly Bears");
-    g.objects[bears.0 as usize].counters = 2;
-    let top: Vec<ObjId> = (0..4)
-        .map(|_| g.add_card(0, cid("Mind Stone"), Zone::Library))
-        .collect();
-    declare(&mut g, &[(bears, At::P(2))]);
-    assert!(g.players[0].graveyard.is_empty());
-    // Put each card looked at into the graveyard.
-    run(&mut g, |g| {
-        let l = g.legal_actions();
-        l.iter()
-            .copied()
-            .find(|a| matches!(a, Action::Yes | Action::Pick(_)))
-            .unwrap_or(l[0])
-    });
-    assert_eq!(g.obj(bears).counters, 3);
-    assert_eq!(
-        g.obj(top[0]).zone,
-        Zone::Library,
-        "the fourth card isn't looked at"
-    );
+    // (net +1/+1 counters, stun counters, a flying counter, whether it leaves first, X)
+    for (net, stun, flying, leaves, x) in [
+        (2, 0, false, false, 3),
+        (1, 1, true, false, 4),
+        // As it last was: no counter was put on it, every kind counts, -1/-1 counters too.
+        (2, 1, true, true, 4),
+        (-2, 0, false, true, 2),
+    ] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Spider-Man Noir");
+        let c = put(&mut g, 0, "Aegis Turtle");
+        let o = &mut g.objects[c.0 as usize];
+        (o.counters, o.stun) = (net, stun);
+        if flying {
+            o.keyword_counters = Keywords::FLYING;
+        }
+        // The last one added is the top card.
+        let cards: Vec<ObjId> = (0..6)
+            .map(|_| g.add_card(0, cid("Mind Stone"), Zone::Library))
+            .collect();
+        let murder = hand(&mut g, 0, "Murder");
+        declare(&mut g, &[(c, At::P(2))]);
+        if leaves {
+            act(&mut g, Action::Cast(murder));
+        }
+        // `Yes` puts each card looked at into the graveyard.
+        run(&mut g, |g| match g.decision {
+            Some(Decision::Surveil { .. }) => Action::Yes,
+            _ => pick(vec![obj(c)])(g),
+        });
+        assert_eq!(g.obj(c).zone == Zone::Battlefield, !leaves);
+        if !leaves {
+            assert_eq!(g.obj(c).counters, net + 1);
+        }
+        let looked_at: Vec<bool> = cards.iter().map(|&k| g.obj(k).zone == Zone::Graveyard).collect();
+        let top: Vec<bool> = (0..6).map(|i| i >= 6 - x).collect();
+        assert_eq!(looked_at, top, "surveil {x}");
+    }
 }
 
 #[test]
@@ -1764,6 +1834,24 @@ fn zara_may_take_nothing() {
 }
 
 #[test]
+fn nyssa_leaves_you_no_maximum_hand_size() {
+    for n in [2, 4] {
+        for nyssa in [true, false] {
+            let mut g = multi(n);
+            if nyssa {
+                put(&mut g, 0, "Nyssa of Traken");
+            }
+            for _ in 0..9 {
+                hand(&mut g, 0, "Mind Stone");
+            }
+            let cards = hand_len(&g, 0);
+            turn_of(&mut g, 1); // past the cleanup step of your turn
+            assert_eq!(hand_len(&g, 0), if nyssa { cards } else { 7 });
+        }
+    }
+}
+
+#[test]
 fn nyssa_taps_and_draws_for_each_artifact_sacrificed() {
     for given in [2, 0] {
         let mut g = multi(4);
@@ -1954,6 +2042,33 @@ fn noxious_assault_poisons_each_blockers_controller_this_turn() {
 }
 
 #[test]
+fn noxious_assault_ends_with_its_caster_out_of_the_game() {
+    for leaves in [false, true] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Vedalken Orrery"); // to cast the sorcery in another player's turn
+        let c = hand(&mut g, 0, "Noxious Assault");
+        let mine = put(&mut g, 1, "Grizzly Bears");
+        let wall = put(&mut g, 3, "Aegis Turtle");
+        turn_of(&mut g, 1);
+        while g.pending != Pending::Priority(0) {
+            assert_eq!(g.step, Step::Main1);
+            act(&mut g, Action::PassPriority);
+        }
+        cast_with(&mut g, c, first);
+        assert_eq!(g.obj(c).zone, Zone::Graveyard, "resolved");
+        if leaves {
+            g.concede(0);
+        }
+        declare(&mut g, &[(mine, At::P(3))]);
+        block(&mut g, &[(wall, mine)]);
+        assert!(g.combat.as_ref().expect("in combat").is_blocked(mine));
+        // CR 800.4d: no trigger of a player who has left.
+        assert_eq!(g.players[3].poison, i32::from(!leaves));
+        assert_eq!(g.players[1].poison, 0);
+    }
+}
+
+#[test]
 fn mirkwood_trapper_isnt_attacked_when_only_its_controllers_planeswalker_is() {
     let mut g = multi(4);
     let trapper = put(&mut g, 1, "Mirkwood Trapper");
@@ -2092,7 +2207,11 @@ fn grazilaxx_may_return_a_blocked_creature_and_draws_for_damage() {
         let a = put(&mut g, 0, "Grizzly Bears");
         let b = put(&mut g, 0, "Grizzly Bears");
         let walls = [put(&mut g, 1, "Aegis Turtle"), put(&mut g, 1, "Aegis Turtle")];
-        declare(&mut g, &[(a, At::P(1)), (b, At::P(2))]);
+        let (c, d) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears"));
+        declare(
+            &mut g,
+            &[(a, At::P(1)), (b, At::P(2)), (c, At::P(2)), (d, At::P(3))],
+        );
         let mut asks = 0;
         block_with(&mut g, &[(walls[0], a), (walls[1], a)], |g| {
             assert!(g.items.iter().all(|i| i.source == grazilaxx));
@@ -2108,8 +2227,9 @@ fn grazilaxx_may_return_a_blocked_creature_and_draws_for_damage() {
         assert_eq!(g.obj(b).zone, Zone::Battlefield, "not blocked");
         let cards = hand_len(&g, 0);
         advance(&mut g, |g| g.step == Step::Main2);
-        assert_eq!(life(&g)[1..], [40, 38, 40]);
-        assert_eq!(hand_len(&g, 0), cards + 1);
+        assert_eq!(life(&g)[1..], [40, 36, 38]);
+        // Two creatures damaged seat 2, one seat 3: a card for each player, not for each creature.
+        assert_eq!(hand_len(&g, 0), cards + 2);
     }
 }
 
@@ -2646,4 +2766,122 @@ fn scriv_makes_a_contract_as_it_enters_and_as_it_attacks() {
     let after = life(&g);
     assert_eq!(after[1], before[1] - 2);
     assert_eq!((after[0], after[2], after[3]), (before[0], before[2], before[3]));
+}
+
+// ---- With two players: your opponent has no other opponent than you ----
+
+#[test]
+fn genestealer_locus_with_two_players() {
+    let mut g = game2();
+    let locus = put(&mut g, 1, "Genestealer Locus");
+    let (a, b) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears"));
+    let w = walker(&mut g, 1);
+    declare(&mut g, &[(a, At::P(1)), (b, At::W(w))]);
+    assert_eq!(waiting(&g, locus), 1);
+    settle(&mut g);
+    assert_eq!((pt(&g, a), pt(&g, b)), ((1, 2), (2, 2)));
+    turn_of(&mut g, 1);
+    declare(&mut g, &[(locus, At::P(0))]);
+    assert_eq!(waiting(&g, locus), 1);
+    settle(&mut g);
+    assert_eq!(pt(&g, locus), (3, 4), "your opponent is attacked");
+}
+
+#[test]
+fn death_kiss_with_two_players() {
+    let mut g = game2();
+    let kiss = put(&mut g, 1, "Death Kiss");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    declare(&mut g, &[(a, At::P(1))]);
+    assert_eq!(waiting(&g, kiss), 0, "you aren't your own opponent");
+    settle(&mut g);
+    assert_eq!(g.power(a), 2);
+
+    let mut g = game2();
+    let kiss = put(&mut g, 0, "Death Kiss");
+    let theirs = [put(&mut g, 1, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears")];
+    let monstrosity = Action::ActivateX {
+        id: kiss,
+        n: 0,
+        victim: None,
+        x: 1,
+    };
+    act(&mut g, monstrosity);
+    run(&mut g, pick(vec![obj(theirs[0]), obj(theirs[1])]));
+    assert_eq!(pt(&g, kiss), (6, 6));
+    let goaded = theirs.map(|x| g.is_goaded(x));
+    assert_eq!(goaded, [true, false], "up to X, here one");
+}
+
+#[test]
+fn scriv_with_two_players() {
+    let mut g = game2();
+    let a = put(&mut g, 1, "Grizzly Bears");
+    let scriv = hand(&mut g, 0, "Scriv, the Obligator");
+    cast_with(&mut g, scriv, pick(vec![obj(a)]));
+    let t = tokens(&g, 0, "Contract");
+    assert_eq!(t.len(), 1);
+    assert_eq!(g.obj(t[0]).attached_to.map(|e| e.0), Some(a));
+    turn_of(&mut g, 1);
+    let before = life(&g);
+    declare(&mut g, &[(a, At::P(0))]);
+    settle(&mut g);
+    assert_eq!(pt(&g, a), (2, 2), "it can't attack an opponent of yours");
+    assert_eq!(life(&g), vec![before[0], before[1] - 2]);
+}
+
+#[test]
+fn mirkwood_trapper_with_two_players() {
+    // (the Trapper's seat, whether seat 1's planeswalker is attacked)
+    for (seat, at_walker) in [(1, false), (1, true), (0, false)] {
+        let mut g = game2();
+        let trapper = put(&mut g, seat, "Mirkwood Trapper");
+        let a = put(&mut g, 0, "Grizzly Bears");
+        let b = put(&mut g, 0, "Grizzly Bears");
+        let w = walker(&mut g, 1);
+        let at = || if at_walker { At::W(w) } else { At::P(1) };
+        declare(&mut g, &[(a, at()), (b, at())]);
+        assert_eq!(waiting(&g, trapper), 1, "one of the two");
+        let who = asked(&mut g, |g| {
+            let l = g.legal_actions();
+            [Action::Pick(b), Action::Target(obj(b))]
+                .into_iter()
+                .find(|x| l.contains(x))
+                .unwrap_or(l[0])
+        });
+        let attacks_you = seat == 1 && !at_walker;
+        assert_eq!(who, if attacks_you { vec![] } else { vec![0] });
+        assert_eq!(pt(&g, b), (if attacks_you { 0 } else { 4 }, 2));
+        assert_eq!(pt(&g, a), (2, 2));
+    }
+}
+
+#[test]
+fn zurzoth_with_two_players() {
+    let mut g = game2();
+    let zurzoth = put(&mut g, 0, "Zurzoth, Chaos Rider");
+    to_attacks(&mut g);
+    let piles = |g: &Game| -> Vec<(usize, usize, usize)> {
+        let of = |q: usize| &g.players[q];
+        (0..2)
+            .map(|q| (of(q).library.len(), of(q).hand.len(), of(q).graveyard.len()))
+            .collect()
+    };
+    let before = piles(&g);
+    declare(&mut g, &[(zurzoth, At::P(1))]);
+    assert_eq!(waiting(&g, zurzoth), 1);
+    settle(&mut g);
+    let want: Vec<(usize, usize, usize)> = before.iter().map(|&(l, h, y)| (l - 1, h, y + 1)).collect();
+    assert_eq!(piles(&g), want, "each draws, then discards");
+    assert_eq!(
+        tokens(&g, 0, "Devil").len(),
+        1,
+        "seat 1's first card, in your turn"
+    );
+    turn_of(&mut g, 1);
+    assert_eq!(
+        tokens(&g, 0, "Devil").len(),
+        1,
+        "not for a card drawn in their own turn"
+    );
 }

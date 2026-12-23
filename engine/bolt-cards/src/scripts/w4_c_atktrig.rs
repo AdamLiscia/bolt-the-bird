@@ -252,8 +252,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let types = W4cAtktrigEffect::ItGetsPer(W4cAtktrigCount::GraveyardCardTypes);
                 on(d, YOURS_ATTACKS_ALONE, vec![], vec![a(types)]);
-                // The Altar isn't a creature: the "other" Lhurgoyf creatures are all of them.
-                static_on(d, Scope::OtherYourSubtype("Lhurgoyf"), false, Keywords::TRAMPLE);
+                // The Altar too, once something makes it a creature.
+                static_on(d, Scope::W4cAtktrigYourSubtype("Lhurgoyf"), false, Keywords::TRAMPLE);
             },
         ),
         "Thoughtweft Imbuer" => s(
