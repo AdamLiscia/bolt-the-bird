@@ -1502,7 +1502,7 @@ fn killing_wave_lets_a_player_who_cant_sacrifice_pay_or_not() {
         run(&mut g, |g| {
             let l = g.legal_actions();
             assert!(l.contains(&Action::Yes) && l.contains(&Action::No), "{l:?}");
-            let p = g.chooser();
+            let p = g.chooser().expect("a chooser");
             asked[p] += 1;
             if p == q && asked[p] == 1 {
                 Action::Yes
@@ -1536,7 +1536,7 @@ fn spelltithe_enforcer_lets_sigardas_controller_pay_or_not() {
         cast_with(&mut g, bolt, |g| {
             let l = g.legal_actions();
             if l.contains(&Action::Yes) {
-                assert_eq!(g.chooser(), 1);
+                assert_eq!(g.chooser(), Some(1));
                 asked += 1;
                 return if pays { Action::Yes } else { Action::No };
             }
