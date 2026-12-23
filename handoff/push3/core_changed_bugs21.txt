@@ -12,8 +12,8 @@ Ajani, Sleeper Agent	bugs21: the emblem's trigger is from the emblem
 Professor Dellian Fel	bugs21: the emblem's trigger is from the emblem
 Ob Nixilis Reignited	bugs21: the emblem's trigger is from the emblem
 Lolth, Spider Queen	bugs21: the emblem's trigger is from the emblem
-Liliana, Heretical Healer	bugs21: the emblem's trigger is from the emblem
-Sephiroth, Fabled SOLDIER	bugs21: the emblem's trigger is from the emblem, not doubled as a permanent's
+Liliana, Heretical Healer // Liliana, Defiant Necromancer	bugs21: the emblem's trigger is from the emblem
+Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel	bugs21: the emblem's trigger is from the emblem, not doubled as a permanent's
 Kaito, Cunning Infiltrator	bugs21: the emblem's trigger is from the emblem
 
 # 3. The nonbasic land types are those of CR 205.3i: Planet is one, Cloud is not
