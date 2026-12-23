@@ -2033,6 +2033,8 @@ pub struct ManaExt {
     /// Cards push 4, core lane p910, read in game/w4c_p910.rs. Kept here, not in `CardDef` itself,
     /// because bolt-cards builds that struct field by field.
     pub w4c_p910: W4cP910Ext,
+    /// Push 4, lane p4: game/w4c_p4.rs.
+    pub w4c_p4: crate::game::w4c_p4::W4cP4Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
