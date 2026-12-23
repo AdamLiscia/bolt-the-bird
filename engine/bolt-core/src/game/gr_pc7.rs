@@ -839,6 +839,7 @@ impl Game {
                     extra: Some(card),
                     ..Game::casting(s, p)
                 });
+                self.w4cct_apart(s, n); // reflexive
             }
         }
     }
@@ -935,6 +936,7 @@ impl Game {
                 kind: StackKind::Trigger(n),
                 ..Game::casting(card, controller)
             });
+            self.w4cct_apart(card, n); // granted
         }
         // Nether Traitor: "another creature is put into your graveyard from the battlefield".
         let owner = self.obj(id).owner;

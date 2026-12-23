@@ -735,6 +735,7 @@ impl Game {
                     amount,
                     ..Game::casting(src, p)
                 });
+                self.w4cct_apart(src, n as usize); // reflexive
             }
             LpPbEffect::AminatouRotate => {
                 if self.n_players() > 2 {
@@ -1577,6 +1578,7 @@ impl Game {
                 targets: vec![Chosen::Object(id, zcc)],
                 ..Game::casting(s, controller)
             });
+            self.w4cct_apart(s, n); // delayed
         }
     }
 
@@ -1651,6 +1653,7 @@ impl Game {
                         extra: Some(card),
                         ..Game::casting(y, p)
                     });
+                    self.w4cct_apart(y, n); // granted
                 }
             }
         }
@@ -2265,6 +2268,7 @@ impl Game {
                 kind: StackKind::Trigger(n),
                 ..Game::casting(card, controller)
             });
+            self.w4cct_apart(card, n); // granted
         }
         self.lppb.ciphers = links;
     }
@@ -2418,6 +2422,7 @@ impl Game {
                     extra: Some(card),
                     ..Game::casting(src, controller)
                 });
+                self.w4cct_apart(src, n); // delayed
             }
         }
     }

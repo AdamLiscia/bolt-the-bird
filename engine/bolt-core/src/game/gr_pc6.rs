@@ -538,6 +538,7 @@ impl Game {
                 extra: Some(card),
                 ..Game::casting(codie, p)
             });
+            self.w4cct_apart(codie, n); // delayed
         }
     }
 }

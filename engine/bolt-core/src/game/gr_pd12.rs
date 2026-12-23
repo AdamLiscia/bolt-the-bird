@@ -278,6 +278,7 @@ impl Game {
                 about: Some(q),
                 ..Game::casting(x, c)
             });
+            self.w4cct_apart(x, k as usize); // delayed
         }
     }
 

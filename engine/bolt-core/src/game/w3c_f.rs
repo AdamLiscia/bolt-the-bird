@@ -1723,6 +1723,7 @@ impl Game {
             seen.push(e.batch);
             let sacrifice = Ability::new(vec![], vec![Effect::LaneW3cF(W3cFEffect::EncoreSacrifice)]);
             self.w3cf_push_trigger(e.card, e.controller, sacrifice);
+            self.w4cct_apart(e.card, OWN_TRIGGERS + self.w3cf.next_trigger - 1); // delayed
             if let Some(t) = self.triggered.last_mut() {
                 t.amount = e.batch;
             }

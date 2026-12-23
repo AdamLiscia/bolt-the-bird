@@ -557,6 +557,8 @@ impl Game {
     fn grpd_next_vote(&mut self) {
         let Some(a) = self.grpd.ask.as_mut() else { return };
         if a.left.is_empty() {
+            // Erestor, Model of Unity (game/w4c_ctype.rs).
+            self.w4cct_finished();
             // "For each evidence vote, investigate. For each bribery vote, create a Treasure token."
             let a = self.grpd.ask.take().expect("vote");
             let p = a.controller;
@@ -746,6 +748,7 @@ impl Game {
                 self.grpd_next_ceremony();
             }
             LpPbWhy::GrPdEvidence => {
+                self.w4cct_voted_ask(player, why, a);
                 let Some(g) = self.grpd.ask.as_mut() else { return };
                 g.picks.push((player, if a == Action::Yes { 0 } else { 1 }));
                 if player == g.controller && g.extra_vote {
@@ -1123,6 +1126,7 @@ impl Game {
             amount: zcc as i32,
             ..Game::casting(m.source, controller)
         });
+        self.w4cct_apart(m.source, m.trigger as usize); // granted
     }
 }
 

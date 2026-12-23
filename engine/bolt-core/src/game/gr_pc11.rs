@@ -373,6 +373,7 @@ impl Game {
                         kind: StackKind::Trigger(*trigger),
                         ..Game::casting(*source, p)
                     });
+                    self.w4cct_apart(*source, *trigger); // reflexive
                 }
                 true
             }
@@ -850,6 +851,7 @@ impl Game {
                 kind: StackKind::Trigger(n as usize),
                 ..Game::casting(card, q)
             });
+            self.w4cct_apart(card, n as usize); // delayed
         }
         self.grpc.doomed_turn.retain(|e| e.0 > turn);
         let mut apples: Vec<(ObjId, PlayerId)> = Vec::new();
@@ -863,6 +865,7 @@ impl Game {
                 kind: StackKind::Trigger(1),
                 ..Game::casting(apple, p)
             });
+            self.w4cct_apart(apple, 1); // delayed
         }
     }
 
@@ -877,6 +880,7 @@ impl Game {
                 extra: Some(c),
                 ..Game::casting(apple, p)
             });
+            self.w4cct_apart(apple, 0); // delayed
         }
     }
 

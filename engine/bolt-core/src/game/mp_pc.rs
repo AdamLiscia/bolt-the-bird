@@ -421,6 +421,10 @@ impl Game {
         time_vote: bool,
     ) {
         let caster = self.chain_start;
+        self.w4cct_voted(
+            voter,
+            SecretChoice::Word(if time_vote { "time" } else { "money" }),
+        );
         if time_vote {
             time += 1;
         } else {
@@ -439,6 +443,7 @@ impl Game {
             );
             return;
         }
+        self.w4cct_finished(); // Erestor, Model of Unity (game/w4c_ctype.rs)
         for _ in 0..time {
             self.extra_turns.push(caster);
         }

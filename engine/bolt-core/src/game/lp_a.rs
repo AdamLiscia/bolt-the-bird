@@ -471,6 +471,7 @@ impl Game {
                     amount: zcc as i32,
                     ..Game::casting(seraph, q)
                 });
+                self.w4cct_apart(seraph, n); // delayed
             }
         }
         for c in self.players[a].graveyard.clone() {
