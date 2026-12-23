@@ -1631,7 +1631,8 @@ impl Game {
 
     /// The targets of the ability about to be paid for (a loyalty ability's tax is paid now).
     pub(super) fn w3cd_note_ability_targets(&mut self, item: &StackItem) {
-        if !self.w3cd.abilities {
+        // A triggered ability comes here too, but nothing is paid for it.
+        if !self.w3cd.abilities || !matches!(item.kind, StackKind::Activated(_) | StackKind::Loyalty(_)) {
             return;
         }
         self.w3cd.paying = Some((item.source, item.targets.clone()));

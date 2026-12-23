@@ -2459,3 +2459,23 @@ fn only_cycling_counts_as_a_cycling_ability() {
         assert_eq!(offered, vec![land, typed]);
     }
 }
+
+#[test]
+fn a_triggers_target_doesnt_price_its_sources_abilities() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let asp = put(&mut g, 0, "Bladegraft Aspirant");
+        let elves = put(&mut g, 0, "Llanowar Elves");
+        let maul = hand(&mut g, 0, "Maul of the Skyclaves");
+        // It enters and attaches to the Elves.
+        cast_with(&mut g, maul, pick(vec![obj(elves)]));
+        assert_eq!(g.obj(maul).attached_to.map(|e| e.0), Some(elves));
+        untap(&mut g, 0);
+        // Equip {2}{W}{W}: {1} less for the Aspirant, whatever the trigger targeted.
+        let equip = Action::Activate(maul, 0);
+        assert_eq!(paid(&g, 0, equip, &[asp]), 3);
+        leave(&mut g, 0, &[("Plains", 3)]);
+        act(&mut g, equip);
+        assert_eq!(object_targets(&g), vec![asp]);
+    }
+}
