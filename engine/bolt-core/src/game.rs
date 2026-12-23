@@ -198,6 +198,8 @@ pub mod w3c_d;
 pub mod w4c_count2;
 // Push 4 core, lane count4: counts for the precon cards (game/w4c_count4.rs).
 pub mod w4c_count4;
+// Push 4 core, lane rest1: the last parked cards (game/w4c_rest1.rs).
+pub mod w4c_rest1;
 // Push 4 core, lane count3: life totals, the most lands (game/w4c_count3.rs).
 pub mod w4c_count3;
 // Push 4 core, lane targets: target lists (game/w4c_targets.rs).
@@ -3712,6 +3714,8 @@ pub struct Game {
     pub w4c_count2: w4c_count2::W4cCount2State,
     /// Push 4 core, lane count4 (game/w4c_count4.rs).
     pub w4c_count4: w4c_count4::W4cCount4State,
+    /// Push 4 core, lane rest1 (game/w4c_rest1.rs).
+    pub w4c_rest1: w4c_rest1::W4cRest1State,
     /// Push 4 core, lane count3 (game/w4c_count3.rs).
     pub w4c_count3: w4c_count3::W4cCount3State,
     /// Push 4 core lane targets' state (target lists): game/w4c_targets.rs.
@@ -4239,6 +4243,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4c_count2: w4c_count2::W4cCount2State::default(),
             w4c_count4: w4c_count4::W4cCount4State::default(),
+            w4c_rest1: w4c_rest1::W4cRest1State::default(),
             w4c_count3: w4c_count3::W4cCount3State::default(),
             w4ct: w4c_targets::W4cTargetsState::default(),
             w4cp3: w4c_p3::W4cP3State::default(),
@@ -4454,6 +4459,7 @@ impl Game {
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4c_count2_note_def(def); // game/w4c_count2.rs
         self.w4c_count4_note_def(def); // game/w4c_count4.rs
+        self.w4c_rest1_note_def(def); // game/w4c_rest1.rs
         self.w4ct_note_def(def); // game/w4c_targets.rs
         self.w4p4_note_def(def); // game/w4c_p4.rs
     }
@@ -8887,6 +8893,9 @@ impl Game {
             if self.w4c_count4.hosts && to != Zone::Battlefield {
                 self.w4c_count4_leaving(id); // game/w4c_count4.rs
             }
+            if self.w4c_rest1.leaves && to != Zone::Battlefield {
+                self.w4c_rest1_leaving(id, to); // Genesis of the Daleks (game/w4c_rest1.rs)
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -10180,6 +10189,9 @@ impl Game {
             }
             if self.w4c_sunburst.on {
                 self.w4c_sunburst_entered(id, from); // sunburst, converge (game/w4c_sunburst.rs)
+            }
+            if self.w4c_rest1.enters {
+                self.w4c_rest1_entered(id, from); // Kurbis (game/w4c_rest1.rs)
             }
             self.lpv_entered(id); // lane V: bloodthirst, Welcoming Vampire
                                   // Hall of the Bandit Lord: a creature spell its mana paid for gains haste.
@@ -36006,6 +36018,7 @@ impl Game {
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW4cCount2(e) => self.w4c_count2_effect(item, legal, e), // game/w4c_count2.rs
             Effect::LaneW4cCount4(e) => self.w4c_count4_effect(item, legal, e), // game/w4c_count4.rs
+            Effect::LaneW4cRest1(e) => self.w4c_rest1_effect(item, legal, e), // game/w4c_rest1.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),

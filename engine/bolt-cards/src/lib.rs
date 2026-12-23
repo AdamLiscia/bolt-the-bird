@@ -1434,6 +1434,7 @@ mod tests {
             scripts::W3_C_H_SCRIPTED,
             scripts::W4_C_COUNT2_SCRIPTED,
             scripts::W4_C_COUNT4_SCRIPTED,
+            scripts::W4_C_REST1_SCRIPTED,
             scripts::W4_C_COUNT3_SCRIPTED,
             scripts::W4_C_SUNBURST_SCRIPTED,
             scripts::W4_C_CASTX_SCRIPTED,

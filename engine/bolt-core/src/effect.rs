@@ -4196,6 +4196,8 @@ pub enum Effect {
     LaneW4cCount2(&'static crate::game::w4c_count2::W4cCount2Effect),
     /// Push 4 core, lane count4: effects of the precon cards' counts (game/w4c_count4.rs).
     LaneW4cCount4(&'static crate::game::w4c_count4::W4cCount4Effect),
+    /// Push 4 core, lane rest1: the last parked cards (game/w4c_rest1.rs).
+    LaneW4cRest1(crate::game::w4c_rest1::W4cRest1Effect),
     /// Push 4 core, lane count3: life totals, the most lands (game/w4c_count3.rs).
     LaneW4cCount3(&'static crate::game::w4c_count3::W4cCount3Effect),
     /// Push 4, lane p4: the top cards of a library, game/w4c_p4.rs.
