@@ -4215,6 +4215,8 @@ pub enum Effect {
     LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
     /// Push 4 core lane cond's effects: game/w4c_cond.rs.
     LaneW4cCond(crate::game::w4c_cond::W4cCondEffect),
+    /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
+    LaneW4cActcost(crate::game::w4c_actcost::W4cActcostEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4856,6 +4858,12 @@ pub enum SearchFor {
     /// Cards push 4, core lane castcost: a card with this subtype and at most this mana value
     /// (Taj-Nar Swordsmith).
     W4cSubtypeMvAtMost(&'static str, u32),
+    /// Cards push 4, lane actcost: an instant card of any of these colors (WUBRG) with mana value at
+    /// most `mv` (Sunforger).
+    W4cActcostInstant {
+        colors: [bool; 5],
+        mv: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

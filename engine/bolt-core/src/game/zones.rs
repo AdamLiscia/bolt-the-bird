@@ -1697,6 +1697,9 @@ impl Game {
     /// As a free-cast window closes: a library card it offered and that wasn't cast goes to the
     /// bottom (Descendants' Path).
     pub(super) fn library_free_casts_to_bottom(&mut self) {
+        if self.w4ca.on && self.w4ca_library_cast_closes() {
+            return; // game/w4c_actcost.rs
+        }
         if std::mem::take(&mut self.free_casts_from_library) {
             let left: Vec<ObjId> = self
                 .free_casts
