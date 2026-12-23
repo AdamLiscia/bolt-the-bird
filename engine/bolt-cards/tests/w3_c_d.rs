@@ -1606,3 +1606,131 @@ fn an_equip_cost_two_creatures_lower_needs_one_of_them() {
     act(&mut g, equip);
     assert_eq!(object_targets(&g), vec![cloud]);
 }
+
+// ---- Older reductions and the increases added last (CR 601.2f) ----
+
+/// `paid`, and that exactly the lands in `exact` are enough while one fewer of any isn't.
+fn costs_at(g: &Game, p: usize, card: ObjId, target: ObjId, exact: &[(&str, usize)]) {
+    let n: usize = exact.iter().map(|e| e.1).sum();
+    let a = Action::Cast(card);
+    assert_eq!(paid(g, p, a, &[target]), n, "the mana paid");
+    let castable = |lands: &[(&str, usize)]| {
+        let mut h = g.clone();
+        leave(&mut h, p, lands);
+        if !can(&h, a) {
+            return false;
+        }
+        act(&mut h, a);
+        object_targets(&h).contains(&target)
+    };
+    assert!(castable(exact), "castable with {exact:?}");
+    for i in 0..exact.len() {
+        let mut less = exact.to_vec();
+        less[i].1 -= 1;
+        assert!(!castable(&less), "not castable with {less:?}");
+    }
+}
+
+#[test]
+fn reductions_cover_a_tax_on_opponents_only() {
+    // Lightning Strike {1}{R}; Ruby Medallion: red spells {1} less.
+    for (taxer, tax) in [("God-Pharaoh's Statue", 2), ("Grand Arbiter Augustin IV", 1)] {
+        let mut g = multi(4);
+        put(&mut g, 2, taxer);
+        let bear = put(&mut g, 3, "Serra Angel");
+        let c = hand(&mut g, 0, "Lightning Strike");
+        costs_at(&g, 0, c, bear, &[("Mountain", 2 + tax)]);
+        for _ in 0..=tax {
+            put(&mut g, 0, "Ruby Medallion");
+        }
+        costs_at(&g, 0, c, bear, &[("Mountain", 1)]); // 1 + tax - (1 + tax), and {R}
+                                                      // Seat 1, another opponent with no Medallion, pays the tax; its controller doesn't.
+        let (theirs, own) = (
+            hand(&mut g, 1, "Lightning Strike"),
+            hand(&mut g, 2, "Lightning Strike"),
+        );
+        until_priority(&mut g, 1);
+        costs_at(&g, 1, theirs, bear, &[("Mountain", 2 + tax)]);
+        until_priority(&mut g, 2);
+        costs_at(&g, 2, own, bear, &[("Mountain", 2)]);
+    }
+}
+
+#[test]
+fn reductions_cover_a_tax_for_the_target() {
+    for taxer in ["Charix, the Raging Isle", "Jubilant Skybonder"] {
+        let mut g = multi(4);
+        let taxed = put(&mut g, 2, taxer);
+        let other = put(&mut g, 3, "Merfolk Looter");
+        let c = hand(&mut g, 0, "Lightning Strike");
+        costs_at(&g, 0, c, taxed, &[("Mountain", 4)]);
+        costs_at(&g, 0, c, other, &[("Mountain", 2)]);
+        for _ in 0..3 {
+            put(&mut g, 0, "Ruby Medallion");
+        }
+        costs_at(&g, 0, c, taxed, &[("Mountain", 1)]); // 1 + 2 - 3, and {R}
+        costs_at(&g, 0, c, other, &[("Mountain", 1)]);
+        // Its controller's own spell isn't taxed.
+        let own = hand(&mut g, 2, "Lightning Strike");
+        until_priority(&mut g, 2);
+        costs_at(&g, 2, own, taxed, &[("Mountain", 2)]);
+    }
+}
+
+#[test]
+fn reductions_cover_defense_grid() {
+    // Defense Grid: each spell costs {3} more except during its controller's turn.
+    let mut g = multi(4);
+    put(&mut g, 0, "Defense Grid");
+    let bear = put(&mut g, 3, "Serra Angel");
+    let mine = hand(&mut g, 0, "Lightning Strike");
+    costs_at(&g, 0, mine, bear, &[("Mountain", 2)]);
+    for _ in 0..4 {
+        put(&mut g, 2, "Ruby Medallion");
+    }
+    let (full, less) = (
+        hand(&mut g, 1, "Lightning Strike"),
+        hand(&mut g, 2, "Lightning Strike"),
+    );
+    until_priority(&mut g, 1);
+    costs_at(&g, 1, full, bear, &[("Mountain", 5)]);
+    until_priority(&mut g, 2);
+    costs_at(&g, 2, less, bear, &[("Mountain", 1)]); // 1 + 3 - 4, and {R}
+}
+
+#[test]
+fn a_reduction_smaller_than_the_generic_mana_costs_what_it_did() {
+    // Luminous Rebuke {4}{W}, {3} less for a tapped creature: under each increase, 4 + tax - 3 and {W}.
+    for (taxer, tax) in [
+        ("God-Pharaoh's Statue", 2),
+        ("Grand Arbiter Augustin IV", 1),
+        ("Thalia, Guardian of Thraben", 1),
+    ] {
+        let mut g = multi(4);
+        let t = put(&mut g, 2, taxer);
+        let target = if g.def_of(t).types.creature {
+            t
+        } else {
+            put(&mut g, 2, "Serra Angel")
+        };
+        let c = hand(&mut g, 0, "Luminous Rebuke");
+        costs_at(&g, 0, c, target, &[("Plains", 5), ("Island", tax)]);
+        g.objects[target.0 as usize].tapped = true;
+        costs_at(&g, 0, c, target, &[("Plains", 1), ("Island", 1 + tax)]);
+    }
+    // Lightning Strike {1}{R} with one Medallion: 1 + tax - 1 and {R}.
+    for (taxer, tax) in [("Charix, the Raging Isle", 2), ("Jubilant Skybonder", 2)] {
+        let mut g = multi(4);
+        let t = put(&mut g, 2, taxer);
+        put(&mut g, 0, "Ruby Medallion");
+        let c = hand(&mut g, 0, "Lightning Strike");
+        costs_at(&g, 0, c, t, &[("Mountain", 1 + tax)]);
+    }
+    let mut g = multi(4);
+    put(&mut g, 0, "Defense Grid");
+    let bear = put(&mut g, 3, "Serra Angel");
+    put(&mut g, 2, "Ruby Medallion");
+    let c = hand(&mut g, 2, "Lightning Strike");
+    until_priority(&mut g, 2);
+    costs_at(&g, 2, c, bear, &[("Mountain", 4)]); // 1 + 3 - 1, and {R}
+}
