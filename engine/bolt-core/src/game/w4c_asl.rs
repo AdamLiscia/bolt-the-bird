@@ -492,6 +492,12 @@ impl Game {
         }
     }
 
+    /// The cards chosen so far for the put in progress: about to enter, so `Game::determinize` keeps
+    /// what they are.
+    pub(super) fn asl_pinned(&self) -> impl Iterator<Item = ObjId> + '_ {
+        self.asl.putting.iter().flat_map(|s| s.chosen.iter().map(|e| e.0))
+    }
+
     fn asl_is_aura(&self, c: ObjId) -> bool {
         let d = self.def_of(c);
         d.aura || d.reanimating_aura
