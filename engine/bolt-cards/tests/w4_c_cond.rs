@@ -1848,7 +1848,7 @@ fn older_lands_from_the_top_and_legendary_sorceries_are_unchanged() {
         log.until(g, quiet, |_| None);
         assert_eq!(zone(g, top), Zone::Battlefield);
         assert_eq!(life(g)[0], 41);
-        put(g, 0, "Lost Monarch of Ifnir"); // not legendary
+        put(g, 0, "Diregraf Ghoul"); // not legendary, and not this lane's (it would turn the lane on)
         assert!(!can(g, Action::Cast(rebirth)));
         let bello = g.commanders[0].expect("Bello");
         log.cast(g, bello, None);
@@ -1896,4 +1896,262 @@ fn older_blocks_and_tapped_targets_are_unchanged() {
         );
         assert_eq!(life(g)[1], 35, "afflict 3, and the Ghoul's 2");
     });
+}
+
+// ---- After the review of 4ccd99c2 ----
+
+/// "Rather than pay that mana" (CR 702.51a, 702.126a): what's convoked or improvised isn't mana spent.
+#[test]
+fn ancient_cellarspawn_counts_only_mana() {
+    supported("Ancient Cellarspawn");
+    for (n, q) in [(2, 1), (4, 2)] {
+        // Scatter the Seeds ({3}{G}{G}): two Forests and all three creatures.
+        let mut g = game_n(n);
+        put(&mut g, 0, "Ancient Cellarspawn");
+        let cubs = [put(&mut g, 0, "Bear Cub"), put(&mut g, 0, "Bear Cub")];
+        let full = g.clone();
+        leave_untapped(&mut g, &["Forest", "Forest"]);
+        let c = hand(&mut g, 0, "Scatter the Seeds");
+        cast_with(&mut g, c, pick(vec![Target::Player(q)]));
+        assert_eq!(tokens(&g, 0, "Saproling").len(), 3);
+        assert_eq!((life(&g)[0], life(&g)[q]), (40, 37), "three creatures");
+
+        // The player picks two, and pays the rest with lands.
+        let mut g = full.clone();
+        let c = hand(&mut g, 0, "Scatter the Seeds");
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Pick(cubs[0]));
+        act(&mut g, Action::Pick(cubs[1]));
+        act(&mut g, Action::Yes);
+        run(&mut g, pick(vec![Target::Player(q)]));
+        assert_eq!(life(&g)[q], 38, "two creatures");
+
+        // None: all of it is mana.
+        let mut g = full;
+        let c = hand(&mut g, 0, "Scatter the Seeds");
+        act(&mut g, Action::Cast(c));
+        act(&mut g, Action::Yes);
+        run(&mut g, pick(vec![Target::Player(q)]));
+        assert_eq!(life(&g)[q], 40);
+
+        // Herald of Anguish, a Demon: {4}{B}{B} of its {5}{B}{B}, two of it improvised.
+        let mut g = game_n(n);
+        put(&mut g, 0, "Ancient Cellarspawn");
+        for _ in 0..2 {
+            put(&mut g, 0, "Memnite");
+        }
+        leave_untapped(&mut g, &["Swamp", "Swamp", "Plains", "Plains"]);
+        let c = hand(&mut g, 0, "Herald of Anguish");
+        cast_with(&mut g, c, pick(vec![Target::Player(q)]));
+        assert_eq!(zone(&g, c), Zone::Battlefield);
+        assert_eq!(life(&g)[q], 37, "7 - 4");
+    }
+}
+
+/// K'rrik: "For each {B} in a cost, you may pay 2 life rather than pay that mana."
+#[test]
+fn ancient_cellarspawn_counts_no_life() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Ancient Cellarspawn");
+        put(&mut g, 0, "K'rrik, Son of Yawgmoth");
+        leave_untapped(&mut g, &[]);
+        let c = hand(&mut g, 0, "Dark Ritual");
+        cast_with(&mut g, c, pick(vec![Target::Player(q)]));
+        assert_eq!((life(&g)[0], life(&g)[q]), (38, 39));
+    }
+}
+
+/// CR 508.5: for a creature removed from combat, "the defending player" is "the player that creature was
+/// attacking before it was removed from combat".
+#[test]
+fn afflict_hits_the_attacked_player_after_the_attacker_died() {
+    for name in ["Lost Monarch of Ifnir", "Neheb, the Eternal"] {
+        supported(name);
+        for (n, q) in [(2, 1), (4, 2), (4, 3)] {
+            for dies in [false, true] {
+                let mut g = multi(n);
+                let a = put(&mut g, 0, name);
+                let wall = put(&mut g, q, "Llanowar Elves");
+                attack(&mut g, &[a], q);
+                advance(&mut g, |g| g.pending == Pending::DeclareBlockers(q));
+                act(
+                    &mut g,
+                    Action::Block {
+                        blocker: wall,
+                        attacker: a,
+                    },
+                );
+                act(&mut g, Action::FinishBlocks);
+                advance(&mut g, |g| {
+                    g.step == Step::DeclareBlockers && g.pending == Pending::Priority(0)
+                });
+                assert_eq!(g.items.len(), 1, "afflict on the stack");
+                if dies {
+                    murder(&mut g, a);
+                }
+                settle(&mut g);
+                let mut want_life = vec![40; n];
+                want_life[q] = 37;
+                assert_eq!(life(&g), want_life, "{name}, seat {q}, dies: {dies}");
+            }
+        }
+    }
+}
+
+/// Changeling: "This object is every creature type" (CR 702.73a).
+#[test]
+fn soaring_thought_thief_pumps_changelings() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Soaring Thought-Thief");
+        let mine = put(&mut g, 0, "Universal Automaton");
+        let theirs = put(&mut g, q, "Universal Automaton");
+        for i in 0..8 {
+            assert_eq!(pt(&g, mine), (1, 1), "{i} cards");
+            graveyard(&mut g, q, "Plains");
+        }
+        assert_eq!((pt(&g, mine), pt(&g, theirs)), ((2, 1), (1, 1)));
+    }
+}
+
+#[test]
+fn ancient_cellarspawn_makes_changelings_cheaper() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = game_n(n);
+        let c = hand(&mut g, 0, "Impostor of the Sixth Pride"); // {1}{W}
+        let bear = hand(&mut g, 0, "Bear Cub"); // {1}{G}
+        leave_untapped(&mut g, &["Plains"]);
+        assert!(!can(&g, Action::Cast(c)));
+        put(&mut g, 0, "Ancient Cellarspawn");
+        assert!(can(&g, Action::Cast(c)));
+        cast_with(&mut g, c, pick(vec![Target::Player(q)]));
+        assert_eq!(zone(&g, c), Zone::Battlefield);
+        assert_eq!(life(&g)[q], 39, "2 - 1");
+        leave_untapped(&mut g, &["Forest"]);
+        assert!(!can(&g, Action::Cast(bear)));
+    }
+}
+
+/// CR 800.4i: what a player did or lost this turn still counts once that player has left the game.
+#[test]
+fn rakdos_remembers_an_opponent_who_left() {
+    let mut g = game_n(4);
+    let r = hand(&mut g, 0, "Rakdos, Lord of Riots");
+    assert!(!can(&g, Action::Cast(r)));
+    g.players[2].life = 3;
+    bolt(&mut g, 2);
+    assert!(g.has_left(2));
+    assert!(can(&g, Action::Cast(r)));
+    cast_with(&mut g, r, first);
+    // {3}{W}{W} for {W}{W}: 3 life lost.
+    let angel = hand(&mut g, 0, "Serra Angel");
+    leave_untapped(&mut g, &["Plains", "Plains"]);
+    assert!(can(&g, Action::Cast(angel)));
+    leave_untapped(&mut g, &["Plains", "Island"]);
+    assert!(!can(&g, Action::Cast(angel)));
+    // Only this turn.
+    turn_of(&mut g, 4, 1);
+    turn_of(&mut g, 5, 3);
+    turn_of(&mut g, 6, 0);
+    let again = hand(&mut g, 0, "Rakdos, Lord of Riots");
+    assert!(!can(&g, Action::Cast(again)));
+}
+
+#[test]
+fn lictor_remembers_a_creature_of_an_opponent_who_left() {
+    for enters in [false, true] {
+        let mut g = game_n(4);
+        if enters {
+            let bear = hand(&mut g, 2, "Ashcoat Bear");
+            act(&mut g, Action::PassPriority);
+            act(&mut g, Action::PassPriority);
+            act(&mut g, Action::Cast(bear)); // flash
+            settle(&mut g);
+            assert_eq!(zone(&g, bear), Zone::Battlefield);
+        }
+        g.players[2].life = 3;
+        bolt(&mut g, 2);
+        assert!(g.has_left(2));
+        let l = hand(&mut g, 0, "Lictor");
+        cast_with(&mut g, l, first);
+        assert_eq!(tokens(&g, 0, "Tyranid Warrior").len(), usize::from(enters));
+    }
+}
+
+/// A prototyped permanent has the prototype's mana cost only (CR 719.3b).
+#[test]
+fn padeem_counts_a_prototyped_artifact_at_its_smaller_cost() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        // Yours: Skitterbeam Battalion for {3}{R}{R} instead of {9}. Theirs: 6, or 3 as a prototype.
+        for (theirs, small, draws) in [
+            ("Mind Stone", false, true),
+            ("Cradle Clearcutter", false, false),
+            ("Cradle Clearcutter", true, true),
+        ] {
+            let mut g = game_n(n);
+            put(&mut g, 0, "Padeem, Consul of Innovation");
+            let c = hand(&mut g, 0, "Skitterbeam Battalion");
+            act(&mut g, Action::CastAlternative(c));
+            settle(&mut g);
+            assert!(g.obj(c).prototyped);
+            let x = put(&mut g, q, theirs);
+            g.objects[x.0 as usize].prototyped = small;
+            at(&mut g, 3 + n as u32, Step::Upkeep);
+            assert_eq!(
+                g.items.len() == 1,
+                draws,
+                "5 against {theirs}, prototype: {small}"
+            );
+        }
+    }
+}
+
+/// "Whenever one or more creatures you control enter, if one or more of them entered from a graveyard or was
+/// cast from a graveyard, put two +1/+1 counters on Kotis."
+#[test]
+fn kotis_triggers_once_for_creatures_that_enter_together() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let k = put(&mut g, 0, "Kotis, Sibsig Champion");
+        let dead: Vec<ObjId> = (0..3).map(|_| graveyard(&mut g, 0, "Bear Cub")).collect();
+        let c = hand(&mut g, 0, "Raise the Past");
+        cast_with(&mut g, c, first);
+        assert!(dead.iter().all(|&x| zone(&g, x) == Zone::Battlefield));
+        assert_eq!(g.obj(k).counters, 2, "three together, one trigger");
+        // And again for the next one.
+        let x = graveyard(&mut g, 0, "Bear Cub");
+        let z = hand(&mut g, 0, "Zombify");
+        cast_with(&mut g, z, pick(vec![Target::Object(x)]));
+        assert_eq!(g.obj(k).counters, 4);
+    }
+}
+
+/// A copy of a spell copies whether it was foretold (CR 707.10).
+#[test]
+fn a_copy_of_a_foretold_spell_was_foretold() {
+    for foretold in [false, true] {
+        for n in [2, 4] {
+            let mut g = game_n(n);
+            let bears = [put(&mut g, 1, "Bear Cub"), put(&mut g, n - 1, "Bear Cub")];
+            let c = hand(&mut g, 0, "Poison the Cup");
+            if foretold {
+                foretell(&mut g, c, 3 + n as u32);
+            }
+            act(&mut g, Action::Cast(c));
+            act(&mut g, at_object(bears[0]));
+            let twin = hand(&mut g, 0, "Twincast");
+            act(&mut g, Action::Cast(twin));
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                act(&mut g, at_object(c));
+            }
+            let mut scried = 0;
+            run(&mut g, |g| {
+                scried += matches!(g.decision, Some(Decision::Scry { .. })) as u8;
+                pick(vec![Target::Object(bears[1])])(g)
+            });
+            assert!(bears.iter().all(|&x| zone(&g, x) == Zone::Graveyard));
+            assert_eq!(scried, if foretold { 4 } else { 0 }, "scry 2 each");
+        }
+    }
 }

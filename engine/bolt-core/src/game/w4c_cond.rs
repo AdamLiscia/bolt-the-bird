@@ -287,6 +287,8 @@ pub struct W4cCondState {
     /// creatures: until triggers are next put on the stack.
     batch: Vec<(ObjId, usize)>,
     asked: Option<Asked>,
+    /// How much of the cost of the spell being paid for was paid with something else than mana.
+    not_mana: u32,
     /// The Aura whose enchanted player is being chosen.
     aura_for_player: Option<ObjId>,
     /// Lane cond2's (game/w4c_cond2.rs).
@@ -349,10 +351,10 @@ impl Game {
                 self.condition_holds(&ability, p, source)
             }
             W4cCond::AtLeast(who, count, n) => {
-                self.w4c_cond_who(p, who, |q| self.w4c_cond_count(q, count, source) >= n)
+                self.w4c_cond_who(p, who, count, |q| self.w4c_cond_count(q, count, source) >= n)
             }
             W4cCond::AtMost(who, count, n) => {
-                self.w4c_cond_who(p, who, |q| self.w4c_cond_count(q, count, source) <= n)
+                self.w4c_cond_who(p, who, count, |q| self.w4c_cond_count(q, count, source) <= n)
             }
             W4cCond::AnOpponentHasMore { count, by } => {
                 let mine = self.w4c_cond_count(p, count, source);
@@ -364,7 +366,7 @@ impl Game {
                 n == 0 || (turn == self.turn && died >= n)
             }
             W4cCond::ACreatureAttacked => self.attacked_this_turn.iter().any(|&a| a),
-            W4cCond::CreatureEnteredUnderAnOpponent => self.opponents(p).any(|q| {
+            W4cCond::CreatureEnteredUnderAnOpponent => self.w4c_cond_opponents_ever(p).any(|q| {
                 let (turn, n) = self.creatures_entered[q];
                 turn == self.turn && n > 0
             }),
@@ -483,9 +485,25 @@ impl Game {
             .any(|l| l.id == source && same(l.zcc) && last(l))
     }
 
-    fn w4c_cond_who(&self, p: PlayerId, who: W4cCondWho, ok: impl Fn(PlayerId) -> bool) -> bool {
+    /// `p`'s opponents, those who have left the game too: for what happened this turn. CR 800.4i: "the
+    /// effect uses the last known information about that player before they left the game."
+    pub(super) fn w4c_cond_opponents_ever(&self, p: PlayerId) -> impl Iterator<Item = PlayerId> {
+        (0..self.n_players()).filter(move |&q| q != p)
+    }
+
+    /// Whether `ok`, a test of `count`, holds for `who`.
+    fn w4c_cond_who(
+        &self,
+        p: PlayerId,
+        who: W4cCondWho,
+        count: W4cCondCount,
+        ok: impl Fn(PlayerId) -> bool,
+    ) -> bool {
         match who {
             W4cCondWho::You => ok(p),
+            W4cCondWho::AnOpponent if count == W4cCondCount::LifeLostThisTurn => {
+                self.w4c_cond_opponents_ever(p).any(ok)
+            }
             W4cCondWho::AnOpponent => self.opponents(p).any(ok),
         }
     }
@@ -526,9 +544,14 @@ impl Game {
             W4cCondCount::Devotion(colors) => self.devotion(q, colors) as usize,
             W4cCondCount::Artifacts => self.permanents(q).filter(|&x| self.types_of(x).artifact).count(),
             W4cCondCount::GreatestArtifactManaValue => {
-                let value = |x: ObjId| match self.obj(x).eternalized {
-                    true => 0, // no mana cost
-                    false => self.def_of(x).cost.mana_value(),
+                let value = |x: ObjId| {
+                    let (o, d) = (self.obj(x), self.def_of(x));
+                    match d.mana_ext.prototype {
+                        _ if o.eternalized => 0, // no mana cost
+                        // "Only its alternative set of power, toughness, and mana cost" (CR 719.3b).
+                        Some((cost, ..)) if o.prototyped => cost.mana_value(),
+                        _ => d.cost.mana_value(),
+                    }
                 };
                 let artifacts = self.permanents(q).filter(|&x| self.types_of(x).artifact);
                 artifacts.map(value).max().unwrap_or(0) as usize
@@ -632,6 +655,32 @@ impl Game {
         }
     }
 
+    /// A spell's cost starts being paid.
+    pub(super) fn w4c_cond_paying(&mut self) {
+        self.w4ccond.not_mana = 0;
+    }
+
+    /// `n` mana of the cost of the spell being paid for was paid "rather than pay that mana": a creature
+    /// tapped for convoke (CR 702.51a), an artifact for improvise (CR 702.126a), 2 life with K'rrik.
+    pub(super) fn w4c_cond_not_mana(&mut self, n: u32) {
+        self.w4ccond.not_mana += n;
+    }
+
+    /// `used`, none of them tapped yet, pay for `spell`: those that convoke or improvise make no mana.
+    pub(super) fn w4c_cond_payers(
+        &mut self,
+        p: PlayerId,
+        exclude: Option<ObjId>,
+        spell: PayFor,
+        used: impl Iterator<Item = (ObjId, ManaSource)>,
+    ) {
+        if self.w4ccond.on {
+            let tapped = self.convoke_sources(p, exclude, spell);
+            let n = used.filter(|u| tapped.contains(u)).count();
+            self.w4c_cond_not_mana(n as u32);
+        }
+    }
+
     /// Spell `item` was cast.
     pub(super) fn w4c_cond_spell_cast(&mut self, item: &StackItem) {
         let (card, p) = (item.source, item.controller);
@@ -640,7 +689,8 @@ impl Game {
         }
         let cost = self.cast_mana_cost(item);
         let value = cost.mana_value() + cost.x as u32 * item.x as u32;
-        let spent = self.obj(card).mana_spent;
+        // `mana_spent` is the whole cost that was paid, convoked or not.
+        let spent = self.obj(card).mana_spent.saturating_sub(self.w4ccond.not_mana);
         if spent < value {
             let before = self.triggered.len();
             self.fire(p, When::W4cCondYouCastForLess, None);
