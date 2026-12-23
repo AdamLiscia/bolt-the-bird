@@ -339,7 +339,7 @@ fn every_lane_w4_c_p3_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_P3_SCRIPTED {
         supported(name);
     }
-    assert_eq!(bolt_cards::scripts::W4_C_P3_SCRIPTED.len(), 43);
+    assert_eq!(bolt_cards::scripts::W4_C_P3_SCRIPTED.len(), 44);
 }
 
 // ---- "May have ...; if they don't, ..." ----
@@ -1297,6 +1297,107 @@ fn midnight_crusader_shuttle_the_defending_player_faces_the_choice() {
     let log = answer(&mut g, &[(1, Mode(0)), (1, Pick(a[0]))]);
     assert_eq!(seats_asked(&log, "W4cP3Sacrifice"), [1]);
     assert!(dead(&g, a[0]) && g.obj(a[1]).controller == 1);
+}
+
+// Only the damaged player chooses (printed so): a different seat and a different artifact each time.
+#[test]
+fn killmonger_the_damaged_player_sacrifices_an_artifact_of_their_choice() {
+    for (n, q, k) in [(4, 2, 0), (4, 3, 1), (2, 1, 1)] {
+        let mut g = multi(n);
+        let km = put(&mut g, 0, "Killmonger, Ruthless Usurper");
+        // Every seat has two artifacts and a creature that isn't one; Killmonger's side has three.
+        let theirs: Vec<[ObjId; 3]> = (0..n)
+            .map(|p| ["Sol Ring", "Memnite", "Grizzly Bears"].map(|c| put(&mut g, p, c)))
+            .collect();
+        put(&mut g, 0, "Ornithopter");
+        attack(&mut g, km, q);
+        assert!(answer(&mut g, &[]).is_empty());
+        assert_eq!(
+            (g.power(km), g.toughness(km)),
+            (5, 3),
+            "that player's two artifacts only"
+        );
+        advance(&mut g, |g| g.step == Step::CombatDamage && !g.items.is_empty());
+        assert_eq!(g.players[q].life, 35);
+        let log = answer(&mut g, &[(q, Pick(theirs[q][k]))]);
+        assert_eq!(seats_asked(&log, "W4cP3Sacrifice"), [q]);
+        assert_eq!(offered(&log, q), theirs[q][..2]);
+        for (p, cards) in theirs.iter().enumerate() {
+            for (i, &c) in cards.iter().enumerate() {
+                assert_eq!(dead(&g, c), (p, i) == (q, k), "seat {p} card {i}");
+            }
+        }
+        assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+        assert_eq!(g.power(km), 5, "one artifact fewer doesn't change it");
+    }
+}
+
+#[test]
+fn killmonger_makes_a_treasure_even_if_that_player_has_no_artifact() {
+    for (n, q) in [(4, 2), (2, 1)] {
+        let mut g = multi(n);
+        let km = put(&mut g, 0, "Killmonger, Ruthless Usurper");
+        let others: Vec<ObjId> = (0..n)
+            .filter(|&p| p != q)
+            .map(|p| put(&mut g, p, "Sol Ring"))
+            .collect();
+        attack(&mut g, km, q);
+        answer(&mut g, &[]);
+        assert_eq!(g.power(km), 3);
+        advance(&mut g, |g| g.step == Step::CombatDamage && !g.items.is_empty());
+        assert!(answer(&mut g, &[]).is_empty(), "nobody else is asked");
+        assert_eq!(g.players[q].life, 37);
+        assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+        assert!(others.iter().all(|&c| here(&g, c)));
+    }
+}
+
+// CR 508.5: attacking a planeswalker, the defending player is its controller.
+#[test]
+fn killmonger_attacking_a_planeswalker_counts_its_controllers_artifacts() {
+    for (n, q) in [(4, 3), (2, 1)] {
+        let mut g = multi(n);
+        let km = put(&mut g, 0, "Killmonger, Ruthless Usurper");
+        let walker = put(&mut g, q, "Garruk Wildspeaker");
+        g.objects[walker.0 as usize].loyalty = 7;
+        let rings = [put(&mut g, q, "Sol Ring"), put(&mut g, q, "Memnite")];
+        for p in (0..n).filter(|&p| p != q) {
+            for _ in 0..3 + p {
+                put(&mut g, p, "Ornithopter"); // more than two for every other seat
+            }
+        }
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+        act(&mut g, Action::AttackPlaneswalker(km, walker));
+        act(&mut g, Action::FinishAttacks);
+        answer(&mut g, &[]);
+        assert_eq!(g.power(km), 5);
+        advance(&mut g, |g| g.step == Step::Main2);
+        assert_eq!(g.obj(walker).loyalty, 2);
+        assert_eq!(life(&g), vec![40; n]);
+        // No damage to a player: no sacrifice, no Treasure.
+        assert!(rings.iter().all(|&c| here(&g, c)));
+        assert!(tokens(&g, 0, "Treasure").is_empty());
+    }
+}
+
+#[test]
+fn killmonger_counts_artifacts_once_as_the_trigger_resolves() {
+    supported("Disenchant");
+    let mut g = multi(4);
+    let km = put(&mut g, 0, "Killmonger, Ruthless Usurper");
+    let ring = put(&mut g, 2, "Sol Ring");
+    attack(&mut g, km, 2);
+    assert_eq!(g.power(km), 3, "the trigger is still waiting");
+    put(&mut g, 2, "Memnite"); // before it resolves: counted
+    answer(&mut g, &[]);
+    assert_eq!(g.power(km), 5);
+    put(&mut g, 2, "Ornithopter"); // after: not counted
+    assert_eq!(g.power(km), 5);
+    cast(&mut g, "Disenchant", &[(0, on_card(ring))]);
+    assert!(dead(&g, ring));
+    assert_eq!(g.power(km), 5, "nor does losing one matter");
+    turn_of(&mut g, 4, 1);
+    assert_eq!((g.power(km), g.toughness(km)), (3, 3), "until end of turn");
 }
 
 // Only one seat chooses each time it resolves (printed so).

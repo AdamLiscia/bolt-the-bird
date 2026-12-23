@@ -177,6 +177,9 @@ pub enum W4cP3Effect {
         n: u8,
         no: Fx,
     },
+    /// "[This] gets +1/+0 until end of turn for each artifact defending player controls", counted
+    /// once, as it resolves (CR 611.2c). Attacking a planeswalker, that's its controller (CR 508.5).
+    PumpSelfPerDefendersArtifact,
     /// "That player faces a villainous choice — [`a`], or [`b`]" (CR 701.55): either may be chosen,
     /// even one that does nothing.
     Villainous {
@@ -338,6 +341,17 @@ impl Game {
             W4cP3Effect::Continue => {
                 if let Some(r) = self.w4cp3.run.take() {
                     self.w4cp3_step(item, r);
+                }
+                return;
+            }
+            W4cP3Effect::PumpSelfPerDefendersArtifact => {
+                let q = self.damaged_player(item); // an attacker's: the player it attacks
+                let n = self.permanents(q).filter(|&c| self.types_of(c).artifact).count() as i32;
+                if n > 0 {
+                    self.w4cp3_queue(vec![Effect::PumpSelf {
+                        power: n,
+                        toughness: 0,
+                    }]);
                 }
                 return;
             }

@@ -238,6 +238,18 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![p3(W4cP3Effect::Pick(strongest))]);
             },
         ),
+        "Killmonger, Ruthless Usurper" => s(
+            &[
+                "Whenever Killmonger attacks, he gets +1/+0 until end of turn for each artifact defending player controls.",
+                "Whenever Killmonger deals combat damage to a player, that player sacrifices an artifact of their choice and you create a Treasure token.",
+            ],
+            |d, t| {
+                on(d, When::Attacks, vec![], vec![p3(W4cP3Effect::PumpSelfPerDefendersArtifact)]);
+                let treasure = Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 };
+                let theirs = sacrifice(W4cP3Who::ThatPlayer, W4cP3What::Artifact);
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![theirs, treasure]);
+            },
+        ),
         "Manifold Insights" => s(
             &[
                 "Reveal the top ten cards of your library. Starting with the next opponent in turn order, each opponent chooses a different nonland card from among them. Put the chosen cards into your hand and the rest on the bottom of your library in a random order.",
@@ -590,6 +602,7 @@ pub const W4_C_P3_SCRIPTED: &[&str] = &[
     "Fortunate Few",
     "High Perfect Morcant",
     "Highcliff Felidar",
+    "Killmonger, Ruthless Usurper",
     "Manifold Insights",
     "Midnight Crusader Shuttle",
     "Mire in Misery",
