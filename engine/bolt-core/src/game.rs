@@ -5612,10 +5612,10 @@ impl Game {
                             // Printed subtypes: reading the layered ones here would recurse (CR 613.8).
                             Some(StaticCondition::LpPbControlSubtype(sub)) => self
                                 .permanents(so.controller)
-                                .any(|x| self.has_base_subtype(x, sub)),
+                                .any(|x| self.w4bugs_static_subtype(x, sub)),
                             Some(StaticCondition::LpPbControlSubtypeAtLeast(sub, n)) => {
                                 self.permanents(so.controller)
-                                    .filter(|&x| self.has_base_subtype(x, sub))
+                                    .filter(|&x| self.w4bugs_static_subtype(x, sub))
                                     .count()
                                     >= n as usize
                             }
@@ -5698,9 +5698,7 @@ impl Game {
                         if let Some(Scale::PerYouControlSubtype(sub)) = s.scale {
                             let n = self
                                 .permanents(so.controller)
-                                .filter(|&x| {
-                                    self.has_base_subtype(x, sub) && !self.w4bugs_bestow_hides(x, sub)
-                                })
+                                .filter(|&x| self.w4bugs_static_subtype(x, sub))
                                 .count() as i32;
                             s.power *= n;
                             s.toughness *= n;

@@ -539,4 +539,15 @@ impl Game {
             None => self.put_onto_battlefield_attacking(c, p),
         }
     }
+
+    /// Whether `x` has subtype `sub`, asked while working out static abilities. A land type as it is
+    /// now (Urborg, Blood Moon, Dryad of the Ilysian Grove; CR 305.6, 305.7, 613.1d): only statics
+    /// that give that land type are read for it, so statics don't read each other in a loop. Anything
+    /// else as printed or gained (lane bugs9 adds changelings).
+    pub(super) fn w4bugs_static_subtype(&self, x: ObjId, sub: &str) -> bool {
+        if LAND_TYPES.contains(&sub) || NONBASIC_LAND_TYPES.contains(&sub) {
+            return self.has_subtype(x, sub);
+        }
+        self.has_base_subtype(x, sub) && !self.w4bugs_bestow_hides(x, sub)
+    }
 }
