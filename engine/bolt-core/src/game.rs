@@ -39188,7 +39188,7 @@ impl Game {
                 }
             }
             Effect::ExileTopPowerFourPlayableUntilNextEndStep { trigger } => {
-                self.exile_top_power_four(src, trigger, item.controller)
+                self.exile_top_power_four(item, trigger)
             }
             Effect::DamageEachOpponentAmount => {
                 if item.amount > 0 {
@@ -42556,7 +42556,10 @@ impl Game {
                 }
                 if amount >= 6 && controller != p {
                     let before = self.triggered.len();
-                    self.w4lk_fire_source(source, When::DealsSixOrMoreToOpponent); // Deus of Calamity
+                    if self.w4lk_there(source) {
+                        self.fire_source(source, When::DealsSixOrMoreToOpponent);
+                        // Deus of Calamity
+                    }
                     if self.n_players() > 2 {
                         for t in &mut self.triggered[before..] {
                             t.about = Some(p); // "that player" (game/mp_pc.rs)
@@ -42609,7 +42612,9 @@ impl Game {
                     self.fill_triggering_at(before, source, self.w4lk_zcc(source));
                     if controller != p {
                         let b = self.triggered.len();
-                        self.w4lk_fire_source(source, When::DealsDamageToOpponent);
+                        if self.w4lk_there(source) {
+                            self.fire_source(source, When::DealsDamageToOpponent);
+                        }
                         if self.n_players() > 2 {
                             for t in &mut self.triggered[b..] {
                                 t.about = Some(p); // "that player"
@@ -42617,7 +42622,7 @@ impl Game {
                         }
                         // Tandem Lookout: "each of those creatures has 'Whenever this creature deals
                         // damage to an opponent, draw a card.'"
-                        if let Some(x) = self.paired_partner(source) {
+                        if let Some(x) = self.paired_partner(source).filter(|_| self.w4lk_there(source)) {
                             for holder in [source, x] {
                                 let d = self.def_of(holder);
                                 if !d.soulbond_damage_draw

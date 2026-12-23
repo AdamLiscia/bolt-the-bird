@@ -25,8 +25,6 @@ pub struct LastDeals {
     pub wither: bool,
     /// "Damage dealt by this can't be prevented" (Malignus).
     pub unpreventable: bool,
-    /// It had lost all abilities.
-    pub lost: bool,
     /// The turn it came under its controller's control or entered (`Object::since_turn`).
     pub since_turn: u32,
     /// It was cast (`Object::was_cast`).
@@ -54,7 +52,9 @@ pub struct W4cLastknownState {
 /// waits names them.
 const KEEP: usize = 64;
 
-/// Whose ability a stack entry is, for its source's last known information.
+/// Whose ability a stack entry is, for its source's last known information. A new trigger that works
+/// in a graveyard or in the command zone must be listed in [`own_trigger`]: any other is taken for a
+/// permanent's.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Own {
     /// Not a permanent's: a spell, or an ability that works in another zone.
@@ -141,7 +141,6 @@ impl Game {
             // Not `lpr_wither`: "as though its source had wither" is asked as the damage is dealt.
             wither: d.lp_r.wither && !lost,
             unpreventable: d.damage_cant_be_prevented && !lost,
-            lost,
             since_turn: self.obj(id).since_turn,
             cast: self.obj(id).was_cast,
             subtypes,
@@ -163,7 +162,7 @@ impl Game {
         let entry = self.w4lk_as_left(id, self.obj(id).zcc + 1);
         let mut last = std::mem::take(&mut self.w4c_dmgmod.last);
         // An earlier life of the same card only while an ability of it waits.
-        last.retain(|e| e.id != id || self.w4lk_items().flat_map(named).any(|n| names(n, e)));
+        last.retain(|e| e.id != id || self.w4lk_waiting().any(|n| names(n, e)));
         if last.len() >= self.w4c_lastknown.prune_at.max(2 * KEEP) {
             self.w4lk_prune(&mut last);
             self.w4c_lastknown.prune_at = 2 * last.len();
@@ -172,19 +171,21 @@ impl Game {
         self.w4c_dmgmod.last = last;
     }
 
-    /// The entries that wait or resolve.
-    fn w4lk_items(&self) -> impl Iterator<Item = &StackItem> + '_ {
+    /// What the entries that wait or resolve name, and Dragonhawk's delayed triggers.
+    fn w4lk_waiting(&self) -> impl Iterator<Item = (ObjId, Option<u32>)> + '_ {
         self.items
             .iter()
             .chain(&self.triggered)
             .chain(self.resolving.as_ref().map(|r| &r.item))
             .chain(self.choosing.as_ref().map(|c| &c.item))
+            .flat_map(named)
+            .chain(self.delayed_end_step_exiled.iter().map(|e| (e.0, Some(e.5))))
     }
 
     /// Drops all but the last [`KEEP`] and those that something waiting names. Each time the list has
     /// doubled, so the work is spread over as many departures.
     fn w4lk_prune(&self, last: &mut Vec<LastSource>) {
-        let mut waiting: Vec<(ObjId, Option<u32>)> = self.w4lk_items().flat_map(named).collect();
+        let mut waiting: Vec<(ObjId, Option<u32>)> = self.w4lk_waiting().collect();
         waiting.sort_unstable();
         waiting.dedup();
         let mut older = last.len().saturating_sub(KEEP);
@@ -368,7 +369,8 @@ impl Game {
         self.w4c_lastknown.dealing.as_ref().filter(|e| e.id == source)
     }
 
-    /// Whether the source of the damage being dealt is on the battlefield now.
+    /// Whether the source of the damage being dealt is on the battlefield now. If not, its own
+    /// "whenever this deals damage" abilities don't trigger: it's gone, and they with it.
     pub(super) fn w4lk_there(&self, source: ObjId) -> bool {
         self.obj(source).zone == Zone::Battlefield && self.w4lk_from(source).is_none()
     }
@@ -457,22 +459,6 @@ impl Game {
         };
         spell || (cast && since == self.turn && self.turn > 0)
     }
-
-    /// `fire_source` for a trigger of the source of the damage being dealt. One that has left is
-    /// still its last controller's.
-    pub(super) fn w4lk_fire_source(&mut self, source: ObjId, when: When) {
-        let Some(e) = self.w4lk_from(source).copied() else {
-            return self.fire_source(source, when);
-        };
-        if e.deals.lost || self.obj(source).zone == Zone::Battlefield {
-            return; // it had no abilities; or its card is a new permanent, which dealt nothing
-        }
-        let before = self.triggered.len();
-        self.fire_source(source, when);
-        for t in &mut self.triggered[before..] {
-            t.controller = e.controller;
-        }
-    }
 }
 
 #[cfg(test)]
@@ -492,6 +478,9 @@ mod tests {
     const MALIGNUS: usize = 7; // its damage can't be prevented
     const LORD: usize = 8; // 2/2: your creatures have lifelink, itself too
     const DOUBLER: usize = 9; // your sources' damage tripled
+    const STINGER: usize = 10; // triggers as it deals damage to an opponent, and 6 or more
+    const FLIP: usize = 11; // no triggers, but its back face has those of Triggers
+    const AVENGER: usize = 12; // "Whenever a creature deals damage to you, destroy it."
 
     fn defs() -> Arc<Vec<CardDef>> {
         let none = Keywords::NONE;
@@ -514,6 +503,27 @@ mod tests {
                 ability: Ability::new(vec![], vec![]),
             });
         }
+        triggers.colors[3] = true;
+        let mut bear = CardDef::creature("Bear", "{1}{W}", 2, 2, none);
+        bear.colors[0] = true;
+        let mut stinger = CardDef::creature("Stinger", "{1}{R}", 2, 2, none);
+        for when in [When::DealsDamageToOpponent, When::DealsSixOrMoreToOpponent] {
+            stinger.triggers.push(Trigger {
+                when,
+                ability: Ability::new(vec![], vec![]),
+            });
+        }
+        let mut flip = CardDef::creature("Flip", "{1}{R}", 2, 2, none);
+        flip.back = Some(Box::new(triggers.clone()));
+        let mut avenger = CardDef::creature("Avenger", "{3}{B}", 0, 9, none);
+        let it = Filter {
+            triggering: true,
+            ..Filter::ANY
+        };
+        avenger.triggers.push(Trigger {
+            when: When::CreatureDealsDamageToYou,
+            ability: Ability::new(vec![it], vec![Effect::Destroy(0)]),
+        });
         let mut malignus = CardDef::creature("Malignus", "{3}{R}", 4, 4, none);
         malignus.damage_cant_be_prevented = true;
         let mut lord = CardDef::creature("Lord", "{2}{B}", 2, 2, none);
@@ -536,7 +546,7 @@ mod tests {
         doubler.triples_your_damage = true;
         Arc::new(vec![
             CardDef::basic_land("Plains", Color::White),
-            CardDef::creature("Bear", "{1}{W}", 2, 2, none),
+            bear,
             CardDef::creature("Linker", "{1}{W}", 2, 2, Keywords::LIFELINK),
             witherer,
             humanless,
@@ -545,6 +555,9 @@ mod tests {
             malignus,
             lord,
             doubler,
+            stinger,
+            flip,
+            avenger,
         ])
     }
 
@@ -947,6 +960,81 @@ mod tests {
         assert_eq!(g.obj(wall).damage, 0);
     }
 
+    /// A creature that is gone doesn't trigger its own "whenever this deals damage" ability, also not
+    /// if its card is back as a new creature.
+    #[test]
+    fn its_own_damage_trigger_needs_it_there() {
+        let mut g = board();
+        let s = put(&mut g, 0, STINGER);
+        let there = g.obj(s).zcc;
+        hit(&mut g, s, 1, 6);
+        assert_eq!(g.triggered.len(), 2, "both, on the battlefield");
+        g.triggered.clear();
+        g.items.push(StackItem {
+            kind: StackKind::Trigger(0),
+            source_zcc: Some(there),
+            ..Game::casting(s, 0)
+        });
+        g.move_to(s, Zone::Graveyard);
+        hit(&mut g, s, 1, 6);
+        assert!(g.triggered.is_empty(), "gone");
+        g.move_to(s, Zone::Battlefield);
+        hit_by(&mut g, s, 0, there);
+        assert!(g.triggered.is_empty(), "the old one's damage, not the new one's");
+        hit(&mut g, s, 1, 2);
+        assert_eq!(g.triggered.len(), 1, "the new one's");
+    }
+
+    /// "Destroy it" is about the creature that dealt the damage, not a new object of the same card.
+    #[test]
+    fn the_creature_that_dealt_it_isnt_the_new_one() {
+        let mut g = board();
+        put(&mut g, 1, AVENGER);
+        let t = put(&mut g, 0, TRIGGERS);
+        let there = g.obj(t).zcc;
+        g.items.push(StackItem {
+            kind: StackKind::Trigger(0),
+            source_zcc: Some(there),
+            ..Game::casting(t, 0)
+        });
+        g.move_to(t, Zone::Graveyard);
+        g.move_to(t, Zone::Battlefield);
+        g.triggered.clear();
+        hit_by(&mut g, t, 0, there);
+        let targets = |g: &Game| g.triggered.last().map(|i| i.targets.clone());
+        assert_eq!(targets(&g), Some(vec![Chosen::Object(t, there + 1)]));
+        hit(&mut g, t, 1, 2);
+        let now = g.obj(t).zcc;
+        assert_eq!(targets(&g), Some(vec![Chosen::Object(t, now)]));
+    }
+
+    /// Which trigger an entry is, when the card no longer shows it.
+    #[test]
+    fn a_copys_and_a_back_faces_triggers() {
+        let mut g = board();
+        let item = |id, n, zcc| StackItem {
+            kind: StackKind::Trigger(n),
+            source_zcc: Some(zcc),
+            ..Game::casting(id, 0)
+        };
+        let flip = put(&mut g, 0, FLIP);
+        g.move_to(flip, Zone::Graveyard);
+        let zcc = g.obj(flip).zcc;
+        assert!(g.w4lk_own(&item(flip, 0, zcc)) == Own::Yes);
+        assert!(g.w4lk_own(&item(flip, 1, zcc)) == Own::Leaves);
+        assert!(g.w4lk_own(&item(flip, 2, zcc)) == Own::No);
+        // Trigger 2 of what it was a copy of, not the card's own "from anywhere".
+        let copy = put(&mut g, 0, TRIGGERS);
+        let there = g.obj(copy).zcc;
+        g.trigger_snapshots
+            .push((copy, there, 2, Ability::new(vec![], vec![])));
+        until_eot(&mut g, copy, Keywords::LIFELINK);
+        g.move_to(copy, Zone::Graveyard);
+        g.triggered.clear();
+        assert_eq!(hit_by(&mut g, copy, 2, there), [2, -2]);
+        assert_eq!(hit_by(&mut g, copy, 2, there + 1), [0, -2], "its own, from there");
+    }
+
     /// More permanents than are kept leave at once: each is remembered with all of them there.
     #[test]
     fn a_board_wipe_past_the_limit() {
@@ -978,12 +1066,14 @@ mod tests {
     #[test]
     fn the_memory_stays_small() {
         let mut g = board();
-        // One whose ability waits, one that another's ability names, one that nothing names.
-        let kept: Vec<ObjId> = (0..3).map(|_| put(&mut g, 0, BEAR)).collect();
+        // One whose ability waits, one that another's ability names, one that nothing names, and one
+        // with a delayed trigger (Dragonhawk).
+        let kept: Vec<ObjId> = (0..4).map(|_| put(&mut g, 0, BEAR)).collect();
         for &x in &kept {
             until_eot(&mut g, x, Keywords::LIFELINK);
         }
         let zcc = g.obj(kept[0]).zcc;
+        g.delayed_end_step_exiled.push((kept[3], 0, 0, 9, vec![], zcc));
         let other = put(&mut g, 0, TRIGGERS);
         g.items.push(StackItem {
             kind: StackKind::Trigger(0),
@@ -1003,11 +1093,12 @@ mod tests {
             until_eot(&mut g, t, Keywords::LIFELINK);
             g.move_to(t, Zone::Graveyard);
             g.move_to(t, Zone::Gone);
-            assert!(g.w4c_dmgmod.last.len() <= 2 * (KEEP + 2));
+            assert!(g.w4c_dmgmod.last.len() <= 2 * (KEEP + 3));
         }
         assert_eq!(hit(&mut g, kept[0], 1, 2), [2, -2]);
         assert_eq!(hit(&mut g, kept[1], 1, 2), [2, -2]);
         assert_eq!(hit(&mut g, kept[2], 1, 2), [0, -2], "forgotten");
+        assert_eq!(hit(&mut g, kept[3], 1, 2), [2, -2]);
         g.items.clear();
         let kept = kept[0];
         // One card that goes back and forth.

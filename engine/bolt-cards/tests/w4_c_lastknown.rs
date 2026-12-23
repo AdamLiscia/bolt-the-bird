@@ -460,6 +460,35 @@ fn a_commander_that_died_keeps_lifelink_wherever_it_went() {
 
 // ---- nothing changes otherwise ----
 
+/// Everything about two games is the same, but for the memory itself (and the card pool: the same one,
+/// and huge as text). Shows the first difference.
+fn same_state(g: &Game, old: &Game, what: &str) {
+    let bare = |g: &Game| {
+        let mut c = g.clone();
+        c.defs = Default::default();
+        c.w4c_dmgmod.last.clear();
+        c.w4c_lastknown.prune_at = 0;
+        format!("{c:#?}")
+    };
+    let (new, old) = (bare(g), bare(old));
+    if new == old {
+        return;
+    }
+    let (new, old): (Vec<&str>, Vec<&str>) = (new.lines().collect(), old.lines().collect());
+    let at = new.iter().zip(&old).take_while(|(a, b)| a == b).count();
+    // The field of `Game` it's in: the last line before it with one step of indentation.
+    let field = new[..(at + 1).min(new.len())]
+        .iter()
+        .rev()
+        .find(|l| l.starts_with("    ") && !l.starts_with("     "));
+    let near = |v: &[&str]| v[at.saturating_sub(6).min(v.len())..(at + 6).min(v.len())].join("\n");
+    panic!(
+        "{what}: differs in {field:?}\nnew:\n{}\nold:\n{}",
+        near(&new),
+        near(&old)
+    );
+}
+
 /// The memory only says what the card says anyway, unless something gave, took, copied or stole.
 /// The same random game with the memory wiped before every action: the same events, choices and state.
 /// An ability that waited resolves in a later action, so `old` reads its source's card as the engine
@@ -480,6 +509,7 @@ fn without_a_source_that_differs_the_game_is_byte_identical() {
             }
             let mut old = g.clone();
             let (mut x, mut left) = (seed * 7919 + n as u64, 0);
+            let (mut due, mut compared) = (false, 0);
             for step in 0..240 {
                 if g.is_over() {
                     break;
@@ -498,18 +528,16 @@ fn without_a_source_that_differs_the_game_is_byte_identical() {
                     format!("{old_events:?}"),
                     "{n} seats, seed {seed}, step {step}"
                 );
-                if step % 40 == 39 {
-                    // Without the card pool (the same one, and huge as text) and the memory itself.
-                    let bare = |g: &Game| {
-                        let mut c = g.clone();
-                        c.defs = Default::default();
-                        c.w4c_dmgmod.last.clear();
-                        c.w4c_lastknown.prune_at = 0;
-                        format!("{c:?}")
-                    };
-                    assert!(bare(&g) == bare(&old), "{n} seats, seed {seed}, step {step}");
+                due |= step % 40 == 39 || g.is_over();
+                // Not in the middle of a cast or activation: the game holds a copy of itself from
+                // before it then, to take it back (`cast_snapshot`), with the memory in it.
+                if due && matches!(g.pending, Pending::Priority(_) | Pending::GameOver) {
+                    due = false;
+                    compared += 1;
+                    same_state(&g, &old, &format!("{n} seats, seed {seed}, step {step}"));
                 }
             }
+            assert!(compared > 0, "{n} seats, seed {seed}");
             assert!(left > 0, "something left the battlefield");
         }
     }
