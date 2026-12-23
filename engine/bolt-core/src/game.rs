@@ -20232,7 +20232,13 @@ impl Game {
         }
         // Lane E's ways and windows (game/w3c_e.rs).
         let any_graveyard = (self.w3ce.on && self.w3ce_cast(p, card)) || any_graveyard;
+        if self.w4copy2.on {
+            self.w4copy2_new_event(); // an escape's cards leave as the cost is paid, not with the spell
+        }
         self.move_to(card, Zone::Stack);
+        if self.w4copy2.on {
+            self.w4copy2_new_event();
+        }
         if mode.alt && self.def_of(card).mana_ext.bestow {
             self.obj_mut(card).bestowed = true; // CR 702.103b
         }
@@ -29781,7 +29787,9 @@ impl Game {
                 }
             }
             Effect::ExileSourceSpell => {
-                if self.obj(src).zone == Zone::Stack {
+                // A copy just stops existing (CR 707.10a, 704.5e). Its `source` is the original, which
+                // stays where it is.
+                if item.kind != StackKind::SpellCopy && self.obj(src).zone == Zone::Stack {
                     self.move_to(src, Zone::Exile);
                 }
             }
