@@ -9131,7 +9131,8 @@ impl Game {
             })
             .map(|x| self.obj(x).controller)
             .collect();
-        let new: Vec<StackItem> = self.triggered[before..].to_vec();
+        let mut new: Vec<StackItem> = self.triggered[before..].to_vec();
+        new.retain(|t| !self.w4c_bugs14_chapter(t)); // game/w4c_bugs14.rs
         for p in doublers {
             for t in &new {
                 let src = self.obj(t.source);

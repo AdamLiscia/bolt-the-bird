@@ -3,6 +3,7 @@
 //! - Explore (CR 701.44): the effect moves the revealed card itself, without milling it, and a
 //!   creature that has left still explores.
 //! - Only `Game::mill` mills: "whenever ... milled" doesn't see a surveil (CR 701.25a).
+//! - A Saga's chapters don't trigger from it entering, so Yarok and the like don't double them.
 
 use super::*;
 
@@ -17,6 +18,18 @@ pub struct W4cBugs14State {
 }
 
 impl Game {
+    // ---- Sagas ----
+
+    /// Whether `item` is a Saga's chapter ability: a lore counter triggers it (CR 715.2b, 714.2b in
+    /// older editions), not the Saga entering with that counter.
+    pub(super) fn w4c_bugs14_chapter(&self, item: &StackItem) -> bool {
+        let StackKind::Trigger(k) = item.kind else {
+            return false;
+        };
+        let when = self.def_of(item.source).triggers.get(k).map(|t| t.when);
+        matches!(when, Some(When::Chapter(_)))
+    }
+
     // ---- Explore ----
 
     /// Whether slot `slot` of `item` isn't a target but "it", the object the trigger is about.

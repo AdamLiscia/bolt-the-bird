@@ -8,3 +8,6 @@ Mirelurk Queen	bugs14: only a mill triggers it, not a surveil or an explore
 Screeching Scorchbeast	bugs14: only a mill triggers it, not a surveil or an explore
 Zellix, Sanity Flayer	bugs14: only a mill triggers it, not a surveil or an explore
 Raul, Trouble Shooter	bugs14: a surveilled card wasn't milled this turn
+
+# 2. A Saga's first chapter isn't doubled by "a permanent entering causes ... to trigger"
+@text	(permanent|land|artifact|creature|Bird you control|Wizard you control)[^.]* entering[^.]* causes a triggered ability	bugs14: doesn't double a Saga's chapters any more
