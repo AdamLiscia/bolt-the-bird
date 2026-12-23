@@ -13,5 +13,5 @@
 # Ending the turn checks state-based actions before the cleanup step (CR 725.1c).
 @text	[Ee]nd the turn	bugs33-2: state-based actions checked before the cleanup step
 
-# 3: it triggers when an opponent destroys it.
+# 3: it triggers when an opponent destroys it, and for what is destroyed but exiled instead (Rest in Peace).
 Karmic Justice	bugs33-3: sees its own destruction

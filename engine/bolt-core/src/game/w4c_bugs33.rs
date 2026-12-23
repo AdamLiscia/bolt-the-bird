@@ -6,15 +6,18 @@
 use super::*;
 
 impl Game {
-    /// `id`, about to be destroyed: its controller, whether it's a creature, and whether it has such an
-    /// ability itself.
-    pub(super) fn w4bugs33_before_destroyed(&self, id: ObjId) -> (PlayerId, bool, bool) {
+    /// `id`, about to be destroyed: its controller, whether it's a creature, whether it has such an
+    /// ability itself, and its zone change count if it's on the battlefield. Once that has changed, it was
+    /// destroyed, wherever it went (ruling on Fumigate, 2024-11-08: "Creatures destroyed this way count
+    /// toward the life gained even if they're put into a zone other than a graveyard").
+    pub(super) fn w4bugs33_before_destroyed(&self, id: ObjId) -> (PlayerId, bool, bool, Option<u32>) {
         let mut triggers = self.def_of(id).triggers.iter();
         let own = triggers.any(|t| t.when == When::OpponentDestroysYourNoncreature);
         (
             self.obj(id).controller,
             self.types_of(id).creature,
-            own && self.obj(id).zone == Zone::Battlefield && !self.lost_abilities(id),
+            own && !self.lost_abilities(id),
+            (self.obj(id).zone == Zone::Battlefield).then_some(self.obj(id).zcc),
         )
     }
 

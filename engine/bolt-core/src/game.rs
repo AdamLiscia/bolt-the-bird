@@ -40073,12 +40073,13 @@ impl Game {
     }
 
     /// Karmic Justice: `id` (`before`: `w4bugs33_before_destroyed`) was destroyed;
-    /// if it was a noncreature permanent and it's in the graveyard now, and an opponent's spell or
+    /// if it was a noncreature permanent and it left the battlefield, and an opponent's spell or
     /// ability is resolving, its controller's `OpponentDestroysYourNoncreature` triggers.
-    fn fire_destroyed_by_opponent(&mut self, id: ObjId, before: (PlayerId, bool, bool)) {
-        let (c, creature, own) = before;
+    fn fire_destroyed_by_opponent(&mut self, id: ObjId, before: (PlayerId, bool, bool, Option<u32>)) {
+        let (c, creature, own, zcc) = before;
         let by_opponent = self.resolving.as_ref().is_some_and(|r| r.item.controller != c);
-        if creature || !by_opponent || self.obj(id).zone != Zone::Graveyard {
+        // Destroyed even if something else happened than the graveyard (Rest in Peace).
+        if creature || !by_opponent || zcc.is_none_or(|z| z == self.obj(id).zcc) {
             return;
         }
         let first = self.triggered.len();
