@@ -367,7 +367,7 @@ fn an_aura_that_went_before_saves_nothing() {
             assert_eq!(zone(&g, bears), Zone::Graveyard);
             // Saved once, not twice.
             let (bears, _) = enchanted(&mut g, 0, "Grizzly Bears", "Hyena Umbra", aura_first);
-            sweep(&mut g, "Akroma's Vengeance");
+            sweep(&mut g, "Nevinyrral's Disk");
             assert_eq!(zone(&g, bears), Zone::Battlefield);
             zap(&mut g, 0, "Lightning Bolt", obj(bears));
             assert_eq!(zone(&g, bears), Zone::Graveyard, "lethal damage, no Aura left");
