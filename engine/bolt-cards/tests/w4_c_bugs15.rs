@@ -1189,3 +1189,45 @@ fn a_copy_of_everything_comes_to_dust_does_not_erase_the_originals_convokers() {
         assert_eq!(zone(&g, maw), Zone::Exile);
     }
 }
+
+/// CR 707.10: "If an effect of the copy refers to objects used to pay its costs, it uses the objects
+/// used to pay the costs of the original spell or ability."
+#[test]
+fn a_copy_of_lethal_scheme_makes_the_originals_convokers_connive() {
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        let victim = put(&mut g, (q + 1) % n, "Llanowar Elves");
+        let (a, b) = (put(&mut g, q, "Grizzly Bears"), put(&mut g, q, "Grizzly Bears"));
+        only_lands(&mut g, q, &["Swamp", "Swamp"]);
+        let (x, y) = (hand(&mut g, q, "Shock"), hand(&mut g, q, "Shock"));
+        let at_victim = |g: &Game| prefer(g, &[Action::Target(obj(victim)), Action::No]);
+        let scheme = copied(&mut g, q, "Lethal Scheme", at_victim);
+        assert!(o(&g, a).tapped && o(&g, b).tapped, "they convoked it");
+        let late = put(&mut g, q, "Grizzly Bears"); // didn't convoke it
+        copy_resolves(&mut g, scheme, |g| prefer(g, &[Action::Pick(x), Action::Pick(y)]));
+        assert_eq!(zone(&g, victim), Zone::Graveyard);
+        assert_eq!([x, y].map(|c| zone(&g, c)), [Zone::Graveyard; 2]);
+        assert_eq!([a, b, late].map(|c| o(&g, c).counters), [1, 1, 0]);
+        settle(&mut g); // the original's target is gone
+        assert_eq!([a, b, late].map(|c| o(&g, c).counters), [1, 1, 0]);
+    }
+}
+
+/// CR 707.10: "If an effect of the copy refers to objects used to pay its costs, it uses the objects
+/// used to pay the costs of the original spell or ability."
+#[test]
+fn a_copy_of_everything_comes_to_dust_spares_the_kin_of_the_originals_convokers() {
+    for (n, q) in SEATS {
+        let mut g = main_of(n, q);
+        let bears: Vec<ObjId> = (0..7).map(|_| put(&mut g, q, "Grizzly Bears")).collect();
+        only_lands(&mut g, q, &["Plains", "Plains", "Plains"]);
+        let dust = copied(&mut g, q, "Everything Comes to Dust", first);
+        let other = (q + 1) % n;
+        let kin = put(&mut g, other, "Grizzly Bears");
+        let maw = put(&mut g, other, "Colossal Dreadmaw");
+        copy_resolves(&mut g, dust, first);
+        assert!(bears.iter().all(|&c| zone(&g, c) == Zone::Battlefield));
+        assert_eq!(zone(&g, kin), Zone::Battlefield, "a Bear, as those that convoked");
+        assert_eq!(zone(&g, maw), Zone::Exile);
+    }
+}
