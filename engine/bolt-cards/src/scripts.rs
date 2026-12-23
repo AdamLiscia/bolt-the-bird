@@ -1894,6 +1894,19 @@ pub const GROWN_TOKENS: &[&str] = &[
     "ooze_2_2_green",    // Biogenic Ooze
     "tyranid_1_1_green", // Termagant Swarm
     "monster_role",      // Syr Armont: the Monster Role
+    // Cards push 3, lane T, round 2.
+    "spirit_2_2_red_menace", // Chishiro: "a 2/2 red Spirit creature token with menace"
+    "alien_warrior_2_2_red", // Iraxxa: "a 2/2 red Alien Warrior creature token"
+    "astartes_warrior_2_2_black_menace", // Mortarion: "2/2 black Astartes Warrior creature tokens with menace"
+    "new_planet", // "a tapped Planet land token named New Planet with "{T}: Add one mana of any color.""
+    "heartwood",  // Aerid Konstrari: "a red and green artifact with "{T}: Add {R} or {G}.""
+    "cadet",      // "a 2/2 colorless Wizard Soldier creature token named Cadet"
+    "axe",        // Iron Hills Blacksmith: the colorless Equipment Axe, +1/+0, equip {2}
+    "doombot",    // Doctor Doom: "3/3 colorless Robot Villain artifact creature tokens named Doombot"
+    "beast_4_4_green_trample", // Way of the Deathbringer, Garruk, Veiled Butcher
+    "mutagen", // Splinter: '{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target creature. Activate only as a sorcery.'
+    "goblin_1_1_red_haste", // Ardoz: "a 1/1 red Goblin creature token with haste"
+    "plant_1_1_green", // Grismold: "a 1/1 green Plant creature token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3141,6 +3154,111 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             attached(&mut d, false, 1, 1, Keywords::TRAMPLE);
             Some(d)
         }
+        // Chishiro: "a 2/2 red Spirit creature token with menace".
+        "spirit_2_2_red_menace" => Some(token(
+            "Spirit",
+            "Spirit",
+            2,
+            2,
+            Keywords::MENACE,
+            [false, false, false, true, false],
+        )),
+        // Iraxxa: "a 2/2 red Alien Warrior creature token".
+        "alien_warrior_2_2_red" => Some(token(
+            "Alien Warrior",
+            "Alien Warrior",
+            2,
+            2,
+            Keywords::NONE,
+            [false, false, false, true, false],
+        )),
+        // Mortarion: "2/2 black Astartes Warrior creature tokens with menace".
+        "astartes_warrior_2_2_black_menace" => Some(token(
+            "Astartes Warrior",
+            "Astartes Warrior",
+            2,
+            2,
+            Keywords::MENACE,
+            [false, false, true, false, false],
+        )),
+        // 'a tapped Planet land token named New Planet with "{T}: Add one mana of any color."' (the
+        // makers create it tapped; the token itself has no enters-tapped).
+        "new_planet" => Some(CardDef {
+            name: "New Planet".to_string(),
+            types: Types {
+                land: true,
+                ..Types::default()
+            },
+            subtypes: vec!["Planet".to_string()],
+            mana: Some(ManaSource::of(&Color::ALL)),
+            token: true,
+            ..CardDef::default()
+        }),
+        // Aerid Konstrari: 'a Heartwood token (a red and green artifact with "{T}: Add {R} or {G}.")'.
+        "heartwood" => {
+            let mut d = artifact_token("Heartwood");
+            d.colors = [false, false, false, true, true];
+            d.mana = Some(ManaSource::of(&[Color::Red, Color::Green]));
+            Some(d)
+        }
+        // "a 2/2 colorless Wizard Soldier creature token named Cadet".
+        "cadet" => Some(token("Cadet", "Wizard Soldier", 2, 2, Keywords::NONE, [false; 5])),
+        // Iron Hills Blacksmith: 'a colorless Equipment artifact token named Axe with "Equipped
+        // creature gets +1/+0" and equip {2}'.
+        "axe" => {
+            let mut d = artifact_token("Axe");
+            d.subtypes = vec!["Equipment".to_string()];
+            attached(&mut d, false, 1, 0, Keywords::NONE);
+            equip(&mut d, "{2}");
+            Some(d)
+        }
+        // Doctor Doom: "3/3 colorless Robot Villain artifact creature tokens named Doombot".
+        "doombot" => {
+            let mut t = token("Doombot", "Robot Villain", 3, 3, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // "a 4/4 green Beast creature token with trample".
+        "beast_4_4_green_trample" => Some(token(
+            "Beast",
+            "Beast",
+            4,
+            4,
+            Keywords::TRAMPLE,
+            [false, false, false, false, true],
+        )),
+        // Mutagen: 'an artifact with "{1}, {T}, Sacrifice this token: Put a +1/+1 counter on target
+        // creature. Activate only as a sorcery."' (Shellshock's reminder text).
+        "mutagen" => {
+            let mut d = artifact_token("Mutagen");
+            d.activated.push(Activated {
+                mana: ManaCost::parse("{1}").expect("cost"),
+                tap: true,
+                sacrifice_self: true,
+                sorcery: true,
+                ability: Ability::new(vec![Filter::CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]),
+                ..Activated::default()
+            });
+            Some(d)
+        }
+        // Ardoz: "a 1/1 red Goblin creature token with haste".
+        "goblin_1_1_red_haste" => Some(token(
+            "Goblin",
+            "Goblin",
+            1,
+            1,
+            Keywords::HASTE,
+            [false, false, false, true, false],
+        )),
+        // Grismold: "a 1/1 green Plant creature token".
+        "plant_1_1_green" => Some(token(
+            "Plant",
+            "Plant",
+            1,
+            1,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
         _ => None,
     }
 }
