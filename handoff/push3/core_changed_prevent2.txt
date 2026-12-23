@@ -1,0 +1,2 @@
+# Push 4 core, lane prevent2: live behaviour that changes on purpose. Format: Card<TAB>cause.
+Phantom Nishoba	damage that can't be prevented is still dealt, and now removes a +1/+1 counter too (CR 615.12; Scryfall ruling 2022-12-08)

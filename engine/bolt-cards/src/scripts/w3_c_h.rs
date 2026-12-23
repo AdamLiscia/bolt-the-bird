@@ -488,6 +488,7 @@ pub fn script(name: &str) -> Option<Script> {
                 enters_plus(d, 7);
                 on(d, When::DealsDamageAmount, vec![], vec![with(Count::EventAmount, &GAIN)]);
                 d.lp_pb.w3c_h.phantom = true;
+                d.zones.w4c_prevent2.phantom_if_unpreventable = true; // game/w4c_prevent2.rs
             },
         ),
         "Diamond City" => s(

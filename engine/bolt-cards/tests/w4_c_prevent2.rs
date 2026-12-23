@@ -378,6 +378,28 @@ fn unbreathing_horde_loses_a_counter_to_damage_that_cant_be_prevented() {
 }
 
 #[test]
+fn phantom_nishoba_loses_a_counter_to_damage_that_cant_be_prevented() {
+    let mut g = game2();
+    let nishoba = put(&mut g, 0, "Phantom Nishoba");
+    g.objects[nishoba.0 as usize].counters = 7;
+    bolt(&mut g, 0, obj(nishoba));
+    assert_eq!(
+        (g.obj(nishoba).counters, g.obj(nishoba).damage),
+        (6, 0),
+        "prevented"
+    );
+    let joke = hand(&mut g, 0, "Impractical Joke");
+    cast_with(&mut g, joke, only(vec![obj(nishoba)]));
+    assert_eq!(
+        (g.obj(nishoba).counters, g.obj(nishoba).damage),
+        (5, 3),
+        "dealt, and a counter gone"
+    );
+    bolt(&mut g, 0, obj(nishoba)); // still this turn
+    assert!(!alive(&g, nishoba), "6 damage on a 4/4");
+}
+
+#[test]
 fn sanwell_takes_no_damage_while_an_artifact_creature_attacks() {
     let mut g = multi(4);
     let sanwell = put(&mut g, 0, "Sanwell, Avenger Ace");
