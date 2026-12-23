@@ -9850,7 +9850,10 @@ impl Game {
             self.obj_mut(id).chosen_mode = None; // a new object chooses again
             self.obj_mut(id).linked_card = None;
             // Replacement effects on entering (CR 614.1c-d).
-            let def = self.def_of(id).clone();
+            let mut def = self.def_of(id).clone();
+            if self.grpc.on && self.grpc11_mech(id).is_some() {
+                def.types = self.types_of(id); // Imposter Mech's copy enters as a Vehicle (CR 707.9b)
+            }
             let controller_now = self.obj(id).controller;
             let opponent_forces_tapped = (def.types.creature
                 && self

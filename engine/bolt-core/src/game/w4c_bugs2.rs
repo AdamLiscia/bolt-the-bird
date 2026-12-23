@@ -276,8 +276,13 @@ impl Game {
     /// one additional time is left (`w4bugs2_triggers_again`). It's used up.
     pub(super) fn w4bugs2_acts_again(&mut self, item: &StackItem, n: usize) -> bool {
         let zcc = item.source_zcc.unwrap_or(self.obj(item.source).zcc);
-        let this = (item.source, zcc, n, self.turn);
-        let Some(i) = self.w4bugs2_once_again.iter().position(|&e| e == this) else {
+        let turn = self.turn;
+        // It may have left since the ability triggered, before that was put on the stack (it died
+        // together with what it saw die).
+        let this = |e: &(ObjId, u32, usize, u32)| {
+            (e.0, e.2, e.3) == (item.source, n, turn) && (e.1 == zcc || e.1 + 1 == zcc)
+        };
+        let Some(i) = self.w4bugs2_once_again.iter().position(this) else {
             return false;
         };
         self.w4bugs2_once_again.swap_remove(i);
@@ -679,9 +684,7 @@ impl Game {
                 v.iter().filter(|x| (x.0, x.2, x.3) == (e.0, e.2, e.3)).count()
             };
             if count(&self.w4bugs2_once_again) < count(&g.w4bugs2_once_again) {
-                // As `first_trigger_this_turn`: by what the source is now, in the graveyard.
-                let zcc = self.obj(e.0).zcc;
-                self.w4bugs2_once_again.push((e.0, zcc, e.2, e.3));
+                self.w4bugs2_once_again.push(*e);
             }
         }
     }

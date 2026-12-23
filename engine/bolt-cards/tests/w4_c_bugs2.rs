@@ -501,9 +501,10 @@ fn populating_with_no_creature_token_forgets_the_older_tokens() {
     supported("Big Score");
     for n in [2, 4] {
         let mut g = populate_game(n);
-        hand(&mut g, 0, "Plains");
-        let c = hand(&mut g, 0, "Big Score"); // two Treasures
-        cast_with(&mut g, c, first);
+        let plains = hand(&mut g, 0, "Plains");
+        let c = hand(&mut g, 0, "Big Score"); // two Treasures; discards a card to be cast
+        act(&mut g, Action::CastWith(c, plains));
+        run(&mut g, first);
         let treasures = tokens(&g, 0, "Treasure");
         assert_eq!(treasures.len(), 2);
         let r = hand(&mut g, 0, "Rootborn Defenses");
@@ -1877,12 +1878,13 @@ fn arcane_denials_draws_are_a_trigger_and_can_be_dredged() {
         respond(&mut g, q, "Arcane Denial", vec![at(v)]);
         assert_eq!(g.obj(v).zone, Zone::Graveyard, "countered");
         let cards = |g: &Game, p: usize| g.players[p].hand.len();
-        let (mine, theirs) = (cards(&g, 0), cards(&g, q));
         advance(&mut g, |g| {
             (g.turn, g.step) == (4, Step::Upkeep) && !g.items.is_empty()
         });
         assert_eq!(g.items.len(), 2, "two delayed triggers (CR 603.7a)");
         assert!(g.items.iter().all(|t| t.controller == q));
+        // Counted here: seat 0 discarded down to seven as its turn ended (CR 514.1).
+        let (mine, theirs) = (cards(&g, 0), cards(&g, q));
         // Seat 0 dredges the first of its two; seat `q` doesn't dredge its one.
         let mut asked = vec![0; n];
         run(&mut g, |g: &Game| match (&g.decision, &g.pending) {
