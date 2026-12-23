@@ -2464,6 +2464,92 @@ fn a_spell_cast_for_no_mana_does_not_enter_as_a_copy_of_primeval_spawn() {
     }
 }
 
+/// It never entered and never left, so nothing that counts either this turn counts it: celebration
+/// (Armory Mice, two or more nonland permanents entered) and revolt (Solemn Recruit).
+#[test]
+fn a_clone_exiled_instead_of_entering_counts_as_neither_entering_nor_leaving() {
+    let mut g = game2();
+    let mice = put(&mut g, 0, "Armory Mice");
+    let recruit = put(&mut g, 0, "Solemn Recruit");
+    let spawn = put(&mut g, 0, "Primeval Spawn");
+    let frostkite = graveyard(&mut g, 0, "Deceptive Frostkite");
+    let memnite = hand(&mut g, 0, "Memnite");
+    cast_with(&mut g, memnite, first);
+    assert_eq!(g.toughness(mice), 1, "one so far");
+    let reanimate = hand(&mut g, 0, "Reanimate");
+    act(&mut g, Action::Cast(reanimate));
+    act(&mut g, Action::Target(Target::Object(frostkite)));
+    let mut plain = g.clone();
+    enters_as(&mut g, frostkite, Action::Pick(spawn));
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, frostkite), zone(&g, reanimate)),
+        (Zone::Exile, Zone::Graveyard)
+    );
+    assert_eq!(g.players[0].life, 38, "Reanimate resolved, once");
+    assert_eq!(tapped_lands(&g, 0), 1);
+    assert_eq!(g.toughness(mice), 1, "it didn't enter");
+    let mut second = g.clone();
+    let thopter = hand(&mut second, 0, "Ornithopter");
+    cast_with(&mut second, thopter, first);
+    assert_eq!(second.toughness(mice), 3, "the Ornithopter is the second");
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.obj(recruit).counters, 0, "it didn't leave");
+    // As itself it does enter, and leaves when it dies.
+    enters_as(&mut plain, frostkite, Action::No);
+    settle(&mut plain);
+    assert_eq!(
+        (zone(&plain, frostkite), plain.toughness(mice)),
+        (Zone::Battlefield, 3)
+    );
+    murder(&mut plain, frostkite);
+    turn_of(&mut plain, 4, 1);
+    assert_eq!(plain.obj(recruit).counters, 1);
+}
+
+/// The same for a spell asked about once it has entered, cast for nothing as another Primeval
+/// Spawn leaves.
+#[test]
+fn a_clone_spell_exiled_instead_of_entering_did_not_enter() {
+    let mut g = game2();
+    let mice = put(&mut g, 0, "Armory Mice");
+    let spawn = put(&mut g, 0, "Primeval Spawn");
+    let gone = put(&mut g, 0, "Primeval Spawn");
+    let clone = library(&mut g, 0, "Clever Impersonator");
+    let memnite = hand(&mut g, 0, "Memnite");
+    cast_with(&mut g, memnite, first);
+    let blink = hand(&mut g, 0, "Cloudshift");
+    act(&mut g, Action::Cast(blink));
+    to_window(&mut g, vec![Target::Object(gone)]);
+    act(&mut g, Action::Cast(clone));
+    let mut plain = g.clone();
+    enters_as(&mut g, clone, Action::Pick(spawn));
+    settle(&mut g);
+    assert_eq!((zone(&g, clone), g.toughness(mice)), (Zone::Exile, 1));
+    enters_as(&mut plain, clone, Action::Pick(memnite));
+    settle(&mut plain);
+    assert_eq!(
+        (zone(&plain, clone), plain.toughness(mice)),
+        (Zone::Battlefield, 3)
+    );
+}
+
+/// A face-down card has no abilities: a manifested Primeval Spawn enters.
+#[test]
+fn a_manifested_primeval_spawn_enters_face_down() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let spawn = library(&mut g, 0, "Primeval Spawn");
+    let shift = hand(&mut g, 0, "Reality Shift");
+    cast_with(&mut g, shift, pick(vec![Target::Object(bears)]));
+    assert_eq!(
+        (zone(&g, bears), zone(&g, spawn)),
+        (Zone::Exile, Zone::Battlefield)
+    );
+    assert!(g.obj(spawn).face_down);
+    assert_eq!((g.power(spawn), g.toughness(spawn)), (2, 2));
+}
+
 /// Two "exile it instead" effects apply to one spell: its controller chooses (CR 616.1).
 #[test]
 fn with_two_river_songs_diaries_the_spells_controller_chooses() {

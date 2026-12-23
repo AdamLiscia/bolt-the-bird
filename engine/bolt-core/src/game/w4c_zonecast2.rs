@@ -295,14 +295,17 @@ enum Ask {
     ExiledWithWhich { spell: ObjId },
 }
 
-/// A permanent that may enter as a copy, asked about once it's there, and its enters triggers.
-#[derive(Clone, Copy, Debug)]
-struct Entered {
-    card: ObjId,
-    zcc: u32,
-    /// Its place in `Game::triggered`: from this one, up to but not including that one.
-    from: usize,
-    to: usize,
+/// The game before the last action, kept only while a permanent that action put onto the battlefield
+/// may still turn out to have entered as a copy (`Game::w4zc2_never_entered`).
+#[derive(Clone, Debug)]
+struct Rewind {
+    start: Box<Game>,
+    /// The actions since, each with what it answered.
+    steps: Vec<(Pending, Option<Decision>, Action)>,
+    /// Those permanents, with their zone-change counts there.
+    waiting: Vec<(ObjId, u32)>,
+    /// How many events those actions have reported.
+    told: usize,
 }
 
 /// The next spell this player casts this turn has cascade.
@@ -359,8 +362,13 @@ pub struct W4cZonecast2State {
     by_type: Vec<(u32, u32, Vec<u8>)>,
     /// Token copies exiled instead of entering, until the effect that made them is done.
     turned_away: Vec<ObjId>,
-    /// Permanents that may still turn out to have entered as a copy.
-    entered: Vec<Entered>,
+    /// The game has a card that enters only when cast for mana, and one that may enter as a copy.
+    enters_for_mana_seen: bool,
+    copier_seen: bool,
+    rewind: Option<Rewind>,
+    /// Cards that will be exiled instead of entering: (the card, its zone-change count until then, the
+    /// cards exiled as it would have entered: The Mimeoplasm's).
+    never_enters: Vec<(ObjId, u32, Vec<ObjId>)>,
 }
 
 /// The cost with mana spent as though it were mana of any color: any mana pays its colored pips; {C}
@@ -399,12 +407,23 @@ fn one_for_each_type(cards: &[u8], used: u8) -> bool {
         .any(|t| types & !used & t != 0 && one_for_each_type(rest, used | t))
 }
 
+/// Whether a permanent with this definition may enter as a copy of something.
+fn may_enter_as_copy(d: &CardDef) -> bool {
+    d.enter_as_copy
+        || d.gr_pc.w3c_c.enter.is_some()
+        || d.gr_pd.enter_as_copy_of_died_this_turn
+        || d.lp_p.enters_as_copy_of_graveyard_creature
+        || d.zones.enters_as_copy_of_exiled_graveyard_creature
+}
+
 impl Game {
     pub(super) fn w4zc2_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
         self.w4zc2.on |= std::iter::once(d)
             .chain(d.back.as_deref())
             .any(|f| f.mana_ext.w4c_zonecast2 != W4cZonecast2Ext::default());
+        self.w4zc2.enters_for_mana_seen |= d.mana_ext.w4c_zonecast2.enters_only_for_mana;
+        self.w4zc2.copier_seen |= may_enter_as_copy(d);
     }
 
     pub(super) fn w4zc2_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cZonecast2Effect) {
@@ -1300,11 +1319,22 @@ impl Game {
     // ----- Entering and leaving -----
 
     /// The card would enter the battlefield, and is exiled instead: it wasn't cast, or for no mana.
+    /// So is one that would enter as a copy of such a card (`w4zc2_never_entered`).
     pub(super) fn w4zc2_exiled_instead(&mut self, id: ObjId) -> bool {
         let o = self.obj(id);
-        let away = self.def_of(id).mana_ext.w4c_zonecast2.enters_only_for_mana
+        let mut away = self.def_of(id).mana_ext.w4c_zonecast2.enters_only_for_mana
             && (o.zone != Zone::Stack || o.mana_spent == 0);
-        if away && o.copy_token {
+        let (key, token) = ((id, o.zcc), o.copy_token);
+        let answered = self.w4zc2.never_enters.iter().position(|e| (e.0, e.1) == key);
+        if let Some(i) = answered {
+            away = true;
+            for c in self.w4zc2.never_enters.remove(i).2 {
+                if self.obj(c).zone == Zone::Graveyard {
+                    self.move_to(c, Zone::Exile);
+                }
+            }
+        }
+        if away && token {
             self.w4zc2.turned_away.push(id);
         }
         away
@@ -1334,64 +1364,135 @@ impl Game {
         }
     }
 
-    /// A permanent entered, with the enters triggers from `from` on. One that may enter as a copy is
-    /// asked about only now that it's there: they're remembered, for `w4zc2_copy_turned_away`.
-    pub(super) fn w4zc2_entered(&mut self, id: ObjId, from: usize) {
-        let d = self.def_of(id);
-        let may_copy = d.enter_as_copy
-            || d.gr_pc.w3c_c.enter.is_some()
-            || d.gr_pd.enter_as_copy_of_died_this_turn
-            || d.lp_p.enters_as_copy_of_graveyard_creature
-            || d.zones.enters_as_copy_of_exiled_graveyard_creature;
-        if !may_copy {
+    // A permanent that may enter as a copy is asked about only once it's there. If it then turns out to
+    // be a copy of a card that enters only when cast for mana, it never entered: nothing may have
+    // counted it entering, or count it leaving. So the game goes back to before the action that put it
+    // there, which is done again with that card exiled instead. The game's random numbers go back too,
+    // so all else happens as it did.
+
+    /// An action begins. In a game with both kinds of cards, the game as it is now is kept.
+    pub(super) fn w4zc2_before_action(&mut self, action: Action) {
+        if !self.w4zc2.enters_for_mana_seen || !self.w4zc2.copier_seen {
             return;
         }
-        let mut entered = std::mem::take(&mut self.w4zc2.entered);
-        entered.retain(|e| {
-            let o = self.obj(e.card);
-            o.zone == Zone::Battlefield && o.zcc == e.zcc
+        let step = (self.pending, self.decision.clone(), action);
+        if let Some(r) = self.w4zc2.rewind.as_mut().filter(|r| !r.waiting.is_empty()) {
+            r.steps.push(step);
+            return;
+        }
+        self.w4zc2.rewind = None;
+        let start = Box::new(self.clone());
+        self.w4zc2.rewind = Some(Rewind {
+            start,
+            steps: vec![step],
+            waiting: Vec::new(),
+            told: 0,
         });
-        entered.push(Entered {
-            card: id,
-            zcc: self.obj(id).zcc,
-            from,
-            to: self.triggered.len(),
-        });
-        self.w4zc2.entered = entered;
+    }
+
+    /// The events so far are reported: the action is done. The kept game goes, unless it may be needed.
+    pub(super) fn w4zc2_action_done(&mut self) {
+        let told = self.events.len();
+        let settled = matches!(self.pending, Pending::Priority(_) | Pending::GameOver);
+        if let Some(r) = self.w4zc2.rewind.as_mut() {
+            r.told += told;
+            if settled || r.waiting.is_empty() {
+                self.w4zc2.rewind = None;
+            }
+        }
+    }
+
+    /// The game is about to be imagined with other hidden cards: the kept game has the real ones.
+    pub(super) fn w4zc2_forget_rewind(&mut self) {
+        self.w4zc2.rewind = None;
+    }
+
+    /// A permanent entered. One that may enter as a copy, and wasn't cast for mana, is still to answer.
+    pub(super) fn w4zc2_entered(&mut self, id: ObjId, from: Zone) {
+        let o = self.obj(id);
+        let entered = (id, o.zcc);
+        let for_mana = from == Zone::Stack && o.mana_spent > 0;
+        if for_mana || !may_enter_as_copy(self.def_of(id)) {
+            return;
+        }
+        if let Some(r) = self.w4zc2.rewind.as_mut() {
+            r.waiting.push(entered);
+        }
     }
 
     /// `card`, on the battlefield, is answered to have entered as a copy of what `a` picks. If that's
-    /// a card that enters only when cast for mana, and `card` wasn't, it's exiled instead: it never
-    /// entered, so what triggered on that is taken back, and nothing sees it leave.
-    pub(super) fn w4zc2_copy_turned_away(&mut self, card: ObjId, a: Action) -> bool {
-        let Action::Pick(of) = a else {
-            return false;
-        };
+    /// a card that enters only when cast for mana, and `card` wasn't, it's exiled instead and never
+    /// entered. True if so: the game has gone on from there.
+    pub(super) fn w4zc2_never_entered(&mut self, card: ObjId, a: Action) -> bool {
         let o = self.obj(card);
-        let zcc = o.zcc;
-        if o.zone != Zone::Battlefield
-            || (o.was_cast && o.mana_spent > 0)
-            || !self.w4zc2_no_token(self.obj(of).def)
-        {
+        let entered = (card, o.zcc);
+        let of = match a {
+            Action::Pick(of) if !self.obj(of).face_down && self.w4zc2_no_token(self.obj(of).def) => Some(of),
+            _ => None,
+        };
+        if of.is_none() || o.zone != Zone::Battlefield || (o.was_cast && o.mana_spent > 0) {
+            if let Some(r) = self.w4zc2.rewind.as_mut() {
+                r.waiting.retain(|&w| w != entered);
+            }
             return false;
         }
-        let entry = self.w4zc2.entered.iter().find(|e| (e.card, e.zcc) == (card, zcc));
-        if let Some(&Entered { from, to, .. }) = entry {
-            for i in (from..self.triggered.len()).rev() {
-                let t = &self.triggered[i];
-                let about = |c: &Chosen| matches!(c, Chosen::Object(x, _) if *x == card);
-                if i < to || t.source == card || t.extra == Some(card) || t.targets.iter().any(about) {
-                    self.triggered.remove(i);
-                    for e in &mut self.w4zc2.entered {
-                        e.from -= (e.from > i) as usize;
-                        e.to -= (e.to > i) as usize;
+        let guard = self.cast_guard;
+        let kept = self.w4zc2.rewind.take();
+        let Some(r) = kept.filter(|r| r.waiting.contains(&entered) && r.start.cast_guard == guard) else {
+            // An imagined game, begun after the card entered: it leaves again, and nothing triggers.
+            self.triggered.retain(|t| {
+                let target = |c: &Chosen| matches!(c, Chosen::Object(x, _) if *x == card);
+                t.source != card && t.extra != Some(card) && !t.targets.iter().any(target)
+            });
+            let n = self.triggered.len();
+            self.move_to(card, Zone::Exile);
+            self.triggered.truncate(n);
+            if self.end_turn {
+                self.end_the_turn();
+            } else {
+                self.give_priority(self.active);
+            }
+            return true;
+        };
+        // The Mimeoplasm exiled two cards as it would have entered.
+        let mut with = Vec::new();
+        if self
+            .def_of(card)
+            .zones
+            .enters_as_copy_of_exiled_graveyard_creature
+        {
+            for (_, d, a) in &r.steps {
+                if let (Some(Decision::EnterAsCopy { card: c }), &Action::Pick(x)) = (d, a) {
+                    if *c == card {
+                        with.push(x);
                     }
                 }
             }
         }
-        let n = self.triggered.len();
-        self.move_to(card, Zone::Exile);
-        self.triggered.truncate(n);
+        *self = *r.start;
+        self.w4zc2.never_enters.push((card, entered.1 - 1, with));
+        // The same actions but for this answer, as long as they still answer the same questions.
+        let mut said = Vec::new();
+        for (i, (pending, decision, action)) in r.steps[..r.steps.len() - 1].iter().enumerate() {
+            if i > 0 && (self.pending != *pending || self.decision != *decision) {
+                break;
+            }
+            match self.apply(*action) {
+                Ok(events) => said.extend(events),
+                Err(_) => break,
+            }
+        }
+        // What was reported before isn't reported again; only that the card isn't there after all.
+        let mut events = vec![Event::Moved {
+            card,
+            from: Zone::Battlefield,
+            to: self.obj(card).zone,
+        }];
+        events.extend(said.into_iter().skip(r.told));
+        if let Some(r) = self.w4zc2.rewind.as_mut() {
+            r.told = r.told.saturating_sub(events.len()); // about to be counted again
+        }
+        self.events = events;
         true
     }
 
