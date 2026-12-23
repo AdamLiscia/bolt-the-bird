@@ -114,8 +114,10 @@ pub use game::w4c_control::{
     W4cControlAsk, W4cControlAt, W4cControlCheck, W4cControlDo, W4cControlEffect, W4cControlExt,
     W4cControlIf, W4cControlTo, W4cControlUntil, W4cControlWhat,
 };
+pub use game::w4c_ctype::{W4cCtypeDoubler, W4cCtypeEffect, W4cCtypeExt, W4cCtypeThen, W4cCtypeVote};
 pub use game::w4c_eachpick::{W4cEachpickAsk, W4cEachpickEffect, W4cEachpickWhat};
 pub use game::w4c_facedown::{W4cFacedownEffect, W4cFacedownExt, W4cFacedownWhen, W4cFacedownWho};
+pub use game::w4c_fill4::{W4cFill4Ask, W4cFill4Effect, W4cFill4Ext, W4cFill4When};
 pub use game::w4c_gaps1::{W4cGaps1Ask, W4cGaps1Effect, W4cGaps1If, W4cGaps1When};
 pub use game::w4c_oneoff2::{W4cOneoff2Ask, W4cOneoff2Cond, W4cOneoff2Effect, W4cOneoff2When};
 pub use game::w4c_ones2::{W4cOnes2Ask, W4cOnes2Effect, W4cOnes2Ext, W4cOnes2When};
@@ -124,7 +126,6 @@ pub use game::w4c_restrict::{
     W4cRestrictHolds, W4cRestrictOn, W4cRestrictPlayers, W4cRestrictRule, W4cRestrictSpells,
     W4cRestrictUntil, W4cRestrictWhen, W4cRestrictWhich, W4cRestrictWho, W4cRestrictWhom, W4cRestrictWhose,
 };
-pub use game::w4c_ctype::{W4cCtypeDoubler, W4cCtypeEffect, W4cCtypeExt, W4cCtypeThen, W4cCtypeVote};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

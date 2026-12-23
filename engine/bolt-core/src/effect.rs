@@ -4209,6 +4209,8 @@ pub enum Effect {
     LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
     /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
     LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
+    /// Push 4 core lane fill4's effects: game/w4c_fill4.rs.
+    LaneW4cFill4(crate::game::w4c_fill4::W4cFill4Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6697,6 +6699,8 @@ pub enum When {
     /// "Whenever an attacking creature dies", anyone's (Kardur, Doomscourge; game/w4c_restrict.rs): the
     /// creature as `extra`.
     W4cRestrictAttackingCreatureDies,
+    /// Push 4 core lane fill4's triggers: game/w4c_fill4.rs.
+    W4cFill4(crate::game::w4c_fill4::W4cFill4When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

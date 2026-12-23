@@ -208,6 +208,8 @@ pub mod w4c_batch;
 pub mod w4c_restrict;
 // Push 4 core, lane ctype: choose then act, votes, more triggers (game/w4c_ctype.rs).
 pub mod w4c_ctype;
+// Push 4 core, lane fill4: the last precon cards with a piece of their own (game/w4c_fill4.rs).
+pub mod w4c_fill4;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2758,6 +2760,8 @@ pub enum LpPbWhy {
     W4cBatchPick(w4c_batch::W4cBatchAsk),
     /// Push 4 core lane restrict's choices, one value per question (game/w4c_restrict.rs).
     W4cRestrictPick(w4c_restrict::W4cRestrictAsk),
+    /// Push 4 core lane fill4's questions, one value each (game/w4c_fill4.rs).
+    W4cFill4Pick(w4c_fill4::W4cFill4Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3741,6 +3745,8 @@ pub struct Game {
     pub w4rs: w4c_restrict::W4cRestrictState,
     /// Push 4 core, lane ctype (game/w4c_ctype.rs).
     pub w4cct: w4c_ctype::W4cCtypeState,
+    /// Push 4 core lane fill4's state (game/w4c_fill4.rs).
+    pub w4cf4: w4c_fill4::W4cFill4State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -3875,6 +3881,9 @@ impl Game {
         }
         g.events.clear();
         g.pending = Pending::Mulligan(first);
+        if g.w4cf4.on {
+            g.w4c_fill4_choose_colors(); // Clara Oswald: before the hands (game/w4c_fill4.rs)
+        }
         g
     }
 
@@ -4265,6 +4274,7 @@ impl Game {
             w4cbatch: w4c_batch::W4cBatchState::default(),
             w4rs: w4c_restrict::W4cRestrictState::default(),
             w4cct: w4c_ctype::W4cCtypeState::default(),
+            w4cf4: w4c_fill4::W4cFill4State::default(),
         }
     }
 
@@ -4483,6 +4493,7 @@ impl Game {
         self.w4cbatch_note_def(def); // game/w4c_batch.rs
         self.w4rs_note_def(def); // game/w4c_restrict.rs
         self.w4cct_note_def(def); // game/w4c_ctype.rs
+        self.w4c_fill4_note_def(def); // game/w4c_fill4.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8960,6 +8971,9 @@ impl Game {
         if self.w4cct.on && from == Zone::Battlefield {
             self.w4cct_leaving(id); // Annie Joins Up (game/w4c_ctype.rs)
         }
+        if self.w4cf4.on && from == Zone::Battlefield && to != from {
+            self.w4c_fill4_leaving(id); // Harold and Bob (game/w4c_fill4.rs)
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
@@ -10666,6 +10680,9 @@ impl Game {
                     .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
             }
             self.w3cc_left_triggers();
+            if self.w4cf4.on {
+                self.w4c_fill4_left(id); // Harold and Bob (game/w4c_fill4.rs)
+            }
             // CR 711.8: a transformed permanent that leaves is front face up again; leave triggers
             // collected from its back face would point at the front's abilities, so they're dropped.
             self.obj_mut(id).copy_exceptions = false;
@@ -14454,6 +14471,10 @@ impl Game {
                     .filter(|&i| i >= pool_len && all[i].0.is_none() && !paid.contains(&i))
                     .map(|i| all[i].1)
                     .collect();
+                if self.w4cf4.on {
+                    // C.A.M.P. (game/w4c_fill4.rs)
+                    self.w4c_fill4_paying_through(p, &used, &bill, &all, &paid, pool_len);
+                }
                 for &f in &used {
                     self.become_tapped(f);
                 }
@@ -14585,6 +14606,10 @@ impl Game {
                     pained.push(sources[i - pool.len()].0);
                 }
             }
+        }
+        if self.w4cf4.on {
+            // C.A.M.P. (game/w4c_fill4.rs)
+            self.w4c_fill4_paying(p, cost, &paid, &painless, pool.len(), &sources);
         }
         self.spent_mana_now.0.push((*cost, painless));
         for land in pained {
@@ -14933,6 +14958,9 @@ impl Game {
         let life_cost = self.def_of(id).mana_ext.mana_life_cost;
         if life_cost > 0 && !self.obj(id).tapped {
             self.pay_life(p, life_cost); // Mana Confluence: "Pay 1 life"
+        }
+        if self.w4cf4.on {
+            self.w4c_fill4_tapped(p, id, c); // C.A.M.P. (game/w4c_fill4.rs)
         }
         if self.def_of(id).mana_ext.counter_mana_no_tap {
             let o = self.obj_mut(id);
@@ -15693,6 +15721,9 @@ impl Game {
         }
         self.passes = 0; // an action, so passes before it don't count (CR 117.4)
         self.mana_ability_then = Some(p);
+        if self.w4cf4.on {
+            self.w4c_fill4_mana_ability(p, &item); // C.A.M.P. (game/w4c_fill4.rs)
+        }
         self.resolve(item);
     }
 
@@ -18077,6 +18108,9 @@ impl Game {
         }
         if self.w4rs.on && self.w4rs_cant_block(blocker, attacker) {
             return false; // game/w4c_restrict.rs
+        }
+        if self.w4cf4.on && self.w4c_fill4_cant_block(blocker, attacker) {
+            return false; // Space Beleren (game/w4c_fill4.rs)
         }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
@@ -25243,6 +25277,16 @@ impl Game {
         }
         if let Decision::LpPbAsk {
             source,
+            why: LpPbWhy::W4cFill4Pick(ask),
+            ..
+        } = d
+        {
+            if ask.before_priority() {
+                return self.w4c_fill4_answered(source, ask, a); // game/w4c_fill4.rs
+            }
+        }
+        if let Decision::LpPbAsk {
+            source,
             why: LpPbWhy::AssistWho,
             ..
         } = d
@@ -25911,6 +25955,11 @@ impl Game {
             let then = self.basic_land_type_then;
             self.give_priority(then);
             return;
+        }
+        if let (true, Decision::ChooseColor { card }, Action::Mode(c)) = (self.w4cf4.on, &d, a) {
+            if self.w4c_fill4_color_chosen(*card, c) {
+                return; // Clara Oswald, before the game begins (game/w4c_fill4.rs)
+            }
         }
         if let (Decision::ChooseColor { card }, Action::Mode(c)) = (&d, a) {
             self.obj_mut(*card).chosen_color = Some(c);
@@ -36200,6 +36249,7 @@ impl Game {
             Effect::LaneW4cMass(e) => self.w4cmass_effect(item, legal, e),
             Effect::LaneW4cBatch(e) => self.w4cbatch_effect(item, e),
             Effect::LaneW4cRestrict(e) => self.w4rs_effect(item, legal, e),
+            Effect::LaneW4cFill4(e) => self.w4c_fill4_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40984,6 +41034,9 @@ impl Game {
         if self.w4co2.on && !self.is_over() && self.w4c_ones2_before_priority(p) {
             return; // "as this enters, choose a type", "as you draw it" (game/w4c_ones2.rs)
         }
+        if self.w4cf4.on && !self.is_over() && self.w4c_fill4_before_priority(p) {
+            return; // C.A.M.P.'s mana, Space Beleren's sectors (game/w4c_fill4.rs)
+        }
         // Miracle (game/lp_ns.rs): the reveal, before the triggers go on the stack.
         if !self.is_over() && self.lpns_ask_miracle_reveal(p) {
             return;
@@ -43496,7 +43549,10 @@ impl Game {
                     let ty = self.types_of(t);
                     // An Aura checks its own "enchant" restriction (CR 303.4d); Equipment needs a
                     // creature (CR 301.5c).
+                    // A Fortification, or Harold and Bob as an Aura (game/w4c_fill4.rs).
+                    let fill4 = self.w4cf4.on.then(|| self.w4c_fill4_fits(id, t)).flatten();
                     let fits = match self.def_of(id).spell.as_ref().and_then(|s| s.targets.first()) {
+                        _ if fill4.is_some() => fill4 == Some(true),
                         _ if self.def_of(id).reanimating_aura => ty.creature,
                         Some(_) if self.def_of(id).mana_ext.w4c_control.enchants_permanent => true, // Confiscate
                         Some(f) if f.with_another_aura && self.auras_attached_except(t, Some(id)) == 0 => {

@@ -223,6 +223,24 @@ impl Game {
         self.w3cc.forms.len() as u32
     }
 
+    /// The number of the form with these values that an effect which isn't a copy effect gives a
+    /// card: a copy of it is a copy of the card (lane fill4, game/w4c_fill4.rs).
+    pub(super) fn w3cc_changed_form(&mut self, d: CardDef) -> u32 {
+        self.w3cc.on = true;
+        let known = self
+            .w3cc
+            .gained
+            .iter()
+            .find(|g| g.1 == 0 && *self.w3cc.forms[g.0 as usize - 1] == d);
+        if let Some(&(form, _)) = known {
+            return form;
+        }
+        self.w3cc.forms.push(Arc::new(d));
+        let form = self.w3cc.forms.len() as u32;
+        self.w3cc.gained.push((form, 0));
+        form
+    }
+
     /// The copiable values of `id` (CR 707.2) as it is now, or with `lki` as it last was on the
     /// battlefield. Exceptions other lanes keep as flags are folded in.
     fn w3cc_copiable(&self, id: ObjId, lki: bool) -> Copiable {
