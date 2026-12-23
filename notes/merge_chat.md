@@ -231,26 +231,26 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | Lane | Hash | State |
 |---|---|---|
 | dmgmod | 66b7c847 | not compiled; merge with bugs3, see handoff/push3/merge_dmgmod.txt |
-| prevent | dfff4912 | HOLD: contains the old dmgmod |
+| prevent | a306c427 | not compiled; not reviewed; contains dmgmod 66b7c847 |
 | castx | 131f14cb | not compiled |
-| cycle | d7dab864 | compiles |
+| cycle | 81042a14 | not compiled |
 | defender | fbfdcac9 | HOLD: review faults are being fixed |
 | p5 | feb7d7f8 | not compiled; one line on top of b32dfcbf, which passed its full run |
 | p11 | 5fb28350 | see its check message |
 | c2 | 136c78e6 | not compiled |
-| dmgtrig | 5dee27b7 | HOLD: contains the old dmgmod |
+| dmgtrig | 3eca33f5 | not compiled; not reviewed; contains dmgmod 66b7c847 |
 | asl | 5d87d728 | not compiled |
-| search | 188c8ad0 | HOLD: review faults are being fixed |
+| search | ebcf2936 | not compiled |
 | gyreturn | 7784f09b | HOLD: small review faults are being fixed |
 | p11b | 204f8533 | see its check message |
-| prevent2 | 86a58f03 | HOLD: contains the old dmgmod |
+| prevent2 | cb2f391e | not compiled; not reviewed; contains prevent |
 | castx2 | fd5e18f8 | not compiled |
 | defender2 | 2eb04284 | HOLD: review faults are being fixed |
 | p5b | 49e9cdf5 | not compiled |
-| dmgtrig2 | 6260fe04 | HOLD: contains dmgmod, which gets fixes; own faults fixed |
-| trig3 | 96dedd99 | HOLD: contains dmgmod, which gets fixes; own faults fixed |
+| dmgtrig2 | 55b5631e | not compiled; contains dmgmod 66b7c847 |
+| trig3 | afd3dc90 | not compiled; contains dmgtrig2 |
 | copy2 | 868ec13a | not compiled |
-| copy3 | 1675feac | HOLD: fixes from a review are being written |
+| copy3 | 93e001a5 | not compiled; contains copy2 868ec13a and bugs21 34b466e1 |
 | copy4 | 487250a6 | HOLD: fixes from a review are being written |
 | copy5 | 930f67b6 | HOLD: fixes from a review are being written |
 | count2 | da2bb453 | HOLD: two wrong tests and three faults are being fixed |
@@ -301,7 +301,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | last4 | dc6bc71a | not compiled |
 | costs3 | 06cc3357 | not compiled |
 | last2 | 71070dba | not compiled |
-| last6 | ef1452a2 | HOLD: contains the old dmgmod |
+| last6 | d5324dd7 | not compiled; not reviewed |
 | copy6 | 536c79da | HOLD: fixes from a review are being written |
 | count5 | a1210be8 | HOLD: review faults are being fixed |
 | ruxa | 9c13a398 | not compiled |
@@ -313,12 +313,13 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | rest1 | 08a8a528 | not compiled |
 | cmdhand | 8b1aba65 | compiles |
 | staysblocked | da0ec7bf | not compiled |
-| rest3 | 8f335608 | HOLD: contains the old dmgmod |
+| rest3 | 880f008c | HOLD: contains the old gypick and gyreturn |
 | skipslots | 129140bb | not compiled |
 | lastcopy | d29586ea | not compiled |
 | landtypes | 64c5be46 | not compiled |
 | umbra | 8b25acce | not compiled; reviewed, one small known limit |
-| oldbugs2 | 0d2868d9 | not compiled |
+| oldbugs2 | 0d2868d9 | HOLD: two review faults are being fixed |
 | entercopy | 8d7dab20 | not compiled; not reviewed |
-| changeling | b1d862e2 | not compiled; not reviewed; contains seetypes and bugs9 |
+| changeling | b1d862e2 | HOLD: three review faults are being fixed |
 | consult | f5ef48e8 | not compiled; not reviewed; changes one answer in a merged test (pg_d2.rs), see its merge note |
+| ready4 | 3eaaca24 | not compiled; not reviewed; contains dmgmod 66b7c847 |
