@@ -303,6 +303,56 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever Green Goblin attacks, discard a card. Then draw a card for each card you've discarded this turn."],
             |d, _| on(d, When::Attacks, vec![], vec![discard(1), Effect::DrawPerCardYouDiscardedThisTurn]),
         ),
+        "Venom, Evil Unleashed" => s(
+            &["{2}{B}, Exile this card from your graveyard: Put two +1/+1 counters on target creature. It gains deathtouch until end of turn. Activate only as a sorcery."],
+            |d, _| {
+                let grant = Effect::Grant { slot: 0, keywords: Keywords::DEATHTOUCH };
+                renew(d, "{2}{B}", vec![CREATURE], vec![Effect::Counters { slot: 0, n: 2 }, grant]);
+            },
+        ),
+        "Professional Wrestler" => s(
+            &["When this creature enters, create a Treasure token.", "This creature can't be blocked by more than one creature."],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![token(t.treasure)]);
+                d.zones.lph_max_one_blocker = true;
+            },
+        ),
+        "Bagel and Schmear" => s(
+            &[
+                "Share — {W}, {T}, Sacrifice this artifact: Put a +1/+1 counter on up to one target creature. Draw a card. Activate only as a sorcery.",
+                "Nosh — {2}, {T}, Sacrifice this artifact: You gain 3 life and draw a card.",
+            ],
+            |d, _| {
+                let n = activated(d, "{W}", true, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }, draw(1)]);
+                d.activated[n].ability.min_targets = Some(0);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].sorcery = true;
+                let n = activated(d, "{2}", true, vec![], vec![Effect::GainLife { who: Who::You, n: 3 }, draw(1)]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        "Subway Train" => s(
+            &[
+                "When this Vehicle enters, you may pay {G}. If you do, search your library for a basic land card, reveal it, put it into your hand, then shuffle.",
+                "Crew 2",
+            ],
+            |d, _| {
+                let pay = Effect::MayPay(ManaCost::parse("{G}").expect("a mana cost"));
+                on(d, When::Enters, vec![], vec![pay, search(SearchFor::BasicLand, SearchTo::Hand)]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 2;
+            },
+        ),
+        "Nova Hellkite" => s(
+            &["When this creature enters, it deals 1 damage to target creature an opponent controls.", "Warp {2}{R}"],
+            |d, _| {
+                on(d, When::Enters, vec![OPP_CREATURE], vec![damage(1, Recipient::Target(0))]);
+                d.warp = ManaCost::parse("{2}{R}");
+            },
+        ),
+        "Dual-Sun Adepts" => s(&["{5}: Creatures you control get +1/+1 until end of turn."], |d, _| {
+            activated(d, "{5}", false, vec![], vec![Effect::PumpAll { who: Who::You, power: 1, toughness: 1 }]);
+        }),
         _ => None,
     }
 }
@@ -338,4 +388,10 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Daily Bugle Building",
     "Wild Pack Squad",
     "Green Goblin, Revenant",
+    "Venom, Evil Unleashed",
+    "Professional Wrestler",
+    "Bagel and Schmear",
+    "Subway Train",
+    "Nova Hellkite",
+    "Dual-Sun Adepts",
 ];

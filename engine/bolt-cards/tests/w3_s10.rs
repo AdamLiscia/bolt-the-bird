@@ -251,6 +251,25 @@ fn attack_with(g: &mut Game, attackers: &[ObjId]) {
     }
 }
 
+/// `card`, warped from hand: on the battlefield, exiled at the next end step, then castable from exile.
+fn warps(g: &mut Game, card: ObjId, answers: impl FnMut(&Game) -> Action) {
+    act(g, Action::CastAlternative(card));
+    run(g, answers);
+    assert_eq!(g.obj(card).zone, Zone::Battlefield);
+}
+
+fn warp_exiles(g: &mut Game, card: ObjId) {
+    while g.step != Step::Cleanup && g.obj(card).zone == Zone::Battlefield {
+        step(g);
+    }
+    assert_eq!((g.step, g.obj(card).zone), (Step::End, Zone::Exile));
+    turn_of(g, g.turn + 2, 0);
+    assert!(
+        g.legal_actions().contains(&Action::Cast(card)),
+        "from exile on a later turn"
+    );
+}
+
 #[test]
 fn every_lane_w3_s10_card_is_supported() {
     for name in bolt_cards::scripts::W3_S10_SCRIPTED {
@@ -283,6 +302,18 @@ fn every_lane_w3_s10_card_is_supported() {
     // Spider-Sense: [needs:cost] web-slinging — no alternative cost returns a tapped creature you control
     // J. Jonah Jameson: [needs:other] attack trigger filtered by keyword — no When for your creature with menace attacking
     // Spider-Ham, Peter Porker: [needs:other] lord scope over several subtypes — Scope::OtherYourSubtype takes one, and stacking it counts a creature with two types twice
+    // Aunt May: [needs:branch] "if it's a [subtype]" rider on a trigger — no effect puts a counter only if the entering creature has a subtype
+    // Madame Web, Clairvoyant: [needs:zone-cast] casting only Spider and noncreature spells from the top of your library — no such top-of-library permission
+    // Spider-Man Noir: [needs:choice][needs:other] trigger for a creature of yours attacking alone that knows that creature — and needs surveil order choice
+    // Wisecrack: [needs:branch] "if that creature is attacking" rider with damage to its controller — no such condition or effect
+    // Spider-Man India: [needs:cost] web-slinging — no alternative cost returns a tapped creature you control
+    // Unstable Experiment: [needs:keyword-trigger] connive on a target creature — only the source, the attackers or a morbid X connive
+    // Alpharael, Stonechosen: [needs:keyword-trigger] void — nothing records a nonland permanent leaving or a spell warped this turn
+    // Kavaron, Memorial World: [needs:token=2/2 colorless Robot artifact] 2/2 colorless Robot artifact creature token — no such token (key would be robot_2_2)
+    // Sunstar Chaplain: [needs:count] count of tapped creatures condition — no Condition for two or more tapped creatures
+    // Archenemy's Charm: [needs:other] creature-or-planeswalker card graveyard filter — Filter has none
+    // Loading Zone: [needs:counters] counter doubler for creatures, Spacecraft and Planets — no static doubles every kind of counter
+    // Ragost, Deft Gastronaut: [needs:other] artifacts to be Foods with the Food ability — no static grants a subtype and an ability to artifacts
 }
 #[test]
 fn nightmare_sower_shrinks_a_creature_only_on_an_opponents_turn() {
@@ -866,4 +897,144 @@ fn green_goblin_draws_for_every_card_discarded_this_turn() {
         (h + 1, l - 2),
         "one discarded now, two this turn"
     );
+}
+#[test]
+fn venom_evil_unleashed_leaves_the_graveyard_for_counters() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let v = graveyard(&mut g, 0, "Venom, Evil Unleashed");
+    act(&mut g, Action::Activate(v, 0));
+    run(&mut g, only(vec![obj(b)]));
+    assert_eq!((pt(&g, b), g.obj(v).zone), ((4, 4), Zone::Exile));
+    assert!(g.keywords(b).has(Keywords::DEATHTOUCH));
+    let v = graveyard(&mut g, 0, "Venom, Evil Unleashed");
+    turn_of(&mut g, 4, 1);
+    act(&mut g, Action::PassPriority);
+    assert!(
+        !g.legal_actions().contains(&Action::Activate(v, 0)),
+        "only as a sorcery"
+    );
+}
+
+#[test]
+fn professional_wrestler_takes_one_blocker_at_most() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Professional Wrestler");
+    cast_with(&mut g, c, first);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    let (a, b) = (put(&mut g, 1, "Grizzly Bears"), put(&mut g, 1, "Llanowar Elves"));
+    turn_of(&mut g, 5, 0);
+    declare(&mut g, &[c]);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        step(&mut g);
+    }
+    act(
+        &mut g,
+        Action::Block {
+            blocker: a,
+            attacker: c,
+        },
+    );
+    assert!(!g.legal_actions().contains(&Action::Block {
+        blocker: b,
+        attacker: c
+    }));
+}
+
+#[test]
+fn bagel_and_schmear_shares_or_noshes() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let f = put(&mut g, 0, "Bagel and Schmear");
+    let l = lib(&g, 0);
+    act(&mut g, Action::Activate(f, 0));
+    run(&mut g, only(vec![obj(b)]));
+    assert_eq!(
+        (pt(&g, b), lib(&g, 0), g.obj(f).zone),
+        ((3, 3), l - 1, Zone::Graveyard)
+    );
+    let f = put(&mut g, 0, "Bagel and Schmear");
+    act(&mut g, Action::Activate(f, 0));
+    assert!(g.legal_actions().contains(&Action::No), "up to one");
+    run(&mut g, only(vec![]));
+    assert_eq!(
+        (pt(&g, b), lib(&g, 0)),
+        ((3, 3), l - 2),
+        "no target: still a card"
+    );
+    let f = put(&mut g, 0, "Bagel and Schmear");
+    act(&mut g, Action::Activate(f, 1));
+    settle(&mut g);
+    assert_eq!(
+        (life(&g)[0], lib(&g, 0), g.obj(f).zone),
+        (43, l - 3, Zone::Graveyard)
+    );
+}
+
+#[test]
+fn subway_train_may_buy_a_basic_and_is_crewed() {
+    for pay in [true, false] {
+        let mut g = game2();
+        let c = hand(&mut g, 0, "Subway Train");
+        let l = lib(&g, 0);
+        cast_with(&mut g, c, |g| {
+            let l = g.legal_actions();
+            let want = if pay { Action::Yes } else { Action::No };
+            if l.contains(&want) {
+                return want;
+            }
+            l.iter()
+                .copied()
+                .find(|a| matches!(a, Action::Pick(_)))
+                .unwrap_or(l[0])
+        });
+        assert_eq!(l - lib(&g, 0), usize::from(pay));
+        assert!(!g.types_of(c).creature);
+        put(&mut g, 0, "Llanowar Elves");
+        let crews = |g: &Game| {
+            g.legal_actions().into_iter().find(|a| match a {
+                Action::Activate(x, 0) | Action::ActivateWith(x, 0, _) => *x == c,
+                _ => false,
+            })
+        };
+        assert_eq!(crews(&g), None, "power 1");
+        let b = put(&mut g, 0, "Grizzly Bears");
+        let a = crews(&g).expect("crewable");
+        act(&mut g, a);
+        settle(&mut g);
+        assert!(g.types_of(c).creature && g.obj(b).tapped);
+        assert_eq!(pt(&g, c), (3, 1));
+    }
+}
+
+#[test]
+fn nova_hellkite_pings_and_warps() {
+    let mut g = game2();
+    put(&mut g, 0, "Llanowar Elves");
+    let x = put(&mut g, 1, "Llanowar Elves");
+    let n = hand(&mut g, 0, "Nova Hellkite");
+    act(&mut g, Action::CastAlternative(n));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(object_targets(&g), vec![x]);
+    settle(&mut g);
+    assert_eq!(
+        (g.obj(x).zone, g.obj(n).zone),
+        (Zone::Graveyard, Zone::Battlefield)
+    );
+    assert!(g.keywords(n).has(Keywords::HASTE) && g.keywords(n).has(Keywords::FLYING));
+    warp_exiles(&mut g, n);
+}
+
+#[test]
+fn dual_sun_adepts_pump_your_creatures() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Dual-Sun Adepts");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let t = put(&mut g, 1, "Grizzly Bears");
+    act(&mut g, Action::Activate(d, 0));
+    settle(&mut g);
+    assert_eq!((pt(&g, d), pt(&g, b), pt(&g, t)), ((3, 3), (3, 3), (2, 2)));
+    assert!(g.keywords(d).has(Keywords::DOUBLE_STRIKE));
 }
