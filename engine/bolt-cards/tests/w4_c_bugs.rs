@@ -1279,3 +1279,219 @@ fn ashioks_last_ability_offers_only_face_up_cards() {
         assert!(!can(&g, Action::Cast(foretold)));
     }
 }
+
+// ---------------------------------------------------------------- hidden cards on offer to be cast free
+//
+// CR 402.3: "A player can't look at the cards in another player's hand". Being told that one of them
+// may be cast free (CR 608.2g) shows nobody which card it is, until it's cast (CR 601.2a) or if the
+// effect reveals it (CR 701.20a).
+
+/// The seats whose search knows `c`: it's the card it is in every copy `determinize` makes for them.
+/// Whatever is guessed, every zone keeps its cards in order, and each player's hidden cards are the
+/// same ones, dealt differently.
+fn known_to(g: &Game, c: ObjId) -> Vec<usize> {
+    let hidden = |g: &Game, p: usize| {
+        let mut defs: Vec<usize> = (g.players[p].hand.iter())
+            .chain(&g.players[p].library)
+            .chain(g.exile.iter().filter(|&&x| g.obj(x).owner == p))
+            .map(|&x| g.obj(x).def)
+            .collect();
+        defs.sort_unstable();
+        defs
+    };
+    let mut knows = Vec::new();
+    for viewer in 0..g.n_players() {
+        let mut always = true;
+        for seed in 0..30 {
+            let mut h = g.clone();
+            h.determinize(viewer, seed);
+            for p in 0..g.n_players() {
+                assert_eq!(h.players[p].hand, g.players[p].hand, "seat {p}'s hand");
+                assert_eq!(h.players[p].library, g.players[p].library, "seat {p}'s library");
+                assert_eq!(hidden(&h, p), hidden(g, p), "seat {p}'s hidden cards");
+            }
+            for &x in &g.players[viewer].hand {
+                assert_eq!(h.obj(x).def, g.obj(x).def, "seat {viewer}'s own hand");
+            }
+            always &= h.obj(c).def == g.obj(c).def;
+        }
+        if always {
+            knows.push(viewer);
+        }
+    }
+    knows
+}
+
+fn everyone(g: &Game) -> Vec<usize> {
+    (0..g.n_players()).collect()
+}
+
+fn to_free_cast(g: &mut Game, p: usize) {
+    advance(g, |g| g.pending == Pending::FreeCast(p));
+}
+
+#[test]
+fn a_card_in_hand_that_may_be_cast_free_is_known_to_its_owner_alone() {
+    // Rishkar's Expertise: "You may cast a spell with mana value 5 or less from your hand without
+    // paying its mana cost."
+    supported("Rishkar's Expertise");
+    for (n, theirs) in [(2, 4), (4, 5)] {
+        for p in [0, attacked(n)] {
+            let mut g = game_n(n);
+            if p != 0 {
+                turn_of(&mut g, theirs, p);
+            }
+            put(&mut g, p, "Savannah Lions");
+            let bolt = hand(&mut g, p, "Lightning Bolt");
+            let ring = hand(&mut g, p, "Sol Ring");
+            let expertise = hand(&mut g, p, "Rishkar's Expertise");
+            assert_eq!(known_to(&g, bolt), [p]);
+            act(&mut g, Action::Cast(expertise));
+            to_free_cast(&mut g, p);
+            assert!(can(&g, Action::Cast(bolt)) && can(&g, Action::Cast(ring)));
+            assert_eq!(known_to(&g, bolt), [p]);
+            assert_eq!(known_to(&g, ring), [p]);
+            // Cast, it's public; the other one still isn't.
+            act(&mut g, Action::Cast(ring));
+            assert_eq!(g.obj(ring).zone, Zone::Stack);
+            assert_eq!(known_to(&g, ring), everyone(&g));
+            assert_eq!(known_to(&g, bolt), [p]);
+        }
+    }
+}
+
+#[test]
+fn whoever_controls_the_casters_turn_knows_the_cards_on_offer() {
+    // CR 722.4: a player controlling another player can see the cards that player could see; they
+    // make that player's choices (CR 722.5), so what they choose from is what's really there.
+    supported("Rishkar's Expertise");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = game_n(n);
+        put(&mut g, 0, "Savannah Lions");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let expertise = hand(&mut g, 0, "Rishkar's Expertise");
+        act(&mut g, Action::Cast(expertise));
+        to_free_cast(&mut g, 0);
+        g.lppc.turn_controlled = Some((0, q));
+        assert_eq!(g.chooser(), Some(q));
+        assert_eq!(known_to(&g, bolt), [0, q]);
+    }
+}
+
+#[test]
+fn cards_looked_at_and_offered_from_a_library_are_known_to_the_looker_alone() {
+    // Cosmic Cube: "Whenever you attack, look at the top six cards of your library. You may cast a
+    // spell from among them with mana value less than or equal to the greatest power among attacking
+    // creatures you control without paying its mana cost."
+    supported("Cosmic Cube");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Cosmic Cube");
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let ring = on_top(&mut g, 0, "Sol Ring");
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+        attack_with(&mut g, lions, None);
+        to_free_cast(&mut g, 0);
+        assert!(can(&g, Action::Cast(ring)));
+        assert_eq!(known_to(&g, ring), [0]);
+    }
+}
+
+#[test]
+fn a_card_exiled_face_down_and_offered_is_known_to_its_caster_alone() {
+    // Beseech the Mirror: "Search your library for a card, exile it face down, then shuffle. If this
+    // spell was bargained, you may cast the exiled card without paying its mana cost". CR 406.3.
+    supported("Beseech the Mirror");
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let stone = put(&mut g, 0, "Mind Stone");
+        let ring = on_top(&mut g, 0, "Sol Ring");
+        let beseech = hand(&mut g, 0, "Beseech the Mirror");
+        act(&mut g, Action::CastWith(beseech, stone));
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::Search { .. })));
+        act(&mut g, Action::Pick(ring));
+        to_free_cast(&mut g, 0);
+        assert_eq!(g.obj(ring).zone, Zone::Exile);
+        assert!(can(&g, Action::Cast(ring)));
+        assert_eq!(known_to(&g, ring), [0]);
+    }
+}
+
+#[test]
+fn a_revealed_card_that_may_be_cast_free_is_known_to_everyone() {
+    for (n, theirs) in [(2, 4), (4, 5)] {
+        // Descendants' Path: "reveal the top card of your library. If it's a creature card that
+        // shares a creature type with a creature you control, you may cast it".
+        supported("Descendants' Path");
+        let mut g = game_n(n);
+        put(&mut g, 0, "Descendants' Path");
+        put(&mut g, 0, "Hungry Ghoul");
+        let crawler = on_top(&mut g, 0, "Gravecrawler");
+        assert!(known_to(&g, crawler).is_empty());
+        to_free_cast(&mut g, 0);
+        assert_eq!(g.obj(crawler).zone, Zone::Library);
+        assert_eq!(known_to(&g, crawler), everyone(&g));
+        // Rashmi: "reveal the top card of your library. You may cast it without paying its mana cost
+        // if it's a spell with lesser mana value."
+        supported("Rashmi, Eternities Crafter");
+        let mut g = game_n(n);
+        put(&mut g, 0, "Rashmi, Eternities Crafter");
+        let ring = on_top(&mut g, 0, "Sol Ring");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Cast(bears));
+        to_free_cast(&mut g, 0);
+        assert_eq!(g.obj(ring).zone, Zone::Library);
+        assert_eq!(known_to(&g, ring), everyone(&g));
+        // Wild Evocation: "that player reveals a card at random from their hand. [...] Otherwise, the
+        // player casts it without paying its mana cost if able."
+        supported("Wild Evocation");
+        let q = attacked(n);
+        let mut g = game_n(n);
+        put(&mut g, 0, "Wild Evocation");
+        g.players[q].hand.clear();
+        let bears = hand(&mut g, q, "Grizzly Bears");
+        to_free_cast(&mut g, q);
+        assert_eq!((g.turn, g.obj(bears).zone), (theirs, Zone::Hand));
+        assert_eq!(known_to(&g, bears), everyone(&g));
+    }
+}
+
+#[test]
+fn a_revealed_miracle_card_stays_known_while_it_may_be_cast() {
+    // CR 702.94a: "You may reveal this card from your hand as you draw it [...] When you reveal this
+    // card this way, you may cast it by paying [cost] rather than its mana cost."
+    supported("Reforge the Soul");
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let reforge = on_top(&mut g, 0, "Reforge the Soul");
+        advance(&mut g, |g| {
+            matches!(g.decision, Some(Decision::LpNsMiracleReveal { .. }))
+        });
+        assert_eq!(known_to(&g, reforge), [0], "not revealed yet");
+        act(&mut g, Action::Yes);
+        assert_eq!(known_to(&g, reforge), everyone(&g));
+        to_free_cast(&mut g, 0);
+        assert_eq!(g.obj(reforge).zone, Zone::Hand);
+        assert_eq!(known_to(&g, reforge), everyone(&g));
+    }
+}
+
+#[test]
+fn cards_drawn_and_revealed_in_mad_wizards_lair_are_known_to_everyone() {
+    // "Draw three cards and reveal them. You may cast one of them without paying its mana cost."
+    supported("Nadaar, Selfless Paladin");
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        g.venture[0] = Some((bolt_core::Dungeon::MadMage, 7)); // Deep Mines
+        let bolt = on_top(&mut g, 0, "Lightning Bolt");
+        let ring = hand(&mut g, 0, "Sol Ring");
+        let nadaar = hand(&mut g, 0, "Nadaar, Selfless Paladin");
+        act(&mut g, Action::Cast(nadaar));
+        to_free_cast(&mut g, 0);
+        assert_eq!(g.obj(bolt).zone, Zone::Hand);
+        assert!(can(&g, Action::Cast(bolt)) && !can(&g, Action::Cast(ring)));
+        assert_eq!(known_to(&g, bolt), everyone(&g));
+        assert_eq!(known_to(&g, ring), [0]);
+    }
+}
