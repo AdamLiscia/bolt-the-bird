@@ -5202,7 +5202,7 @@ impl Game {
         }
         if self
             .type_changes(id)
-            .any(|c| c.subtypes.contains(&s) || (c.all_creature_types && !NONCREATURE_SUBTYPES.contains(&s)))
+            .any(|c| c.subtypes.contains(&s) || (c.all_creature_types && w4c_bugs9::w4c_bugs9_creature_type(s)))
         {
             return true; // a manland's types, Mirror Entity's "all creature types"
         }
@@ -5229,7 +5229,7 @@ impl Game {
         if let Some(only) = o.subtype_override {
             return only == s;
         }
-        if o.animated.is_some() && o.zone == Zone::Battlefield && !LAND_TYPES.contains(&s) {
+        if o.animated.is_some() && o.zone == Zone::Battlefield && w4c_bugs9::w4c_bugs9_creature_type(s) {
             return true; // "all creature types"
         }
         if o.stage > 0 {
@@ -5252,16 +5252,6 @@ impl Game {
         let Some(_level) = subtype_depth::Level::enter() else {
             return self.has_base_subtype(id, s);
         };
-        const NOT_CREATURE_TYPES: [&str; 8] = [
-            "Plains",
-            "Island",
-            "Swamp",
-            "Mountain",
-            "Forest",
-            "Saga",
-            "Equipment",
-            "Aura",
-        ];
         let creature_type = !NONCREATURE_SUBTYPES.contains(&s);
         if self.obj(id).bestowed {
             // CR 702.103b: the Aura subtype, and no creature types.
@@ -5282,12 +5272,12 @@ impl Game {
             if self.lpb_equipped_subtype(id, s) {
                 return true; // Black Mage's Rod (lane B)
             }
-            if self.maskwood_every_type(id) {
+            if self.maskwood_every_type(id) && w4c_bugs9::w4c_bugs9_creature_type(s) {
                 return true; // Maskwood Nexus
             }
         }
         if (self.def_of(id).changeling || self.obj(id).copy_changeling)
-            && !NOT_CREATURE_TYPES.contains(&s)
+            && w4c_bugs9::w4c_bugs9_creature_type(s)
             && !self.lost_abilities(id)
         {
             return true; // changeling: every creature type
@@ -22425,7 +22415,7 @@ impl Game {
                     && !d.subtypes.iter().any(|s| s == "Human")
             }
             Pick::SubtypesAny(subs) => subs.iter().any(|&sub| {
-                d.subtypes.iter().any(|s| s == sub) || (d.changeling && !NONCREATURE_SUBTYPES.contains(&sub))
+                d.subtypes.iter().any(|s| s == sub) || (d.changeling && w4c_bugs9::w4c_bugs9_creature_type(sub))
             }),
             Pick::Permanent => d.types.is_permanent(),
             Pick::LpGuArtifact => d.types.artifact, // Muzzio (lane GU)
