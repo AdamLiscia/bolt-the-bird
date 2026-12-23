@@ -510,7 +510,11 @@ fn without_tomik_any_number_attack_a_planeswalker() {
     }
 }
 
-/// CR 508.1d: a creature that attacks if able needn't once the only attack without a cost is taken.
+/// CR 508.1d: "If the number of requirements that are being obeyed is fewer than the maximum possible
+/// number of requirements that could be obeyed without disobeying any restrictions, the declaration
+/// of attackers is illegal." Its example: "The only legal attack is for just the creature that
+/// 'attacks if able' to attack. It's illegal to attack with the other creature, attack with both, or
+/// attack with neither." Every other attack costs mana here.
 #[test]
 fn a_creature_that_must_attack_needs_a_planeswalker_it_can_attack() {
     for n in SEATS {
@@ -528,13 +532,110 @@ fn a_creature_that_must_attack_needs_a_planeswalker_it_can_attack() {
             !g.legal_actions().contains(&Action::FinishAttacks),
             "{n} seats: it must"
         );
-        act(&mut g, Action::AttackPlaneswalker(bears, gideon));
-        assert!(!can_attack(&g, juggernaut, gideon), "{n} seats");
+        assert!(!can_attack(&g, bears, gideon), "{n} seats: Juggernaut's place");
+        assert!(g.apply(Action::AttackPlaneswalker(bears, gideon)).is_err());
         assert!(
-            g.legal_actions().contains(&Action::FinishAttacks),
-            "{n} seats: only for a cost"
+            g.legal_actions().contains(&at_player(n, bears, 1)),
+            "{n} seats: for {{2}}, the player"
         );
+        act(&mut g, Action::AttackPlaneswalker(juggernaut, gideon));
+        assert!(!can_attack(&g, bears, gideon), "{n} seats: a second one");
+        assert!(g.legal_actions().contains(&Action::FinishAttacks), "{n} seats");
     }
+}
+
+/// The declaration of `c` attacking player `q`.
+fn at_player(n: usize, c: ObjId, q: PlayerId) -> Action {
+    if n == 2 {
+        Action::Attack(c)
+    } else {
+        Action::AttackPlayer(c, q)
+    }
+}
+
+/// CR 508.1d: while the creature that must attack has another free attack, any creature may take the
+/// planeswalker; it still has to attack.
+#[test]
+fn a_creature_that_must_attack_leaves_the_planeswalker_if_it_can_attack_the_player() {
+    for n in SEATS {
+        let mut g = table(n);
+        put(&mut g, 1, TOMIK);
+        let gideon = walker(&mut g, 1, GIDEON, 4);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let juggernaut = put(&mut g, 0, "Juggernaut");
+        declare_attackers(&mut g);
+        assert!(can_attack(&g, bears, gideon), "{n} seats");
+        act(&mut g, Action::AttackPlaneswalker(bears, gideon));
+        assert!(!g.legal_actions().contains(&Action::FinishAttacks), "{n} seats");
+        act(&mut g, at_player(n, juggernaut, 1));
+        assert!(g.legal_actions().contains(&Action::FinishAttacks), "{n} seats");
+    }
+}
+
+/// CR 508.1d: of two creatures that must attack, with one free attack between them, either takes it,
+/// and the other needn't pay.
+#[test]
+fn one_of_two_creatures_that_must_attack_takes_the_planeswalker() {
+    for n in SEATS {
+        for first in [0, 1] {
+            let mut g = table(n);
+            for q in 1..n {
+                put(&mut g, q, "Ghostly Prison");
+            }
+            put(&mut g, 1, TOMIK);
+            let gideon = walker(&mut g, 1, GIDEON, 4);
+            let both = [put(&mut g, 0, "Juggernaut"), put(&mut g, 0, "Juggernaut")];
+            declare_attackers(&mut g);
+            assert!(both.iter().all(|&c| can_attack(&g, c, gideon)), "{n} seats");
+            act(&mut g, Action::AttackPlaneswalker(both[first], gideon));
+            assert!(!can_attack(&g, both[1 - first], gideon), "{n} seats");
+            assert!(g.legal_actions().contains(&Action::FinishAttacks), "{n} seats");
+        }
+    }
+}
+
+/// Crawlspace, the same rule (CR 508.1d): "No more than two creatures can attack you each combat."
+/// The creature that must attack is one of the two; at four seats the other players cost {2}.
+#[test]
+fn crawlspace_keeps_a_place_for_a_creature_that_must_attack() {
+    for n in SEATS {
+        let mut g = table(n);
+        put(&mut g, 1, "Crawlspace");
+        for q in 2..n {
+            put(&mut g, q, "Ghostly Prison");
+        }
+        let bears = [put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears")];
+        let juggernaut = put(&mut g, 0, "Juggernaut");
+        declare_attackers(&mut g);
+        act(&mut g, at_player(n, bears[0], 1));
+        let second = at_player(n, bears[1], 1);
+        assert!(
+            !g.legal_actions().contains(&second),
+            "{n} seats: Juggernaut's place"
+        );
+        assert!(g.apply(second).is_err(), "{n} seats");
+        assert!(!g.legal_actions().contains(&Action::FinishAttacks), "{n} seats");
+        act(&mut g, at_player(n, juggernaut, 1));
+        assert!(!g.legal_actions().contains(&second), "{n} seats: a third one");
+        assert!(g.legal_actions().contains(&Action::FinishAttacks), "{n} seats");
+    }
+}
+
+/// Crawlspace at four seats: with another player free to attack, the creature that must attack needs
+/// no place at Crawlspace's controller.
+#[test]
+fn crawlspace_keeps_no_place_while_another_player_can_be_attacked() {
+    let mut g = table(4);
+    put(&mut g, 1, "Crawlspace");
+    let bears = [put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Grizzly Bears")];
+    let juggernaut = put(&mut g, 0, "Juggernaut");
+    declare_attackers(&mut g);
+    act(&mut g, Action::AttackPlayer(bears[0], 1));
+    act(&mut g, Action::AttackPlayer(bears[1], 1));
+    assert!(!g.legal_actions().contains(&Action::FinishAttacks));
+    assert!(!g.legal_actions().contains(&Action::AttackPlayer(juggernaut, 1)));
+    act(&mut g, Action::AttackPlayer(juggernaut, 2));
+    assert!(g.legal_actions().contains(&Action::FinishAttacks));
 }
 
 /// "{T}: Target creature with a +1/+1 counter on it gains flying until end of turn.", anyone's.
