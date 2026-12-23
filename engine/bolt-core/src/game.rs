@@ -12023,6 +12023,9 @@ impl Game {
                     .map(|c| (c, false)),
             ) // game/w3c_e.rs
             .collect();
+        if self.w4cmdr1.on && self.w4cmdr1.probe.answer(&candidates) {
+            return v; // only which cards could be cast was asked (game/w4c_cmdr1.rs)
+        }
         let cant_cast = self.cant_cast_now(p);
         for (c, from_graveyard) in candidates {
             let def = self.def_of(c);

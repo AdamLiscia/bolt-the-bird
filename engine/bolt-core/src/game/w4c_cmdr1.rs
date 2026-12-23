@@ -23,7 +23,6 @@ use super::w3c_a::{W3cACount, W3cAWhat, W3cAWho};
 use super::w3c_e::{W3cECards, W3cEFrom, W3cEWay};
 use super::*;
 use crate::effect::{Controller, Who};
-use crate::mana::Color;
 
 /// The artifact tokens you control, by name (a token with no name has none to count).
 const ARTIFACT_TOKEN_NAMES: W3cACount = W3cACount::DistinctNames(
@@ -63,6 +62,49 @@ pub enum W4cCmdr1From {
     LibraryTop,
     /// Wherever you may cast the card from.
     Blitz,
+    /// Your graveyard, with a permission that's limited.
+    Limited(W4cCmdr1Limit),
+}
+
+/// The limited permissions older than lane E's ways that blitz can go with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCmdr1Limit {
+    /// Karador: a creature spell once during each of your turns.
+    Karador,
+    /// Muldrotha: a permanent spell of this type (`Game::graveyard_types_used`).
+    Muldrotha(u8),
+    /// Yawgmoth's Will: any number this turn.
+    YawgmothsWill,
+}
+
+/// Asks `Game::priority_actions` only for the cards it would price, without a copy of the game. A `Mutex`,
+/// not a `RefCell`, so `Game` stays `Sync`.
+#[derive(Debug, Default)]
+pub struct CandidateProbe(std::sync::Mutex<Option<Vec<ObjId>>>);
+
+impl Clone for CandidateProbe {
+    fn clone(&self) -> Self {
+        CandidateProbe::default() // nothing is being asked of a copy
+    }
+}
+
+impl CandidateProbe {
+    /// The cards to price, if they're being asked for: true, and those castable in the ordinary way (not
+    /// with flashback and its like) are the answer.
+    pub(super) fn answer(&self, candidates: &[(ObjId, bool)]) -> bool {
+        let mut asked = self.0.lock().expect("one thread");
+        let Some(cards) = asked.as_mut() else {
+            return false;
+        };
+        cards.extend(candidates.iter().filter(|c| !c.1).map(|c| c.0));
+        true
+    }
+
+    fn ask(&self, list: impl FnOnce()) -> Vec<ObjId> {
+        *self.0.lock().expect("one thread") = Some(Vec::new());
+        list();
+        self.0.lock().expect("one thread").take().unwrap_or_default()
+    }
 }
 
 /// Which cards this lane's ways cover (`W3cECards::W4cCmdr1`).
@@ -116,8 +158,7 @@ pub struct W4cCmdr1State {
     blitz_cast: Vec<(ObjId, u32, ObjId, usize)>,
     /// The permanents they became, and who cast them.
     pub(super) blitzed: Vec<(ObjId, u32, ObjId, usize, PlayerId)>,
-    /// On a copy: listing what could be cast without blitz.
-    listing: bool,
+    pub(super) probe: CandidateProbe,
 }
 
 impl Game {
@@ -366,20 +407,28 @@ impl Game {
         match from {
             W4cCmdr1From::LibraryTop => self.players[p].library.last().copied().into_iter().collect(),
             W4cCmdr1From::Blitz => self.w4cmdr1_blitz_cards(p),
+            W4cCmdr1From::Limited(limit) => {
+                let fits = |c: &ObjId| {
+                    let t = self.def_of(*c).types;
+                    let of_type = match limit {
+                        W4cCmdr1Limit::Muldrotha(k) => Game::has_type(t, k),
+                        W4cCmdr1Limit::Karador | W4cCmdr1Limit::YawgmothsWill => true,
+                    };
+                    of_type && !t.land
+                };
+                self.players[p].graveyard.iter().copied().filter(fits).collect()
+            }
         }
     }
 
     /// The creature cards `p` could cast from where they are for a blitz cost: those in hand, their
     /// commanders, and any other card something lets them cast for its mana cost.
     fn w4cmdr1_blitz_cards(&self, p: PlayerId) -> Vec<ObjId> {
-        if self.w4cmdr1.listing {
-            return Vec::new();
-        }
         let big = |c: &ObjId| self.w4cmdr1_matches(W4cCmdr1Cards::BigCreature, *c);
         let command = self.command.iter().filter(|&&c| self.obj(c).owner == p);
         let mut v: Vec<ObjId> = self.players[p].hand.iter().chain(command).copied().collect();
         v.retain(big);
-        // Elsewhere: what's offered with mana to spare. Not a card whose permission is itself for another
+        // Elsewhere: the cards something lets them cast. Not a card whose permission is itself for another
         // cost than its mana cost (CR 118.9a).
         let elsewhere = |&c: &ObjId| {
             let o = self.obj(c);
@@ -391,6 +440,10 @@ impl Game {
                 && !self.foretold_cast(c)
                 && self.lpdk_disturb_cost(c).is_none()
                 && self.lpdk_granted_foretell_cost(c, 0).is_none()
+                // Not one whose own warp or mayhem is what lets it be cast from there.
+                && (o.zone != Zone::Graveyard
+                    || self.graveyard_cast_permitted(p, c, self.spells_cast[p] == 0)
+                    || o.owner != p)
         };
         let graves = self.seats().flat_map(|q| self.players[q].graveyard.iter());
         let others: Vec<ObjId> = graves
@@ -402,35 +455,49 @@ impl Game {
         if others.is_empty() {
             return v;
         }
-        let mut g = self.clone();
-        g.w4cmdr1.listing = true;
-        let any = crate::mana::ManaSource {
-            colorless: true,
-            ..crate::mana::ManaSource::of(&[
-                Color::White,
-                Color::Blue,
-                Color::Black,
-                Color::Red,
-                Color::Green,
-            ])
-        };
-        g.players[p].pool = vec![any; 20];
-        let offered: Vec<ObjId> = g
-            .priority_actions(p)
-            .into_iter()
-            .filter_map(|a| match a {
-                Action::Cast(c) | Action::CastX(c, _) | Action::CastKicked(c) => Some(c),
-                _ => None,
-            })
-            .collect();
+        let offered = self.w4cmdr1.probe.ask(|| {
+            self.priority_actions(p);
+        });
         v.extend(others.into_iter().filter(|c| offered.contains(c)));
+        v
+    }
+
+    /// Whether `c` could be a creature spell with mana value 4 or greater.
+    pub(super) fn w4cmdr1_blitzable(&self, c: ObjId) -> bool {
+        self.w4cmdr1_matches(W4cCmdr1Cards::BigCreature, c)
+    }
+
+    /// The limited permissions `p` has now, outside lane E's ways.
+    pub(super) fn w4cmdr1_limited(&self, p: PlayerId) -> Vec<W4cCmdr1Limit> {
+        let mut v = Vec::new();
+        if p == self.active {
+            let karador =
+                |x| self.def_of(x).mana_ext.creature_from_graveyard_once_each_turn && !self.lost_abilities(x);
+            if self.karador_turn[p] != self.turn && self.permanents(p).any(karador) {
+                v.push(W4cCmdr1Limit::Karador);
+            }
+            if self.permanents(p).any(|x| self.def_of(x).graveyard_permanents) {
+                let unused = |&t: &u8| !self.graveyard_types_used[p][t as usize];
+                v.extend(
+                    [0u8, 1, 2, 4]
+                        .into_iter()
+                        .filter(unused)
+                        .map(W4cCmdr1Limit::Muldrotha),
+                );
+            }
+        }
+        if self.yawgmoth_now(p) {
+            v.push(W4cCmdr1Limit::YawgmothsWill);
+        }
         v
     }
 
     /// Whether this casting action goes with the way, if it's one of this lane's.
     pub(super) fn w4cmdr1_way_allows(&self, way: &W3cEWay, a: &Action) -> bool {
-        let W3cECards::W4cCmdr1(cards) = way.cards else {
-            return true;
+        let cards = match (way.w4cmdr1_blitz, way.cards) {
+            (Some(_), _) => W4cCmdr1Cards::BigCreature,
+            (None, W3cECards::W4cCmdr1(cards)) => cards,
+            _ => return true,
         };
         match (cards, *a) {
             (W4cCmdr1Cards::Historic, _) => true,
@@ -474,6 +541,17 @@ impl Game {
         card: ObjId,
         zcc: u32,
     ) {
+        if let W3cEFrom::W4cCmdr1(W4cCmdr1From::Limited(limit)) = way.from {
+            let p = self.obj(card).owner; // from their own graveyard
+            match limit {
+                W4cCmdr1Limit::Karador => self.karador_turn[p] = self.turn,
+                W4cCmdr1Limit::Muldrotha(t) => self.graveyard_types_used[p][t as usize] = true,
+                W4cCmdr1Limit::YawgmothsWill => {}
+            }
+        }
+        if let Some(henzie) = way.w4cmdr1_blitz {
+            self.w4cmdr1_blitz_paid(henzie, card, zcc);
+        }
         let (W3cECards::W4cCmdr1(cards), Some((x, xz))) = (way.cards, src) else {
             return;
         };
@@ -497,12 +575,7 @@ impl Game {
                     self.w4cmdr1.attaching.push((card, zcc));
                 }
             }
-            W4cCmdr1Cards::BigCreature => {
-                if let Some(n) = find(W4cCmdr1When::BlitzDies) {
-                    self.w4cmdr1.blitz_cast.retain(|e| e.0 != card);
-                    self.w4cmdr1.blitz_cast.push((card, zcc, x, n));
-                }
-            }
+            W4cCmdr1Cards::BigCreature => self.w4cmdr1_blitz_paid(x, card, zcc),
         }
     }
 }
@@ -511,8 +584,19 @@ impl Game {
 impl Game {
     /// Whether `c` is priced now for a blitz cost Henzie gave it.
     pub(super) fn w4cmdr1_blitzing(&self, c: ObjId) -> bool {
+        let blitz = W3cEFrom::W4cCmdr1(W4cCmdr1From::Blitz);
         self.w4cmdr1_way(c)
-            .is_some_and(|w| w.from == W3cEFrom::W4cCmdr1(W4cCmdr1From::Blitz))
+            .is_some_and(|w| w.from == blitz || w.w4cmdr1_blitz.is_some())
+    }
+
+    /// The spell `card` is being cast for the blitz cost `henzie` gives it.
+    fn w4cmdr1_blitz_paid(&mut self, henzie: ObjId, card: ObjId, zcc: u32) {
+        let when = When::W4cCmdr1(W4cCmdr1When::BlitzDies);
+        let triggers = &self.def_of(henzie).triggers;
+        if let Some(n) = triggers.iter().position(|t| t.when == when) {
+            self.w4cmdr1.blitz_cast.retain(|e| e.0 != card);
+            self.w4cmdr1.blitz_cast.push((card, zcc, henzie, n));
+        }
     }
 
     /// "Blitz costs you pay cost {1} less for each time you've cast your commander from the command zone

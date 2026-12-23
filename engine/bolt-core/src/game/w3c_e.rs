@@ -229,6 +229,8 @@ pub struct W3cEWay {
     /// The permanent gains "If this permanent would leave the battlefield, exile it instead of
     /// putting it anywhere else."
     pub exile_if_leaves: bool,
+    /// With the blitz this permanent gives (game/w4c_cmdr1.rs).
+    pub w4cmdr1_blitz: Option<ObjId>,
 }
 
 impl W3cEWay {
@@ -280,6 +282,7 @@ impl W3cEWay {
         escape: false,
         enters_tapped: false,
         exile_if_leaves: false,
+        w4cmdr1_blitz: None,
     };
 
     /// Nothing to pay, track or do beyond casting it: offered as the card's ordinary actions.
@@ -953,6 +956,9 @@ impl Game {
                 });
             }
         }
+        if self.w4cmdr1.on {
+            self.w4cmdr1_ways_with_blitz(p, &mut v);
+        }
         v.truncate((u8::MAX - W3CE_WAY) as usize);
         v
     }
@@ -1002,6 +1008,7 @@ impl Game {
                 let d = self.def_of(c);
                 (r.way.lands || !d.types.land)
                     && self.w3ce_matches(r.way.cards, c)
+                    && (r.way.w4cmdr1_blitz.is_none() || self.w4cmdr1_blitzable(c)) // game/w4c_cmdr1.rs
                     && self.w3ce_exile_options(p, c, &r.way).len() >= r.way.exile as usize
                     && self.players[p].hand.len() >= r.way.discard as usize
                     && (!r.way.life_for_mana
@@ -2246,7 +2253,48 @@ impl Game {
     /// The way `c` is priced with now, if it's one of lane cmdr1's.
     pub(super) fn w4cmdr1_way(&self, c: ObjId) -> Option<&W3cEWay> {
         self.w3ce_way_of(c)
-            .filter(|w| matches!(w.from, W3cEFrom::W4cCmdr1(_)))
+            .filter(|w| matches!(w.from, W3cEFrom::W4cCmdr1(_)) || w.w4cmdr1_blitz.is_some())
+    }
+
+    /// With Henzie: each limited way that names no cost again, for the blitz cost he gives (CR 118.9),
+    /// then the older limited permissions. They keep their source and number, so either use counts.
+    fn w4cmdr1_ways_with_blitz(&self, p: PlayerId, v: &mut Vec<WayRef>) {
+        let blitz = W3cEFrom::W4cCmdr1(super::w4c_cmdr1::W4cCmdr1From::Blitz);
+        let henzie = v.iter().find(|r| r.way.from == blitz);
+        let Some((henzie, _)) = henzie.and_then(|r| r.src) else {
+            return;
+        };
+        let names_no_cost = |r: &&WayRef| {
+            let w = &r.way;
+            w.from != blitz
+                && (r.single || !w.plain())
+                && !(w.alternative || w.life_for_mana || w.mana.is_some())
+        };
+        let with = |r: &WayRef| WayRef {
+            way: W3cEWay {
+                alternative: true,
+                lands: false,
+                w4cmdr1_blitz: Some(henzie),
+                ..r.way
+            },
+            ..*r
+        };
+        let mut more: Vec<WayRef> = v.iter().filter(names_no_cost).map(with).collect();
+        for limit in self.w4cmdr1_limited(p) {
+            more.push(WayRef {
+                way: W3cEWay {
+                    from: W3cEFrom::W4cCmdr1(super::w4c_cmdr1::W4cCmdr1From::Limited(limit)),
+                    alternative: true,
+                    w4cmdr1_blitz: Some(henzie),
+                    ..W3cEWay::NONE
+                },
+                src: None,
+                n: 0,
+                only: None,
+                single: false,
+            });
+        }
+        v.extend(more);
     }
 
     /// Whether the open window casts a card with one of lane cmdr1's ways.
