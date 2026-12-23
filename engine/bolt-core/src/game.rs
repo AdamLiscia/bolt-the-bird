@@ -9640,7 +9640,10 @@ impl Game {
             self.obj_mut(id).chosen_mode = None; // a new object chooses again
             self.obj_mut(id).linked_card = None;
             // Replacement effects on entering (CR 614.1c-d).
-            let def = self.def_of(id).clone();
+            let mut def = self.def_of(id).clone();
+            if self.w4p1.on {
+                self.w4cp1_entering(id, &mut def); // game/w4c_p1.rs
+            }
             let controller_now = self.obj(id).controller;
             let opponent_forces_tapped = (def.types.creature
                 && self

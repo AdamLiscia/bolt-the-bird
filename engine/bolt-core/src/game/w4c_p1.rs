@@ -1039,15 +1039,15 @@ impl Game {
 
     /// Returns the card `c` to the battlefield for `p`'s effect.
     fn w4cp1_return(&mut self, c: ObjId, p: PlayerId, how: W4cP1Return) {
+        let enters_as = self.obj(c).zcc + 1; // as it enters, so its entering sees the changes
         if how.black || how.only_artifact || !how.subtypes.is_empty() {
             let colors = how.black.then(|| {
                 let mut colors = self.colors_of(c);
                 colors[2] = true;
                 colors
             });
-            let zcc = self.obj(c).zcc + 1; // as it enters, so its entering sees them
             self.obj_mut(c).type_changes.push(TypeChange {
-                zcc,
+                zcc: enters_as,
                 turn: u32::MAX,
                 colors,
                 subtypes: how.subtypes,
@@ -1064,6 +1064,9 @@ impl Game {
             self.move_to(c, Zone::Battlefield);
         }
         let o = self.obj_mut(c);
+        if o.zone != Zone::Battlefield {
+            o.type_changes.retain(|t| t.zcc != enters_as); // it didn't enter
+        }
         o.enters_with_finality = false;
         if o.zone == Zone::Battlefield {
             o.finality |= how.finality;
@@ -1074,6 +1077,21 @@ impl Game {
     /// Whether an effect made `id` an artifact that's no longer a creature.
     pub(super) fn w4cp1_only_artifact(&self, id: ObjId) -> bool {
         self.type_changes(id).any(|c| c.w4cp1_only_artifact)
+    }
+
+    /// Whether `id`, about to enter the battlefield, will be one (CR 614.12: "check the characteristics of
+    /// the permanent as it would exist on the battlefield").
+    pub(super) fn w4cp1_will_be_only_artifact(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        let next = |c: &TypeChange| c.w4cp1_only_artifact && c.zcc == o.zcc + 1;
+        o.zone != Zone::Battlefield && o.type_changes.iter().any(next)
+    }
+
+    /// `id` just entered: what asks its card `def` for its types gets those it has as it enters.
+    pub(super) fn w4cp1_entering(&self, id: ObjId, def: &mut CardDef) {
+        if self.w4cp1_only_artifact(id) {
+            def.types = self.types_of(id);
+        }
     }
 
     /// `Condition::W4cP1CreatureDiedUnderOpponent`.
