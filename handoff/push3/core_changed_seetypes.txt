@@ -1,0 +1,42 @@
+# Push 4 core, lane seetypes (core-w4-seetypes): live cards whose choices change on purpose, at any number of
+# players, 2 included: they also offer the creature types of what opponents show, and above 64 types the most
+# common ones. A choice that was skipped because the player had no creature card is now asked too.
+# Not changed: Dawn-Blessed Pennant and Eclipsed Realms (a printed list), Kindred Dominance and Kindred Judgment (their own list).
+Banner of Kinship	seetypes: offers every creature type the player can see
+Bloodline Bidding	seetypes: offers every creature type the player can see
+Cavern of Souls	seetypes: offers every creature type the player can see
+Chronicle of Victory	seetypes: offers every creature type the player can see
+Cover of Darkness	seetypes: offers every creature type the player can see
+Distant Melody	seetypes: offers every creature type the player can see
+Door of Destinies	seetypes: offers every creature type the player can see
+Etchings of the Chosen	seetypes: offers every creature type the player can see
+Gathering Stone	seetypes: offers every creature type the player can see
+Harmonized Crescendo	seetypes: offers every creature type the player can see
+Herald's Horn	seetypes: offers every creature type the player can see
+Kindred Boon	seetypes: offers every creature type the player can see
+Kindred Charge	seetypes: offers every creature type the player can see
+Kindred Discovery	seetypes: offers every creature type the player can see
+Kindred Summons	seetypes: offers every creature type the player can see
+Metallic Mimic	seetypes: offers every creature type the player can see
+Mirror of the Forebears	seetypes: offers every creature type the player can see
+Molten Echoes	seetypes: offers every creature type the player can see
+Morophon, the Boundless	seetypes: offers every creature type the player can see
+Obelisk of Urd	seetypes: offers every creature type the player can see
+Orcrist, Goblin-cleaver	seetypes: offers every creature type the player can see
+Pact of the Serpent	seetypes: offers every creature type the player can see
+Patchwork Banner	seetypes: offers every creature type the player can see
+Patriarch's Bidding	seetypes: offers every creature type the player can see
+Radiant Destiny	seetypes: offers every creature type the player can see
+Rally the Ranks	seetypes: offers every creature type the player can see
+Realmwalker	seetypes: offers every creature type the player can see
+Reflections of Littjara	seetypes: offers every creature type the player can see
+Renewed Solidarity	seetypes: offers every creature type the player can see
+Rimefire Torque	seetypes: offers every creature type the player can see
+Roaming Throne	seetypes: offers every creature type the player can see
+Secluded Courtyard	seetypes: offers every creature type the player can see
+Species Specialist	seetypes: offers every creature type the player can see
+Steely Resolve	seetypes: offers every creature type the player can see
+Three Tree City	seetypes: offers every creature type the player can see
+Unclaimed Territory	seetypes: offers every creature type the player can see
+Urza's Incubator	seetypes: offers every creature type the player can see
+Vanquisher's Banner	seetypes: offers every creature type the player can see
