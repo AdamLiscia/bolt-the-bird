@@ -15,3 +15,33 @@ Venser, Shaper Savant	bugs15 2: a spell cast with flashback or jump-start is exi
 Subtlety	bugs15 3: a spell cast with flashback or jump-start is exiled, not put into the library, and its owner is not asked
 # 4: on a lost flip, a spell cast with flashback or jump-start is exiled, not returned to hand (W3cGEffect::ReturnTriggeringSpellToHand, CR 702.34a)
 Krark, the Thumbless	bugs15 4: on a lost flip, a spell cast with flashback or jump-start is exiled, not returned to hand
+# 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves (Effect::ExileSourceSpell, CR 704.5e)
+All Suns' Dawn	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Alrund's Epiphany	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Avatar's Wrath	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Bygone Marvels	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Divergent Equation	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Ecological Appreciation	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Eldritch Evolution	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Emergent Ultimatum	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Expropriate	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Flood of Recollection	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Game Plan	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Genesis Ultimatum	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Heartless Conscription	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Karn's Temporal Sundering	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Mizzix's Mastery	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Mnemonic Betrayal	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Morningtide's Light	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Perch Protection	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Rise of the Eldrazi	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Rite of Renewal	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Seeds of Renewal	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Storm of Souls	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Teferi's Protection	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Temporal Trespass	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+The Needs of the Many	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Travel Through Caradhras	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Ultima	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Volcanic Vision	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves
+Wisdom of Ages	bugs15 5: a resolving copy no longer exiles the original spell, which stays on the stack until it resolves

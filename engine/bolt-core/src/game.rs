@@ -29656,7 +29656,8 @@ impl Game {
                 }
             }
             Effect::ExileSourceSpell => {
-                if self.obj(src).zone == Zone::Stack {
+                // A copy ceases to exist (CR 704.5e); `src` is the spell it copied, which stays.
+                if item.kind != StackKind::SpellCopy && self.obj(src).zone == Zone::Stack {
                     self.move_to(src, Zone::Exile);
                 }
             }
