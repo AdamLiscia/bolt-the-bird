@@ -619,6 +619,52 @@ fn atraxi_warden_exiles_a_tapped_creature_and_suspends_with_haste() {
 }
 
 #[test]
+fn voldaren_pariah_transforms_for_three_others_and_has_madness() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Voldaren Pariah");
+    let two: Vec<ObjId> = (0..2).map(|_| put(&mut g, 0, "Grizzly Bears")).collect();
+    assert!(!g.legal_actions().contains(&Action::Activate(v, 0)), "two others");
+    let third = put(&mut g, 0, "Grizzly Bears");
+    let theirs: Vec<ObjId> = (0..4).map(|_| put(&mut g, 1, "Grizzly Bears")).collect();
+    act(&mut g, Action::Activate(v, 0));
+    settle(&mut g);
+    for x in [two[0], two[1], third] {
+        assert_eq!(g.obj(x).zone, Zone::Graveyard);
+    }
+    assert_eq!(g.def_of(v).name, "Abolisher of Bloodlines");
+    assert_eq!(pt(&g, v), (6, 5));
+    let left = theirs
+        .iter()
+        .filter(|&&x| g.obj(x).zone == Zone::Battlefield)
+        .count();
+    assert_eq!(left, 1, "the opponent sacrifices three");
+
+    // Madness: discarded to Stromkirk Condemned, cast for {B}{B}{B}.
+    let mut g = game2();
+    let s = put(&mut g, 0, "Stromkirk Condemned");
+    let v = hand(&mut g, 0, "Voldaren Pariah");
+    act(&mut g, Action::ActivateWith(s, 0, v));
+    assert_eq!(g.obj(v).zone, Zone::Exile);
+    let lands = |g: &Game| g.permanents(0).filter(|&x| g.obj(x).tapped).count();
+    let before = lands(&g);
+    while !g
+        .legal_actions()
+        .iter()
+        .any(|a| matches!(a, Action::Cast(x) | Action::CastAlternative(x) if *x == v))
+    {
+        act(&mut g, Action::PassPriority);
+    }
+    let cast = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Cast(x) | Action::CastAlternative(x) if *x == v));
+    act(&mut g, cast.expect("the madness cast"));
+    settle(&mut g);
+    assert_eq!(g.obj(v).zone, Zone::Battlefield);
+    assert_eq!(lands(&g) - before, 3);
+}
+
+#[test]
 fn pilfered_plans_mills_the_target_and_draws_two() {
     let mut g = game2();
     let c = hand(&mut g, 0, "Pilfered Plans");
