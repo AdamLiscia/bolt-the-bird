@@ -758,7 +758,7 @@ impl Game {
                 }
             }
             LpPbEffect::TokenCopyOfExtraRobot => {
-                if let Some(a) = item.extra.filter(|&a| self.obj(a).zone == Zone::Battlefield) {
+                if let Some(a) = item.extra.filter(|&a| self.w4c_lastcopy_there(a)) {
                     for _ in 0..self.token_doubling(p) {
                         if let Some(t) = self.token_copy_of(p, a) {
                             if !self.types_of(t).creature {

@@ -1088,7 +1088,7 @@ impl Game {
             }
             LpPaEffect::BecomeCopyOfSlotUntilEotKeepName(slot) => {
                 if let Some(card) = Game::slot_object(item, legal, slot) {
-                    if self.obj(src).zone == Zone::Battlefield && self.obj(card).zone == Zone::Battlefield {
+                    if self.obj(src).zone == Zone::Battlefield && self.w4c_lastcopy_there(card) {
                         let (zcc, before, of) = (self.obj(src).zcc, self.obj(src).def, self.obj(card).def);
                         self.copy_until_eot.push((src, zcc, before));
                         self.become_copy(src, of);

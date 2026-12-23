@@ -1,0 +1,22 @@
+# Push 4 core, lane lastcopy (core-w4-lastcopy): live cards whose behaviour changes on purpose.
+# 'That creature' isn't a target: the ability resolves once it has left and copies it with its last copiable values (CR 608.2h, 707.2),
+# also when the card is back as another object (CR 400.7). Before, the ability did nothing then (no "may pay" either).
+# For every card here a face-down creature, there or not, is now copied as a 2/2 with no name, not as the card under it (CR 708.2).
+Miirym, Sentinel Wyrm	lastcopy: copies a Dragon that left
+Necroduality	lastcopy: copies a Zombie that left
+Molten Echoes	lastcopy: copies a creature of the chosen type that left
+Flameshadow Conjuring	lastcopy: may pay for and copies a creature that left
+Mirror March	lastcopy: flips for and copies a creature that left
+Riku of Two Reflections	lastcopy: may pay for and copies a creature that left
+Ondu Spiritdancer	lastcopy: copies an enchantment that left
+Inalla, Archmage Ritualist	lastcopy: may pay for and copies a Wizard that left
+Faerie Artisans	lastcopy: copies a creature that left; a copy of a copy keeps that one's exceptions
+Sarkhan, Soul Aflame	lastcopy: may become a copy of a Dragon that left
+Firion, Wild Rose Warrior	lastcopy: copies an Equipment that left
+Ultron, Artificial Malevolence	lastcopy: may pay for and copies an artifact that left
+Kambal, Profiteering Mayor	lastcopy: copies tokens that have ceased to exist
+Twilight Diviner	lastcopy: a creature of the batch that left can be chosen
+Mirrorworks	lastcopy: an artifact that left and came back is copied as it was before
+Bramble Sovereign	lastcopy: a creature that left and came back, or was face down, is copied as it was; its last controller gets the token
+Theoretical Duplication	lastcopy: a creature that left and came back, or was face down, is copied as it was
+Impostor Syndrome	lastcopy: a creature that left and came back, or was face down, is copied as it was

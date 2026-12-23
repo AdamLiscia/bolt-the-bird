@@ -1714,7 +1714,7 @@ impl Game {
     /// of it for `p` (doubled like any token).
     pub(super) fn tapped_token_copies(&mut self, p: PlayerId, batch: Vec<(ObjId, u32)>) {
         for (t, zcc) in batch {
-            if self.obj(t).zone != Zone::Battlefield || self.obj(t).zcc != zcc {
+            if !self.w4c_lastcopy_there(t) || self.obj(t).zcc != zcc {
                 continue;
             }
             for _ in 0..self.token_doubling(p) {

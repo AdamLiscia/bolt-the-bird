@@ -310,7 +310,7 @@ impl Game {
 
     /// The definition and form of a copy of `of` with these exceptions. A permanent that becomes a
     /// copy takes only the face that's up (`one_face`); a token has both (CR 707.8a).
-    fn w3cc_copy_of(
+    pub(super) fn w3cc_copy_of(
         &mut self,
         of: ObjId,
         lki: bool,
@@ -397,7 +397,7 @@ impl Game {
             .into_iter()
             .chain(targets)
             .chain(item.and_then(|i| i.extra))
-            .filter(|&x| x != id && self.obj(x).def == of && self.obj(x).zone == Zone::Battlefield)
+            .filter(|&x| x != id && self.obj(x).def == of && self.w4c_lastcopy_there(x))
             .map(|x| self.w3cc_ungained(self.obj(x).w3cc.form))
             .find(|&f| f > 0)
             .unwrap_or(0)

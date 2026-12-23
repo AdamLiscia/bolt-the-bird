@@ -174,6 +174,8 @@ pub mod oa;
 pub mod w3c_k;
 // Push 4 core, lane lastpower: "that creature" once it has left (game/w4c_lastpower.rs).
 pub mod w4c_lastpower;
+// Push 4 core, lane lastcopy: a copy of "that creature" once it has left (game/w4c_lastcopy.rs).
+pub mod w4c_lastcopy;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
 pub mod w3c_b;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
@@ -3620,6 +3622,8 @@ pub struct Game {
     pub w3cg: w3c_g::W3cGState,
     /// Push 4 core, lane lastpower: what left this turn, as it last was: game/w4c_lastpower.rs.
     pub w4c_lastpower: w4c_lastpower::W4cLastpowerState,
+    /// Push 4 core, lane lastcopy: what stands in for a permanent to be copied: game/w4c_lastcopy.rs.
+    pub w4c_lastcopy: w4c_lastcopy::W4cLastcopyState,
     /// Pool-grow round 2 (lane PC): game/gr_pc.rs.
     pub grpc: gr_pc::GrowPcState,
     /// Pool-grow round 3 (lane PD): game/gr_pd.rs.
@@ -4147,6 +4151,7 @@ impl Game {
             lppc: lp_pc::LpPcState::default(),
             w3cg: w3c_g::W3cGState::default(),
             w4c_lastpower: w4c_lastpower::W4cLastpowerState::default(),
+            w4c_lastcopy: w4c_lastcopy::W4cLastcopyState::default(),
             grpc: gr_pc::GrowPcState::default(),
             grpd: gr_pd::GrowPdState::default(),
             w3ca: w3c_a::W3cAState::default(),
@@ -4362,6 +4367,7 @@ impl Game {
         self.grpd_note_def(def); // game/gr_pd.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w4c_lastpower_note_def(def); // game/w4c_lastpower.rs
+        self.w4c_lastcopy_note_def(def); // game/w4c_lastcopy.rs
         self.w3ce_note_def(def); // game/w3c_e.rs
         self.w3cf_note_def(def); // game/w3c_f.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
@@ -6178,7 +6184,7 @@ impl Game {
 
     /// A token copy of `of` for `p` with these flags, made after the original's printed card.
     fn token_copy_of(&mut self, p: PlayerId, of: ObjId) -> Option<ObjId> {
-        if self.obj(of).zone != Zone::Battlefield {
+        if !self.w4c_lastcopy_there(of) {
             return None;
         }
         if self.mirrormind_crown_creature(p).is_some() {
@@ -8738,6 +8744,9 @@ impl Game {
         }
         if self.w4c_lastpower.on && matches!(from, Zone::Battlefield | Zone::Stack) {
             self.w4c_lastpower_leaves(id, from); // game/w4c_lastpower.rs
+        }
+        if self.w4c_lastcopy.on && from == Zone::Battlefield {
+            self.w4c_lastcopy_leaves(id); // game/w4c_lastcopy.rs
         }
         if from == Zone::Battlefield {
             let p = self.power(id);
@@ -21894,6 +21903,7 @@ impl Game {
             item.targets.clear();
             legal.clear();
         }
+        self.w4c_lastcopy_resolves(&mut item, &mut legal); // game/w4c_lastcopy.rs
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b) && !self.w4c_lastpower_resolves(&item);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
@@ -33974,7 +33984,7 @@ impl Game {
             Effect::TokenCopyOfSlotOnceEachTurn(slot) => {
                 let turn = self.turn;
                 if let Some(c) = Game::slot_object(item, legal, slot) {
-                    if self.obj(src).once_each_turn != turn && self.obj(c).zone == Zone::Battlefield {
+                    if self.obj(src).once_each_turn != turn && self.w4c_lastcopy_there(c) {
                         self.obj_mut(src).once_each_turn = turn;
                         self.token_copy_of_slot(item.controller, c, None, false);
                     }
@@ -35307,7 +35317,7 @@ impl Game {
                     .into_iter()
                     .filter(|&(c, z)| {
                         let o = self.obj(c);
-                        o.zone == Zone::Battlefield && o.zcc == z && o.graveyard_origin
+                        self.w4c_lastcopy_there(c) && o.zcc == z && o.graveyard_origin
                     })
                     .map(|(c, _)| c)
                     .collect();
