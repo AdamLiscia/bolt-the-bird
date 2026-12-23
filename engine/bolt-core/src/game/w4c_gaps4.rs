@@ -235,7 +235,8 @@ impl Game {
             .filter(|&(x, z)| self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == z)
             .collect();
         for (r, x) in std::mem::take(&mut self.w4c_gaps4.picks) {
-            if self.has_left(r) || self.obj(x).zone != Zone::Battlefield {
+            let there = self.obj(x).zone == Zone::Battlefield;
+            if self.has_left(r) || !there || self.cant_have_counters(x) {
                 continue;
             }
             self.w4c_gaps4.doom.push((x, self.obj(x).zcc));
