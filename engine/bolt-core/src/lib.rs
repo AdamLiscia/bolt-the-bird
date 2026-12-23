@@ -106,6 +106,7 @@ pub use game::w3c_e::{
 pub use game::w4c_targets::{
     W4cTargetsCount, W4cTargetsDivide, W4cTargetsEffect, W4cTargetsRule, W4cTargetsTotal,
 };
+pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
