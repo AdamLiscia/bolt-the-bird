@@ -338,3 +338,81 @@ fn contested_war_zone_goes_to_the_last_controller_of_a_creature_that_died() {
         }
     }
 }
+
+#[test]
+fn equip_does_nothing_once_its_source_is_a_creature() {
+    for seats in [2, 4] {
+        for animated in [false, true] {
+            let mut g = game_with(seats, 8);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let axe = put(&mut g, 0, "Bonesplitter");
+            act(&mut g, Action::Activate(axe, 0));
+            act(&mut g, Action::Target(obj(bears)));
+            assert_eq!(g.items.len(), 1, "{seats} seats: equip is on the stack");
+            if animated {
+                animate(&mut g, axe);
+            }
+            settle(&mut g);
+            assert_eq!(holder(&g, axe), (!animated).then_some(bears), "{seats} seats");
+            assert_eq!(g.power(bears), if animated { 2 } else { 4 }, "{seats} seats");
+        }
+    }
+}
+
+#[test]
+fn equip_does_nothing_once_its_source_isnt_an_equipment() {
+    // In response it becomes a copy of Sol Ring.
+    for seats in [2, 4] {
+        let mut g = game_with(seats, 8);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let axe = put(&mut g, 0, "Bonesplitter");
+        let ring = put(&mut g, 0, "Sol Ring");
+        act(&mut g, Action::Activate(axe, 0));
+        act(&mut g, Action::Target(obj(bears)));
+        g.objects[axe.0 as usize].def = g.obj(ring).def;
+        assert!(!g.has_subtype(axe, "Equipment"));
+        settle(&mut g);
+        assert_eq!(holder(&g, axe), None, "{seats} seats");
+    }
+}
+
+#[test]
+fn a_living_weapon_that_became_a_creature_doesnt_hold_its_germ() {
+    for seats in [2, 4] {
+        for animated in [false, true] {
+            let mut g = game_with(seats, 8);
+            let skull = hand(&mut g, 0, "Batterskull");
+            act(&mut g, Action::Cast(skull));
+            advance(&mut g, |g| {
+                g.obj(skull).zone == Zone::Battlefield && g.items.iter().any(|i| i.source == skull)
+            });
+            if animated {
+                animate(&mut g, skull);
+            }
+            settle(&mut g);
+            assert_eq!(holder(&g, skull).is_some(), !animated, "{seats} seats");
+            let germs = g
+                .permanents(0)
+                .filter(|&x| g.has_subtype(x, "Germ") && g.is_token(x));
+            assert_eq!(
+                germs.count(),
+                usize::from(!animated),
+                "{seats} seats: a 0/0 alone dies"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_auras_own_attach_ability_still_moves_it() {
+    for seats in [2, 4] {
+        let mut g = game_with(seats, 8);
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let umbra = put(&mut g, 0, "Felidar Umbra");
+        on(&mut g, umbra, lions);
+        act(&mut g, Action::Activate(umbra, 0));
+        run(&mut g, pick(vec![obj(bears)]));
+        assert_eq!(holder(&g, umbra), Some(bears), "{seats} seats");
+    }
+}
