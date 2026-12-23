@@ -91,7 +91,7 @@ impl Game {
             LpClEffect::LoyaltyCountersAmount => {
                 if self.obj(src).zone == Zone::Battlefield && item.amount > 0 {
                     // Counters an effect puts (CR 122.6): counter doublers apply.
-                    let n = item.amount * self.doubling(self.obj(src).controller);
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, item.amount);
                     self.obj_mut(src).loyalty += n;
                     self.counters_placed(item.controller, n);
                 }

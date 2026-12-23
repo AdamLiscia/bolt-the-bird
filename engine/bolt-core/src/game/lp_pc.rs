@@ -221,7 +221,9 @@ impl Game {
                 if self.obj(src).zone != Zone::Battlefield || !self.still_same_source(item) {
                     return;
                 }
-                self.w4b93_put(p, src, w4c_bugs93::KIND, 1); // an age counter
+                let put = self.w4c_doublers_effect_puts(p, src, 1);
+                self.obj_mut(src).kind_counters += put; // age counters
+                self.counters_placed(p, put);
                 let age = self.obj(src).kind_counters.clamp(0, 255) as usize;
                 if self.creatures(p).count() < age {
                     self.lppc_sacrifice_self(src, p);
@@ -514,7 +516,11 @@ impl Game {
             LpPcEffect::AttackerGetsTwiceRad { rad } => {
                 let a = self.active;
                 if a != p && item.amount > 0 {
-                    self.w4b93_rad(p, a, 2 * item.amount, src, rad as usize); // game/w4c_bugs93.rs
+                    let n = self.w4c_doublers_player_puts(p, a, 2 * item.amount);
+                    let r = &mut self.t8.rad[a];
+                    r.0 += n;
+                    r.1 = Some((src, rad as usize));
+                    self.counters_placed(p, n);
                 }
             }
             LpPcEffect::RemoveKindCounterSelf => {

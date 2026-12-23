@@ -189,7 +189,9 @@ impl Game {
                         // "When they do" (a reflexive trigger, CR 603.12): resolved at once.
                         self.draw(p);
                         self.draw(p);
-                        self.obj_mut(src).quest += 1;
+                        let put = self.w4c_doublers_effect_puts(p, src, 1);
+                        self.obj_mut(src).quest += put;
+                        self.counters_placed(p, put);
                         let n = self.obj(src).quest;
                         self.lppd.quest.retain(|e| e.0 != src);
                         self.lppd.quest.push((src, n));
@@ -369,7 +371,12 @@ impl Game {
                     }
                 }
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.w4b93_put(item.controller, src, w4c_bugs93::KIND, n); // game/w4c_bugs93.rs
+                    // Two events: one counter, then one for each card drawn.
+                    let by = item.controller;
+                    let n = self.w4c_doublers_effect_puts(by, src, 1)
+                        + self.w4c_doublers_effect_puts(by, src, n - 1);
+                    self.obj_mut(src).kind_counters += n;
+                    self.counters_placed(item.controller, n);
                 }
             }
             LpPdEffect::DoctorMayDraw(k) => {
@@ -1344,7 +1351,11 @@ impl Game {
 
     /// A charge or fuse counter on `src` (doubled as counters are, CR 122.6).
     fn lppd_add_kind_counter(&mut self, src: ObjId, by: PlayerId) {
-        self.w4b93_put(by, src, w4c_bugs93::KIND, 1); // game/w4c_bugs93.rs
+        let n = self.w4c_doublers_effect_puts(by, src, 1);
+        let before = self.obj(src).kind_counters;
+        self.obj_mut(src).kind_counters += n;
+        self.counters_placed(by, n);
+        self.kind_counters_reached(src, before);
     }
 
     /// An object is now card `def` (created, or a copy/meld/become): notes it for the

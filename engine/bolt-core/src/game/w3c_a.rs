@@ -513,11 +513,6 @@ pub struct W3cAState {
     pub died: Vec<(u32, PlayerId, bool, PlayerId)>,
 }
 
-/// How many kinds of keyword counters.
-fn w3ca_keyword_count(k: Keywords) -> i32 {
-    Keywords::ALL.iter().filter(|e| k.has(e.0)).count() as i32
-}
-
 /// What a count is relative to.
 #[derive(Clone, Copy)]
 struct At<'a> {
@@ -703,21 +698,7 @@ impl Game {
             }
             W3cAStat::PlusCounters => o.counters.max(0),
             W3cAStat::MinusCounters => (-o.counters).max(0),
-            W3cAStat::AnyCounters => {
-                self.counter_total(id)
-                    + o.incubation.max(0)
-                    + o.soul.max(0)
-                    + o.fellowship.max(0)
-                    + o.bait.max(0)
-                    + o.quest.max(0)
-                    + o.slime.max(0)
-                    + i32::from(o.time_counters)
-                    + i32::from(o.shield_counters)
-                    + i32::from(o.lore)
-                    + i32::from(o.finality)
-                    + i32::from(o.decayed)
-                    + w3ca_keyword_count(o.keyword_counters)
-            }
+            W3cAStat::AnyCounters => self.counter_total(id),
             W3cAStat::KindCounters => o.kind_counters.max(0),
             W3cAStat::QuestCounters => o.quest.max(0),
             W3cAStat::TimeCounters => i32::from(o.time_counters),
@@ -734,15 +715,7 @@ impl Game {
             W3cAStat::Toughness => o.last_toughness,
             W3cAStat::PlusCounters => o.last_counters.0.max(0),
             W3cAStat::MinusCounters => (-o.last_counters.0).max(0),
-            W3cAStat::AnyCounters => {
-                o.last_counters.0.abs()
-                    + o.last_counters.1.max(0)
-                    + w3ca_keyword_count(o.last_counters.2)
-                    + o.last_soul.max(0)
-                    + o.last_revival.max(0)
-                    + o.last_slime.max(0)
-                    + o.kind_counters.max(0)
-            }
+            W3cAStat::AnyCounters => o.last_kinds.iter().map(|k| k.1).sum(),
             // `move_to` leaves these alone, so they're as they last were.
             W3cAStat::KindCounters
             | W3cAStat::LoyaltyCounters
@@ -1406,7 +1379,7 @@ impl Game {
             }
             W3cADo::MinusCounters(on) => {
                 for (x, n) in objects(self, on) {
-                    let n = self.minus_counters_for(x, n); // Vizier of Remedies
+                    let n = self.w4c_doublers_minus_puts(p, x, n);
                     self.obj_mut(x).counters -= n;
                     self.counters_placed(p, n);
                 }

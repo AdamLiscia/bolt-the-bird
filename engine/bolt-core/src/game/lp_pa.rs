@@ -261,8 +261,7 @@ impl Game {
     /// Leader's Talent: drop the `When::CreatureYouControlLeavesBattlefield` triggers (from `before`
     /// on) of sources with `leaves_if_had_counter` when `id` left with no counters on it.
     pub(super) fn lppa_drop_counterless_leaves(&mut self, before: usize, id: ObjId) {
-        let (plus, stun, kw) = self.obj(id).last_counters;
-        if plus != 0 || stun != 0 || kw != Keywords::NONE {
+        if !self.obj(id).last_kinds.is_empty() {
             return;
         }
         let mut i = before;
@@ -497,7 +496,7 @@ impl Game {
             LpPaEffect::MinusCounters { slot, n } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
-                        let n = self.minus_counters_for(id, n as i32); // Vizier of Remedies
+                        let n = self.w4c_doublers_minus_puts(p, id, n as i32);
                         self.obj_mut(id).counters -= n;
                         self.counters_placed(p, n);
                     }
@@ -1777,7 +1776,9 @@ impl Game {
             }
             LpPaEffect::ChargeCounter(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
-                    self.w4b93_put(p, c, w4c_bugs93::KIND, 1); // game/w4c_bugs93.rs
+                    let n = self.w4c_doublers_effect_puts(item.controller, c, 1);
+                    self.obj_mut(c).kind_counters += n;
+                    self.counters_placed(item.controller, n);
                 }
             }
             LpPaEffect::TransformYourIncubators => {
@@ -2120,7 +2121,7 @@ impl Game {
         };
         self.lppa.impending_cast.remove(i);
         let n = self.def_of(id).lp_pa.impending as i32;
-        let n = self.vorinclex_scale(controller, n).clamp(0, 255) as u8;
+        let n = self.w4c_doublers_effect_puts(controller, id, n).clamp(0, 255) as u8;
         self.obj_mut(id).time_counters = n;
         self.counters_placed(controller, n as i32);
         let zcc = self.obj(id).zcc;

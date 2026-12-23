@@ -103,6 +103,19 @@ pub use game::w3c_e::{
     W3cEAfter, W3cECards, W3cEEffect, W3cEExt, W3cEFrom, W3cEGrant, W3cEGranted, W3cEMana, W3cEMv, W3cEN,
     W3cEOnce, W3cEPlay, W3cEPool, W3cEThen, W3cEUntil, W3cEWay, W3cEWhen, W3cEWhile, W3cEWho, W3CE_WAY,
 };
+pub use game::w4c_counters2::{
+    w4c_counters2_own_kind, W4cCounters2Ask, W4cCounters2Effect, W4cCounters2Ext, W4cCounters2When,
+    W4C_COUNTERS2_BRIBERY, W4C_COUNTERS2_CONTESTED, W4C_COUNTERS2_FEATHER, W4C_COUNTERS2_NAMED,
+};
+pub use game::w4c_counters3::{
+    W4cCounters3Ask, W4cCounters3Effect, W4cCounters3Ext, W4cCounters3When, W4cCounters3Whom,
+    W4C_COUNTERS3_FLOOD, W4C_COUNTERS3_NECRODERMIS,
+};
+pub use game::w4c_fill9::{W4cFill9Ask, W4cFill9Effect, W4cFill9Ext, W4C_FILL9_DEFENSE};
+pub use game::w4c_kwcounters2::W4cKwcounters2Effect;
+pub use game::w4c_targets::{
+    W4cTargetsCount, W4cTargetsDivide, W4cTargetsEffect, W4cTargetsRule, W4cTargetsTotal,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

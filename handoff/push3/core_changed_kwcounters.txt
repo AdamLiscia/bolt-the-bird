@@ -1,0 +1,27 @@
+# Push 4 core, lane kwcounters (core-w4-kwcounters): live cards whose behaviour changes on purpose.
+# An object now holds how many keyword, finality, decayed and corpse counters it has (CR 122.1b). It has the keyword while it has at least
+# one, as before. The seat view (bolt-py) reads none of these and is unchanged.
+# Proliferate (CR 701.34a) now offers permanents whose only counters are of these kinds, so a player may get more choices.
+@text	[Pp]roliferate	kwcounters: proliferating offers permanents with keyword, finality, decayed or corpse counters and adds one of each
+Doubling Season	kwcounters: the keyword, finality and decayed counters it doubles or adds to are kept, not only reported
+Vorinclex, Monstrous Raider	kwcounters: the keyword, finality and decayed counters it doubles or adds to are kept, not only reported
+Lae'zel, Vlaakith's Champion	kwcounters: the keyword, finality and decayed counters it doubles or adds to are kept, not only reported
+Vorel of the Hull Clade	kwcounters: keyword, finality and decayed counters are doubled too
+Deepglow Skate	kwcounters: keyword, finality and decayed counters are doubled too
+Chief Miles O'Brien	kwcounters: keyword, finality and decayed counters are doubled too
+Arcade Cabinet	kwcounters: keyword, finality and decayed counters are doubled too
+Aetheric Amplifier	kwcounters: every keyword, finality and decayed counter counts, not only whether there is one
+Kyler, Sigardian Emissary	kwcounters: every keyword, finality and decayed counter counts, not only whether there is one
+Parting Thoughts	kwcounters: every keyword, finality and decayed counter counts, not only whether there is one
+Savanti Romero, Time's Exile	kwcounters: every keyword, finality and decayed counter counts, not only whether there is one
+Thief of Blood	kwcounters: every keyword, finality and decayed counter counts, not only whether there is one
+Warden of the Grove	kwcounters: every keyword, finality and decayed counter counts, not only whether there is one
+Lumbering Megasloth	kwcounters: every keyword, finality and decayed counter counts, not only whether there is one
+Glissa Sunslayer	kwcounters: takes or moves one keyword counter at a time; the keyword goes with the last
+Hexavus	kwcounters: takes or moves one keyword counter at a time; the keyword goes with the last
+Village Pillagers	kwcounters: takes or moves one keyword counter at a time; the keyword goes with the last
+Scholar of New Horizons	kwcounters: takes or moves one keyword counter at a time; the keyword goes with the last
+Host of the Hereafter	kwcounters: puts as many of each keyword counter as the creature that died had (CR 122.8)
+Nexus Mentality	kwcounters: moves every keyword counter, however many of a kind
+Vampire Hexmage	kwcounters: 'all counters' includes finality, decayed and corpse counters
+Purging Stormbrood	kwcounters: 'all counters' includes finality, decayed and corpse counters

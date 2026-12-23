@@ -30,7 +30,7 @@ impl Game {
     /// When two or more apply, the affected permanent's controller chooses the order (CR 616.1);
     /// the engine always takes the order best for them, without asking:
     /// 1. every "that many plus one" (Hardened Scales and Ozolith on a creature its controller
-    ///    controls, Lae'zel on a creature or planeswalker the putter controls), unless `with_plus`
+    ///    controls, Lae'zel on a creature or planeswalker the putter controls, Winding Constrictor), unless `with_plus`
     ///    is false;
     /// 2. then every doubler (Doubling Season, Corpsejack Menace, The Earth Crystal, Primal Vigor);
     /// 3. then Vorinclex, Monstrous Raider: doubled for each the putter controls, then halved
@@ -58,8 +58,9 @@ impl Game {
             0
         };
         // Lae'zel (lane S16): "that many plus one" on a creature or planeswalker the putter controls.
+        // Winding Constrictor (game/w4c_counters3.rs): on its controller's artifacts and creatures.
         let plus = if with_plus {
-            plus + self.s16_laezel_plus(putter, id)
+            plus + self.w4c_counters3_one_more(putter, id)
         } else {
             plus
         };

@@ -46,7 +46,7 @@ impl Game {
                     .filter(|&w| w != src && self.types_of(w).planeswalker)
                     .collect();
                 for w in walkers {
-                    let n = self.doubling(p);
+                    let n = self.w4c_doublers_effect_puts(p, w, 1);
                     self.obj_mut(w).loyalty += n;
                     self.counters_placed(p, n);
                 }
@@ -157,7 +157,7 @@ impl Game {
         );
         let controller = self.obj(id).controller;
         if minus {
-            let m = self.minus_counters_for(id, amount); // Vizier of Remedies
+            let m = self.w4c_doublers_minus_puts(controller, id, amount);
             self.obj_mut(id).counters -= m;
             self.counters_placed(controller, m);
             return true;

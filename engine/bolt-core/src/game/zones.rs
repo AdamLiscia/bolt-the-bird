@@ -426,7 +426,7 @@ impl Game {
             }
             self.move_to_under(c, p);
             if self.obj(c).zone == Zone::Battlefield {
-                self.obj_mut(c).decayed = true;
+                self.obj_mut(c).gained_decayed = true; // "they gain decayed": no counter
             }
         }
     }
@@ -1508,8 +1508,12 @@ impl Game {
     /// "This artifact enters with N [kind] counters on it." (`ZonesExt::enters_with_kind_counters`)
     pub(super) fn enter_with_kind_counters(&mut self, id: ObjId) {
         let n = self.def_of(id).zones.enters_with_kind_counters as i32;
-        let controller = self.obj(id).controller;
-        self.w4b93_put(controller, id, w4c_bugs93::KIND, n); // game/w4c_bugs93.rs
+        if n > 0 {
+            let controller = self.obj(id).controller;
+            let n = self.w4c_doublers_effect_puts(controller, id, n);
+            self.obj_mut(id).kind_counters += n;
+            self.counters_placed(controller, n);
+        }
     }
 
     /// The monarch's end-step draw (CR 724.2): a triggered ability of the active player, if they're
@@ -1752,7 +1756,10 @@ impl Game {
             self.add_counters(card, 1);
         }
         if t.planeswalker {
-            self.obj_mut(card).loyalty += 1;
+            let by = self.obj(card).controller;
+            let had = self.def_of(card).loyalty.unwrap_or(0);
+            let n = self.w4c_doublers_one_more(by, card, had);
+            self.obj_mut(card).loyalty += n;
         }
     }
 

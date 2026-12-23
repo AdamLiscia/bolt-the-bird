@@ -2018,6 +2018,12 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    "marit_lage", // Dark Depths: "Marit Lage, a legendary 20/20 black Avatar creature token with flying and indestructible"
+    "fish_1_1_blue_unblockable", // Exotic Pets: "1/1 blue Fish creature tokens with 'This token can't be blocked.'"
+    "treefolk_x_green", // Assemble the Entmoot: "X/X green Treefolk creature tokens" (X as they're created)
+    "wasteland_survival_guide", // Moira Brown: "a colorless Book Equipment artifact token named Wasteland Survival Guide"
+    "wolf_1_1_black_deathtouch", // Garruk, the Veil-Cursed: "a 1/1 black Wolf creature token with deathtouch"
+    "construct_1_1_artifact",   // Myriad Construct: "1/1 colorless Construct artifact creature tokens"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3861,6 +3867,60 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::FLYING,
             [false, false, true, false, false],
         )),
+        "marit_lage" => {
+            let flying = Keywords::FLYING.with(Keywords::INDESTRUCTIBLE);
+            let mut t = token(
+                "Marit Lage",
+                "Avatar",
+                20,
+                20,
+                flying,
+                [false, false, true, false, false],
+            );
+            t.types.legendary = true;
+            Some(t)
+        }
+        "fish_1_1_blue_unblockable" => Some(token(
+            "Fish",
+            "Fish",
+            1,
+            1,
+            Keywords::UNBLOCKABLE,
+            [false, true, false, false, false],
+        )),
+        "treefolk_x_green" => Some(token(
+            "Treefolk",
+            "Treefolk",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, false, false, true],
+        )),
+        // 'with "Equipped creature gets +1/+1 for each quest counter among permanents you control" and
+        // equip {1}'.
+        "wasteland_survival_guide" => {
+            use bolt_core::game::w3c_a::{W3cACount, W3cAStat, W3cAWhat, W3cAWho};
+            let mut d = artifact_token("Wasteland Survival Guide");
+            d.subtypes = vec!["Book".to_string(), "Equipment".to_string()];
+            attached(&mut d, false, 1, 1, Keywords::NONE);
+            let quests = W3cACount::Total(W3cAStat::QuestCounters, W3cAWho::You, W3cAWhat::ANY);
+            d.statics.last_mut().expect("just added").scale = Some(quests.scale());
+            equip(&mut d, "{1}");
+            Some(d)
+        }
+        "wolf_1_1_black_deathtouch" => Some(token(
+            "Wolf",
+            "Wolf",
+            1,
+            1,
+            Keywords::DEATHTOUCH,
+            [false, false, true, false, false],
+        )),
+        "construct_1_1_artifact" => {
+            let mut t = token("Construct", "Construct", 1, 1, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
         _ => None,
     }
 }
@@ -4477,6 +4537,26 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_s22::script(name))
         .or_else(|| w3_s23::script(name))
         .or_else(|| w3_s24::script(name))
+        .or_else(|| w4_u1::script(name))
+        .or_else(|| w4_u2::script(name))
+        .or_else(|| w4_u3::script(name))
+        .or_else(|| w4_u4::script(name))
+        .or_else(|| w4_u5::script(name))
+        .or_else(|| w4_u6::script(name))
+        .or_else(|| w4_u7::script(name))
+        .or_else(|| w4_u8::script(name))
+        .or_else(|| w4_u9::script(name))
+        .or_else(|| w4_u10::script(name))
+        .or_else(|| w4_u11::script(name))
+        .or_else(|| w4_u12::script(name))
+        .or_else(|| w4_u13::script(name))
+        .or_else(|| w4_u14::script(name))
+        .or_else(|| w4_u15::script(name))
+        .or_else(|| w4_u16::script(name))
+        .or_else(|| w4_u17::script(name))
+        .or_else(|| w4_u18::script(name))
+        .or_else(|| w4_u19::script(name))
+        .or_else(|| w4_u20::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
         .or_else(|| w3_c_p::script(name))
@@ -4488,6 +4568,10 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_f::script(name))
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
+        .or_else(|| w4_c_counters2::script(name))
+        .or_else(|| w4_c_counters3::script(name))
+        .or_else(|| w4_c_fill9::script(name))
+        .or_else(|| w4_c_targets::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4891,6 +4975,46 @@ mod w3_s23;
 pub use w3_s23::W3_S23_SCRIPTED;
 mod w3_s24;
 pub use w3_s24::W3_S24_SCRIPTED;
+mod w4_u1;
+pub use w4_u1::W4_U1_SCRIPTED;
+mod w4_u2;
+pub use w4_u2::W4_U2_SCRIPTED;
+mod w4_u3;
+pub use w4_u3::W4_U3_SCRIPTED;
+mod w4_u4;
+pub use w4_u4::W4_U4_SCRIPTED;
+mod w4_u5;
+pub use w4_u5::W4_U5_SCRIPTED;
+mod w4_u6;
+pub use w4_u6::W4_U6_SCRIPTED;
+mod w4_u7;
+pub use w4_u7::W4_U7_SCRIPTED;
+mod w4_u8;
+pub use w4_u8::W4_U8_SCRIPTED;
+mod w4_u9;
+pub use w4_u9::W4_U9_SCRIPTED;
+mod w4_u10;
+pub use w4_u10::W4_U10_SCRIPTED;
+mod w4_u11;
+pub use w4_u11::W4_U11_SCRIPTED;
+mod w4_u12;
+pub use w4_u12::W4_U12_SCRIPTED;
+mod w4_u13;
+pub use w4_u13::W4_U13_SCRIPTED;
+mod w4_u14;
+pub use w4_u14::W4_U14_SCRIPTED;
+mod w4_u15;
+pub use w4_u15::W4_U15_SCRIPTED;
+mod w4_u16;
+pub use w4_u16::W4_U16_SCRIPTED;
+mod w4_u17;
+pub use w4_u17::W4_U17_SCRIPTED;
+mod w4_u18;
+pub use w4_u18::W4_U18_SCRIPTED;
+mod w4_u19;
+pub use w4_u19::W4_U19_SCRIPTED;
+mod w4_u20;
+pub use w4_u20::W4_U20_SCRIPTED;
 mod w3_tok;
 pub use w3_tok::W3_TOK_SCRIPTED;
 mod w3_c_k;
@@ -4913,6 +5037,14 @@ mod w3_c_g;
 pub use w3_c_g::W3_C_G_SCRIPTED;
 mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
+mod w4_c_counters2;
+pub use w4_c_counters2::W4_C_COUNTERS2_SCRIPTED;
+mod w4_c_counters3;
+pub use w4_c_counters3::W4_C_COUNTERS3_SCRIPTED;
+mod w4_c_fill9;
+pub use w4_c_fill9::W4_C_FILL9_SCRIPTED;
+mod w4_c_targets;
+pub use w4_c_targets::W4_C_TARGETS_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8772,6 +8904,26 @@ mod one_script_per_card {
             ("w3_s22", W3_S22_SCRIPTED),
             ("w3_s23", W3_S23_SCRIPTED),
             ("w3_s24", W3_S24_SCRIPTED),
+            ("w4_u1", W4_U1_SCRIPTED),
+            ("w4_u2", W4_U2_SCRIPTED),
+            ("w4_u3", W4_U3_SCRIPTED),
+            ("w4_u4", W4_U4_SCRIPTED),
+            ("w4_u5", W4_U5_SCRIPTED),
+            ("w4_u6", W4_U6_SCRIPTED),
+            ("w4_u7", W4_U7_SCRIPTED),
+            ("w4_u8", W4_U8_SCRIPTED),
+            ("w4_u9", W4_U9_SCRIPTED),
+            ("w4_u10", W4_U10_SCRIPTED),
+            ("w4_u11", W4_U11_SCRIPTED),
+            ("w4_u12", W4_U12_SCRIPTED),
+            ("w4_u13", W4_U13_SCRIPTED),
+            ("w4_u14", W4_U14_SCRIPTED),
+            ("w4_u15", W4_U15_SCRIPTED),
+            ("w4_u16", W4_U16_SCRIPTED),
+            ("w4_u17", W4_U17_SCRIPTED),
+            ("w4_u18", W4_U18_SCRIPTED),
+            ("w4_u19", W4_U19_SCRIPTED),
+            ("w4_u20", W4_U20_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
             ("w3_c_p", W3_C_P_SCRIPTED),
@@ -8783,6 +8935,10 @@ mod one_script_per_card {
             ("w3_c_f", W3_C_F_SCRIPTED),
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
+            ("w4_c_counters2", W4_C_COUNTERS2_SCRIPTED),
+            ("w4_c_counters3", W4_C_COUNTERS3_SCRIPTED),
+            ("w4_c_fill9", W4_C_FILL9_SCRIPTED),
+            ("w4_c_targets", W4_C_TARGETS_SCRIPTED),
         ]
     }
 

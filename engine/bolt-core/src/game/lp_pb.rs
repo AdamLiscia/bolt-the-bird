@@ -462,8 +462,9 @@ impl Game {
                 if self.obj(c).zone == Zone::Graveyard {
                     self.move_to_under(c, p);
                     if self.obj(c).zone == Zone::Battlefield && !self.cant_have_counters(c) {
-                        let n = self.minus_counters_for(c, 1);
+                        let n = self.w4c_doublers_minus_puts(p, c, 1);
                         self.obj_mut(c).counters -= n; // a -1/-1 counter (CR 122.1)
+                        self.counters_placed(p, n);
                     }
                 }
             }
@@ -1222,6 +1223,9 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
                 LpPbWhy::W3cFPick(_) => self.w3cf_decide(a), // game/w3c_f.rs
                 LpPbWhy::W3cHPick(_) => self.w3ch_decide(a), // game/w3c_h.rs
+                LpPbWhy::W4cCounters2(_) => self.w4c_counters2_decide(a), // game/w4c_counters2.rs
+                LpPbWhy::W4cCounters3(_) => self.w4c_counters3_decide(a), // game/w4c_counters3.rs
+                LpPbWhy::W4cFill9(_) => self.w4c_fill9_decide(a), // game/w4c_fill9.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1365,6 +1369,9 @@ impl Game {
                 LpPbWhy::G13Pick => self.g13_legal(),
                 LpPbWhy::W3cFPick(_) => self.w3cf_legal(),
                 LpPbWhy::W3cHPick(_) => self.w3ch_legal(),
+                LpPbWhy::W4cCounters2(_) => self.w4c_counters2_legal(),
+                LpPbWhy::W4cCounters3(_) => self.w4c_counters3_legal(),
+                LpPbWhy::W4cFill9(_) => self.w4c_fill9_legal(),
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()
@@ -2828,7 +2835,7 @@ impl Game {
         self.obj_mut(c).enters_with_finality = true;
         self.move_to(c, Zone::Battlefield);
         if self.obj(c).zone == Zone::Battlefield {
-            self.obj_mut(c).finality = true;
+            self.w4c_counters3_put_marks(p, c, &[w4c_counters3::FINALITY]);
         }
     }
 

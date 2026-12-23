@@ -476,9 +476,8 @@ pub struct Activated {
     pub amount_from_victim_toughness: bool,
     /// "Remove N counters from among other artifacts, creatures, and planeswalkers you control" in
     /// the cost (Tekuthal, Inquiry Dominus: 3): the player picks each permanent
-    /// (`Decision::RemoveCountersFromOthers`) before the ability is activated. Demo rule for the
-    /// kind (until it's a Mode pick): the kind with the most counters on that permanent, never
-    /// loyalty (or lore) while another kind is present (`Game::remove_any_counter`).
+    /// (`Decision::RemoveCountersFromOthers`) before the ability is activated. With more than
+    /// one kind on it the kind is asked too (`Decision::W3cPRemoveCounter`).
     pub remove_counters_from_others: u8,
     /// "Sacrifice an artifact or creature" in the cost (Ravenous Squirrel): one
     /// `Action::ActivateWith` per artifact or creature you control (the player's pick), kept out of
@@ -495,8 +494,8 @@ pub struct Activated {
     /// sacrificed as it's activated, before its mana is paid.
     pub sacrifice_n_creatures: u8,
     /// "Remove N counters from this creature" in the cost (Glen Elendra Guardian: 1, Reaping Willow:
-    /// 2): any kind; with more than one kind on it, `Game::remove_any_counter`'s demo rule picks (as
-    /// Tekuthal's).
+    /// 2): any kind; with more than one kind on it, the player picks (as for Tekuthal). A cost that
+    /// names its card's own kind is `remove_kind_counters`.
     pub remove_counters_self: u8,
     /// "Return a [subtype] you control to its owner's hand" in the cost (Quirion Ranger: a Forest;
     /// Wirewood Symbiote: an Elf): activated with `Action::ActivateWith`, that permanent the victim.
@@ -4379,6 +4378,13 @@ pub struct LpPbExt {
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Core lane counters2: its own kind of counter by name, and the lane's statics
+    /// (game/w4c_counters2.rs).
+    pub w4c_counters2: crate::game::w4c_counters2::W4cCounters2Ext,
+    /// Core lane counters3: counters others enter with, damage and rad (game/w4c_counters3.rs).
+    pub w4c_counters3: crate::game::w4c_counters3::W4cCounters3Ext,
+    /// Core lane fill9: bribery counters, entering with several kinds (game/w4c_fill9.rs).
+    pub w4c_fill9: crate::game::w4c_fill9::W4cFill9Ext,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -4953,6 +4959,8 @@ pub struct W3cHCost {
     pub from_another_creature: bool,
     /// "Remove a counter from a permanent you control", as above.
     pub from_any_permanent: bool,
+    /// "Remove N counters from among creatures you control": which, before it's activated.
+    pub among_creatures: u8,
     /// "Pay X {E}" (`Action::ActivateX`).
     pub energy_x: bool,
     /// "Costs {1} less to activate for each [kind] counter on this".
@@ -4982,6 +4990,9 @@ pub struct W3cHExt {
     pub enters_with_if_cast_from_hand: Option<crate::effect::W3cHKinds>,
     /// "Enters with N +1/+1 counters on it if you didn't cast it from your hand."
     pub enters_plus_unless_cast_from_hand: u8,
+    /// "Instant and sorcery spells you cast cost {1} less to cast for each experience counter you
+    /// have."
+    pub instant_sorcery_less_per_experience: bool,
     /// "As this enters, remove all counters from all permanents. It enters with a +1/+1 counter on
     /// it for each counter removed this way."
     pub enters_taking_all_counters: bool,

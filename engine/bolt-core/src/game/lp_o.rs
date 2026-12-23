@@ -208,12 +208,14 @@ impl Game {
                 let owner = o.owner;
                 self.move_to_under(src, owner);
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.w4b93_put(p, src, w4c_bugs93::KIND, 4); // charge counters (game/w4c_bugs93.rs)
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, 4);
                     let o = self.obj_mut(src);
-                    // Kept as the override too, so it's remembered as a Spirit when it leaves.
+                    o.kind_counters = n; // charge counters
+                                         // Kept as the override too, so it's remembered as a Spirit when it leaves.
                     o.subtype_override = Some("Spirit");
                     let zcc = o.zcc;
                     self.lpo.spirit_detectives.push((src, zcc));
+                    self.counters_placed(item.controller, n);
                 }
             }
             LpOEffect::SmugglersShare { def } => {
@@ -356,10 +358,10 @@ impl Game {
             if self.obj(id).zone != Zone::Battlefield {
                 continue;
             }
-            let o = self.obj_mut(id);
-            o.keyword_counters = o.keyword_counters.with(Keywords::DOUBLE_STRIKE);
-            self.counters_placed(p, 1);
-            self.counter_put_on(id);
+            let kinds = w4c_counters3::keyword_kinds(Keywords::DOUBLE_STRIKE);
+            if self.w4c_counters3_put_marks(p, id, &kinds) == 0 {
+                continue; // goads "each creature that had a double strike counter put on it this way"
+            }
             let zcc = self.obj(id).zcc;
             self.goaded.push((id, zcc, until, p));
         }

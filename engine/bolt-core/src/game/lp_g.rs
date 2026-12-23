@@ -77,7 +77,9 @@ impl Game {
                 if self.obj(src).zone != Zone::Battlefield {
                     return;
                 }
-                self.w4b93_put(p, src, w4c_bugs93::KIND, 1); // an age counter
+                let put = self.w4c_doublers_effect_puts(p, src, 1);
+                self.obj_mut(src).kind_counters += put; // age counters
+                self.counters_placed(p, put);
                 let age = self.obj(src).kind_counters.max(0);
                 self.ask(
                     p,

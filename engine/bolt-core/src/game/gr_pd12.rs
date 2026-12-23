@@ -379,8 +379,12 @@ impl Game {
                         .filter(|&c| self.types_of(c).creature)
                         .collect();
                     for c in all {
-                        let n = self.minus_counters_for(c, x); // Vizier of Remedies, Melira
+                        let n = self.w4c_doublers_minus_puts(p, c, x);
+                        if self.w4cc2.on {
+                            self.w4c_counters2_minus(item.controller, c, n); // Hapatra (game/w4c_counters2.rs)
+                        }
                         self.obj_mut(c).counters -= n;
+                        self.counters_placed(p, n);
                     }
                 }
             }
@@ -676,7 +680,9 @@ impl Game {
                 if self.obj(src).zone != Zone::Battlefield {
                     return;
                 }
-                self.w4b93_put(p, src, w4c_bugs93::KIND, 1); // an age counter
+                let put = self.w4c_doublers_effect_puts(p, src, 1);
+                self.obj_mut(src).kind_counters += put; // age counters
+                self.counters_placed(p, put);
                 let age = self.obj(src).kind_counters.max(0) as u32;
                 let mut a = start();
                 a.mv = age;
@@ -703,14 +709,16 @@ impl Game {
             }
             GrowPdEffect::ReturnTappedStunnedIfNoCounters => {
                 let o = self.obj(src);
-                if o.zone != Zone::Graveyard || o.last_counters != (0, 0, Keywords::NONE) {
+                if o.zone != Zone::Graveyard || !o.last_kinds.is_empty() {
                     return;
                 }
                 self.grpd.enter_tapped.push(src);
                 self.move_to(src, Zone::Battlefield);
                 self.grpd.enter_tapped.clear();
                 if self.obj(src).zone == Zone::Battlefield {
-                    self.w4b93_put(p, src, w4c_bugs93::STUN, 2); // game/w4c_bugs93.rs
+                    let n = self.w4c_doublers_effect_puts(p, src, 2);
+                    self.obj_mut(src).stun += n;
+                    self.counters_placed(p, n);
                 }
             }
             GrowPdEffect::LosesFirstStrikeEot(slot) => {
@@ -762,7 +770,9 @@ impl Game {
                 if self.obj(src).zone != Zone::Battlefield {
                     return;
                 }
-                self.w4b93_put(p, src, w4c_bugs93::KIND, 1); // an age counter
+                let put = self.w4c_doublers_effect_puts(p, src, 1);
+                self.obj_mut(src).kind_counters += put; // age counters
+                self.counters_placed(p, put);
                 let age = self.obj(src).kind_counters.clamp(0, 255) as u8;
                 let mut cost = ManaCost::default();
                 cost.colored[crate::Color::Black as usize] = age;

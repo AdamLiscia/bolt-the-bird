@@ -198,10 +198,13 @@ impl Game {
                 }
             }
             T8Effect::EachPlayerGetsXRad { trigger } => {
-                let x = item.x as i32;
-                if x > 0 {
-                    for q in self.seats() {
-                        self.w4b93_rad(p, q, x, src, trigger); // game/w4c_bugs93.rs
+                for q in self.seats() {
+                    let x = self.w4c_doublers_player_puts(p, q, item.x as i32);
+                    if x > 0 {
+                        let r = &mut self.t8.rad[q];
+                        r.0 += x;
+                        r.1 = Some((src, trigger));
+                        self.counters_placed(p, x);
                     }
                 }
             }
@@ -210,7 +213,11 @@ impl Game {
                 let milled = self.t8_mill(p, n);
                 let nonland = milled.iter().filter(|&&c| !self.def_of(c).types.land).count() as i32;
                 if nonland > 0 {
-                    self.lose_life(p, nonland);
+                    if self.w4c_counters3_radiation_heals(p) {
+                        self.gain_life(p, nonland); // Strong, the Brutish Thespian
+                    } else {
+                        self.lose_life(p, nonland);
+                    }
                     self.t8.rad[p].0 = (self.t8.rad[p].0 - nonland).max(0);
                 }
             }

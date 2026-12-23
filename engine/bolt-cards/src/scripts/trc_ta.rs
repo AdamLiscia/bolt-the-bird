@@ -314,7 +314,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "{4}, {T}: Draw a card. You may put a land card from your hand onto the battlefield tapped.",
             ],
             |d, _| {
-                activated(d, "{2}", true, vec![ARTIFACT], vec![Effect::LaneLpPa(LpPaEffect::ChargeCounter(0)), Effect::LaneLpPa(LpPaEffect::ChargeCounter(0))]);
+                activated(d, "{2}", true, vec![ARTIFACT], vec![Effect::LaneLpPb(bolt_core::LpPbEffect::G9(bolt_core::G9Effect::KindCountersOn(0, 2)))]);
                 activated(d, "{3}", true, vec![YOUR_CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
                 activated(d, "{4}", true, vec![], vec![draw(1), Effect::MayPutLandFromHandTapped]);
             },

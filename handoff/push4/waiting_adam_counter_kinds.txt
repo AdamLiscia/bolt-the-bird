@@ -1,0 +1,17 @@
+# Cards without a script here: they show the nets new numbers for kinds of counters (Mode(kind)), which is
+# Adam's decision. Card<TAB>new number<TAB>why<TAB>lane. All nine are scripted and tested on core-w4-fill9
+# 8bed5bc4f1f48fcc6f691119bb1f6e078ede36d9.
+Aven Mimeomancer	90 (feather)	puts it on a permanent, where any card asking for a kind of counter offers it	counters2
+Turf War	91 (contested)	puts it on a permanent, where any card asking for a kind of counter offers it	counters2
+Gwafa Hazid, Profiteer	92 (bribery)	puts it on a permanent, where any card asking for a kind of counter offers it	fill9
+The Flood of Mars	93 (flood)	puts it on a permanent, where any card asking for a kind of counter offers it	counters3
+The War in Heaven	94 (necrodermis)	puts it on a permanent, where any card asking for a kind of counter offers it	counters3
+Aven Courier	60-98	offers every kind of counter on your permanents, defense and other cards' named kinds too	fill9
+Bribe Taker	60-98	offers every kind of counter on your permanents, defense and other cards' named kinds too	fill9
+Contractual Safeguard	60-98	offers every kind of counter on your permanents, defense and other cards' named kinds too	fill9
+Agent's Toolkit	60-98	offers every kind on itself: old numbers for its own four, new ones for a named kind put on it later	fill9
+#
+# Engine, on core-w4-kwcounters2 c0351ca8dcef522357313c945f40831ac8ee991b and not here (game/w4c_fill9.rs): 95 for a
+# battle's defense counters and 96-98, 60-89 for kinds another card names, in the questions of Nesting Grounds,
+# Ichormoon Gauntlet, Tekuthal and lanes W3-H's and counters2's cards. Here defense counters aren't offered and a
+# kind another card names is offered as 9, "a card's own kind"; of two such kinds only the first can be chosen.

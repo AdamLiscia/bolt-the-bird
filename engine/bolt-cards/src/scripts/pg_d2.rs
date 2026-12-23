@@ -1751,10 +1751,15 @@ pub fn script(name: &str) -> Option<Script> {
                 "At the beginning of combat on your turn, if The Ozolith has counters on it, you may move all counters from The Ozolith onto target creature.",
             ],
             |d, _| {
-                // +1/+1 counters (the engine's kinds on a creature that the Ozolith can hold).
-                on(d, When::CreatureYouControlLeavesBattlefield, vec![], vec![Effect::CountersSelfAmount]);
-                let mut a = Ability::new(vec![CREATURE], vec![Effect::MoveAllCountersFromSourceTo(0)]).optional();
-                a.condition = Some(Condition::SourceHasCounters);
+                // Every kind, with its name (game/w4c_kwcounters2.rs, game/w4c_fill9.rs).
+                d.lp_pb.w4c_fill9.on = true;
+                d.lp_pb.w4c_counters2.on = true;
+                let left = When::W3cH(bolt_core::W3cHWhen::CreatureYouControlLeavesWithCounters);
+                on(d, left, vec![], vec![Effect::LaneW4cKwcounters2(bolt_core::W4cKwcounters2Effect::PutThoseOnSource)]);
+                let hand_over = Effect::LaneW4cKwcounters2(bolt_core::W4cKwcounters2Effect::MoveAllFromSource { slot: 0 });
+                let mut a = Ability::new(vec![CREATURE], vec![hand_over]).optional();
+                let any = bolt_core::W3cHCount::OnSource(bolt_core::W3cHKinds::Any);
+                a.condition = Some(Condition::W3cHAtLeast(any, 1));
                 d.triggers.push(Trigger { when: When::BeginCombatYourTurn, ability: a });
             },
         ),
@@ -2822,7 +2827,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_creature = true;
                 let spawn = Effect::CreateToken { who: Who::You, def: t.spawn_artifact_2, n: 1 };
                 let n = activated(d, "{1}", false, vec![], vec![spawn]);
-                d.activated[n].remove_counters_self = 2;
+                d.activated[n].remove_kind_counters = 2;
             },
         ),
         "Turntimber Symbiosis // Turntimber, Serpentine Wood" => s(

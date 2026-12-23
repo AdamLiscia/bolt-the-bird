@@ -466,7 +466,9 @@ impl Game {
             }
             GrowPdEffect::PoisonAboutPlayer => {
                 if let Some(q) = item.about {
-                    self.w4b93_poison(p, q, 1, src); // game/w4c_bugs93.rs
+                    let n = self.w4c_doublers_player_puts(p, q, 1);
+                    self.gain_poison(q, n, Some(src));
+                    self.counters_placed(p, n);
                 }
             }
             GrowPdEffect::Gluntch { treasure } => {
@@ -816,7 +818,10 @@ impl Game {
                     rest.retain(|&x| x != c);
                     self.move_to(c, Zone::Battlefield);
                     if self.obj(c).zone == Zone::Battlefield {
-                        self.obj_mut(c).shield_counters += 1;
+                        let n = self.w4c_doublers_effect_puts(g.controller, c, 1).clamp(0, 255);
+                        let o = self.obj_mut(c);
+                        o.shield_counters = o.shield_counters.saturating_add(n as u8);
+                        self.counters_placed(g.controller, n);
                     }
                 }
                 self.put_among_rest(g.controller, rest, false);
@@ -1609,7 +1614,7 @@ impl Game {
                 }
             }
             GrowPdEffect::ExperienceCounter => {
-                let n = self.w4b93_player_counters(p, p, 1); // game/w4c_bugs93.rs
+                let n = self.w4c_doublers_player_puts(p, p, 1);
                 self.grpd.experience[p] = self.grpd.experience[p].saturating_add(n.max(0) as u32);
                 self.counters_placed(p, n);
             }

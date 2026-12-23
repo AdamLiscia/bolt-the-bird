@@ -1,0 +1,73 @@
+# Push 4 core, lane counters3 (core-w4-counters3): live cards whose behaviour changes on purpose.
+# Keyword, finality and decayed counters (CR 122.1b, 122.1h) an effect puts now ask the doublers how many. An
+# object only stores whether it has one, so without these cards in the game nothing changes.
+Vorinclex, Monstrous Raider	counters3: an opponent's makes one keyword, finality or decayed counter none (Spectacular Showdown then doesn't goad either)
+All Will Be One	counters3: finality and decayed counters are now seen, and keyword counters beside a doubler count as doubled
+# Known limit, yes/no storage after doubling: two flying counters are put and reported, but removing one of them leaves none.
+# Proliferate (CR 701.34a) now also offers and adds to experience and rad counters on players, and putting counters on a player this way is
+# seen by 'whenever you put one or more counters on a permanent or player' (All Will Be One).
+Atomize	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Atraxa, Praetors' Voice	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Blightbelly Rat	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Bloated Contaminator	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Brimaz, Blight of Oreskos	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Brokers Confluence	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Cankerbloom	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Contagion Clasp	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Contagion Engine	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Contaminant Grafter	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Contentious Plan	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Dreamtide Whale	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Drown in Ichor	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Evolution Sage	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Expand the Sphere	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Experimental Augury	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Ezuri, Stalker of Spheres	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Filigree Vector	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Flux Channeler	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Glistening Sphere	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Grateful Apparition	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Ichormoon Gauntlet	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Inexorable Tide	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Karn's Bastion	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Kilo, Apogee Mind	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Merfolk Skydiver	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Metastatic Evangel	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Norn's Choirmaster	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Park Heights Maverick	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Radstorm	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Reject Imperfection	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Ripples of Potential	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Roalesk, Apex Hybrid	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Scheming Aspirant	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Staff of Compleation	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Steady Progress	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Surge Conductor	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Sword of Truth and Justice	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Tainted Observer	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Tekuthal, Inquiry Dominus	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Tezzeret's Gambit	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Thirsting Roots	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Throne of Geth	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Thrummingbird	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Tromell, Seymour's Butler	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Unnatural Restoration	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Vat Emergence	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Venomous Brutalizer	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Vexing Radgull	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Viral Drake	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Voidwing Hybrid	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Volt Charge	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Vraska, Betrayal's Sting	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Yawgmoth, Thran Physician	counters3: proliferating a player also adds experience and rad counters, and is seen by All Will Be One
+Gisa, Glorious Resurrector	counters3: her creatures gain decayed without a decayed counter, so they no longer count as creatures with a counter
+Meathook Massacre II	counters3: a card it returned, back in hand and cast again, no longer enters with a finality counter (CR 400.7)
+Scavenger's Talent	counters3: a card it returned, back in hand and cast again, no longer enters with a finality counter (CR 400.7)
+Lae'zel, Vlaakith's Champion	counters3: "that many plus one" now sees every kind of counter its controller puts on a creature or planeswalker they control (keyword, finality, stun, -1/-1, own kinds, lore and so on), costs and wither or infect damage included; before only +1/+1, loyalty, proliferate and some energy
+Lae'zel, Vlaakith's Champion	counters3: "or on yourself" now counts for every counter its controller puts on themselves (poison, toxic and infect damage, energy, experience, rad, proliferate); before only energy and proliferate
+Lae'zel, Vlaakith's Champion	counters3: with Vorinclex, Monstrous Raider, proliferating yourself now applies her plus one before Vorinclex's doubling or halving; before it came after
+# Known limit, order of replacements (CR 616.1e, the affected player chooses): always plus one, then Doubling Season, then Vorinclex.
+# The same limit for counters on a player: CR 616.1 "the affected object's controller (or its owner if it has no controller) or the affected player
+# chooses one to apply", and 616.1e "Any of the applicable replacement and/or prevention effects may be chosen." So the player who gets the counters
+# should choose the order (proliferating yourself with Lae'zel and Vorinclex: you). The engine chooses for them, always plus one before Vorinclex,
+# also where that isn't what they'd want (poison). Open question with f3.

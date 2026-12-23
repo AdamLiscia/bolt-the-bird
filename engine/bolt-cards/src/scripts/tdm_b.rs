@@ -533,6 +533,9 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever this creature or another creature you control dies, if it had counters on it, put its counters on up to one target creature you control.",
             ],
             |d, _| {
+                // Every kind, with its name (game/w4c_fill9.rs).
+                d.lp_pb.w4c_fill9.on = true;
+                d.lp_pb.w4c_counters2.on = true;
                 d.enters_counters = Some((2, Condition::Always));
                 d.triggers.push(Trigger {
                     when: When::CreatureYouControlWithCountersDies,

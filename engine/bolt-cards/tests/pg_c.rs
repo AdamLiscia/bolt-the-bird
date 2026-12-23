@@ -3934,7 +3934,8 @@ fn gisa_exiles_dying_opponent_creatures_and_returns_them_decayed() {
     }
     assert_eq!(g.obj(ghoul).zone, Zone::Battlefield);
     assert_eq!(g.obj(ghoul).controller, 0);
-    assert!(g.obj(ghoul).decayed, "it gains decayed");
+    assert!(g.obj(ghoul).gained_decayed, "it gains decayed");
+    assert!(!g.has_counter(ghoul), "but gets no decayed counter");
 }
 
 // ---- Mac C: modal double-faced back faces cast; Vohar ----

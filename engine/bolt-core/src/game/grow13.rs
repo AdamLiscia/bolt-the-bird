@@ -432,7 +432,7 @@ impl Game {
             G13PickKind::JaceToken => {
                 if let Some(&j) = k.chosen.first() {
                     if self.obj(j).zone == Zone::Battlefield {
-                        self.obj_mut(j).loyalty += k.n as i32;
+                        self.w4c_doublers_put_loyalty(k.controller, j, k.n);
                     }
                 }
             }
@@ -473,7 +473,11 @@ impl Game {
                 }
             }
             G13Effect::KindCountersSelfX => {
-                self.w4b93_put(p, src, w4c_bugs93::KIND, item.x as i32); // game/w4c_bugs93.rs
+                if self.obj(src).zone == Zone::Battlefield {
+                    let n = self.w4c_doublers_effect_puts(item.controller, src, item.x as i32);
+                    self.obj_mut(src).kind_counters += n;
+                    self.counters_placed(item.controller, n);
+                }
             }
             G13Effect::DestroyMvEqualCounters => {
                 // Sacrificed as the cost: its charge counters as it last existed (kept on the card
@@ -584,11 +588,11 @@ impl Game {
                         let made = self.last_created.clone();
                         for j in made {
                             if self.obj(j).zone == Zone::Battlefield {
-                                self.obj_mut(j).loyalty += n as i32;
+                                self.w4c_doublers_put_loyalty(p, j, n);
                             }
                         }
                     }
-                    1 => self.obj_mut(jaces[0]).loyalty += n as i32,
+                    1 => self.w4c_doublers_put_loyalty(p, jaces[0], n),
                     _ => {
                         let mut k = G13Pick::new(G13PickKind::JaceToken, src, p, jaces, 1, false);
                         k.n = n;

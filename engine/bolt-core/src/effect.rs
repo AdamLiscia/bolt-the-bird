@@ -308,11 +308,16 @@ pub struct Filter {
     pub lppa_not_about: bool,
     /// Core lane H: a permanent with a counter of this kind on it (Liliana, Death Wielder).
     pub w3ch_counter: Option<W3cHKinds>,
+    /// Core lane H: "another", not the object the trigger is about (`StackItem::extra`).
+    pub w3ch_not_event: bool,
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
+    /// Push 4 core lane targets: how this slot goes with the ability's other targets ("another
+    /// target", "up to X", a total, a division): game/w4c_targets.rs.
+    pub w4c: crate::game::w4c_targets::W4cTargetsRule,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -497,8 +502,10 @@ impl Filter {
         lppa_owner_poison_at_least: 0,
         lppa_not_about: false,
         w3ch_counter: None,
+        w3ch_not_event: false,
         lppa_not_commander: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w4c: crate::game::w4c_targets::W4cTargetsRule::NONE,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4182,6 +4189,16 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Cards push 4, core lane counters2 (game/w4c_counters2.rs).
+    LaneW4cCounters2(crate::game::w4c_counters2::W4cCounters2Effect),
+    /// Cards push 4, core lane counters3 (game/w4c_counters3.rs).
+    LaneW4cCounters3(crate::game::w4c_counters3::W4cCounters3Effect),
+    /// Push 4 core lane targets' effects: game/w4c_targets.rs.
+    LaneW4cTargets(crate::game::w4c_targets::W4cTargetsEffect),
+    /// Cards push 4, core lane fill9 (game/w4c_fill9.rs).
+    LaneW4cFill9(crate::game::w4c_fill9::W4cFill9Effect),
+    /// Cards push 4, core lane kwcounters2 (game/w4c_kwcounters2.rs).
+    LaneW4cKwcounters2(crate::game::w4c_kwcounters2::W4cKwcounters2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4967,6 +4984,9 @@ pub enum Scope {
     G9OtherYourArtifacts,
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Core lane counters3: creatures you control with any of these creature types, the source included
+    /// (Mari, the Killing Quill).
+    W4cCounters3YoursOfTypes(&'static [&'static str]),
 }
 
 /// What a scaled static ability counts.
@@ -6628,6 +6648,10 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Core lane counters2's triggers (game/w4c_counters2.rs).
+    W4cCounters2(crate::game::w4c_counters2::W4cCounters2When),
+    /// Core lane counters3's triggers (game/w4c_counters3.rs).
+    W4cCounters3(crate::game::w4c_counters3::W4cCounters3When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9608,6 +9632,8 @@ pub enum W3cHFrom {
     Among(W3cHSet),
     /// What the source is attached to.
     Attached,
+    /// The object the trigger is about (`StackItem::extra`).
+    EventObject,
 }
 
 /// Core lane H: a number an effect or condition reads as it needs it. A permanent that has left the
@@ -9669,6 +9695,9 @@ pub enum W3cHWhen {
     },
     /// "Whenever another permanent you control leaves the battlefield, if it had counters on it".
     AnotherPermanentYouControlLeavesWithCounters,
+    /// "Whenever a creature you control leaves the battlefield, if it had counters on it, put those
+    /// counters" somewhere: `W4cKwcounters2Effect::PutThoseOnSource`. For cards with `W4cFill9Ext::on`.
+    CreatureYouControlLeavesWithCounters,
     /// "Whenever a creature you control with a [kind] counter on it attacks".
     YourCreatureWithAttacks(W3cHKinds),
     /// "Whenever an artifact creature you control attacks" ("that creature": a `triggering` slot).
@@ -9680,6 +9709,17 @@ pub enum W3cHWhen {
     YourCreatureEntersWithPowerAtMost(i32),
     /// "Whenever you put a counter on a creature you control. ... only once each turn."
     YouPutCounterOnYourCreatureOnceEachTurn,
+    /// "Whenever a creature you control deals combat damage to a player"; `StackItem::extra` is it.
+    YourCreatureHitsPlayer,
+    /// "Whenever a player casts an instant or sorcery spell"; the amount is its mana value.
+    PlayerCastsInstantOrSorcery,
+    /// "Whenever you cast an instant or sorcery spell with mana value greater than the number of
+    /// experience counters you have".
+    YouCastInstantOrSorceryPastExperience,
+    /// "Whenever a planeswalker you control enters" (a `triggering` first slot).
+    PlaneswalkerYouControlEnters,
+    /// "Whenever an artifact or Artificer you control enters".
+    ArtifactOrArtificerYouControlEnters,
     /// "When you remove the last [its own kind of] counter from this".
     YouRemoveLastOwnCounter,
 }
@@ -9768,6 +9808,17 @@ pub enum W3cHEffect {
     PutOnChosen { set: W3cHSet, count: W3cHCount },
     /// "Shuffle your hand and graveyard into your library, then draw `n` cards."
     ShuffleHandAndGraveyardThenDraw(u8),
+    /// Create a `def` token and put that many +1/+1 counters on it.
+    TokenWithCounters { def: usize, count: W3cHCount },
+    /// The active player ("that player") may put a counter of the source's own kind on it or remove
+    /// one from it.
+    ActiveMayPutOrRemoveOwn,
+    /// "Sacrifice this. When you do", the source's trigger number `n` (CR 603.12).
+    SacrificeSourceThen(usize),
+    /// "When you do", the source's trigger number `trigger`, about the permanent in `slot`.
+    ReflexiveAbout { slot: u8, trigger: usize },
+    /// Destroy the permanent a `ReflexiveAbout` trigger is about.
+    DestroyEventObject,
     /// "Exile all tokens."
     ExileAllTokens,
     /// "Exile it with N time counters on it and it gains suspend" (CR 702.62), from the graveyard.
