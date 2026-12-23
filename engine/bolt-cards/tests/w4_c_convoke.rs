@@ -1004,3 +1004,46 @@ fn a_prepared_creature_convokes_for_its_own_spell() {
         assert_eq!(c[1..], each_opponent(&g, 3)[1..], "{n} seats");
     }
 }
+
+/// CR 601.2i: "Any abilities that trigger when a spell is cast or put onto the stack trigger at this
+/// time." The Wayfarer that gave the spell convoke is gone by then if it was sacrificed for its cost.
+#[test]
+fn a_spell_has_no_convoke_once_the_wayfarer_was_sacrificed_for_it() {
+    for n in [2, 4] {
+        for wayfarer_goes in [true, false] {
+            let mut g = game_n(n);
+            put(&mut g, 0, "Joyful Stormsculptor");
+            let w = put(&mut g, 0, "Fallaji Wayfarer");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let altar = hand(&mut g, 0, "Altar of Bone"); // {G}{W}, sacrifice a creature
+            let goes = if wayfarer_goes { w } else { bears };
+            let c = change(&mut g, |g| {
+                convoke(g, Action::CastWith(altar, goes), &[]);
+                settle(g);
+            });
+            assert_eq!((alive(&g, w), alive(&g, bears)), (!wayfarer_goes, wayfarer_goes));
+            let want = i32::from(!wayfarer_goes);
+            assert_eq!(
+                c,
+                each_opponent(&g, want),
+                "{n} seats, the Wayfarer goes: {wayfarer_goes}"
+            );
+        }
+    }
+}
+
+/// "Whenever you cast another spell that has convoke": a second Kasla is another spell for the first
+/// one, not for herself.
+#[test]
+fn a_second_kasla_triggers_only_the_first() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        put(&mut g, 0, "Kasla, the Broken Halo");
+        let second = hand(&mut g, 0, "Kasla, the Broken Halo");
+        convoke(&mut g, Action::Cast(second), &[]);
+        let before = g.players[0].hand.len();
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), before + 1, "{n} seats: one card");
+        assert_eq!(named(&g, 0, "Kasla, the Broken Halo").len(), 1, "the legend rule");
+    }
+}

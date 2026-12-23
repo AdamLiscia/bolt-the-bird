@@ -1,0 +1,13 @@
+# Push 4 core, lane convoke (branch core-w4-convoke): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# How large an {X} or how many kicks are offered counted mana only. Now also the creatures and artifacts that can pay by convoke or improvise,
+# when Chief Engineer, Dazzling Theater, Hoarding Broodlord, Inspiring Statuary or Archway of Innovation gives it to the spell.
+Everflowing Chalice	convoke: multikicker is offered as often as convoke (Chief Engineer) or improvise can pay for (CR 702.51a, 702.33c)
+Pyromatics	convoke: replicate is offered as often as convoke or improvise can pay for (CR 702.51a, 702.126a)
+Super Combo	convoke: replicate is offered as often as convoke or improvise can pay for (CR 702.51a, 702.126a)
+Kozilek's Command	convoke: X is offered as high as convoke or improvise can pay for (CR 702.51a, 702.126a)
+Klauth's Will	convoke: X is offered as high as convoke or improvise can pay for (CR 702.51a, 702.126a)
+Fascination	convoke: X is offered as high as convoke or improvise can pay for (CR 702.51a, 702.126a)
+Entreat the Angels	convoke: the miracle X is offered as high as improvise can pay for (CR 702.126a)
+Entreat the Dead	convoke: the miracle X is offered as high as improvise can pay for (CR 702.126a)
+Zephyrim	convoke: squad with miracle is offered as often as convoke (Dazzling Theater) or improvise can pay for (CR 702.51a, 702.126a)
+The Master of Keys	convoke: X of an escaped card is offered as high as convoke (Dazzling Theater) or improvise can pay for (CR 702.51a, 702.126a)
