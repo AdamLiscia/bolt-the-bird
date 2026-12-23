@@ -505,3 +505,35 @@ fn a_blinked_aetherspark_gets_no_counters_from_the_old_ones_trigger() {
         assert_eq!(Some(g.obj(spark).loyalty), g.def_of(spark).loyalty, "{n} seats");
     }
 }
+
+// ---- A clone that enters as a planeswalker (CR 306.5b, 707.5) ----
+
+/// "You may have this creature enter as a copy of any nonland permanent on the battlefield." It enters
+/// with the copied planeswalker's printed loyalty in counters, not with what's left on it.
+#[test]
+fn clever_impersonators_loyalty_counters_are_replaced() {
+    with_each_replacement(5, |g| {
+        let vivien = walker(g, 1, VIVIEN, 2);
+        let clone = cast(g, "Clever Impersonator", vivien);
+        assert_eq!(g.def_of(clone).name, VIVIEN);
+        g.obj(clone).loyalty
+    });
+}
+
+/// Waxen Shapethief put onto the battlefield without being cast, as a copy of an artifact planeswalker
+/// (Mirror Box: "The 'legend rule' doesn't apply to permanents you control.").
+#[test]
+fn a_reanimated_clones_loyalty_counters_are_replaced() {
+    with_each_replacement(4, |g| {
+        put(g, 0, "Mirror Box");
+        let spark = walker(g, 0, "The Aetherspark", 2);
+        let clone = g.add_card(0, cid("Waxen Shapethief"), Zone::Graveyard);
+        let c = g.add_card(0, cid("Reanimate"), Zone::Hand);
+        act(g, Action::Cast(c));
+        act(g, Action::Target(Target::Object(clone)));
+        settle(g, Some(spark));
+        assert_eq!(g.obj(clone).zone, Zone::Battlefield);
+        assert_eq!(g.def_of(clone).name, "The Aetherspark");
+        g.obj(clone).loyalty
+    });
+}
