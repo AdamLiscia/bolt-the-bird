@@ -16,3 +16,5 @@ Web-Shooters	bugs4: a trigger the creature has is its controller's
 Well Rested	bugs4: a trigger the creature has is its controller's
 White Mage's Staff	bugs4: a trigger the creature has is its controller's
 Wizard's Staff	bugs4: a trigger the creature has is its controller's
+# 2: 'defending player controls' is that player's, whoever controls the Shield (CR 508.5).
+Captain America's Shield	bugs4: the defending player's creatures

@@ -17663,6 +17663,7 @@ impl Game {
             .collect();
         for e in gear {
             self.fire_source(e, When::EquippedAttacks);
+            self.w4b4_about_defender(e, c); // game/w4c_bugs4.rs
         }
         self.lpf_creature_attacks(c); // Nahiri (game/lp_f.rs)
         self.lpa_commander_event(c); // Tome of Legends (game/lp_a.rs)

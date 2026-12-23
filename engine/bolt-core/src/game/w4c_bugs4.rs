@@ -3,6 +3,8 @@
 //! - An Aura or Equipment that says the creature "has" a triggered ability ([`W4cBugs4Ext`]): the
 //!   creature is that ability's source, so its controller controls the trigger (CR 603.3a), and "you"
 //!   in it is that player. The trigger itself stays on the Aura or Equipment in this engine.
+//! - "[...] defending player controls" on an Equipment: `StackItem::about` is the player the equipped
+//!   creature attacks, for `Filter::lppa_about_controls` (CR 508.5).
 
 use super::*;
 
@@ -64,6 +66,22 @@ impl Game {
                         ..Game::casting(x, p)
                     });
                 }
+            }
+        }
+    }
+
+    /// `gear`'s "whenever equipped creature attacks" just triggered for `attacker`: its targets "that
+    /// player controls" are the defending player's, also once the creature has left combat.
+    pub(super) fn w4b4_about_defender(&mut self, gear: ObjId, attacker: ObjId) {
+        let q = self.defending_player(attacker);
+        let of_that_player = |g: &Game, t: &StackItem| {
+            t.source == gear
+                && t.about.is_none()
+                && g.ability_of(t).targets.iter().any(|f| f.lppa_about_controls)
+        };
+        for i in 0..self.triggered.len() {
+            if of_that_player(self, &self.triggered[i]) {
+                self.triggered[i].about = Some(q);
             }
         }
     }

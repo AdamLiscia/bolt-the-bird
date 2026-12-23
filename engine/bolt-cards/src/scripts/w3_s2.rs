@@ -540,8 +540,8 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 attached(d, false, 0, 8, Keywords::VIGILANCE);
                 let theirs = Filter {
-                    mp_that_player: true,
-                    ..OPP_CREATURE
+                    lppa_about_controls: true,
+                    ..CREATURE
                 };
                 on(d, When::EquippedAttacks, vec![theirs], vec![Effect::Tap(0)]);
                 equip(d, "{2}");
