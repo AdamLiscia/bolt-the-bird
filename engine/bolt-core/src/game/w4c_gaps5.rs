@@ -34,20 +34,25 @@ impl Game {
         }
     }
 
-    /// The cards picked from graveyards are about to enter.
-    pub(super) fn w4g5_picks_enter(&mut self, chosen: &[ObjId]) {
-        if self.w4g5.artifact.take() != Some((self.resolutions_this_turn, self.turn)) {
-            return;
-        }
-        for &c in chosen {
-            // For the object it becomes (CR 400.7).
-            let zcc = self.obj(c).zcc + 1;
-            self.obj_mut(c).type_changes.push(TypeChange {
-                zcc,
-                turn: u32::MAX,
-                artifact: true,
-                ..TypeChange::default()
-            });
+    /// Whether the cards picked from graveyards, about to enter, will be artifacts too.
+    pub(super) fn w4g5_picks_are_artifacts(&mut self) -> bool {
+        self.w4g5.artifact.take() == Some((self.resolutions_this_turn, self.turn))
+    }
+
+    /// Card `c` enters under `p`'s control as an artifact in addition to its other types.
+    pub(super) fn w4g5_enters_as_artifact(&mut self, c: ObjId, p: PlayerId) {
+        // For the object it becomes (CR 400.7).
+        let zcc = self.obj(c).zcc + 1;
+        self.obj_mut(c).type_changes.push(TypeChange {
+            zcc,
+            turn: u32::MAX,
+            artifact: true,
+            ..TypeChange::default()
+        });
+        self.move_to_under(c, p);
+        if self.obj(c).zone != Zone::Battlefield {
+            // It couldn't enter (Grafdigger's Cage): what it becomes later is no artifact.
+            self.obj_mut(c).type_changes.retain(|t| t.zcc != zcc);
         }
     }
 }

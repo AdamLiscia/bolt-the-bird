@@ -216,10 +216,14 @@ impl Game {
     /// then each creature `p` controls becomes a Phyrexian in addition to its other types.
     fn lpp_graveyard_picks_enter(&mut self, p: PlayerId, chosen: Vec<ObjId>, breach: bool) {
         let mut entered = Vec::new();
-        self.w4g5_picks_enter(&chosen); // game/w4c_gaps5.rs
+        let artifacts = self.w4g5_picks_are_artifacts(); // game/w4c_gaps5.rs
         for c in chosen {
             if self.obj(c).zone == Zone::Graveyard {
-                self.move_to_under(c, p);
+                if artifacts {
+                    self.w4g5_enters_as_artifact(c, p);
+                } else {
+                    self.move_to_under(c, p);
+                }
                 if self.obj(c).zone == Zone::Battlefield {
                     entered.push(c);
                 }
