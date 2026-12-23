@@ -1,0 +1,130 @@
+//! Push 4, lane bugs47: effects that read a hand, or count the cards drawn, right after their draws.
+//!
+//! During a resolution a draw that needs a question (dredge, Out of the Tombs, several Notion Thieves)
+//! waits in `T9State::deferred`, and those after it with it, until the effect that draws has ended
+//! (game/t9.rs). What such an effect does next reads the game after all of its draws (CR 121.2,
+//! 608.2c), so while one waits, that part is the resolution's next effect
+//! (`W4Bugs2AfterDraws::W4cBugs47`), which runs once none does. With no draw waiting it happens at
+//! once, as ever.
+use super::*;
+
+/// What goes on after the draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cBugs47Step {
+    /// `p` puts `back` cards from their hand on top of their library.
+    PutBack { p: PlayerId, back: u8 },
+    /// `creature` connives (CR 701.50a): `p` discards `left` cards.
+    Connive { p: PlayerId, creature: ObjId, left: u8 },
+    /// The Gitrog, Ravenous Ride: up to `x` land cards from `p`'s hand onto the battlefield.
+    GitrogLands { p: PlayerId, x: u8 },
+    /// Cultivator Colossus: the process again.
+    LandAgain { p: PlayerId },
+    /// Sylvan Library: two of the cards in `p`'s hand drawn this turn.
+    SylvanPick { p: PlayerId },
+    /// Breakthrough: `p` discards all but `keep` cards.
+    DiscardDownTo { p: PlayerId, keep: u8 },
+    /// Mind into Matter: a permanent card of mana value `max` or less from `p`'s hand.
+    PermanentFromHand { p: PlayerId, max: u8 },
+    /// Pendant of Prosperity: `p` may put a land card from their hand onto the battlefield.
+    MayPutLand { p: PlayerId },
+    /// Recruit (game/gr_pd12.rs): `p` discards a card.
+    RecruitDiscard { p: PlayerId, src: ObjId, def: usize },
+    /// Recruit (game/grow13.rs).
+    RecruitPick { p: PlayerId, src: ObjId, def: usize },
+    /// Fevered Visions: 2 damage to `q` with four or more cards in hand.
+    FeveredDamage { src: ObjId, q: PlayerId },
+    /// Khorvath's Fury: damage to each foe (`lppb.fury`) equal to the cards in their hand.
+    FuryDamage { src: ObjId },
+}
+
+impl Game {
+    /// Goes on with `step` once every draw of the running effect is done or replaced.
+    pub(super) fn w4c_bugs47_after_draws(&mut self, step: W4cBugs47Step) {
+        if !self.w4c_bugs47_waits(step) {
+            self.w4c_bugs47_step(step);
+        }
+    }
+
+    /// Whether a draw of the running effect waits: `step` is then the resolution's next effect.
+    pub(super) fn w4c_bugs47_waits(&mut self, step: W4cBugs47Step) -> bool {
+        if self.t9.deferred.is_empty() {
+            return false;
+        }
+        let Some(r) = self.resolving.as_mut() else {
+            return false;
+        };
+        let what = W4Bugs2AfterDraws::W4cBugs47(step);
+        r.remaining.push_front(Effect::W4Bugs2AfterDraws(what));
+        true
+    }
+
+    pub(super) fn w4c_bugs47_step(&mut self, step: W4cBugs47Step) {
+        match step {
+            W4cBugs47Step::PutBack { p, back } => {
+                if back > 0 && !self.players[p].hand.is_empty() {
+                    self.ask(p, Decision::HandToTop { left: back });
+                }
+            }
+            W4cBugs47Step::Connive { p, creature, left } => self.connive_next(p, creature, left, 0),
+            W4cBugs47Step::GitrogLands { p, x } => {
+                let max = self.hand_lands(p).len().min(x as usize) as u8;
+                if max > 0 {
+                    self.ask(p, Decision::GitrogLandCount { max });
+                }
+            }
+            W4cBugs47Step::LandAgain { p } => {
+                if self.players[p].hand.iter().any(|&x| self.def_of(x).types.land) {
+                    self.ask(p, Decision::LandTappedDrawRepeat);
+                }
+            }
+            W4cBugs47Step::SylvanPick { p } => {
+                let left = self.drawn_in_hand(p).len().min(2) as u8;
+                if left > 0 {
+                    let chosen = Vec::new();
+                    self.ask(p, Decision::SylvanPick { left, chosen });
+                }
+            }
+            W4cBugs47Step::DiscardDownTo { p, keep } => {
+                let n = self.players[p].hand.len().saturating_sub(keep as usize);
+                if n > 0 {
+                    self.ask(
+                        p,
+                        Decision::Discard {
+                            left: n.min(255) as u8,
+                            optional: false,
+                            then_draw: 0,
+                        },
+                    );
+                }
+            }
+            W4cBugs47Step::PermanentFromHand { p, max } => {
+                let max = max as u32;
+                if !self.hand_cards_mv_at_most(p, max, false).is_empty() {
+                    self.grpc.ask = Some(gr_pc::Ask11::MindIntoMatter);
+                    self.ask(p, Decision::PermanentFromHandMvAtMost { max });
+                }
+            }
+            W4cBugs47Step::MayPutLand { p } => {
+                if self.players[p].hand.iter().any(|&x| self.def_of(x).types.land) {
+                    self.ask(p, Decision::LandFromHand);
+                }
+            }
+            W4cBugs47Step::RecruitDiscard { p, src, def } => self.w4c_bugs47_recruit_discard(p, src, def),
+            W4cBugs47Step::RecruitPick { p, src, def } => self.w4c_bugs47_recruit_pick(p, src, def),
+            W4cBugs47Step::FeveredDamage { src, q } => {
+                if self.players[q].hand.len() >= 4 {
+                    self.deal_damage(src, Target::Player(q), 2);
+                }
+            }
+            W4cBugs47Step::FuryDamage { src } => {
+                let (_, foes) = self.lppb.fury.take().expect("fury");
+                for q in foes {
+                    let n = self.players[q].hand.len() as i32;
+                    if n > 0 && !self.players[q].lost {
+                        self.deal_damage(src, Target::Player(q), n);
+                    }
+                }
+            }
+        }
+    }
+}

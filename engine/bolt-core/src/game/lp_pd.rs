@@ -305,13 +305,7 @@ impl Game {
                     return;
                 }
                 self.draw(owner);
-                if self.players[owner]
-                    .hand
-                    .iter()
-                    .any(|&x| self.def_of(x).types.land)
-                {
-                    self.ask(owner, Decision::LandFromHand);
-                }
+                self.w4c_bugs47_after_draws(W4cBugs47Step::MayPutLand { p: owner });
             }
             LpPdEffect::OwnerTappedTokensPerQuest { def } => {
                 let owner = self.obj(src).owner;

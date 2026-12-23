@@ -190,6 +190,14 @@ impl Game {
         self.g13_pick_next();
     }
 
+    /// Recruit, once its draw is done: `p` discards a card; a nonland one makes the token `def`.
+    pub(super) fn w4c_bugs47_recruit_pick(&mut self, p: PlayerId, src: ObjId, def: usize) {
+        let hand = self.players[p].hand.clone();
+        let mut k = G13Pick::new(G13PickKind::RecruitDiscard, src, p, hand, 1, false);
+        k.token = def;
+        self.g13_start(k);
+    }
+
     /// The cards of the pick in progress that may be picked now.
     fn g13_offer(&self, k: &G13Pick) -> Vec<ObjId> {
         let spent: u32 = k.chosen.iter().map(|&c| self.def_of(c).cost.mana_value()).sum();
@@ -615,10 +623,7 @@ impl Game {
             }
             G13Effect::Recruit(def) => {
                 self.draw(p);
-                let hand = self.players[p].hand.clone();
-                let mut k = G13Pick::new(G13PickKind::RecruitDiscard, src, p, hand, 1, false);
-                k.token = def;
-                self.g13_start(k);
+                self.w4c_bugs47_after_draws(W4cBugs47Step::RecruitPick { p, src, def });
             }
             G13Effect::NoLegendRuleThisTurn => {
                 let turn = self.turn;

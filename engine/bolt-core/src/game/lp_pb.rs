@@ -312,8 +312,8 @@ impl Game {
             LpPbEffect::FeveredVisions => {
                 let a = self.active;
                 self.draw(a);
-                if a != p && self.players[a].hand.len() >= 4 {
-                    self.deal_damage(src, Target::Player(a), 2);
+                if a != p {
+                    self.w4c_bugs47_after_draws(W4cBugs47Step::FeveredDamage { src, q: a });
                 }
             }
             LpPbEffect::EachOpponentLosesPerTappedCreature => {
@@ -1876,12 +1876,8 @@ impl Game {
                 self.draw(q);
             }
         }
-        for q in foes {
-            let n = self.players[q].hand.len() as i32;
-            if n > 0 && !self.players[q].lost {
-                self.deal_damage(src, Target::Player(q), n);
-            }
-        }
+        self.lppb.fury = Some((Vec::new(), foes));
+        self.w4c_bugs47_after_draws(W4cBugs47Step::FuryDamage { src });
     }
 
     /// Sycorax Commander: the next opponent faces the villainous choice.

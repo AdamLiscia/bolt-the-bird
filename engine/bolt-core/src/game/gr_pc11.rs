@@ -21,29 +21,13 @@ impl Game {
                 for _ in 0..4 {
                     self.draw(p);
                 }
-                let keep = item.x as usize;
-                let n = self.players[p].hand.len().saturating_sub(keep);
-                if n > 0 {
-                    let left = n.min(255) as u8;
-                    self.ask(
-                        p,
-                        Decision::Discard {
-                            left,
-                            optional: false,
-                            then_draw: 0,
-                        },
-                    );
-                }
+                self.w4c_bugs47_after_draws(W4cBugs47Step::DiscardDownTo { p, keep: item.x });
             }
             GrowPcEffect::DrawXPutPermanentTapped => {
-                let x = item.x as u32;
-                for _ in 0..x {
+                for _ in 0..item.x {
                     self.draw(p);
                 }
-                if !self.hand_cards_mv_at_most(p, x, false).is_empty() {
-                    self.grpc.ask = Some(Ask11::MindIntoMatter);
-                    self.ask(p, Decision::PermanentFromHandMvAtMost { max: x });
-                }
+                self.w4c_bugs47_after_draws(W4cBugs47Step::PermanentFromHand { p, max: item.x });
             }
             GrowPcEffect::ExtraTurnThenLose { trigger } => {
                 // CR 500.7: the most recently created extra turn is taken first; this one is

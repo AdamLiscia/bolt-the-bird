@@ -355,11 +355,7 @@ impl Game {
             }
             GrowPdEffect::Recruit { def } => {
                 self.draw(p);
-                let mut a = start();
-                a.left = vec![p];
-                a.defs = [def, 0];
-                self.grpd.ask = Some(a);
-                self.grpd12_next_discard();
+                self.w4c_bugs47_after_draws(W4cBugs47Step::RecruitDiscard { p, src, def });
             }
             GrowPdEffect::MayMillAmountTakeCreature => {
                 if item.amount > 0 && !self.players[p].library.is_empty() {
@@ -773,6 +769,18 @@ impl Game {
             }
             _ => {}
         }
+    }
+
+    /// Recruit, once its draw is done: `p` discards a card; a nonland one makes the token `def`.
+    pub(super) fn w4c_bugs47_recruit_discard(&mut self, p: PlayerId, src: ObjId, def: usize) {
+        self.grpd.ask = Some(GrPdAsk {
+            source: Some(src),
+            controller: p,
+            left: vec![p],
+            defs: [def, 0],
+            ..GrPdAsk::default()
+        });
+        self.grpd12_next_discard();
     }
 
     /// Recruit, Aclazotz: the next player with a card discards one (their choice).

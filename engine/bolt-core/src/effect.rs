@@ -587,6 +587,8 @@ pub enum W4Bugs2AfterDraws {
     CountDrawn,
     /// Mad Wizard's Lair: one of the cards drawn may be cast free.
     CastOneFree,
+    /// Lane bugs47 (game/w4c_bugs47.rs).
+    W4cBugs47(crate::game::w4c_bugs47::W4cBugs47Step),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

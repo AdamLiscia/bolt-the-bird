@@ -199,6 +199,7 @@ impl Game {
     pub(super) fn w4bugs2_finish_draws(&mut self, item: &StackItem, what: W4Bugs2AfterDraws) {
         let (p, src) = (item.controller, item.source);
         match what {
+            W4Bugs2AfterDraws::W4cBugs47(step) => self.w4c_bugs47_step(step),
             W4Bugs2AfterDraws::SourceOnTop => {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.move_to(src, Zone::Library);

@@ -1597,16 +1597,17 @@ impl Game {
         for _ in 0..n {
             self.draw(p);
         }
-        self.connive_next(p, creature, n, 0);
+        self.w4c_bugs47_after_draws(W4cBugs47Step::Connive { p, creature, left: n });
     }
 
     /// `Game::connive_next`'s hook, `left` cards still to discard for `creature`'s connive: Leader,
     /// Super-Genius's extra draw as it starts, and the triggers once it's complete (CR 701.50f; none
-    /// for connive 0, 701.50e).
-    pub(super) fn w3cf_conniving(&mut self, p: PlayerId, creature: ObjId, left: u8) {
+    /// for connive 0, 701.50e). True if that draw waits for a question: the rest follows it
+    /// (game/w4c_bugs47.rs).
+    pub(super) fn w3cf_conniving(&mut self, p: PlayerId, creature: ObjId, left: u8) -> bool {
         let started = self.w3cf.conniving == Some(creature);
         if left == 0 && !started {
-            return;
+            return false;
         }
         if !started {
             // Each Leader's replacement applies once to the event (CR 614.5), in any order: a card.
@@ -1617,15 +1618,20 @@ impl Game {
             for _ in 0..leaders {
                 self.draw(p);
             }
+            if self.w4c_bugs47_waits(W4cBugs47Step::Connive { p, creature, left }) {
+                self.w3cf.conniving = Some(creature);
+                return true;
+            }
         }
         if left > 0 && !self.players[p].hand.is_empty() {
             self.w3cf.conniving = Some(creature);
-            return; // a discard is asked for
+            return false; // a discard is asked for
         }
         self.w3cf.conniving = None;
         let before = self.triggered.len();
         self.fire(p, When::W3cFYourCreatureConnives, None);
         self.fill_triggering(before, creature);
+        false
     }
 
     /// `id` was just sacrificed by `p`.

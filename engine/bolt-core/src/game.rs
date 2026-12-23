@@ -25,6 +25,8 @@ mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
 mod w4c_bugs2;
+// Lane bugs47: effects that go on after draws that wait for a question: game/w4c_bugs47.rs.
+pub mod w4c_bugs47;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -194,6 +196,7 @@ use crate::effect::W4Bugs2AfterDraws;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
 pub use w3c_e::W3CE_WAY;
+use w4c_bugs47::W4cBugs47Step;
 
 pub type PlayerId = usize;
 
@@ -26238,10 +26241,8 @@ impl Game {
                 for _ in 0..x {
                     self.draw(p);
                 }
-                let k = x.min(self.hand_lands(p).len()).min(u8::MAX as usize) as u8;
-                if k > 0 {
-                    self.ask(p, Decision::GitrogLandCount { max: k });
-                }
+                let x = x.min(u8::MAX as usize) as u8;
+                self.w4c_bugs47_after_draws(W4cBugs47Step::GitrogLands { p, x });
             }
             (Decision::SacrificeSaddler { .. }, _) => {} // declined
             (Decision::GitrogLandCount { .. }, Action::Amount(n)) => {
@@ -26746,9 +26747,7 @@ impl Game {
                 self.move_to(c, Zone::Battlefield);
                 self.obj_mut(c).tapped = true;
                 self.draw(p);
-                if self.players[p].hand.iter().any(|&x| self.def_of(x).types.land) {
-                    self.ask(p, Decision::LandTappedDrawRepeat);
-                }
+                self.w4c_bugs47_after_draws(W4cBugs47Step::LandAgain { p });
             }
             (Decision::LandTappedDrawRepeat, Action::No) => {}
             (Decision::BasicFromHandTapped, Action::Pick(c)) => {
@@ -26932,16 +26931,7 @@ impl Game {
             (Decision::SylvanDraw, Action::Yes) => {
                 self.draw(p);
                 self.draw(p);
-                let left = self.drawn_in_hand(p).len().min(2) as u8;
-                if left > 0 {
-                    self.ask(
-                        p,
-                        Decision::SylvanPick {
-                            left,
-                            chosen: Vec::new(),
-                        },
-                    );
-                }
+                self.w4c_bugs47_after_draws(W4cBugs47Step::SylvanPick { p });
             }
             (Decision::SylvanDraw, _) => {}
             (Decision::SylvanPick { left, chosen }, Action::Pick(c)) => {
@@ -28573,8 +28563,9 @@ impl Game {
 
     /// Connive: discard the next card (asking while the hand has any), then the counters.
     fn connive_next(&mut self, p: PlayerId, creature: ObjId, left: u8, nonland: u8) {
-        if self.w3cf.on {
-            self.w3cf_conniving(p, creature, left); // "connives" triggers (game/w3c_f.rs)
+        // "Connives" triggers, and Leader's extra draw, which may wait (game/w3c_f.rs).
+        if self.w3cf.on && self.w3cf_conniving(p, creature, left) {
+            return;
         }
         if left > 0 && !self.players[p].hand.is_empty() {
             self.ask(
@@ -31623,9 +31614,7 @@ impl Game {
                 for _ in 0..draw {
                     self.draw(p);
                 }
-                if back > 0 && !self.players[p].hand.is_empty() {
-                    self.ask(p, Decision::HandToTop { left: back });
-                }
+                self.w4c_bugs47_after_draws(W4cBugs47Step::PutBack { p, back });
             }
             Effect::ExileLibraryShuffleHandIn(n) => {
                 if let Some(q) = self
@@ -33912,9 +33901,7 @@ impl Game {
                     self.draw(p);
                 }
                 self.no_max_hand_turn[p] = self.turn;
-                if !self.players[p].hand.is_empty() {
-                    self.ask(p, Decision::HandToTop { left: 1 });
-                }
+                self.w4c_bugs47_after_draws(W4cBugs47Step::PutBack { p, back: 1 });
             }
             Effect::ReanimateAllOfChosenType => {
                 let p = item.controller;
@@ -37019,7 +37006,11 @@ impl Game {
                     for _ in 0..x {
                         self.draw(p);
                     }
-                    self.connive_next(p, id, x, 0);
+                    self.w4c_bugs47_after_draws(W4cBugs47Step::Connive {
+                        p,
+                        creature: id,
+                        left: x,
+                    });
                 }
             }
             Effect::ProtectionChosenColorEot(slot) => {
@@ -37574,7 +37565,11 @@ impl Game {
             Effect::ConniveSelf => {
                 let p = item.controller;
                 self.draw(p);
-                self.connive_next(p, src, 1, 0);
+                self.w4c_bugs47_after_draws(W4cBugs47Step::Connive {
+                    p,
+                    creature: src,
+                    left: 1,
+                });
             }
             Effect::ReturnAllCreatureCardsAs {
                 power,
@@ -38804,7 +38799,11 @@ impl Game {
                     for _ in 0..x {
                         self.draw(p);
                     }
-                    self.connive_next(p, id, x, 0);
+                    self.w4c_bugs47_after_draws(W4cBugs47Step::Connive {
+                        p,
+                        creature: id,
+                        left: x,
+                    });
                 }
             }
             Effect::CounterIfNotFromHandUnlessCleaved(slot) => {
