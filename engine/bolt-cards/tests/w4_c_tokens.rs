@@ -2098,3 +2098,44 @@ fn blacksmiths_talent_cant_attach_an_equipment_thats_a_creature() {
     assert_eq!(g.obj(armor).attached_to, None);
     assert_eq!((g.power(bears), g.toughness(bears)), (2, 2));
 }
+
+/// Seat 0 casts Regrowth on a card in its graveyard and answers the Judgment's trigger with `mode`;
+/// returns the modes it was offered.
+fn judged(g: &mut Game, mode: u8) -> Vec<u8> {
+    let dead = graveyard(g, 0, "Grizzly Bears");
+    let spell = hand(g, 0, "Regrowth");
+    let mut offered = Vec::new();
+    act(g, Action::Cast(spell));
+    run(g, |g| {
+        let modes: Vec<u8> = g
+            .legal_actions()
+            .iter()
+            .filter_map(|a| match a {
+                Action::Mode(m) => Some(*m),
+                _ => None,
+            })
+            .collect();
+        if modes.is_empty() {
+            return pick(vec![obj(dead)])(g);
+        }
+        offered = modes;
+        Action::Mode(mode)
+    });
+    offered
+}
+
+#[test]
+fn tevals_judgment_starts_over_after_it_left() {
+    let mut g = game_with(2, 12);
+    let judgment = put(&mut g, 0, "Teval's Judgment");
+    assert_eq!(judged(&mut g, 2), [0, 1, 2]);
+    assert_eq!(judged(&mut g, 0), [0, 1]);
+    // Back to hand and cast again, in the same turn: a new object (CR 400.7).
+    let roil = hand(&mut g, 0, "Into the Roil");
+    cast_with(&mut g, roil, pick(vec![obj(judgment)]));
+    assert_eq!(g.obj(judgment).zone, Zone::Hand);
+    cast_with(&mut g, judgment, first);
+    assert_eq!(g.obj(judgment).zone, Zone::Battlefield);
+    assert_eq!(judged(&mut g, 2), [0, 1, 2]);
+    assert_eq!(judged(&mut g, 1), [0, 1], "and it remembers from there");
+}
