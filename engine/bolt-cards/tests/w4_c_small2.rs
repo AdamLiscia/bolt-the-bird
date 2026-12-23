@@ -1265,3 +1265,46 @@ fn ghost_of_ramirez_leaves_a_milled_card_that_died_since() {
         assert!(g.players[q].hand.contains(&angel));
     }
 }
+
+/// CR 400.7, 608.2h: the Aura goes back to hand and enters again, attached to another creature, while its
+/// first ability waits. That one is about the object that has left, and what it last enchanted; also once
+/// the new one has left too.
+#[test]
+fn warbriar_blessing_cast_again_in_response_fights_with_its_first_host() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        for leaves_again in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Leyline of Anticipation");
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let angel = put(&mut g, 0, "Serra Angel");
+            let foe = put(&mut g, q, "Memnite");
+            let w = hand(&mut g, 0, "Warbriar Blessing");
+            act(&mut g, Action::Cast(w));
+            act(&mut g, Action::Target(obj(bears)));
+            pass_until(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+            act(&mut g, Action::Target(obj(foe)));
+            untap_basics(&mut g);
+            let roil = hand(&mut g, 0, "Into the Roil");
+            act(&mut g, Action::Cast(roil));
+            act(&mut g, Action::Target(obj(w)));
+            pass_until(&mut g, |g| zone(g, w) == Zone::Hand);
+            untap_basics(&mut g);
+            act(&mut g, Action::Cast(w));
+            act(&mut g, Action::Target(obj(angel)));
+            pass_until(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+            act(&mut g, Action::No);
+            assert_eq!(g.obj(w).attached_to.map(|a| a.0), Some(angel));
+            assert_eq!(zone(&g, foe), Zone::Battlefield, "the first ability waits");
+            if leaves_again {
+                untap_basics(&mut g);
+                let d = hand(&mut g, 0, "Disenchant");
+                act(&mut g, Action::Cast(d));
+                act(&mut g, Action::Target(obj(w)));
+                pass_until(&mut g, |g| zone(g, w) == Zone::Graveyard);
+            }
+            settle(&mut g);
+            assert_eq!(zone(&g, foe), Zone::Graveyard);
+            assert_eq!((g.obj(bears).damage, g.obj(angel).damage), (1, 0));
+        }
+    }
+}
