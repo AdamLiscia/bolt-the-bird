@@ -42137,6 +42137,7 @@ impl Game {
         let n = self
             .permanents(c)
             .filter(|&x| self.def_of(x).doubles_damage_to_opponents)
+            .filter(|&x| !self.lost_abilities(x))
             .count();
         1 << n.min(10)
     }
