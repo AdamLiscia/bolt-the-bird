@@ -313,6 +313,22 @@ fn every_lane_w3_s9_card_is_supported() {
     // Spider-Girl, Legacy Hero: needs new token: a 1/1 green and white Human Citizen creature token
     // Thwip!: needs "if the target has a creature type" rider — no life gain gated by the target's subtype
     // Skyward Spider: needs "as long as it's modified" static condition — modified is only a scope for your creatures
+    // Weftwalking: needs "the first spell each player casts during each of their turns may be cast free" — no such alternative cost
+    // Adagia, Windswept Bastion: needs a token copy "except it's legendary" — token copies can only drop legendary
+    // The Seriema: needs a static on other tapped legendary creatures — the tapped scope has no legendary filter
+    // Memorial Vault: needs "exile the top X cards, X one plus the sacrificed artifact's mana value" — no exile-to-play by a sacrificed card's mana value
+    // Bioengineered Future: needs "enters with an additional +1/+1 counter for each land that entered this turn" — no count of lands that entered under your control this turn
+    // Pinnacle Emissary: needs new token: a 1/1 colorless Drone artifact creature token with flying and "This token can block only creatures with flying."
+    // Dawnstrike Vanguard: needs "if you control two or more tapped creatures" condition — no count of tapped creatures as a condition
+    // Cerebral Download: needs surveil order choice
+    // Scrounge for Eternity: needs a creature-or-Spacecraft card target — graveyard filters can't join a card type and a subtype
+    // Full Bore: needs "if it was cast for its warp cost" rider — nothing checks how the target was cast
+    // Roving Actuator: needs void — no "a nonland permanent left the battlefield or a spell was warped this turn" condition
+    // Close Encounter: needs "choose a creature you control or a warped creature card you own in exile" as an additional cost
+    // Lashwhip Predator: needs a cost reduction for "your opponents control three or more creatures" — no such Reduction
+    // Biomechan Engineer: needs new token: a 2/2 colorless Robot artifact creature token
+    // All-Fates Scroll: needs draw X by differently named lands — the count is only a condition
+    // Starport Security: needs a conditional activated-cost reduction — "costs {2} less if you control a creature with a +1/+1 counter on it"
     for name in bolt_cards::scripts::W3_S9_SCRIPTED {
         supported(name);
     }
@@ -829,4 +845,112 @@ fn reroute_systems_protects_or_hits_the_tapped() {
     run(&mut g, pick(vec![Target::Object(b)]));
     assert_eq!(g.obj(b).zone, Zone::Graveyard);
     assert_eq!(g.obj(untapped).zone, Zone::Battlefield);
+}
+
+#[test]
+fn scour_for_scrap_finds_returns_or_both() {
+    for m in 0..3u8 {
+        let mut g = game2();
+        let top = g.add_card(0, cid("Ornithopter"), Zone::Library);
+        let old = graveyard(&mut g, 0, "Sol Ring");
+        let bear = graveyard(&mut g, 0, "Grizzly Bears");
+        let c = hand(&mut g, 0, "Scour for Scrap");
+        act(&mut g, Action::CastModal(c, m));
+        assert!(!object_targets(&g).contains(&bear), "artifact cards only");
+        run(&mut g, |g: &Game| {
+            [Action::Target(Target::Object(old)), Action::Pick(top)]
+                .into_iter()
+                .find(|&a| legal(g, a))
+                .unwrap_or_else(|| first(g))
+        });
+        assert_eq!(g.obj(top).zone == Zone::Hand, m != 1, "mode {m}");
+        assert_eq!(g.obj(old).zone == Zone::Hand, m != 0, "mode {m}");
+    }
+}
+
+#[test]
+fn dubious_delicacy_shrinks_feeds_or_poisons() {
+    let mut g = game2();
+    let b = put(&mut g, 1, "Serra Angel");
+    let c = cast_at(&mut g, "Dubious Delicacy", vec![Target::Object(b)]);
+    assert_eq!((g.power(b), g.toughness(b)), (1, 1));
+    assert!(g.has_subtype(c, "Food"));
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![43, 40]);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    let mut g = four();
+    let c = put(&mut g, 0, "Dubious Delicacy");
+    act(&mut g, Action::Activate(c, 1));
+    assert_eq!(player_targets(&g), vec![1, 2, 3], "an opponent");
+    run(&mut g, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), vec![40, 40, 37, 40]);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn exosuit_savior_returns_another_permanent_of_yours() {
+    let mut g = game2();
+    let m = put(&mut g, 0, "Manalith");
+    let theirs = put(&mut g, 1, "Manalith");
+    let c = hand(&mut g, 0, "Exosuit Savior");
+    let mut offered = vec![];
+    cast_with(&mut g, c, |g: &Game| {
+        offered = object_targets(g);
+        assert!(legal(g, Action::No), "up to one");
+        Action::Target(Target::Object(m))
+    });
+    assert!(!offered.contains(&c) && !offered.contains(&theirs));
+    assert_eq!(g.obj(m).zone, Zone::Hand);
+}
+
+#[test]
+fn illvoi_light_jammer_attaches_and_gives_hexproof_for_a_turn() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = cast_at(&mut g, "Illvoi Light Jammer", vec![Target::Object(b)]);
+    assert_eq!((g.power(b), g.toughness(b)), (3, 4));
+    assert!(g.keywords(b).has(Keywords::HEXPROOF));
+    play_to_turn(&mut g, 4);
+    assert!(!g.keywords(b).has(Keywords::HEXPROOF));
+    assert_eq!(g.toughness(b), 4);
+    assert!(g.obj(c).attached_to.is_some());
+}
+
+#[test]
+fn sinister_cryologist_shrinks_and_warps() {
+    let mut g = game2();
+    let a = put(&mut g, 1, "Serra Angel");
+    let c = hand(&mut g, 0, "Sinister Cryologist");
+    act(&mut g, Action::CastAlternative(c));
+    run(&mut g, pick(vec![Target::Object(a)]));
+    assert_eq!((g.power(a), g.toughness(a)), (1, 4));
+    assert_eq!(
+        g.permanents(0).filter(|&x| g.obj(x).tapped).count(),
+        1,
+        "warp {{U}}"
+    );
+    play_to_turn(&mut g, 4);
+    assert_eq!(g.obj(c).zone, Zone::Exile);
+    play_to_turn(&mut g, 5);
+    act(&mut g, Action::Cast(c));
+    run(&mut g, pick(vec![Target::Object(a)]));
+    play_to_turn(&mut g, 7);
+    assert_eq!(
+        g.obj(c).zone,
+        Zone::Battlefield,
+        "cast for its mana cost, it stays"
+    );
+}
+
+#[test]
+fn gravblade_heavy_wants_an_artifact() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Gravblade Heavy");
+    put(&mut g, 1, "Manalith");
+    assert_eq!(g.power(h), 3);
+    assert!(!g.keywords(h).has(Keywords::DEATHTOUCH));
+    put(&mut g, 0, "Manalith");
+    assert_eq!((g.power(h), g.toughness(h)), (4, 4));
+    assert!(g.keywords(h).has(Keywords::DEATHTOUCH));
 }

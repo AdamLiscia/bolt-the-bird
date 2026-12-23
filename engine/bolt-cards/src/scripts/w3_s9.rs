@@ -272,6 +272,77 @@ pub fn script(name: &str) -> Option<Script> {
                 );
             },
         ),
+        // "One or both" as Soul Manipulation.
+        "Scour for Scrap" => s(
+            &[
+                "Choose one or both —",
+                "• Search your library for an artifact card, reveal it, put it into your hand, then shuffle.",
+                "• Return target artifact card from your graveyard to your hand.",
+            ],
+            |d, _| {
+                let card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+                let find = search(SearchFor::Artifact, SearchTo::Hand);
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![], vec![find]),
+                        Ability::new(vec![card], vec![Effect::Bounce(0)]),
+                        Ability::new(vec![card], vec![find, Effect::Bounce(0)]),
+                    ],
+                );
+            },
+        ),
+        "Dubious Delicacy" => s(
+            &[
+                "When this artifact enters, up to one target creature gets -3/-3 until end of turn.",
+                "{2}, {T}, Sacrifice this artifact: You gain 3 life.",
+                "{2}, {T}, Sacrifice this artifact: Target opponent loses 3 life.",
+            ],
+            |d, _| {
+                let shrink = Effect::Pump { slot: 0, power: -3, toughness: -3 };
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![CREATURE], vec![shrink]) });
+                let n = activated(d, "{2}", true, vec![], vec![Effect::GainLife { who: Who::You, n: 3 }]);
+                d.activated[n].sacrifice_self = true;
+                let opponent = Filter::PLAYER.controlled_by(Controller::Opponent);
+                let lose = Effect::LoseLife { who: Who::TargetPlayer(0), n: 3 };
+                let n = activated(d, "{2}", true, vec![opponent], vec![lose]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
+        // As Mischievous Pup.
+        "Exosuit Savior" => s(
+            &["When this creature enters, return up to one other target permanent you control to its owner's hand."],
+            |d, _| {
+                let yours = Filter { players: false, creatures: false, planeswalkers: false, any_permanent: true, other: true, controller: Controller::You, ..Filter::ANY };
+                d.triggers.push(Trigger { when: When::Enters, ability: up_to(vec![yours], vec![Effect::Bounce(0)]) });
+            },
+        ),
+        "Illvoi Light Jammer" => s(
+            &[
+                "When this Equipment enters, attach it to target creature you control. That creature gains hexproof until end of turn.",
+                "Equipped creature gets +1/+2.",
+                "Equip {3}",
+            ],
+            |d, _| {
+                let effects = vec![Effect::Attach { slot: 0 }, Effect::Grant { slot: 0, keywords: Keywords::HEXPROOF }];
+                on(d, When::Enters, vec![YOUR_CREATURE], effects);
+                attached(d, false, 1, 2, Keywords::NONE);
+                equip(d, "{3}");
+            },
+        ),
+        "Sinister Cryologist" => s(
+            &["When this creature enters, target creature an opponent controls gets -3/-0 until end of turn.", "Warp {U}"],
+            |d, _| {
+                on(d, When::Enters, vec![OPP_CREATURE], vec![Effect::Pump { slot: 0, power: -3, toughness: 0 }]);
+                d.warp = ManaCost::parse("{U}");
+            },
+        ),
+        "Gravblade Heavy" => s(&["As long as you control an artifact, this creature gets +1/+0 and has deathtouch."], |d, _| {
+            static_on(d, Scope::This, false, Keywords::DEATHTOUCH);
+            let st = d.statics.last_mut().expect("just added");
+            st.power = 1;
+            st.condition = Some(StaticCondition::ControlArtifactsAtLeast(1));
+        }),
         _ => None,
     }
 }
@@ -306,4 +377,10 @@ pub const W3_S9_SCRIPTED: &[&str] = &[
     "Lurking Lizards",
     "Steel Wrecking Ball",
     "Reroute Systems",
+    "Scour for Scrap",
+    "Dubious Delicacy",
+    "Exosuit Savior",
+    "Illvoi Light Jammer",
+    "Sinister Cryologist",
+    "Gravblade Heavy",
 ];
