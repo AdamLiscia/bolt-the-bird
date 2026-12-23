@@ -1190,6 +1190,57 @@ fn ulalek_from_the_command_zone() {
     }
 }
 
+// ---------------------------------------------------------------- other modal double-faced commanders
+
+/// (The commander, its back face, what the back costs.)
+const MODAL_COMMANDERS: [(&str, &str, usize); 4] = [
+    (
+        "Birgi, God of Storytelling // Harnfel, Horn of Bounty",
+        "Harnfel, Horn of Bounty",
+        5,
+    ),
+    ("Egon, God of Death // Throne of Death", "Throne of Death", 1),
+    (
+        "Halvar, God of Battle // Sword of the Realms",
+        "Sword of the Realms",
+        2,
+    ),
+    (
+        "Tergrid, God of Fright // Tergrid's Lantern",
+        "Tergrid's Lantern",
+        4,
+    ),
+];
+
+#[test]
+fn modal_commanders_are_cast_from_the_command_zone_as_either_face() {
+    for n in [2, 4] {
+        for (name, back, mana) in MODAL_COMMANDERS {
+            let (mut g, c) = cast_twice(n, name, |c| Action::CastModal(c, 1), mana);
+            assert_eq!(g.def_of(c).name, back);
+            g.move_card(c, Zone::Graveyard);
+            assert_eq!((zone(&g, c), &g.def_of(c).name[..]), (Zone::Command, name));
+            leave_each(&mut g, 0, 5);
+            assert!(can(&g, Action::Cast(c)), "the front face too");
+        }
+    }
+}
+
+#[test]
+fn a_modal_commanders_back_keeps_its_timing_and_owner() {
+    for (name, _, _) in MODAL_COMMANDERS {
+        let mut g = game_led_by(4, 5, name);
+        let (mine, other) = (g.commanders[0].unwrap(), g.commanders[2].unwrap());
+        assert!(can(&g, Action::CastModal(mine, 1)));
+        assert!(!can(&g, Action::CastModal(other, 1)), "player 2's");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        act(&mut g, Action::Cast(bolt));
+        act(&mut g, Action::Target(Target::Player(1)));
+        assert_eq!(g.pending, Pending::Priority(0));
+        assert!(!can(&g, Action::CastModal(mine, 1)), "sorcery timing");
+    }
+}
+
 // ---------------------------------------------------------------- existing cards unchanged
 
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
