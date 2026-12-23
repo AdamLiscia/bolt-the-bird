@@ -453,6 +453,56 @@ impl Game {
         made
     }
 
+    /// The copiable values of the permanent `id`, for a token made later (game/w4c_fill3.rs).
+    pub(super) fn w4cf3_values(&mut self, id: ObjId) -> super::w4c_fill3::W4cFill3Values {
+        let (def, form) = self.w3cc_copy_of(id, false, false, None, None);
+        let o = self.obj(id);
+        super::w4c_fill3::W4cFill3Values {
+            def,
+            form,
+            back: o.transformed && !self.defs[def].modal_back,
+            sacrifice: o.sacrifice_when_targeted == Some(o.zcc),
+            upkeep: o.upkeep_copy_token == Some(o.zcc),
+        }
+    }
+
+    /// Token copies with these values for `p`, doubled like any token (game/w4c_fill3.rs).
+    pub(super) fn w4cf3_token_copies(
+        &mut self,
+        p: PlayerId,
+        v: super::w4c_fill3::W4cFill3Values,
+    ) -> Vec<ObjId> {
+        if self.mirrormind_crown_creature(p).is_some() {
+            self.mirrormind_used[p] = self.turn; // a token copy is a token creation too
+        }
+        let creature = match v.form {
+            0 => self.defs[v.def].types.creature,
+            n => self.w3cc_form_def(n).types.creature,
+        };
+        let times = self.token_doubling(p) * self.creature_token_tripling(p, creature);
+        let mut made = Vec::new();
+        for _ in 0..times {
+            if self.is_over() {
+                break; // a loop cap ended the game
+            }
+            let id = self.add_card(p, v.def, Zone::Hand);
+            let o = self.obj_mut(id);
+            o.copy_token = true;
+            o.w3cc.form = v.form;
+            o.transformed = v.back;
+            self.move_to(id, Zone::Battlefield);
+            if self.obj(id).zone == Zone::Battlefield {
+                self.resync_static_source(id);
+                let o = self.obj_mut(id);
+                let zcc = o.zcc;
+                o.sacrifice_when_targeted = v.sacrifice.then_some(zcc);
+                o.upkeep_copy_token = v.upkeep.then_some(zcc);
+                made.push(id);
+            }
+        }
+        made
+    }
+
     /// The objects `w` means.
     fn w3cc_objs(&self, item: &StackItem, legal: &[bool], w: W3cObjs) -> Vec<ObjId> {
         let p = item.controller;

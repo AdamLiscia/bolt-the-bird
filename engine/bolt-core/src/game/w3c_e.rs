@@ -88,6 +88,8 @@ pub enum W3cECards {
     CreatureNotFromBattlefieldThisTurn,
     /// A card milled this turn (put into the graveyard from a library).
     MilledThisTurn,
+    /// Lane fill3: an Elemental permanent card that isn't a land (game/w4c_fill3.rs).
+    W4cFill3ElementalPermanentSpell,
 }
 
 /// A permission for an exiled card.
@@ -167,6 +169,8 @@ pub enum W3cEFrom {
     ThisCard,
     /// Cards exiled with the permanent the way is printed on (`Game::exiled_with`).
     ExiledWith,
+    /// Lane fill3: your hand, for the evoke cost the source gives (game/w4c_fill3.rs).
+    W4cFill3HandEvoke,
 }
 
 /// How often a way can be used.
@@ -732,6 +736,9 @@ impl Game {
                 t.creature && o.graveyard_turn == self.turn && !o.graveyard_from_battlefield
             }
             W3cECards::MilledThisTurn => o.milled_turn == self.turn,
+            W3cECards::W4cFill3ElementalPermanentSpell => {
+                t.is_permanent() && !t.land && self.has_subtype(c, "Elemental")
+            }
         }
     }
 
@@ -986,6 +993,7 @@ impl Game {
                 .collect(),
             (None, W3cEFrom::ExiledWith) => r.src.map_or_else(Vec::new, |s| self.w3ce_exiled_with(s)),
             (None, W3cEFrom::YourGraveyard | W3cEFrom::ThisCard) => self.players[p].graveyard.clone(),
+            (None, W3cEFrom::W4cFill3HandEvoke) => self.players[p].hand.clone(),
         };
         cards
             .into_iter()
@@ -1111,6 +1119,9 @@ impl Game {
         discard: &[ObjId],
         a: &Action,
     ) -> bool {
+        if way.from == W3cEFrom::W4cFill3HandEvoke && !self.w4cf3_evoke_allows(a) {
+            return false; // Ashling (game/w4c_fill3.rs)
+        }
         match *a {
             Action::CastAlternative(_) => !way.alternative && !way.life_for_mana,
             Action::CastX(_, x) => x == 0 || !way.life_for_mana,
@@ -1386,6 +1397,9 @@ impl Game {
 
     /// A limited way is used up.
     fn w3ce_note_use(&mut self, u: &Use) {
+        if u.from.way.from == W3cEFrom::W4cFill3HandEvoke {
+            self.w4cf3_evoked(u.card, u.zcc); // Ashling (game/w4c_fill3.rs)
+        }
         if u.from.single {
             self.w3ce.turn_ways.retain(|e| e.1 != u.from.n);
         } else if let (Some((x, z)), false) = (u.from.src, u.from.way.once == W3cEOnce::AnyTime) {
@@ -2223,6 +2237,15 @@ impl Game {
             self.w3ce_link(source, card);
             self.w3ce_face_down(p, card);
         }
+    }
+}
+
+/// What game/w4c_fill3.rs (push 4, lane fill3) needs of this lane's private state.
+impl Game {
+    /// Whether `c` is priced now for an evoke cost Ashling gives it.
+    pub(super) fn w4cf3_evoking(&self, c: ObjId) -> bool {
+        self.w3ce_way_of(c)
+            .is_some_and(|w| w.from == W3cEFrom::W4cFill3HandEvoke)
     }
 }
 

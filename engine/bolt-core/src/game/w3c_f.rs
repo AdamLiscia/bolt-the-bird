@@ -1743,6 +1743,11 @@ impl Game {
         });
     }
 
+    /// The same, for lane fill3 (game/w4c_fill3.rs).
+    pub(super) fn w4cf3_push_trigger(&mut self, source: ObjId, controller: PlayerId, ability: Ability) {
+        self.w3cf_push_trigger(source, controller, ability);
+    }
+
     /// `id` entered the battlefield (its enters triggers are being gathered).
     pub(super) fn w3cf_entered(&mut self, id: ObjId) {
         let o = self.obj(id);
