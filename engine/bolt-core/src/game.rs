@@ -8589,6 +8589,11 @@ impl Game {
 
     fn move_to(&mut self, id: ObjId, to: Zone) {
         self.work();
+        let id = if self.w4cmut.on && to == Zone::Command {
+            self.w4cmut_to_command(id) // the commander of a merged permanent's cards (game/w4c_mutate.rs)
+        } else {
+            id
+        };
         if (self.oa.exiling.is_some() || !self.oa.found.is_empty()) && self.oa_redirect(id, to) {
             return; // Opposition Agent: a found card is exiled instead (game/oa.rs)
         }
@@ -8734,6 +8739,8 @@ impl Game {
             && matches!(to, Zone::Graveyard | Zone::Exile | Zone::Hand | Zone::Library)
             && !choose_later
             && !(from == Zone::Command && to == Zone::Hand)
+            // Only that card of a merged permanent (game/w4c_mutate.rs).
+            && !(self.w4cmut.on && from == Zone::Battlefield && self.w4cmut_commander_apart(id))
         {
             to = Zone::Command;
         }

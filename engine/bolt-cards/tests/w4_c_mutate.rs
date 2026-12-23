@@ -985,8 +985,13 @@ fn a_commander_mutated_onto_stays_itself_and_each_card_goes_its_own_way() {
         mutate(&mut g, gem, cmd, true);
         assert!(g.is_commander(cmd) && g.def_of(cmd).name == GEM);
         cast_at_yes(&mut g, "Swords to Plowshares", cmd);
-        assert_eq!((g.obj(cmd).zone, g.obj(gem).zone), (Zone::Command, Zone::Exile));
-        assert_eq!(g.def_of(cmd).name, "Nethroi, Apex of Death");
+        assert_eq!(cards_in(&g, 0, Zone::Command), vec!["Nethroi, Apex of Death"]);
+        assert_eq!(cards_in(&g, 0, Zone::Exile), vec![GEM]);
+        // Which of the two ids is the commander is the engine's business; it's the one in the command zone.
+        let commander = g.commanders[0].unwrap();
+        assert!([cmd, gem].contains(&commander));
+        assert_eq!(g.obj(commander).zone, Zone::Command);
+        assert_eq!(g.def_of(commander).name, "Nethroi, Apex of Death");
         g.check_invariants().unwrap();
     }
 }
@@ -1643,6 +1648,154 @@ fn attachments_and_exile_links_follow_a_permanent_that_became_a_commander() {
     assert_eq!(cards_in(&g, 0, Zone::Exile), Vec::<String>::new());
     assert_eq!(named(&g, 0, BEAR).len(), 1);
     g.check_invariants().unwrap();
+}
+
+const NETHROI: &str = "Nethroi, Apex of Death";
+
+/// The given targets in order of preference, else yes, else the first legal action.
+fn yes_at(want: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&x| Action::Target(obj(x)))
+            .chain([Action::Yes])
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+fn cast_yes(g: &mut Game, name: &str, target: ObjId) -> ObjId {
+    untap_lands(g, 0);
+    let c = hand(g, 0, name);
+    cast_with(g, c, yes_at(vec![target]));
+    g.check_invariants().unwrap();
+    c
+}
+
+/// Seat 0's commander Nethroi merged with another card: Nethroi mutated onto Grizzly Bears, or Gemrazer
+/// onto Nethroi. The permanent, and the other card's name. With `choice`, the owner is asked whether it
+/// goes to the command zone (and says yes in `yes_at`); without, it goes there at once.
+fn merged_with_commander(choice: bool, joins: bool) -> (Game, ObjId, &'static str) {
+    let (mut g, cmd) = game_commander(4, NETHROI);
+    g.commander_choice = choice;
+    if joins {
+        let bear = put(&mut g, 0, BEAR);
+        mutate(&mut g, cmd, bear, true);
+        (g, bear, BEAR)
+    } else {
+        act(&mut g, Action::Cast(cmd));
+        settle(&mut g);
+        let gem = hand(&mut g, 0, GEM);
+        mutate(&mut g, gem, cmd, true);
+        (g, cmd, GEM)
+    }
+}
+
+const WITH_COMMANDER: [(bool, bool); 4] = [(false, false), (false, true), (true, false), (true, true)];
+
+/// CR 731.3c: what exiled the permanent until it leaves returns every card still there. The commander went
+/// to the command zone, whichever of the two it was.
+#[test]
+fn exiled_until_something_leaves_with_a_commander_in_it() {
+    let exilers = [
+        "Oblivion Ring",
+        "Journey to Nowhere",
+        "Fiend Hunter",
+        "All-Fates Stalker",
+        "Phantom Steed",
+    ];
+    for name in exilers {
+        for (choice, joins) in WITH_COMMANDER {
+            let what = format!("{name}, asked {choice}, commander mutates {joins}");
+            let (mut g, host, other) = merged_with_commander(choice, joins);
+            let exiler = cast_yes(&mut g, name, host);
+            assert_eq!(cards_in(&g, 0, Zone::Exile), vec![other], "{what}");
+            assert_eq!(cards_in(&g, 0, Zone::Command), vec![NETHROI], "{what}");
+            g.move_card(exiler, Zone::Graveyard);
+            run(&mut g, yes_at(vec![]));
+            assert_eq!(cards_in(&g, 0, Zone::Exile), Vec::<String>::new(), "{what}");
+            assert_eq!(cards_in(&g, 0, Zone::Command), vec![NETHROI], "{what}");
+            assert_eq!(named(&g, 0, other).len(), 1, "{what}");
+            g.check_invariants().unwrap();
+        }
+        // Without a commander: both.
+        let mut g = game2();
+        let bear = put(&mut g, 0, BEAR);
+        let gem = hand(&mut g, 0, GEM);
+        mutate(&mut g, gem, bear, true);
+        let exiler = cast_yes(&mut g, name, bear);
+        assert_eq!(cards_in(&g, 0, Zone::Exile), both(BEAR, GEM), "{name}");
+        g.move_card(exiler, Zone::Graveyard);
+        run(&mut g, yes_at(vec![]));
+        assert_eq!(
+            (named(&g, 0, BEAR), named(&g, 0, GEM)),
+            (vec![bear], vec![gem]),
+            "{name}"
+        );
+        g.check_invariants().unwrap();
+    }
+}
+
+#[test]
+fn blinked_with_a_commander_in_it() {
+    for (choice, joins) in WITH_COMMANDER {
+        let what = format!("asked {choice}, commander mutates {joins}");
+        // At once: before anyone is asked about the command zone, so the commander returns too.
+        let (mut g, host, other) = merged_with_commander(choice, joins);
+        cast_yes(&mut g, "Cloudshift", host);
+        assert_eq!(cards_in(&g, 0, Zone::Exile), Vec::<String>::new(), "{what}");
+        assert_eq!(named(&g, 0, other).len(), 1, "{what}");
+        assert_eq!(named(&g, 0, NETHROI).len(), usize::from(choice), "{what}");
+        assert_eq!(
+            cards_in(&g, 0, Zone::Command).len(),
+            usize::from(!choice),
+            "{what}"
+        );
+        // At the next end step: the commander has gone.
+        for name in ["Flickerwisp", "Ghostway"] {
+            let (mut g, host, other) = merged_with_commander(choice, joins);
+            cast_yes(&mut g, name, host);
+            assert_eq!(cards_in(&g, 0, Zone::Exile), vec![other], "{name}, {what}");
+            assert_eq!(cards_in(&g, 0, Zone::Command), vec![NETHROI], "{name}, {what}");
+            play_to(&mut g, 4, 1);
+            assert_eq!(
+                cards_in(&g, 0, Zone::Exile),
+                Vec::<String>::new(),
+                "{name}, {what}"
+            );
+            assert_eq!(named(&g, 0, other).len(), 1, "{name}, {what}");
+            g.check_invariants().unwrap();
+        }
+    }
+}
+
+/// "When this creature dies, return it": every card that's still in the graveyard.
+#[test]
+fn a_granted_return_finds_every_card_of_a_permanent_that_died() {
+    for name in ["Feign Death", "Undying Malice", "Kaya's Ghostform"] {
+        let counters = i32::from(name != "Kaya's Ghostform");
+        let mut g = game2();
+        let bear = put(&mut g, 0, BEAR);
+        let gem = hand(&mut g, 0, GEM);
+        mutate(&mut g, gem, bear, true);
+        cast_yes(&mut g, name, bear);
+        cast_yes(&mut g, "Murder", bear);
+        for c in [bear, gem] {
+            let o = g.obj(c);
+            assert_eq!((o.zone, o.counters), (Zone::Battlefield, counters), "{name}");
+        }
+        for (choice, joins) in WITH_COMMANDER {
+            let what = format!("{name}, asked {choice}, commander mutates {joins}");
+            let (mut g, host, other) = merged_with_commander(choice, joins);
+            cast_yes(&mut g, name, host);
+            cast_yes(&mut g, "Murder", host);
+            assert_eq!(cards_in(&g, 0, Zone::Command), vec![NETHROI], "{what}");
+            let back = named(&g, 0, other);
+            assert_eq!(back.len(), 1, "{what}");
+            assert_eq!(g.obj(back[0]).counters, counters, "{what}");
+            g.check_invariants().unwrap();
+        }
+    }
 }
 
 // ---- The same seed is the same game ----

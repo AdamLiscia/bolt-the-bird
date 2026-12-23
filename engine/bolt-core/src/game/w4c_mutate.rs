@@ -16,7 +16,10 @@
 //!
 //! **Commanders and tokens.** As it mutates, the object on the battlefield takes the card identity that
 //! matters: a commander's if there's one among the two, else a real card's rather than a token's. So
-//! `is_commander`, commander damage and the command-zone choice need no other hook.
+//! `is_commander`, commander damage and the command-zone choice need no other hook. Only the commander
+//! card goes to the command zone, so there the two swap ([`Game::w4cmut_commander_apart`],
+//! [`Game::w4cmut_to_command`]): the id an effect exiled or killed stays with a card that's still there, and
+//! whatever is to return it does.
 //!
 //! **Finding it again** (CR 731.3c). An effect that exiles or kills the permanent and then finds "that
 //! card" finds all of them: [`Game::w4cmut_follow`] moves the rest along with the first, and
@@ -211,6 +214,9 @@ pub(super) struct Apart {
     modifiers: usize,
     /// Someone may play these cards: a land played from there is just that land.
     playable: bool,
+    /// Triggers that got the permanent as their target as it left, without choosing one ("when this
+    /// creature dies, return it"): (source, trigger).
+    given: Vec<(ObjId, usize)>,
 }
 
 /// The cards of a merged permanent just put into a library, top first.
@@ -717,9 +723,28 @@ impl Game {
         if !commander && !(host_token && !self.is_token(part)) {
             return;
         }
-        // `part` is another card from here on: nothing that remembered the one it was (exiled with a
-        // permanent, then cast from there) may find it. Lists with a zone-change count can't, as
-        // `part` has just changed zones (CR 400.7); neither can its spell's targets on the stack.
+        self.w4cmut_exchange(i, part);
+    }
+
+    /// The host of pile `i` and `part`, one of the cards in it, become each other's card.
+    fn w4cmut_exchange(&mut self, i: usize, part: ObjId) {
+        self.w4cmut_forget(part);
+        let host = self.w4cmut.piles[i].host;
+        let own = self.obj(part).def;
+        // A melded permanent's own card is in lane X's list (game/lp_x.rs).
+        let was = match self.lpx.melded.iter_mut().find(|m| m.host == host) {
+            Some(m) => std::mem::replace(&mut m.host_def, own),
+            None => std::mem::replace(&mut self.w4cmut.piles[i].home, own),
+        };
+        self.obj_mut(part).def = was;
+        self.w4cmut_keep_abilities(part, self.obj(part).zcc, own);
+        self.w4cmut_swap_status(host, part);
+    }
+
+    /// `part` is another card from here on: nothing that remembered the one it was (exiled with a
+    /// permanent, then cast from there) may find it. Lists with a zone-change count can't, as `part` has
+    /// just changed zones (CR 400.7) or does next; neither can its spell's targets on the stack.
+    fn w4cmut_forget(&mut self, part: ObjId) {
         self.links.retain(|l| l.2 != part);
         self.hand_links.retain(|l| l.2 != part);
         for o in &mut self.objects {
@@ -727,32 +752,90 @@ impl Game {
                 o.linked_card = None;
             }
         }
-        let own = self.obj(part).def;
-        // A melded permanent's own card is in lane X's list (game/lp_x.rs).
-        let was = match self.lpx.melded.iter_mut().find(|m| m.host == host) {
-            Some(m) => std::mem::replace(&mut m.host_def, own),
-            None => std::mem::replace(&mut self.w4cmut.piles[i].home, own),
+    }
+
+    /// What belongs to the card and not to the object, besides its definition: being a commander, what
+    /// it has cost and dealt as one, being a token.
+    fn w4cmut_swap_status(&mut self, a: ObjId, b: ObjId) {
+        let status = |o: &Object| {
+            (
+                o.copy_token,
+                o.command_zone_casts,
+                o.commander_tax,
+                o.commander_choice_pending,
+            )
         };
-        let (h, p) = (self.obj(host), self.obj(part));
-        let host_has = (h.copy_token, h.command_zone_casts, h.commander_tax);
-        let part_has = (p.copy_token, p.command_zone_casts, p.commander_tax);
-        let o = self.obj_mut(part);
-        o.def = was;
-        (o.copy_token, o.command_zone_casts, o.commander_tax) = host_has;
-        let o = self.obj_mut(host);
-        (o.copy_token, o.command_zone_casts, o.commander_tax) = part_has;
-        if commander {
-            for c in self.commanders.iter_mut().chain(self.partners.iter_mut()) {
-                if *c == Some(part) {
-                    *c = Some(host);
-                }
-            }
-            for e in &mut self.commander_damage_from {
-                if e.0 == part {
-                    e.0 = host;
-                }
-            }
+        let (of_a, of_b) = (status(self.obj(a)), status(self.obj(b)));
+        for (id, new) in [(a, of_b), (b, of_a)] {
+            let o = self.obj_mut(id);
+            (
+                o.copy_token,
+                o.command_zone_casts,
+                o.commander_tax,
+                o.commander_choice_pending,
+            ) = new;
         }
+        let swap = |x: &mut ObjId| {
+            if *x == a {
+                *x = b;
+            } else if *x == b {
+                *x = a;
+            }
+        };
+        let all = self.commanders.iter_mut().chain(self.partners.iter_mut());
+        for c in all.flatten() {
+            swap(c);
+        }
+        for e in &mut self.commander_damage_from {
+            swap(&mut e.0);
+        }
+    }
+
+    // ---- To the command zone -----------------------------------------------------------------
+
+    /// `move_to`'s hook: `id`, a commander, would go to the command zone instead of where it's headed. If
+    /// it's a merged permanent with another card in it, true: the permanent goes on as that card, and the
+    /// commander, now one of the cards under it, goes its own way (CR 731.3, 903.9).
+    pub(super) fn w4cmut_commander_apart(&mut self, id: ObjId) -> bool {
+        let Some(i) = self.w4cmut_pile(id) else {
+            return false;
+        };
+        let mut others = self.w4cmut.piles[i].others.iter().copied();
+        let Some(part) = others.find(|&c| !self.is_token(c) && !self.is_commander(c)) else {
+            return false;
+        };
+        self.w4cmut_exchange(i, part);
+        true
+    }
+
+    /// `move_to`'s hook: `id` goes to the command zone. If it's a commander that left the battlefield as a
+    /// merged permanent and another of its cards is still with it, `id` stays there as that card, and the
+    /// commander is the id returned: whatever is waiting to return `id` still finds a card (CR 731.3c).
+    pub(super) fn w4cmut_to_command(&mut self, id: ObjId) -> ObjId {
+        let (zone, zcc) = (self.obj(id).zone, self.obj(id).zcc);
+        let mut apart = self.w4cmut.apart.iter();
+        let Some(i) = apart.position(|a| a.host == id && a.zcc == zcc) else {
+            return id;
+        };
+        let here = |&(c, z): &(ObjId, u32)| self.obj(c).zcc == z && self.obj(c).zone == zone;
+        let Some(k) = self.w4cmut.apart[i].others.iter().position(here) else {
+            return id;
+        };
+        if !self.is_commander(id) {
+            return id;
+        }
+        let (part, z) = self.w4cmut.apart[i].others.remove(k);
+        if self.w4cmut.apart[i].others.is_empty() {
+            self.w4cmut.apart.remove(i);
+        }
+        self.w4cmut_forget(part);
+        let (was, own) = (self.obj(id).def, self.obj(part).def);
+        self.obj_mut(id).def = own;
+        self.obj_mut(part).def = was;
+        self.w4cmut_keep_abilities(id, zcc, was);
+        self.w4cmut_keep_abilities(part, z, own);
+        self.w4cmut_swap_status(id, part);
+        part
     }
 
     // ---- Leaving the battlefield -------------------------------------------------------------
@@ -810,6 +893,15 @@ impl Game {
             self.w4cmut_into_library(id, &cards, shuffle);
             return;
         }
+        // Nobody has chosen targets since it left: a trigger that has it as one was given it.
+        let it = Chosen::Object(id, zcc);
+        let given = self.triggered.iter().filter(|t| t.targets.contains(&it));
+        let given: Vec<(ObjId, usize)> = given
+            .filter_map(|t| match t.kind {
+                StackKind::Trigger(n) => Some((t.source, n)),
+                _ => None,
+            })
+            .collect();
         let mut others = Vec::new();
         for c in cards {
             self.move_to(c, to);
@@ -821,7 +913,7 @@ impl Game {
             }
         }
         if self.obj(id).zone == to && matches!(to, Zone::Graveyard | Zone::Exile) {
-            self.w4cmut_apart(id, others);
+            self.w4cmut_apart(id, others, given);
         }
     }
 
@@ -937,7 +1029,7 @@ impl Game {
 
     // ---- Finding every card (CR 731.3c) --------------------------------------------------------
 
-    fn w4cmut_apart(&mut self, host: ObjId, others: Vec<(ObjId, u32)>) {
+    fn w4cmut_apart(&mut self, host: ObjId, others: Vec<(ObjId, u32)>, given: Vec<(ObjId, usize)>) {
         if others.is_empty() {
             return;
         }
@@ -949,6 +1041,7 @@ impl Game {
             seen: Some(Box::new(o)),
             modifiers: 0,
             playable: false,
+            given,
         });
     }
 
@@ -975,19 +1068,15 @@ impl Game {
         if others.is_empty() {
             return;
         }
-        if to == Zone::Command {
-            self.w4cmut_hand_over(id, was, others); // the commander went; the rest may still return
-            return;
-        }
         if !matches!(
             to,
             Zone::Battlefield | Zone::Hand | Zone::Graveyard | Zone::Library
         ) {
-            return; // cast from there: one card
+            return; // cast from there: one card; to the command zone: see `w4cmut_to_command`
         }
         let found = match self.resolving.as_ref().map(|r| &r.item) {
-            // The card itself was the target: only it moves.
-            Some(it) if it.targets.contains(&Chosen::Object(id, was)) => false,
+            // The card itself was chosen as the target: only it moves.
+            Some(it) if self.w4cmut_chose(it, &a, was) => false,
             // From a graveyard, only what looked for the permanent that died: its own abilities, those
             // that triggered for it, and effects that targeted it on the battlefield.
             Some(it) if from == Zone::Graveyard => {
@@ -1016,46 +1105,19 @@ impl Game {
                 moved.push((c, self.obj(c).zcc));
             }
         }
-        self.w4cmut_apart(id, moved);
+        self.w4cmut_apart(id, moved, Vec::new());
     }
 
-    /// The host became a commander in the command zone; what was waiting to return it returns the
-    /// others.
-    fn w4cmut_hand_over(&mut self, id: ObjId, was: u32, others: Vec<(ObjId, u32)>) {
-        let (heir, z) = others[0];
-        let mut lost = false;
-        for e in &mut self.links {
-            if e.2 == id {
-                e.2 = heir;
-                lost = true;
-            }
-        }
-        for e in &mut self.delayed_returns {
-            if (e.0, e.1) == (id, was) {
-                (e.0, e.1) = (heir, z);
-                lost = true;
-            }
-        }
-        for e in &mut self.delayed_returns_yours {
-            if (e.0, e.1) == (id, was) {
-                (e.0, e.1) = (heir, z);
-                lost = true;
-            }
-        }
-        for list in [
-            &mut self.delayed_returns_tapped,
-            &mut self.delayed_returns_plus_counter,
-        ] {
-            for e in list.iter_mut() {
-                if *e == (id, was) {
-                    *e = (heir, z);
-                    lost = true;
-                }
-            }
-        }
-        if lost {
-            self.w4cmut_apart(heir, others[1..].to_vec());
-        }
+    /// Whether `it` has the card of `a` as a target it chose where it is now (`zcc`), not one its trigger
+    /// was given ("return it").
+    fn w4cmut_chose(&self, it: &StackItem, a: &Apart, zcc: u32) -> bool {
+        let given = matches!(it.kind, StackKind::Trigger(n) if a.given.contains(&(it.source, n)));
+        let slots = &self.ability_of(it).targets;
+        let mut targets = it.targets.iter().enumerate();
+        !given
+            && targets.any(|(i, &t)| {
+                t == Chosen::Object(a.host, zcc) && !slots.get(i).is_some_and(|f| f.triggering)
+            })
     }
 
     /// Gives the other cards what the effect gave the first one since the last look: tapped, counters,
@@ -2265,6 +2327,7 @@ mod tests {
     #[test]
     fn abilities_already_made_stay_their_own_when_the_identity_moves() {
         let mut g = game();
+        g.commander_choice = true; // it stays where it went until its owner chooses
         let host = put(&mut g, 0, HOST);
         // A trigger of `Host`'s on the stack, and one it delayed.
         g.push_item(StackItem {
@@ -2294,8 +2357,42 @@ mod tests {
     }
 
     #[test]
+    fn the_id_of_a_permanent_stays_with_the_card_that_does_not_go_to_the_command_zone() {
+        for choice in [true, false] {
+            for host_def in [HOST, OTHER] {
+                let mut g = game();
+                g.commander_choice = choice;
+                let host = put(&mut g, 0, host_def);
+                let commander = g.add_card(0, MUT, Zone::Stack);
+                g.commanders[0] = Some(commander);
+                merge(&mut g, host, commander, true);
+                g.commander_damage_from.push((host, 1, 4));
+                g.delayed_next_upkeep.push((host, 0, 0, 3));
+                let ability = g.def_of(host).triggers[0].ability.clone();
+                g.move_to(host, Zone::Exile);
+                let zcc = g.obj(host).zcc;
+                if choice {
+                    assert_eq!(g.obj(commander).zone, Zone::Exile);
+                    g.move_to(host, Zone::Command);
+                }
+                assert_eq!((g.obj(host).zone, g.obj(host).zcc), (Zone::Exile, zcc));
+                assert_eq!(g.obj(commander).zone, Zone::Command);
+                assert_eq!(g.commanders[0], Some(commander));
+                assert_eq!(g.commander_damage_from, vec![(commander, 1, 4)]);
+                assert_eq!((g.obj(host).def, g.obj(commander).def), (host_def, MUT));
+                let item = StackItem {
+                    kind: StackKind::Trigger(g.delayed_next_upkeep[0].1),
+                    ..Game::casting(host, 0)
+                };
+                assert_eq!(g.ability_of(&item), &ability);
+            }
+        }
+    }
+
+    #[test]
     fn an_emblem_of_a_permanent_that_became_another_card_keeps_its_ability() {
         let mut g = game();
+        g.commander_choice = true; // it stays where it went until its owner chooses
         while g.step != Step::Main1 {
             g.apply(Action::PassPriority).unwrap();
         }
@@ -2387,6 +2484,7 @@ mod tests {
     #[test]
     fn an_old_exile_link_does_not_find_another_card() {
         let mut g = game();
+        g.commander_choice = true; // it stays where it went until its owner chooses
         let (host, source) = (put(&mut g, 0, HOST), put(&mut g, 0, OTHER));
         let commander = g.add_card(0, MUT, Zone::Stack);
         g.commanders[0] = Some(commander);
