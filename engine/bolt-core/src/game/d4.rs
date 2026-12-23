@@ -627,7 +627,7 @@ impl Game {
                 let q = self.damaged_player(item); // Lolth's emblem: "that player"
                 let (turn, lost) = self.life_lost_turn[q];
                 let lost = if turn == self.turn { lost } else { 0 };
-                if lost < n {
+                if lost < n && !self.has_left(q) {
                     self.lose_life(q, n - lost);
                 }
             }

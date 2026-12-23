@@ -32990,7 +32990,9 @@ impl Game {
             Effect::OpponentLifeBecomesOne => {
                 let q = self.damaged_player(item); // Master of Cruelties: the player it attacked
                 let life = self.players[q].life;
-                if life > 1 {
+                if self.has_left(q) {
+                    // Nothing happens to a player who left (CR 800.4a).
+                } else if life > 1 {
                     self.lose_life(q, life - 1);
                 } else if life < 1 {
                     self.gain_life(q, 1 - life);

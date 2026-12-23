@@ -184,7 +184,7 @@ impl Game {
                 }
             }
             G5Effect::AboutPlayerLosesLife(n) => {
-                if let Some(q) = item.about {
+                if let Some(q) = item.about.filter(|&q| !self.has_left(q)) {
                     self.lose_life(q, n as i32);
                 }
             }

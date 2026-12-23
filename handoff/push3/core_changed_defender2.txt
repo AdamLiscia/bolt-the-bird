@@ -3,11 +3,14 @@
 
 # The player the trigger is about left before it resolved: no more damage or life loss for them.
 Cindervines	defender2: nothing happens to a player who has left (3+ players)
+Dragonlord Kolaghan	defender2: nothing happens to a player who has left (3+ players)
 Duskmantle Guildmage	defender2: nothing happens to a player who has left (3+ players)
 Emissary of Despair	defender2: nothing happens to a player who has left (3+ players)
 Fate Unraveler	defender2: nothing happens to a player who has left (3+ players)
 Kederekt Parasite	defender2: nothing happens to a player who has left (3+ players)
 Liliana's Caress	defender2: nothing happens to a player who has left (3+ players)
+Lolth, Spider Queen	defender2: nothing happens to a player who has left (3+ players)
+Master of Cruelties	defender2: nothing happens to a player who has left (3+ players)
 Megrim	defender2: nothing happens to a player who has left (3+ players)
 Nekusar, the Mindrazer	defender2: nothing happens to a player who has left (3+ players)
 Ob Nixilis, the Hate-Twisted	defender2: nothing happens to a player who has left (3+ players)
