@@ -18,6 +18,7 @@ fn lane(e: Fx) -> Effect {
 
 #[rustfmt::skip]
 pub(super) fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
     match name {
         "Ultimate Magic: Holy" => s(
             &[
