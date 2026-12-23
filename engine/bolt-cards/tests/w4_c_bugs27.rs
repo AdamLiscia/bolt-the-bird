@@ -487,3 +487,75 @@ fn evolve_uses_the_last_known_size_of_a_creature_that_left() {
         }
     }
 }
+
+// ---- who puts the counters a permanent enters with (CR 122.6a) ----
+// All Will Be One: "Whenever you put one or more counters on a permanent or player, ..."
+// Generous Patron: "Whenever you put one or more counters on a creature you don't control, draw a card."
+// The Great Goblin: "Whenever you put one or more counters on a Goblin, Orc, or Army you control, ..."
+// Planar Incision: "Exile target artifact or creature, then return it to the battlefield under its
+// owner's control with a +1/+1 counter on it."
+
+/// The creature enters under its owner's control, so its owner puts the counter, not the player
+/// who cast Planar Incision.
+#[test]
+fn the_owner_puts_the_counter_a_returned_creature_enters_with() {
+    for n in [2, 4] {
+        let mut g = table(n, &[]);
+        let mine = put(&mut g, 0, ALL_WILL_BE_ONE);
+        let theirs = put(&mut g, far(n), ALL_WILL_BE_ONE);
+        put(&mut g, 0, "Generous Patron");
+        let v = put(&mut g, far(n), V);
+        let cards = g.players[0].hand.len();
+        clear_log();
+        zap(&mut g, "Planar Incision", v, first);
+        assert_eq!((o(&g, v).controller, counters(&g, v)), (far(n), 1));
+        assert_eq!((triggered(mine), triggered(theirs)), (0, 1), "{n} seats");
+        assert_eq!(g.players[0].hand.len(), cards, "{n} seats: Generous Patron");
+    }
+}
+
+#[test]
+fn the_great_goblin_sees_its_controllers_goblin_enter_with_a_counter() {
+    for n in [2, 4] {
+        let mut g = table(n, &["The Great Goblin"]);
+        let theirs = put(&mut g, far(n), "The Great Goblin");
+        let goblin = put(&mut g, far(n), "Krenko, Mob Boss");
+        clear_log();
+        zap(&mut g, "Planar Incision", goblin, first);
+        assert_eq!(triggered(theirs), 1, "{n} seats");
+    }
+}
+
+/// Counters of another kind too: Wishclaw Talisman enters with three wish counters.
+#[test]
+fn the_owner_puts_the_other_counters_it_enters_with() {
+    for n in [2, 4] {
+        let mut g = table(n, &[]);
+        let mine = put(&mut g, 0, ALL_WILL_BE_ONE);
+        let theirs = put(&mut g, far(n), ALL_WILL_BE_ONE);
+        let talisman = put(&mut g, far(n), "Wishclaw Talisman");
+        clear_log();
+        zap(&mut g, "Planar Incision", talisman, first);
+        assert_eq!(o(&g, talisman).kind_counters, 3);
+        assert_eq!(triggered(mine), 0, "{n} seats");
+        assert!(triggered(theirs) > 0, "{n} seats");
+    }
+}
+
+/// A counter a spell puts on a permanent already there is put by the spell's controller, as before.
+#[test]
+fn a_spells_controller_puts_counters_on_what_is_already_there() {
+    for n in [2, 4] {
+        let mut g = table(n, &[]);
+        let mine = put(&mut g, 0, ALL_WILL_BE_ONE);
+        let theirs = put(&mut g, far(n), ALL_WILL_BE_ONE);
+        put(&mut g, 0, "Generous Patron");
+        let v = put(&mut g, far(n), V);
+        let cards = g.players[0].hand.len();
+        clear_log();
+        zap(&mut g, "Fleeting Flight", v, pick(vec![Target::Player(far(n))]));
+        assert_eq!(counters(&g, v), 1);
+        assert_eq!((triggered(mine), triggered(theirs)), (1, 0), "{n} seats");
+        assert_eq!(g.players[0].hand.len(), cards + 1, "{n} seats: Generous Patron");
+    }
+}
