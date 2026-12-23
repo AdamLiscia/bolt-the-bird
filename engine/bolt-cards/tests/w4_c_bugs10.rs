@@ -1562,3 +1562,35 @@ fn an_artifact_kataki_taxes_taken_meanwhile_stays() {
         e.check(&g, &vec![0; seats]);
     }
 }
+
+#[test]
+fn phyrexian_soulgorger_taken_meanwhile_stays() {
+    taken_in_its_upkeep("Phyrexian Soulgorger", true);
+}
+
+#[test]
+fn egon_god_of_death_taken_meanwhile_stays() {
+    taken_in_its_upkeep("Egon, God of Death // Throne of Death", true);
+}
+
+#[test]
+fn gilded_drake_taken_meanwhile_stays() {
+    for seats in SEATS {
+        let q = far(seats);
+        let mut g = multi(seats);
+        let e = ears(&mut g, 0);
+        let want = e.want(vec![]);
+        let drake = hand(&mut g, 0, "Gilded Drake");
+        act(&mut g, Action::Cast(drake));
+        go(&mut g, &want, |g| !gone(g, drake));
+        until_trigger(&mut g, drake, &want); // no target
+        take(&mut g, drake, q);
+        done_now(&mut g, &want);
+        assert_eq!(
+            (gone(&g, drake), g.obj(drake).controller),
+            (false, q),
+            "{seats} seats"
+        );
+        e.check(&g, &vec![0; seats]);
+    }
+}
