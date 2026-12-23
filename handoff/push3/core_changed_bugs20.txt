@@ -2,3 +2,5 @@
 # 1: melee counts the opponents attacked as attackers were declared, not the attackers there are as it resolves (CR 702.121a)
 Ferocious Colonist	bugs20 1: melee counts the opponents attacked as attackers were declared
 Tifa, Martial Artist	bugs20 1: melee counts the opponents attacked as attackers were declared
+# 2: opponents attacked this turn who have left the game still count (ruling on melee; W3cDCount::OpponentsYouAttackedThisTurn)
+Fast Forward	bugs20 2: attacked opponents who have left the game still count

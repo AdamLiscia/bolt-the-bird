@@ -502,9 +502,9 @@ impl Game {
                 if self.n_players() == 2 {
                     usize::from(self.turn > 0 && self.lpu.attacked_player_turn[p] == self.turn)
                 } else {
-                    self.opponents(p)
-                        .filter(|&q| self.lpu.attacked_whom.contains(&(p, q, self.turn)))
-                        .count()
+                    // Even one who has left the game since, as W3cACount::OpponentsAttacked.
+                    let yours = |e: &&(PlayerId, PlayerId, u32)| (e.0, e.2) == (p, self.turn) && e.1 != p;
+                    self.lpu.attacked_whom.iter().filter(yours).count()
                 }
             }
             W3cDCount::LifeYouGainedThisTurn => self.life_gained_this_turn[p].max(0) as usize,
