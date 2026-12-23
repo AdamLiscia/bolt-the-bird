@@ -800,6 +800,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
                 .map(|l| format!("Back: {l}")),
         );
     }
+    def.zones.w4c_become.devoid = rest.iter().any(|l| l == "Devoid"); // game/w4c_become.rs
     let mut claimed = rest.is_empty();
     if let Some(s) = scripts::script(&o.name) {
         if s.lines == rest.as_slice() {
@@ -1359,6 +1360,7 @@ mod tests {
             scripts::W3_C_F_SCRIPTED,
             scripts::W3_C_G_SCRIPTED,
             scripts::W3_C_H_SCRIPTED,
+            scripts::W4_C_BECOME_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
