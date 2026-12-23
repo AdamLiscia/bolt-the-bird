@@ -1556,6 +1556,14 @@ impl Game {
                             && (t.artifact || t.creature || t.enchantment || t.land)
                     })
                     .collect();
+                let all: Vec<(ObjId, PlayerId)> = cards.iter().map(|&c| (c, p)).collect();
+                let with = w4c_bugs8::W4cBugs8With {
+                    tapped: true,
+                    ..Default::default()
+                };
+                if self.w4c_bugs8_returns(&all, with, &[]) {
+                    return; // with Auras among them (game/w4c_bugs8.rs)
+                }
                 // They enter tapped (a replacement, CR 614.1c), not tapped after they enter.
                 self.grpd.enter_tapped = cards.clone();
                 for c in cards {
