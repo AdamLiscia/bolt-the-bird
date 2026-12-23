@@ -701,6 +701,50 @@ fn stalking_vengeance_sees_creatures_that_die_with_it() {
     assert_eq!(life(&g), [40, 40, 40 - 2 - 6, 40]);
 }
 
+/// The dead creature deals the damage, so its lifelink and infect count (CR 702.15c, 702.90d).
+#[test]
+fn stalking_vengeance_keeps_the_dead_creatures_printed_lifelink_and_infect() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Stalking Vengeance");
+    let soldier = put(&mut g, 0, "Bishop's Soldier");
+    zap(&mut g, "Murder", soldier, pick(vec![Target::Player(3)]));
+    assert_eq!(life(&g), [42, 40, 40, 38]);
+    // A token, which is gone altogether.
+    let def = g
+        .defs
+        .iter()
+        .position(|d| d.token && d.types.creature && d.power == 3 && d.keywords.has(Keywords::LIFELINK))
+        .expect("a 3-power token with lifelink");
+    let token = g.add_card(0, def, Zone::Battlefield);
+    zap(&mut g, "Murder", token, pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), [45, 40, 37, 38]);
+    // Infect: poison counters, no life lost.
+    let corrupter = put(&mut g, 0, "Viridian Corrupter");
+    zap(&mut g, "Murder", corrupter, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g), [45, 40, 37, 38]);
+    assert_eq!(g.players[1].poison, 2);
+}
+
+/// The same with last known information the engine doesn't keep: lifelink another card gave, and the
+/// last controller of a creature someone else owns.
+#[test]
+#[ignore = "engine fault: deal_damage reads a source that left as it is now, not as it last was"]
+fn stalking_vengeance_keeps_given_lifelink_and_the_last_controller() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Stalking Vengeance");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let hammer = put(&mut g, 0, "Loxodon Warhammer");
+    let zcc = g.obj(bears).zcc;
+    g.objects[hammer.0 as usize].attached_to = Some((bears, zcc));
+    assert!(g.keywords(bears).has(Keywords::LIFELINK) && g.power(bears) == 5);
+    zap(&mut g, "Murder", bears, pick(vec![Target::Player(3)]));
+    assert_eq!(life(&g), [45, 40, 40, 35]);
+    let stolen = put(&mut g, 2, "Bishop's Soldier");
+    g.objects[stolen.0 as usize].controller = 0;
+    zap(&mut g, "Murder", stolen, pick(vec![Target::Player(3)]));
+    assert_eq!(life(&g), [47, 40, 40, 33], "you gain it, not its owner");
+}
+
 #[test]
 fn gate_to_the_afterlife_gains_and_may_loot_for_each_nontoken_creature() {
     let mut g = multi(4);
