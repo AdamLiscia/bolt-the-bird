@@ -1630,3 +1630,26 @@ fn lucius_stays_in_exile_for_a_player_who_left() {
         (Zone::Battlefield, 0)
     );
 }
+
+/// "As it's put into exile": what the card is there, however soon it's back as something else; 0 face
+/// down (CR 406.3).
+#[test]
+fn bell_borca_notes_the_card_as_it_is_exiled() {
+    for (n, q) in TABLES {
+        let mut g = game_n(n);
+        let bell = put(&mut g, 0, "Bell Borca, Spectral Sergeant");
+        let maw = put(&mut g, q, "Colossal Dreadmaw");
+        let like_maw = |g: &Game| prefer(g, &[Action::Pick(maw)]);
+        let copy = cast(&mut g, "Clever Impersonator", like_maw);
+        assert_eq!(g.def_of(copy).name, "Colossal Dreadmaw");
+        zap(&mut g, "Cloudshift", copy, like_maw);
+        assert_eq!(g.def_of(copy).name, "Colossal Dreadmaw");
+        assert_eq!(g.power(bell), 4, "Clever Impersonator's");
+
+        let mut g = game_n(n);
+        let bell = put(&mut g, 0, "Bell Borca, Spectral Sergeant");
+        library(&mut g, 0, "Serra Angel");
+        cast(&mut g, "Wall of Mourning", first);
+        assert_eq!(g.power(bell), 0, "face down");
+    }
+}
