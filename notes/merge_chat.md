@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:56. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:57. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -224,7 +224,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | copy4 | 487250a6 | HOLD: fixes from a review are being written |
 | copy5 | 930f67b6 | HOLD: fixes from a review are being written |
 | count2 | da2bb453 | compiles |
-| count3 | 1ebf8768 | compiles |
+| count3 | b0691030 | not compiled |
 | count4 | 366db82f | not compiled |
 | scope | ce517340 | not compiled |
 | scope2 | b2428f7f | not compiled |
@@ -245,7 +245,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | turnorder | 3652283d | not compiled; contains bugs11c 53d71c03 |
 | turnorder2 | ab4a2745 | not compiled; contains bugs11c 53d71c03 |
 | attack2 | 9a88f899 | HOLD: fixes from a review are being written |
-| extort | 94bb0255 | HOLD: a review found faults, not fixed yet |
+| extort | 0fc57018 | not compiled |
 | drain | 8a789197 | not compiled |
 | modified | 1bd3268f | not compiled |
 | blockedby | 3c76df0b | not compiled |
@@ -264,7 +264,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | ready3 | 7d83b0f8 | not compiled |
 | costs2 | 1c537f9a | not compiled |
 | sunburst | 3c156fcb | not compiled |
-| picks | 1838e370 | HOLD: a review found faults, not fixed yet |
+| picks | 79177e33 | not compiled |
 | last1 | 3af979fb | not compiled |
 | last5 | 7d5308c0 | not compiled |
 | last3 | 6c315de7 | not compiled |
