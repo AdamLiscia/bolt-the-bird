@@ -328,8 +328,8 @@ impl Game {
                 }
             }
             LpPdEffect::SourceToControllerOf(slot) => {
-                if let Some(&Chosen::Object(c, _)) = item.targets.get(slot as usize) {
-                    let q = self.obj(c).controller;
+                if let Some(&Chosen::Object(c, zcc)) = item.targets.get(slot as usize) {
+                    let q = self.controller_last_known(c, zcc);
                     self.lppd_give_control(src, q);
                 }
             }
@@ -1297,6 +1297,16 @@ impl Game {
 
     /// `q` gains control of permanent `x` (CR 108.4). False if it can't: not on the battlefield,
     /// already theirs, or `q` has left the game.
+    /// Whether the ability of `item` asks slot `slot` only for its controller ("that creature's
+    /// controller gains control of this"), which is known also after it has left (CR 608.2h).
+    pub(super) fn lppd_controller_only(&self, item: &StackItem, slot: usize) -> bool {
+        let effects = &self.ability_of(item).effects;
+        !effects.is_empty()
+            && effects.iter().all(|e| {
+                matches!(*e, Effect::LaneLpPd(LpPdEffect::SourceToControllerOf(n)) if n as usize == slot)
+            })
+    }
+
     pub(crate) fn lppd_give_control(&mut self, x: ObjId, q: PlayerId) -> bool {
         if self.obj(x).zone != Zone::Battlefield || self.obj(x).controller == q || self.has_left(q) {
             return false;

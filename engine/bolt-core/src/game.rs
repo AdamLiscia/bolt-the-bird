@@ -21443,6 +21443,9 @@ impl Game {
         if let Some(ok) = self.w3cp_ability_still_legal(item, slot) {
             return ok; // a picked ability (game/w3c_p.rs)
         }
+        if f.triggering && self.lppd_controller_only(item, slot) {
+            return true; // no target, and it may have left: Contested War Zone (game/lp_pd.rs)
+        }
         match item.targets[slot] {
             Chosen::Player(p) => {
                 !self.players[p].lost && self.target_ok(f, item.controller, Target::Player(p))
@@ -28906,16 +28909,20 @@ impl Game {
             .collect()
     }
 
+    /// The controller of the object `id` was at zone-change count `zcc`: once it has left the
+    /// battlefield or the stack, as it last was there (CR 608.2h).
+    fn controller_last_known(&self, id: ObjId, zcc: u32) -> PlayerId {
+        let o = self.obj(id);
+        match o.last_left {
+            Some((z, p)) if z == zcc => p,
+            _ => o.controller,
+        }
+    }
+
     fn players_for(&self, item: &StackItem, legal: &[bool], who: Who) -> Vec<PlayerId> {
         let slot_player = |n: u8| match item.targets.get(n as usize) {
             Some(&Chosen::Player(p)) if legal[n as usize] => Some(p),
-            Some(&Chosen::Object(id, zcc)) if legal[n as usize] => {
-                let o = self.obj(id);
-                match o.last_left {
-                    Some((z, p)) if z == zcc => Some(p), // it has left: as it last was
-                    _ => Some(o.controller),
-                }
-            }
+            Some(&Chosen::Object(id, zcc)) if legal[n as usize] => Some(self.controller_last_known(id, zcc)),
             _ => None,
         };
         match who {
