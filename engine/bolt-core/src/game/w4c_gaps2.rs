@@ -558,7 +558,13 @@ impl Game {
         self.w4cg2.hold = held;
         if !held {
             self.w4cg2.noted.clear();
-            for mut e in std::mem::take(&mut self.w4cg2.due) {
+            let mut due = std::mem::take(&mut self.w4cg2.due);
+            if due.len() > 1 {
+                // Several players choose in APNAP order (CR 616.1).
+                let order: Vec<PlayerId> = self.apnap().collect();
+                due.sort_by_key(|e| order.iter().position(|&q| q == e.chooser));
+            }
+            for mut e in due {
                 e.power = self.obj(e.creature.0).last_power;
                 self.w4cg2_apply(e);
             }
