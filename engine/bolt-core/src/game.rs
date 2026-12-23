@@ -8756,9 +8756,11 @@ impl Game {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
         }
-        if self.w4dd.on {
-            self.w4cdd_moving(id, from, to, lpx_uncommanded); // game/w4c_dmgdies.rs
-        }
+        let w4cdd_held = if self.w4dd.on {
+            self.w4cdd_moving(id, from, to, lpx_uncommanded) // game/w4c_dmgdies.rs
+        } else {
+            Vec::new()
+        };
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
             self.obj_mut(id).controller = p; // under its new controller as it enters (CR 110.2a)
@@ -9024,6 +9026,7 @@ impl Game {
             let follow = if to == Zone::Command { lpx_uncommanded } else { to };
             self.lpx_left_battlefield(id, follow);
         }
+        self.triggered.extend(w4cdd_held); // game/w4c_dmgdies.rs
     }
 
     /// CR 603.6a, 603.6c, 603.10a: enters and dies triggers.

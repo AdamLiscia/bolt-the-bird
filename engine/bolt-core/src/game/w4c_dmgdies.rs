@@ -314,8 +314,6 @@ pub struct W4cDdState {
     pub on: bool,
     /// Permanents on their way out, between `Game::move_to` and the triggers.
     leaving: Vec<W4cDdLast>,
-    /// Waiting triggers of a permanent that stops being a copy, or its back face, as it leaves.
-    held: Vec<StackItem>,
     // ---- this event ----
     /// Something has left the battlefield; the three lists below are as they were before it.
     open: bool,
@@ -568,16 +566,18 @@ impl Game {
     // ---- moves ----
 
     /// `id` is about to move, and is still what it was. `headed` is where it was going before a
-    /// commander's move to the command zone was considered (`Game::move_to`).
-    pub(super) fn w4cdd_moving(&mut self, id: ObjId, from: Zone, to: Zone, headed: Zone) {
+    /// commander's move to the command zone was considered (`Game::move_to`). Returns the triggers
+    /// `w4cdd_hold` set aside, which `move_to` puts back as it ends: after the triggers of this move, so
+    /// that nothing that repeats or drops those (Teysa Karlov, Hushbringer) counts them in.
+    pub(super) fn w4cdd_moving(&mut self, id: ObjId, from: Zone, to: Zone, headed: Zone) -> Vec<StackItem> {
         if from == Zone::Stack || to == Zone::Stack {
             self.w4cdd_event_over(); // a cast, or a spell's last step, is its own event
         }
         if from != Zone::Battlefield || to == Zone::Battlefield {
-            return;
+            return Vec::new();
         }
         self.w4cdd_open();
-        self.w4cdd_hold(id);
+        let held = self.w4cdd_hold(id);
         let dies = match to {
             Zone::Graveyard => true,
             Zone::Command => headed == Zone::Graveyard && !self.w4cdd_dies_elsewhere(id),
@@ -585,6 +585,7 @@ impl Game {
         };
         let last = self.w4cdd_look(id, dies);
         self.w4dd.leaving.push(last);
+        held
     }
 
     /// The permanent `id`, on the battlefield, as it is now.
@@ -602,6 +603,10 @@ impl Game {
             0
         } else if o.transformed && !front.modal_back {
             front.cost.mana_value() // CR 202.3b
+        } else if let (Some(m), None) = (self.lpx.melded.iter().find(|m| m.host == id), o.printed_def) {
+            let other = self.obj(m.other).def;
+            self.defs[m.host_def].cost.mana_value() + self.defs[other].cost.mana_value()
+        // CR 202.3c
         } else {
             d.cost.mana_value()
         };
@@ -634,12 +639,28 @@ impl Game {
 
     /// The waiting lane triggers of a copy, or of a back face, that is about to be its own card's
     /// front face again: kept apart with their abilities.
-    fn w4cdd_hold(&mut self, id: ObjId) {
+    fn w4cdd_hold(&mut self, id: ObjId) -> Vec<StackItem> {
         let o = self.obj(id);
         if o.printed_def.is_none() && !o.transformed {
-            return;
+            return Vec::new();
         }
-        let zcc = o.zcc;
+        self.w4cdd_take(id)
+    }
+
+    /// `id`, a melded permanent, has left the battlefield and is about to be its own card again
+    /// (CR 713.8): its waiting lane triggers. `Game::lpx_left_battlefield` puts them back once it has
+    /// dropped the others; taken out meanwhile, none can happen twice.
+    pub(super) fn w4cdd_melded(&mut self, id: ObjId) -> Vec<StackItem> {
+        if self.w4dd.on {
+            self.w4cdd_take(id)
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// Takes the waiting lane triggers of `id` out of the waiting ones, with their abilities kept.
+    fn w4cdd_take(&mut self, id: ObjId) -> Vec<StackItem> {
+        let mut taken = Vec::new();
         for mut t in std::mem::take(&mut self.triggered) {
             let ability = match t.kind {
                 StackKind::Trigger(n) if t.source == id => self
@@ -652,15 +673,17 @@ impl Game {
             };
             let kept = matches!(t.kind, StackKind::Trigger(n) if t.source == id && (KEPT_TRIGGERS..KEPT_TRIGGERS << 1).contains(&n));
             if let Some(ability) = ability {
+                let zcc = t.source_zcc.unwrap_or(self.obj(id).zcc);
                 t.kind = StackKind::Trigger(self.w4cdd_keep(id, zcc, ability));
                 t.source_zcc = Some(zcc);
-                self.w4dd.held.push(t);
+                taken.push(t);
             } else if kept {
-                self.w4dd.held.push(t);
+                taken.push(t);
             } else {
                 self.triggered.push(t);
             }
         }
+        taken
     }
 
     /// Whether another replacement (not a commander's) keeps `id` from its graveyard, as
@@ -814,8 +837,6 @@ impl Game {
 
     /// `id` left the battlefield: the lane's triggers (end of `Game::zone_triggers_once`).
     pub(super) fn w4cdd_left(&mut self, id: ObjId) {
-        let held = std::mem::take(&mut self.w4dd.held);
-        self.triggered.extend(held);
         let Some(at) = self.w4dd.leaving.iter().rposition(|v| v.id == id) else {
             return;
         };

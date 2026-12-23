@@ -175,8 +175,10 @@ impl Game {
             return;
         }
         // Leave triggers collected from the meld result would point at the card's own abilities.
+        let w4cdd = self.w4cdd_melded(id); // but not lane dmgdies's (game/w4c_dmgdies.rs)
         self.triggered
             .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
+        self.triggered.extend(w4cdd);
         self.lpx_split(id, to);
     }
 

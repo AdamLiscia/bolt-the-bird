@@ -1521,3 +1521,144 @@ fn syrix_can_be_cast_when_another_phoenix_dies() {
         (Zone::Graveyard, Zone::Graveyard)
     );
 }
+
+// ---- melded permanents, and copies ----
+
+/// Seat 0's Gisela and Bruna meld at the end of turn 3; then on to seat 0's next first main phase.
+/// Brisela, and both cards.
+fn brisela(g: &mut Game) -> (ObjId, [ObjId; 2]) {
+    let cards = [
+        put(g, 0, "Gisela, the Broken Blade"),
+        put(g, 0, "Bruna, the Fading Light"),
+    ];
+    let next = 3 + g.n_players() as u32;
+    turn_of(g, next, 0);
+    let b = named(g, 0, "Brisela, Voice of Nightmares");
+    assert_eq!(b.len(), 1, "melded");
+    (b[0], cards)
+}
+
+/// Both cards of a melded permanent are themselves again, in graveyards.
+fn split_and_dead(g: &Game, cards: [ObjId; 2]) {
+    for (c, name) in cards
+        .into_iter()
+        .zip(["Gisela, the Broken Blade", "Bruna, the Fading Light"])
+    {
+        assert_eq!((zone(g, c), g.def_of(c).name.as_str()), (Zone::Graveyard, name));
+    }
+}
+
+/// Mirrorform: each nonland permanent of seat 0 becomes a copy of `of`.
+fn mirrorform(g: &mut Game, of: ObjId) {
+    cast(g, "Mirrorform", pick(vec![obj(of)]));
+}
+
+/// Brisela's mana value is her two cards' together, 11 (CR 202.3c).
+#[test]
+fn a_melded_permanent_has_both_mana_values() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Caldaia Guardian");
+        let (b, cards) = brisela(&mut g);
+        zap(&mut g, "Murder", b, first);
+        split_and_dead(&g, cards);
+        assert_eq!(tokens(&g, 0, "Citizen").len(), 2, "{n} seats");
+    }
+}
+
+/// A melded permanent that is a copy too: its own dying triggers once, and once more with Teysa.
+#[test]
+fn a_melded_copy_sees_its_own_death() {
+    for n in [2, 4] {
+        for teysa in [false, true] {
+            let mut g = multi(n);
+            let guardian = put(&mut g, n - 1, "Caldaia Guardian");
+            let (b, cards) = brisela(&mut g);
+            mirrorform(&mut g, guardian);
+            assert_eq!(g.def_of(b).name, "Caldaia Guardian");
+            if teysa {
+                put(&mut g, 0, "Teysa Karlov");
+            }
+            zap(&mut g, "Murder", b, first);
+            split_and_dead(&g, cards);
+            let citizens = if teysa { 4 } else { 2 };
+            assert_eq!(
+                tokens(&g, 0, "Citizen").len(),
+                citizens,
+                "{n} seats, Teysa: {teysa}"
+            );
+            assert!(tokens(&g, n - 1, "Citizen").is_empty());
+        }
+    }
+}
+
+/// Everything dies at once: triggers a melded copy has waiting, for what the engine moved before it,
+/// survive its own leaving, each once. Its own death is no "owned by another player".
+#[test]
+fn a_melded_copy_and_others_die_together() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n - 1;
+        put(&mut g, q, "Grizzly Bears");
+        put(&mut g, q, "Grizzly Bears");
+        let hoarder = put(&mut g, q, "Kothophed, Soul Hoarder");
+        let (b, cards) = brisela(&mut g);
+        mirrorform(&mut g, hoarder);
+        assert_eq!(g.def_of(b).name, "Kothophed, Soul Hoarder");
+        untap_basics(&mut g);
+        let day = hand(&mut g, 0, "Day of Judgment");
+        let (cards_before, life_before) = (g.players[0].hand.len(), g.players[0].life);
+        cast_with(&mut g, day, first);
+        split_and_dead(&g, cards);
+        assert_eq!(
+            g.players[0].hand.len(),
+            cards_before - 1 + 3,
+            "one for each, {n} seats"
+        );
+        assert_eq!(g.players[0].life, life_before - 3);
+    }
+}
+
+/// The same with the trigger printed on the melded card: its number is then its place there. No
+/// melded card of the pool has one of this lane's, so Brisela gets Kothophed's here.
+#[test]
+fn a_trigger_printed_on_the_melded_card() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n - 1;
+        let printed = g.defs[cid("Kothophed, Soul Hoarder")].triggers.clone();
+        std::sync::Arc::make_mut(&mut g.defs)[cid("Brisela, Voice of Nightmares")].triggers = printed;
+        put(&mut g, q, "Grizzly Bears");
+        put(&mut g, q, "Grizzly Bears");
+        let (_, cards) = brisela(&mut g);
+        assert!(g.w4dd.on, "her definition turns the lane on as she melds");
+        untap_basics(&mut g);
+        let day = hand(&mut g, 0, "Day of Judgment");
+        let before = g.players[0].hand.len();
+        cast_with(&mut g, day, first);
+        split_and_dead(&g, cards);
+        assert_eq!(g.players[0].hand.len(), before - 1 + 2, "{n} seats");
+    }
+}
+
+/// A plain copy's waiting triggers aren't repeated as it leaves: Teysa doubles each death's trigger
+/// once.
+#[test]
+fn a_copys_waiting_triggers_are_not_doubled_again() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n - 1;
+        put(&mut g, q, "Grizzly Bears");
+        let hoarder = put(&mut g, q, "Kothophed, Soul Hoarder");
+        let copy = put(&mut g, 0, "Savannah Lions");
+        mirrorform(&mut g, hoarder);
+        assert_eq!(g.def_of(copy).name, "Kothophed, Soul Hoarder");
+        put(&mut g, 0, "Teysa Karlov");
+        untap_basics(&mut g);
+        let day = hand(&mut g, 0, "Day of Judgment");
+        let before = g.players[0].hand.len();
+        cast_with(&mut g, day, first);
+        assert_eq!(zone(&g, copy), Zone::Graveyard);
+        assert_eq!(g.players[0].hand.len(), before - 1 + 2 * 2, "{n} seats");
+    }
+}
