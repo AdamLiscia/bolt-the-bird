@@ -278,7 +278,8 @@ fn every_scripted_card_is_supported() {
 
 // ---------------------------------------------------------------- other cards are unchanged
 
-/// Plays a game through every place the lane hooks, and records each stop's legal actions.
+/// Plays a game past the lane's hooks on tokens, surveil, draws, counters, deaths and lost games, and
+/// records each stop's legal actions. `short_traces` has the rest.
 fn trace(lane: bool) -> Vec<String> {
     let mut g = game2();
     // The same objects either way; only the lane's card turns its hooks on.
@@ -347,10 +348,103 @@ fn trace(lane: bool) -> Vec<String> {
             };
             act(&mut g, a);
         }
-        v.push(format!("{:?} {:?} {:?}", life(&g), g.battlefield, g.exiled_with));
+        let counters: Vec<i32> = g.battlefield.iter().map(|&x| g.obj(x).counters).collect();
+        v.push(format!(
+            "{:?} {:?} {:?} {counters:?}",
+            life(&g),
+            g.battlefield,
+            g.exiled_with
+        ));
         if g.is_over() {
             break;
         }
+    }
+    v
+}
+
+/// Short games past the other hooks: a "sacrifice a Goblin" cost, a draw step's dredge, a pact not
+/// paid for, and Out of the Tombs with and without a creature card.
+fn short_traces(lane: bool) -> Vec<String> {
+    let marked = || {
+        let mut g = game2();
+        g.add_card(
+            1,
+            cid(if lane { "Syncopate" } else { "Counterspell" }),
+            Zone::Exile,
+        );
+        g
+    };
+    let mut v = Vec::new();
+    let note = |g: &Game, v: &mut Vec<String>| {
+        v.push(format!(
+            "{:?} {} {:?} {:?} {:?} {:?}",
+            life(g),
+            g.turn,
+            g.step,
+            g.pending,
+            g.decision,
+            g.legal_actions()
+        ));
+    };
+    let play_on = |g: &mut Game, v: &mut Vec<String>, turn: u32| {
+        let mut guard = 0;
+        while !g.is_over() && !(g.turn == turn && g.step == Step::Main1) {
+            guard += 1;
+            assert!(guard < 500);
+            note(g, v);
+            let a = match g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => no_or_first(g),
+            };
+            act(g, a);
+        }
+        v.push(format!("{} {:?} {:?}", g.is_over(), life(g), g.players[0].hand));
+    };
+
+    let mut g = marked();
+    let gang = put(&mut g, 0, "Siege-Gang Commander");
+    settle(&mut g);
+    note(&g, &mut v);
+    assert!(v[0].contains(&format!("ActivateWith({gang:?}")), "{v:?}");
+    graveyard(&mut g, 0, "Life from the Loam");
+    play_on(&mut g, &mut v, 5);
+    assert!(v.iter().any(|x| x.contains("Dredge")), "a draw step's dredge");
+
+    let mut g = marked();
+    let draw = hand(&mut g, 0, "Divination");
+    let pact = hand(&mut g, 0, "Pact of Negation");
+    act(&mut g, Action::Cast(draw));
+    act(&mut g, Action::Cast(pact));
+    run(&mut g, pick(vec![Target::Object(draw)]));
+    play_on(&mut g, &mut v, 6);
+    assert!(g.is_over(), "the pact wasn't paid for");
+
+    let mut g = marked();
+    let lives = put(&mut g, 0, "Nine Lives");
+    let within = hand(&mut g, 0, "Beast Within");
+    act(&mut g, Action::Cast(within));
+    run(&mut g, pick(vec![Target::Object(lives)]));
+    v.push(format!("{} {:?}", g.is_over(), g.battlefield));
+    assert!(g.is_over(), "Nine Lives: you lose the game");
+
+    for creature in [true, false] {
+        let mut g = marked();
+        put(&mut g, 0, "Out of the Tombs");
+        if creature {
+            graveyard(&mut g, 0, "Llanowar Elves");
+        }
+        for c in std::mem::take(&mut g.players[0].library) {
+            g.objects[c.0 as usize].zone = Zone::Exile;
+        }
+        let think = hand(&mut g, 0, "Think Twice");
+        act(&mut g, Action::Cast(think));
+        go(&mut g);
+        if !g.is_over() {
+            note(&g, &mut v);
+        }
+        v.push(format!("{} {:?}", g.is_over(), g.battlefield));
     }
     v
 }
@@ -364,6 +458,11 @@ fn games_without_a_replacement_of_the_lanes_play_as_before() {
     assert!(g.w4r.on);
     let (off, on) = (trace(false), trace(true));
     assert!(off.len() >= 12, "{off:?}");
+    for (a, b) in off.iter().zip(&on) {
+        assert_eq!(a, b);
+    }
+    assert_eq!(off.len(), on.len());
+    let (off, on) = (short_traces(false), short_traces(true));
     for (a, b) in off.iter().zip(&on) {
         assert_eq!(a, b);
     }
@@ -836,6 +935,18 @@ fn benevolent_hydra_adds_one_to_another_creature() {
     assert!(g.obj(hydra).tapped);
 }
 
+/// One event: X counters of its own and Grumgully's additional one, plus one in all (CR 614.5).
+#[test]
+fn benevolent_hydra_adds_one_in_all_to_a_creature_entering_with_counters_from_two_sources() {
+    let mut g = game2();
+    put(&mut g, 0, "Benevolent Hydra");
+    put(&mut g, 0, "Grumgully, the Generous");
+    let ballista = hand(&mut g, 0, "Walking Ballista");
+    act(&mut g, Action::CastX(ballista, 2));
+    settle(&mut g);
+    assert_eq!(g.obj(ballista).counters, 2 + 1 + 1);
+}
+
 // ---------------------------------------------------------------- Enhanced Surveillance
 
 #[test]
@@ -1101,4 +1212,34 @@ fn exquisite_archangel_on_an_empty_library_and_a_pact() {
     assert_eq!(zone(&g, angel), Zone::Exile);
     assert_eq!(g.players[0].life, 40);
     assert!(!g.is_over() && !g.players[0].lost);
+}
+
+#[test]
+fn exquisite_archangel_answers_nine_lives() {
+    let mut g = game2();
+    let angel = put(&mut g, 0, "Exquisite Archangel");
+    let lives = put(&mut g, 0, "Nine Lives");
+    g.players[0].life = 7;
+    let within = hand(&mut g, 0, "Beast Within");
+    cast_at(&mut g, within, Target::Object(lives));
+    settle(&mut g);
+    assert!(!g.is_over());
+    assert_eq!((zone(&g, angel), g.players[0].life), (Zone::Exile, 40));
+}
+
+/// Known cap (game/w4c_replace.rs): with The Golden Throne too, the Archangel's applies first.
+#[test]
+fn exquisite_archangel_goes_before_the_golden_throne() {
+    let mut g = game2();
+    let throne = put(&mut g, 0, "The Golden Throne");
+    let angel = put(&mut g, 0, "Exquisite Archangel");
+    g.players[0].life = 3;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_at(&mut g, bolt, Target::Player(0));
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, angel), zone(&g, throne)),
+        (Zone::Exile, Zone::Battlefield)
+    );
+    assert_eq!(g.players[0].life, 40);
 }
