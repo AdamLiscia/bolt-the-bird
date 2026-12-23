@@ -73,6 +73,9 @@ impl Game {
         let now = had.saturating_add(n.min(255) as u8);
         self.obj_mut(x).lore = now;
         self.counters_placed(by, n);
+        if self.lost_abilities(x) {
+            return; // no chapter abilities (game/w4c_bugs41.rs)
+        }
         let controller = self.obj(x).controller;
         for chapter in had.saturating_add(1)..=now {
             let reached: Vec<usize> = self

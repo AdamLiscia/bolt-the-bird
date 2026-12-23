@@ -152,6 +152,8 @@ pub mod w3c_g;
 pub mod w3c_h;
 // Push 4 core, lane doublers: how many counters an effect really puts.
 pub mod w4c_doublers;
+// Push 4 core, lane bugs41: Sagas that lost their abilities (game/w4c_bugs41.rs).
+pub mod w4c_bugs41;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -9169,7 +9171,7 @@ impl Game {
     }
 
     fn zone_triggers_once(&mut self, id: ObjId, from: Zone, to: Zone, last_controller: PlayerId) {
-        if to == Zone::Battlefield && from != Zone::Battlefield && self.is_saga(id) {
+        if to == Zone::Battlefield && from != Zone::Battlefield && self.w4bugs41_works(id) {
             // CR 715.3a: "This Saga enters with a lore counter on it", a replacement effect.
             let by = self.obj(id).controller;
             let n = self.w4c_doublers_effect_puts(by, id, 1);
@@ -41317,7 +41319,7 @@ impl Game {
                 // CR 715.3c: as your precombat main phase begins, a lore counter on each Saga you control.
                 // A turn-based action, not an effect: Vorinclex sees it, Doubling Season doesn't.
                 for id in self.permanents(a).collect::<Vec<_>>() {
-                    if self.is_saga(id) {
+                    if self.w4bugs41_works(id) {
                         let n = self.w4c_doublers_cost_puts(a, 1);
                         self.w4c_doublers_put_lore(a, id, n);
                     }
@@ -42844,7 +42846,7 @@ impl Game {
             // of it waiting or on the stack, is sacrificed.
             for &id in &self.battlefield {
                 let fin = self.final_chapter(id);
-                if self.is_saga(id) && fin > 0 && self.obj(id).lore >= fin {
+                if fin > 0 && self.obj(id).lore >= fin && self.w4bugs41_works(id) {
                     let pending_chapter = self
                         .items
                         .iter()
