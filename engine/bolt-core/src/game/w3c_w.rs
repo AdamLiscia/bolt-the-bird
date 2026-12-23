@@ -21,7 +21,16 @@
 //!   another part of the cost (harmonize) isn't offered.
 //! - **Every other way to cast** (flashback, an alternative cost, a graveyard permission) reaches
 //!   `Game::cast` without a `CastKicked` beside it, so the same decision is asked there; `No` then
-//!   casts the spell without teamwork.
+//!   casts the spell without teamwork. A copy of a card cast from exile (Isochron Scepter) is cast
+//!   from a free-cast window, so it's offered both ways like any other card.
+//!
+//! Known caps, all accepted:
+//! - From a graveyard (flashback, harmonize), a spell whose only legal target needs teamwork isn't
+//!   offered (`Game::w3cw_alt_can_target`).
+//! - The search for creatures that leave the mana payable stops after [`MAX_SETS`] sets, so on an
+//!   extreme board teamwork may not be offered though it could be paid.
+//! - Creatures put onto the battlefield together (Earth's Mightiest Heroes) enter one after another
+//!   (`Game::w3cw_put_creatures`).
 
 use super::*;
 
@@ -56,6 +65,9 @@ type Worth = (bool, std::cmp::Reverse<i32>, Vec<([bool; 5], bool)>);
 
 /// How many different sets of creatures [`Game::w3cw_feasible`] prices before giving up. Only a
 /// board where most creatures are needed for the mana gets past the first few.
+///
+/// Cap: if the only sets that work come later than this, teamwork isn't offered. Never the other way
+/// round: what is offered can always be paid (test `the_search_gives_up_after_max_sets`).
 const MAX_SETS: u32 = 256;
 
 impl Game {
@@ -167,6 +179,9 @@ impl Game {
 
     /// `Game::mode_can_target`, for an alternative cost: a spell with no legal target of its own may
     /// have one with teamwork ("instead exile target creature"), asked as it's cast.
+    ///
+    /// Cap: only for an alternative cost. Cast from a graveyard (flashback, harmonize), a spell whose
+    /// only legal target needs teamwork isn't offered.
     pub(super) fn w3cw_alt_can_target(&self, p: PlayerId, c: ObjId, mode: CastMode) -> bool {
         let with = Game::w3cw_mode_of(mode);
         self.mode_can_target(p, c, with) && self.w3cw_feasible(p, c, with, &[])
@@ -341,7 +356,10 @@ impl Game {
     }
 
     /// `Decision::W3cWPutCreatures` answered: `Pick` one more, or `Yes` puts the chosen ones onto
-    /// the battlefield together and the rest into the graveyard.
+    /// the battlefield and the rest into the graveyard.
+    ///
+    /// Cap: they should enter at the same time, but they enter one after another, then
+    /// `entered_together`. A trigger that looks at what entered with it may see them separately.
     pub(super) fn w3cw_put_creatures(
         &mut self,
         p: PlayerId,
@@ -410,6 +428,17 @@ mod tests {
         let ok = |t: &[ObjId]| t.contains(&ObjId(1)) && t.contains(&ObjId(2)) && t.len() == 2;
         assert!(search(pool.clone(), 4, ok).0);
         assert!(!search(pool, 5, ok).0, "their power isn't enough");
+    }
+
+    /// The cap: five creatures must be tapped, all differ, and only the five weakest, tried last,
+    /// leave the mana payable. Of ten creatures that's the 252nd set, and it's found; of eleven it's
+    /// the 462nd, and the search has given up.
+    #[test]
+    fn the_search_gives_up_after_max_sets() {
+        let pool = |n: u32| -> Vec<_> { (0..n).map(|i| creature(i, 100 + i as i32, None)).collect() };
+        let weakest = |t: &[ObjId]| t.len() == 5 && t.iter().all(|x| x.0 < 5);
+        assert_eq!(search(pool(10), 510, weakest), (true, 252));
+        assert_eq!(search(pool(11), 510, weakest), (false, MAX_SETS));
     }
 
     #[test]

@@ -1,5 +1,13 @@
 //! Push 3 core, lane W: the teamwork cards, on bolt-core's game/w3c_w.rs.
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w3_c_w.rs.
+//!
+//! Known caps, all accepted (more in game/w3c_w.rs):
+//! - Teamwork isn't offered if the first 256 sets of creatures tried all leave the mana unpayable.
+//! - Cruel Alliance and Too Evil to Stay Dead cast from a graveyard need a target that's legal
+//!   without teamwork.
+//! - Earth's Mightiest Heroes: the creatures enter one after another.
+//! - Go Nuts!, HULK SMASH!, Murdock's Crusade and Widow's Bite cast with flashback and without
+//!   teamwork: the engine's flashback chooses no mode for a modal spell yet, so they do nothing.
 
 use super::*;
 use bolt_core::{LpPdCheck, W3cWEffect};
@@ -34,6 +42,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 let small = Filter { max_mana_value: Some(3), ..CREATURE };
+                // Cap: with flashback, not offered when only a bigger creature is there.
                 spell(d, vec![small], vec![Effect::Exile(0)]);
                 let gain = Effect::GainLife { who: Who::You, n: 3 };
                 teamwork(d, 2, Ability::new(vec![CREATURE], vec![Effect::Exile(0), gain]));
@@ -52,6 +61,7 @@ pub fn script(name: &str) -> Option<Script> {
                     rest_to: LookRest::Graveyard,
                 };
                 spell(d, vec![], vec![one]);
+                // Cap: the creatures enter one after another, not together.
                 let any = Effect::LaneW3cW(W3cWEffect::RevealTopPutCreatures { n: 8 });
                 teamwork(d, 5, Ability::new(vec![], vec![any]));
             },
@@ -162,6 +172,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let any = graveyard_cards(true, Controller::You);
                 let small = Filter { max_mana_value: Some(4), ..any };
+                // Cap: with flashback, not offered when only a bigger creature card is there.
                 spell(d, vec![small], vec![Effect::Reanimate(0)]);
                 teamwork(d, 4, Ability::new(vec![any], vec![Effect::Reanimate(0)]));
             },

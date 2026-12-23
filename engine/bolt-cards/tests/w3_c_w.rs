@@ -446,6 +446,62 @@ fn a_free_cast_may_use_teamwork() {
     assert!(tapped(&g, bear));
 }
 
+/// Isochron Scepter: teamwork is an additional cost, so the copy cast without paying its mana cost
+/// may be cast using it (CR 118.9d, 707.12).
+#[test]
+fn isochron_scepters_copy_may_use_teamwork() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Ordinary Bear");
+    let tactics = hand(&mut g, 0, "Team Tactics");
+    let scepter = hand(&mut g, 0, "Isochron Scepter");
+    act(&mut g, Action::Cast(scepter));
+    run(&mut g, |g| {
+        let imprint = Action::Pick(tactics);
+        if offers(g, imprint) {
+            imprint
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(ob(&g, tactics).zone, Zone::Exile);
+    let window = |g: &mut Game| -> Vec<Action> {
+        act(g, Action::Activate(scepter, 0));
+        advance(g, |g| matches!(g.pending, Pending::FreeCast(0)));
+        g.legal_actions()
+    };
+    let with = |l: &[Action]| {
+        l.iter().find_map(|a| match a {
+            Action::CastKicked(c) => Some(*c),
+            _ => None,
+        })
+    };
+    // Nothing to tap: only the plain cast.
+    let mut h = g.clone();
+    h.objects[bear.0 as usize].tapped = true;
+    let l = window(&mut h);
+    assert!(l.iter().any(|a| matches!(a, Action::Cast(_))) && with(&l).is_none());
+
+    let l = window(&mut g);
+    let copy = with(&l).expect("the copy is offered with teamwork");
+    assert_ne!(copy, tactics, "a copy, not the exiled card");
+    assert!(l.contains(&Action::Cast(copy)));
+    for teamwork in [true, false] {
+        let mut h = g.clone();
+        if teamwork {
+            using_teamwork(&mut h, copy, &[bear]);
+        } else {
+            act(&mut h, Action::Cast(copy));
+        }
+        aim(&mut h, &[theirs]);
+        settle(&mut h);
+        assert_eq!(tapped(&h, bear), teamwork);
+        assert!(h.keywords(theirs).has(Keywords::DOUBLE_STRIKE));
+        assert_eq!(h.keywords(theirs).has(Keywords::TRAMPLE), teamwork);
+        assert_eq!(ob(&h, tactics).zone, Zone::Exile, "still imprinted");
+    }
+}
+
 /// In a free-cast window, backing out of the creatures returns to the window.
 #[test]
 fn backing_out_in_a_free_cast_window_keeps_the_window() {
