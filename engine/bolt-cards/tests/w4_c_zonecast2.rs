@@ -798,6 +798,38 @@ fn coram_plays_one_land_and_casts_one_spell_milled_this_turn_from_any_graveyard(
     assert!(way(&g, bears).is_some());
 }
 
+/// The player who plays a land controls it (CR 110.2a, 305.1), at two and four seats: from another
+/// player's graveyard (Coram), as already from exile (lane E's Hedonist's Trove).
+#[test]
+fn a_land_played_from_exile_or_another_graveyard_enters_under_who_plays_it() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let coram = put(&mut g, 0, "Coram, the Undertaker");
+        let forest = library(&mut g, q, "Forest");
+        attack(&mut g, coram, 1);
+        main2(&mut g, 0);
+        assert_eq!(zone(&g, forest), Zone::Graveyard);
+        use_way(&mut g, forest);
+        settle(&mut g);
+        assert_eq!(zone(&g, forest), Zone::Battlefield, "{n} seats");
+        assert_eq!((g.obj(forest).controller, g.obj(forest).owner), (0, q));
+        // Its next land is an ordinary one again.
+        g.extra_lands_this_turn[0] += 1;
+        let own = hand(&mut g, 0, "Forest");
+        act(&mut g, Action::PlayLand(own));
+        assert_eq!(g.obj(own).controller, 0);
+
+        let mut g = multi(n);
+        let land = graveyard(&mut g, q, "Forest");
+        let trove = hand(&mut g, 0, "Hedonist's Trove");
+        cast_with(&mut g, trove, target_player(q));
+        assert_eq!(zone(&g, land), Zone::Exile);
+        act(&mut g, Action::PlayLand(land));
+        settle(&mut g);
+        assert_eq!((g.obj(land).controller, g.obj(land).owner), (0, q), "{n} seats");
+    }
+}
+
 #[test]
 fn coram_plays_only_one_land_whatever_the_land_plays_left() {
     let (mut g, _, [a, b, ..]) = coram_mills(["Forest", "Mountain", "Grizzly Bears", "Grizzly Bears"]);

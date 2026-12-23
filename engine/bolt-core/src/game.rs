@@ -18629,6 +18629,10 @@ impl Game {
                 if self.w3ce.on {
                     self.w3ce_played(p, c); // game/w3c_e.rs
                 }
+                let under_you = self.w4zc2_land_under_you(p, c); // game/w4c_zonecast2.rs
+                if under_you {
+                    self.enter_under = Some(p); // as `move_to_under`
+                }
                 if self.lpd_land_played_under_you(p, c) || self.oa_land_played_under_you(p, c) {
                     // lane D: an opponent's card (Expensive Taste); Opposition Agent's finds and
                     // other exiled cards `p` may play: the player who plays a land controls it
@@ -18636,6 +18640,9 @@ impl Game {
                     self.move_to_under(c, p);
                 } else {
                     self.move_to(c, Zone::Battlefield);
+                }
+                if under_you {
+                    self.enter_under = None;
                 }
                 self.players[p].lands_played += 1;
                 self.lppa_card_played(p, c); // Rendmaw (game/lp_pa.rs)

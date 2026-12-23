@@ -9,9 +9,12 @@
 //! - **Ways** ([`W4zc2From`], [`W4zc2Cards`], [`W4zc2While`] and `W3cEWay`'s `free`, `any_color` and
 //!   `sacrifice_land`): your hand or the top of your library, one player's graveyard, the cards you
 //!   exiled with a fetch counter, or the cards one effect exiled.
+//! - **A land played with one of those ways from another player's graveyard** enters under the
+//!   control of the player who plays it (CR 110.2a).
 //!
 //! Every hook in game.rs is behind [`W4cZonecast2State::on`], set once a card with
-//! [`W4cZonecast2Ext`] is in the game or one of this lane's effects resolves.
+//! [`W4cZonecast2Ext`] is in the game or one of this lane's effects resolves. The land rule is behind
+//! `W3cEState::on` instead, since any of lane E's ways can reach it.
 
 use super::w3c_e::{W3cECards, W3cEFrom, W3cEWay};
 use super::*;
@@ -294,6 +297,16 @@ impl Game {
     pub(super) fn w4zc2_library_window(&self) -> bool {
         let top = |&c: &ObjId| self.obj(c).zone == Zone::Library && self.w3ce_way_window(c);
         self.w4zc2.on && self.free_casts.iter().any(top)
+    }
+
+    /// The land `p` is playing from another player's graveyard, with a way of lane E's or this
+    /// lane's: the player who plays a land controls it (CR 110.2a, 305.1).
+    pub(super) fn w4zc2_land_under_you(&self, p: PlayerId, c: ObjId) -> bool {
+        let o = self.obj(c);
+        self.w3ce.on
+            && o.owner != p
+            && o.zone == Zone::Graveyard
+            && o.playable.is_some_and(|(q, until)| q == p && until == self.turn)
     }
 
     /// Additional lands `p` may play each turn from permanents with enough counters.
