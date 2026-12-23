@@ -1328,3 +1328,28 @@ fn a_blinked_promise_of_bunrei_isnt_sacrificed_for_spirits() {
         }
     }
 }
+
+/// CR 608.2h: "the effect uses the object's last known information", with what its own static
+/// ability gave it: Serra Ascendant is 6/6 at 30 or more life, 1/1 below.
+#[test]
+fn a_creature_is_last_known_with_its_own_static_bonus() {
+    for n in [2, 4] {
+        for (start, size) in [(40, 6), (20, 1)] {
+            supported("Serra Ascendant");
+            supported("Momentous Fall");
+            let mut g = multi(n);
+            g.players[0].life = start;
+            let serra = put(&mut g, 0, "Serra Ascendant");
+            assert_eq!((g.power(serra), g.toughness(serra)), (size, size));
+            let fall = hand(&mut g, 0, "Momentous Fall");
+            let cards = g.players[0].hand.len() as i32 - 1;
+            act(&mut g, Action::CastWith(fall, serra));
+            settle(&mut g);
+            assert_eq!(g.obj(serra).zone, Zone::Graveyard);
+            let o = g.obj(serra);
+            assert_eq!((o.last_power, o.last_toughness), (size, size), "{n} seats");
+            let drawn = g.players[0].hand.len() as i32 - cards;
+            assert_eq!((drawn, life(&g)[0] - start), (size, size), "{n} seats");
+        }
+    }
+}
