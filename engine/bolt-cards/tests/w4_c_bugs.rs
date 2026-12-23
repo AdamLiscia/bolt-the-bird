@@ -523,3 +523,251 @@ fn a_first_striker_given_double_strike_between_the_damage_steps_hits_again() {
         assert_eq!(damage(&g, jazal), 1, "one regular hit from the Crab");
     }
 }
+
+// ---------------------------------------------------------------- modal spells with flashback
+
+fn can(g: &Game, a: Action) -> bool {
+    g.legal_actions().contains(&a)
+}
+
+/// Snapcaster Mage gives `card`, in seat 0's graveyard, flashback.
+fn snapcast(g: &mut Game, card: ObjId) {
+    supported("Snapcaster Mage");
+    let snap = hand(g, 0, "Snapcaster Mage");
+    cast_with(g, snap, pick(vec![obj(card)]));
+    assert_eq!(g.pending, Pending::Priority(0));
+}
+
+#[test]
+fn a_modal_spell_cast_with_flashback_has_its_mode_chosen() {
+    // CR 702.34a, 601.2b: Fissure Vent, "Choose one or both".
+    supported("Fissure Vent");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for mode in 0..3 {
+            let mut g = multi(n);
+            let ring = put(&mut g, q, "Sol Ring");
+            let land = put(&mut g, q, "Command Tower");
+            let vent = graveyard(&mut g, 0, "Fissure Vent");
+            assert!(!can(&g, Action::CastModal(vent, mode)), "no flashback yet");
+            snapcast(&mut g, vent);
+            assert!(!can(&g, Action::CastFlashback(vent)), "not without a mode");
+            act(&mut g, Action::CastModal(vent, mode));
+            run(&mut g, pick(vec![obj(ring), obj(land)]));
+            assert_eq!((!alive(&g, ring), !alive(&g, land)), (mode != 1, mode != 0));
+            assert_eq!(g.obj(vent).zone, Zone::Exile, "exiled after its flashback cast");
+        }
+        // Only modes with legal targets are offered.
+        let mut g = multi(n);
+        put(&mut g, q, "Sol Ring");
+        let vent = graveyard(&mut g, 0, "Fissure Vent");
+        snapcast(&mut g, vent);
+        assert!(can(&g, Action::CastModal(vent, 0)));
+        assert!(!can(&g, Action::CastModal(vent, 1)) && !can(&g, Action::CastModal(vent, 2)));
+        // The grant ends with the turn.
+        turn_of(&mut g, 4, 1);
+        assert!(!can(&g, Action::CastModal(vent, 0)));
+    }
+}
+
+#[test]
+fn past_in_flames_gives_a_modal_spell_a_flashback_with_modes() {
+    supported("Past in Flames");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = multi(n);
+        let charm = graveyard(&mut g, 0, "Boros Charm");
+        let flames = hand(&mut g, 0, "Past in Flames");
+        cast_with(&mut g, flames, first);
+        assert!(
+            (0..3).all(|m| can(&g, Action::CastModal(charm, m)) == (m != 2)),
+            "no creature"
+        );
+        act(&mut g, Action::CastModal(charm, 0));
+        run(&mut g, pick(vec![Target::Player(q)]));
+        assert_eq!(g.players[q].life, 36);
+        assert_eq!(g.obj(charm).zone, Zone::Exile);
+    }
+}
+
+#[test]
+fn a_blight_spell_cast_with_flashback_still_pays_for_its_better_mode() {
+    // CR 118.9d: additional costs apply to an alternative cost too.
+    supported("Cinder Strike");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for blight in [false, true] {
+            let mut g = multi(n);
+            let mine = put(&mut g, 0, "Grizzly Bears");
+            let crab = put(&mut g, q, "Fortress Crab"); // 1/6
+            let strike = graveyard(&mut g, 0, "Cinder Strike");
+            snapcast(&mut g, strike);
+            assert!(!can(&g, Action::CastModal(strike, 1)), "only by blighting");
+            let how = if blight {
+                Action::CastWith(strike, mine)
+            } else {
+                Action::CastModal(strike, 0)
+            };
+            act(&mut g, how);
+            run(&mut g, pick(vec![obj(crab)]));
+            assert_eq!(damage(&g, crab), if blight { 4 } else { 2 });
+            assert_eq!(g.power(mine), if blight { 1 } else { 2 });
+            assert_eq!(g.obj(strike).zone, Zone::Exile);
+        }
+    }
+}
+
+#[test]
+fn a_modal_x_spell_cast_with_flashback_has_its_mode_and_x_chosen() {
+    // Kozilek's Command: {X}{C}{C}, "Choose two". Its flashback cost has the X too.
+    supported("Kozilek's Command");
+    let mut g = multi(2);
+    for _ in 0..4 {
+        put(&mut g, 0, "Wastes");
+    }
+    let command = graveyard(&mut g, 0, "Kozilek's Command");
+    snapcast(&mut g, command);
+    let modal: Vec<Action> = g
+        .legal_actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::CastModal(c, _) if *c == command))
+        .collect();
+    assert!(!modal.is_empty());
+    act(&mut g, modal[0]);
+    assert!(matches!(g.decision, Some(Decision::ChooseCastX { .. })));
+    run(&mut g, first);
+    assert_eq!(g.obj(command).zone, Zone::Exile);
+}
+
+// ---------------------------------------------------------------- a creature that leaves and returns
+
+#[test]
+fn a_blocker_that_left_and_returned_is_no_longer_blocking() {
+    // CR 400.7, 506.4: it's a new object, not in combat; what it blocked stays blocked (CR 509.1h).
+    supported("Cloudshift");
+    for n in [2, 4] {
+        let q = attacked(n);
+        for name in ["Grizzly Bears", "Thalia, Heretic Cathar"] {
+            let mut g = multi(n);
+            let a = put(&mut g, 0, "Grizzly Bears");
+            let b = put(&mut g, q, name);
+            to_blocked(&mut g, &[a], &[(b, a)]);
+            respond(&mut g, q, "Cloudshift", None, b);
+            assert!(alive(&g, b));
+            assert_eq!(
+                next_step(&mut g),
+                Step::CombatDamage,
+                "{name}: no first striker in combat"
+            );
+            assert!(alive(&g, a) && alive(&g, b));
+            assert_eq!((damage(&g, a), damage(&g, b)), (0, 0), "{name}");
+            assert_eq!(life(&g), vec![40; n], "still blocked");
+        }
+    }
+}
+
+#[test]
+fn an_attacker_that_left_and_returned_is_no_longer_attacking() {
+    // CR 400.7, 506.4.
+    for n in [2, 4] {
+        let q = attacked(n);
+        for blocked in [true, false] {
+            let mut g = multi(n);
+            let a = put(&mut g, 0, "Grizzly Bears");
+            let b = put(&mut g, q, "Grizzly Bears");
+            let blocks = if blocked { vec![(b, a)] } else { vec![] };
+            to_blocked(&mut g, &[a], &blocks);
+            respond(&mut g, 0, "Cloudshift", None, a);
+            assert_eq!(next_step(&mut g), Step::CombatDamage);
+            assert!(alive(&g, a) && alive(&g, b));
+            assert_eq!((damage(&g, a), damage(&g, b)), (0, 0));
+            assert_eq!(life(&g), vec![40; n]);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- "that creature is attacking"
+
+/// Seat 0 attacks `attacked(n)`, or its planeswalker `walker`, with `a` alone; seat 0 has priority
+/// with any attack triggers on the stack.
+fn attack_with(g: &mut Game, a: ObjId, walker: Option<ObjId>) {
+    while g.pending != Pending::DeclareAttackers(0) {
+        act(g, Action::PassPriority);
+    }
+    let how = match walker {
+        Some(w) => Action::AttackPlaneswalker(a, w),
+        None if g.n_players() == 2 => Action::Attack(a),
+        None => Action::AttackPlayer(a, attacked(g.n_players())),
+    };
+    act(g, how);
+    act(g, Action::FinishAttacks);
+    assert_eq!(
+        (g.step, g.pending),
+        (Step::DeclareAttackers, Pending::Priority(0))
+    );
+}
+
+/// With priority, seat 0 casts `name` at `target` and only that resolves.
+fn in_response(g: &mut Game, name: &str, target: ObjId) {
+    supported(name);
+    let c = hand(g, 0, name);
+    let under = g.items.len();
+    act(g, Action::Cast(c));
+    act(g, Action::Target(obj(target)));
+    assert_eq!(g.items.len(), under + 1);
+    while g.items.len() > under {
+        act(g, Action::PassPriority);
+    }
+}
+
+#[test]
+fn cavalcade_hits_what_the_attacker_was_attacking_once_it_is_gone() {
+    // CR 608.2h: last known information.
+    supported("Cavalcade of Calamity");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let one_less = |hit: bool| {
+            let mut l = vec![40; n];
+            l[q] -= hit as i32;
+            l
+        };
+        // A player attacked: the attacker killed, or returned as a new object, or still there.
+        for answer in [Some("Murder"), Some("Cloudshift"), None] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Cavalcade of Calamity");
+            let a = put(&mut g, 0, "Memnite"); // 1/1
+            attack_with(&mut g, a, None);
+            assert_eq!(g.items.len(), 1, "Cavalcade's trigger");
+            if let Some(name) = answer {
+                in_response(&mut g, name, a);
+            }
+            settle(&mut g);
+            assert_eq!(g.step, Step::DeclareAttackers);
+            assert_eq!(life(&g), one_less(true), "{answer:?}");
+        }
+        // A planeswalker attacked: it is dealt the damage, not its controller; and if it's gone too,
+        // nothing is.
+        for walker_gone in [false, true] {
+            for attacker_gone in [false, true] {
+                let mut g = multi(n);
+                put(&mut g, 0, "Cavalcade of Calamity");
+                let a = put(&mut g, 0, "Memnite");
+                let jace = put(&mut g, q, "Jace Beleren");
+                g.objects[jace.0 as usize].loyalty = 3;
+                attack_with(&mut g, a, Some(jace));
+                if attacker_gone {
+                    in_response(&mut g, "Murder", a);
+                }
+                if walker_gone {
+                    in_response(&mut g, "Hero's Downfall", jace);
+                }
+                settle(&mut g);
+                assert_eq!(life(&g), one_less(false));
+                assert_eq!(alive(&g, jace), !walker_gone);
+                if !walker_gone {
+                    assert_eq!(g.obj(jace).loyalty, 2, "attacker gone: {attacker_gone}");
+                }
+            }
+        }
+    }
+}

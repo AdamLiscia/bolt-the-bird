@@ -1448,7 +1448,7 @@ impl Game {
             }
             LpPaEffect::DamageWhatExtraAttacks(n) => {
                 if let Some(a) = item.extra {
-                    if let Some(t) = self.lppa_attacked_by(a) {
+                    if let Some(t) = self.lppa_attacked_by(a).or_else(|| self.w4bugs_was_attacking(a)) {
                         self.deal_damage(src, t, n);
                     }
                 }
@@ -4087,13 +4087,14 @@ impl Game {
                         extra: Some(a),
                         ..Game::casting(x, k)
                     });
+                    self.w4bugs_note_attacking(a);
                 }
             }
         }
     }
 
     /// The player or planeswalker attacker `a` is attacking.
-    fn lppa_attacked_by(&self, a: ObjId) -> Option<Target> {
+    pub(super) fn lppa_attacked_by(&self, a: ObjId) -> Option<Target> {
         let c = self.combat.as_ref()?;
         if !c.attackers.contains(&a) {
             return None;
