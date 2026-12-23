@@ -541,9 +541,11 @@ fn removing_all_counters_takes_every_keyword_counter() {
     for (n, _) in TABLES {
         let mut g = multi(n);
         let bear = linked(&mut g, 3);
+        g.objects[bear.0 as usize].finality = true;
+        g.objects[bear.0 as usize].decayed = true;
         let hexmage = put(&mut g, 0, "Vampire Hexmage");
         activate(&mut g, hexmage, 0, pick(vec![obj(bear)]));
-        assert_eq!(links(&g, bear), 0);
+        assert_eq!(g.w3ch_count_on(bear, W3cHKinds::Any), 0);
         link(&mut g, bear);
         assert_eq!(links(&g, bear), 1);
     }

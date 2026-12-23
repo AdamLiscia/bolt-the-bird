@@ -513,11 +513,6 @@ pub struct W3cAState {
     pub died: Vec<(u32, PlayerId, bool, PlayerId)>,
 }
 
-/// How many kinds of keyword counters.
-fn w3ca_keyword_count(k: Keywords) -> i32 {
-    Keywords::ALL.iter().filter(|e| k.has(e.0)).count() as i32
-}
-
 /// What a count is relative to.
 #[derive(Clone, Copy)]
 struct At<'a> {
@@ -714,9 +709,7 @@ impl Game {
                     + i32::from(o.time_counters)
                     + i32::from(o.shield_counters)
                     + i32::from(o.lore)
-                    + i32::from(o.finality)
-                    + i32::from(o.decayed)
-                    + w3ca_keyword_count(o.keyword_counters)
+                    + w4c_kwcounters::total(&o.marks())
             }
             W3cAStat::KindCounters => o.kind_counters.max(0),
             W3cAStat::QuestCounters => o.quest.max(0),
@@ -737,7 +730,7 @@ impl Game {
             W3cAStat::AnyCounters => {
                 o.last_counters.0.abs()
                     + o.last_counters.1.max(0)
-                    + w3ca_keyword_count(o.last_counters.2)
+                    + w4c_kwcounters::total(&o.last_keyword_marks())
                     + o.last_soul.max(0)
                     + o.last_revival.max(0)
                     + o.last_slime.max(0)

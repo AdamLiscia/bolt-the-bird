@@ -156,6 +156,8 @@ pub mod w4c_counters2;
 pub mod w4c_counters3;
 // Push 4 core, lane doublers: how many counters an effect really puts.
 pub mod w4c_doublers;
+// Push 4 core, lane kwcounters: how many keyword, finality and decayed counters are on an object.
+pub mod w4c_kwcounters;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -394,6 +396,10 @@ pub struct Object {
     pub filter_used_turn: u32,
     /// Keyword counters on it (CR 122.1b), kept apart from other granted keywords.
     pub keyword_counters: Keywords,
+    /// How many keyword, finality, decayed and corpse counters there are past the first of each kind
+    /// (game/w4c_kwcounters.rs), and what it was as this last left the battlefield.
+    pub more_marks: Vec<(u8, i32)>,
+    pub last_more_marks: Vec<(u8, i32)>,
     /// Lore counters on a Saga (CR 714).
     pub lore: u8,
     /// A token that's a copy of a card (its definition isn't a token's).
@@ -4460,6 +4466,8 @@ impl Game {
             stash: false,
             filter_used_turn: 0,
             keyword_counters: Keywords::NONE,
+            more_marks: Vec::new(),
+            last_more_marks: Vec::new(),
             lore: 0,
             copy_token: false,
             sacrifice_at_end: false,
@@ -6863,9 +6871,9 @@ impl Game {
         }
     }
 
-    /// Whether proliferating `id` would add a counter: it has a numbered counter of some kind.
+    /// Whether proliferating `id` would add a counter: it has a counter of some kind (CR 701.34a).
     pub fn proliferable(&self, id: ObjId) -> bool {
-        !self.counter_kinds_on(id).is_empty()
+        !self.counter_kinds_on(id).is_empty() || !self.obj(id).marks().is_empty()
     }
 
     /// A cost that puts -1/-1 counters on `id` can't be paid while it can't have them (CR 118.3;
@@ -7223,6 +7231,7 @@ impl Game {
         // Vorinclex (lane T): "another counter" becomes 2 (or 0) of each kind; +1/+1 counters are
         // scaled in `add_counters` itself.
         let m = self.w4c_doublers_effect_puts(p, id, 1);
+        let marks = self.obj(id).marks();
         for k in self.counter_kinds_on(id) {
             if k == 14 && !self.cant_have_counters(id) {
                 self.w4c_doublers_put_lore(p, id, m); // one event
@@ -7232,6 +7241,8 @@ impl Game {
                 n += self.add_counter_kind(id, k);
             }
         }
+        let marks: Vec<(u8, i32)> = marks.into_iter().map(|(k, _)| (k, 1)).collect();
+        n += self.w4c_kwcounters_mark(p, id, &marks); // keyword counters and such, one more of each
         if n > 0 {
             self.counters_placed(p, n);
             self.counter_put_on(id);
@@ -8981,6 +8992,7 @@ impl Game {
         }
         if from == Zone::Battlefield {
             o.last_counters = (o.counters, o.stun, o.keyword_counters);
+            o.last_more_marks = std::mem::take(&mut o.more_marks);
             o.last_slime = o.slime;
             o.slime = 0;
             o.put_by_kodama = false;
@@ -30002,11 +30014,9 @@ impl Game {
             }
             Effect::SlotEnduresSourceCounters { slot, spirit } => {
                 let o = self.obj(src);
-                let kinds = Keywords::ALL
-                    .iter()
-                    .filter(|(k, _)| o.keyword_counters.has(*k))
-                    .count() as i32;
-                let n = (o.counters.max(0) + o.stun.max(0) + kinds).min(255) as u8;
+                let kinds = w4c_counters3::keyword_kinds(o.keyword_counters).into_iter();
+                let words: i32 = kinds.map(|k| o.mark_count(k)).sum();
+                let n = (o.counters.max(0) + o.stun.max(0) + words).min(255) as u8;
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.ask(
@@ -32135,6 +32145,8 @@ impl Game {
                         o.kind_counters += more[1];
                         o.quest += more[2];
                         o.time_counters = o.time_counters.saturating_add(more[3].clamp(0, 255) as u8);
+                        let marks = self.obj(id).marks(); // keyword counters and such
+                        let added = added + self.w4c_kwcounters_mark(item.controller, id, &marks);
                         self.counters_placed(item.controller, added);
                     }
                 }
@@ -33435,8 +33447,8 @@ impl Game {
                     extra |= n > 0;
                 }
                 if kw != Keywords::NONE {
-                    let kinds = w4c_counters3::keyword_kinds(kw);
-                    let n = self.w4c_counters3_mark(item.controller, id, &kinds);
+                    let kinds = self.obj(dead).last_keyword_marks(); // as many of each (CR 122.8)
+                    let n = self.w4c_kwcounters_mark(item.controller, id, &kinds);
                     let controller = self.obj(id).controller;
                     self.counters_placed(controller, n);
                     extra |= n > 0;
@@ -33658,7 +33670,7 @@ impl Game {
                         let o = self.obj_mut(id);
                         o.counters = 0;
                         o.stun = 0;
-                        o.keyword_counters = Keywords::NONE;
+                        o.clear_marks(); // game/w4c_kwcounters.rs
                     }
                 }
             }
@@ -39296,7 +39308,7 @@ impl Game {
                     let o = self.obj_mut(id);
                     o.counters = 0;
                     o.stun = 0;
-                    o.keyword_counters = Keywords::NONE;
+                    o.clear_marks(); // game/w4c_kwcounters.rs
                     o.lore = 0;
                     o.loyalty = 0;
                     o.time_counters = 0;

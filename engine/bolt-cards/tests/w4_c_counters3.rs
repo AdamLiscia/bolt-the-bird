@@ -757,9 +757,6 @@ fn aim(q: usize, want: Vec<Action>) -> impl FnMut(&Game) -> Action {
 /// `place` puts one counter on what it returns, by an effect of seat 0's; `has` says whether it's
 /// there. Doubling Season and seat 0's own Vorinclex make it two, an opponent's Vorinclex none ("half
 /// that many, rounded down"). With `report`, All Will Be One deals as much damage as were put.
-///
-/// Known limit, not checked here: an object doesn't hold that it has two of these, so removing one of
-/// them takes the last away (game/w4c_counters3.rs).
 fn check_mark(report: bool, place: fn(&mut Game, usize) -> ObjId, has: fn(&Game, ObjId) -> bool) {
     let mut wrong = Vec::new();
     for (n, q) in TABLES {

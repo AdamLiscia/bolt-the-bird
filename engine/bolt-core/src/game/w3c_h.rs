@@ -10,10 +10,9 @@
 use super::*;
 use crate::effect::{W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds, W3cHSet, W3cHWhen};
 
-/// Kinds past [`Game::counter_kinds_on`]'s: the ones proliferating changes nothing about.
+/// The first of the kinds past [`Game::counter_kinds_on`]'s: finality, decayed and corpse counters, then
+/// the keywords' (game/w4c_kwcounters.rs).
 const FINALITY: u8 = 20;
-const DECAYED: u8 = 21;
-const CORPSE: u8 = 22;
 /// A keyword counter (CR 122.1b): this plus its place in `Keywords::ALL`.
 const KEYWORD: u8 = 32;
 
@@ -297,20 +296,7 @@ impl Game {
                 (k, n)
             })
             .collect();
-        for (flag, k) in [
-            (o.finality, FINALITY),
-            (o.decayed, DECAYED),
-            (o.corpse_counter, CORPSE),
-        ] {
-            if flag {
-                v.push((k, 1));
-            }
-        }
-        for (i, (k, _)) in Keywords::ALL.iter().enumerate() {
-            if o.keyword_counters.has(*k) {
-                v.push((KEYWORD + i as u8, 1));
-            }
-        }
+        v.extend(o.marks()); // game/w4c_kwcounters.rs
         v
     }
 
@@ -460,9 +446,6 @@ impl Game {
         if n <= 0 {
             return; // an opponent's Vorinclex: half of one is none, for a keyword counter too
         }
-        if self.w4cc2.on {
-            self.w4c_counters2_put_again(p, id, k, n); // game/w4c_counters2.rs
-        }
         let put = if k == 1 {
             let n = self.minus_counters_for(id, n);
             self.obj_mut(id).counters -= n;
@@ -472,16 +455,7 @@ impl Game {
             n
         } else if k >= FINALITY {
             let o = self.obj_mut(id);
-            match k {
-                FINALITY => o.finality = true,
-                DECAYED => o.decayed = true,
-                CORPSE => o.corpse_counter = true,
-                _ => {
-                    if let Some((w, _)) = Keywords::ALL.get((k - KEYWORD) as usize) {
-                        o.keyword_counters = o.keyword_counters.with(*w);
-                    }
-                }
-            }
+            o.set_marks(k, o.mark_count(k).saturating_add(n)); // game/w4c_kwcounters.rs
             n
         } else {
             let before = self.obj(id).kind_counters;
@@ -529,19 +503,8 @@ impl Game {
             12 => o.shield_counters -= n as u8,
             13 => o.loyalty -= n,
             14 => o.lore = o.lore.saturating_sub(small(n)),
-            FINALITY => o.finality = false,
-            DECAYED => o.decayed = false,
-            CORPSE => o.corpse_counter = false,
             _ if k >= w4c_counters2::W4C_COUNTERS2_NAMED => self.w4c_counters2_add_named(id, k, -n),
-            _ => {
-                if let Some((w, _)) = Keywords::ALL.get((k - KEYWORD) as usize) {
-                    let left = Keywords::ALL
-                        .iter()
-                        .filter(|(x, _)| x != w && o.keyword_counters.has(*x))
-                        .fold(Keywords::NONE, |a, (x, _)| a.with(*x));
-                    o.keyword_counters = left;
-                }
-            }
+            _ => o.set_marks(k, have - n), // game/w4c_kwcounters.rs
         }
         if self.w4cc2.on {
             self.w4c_counters2_removed(id, k, n); // game/w4c_counters2.rs

@@ -28,11 +28,7 @@ pub const W4C_COUNTERS2_CONTESTED: u8 = 91;
 /// A bribery counter (Gwafa Hazid, Profiteer).
 pub const W4C_COUNTERS2_BRIBERY: u8 = 92;
 
-/// `game/w3c_h.rs`'s codes past `Game::counter_kinds_on`'s.
-const FINALITY: u8 = 20;
-const DECAYED: u8 = 21;
-const CORPSE: u8 = 22;
-const KEYWORD: u8 = 32;
+/// A card's own named kind, among `Game::counter_kinds_on`'s codes.
 const OWN: u8 = 9;
 
 /// A card's static text in this lane, and the name of its own kind of counter.
@@ -289,20 +285,11 @@ impl Game {
             (12, i32::from(o.shield_counters)),
             (13, o.loyalty),
             (14, i32::from(o.lore)),
-            (FINALITY, i32::from(o.finality)),
-            (DECAYED, i32::from(o.decayed)),
-            (CORPSE, i32::from(o.corpse_counter)),
         ]
         .into_iter()
         .filter(|e| e.1 > 0)
         .collect();
-        if o.keyword_counters != Keywords::NONE {
-            for (i, (k, _)) in Keywords::ALL.iter().enumerate() {
-                if o.keyword_counters.has(*k) {
-                    rest.push((KEYWORD + i as u8, 1));
-                }
-            }
-        }
+        rest.extend(o.marks()); // game/w4c_kwcounters.rs
         let named = self.w4cc2.named.iter();
         rest.extend(
             named
@@ -336,14 +323,7 @@ impl Game {
                 12 => o.shield_counters = small,
                 13 => o.loyalty = n,
                 14 => o.lore = small,
-                FINALITY => o.finality = true,
-                DECAYED => o.decayed = true,
-                CORPSE => o.corpse_counter = true,
-                _ => {
-                    if let Some((w, _)) = Keywords::ALL.get(k.wrapping_sub(KEYWORD) as usize) {
-                        o.keyword_counters = o.keyword_counters.with(*w);
-                    }
-                }
+                _ => o.set_marks(k, n), // game/w4c_kwcounters.rs; a named kind is none of its
             }
         }
         for &(k, n) in on.rest.iter().filter(|e| e.0 >= W4C_COUNTERS2_NAMED) {
@@ -443,14 +423,6 @@ impl Game {
         }
     }
 
-    /// Another counter of a kind an object holds only once (a keyword counter it already had) was
-    /// put on `id`: the counters it has can't show it.
-    pub(super) fn w4c_counters2_put_again(&mut self, p: PlayerId, id: ObjId, k: u8, n: i32) {
-        if (FINALITY..W4C_COUNTERS2_NAMED).contains(&k) && self.w4c_counters2_read(id).count(k) > 0 {
-            self.w4c_counters2_record(p, id, &[(k, n)]);
-        }
-    }
-
     fn w4c_counters2_record(&mut self, by: PlayerId, id: ObjId, kinds: &[(u8, i32)]) {
         if !self.types_of(id).creature {
             return;
@@ -491,7 +463,7 @@ impl Game {
         let by = self.obj(id).controller;
         self.w4c_counters2_look(Some(by), None, Some(id));
         if !self.w4cc2.put.iter().any(|e| e.id == id) {
-            // A keyword counter it already had, put by another lane's effect.
+            // One the look couldn't tell.
             self.w4c_counters2_record(self.counter_putter(by), id, &[]);
         }
     }

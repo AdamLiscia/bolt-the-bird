@@ -531,12 +531,7 @@ impl Game {
     fn w3cd_counters_on(&self, id: ObjId) -> u64 {
         let o = self.obj(id);
         self.removable_counters(id).max(0) as u64
-            + Keywords::ALL
-                .iter()
-                .filter(|(k, _)| o.keyword_counters.has(*k))
-                .count() as u64
-            + u64::from(o.finality)
-            + u64::from(o.decayed)
+            + w4c_kwcounters::total(&o.marks()).max(0) as u64
             + if self.types_of(id).battle {
                 o.defense.max(0) as u64
             } else {
