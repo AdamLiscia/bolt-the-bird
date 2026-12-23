@@ -23961,6 +23961,14 @@ impl Game {
                 .filter(|&x| self.has_subtype(x, sub) && !self.cant_be_sacrificed(x))
                 .map(Action::Pick)
                 .collect(),
+            // Predict's names, as they are now (game/w4c_toplib.rs).
+            Decision::LookPick {
+                pick: Pick::W4cToplib(w4c_toplib::W4cToplibAsk::CardName),
+                ..
+            } => {
+                let names = self.w4c_toplib_names(p).into_iter();
+                names.map(Action::Pick).chain([Action::No]).collect()
+            }
             Decision::LookPick {
                 cards, pick, rest, ..
             } => {

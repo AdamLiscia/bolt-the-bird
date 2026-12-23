@@ -101,6 +101,8 @@ pub struct W4cToplibState {
     next_main: Vec<NextMain>,
     /// Predict's stand-ins for names in a library, kept for the next one.
     stand_ins: Vec<ObjId>,
+    /// Predict's question is about the asked player's own library.
+    own_library: bool,
 }
 
 impl Game {
@@ -116,7 +118,11 @@ impl Game {
             W4cToplibEffect::ChooseNameForMill(slot) => {
                 self.w4c_toplib.name = None;
                 let q = Self::w4c_toplib_slot_player(item, legal, slot);
-                let cards = self.w4c_toplib_names(p, q == Some(p));
+                self.w4c_toplib.own_library = q == Some(p);
+                if q == Some(p) {
+                    self.w4c_toplib_prepare(p);
+                }
+                let cards = self.w4c_toplib_names(p);
                 if !cards.is_empty() {
                     self.w4c_toplib_ask(p, cards, W4cToplibAsk::CardName);
                 }
@@ -233,48 +239,51 @@ impl Game {
         }
     }
 
-    /// One card for each name `p` can offer, by name (a library's order isn't given away).
-    fn w4c_toplib_names(&mut self, p: PlayerId, own_library: bool) -> Vec<ObjId> {
+    /// One card for each name `p` can offer now, by name (a library's order isn't given away). Worked out
+    /// each time it's asked for, so that it fits a library and hand dealt anew.
+    pub(super) fn w4c_toplib_names(&self, p: PlayerId) -> Vec<ObjId> {
+        let hidden: Vec<ObjId> = self.hidden_face_down(p).into_iter().map(|(c, _)| c).collect();
         let mut cards: Vec<ObjId> = self.players[p].hand.clone();
         for q in 0..self.n_players() {
             cards.extend(&self.players[q].graveyard);
         }
-        let shown = |&&c: &&ObjId| !self.is_token(c) && !self.obj(c).face_down;
+        let shown = |&&c: &&ObjId| !self.is_token(c) && !self.obj(c).face_down && !hidden.contains(&c);
         let public = [&self.battlefield, &self.exile, &self.stack, &self.command];
         cards.extend(public.into_iter().flatten().filter(shown));
-        if own_library {
-            self.w4c_toplib_stand_ins(p, &mut cards);
+        if self.w4c_toplib.own_library {
+            // Also of `p`'s cards that are face down: that one is missing would tell what it is.
+            let own = self.objects.iter().filter(|o| {
+                let unseen = o.face_down && matches!(o.zone, Zone::Exile | Zone::Battlefield | Zone::Stack);
+                o.owner == p
+                    && (o.zone == Zone::Library || unseen || hidden.contains(&o.id))
+                    && !self.is_token(o.id)
+            });
+            let defs: Vec<usize> = own.map(|o| o.printed_def.unwrap_or(o.def)).collect();
+            let stand_ins = self.w4c_toplib.stand_ins.iter().copied();
+            cards.extend(stand_ins.filter(|&c| self.obj(c).owner == p && defs.contains(&self.obj(c).def)));
         }
         cards.sort_by(|&a, &b| self.def_of(a).name.cmp(&self.def_of(b).name));
         cards.dedup_by(|a, b| self.def_of(*a).name == self.def_of(*b).name);
         cards
     }
 
-    /// Adds an object of zone `Gone` for each name in `p`'s library, and of `p`'s cards that are face
-    /// down (that one is missing from the library would tell what it is), that `cards` doesn't have yet.
-    fn w4c_toplib_stand_ins(&mut self, p: PlayerId, cards: &mut Vec<ObjId>) {
+    /// Makes an object of zone `Gone` for each card of `p`'s in a library, a hand or exile, or face down:
+    /// the stand-ins `w4c_toplib_names` may need, for whoever imagines `p`'s hidden cards.
+    fn w4c_toplib_prepare(&mut self, p: PlayerId) {
         let own = self.objects.iter().filter(|o| {
-            o.owner == p
-                && (o.zone == Zone::Library
-                    || (o.face_down && matches!(o.zone, Zone::Exile | Zone::Battlefield | Zone::Stack)))
-                && !self.is_token(o.id)
+            let hidden = matches!(o.zone, Zone::Library | Zone::Hand | Zone::Exile)
+                || (o.face_down && matches!(o.zone, Zone::Battlefield | Zone::Stack));
+            o.owner == p && hidden && !self.is_token(o.id)
         });
         let mut defs: Vec<usize> = own.map(|o| o.printed_def.unwrap_or(o.def)).collect();
         defs.sort_unstable();
         defs.dedup();
         for def in defs {
-            let there = cards.iter().any(|&c| self.def_of(c).name == self.defs[def].name);
-            if there {
-                continue;
-            }
-            let kept = self.w4c_toplib.stand_ins.iter().copied();
-            let kept = kept.filter(|&c| self.obj(c).def == def).last();
-            let c = kept.unwrap_or_else(|| {
+            let there = |&c: &ObjId| self.obj(c).def == def && self.obj(c).owner == p;
+            if !self.w4c_toplib.stand_ins.iter().any(there) {
                 let c = self.add_card(p, def, Zone::Gone);
                 self.w4c_toplib.stand_ins.push(c);
-                c
-            });
-            cards.push(c);
+            }
         }
     }
 
