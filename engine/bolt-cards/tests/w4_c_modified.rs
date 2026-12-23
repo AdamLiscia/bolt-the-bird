@@ -658,3 +658,65 @@ fn unmodified_creatures_stay_unmodified() {
         assert!(modified(&g, bears), "{seats} seats: as before");
     }
 }
+
+// ---- "A counter on it", which reads the same counters ----
+
+#[test]
+fn cards_that_ask_for_a_counter_see_every_kind() {
+    type Put = fn(&mut Game, usize);
+    let kinds: [(&str, Put); 4] = [
+        ("shield", |g, i| g.objects[i].shield_counters = 1),
+        ("time", |g, i| g.objects[i].time_counters = 1),
+        ("corpse", |g, i| g.objects[i].corpse_counter = true),
+        ("own kind", |g, i| g.objects[i].kind_counters = 1),
+    ];
+    for seats in [2, 4] {
+        for (kind, f) in kinds {
+            let foe = far(seats);
+            let mut g = multi(seats);
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let plain = put(&mut g, foe, "Grizzly Bears");
+            put(&mut g, 0, "Rishkar, Peema Renegade");
+            put(&mut g, 0, "Yathan Tombguard");
+            assert_eq!(mana_from(&g, 0, bears), 0, "{seats} seats");
+            f(&mut g, bears.0 as usize);
+            assert_eq!(mana_from(&g, 0, bears), 1, "{seats} seats, {kind}: Rishkar");
+            let n = hand_len(&g, 0);
+            attack(&mut g, &[(bears, foe)], first);
+            assert_eq!(hand_len(&g, 0), n + 1, "{seats} seats, {kind}: Tombguard");
+            let verdict = hand(&mut g, 0, "Damning Verdict");
+            for x in g.permanents(0).collect::<Vec<_>>() {
+                g.objects[x.0 as usize].tapped = false;
+            }
+            cast_with(&mut g, verdict, first);
+            assert_eq!(g.obj(plain).zone, Zone::Graveyard, "{seats} seats");
+            assert_eq!(
+                g.obj(bears).zone,
+                Zone::Battlefield,
+                "{seats} seats, {kind}: Verdict"
+            );
+        }
+    }
+}
+
+#[test]
+fn gaining_decayed_from_gisa_isnt_a_counter() {
+    for seats in [2, 4] {
+        let mut g = multi(seats);
+        let foe = far(seats);
+        put(&mut g, 0, "Gisa, Glorious Resurrector");
+        let bears = put(&mut g, foe, "Grizzly Bears");
+        let murder = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, murder, pick(vec![Target::Object(bears)]));
+        assert_eq!(g.obj(bears).zone, Zone::Exile);
+        advance(&mut g, |g| {
+            g.active == 0 && g.step == Step::Main1 && g.obj(bears).zone == Zone::Battlefield
+        });
+        assert_eq!(g.obj(bears).controller, 0);
+        assert!(!g.has_counter(bears) && !modified(&g, bears), "{seats} seats");
+        // It has decayed all the same: it's sacrificed at end of combat.
+        g.objects[bears.0 as usize].since_turn = 0;
+        attack(&mut g, &[(bears, foe)], first);
+        assert_eq!(g.obj(bears).zone, Zone::Graveyard, "{seats} seats");
+    }
+}

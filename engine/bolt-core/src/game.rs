@@ -7189,6 +7189,7 @@ impl Game {
             || o.keyword_counters != Keywords::NONE
             || o.finality
             || o.decayed
+            || self.w4c_other_counter(id) // the kinds kept elsewhere (game/lp_h.rs)
     }
 
     /// "Can't be countered": printed, or from an effect as it was cast.
@@ -7702,7 +7703,8 @@ impl Game {
 
     /// Decayed, printed or from a decayed counter (CR 702.147).
     fn is_decayed(&self, id: ObjId) -> bool {
-        self.obj(id).zone == Zone::Battlefield && (self.def_of(id).decayed || self.obj(id).decayed)
+        self.obj(id).zone == Zone::Battlefield
+            && (self.def_of(id).decayed || self.obj(id).decayed || self.lph_gained_decayed(id))
     }
 
     /// Emergent Ultimatum: a monocolored card whose name differs from those already picked.
@@ -39726,7 +39728,7 @@ impl Game {
             Some(Condition::ManaSpentToCastAtLeast(_)) => true, // checked as it triggered
             Some(Condition::ControlNoCreatureWithDecayed) => !self
                 .creatures(controller)
-                .any(|c| self.def_of(c).decayed || self.obj(c).decayed),
+                .any(|c| self.def_of(c).decayed || self.obj(c).decayed || self.lph_gained_decayed(c)),
             Some(Condition::OpponentDealtCombatDamageThisTurn) => {
                 let turn = self.turn;
                 self.combat_damaged_player

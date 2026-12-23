@@ -8,3 +8,11 @@ Mirror-Style Master	modified: shield, time, slime, corpse, lore, quest, own-kind
 Walking Skyscraper	modified: corpse, vow, duty, divinity, enlightened, fate and -0/-1 counters count
 Towashi Guide-Bot	modified: corpse, vow, duty, divinity, enlightened, fate and -0/-1 counters count
 Orochi Merge-Keeper	modified: every kind of counter counts, and anyone's Equipment
+Delta Bloodflies	"a counter on it": every kind of counter counts
+Formation Breaker	"a counter on it": every kind of counter counts
+Synchronized Charge	"counters on them": every kind of counter counts
+Trade Route Envoy	"a counter on it": every kind of counter counts
+Yathan Tombguard	"a counter on it": every kind of counter counts
+Rishkar, Peema Renegade	"a counter on it": every kind of counter counts
+Damning Verdict	"no counters on them": every kind of counter counts
+Gisa, Glorious Resurrector	her creatures gain decayed without a decayed counter: they aren't modified by it, and it can't be removed or moved as a counter
