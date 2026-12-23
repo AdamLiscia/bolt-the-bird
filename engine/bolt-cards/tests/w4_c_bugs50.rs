@@ -344,15 +344,20 @@ fn every_card_used_here_is_supported() {
     for name in [
         "Animate Dead",
         "Ball Lightning",
+        "Binding the Old Gods",
         "Braids, Arisen Nightmare",
+        "Cauldron Dance",
         "Cataclysmic Gearhulk",
         "Command Tower",
+        "Crackling Doom",
         "Deadly Brew",
         "Disenchant",
+        "Electroduplicate",
         "Emrakul, the World Anew",
         "Gateway Plaza",
         "Grizzly Bears",
         "Jadar, Ghoulcaller of Nephalia",
+        "Kiki-Jiki, Mirror Breaker",
         "Korvold, Fae-Cursed King",
         "Liliana, Dreadhorde General",
         "Llanowar Elves",
@@ -361,12 +366,14 @@ fn every_card_used_here_is_supported() {
         "Mulldrifter",
         "Murder",
         "Mythos of Snapdax",
+        "Plaguecrafter",
         "Promise of Loyalty",
         "Radiant Solar",
         "Savannah Lions",
         "Sigarda, Host of Herons",
         "Sneak Attack",
         "Sol Ring",
+        "The Fire Crystal",
         "The Gitrog Monster",
         "Uro, Titan of Nature's Wrath",
         "Viscera Seer",
@@ -869,5 +876,274 @@ fn what_dies_or_is_discarded_isnt_sacrificed() {
         play_to(&mut g, |g| g.turn == 4, ans(q, vec![]));
         assert_eq!(g.players[0].hand.len(), 7);
         assert_eq!((pings(&g, q), g.obj(korvold).counters), (0, 0));
+    }
+}
+
+// ---------------------------------------------------------------- Sagas
+
+/// CR 715.4: after its final chapter "that Saga's controller sacrifices it".
+#[test]
+fn a_saga_after_its_last_chapter_is_sacrificed_by_its_controller() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        put(&mut g, 0, "Mayhem Devil");
+        let mine = put(&mut g, 0, "Korvold, Fae-Cursed King");
+        let theirs = put(&mut g, q, "Korvold, Fae-Cursed King");
+        let saga = put(&mut g, q, "Binding the Old Gods");
+        g.objects[saga.0 as usize].lore = 2;
+        act(&mut g, Action::PassPriority);
+        assert_eq!(zone(&g, saga), Zone::Battlefield);
+        g.objects[saga.0 as usize].lore = 3;
+        act(&mut g, Action::PassPriority);
+        run(&mut g, ans(q, vec![]));
+        assert_eq!((zone(&g, saga), pings(&g, q)), (Zone::Graveyard, 1));
+        assert_eq!((g.obj(theirs).counters, g.obj(mine).counters), (1, 0));
+    }
+}
+
+// ---------------------------------------------------------------- nothing to choose between
+
+/// "Each opponent sacrifices a creature with the greatest power": one such creature, or a tie.
+#[test]
+fn the_only_creature_with_the_greatest_power_is_sacrificed_too() {
+    for n in [2, 4] {
+        for tie in [false, true] {
+            let q = n - 1;
+            let mut g = multi(n);
+            put(&mut g, 0, "Mayhem Devil");
+            for p in 1..n {
+                put(&mut g, p, "Grizzly Bears");
+                put(&mut g, p, if tie { "Grizzly Bears" } else { "Llanowar Elves" });
+            }
+            let c = hand(&mut g, 0, "Crackling Doom");
+            cast_with(&mut g, c, ans(q, vec![]));
+            for p in 1..n {
+                assert_eq!(named(&g, p, "Grizzly Bears").len(), usize::from(tie), "seat {p}");
+            }
+            assert_eq!(
+                pings(&g, q),
+                2 + (n as i32 - 1),
+                "its 2 damage and each sacrifice"
+            );
+        }
+    }
+}
+
+/// Plaguecrafter: "each player sacrifices a creature or planeswalker", with one to take or two.
+#[test]
+fn a_players_only_creature_is_sacrificed_to_plaguecrafter() {
+    for n in [2, 4] {
+        for each in [1, 2] {
+            let q = n - 1;
+            let mut g = multi(n);
+            let devil = put(&mut g, 0, "Mayhem Devil");
+            for p in 1..n {
+                for _ in 0..each {
+                    put(&mut g, p, "Grizzly Bears");
+                }
+            }
+            let c = hand(&mut g, 0, "Plaguecrafter");
+            cast_with(&mut g, c, ans(q, vec![c]));
+            assert_eq!(
+                (zone(&g, c), zone(&g, devil)),
+                (Zone::Graveyard, Zone::Battlefield)
+            );
+            for p in 1..n {
+                assert_eq!(named(&g, p, "Grizzly Bears").len(), each - 1, "seat {p}");
+            }
+            assert_eq!(pings(&g, q), n as i32);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- another player controls it by then
+
+/// Seat `p` gains control of `c`.
+fn give(g: &mut Game, c: ObjId, p: usize) {
+    g.objects[c.0 as usize].controller = p;
+}
+
+/// `c` has entered and what triggered on that waits on the stack; somebody has priority.
+fn entered(g: &mut Game, c: ObjId, q: usize) {
+    play_to(
+        g,
+        |g| {
+            zone(g, c) == Zone::Battlefield
+                && !g.items.is_empty()
+                && matches!(g.pending, Pending::Priority(_))
+        },
+        ans(q, vec![]),
+    );
+}
+
+/// "Sacrifice it" is an instruction to the ability's controller, who can't sacrifice another player's
+/// permanent (CR 701.21a). Seat `q`'s Korvold shows that they haven't sacrificed it either.
+#[test]
+fn a_permanent_someone_else_controls_by_then_isnt_sacrificed() {
+    for n in [2, 4] {
+        let q = n - 1;
+        // Ball Lightning, "at the beginning of the end step, sacrifice this creature".
+        let mut g = multi(n);
+        let korvold = put(&mut g, q, "Korvold, Fae-Cursed King");
+        let ball = put(&mut g, 0, "Ball Lightning");
+        play_to(
+            &mut g,
+            |g| g.step == Step::End && !g.items.is_empty() && matches!(g.pending, Pending::Priority(_)),
+            ans(q, vec![]),
+        );
+        give(&mut g, ball, q);
+        run(&mut g, ans(q, vec![]));
+        assert_eq!((zone(&g, ball), g.obj(korvold).counters), (Zone::Battlefield, 0));
+
+        // Uro, "sacrifice it unless it escaped".
+        let mut g = multi(n);
+        let korvold = put(&mut g, q, "Korvold, Fae-Cursed King");
+        let uro = hand(&mut g, 0, "Uro, Titan of Nature's Wrath");
+        act(&mut g, Action::Cast(uro));
+        entered(&mut g, uro, q);
+        give(&mut g, uro, q);
+        run(&mut g, ans(q, vec![]));
+        assert_eq!((zone(&g, uro), g.obj(korvold).counters), (Zone::Battlefield, 0));
+
+        // Gateway Plaza, "sacrifice it unless you pay {1}": seat 0 is asked and doesn't pay.
+        let mut g = multi(n);
+        let korvold = put(&mut g, q, "Korvold, Fae-Cursed King");
+        let plaza = hand(&mut g, 0, "Gateway Plaza");
+        act(&mut g, Action::PlayLand(plaza));
+        entered(&mut g, plaza, q);
+        give(&mut g, plaza, q);
+        run(&mut g, ans(q, vec![]));
+        assert_eq!((zone(&g, plaza), g.obj(korvold).counters), (Zone::Battlefield, 0));
+    }
+}
+
+/// The Gitrog Monster, "sacrifice The Gitrog Monster unless you sacrifice a land", with and without one.
+#[test]
+fn gitrog_someone_else_controls_by_then_isnt_sacrificed() {
+    for n in [2, 4] {
+        for k in [0, 1] {
+            let q = n - 1;
+            let mut g = game_with(n, k);
+            let korvold = put(&mut g, q, "Korvold, Fae-Cursed King");
+            let gitrog = put(&mut g, 0, "The Gitrog Monster");
+            next_upkeep(&mut g);
+            give(&mut g, gitrog, q);
+            run(&mut g, ans(q, vec![]));
+            assert_eq!(
+                (zone(&g, gitrog), g.obj(korvold).counters),
+                (Zone::Battlefield, 0)
+            );
+        }
+    }
+}
+
+/// "Sacrifice it at the beginning of the next end step" belongs to the player whose ability said so
+/// (CR 603.7e), and there's only one next end step.
+#[test]
+fn what_someone_else_controls_at_the_next_end_step_stays() {
+    for n in [2, 4] {
+        for card in ["Sneak Attack", "Kiki-Jiki, Mirror Breaker", "The Fire Crystal"] {
+            for given in [true, false] {
+                let q = n - 1;
+                let mut g = multi(n);
+                let korvold = put(&mut g, q, "Korvold, Fae-Cursed King");
+                let x = put(&mut g, 0, card);
+                let sneak = card == "Sneak Attack";
+                let bear = if sneak {
+                    hand(&mut g, 0, "Grizzly Bears")
+                } else {
+                    put(&mut g, 0, "Grizzly Bears")
+                };
+                act(&mut g, Action::Activate(x, 0));
+                run(&mut g, ans(q, vec![bear]));
+                let it = if sneak {
+                    bear
+                } else {
+                    tokens(&g, 0, "Grizzly Bears")[0]
+                };
+                if given {
+                    give(&mut g, it, q);
+                }
+                play_to(&mut g, |g| g.turn == 4, ans(q, vec![]));
+                assert_eq!(g.battlefield.contains(&it), given, "{card}");
+                give(&mut g, it, 0);
+                play_to(&mut g, |g| g.turn == 5, ans(q, vec![]));
+                assert_eq!(g.battlefield.contains(&it), given, "{card}");
+                assert_eq!(g.obj(korvold).counters, 0, "{card}");
+            }
+        }
+    }
+}
+
+/// The same for a decayed attacker, "sacrifice it at end of combat".
+#[test]
+fn a_decayed_attacker_someone_else_controls_by_then_isnt_sacrificed() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let korvold = put(&mut g, q, "Korvold, Fae-Cursed King");
+        put(&mut g, 0, "Jadar, Ghoulcaller of Nephalia");
+        play_to(&mut g, main_of(3 + n as u32), ans(q, vec![]));
+        let zombie = tokens(&g, 0, "Zombie");
+        attack(&mut g, &zombie, q, ans(q, vec![]));
+        play_to(&mut g, |g| g.step == Step::CombatDamage, ans(q, vec![]));
+        give(&mut g, zombie[0], q);
+        to_main2(&mut g, &[], ans(q, vec![]));
+        assert_eq!(tokens(&g, q, "Zombie"), zombie);
+        assert_eq!(g.obj(korvold).counters, 0);
+    }
+}
+
+/// Where the text leaves it to whoever controls the permanent then, that player sacrifices it: evoke
+/// ("its controller sacrifices it", CR 702.74a), vanishing (its own trigger as the last time counter
+/// goes, CR 702.63a), Cauldron Dance ("its controller sacrifices it"), and a token that itself has "at
+/// the beginning of the end step, sacrifice this token" (Electroduplicate).
+#[test]
+fn what_its_controller_sacrifices_is_sacrificed_by_the_new_controller() {
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let korvold = put(&mut g, q, "Korvold, Fae-Cursed King");
+        let c = hand(&mut g, 0, "Mulldrifter");
+        act(&mut g, Action::CastAlternative(c));
+        entered(&mut g, c, q);
+        give(&mut g, c, q);
+        run(&mut g, ans(q, vec![]));
+        assert_eq!((zone(&g, c), g.obj(korvold).counters), (Zone::Graveyard, 1));
+
+        let mut g = multi(n);
+        let korvold = put(&mut g, q, "Korvold, Fae-Cursed King");
+        let wurm = put(&mut g, 0, "Waning Wurm");
+        g.objects[wurm.0 as usize].time_counters = 1;
+        next_upkeep(&mut g);
+        give(&mut g, wurm, q);
+        run(&mut g, ans(q, vec![]));
+        assert_eq!((zone(&g, wurm), g.obj(korvold).counters), (Zone::Graveyard, 1));
+
+        let mut g = multi(n);
+        let korvold = put(&mut g, q, "Korvold, Fae-Cursed King");
+        let back = graveyard(&mut g, 0, "Grizzly Bears");
+        let bear = hand(&mut g, 0, "Grizzly Bears");
+        advance(&mut g, |g| {
+            g.step == Step::BeginCombat && g.pending == Pending::Priority(0)
+        });
+        let dance = hand(&mut g, 0, "Cauldron Dance");
+        cast_with(&mut g, dance, ans(q, vec![back, bear]));
+        assert_eq!(zone(&g, bear), Zone::Battlefield);
+        give(&mut g, bear, q);
+        play_to(&mut g, |g| g.turn == 4, ans(q, vec![]));
+        assert_eq!((zone(&g, bear), g.obj(korvold).counters), (Zone::Graveyard, 1));
+
+        let mut g = multi(n);
+        let korvold = put(&mut g, q, "Korvold, Fae-Cursed King");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let copy = hand(&mut g, 0, "Electroduplicate");
+        cast_with(&mut g, copy, ans(q, vec![bear]));
+        let token = tokens(&g, 0, "Grizzly Bears")[0];
+        give(&mut g, token, q);
+        play_to(&mut g, |g| g.turn == 4, ans(q, vec![]));
+        assert!(!g.battlefield.contains(&token));
+        assert_eq!(g.obj(korvold).counters, 1);
     }
 }
