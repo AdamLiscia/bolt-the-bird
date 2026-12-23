@@ -8,3 +8,5 @@ City on Fire	bugs77: damage by a source that has left is tripled for who last co
 Twinflame Tyrant	bugs77: damage by a source that has left is doubled for who last controlled it, a copied spell's for the copy's controller (CR 608.2h)
 Solphim, Mayhem Dominus	bugs77: damage by a source that has left is doubled for who last controlled it, a copied spell's for the copy's controller (CR 608.2h)
 Obscuring Haze	bugs77: damage by a creature that has left is prevented by who last controlled it (CR 608.2h)
+Gratuitous Violence	bugs77: only for a creature that left and came back while its ability waited: who controlled it before counts (CR 608.2h)
+Neriv, Heart of the Storm	bugs77: only for a creature that left and came back while its ability waited: who controlled it before counts (CR 608.2h)
