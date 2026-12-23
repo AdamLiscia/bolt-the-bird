@@ -13197,6 +13197,8 @@ impl Game {
             && !mode.flashback;
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
+        // A half paid for with life instead (game/w4c_zonecast2.rs).
+        let free = free || (self.w4zc2.on && self.w4zc2_life_instead(c, mode));
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
             || def.gr_pc.pitch_blue > 0
@@ -19803,6 +19805,7 @@ impl Game {
             mode.flashback && def.flashback.is_some_and(|f| f.x > 0)
         };
         let no_x = self.obj(card).cast_free || (mode.alt && !mode.flashback); // a miracle's half
+        let no_x = no_x || (self.w4zc2.on && self.w4zc2_life_instead(card, mode)); // game/w4c_zonecast2.rs
         if !has_x || no_x || self.lppc_airbend_cost(card).is_some() {
             // Without paying its mana cost, or for an alternative cost with no {X}, X is 0 (CR 107.3b).
             return self.cast(p, card, mode);
@@ -20195,7 +20198,7 @@ impl Game {
         // Lane E's ways and windows (game/w3c_e.rs).
         let any_graveyard = (self.w3ce.on && self.w3ce_cast(p, card)) || any_graveyard;
         if self.w4zc2.on {
-            self.w4zc2_window_cast(p, card); // game/w4c_zonecast2.rs
+            self.w4zc2_window_cast(p, card, mode.mode); // game/w4c_zonecast2.rs
         }
         self.move_to(card, Zone::Stack);
         if mode.alt && self.def_of(card).mana_ext.bestow {
@@ -22013,6 +22016,12 @@ impl Game {
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
         let source = r.item.source;
+        // A copy of an Adventure isn't a permanent spell: no token (game/w4c_zonecast2.rs).
+        let r = if self.w4zc2.on && self.w4zc2_copied_half(&r.item) {
+            Resolving { acts: false, ..r }
+        } else {
+            r
+        };
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
         if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
             let def = self.obj(source).def;

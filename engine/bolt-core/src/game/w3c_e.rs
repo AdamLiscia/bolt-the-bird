@@ -1029,6 +1029,9 @@ impl Game {
         // ordinary actions, which don't know which way allows a card: fronts only.
         let limit = r.way.cast_limit();
         let spells = (!r.way.plain() || r.single) && !r.way.alternative && limit.what == r.way.cards;
+        // Lane zonecast2's ways say what the spell may be themselves (game/w4c_zonecast2.rs).
+        let own = self.w4zc2_way_limit(p, &r.way, r.src);
+        let (spells, limit) = (spells || own.is_some(), own.unwrap_or(limit));
         cards
             .into_iter()
             .filter(|&c| {
@@ -1038,6 +1041,7 @@ impl Game {
                     && self.w3ce_exile_options(p, c, &r.way).len() >= r.way.exile as usize
                     && self.players[p].hand.len() >= r.way.discard as usize
                     && (!r.way.life_for_mana
+                        || own.is_some_and(|l| self.w4fc_any(c, l)) // lane zonecast2
                         || self.players[p].life >= r.way.life + d.cost.mana_value() as i32)
                     && (!r.way.sacrifice_land || !self.w4zc2_lands(p).is_empty())
             })
@@ -1135,6 +1139,9 @@ impl Game {
             }
             if !r.way.life_for_mana {
                 g.w4fc_allow(&cards, r.way.cast_limit());
+            }
+            if let Some(limit) = self.w4zc2_way_limit(p, &r.way, r.src) {
+                g.w4fc_allow(&cards, limit); // lane zonecast2
             }
             let casts = g.priority_actions(p);
             for &c in &cards {
@@ -1328,6 +1335,15 @@ impl Game {
             self.w4fc_allow(&[card], limit);
             if self.w4fc_two_ways(card, limit) {
                 // Each half's own timing: not a creature with its instant Adventure.
+                for (c, faces) in self.w3ce_faces(p, u.from.way, &[card], limit) {
+                    self.w4fc_only(c, faces);
+                }
+            }
+        }
+        // Lane zonecast2's own limits, life for a half's mana value too, with the same timing.
+        if let Some(limit) = self.w4zc2_way_limit(p, &u.from.way, u.from.src) {
+            self.w4fc_allow(&[card], limit);
+            if self.w4fc_two_ways(card, limit) {
                 for (c, faces) in self.w3ce_faces(p, u.from.way, &[card], limit) {
                     self.w4fc_only(c, faces);
                 }
@@ -1547,6 +1563,11 @@ impl Game {
             self.def_of(card).cost.mana_value() as i32
         } else {
             0
+        };
+        let mv = if way.life_for_mana && self.w4zc2.on {
+            self.w4zc2_spell_mv(card) as i32 // the half that was cast (game/w4c_zonecast2.rs)
+        } else {
+            mv
         };
         if way.life + mv > 0 {
             self.pay_life(p, way.life + mv);
@@ -2449,14 +2470,15 @@ impl Game {
     /// Cards exiled with a permission to cast them free are free again once a window they were also
     /// in has closed.
     pub(super) fn w3ce_free_again(&mut self) {
-        let free: Vec<ObjId> = self
+        let free: Vec<(ObjId, W3cECards)> = self
             .w3ce
             .perms
             .iter()
             .filter(|e| e.play.mana == W3cEMana::Free && self.obj(e.card).zcc == e.zcc)
-            .map(|e| e.card)
+            .map(|e| (e.card, e.play.cards))
             .collect();
-        for c in free {
+        for (c, cards) in free {
+            self.w4fc_allow(&[c], FreeLimit::spells(cards)); // the window's limits ended with it
             self.w3ce_sync(c);
         }
     }

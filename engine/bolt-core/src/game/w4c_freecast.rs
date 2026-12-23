@@ -315,7 +315,7 @@ fn w4fc_is(what: W3cECards, t: Types, subtypes: &[String]) -> bool {
         W3cECards::ArtifactCreature => t.artifact && t.creature,
         W3cECards::VehicleOrArtifactCreature => (t.artifact && t.creature) || sub("Vehicle"),
         W3cECards::HistoricPermanent => t.is_permanent() && (t.artifact || t.legendary || sub("Saga")),
-        W3cECards::W4zc2(k) => w4c_zonecast2::w4zc2_is(k, t), // lane zonecast2
+        W3cECards::W4zc2(k) => w4c_zonecast2::w4zc2_is(k, t, subtypes), // lane zonecast2
         // About the card, not a spell; no effect that casts without paying says these.
         W3cECards::CreatureArtifactOrMvAtMost(_)
         | W3cECards::Cycling
