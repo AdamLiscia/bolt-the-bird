@@ -1352,3 +1352,229 @@ fn a_player_who_cant_sacrifice_doesnt_when_each_player_does() {
     assert_eq!(bears(&g), [0, 1, 1, 1]);
     assert!(alive(&g, rope));
 }
+
+#[test]
+fn a_finished_saga_that_cant_be_sacrificed_stays() {
+    // CR 714.4: with its final chapter's lore counters, its controller sacrifices it. One that can't be
+    // sacrificed stays, and nothing was done, so the state-based actions aren't checked again (CR 704.3).
+    supported("Summon: Fat Chocobo");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Zurgo, Thunder's Decree");
+        put(&mut g, 0, "Maskwood Nexus");
+        let kiki = put(&mut g, 0, "Kiki-Jiki, Mirror Breaker");
+        let saga = put(&mut g, 0, "Summon: Fat Chocobo");
+        act(&mut g, Action::Activate(kiki, 0));
+        run(&mut g, pick(vec![obj(saga)]));
+        let copy = tokens(&g, 0, "Summon: Fat Chocobo")[0];
+        end_step(&mut g);
+        assert!(alive(&g, saga) && alive(&g, copy));
+        for x in [saga, copy] {
+            g.objects[x.0 as usize].lore = 9;
+        }
+        for _ in 0..2 {
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            cast_with(&mut g, bolt, pick(vec![Target::Player(1)]));
+            assert_eq!(g.step, Step::End);
+            assert!(!alive(&g, saga), "{n} seats: the card is sacrificed");
+            assert!(alive(&g, copy), "{n} seats: the Warrior token can't be");
+        }
+        turn_of(&mut g, 4, 1);
+        assert!(!alive(&g, copy), "{n} seats: it can be now");
+    }
+}
+
+#[test]
+fn egon_turned_into_hithlain_rope_isnt_sacrificed_but_draws() {
+    // "At the beginning of your upkeep, exile two cards from your graveyard. If you can't, sacrifice Egon
+    // and draw a card." Mirrorform, in response: "Each nonland permanent you control becomes a copy of
+    // target non-Aura permanent."
+    let name = "Egon, God of Death // Throne of Death";
+    supported(name);
+    supported("Mirrorform");
+    for (n, rope) in [(2, false), (2, true), (4, false), (4, true)] {
+        let mut g = multi(n);
+        let egon = put(&mut g, 0, name);
+        let theirs = put(&mut g, 1, "Hithlain Rope");
+        let turn = 3 + n as u32;
+        advance(&mut g, |g| {
+            (g.turn, g.step, g.items.len()) == (turn, Step::Upkeep, 1) && g.pending == Pending::Priority(0)
+        });
+        for c in g.players[0].graveyard.clone() {
+            g.move_card(c, Zone::Exile);
+        }
+        let cards = g.players[0].hand.len();
+        if rope {
+            let c = hand(&mut g, 0, "Mirrorform");
+            cast_with(&mut g, c, pick(vec![obj(theirs)]));
+        } else {
+            settle(&mut g);
+        }
+        assert_eq!(g.step, Step::Upkeep);
+        assert_eq!(alive(&g, egon), rope, "{n} seats");
+        assert_eq!(
+            g.players[0].hand.len(),
+            cards + 1,
+            "{n} seats, Mirrorform: {rope}"
+        );
+    }
+}
+
+/// Everything resolves; what each choice offers, answered `No`.
+fn say_no(g: &mut Game) -> Vec<Vec<Action>> {
+    let mut offered = Vec::new();
+    run(g, |g| {
+        offered.push(g.legal_actions());
+        Action::No
+    });
+    offered
+}
+
+#[test]
+fn mogis_doesnt_offer_a_creature_that_cant_be_sacrificed() {
+    // "At the beginning of each opponent's upkeep, Mogis deals 2 damage to that player unless they
+    // sacrifice a creature of their choice."
+    supported("Mogis, God of Slaughter");
+    supported("Leyline of Anticipation");
+    supported("Cyberdrive Awakener");
+    let upkeep = |g: &mut Game| {
+        advance(g, |g| {
+            (g.turn, g.step, g.items.len()) == (4, Step::Upkeep, 1) && g.pending == Pending::Priority(1)
+        });
+    };
+    for (n, with_bears) in [(2, false), (2, true), (4, false), (4, true)] {
+        // In response, seat 1's Rope becomes a creature.
+        let mut g = multi(n);
+        put(&mut g, 0, "Mogis, God of Slaughter");
+        put(&mut g, 1, "Leyline of Anticipation");
+        let rope = put(&mut g, 1, "Hithlain Rope");
+        let bears = with_bears.then(|| put(&mut g, 1, "Grizzly Bears"));
+        upkeep(&mut g);
+        let awakener = hand(&mut g, 1, "Cyberdrive Awakener");
+        act(&mut g, Action::Cast(awakener));
+        advance(&mut g, |g| {
+            g.types_of(rope).creature && g.items.len() == 1 && g.pending == Pending::Priority(1)
+        });
+        g.move_card(awakener, Zone::Hand);
+        let before = life(&g)[1];
+        let offered = say_no(&mut g);
+        let want: Vec<Vec<Action>> = bears
+            .map(|b| vec![Action::Pick(b), Action::No])
+            .into_iter()
+            .collect();
+        assert_eq!(offered, want, "{n} seats");
+        assert_eq!(life(&g)[1], before - 2, "{n} seats");
+        assert!(alive(&g, rope));
+    }
+    for n in [2, 4] {
+        // Sigarda's ruling (2018-12-07): her controller can't choose to sacrifice.
+        let mut g = multi(n);
+        put(&mut g, 0, "Mogis, God of Slaughter");
+        let sigarda = put(&mut g, 1, "Sigarda, Host of Herons");
+        let bears = put(&mut g, 1, "Grizzly Bears");
+        upkeep(&mut g);
+        let before = life(&g)[1];
+        assert_eq!(say_no(&mut g), Vec::<Vec<Action>>::new(), "{n} seats");
+        assert_eq!(life(&g)[1], before - 2, "{n} seats");
+        assert!(alive(&g, sigarda) && alive(&g, bears));
+    }
+}
+
+#[test]
+fn killing_wave_lets_a_player_who_cant_sacrifice_pay_or_not() {
+    // "For each creature, its controller sacrifices it unless they pay X life." With Sigarda the player
+    // still chooses for each one; without paying, it stays.
+    supported("Killing Wave");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let rope = rope_creature(&mut g);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = [
+            put(&mut g, q, "Sigarda, Host of Herons"),
+            put(&mut g, q, "Grizzly Bears"),
+        ];
+        let before = life(&g);
+        let c = hand(&mut g, 0, "Killing Wave");
+        act(&mut g, Action::CastX(c, 3));
+        // Seat q pays for one of its two; seat 0 for nothing.
+        let mut asked = vec![0; n];
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            assert!(l.contains(&Action::Yes) && l.contains(&Action::No), "{l:?}");
+            let p = g.chooser();
+            asked[p] += 1;
+            if p == q && asked[p] == 1 {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        });
+        assert_eq!((asked[0], asked[q]), (2, 2), "{n} seats");
+        assert!(theirs.iter().all(|&x| alive(&g, x)), "{n} seats");
+        assert!(alive(&g, rope), "{n} seats: nor can the Rope be");
+        assert!(!alive(&g, bears), "{n} seats");
+        let mut want = before;
+        want[q] -= 3;
+        assert_eq!(life(&g), want, "{n} seats");
+    }
+}
+
+#[test]
+fn spelltithe_enforcer_lets_sigardas_controller_pay_or_not() {
+    // "Whenever an opponent casts a spell, that player sacrifices a permanent of their choice unless they
+    // pay {1}."
+    supported("Spelltithe Enforcer");
+    for (n, pays) in [(2, false), (2, true), (4, false), (4, true)] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Spelltithe Enforcer");
+        put(&mut g, 1, "Sigarda, Host of Herons");
+        advance(&mut g, |g| g.pending == Pending::Priority(1));
+        let bolt = hand(&mut g, 1, "Lightning Bolt");
+        let (there, lands) = (g.permanents(1).count(), untapped_lands(&g, 1));
+        let mut asked = 0;
+        cast_with(&mut g, bolt, |g| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Yes) {
+                assert_eq!(g.chooser(), 1);
+                asked += 1;
+                return if pays { Action::Yes } else { Action::No };
+            }
+            let face = Action::Target(Target::Player(0));
+            assert!(l.contains(&face), "nothing to sacrifice is offered: {l:?}");
+            face
+        });
+        assert_eq!(asked, 1, "{n} seats");
+        assert_eq!(g.permanents(1).count(), there, "{n} seats");
+        assert_eq!(untapped_lands(&g, 1), lands - 1 - pays as usize, "{n} seats");
+    }
+}
+
+#[test]
+fn an_x_cost_with_another_creature_offers_only_what_can_be_sacrificed() {
+    // No live card has both {X} and "Sacrifice another creature" in one cost, so Bontu's gets an {X}.
+    supported("Bontu the Glorified");
+    let mut g = game2();
+    let mut defs = (*g.defs).clone();
+    defs[cid("Bontu the Glorified")].activated[0].mana.x = 1;
+    g.defs = std::sync::Arc::new(defs);
+    let zurgo = put(&mut g, 0, "Zurgo, Thunder's Decree");
+    let bontu = put(&mut g, 0, "Bontu the Glorified");
+    let warrior = put_token(&mut g, 0, "Warrior");
+    let victims = |g: &Game| {
+        let mut v: Vec<ObjId> = g
+            .legal_actions()
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::ActivateX { id, victim, .. } if id == bontu => victim,
+                _ => None,
+            })
+            .collect();
+        v.sort_unstable();
+        v.dedup();
+        v
+    };
+    assert_eq!(victims(&g), [zurgo, warrior]);
+    end_step(&mut g);
+    assert_eq!(victims(&g), [zurgo]);
+}
