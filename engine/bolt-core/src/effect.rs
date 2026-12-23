@@ -5568,6 +5568,9 @@ pub enum Condition {
     W3cHLessThan(W3cHCount, i32),
     /// Lane atktrig: "if there is no monarch" (CR 724).
     W4cAtktrigNoMonarch,
+    /// Lane atktrig: the source's owner controls the ability, so a source put into its owner's
+    /// graveyard was put into "your graveyard" (Unquenchable Fury).
+    W4cAtktrigYouOwnIt,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -9806,14 +9809,31 @@ pub enum W4cAtktrigWhen {
     YourSubtypeUnblocked(&'static str),
     /// "Whenever a creature [of `who`] attacks": once for each such attacker, about it.
     CreatureAttacks(W4cAtktrigWho),
+    /// "Whenever a creature [of `who`] attacks you" (`you`) or "attacks one of your opponents": that
+    /// player, not a planeswalker or battle. Once for each such attacker, about it.
+    CreatureAttacksAPlayer { who: W4cAtktrigWho, you: bool },
     /// "Whenever one or more creatures [of `who`] attack": once each combat.
     OneOrMoreAttack(W4cAtktrigWho),
-    /// "Whenever one or more creatures [of `who`] attack a player": once for each player attacked,
-    /// about that player.
-    OneOrMoreAttackAPlayer(W4cAtktrigWho),
+    /// "Whenever one or more creatures [of `who`] attack one or more players": once each combat,
+    /// about those attacking a player.
+    OneOrMoreAttackPlayers(W4cAtktrigWho),
+    /// "Whenever `at_least` or more creatures [of `who`] attack a player": once for each player
+    /// attacked by that many, about that player.
+    SomeAttackAPlayer { at_least: u8, who: W4cAtktrigWho },
+    /// "Whenever a player attacks you" (not only your planeswalkers), about the attacking player.
+    APlayerAttacksYou,
+    /// "Whenever a player attacks, if they aren't attacking you", about the attacking player (you
+    /// too).
+    APlayerDoesntAttackYou,
     /// "Whenever equipped creature attacks the monarch" (that player, not their planeswalkers),
     /// about it and them.
     AttachedAttacksMonarch,
+    /// "Whenever you attack the player who has the initiative", about that player.
+    YouAttackInitiativeHolder,
+    /// "Whenever a creature you control becomes blocked" (CR 509.3c), about it.
+    YoursBecomesBlocked,
+    /// "Whenever an opponent draws their first card each turn, if it's not their turn", about them.
+    OpponentsFirstDrawOffTurn,
 }
 
 /// Which attacking creatures a [`W4cAtktrigWhen`] event looks for.
@@ -9843,6 +9863,10 @@ pub enum W4cAtktrigWhose {
     This,
     /// A creature its controller controls.
     Yours,
+    /// Any player's creature.
+    Anyones,
+    /// A creature an opponent controls.
+    Opponents,
     /// Any player's creature enchanted by an Aura its controller controls.
     EnchantedByYourAura,
 }
@@ -9873,6 +9897,8 @@ pub enum W4cAtktrigAfter {
     ExileAtEndOfCombat,
     /// Sacrificed at the beginning of the next end step (mobilize, CR 702.181a).
     SacrificeAtNextEndStep,
+    /// Nothing: it stays.
+    Stays,
 }
 
 /// Push 4 core, lane atktrig's effects ([`Effect::LaneW4cAtktrig`]), resolved in
@@ -9964,4 +9990,53 @@ pub enum W4cAtktrigEffect {
     /// "Sacrifice any number of artifacts. When you sacrifice one or more artifacts this way, ...":
     /// the source's trigger with this number, whose X is how many (CR 603.12).
     SacrificeArtifactsThen(usize),
+    /// Blocking creatures with flying get +P/+T until end of turn.
+    BlockingFliersGet {
+        power: i32,
+        toughness: i32,
+    },
+    /// Of [`W4cAtktrigWhen::OneOrMoreAttack`]: return the card in the slot from your graveyard to
+    /// the battlefield if its mana value is at most the total power of the creatures that attacked.
+    ReanimateIfTheirPower(u8),
+    /// Of [`W4cAtktrigWhen::APlayerDoesntAttackYou`]: if they still aren't attacking you, the
+    /// attacking player chooses an attacking creature. It gets +P/+T until end of turn.
+    TheyPumpAnAttacker {
+        power: i32,
+        toughness: i32,
+    },
+    /// "Whenever a creature blocks this turn": the source's trigger with this number, about it.
+    WheneverACreatureBlocksThisTurn(usize),
+    /// Its controller gets N poison counters.
+    ItsControllerGetsPoison(i32),
+    /// Create N `def` tokens that are attacking, but not tapped. They stay.
+    TokensAttackingUntapped {
+        def: usize,
+        n: u8,
+    },
+    /// Attacking creatures gain these keywords until end of turn.
+    AttackersGain(Keywords),
+    /// Double its power until end of turn: it gets +X/+0, X its power (CR 701.10b).
+    DoubleItsPower,
+    /// Return it to its owner's hand.
+    ReturnItToHand,
+    /// It deals damage to defending player equal to the number of cards in their hand.
+    ItDealsDefendersHand,
+    /// "Choose an opponent." While the source is on the battlefield, creatures attacking the last
+    /// chosen player have menace.
+    ChooseWhoseAttackersHaveMenace,
+    /// Of [`W4cAtktrigWhen::OneOrMoreAttackPlayers`]: you and those players each draw a card.
+    YouAndThoseDraw,
+    /// The same players each discard a card at random.
+    YouAndThoseDiscardAtRandom,
+    /// "Monstrosity X" (CR 701.37), whose "when this becomes monstrous" trigger keeps the X, for "up
+    /// to X target creatures".
+    MonstrosityXForTargets,
+    /// "Whenever a creature you control attacks this turn": the source's trigger with this number,
+    /// about it.
+    WheneverYoursAttackThisTurn(usize),
+    /// Create a `def` token for each creature you controlled that dealt combat damage to a player
+    /// this turn.
+    TokenPerCombatDamager {
+        def: usize,
+    },
 }

@@ -5876,6 +5876,11 @@ impl Game {
         } else {
             k
         }; // Blast-Furnace Hellkite
+        let k = if self.w4cat.menace_against.is_empty() {
+            k
+        } else {
+            self.w4cat_keywords(id, k)
+        }; // Triarch Stalker (game/w4c_atktrig.rs)
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -10570,6 +10575,9 @@ impl Game {
                 self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
                 if self.draws_this_turn[p] == 1 && p == self.active {
                     self.lppb_first_draw(p, card); // Keranos (game/lp_pb.rs)
+                }
+                if self.w4cat.on && self.draws_this_turn[p] == 1 && p != self.active {
+                    self.w4cat_first_draw(p); // Zurzoth (game/w4c_atktrig.rs)
                 }
                 self.fire(p, When::YouDraw, None);
                 let before = self.triggered.len();
@@ -39620,6 +39628,7 @@ impl Game {
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W4cAtktrigNoMonarch) => self.monarch.is_none(), // lane atktrig
+            Some(Condition::W4cAtktrigYouOwnIt) => self.obj(source).owner == controller,
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }

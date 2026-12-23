@@ -46,6 +46,16 @@ pub struct W4cAtktrigState {
     pub attacks: Vec<W4cAtktrigAttack>,
     /// The creatures that left this turn with something attached (CR 608.2h).
     left: Vec<Left>,
+    /// The creatures each `OneOrMoreAttack` trigger of the latest declaration is about, with their
+    /// zone-change counts: the trigger's `amount` is the place in this list.
+    groups: Vec<Vec<(ObjId, u32)>>,
+    /// "Whenever a creature blocks this turn": (source, its trigger, the controller, the turn).
+    block_watch: Vec<(ObjId, usize, PlayerId, u32)>,
+    /// "Whenever a creature you control attacks this turn": the same.
+    attack_watch: Vec<(ObjId, usize, PlayerId, u32)>,
+    /// "Creatures attacking the last chosen player have menace" (Triarch Stalker): (source, its
+    /// zone-change count, that player).
+    pub menace_against: Vec<(ObjId, u32, PlayerId)>,
     /// The choice in progress (`LpPbWhy::W4cAtktrig`).
     pick: Option<Asking>,
 }
@@ -69,13 +79,18 @@ pub enum W4cAtktrigPick {
     FromTheirHand { from: PlayerId },
     /// Nyssa: `Pick` another artifact to sacrifice, or `No` when done.
     SacrificeArtifact,
+    /// Mirkwood Trapper, asked of the attacking player: `Pick` the attacking creature that gets
+    /// +P/+T.
+    AttackerGets { power: i32, toughness: i32 },
+    /// Triarch Stalker: `ChoosePlayer` an opponent.
+    WhoseAttackersHaveMenace,
 }
 
 /// What this lane puts onto the battlefield attacking.
 #[derive(Clone, Copy, Debug)]
 enum Entering {
-    /// This many `def` tokens.
-    Tokens(usize, usize, W4cAtktrigAfter),
+    /// This token, just created.
+    Token(ObjId),
     /// Zara's card, attacking this player or a planeswalker they control.
     Card(ObjId, PlayerId),
 }
@@ -97,8 +112,9 @@ struct Asking {
     taken: Vec<(ObjId, u32, PlayerId)>,
     /// `WhatItAttacks`: the players on offer.
     players: Vec<PlayerId>,
-    /// `WhatItAttacks`: what enters, and what those chosen for already attack.
-    entering: Option<(Entering, Vec<Attacked>)>,
+    /// `WhatItAttacks`: what the choice is for, and the tokens still to choose for after it.
+    entering: Option<Entering>,
+    rest: Vec<ObjId>,
     /// Nyssa: the artifacts chosen, and the trigger that follows.
     given: (Vec<ObjId>, usize),
 }
@@ -116,6 +132,7 @@ impl Asking {
             taken: Vec::new(),
             players: Vec::new(),
             entering: None,
+            rest: Vec::new(),
             given: (Vec::new(), 0),
         }
     }
@@ -186,7 +203,16 @@ impl Game {
             })
             .collect();
         self.w4cat.attacks = attacks.clone();
-        let active = self.active;
+        self.w4cat.groups.clear();
+        let (active, turn) = (self.active, self.turn);
+        self.w4cat.attack_watch.retain(|e| e.3 == turn);
+        for (s, n, q, _) in self.w4cat.attack_watch.clone() {
+            for a in &attacks {
+                if self.obj(a.creature).controller == q {
+                    self.w4cat_push(s, q, n, Some(a.creature), Some(a.defender));
+                }
+            }
+        }
         for (x, q, n, w) in self.w4cat_watchers() {
             match w {
                 W4cAtktrigWhen::AttachedAttacks { granted, alone } => {
@@ -229,7 +255,10 @@ impl Game {
                         }
                     }
                 }
-                W4cAtktrigWhen::ThisUnblocked | W4cAtktrigWhen::YourSubtypeUnblocked(_) => {}
+                W4cAtktrigWhen::ThisUnblocked
+                | W4cAtktrigWhen::YourSubtypeUnblocked(_)
+                | W4cAtktrigWhen::YoursBecomesBlocked
+                | W4cAtktrigWhen::OpponentsFirstDrawOffTurn => {}
                 W4cAtktrigWhen::CreatureAttacks(who) => {
                     for a in &attacks {
                         if self.w4cat_who(x, q, who, a.creature, attacks.len()) {
@@ -237,25 +266,60 @@ impl Game {
                         }
                     }
                 }
-                W4cAtktrigWhen::OneOrMoreAttack(who) => {
-                    if attacks
-                        .iter()
-                        .any(|a| self.w4cat_who(x, q, who, a.creature, attacks.len()))
-                    {
-                        self.w4cat_push(x, q, n, None, None);
+                W4cAtktrigWhen::CreatureAttacksAPlayer { who, you } => {
+                    for a in &attacks {
+                        if a.at.is_none()
+                            && (a.defender == q) == you
+                            && self.w4cat_who(x, q, who, a.creature, attacks.len())
+                        {
+                            self.w4cat_push(x, q, n, Some(a.creature), Some(a.defender));
+                        }
                     }
                 }
-                W4cAtktrigWhen::OneOrMoreAttackAPlayer(who) => {
-                    let mut players: Vec<PlayerId> = attacks
+                W4cAtktrigWhen::OneOrMoreAttack(who) | W4cAtktrigWhen::OneOrMoreAttackPlayers(who) => {
+                    let players = matches!(w, W4cAtktrigWhen::OneOrMoreAttackPlayers(_));
+                    let group: Vec<(ObjId, u32)> = attacks
+                        .iter()
+                        .filter(|a| a.at.is_none() || !players)
+                        .filter(|a| self.w4cat_who(x, q, who, a.creature, attacks.len()))
+                        .map(|a| (a.creature, a.zcc))
+                        .collect();
+                    if !group.is_empty() {
+                        self.w4cat_push(x, q, n, None, None);
+                        if let Some(t) = self.triggered.last_mut() {
+                            t.amount = self.w4cat.groups.len() as i32;
+                        }
+                        self.w4cat.groups.push(group);
+                    }
+                }
+                W4cAtktrigWhen::SomeAttackAPlayer { at_least, who } => {
+                    let hits: Vec<PlayerId> = attacks
                         .iter()
                         .filter(|a| a.at.is_none() && self.w4cat_who(x, q, who, a.creature, attacks.len()))
                         .map(|a| a.defender)
                         .collect();
                     let seats = self.n_players();
-                    players.sort_unstable_by_key(|&d| (d + seats - active) % seats);
-                    players.dedup();
-                    for d in players {
-                        self.w4cat_push(x, q, n, None, Some(d));
+                    for d in (0..seats).map(|k| (active + k) % seats) {
+                        let creatures = hits.iter().filter(|&&h| h == d).count();
+                        if creatures >= at_least.max(1) as usize {
+                            self.w4cat_push(x, q, n, None, Some(d));
+                        }
+                    }
+                }
+                W4cAtktrigWhen::APlayerAttacksYou | W4cAtktrigWhen::APlayerDoesntAttackYou => {
+                    let you = attacks.iter().any(|a| a.at.is_none() && a.defender == q);
+                    if you == (w == W4cAtktrigWhen::APlayerAttacksYou) {
+                        self.w4cat_push(x, q, n, None, Some(active));
+                    }
+                }
+                W4cAtktrigWhen::YouAttackInitiativeHolder => {
+                    let holder = self.initiative.map(|(h, _)| h);
+                    if q == active
+                        && attacks
+                            .iter()
+                            .any(|a| a.at.is_none() && Some(a.defender) == holder)
+                    {
+                        self.w4cat_push(x, q, n, None, holder);
                     }
                 }
                 W4cAtktrigWhen::AttachedAttacksMonarch => {
@@ -277,6 +341,8 @@ impl Game {
         let whose = match who.whose {
             W4cAtktrigWhose::This => c == x,
             W4cAtktrigWhose::Yours => self.obj(c).controller == q,
+            W4cAtktrigWhose::Anyones => true,
+            W4cAtktrigWhose::Opponents => self.obj(c).controller != q,
             W4cAtktrigWhose::EnchantedByYourAura => self
                 .w4cat_attached(c)
                 .into_iter()
@@ -295,18 +361,35 @@ impl Game {
     }
 
     /// Blockers were declared, or nobody could block (CR 509.3g): each attacking creature that isn't
-    /// blocked, whatever it attacks.
+    /// blocked, whatever it attacks. Each creature that blocks, once (CR 509.3a), for "whenever a
+    /// creature blocks this turn".
     pub(super) fn w4cat_unblocked(&mut self) {
         let Some(c) = self.combat.as_ref() else {
             return;
         };
-        let unblocked: Vec<ObjId> = c
-            .attackers
-            .iter()
-            .copied()
-            .filter(|&a| !c.is_blocked(a))
-            .collect();
+        let turn = self.turn;
+        self.w4cat.block_watch.retain(|e| e.3 == turn);
+        let mut blockers: Vec<ObjId> = Vec::new();
+        for &(b, _) in &c.blocks {
+            if !blockers.contains(&b) {
+                blockers.push(b);
+            }
+        }
+        let (blocked, unblocked): (Vec<ObjId>, Vec<ObjId>) =
+            c.attackers.iter().copied().partition(|&a| c.is_blocked(a));
+        for (s, n, q, _) in self.w4cat.block_watch.clone() {
+            for &b in &blockers {
+                let whose = self.obj(b).controller;
+                self.w4cat_push(s, q, n, Some(b), Some(whose));
+            }
+        }
         for (x, q, n, w) in self.w4cat_watchers() {
+            for &a in &blocked {
+                if w == W4cAtktrigWhen::YoursBecomesBlocked && self.obj(a).controller == q {
+                    let defender = self.defending_player(a);
+                    self.w4cat_push(x, q, n, Some(a), Some(defender));
+                }
+            }
             for &a in &unblocked {
                 let fires = match w {
                     W4cAtktrigWhen::ThisUnblocked => a == x,
@@ -333,6 +416,37 @@ impl Game {
             if w == W4cAtktrigWhen::YourCommanderEntersOrAttacks && q == p {
                 self.w4cat_push(x, q, n, Some(id), None);
             }
+        }
+    }
+
+    /// `p` just drew their first card this turn, and it isn't their turn.
+    pub(super) fn w4cat_first_draw(&mut self, p: PlayerId) {
+        for (x, q, n, w) in self.w4cat_watchers() {
+            if w == W4cAtktrigWhen::OpponentsFirstDrawOffTurn && q != p {
+                self.w4cat_push(x, q, n, None, Some(p));
+            }
+        }
+    }
+
+    /// Triarch Stalker: a creature attacking the last chosen player (not their planeswalker) has
+    /// menace.
+    pub(super) fn w4cat_keywords(&self, id: ObjId, k: Keywords) -> Keywords {
+        let attacks = self
+            .combat
+            .as_ref()
+            .is_some_and(|c| c.attackers.contains(&id) && !c.at_planeswalker.iter().any(|e| e.0 == id));
+        if !attacks || k.has(Keywords::MENACE) {
+            return k;
+        }
+        let q = self.defending_player(id);
+        let menace = self.w4cat.menace_against.iter().any(|&(x, zcc, who)| {
+            let o = self.obj(x);
+            who == q && o.zone == Zone::Battlefield && o.zcc == zcc && !self.lost_abilities(x)
+        });
+        if menace {
+            k.with(Keywords::MENACE)
+        } else {
+            k
         }
     }
 
@@ -622,11 +736,11 @@ impl Game {
                 }
             }
             W4cAtktrigEffect::TokenAttacking { def, after } => {
-                self.w4cat_enter_next(src, p, Entering::Tokens(1, def, after), Vec::new());
+                self.w4cat_tokens_attacking(src, p, 1, def, after, true);
             }
             W4cAtktrigEffect::TokensAttackingPerItsPower { def, after } => {
                 let n = self.w4cat_power(item).max(0) as usize;
-                self.w4cat_enter_next(src, p, Entering::Tokens(n, def, after), Vec::new());
+                self.w4cat_tokens_attacking(src, p, n, def, after, true);
             }
             W4cAtktrigEffect::CreatureFromDefendersHand => {
                 // Looking at the hand is information only; the cards on offer are shown to `p` alone.
@@ -649,7 +763,180 @@ impl Game {
             W4cAtktrigEffect::SacrificeArtifactsThen(trigger) => {
                 self.w4cat_sacrifice_next(src, p, (Vec::new(), trigger));
             }
+            W4cAtktrigEffect::BlockingFliersGet { power, toughness } => {
+                let blocking: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&b| self.combat.as_ref().is_some_and(|c| c.is_blocking(b)))
+                    .filter(|&b| self.keywords(b).has(Keywords::FLYING))
+                    .collect();
+                for b in blocking {
+                    self.w4cat_until_eot(b, power, toughness, Keywords::NONE);
+                }
+            }
+            W4cAtktrigEffect::ReanimateIfTheirPower(slot) => {
+                let group = self.w4cat.groups.get(item.amount as usize);
+                // Each one's power now, or as it left (CR 608.2h).
+                let total: i32 = group.map_or(0, |g| {
+                    g.iter()
+                        .map(|&(c, zcc)| {
+                            let o = self.obj(c);
+                            if o.zone == Zone::Battlefield && o.zcc == zcc {
+                                self.power(c)
+                            } else {
+                                o.last_power
+                            }
+                        })
+                        .sum()
+                });
+                if let Some(card) = Game::slot_object(item, legal, slot) {
+                    if self.def_of(card).cost.mana_value() as i32 <= total {
+                        self.run_effect(item, legal, Effect::Reanimate(slot));
+                    }
+                }
+            }
+            W4cAtktrigEffect::TheyPumpAnAttacker { power, toughness } => {
+                let Some(q) = item.about.filter(|&q| !self.has_left(q)) else {
+                    return;
+                };
+                let (attackers, elsewhere) = self.combat.as_ref().map_or((Vec::new(), Vec::new()), |c| {
+                    let at: Vec<ObjId> = c.at_planeswalker.iter().map(|e| e.0).collect();
+                    (c.attackers.clone(), at)
+                });
+                let you = attackers
+                    .iter()
+                    .any(|&c| !elsewhere.contains(&c) && self.defending_player(c) == p);
+                if you {
+                    return; // the intervening "if" (CR 603.4)
+                }
+                if attackers.len() > 1 {
+                    self.w4cat_ask(Asking {
+                        cards: attackers,
+                        ..Asking::new(W4cAtktrigPick::AttackerGets { power, toughness }, src, q)
+                    });
+                } else if let Some(&c) = attackers.first() {
+                    self.w4cat_until_eot(c, power, toughness, Keywords::NONE); // nothing to choose
+                }
+            }
+            W4cAtktrigEffect::WheneverACreatureBlocksThisTurn(trigger) => {
+                self.w4cat.on = true; // the source is a spell: its card may have no trigger of ours
+                let turn = self.turn;
+                self.w4cat.block_watch.push((src, trigger, p, turn));
+            }
+            W4cAtktrigEffect::ItsControllerGetsPoison(n) => {
+                let whose = it.map(|c| self.obj(c).controller).or(item.about);
+                if let Some(q) = whose.filter(|&q| !self.has_left(q)) {
+                    self.gain_poison(q, n, Some(src));
+                }
+            }
+            W4cAtktrigEffect::TokensAttackingUntapped { def, n } => {
+                self.w4cat_tokens_attacking(src, p, n as usize, def, W4cAtktrigAfter::Stays, false);
+            }
+            W4cAtktrigEffect::AttackersGain(keywords) => {
+                let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
+                for a in attackers {
+                    self.w4cat_until_eot(a, 0, 0, keywords);
+                }
+            }
+            W4cAtktrigEffect::DoubleItsPower => {
+                if let Some(c) = it {
+                    let x = self.power(c);
+                    self.w4cat_until_eot(c, x, 0, Keywords::NONE);
+                }
+            }
+            W4cAtktrigEffect::ReturnItToHand => {
+                if let Some(c) = it {
+                    self.move_to(c, Zone::Hand);
+                }
+            }
+            W4cAtktrigEffect::ItDealsDefendersHand => {
+                if let (Some(c), Some(q)) = (item.extra, self.w4cat_defender(item)) {
+                    let n = self.players[q].hand.len() as i32;
+                    if n > 0 {
+                        self.deal_damage(c, Target::Player(q), n);
+                    }
+                }
+            }
+            W4cAtktrigEffect::ChooseWhoseAttackersHaveMenace => {
+                let players: Vec<PlayerId> = self.opponents(p).filter(|&q| !self.has_left(q)).collect();
+                if players.len() > 1 {
+                    self.w4cat_ask(Asking {
+                        players,
+                        ..Asking::new(W4cAtktrigPick::WhoseAttackersHaveMenace, src, p)
+                    });
+                } else if let Some(&q) = players.first() {
+                    self.w4cat_menace_against(src, q); // nothing to choose
+                }
+            }
+            W4cAtktrigEffect::YouAndThoseDraw => {
+                let draws = self
+                    .w4cat_you_and_those(item)
+                    .into_iter()
+                    .map(|q| (q, 1))
+                    .collect();
+                self.draws_with_dredge(draws, false);
+            }
+            W4cAtktrigEffect::YouAndThoseDiscardAtRandom => {
+                for q in self.w4cat_you_and_those(item) {
+                    let who = Who::Seat(q as u8);
+                    self.run_effect(item, legal, Effect::DiscardAtRandom { who, n: 1 });
+                }
+            }
+            W4cAtktrigEffect::MonstrosityXForTargets => {
+                let before = self.triggered.len();
+                let monstrosity = crate::effect::LpHEffect::MonstrosityX;
+                self.run_effect(item, legal, Effect::LaneLpH(monstrosity));
+                for t in self.triggered[before..].iter_mut().filter(|t| t.source == src) {
+                    t.x = item.x;
+                }
+            }
+            W4cAtktrigEffect::WheneverYoursAttackThisTurn(trigger) => {
+                self.w4cat.on = true; // the source is a spell: its card may have no trigger of ours
+                let turn = self.turn;
+                self.w4cat.attack_watch.push((src, trigger, p, turn));
+            }
+            W4cAtktrigEffect::TokenPerCombatDamager { def } => {
+                // Only attackers deal combat damage to players, and only the active player's creatures
+                // attack (one that changes controllers leaves combat, CR 506.4). One object counts
+                // once.
+                let turn = self.turn;
+                let n = self.combat_damaged_player.iter().filter(|e| e.2 == turn).count();
+                if p == self.active && n > 0 {
+                    let n = n.min(255) as u8;
+                    self.run_effect(
+                        item,
+                        legal,
+                        Effect::CreateToken {
+                            who: Who::You,
+                            def,
+                            n,
+                        },
+                    );
+                }
+            }
         }
+    }
+
+    /// The controller of a `OneOrMoreAttackPlayers` trigger and the players its creatures attacked,
+    /// from the active player on.
+    fn w4cat_you_and_those(&self, item: &StackItem) -> Vec<PlayerId> {
+        let group = self.w4cat.groups.get(item.amount as usize);
+        let attacked = |q: PlayerId| {
+            let mut those = self.w4cat.attacks.iter().filter(|a| a.defender == q);
+            those.any(|a| group.is_some_and(|g| g.contains(&(a.creature, a.zcc))))
+        };
+        let seats = self.n_players();
+        (0..seats)
+            .map(|k| (self.active + k) % seats)
+            .filter(|&q| (q == item.controller || attacked(q)) && !self.has_left(q))
+            .collect()
+    }
+
+    fn w4cat_menace_against(&mut self, src: ObjId, q: PlayerId) {
+        let zcc = self.obj(src).zcc;
+        self.w4cat.menace_against.retain(|e| e.0 != src);
+        self.w4cat.menace_against.push((src, zcc, q));
     }
 
     fn w4cat_count(&self, p: PlayerId, count: W4cAtktrigCount) -> i32 {
@@ -692,8 +979,8 @@ impl Game {
         let only = match entering {
             Entering::Card(_, q) => Some(q),
             // More than two players without multi_combat: every attacker attacks the same player.
-            Entering::Tokens(..) if self.n_players() > 2 && !self.multi_combat_now() => Some(self.defender()),
-            Entering::Tokens(..) => None,
+            Entering::Token(_) if self.n_players() > 2 && !self.multi_combat_now() => Some(self.defender()),
+            Entering::Token(_) => None,
         };
         let players: Vec<PlayerId> = self
             .opponents(p)
@@ -714,59 +1001,93 @@ impl Game {
         (players, cards)
     }
 
-    /// Asks what each creature of `entering` attacks where there's a choice, `chosen` being those
-    /// already asked for; then puts them all onto the battlefield.
-    fn w4cat_enter_next(&mut self, src: ObjId, p: PlayerId, entering: Entering, mut chosen: Vec<Attacked>) {
-        let n = match entering {
-            Entering::Tokens(n, ..) => n,
-            Entering::Card(..) => 1,
-        };
-        let (players, cards) = self.w4cat_attackable(p, entering);
-        while chosen.len() < n {
+    /// Creates `n` `def` tokens attacking (CR 508.4). The tokens are made first, whatever changes
+    /// their number having applied, then `p` chooses for each of them in turn what it attacks.
+    fn w4cat_tokens_attacking(
+        &mut self,
+        src: ObjId,
+        p: PlayerId,
+        n: usize,
+        def: usize,
+        after: W4cAtktrigAfter,
+        tapped: bool,
+    ) {
+        let mut made = Vec::new();
+        for _ in 0..n {
+            self.create_token(p, def);
+            for t in self.last_created.clone() {
+                let o = self.obj_mut(t);
+                o.tapped |= tapped;
+                match after {
+                    W4cAtktrigAfter::ExileAtEndOfCombat => o.exile_end_combat = true,
+                    W4cAtktrigAfter::SacrificeAtNextEndStep => o.sacrifice_at_end = true,
+                    W4cAtktrigAfter::Stays => {}
+                }
+                made.push(t);
+            }
+        }
+        self.last_created = made.clone();
+        // Only the active player's creatures attack, during combat (CR 506.3, 508.4).
+        if self.combat.is_some() && p == self.active {
+            self.w4cat_aim_next(src, p, made);
+        }
+    }
+
+    /// Asks what the next of `tokens` attacks where there's a choice.
+    fn w4cat_aim_next(&mut self, src: ObjId, p: PlayerId, mut tokens: Vec<ObjId>) {
+        while !tokens.is_empty() {
+            let t = tokens.remove(0);
+            let (players, cards) = self.w4cat_attackable(p, Entering::Token(t));
             if players.len() + cards.len() > 1 {
                 return self.w4cat_ask(Asking {
                     cards,
                     players,
-                    entering: Some((entering, chosen)),
+                    entering: Some(Entering::Token(t)),
+                    rest: tokens,
                     ..Asking::new(W4cAtktrigPick::WhatItAttacks, src, p)
                 });
             }
             let Some(&q) = players.first() else {
                 return; // nobody left to attack: the game is over
             };
-            chosen.push((q, None));
+            self.w4cat_aim(t, (q, None));
         }
-        match entering {
-            Entering::Tokens(_, def, after) => {
-                let mut made = Vec::new();
-                for (q, at) in chosen {
-                    self.create_token(p, def);
-                    for t in self.last_created.clone() {
-                        self.obj_mut(t).tapped = true;
-                        match after {
-                            W4cAtktrigAfter::ExileAtEndOfCombat => self.obj_mut(t).exile_end_combat = true,
-                            W4cAtktrigAfter::SacrificeAtNextEndStep => {
-                                self.obj_mut(t).sacrifice_at_end = true;
-                            }
-                        }
-                        if let Some(c) = self.combat.as_mut() {
-                            c.attackers.push(t);
-                        }
-                        self.w4cat_attacking(t, q, at);
-                        made.push(t);
-                    }
-                }
-                self.last_created = made;
-            }
-            Entering::Card(c, _) => {
-                let (q, at) = chosen[0];
-                self.put_onto_battlefield_attacking(c, p);
-                if self.obj(c).zone == Zone::Battlefield {
-                    self.w4cat_attacking(c, q, at);
-                    let zcc = self.obj(c).zcc;
-                    self.return_to_hand_at_end.push((c, zcc));
-                }
-            }
+    }
+
+    /// The token `t` attacks this.
+    fn w4cat_aim(&mut self, t: ObjId, (q, at): Attacked) {
+        if self.obj(t).zone != Zone::Battlefield {
+            return;
+        }
+        if let Some(c) = self.combat.as_mut() {
+            c.attackers.push(t);
+        }
+        self.w4cat_attacking(t, q, at);
+    }
+
+    /// Zara: `c` enters attacking `from` or a planeswalker they control, as `p` chooses.
+    fn w4cat_card_enters(&mut self, src: ObjId, p: PlayerId, c: ObjId, from: PlayerId) {
+        let entering = Entering::Card(c, from);
+        let (players, cards) = self.w4cat_attackable(p, entering);
+        if players.len() + cards.len() > 1 {
+            return self.w4cat_ask(Asking {
+                cards,
+                players,
+                entering: Some(entering),
+                ..Asking::new(W4cAtktrigPick::WhatItAttacks, src, p)
+            });
+        }
+        if let Some(&q) = players.first() {
+            self.w4cat_card_attacks(p, c, (q, None));
+        }
+    }
+
+    fn w4cat_card_attacks(&mut self, p: PlayerId, c: ObjId, (q, at): Attacked) {
+        self.put_onto_battlefield_attacking(c, p);
+        if self.obj(c).zone == Zone::Battlefield {
+            self.w4cat_attacking(c, q, at);
+            let zcc = self.obj(c).zcc;
+            self.return_to_hand_at_end.push((c, zcc));
         }
     }
 
@@ -839,9 +1160,9 @@ impl Game {
                 W4cAtktrigPick::TakenFromTheRight { from, .. } => {
                     self.obj(c).zone == Zone::Battlefield && self.obj(c).controller == from
                 }
-                W4cAtktrigPick::WhatItAttacks | W4cAtktrigPick::SacrificeArtifact => {
-                    self.obj(c).zone == Zone::Battlefield
-                }
+                W4cAtktrigPick::WhatItAttacks
+                | W4cAtktrigPick::SacrificeArtifact
+                | W4cAtktrigPick::AttackerGets { .. } => self.obj(c).zone == Zone::Battlefield,
                 _ => self.obj(c).zone == Zone::Hand,
             })
             .collect()
@@ -909,14 +1230,28 @@ impl Game {
                     Action::Pick(w) => (self.attacked_through(w), Some(w)),
                     _ => return, // nothing left to attack
                 };
-                if let Some((entering, mut chosen)) = k.entering {
-                    chosen.push(at);
-                    self.w4cat_enter_next(k.src, p, entering, chosen);
+                match k.entering {
+                    Some(Entering::Token(t)) => {
+                        self.w4cat_aim(t, at);
+                        self.w4cat_aim_next(k.src, p, k.rest);
+                    }
+                    Some(Entering::Card(c, _)) => self.w4cat_card_attacks(p, c, at),
+                    None => {}
+                }
+            }
+            W4cAtktrigPick::WhoseAttackersHaveMenace => {
+                if let Action::ChoosePlayer(q) = a {
+                    self.w4cat_menace_against(k.src, q);
+                }
+            }
+            W4cAtktrigPick::AttackerGets { power, toughness } => {
+                if let Action::Pick(c) = a {
+                    self.w4cat_until_eot(c, power, toughness, Keywords::NONE);
                 }
             }
             W4cAtktrigPick::FromTheirHand { from } => {
                 if let Action::Pick(c) = a {
-                    self.w4cat_enter_next(k.src, p, Entering::Card(c, from), Vec::new());
+                    self.w4cat_card_enters(k.src, p, c, from);
                 }
             }
             W4cAtktrigPick::SacrificeArtifact => {

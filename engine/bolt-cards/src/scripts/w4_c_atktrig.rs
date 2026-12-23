@@ -309,7 +309,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 lord(d, "Merfolk");
                 let merfolk = W4cAtktrigWho { subtype: Some("Merfolk"), ..W4cAtktrigWho::YOURS };
-                let attack = When::W4cAtktrig(W4cAtktrigWhen::OneOrMoreAttackAPlayer(merfolk));
+                let attack = When::W4cAtktrig(W4cAtktrigWhen::SomeAttackAPlayer { at_least: 1, who: merfolk });
                 on(d, attack, vec![], vec![draw(1)]);
             },
         ),
@@ -405,7 +405,197 @@ pub fn script(name: &str) -> Option<Script> {
                 equip(d, "{2}");
             },
         ),
+        "Landroval, Horizon Witness" => s(
+            &["Whenever two or more creatures you control attack a player, target attacking creature without flying gains flying until end of turn."],
+            |d, _| {
+                let two = W4cAtktrigWhen::SomeAttackAPlayer { at_least: 2, who: W4cAtktrigWho::YOURS };
+                let walker = Filter { attacking: true, creature_without_flying: true, ..CREATURE };
+                let flying = Effect::Grant { slot: 0, keywords: Keywords::FLYING };
+                on(d, When::W4cAtktrig(two), vec![walker], vec![flying]);
+            },
+        ),
+        "Mirkwood Trapper" => s(
+            &[
+                "Whenever a player attacks you, target attacking creature gets -2/-0 until end of turn.",
+                "Whenever a player attacks, if they aren't attacking you, that player chooses an attacking creature. It gets +2/+0 until end of turn.",
+            ],
+            |d, _| {
+                let attacker = Filter { attacking: true, ..CREATURE };
+                let shrink = Effect::Pump { slot: 0, power: -2, toughness: 0 };
+                on(d, When::W4cAtktrig(W4cAtktrigWhen::APlayerAttacksYou), vec![attacker], vec![shrink]);
+                let grow = W4cAtktrigEffect::TheyPumpAnAttacker { power: 2, toughness: 0 };
+                on(d, When::W4cAtktrig(W4cAtktrigWhen::APlayerDoesntAttackYou), vec![], vec![a(grow)]);
+            },
+        ),
+        "Vulpine Harvester" => s(
+            &["Whenever one or more Phyrexians you control attack, return target artifact card from your graveyard to the battlefield if its mana value is less than or equal to their total power."],
+            |d, _| {
+                let phyrexians = W4cAtktrigWho { subtype: Some("Phyrexian"), ..W4cAtktrigWho::YOURS };
+                let attack = When::W4cAtktrig(W4cAtktrigWhen::OneOrMoreAttack(phyrexians));
+                let card = Filter { artifact_cards: true, ..graveyard_cards(false, Controller::You) };
+                on(d, attack, vec![card], vec![a(W4cAtktrigEffect::ReanimateIfTheirPower(0))]);
+            },
+        ),
+        "Kangee, Sky Warden" => s(
+            &[
+                "Whenever Kangee attacks, attacking creatures with flying get +2/+0 until end of turn.",
+                "Whenever Kangee blocks, blocking creatures with flying get +0/+2 until end of turn.",
+            ],
+            |d, _| {
+                let attackers = W4cAtktrigEffect::AttackingFliersGet { power: 2, toughness: 0 };
+                on(d, When::Attacks, vec![], vec![a(attackers)]);
+                let blockers = W4cAtktrigEffect::BlockingFliersGet { power: 0, toughness: 2 };
+                on(d, When::Blocks, vec![], vec![a(blockers)]);
+            },
+        ),
+        "Noxious Assault" => s(
+            &["Creatures you control get +2/+2 until end of turn. Whenever a creature blocks this turn, its controller gets a poison counter."],
+            |d, _| {
+                let pump = Effect::PumpAll { who: Who::You, power: 2, toughness: 2 };
+                spell(d, vec![], vec![pump, a(W4cAtktrigEffect::WheneverACreatureBlocksThisTurn(0))]);
+                on(d, When::Never, vec![], vec![a(W4cAtktrigEffect::ItsControllerGetsPoison(1))]);
+            },
+        ),
+        // ---- Lanes pc12 and pc13's parked cards ----
+        "Genestealer Locus" => s(
+            &[
+                "Neurotraumal Rod — Whenever a creature attacks you, it gets -1/-0 until end of turn.",
+                "Whenever a creature attacks one of your opponents, it gets +0/+1 until end of turn.",
+            ],
+            |d, _| {
+                let who = W4cAtktrigWho { whose: W4cAtktrigWhose::Anyones, ..W4cAtktrigWho::YOURS };
+                for (you, power, toughness) in [(true, -1, 0), (false, 0, 1)] {
+                    let attacks = When::W4cAtktrig(W4cAtktrigWhen::CreatureAttacksAPlayer { who, you });
+                    on(d, attacks, vec![], vec![a(W4cAtktrigEffect::ItGets { power, toughness })]);
+                }
+            },
+        ),
+        "Triarch Stalker" => s(
+            &[
+                "Targeting Relay — At the beginning of combat on your turn, choose an opponent.",
+                "Creatures attacking the last chosen player have menace.",
+            ],
+            |d, _| {
+                let choose = W4cAtktrigEffect::ChooseWhoseAttackersHaveMenace;
+                on(d, When::BeginCombatYourTurn, vec![], vec![a(choose)]);
+            },
+        ),
+        "Grazilaxx, Illithid Scholar" => s(
+            &[
+                "Whenever a creature you control becomes blocked, you may return it to its owner's hand.",
+                "Whenever one or more creatures you control deal combat damage to a player, draw a card.",
+            ],
+            |d, _| {
+                let blocked = When::W4cAtktrig(W4cAtktrigWhen::YoursBecomesBlocked);
+                may(d, blocked, vec![], vec![a(W4cAtktrigEffect::ReturnItToHand)]);
+                on(d, When::YourCreaturesDealCombatDamageToPlayer, vec![], vec![draw(1)]);
+            },
+        ),
+        "Death Kiss" => s(
+            &[
+                "Whenever a creature an opponent controls attacks one of your opponents, double its power until end of turn.",
+                "{X}{X}{R}: Monstrosity X.",
+                "When this creature becomes monstrous, goad up to X target creatures your opponents control.",
+            ],
+            |d, _| {
+                let who = W4cAtktrigWho { whose: W4cAtktrigWhose::Opponents, ..W4cAtktrigWho::YOURS };
+                let attacks = When::W4cAtktrig(W4cAtktrigWhen::CreatureAttacksAPlayer { who, you: false });
+                on(d, attacks, vec![], vec![a(W4cAtktrigEffect::DoubleItsPower)]);
+                activated(d, "{X}{X}{R}", false, vec![], vec![a(W4cAtktrigEffect::MonstrosityXForTargets)]);
+                // "Up to X" as Nyssa's, at most twelve.
+                const UP_TO: u8 = 12;
+                let creature = Filter { up_to_x: true, ..OPP_CREATURE };
+                let goad = up_to(vec![creature; UP_TO as usize], (0..UP_TO).map(Effect::Goad).collect());
+                d.triggers.push(Trigger { when: When::LpHBecomesMonstrous, ability: goad });
+            },
+        ),
+        "Loot Dispute" => s(
+            &[
+                "When this enchantment enters, you take the initiative and create a Treasure token.",
+                "Whenever you attack the player who has the initiative, create a Treasure token.",
+                "Loud Ruckus — Whenever you complete a dungeon, create a 5/5 red Dragon creature token with flying.",
+            ],
+            |d, t| {
+                let treasure = Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 };
+                let take = Effect::Subsystem(bolt_core::effect::SubsystemEffect::TakeInitiative);
+                on(d, When::Enters, vec![], vec![take, treasure]);
+                let attack = When::W4cAtktrig(W4cAtktrigWhen::YouAttackInitiativeHolder);
+                on(d, attack, vec![], vec![treasure]);
+                let dragon = Effect::CreateToken { who: Who::You, def: t.red_dragon_5, n: 1 };
+                on(d, When::YouCompleteDungeon, vec![], vec![dragon]);
+            },
+        ),
+        "Unquenchable Fury" => s(
+            &[
+                "Enchant creature",
+                "Enchanted creature has \"Whenever this creature attacks, it deals X damage to defending player, where X is the number of cards in their hand.\"",
+                "When this Aura is put into your graveyard from the battlefield, return it to your hand.",
+            ],
+            |d, _| {
+                aura_on_creature(d);
+                on(d, HAS_ATTACKS, vec![], vec![a(W4cAtktrigEffect::ItDealsDefendersHand)]);
+                let dies = When::ThisPutIntoGraveyardFromBattlefield;
+                let yours = Condition::W4cAtktrigYouOwnIt;
+                conditional(d, dies, yours, vec![], vec![Effect::ReturnSelfToHand]);
+            },
+        ),
+        "Zurzoth, Chaos Rider" => s(
+            &[
+                "Whenever an opponent draws their first card each turn, if it's not their turn, you create a 1/1 red Devil creature token with \"When this token dies, it deals 1 damage to any target.\"",
+                "Whenever one or more Devils you control attack one or more players, you and those players each draw a card, then discard a card at random.",
+            ],
+            |d, t| {
+                let def = t.grown("devil_1_1_red_dies_damage");
+                let devil = Effect::CreateToken { who: Who::You, def, n: 1 };
+                on(d, When::W4cAtktrig(W4cAtktrigWhen::OpponentsFirstDrawOffTurn), vec![], vec![devil]);
+                let devils = W4cAtktrigWho { subtype: Some("Devil"), ..W4cAtktrigWho::YOURS };
+                let attack = When::W4cAtktrig(W4cAtktrigWhen::OneOrMoreAttackPlayers(devils));
+                let discard = a(W4cAtktrigEffect::YouAndThoseDiscardAtRandom);
+                on(d, attack, vec![], vec![a(W4cAtktrigEffect::YouAndThoseDraw), discard]);
+            },
+        ),
         // ---- Onto the battlefield attacking ----
+        "Inquisitorial Rosette" => s(
+            &[
+                "Inquisition Agents — Whenever equipped creature attacks, create a 2/2 white Astartes Warrior creature token with vigilance that's attacking. Then attacking creatures gain menace until end of turn.",
+                "Equip {3}",
+            ],
+            |d, t| {
+                let def = t.grown("astartes_warrior_2_2_white_vigilance");
+                let warrior = a(W4cAtktrigEffect::TokensAttackingUntapped { def, n: 1 });
+                let menace = a(W4cAtktrigEffect::AttackersGain(Keywords::MENACE));
+                on(d, ATTACHED_ATTACKS, vec![], vec![warrior, menace]);
+                equip(d, "{3}");
+            },
+        ),
+        "Parhelion II" => s(
+            &[
+                "Whenever Parhelion II attacks, create two 4/4 white Angel creature tokens with flying and vigilance that are attacking.",
+                "Crew 4",
+            ],
+            |d, t| {
+                let angels = W4cAtktrigEffect::TokensAttackingUntapped { def: t.angel_4_vigilance, n: 2 };
+                on(d, When::Attacks, vec![], vec![a(angels)]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 4;
+            },
+        ),
+        // Aftermath as Never // Return's (pre_rc).
+        "Indulge // Excess" => s(
+            &[
+                "Whenever a creature you control attacks this turn, create a 1/1 green and white Citizen creature token that's tapped and attacking.",
+                "Split: Aftermath",
+                "Split: Create a Treasure token for each creature you controlled that dealt combat damage to a player this turn.",
+            ],
+            |d, t| {
+                spell(d, vec![], vec![a(W4cAtktrigEffect::WheneverYoursAttackThisTurn(0))]);
+                let citizen = W4cAtktrigEffect::TokenAttacking { def: t.citizen, after: W4cAtktrigAfter::Stays };
+                on(d, When::Never, vec![], vec![a(citizen)]);
+                let treasures = W4cAtktrigEffect::TokenPerCombatDamager { def: t.treasure };
+                omen(d, Ability::new(vec![], vec![a(treasures)]));
+                d.aftermath = true;
+            },
+        ),
         "Infantry Shield" => s(
             &["Equipped creature has menace and mobilize X, where X is its power.", "Equip {2}"],
             |d, t| {
@@ -501,4 +691,19 @@ pub const W4_C_ATKTRIG_SCRIPTED: &[&str] = &[
     "Geist of Saint Traft",
     "Zara, Renegade Recruiter",
     "Nyssa of Traken",
+    "Landroval, Horizon Witness",
+    "Mirkwood Trapper",
+    "Vulpine Harvester",
+    "Kangee, Sky Warden",
+    "Noxious Assault",
+    "Genestealer Locus",
+    "Triarch Stalker",
+    "Grazilaxx, Illithid Scholar",
+    "Death Kiss",
+    "Loot Dispute",
+    "Unquenchable Fury",
+    "Zurzoth, Chaos Rider",
+    "Inquisitorial Rosette",
+    "Parhelion II",
+    "Indulge // Excess",
 ];
