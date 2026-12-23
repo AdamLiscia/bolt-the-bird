@@ -4900,11 +4900,18 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
                 Keywords::NONE,
                 [false, false, false, true, true],
             );
+            // Lane B's: other abilities see the sacrifice, and only its controller can do it.
+            let sacrifice = bolt_core::W3cBEffect::Must {
+                who: bolt_core::W3cBWho::You,
+                act: bolt_core::W3cBAct::SacrificeSource,
+                then: &[],
+                otherwise: &[],
+            };
             on(
                 &mut d,
                 When::DealsDamageAmount,
                 vec![],
-                vec![Effect::SacrificeSource],
+                vec![Effect::LaneW3cB(sacrifice)],
             );
             Some(d)
         }
