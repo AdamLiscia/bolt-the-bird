@@ -3,7 +3,6 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpAEffect, LpPaEffect};
 
 const OPPONENT: Filter = Filter::PLAYER.controlled_by(Controller::Opponent);
 
@@ -31,15 +30,6 @@ pub fn script(name: &str) -> Option<Script> {
                 let copy = Effect::TokenCopyOfSlot { slot: 1, subtype: None, nonlegendary: false };
                 spell(d, vec![Filter::PLAYER, small], vec![Effect::DrawXTarget(0), copy]);
                 d.spell.as_mut().expect("the spell").min_targets = Some(1);
-            },
-        ),
-        // Replicate as Pyromatics' (its copies keep the spell's targets).
-        "Super Combo" => s(
-            &["Replicate {2}", "Target creature you control deals damage equal to its power to target creature an opponent controls."],
-            |d, _| {
-                d.mana_ext.multikicker = ManaCost::parse("{2}");
-                on(d, When::YouCastThis, vec![], vec![Effect::CopySourceSpellPerReplicate]);
-                spell(d, vec![YOUR_CREATURE, OPP_CREATURE], vec![Effect::Bite { from: 0, to: 1 }]);
             },
         ),
         "Soul Snuffers" => s(&["When this creature enters, put a -1/-1 counter on each creature."], |d, _| {
@@ -121,19 +111,6 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
         }),
-        "Kellogg, Dangerous Mind" => s(
-            &[
-                "Whenever Kellogg attacks, create a Treasure token.",
-                "Sacrifice five Treasures: Gain control of target creature for as long as you control Kellogg. Activate only as a sorcery.",
-            ],
-            |d, t| {
-                on(d, When::Attacks, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
-                let n = activated(d, "", false, vec![CREATURE], vec![Effect::GainControlWhileSource(0)]);
-                d.activated[n].sacrifice_subtype = Some("Treasure");
-                d.activated[n].sacrifice_subtype_count = 5;
-                d.activated[n].sorcery = true;
-            },
-        ),
         "Auron, Venerated Guardian" => s(
             &["Shooting Star — Whenever Auron attacks, put a +1/+1 counter on it. When you do, exile target creature defending player controls with power less than Auron's power until Auron leaves the battlefield."],
             |d, _| {
@@ -188,21 +165,6 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LpPbYouCastNotFromHand, vec![], vec![Effect::DoubleCountersSelf]);
             },
         ),
-        // Partner with as Ukkima's (you, in a two-player game); must be blocked as Vinebred Brawler's.
-        "Madame Vastra" => s(
-            &[
-                "Partner with Jenny Flint",
-                "Madame Vastra must be blocked if able.",
-                "Whenever a creature dealt damage by Madame Vastra this turn dies, create a Clue token and a Food token.",
-            ],
-            |d, t| {
-                may(d, When::Enters, vec![], vec![search(SearchFor::Named(&["Jenny Flint"]), SearchTo::Hand)]);
-                on(d, When::Attacks, vec![], vec![Effect::MustBeBlockedThisTurnSelf]);
-                d.lp_q.tracks_creatures_damaged = true;
-                let tokens = [t.clue, t.food].map(|def| Effect::CreateToken { who: Who::You, def, n: 1 });
-                on(d, When::LpQCreatureDealtDamageByThisDies, vec![], tokens.to_vec());
-            },
-        ),
         "Stromkirk Condemned" => s(
             &["Discard a card: Vampires you control get +1/+1 until end of turn. Activate only once each turn."],
             |d, _| {
@@ -210,16 +172,6 @@ pub fn script(name: &str) -> Option<Script> {
                 let n = activated(d, "", false, vec![], vec![pump]);
                 d.activated[n].discard_cost = true;
                 d.activated[n].once_each_turn = true;
-            },
-        ),
-        "Master of Death" => s(
-            &[
-                "When this creature enters, surveil 2.",
-                "At the beginning of your upkeep, if this card is in your graveyard, you may pay 1 life. If you do, return it to your hand.",
-            ],
-            |d, _| {
-                on(d, When::Enters, vec![], vec![Effect::Surveil { n: 2 }]);
-                on(d, When::LpAYourUpkeepInGraveyard, vec![], vec![Effect::MayPayLife(1), Effect::ReturnSelfToHand]);
             },
         ),
         "Crushing Vines" => s(
@@ -288,7 +240,6 @@ pub fn script(name: &str) -> Option<Script> {
 pub const W3_D15_SCRIPTED: &[&str] = &[
     "Nebelgast Herald",
     "Here Comes a New Hero!",
-    "Super Combo",
     "Soul Snuffers",
     "Omnath, Locus of the Roil",
     "Blade Sliver",
@@ -299,16 +250,13 @@ pub const W3_D15_SCRIPTED: &[&str] = &[
     "Rix Maadi, Dungeon Palace",
     "Military Intelligence",
     "Raugrin Crystal",
-    "Kellogg, Dangerous Mind",
     "Auron, Venerated Guardian",
     "Atraxi Warden",
     "Voldaren Pariah",
     "Pilfered Plans",
     "Pristine Skywise",
     "Sisterhood of Karn",
-    "Madame Vastra",
     "Stromkirk Condemned",
-    "Master of Death",
     "Crushing Vines",
     "Quagmire Druid",
     "Sword of the Chosen",

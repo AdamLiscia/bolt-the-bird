@@ -275,6 +275,10 @@ fn every_lane_w3_d15_card_is_supported() {
     // Primary Research: no "a card left your graveyard this turn" trigger condition.
     // Triarch Stalker: no menace for creatures attacking a chosen player.
     // Karplusan Minotaur: no coin-flip upkeep or coin-flip triggers.
+    // Kellogg, Dangerous Mind: needs a sacrifice-N-of-a-subtype cost — the engine picks four of the five Treasures.
+    // Super Combo: needs replicate — the copies need the option to choose new targets.
+    // Madame Vastra: needs Partner-with — the target player must search their own library.
+    // Master of Death: needs surveil — kept cards can't be put back in the order the player chooses.
     for name in bolt_cards::scripts::W3_D15_SCRIPTED {
         supported(name);
     }
@@ -363,21 +367,6 @@ fn here_comes_a_new_hero_draws_x_and_copies_a_small_enough_creature() {
     settle(&mut g);
     assert_eq!(hand_len(&g, 0), h0);
     assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
-}
-
-#[test]
-fn super_combo_bites_once_more_per_replicate() {
-    let mut g = game2();
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    let dragon = put(&mut g, 1, "Shivan Dragon");
-    let c = hand(&mut g, 0, "Super Combo");
-    act(&mut g, Action::CastX(c, 1));
-    assert_eq!(object_targets(&g), vec![bear], "yours first");
-    act(&mut g, Action::Target(Target::Object(bear)));
-    act(&mut g, Action::Target(Target::Object(dragon)));
-    settle(&mut g);
-    assert_eq!(g.obj(dragon).damage, 4, "two 2-damage bites");
-    assert_eq!(g.obj(bear).damage, 0);
 }
 
 #[test]
@@ -552,36 +541,6 @@ fn raugrin_crystal_taps_for_three_colors_and_cycles() {
 }
 
 #[test]
-fn kellogg_makes_treasure_and_spends_five_to_steal_while_he_stays() {
-    let mut g = game2();
-    let k = put(&mut g, 0, "Kellogg, Dangerous Mind");
-    let theirs = put(&mut g, 1, "Shivan Dragon");
-    attack(&mut g, &[k]);
-    settle(&mut g);
-    let first_treasure = tokens(&g, 0, "Treasure");
-    assert_eq!(first_treasure.len(), 1);
-    to_main2(&mut g);
-    let def = g.obj(first_treasure[0]).def;
-    for _ in 0..3 {
-        g.add_card(0, def, Zone::Battlefield);
-    }
-    let one = first_treasure[0];
-    assert!(
-        !g.legal_actions().contains(&Action::ActivateWith(k, 0, one)),
-        "four Treasures"
-    );
-    g.add_card(0, def, Zone::Battlefield);
-    act(&mut g, Action::ActivateWith(k, 0, one));
-    run(&mut g, pick(vec![Target::Object(theirs)]));
-    assert!(tokens(&g, 0, "Treasure").is_empty());
-    assert_eq!(g.obj(theirs).controller, 0);
-    let bolt = hand(&mut g, 0, "Murder");
-    cast_with(&mut g, bolt, pick(vec![Target::Object(k)]));
-    assert_eq!(g.obj(k).zone, Zone::Graveyard);
-    assert_eq!(g.obj(theirs).controller, 1, "only while you control Kellogg");
-}
-
-#[test]
 fn auron_exiles_a_weaker_creature_until_he_leaves() {
     let mut g = game2();
     let a = put(&mut g, 0, "Auron, Venerated Guardian");
@@ -753,52 +712,6 @@ fn sisterhood_of_karn_doubles_on_a_flashback_cast_only() {
 }
 
 #[test]
-fn madame_vastra_must_be_blocked_and_makes_a_clue_and_a_food() {
-    let mut g = game2();
-    let jenny = g.add_card(0, cid("Jenny Flint"), Zone::Library);
-    let v = hand(&mut g, 0, "Madame Vastra");
-    cast_with(&mut g, v, |g: &Game| {
-        let l = g.legal_actions();
-        [Action::Yes, Action::Pick(jenny)]
-            .into_iter()
-            .find(|a| l.contains(a))
-            .unwrap_or(l[0])
-    });
-    assert_eq!(g.obj(jenny).zone, Zone::Hand, "partner with");
-    let bear = put(&mut g, 1, "Grizzly Bears");
-    g.objects[v.0 as usize].since_turn = 0;
-    attack(&mut g, &[v]);
-    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
-        let a = if matches!(g.pending, Pending::Priority(_)) {
-            Action::PassPriority
-        } else {
-            first(&g)
-        };
-        act(&mut g, a);
-    }
-    assert!(
-        !g.legal_actions().contains(&Action::FinishBlocks),
-        "able to block, so it must"
-    );
-    act(
-        &mut g,
-        Action::Block {
-            blocker: bear,
-            attacker: v,
-        },
-    );
-    act(&mut g, Action::FinishBlocks);
-    to_main2(&mut g);
-    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
-    assert_eq!(tokens(&g, 0, "Clue").len(), 1);
-    assert_eq!(tokens(&g, 0, "Food").len(), 1);
-    let other = put(&mut g, 1, "Grizzly Bears");
-    let m = hand(&mut g, 0, "Murder");
-    cast_with(&mut g, m, pick(vec![Target::Object(other)]));
-    assert_eq!(tokens(&g, 0, "Clue").len(), 1, "not damaged by Vastra");
-}
-
-#[test]
 fn stromkirk_condemned_discards_to_pump_vampires_once_a_turn() {
     let mut g = game2();
     let s = put(&mut g, 0, "Stromkirk Condemned");
@@ -814,39 +727,6 @@ fn stromkirk_condemned_discards_to_pump_vampires_once_a_turn() {
         !g.legal_actions().contains(&Action::ActivateWith(s, 0, b)),
         "once each turn"
     );
-}
-
-#[test]
-fn master_of_death_surveils_and_buys_itself_back_for_a_life() {
-    let mut g = game2();
-    let m = hand(&mut g, 0, "Master of Death");
-    act(&mut g, Action::Cast(m));
-    let mut looked = 0;
-    run(&mut g, |g: &Game| {
-        if let Some(Decision::Surveil { cards }) = &g.decision {
-            looked = looked.max(cards.len());
-        }
-        first(g)
-    });
-    assert_eq!(looked, 2);
-    for (yes, zone, lost) in [(false, Zone::Graveyard, 0), (true, Zone::Hand, 1)] {
-        let mut g = game2();
-        let m = graveyard(&mut g, 0, "Master of Death");
-        g.start_turn(5, 0);
-        let mut guard = 0;
-        while g.step != Step::Main1 {
-            guard += 1;
-            assert!(guard < 100);
-            let a = match g.pending {
-                Pending::Priority(_) => Action::PassPriority,
-                _ if yes => yes_or_first(&g),
-                _ => no_or_first(&g),
-            };
-            act(&mut g, a);
-        }
-        assert_eq!(g.obj(m).zone, zone);
-        assert_eq!(life(&g)[0], 40 - lost);
-    }
 }
 
 #[test]
@@ -887,11 +767,11 @@ fn sword_of_the_chosen_pumps_a_legendary_creature() {
     let mut g = game2();
     let s = put(&mut g, 0, "Sword of the Chosen");
     put(&mut g, 0, "Grizzly Bears");
-    let k = put(&mut g, 0, "Kellogg, Dangerous Mind");
+    let k = put(&mut g, 0, "Beregond of the Guard");
     act(&mut g, Action::Activate(s, 0));
     assert_eq!(object_targets(&g), vec![k], "legendary creatures only");
     run(&mut g, pick(vec![Target::Object(k)]));
-    assert_eq!(pt(&g, k), (5, 4));
+    assert_eq!(pt(&g, k), (5, 5));
     assert!(g.obj(s).tapped);
 }
 
