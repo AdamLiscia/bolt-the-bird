@@ -426,7 +426,8 @@ fn slicer_cast_converted_from_the_command_zone() {
     g.command.push(c);
     turn_of(&mut g, 5, 0);
     assert!(g.legal_actions().contains(&Action::CastModal(c, 1)));
-    tap(&mut g, named(&g, 0, "Plains")[0]);
+    let land = named(&g, 0, "Plains")[0];
+    tap(&mut g, land);
     assert!(!g.legal_actions().contains(&Action::CastModal(c, 1)));
 }
 
@@ -668,8 +669,9 @@ fn zidane_tantalus_thief() {
     assert_eq!(who(&g, v[0]), 0);
     let k = g.keywords(v[0]);
     assert!(k.has(Keywords::HASTE) && k.has(Keywords::LIFELINK));
-    assert!(tokens(&g, 0, "Treasure").is_empty()); // you gained one
-                                                   // It goes back to seat 2 in the cleanup step: an opponent gained control of it from you.
+    // You gained control of one: nothing.
+    assert!(tokens(&g, 0, "Treasure").is_empty());
+    // It goes back to seat 2 in the cleanup step: an opponent gained control of it from you.
     offer(&mut g, 4, 0);
     assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
     act(&mut g, Action::Yes); // Slicer, to seat 1
@@ -1042,7 +1044,7 @@ fn same_with_the_lane_on(n: usize, board: &[(usize, &str)], hands: &[(usize, &st
         assert_eq!(g.w4cl.on, on);
         let mut seen: Vec<Vec<Action>> = Vec::new();
         let mut k = 0usize;
-        while g.turn < 3 + turns && g.outcome.is_none() {
+        while g.turn < 3 + turns && !g.is_over() {
             let l = g.legal_actions();
             k += 1;
             // Something different each time, but the same in both games.
