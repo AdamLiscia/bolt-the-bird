@@ -1435,6 +1435,7 @@ mod tests {
             scripts::W4_C_DMGCHANGE_SCRIPTED,
             scripts::W4_C_P3_SCRIPTED,
             scripts::W4_C_FACEDOWN_SCRIPTED,
+            scripts::W4_C_P11_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t
