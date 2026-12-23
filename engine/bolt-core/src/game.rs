@@ -21455,6 +21455,9 @@ impl Game {
         let Some(f) = self.ability_of(item).targets.get(slot) else {
             return true;
         };
+        if self.w4e.on && self.w4e_not_a_target(item) {
+            return true; // Brainstealer Dragon (game/w4c_enters.rs)
+        }
         if let Some(ok) = self.w3cp_ability_still_legal(item, slot) {
             return ok; // a picked ability (game/w3c_p.rs)
         }

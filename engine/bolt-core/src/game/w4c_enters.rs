@@ -137,14 +137,14 @@ pub enum W4cEntersEffect {
     },
     /// "Target player becomes the monarch" (CR 724).
     TargetBecomesMonarch(u8),
-    /// "They lose life equal to its mana value": the owner of the permanent that entered, for the only
-    /// effect of an ability without targets. If it left, its mana value as it last was (CR 608.2h).
+    /// "They lose life equal to its mana value": the owner of the permanent that entered, slot 0
+    /// (`triggering`), the ability's only one. If it left, its mana value as it last was (CR 608.2h).
     OwnerLosesManaValue,
 }
 
-/// Whether ability `a` needs to know which permanent entered though it has no slot for it.
+/// Whether ability `a` is about the owner and mana value of what entered, wherever that is now.
 fn w4e_reads_entered(a: &crate::Ability) -> bool {
-    a.targets.is_empty()
+    matches!(a.targets[..], [f] if f.triggering)
         && a.effects
             .contains(&Effect::LaneW4cEnters(W4cEntersEffect::OwnerLosesManaValue))
 }
@@ -232,9 +232,11 @@ impl Game {
             if !whose || !counts {
                 continue;
             }
-            let ability = &self.def_of(src).triggers[n].ability;
-            // Without a slot it only says which object it was: it's never checked as a target.
-            let that = ability.targets.first().is_some_and(|f| f.triggering) || w4e_reads_entered(ability);
+            let that = self.def_of(src).triggers[n]
+                .ability
+                .targets
+                .first()
+                .is_some_and(|f| f.triggering);
             self.triggered.push(StackItem {
                 kind: StackKind::Trigger(n),
                 targets: if that {
@@ -291,6 +293,12 @@ impl Game {
             let left = (id, self.obj(id).zcc, self.w4e_mana_value(id));
             self.w4e.left.push(left);
         }
+    }
+
+    /// Whether `item`'s slot is only the permanent that entered, not a target: the ability resolves even if
+    /// that permanent left (CR 608.2b is about targets; `Game::still_legal`).
+    pub(super) fn w4e_not_a_target(&self, item: &StackItem) -> bool {
+        w4e_reads_entered(self.ability_of(item))
     }
 
     /// `zone_triggers`' last hook: this lane's triggers since `before` wait apart until their tests

@@ -173,8 +173,9 @@ pub fn script(name: &str) -> Option<Script> {
                     face_down: false,
                 });
                 on(d, When::EndStep { your_turn_only: true }, vec![], vec![exile]);
+                let that = Filter { triggering: true, ..Filter::ANY }; // the permanent, not a target
                 let lose = Effect::LaneW4cEnters(W4cEntersEffect::OwnerLosesManaValue);
-                on(d, When::W4cEnters(&BRAINSTEALER), vec![], vec![lose]);
+                on(d, When::W4cEnters(&BRAINSTEALER), vec![that], vec![lose]);
             },
         ),
         _ => None,

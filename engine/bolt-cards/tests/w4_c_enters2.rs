@@ -354,6 +354,7 @@ fn canoptek_spyder() {
     assert_eq!(drawn(&mut g, "Wurmcoil Engine"), 1);
     assert_eq!(tokens(&g, 0, "Construct").len(), 1);
     // An opponent's.
+    turn_of(&mut g, 4, 1); // (player 0 discards to seven first)
     let before = cards(&g, 0);
     cast_on_turn(&mut g, 4, 1, "Memnite");
     assert_eq!(cards(&g, 0), before);
@@ -533,6 +534,7 @@ fn jean_luc_picard_luminary() {
     assert_eq!(cast(&mut g, "Fire Elemental"), (0, 0, 0), "not historic");
     // Turn 3's second card (one was drawn in the draw step): "Seek out" too.
     assert_eq!(cast(&mut g, "Wurmcoil Engine"), (1, 1, 2), "an artifact");
+    put(&mut g, 0, "Island"); // the others were tapped for generic mana
     assert_eq!(
         cast(&mut g, "Yargle, Goliath of Otaria"),
         (1, 1, 2),
@@ -561,7 +563,9 @@ fn constructs_for_a_reanimated_clone(setup: &[(usize, &str)], name: &str, of: Op
         pick(obj_target(c))(g)
     });
     assert_eq!(asked, 1, "{name}");
-    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    if of.is_some() {
+        assert_eq!(g.obj(c).zone, Zone::Battlefield); // (as itself it's a 0/0, and died)
+    }
     assert_eq!(g.def_of(c).name, of.unwrap_or(name));
     tokens(&g, 0, "Construct").len()
 }
