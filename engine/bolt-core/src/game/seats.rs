@@ -705,6 +705,9 @@ impl Game {
         if self.w4r.on && self.w4r_lose_instead(q) {
             return; // Exquisite Archangel (game/w4c_replace.rs)
         }
+        if self.w4b12_throne_instead(q) {
+            return; // The Golden Throne (game/w4c_bugs12.rs)
+        }
         self.players[q].lost = true;
         self.events.push(Event::Lost { player: q });
         if self.n_players() == 2 {
