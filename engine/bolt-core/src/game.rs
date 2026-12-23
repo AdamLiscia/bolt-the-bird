@@ -164,6 +164,7 @@ pub mod gr_pd;
 pub mod gr_pc11;
 pub mod gr_pd12;
 // Core lane scales: the +1/+1 counters a permanent enters with are one event (game/w4c_scales.rs).
+pub mod w4c_bugs27;
 pub mod w4c_scales;
 // Multiplayer lane MB: The Black Gate, Illusionist's Gambit at more than two players (game/mp_mb.rs).
 pub mod mp_mb;
@@ -21889,7 +21890,7 @@ impl Game {
             item.targets.clear();
             legal.clear();
         }
-        let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
+        let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b) && !self.w4c_is_evolve(&item);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
             && !(self.condition_holds(self.ability_of(&item), item.controller, source)
@@ -35783,12 +35784,8 @@ impl Game {
                 }
             }
             Effect::Evolve(slot) => {
-                if let Some(c) = Game::slot_object(item, legal, slot) {
-                    if self.obj(src).zone == Zone::Battlefield
-                        && (self.power(c) > self.power(src) || self.toughness(c) > self.toughness(src))
-                    {
-                        self.add_counters(src, 1);
-                    }
+                if self.w4c_evolve_bigger(item, slot) {
+                    self.add_counters(src, 1); // game/w4c_bugs27.rs
                 }
             }
             Effect::KindCounterSelf(n) => {
@@ -40270,6 +40267,7 @@ impl Game {
             let ability = self.ability_of(&item).clone();
             if !self.condition_holds(&ability, item.controller, item.source)
                 || !self.mppa_condition_ok(&ability, &item)
+                || !self.w4c_evolve_triggers(&ability, &item)
             {
                 continue;
             }

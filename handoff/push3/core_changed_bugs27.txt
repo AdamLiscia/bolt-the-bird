@@ -1,0 +1,10 @@
+# Push 4 core, lane bugs27 (core-w4-bugs27): live cards whose behaviour changes on purpose. Names only.
+# a. Evolve triggers only for a creature with greater power or toughness, and uses its last known size if it left.
+Experiment One	bugs27 a: evolve triggers only for a bigger creature
+Ray Fillet, Wave Warrior	bugs27 a: evolve triggers only for a bigger creature
+Pollywog Prodigy	bugs27 a: evolve triggers only for a bigger creature
+Fathom Mage	bugs27 a: evolve triggers only for a bigger creature
+Hulkling, Burgeoning Bruiser	bugs27 a: evolve triggers only for a bigger creature
+Gyre Sage	bugs27 a: evolve triggers only for a bigger creature
+Scurry Oak	bugs27 a: evolve triggers only for a bigger creature
+Dinosaur Egg	bugs27 a: evolve triggers only for a bigger creature
