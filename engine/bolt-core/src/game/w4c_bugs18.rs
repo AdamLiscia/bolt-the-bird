@@ -220,8 +220,11 @@ impl Game {
 
 #[cfg(test)]
 mod tests {
+    use super::super::w4c_p1::{W4cP1Effect, W4cP1Event, W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose};
     use super::super::*;
     use crate::{CardDef, Trigger};
+
+    const GAIN_THREE: Effect = Effect::GainLife { who: Who::You, n: 3 };
 
     thread_local! {
         /// How often a game was copied to let permanents leave together.
@@ -242,6 +245,9 @@ mod tests {
     const DIES: usize = 4; // gains life as it dies
     const DEVICE: usize = 5; // an artifact that does nothing
     const WATCHER: usize = 6; // gains life whenever another creature dies
+    const FACES: usize = 7; // a Bear with a Watcher on its back face (lane bugs73, as the ones below)
+    const GRANTER: usize = 8; // its trigger is lane p1's "whenever another creature dies": gain 3 life
+    const SYNTH: usize = 9; // a Synth token that gains life whenever a creature you control leaves
 
     fn trigger(when: When) -> Trigger {
         Trigger {
@@ -265,7 +271,30 @@ mod tests {
         device.types.artifact = true;
         let mut watcher = CardDef::creature("Watcher", "{1}{B}", 1, 1, k);
         watcher.triggers.push(trigger(When::AnotherCreatureDies));
-        let defs = Arc::new(vec![land, bear, wolf, enters, dies, device, watcher]);
+        let mut faces = CardDef::creature("Faces", "{1}{W}", 2, 2, k);
+        faces.back = Some(Box::new(watcher.clone()));
+        let mut granter = CardDef::creature("Granter", "{3}", 1, 1, k);
+        granter.types.creature = false;
+        granter.types.artifact = true;
+        let another = W4cP1When::new(
+            W4cP1Event::Dies,
+            W4cP1Who::Another,
+            W4cP1Whose::Anyone,
+            &[W4cP1Was::Creature],
+        );
+        granter.triggers.push(Trigger {
+            when: When::LaneW4cP1(another),
+            ability: Ability::new(vec![], vec![GAIN_THREE]),
+        });
+        let mut synth = CardDef::creature("Synth", "", 1, 1, k);
+        synth.token = true;
+        synth.subtypes = vec!["Synth".into()];
+        synth
+            .triggers
+            .push(trigger(When::CreatureYouControlLeavesBattlefield));
+        let defs = Arc::new(vec![
+            land, bear, wolf, enters, dies, device, watcher, faces, granter, synth,
+        ]);
         let deck = vec![LAND; 60];
         let decks: Vec<&[usize]> = (0..n).map(|_| deck.as_slice()).collect();
         let cmd: Vec<&[usize]> = (0..n).map(|_| &[BEAR][..]).collect();
@@ -392,6 +421,60 @@ mod tests {
             let made = copies(|| g.run_effect(&item, &[], Effect::DestroyAllCreatures));
             assert_eq!(made, want, "{watchers} watchers");
             assert_eq!(g.triggered.len(), watchers * 19);
+        }
+    }
+
+    // ---- lane bugs73 ----
+
+    /// What the waiting triggers of `x` do.
+    fn waiting(g: &Game, x: ObjId) -> Vec<Vec<Effect>> {
+        let its = g.triggered.iter().filter(|t| t.source == x);
+        its.map(|t| g.ability_of(t).effects.clone()).collect()
+    }
+
+    fn wipe(g: &mut Game) {
+        let source = g.battlefield[0];
+        g.run_effect(&Game::casting(source, 0), &[], Effect::DestroyAllCreatures);
+    }
+
+    #[test]
+    fn a_gained_ability_sees_what_leaves_with_it() {
+        // A Watcher with lane p1's trigger too, until end of turn: the ability its card doesn't have
+        // is kept in `Game::trigger_snapshots`.
+        for n in [2, 4] {
+            for first in [true, false] {
+                let mut g = game(n, 3);
+                let granter = g.add_card(0, GRANTER, Zone::Battlefield);
+                let other = (!first).then(|| g.add_card(1, WATCHER, Zone::Battlefield));
+                let x = g.add_card(0, WATCHER, Zone::Battlefield);
+                other.unwrap_or_else(|| g.add_card(1, WATCHER, Zone::Battlefield));
+                for p in [0, 1, 1] {
+                    g.add_card(p, BEAR, Zone::Battlefield);
+                }
+                let zcc = g.obj(x).zcc;
+                let item = StackItem {
+                    targets: vec![Chosen::Object(x, zcc)],
+                    ..Game::casting(granter, 0)
+                };
+                let (slot, trigger) = (0, 0);
+                let (power, toughness) = (1, 0);
+                g.run_effect(
+                    &item,
+                    &[true],
+                    Effect::Pump {
+                        slot,
+                        power,
+                        toughness,
+                    },
+                );
+                let grant = W4cP1Effect::GrantTrigger { slot, trigger };
+                g.run_effect(&item, &[true], Effect::LaneW4cP1(grant));
+                wipe(&mut g);
+                assert!(creatures(&g).is_empty());
+                let does = waiting(&g, x);
+                let threes = does.iter().filter(|e| **e == [GAIN_THREE]).count();
+                assert_eq!((does.len(), threes), (8, 4), "{n} seats, first: {first}");
+            }
         }
     }
 }

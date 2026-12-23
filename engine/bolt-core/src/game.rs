@@ -25,7 +25,9 @@ mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
 pub mod w4c_bugs18;
+// Lane bugs73: copies and gained abilities that leave with others (game/w4c_bugs73.rs).
 mod w4c_bugs2;
+mod w4c_bugs73;
 // Push 4, lane bugs12: rules fixes: game/w4c_bugs12.rs.
 mod w4c_bugs12;
 // Push 4, lane bugs17: the extra tokens of "those tokens plus ...": game/w4c_bugs17.rs.

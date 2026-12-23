@@ -318,7 +318,7 @@ pub struct W4cP1State {
     /// `Game::creature_died_under` doesn't know of: (the player who controlled it, the turn).
     commanders_died: Vec<(PlayerId, u32)>,
     /// How many `KEPT_TRIGGERS` numbers are used.
-    kept: usize,
+    pub(super) kept: usize,
     /// A "this way" is being recorded.
     recording: bool,
     pub this_way: Vec<W4cP1Gone>,

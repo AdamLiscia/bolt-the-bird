@@ -482,6 +482,7 @@ impl Game {
                     let used = self.obj(w).once_each_turn;
                     g.obj_mut(w).once_each_turn = used;
                 }
+                g.w4bugs73_numbers_from(self);
                 g
             });
             self.w4cmass_leave_one(x, how);
@@ -497,6 +498,8 @@ impl Game {
             if let Some(mut g) = look_back {
                 g.w4cmass_leave_one(x, how);
                 self.w4cmass_take_triggers(&g, &gone, before);
+                self.w4bugs73_take_abilities(&g, &gone, before); // game/w4c_bugs73.rs
+                self.w4bugs73_numbers_from(&mut g);
                 self.w4bugs2_take_doubled(&g, &gone); // "only once each turn", doubled
             }
             // A permanent that isn't the same card any more once it left (a copy, a back face) has
