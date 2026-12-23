@@ -1970,6 +1970,9 @@ pub struct ManaExt {
     /// Lane D: "Creatures you control with flying have 'Spells your opponents cast that target this
     /// creature cost {N} more to cast.'" (Jubilant Skybonder: 2; `Game::lpd_targeted_tax`)
     pub your_fliers_targeted_tax: u8,
+    /// Cards push 4, core lane p910, read in game/w4c_p910.rs. Kept here, not in `CardDef` itself,
+    /// because bolt-cards builds that struct field by field.
+    pub w4c_p910: W4cP910Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -4801,4 +4804,13 @@ pub struct LpPcExt {
     /// any color." (Regal Behemoth; a triggered mana ability, CR 605.1b, 605.4a: it resolves at
     /// once, so it's one more mana from the land, as Fertile Ground's)
     pub lands_extra_any_while_monarch: bool,
+}
+
+/// A card's pieces from cards push 4, core lane p910 (see [`ManaExt::w4c_p910`]), read in
+/// game/w4c_p910.rs. Any card with one in a game turns on the per-game `W4cP910State::on` gate the
+/// hooks sit behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cP910Ext {
+    /// "This creature enters with N stun counters on it." (Baloth Prime)
+    pub enters_with_stun: u8,
 }
