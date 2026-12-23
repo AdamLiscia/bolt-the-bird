@@ -316,7 +316,7 @@ impl Game {
         let (changeling, creature, player) = match what {
             W4cBugs9As::Card if o.zone == Zone::Battlefield => return self.has_subtype(c, sub),
             W4cBugs9As::LastExisted => {
-                if o.last_subtypes.iter().any(|&s| s == sub) {
+                if o.last_subtypes.contains(&sub) {
                     return true;
                 }
                 (self.w4c_bugs9.died_every.contains(&c), false, o.owner)
