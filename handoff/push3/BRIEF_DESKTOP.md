@@ -135,3 +135,16 @@ by lane. Groups: **X1** = d1-d8, **X2** = d9-d16, **X3** = s4-s14, **X4** = l2-l
   f3 parks it at merge. A card whose existing tests already cover 4 seats: report it as "already covered".
 - Check: `cargo fmt --all --check && cargo clippy -p bolt-cards --all-targets -- -D warnings && cargo test -p bolt-cards --test w3_sweep_xN`.
   Push `sweep-w3-xN` after a green check. Report: tests added, failures with tags, already covered.
+
+## Token sweep lanes Y1-Y4 (card-only, from 12-23)
+Lane T grew 54 printed tokens (branch `origin/core-w3-t`, `scripts::GROWN_TOKENS`, used as `t.grown("key")`).
+`handoff/push3/sweep_tokens.json` lists 347 desktop park lines that mention a token, by lane (already-scripted T cards removed).
+Many need a core piece as well, or mention "token" for another reason: triage fast, one line each.
+- Groups: **Y1** = d1-d8, **Y2** = d9-d16, **Y3** = s1-s6, **Y4** = s7-s14.
+- Setup: `git worktree add -b sweep-w3-yN ~/bolt-w3-yN origin/core-w3-t`, then `git merge --no-edit` the lane branches of your
+  group (origin/lane-w3-dN / sN at their final hashes).
+- Edit ONLY a new pair `engine/bolt-cards/src/scripts/w3_yN.rs` + `tests/w3_yN.rs`? No: those aren't wired. Instead script the
+  un-parked card **in its own lane's file** (`w3_dN.rs` / `w3_sN.rs` and its tests file), moving its park line out. Lanes are final,
+  so you own those files now. Use the grown token exactly; if the printed token isn't among the grown keys, leave it parked.
+- 4-player rule and park tags apply. Check: fmt, clippy, `--test w3_<lane>` for every lane file you touched, `--lib`.
+  Push `sweep-w3-yN` after green. Report: cards scripted per lane with tests, still-parked with tags.
