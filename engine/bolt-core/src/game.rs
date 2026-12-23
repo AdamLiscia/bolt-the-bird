@@ -986,6 +986,13 @@ pub struct Combat {
     /// With a first-strike damage step: the attackers and blockers that had first strike or double
     /// strike as it began (CR 510.4, 702.7c). Empty without one.
     pub first_strikers: Vec<ObjId>,
+    /// Blockers that left the battlefield: no longer in combat, even back on the battlefield as a
+    /// new object (CR 400.7, 506.4). Their `blocks` stay, since what they blocked stays blocked
+    /// (CR 509.1h).
+    pub gone_blockers: Vec<ObjId>,
+    /// What an attacker was attacking as it triggered "the player or planeswalker that creature is
+    /// attacking" (Cavalcade of Calamity): used once it is no longer attacking (CR 608.2h).
+    pub seen_attacking: Vec<(ObjId, Chosen)>,
     /// Attackers attacking a planeswalker instead of the player: (attacker, planeswalker).
     pub at_planeswalker: Vec<(ObjId, ObjId)>,
     /// Blocked attackers assigning their combat damage this step as though they weren't blocked
@@ -1011,7 +1018,7 @@ impl Combat {
     }
 
     pub fn is_blocking(&self, blocker: ObjId) -> bool {
-        self.blocks.iter().any(|&(b, _)| b == blocker)
+        self.blocks.iter().any(|&(b, _)| b == blocker) && !self.gone_blockers.contains(&blocker)
     }
 }
 
@@ -3662,6 +3669,8 @@ pub struct Game {
     pub w4c_singles: w4c_singles::W4cSinglesState,
     /// Push 4 core, lane nfill1 (game/w4c_nfill1.rs).
     pub w4c_nfill1: w4c_nfill1::W4cNfill1State,
+    /// Push 4, lane bugs: who may look at cards exiled face down (game/w4c_bugs.rs).
+    pub w4bugs: w4c_bugs::W4BugsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4179,6 +4188,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4c_singles: w4c_singles::W4cSinglesState::default(),
             w4c_nfill1: w4c_nfill1::W4cNfill1State::default(),
+            w4bugs: w4c_bugs::W4BugsState::default(),
         }
     }
 
@@ -8513,6 +8523,7 @@ impl Game {
                 }
                 Zone::Exile if o.owner != viewer && foretold(id) => self.lpdk_foretold_slot(),
                 Zone::Exile if self.w3ce.on && self.w3ce_hidden_from(viewer, id) => FaceDownSlot::Any,
+                Zone::Exile if self.exile_hidden_from(viewer, id) => FaceDownSlot::Any,
                 _ => continue,
             };
             out.push((id, slot));
@@ -9046,6 +9057,9 @@ impl Game {
         if from == Zone::Battlefield {
             if let Some(c) = &mut self.combat {
                 c.attackers.retain(|&a| a != id);
+                if c.is_blocking(id) {
+                    c.gone_blockers.push(id);
+                }
             }
         }
         if shuffle {
@@ -12761,7 +12775,7 @@ impl Game {
                 .map(|&x| (Action::CastWith(c, x), CastMode::with(x)))
                 .collect();
         }
-        if from_graveyard {
+        if from_graveyard && def.modes.is_empty() {
             // Dread Return: "Flashback—Sacrifice three creatures" needs that many to sacrifice.
             let victims = self.creatures(p).filter(|&x| !self.cant_be_sacrificed(x)).count();
             if (def.flashback_sacrifice as usize) > victims {
@@ -12793,6 +12807,9 @@ impl Game {
             return v;
         }
         if !def.modes.is_empty() {
+            if from_graveyard && !self.w4bugs_modal_flashback(p, c) {
+                return Vec::new(); // castable from there another way, offered as that
+            }
             // Will of the Abzan: both modes only while you control a commander.
             let commander = self.permanents(p).any(|x| self.is_commander(x));
             let last = def.modes.len() - 1;
@@ -12808,6 +12825,7 @@ impl Game {
                     if def.cost.x > 0 {
                         let mode = CastMode {
                             mode: Some(m as u8),
+                            flashback: from_graveyard, // CR 702.34a, 601.2b: the mode is still chosen
                             ..CastMode::default()
                         };
                         return self.some_x_castable(p, c, mode);
@@ -12819,16 +12837,19 @@ impl Game {
                         Action::CastModal(c, m as u8),
                         CastMode {
                             mode: Some(m as u8),
+                            flashback: from_graveyard, // CR 702.34a, 601.2b: the mode is still chosen
                             ..CastMode::default()
                         },
                     )
                 })
                 .collect();
             // Pyrrhic Strike: blighting a creature you control casts both modes.
-            if blight_both && self.trigger_can_target(&Game::casting(c, p), &def.modes[last]) {
+            let harmonizes = from_graveyard && (def.harmonize || self.obj(c).harmonize_eot);
+            if blight_both && !harmonizes && self.trigger_can_target(&Game::casting(c, p), &def.modes[last]) {
                 for x in self.creatures(p).collect::<Vec<_>>() {
                     let mode = CastMode {
                         mode: Some(last as u8),
+                        flashback: from_graveyard,
                         ..CastMode::with(x)
                     };
                     v.push((Action::CastWith(c, x), mode));
@@ -16879,6 +16900,7 @@ impl Game {
             let zcc = self.obj(id).zcc;
             self.foretold.retain(|e| e.0 != id);
             self.foretold.push((id, zcc));
+            self.w4bugs_exiled_face_down(id, Some(p), None);
             self.lpdk_foretold(p); // "Whenever you foretell a card" (game/lp_dk.rs)
         }
     }
@@ -19002,6 +19024,7 @@ impl Game {
                 };
                 if self.def_of(c).mana_ext.blight_chooses_last_mode {
                     mode.mode = Some((self.def_of(c).modes.len() - 1) as u8); // Pyrrhic Strike: both
+                    mode.flashback = self.w4bugs_modal_flashback(p, c);
                 }
                 // Primal Growth: "Kicker—Sacrifice a creature."
                 mode.kicked |= matches!(
@@ -19124,6 +19147,7 @@ impl Game {
                 let max = self.cast_x_max(p);
                 let mode = CastMode {
                     mode: Some(m),
+                    flashback: self.w4bugs_modal_flashback(p, c),
                     ..CastMode::default()
                 };
                 self.ask(p, Decision::ChooseCastX { card: c, mode, max });
@@ -19133,6 +19157,7 @@ impl Game {
                 c,
                 CastMode {
                     mode: Some(m),
+                    flashback: self.w4bugs_modal_flashback(p, c),
                     ..CastMode::default()
                 },
             ),
@@ -20610,6 +20635,8 @@ impl Game {
         // Blight N: N -1/-1 counters on the named creature instead of sacrificing it.
         let blight = match self.def_of(card).extra_cost {
             Some(ExtraCost::BlightOrPay(n, _)) if !item.flashback => Some(n),
+            // A modal one with flashback names the creature too (CR 118.9d).
+            Some(ExtraCost::BlightOrPay(n, _)) if item.mode.is_some() => Some(n),
             _ => None,
         };
         // Bitter Triumph: cast without naming a card, it pays the life.
@@ -26515,6 +26542,7 @@ impl Game {
             }
             (Decision::ScrollRackExile { mut exiled }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
+                self.w4bugs_exiled_face_down(c, Some(p), None);
                 exiled.push(c);
                 if self.players[p].hand.is_empty() {
                     self.scroll_rack_finish(p, exiled);
@@ -26652,6 +26680,7 @@ impl Game {
             (Decision::HideawayPick { source, cards }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
                 self.obj_mut(source).hideaway = Some(c);
+                self.w4bugs_exiled_face_down(c, Some(p), Some(source));
                 let rest: Vec<ObjId> = cards.into_iter().filter(|&x| x != c).collect();
                 self.put_among_rest(p, rest, false);
             }
@@ -31620,6 +31649,7 @@ impl Game {
                         let late = self.active == p && matches!(self.step, Step::End | Step::Cleanup);
                         let zcc = self.obj(c).zcc;
                         self.face_down_to_hand.push((c, zcc, p, self.turn, late));
+                        self.w4bugs_exiled_face_down(c, None, None);
                     }
                 }
             }
@@ -32897,6 +32927,7 @@ impl Game {
                 let card = card.filter(|&c| self.obj(c).zone == Zone::Exile);
                 if let Some(c) = card {
                     self.obj_mut(c).face_down = true;
+                    self.w4bugs_exiled_face_down(c, None, None); // Ugin's controller may look: not shown yet
                 }
                 self.create_token(p, def);
                 if let Some(c) = card {
@@ -33548,7 +33579,7 @@ impl Game {
                 max_mana_value,
             } => {
                 let players: Vec<PlayerId> = if all_graveyards {
-                    vec![0, 1]
+                    self.w4bugs_every_player()
                 } else {
                     vec![item.controller]
                 };
@@ -41637,7 +41668,7 @@ impl Game {
             let k = self.keywords(a);
             let blockers: Vec<ObjId> = combat
                 .blockers_of(a)
-                .filter(|&b| self.obj(b).zone == Zone::Battlefield)
+                .filter(|&b| self.obj(b).zone == Zone::Battlefield && combat.is_blocking(b))
                 .collect();
             if !combat.is_blocked(a) || combat.unblocked_damage.contains(&a) {
                 match combat.at_planeswalker.iter().find(|&&(x, _)| x == a) {
@@ -41680,6 +41711,8 @@ impl Game {
             if power > 0
                 && self.obj(b).zone == Zone::Battlefield
                 && self.obj(a).zone == Zone::Battlefield
+                && combat.is_blocking(b)
+                && combat.attackers.contains(&a) // not one that left and returned (CR 400.7)
                 && self.deals_damage_now(b, first_strike_step)
             {
                 assigned.push((b, Target::Object(a), power));

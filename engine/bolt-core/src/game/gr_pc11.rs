@@ -72,6 +72,7 @@ impl Game {
                         o.stash = true; // "mana of any type can be spent" (`Game::spell_cost`)
                         let zcc = o.zcc;
                         self.grpc.apple.push((c, zcc, src, p));
+                        self.w4bugs_exiled_face_down(c, Some(p), None);
                     }
                 }
                 // "At the beginning of the next end step" (CR 603.7): its trigger 1, put on the
@@ -383,6 +384,7 @@ impl Game {
                     if self.obj(c).zone == Zone::Exile {
                         // As Apple of Eden's, "face down" only hides it (not a 2/2 face-down card).
                         self.obj_mut(c).playable = Some((p, u32::MAX)); // "for as long as it remains exiled"
+                        self.w4bugs_exiled_face_down(c, Some(p), None);
                     }
                 }
                 self.shuffle_library(q);
