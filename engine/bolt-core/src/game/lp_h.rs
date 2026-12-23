@@ -362,9 +362,11 @@ impl Game {
         if self.is_token(id) {
             return;
         }
-        let hydra = self.def_of(id).subtypes.iter().any(|s| s == "Hydra")
-            || self.obj(id).last_subtypes.contains(&"Hydra")
-            || self.def_of(id).changeling;
+        let hydra = self.w4c_gaps1_was_borg(id, "Hydra").unwrap_or_else(|| {
+            self.def_of(id).subtypes.iter().any(|s| s == "Hydra")
+                || self.obj(id).last_subtypes.contains(&"Hydra")
+                || self.def_of(id).changeling
+        });
         if !hydra {
             return;
         }

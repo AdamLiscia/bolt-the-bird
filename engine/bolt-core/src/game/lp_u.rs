@@ -148,7 +148,7 @@ impl Game {
         let Some(t) = self.obj(src).chosen_type.as_deref() else {
             return false;
         };
-        self.has_base_subtype(id, t) || self.def_of(id).changeling || self.obj(id).copy_changeling
+        self.has_base_subtype(id, t) || self.w4c_gaps1_changeling(id)
     }
 
     /// The creatures `p` controls with the least toughness among them (bolster's choices).
