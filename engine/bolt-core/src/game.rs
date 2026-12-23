@@ -30560,6 +30560,9 @@ impl Game {
                     }
                 }
             }
+            // CR 400.7: a source that has left and come back since is another object. The arm for one
+            // that hasn't is further down.
+            Effect::SacrificeSource if !self.still_same_source(item) => {}
             Effect::ExileSelfReturn { transformed } => {
                 if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
                     self.move_to(src, Zone::Exile);

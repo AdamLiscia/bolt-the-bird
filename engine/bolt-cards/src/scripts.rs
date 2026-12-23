@@ -3936,6 +3936,16 @@ fn may(d: &mut CardDef, when: When, targets: Vec<Filter>, effects: Vec<Effect>) 
     });
 }
 
+/// "Sacrifice this. If you do / When you do, `then`": nothing more if it isn't sacrificed.
+fn sacrifice_this_then(then: Vec<Effect>) -> Effect {
+    Effect::LaneW3cB(bolt_core::W3cBEffect::Must {
+        who: bolt_core::W3cBWho::You,
+        act: bolt_core::W3cBAct::SacrificeSource,
+        then: then.leak(),
+        otherwise: &[],
+    })
+}
+
 /// A Siege battle (CR 310) with this printed defense: the reminder text's "When it's defeated,
 /// exile it, then cast it transformed" as its trigger (cast it free, or don't).
 fn siege_battle(d: &mut CardDef, defense: i32) {

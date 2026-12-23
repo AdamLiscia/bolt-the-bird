@@ -229,7 +229,7 @@ impl Game {
             W3cBAct::PayMana(_) | W3cBAct::PayGenericGreatestPowerYouControl => true,
             W3cBAct::PayGenericSlotManaValue(s) => Game::slot_object(item, legal, s).is_some(),
             W3cBAct::PayLife(n) => self.players[p].life >= n,
-            W3cBAct::SacrificeSource => sacrificeable(item.source),
+            W3cBAct::SacrificeSource => self.still_same_source(item) && sacrificeable(item.source), // CR 400.7
             W3cBAct::SacrificeSlot(s) => Game::slot_object(item, legal, s).is_some_and(sacrificeable),
             W3cBAct::SacrificeCreature(sub) => !self.w3cb_sacrificeable_creatures(p, sub).is_empty(),
             W3cBAct::Discard(n) => self.players[p].hand.len() >= n as usize,

@@ -2019,7 +2019,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 on(d, When::LandYouControlEnters, vec![YOUR_CREATURE], vec![Effect::Counters { slot: 0, n: 1 }, Effect::KindCounterSelf(1)]);
-                on(d, When::KindCountersReachOnThis(4), vec![], vec![Effect::SacrificeSource, Effect::Reflexive(2)]);
+                on(d, When::KindCountersReachOnThis(4), vec![], vec![sacrifice_this_then(vec![Effect::Reflexive(2)])]);
                 let indestructible = Effect::KeywordCounter { slot: 0, keywords: Keywords::INDESTRUCTIBLE };
                 on(d, When::Never, vec![YOUR_CREATURE], vec![indestructible]);
             },
@@ -2717,7 +2717,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever a creature is put into your graveyard from the battlefield, you may sacrifice this enchantment. If you do, return that card to the battlefield."],
             |d, _| {
                 let it = Filter { triggering: true, ..graveyard_cards(true, Controller::Any) };
-                may(d, When::CreatureToYourGraveyardFromBattlefieldIt, vec![it], vec![Effect::SacrificeSource, Effect::Reanimate(0)]);
+                may(d, When::CreatureToYourGraveyardFromBattlefieldIt, vec![it], vec![sacrifice_this_then(vec![Effect::Reanimate(0)])]);
             },
         ),
         // ---- Core: triggers, batch 47 (discover) ----

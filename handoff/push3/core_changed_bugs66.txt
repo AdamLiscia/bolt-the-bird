@@ -1,0 +1,44 @@
+# Push 4 core, lane bugs66 (branch core-w4-bugs66): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# 1. "Sacrifice this" (`Effect::SacrificeSource`, `W3cBAct::SacrificeSource`) finds only the object its ability came from (CR 400.7):
+# one that has left and come back in the meantime stays, and nothing that depends on the sacrifice happens.
+# The nine cards with "if you do" / "when you do" also count as sacrificed now (the other cards' sacrifices: bugs50).
+Ball Lightning	bugs66: a new object isn't sacrificed by the old one's ability
+Frostbite Pyromental	bugs66: a new object isn't sacrificed by the old one's ability
+Underworld Breach	bugs66: a new object isn't sacrificed by the old one's ability
+Dress Down	bugs66: a new object isn't sacrificed by the old one's ability
+Pyrohemia	bugs66: a new object isn't sacrificed by the old one's ability
+Defense of the Heart	bugs66: a new object isn't sacrificed by the old one's ability
+Thran Quarry	bugs66: a new object isn't sacrificed by the old one's ability
+Glimmervoid	bugs66: a new object isn't sacrificed by the old one's ability
+City of Traitors	bugs66: a new object isn't sacrificed by the old one's ability
+Energy Field	bugs66: a new object isn't sacrificed by the old one's ability
+Endrek Sahr, Master Breeder	bugs66: a new object isn't sacrificed by the old one's ability
+Tenuous Truce	bugs66: a new object isn't sacrificed by the old one's ability
+Rite of the Raging Storm	bugs66: a new object isn't sacrificed by the old one's ability
+RMS Titanic	bugs66: a new object isn't sacrificed by the old one's ability
+Political Triumph	bugs66: a new object isn't sacrificed by the old one's ability
+Sacred Mesa	bugs66: a new object isn't sacrificed by the old one's ability
+Plaxmanta	bugs66: a new object isn't sacrificed by the old one's ability
+Azorius Herald	bugs66: a new object isn't sacrificed by the old one's ability
+Nalfeshnee	bugs66: a new object isn't sacrificed by the old one's ability
+Choreographed Sparks	bugs66: a new object isn't sacrificed by the old one's ability
+Face Yourself	bugs66: a new object isn't sacrificed by the old one's ability
+Goblin Archaeologist	bugs66: a new object isn't sacrificed by the old one's ability
+Planar Chaos	bugs66: a new object isn't sacrificed by the old one's ability
+Negative Zone Portal	bugs66: a new object isn't sacrificed by the old one's ability
+Journey to the Lost City	bugs66: a new object isn't sacrificed by the old one's ability
+Promise of Bunrei	bugs66: "if you do" needs the sacrifice
+Brokers Hideout	bugs66: "when you do" needs the sacrifice, which counts as one
+Riveteers Overlook	bugs66: "when you do" needs the sacrifice, which counts as one
+Cabaretti Courtyard	bugs66: "when you do" needs the sacrifice, which counts as one
+Obscura Storefront	bugs66: "when you do" needs the sacrifice, which counts as one
+Maestros Theater	bugs66: "when you do" needs the sacrifice, which counts as one
+Claim the Kingdom	bugs66: "when you do" needs the sacrifice, which counts as one
+Death to Our Enemies	bugs66: "when you do" needs the sacrifice, which counts as one
+Angelic Renewal	bugs66: "if you do" needs the sacrifice, which counts as one
+Sanctum of Ugin	bugs66: "if you do" needs the sacrifice, which counts as one
+# MERGE NOTE. bugs50 (ced5996c) owns the arm `Effect::SacrificeSource => ...` in game.rs: that it counts as a sacrifice, and that
+# another player's permanent stays (CR 701.21a: `sacrifice_own`). This branch leaves that arm alone and puts one with a guard above
+# `Effect::ExileSelfReturn`, for a source that is a new object. Keep both; the guarded arm must stay above bugs50's. Nothing counts
+# twice: the nine cards above go through lane B's `Must`, not through that arm. Until bugs50 is merged, other cards' "sacrifice this"
+# still doesn't count here, and still takes a permanent another player controls by then.

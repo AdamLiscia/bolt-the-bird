@@ -1769,7 +1769,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
                 let search = Effect::Search { what: SearchFor::ColorlessCreature, to: SearchTo::Hand, n: 1, kicked_n: None };
-                may(d, When::YouCastColorlessMvAtLeast(7), vec![], vec![Effect::SacrificeSource, search]);
+                may(d, When::YouCastColorlessMvAtLeast(7), vec![], vec![sacrifice_this_then(vec![search])]);
             },
         ),
         "Rishkar's Expertise" => s(
