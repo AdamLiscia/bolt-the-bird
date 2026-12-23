@@ -271,6 +271,8 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.not_from_hand_discount = Some((3, 2));
             },
         ),
+        // Undying is a keyword the engine carries out (as Mikaeus grants it): nothing to script.
+        "Vorapede" => s(&[], |_, _| {}),
         _ => None,
     }
 }
@@ -303,4 +305,5 @@ pub const W3_D16_SCRIPTED: &[&str] = &[
     "Servant of the Conduit",
     "Gift of Paradise",
     "Advanced Reconstruction",
+    "Vorapede",
 ];

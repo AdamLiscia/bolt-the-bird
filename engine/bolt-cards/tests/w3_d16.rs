@@ -199,6 +199,80 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 #[test]
 fn every_lane_w3_d16_card_is_supported() {
+    // Parked:
+    // Thousand Winds: no effect returns all other tapped creatures to their owners' hands.
+    // Legate Lanius, Caesar's Ace: no "sacrifices a tenth of their creatures, rounded up".
+    // Psychic Battle: no trigger on a player choosing targets, and no reveal contest to change them.
+    // ED-E, Lonesome Eyebot: no "more attackers than quest counters" condition, no draw per quest counter.
+    // Kimoyo Beads: no token "a 1/1 white Soldier creature token".
+    // Irma, Part-Time Mutant: a copy keeps only activated abilities of its own card, not a triggered one.
+    // Capricious Efreet: no "destroy one of the targets at random".
+    // Zimone, Infinite Analyst: no first-spell-with-{X} discount or trigger.
+    // Quintorius, Field Historian: no token "a 3/2 red and white Spirit creature token".
+    // Protector of the Wastes: monstrosity only as MonstrosityX, no fixed "Monstrosity 3".
+    // Psychomancer: no trigger for a nontoken artifact put into exile from the battlefield.
+    // Ruthless Deathfang: no "whenever you sacrifice a creature" trigger (only by color, or with artifacts).
+    // True-Name Nemesis: no protection from a chosen player.
+    // Haakon, Stromgald Scourge: no "cast from your graveyard but not from anywhere else", no Knight spells from it.
+    // Relic Retriever: "a card left your graveyard this turn" is only an activation limit, not a trigger condition.
+    // Bile Blight: no -3/-3 to every creature with the target's name.
+    // Phyrexian Processor: no "pay any amount of life" as it enters, remembered for its tokens.
+    // Wastescape Battlemage: no second kicker ("and/or"), nor cast triggers by which was paid.
+    // Summary Dismissal: no "exile all other spells and counter all abilities".
+    // King Narfi's Betrayal: no exile from each graveyard linked to a Saga that later lets you cast them.
+    // Nashi, Moon Sage's Scion: no "play one of those cards, paying life instead of its mana cost".
+    // Treasury Thrull: no graveyard filter for artifact, creature or enchantment cards.
+    // Winged Hive Tyrant: the with-counters scope counts only +1/+1 counters and isn't "other".
+    // Henzie "Toolbox" Torre: no granting blitz to creature spells, nor its discount.
+    // Okaun, Eye of Chaos: no "flip until you lose", no "whenever a player wins a coin flip".
+    // Liberty Prime, Recharged: no "sacrifice it unless you pay {E}{E}".
+    // Valentin, Dean of the Vein: no exile-instead for opponents' nontoken creatures with its "when you do".
+    // Kyler, Sigardian Emissary: no static scale by the counters on the source.
+    // Cybermat: skulk isn't implemented; its trigger also misses attacks on planeswalkers.
+    // Vernal Sovereign: no token "a green and white Elemental creature token" sized by your creatures.
+    // From Under the Floorboards: madness costs can't have {X}.
+    // Sage of the Maze: no "becomes an X/X Citizen, X twice the number of Gates you control".
+    // Oath of Jace: no scry X for planeswalkers you control.
+    // Lunar Mystic: cast triggers cover instant or sorcery together, not instants only.
+    // Silverblade Paladin: soulbond has no "both creatures have [keyword]".
+    // Florian, Voldaren Scion: no look at the top X (life opponents lost) exiling one to play this turn.
+    // Siona, Captain of the Pyleas: no Aura-becomes-attached trigger; no token "a 1/1 white Human Soldier creature token".
+    // Kresh the Bloodbraided: no counters equal to the dead creature's power.
+    // Knight of New Alara: no static scale by the affected creature's own colors.
+    // Blaster Hulk: no discount for energy paid or lost, and no optional energy payment.
+    // Kopala, Warden of Waves: the targeting taxes don't cover Merfolk you control or abilities.
+    // Herald of the Forgotten: no target filter for cards with cycling abilities.
+    // Coin of Mastery: mana from artifact sources isn't tracked for entering counters.
+    // Shelinda, Yevon Acolyte: no counter on the entering creature if smaller, otherwise on the source.
+    // Stinkdrinker Bandit: "attacks and isn't blocked" triggers only for the source itself, not a Rogue.
+    // Living Twister: returning a land you control can't be limited to a tapped one.
+    // The Sixth Doctor: the historic cast trigger doesn't carry the spell to copy; no "copy isn't legendary".
+    // Gift of Doom: no morph cost of sacrificing a creature, nor attaching an Aura as it's turned up.
+    // Excise the Imperfect: incubate is only for you, not for the exiled permanent's controller.
+    // Neyali, Suns' Vanguard: no tokens-attack-a-player trigger, nor play on turns you attacked with a token.
+    // Tromell, Seymour's Butler: no additional counter for other nontoken creatures, no proliferate X times.
+    // Drogskol Reinforcements: no granting melee, no noncombat prevention for Spirits only.
+    // Valiant Rescuer: no "cycle another card" trigger; no token "a 1/1 white Human Soldier creature token".
+    // Brass Knuckles: no "two or more Equipment attached" condition.
+    // Urianger Augurelt: no face-down exile the source later lets you play for {2} less.
+    // Assaultron Dominator: no "may pay {E}", nor a choice of counter kind on the attacking creature.
+    // Spirit-Sister's Call: no optional sacrifice sharing a type with the chosen card, nor exile-if-it-leaves.
+    // Zaffai, Thunder Conductor: magecraft carries no mana value to test; no damage to a random opponent.
+    // Realmbreaker, the Invasion Tree: no choice of a land from the target's graveyard with exile-if-it-leaves.
+    // Vronos, Masked Inquisitor: no delayed phasing out at the next end step.
+    // Wall of Mourning: no cards exiled face down per opponent, returned one by one with coven.
+    // Turtle Lair: restricted mana takes one subtype, not "a Ninja or Turtle spell".
+    // The Seventh Doctor: no guess about a chosen card's mana value.
+    // Casey Jones, Back Alley Brute: "you put +1/+1 counters on a creature you control" can't be told from any player's.
+    // Dina, Essence Brewer: no "whenever you sacrifice a creature" trigger once each turn.
+    // Thrilling Discovery: no "may discard two cards; if you do, draw three".
+    // Romana II: no tapped token copy of a target token.
+    // Elsha of the Infinite: no noncreature spells from the top of the library, with flash.
+    // Mathas, Fiend Seeker: no bounty counters that give the creature a dies trigger.
+    // Gilraen, Dúnedain Protector: no return now or at the end step with vigilance and lifelink counters.
+    // Oyobi, Who Split the Heavens: no Spirit-or-Arcane cast trigger; no token "a 3/3 white Spirit creature token with flying".
+    // Ethereal Forager: the cards exiled by delve aren't remembered.
+    // Augusta, Order Returned: no exile from each graveyard by its player with counters for the nonland cards.
     for name in bolt_cards::scripts::W3_D16_SCRIPTED {
         supported(name);
     }
@@ -857,4 +931,20 @@ fn advanced_reconstruction_levels_up() {
     let l = g.legal_actions();
     assert!(l.contains(&Action::Cast(zone_card)), "{{2}}{{G}} for {{G}}");
     assert!(!l.contains(&Action::Cast(from_hand)));
+}
+
+#[test]
+fn vorapede_comes_back_once() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Vorapede");
+    assert!(g.keywords(v).has(Keywords::VIGILANCE) && g.keywords(v).has(Keywords::TRAMPLE));
+    assert_eq!(pt(&g, v), (5, 4));
+    let kill = hand(&mut g, 1, "Murder");
+    act(&mut g, Action::PassPriority);
+    cast_with(&mut g, kill, pick(vec![Target::Object(v)]));
+    assert_eq!(g.obj(v).zone, Zone::Battlefield, "undying");
+    assert_eq!(pt(&g, v), (6, 5), "with a +1/+1 counter");
+    let kill = hand(&mut g, 0, "Murder");
+    cast_with(&mut g, kill, pick(vec![Target::Object(v)]));
+    assert_eq!(g.obj(v).zone, Zone::Graveyard, "it had a counter");
 }
