@@ -320,6 +320,9 @@ pub enum W3cACount {
     DamageDealtThisWay,
     /// The total of one of their numbers.
     ThisWayTotal(W3cAStat, W3cAWho),
+    /// "for each other legendary creature you control", relative to the legendary creature the static
+    /// applies to; 0 if that isn't one (Heroes' Podium; game/w4c_reveal.rs).
+    W4cOtherLegendaryCreatures,
 }
 
 /// Which objects an effect is about. "Each" groups are fixed as the effect starts (CR 611.2c).
@@ -1074,6 +1077,9 @@ impl Game {
                     .count() as i32
             }
             W3cACount::DamageDealtThisWay => self.w3ca.dealt,
+            W3cACount::W4cOtherLegendaryCreatures => {
+                at.it.map_or(0, |x| self.w4c_reveal_other_legends(at.you, x))
+            }
             W3cACount::ThisWayTotal(stat, who) => {
                 let players = self.w3ca_players(who, at);
                 self.w3ca
