@@ -10,7 +10,8 @@
 //!   a graveyard;
 //! - the nonland back face of a modal double-faced card (CR 712.8b), as `Action::CastModal(card, 1)`,
 //!   and its land back as `Action::PlayLand` where the effect says "play". A transforming card is cast
-//!   front face up (CR 712.8).
+//!   front face up (CR 712.8);
+//! - a prototype card prototyped (CR 702.160a), as `Action::CastAlternative` (game/w4c_bugs83.rs).
 //!
 //! Only the half or face being cast is checked against the effect's limits (CR 712.8c, 716.3a):
 //!
@@ -65,6 +66,8 @@ pub(super) enum FreeFace {
     Half,
     /// The nonland back of a modal double-faced card.
     Back,
+    /// The card with its prototype's mana cost, power and toughness (game/w4c_bugs83.rs).
+    Prototype,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -136,9 +139,14 @@ impl Game {
 
     /// Whether some way of casting `c` from where it is fits `limit`.
     pub(super) fn w4fc_any(&self, c: ObjId, limit: FreeLimit) -> bool {
-        [FreeFace::Front, FreeFace::Half, FreeFace::Back]
-            .into_iter()
-            .any(|f| self.w4fc_fits(c, f, limit))
+        [
+            FreeFace::Front,
+            FreeFace::Half,
+            FreeFace::Back,
+            FreeFace::Prototype,
+        ]
+        .into_iter()
+        .any(|f| self.w4fc_fits(c, f, limit))
     }
 
     /// What `c` may be cast as, and whether its front may; `None` if no effect said.
@@ -166,7 +174,7 @@ impl Game {
     /// card no effect spoke about is always fine.
     pub(super) fn w4fc_ok(&self, c: ObjId, face: FreeFace) -> bool {
         let only = self.w4fc.faces.filter(|e| e.0 == c && e.1 == self.obj(c).zcc);
-        if only.is_some_and(|(_, _, ok)| !ok[face as usize]) {
+        if only.is_some_and(|(_, _, ok)| ok.get(face as usize).is_some_and(|k| !k)) {
             return false;
         }
         match self.w4fc_limit(c) {
@@ -182,6 +190,10 @@ impl Game {
             FreeFace::Front => {
                 let cost = d.subsystems.left_cost.unwrap_or(d.cost); // a split card's left half
                 !d.types.land && cost.mana_value() <= limit.max_mv && self.w3ce_matches(limit.what, c)
+            }
+            FreeFace::Prototype => {
+                // Only its own mana cost counts (CR 719.3a); the types are the card's (CR 719.5).
+                self.w4cb83_mv(c).is_some_and(|mv| mv <= limit.max_mv) && self.w3ce_matches(limit.what, c)
             }
             FreeFace::Half => {
                 let Some(o) = d.omen.as_ref().filter(|_| !d.prepare.card) else {

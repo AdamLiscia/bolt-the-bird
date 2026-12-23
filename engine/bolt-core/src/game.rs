@@ -172,6 +172,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 4 core, lane freecast: halves and faces cast without paying (game/w4c_freecast.rs).
 pub mod w4c_freecast;
+// Push 4 core, lane bugs83: prototype cards cast by an effect (game/w4c_bugs83.rs).
+mod w4c_bugs83;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -11904,6 +11906,7 @@ impl Game {
                                                                                               // Valgavoth: a land, or a spell whose mana value you can pay in life.
             let valgavoth = self.valgavoth_exiled(p, c)
                 && (self.def_of(c).types.land
+                    || self.w4cb83_life(p, c)
                     || self.players[p].life >= self.def_of(c).cost.mana_value() as i32);
             stashed
                 || plotted
@@ -11945,7 +11948,8 @@ impl Game {
             let d = self.def_of(c);
             self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
                 let s = self.def_of(x);
-                if s.citadel && (d.types.land || self.players[p].life >= d.cost.mana_value() as i32) {
+                let life = self.w4cb83_life(p, c) || self.players[p].life >= d.cost.mana_value() as i32;
+                if s.citadel && (d.types.land || life) {
                     return true; // Bolas's Citadel: it can pay the mana value in life
                 }
                 if self.top_cards_after_a_spell(p, x) {
@@ -12054,7 +12058,7 @@ impl Game {
             if self.back_face_castable(p, c, sorcery_timing || flash_all) {
                 v.push(Action::CastModal(c, 1));
             }
-            if !self.w4fc_ok(c, FreeFace::Front) {
+            if !self.w4fc_ok(c, FreeFace::Front) && !self.w4fc_ok(c, FreeFace::Prototype) {
                 continue; // Narset: "noncreature spells" (game/w4c_freecast.rs)
             }
             if def.aftermath && self.obj(c).zone == Zone::Graveyard {
@@ -12526,6 +12530,7 @@ impl Game {
                 },
             ));
         }
+        self.w4cb83_modes(p, c, &mut v); // prototype (game/w4c_bugs83.rs)
         v
     }
 
@@ -13184,6 +13189,8 @@ impl Game {
             && !mode.flashback;
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
+        // Prototyped (game/w4c_bugs83.rs).
+        let free = free || self.w4cb83_free(p, c, mode, in_hand, free_subtype || citadel);
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
             || def.gr_pc.pitch_blue > 0
@@ -13196,6 +13203,8 @@ impl Game {
                 .is_some_and(|x| self.def_of(x).permanents_for_energy > 0);
         let mut cost = if free || pitched || energized {
             ManaCost::default()
+        } else if let Some(f) = self.w4cb83_instead(c, mode) {
+            f // game/w4c_bugs83.rs
         } else if mode.alt && self.lppb.g5.alt_seen && self.g5_alt_cost_for(p, c).is_some() {
             self.g5_alt_cost_for(p, c).expect("granted alternative cost") // game/grow5.rs
         } else if mode.alt
@@ -20463,7 +20472,8 @@ impl Game {
         }
         if std::mem::take(&mut self.obj_mut(card).citadel_cast) {
             // Bolas's Citadel: life equal to its mana value instead of its mana cost.
-            let mv = self.def_of(card).cost.mana_value() as i32;
+            let prototyped = self.w4cb83_mv(card).filter(|_| item.alt); // game/w4c_bugs83.rs
+            let mv = prototyped.unwrap_or(self.def_of(card).cost.mana_value()) as i32;
             self.pay_life(p, mv);
         }
         let delved = std::mem::take(&mut self.obj_mut(card).delve);
@@ -21251,7 +21261,7 @@ impl Game {
                 continue;
             }
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
-            if !castable || !self.w4fc_ok(c, FreeFace::Front) {
+            if !castable || (!self.w4fc_ok(c, FreeFace::Front) && !self.w4fc_ok(c, FreeFace::Prototype)) {
                 continue;
             }
             // CR 601.2c: each way of casting needs a legal choice for every target it has (a

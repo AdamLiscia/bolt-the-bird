@@ -562,11 +562,13 @@ fn an_exiled_card_is_cast_prototyped_for_its_cost() {
         settle(&mut g);
         assert_eq!((zone(&g, cutter), g.power(cutter)), (Zone::Battlefield, 1));
         // It's a {6} card again in exile (CR 719.4).
+        untap_lands(&mut g);
         let lesson = hand(&mut g, 0, "Airbending Lesson");
         act(&mut g, Action::Cast(lesson));
         act(&mut g, Action::Target(Target::Object(cutter)));
         settle(&mut g);
         assert_eq!(zone(&g, cutter), Zone::Exile);
+        untap_lands(&mut g);
         assert_eq!(pays(&g, Action::Cast(cutter)), 2);
         assert_eq!(pays(&g, proto(cutter)), 2);
         // Exiled with no permission: not at all.

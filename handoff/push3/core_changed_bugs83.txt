@@ -1,0 +1,4 @@
+# Push 4 core, lane bugs83 (branch core-w4-bugs83, on core-w4-freecast2): live behaviour that changes on purpose.
+# Only games with an effect that lets one of these two cards be cast, from anywhere but the hand or without paying.
+Cradle Clearcutter	bugs83: cast by an effect it may be prototyped: free if the effect says so, else for its prototype cost; "mana value N or less" looks at the prototype's (CR 702.160a, 719.3a)
+Skitterbeam Battalion	bugs83: cast by an effect it may be prototyped: free if the effect says so, else for its prototype cost; "mana value N or less" looks at the prototype's (CR 702.160a, 719.3a)

@@ -1546,7 +1546,13 @@ impl Game {
             let ours = window.is_some_and(|w| w.cards.contains(&c))
                 || self.w3ce_perm(c).is_some()
                 || o.plotted.is_some_and(|e| e.1 == o.zcc);
-            if ours && o.cast_free && matches!(*a, Action::CastX(_, 1..) | Action::CastAlternative(_)) {
+            // (Prototyped isn't one: game/w4c_bugs83.rs.)
+            let prototyped = *a == Action::CastAlternative(c) && self.w4cb83_mv(c).is_some();
+            if ours
+                && o.cast_free
+                && !prototyped
+                && matches!(*a, Action::CastX(_, 1..) | Action::CastAlternative(_))
+            {
                 return false;
             }
             match self.w3ce.using.as_ref().filter(|u| u.card == c) {
