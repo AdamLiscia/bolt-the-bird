@@ -242,6 +242,8 @@ impl Game {
         }
         match self.pending {
             Pending::Mulligan(_) | Pending::Bottom(..) => self.after_keep(q),
+            // They cast nothing more, and nobody else may: the window closes.
+            Pending::FreeCast(_) => self.close_free_casts(),
             Pending::DeclareAttackers(_) => {
                 // CR 800.4j: no attackers; the turn goes on (CR 508.8: on to end of combat).
                 self.combat = Some(Combat::default());
