@@ -4184,6 +4184,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Cards push 4, core lane cmdr4: precon commanders (game/w4c_cmdr4.rs).
     LaneW4cCmdr4(crate::game::w4c_cmdr4::W4cCmdr4Effect),
+    /// Cards push 4, core lane addcost's effects (casting costs): game/w4c_addcost.rs.
+    LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4822,6 +4824,9 @@ pub enum SearchFor {
     /// Pool-grow round 8 (lane PD): an artifact card with exactly this mana value (Oswald
     /// Fiddlebender).
     GrPdArtifactMvExactly(u32),
+    /// Cards push 4, core lane castcost: a card with this subtype and at most this mana value
+    /// (Taj-Nar Swordsmith).
+    W4cSubtypeMvAtMost(&'static str, u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5566,6 +5571,22 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Cards push 4, core lane addcost: the source was cast using web-slinging
+    /// (game/w4c_addcost.rs).
+    W4cAddcostWebSlung,
+    /// Cards push 4, core lane addcost: this many creatures or more entered under your control this
+    /// turn (game/w4c_addcost.rs).
+    W4cAddcostCreaturesEntered(u8),
+    /// Cards push 4, core lane castcost: the source was kicked with its first (0) or second (1)
+    /// kicker (game/w4c_castcost.rs).
+    W4cCastcostKickedWith(u8),
+    /// Cards push 4, core lane castcost: you revealed a Dragon card or controlled a Dragon as you
+    /// cast the source.
+    W4cCastcostDragon,
+    /// Cards push 4, core lane castcost: the source spell's replicate cost was paid.
+    W4cCastcostReplicated,
+    /// Cards push 4, core lane castcost: a card is exiled with the source (Redemptor Dreadnought).
+    W4cCastcostCardExiledWith,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6581,6 +6602,8 @@ pub enum When {
     GrPcMountainYouControlEnters,
     /// "Whenever a player sacrifices another creature" (Zodiark, Umbral God).
     GrPcPlayerSacrificesAnotherCreature,
+    /// Cards push 4, core lane castcost: "Whenever you sacrifice another creature" (Ashad).
+    W4cYouSacrificeAnotherCreature,
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
