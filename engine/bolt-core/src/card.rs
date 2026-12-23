@@ -2038,6 +2038,8 @@ pub struct ManaExt {
     pub w4c_type: crate::game::w4c_type::W4cTypeExt,
     /// Push 4, lane last2: rules for a creature type you control (game/w4c_last2.rs).
     pub w4c_last2: Option<&'static crate::game::w4c_last2::W4cLast2Ext>,
+    /// Push 4 core, lane p2: abilities this card gives to others (game/w4c_p2.rs).
+    pub w4c_p2: crate::game::w4c_p2::W4cP2Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -4389,6 +4391,8 @@ pub struct LpPbExt {
     pub w3c_h: W3cHExt,
     /// Push 4 core, lane small (game/w4c_small.rs).
     pub w4c_small: crate::game::w4c_small::W4cSmallExt,
+    /// Push 4 core, lane atktrig (game/w4c_atktrig.rs).
+    pub w4c_atktrig: W4cAtktrigExt,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -5000,4 +5004,11 @@ pub struct W3cHExt {
     /// "If damage would be dealt to this creature, prevent that damage. Remove a +1/+1 counter from
     /// this creature."
     pub phantom: bool,
+}
+
+/// Push 4 core, lane atktrig's static text on a card (game/w4c_atktrig.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cAtktrigExt {
+    /// Skulk (CR 702.118): "This creature can't be blocked by creatures with greater power."
+    pub skulk: bool,
 }

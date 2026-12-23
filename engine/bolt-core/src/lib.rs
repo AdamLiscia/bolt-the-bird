@@ -36,6 +36,7 @@ pub use card::LpXExt;
 pub use card::MpPbExt;
 pub use card::ProtectionSpares;
 pub use card::SubsystemExt;
+pub use card::W4cAtktrigExt;
 pub use card::ZonesExt;
 pub use card::{
     Activated, Behold, CardDef, EntryDoubler, ExtraCost, Keywords, Omen, Reduction, Stage, Types,
@@ -94,6 +95,10 @@ pub use effect::{LpEEffect, LpSEffect, MpPaEffect, OneTypeMana, S13Effect, S15Ef
 pub use effect::{LpPaCount, LpPaEffect};
 pub use effect::{W3cBAct, W3cBCond, W3cBEffect, W3cBWho};
 pub use effect::{W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds, W3cHSet, W3cHWhen};
+pub use effect::{
+    W4cAtktrigAfter, W4cAtktrigAttackers, W4cAtktrigCount, W4cAtktrigEffect, W4cAtktrigWhen, W4cAtktrigWho,
+    W4cAtktrigWhose,
+};
 pub use game::mp_md::SecretChoice;
 pub use game::w3c_d::{
     W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents,
@@ -122,6 +127,7 @@ pub use game::w4c_type::{
     W4cBecome, W4cPt, W4cTypeDoes, W4cTypeEffect, W4cTypeExt, W4cTypeOf, W4cTypeStatic, W4cTypeWho,
 };
 pub use game::w4c_scope2::{W4cScope2Effect, W4cShield, W4cShieldFrom};
+pub use game::w4c_p2::{W4cP2Effect, W4cP2Ext, W4cP2Gives, W4cP2Grant, W4cP2To, W4cP2Until, W4cP2Who};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

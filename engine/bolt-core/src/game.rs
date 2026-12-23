@@ -210,6 +210,11 @@ pub mod w4c_small;
 pub mod w4c_type;
 // Push 4, lane last2 (game/w4c_last2.rs).
 pub mod w4c_last2;
+pub mod w4c_p2;
+// Cards push 4, core lane atktrig: attack triggers that know attacker and defender.
+pub mod w4c_atktrig;
+// Push 4 core, lane p2b: triggers of other lanes that lane p2 gives (game/w4c_p2b.rs).
+pub mod w4c_p2b;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2715,6 +2720,9 @@ pub enum LpPbWhy {
     W3cHPick(w3c_h::W3cHAsk),
     /// Push 4 core, lane small (game/w4c_small.rs): the question named by `W4cSmallAsk`.
     W4cSmall(w4c_small::W4cSmallAsk),
+    /// Push 4 core, lane atktrig (game/w4c_atktrig.rs): `Pick`, `Yes` or `No`, the question named by
+    /// `W4cAtktrigPick`.
+    W4cAtktrig(w4c_atktrig::W4cAtktrigPick),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3608,6 +3616,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core, lane p2: given abilities (game/w4c_p2.rs).
+    pub w4cp2: w4c_p2::W4cP2State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -3700,6 +3710,8 @@ pub struct Game {
     pub w4ty: w4c_type::W4cTypeState,
     /// Push 4, lane last2 (game/w4c_last2.rs).
     pub last2: w4c_last2::W4cLast2State,
+    /// Push 4 core, lane atktrig: game/w4c_atktrig.rs.
+    pub w4cat: w4c_atktrig::W4cAtktrigState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4181,6 +4193,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4cp2: w4c_p2::W4cP2State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4225,6 +4238,7 @@ impl Game {
             w4cs: w4c_small::W4cSmallState::default(),
             w4ty: w4c_type::W4cTypeState::default(),
             last2: w4c_last2::W4cLast2State::default(),
+            w4cat: w4c_atktrig::W4cAtktrigState::default(),
         }
     }
 
@@ -4281,6 +4295,9 @@ impl Game {
             }
         } else if !unblocked.is_empty() {
             self.fire(self.defender(), When::OpponentCreaturesAttackYouUnblocked, None);
+        }
+        if self.w4cat.on {
+            self.w4cat_unblocked(); // Cybermat, Stinkdrinker Bandit (game/w4c_atktrig.rs)
         }
     }
 
@@ -4441,6 +4458,10 @@ impl Game {
         self.w4c_count2_note_def(def); // game/w4c_count2.rs
         self.w4cs_note_def(def); // game/w4c_small.rs
         self.w4ty_note_def(def); // game/w4c_type.rs
+        self.w4cp2_note_def(def); // game/w4c_p2.rs
+        self.w4cat_note_def(def); // game/w4c_atktrig.rs
+        self.w4cp2b_note_def(def); // game/w4c_p2b.rs
+        self.rest2_note_def(def); // game/w4c_rest2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4610,6 +4631,9 @@ impl Game {
         if zone == Zone::Battlefield {
             self.lppa_watch_enter(id); // lane PA's per-call hooks (game/lp_pa.rs)
         }
+        if self.w4cp2.on {
+            self.w4cp2_refresh(); // game/w4c_p2.rs
+        }
         if self.w4ty.on && zone == Zone::Battlefield {
             self.w4ty_tick(); // game/w4c_type.rs
         }
@@ -4637,6 +4661,11 @@ impl Game {
         if self.w4ty.forms_on {
             if let Some(d) = self.w4ty_def(id) {
                 return d; // its types changed, and its abilities with them (game/w4c_type.rs)
+            }
+        }
+        if self.w4cp2.on {
+            if let Some(d) = self.w4cp2_def(id) {
+                return d; // it has been given an ability (game/w4c_p2.rs)
             }
         }
         let o = self.obj(id);
@@ -5221,6 +5250,9 @@ impl Game {
     }
 
     fn lost_abilities(&self, id: ObjId) -> bool {
+        if self.w4cp2.on && self.w4cp2_outlasts(id) {
+            return false; // it was given an ability since (game/w4c_p2.rs)
+        }
         if self.w4ty.on && self.w4ty_left_lost(id) {
             return true; // game/w4c_type.rs
         }
@@ -6022,6 +6054,11 @@ impl Game {
         } else {
             k
         }; // Arcane Lighthouse: "can't have", so after everything that gives them (game/w4c_scope.rs)
+        let k = if self.w4cat.menace_against.is_empty() {
+            k
+        } else {
+            self.w4cat_keywords(id, k)
+        }; // Triarch Stalker (game/w4c_atktrig.rs)
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -6217,6 +6254,11 @@ impl Game {
         };
         let printed = if self.w4c_scope2.sludge {
             self.w4c_scope2_kept(id, printed) // given after Sludge Monster (game/w4c_scope2.rs)
+        } else {
+            printed
+        };
+        let printed = if self.w4cp2.on {
+            self.w4cp2_own_keywords(id, printed) // game/w4c_p2.rs
         } else {
             printed
         };
@@ -8979,6 +9021,9 @@ impl Game {
             if self.w3ch.on && to != Zone::Battlefield {
                 self.w3ch_leaving(id); // game/w3c_h.rs
             }
+            if self.w4cat.on && to != Zone::Battlefield {
+                self.w4cat_leaving(id); // game/w4c_atktrig.rs
+            }
         }
         let last_controller = self.obj(id).controller;
         if let Some(p) = enter_under {
@@ -9238,6 +9283,9 @@ impl Game {
         if let (Some(g), Zone::Exile) = (gisa, self.obj(id).zone) {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
+        }
+        if self.w4cp2.on {
+            self.w4cp2_moved(id, from, to, last_controller); // it enters with its given abilities (game/w4c_p2.rs)
         }
         if self.w4ty.on && to == Zone::Battlefield {
             self.w4ty_enters(id); // game/w4c_type.rs
@@ -10068,6 +10116,9 @@ impl Game {
                                           // Amulet of Vigor: whether it entered tapped is checked with the triggers.
             let zcc = self.obj(id).zcc;
             self.entered_pending.push((id, zcc));
+            if self.w4cat.on {
+                self.w4cat_entered(id); // Janice Rand (game/w4c_atktrig.rs)
+            }
         }
         if to == Zone::Battlefield {
             self.obj_mut(id).chosen_mode = None; // a new object chooses again
@@ -10840,6 +10891,9 @@ impl Game {
                 self.lpns_drew(p, card); // miracle (game/lp_ns.rs)
                 if self.draws_this_turn[p] == 1 && p == self.active {
                     self.lppb_first_draw(p, card); // Keranos (game/lp_pb.rs)
+                }
+                if self.w4cat.on && self.draws_this_turn[p] == 1 && p != self.active {
+                    self.w4cat_first_draw(p); // Zurzoth (game/w4c_atktrig.rs)
                 }
                 self.fire(p, When::YouDraw, None);
                 let before = self.triggered.len();
@@ -15819,6 +15873,9 @@ impl Game {
                 if self.w4ty.forms_on && self.w4ty_lost_activated(id, n) {
                     continue; // game/w4c_type.rs
                 }
+                if self.w4cp2.on && self.w4cp2_lost_activated(id, n) {
+                    continue; // given, and lost again (game/w4c_p2.rs)
+                }
                 if self.lacks_chapter_activated(id, n) {
                     continue; // Urza's Saga: not until its chapter grants it
                 }
@@ -18079,6 +18136,9 @@ impl Game {
         if self.w3cf.on && self.w3cf_cant_block(blocker, attacker) {
             return false; // Legion Loyalist, Security Bypass (game/w3c_f.rs)
         }
+        if self.w4cat.on && self.w4cat_cant_block(blocker, attacker) {
+            return false; // skulk (game/w4c_atktrig.rs)
+        }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
         }
@@ -19640,6 +19700,9 @@ impl Game {
                     // The Ur-Dragon (lane U, game/lp_u.rs).
                     self.lpu_attacked();
                     self.lpv_attackers_declared(); // lane V: Shared Animosity
+                    if self.w4cat.on {
+                        self.w4cat_attacks_declared(); // game/w4c_atktrig.rs
+                    }
                     if self.grpc.on {
                         self.grpc.attackers_declared_turn = self.turn; // Norwood Priestess (game/gr_pc6.rs)
                     }
@@ -19776,6 +19839,9 @@ impl Game {
                     .unwrap_or_default();
                 for a in blocked {
                     self.fire_source(a, When::BecomesBlocked);
+                }
+                if self.rest2.blocked {
+                    self.rest2_blocks_declared(); // Extraction Integrant (game/w4c_rest2.rs)
                 }
                 self.fire_unblocked_at_player();
                 self.passes = 0;
@@ -21167,6 +21233,9 @@ impl Game {
         if self.w3ce.on {
             self.w3ce_spell_cast(p, card); // game/w3c_e.rs
         }
+        if self.w4cp2.on {
+            self.w4cp2_spell_cast(p, card); // Folk Hero (game/w4c_p2.rs)
+        }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
         let spent = self.obj(card).mana_spent;
@@ -22290,6 +22359,9 @@ impl Game {
     /// Runs effects until one needs a decision, or until done.
     fn continue_resolving(&mut self) {
         loop {
+            if self.w4cp2.on {
+                self.w4cp2_refresh(); // game/w4c_p2.rs
+            }
             if self.w4ty.on {
                 self.w4ty_tick(); // game/w4c_type.rs
             }
@@ -36080,6 +36152,8 @@ impl Game {
             Effect::LaneW4cSmall(e) => self.w4cs_effect(item, legal, e), // game/w4c_small.rs
             Effect::LaneW4cType(e) => self.w4ty_effect(item, legal, e),  // game/w4c_type.rs
             Effect::LaneW4cRest2(e) => self.rest2_effect(item, legal, e), // game/w4c_rest2.rs
+            Effect::LaneW4cP2(e) => self.w4cp2_effect(item, legal, e),
+            Effect::LaneW4cAtktrig(e) => self.w4cat_effect(item, legal, e), // game/w4c_atktrig.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -40025,6 +40099,8 @@ impl Game {
             }
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
+            Some(Condition::W4cAtktrigNoMonarch) => self.monarch.is_none(), // lane atktrig
+            Some(Condition::W4cAtktrigYouOwnIt) => self.obj(source).owner == controller,
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
@@ -40193,6 +40269,7 @@ impl Game {
             Some(Condition::W3cESpellsCastThisTurnAtLeast(n)) => {
                 self.spells_cast[controller] as usize >= *n as usize
             } // game/w3c_e.rs
+            Some(Condition::W4cP2SourceIsntToken) => !self.is_token(source),
         }
     }
 
@@ -41109,6 +41186,9 @@ impl Game {
 
     fn enter(&mut self, step: Step) {
         self.step = step;
+        if self.w4cp2.on {
+            self.w4cp2_refresh(); // "until your next turn" (game/w4c_p2.rs)
+        }
         // CR 500.4: mana empties from each pool as a step or phase ends.
         let birgi = self.lpd_birgi_keep(); // lane D: Birgi's mana stays until end of turn
         let kept = self.g9_mana_keep(); // Radha, Savage Ventmaw (game/grow9.rs)
@@ -41797,6 +41877,9 @@ impl Game {
     fn finish_cleanup(&mut self) {
         self.until_eot.clear(); // CR 514.2
         self.w3cc_cleanup(); // copies until end of turn (game/w3c_c.rs)
+        if self.w4cp2.on {
+            self.w4cp2_cleanup(); // game/w4c_p2.rs
+        }
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
                 self.obj_mut(id).def = before;
@@ -43215,6 +43298,9 @@ impl Game {
             self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
+            if self.w4cp2.on {
+                self.w4cp2_refresh(); // game/w4c_p2.rs
+            }
             if self.w4ty.on {
                 self.w4ty_tick(); // timestamps (game/w4c_type.rs)
             }

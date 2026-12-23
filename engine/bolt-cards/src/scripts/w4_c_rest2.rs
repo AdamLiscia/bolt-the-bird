@@ -6,8 +6,8 @@ use super::*;
 use bolt_core::effect::LpPaEffect;
 use bolt_core::W4cP11Check::{AnyOf, Land, Subtype};
 use bolt_core::{
-    P5Is, P5Static, W4cBecome, W4cP1Event, W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose, W4cPt, W4cRest2Effect,
-    W4cTypeDoes, W4cTypeEffect, W4cTypeOf, W4cTypeStatic, W4cTypeWho,
+    P5Is, P5Static, W4cBecome, W4cP1Event, W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose, W4cP2Gives, W4cP2Who,
+    W4cPt, W4cRest2Effect, W4cScopeEffect, W4cTypeDoes, W4cTypeEffect, W4cTypeOf, W4cTypeStatic, W4cTypeWho,
 };
 
 const fn rest2(e: W4cRest2Effect) -> Effect {
@@ -186,6 +186,28 @@ pub fn script(name: &str) -> Option<Script> {
                 continuous(d, W4cTypeOf::EnchantedPlayersNonlegendaryCreatures, how);
             },
         ),
+        "Extraction Integrant" => s(
+            &["Artifact creatures you control have menace and \"Whenever a creature blocks this creature, that creature gets -1/-1 until end of turn.\""],
+            |d, _| {
+                group(d, &[P5Is::You, P5Is::Artifact, P5Is::Creature], 0, Keywords::MENACE);
+                // The blocker is the trigger's `extra`, as an attacker is for this effect of lane scope.
+                let shrink = Effect::LaneW4cScope(W4cScopeEffect::PumpAttacker { power: -1, toughness: -1 });
+                let gives = W4cP2Gives::trigger(When::W4cRest2CreatureBlocksThis, vec![], vec![shrink]);
+                let who = W4cP2Who { artifact: true, ..W4cP2Who::YOUR_CREATURES };
+                d.mana_ext.w4c_p2.grant(who, gives);
+            },
+        ),
+        "Tyranid Prime" => s(
+            &["Evolve", "Synapse Creature — Other creatures you control have evolve."],
+            |d, _| {
+                // As Gyre Sage's.
+                let that = Filter { triggering: true, ..Filter::CREATURE };
+                let evolve = vec![Effect::Evolve(0)];
+                on(d, When::AnotherCreatureYouControlEnters, vec![that], evolve.clone());
+                let gives = W4cP2Gives::trigger(When::AnotherCreatureYouControlEnters, vec![that], evolve);
+                d.mana_ext.w4c_p2.grant(W4cP2Who::YOUR_OTHER_CREATURES, gives);
+            },
+        ),
         _ => None,
     }
 }
@@ -200,4 +222,6 @@ pub const W4_C_REST2_SCRIPTED: &[&str] = &[
     "Exterminatus",
     "Eight-and-a-Half-Tails",
     "Curse of Conformity",
+    "Extraction Integrant",
+    "Tyranid Prime",
 ];

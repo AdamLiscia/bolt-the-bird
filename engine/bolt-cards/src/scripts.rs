@@ -2101,6 +2101,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "zombie_1_1_white",                        // On Wings of Gold, Wizened Mentor
     "vampire_1_1_black_lifelink",              // Sorin, Lord of Innistrad
     "construct_1_1_artifact",                  // Oni-Cult Anvil
+    "sliver_army",          // Lazotep Sliver: "a 0/0 black Sliver Army creature token"
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -2306,6 +2307,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
         "zombie_army" => Some(token(
             "Zombie Army",
             "Zombie Army",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Amass Slivers (Lazotep Sliver): "a 0/0 black Sliver Army creature token".
+        "sliver_army" => Some(token(
+            "Sliver Army",
+            "Sliver Army",
             0,
             0,
             Keywords::NONE,
@@ -5326,6 +5336,8 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_u18::script(name))
         .or_else(|| w4_u19::script(name))
         .or_else(|| w4_u20::script(name))
+        .or_else(|| w4_c_p2::script(name))
+        .or_else(|| w4_c_p2b::script(name))
         .or_else(|| w4_c_p1::script(name))
         .or_else(|| w4_c_dietrig::script(name))
         .or_else(|| w4_c_tokens::script(name))
@@ -5351,6 +5363,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_c_rest2::script(name))
         .or_else(|| w4_c_ready3::script(name))
         .or_else(|| w4_c_scope2::script(name))
+        .or_else(|| w4_c_atktrig::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -5794,6 +5807,10 @@ mod w4_u19;
 pub use w4_u19::W4_U19_SCRIPTED;
 mod w4_u20;
 pub use w4_u20::W4_U20_SCRIPTED;
+mod w4_c_p2;
+pub use w4_c_p2::W4_C_P2_SCRIPTED;
+mod w4_c_p2b;
+pub use w4_c_p2b::W4_C_P2B_SCRIPTED;
 mod w4_c_p1;
 pub use w4_c_p1::W4_C_P1_SCRIPTED;
 mod w4_c_dietrig;
@@ -5844,6 +5861,8 @@ mod w4_c_ready3;
 pub use w4_c_ready3::W4_C_READY3_SCRIPTED;
 mod w4_c_scope2;
 pub use w4_c_scope2::W4_C_SCOPE2_SCRIPTED;
+mod w4_c_atktrig;
+pub use w4_c_atktrig::W4_C_ATKTRIG_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -9723,6 +9742,8 @@ mod one_script_per_card {
             ("w4_u18", W4_U18_SCRIPTED),
             ("w4_u19", W4_U19_SCRIPTED),
             ("w4_u20", W4_U20_SCRIPTED),
+            ("w4_c_p2", W4_C_P2_SCRIPTED),
+            ("w4_c_p2b", W4_C_P2B_SCRIPTED),
             ("w4_c_p1", W4_C_P1_SCRIPTED),
             ("w4_c_dietrig", W4_C_DIETRIG_SCRIPTED),
             ("w4_c_tokens", W4_C_TOKENS_SCRIPTED),
@@ -9748,6 +9769,7 @@ mod one_script_per_card {
             ("w4_c_rest2", W4_C_REST2_SCRIPTED),
             ("w4_c_ready3", W4_C_READY3_SCRIPTED),
             ("w4_c_scope2", W4_C_SCOPE2_SCRIPTED),
+            ("w4_c_atktrig", W4_C_ATKTRIG_SCRIPTED),
         ]
     }
 

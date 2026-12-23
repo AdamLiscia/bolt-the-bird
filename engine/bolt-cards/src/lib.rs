@@ -1417,6 +1417,8 @@ mod tests {
             scripts::W4_U18_SCRIPTED,
             scripts::W4_U19_SCRIPTED,
             scripts::W4_U20_SCRIPTED,
+            scripts::W4_C_P2_SCRIPTED,
+            scripts::W4_C_P2B_SCRIPTED,
             scripts::W4_C_P1_SCRIPTED,
             scripts::W4_C_DIETRIG_SCRIPTED,
             scripts::W4_C_TOKENS_SCRIPTED,

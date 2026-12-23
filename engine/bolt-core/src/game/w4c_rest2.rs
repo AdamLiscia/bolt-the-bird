@@ -5,11 +5,13 @@
 //!   own changes, so they follow its timestamps.
 //! - A spell that became a color this turn ([`W4cRest2State::spells`]): read by `Game::w4ty_colors`,
 //!   which lane type's `on` guards. The permanent it becomes stays that color (CR 400.7a).
+//! - `When::W4cRest2CreatureBlocksThis`, a card's own or one that lane p2 gives (game/w4c_p2.rs).
 //!
 //! Nothing here runs in a game without this lane's effects.
 
 use super::w4c_type::{W4cBecome, W4cTypeEffect, W4cTypeWho};
 use super::*;
+use crate::W4cP2Gives;
 
 /// This lane's effects ([`Effect::LaneW4cRest2`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,9 +42,47 @@ pub struct W4cRest2State {
     /// Spells with a color until end of turn: (the spell, its zone-change count, the turn, colors).
     /// The newest is last.
     spells: Vec<(ObjId, u32, u32, [bool; 5])>,
+    /// Some card in the game has, or gives, a `When::W4cRest2CreatureBlocksThis` trigger.
+    pub blocked: bool,
 }
 
 impl Game {
+    /// Card `def` is in the game (`Game::note_def_gates`).
+    pub(super) fn rest2_note_def(&mut self, def: usize) {
+        let wanted = |w: When| w == When::W4cRest2CreatureBlocksThis;
+        let d = &self.defs[def];
+        self.rest2.blocked |= std::iter::once(d).chain(d.back.as_deref()).any(|f| {
+            let ext = &f.mana_ext.w4c_p2;
+            let given = ext.grants.iter().map(|g| &g.gives);
+            f.triggers.iter().any(|t| wanted(t.when))
+                || given
+                    .chain(ext.gifts.iter().map(|g| &g.1))
+                    .any(|g| matches!(&**g, W4cP2Gives::Trigger(t) if wanted(t.when)))
+        });
+    }
+
+    /// Blockers have been declared, every defending player's: `When::W4cRest2CreatureBlocksThis`.
+    pub(super) fn rest2_blocks_declared(&mut self) {
+        let blocks = self.combat.as_ref().map_or(Vec::new(), |c| c.blocks.clone());
+        for (blocker, attacker) in blocks {
+            if self.lost_abilities(attacker) {
+                continue;
+            }
+            let you = self.obj(attacker).controller;
+            let whens: Vec<When> = self.def_of(attacker).triggers.iter().map(|t| t.when).collect();
+            for (n, w) in whens.into_iter().enumerate() {
+                if w == When::W4cRest2CreatureBlocksThis {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(blocker),
+                        amount: self.obj(blocker).zcc as i32,
+                        ..Game::casting(attacker, you)
+                    });
+                }
+            }
+        }
+    }
+
     /// The colors an effect gave `id`, a spell on the stack, this turn.
     pub(super) fn rest2_spell_colors(&self, id: ObjId) -> Option<[bool; 5]> {
         let zcc = self.obj(id).zcc;

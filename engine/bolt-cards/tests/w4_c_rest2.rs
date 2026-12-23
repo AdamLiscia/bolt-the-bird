@@ -674,3 +674,156 @@ fn curse_of_conformity_follows_timestamps() {
         assert!(!g.has_subtype(elf, "Elf"));
     }
 }
+
+// ---------------------------------------------------------------- Extraction Integrant
+
+/// Seat 0's attack on turn 3: (attacker, the seat it attacks), then each defending seat's blocks as
+/// (blocker, attacker). What that triggers has resolved, before damage.
+fn fight(g: &mut Game, attacks: &[(ObjId, usize)], blocks: &[(ObjId, ObjId)]) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for &(c, q) in attacks {
+        let a = if g.n_players() == 2 {
+            Action::Attack(c)
+        } else {
+            Action::AttackPlayer(c, q)
+        };
+        act(g, a);
+    }
+    act(g, Action::FinishAttacks);
+    let mut guard = 0;
+    while g.step != Step::DeclareBlockers
+        || !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || !matches!(g.pending, Pending::Priority(_))
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareBlockers(_) => {
+                let l = g.legal_actions();
+                blocks
+                    .iter()
+                    .map(|&(blocker, attacker)| Action::Block { blocker, attacker })
+                    .find(|b| l.contains(b))
+                    .unwrap_or(Action::FinishBlocks)
+            }
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn extraction_integrant() {
+    let mut g = game2();
+    let integrant = put(&mut g, 0, "Extraction Integrant");
+    let golem = put(&mut g, 0, "Cathodion"); // 3/3
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Cathodion");
+    for x in [integrant, golem] {
+        assert!(g.keywords(x).has(Keywords::MENACE));
+    }
+    for x in [bears, theirs] {
+        assert!(!g.keywords(x).has(Keywords::MENACE));
+    }
+    let two = [put(&mut g, 1, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears")];
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let lone = put(&mut g, 1, "Grizzly Bears");
+    let idle = put(&mut g, 1, "Grizzly Bears");
+    fight(
+        &mut g,
+        &[(golem, 1), (bears, 1)],
+        &[(two[0], golem), (two[1], golem), (elf, golem), (lone, bears)],
+    );
+    // Once for each creature that blocks it; not for one blocking your other creatures.
+    assert_eq!(two.map(|x| pt(&g, x)), [(1, 1), (1, 1)]);
+    assert_eq!(zone(&g, elf), Zone::Graveyard);
+    assert_eq!([lone, idle].map(|x| pt(&g, x)), [(2, 2), (2, 2)]);
+    assert_eq!(pt(&g, golem), (3, 3));
+    // Until end of turn.
+    let mut g = game2();
+    let integrant = put(&mut g, 0, "Extraction Integrant");
+    let big = [put(&mut g, 1, "Cathodion"), put(&mut g, 1, "Cathodion")];
+    fight(
+        &mut g,
+        &[(integrant, 1)],
+        &[(big[0], integrant), (big[1], integrant)],
+    );
+    assert_eq!(big.map(|x| pt(&g, x)), [(2, 2), (2, 2)]);
+    turn_of(&mut g, 4, 1);
+    assert_eq!(big.map(|x| pt(&g, x)), [(3, 3), (3, 3)]);
+}
+
+#[test]
+fn extraction_integrant_at_four_seats() {
+    let mut g = multi(4);
+    let one = put(&mut g, 0, "Extraction Integrant");
+    put(&mut g, 0, "Extraction Integrant"); // each gives its own
+    let golem = put(&mut g, 0, "Cathodion");
+    let at_one = [put(&mut g, 1, "Cathodion"), put(&mut g, 1, "Cathodion")];
+    let at_three = [put(&mut g, 3, "Cathodion"), put(&mut g, 3, "Cathodion")];
+    fight(
+        &mut g,
+        &[(one, 1), (golem, 3)],
+        &[
+            (at_one[0], one),
+            (at_one[1], one),
+            (at_three[0], golem),
+            (at_three[1], golem),
+        ],
+    );
+    for x in at_one.into_iter().chain(at_three) {
+        assert_eq!(pt(&g, x), (1, 1));
+    }
+}
+
+#[test]
+fn an_integrants_trigger_outlives_it() {
+    let mut g = game2();
+    let integrant = put(&mut g, 0, "Extraction Integrant");
+    let big = [put(&mut g, 1, "Cathodion"), put(&mut g, 1, "Cathodion")];
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::Attack(integrant));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+    for blocker in big {
+        act(
+            &mut g,
+            Action::Block {
+                blocker,
+                attacker: integrant,
+            },
+        );
+    }
+    act(&mut g, Action::FinishBlocks);
+    while !matches!(g.pending, Pending::Priority(_)) {
+        let a = first(&g);
+        act(&mut g, a);
+    }
+    assert_eq!(g.items.len(), 2);
+    zap(&mut g, 0, "Lightning Bolt", Target::Object(integrant));
+    assert_eq!(zone(&g, integrant), Zone::Graveyard);
+    assert_eq!(big.map(|x| pt(&g, x)), [(2, 2), (2, 2)]);
+}
+
+// ---------------------------------------------------------------- Tyranid Prime
+
+#[test]
+fn tyranid_prime() {
+    let mut g = multi(4);
+    let prime = put(&mut g, 0, "Tyranid Prime"); // 0/4
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    // 2 power beats the Prime's 0 and the Elves' 1; the Bears don't evolve themselves.
+    assert_eq!([prime, elf].map(|x| pt(&g, x)), [(1, 5), (2, 2)]);
+    assert_eq!([bears, theirs].map(|x| pt(&g, x)), [(2, 2), (1, 1)]);
+    let golem = hand(&mut g, 0, "Cathodion"); // 3/3
+    cast_with(&mut g, golem, first);
+    assert_eq!([prime, elf, bears].map(|x| pt(&g, x)), [(2, 6), (3, 3), (3, 3)]);
+    let last = hand(&mut g, 0, "Llanowar Elves"); // smaller than each
+    cast_with(&mut g, last, first);
+    assert_eq!([prime, elf, bears].map(|x| pt(&g, x)), [(2, 6), (3, 3), (3, 3)]);
+}
