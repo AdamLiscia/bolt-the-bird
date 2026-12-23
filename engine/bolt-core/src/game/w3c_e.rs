@@ -1140,7 +1140,8 @@ impl Game {
     ) -> bool {
         match *a {
             Action::CastAlternative(_) => !way.alternative && !way.life_for_mana,
-            Action::CastX(_, x) => x == 0 || !(way.life_for_mana || way.free),
+            Action::CastX(_, 1..) if way.free => false, // lane zonecast2
+            Action::CastX(_, x) => x == 0 || !way.life_for_mana,
             Action::CastWith(_, x) if exile.contains(&x) || discard.contains(&x) => false,
             Action::CastWith(c, x) => match self.obj(x).zone {
                 Zone::Hand => self.players[p].hand.len() > way.discard as usize,

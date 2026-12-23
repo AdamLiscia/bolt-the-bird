@@ -112,6 +112,17 @@ pub struct W4cZonecast2State {
     batch_count: u32,
 }
 
+/// The cost with mana spent as though it were mana of any color: any mana pays its colored pips; {C}
+/// still needs colorless mana.
+pub(super) fn any_color_cost(mut cost: ManaCost) -> ManaCost {
+    cost.generic +=
+        cost.colored.iter().sum::<u8>() + cost.hybrid.iter().sum::<u8>() + cost.twobrid.iter().sum::<u8>();
+    cost.colored = [0; 5];
+    cost.hybrid = [0; 10];
+    cost.twobrid = [0; 5];
+    cost
+}
+
 impl Game {
     pub(super) fn w4zc2_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
@@ -282,9 +293,10 @@ impl Game {
         self.w3ce_way_on(c).is_some_and(|w| w.any_color)
     }
 
-    /// A card on top of a library, in the window to cast it with a way.
-    pub(super) fn w4zc2_library_window(&self, c: ObjId) -> bool {
-        self.w4zc2.on && self.obj(c).zone == Zone::Library && self.w3ce_way_window(c)
+    /// The open window is the one to cast the top card of a library with a way.
+    pub(super) fn w4zc2_library_window(&self) -> bool {
+        let top = |&c: &ObjId| self.obj(c).zone == Zone::Library && self.w3ce_way_window(c);
+        self.w4zc2.on && self.free_casts.iter().any(top)
     }
 
     /// The land `p` is playing from another player's graveyard, with a way of lane E's or this

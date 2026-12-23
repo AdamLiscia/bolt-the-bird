@@ -13630,11 +13630,10 @@ impl Game {
             cost.generic += cost.colorless;
             cost.colorless = 0;
         }
-        if self.obj(c).any_color_mana
-            || self.s13_spend_any_color(p)
-            || (self.w4zc2.on && self.w4zc2_any_color(c))
-        // game/w4c_zonecast2.rs
-        {
+        if self.w4zc2.on && self.w4zc2_any_color(c) {
+            cost = w4c_zonecast2::any_color_cost(cost); // as the next lines do
+        }
+        if self.obj(c).any_color_mana || self.s13_spend_any_color(p) {
             // Elder Brain, Chromatic Orrery: "spend mana as though it were mana of any color": any mana pays its
             // colored pips ({2/G} counts as one pip); {C} still needs colorless mana.
             cost.generic += cost.colored.iter().sum::<u8>()
@@ -21136,8 +21135,8 @@ impl Game {
                 .battlefield
                 .iter()
                 .filter(|&&x| self.def_of(x).extra_land_drop_each_player && !self.lost_abilities(x))
-                .count() as u8
-            + self.w4zc2_extra_lands(p); // game/w4c_zonecast2.rs
+                .count() as u8;
+        let drops = drops + self.w4zc2_extra_lands(p); // game/w4c_zonecast2.rs
         self.players[p].lands_played < drops && !self.lppd_cant_play_lands(p) // Aggressive Mining
     }
 
@@ -21230,13 +21229,9 @@ impl Game {
                 || (hand && z == Zone::Hand)
         };
         // The top of your library, for one of lane zonecast2's ways (game/w4c_zonecast2.rs).
-        let from_top = |c: ObjId| self.w4zc2_library_window(c);
-        if self.free_casts_one
-            && self
-                .free_casts
-                .iter()
-                .any(|&c| !free_zone(self.obj(c).zone) && !from_top(c))
-        {
+        let top = self.w4zc2_library_window();
+        let free_zone = |z: Zone| free_zone(z) || (top && z == Zone::Library);
+        if self.free_casts_one && self.free_casts.iter().any(|&c| !free_zone(self.obj(c).zone)) {
             return v; // one spell, already cast (Rishkar's Expertise)
         }
         if self.free_casts_max > 0 && self.free_casts_cast() >= self.free_casts_max as usize {
@@ -21253,7 +21248,7 @@ impl Game {
                 }
                 continue;
             }
-            if (!free_zone(self.obj(c).zone) && !from_top(c))
+            if !free_zone(self.obj(c).zone)
                 || self.cast_zone_blocked(p, self.obj(c).zone)
                 || self.legendary_sorcery_blocked(p, c)
                 || self.creature_walker_spell_locked(c)

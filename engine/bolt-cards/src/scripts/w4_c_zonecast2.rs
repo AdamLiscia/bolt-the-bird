@@ -50,7 +50,8 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever this Vehicle attacks, if you control a Time Lord, the next spell you cast this turn has cascade and you may planeswalk.", "Crew 2"],
             |d, _| {
                 let next = next_spell_cascades(d, W4zc2Spells::Any);
-                // The loader reads the creature type "Time Lord" as two words; no other type has either.
+                // "Lord", because the loader splits the creature type "Time Lord" into two words (no other
+                // type has either). Make it "Time Lord" once the loader is fixed.
                 conditional(d, When::Attacks, Condition::ControlSubtypeAtLeast("Lord", 1), vec![], vec![next]);
                 let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
                 d.activated[n].crew = 2;
