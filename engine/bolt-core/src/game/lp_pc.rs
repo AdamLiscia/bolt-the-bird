@@ -374,11 +374,13 @@ impl Game {
             }
             LpPcEffect::EachOtherPlayerCopiesSpell => self.lppc_hive_copies(item),
             LpPcEffect::YouAndAttackingOpponentDraw => {
-                self.draws_with_dredge(vec![(p, 1)], false);
+                let mut draws = vec![(p, 1)];
                 let a = self.active;
                 if a != p && self.opponents(p).any(|q| q == a) {
-                    self.draws_with_dredge(vec![(a, 1)], false);
+                    draws.push((a, 1));
                 }
+                // In one call: a second one would ask over the first one's dredge question.
+                self.draws_with_dredge(draws, false);
             }
             LpPcEffect::YouAndAttackerDrawLoseOne => {
                 let a = self.active;
