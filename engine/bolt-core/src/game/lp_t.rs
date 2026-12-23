@@ -38,7 +38,7 @@ impl Game {
                 creatures_only,
             } => {
                 let players: Vec<PlayerId> = if artifacts_and_enchantments {
-                    vec![0, 1]
+                    self.seats().collect() // every player's (lane bugs24)
                 } else {
                     vec![p]
                 };

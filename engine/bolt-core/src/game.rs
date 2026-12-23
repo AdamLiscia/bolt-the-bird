@@ -13414,9 +13414,11 @@ impl Game {
                 .filter(|&c| self.power(c) >= *n)
                 .count()
                 .min(255) as u8,
-            Some(Reduction::PerCreatureOnBattlefield) => {
-                (self.creatures(0).count() + self.creatures(1).count()).min(255) as u8
-            }
+            Some(Reduction::PerCreatureOnBattlefield) => self
+                .seats()
+                .map(|q| self.creatures(q).count())
+                .sum::<usize>()
+                .min(255) as u8,
             Some(Reduction::GreatestPowerAmongYourCreatures) => self
                 .creatures(p)
                 .map(|c| self.power(c))
@@ -33412,7 +33414,7 @@ impl Game {
                 max_mana_value,
             } => {
                 let players: Vec<PlayerId> = if all_graveyards {
-                    vec![0, 1]
+                    self.seats().collect() // every player's (lane bugs24)
                 } else {
                     vec![item.controller]
                 };
