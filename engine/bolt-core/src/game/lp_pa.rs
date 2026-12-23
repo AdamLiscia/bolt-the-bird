@@ -619,6 +619,7 @@ impl Game {
                     if self.obj(c).zone != Zone::Exile {
                         continue;
                     }
+                    self.w4fc_allow(&[c], FreeLimit::ANY); // its mana value: `lppa_maralen_cap`
                     let o = self.obj_mut(c);
                     o.playable = Some((p, turn));
                     o.playable_cast_only = true; // "cast a spell": not a land
@@ -1155,9 +1156,11 @@ impl Game {
                 }
                 self.move_to(c, Zone::Exile);
                 self.shuffle_library(p);
-                let castable = item.extra.is_some() && self.def_of(c).cost.mana_value() <= mv;
+                let limit = FreeLimit::new(mv, w3c_e::W3cECards::Any);
+                let castable = item.extra.is_some() && self.w4fc_any(c, limit);
                 if castable {
                     self.obj_mut(c).cast_free = true;
+                    self.w4fc_allow(&[c], limit);
                     self.free_casts.push(c);
                     self.free_caster = p;
                     self.free_casts_to_hand = true; // "Put the exiled card into your hand if it wasn't cast"
@@ -2364,8 +2367,9 @@ impl Game {
         let Some(&(_, m, zcc, t)) = self.lppa.maralen.iter().find(|e| e.0 == c) else {
             return true;
         };
-        if t != turn {
-            return true; // an older entry; the card's own permission decides
+        if t != turn || !self.obj(c).cast_free {
+            // An older entry, or a card cast as an Adventure and exiled again: its own permission.
+            return true;
         }
         let o = self.obj(m);
         if o.zone != Zone::Battlefield || o.zcc != zcc || o.controller != p || self.lost_abilities(m) {
@@ -2379,11 +2383,22 @@ impl Game {
         {
             return false;
         }
-        let kin = self
-            .creatures(p)
+        let limit = FreeLimit::new(self.lppa_maralen_kin(p), w3c_e::W3cECards::Any);
+        self.w4fc_any(c, limit) // a spell: any half or face of it
+    }
+
+    /// The Elves and Faeries `p` controls.
+    fn lppa_maralen_kin(&self, p: PlayerId) -> u32 {
+        self.creatures(p)
             .filter(|&x| self.has_subtype(x, "Elf") || self.has_subtype(x, "Faerie"))
-            .count();
-        self.def_of(c).cost.mana_value() as usize <= kin
+            .count() as u32
+    }
+
+    /// The greatest mana value of a spell cast from `c`, if a Maralen exiled it this turn.
+    pub(super) fn lppa_maralen_cap(&self, c: ObjId) -> Option<u32> {
+        let exiled = self.lppa.maralen.iter().any(|e| e.0 == c && e.3 == self.turn);
+        let (p, _) = self.obj(c).playable.filter(|_| exiled)?;
+        Some(self.lppa_maralen_kin(p))
     }
 
     /// A spell `card` cast by `p`: if it was exiled with a Maralen this turn, that Maralen's "once
@@ -3680,6 +3695,7 @@ impl Game {
         for c in same {
             self.move_to(c, Zone::Exile); // revealed, cast from there or put on the bottom
             self.obj_mut(c).cast_free = true;
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             self.free_casts.push(c);
             self.free_caster = p;
             self.free_casts_to_bottom = true;

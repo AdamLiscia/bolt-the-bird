@@ -175,6 +175,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 4 core, lane trek: the last Star Trek and Reality Fracture cards (game/w4c_trek.rs).
 pub mod w4c_trek;
+// Push 4 core, lane freecast: halves and faces cast without paying (game/w4c_freecast.rs).
+pub mod w4c_freecast;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -207,6 +209,7 @@ use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
 pub use w3c_e::W3CE_WAY;
+use w4c_freecast::{FreeFace, FreeLimit};
 
 pub type PlayerId = usize;
 
@@ -3651,6 +3654,8 @@ pub struct Game {
     pub lppc: lp_pc::LpPcState,
     /// Push 3 core lane G's state (coins, dice, random picks, clash): game/w3c_g.rs.
     pub w3cg: w3c_g::W3cGState,
+    /// What cards cast without paying may be cast as (push 4, lane freecast): game/w4c_freecast.rs.
+    pub w4fc: w4c_freecast::W4fcState,
     /// Pool-grow round 2 (lane PC): game/gr_pc.rs.
     pub grpc: gr_pc::GrowPcState,
     /// Pool-grow round 3 (lane PD): game/gr_pd.rs.
@@ -4194,6 +4199,7 @@ impl Game {
             lppa: lp_pa::LpPaState::default(),
             lppc: lp_pc::LpPcState::default(),
             w3cg: w3c_g::W3cGState::default(),
+            w4fc: w4c_freecast::W4fcState::default(),
             grpc: gr_pc::GrowPcState::default(),
             grpd: gr_pd::GrowPdState::default(),
             w3ca: w3c_a::W3cAState::default(),
@@ -7789,6 +7795,7 @@ impl Game {
         self.put_among_rest(p, rest, false);
         if let Some(c) = hit {
             self.obj_mut(c).cast_free = true;
+            self.w4fc_allow(&[c], FreeLimit::new(x, w3c_e::W3cECards::Any));
             self.free_casts.push(c);
             self.free_caster = p;
             self.free_casts_to_hand = true;
@@ -12165,7 +12172,9 @@ impl Game {
                 Zone::Hand
             };
             // A prepare card's spell half is cast only as a copy while it's prepared (game/prepare.rs).
-            if let (Some(o), true) = (&def.omen, self.obj(c).zone == omen_zone && !def.prepare.card) {
+            // A card an effect lets be cast without paying: its half too (game/w4c_freecast.rs).
+            let half_here = self.obj(c).zone == omen_zone || self.w4fc_ok(c, FreeFace::Half);
+            if let (Some(o), true) = (&def.omen, half_here && !def.prepare.card) {
                 let omen_mode = CastMode {
                     mode: Some(OMEN_MODE),
                     ..CastMode::default()
@@ -12186,6 +12195,9 @@ impl Game {
             // A modal double-faced card's nonland back face, cast from hand (game/zones.rs).
             if self.back_face_castable(p, c, sorcery_timing || flash_all) {
                 v.push(Action::CastModal(c, 1));
+            }
+            if !self.w4fc_ok(c, FreeFace::Front) {
+                continue; // Narset: "noncreature spells" (game/w4c_freecast.rs)
             }
             if def.aftermath && self.obj(c).zone == Zone::Graveyard {
                 continue; // only its aftermath half is cast from there
@@ -19996,8 +20008,8 @@ impl Game {
         } else {
             mode.flashback && def.flashback.is_some_and(|f| f.x > 0)
         };
-        if !has_x {
-            return self.cast(p, card, mode);
+        if !has_x || self.obj(card).cast_free {
+            return self.cast(p, card, mode); // without paying its mana cost, X is 0 (CR 107.3b)
         }
         let max = self.cast_x_max(p);
         self.ask(p, Decision::ChooseCastX { card, mode, max });
@@ -21457,7 +21469,11 @@ impl Game {
         if self.free_casts_max > 0 && self.free_casts_cast() >= self.free_casts_max as usize {
             return v; // "up to three spells" (Ashiok, Nightmare Muse), all cast
         }
+        let mut others = Vec::new(); // other halves and faces (game/w4c_freecast.rs)
         for &c in &self.free_casts {
+            if free_zone(self.obj(c).zone) {
+                self.w4fc_window_actions(p, c, &mut others);
+            }
             let def = self.def_of(c);
             if def.types.land {
                 // Evercoat Ursine: a hidden land, played (not cast) with a land play left.
@@ -21479,7 +21495,7 @@ impl Game {
                 continue;
             }
             let castable = def.types.is_permanent() || def.spell.is_some() || !def.modes.is_empty();
-            if !castable {
+            if !castable || !self.w4fc_ok(c, FreeFace::Front) {
                 continue;
             }
             // CR 601.2c: each way of casting needs a legal choice for every target it has (a
@@ -21490,6 +21506,7 @@ impl Game {
                 }
             }
         }
+        v.append(&mut others);
         if self.w4rs.on {
             self.w4rs_drop_banned(p, &mut v); // Exclusion Ritual (game/w4c_restrict.rs)
         }
@@ -21541,7 +21558,9 @@ impl Game {
                 self.move_to(c, Zone::Graveyard); // Epic Experiment: those not cast
             }
         }
-        for c in std::mem::take(&mut self.free_casts) {
+        let offered = std::mem::take(&mut self.free_casts);
+        self.w4fc_closed(&offered);
+        for c in offered {
             self.obj_mut(c).cast_free = false;
             if self.obj(c).zone == Zone::Exile {
                 self.obj_mut(c).transformed = false; // a defeated Siege not cast: front face up
@@ -22244,10 +22263,11 @@ impl Game {
             } else if aftermath && self.obj(source).zone == Zone::Stack {
                 self.move_to(source, Zone::Exile); // Aftermath: "Then exile it."
             } else if omen && self.def_of(source).adventure && self.obj(source).zone == Zone::Stack {
-                // An Adventure: exiled, and its owner may cast the card from exile later (CR 715.4).
-                let owner = self.obj(source).owner;
+                // An Adventure: its controller exiles it and may play the card from exile later (CR
+                // 716.3d), whoever owns it (Etali, Memory Plunder).
+                let caster = r.item.controller;
                 self.move_to(source, Zone::Exile);
-                self.obj_mut(source).playable = Some((owner, u32::MAX));
+                self.obj_mut(source).playable = Some((caster, u32::MAX));
             } else if (omen || shuffles) && self.obj(source).zone == Zone::Stack {
                 // An Omen: "Then shuffle this card into its owner's library."
                 let owner = self.obj(source).owner;
@@ -26322,6 +26342,7 @@ impl Game {
                 for k in cards.into_iter().filter(|&k| k != c) {
                     if !self.types_of(k).land {
                         self.obj_mut(k).cast_free = true;
+                        self.w4fc_allow(&[k], FreeLimit::ANY);
                         self.free_casts.push(k);
                     }
                 }
@@ -26575,6 +26596,7 @@ impl Game {
                     SearchTo::ExileCastFreeThisTurn => {
                         self.move_to(c, Zone::Exile);
                         let turn = self.turn;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         let o = self.obj_mut(c);
                         o.playable = Some((p, turn));
                         o.cast_free = true;
@@ -27298,6 +27320,7 @@ impl Game {
             (Decision::ReturnOwnCreatureOfColor { .. }, Action::Pick(c)) => self.move_to(c, Zone::Hand),
             (Decision::PickVoidCard, Action::Pick(c)) => {
                 let turn = self.turn;
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 let o = self.obj_mut(c);
                 o.playable = Some((p, turn));
                 o.cast_free = true;
@@ -27969,6 +27992,7 @@ impl Game {
                 if free && self.obj(c).zone == Zone::Graveyard && !self.def_of(c).types.land {
                     // A one-spell window reaches the graveyard (`free_casts_one`); "you may": pass.
                     self.obj_mut(c).cast_free = true;
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     self.free_casts.push(c);
                     self.free_casts_one = true;
                     self.free_caster = p;
@@ -30003,8 +30027,10 @@ impl Game {
                 for _ in 0..x {
                     if let Some(&c) = self.players[q].library.last() {
                         self.move_to(c, Zone::Exile);
-                        if !self.types_of(c).land && self.def_of(c).cost.mana_value() <= x as u32 {
+                        let limit = FreeLimit::new(x as u32, w3c_e::W3cECards::Any);
+                        if self.w4fc_any(c, limit) {
                             self.obj_mut(c).cast_free = true;
+                            self.w4fc_allow(&[c], limit);
                             self.free_casts.push(c);
                         }
                     }
@@ -30363,6 +30389,7 @@ impl Game {
                         let o = self.obj_mut(copy);
                         o.card_copy = true;
                         o.cast_free = true;
+                        self.w4fc_allow(&[copy], FreeLimit::ANY);
                         self.free_casts.push(copy);
                         self.free_caster = item.controller;
                     }
@@ -30429,8 +30456,10 @@ impl Game {
                     if self.def_of(c).types.land {
                         continue;
                     }
-                    if self.def_of(c).cost.mana_value() <= max_mv {
+                    let limit = FreeLimit::new(max_mv, w3c_e::W3cECards::Any);
+                    if self.w4fc_any(c, limit) {
                         self.obj_mut(c).cast_free = true;
+                        self.w4fc_allow(&[c], limit);
                         self.free_casts.push(c);
                         self.free_caster = p;
                         self.free_casts_to_hand = true;
@@ -31204,6 +31233,7 @@ impl Game {
                         self.move_to(c, Zone::Exile);
                         if !self.types_of(c).land {
                             self.obj_mut(c).cast_free = true;
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.free_casts.push(c);
                             break;
                         }
@@ -31458,6 +31488,7 @@ impl Game {
                 if let (true, Some(c)) = (ok, self.obj(src).hideaway) {
                     if self.obj(c).zone == Zone::Exile {
                         let turn = self.turn;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         let o = self.obj_mut(c);
                         o.playable = Some((p, turn));
                         o.cast_free = true;
@@ -31501,6 +31532,7 @@ impl Game {
                 };
                 for c in hits.into_iter().take(take) {
                     self.obj_mut(c).cast_free = true;
+                    self.w4fc_allow(&[c], FreeLimit::new(u32::MAX, w3c_e::W3cECards::InstantOrSorcery));
                     self.free_casts.push(c);
                 }
                 self.free_caster = p;
@@ -31752,6 +31784,7 @@ impl Game {
                     let o = self.obj_mut(copy);
                     o.card_copy = true;
                     o.cast_free = true;
+                    self.w4fc_allow(&[copy], FreeLimit::ANY);
                     self.free_casts.push(copy);
                     self.free_caster = p;
                 }
@@ -32368,16 +32401,18 @@ impl Game {
                 };
                 // Cast as the ability finishes resolving (CR 608.2g), one spell (`free_casts_one`).
                 let p = item.controller;
+                let limit = FreeLimit::new(max_mv, w3c_e::W3cECards::Any);
                 let cards: Vec<ObjId> = self.players[p]
                     .hand
                     .iter()
                     .copied()
-                    .filter(|&c| !self.types_of(c).land && self.def_of(c).cost.mana_value() <= max_mv)
+                    .filter(|&c| self.w4fc_any(c, limit))
                     .collect();
                 if !cards.is_empty() {
                     for &c in &cards {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&cards, limit);
                     self.free_casts.extend(cards);
                     self.free_caster = p;
                     self.free_casts_one = true;
@@ -32697,12 +32732,13 @@ impl Game {
                     .hand
                     .iter()
                     .copied()
-                    .filter(|c| !before.contains(c) && !self.types_of(*c).land)
+                    .filter(|c| !before.contains(c) && self.w4fc_any(*c, FreeLimit::ANY))
                     .collect();
                 if !drawn.is_empty() {
                     for &c in &drawn {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&drawn, FreeLimit::ANY);
                     self.free_casts.extend(drawn);
                     self.free_caster = p;
                     self.free_casts_one = true;
@@ -32763,13 +32799,11 @@ impl Game {
                         exiled.push(c);
                     }
                 }
+                let limit = FreeLimit::new(x, w3c_e::W3cECards::InstantOrSorcery);
                 let castable: Vec<ObjId> = exiled
                     .iter()
                     .copied()
-                    .filter(|&c| {
-                        let d = self.def_of(c);
-                        (d.types.instant || d.types.sorcery) && d.cost.mana_value() <= x
-                    })
+                    .filter(|&c| self.w4fc_any(c, limit))
                     .collect();
                 if castable.is_empty() {
                     for c in exiled {
@@ -32779,6 +32813,7 @@ impl Game {
                     for &c in &castable {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&castable, limit);
                     self.free_casts.extend(castable);
                     self.free_caster = p;
                     self.free_casts_rest_to_graveyard.extend(exiled);
@@ -34704,8 +34739,9 @@ impl Game {
                 for q in std::iter::once(p).chain(self.opponents(p)) {
                     if let Some(&c) = self.players[q].library.last() {
                         self.move_to(c, Zone::Exile);
-                        if !self.types_of(c).land {
+                        if self.w4fc_any(c, FreeLimit::ANY) {
                             self.obj_mut(c).cast_free = true;
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.free_casts.push(c);
                         }
                     }
@@ -35631,6 +35667,7 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                     if self.obj(c).zone == Zone::Exile && !self.def_of(c).types.land {
                         self.obj_mut(c).cast_free = true;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.free_casts.push(c);
                         self.free_caster = p;
                     }
@@ -35981,6 +36018,8 @@ impl Game {
                     self.move_to(c, Zone::Exile);
                     if !self.def_of(c).types.land && self.def_of(c).cost.mana_value() < mv {
                         hit = Some(c);
+                        // CR 702.85a: "if the resulting spell's mana value is less".
+                        self.w4fc_allow(&[c], FreeLimit::new(mv - 1, w3c_e::W3cECards::Any));
                         break;
                     }
                     exiled.push(c);
@@ -36011,13 +36050,14 @@ impl Game {
                 let cost = self.stack_mana_cost(spell);
                 let mv = cost.mana_value() + cost.x as u32 * x;
                 let p = item.controller;
+                let limit = FreeLimit::new(mv, w3c_e::W3cECards::Any);
                 let (mut hits, mut rest) = (Vec::new(), Vec::new());
                 for _ in 0..mv {
                     let Some(&c) = self.players[p].library.last() else {
                         break;
                     };
                     self.move_to(c, Zone::Exile);
-                    if !self.def_of(c).types.land && self.def_of(c).cost.mana_value() <= mv {
+                    if self.w4fc_any(c, limit) {
                         hits.push(c);
                     } else {
                         rest.push(c);
@@ -36031,6 +36071,7 @@ impl Game {
                     for &c in &hits {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&hits, limit);
                     self.free_casts.extend(hits);
                     self.free_caster = p;
                     self.free_casts_one = true;
@@ -37018,8 +37059,9 @@ impl Game {
                     };
                     self.move_to(c, Zone::Exile);
                     total += self.def_of(c).cost.mana_value();
-                    if !self.def_of(c).types.land {
+                    if self.w4fc_any(c, FreeLimit::ANY) {
                         self.obj_mut(c).cast_free = true;
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.free_casts.push(c);
                         self.free_caster = p;
                     }
@@ -37657,6 +37699,7 @@ impl Game {
                 if let Some(&c) = self.players[p].library.last() {
                     self.move_to(c, Zone::Exile);
                     let turn = self.turn;
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     let o = self.obj_mut(c);
                     o.playable = Some((p, turn));
                     o.cast_free = true;
@@ -38436,6 +38479,7 @@ impl Game {
                     let o = self.obj_mut(copy);
                     o.card_copy = true;
                     o.cast_free = true;
+                    self.w4fc_allow(&[copy], FreeLimit::ANY);
                     self.free_casts.push(copy);
                     self.free_caster = p;
                 }
@@ -38965,12 +39009,13 @@ impl Game {
                     .hand
                     .iter()
                     .copied()
-                    .filter(|&c| !self.types_of(c).land)
+                    .filter(|&c| self.w4fc_any(c, FreeLimit::ANY))
                     .collect();
                 if !cards.is_empty() {
                     for &c in &cards {
                         self.obj_mut(c).cast_free = true;
                     }
+                    self.w4fc_allow(&cards, FreeLimit::ANY);
                     self.free_casts.extend(cards);
                     self.free_caster = p;
                     self.free_casts_from_hand = true;
@@ -39756,8 +39801,9 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
-                        let t = self.def_of(c).types;
-                        if self.obj(c).zone == Zone::Exile && (t.instant || t.sorcery) {
+                        let limit = FreeLimit::new(u32::MAX, w3c_e::W3cECards::InstantOrSorcery);
+                        if self.obj(c).zone == Zone::Exile && self.w4fc_any(c, limit) {
+                            self.w4fc_allow(&[c], limit);
                             let o = self.obj_mut(c);
                             o.playable = Some((p, turn)); // this turn
                             o.cast_free = true; // without paying its mana cost
@@ -41604,6 +41650,8 @@ impl Game {
                     .map(|(c, _)| c)
                     .collect();
                 if !ready.is_empty() || !rebounds.is_empty() {
+                    self.w4fc_allow(&ready, FreeLimit::ANY);
+                    self.w4fc_allow(&rebounds, FreeLimit::ANY);
                     for c in ready {
                         let o = self.obj_mut(c);
                         o.cast_free = true;
