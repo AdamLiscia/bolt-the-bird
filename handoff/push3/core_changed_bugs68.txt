@@ -14,3 +14,6 @@ Chromanticore	bugs68: not bestowed at instant speed through Yeva or Radagast
 # On this branch alone nothing on the table differs: `deal_damage` reads the card as it is now. With core-w4-lastknown,
 # which looks a source up by `StackItem::source_zcc`, the old one's lifelink and colors count, not the new one's.
 Dragonhawk, Fate's Tempest	bugs68: the delayed damage's source is the Dragonhawk that exiled the cards
+#
+# The log (`Game::secret_moves`, from core-w4-bugs) goes on hiding what nobody could see as its owner left the game: only
+# face-down foretold cards are revealed then (CR 702.143f). Not live before core-w4-bugs. No card plays differently.

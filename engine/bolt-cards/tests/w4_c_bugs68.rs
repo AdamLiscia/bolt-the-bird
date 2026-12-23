@@ -12,7 +12,7 @@ mod common;
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
 use bolt_core::{
-    Action, CommanderOptions, Decision, Game, Keywords, ObjId, Outcome, Pending, Step, Target, Zone,
+    Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Outcome, Pending, Step, Target, Zone,
 };
 use common::act;
 
@@ -414,4 +414,142 @@ fn dragonhawks_end_step_damage_is_from_the_one_that_exiled_the_cards() {
             assert!((1..n).all(|q| g.players[q].life == left), "each opponent");
         }
     }
+}
+
+// ---- A player leaves the game: what the log goes on hiding ----
+
+/// A four-player game with its whole event log, kept as the Python binding keeps it.
+struct Logged {
+    g: Game,
+    log: Vec<Event>,
+}
+
+impl Logged {
+    fn new() -> Logged {
+        Logged {
+            g: game_n(4),
+            log: Vec::new(),
+        }
+    }
+
+    fn act(&mut self, a: Action) {
+        self.log.extend(act(&mut self.g, a));
+    }
+
+    /// Passes (no attacks or blocks) until `done`, answering with the first of `want` that is legal.
+    fn until(&mut self, want: &[Action], done: impl Fn(&Game) -> bool) {
+        let mut guard = 0;
+        while !done(&self.g) {
+            guard += 1;
+            assert!(guard < 2000, "stuck at {:?}", self.g.pending);
+            let l = self.g.legal_actions();
+            let a = match self.g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => want.iter().copied().find(|a| l.contains(a)).unwrap_or(l[0]),
+            };
+            self.act(a);
+        }
+    }
+
+    /// Does `a`, and everything on the stack resolves.
+    fn play(&mut self, a: Action, want: &[Action]) {
+        self.act(a);
+        self.until(want, |g| {
+            g.items.is_empty() && g.triggered.is_empty() && matches!(g.pending, Pending::Priority(_))
+        });
+    }
+
+    /// Seat 0 kills seat `q`, which leaves the game with all it owns.
+    fn seat_leaves(&mut self, q: usize) {
+        self.g.players[q].life = 3;
+        let b = hand(&mut self.g, 0, "Lightning Bolt");
+        self.play(Action::Cast(b), &[at_player(q)]);
+        assert!(self.g.has_left(q));
+    }
+
+    /// Where `c` moved, and whether the log names it there.
+    fn moves(&self, c: ObjId) -> Vec<(Zone, Zone, bool)> {
+        let secret = self.g.secret_moves(&self.log);
+        let all = self.log.iter().enumerate();
+        all.filter_map(|(i, e)| match *e {
+            Event::Moved { card, from, to } if card == c => Some((from, to, !secret.contains(&i))),
+            _ => None,
+        })
+        .collect()
+    }
+}
+
+/// CR 702.143f: only face-down foretold cards are revealed as their owner leaves.
+#[test]
+fn a_card_exiled_face_down_stays_secret_as_its_owner_leaves() {
+    supported("Praetor's Grasp");
+    let mut t = Logged::new();
+    let ring = library(&mut t.g, 2, "Sol Ring");
+    let grasp = hand(&mut t.g, 0, "Praetor's Grasp");
+    t.play(Action::Cast(grasp), &[at_player(2), Action::Pick(ring)]);
+    let there = (Zone::Library, Zone::Exile, false);
+    assert_eq!(t.moves(ring), [there]);
+    t.seat_leaves(2);
+    let left = (Zone::Exile, Zone::Left, false);
+    assert_eq!(t.moves(ring), [there, left]);
+    // And later on.
+    t.until(&[], |g| g.turn == 5);
+    assert_eq!(t.moves(ring), [there, left]);
+}
+
+#[test]
+fn a_card_back_in_hand_stays_secret_as_its_owner_leaves() {
+    supported("Apple of Eden, Isu Relic");
+    let mut t = Logged::new();
+    let ring = hand(&mut t.g, 2, "Sol Ring");
+    let apple = put(&mut t.g, 0, "Apple of Eden, Isu Relic");
+    t.play(Action::Activate(apple, 0), &[at_player(2)]);
+    assert_eq!(zone(&t.g, ring), Zone::Exile);
+    t.until(&[], |g| zone(g, ring) == Zone::Hand);
+    // It's back at the end of a turn: the next main phase of seat 0 without a discard of it.
+    t.until(&[], |g| g.pending == Pending::Priority(0));
+    assert_eq!(zone(&t.g, ring), Zone::Hand);
+    t.seat_leaves(2);
+    let moves = t.moves(ring);
+    assert_eq!(moves.last(), Some(&(Zone::Hand, Zone::Left, true)));
+    assert!(moves[..2].iter().all(|m| !m.2), "{moves:?}");
+}
+
+#[test]
+fn a_foretold_card_is_revealed_as_its_owner_leaves() {
+    supported("Behold the Multiverse");
+    let mut t = Logged::new();
+    let c = hand(&mut t.g, 1, "Behold the Multiverse");
+    t.until(&[], |g| {
+        (g.turn, g.step, g.pending) == (4, Step::Main1, Pending::Priority(1))
+    });
+    t.play(Action::Activate(c, 0), &[]);
+    assert_eq!(t.moves(c), [(Zone::Hand, Zone::Exile, false)]);
+    t.until(&[], |g| g.pending == Pending::Priority(0));
+    t.seat_leaves(1);
+    let shown = [(Zone::Hand, Zone::Exile, true), (Zone::Exile, Zone::Left, true)];
+    assert_eq!(t.moves(c), shown);
+    // Still, once foretold cards that left are forgotten.
+    t.until(&[], |g| g.turn == 6);
+    assert_eq!(t.moves(c), shown);
+}
+
+#[test]
+fn a_card_that_was_cast_since_is_public_as_its_owner_leaves() {
+    let mut t = Logged::new();
+    let c = hand(&mut t.g, 1, "Behold the Multiverse");
+    t.until(&[], |g| {
+        (g.turn, g.step, g.pending) == (4, Step::Main1, Pending::Priority(1))
+    });
+    t.play(Action::Activate(c, 0), &[]);
+    t.until(&[], |g| {
+        (g.turn, g.step, g.pending) == (8, Step::Main1, Pending::Priority(1))
+    });
+    t.play(Action::Cast(c), &[]);
+    assert_eq!(zone(&t.g, c), Zone::Graveyard);
+    t.until(&[], |g| g.pending == Pending::Priority(0));
+    t.seat_leaves(1);
+    assert!(t.moves(c).iter().all(|m| m.2));
 }

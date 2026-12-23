@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs68: what stays secret of a player who left: game/w4c_bugs68.rs.
+mod w4c_bugs68;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3651,6 +3653,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4, lane bugs: who may look at cards exiled face down (game/w4c_bugs.rs).
     pub w4bugs: w4c_bugs::W4BugsState,
+    /// Push 4, lane bugs68: cards that left the game unseen (game/w4c_bugs68.rs).
+    pub w4c_bugs68: w4c_bugs68::W4cBugs68State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4165,6 +4169,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4bugs: w4c_bugs::W4BugsState::default(),
+            w4c_bugs68: w4c_bugs68::W4cBugs68State::default(),
         }
     }
 

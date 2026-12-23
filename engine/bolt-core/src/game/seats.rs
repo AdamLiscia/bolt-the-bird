@@ -356,6 +356,7 @@ impl Game {
             })
             .collect();
         for x in owned {
+            self.w4c_bugs68_leaving(x);
             self.move_to(x, Zone::Left);
         }
         if let Some(c) = self.combat.as_mut() {

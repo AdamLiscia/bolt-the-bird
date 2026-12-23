@@ -62,7 +62,7 @@ impl Game {
 
     /// The moves in `log` (every event of the game so far, oldest first) that can't be named: into
     /// or out of exile face down, of a card that hasn't been public since (it's still there, or in a
-    /// hand or library). Indices into `log`, last first.
+    /// hand or library, or it left the game from there with its owner). Indices into `log`, last first.
     pub fn secret_moves(&self, log: &[Event]) -> Vec<usize> {
         let known = &self.w4bugs.face_down;
         let mut out = Vec::new();
@@ -88,6 +88,7 @@ impl Game {
             let unseen = match self.obj(card).zone {
                 Zone::Hand | Zone::Library => true,
                 Zone::Exile => self.exiled_face_down(card),
+                Zone::Left => self.w4c_bugs68_left_unseen(card), // game/w4c_bugs68.rs
                 _ => false,
             };
             let was = |zone: Zone, zcc: u32| {
