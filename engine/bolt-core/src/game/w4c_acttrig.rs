@@ -41,15 +41,17 @@
 //!   offered. It doesn't count as a search, so River Song misses one the player would have paid for.
 //! - A creature that left before it would explore doesn't (`Effect::Explore` needs it there), so
 //!   Merfolk Cave-Diver and Nicanzil don't trigger, though by their rulings it still explores.
-//! - A source that left and came back is a new object (CR 400.7), but the shared `CountersSelf`,
-//!   `PumpSelf`, `GrantSelf` and `BounceSelf` only check that it's on the battlefield. So the new one
-//!   gets the counter, the bonus or the bounce of an ability the old one had: River Song, Thoughtbound
-//!   Phantasm, Mirko, Dimir Spybug, Nicanzil, Merfolk Cave-Diver, Clockwork Droid and Disinformation
-//!   Campaign, like many cards outside this lane.
 //! - The token of a copy that left (Watchful Radstag, Copy Catchers) keeps the exceptions lane C's copy
 //!   effects made, but not those other lanes keep as flags (Phyrexian Metamorph's "it's an artifact").
 //!   Only the last departure is remembered: a copy that left, came back and left again before its
 //!   trigger resolves gives a token of its own card or of what it was the second time.
+//!
+//! # Merge after or together with lane bugs60 (63a97f09)
+//! A source that left and came back is a new object (CR 400.7), which gets nothing from an ability the
+//! old one had. For the shared `CountersSelf`, `PumpSelf`, `GrantSelf` and `BounceSelf` that check is in
+//! core-w4-bugs60, not here: River Song, Thoughtbound Phantasm, Mirko, Dimir Spybug, Nicanzil, Merfolk
+//! Cave-Diver, Clockwork Droid and Disinformation Campaign need it. No card of this lane returns itself
+//! and then acts, so none has to call `w4bugs16_source_moved`.
 //!
 //! Every hook does nothing unless a card with one of these pieces is in the game
 //! ([`W4cActtrigState::on`]), so every other game runs exactly as before.
