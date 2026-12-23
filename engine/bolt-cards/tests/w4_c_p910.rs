@@ -2376,3 +2376,140 @@ fn gaeas_blessing_from_the_library() {
     });
     assert_eq!(zone(&g, b), Zone::Graveyard);
 }
+
+#[test]
+fn gaeas_blessing_with_no_legal_cards_still_shuffles() {
+    // Ruling (2018-04-27): "If Gaea's Blessing has no legal target cards in a graveyard, either
+    // because its targets became illegal or because you didn't choose any, the target player shuffles
+    // their library." (None chosen: `gaeas_blessing_shuffles_one_players_cards`.)
+    let mut g = game_n(4);
+    let cards = ["Sol Ring", "Shock"].map(|n| graveyard(&mut g, 2, n));
+    let kept = graveyard(&mut g, 2, "Opt");
+    let n = hand_size(&g, 0);
+    let library = g.players[2].library.clone();
+    bless(&mut g, 2, &cards);
+    for c in cards {
+        ooze(&mut g, 2, c);
+    }
+    assert_eq!(g.players[2].library, library);
+    run(&mut g, first);
+    assert_eq!(cards.map(|c| zone(&g, c)), [Zone::Exile; 2]);
+    assert_eq!(zone(&g, kept), Zone::Graveyard, "it wasn't a target");
+    assert_eq!(g.players[2].library.len(), library.len());
+    assert_ne!(g.players[2].library, library, "shuffled");
+    assert_eq!(hand_size(&g, 0), n + 1);
+}
+
+#[test]
+fn gaeas_blessing_with_an_illegal_player() {
+    // Seat 2 gains hexproof in response: its card is still a legal target, but an illegal player does
+    // nothing (CR 608.2b), so nothing is shuffled. You still draw.
+    let mut g = game_n(4);
+    let card = graveyard(&mut g, 2, "Sol Ring");
+    let n = hand_size(&g, 0);
+    let library = g.players[2].library.clone();
+    bless(&mut g, 2, &[card]);
+    put(&mut g, 2, "Crystal Barricade");
+    run(&mut g, first);
+    assert_eq!(zone(&g, card), Zone::Graveyard);
+    assert_eq!(g.players[2].library, library, "not shuffled");
+    assert_eq!(hand_size(&g, 0), n + 1);
+}
+
+#[test]
+fn gaeas_blessing_milled_among_other_cards() {
+    // Ruling (2018-04-27): "If an effect puts multiple cards from your library into your graveyard at
+    // once, put all of those cards there before Gaea's Blessing shuffles your graveyard into your
+    // library."
+    let mut g = game_n(4);
+    let [below, b, above] = ["Shock", "Gaea's Blessing", "Opt"].map(|n| g.add_card(2, cid(n), Zone::Library));
+    let library = g.players[2].library.len();
+    let t = hand(&mut g, 0, "Traumatize");
+    act(&mut g, Action::Cast(t));
+    act(&mut g, Action::Target(Target::Player(2)));
+    while zone(&g, t) == Zone::Stack {
+        act(&mut g, Action::PassPriority);
+    }
+    // The ability waits on the stack with every milled card in the graveyard.
+    assert_eq!(g.items.len(), 1);
+    assert_eq!([below, b, above].map(|c| zone(&g, c)), [Zone::Graveyard; 3]);
+    assert_eq!(g.players[2].graveyard.len(), library / 2);
+    run(&mut g, first);
+    assert_eq!([below, b, above].map(|c| zone(&g, c)), [Zone::Library; 3]);
+    assert!(g.players[2].graveyard.is_empty());
+    assert_eq!(g.players[2].library.len(), library);
+}
+
+/// The activated abilities of `c` that can be activated now.
+fn abilities(g: &Game, c: ObjId) -> Vec<Action> {
+    let of_c = |a: &Action| matches!(*a, Action::Activate(x, _) if x == c);
+    g.legal_actions().into_iter().filter(of_c).collect()
+}
+
+#[test]
+fn ghost_ark_repair_barge() {
+    let mut g = game_n(4);
+    let ark = put(&mut g, 0, "Ghost Ark");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let memnite = graveyard(&mut g, 0, "Memnite");
+    let thopter = graveyard(&mut g, 0, "Ornithopter");
+    // Not artifact creature cards: an artifact, a creature and a Vehicle.
+    let others = ["Sol Ring", "Grizzly Bears", "Smuggler's Copter"].map(|n| graveyard(&mut g, 0, n));
+    assert!(abilities(&g, memnite).is_empty(), "not crewed yet");
+    act(&mut g, Action::ActivateWith(ark, 0, bears));
+    assert!(g.obj(bears).tapped);
+    run(&mut g, first);
+    assert!(g.types_of(ark).creature && g.keywords(ark).has(Keywords::FLYING));
+    assert_eq!(pt(&g, ark), (3, 3));
+    let late = graveyard(&mut g, 0, "Memnite");
+    for c in [memnite, thopter] {
+        assert_eq!(abilities(&g, c).len(), 1, "each of them");
+    }
+    for c in others.into_iter().chain([late]) {
+        assert!(abilities(&g, c).is_empty(), "{}", g.def_of(c).name);
+    }
+    let tapped = tapped_lands(&g, 0);
+    let a = abilities(&g, memnite)[0];
+    act(&mut g, a);
+    assert_eq!(tapped_lands(&g, 0), tapped + 3);
+    run(&mut g, first);
+    assert_eq!(zone(&g, memnite), Zone::Battlefield);
+    assert!(g.keywords(memnite).has(Keywords::HASTE));
+    assert_eq!(zone(&g, thopter), Zone::Graveyard);
+    // The unearthed card is exiled at the next end step; the others lose unearth with the turn.
+    turn_of(&mut g, 7, 0);
+    assert_eq!(zone(&g, memnite), Zone::Exile);
+    assert!(abilities(&g, thopter).is_empty());
+}
+
+#[test]
+fn ghost_ark_crewed_on_another_turn_or_not_at_all() {
+    // Crewed on seat 2's turn: unearth is only as a sorcery, and seat 2's own card gains nothing.
+    let mut g = game_n(4);
+    let ark = put(&mut g, 0, "Ghost Ark");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let memnite = graveyard(&mut g, 0, "Memnite");
+    let theirs = graveyard(&mut g, 2, "Memnite");
+    turn_of(&mut g, 5, 2);
+    priority(&mut g, 0);
+    act(&mut g, Action::ActivateWith(ark, 0, bears));
+    run(&mut g, first);
+    assert!(g.types_of(ark).creature);
+    assert_eq!(g.pending, Pending::Priority(2));
+    assert!(abilities(&g, theirs).is_empty());
+    priority(&mut g, 0);
+    assert!(abilities(&g, memnite).is_empty());
+    // Crewing another Vehicle isn't crewing the Ark.
+    let mut g = game_n(4);
+    put(&mut g, 0, "Ghost Ark");
+    let copter = put(&mut g, 0, "Smuggler's Copter");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let memnite = graveyard(&mut g, 0, "Memnite");
+    let crew = (0..g.def_of(copter).activated.len())
+        .find(|&n| g.def_of(copter).activated[n].crew > 0)
+        .unwrap();
+    act(&mut g, Action::ActivateWith(copter, crew, bears));
+    run(&mut g, first);
+    assert!(g.types_of(copter).creature);
+    assert!(abilities(&g, memnite).is_empty());
+}

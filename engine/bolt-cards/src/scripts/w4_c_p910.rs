@@ -4,8 +4,9 @@
 
 use super::*;
 use bolt_core::{
-    LpPaEffect, LpPbEffect, LpPdEffect, LpUEffect, W4cP910At as P9At, W4cP910Condition,
-    W4cP910Effect as P9Effect, W4cP910What as P9What, W4cP910When as P9When,
+    LpPaEffect, LpPbEffect, LpPdEffect, LpUEffect, W3cECards, W3cEEffect, W3cEGrant, W3cEGranted,
+    W4cP910At as P9At, W4cP910Condition, W4cP910Effect as P9Effect, W4cP910What as P9What,
+    W4cP910When as P9When,
 };
 
 const fn p9(when: P9When) -> When {
@@ -813,6 +814,22 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, p9(P9When::ThisMilled), vec![], vec![Effect::OwnerShufflesGraveyardIntoLibrary]);
             },
         ),
+        "Ghost Ark" => s(
+            &[
+                "Repair Barge — Whenever this Vehicle becomes crewed, each artifact creature card in your graveyard gains unearth {3} until end of turn.",
+                "Crew 2",
+            ],
+            |d, _| {
+                let unearth = W3cEGranted::Unearth(ManaCost::parse("{3}").expect("cost"));
+                let grant = W3cEEffect::GrantYourGraveyard {
+                    cards: W3cECards::ArtifactCreature,
+                    grant: W3cEGrant::Ability(unearth),
+                };
+                on(d, p9(P9When::ThisBecomesCrewed), vec![], vec![Effect::LaneW3cE(grant)]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 2;
+            },
+        ),
         _ => None,
     }
 }
@@ -884,4 +901,5 @@ pub const W4_C_P910_SCRIPTED: &[&str] = &[
     "Skyboon Evangelist",
     "Heiko Yamazaki, the General",
     "Gaea's Blessing",
+    "Ghost Ark",
 ];
