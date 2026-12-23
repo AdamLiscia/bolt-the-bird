@@ -7,7 +7,8 @@
 //!   then it all goes at the same time (CR 101.4, `Game::w4bugs18_leave_together`).
 //! - [`W4cGaps2Ext::exiles_dying_for_counters`]: Ravenous Slime's replacement effect.
 //!
-//! Every question is a `Decision::LpPbAsk` with `LpPbWhy::W4cGaps2`, answered with `Pick` or `No`.
+//! Every question is a `Decision::LpPbAsk` with `LpPbWhy::W4cGaps2`, answered with `Pick` or `No` (`No`
+//! too if there's nothing left to pick).
 //! [`W4cGaps2State::on`] is set by the first card definition that uses the lane: without one, no hook
 //! here runs.
 
@@ -142,18 +143,27 @@ impl Game {
 
     pub(super) fn w4cg2_legal(&self, p: PlayerId, k: W4cGaps2Ask) -> Vec<Action> {
         let picks = |v: Vec<ObjId>| v.into_iter().map(Action::Pick);
-        match k {
+        let v: Vec<Action> = match k {
             W4cGaps2Ask::Sacrifice => {
                 let types = self.w4cg2.sacrifice.as_ref().map_or(0, |s| s.types);
                 picks(self.w4cg2_sacrificeable(p, types)).collect()
             }
             W4cGaps2Ask::UntapLand(_) => picks(self.w4cg2_tapped_lands()).chain([Action::No]).collect(),
             W4cGaps2Ask::Reincarnate(owner) => picks(self.w4cg2_creature_cards(owner)).collect(),
+        };
+        if v.is_empty() {
+            return vec![Action::No]; // they left with a player who conceded (CR 800.4a, 609.3)
         }
+        v
     }
 
     pub(super) fn w4cg2_decide(&mut self, source: ObjId, p: PlayerId, k: W4cGaps2Ask, a: Action) {
-        let Action::Pick(x) = a else { return };
+        let Action::Pick(x) = a else {
+            if k == W4cGaps2Ask::Sacrifice {
+                self.w4cg2_sacrifice_next(); // nothing left to sacrifice: the others still do
+            }
+            return;
+        };
         match k {
             W4cGaps2Ask::Sacrifice => {
                 if let Some(s) = self.w4cg2.sacrifice.as_mut() {
