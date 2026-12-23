@@ -9919,6 +9919,7 @@ impl Game {
                 };
                 let l = l * self.doubling(self.obj(id).controller);
                 let l = self.vorinclex_scale(self.obj(id).controller, l); // lane T: Vorinclex
+                let l = l + self.w4c2_copied_own(id).0; // Dominion Saboteur (game/w4c_c2.rs)
                 self.obj_mut(id).loyalty = l; // CR 306.5b
                 let controller = self.obj(id).controller;
                 self.counters_placed(controller, l);
@@ -10128,6 +10129,7 @@ impl Game {
                 let n = self
                     .vorinclex_scale(controller, def.vanishing as i32)
                     .clamp(0, 255) as u8; // lane T
+                let n = n.saturating_add(self.w4c2_copied_own(id).1); // game/w4c_c2.rs
                 self.obj_mut(id).time_counters = n; // CR 702.63a
                 self.counters_placed(controller, n as i32);
             }
@@ -21452,7 +21454,7 @@ impl Game {
                 self.grpc.finale_copies = !self.pending_copies.is_empty();
                 return self.put_pending_copies(c.then);
             }
-            if self.w4c2.on && self.w4c2_more_copies() {
+            if self.w4c2_more_copies() {
                 return self.put_pending_copies(c.then); // the next one's targets (game/w4c_c2.rs)
             }
             self.give_priority(c.then);
@@ -21997,10 +21999,9 @@ impl Game {
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
-        let r = if self.w4c2.on { self.w4c2_resolved(r) } else { r }; // game/w4c_c2.rs
         let source = r.item.source;
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
-        if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
+        if r.item.kind == StackKind::SpellCopy && r.acts && self.w4c2_permanent_spell(&r.item) {
             let def = self.obj(source).def;
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;
@@ -22293,12 +22294,10 @@ impl Game {
             if copy.kind == StackKind::SpellCopy && self.def_of(copy.source).zones.cant_be_copied {
                 continue;
             }
-            if self.w4c2.on {
-                match self.w4c2_place(&copy) {
-                    w4c_c2::Placed::Asked => return, // game/w4c_c2.rs
-                    w4c_c2::Placed::Done => continue,
-                    w4c_c2::Placed::AsUsual => {}
-                }
+            match self.w4c2_place(&copy) {
+                w4c_c2::Placed::Asked => return, // game/w4c_c2.rs
+                w4c_c2::Placed::Done => continue,
+                w4c_c2::Placed::AsUsual => {}
             }
             let d = self.def_of(copy.source);
             // An ability's copy (Lithoform Engine) chooses new targets too, unless a slot is the
@@ -39652,7 +39651,7 @@ impl Game {
             Some(Condition::LpPdEnchantedPlayersTurn) => {
                 self.obj(source).enchanted_player == Some(self.active)
             }
-            Some(Condition::W4cC2SourceWasTapped) => self.w4c2_was_tapped(source), // game/w4c_c2.rs
+            Some(Condition::W4cC2SourceWasTapped) => true, // `mppa_condition_ok`: it knows which object
             Some(Condition::W3cC(c)) => self.w3cc_condition(*c, controller, source),
             Some(Condition::W3cG(c)) => self.w3cg_condition(*c, controller, source), // game/w3c_g.rs
             // Pool-grow round 12 (lane PD): Temple of the Dead, Oversold Cemetery.

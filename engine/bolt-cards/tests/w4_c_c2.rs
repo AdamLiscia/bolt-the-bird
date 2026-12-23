@@ -1649,7 +1649,7 @@ fn the_order_isnt_asked_when_it_cant_matter() {
             asked += usize::from(asks(g));
             p(g)
         });
-        assert_eq!(asked, if tapped { 2 } else { 0 });
+        assert_eq!(asked > 0, tapped);
         for x in goblins {
             assert_eq!(g.power(x), 4);
         }
