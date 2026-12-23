@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::LpPbEffect;
+use bolt_core::{LpPbEffect, W4cP910Effect};
 
 const FLIER: Filter = Filter {
     creature_needs_flying: true,
@@ -110,6 +110,18 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].tap_named_includes_source = true;
             },
         ),
+        // As Gaea's Blessing (w4_c_p910). "Any number": 30 slots, as Ureni's (tdm_c).
+        "Loaming Shaman" => s(
+            &["When this creature enters, target player shuffles any number of target cards from their graveyard into their library."],
+            |d, _| {
+                let theirs = Filter { w4c_p910_first_targets_graveyard: true, ..graveyard_cards(false, Controller::Any) };
+                let mut targets = vec![theirs; 31];
+                targets[0] = Filter::PLAYER;
+                let mut a = Ability::new(targets, vec![Effect::LaneW4cP910(W4cP910Effect::ShufflesTargetsIntoLibrary)]);
+                a.min_targets = Some(1); // the player
+                d.triggers.push(Trigger { when: When::Enters, ability: a });
+            },
+        ),
         _ => None,
     }
 }
@@ -122,4 +134,5 @@ pub const W4_C_SET1_SCRIPTED: &[&str] = &[
     "Cloudshredder Sliver",
     "Continue?",
     "Mothdust Changeling",
+    "Loaming Shaman",
 ];

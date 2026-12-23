@@ -579,3 +579,80 @@ fn mothdust_changeling_taps_any_of_your_creatures_even_itself() {
     turn_of(&mut g, 4, 1);
     assert!(!g.keywords(moth).has(Keywords::FLYING), "until end of turn");
 }
+
+/// Casts a Loaming Shaman for seat 0 and aims its trigger at seat `q` and `cards`; the trigger is on
+/// the stack.
+fn loam(g: &mut Game, q: usize, cards: &[ObjId]) {
+    let s = hand(g, 0, "Loaming Shaman");
+    act(g, Action::Cast(s));
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        guard += 1;
+        assert!(guard < 50, "stuck at {:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+    assert!(object_targets(g).is_empty(), "the player first");
+    act(g, Action::Target(Target::Player(q)));
+    for &c in cards {
+        act(g, Action::Target(obj(c)));
+    }
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(g, Action::No);
+    }
+}
+
+#[test]
+fn loaming_shaman_shuffles_any_number_of_one_players_cards() {
+    let mut g = multi(4);
+    let theirs: Vec<ObjId> = (0..15).map(|_| graveyard(&mut g, 2, "Grizzly Bears")).collect();
+    let mine = graveyard(&mut g, 0, "Grizzly Bears");
+    let other = graveyard(&mut g, 1, "Grizzly Bears");
+    let library = g.players[2].library.len();
+    let mut start = g.clone();
+    loam(&mut g, 2, &theirs[..13]);
+    run(&mut g, first);
+    for (i, &c) in theirs.iter().enumerate() {
+        let to = if i < 13 { Zone::Library } else { Zone::Graveyard };
+        assert_eq!(g.obj(c).zone, to, "{i}");
+    }
+    assert_eq!(g.players[2].library.len(), library + 13);
+    assert!([mine, other].iter().all(|&c| g.obj(c).zone == Zone::Graveyard));
+
+    // Only that player's cards can be chosen.
+    let g = &mut start;
+    let s = hand(g, 0, "Loaming Shaman");
+    act(g, Action::Cast(s));
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(g, Action::PassPriority);
+    }
+    act(g, Action::Target(Target::Player(2)));
+    let offered = object_targets(g);
+    assert!(theirs.iter().all(|c| offered.contains(c)));
+    assert!(!offered.contains(&mine) && !offered.contains(&other));
+}
+
+/// Rulings: with no card chosen the player just shuffles; an illegal player means no effect.
+#[test]
+fn loaming_shaman_with_no_cards_or_no_player() {
+    let mut g = multi(4);
+    let card = graveyard(&mut g, 2, "Grizzly Bears");
+    let before = g.players[2].library.clone();
+    loam(&mut g, 2, &[]);
+    run(&mut g, first);
+    assert_eq!(g.obj(card).zone, Zone::Graveyard);
+    let after = g.players[2].library.clone();
+    assert_eq!(after.len(), before.len());
+    assert_ne!(after, before, "shuffled");
+
+    let mut g = multi(4);
+    let card = graveyard(&mut g, 2, "Grizzly Bears");
+    loam(&mut g, 2, &[card]);
+    g.players[2].life = 3;
+    untap_basics(&mut g);
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(bolt));
+    act(&mut g, Action::Target(Target::Player(2)));
+    run(&mut g, first);
+    assert!(g.has_left(2));
+    assert_ne!(g.obj(card).zone, Zone::Library);
+}
