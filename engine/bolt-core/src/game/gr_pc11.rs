@@ -73,6 +73,7 @@ impl Game {
                         o.stash = true; // "mana of any type can be spent" (`Game::spell_cost`)
                         let zcc = o.zcc;
                         self.grpc.apple.push((c, zcc, src, p));
+                        self.w4bugs_exiled_face_down(c, Some(p), None);
                     }
                 }
                 // "At the beginning of the next end step" (CR 603.7): its trigger 1, put on the
@@ -386,6 +387,7 @@ impl Game {
                         // As Apple of Eden's, "face down" only hides it (not a 2/2 face-down card).
                         self.w4fc_allow(&[c], FreeLimit::ANY);
                         self.obj_mut(c).playable = Some((p, u32::MAX)); // "for as long as it remains exiled"
+                        self.w4bugs_exiled_face_down(c, Some(p), None);
                     }
                 }
                 self.shuffle_library(q);
@@ -497,7 +499,7 @@ impl Game {
     /// alternative-mode payments in `Game::cast_now`).
     pub(super) fn grpc11_cost(&self, c: ObjId, mode: CastMode, cost: ManaCost) -> ManaCost {
         match self.def_of(c).gr_pc.life_or_generic {
-            Some(_) if mode.alt => self.def_of(c).cost,
+            Some(_) if mode.alt => self.w4bugs_granted_cost(c, mode).unwrap_or(self.def_of(c).cost),
             Some((_, n)) => ManaCost {
                 generic: cost.generic.saturating_add(n),
                 ..cost

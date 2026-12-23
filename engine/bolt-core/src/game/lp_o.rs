@@ -135,6 +135,7 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if let Some(c) = self.combat.as_mut() {
                         c.attackers.retain(|&a| a != id);
+                        c.w4bugs_removed(id);
                         c.blocks.retain(|&(b, a)| a != id && b != id);
                         c.at_planeswalker.retain(|&(a, _)| a != id);
                     }
@@ -656,7 +657,7 @@ impl Game {
             let in_combat = self
                 .combat
                 .as_ref()
-                .is_some_and(|c| c.attackers.contains(&x) || c.blocks.iter().any(|&(b, _)| b == x));
+                .is_some_and(|c| c.attackers.contains(&x) || c.is_blocking(x));
             if !in_combat {
                 return false;
             }

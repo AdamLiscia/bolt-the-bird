@@ -2529,7 +2529,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "Mai, Scornful Striker" => s(&["Whenever a player casts a noncreature spell, they lose 2 life."], |d, _| {
             on(d, When::YouCastNoncreature, vec![], vec![Effect::LoseLife { who: Who::You, n: 2 }]);
-            on(d, When::OpponentCastsNoncreature, vec![], vec![Effect::LoseLife { who: Who::EachOpponent, n: 2 }]);
+            on(d, When::OpponentCastsNoncreature, vec![], vec![Effect::LoseLife { who: Who::ThatPlayer, n: 2 }]);
         }),
         "Kambal, Consul of Allocation" => s(
             &["Whenever an opponent casts a noncreature spell, that player loses 2 life and you gain 2 life."],

@@ -325,10 +325,13 @@ impl Game {
             let def = self.def_of(c);
             let timing =
                 sorcery_timing || flash_all || def.types.instant || def.keywords.has(Keywords::FLASH);
+            if (def.types.instant || def.types.sorcery) && !def.modes.is_empty() && timing {
+                self.w4bugs_modal_graveyard_actions(p, c, v);
+            }
             if (def.types.instant || def.types.sorcery)
                 && def.modes.is_empty()
                 && timing
-                && self.mode_affordable(p, c, CastMode::default())
+                && self.w4b35_affordable(p, c)
                 && def
                     .spell
                     .as_ref()
@@ -355,7 +358,7 @@ impl Game {
             if def.types.creature
                 && def.subtypes.iter().any(|s| s == "Dragon")
                 && timing
-                && self.mode_affordable(p, c, CastMode::default())
+                && self.w4b35_affordable(p, c)
             {
                 v.push(Action::CastFromGraveyardAs(c, RIVAZ_CAST));
             }
@@ -376,9 +379,12 @@ impl Game {
     /// "When this creature dies, exile it."
     pub(super) fn lppa_rivaz_cast(&mut self, p: PlayerId, c: ObjId) {
         self.lppa.rivaz_turn[p] = self.turn;
-        let rivaz = self.lppa_rivaz_of(p);
-        self.cast(p, c, CastMode::default());
-        if let (Some(r), Zone::Stack) = (rivaz, self.obj(c).zone) {
+        self.w4b35_cast(p, c, RIVAZ_CAST, CastMode::default()); // then `lppa_rivaz_note`
+    }
+
+    /// The spell `c` cast with Rivaz's permission is on the stack.
+    pub(super) fn lppa_rivaz_note(&mut self, p: PlayerId, c: ObjId) {
+        if let Some(r) = self.lppa_rivaz_of(p) {
             let zcc = self.obj(c).zcc;
             self.lppa.rivaz_cast.push((c, zcc, r));
         }
@@ -388,7 +394,7 @@ impl Game {
     pub(super) fn lppa_kess_cast(&mut self, p: PlayerId, c: ObjId) {
         self.lppa.kess_turn[p] = self.turn;
         self.lppa.kess_cast.push(c);
-        self.cast(p, c, CastMode::default());
+        self.w4b35_cast(p, c, KESS_CAST, CastMode::default());
     }
 
     /// Rivaz: a creature cast with its permission left the battlefield; if it died, its granted
@@ -1151,6 +1157,7 @@ impl Game {
                     return;
                 }
                 self.move_to(c, Zone::Exile);
+                self.w4bugs_exiled_face_down(c, Some(p), None);
                 self.shuffle_library(p);
                 let limit = FreeLimit::new(mv, w3c_e::W3cECards::Any);
                 let castable = item.extra.is_some() && self.w4fc_any(c, limit);
@@ -1451,7 +1458,7 @@ impl Game {
             }
             LpPaEffect::DamageWhatExtraAttacks(n) => {
                 if let Some(a) = item.extra {
-                    if let Some(t) = self.lppa_attacked_by(a) {
+                    if let Some(t) = self.lppa_attacked_by(a).or_else(|| self.w4bugs_was_attacking(a)) {
                         self.deal_damage(src, t, n);
                     }
                 }
@@ -2105,7 +2112,7 @@ impl Game {
         self.combat.as_ref().is_some_and(|k| {
             k.blocks
                 .iter()
-                .any(|&(b, a)| (b == c && of(a)) || (a == c && of(b)))
+                .any(|&(b, a)| k.w4bugs_blocks_now(b, a) && ((b == c && of(a)) || (a == c && of(b))))
         })
     }
 
@@ -4103,13 +4110,14 @@ impl Game {
                         extra: Some(a),
                         ..Game::casting(x, k)
                     });
+                    self.w4bugs_note_attacking(a);
                 }
             }
         }
     }
 
     /// The player or planeswalker attacker `a` is attacking.
-    fn lppa_attacked_by(&self, a: ObjId) -> Option<Target> {
+    pub(super) fn lppa_attacked_by(&self, a: ObjId) -> Option<Target> {
         let c = self.combat.as_ref()?;
         if !c.attackers.contains(&a) {
             return None;

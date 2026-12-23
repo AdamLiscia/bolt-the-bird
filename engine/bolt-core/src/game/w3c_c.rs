@@ -416,8 +416,8 @@ impl Game {
     ) -> Vec<ObjId> {
         let (def, form) = self.w3cc_copy_of(of, lki, false, rider, pt);
         let o = self.obj(of);
-        // CR 707.8a: a token copying a transformed permanent enters with its back face up.
-        let back = o.zone == Zone::Battlefield && o.transformed && !self.defs[def].modal_back;
+        // CR 707.8a: a token copying a double-faced permanent, modal or not, with its back face up enters with its back face up.
+        let back = o.zone == Zone::Battlefield && o.transformed;
         let (sacrifice, upkeep) = (
             o.zone == Zone::Battlefield && o.sacrifice_when_targeted == Some(o.zcc),
             o.zone == Zone::Battlefield && o.upkeep_copy_token == Some(o.zcc),
@@ -910,7 +910,7 @@ impl Game {
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.push(id);
                 }
-                if self.multi_combat_now() {
+                if self.multi_combat_now() || self.n_players() == 2 {
                     // Asked one token at a time, right after this effect.
                     if let Some(r) = self.resolving.as_mut() {
                         r.remaining
@@ -1776,7 +1776,7 @@ impl Game {
                     self.w3cc_tokens(item, legal, each);
                 }
             }
-            W3cCEffect::ChooseAttacked(id) => self.mppd_choose_attacked(id),
+            W3cCEffect::ChooseAttacked(id) => self.w4bugs_choose_attacked(id), // game/w4c_bugs.rs
             W3cCEffect::Become {
                 who,
                 of,

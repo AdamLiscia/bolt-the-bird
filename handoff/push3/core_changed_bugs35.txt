@@ -1,0 +1,40 @@
+# Cards push 4, core lane bugs35: live cards whose behaviour changes.
+# 1. Modal double-faced cards by layout (CR 712.8b): the back can be cast from hand for its own cost, and on the
+# battlefield it has its own mana value (CR 202.3b), not the front's.
+Peter Parker // Amazing Spider-Man	bugs35: back face castable, own mana value
+Jennifer Walters // The Sensational She-Hulk	bugs35: back face castable, own mana value
+King T'Challa // Black Panther, Hope Enduring	bugs35: back face castable, own mana value
+# A token copy of any modal double-faced permanent whose back face is up now has its back face up (CR 707.8a);
+# it had its front up before.
+# 2. A spell cast with another card's permission has its own additional costs, and may be kicked (CR 118.8, 601.2b,
+# 601.2f). Before, they weren't charged. Only spells that have an additional cost or kicker play differently.
+Muldrotha, the Gravetide	bugs35: spells cast with it pay their additional costs
+Karador, Ghost Chieftain	bugs35: spells cast with it pay their additional costs
+Kess, Dissident Mage	bugs35: spells cast with it pay their additional costs
+Yawgmoth's Will	bugs35: spells cast with it pay their additional costs
+Underworld Breach	bugs35: spells cast with it pay their additional costs
+Dawnhand Dissident	bugs35: spells cast with it pay their additional costs
+Serra Paragon	bugs35: spells cast with it pay their additional costs
+Rivaz of the Claw	bugs35: spells cast with it pay their additional costs
+Tarrian's Journal // The Tomb of Aclazotz	bugs35: spells cast with it pay their additional costs
+# 3. A Treasure (or anything sacrificed for its own mana) sacrificed as a spell's additional cost no longer pays
+# mana for that spell as well (CR 601.2g, 601.2h). Such a cast isn't offered unless other mana pays.
+@text	As an additional cost to cast this spell, (you may )?sacrifice	bugs35: a Treasure sacrificed as the cost makes no mana for it
+@text	(Casualty|Bargain|has casualty)	bugs35: a Treasure sacrificed as the cost makes no mana for it
+# 4. "X target ...": with X 0 a spell has no targets (it took one); X can't exceed the legal targets. Comet Storm:
+# as many targets as kicks need (it stopped at eight), and no more kicks than other targets.
+Meteor Blast	bugs35: X targets exactly
+Distorting Wake	bugs35: X targets exactly
+Dregs of Sorrow	bugs35: X targets exactly
+Hour of Eternity	bugs35: X targets exactly
+Dominion Infiltration	bugs35: X targets exactly
+Entreat the Dead	bugs35: X targets exactly
+Change of Plans	bugs35: X targets exactly
+Hide on the Ceiling	bugs35: X targets exactly
+Firestorm	bugs35: X targets exactly
+Open into Wonder	bugs35: X targets exactly
+Back in Town	bugs35: X targets exactly
+Comet Storm	bugs35: kicks and targets
+# Casualty for {X} and modal spells too; only the caster loses life.
+Silverquill, the Disputant	bugs35: casualty for {X} and modal spells
+Mai, Scornful Striker	bugs35: only the caster loses 2 life (3 or more players)

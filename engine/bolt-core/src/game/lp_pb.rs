@@ -295,11 +295,13 @@ impl Game {
                 let t = self.types_of(card);
                 if t.creature {
                     self.create_token(p, zombie);
-                } else if t.land {
+                }
+                if t.land {
                     for _ in 0..2 {
                         self.players[p].pool.push(ManaSource::of(&[crate::Color::Black]));
                     }
-                } else {
+                }
+                if !t.creature && !t.land {
                     self.draw(p);
                 }
             }

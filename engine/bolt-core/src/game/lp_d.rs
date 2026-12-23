@@ -95,6 +95,7 @@ impl Game {
                         if self.obj(c).zone == Zone::Exile {
                             let zcc = self.obj(c).zcc;
                             self.face_down_exiled.push((c, zcc));
+                            self.w4bugs_exiled_face_down(c, Some(p), None);
                             self.lp_d.taste.push((c, zcc));
                             self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.obj_mut(c).playable = Some((p, u32::MAX));

@@ -40,6 +40,9 @@ pub struct Filter {
     /// Not a target: the object that caused the trigger ("that creature"). Filled in when the
     /// ability triggers; hexproof doesn't apply.
     pub triggering: bool,
+    /// With `triggering`: this isn't a target ("that creature", "that card"), so the ability goes on
+    /// without it once it has left (CR 115.10a, 608.2b). Effects on the object itself then do nothing.
+    pub acts_without_it: bool,
     /// Only cards or permanents with this subtype, or without it.
     pub subtype: Option<&'static str>,
     pub not_subtype: Option<&'static str>,
@@ -391,6 +394,7 @@ impl Filter {
         max_mana_value: None,
         permanent_cards: false,
         triggering: false,
+        acts_without_it: false,
         subtype: None,
         not_subtype: None,
         mana_value_at_most_source_power: false,
@@ -808,6 +812,9 @@ pub enum Effect {
         chosen_to: LookTo,
         rest_to: LookRest,
     },
+    /// "Return a [pick] card from your graveyard to your hand": as `ReturnFromGraveyard`, but not
+    /// optional when there is one (CR 608.2c).
+    ReturnFromGraveyardMust(Pick),
     /// Choose a card matching `pick` in your graveyard (not targeted) and return it to your hand.
     ReturnFromGraveyard {
         pick: Pick,
@@ -1908,6 +1915,9 @@ pub enum Effect {
     /// Delina: roll a d20 and create a tapped and attacking, nonlegendary copy of the creature in
     /// `slot`, exiled at end of combat; on 15 or more, you may roll again.
     DelinaRoll(u8),
+    /// Delina rolled 15 or more: "You may roll again", for this creature. Queued by `DelinaRoll` behind
+    /// the choice of what the token attacks.
+    DelinaMayRollAgain(crate::game::ObjId),
     /// Create a hasty token copy of the creature in `slot` with "When this token dies, draw a card"
     /// (the source's trigger number `trigger`); sacrifice it at the next end step (Jaxis).
     CopyHasteDiesDrawSacrifice {
@@ -5300,6 +5310,8 @@ pub enum LookRest {
     /// pool-grow round 10 (Pieces of the Puzzle): up to two taken (one at a time); the rest into the
     /// graveyard.
     LpPaGraveyardUpToTwo,
+    /// The other cards stay where they are; one must be taken ("return a card from your graveyard").
+    StayTakeOne,
 }
 
 /// An intervening "if" clause, checked when the ability triggers and again on resolution

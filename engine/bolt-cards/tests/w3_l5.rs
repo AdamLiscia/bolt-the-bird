@@ -239,7 +239,7 @@ fn cast_x(g: &mut Game, card: ObjId, x: u8, f: impl FnMut(&Game) -> Action) {
 
 #[test]
 fn every_lane_w3_l5_card_is_supported() {
-    // Caps: Meteor Blast (12 target slots, Firestorm's cap); Bladewing (combat damage to a
+    // Caps: Bladewing (combat damage to a
     // planeswalker isn't seen, players only, as Grateful Apparition).
     // Parked (each needs a bolt-core piece): Titania (no Forests-only play from graveyard),
     // Angrath's Marauders (no "source you control" doubler), Kaza (no next-spell discount by
