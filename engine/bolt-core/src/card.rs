@@ -3930,9 +3930,6 @@ pub struct LpPaExt {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "Whenever you cast an Adventure or [subtype]
     /// spell": the subtype and trigger number, its amount the spell's mana value.
     pub cast_adventure_or_subtype_trigger: Option<(&'static str, usize)>,
-    /// pool-grow round 4 (Wrathful Red Dragon): "Whenever a [subtype] you control is dealt damage":
-    /// the subtype and trigger number, its amount the damage and `extra` the damaged permanent.
-    pub subtype_dealt_damage_trigger: Option<(&'static str, usize)>,
     /// pool-grow round 4 (Renari, Merchant of Marvels): "You may cast [subtype] spells and artifact
     /// spells as though they had flash."
     pub flash_subtype_and_artifacts: Option<&'static str>,
@@ -4611,9 +4608,6 @@ pub struct GrowPdExt {
     /// "You may cast spells from the top of your library by sacrificing a nonland permanent in
     /// addition to paying their other costs." (Into the Pit)
     pub top_spells_sacrificing_nonland: bool,
-    /// "Whenever a creature you control is dealt damage, you may have this deal that much damage
-    /// to any target. Do this only once each turn." (The Sensational She-Hulk): the trigger's index.
-    pub your_creature_dealt_damage_trigger: Option<u8>,
     /// "Activated abilities of artifacts your opponents control can't be activated." (Karn, the
     /// Great Creator)
     pub opponents_artifact_abilities_stopped: bool,

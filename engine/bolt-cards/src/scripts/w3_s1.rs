@@ -721,7 +721,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever a creature you control with a counter on it deals combat damage to a player, you may pay {U}. If you do, draw a card.",
             ],
             |d, _| {
-                on(d, When::DealtDamage, vec![], vec![Effect::CountersSelfAmount]);
+                on(d, IS_DEALT_DAMAGE, vec![], vec![Effect::CountersSelfAmount]);
                 let pay = Effect::MayPay(ManaCost::parse("{U}").expect("a mana cost"));
                 on(d, When::YourCreatureWithCounterDealsCombatDamageToPlayer, vec![], vec![pay, draw(1)]);
             },

@@ -5775,7 +5775,9 @@ pub enum When {
     OpponentCastsNoncreature,
     /// "Whenever a creature token you control deals combat damage to a player" (each one).
     YourCreatureTokenDealsCombatDamageToPlayer,
-    /// "Whenever this creature is dealt damage" (the amount is the trigger's amount).
+    /// "Whenever a source deals damage to this creature" (the amount is the trigger's amount, the source
+    /// its `extra`): once for each source. "Whenever this creature is dealt damage" is once for all damage
+    /// dealt at the same time (CR 603.2c): `DmgTrig::IsDealt`.
     DealtDamage,
     /// "Whenever a token you control leaves the battlefield".
     TokenYouControlLeaves,
@@ -6407,9 +6409,6 @@ pub enum When {
     /// Lane O: "Whenever enchanted player is attacked" (Curse of Opulence), once per combat as
     /// attackers are declared (`Game::lpo_attacks_declared`).
     LpOEnchantedPlayerAttacked,
-    /// Lane O: "Whenever you're dealt damage" (Darien, King of Kjeldor): the damage as the amount
-    /// (`Game::lpo_player_dealt_damage`).
-    LpOYoureDealtDamage,
     /// Lane U: "Whenever a creature you control of the chosen type enters or attacks" (Kindred
     /// Discovery: the source's `chosen_type`), from `Game::lpu_entered` and
     /// `Game::lpu_creature_attacks` (game/lp_u.rs).

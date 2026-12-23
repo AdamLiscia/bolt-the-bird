@@ -381,7 +381,7 @@ pub fn script(name: &str) -> Option<Script> {
         // As Illusory Ambusher's "that many", with Hornet Queen's token.
         "Hornet Nest" => s(
             &["Whenever this creature is dealt damage, create that many 1/1 green Insect creature tokens with flying and deathtouch."],
-            |d, t| on(d, When::DealtDamage, vec![], vec![Effect::CreateTokensAmount { def: t.insect_deathtouch }]),
+            |d, t| on(d, IS_DEALT_DAMAGE, vec![], vec![Effect::CreateTokensAmount { def: t.insect_deathtouch }]),
         ),
         // As the cast triggers of pg_b, with Idol of Oblivion's 10/10 Eldrazi.
         "Desolation Twin" => s(&["When you cast this spell, create a 10/10 colorless Eldrazi creature token."], |d, t| {

@@ -76,7 +76,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "{R/W}: This creature gains first strike until end of turn.",
             ],
             |d, _| {
-                on(d, When::DealtDamage, vec![Filter::ANY], vec![Effect::DamageAmountToAny(0)]);
+                on(d, IS_DEALT_DAMAGE, vec![Filter::ANY], vec![Effect::DamageAmountToAny(0)]);
                 activated(d, "{R/W}", false, vec![], vec![Effect::GrantSelf { keywords: Keywords::FIRST_STRIKE }]);
             },
         ),
@@ -87,7 +87,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 let opp = Filter::PLAYER.controlled_by(Controller::Opponent);
-                on(d, When::DealtDamage, vec![opp], vec![Effect::DamageAmountToAny(0)]);
+                on(d, IS_DEALT_DAMAGE, vec![opp], vec![Effect::DamageAmountToAny(0)]);
                 let other = Filter { other: true, ..CREATURE };
                 activated(d, "{2}{R}", true, vec![other], vec![Effect::Fight(0)]);
             },
@@ -109,7 +109,7 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Darien, King of Kjeldor" => s(&["Whenever you're dealt damage, you may create that many 1/1 white Soldier creature tokens."], |d, t| {
-            may(d, When::LpOYoureDealtDamage, vec![], vec![Effect::CreateTokensAmount { def: t.soldier }]);
+            may(d, When::LaneW4cDmgtrig(DmgTrig::YouAreDealt), vec![], vec![Effect::CreateTokensAmount { def: t.soldier }]);
         }),
         "Duelist's Heritage" => s(
             &["Whenever one or more creatures attack, you may have target attacking creature gain double strike until end of turn."],

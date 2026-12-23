@@ -224,7 +224,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.gr_pc.bloodthirst_x = true;
                 d.gr_pc.enrage_random_opponent = true;
-                on(d, When::DealtDamage, vec![], vec![gr(GrowPcEffect::IndoraptorEnrage)]);
+                on(d, IS_DEALT_DAMAGE, vec![], vec![gr(GrowPcEffect::IndoraptorEnrage)]);
             },
         ),
         "Infernal Genesis" => s(

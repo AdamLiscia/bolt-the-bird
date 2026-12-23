@@ -292,7 +292,7 @@ pub fn script(name: &str) -> Option<Script> {
         // Enrage as the trigger's "is dealt damage"; the fetch optional.
         "Ranging Raptors" => s(
             &["Enrage \u{2014} Whenever this creature is dealt damage, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle."],
-            |d, _| may(d, When::DealtDamage, vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true })]),
+            |d, _| may(d, IS_DEALT_DAMAGE, vec![], vec![search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true })]),
         ),
         // ---- Explorers of the Deep (lcc) ----
         // The tap costs as Whirler Rogue's; only the first excludes Kumena itself.

@@ -186,7 +186,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         "High Priest of Penance" => s(
             &["Whenever this creature is dealt damage, you may destroy target nonland permanent."],
-            |d, _| may(d, When::DealtDamage, vec![NONLAND_PERMANENT], vec![Effect::Destroy(0)]),
+            |d, _| may(d, IS_DEALT_DAMAGE, vec![NONLAND_PERMANENT], vec![Effect::Destroy(0)]),
         ),
         // ---- Subjective Reality (c18), batch 2 ----
         // ---- Other lane-SB decks (their commanders need core) ----

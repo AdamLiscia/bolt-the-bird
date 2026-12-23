@@ -60,7 +60,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.enters_with_x_counters = true;
                 d.zones.lph_max_one_blocker = true;
-                on(d, When::DealtDamage, vec![], vec![Effect::CountersSelfAmount]);
+                on(d, IS_DEALT_DAMAGE, vec![], vec![Effect::CountersSelfAmount]);
             },
         ),
         "Hydra Broodmaster" => s(

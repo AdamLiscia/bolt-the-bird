@@ -43,9 +43,8 @@ pub fn script(name: &str) -> Option<Script> {
         "Spiteful Sliver" => s(
             &["Sliver creatures you control have \"Whenever this creature is dealt damage, it deals that much damage to target player or planeswalker.\""],
             |d, _| {
-                d.lp_pa.subtype_dealt_damage_trigger = Some(("Sliver", d.triggers.len()));
                 let target = Filter { creatures: false, ..Filter::ANY };
-                on(d, When::Never, vec![target], vec![Effect::LaneLpPa(LpPaEffect::ExtraDealsAmountToSlot(0))]);
+                on(d, When::LaneW4cDmgtrig(DmgTrig::YourSubtypeIsDealt("Sliver")), vec![target], vec![Effect::LaneLpPa(LpPaEffect::ExtraDealsAmountToSlot(0))]);
             },
         ),
         // As Marrow-Gnawer's Rats.

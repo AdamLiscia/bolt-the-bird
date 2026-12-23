@@ -1,0 +1,23 @@
+# Push 4 core, lane bugs53: "whenever [this] is dealt damage" is one event for all damage dealt at the same time
+# (CR 510.2, 603.2c). Any number of players. Not changed: Phyrexian Obliterator and Rona, Tolarian Obliterator
+# ("whenever a source deals damage to this creature").
+Apex Altisaur	once for all damage dealt at the same time (two blockers), not once for each source
+Body of Knowledge	once for all damage dealt at the same time (two blockers), not once for each source
+Boros Reckoner	once for all damage dealt at the same time (two blockers), not once for each source
+Brash Taunter	once for all damage dealt at the same time (two blockers), not once for each source
+Broodhatch Nantuko	once for all damage dealt at the same time (two blockers), not once for each source
+Flumph	once for all damage dealt at the same time (two blockers), not once for each source
+High Priest of Penance	once for all damage dealt at the same time (two blockers), not once for each source
+Hornet Nest	once for all damage dealt at the same time (two blockers), not once for each source
+Hungering Hydra	once for all damage dealt at the same time (two blockers), not once for each source
+Illusory Ambusher	once for all damage dealt at the same time (two blockers), not once for each source
+Indoraptor, the Perfect Hybrid	once for all damage dealt at the same time (two blockers), not once for each source
+Metropolis Reformer	once for all damage dealt at the same time (two blockers), not once for each source
+Ranging Raptors	once for all damage dealt at the same time (two blockers), not once for each source
+Ripjaw Raptor	once for all damage dealt at the same time (two blockers), not once for each source
+Venus, Torn Between Worlds	once for all damage dealt at the same time (two blockers), not once for each source
+# Not cards with "this creature": the same rule for you, or for your creatures
+Darien, King of Kjeldor	once for all damage dealt to you at the same time, with the total, not once for each source
+Jennifer Walters // The Sensational She-Hulk	her damage is all the damage dealt to the creature at the same time, not one source's
+Spiteful Sliver	once for each Sliver dealt damage at the same time, with its total, not once for each source
+Wrathful Red Dragon	once for each Dragon dealt damage at the same time, with its total, not once for each source

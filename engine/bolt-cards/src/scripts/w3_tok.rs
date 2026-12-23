@@ -395,7 +395,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Broodhatch Nantuko" => s(
             &["Whenever this creature is dealt damage, you may create that many 1/1 green Insect creature tokens.", "Morph {2}{G}"],
             |d, t| {
-                on(d, When::DealtDamage, vec![], vec![Effect::MayContinue, Effect::CreateTokensAmount { def: t.grown("insect_1_1_green") }]);
+                on(d, IS_DEALT_DAMAGE, vec![], vec![Effect::MayContinue, Effect::CreateTokensAmount { def: t.grown("insect_1_1_green") }]);
                 d.morph = ManaCost::parse("{2}{G}");
             },
         ),

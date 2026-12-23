@@ -202,8 +202,8 @@ pub fn script(name: &str) -> Option<Script> {
                 let b = d.back.as_mut().expect("The Sensational She-Hulk");
                 b.cost = cost; // turned over, never cast: the front's mana value (CR 712.8e)
                 b.opponents_cant_cast_your_turn = true;
-                b.gr_pd.your_creature_dealt_damage_trigger = Some(b.triggers.len() as u8);
-                may(b, When::Never, vec![Filter::ANY], vec![gr(GrowPdEffect::DamageAmountToTarget(0))]);
+                let dealt = When::LaneW4cDmgtrig(DmgTrig::YourCreatureIsDealtUntilDone);
+                may(b, dealt, vec![Filter::ANY], vec![gr(GrowPdEffect::DamageAmountToTarget(0))]);
             },
         ),
         "Karn, the Great Creator" => s(

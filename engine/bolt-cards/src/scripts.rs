@@ -9,6 +9,7 @@ use bolt_core::effect::{
     StaticCondition, Trigger, When, Who,
 };
 use bolt_core::effect::{EmblemKind, Scale};
+use bolt_core::game::w4c_dmgtrig::{DmgTrig, DmgWho};
 use bolt_core::{
     Activated, Behold, CardDef, Color, ExtraCost, Keywords, LookRest, LookTo, ManaCost, ManaSource, Pick,
     Reduction, Stage, Types,
@@ -3920,6 +3921,12 @@ const CREATURE_OR_PLANESWALKER: Filter = Filter {
 };
 const OPP_CREATURE: Filter = Filter::CREATURE.controlled_by(Controller::Opponent);
 const YOUR_CREATURE: Filter = Filter::CREATURE.controlled_by(Controller::You);
+/// "Whenever this creature is dealt damage": once for all damage dealt to it at the same time, with the
+/// total as the amount (CR 603.2c). For "whenever a source deals damage to this creature": `When::DealtDamage`.
+const IS_DEALT_DAMAGE: When = When::LaneW4cDmgtrig(DmgTrig::IsDealt {
+    who: DmgWho::This,
+    first_each_turn: false,
+});
 const ART_ENCH: Filter = Filter {
     players: false,
     creatures: true,

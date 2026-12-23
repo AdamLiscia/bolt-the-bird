@@ -18,7 +18,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Enrage — Whenever this creature is dealt damage, it fights up to one target creature you don't control.",
             ],
             |d, _| {
-                for when in [When::Enters, When::DealtDamage] {
+                for when in [When::Enters, IS_DEALT_DAMAGE] {
                     d.triggers.push(Trigger { when, ability: up_to(vec![OPP_CREATURE], vec![Effect::Fight(0)]) });
                 }
             },

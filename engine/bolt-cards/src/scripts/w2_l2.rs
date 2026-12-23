@@ -53,7 +53,7 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         // The draw as Loran of the Third Path's.
         "Flumph" => s(&["Whenever this creature is dealt damage, you and target opponent each draw a card."], |d, _| {
-            on(d, When::DealtDamage, vec![OPPONENT], vec![draw(1), Effect::Draw { who: Who::TargetPlayer(0), n: 1 }]);
+            on(d, IS_DEALT_DAMAGE, vec![OPPONENT], vec![draw(1), Effect::Draw { who: Who::TargetPlayer(0), n: 1 }]);
         }),
         // P/T as Adeline's power.
         "Geist-Honored Monk" => s(

@@ -2810,7 +2810,6 @@ impl Game {
                 || e.red_damage_plus_two
                 || e.first_spell_each_turn_trigger.is_some()
                 || e.cast_adventure_or_subtype_trigger.is_some()
-                || e.subtype_dealt_damage_trigger.is_some()
                 || e.flash_subtype_and_artifacts.is_some()
                 || e.players_skip_untap
                 || e.others_subtype_ward.is_some()
@@ -3813,10 +3812,10 @@ impl Game {
         }
     }
 
-    /// Wrathful Red Dragon: the permanent `id` was dealt `amount` damage.
+    /// Rith: the permanent `id` was dealt `amount` damage.
     pub(super) fn lppa_dealt_damage(&mut self, id: ObjId, amount: i32) {
         let q = self.obj(id).controller;
-        // Rith: excess damage (CR 120.10), the damage beyond lethal, to a creature.
+        // Excess damage (CR 120.10), the damage beyond lethal, to a creature.
         if self.types_of(id).creature && self.obj(id).damage > self.toughness(id) && amount > 0 {
             let turn = self.turn;
             let tracked = self
@@ -3826,21 +3825,6 @@ impl Game {
             if tracked && !self.lppa.excess.contains(&(q, turn)) {
                 self.lppa.excess.retain(|e| e.1 == turn);
                 self.lppa.excess.push((q, turn));
-            }
-        }
-        for x in self.lppa_watched() {
-            if self.obj(x).controller != q {
-                continue;
-            }
-            if let Some((sub, n)) = self.def_of(x).lp_pa.subtype_dealt_damage_trigger {
-                if self.has_subtype(id, sub) {
-                    self.triggered.push(StackItem {
-                        kind: StackKind::Trigger(n),
-                        amount,
-                        extra: Some(id),
-                        ..Game::casting(x, q)
-                    });
-                }
             }
         }
     }

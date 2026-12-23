@@ -42534,7 +42534,7 @@ impl Game {
                 };
                 self.lose_life(p, loss);
                 if amount > 0 {
-                    self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)
+                    self.lpo_player_dealt_damage(source, p); // Otherworldly Escort (game/lp_o.rs)
                 }
                 let controller = self.obj(source).controller;
                 if amount >= 5 {
@@ -42706,9 +42706,6 @@ impl Game {
                 o.damage += amount;
                 o.deathtouched |= k.has(Keywords::DEATHTOUCH);
                 if amount > 0 {
-                    if self.grpd.on {
-                        self.grpd_creature_dealt_damage(id, amount); // She-Hulk (game/gr_pd.rs)
-                    }
                     let before = self.triggered.len();
                     self.fire_source(id, When::DealtDamage);
                     for t in &mut self.triggered[before..] {
@@ -42716,7 +42713,7 @@ impl Game {
                         t.extra = t.extra.or(Some(source)); // borrowed from d2: the damage source (Rona)
                     }
                     if !self.lppa.watch.is_empty() {
-                        self.lppa_dealt_damage(id, amount); // Wrathful Red Dragon (game/lp_pa.rs)
+                        self.lppa_dealt_damage(id, amount); // Rith (game/lp_pa.rs)
                     }
                     if self.lppb.g5.damage_seen {
                         self.g5_damaged(id, amount); // Smaug (game/grow5.rs)

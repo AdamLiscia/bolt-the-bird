@@ -15,8 +15,8 @@
 //! - Damage: Fiendish Duo's doubling (`LpOExt::doubles_any_damage_to_opponents`, in
 //!   `Game::damage_doubling`), Gideon's Sacrifice's redirection (`LpOState::redirect`), Take the
 //!   Bait's and Comeuppance's prevention (`LpOState::prevent_combat`, `LpOState::comeuppance`),
-//!   "whenever you're dealt damage" (Darien) and the creatures that dealt damage to a player this
-//!   turn (Otherworldly Escort), all in `Game::deal_damage`.
+//!   and the creatures that dealt damage to a player this turn (Otherworldly Escort), all in
+//!   `Game::deal_damage`.
 //! - Trouble in Pairs: an opponent's extra turn is skipped (`Game::begin_next_turn`).
 
 use super::*;
@@ -634,19 +634,13 @@ impl Game {
         1 << n.min(10)
     }
 
-    /// `source` dealt `amount` (> 0) damage to player `p`: remembered (Otherworldly Escort), and
-    /// "Whenever you're dealt damage" triggers (Darien, King of Kjeldor).
-    pub(super) fn lpo_player_dealt_damage(&mut self, source: ObjId, p: PlayerId, amount: i32) {
+    /// `source` dealt damage to player `p`: remembered (Otherworldly Escort).
+    pub(super) fn lpo_player_dealt_damage(&mut self, source: ObjId, p: PlayerId) {
         let turn = self.turn;
         if self.types_of(source).creature {
             let zcc = self.obj(source).zcc;
             self.lpo.dealt_damage_to.retain(|e| e.3 == turn);
             self.lpo.dealt_damage_to.push((source, zcc, p, turn));
-        }
-        let before = self.triggered.len();
-        self.fire(p, When::LpOYoureDealtDamage, None);
-        for t in &mut self.triggered[before..] {
-            t.amount = amount;
         }
     }
 

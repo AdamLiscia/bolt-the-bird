@@ -535,11 +535,8 @@ impl Game {
         if !self.w4c_dmgmod_withers() {
             return;
         }
-        if self.grpd.on {
-            self.grpd_creature_dealt_damage(id, amount); // She-Hulk (game/gr_pd.rs)
-        }
         if !self.lppa.watch.is_empty() {
-            self.lppa_dealt_damage(id, amount); // Wrathful Red Dragon (game/lp_pa.rs)
+            self.lppa_dealt_damage(id, amount); // Rith (game/lp_pa.rs)
         }
     }
 

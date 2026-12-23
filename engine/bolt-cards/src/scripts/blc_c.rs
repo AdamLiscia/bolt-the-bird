@@ -299,7 +299,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| on(d, When::OtherCreaturesDieOnceEachTurn, vec![], vec![draw(1)]),
         ),
         "Illusory Ambusher" => s(&["Whenever this creature is dealt damage, draw that many cards."], |d, _| {
-            on(d, When::DealtDamage, vec![], vec![Effect::DrawAmount])
+            on(d, IS_DEALT_DAMAGE, vec![], vec![Effect::DrawAmount])
         }),
         "Body of Knowledge" => s(
             &[
@@ -310,7 +310,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 d.pt_hand_size = true;
                 d.no_max_hand_size = true;
-                on(d, When::DealtDamage, vec![], vec![Effect::DrawAmount]);
+                on(d, IS_DEALT_DAMAGE, vec![], vec![Effect::DrawAmount]);
             },
         ),
         "Tetsuko Umezawa, Fugitive" => s(&["Creatures you control with power or toughness 1 or less can't be blocked."], |d, _| {

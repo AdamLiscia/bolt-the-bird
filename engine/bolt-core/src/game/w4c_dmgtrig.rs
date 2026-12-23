@@ -43,6 +43,13 @@ pub enum DmgTrig {
     IsDealt { who: DmgWho, first_each_turn: bool },
     /// "Whenever a permanent deals damage to you" (Dissipation Field), once for each such permanent.
     PermanentDamagesYou,
+    /// "Whenever you're dealt damage" (Darien).
+    YouAreDealt,
+    /// "Whenever a [subtype] you control is dealt damage" (Wrathful Red Dragon), once for each.
+    YourSubtypeIsDealt(&'static str),
+    /// "Whenever a creature you control is dealt damage", once for each. "Do this only once each turn":
+    /// not again after `GrowPdEffect::DamageAmountToTarget` has done it (The Sensational She-Hulk).
+    YourCreatureIsDealtUntilDone,
 }
 
 /// "Deals `n` damage to [slot]. If a creature is dealt damage this way, ..."
@@ -263,6 +270,11 @@ impl Game {
         });
         let permanent =
             self.obj(source).zone == Zone::Battlefield && !self.w4c_dmgtrig.by_old_object && !old_ability;
+        // The permanent dealt damage, if `x`'s controller controls it.
+        let yours = |x: ObjId| match target {
+            Target::Object(h) => Some(h).filter(|&h| self.obj(h).controller == self.obj(x).controller),
+            Target::Player(_) => None,
+        };
         let mut fired: Vec<(ObjId, usize, ObjId)> = Vec::new();
         for &x in &self.battlefield {
             let triggers = &self.def_of(x).triggers;
@@ -286,6 +298,13 @@ impl Game {
                     DmgTrig::PermanentDamagesYou => {
                         Some(source).filter(|_| permanent && target == Target::Player(self.obj(x).controller))
                     }
+                    DmgTrig::YouAreDealt => {
+                        Some(x).filter(|_| target == Target::Player(self.obj(x).controller))
+                    }
+                    DmgTrig::YourSubtypeIsDealt(sub) => yours(x).filter(|&h| self.has_subtype(h, sub)),
+                    DmgTrig::YourCreatureIsDealtUntilDone => yours(x).filter(|&h| {
+                        self.types_of(h).creature && !self.grpd.hulk_done.contains(&(x, self.turn))
+                    }),
                 };
                 if let Some(about) = about.filter(|_| !self.lost_abilities(x)) {
                     fired.push((x, n, about));

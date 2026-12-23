@@ -189,9 +189,8 @@ pub fn script(name: &str) -> Option<Script> {
         "Wrathful Red Dragon" => s(
             &["Whenever a Dragon you control is dealt damage, it deals that much damage to any target that isn't a Dragon."],
             |d, _| {
-                d.lp_pa.subtype_dealt_damage_trigger = Some(("Dragon", d.triggers.len()));
                 let target = Filter { not_subtype: Some("Dragon"), ..Filter::ANY };
-                on(d, When::Never, vec![target], vec![lane(LpPaEffect::ExtraDealsAmountToSlot(0))]);
+                on(d, When::LaneW4cDmgtrig(DmgTrig::YourSubtypeIsDealt("Dragon")), vec![target], vec![lane(LpPaEffect::ExtraDealsAmountToSlot(0))]);
             },
         ),
         "Liesa, Forgotten Archangel" => s(

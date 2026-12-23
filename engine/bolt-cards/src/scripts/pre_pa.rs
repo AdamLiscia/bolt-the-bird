@@ -79,7 +79,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         // Illusory Ambusher's trigger, one card.
         "Ripjaw Raptor" => s(&["Enrage \u{2014} Whenever this creature is dealt damage, draw a card."], |d, _| {
-            on(d, When::DealtDamage, vec![], vec![draw(1)]);
+            on(d, IS_DEALT_DAMAGE, vec![], vec![draw(1)]);
         }),
         // Garruk's Uprising's condition, on the upkeep (an intervening "if", CR 603.4).
         "Colossal Majesty" => s(
@@ -186,7 +186,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["You have hexproof.", "Whenever this creature is dealt damage, you gain that much life."],
             |d, _| {
                 d.player_hexproof = true;
-                on(d, When::DealtDamage, vec![], vec![Effect::GainLifeAmount]);
+                on(d, IS_DEALT_DAMAGE, vec![], vec![Effect::GainLifeAmount]);
             },
         ),
         // The Clue goes to the destroyed permanent's controller, as Tear Asunder-style

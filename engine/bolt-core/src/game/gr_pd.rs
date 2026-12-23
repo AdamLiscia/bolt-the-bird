@@ -1240,31 +1240,6 @@ impl Game {
         }
     }
 
-    /// The Sensational She-Hulk: creature `id` was dealt `amount` damage.
-    pub(super) fn grpd_creature_dealt_damage(&mut self, id: ObjId, amount: i32) {
-        if !self.types_of(id).creature {
-            return;
-        }
-        let (c, turn) = (self.obj(id).controller, self.turn);
-        let hulks: Vec<(ObjId, u8)> = self
-            .grpd_with(|e| e.your_creature_dealt_damage_trigger.is_some())
-            .filter(|&x| self.obj(x).controller == c && !self.grpd.hulk_done.contains(&(x, turn)))
-            .filter_map(|x| {
-                self.def_of(x)
-                    .gr_pd
-                    .your_creature_dealt_damage_trigger
-                    .map(|k| (x, k))
-            })
-            .collect();
-        for (x, k) in hulks {
-            self.triggered.push(StackItem {
-                kind: StackKind::Trigger(k as usize),
-                amount,
-                ..Game::casting(x, c)
-            });
-        }
-    }
-
     /// Activated Sleeper: the creature cards in graveyards put there from the battlefield this turn.
     pub(super) fn grpd_sleeper_options(&self) -> Vec<ObjId> {
         let turn = self.turn;
