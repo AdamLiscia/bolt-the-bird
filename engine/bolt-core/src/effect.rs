@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane want7: game/w4c_want7.rs.
+    LaneW4cWant7(crate::game::w4c_want7::W4cWant7Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4209,6 +4211,8 @@ pub enum RestrictedManaUse {
     CreatureMvFourOrX,
     /// Pool-grow r13: {B} for creature spells (Mudflat Village).
     G13BlackCreatureSpell,
+    /// Push 4 core, lane want7: instant and sorcery spells (Resonating Lute).
+    W4cInstantOrSorcerySpell,
 }
 
 /// Lane PA's playgroup effects ([`Effect::LaneLpPa`]), resolved in game/lp_pa.rs.
@@ -4919,6 +4923,8 @@ pub enum Scope {
     OtherYourColorlessCreatures,
     /// Other tapped creatures you control (Adept Watershaper).
     OtherYourTappedCreatures,
+    /// Other tapped legendary creatures you control (The Seriema).
+    W4cOtherYourTappedLegendaryCreatures,
     /// Creatures you control with a mana ability, as printed (Raggadragga, Goreguts Boss).
     YourCreaturesWithManaAbility,
     /// Creature tokens you control (Caretaker's Talent).
@@ -5300,6 +5306,9 @@ pub enum LookRest {
     /// pool-grow round 10 (Pieces of the Puzzle): up to two taken (one at a time); the rest into the
     /// graveyard.
     LpPaGraveyardUpToTwo,
+    /// Push 4 core, lane want7: the bottom of the library in a random order; one card must be taken if
+    /// any can (Fomori Vault).
+    W4cBottomRandomTakeOne,
 }
 
 /// An intervening "if" clause, checked when the ability triggers and again on resolution
@@ -6313,6 +6322,9 @@ pub enum When {
     /// Iroas): fired as a spell its controller casts is put on the stack, once per spell however
     /// many of its targets this is (`Game::lpt_heroic`, game/lp_t.rs). Copies aren't cast.
     YouCastSpellTargetingThis,
+    /// Push 4 core, lane want7: "Whenever you cast a spell that targets a creature you control", once
+    /// per spell (game/w4c_want7.rs).
+    W4cYouCastSpellTargetingYourCreature,
     /// Lane T (Light-Paws): an Aura's grant "Enchanted creature has "Whenever you gain life, ...""
     /// (Sunbond, Light of Promise): on the Aura, fired whenever the enchanted creature's controller
     /// gains life; that player controls the trigger, the amount is the life gained and `extra` is

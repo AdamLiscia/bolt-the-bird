@@ -35,6 +35,9 @@ pub enum ObjectsCost {
     /// Pool-grow round 2 (lane PC): the artifacts and creatures tapped to help pay the Unagi's
     /// ward—waterbend, each paying {1} (game/gr_pc.rs).
     GrPcWaterbend,
+    /// Push 4 core, lane want7: activated ability `.0` of the source, the artifacts to tap for its X,
+    /// `.1` (game/w4c_want7.rs).
+    W4cTapXArtifacts(usize, u8),
 }
 
 /// Lane S's round-16 state on [`Game`].
@@ -164,6 +167,9 @@ impl Game {
                 if let Some(v) = self.lpgu_cost_objects(p, source, n, chosen) {
                     return v; // Kuldotha Forgemaster (game/lp_gu.rs)
                 }
+                if let Some(v) = self.w4c7_cost_objects(p, source, n, chosen) {
+                    return v; // Iron Spider (game/w4c_want7.rs)
+                }
                 if self.activated_of(source, n).discard_cards == 0 {
                     return Vec::new();
                 }
@@ -199,6 +205,7 @@ impl Game {
             ObjectsCost::LpEcAltReturn => self.lpec_alt_options(p, source, 2, chosen),
             ObjectsCost::LpPaSacrificeForX(x) => self.lppa_x_sacrifice_options(p, source, x), // Reshape
             ObjectsCost::GrPcWaterbend => self.grpc_waterbend_options(p, chosen),             // the Unagi
+            ObjectsCost::W4cTapXArtifacts(n, x) => self.w4c7_tap_options(p, source, (n, x), chosen),
         }
     }
 
@@ -296,6 +303,10 @@ impl Game {
             ObjectsCost::LpEcAltReturn => self.lpec_alt_picked(p, source, 2, chosen),
             ObjectsCost::LpPaSacrificeForX(x) => self.lppa_cast_x_with(p, source, x, chosen[0]),
             ObjectsCost::GrPcWaterbend => {} // answered in game/gr_pc.rs
+            ObjectsCost::W4cTapXArtifacts(n, x) => {
+                self.s16.cost_extra = chosen;
+                self.activate_x(p, source, n, None, x);
+            }
         }
     }
 

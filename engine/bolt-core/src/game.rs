@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane want7: costs, mana and small statics of its cards: game/w4c_want7.rs.
+pub mod w4c_want7;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -2681,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core, lane want7 (game/w4c_want7.rs): `Mode(0..5)`, the color of this much mana.
+    W4cWant7Color(u8),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3642,6 +3646,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane want7: game/w4c_want7.rs. Untouched in games without its cards.
+    pub w4c7: w4c_want7::W4cWant7State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4161,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4c7: w4c_want7::W4cWant7State::default(),
         }
     }
 
@@ -4362,6 +4369,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c7_note_def(def); // game/w4c_want7.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -5182,8 +5190,10 @@ impl Game {
             return true;
         }
         // Metallic Mimic: "This creature is the chosen type in addition to its other types."
+        // Adaptive Automaton too (game/w4c_want7.rs).
         if o.zone == Zone::Battlefield
-            && self.def_of(id).others_of_chosen_type_enter_with_counter
+            && (self.def_of(id).others_of_chosen_type_enter_with_counter
+                || self.def_of(id).mana_ext.w4c_want7.is_chosen_type)
             && o.chosen_type.as_deref() == Some(s)
         {
             return true;
@@ -5477,6 +5487,10 @@ impl Game {
                                 mine && creature && src != id && self.colors_of(id) == [false; 5]
                             }
                             Scope::OtherYourTappedCreatures => mine && creature && src != id && o.tapped,
+                            // The Seriema (lane want7)
+                            Scope::W4cOtherYourTappedLegendaryCreatures => {
+                                mine && creature && src != id && o.tapped && self.types_of(id).legendary
+                            }
                             Scope::YourCreaturesWithManaAbility => {
                                 mine && creature && Game::has_mana_ability(self.def_of(id))
                             }
@@ -5824,6 +5838,12 @@ impl Game {
     /// Keywords after granting effects (layer 6).
     pub fn keywords(&self, id: ObjId) -> Keywords {
         let k = self.keywords_inner(id);
+        // Kid Loki (game/w4c_want7.rs).
+        let k = if self.w4c7.on {
+            self.w4c7_keywords(id, k)
+        } else {
+            k
+        };
         // Kyodai, Zurgo and Ojutai (pool-grow r5, game/grow5.rs).
         let k = if self.lppb.g5.kw_seen {
             self.g5_keywords(id, k)
@@ -6538,6 +6558,12 @@ impl Game {
     /// Base power and toughness: printed, or set by becoming a creature or a stage.
     fn base_pt(&self, id: ObjId) -> (i32, i32) {
         let (p, t) = self.base_pt_set(id);
+        // PuPu UFO (game/w4c_want7.rs).
+        let p = if self.w4c7.on {
+            self.w4c7_base_power(id).unwrap_or(p)
+        } else {
+            p
+        };
         // Tree of Perdition's exchange (game/lp_n.rs).
         let t = self.lpn_set_toughness(id).unwrap_or(t);
         // Maha: "Creatures your opponents control have base toughness 1."
@@ -10133,6 +10159,9 @@ impl Game {
             };
             if n > 0 {
                 self.obj_mut(id).counters += n;
+                if self.w4c7.on {
+                    self.w4c7_plus_put(controller, id);
+                }
                 self.counters_placed(controller, n);
                 self.counter_put_on(id); // CR 122.6: entering with counters counts
                 self.fire_source(id, When::PlusCountersPutOnThis);
@@ -10157,6 +10186,9 @@ impl Game {
                 let n = if yes { self.enter_plus_counters(id, n) } else { 0 }; // game/lp_hs.rs
                 if n > 0 {
                     self.obj_mut(id).counters += n;
+                    if self.w4c7.on {
+                        self.w4c7_plus_put(controller, id);
+                    }
                     self.counters_placed(controller, n);
                     self.counter_put_on(id);
                     self.fire_source(id, When::PlusCountersPutOnThis);
@@ -10445,6 +10477,9 @@ impl Game {
                     about: None,
                 });
             }
+        }
+        if self.w4c7.on && to == Zone::Battlefield {
+            self.w4c7_trigger_x(id); // Mutagen Man (game/w4c_want7.rs)
         }
         if from == Zone::Battlefield && to != Zone::Battlefield {
             self.obj_mut(id).suspend_haste = false;
@@ -14808,6 +14843,13 @@ impl Game {
             })
             .filter_map(|(id, m)| self.lpr_chosen_color_only(id, m, spell)) // Throne of Eldraine
             .map(|(id, m)| self.lppb_widen_source(id, m, spell)) // Primal Beyond (game/lp_pb.rs)
+            .map(|(id, m)| {
+                if self.w4c7.on {
+                    self.w4c7_widen_source(id, m, spell) // Power Depot (game/w4c_want7.rs)
+                } else {
+                    (id, m)
+                }
+            })
             .chain(self.lppb_extra_sources(p, exclude, spell)) // Overgrown Zealot (game/lp_pb.rs)
             .chain(self.convoke_sources(p, exclude, spell))
             .chain(self.eldrazi_temple_extra(p, exclude, spell))
@@ -15366,6 +15408,7 @@ impl Game {
                 | Effect::AddManaAnyColorsX
                 // Restricted mana is still mana (CR 605.1a, 106.6): game/restricted_mana.rs.
                 | Effect::AddRestrictedMana { .. }
+                | Effect::LaneW4cWant7(w4c_want7::W4cWant7Effect::AddOneColorForSpells(_))
                 // Pool-grow r13: Mudflat Village (game/grow13.rs).
                 | Effect::LaneLpPb(crate::effect::LpPbEffect::G13(crate::effect::G13Effect::AddBlackForCreatures))
                 // Pool-grow r5: Helga, Skittish Seer (game/grow5.rs).
@@ -15676,6 +15719,14 @@ impl Game {
                             });
                         }
                     }
+                    continue;
+                }
+                if self.w4c7_taps_x(id, n) {
+                    v.extend(self.w4c7_tap_x_actions(p, id, n)); // Secluded Starforge (game/w4c_want7.rs)
+                    continue;
+                }
+                if self.w4c7_counter_cost(id, n).is_some() {
+                    v.extend(self.w4c7_counter_actions(p, id, n)); // Iron Spider (game/w4c_want7.rs)
                     continue;
                 }
                 if a.w3c_h.from_chosen() {
@@ -16468,6 +16519,7 @@ impl Game {
         {
             self.become_tapped(v);
         }
+        self.w4c7_pay_taps(id, n, x); // Secluded Starforge (game/w4c_want7.rs)
         self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
         self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
@@ -16481,6 +16533,10 @@ impl Game {
             self.lphz_pay_forage(p, victim); // Thornvault Forager: the player's named Food or cards
         } else if a.forage {
             self.forage(p, id); // Camellia: "{2}, Forage:"
+        }
+        self.w4c7_pay_counters(id, n, victim); // Iron Spider (game/w4c_want7.rs)
+        if self.pay_failed.is_some() {
+            return;
         }
         self.lpgu_pay_cost(p, id, n, victim); // Kuldotha Forgemaster, Master Transmuter (game/lp_gu.rs)
         if a.lppa_sacrifice_up_to > 0 {
@@ -16605,6 +16661,8 @@ impl Game {
                 }
             } else if a.lpcl_ninjutsu {
                 self.lpcl_pay_ninjutsu(id, v); // return the unblocked attacker (game/lp_cl.rs)
+            } else if self.w4c7_counter_cost(id, n).is_some() {
+                // Iron Spider: `w4c7_pay_counters` took the counters off above.
             } else if a.w3c_h.from_chosen() {
                 // Hexavus: `w3ch_pay` takes a counter off it below (game/w3c_h.rs).
             } else if self.obj(v).zone == Zone::Battlefield {
@@ -17216,6 +17274,11 @@ impl Game {
                         .filter(|&c| self.def_of(card).colors[c as usize])
                         .collect();
                     return (!colors.is_empty()).then(|| (id, ManaSource::of(&colors)));
+                }
+                if self.w4c7.on {
+                    if let Some(m) = self.w4c7_land_mana(p, id) {
+                        return Some((id, m)); // Dark Fortress (game/w4c_want7.rs)
+                    }
                 }
                 if d.lp_pa.any_color_if_entered_this_turn && self.obj(id).since_turn == self.turn {
                     // Mirrex: any color too, the turn it entered.
@@ -18959,6 +19022,11 @@ impl Game {
                     },
                 );
             }
+            (Pending::Priority(p), Action::ActivateX { id, n, x, .. })
+                if x > 0 && self.w4c7_taps_x(id, n) =>
+            {
+                self.w4c7_ask_taps(p, id, n, x) // game/w4c_want7.rs
+            }
             (Pending::Priority(p), Action::ActivateX { id, n, victim, x }) => {
                 self.activate_x(p, id, n, victim, x)
             }
@@ -19110,7 +19178,11 @@ impl Game {
                             need: a.lppa_sacrifice_up_to,
                         },
                     );
-                } else if let Some(need) = self.lpgu_cost_needs_more(id, n) {
+                } else if let Some(need) = self
+                    .lpgu_cost_needs_more(id, n)
+                    .or_else(|| self.w4c7_counter_cost(id, n).filter(|&k| k > 1))
+                {
+                    // Iron Spider: the artifacts the other counters come off (game/w4c_want7.rs).
                     // Kuldotha Forgemaster: the other artifacts to sacrifice (game/lp_gu.rs).
                     self.ask(
                         p,
@@ -20882,6 +20954,9 @@ impl Game {
         }
         self.ward_check(&item);
         self.lpt_heroic(&item); // Hero of Iroas (lane T)
+        if self.w4c7.on {
+            self.w4c7_spell_cast(&item); // Season of Growth (game/w4c_want7.rs)
+        }
         self.lpns_spell_cast(&item); // Feather, Radiant Arbiter (game/lp_ns.rs)
         self.crime_check(&item);
         let instant_or_sorcery =
@@ -22333,6 +22408,14 @@ impl Game {
         }
         self.obj_mut(id).counters += n;
         let controller = self.obj(id).controller;
+        if self.w4c7.on {
+            let putter = if entering {
+                controller // CR 122.6a
+            } else {
+                self.counter_putter(controller)
+            };
+            self.w4c7_plus_put(putter, id); // Kid Loki (game/w4c_want7.rs)
+        }
         self.counters_placed(controller, n);
         self.counter_put_on(id);
         self.plus_counters_on_your_creature(id, n);
@@ -23874,6 +23957,7 @@ impl Game {
                             | LookRest::GraveyardTakeTwo
                             | LookRest::BottomAnyOrderTakeOne
                             | LookRest::LpPaBottomTakeTwo
+                            | LookRest::W4cBottomRandomTakeOne
                     )
                 );
                 if v.is_empty() || !must {
@@ -25849,7 +25933,7 @@ impl Game {
                             self.ask(p, Decision::Surveil { cards: others });
                         }
                     }
-                    Some(LookRest::BottomRandom) => {
+                    Some(LookRest::BottomRandom | LookRest::W4cBottomRandomTakeOne) => {
                         self.rng.shuffle(&mut others);
                         let lib = &mut self.players[p].library;
                         lib.retain(|x| !others.contains(x));
@@ -28008,6 +28092,9 @@ impl Game {
         let d = self.def_of(l);
         if let Some(x) = d.mana {
             add(&mut m, x);
+        }
+        if self.w4c7.on {
+            add(&mut m, self.w4c7_could_produce(p, l)); // game/w4c_want7.rs
         }
         if d.lp_gu.black_instead_if_land_played {
             add(&mut m, ManaSource::of(&[crate::Color::Black])); // River of Tears (CR 106.7)
@@ -35655,6 +35742,7 @@ impl Game {
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
+            Effect::LaneW4cWant7(e) => self.w4c7_effect(item, e), // game/w4c_want7.rs
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
@@ -39786,6 +39874,9 @@ impl Game {
                 continue;
             }
             self.obj_mut(id).counters += n;
+            if self.w4c7.on {
+                self.w4c7_plus_put(p, id);
+            }
             self.counters_placed(p, n);
             self.counter_put_on(id);
         }

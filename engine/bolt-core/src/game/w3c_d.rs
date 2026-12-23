@@ -176,6 +176,8 @@ pub enum W3cDAbilities {
     /// Those of permanents with this subtype that target the permanent the change comes from
     /// (Bladegraft Aspirant).
     OfSubtypeTargetingSource(&'static str),
+    /// Those of artifact tokens the change's controller controls (Mutagen Man, Living Ooze).
+    OfYourArtifactTokens,
     /// Those of cards in a graveyard (Convergence of Dominion).
     OfGraveyardCards,
     /// Those that target a permanent with this subtype the change's controller controls (Kopala).
@@ -970,6 +972,13 @@ impl Game {
             W3cDAbilities::Cycling => W3cDAbilityCost::is_cycling(self.def_of(source), a),
             W3cDAbilities::OfArtifacts => {
                 self.obj(source).zone == Zone::Battlefield && self.types_of(source).artifact
+            }
+            W3cDAbilities::OfYourArtifactTokens => {
+                let o = self.obj(source);
+                o.zone == Zone::Battlefield
+                    && o.controller == self.obj(from).controller
+                    && self.types_of(source).artifact
+                    && self.is_token(source)
             }
             W3cDAbilities::OfSubtypeTargetingSource(sub) => {
                 self.obj(source).zone == Zone::Battlefield

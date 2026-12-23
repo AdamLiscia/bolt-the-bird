@@ -47,6 +47,12 @@ impl Game {
                 let d = self.def_of(c);
                 d.types.creature && (d.cost.mana_value() >= 4 || d.cost.x > 0)
             }
+            (RestrictedManaUse::W4cInstantOrSorcerySpell, PayFor::Spell(c)) => {
+                let t = self.def_of(c).types;
+                t.instant || t.sorcery
+            }
+            // An adventure's or Omen card's other half is always an instant or sorcery.
+            (RestrictedManaUse::W4cInstantOrSorcerySpell, PayFor::OmenSpell(_)) => true,
             _ => false,
         }
     }
