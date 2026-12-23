@@ -38046,7 +38046,7 @@ impl Game {
                     self.counters_placed(item.controller, n);
                     if self.obj(src).kind_counters >= 3 && self.defs[self.obj(src).def].back.is_some() {
                         let o = self.obj_mut(src);
-                        o.kind_counters -= 3;
+                        o.kind_counters = 0; // "remove those counters": all of them, not three
                         o.transformed = true;
                         self.resync_static_source(src);
                         self.fire_source(src, When::TransformsIntoThisFace);
