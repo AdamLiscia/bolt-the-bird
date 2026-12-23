@@ -204,7 +204,6 @@ fn every_lane_w3_d16_card_is_supported() {
     // Legate Lanius, Caesar's Ace: no "sacrifices a tenth of their creatures, rounded up".
     // Psychic Battle: no trigger on a player choosing targets, and no reveal contest to change them.
     // ED-E, Lonesome Eyebot: no "more attackers than quest counters" condition, no draw per quest counter.
-    // Kimoyo Beads: no token "a 1/1 white Soldier creature token".
     // Irma, Part-Time Mutant: a copy keeps only activated abilities of its own card, not a triggered one.
     // Capricious Efreet: no "destroy one of the targets at random".
     // Zimone, Infinite Analyst: no first-spell-with-{X} discount or trigger.
@@ -236,7 +235,7 @@ fn every_lane_w3_d16_card_is_supported() {
     // Lunar Mystic: cast triggers cover instant or sorcery together, not instants only.
     // Silverblade Paladin: soulbond has no "both creatures have [keyword]".
     // Florian, Voldaren Scion: no look at the top X (life opponents lost) exiling one to play this turn.
-    // Siona, Captain of the Pyleas: no Aura-becomes-attached trigger; no token "a 1/1 white Human Soldier creature token".
+    // Siona, Captain of the Pyleas: [needs:other] no Aura-becomes-attached trigger.
     // Kresh the Bloodbraided: no counters equal to the dead creature's power.
     // Knight of New Alara: no static scale by the affected creature's own colors.
     // Blaster Hulk: no discount for energy paid or lost, and no optional energy payment.
@@ -252,7 +251,7 @@ fn every_lane_w3_d16_card_is_supported() {
     // Neyali, Suns' Vanguard: no tokens-attack-a-player trigger, nor play on turns you attacked with a token.
     // Tromell, Seymour's Butler: no additional counter for other nontoken creatures, no proliferate X times.
     // Drogskol Reinforcements: no granting melee, no noncombat prevention for Spirits only.
-    // Valiant Rescuer: no "cycle another card" trigger; no token "a 1/1 white Human Soldier creature token".
+    // Valiant Rescuer: [needs:other] no "cycle another card" trigger.
     // Brass Knuckles: no "two or more Equipment attached" condition.
     // Urianger Augurelt: no face-down exile the source later lets you play for {2} less.
     // Assaultron Dominator: no "may pay {E}", nor a choice of counter kind on the attacking creature.
@@ -929,4 +928,70 @@ fn vorapede_comes_back_once() {
     let kill = hand(&mut g, 0, "Murder");
     cast_with(&mut g, kill, pick(vec![Target::Object(v)]));
     assert_eq!(g.obj(v).zone, Zone::Graveyard, "it had a counter");
+}
+
+/// Seat 0's end step on `turn`: the bead modes offered, and `m` chosen and resolved.
+fn bead(g: &mut Game, turn: u32, m: u8) -> Vec<Action> {
+    g.start_turn(turn, 0);
+    advance(g, |g| {
+        matches!(g.decision, Some(Decision::ChooseMode)) || g.active != 0
+    });
+    assert_eq!((g.active, g.step), (0, Step::End));
+    let offered = g.legal_actions();
+    act(g, Action::Mode(m));
+    settle(g);
+    offered
+}
+
+#[test]
+fn kimoyo_beads_uses_each_bead_once_until_it_returns() {
+    let mode = Action::Mode;
+    let mut g = game2();
+    let beads = put(&mut g, 0, "Kimoyo Beads");
+    let before = life(&g);
+    assert_eq!(bead(&mut g, 5, 1), [mode(0), mode(1), mode(2)]);
+    let made = tokens(&g, 0, "Soldier");
+    assert_eq!(made.len(), 2);
+    assert_eq!(pt(&g, made[0]), (1, 1));
+    assert_eq!(g.colors_of(made[0]), [true, false, false, false, false]);
+
+    g.start_turn(7, 0);
+    advance(&mut g, |g| matches!(g.decision, Some(Decision::ChooseMode)));
+    assert_eq!(
+        g.legal_actions(),
+        [mode(0), mode(2)],
+        "not the Communication Bead again"
+    );
+    let h = hand_len(&g, 0);
+    act(&mut g, mode(0));
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), h + 1);
+
+    let zcc = g.obj(beads).zcc;
+    assert_eq!(bead(&mut g, 9, 2), [mode(2)]);
+    assert_eq!(life(&g), [before[0] + 3, before[1]]);
+    assert_eq!(g.obj(beads).zone, Zone::Battlefield);
+    assert!(g.obj(beads).zcc > zcc, "a new object");
+
+    assert_eq!(
+        bead(&mut g, 11, 1),
+        [mode(0), mode(1), mode(2)],
+        "every bead again"
+    );
+    assert_eq!(tokens(&g, 0, "Soldier").len(), 4);
+}
+
+#[test]
+fn kimoyo_beads_waits_for_your_own_end_step() {
+    let mut g = game2();
+    put(&mut g, 0, "Kimoyo Beads");
+    g.start_turn(4, 1);
+    advance(&mut g, |g| {
+        assert!(
+            !matches!(g.decision, Some(Decision::ChooseMode)),
+            "on turn {}",
+            g.turn
+        );
+        g.active == 0
+    });
 }

@@ -186,6 +186,19 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.escape = Some((ManaCost::parse("{2}{W}").expect("cost"), 0, 0));
             },
         ),
+        // Ravenous as Jacked Rabbit's; "that many": the combat damage is the trigger's amount.
+        "Tervigon" => s(
+            &[
+                "Ravenous",
+                "Spawn Termagants \u{2014} Whenever this creature deals combat damage to a player, create that many 1/1 green Tyranid creature tokens.",
+            ],
+            |d, t| {
+                d.enters_with_x_counters = true;
+                conditional(d, When::Enters, Condition::XAtLeast(5), vec![], vec![draw(1)]);
+                let spawn = Effect::CreateTokensAmount { def: t.grown("tyranid_1_1_green") };
+                on(d, When::DealsCombatDamageToPlayer, vec![], vec![spawn]);
+            },
+        ),
         _ => None,
     }
 }
@@ -210,4 +223,5 @@ pub const W3_D13_SCRIPTED: &[&str] = &[
     "Yavimaya Enchantress",
     "Everything Pizza",
     "Raffine's Guidance",
+    "Tervigon",
 ];

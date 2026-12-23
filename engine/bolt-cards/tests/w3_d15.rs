@@ -224,7 +224,7 @@ fn every_lane_w3_d15_card_is_supported() {
     // Magus of the Mind: no free play of X exiled cards, X counted from spells cast.
     // Coercive Recruiter: `SlotBecomesSubtypes` lasts for good, not until end of turn.
     // Grime Gorger: no "exile up to one card of each card type" from a graveyard.
-    // Lord of the Nazgûl: no Ring-bearer protection; token "Wraith, black, Wraith, 3/3, menace".
+    // Lord of the Nazgûl: [needs:other] no Ring-bearer protection.
     // Falkenrath Gorger: no granted madness.
     // High Sentinels of Arashin: no scale by other creatures you control with a +1/+1 counter.
     // Gunner Conscript: no "was enchanted"/"was equipped" dies condition.

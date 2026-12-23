@@ -242,6 +242,22 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Never, vec![dinosaur, another], vec![Effect::Bite { from: 0, to: 1 }]);
             },
         ),
+        // The +1/+1 counters it has, or last had if it's gone (CreateTokensPerLastCounters).
+        "Royal Talon Fighter Jet" => s(
+            &[
+                "This Vehicle enters with X +1/+1 counters on it.",
+                "Whenever this Vehicle enters or attacks, create a number of 1/1 white Soldier creature tokens equal to the number of +1/+1 counters on it.",
+                "Crew 2",
+            ],
+            |d, t| {
+                d.enters_with_x_counters = true;
+                let soldiers = vec![Effect::CreateTokensPerLastCounters { def: t.grown("soldier_1_1_white") }];
+                on(d, When::Enters, vec![], soldiers.clone());
+                on(d, When::Attacks, vec![], soldiers);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 2;
+            },
+        ),
         _ => None,
     }
 }
@@ -262,4 +278,5 @@ pub const W3_D14_SCRIPTED: &[&str] = &[
     "Jamie McCrimmon",
     "Fireflux Squad",
     "Itzquinth, Firstborn of Gishath",
+    "Royal Talon Fighter Jet",
 ];
