@@ -95,6 +95,9 @@ pub enum W4cWant10Effect {
     TaxOpponentsNoncreature(u8),
     /// "Tap up to X target ...": each target.
     TapTargets,
+    /// "This creature becomes prepared" (Grave Researcher), unless it left since the ability went on
+    /// the stack: back on the battlefield it's a new object (CR 400.7).
+    BecomePrepared,
     /// "Target land you control becomes a creature with haste and "This creature's power and toughness
     /// are each equal to the number of lands you control." It's still a land." (Druid Class)
     LandAsBigAsYourLands(u8),
@@ -767,6 +770,11 @@ impl Game {
             W4cWant10Effect::TaxOpponentsNoncreature(n) => {
                 let entry = (p, n, self.next_turn_of(p));
                 self.w4c_want10.taxes.push(entry);
+            }
+            W4cWant10Effect::BecomePrepared => {
+                if self.still_same_source(item) {
+                    self.become_prepared(src);
+                }
             }
             W4cWant10Effect::TapTargets => {
                 for id in Game::w4c_want10_targets(item, legal) {

@@ -4,7 +4,7 @@
 use super::*;
 use bolt_core::effect::{W3cBCond, W3cBEffect, W3cHEffect, W3cHFrom, W3cHKinds};
 use bolt_core::game::w3c_a::{W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn, W3cAStat, W3cAWhat, W3cAWho};
-use bolt_core::{LpPaEffect, LpPdCheck, W3cDAmount, W3cDSpellCost, W3cDSpells};
+use bolt_core::{LpPdCheck, W3cDAmount, W3cDSpellCost, W3cDSpells};
 use bolt_core::{W4cWant10Effect as Op, W4cWant10Top as Top, W4cWant10When as On};
 
 const NOTHING: Filter = Filter {
@@ -263,7 +263,7 @@ pub fn script(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 let three = W3cBCond::Holds(Condition::GrPdCreatureCardsInYourGraveyardAtLeast(3));
-                const PREPARED: &[Effect] = &[Effect::LaneLpPa(LpPaEffect::BecomePrepared)];
+                const PREPARED: &[Effect] = &[w(Op::BecomePrepared)];
                 let then = W3cBEffect::If { cond: Box::leak(Box::new(three)), then: PREPARED, otherwise: &[] };
                 on(d, YOUR_UPKEEP, vec![], vec![Effect::Surveil { n: 1 }, Effect::LaneW3cB(then)]);
                 d.prepare.card = true;
