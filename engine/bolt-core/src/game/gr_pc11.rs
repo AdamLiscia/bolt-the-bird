@@ -339,7 +339,7 @@ impl Game {
                 if let Action::Pick(c) = a {
                     self.move_to_under(c, p);
                     if self.obj(c).zone == Zone::Battlefield {
-                        self.obj_mut(c).tapped = true;
+                        self.w4bugs16_put_tapped(c);
                     }
                 }
                 true

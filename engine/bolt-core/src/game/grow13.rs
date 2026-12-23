@@ -554,7 +554,7 @@ impl Game {
                     if tapped {
                         self.move_to_under(x, p);
                         if self.obj(x).zone == Zone::Battlefield {
-                            self.obj_mut(x).tapped = true;
+                            self.w4bugs16_put_tapped(x);
                         }
                     } else {
                         self.move_to(x, Zone::Hand);
