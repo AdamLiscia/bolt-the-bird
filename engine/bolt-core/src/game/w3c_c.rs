@@ -416,8 +416,8 @@ impl Game {
     ) -> Vec<ObjId> {
         let (def, form) = self.w3cc_copy_of(of, lki, false, rider, pt);
         let o = self.obj(of);
-        // CR 707.8a: a token copying a transformed permanent enters with its back face up.
-        let back = o.zone == Zone::Battlefield && o.transformed && !self.defs[def].modal_back;
+        // CR 707.8a: a token copying a double-faced permanent, modal or not, with its back face up enters with its back face up.
+        let back = o.zone == Zone::Battlefield && o.transformed;
         let (sacrifice, upkeep) = (
             o.zone == Zone::Battlefield && o.sacrifice_when_targeted == Some(o.zcc),
             o.zone == Zone::Battlefield && o.upkeep_copy_token == Some(o.zcc),

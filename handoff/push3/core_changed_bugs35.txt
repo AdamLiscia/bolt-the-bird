@@ -1,0 +1,8 @@
+# Cards push 4, core lane bugs35: live cards whose behaviour changes.
+# 1. Modal double-faced cards by layout (CR 712.8b): the back can be cast from hand for its own cost, and on the
+# battlefield it has its own mana value (CR 202.3b), not the front's.
+Peter Parker // Amazing Spider-Man	bugs35: back face castable, own mana value
+Jennifer Walters // The Sensational She-Hulk	bugs35: back face castable, own mana value
+King T'Challa // Black Panther, Hope Enduring	bugs35: back face castable, own mana value
+# A token copy of any modal double-faced permanent whose back face is up now has its back face up (CR 707.8a);
+# it had its front up before.
