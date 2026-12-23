@@ -1550,3 +1550,181 @@ fn the_meathook_massacre_destroyed_in_response_still_shrinks_by_x() {
         assert_eq!(g.obj(bears).zone, Zone::Graveyard, "{n} seats");
     }
 }
+// ---------------------------------------------------------------- A. a Signet can't pay for itself
+
+/// Whether seat 0 may cast `name` with only this mana.
+fn castable_with(n: usize, mana: &[&str], name: &str) -> bool {
+    supported(name);
+    let mut g = game_n(n);
+    put(&mut g, seat(n), "Grizzly Bears"); // something to target
+    only_mana(&mut g, 0, mana);
+    let c = hand(&mut g, 0, name);
+    g.legal_actions().contains(&Action::Cast(c))
+}
+
+#[test]
+fn a_signet_alone_pays_for_nothing() {
+    // {1}, {T}: Add {W}{U}. Its {1} has to be there before its mana is (CR 601.2g, 605.3a).
+    for n in [2, 4] {
+        for name in ["Sol Ring", "Swords to Plowshares"] {
+            assert!(!castable_with(n, &["Azorius Signet"], name), "{n} seats, {name}");
+        }
+        assert!(
+            castable_with(n, &["Mountain", "Azorius Signet"], "Mind Stone"),
+            "{n} seats"
+        );
+    }
+}
+
+#[test]
+fn two_signets_alone_pay_for_nothing() {
+    for n in [2, 4] {
+        for name in ["Sol Ring", "Mind Stone"] {
+            let castable = castable_with(n, &["Azorius Signet", "Dimir Signet"], name);
+            assert!(!castable, "{n} seats, {name}");
+        }
+    }
+}
+
+#[test]
+fn a_filter_land_alone_pays_for_no_colored_spell() {
+    // Mystic Gate: {T}: Add {C}. {W/U}, {T}: Add {W}{W}, {W}{U}, or {U}{U}.
+    for n in [2, 4] {
+        assert!(
+            !castable_with(n, &["Mystic Gate"], "Swords to Plowshares"),
+            "{n} seats"
+        );
+        assert!(castable_with(n, &["Mystic Gate"], "Sol Ring"), "{n} seats: {{C}}");
+        assert!(
+            castable_with(n, &["Mystic Gate", "Island"], "Swords to Plowshares"),
+            "{n} seats"
+        );
+        // The Mountain can't pay its {W/U}.
+        assert!(
+            !castable_with(n, &["Mystic Gate", "Mountain"], "Swords to Plowshares"),
+            "{n} seats"
+        );
+    }
+}
+
+#[test]
+fn a_signets_one_is_paid_with_a_land() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let bears = put(&mut g, seat(n), "Grizzly Bears");
+        only_mana(&mut g, 0, &[]);
+        let mountain = put(&mut g, 0, "Mountain");
+        let signet = put(&mut g, 0, "Azorius Signet");
+        let swords = hand(&mut g, 0, "Swords to Plowshares");
+        act(&mut g, Action::Cast(swords));
+        run(&mut g, want(vec![at(bears)]));
+        assert_eq!(g.obj(bears).zone, Zone::Exile);
+        assert!(g.obj(signet).tapped, "{n} seats: the {{W}}");
+        assert!(g.obj(mountain).tapped, "{n} seats: the Signet's {{1}}");
+    }
+}
+
+// ---------------------------------------------------------------- B. convoking isn't spending mana
+
+/// Seat 0 casts Conclave Tribunal ({3}{W}) with a Plains, an Island and two convoking creatures, with
+/// `watcher` on the battlefield: two mana is spent (CR 702.51a).
+fn half_convoked(n: usize, watcher: &str) -> (Game, ObjId) {
+    supported(watcher);
+    supported("Conclave Tribunal");
+    let mut g = game_n(n);
+    let w = put(&mut g, 0, watcher);
+    only_mana(&mut g, 0, &["Plains", "Island", "Shivan Dragon", "Grizzly Bears"]);
+    let c = hand(&mut g, 0, "Conclave Tribunal");
+    act(&mut g, Action::Cast(c));
+    run(&mut g, yes_or_first);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    (g, w)
+}
+
+#[test]
+fn convoked_mana_isnt_in_the_amount_spent() {
+    // "You may draw X cards, where X is the amount of mana spent to cast that spell."
+    for n in [2, 4] {
+        let lib = half_convoked_library(n);
+        assert_eq!(lib, 2, "{n} seats");
+    }
+}
+
+fn half_convoked_library(n: usize) -> usize {
+    let full = game_n(n).players[0].library.len();
+    let (g, _) = half_convoked(n, "Uncover the Moon-Letters");
+    full - g.players[0].library.len()
+}
+
+#[test]
+fn convoked_mana_isnt_at_least_four_spent() {
+    // "Whenever you cast a noncreature spell, if at least four mana was spent to cast it, ..."
+    for n in [2, 4] {
+        let (g, sahagin) = half_convoked(n, "Sahagin");
+        assert_eq!(g.obj(sahagin).counters, 0, "{n} seats");
+    }
+}
+
+#[test]
+fn convoked_mana_isnt_expended() {
+    // "Whenever you expend 4, this creature deals 2 damage to each opponent." (CR 700.14)
+    for n in [2, 4] {
+        let (g, _) = half_convoked(n, "Teapot Slinger");
+        assert_eq!(life(&g), vec![40; n], "{n} seats");
+    }
+}
+
+#[test]
+fn a_green_creatures_convoke_isnt_green_mana() {
+    // Wistfulness ({3}{G/U}{G/U}): "When this creature enters, if {G}{G} was spent to cast it, exile
+    // target artifact or enchantment an opponent controls."
+    supported("Wistfulness");
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = game_n(n);
+        let ring = put(&mut g, q, "Sol Ring");
+        let room = hand(&mut g, 0, "Dazzling Theater // Prop Room"); // creature spells have convoke
+        cast_with(&mut g, room, first);
+        let mana = ["Island", "Island", "Plains", "Grizzly Bears", "Grizzly Bears"];
+        only_mana(&mut g, 0, &mana);
+        let c = hand(&mut g, 0, "Wistfulness");
+        act(&mut g, Action::Cast(c));
+        settle(&mut g);
+        assert_eq!(g.obj(c).zone, Zone::Battlefield);
+        assert_eq!(
+            g.obj(ring).zone,
+            Zone::Battlefield,
+            "{n} seats: no {{G}} was spent"
+        );
+    }
+}
+// ---------------------------------------------------------------- Time Lord, one creature type
+
+#[test]
+fn time_lord_is_one_creature_type() {
+    // CR 205.3m: "One creature type is two words long: Time Lord. All other creature types are one
+    // word long".
+    for name in ["The Sixth Doctor", "Universal Automaton", "Vanquisher's Banner"] {
+        supported(name);
+    }
+    let defs = &set("CMD").unwrap().defs;
+    assert_eq!(defs[cid("The Sixth Doctor")].subtypes, ["Time Lord", "Doctor"]);
+    assert_eq!(defs[cid("River Song")].subtypes, ["Human", "Time Lord", "Rogue"]);
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let doctor = put(&mut g, 0, "The Sixth Doctor");
+        let changeling = put(&mut g, 0, "Universal Automaton");
+        assert!(g.has_subtype(doctor, "Time Lord") && g.has_subtype(changeling, "Time Lord"));
+        assert!(!g.has_subtype(doctor, "Time") && !g.has_subtype(doctor, "Lord"));
+        let banner = hand(&mut g, 0, "Vanquisher's Banner"); // "choose a creature type"
+        act(&mut g, Action::Cast(banner));
+        let mut offered = Vec::new();
+        run(&mut g, |g| {
+            offered.extend(g.creature_type_options());
+            first(g)
+        });
+        let has = |t: &str| offered.iter().any(|o| o == t);
+        assert!(has("Time Lord") && has("Doctor"), "{n} seats: {offered:?}");
+        assert!(!has("Time") && !has("Lord"), "{n} seats: {offered:?}");
+    }
+}
