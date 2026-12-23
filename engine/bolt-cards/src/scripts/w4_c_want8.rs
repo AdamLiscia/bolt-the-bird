@@ -71,7 +71,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let ability = up_to(vec![CREATURE], vec![damage(3, Recipient::Target(0))]);
                 d.triggers.push(Trigger { when: When::Enters, ability });
-                on(d, When::W4cWant8(On::CreaturesDie), vec![], vec![Effect::KindCounterSelf(1)]);
+                on(d, When::W4cWant8(On::CreaturesDie), vec![], vec![op(Op::RevCounterOnThis)]);
                 attached(d, false, 1, 0, Keywords::NONE);
                 d.statics.last_mut().expect("just added").scale = Some(Scale::PerKindCounter);
                 equip(d, "{3}");

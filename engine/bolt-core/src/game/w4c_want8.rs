@@ -58,6 +58,8 @@ pub enum W4cWant8When {
 /// Lane want8's effects ([`Effect::LaneW4cWant8`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W4cWant8Effect {
+    /// "Put a rev counter on this Equipment", if it's still the same object.
+    RevCounterOnThis,
     /// "If it's an artifact creature, it gets +P/+T until end of turn", the permanent in `slot`.
     PumpIfArtifactCreature { slot: u8, power: i32, toughness: i32 },
     /// The creature in `slot` gets +P/+T until your next turn, at any number of players.
@@ -118,12 +120,14 @@ struct Pick {
 /// A "one or more" trigger whose batch is still open.
 #[derive(Clone, Debug)]
 struct Open {
-    source: ObjId,
-    player: PlayerId,
-    trigger: usize,
+    /// What triggers, as it saw this.
+    by: Watcher,
     /// The exiled cards with their zone-change count in exile.
     cards: Vec<(ObjId, u32)>,
 }
+
+/// A permanent with a trigger: (it, its zone-change count, its controller, the trigger's number).
+type Watcher = (ObjId, u32, PlayerId, usize);
 
 /// Lane want8's state on [`Game`].
 #[derive(Clone, Debug, Default)]
@@ -136,7 +140,7 @@ pub struct W4cWant8State {
     open: Vec<Open>,
     /// Permanents with a `YoursExiled` trigger that left since the last batch closed: such a trigger
     /// looks back (CR 603.10a), so it sees what's exiled along with them.
-    left: Vec<(ObjId, PlayerId, usize)>,
+    left: Vec<Watcher>,
     /// The number of the last closed batch of exiled cards, and the ones a trigger still needs.
     batch: i32,
     batches: Vec<(i32, Vec<(ObjId, u32)>)>,
@@ -177,12 +181,12 @@ impl Game {
         d.triggers.iter().enumerate().filter_map(hit).collect()
     }
 
-    /// Every permanent with a `when` trigger: (it, its controller, the trigger's number).
-    fn w4c_want8_watchers(&self, when: W4cWant8When) -> Vec<(ObjId, PlayerId, usize)> {
+    /// Every permanent with a `when` trigger.
+    fn w4c_want8_watchers(&self, when: W4cWant8When) -> Vec<Watcher> {
         let mut v = Vec::new();
         for &x in &self.battlefield {
             for n in self.w4c_want8_triggers(x, when) {
-                v.push((x, self.obj(x).controller, n));
+                v.push((x, self.obj(x).zcc, self.obj(x).controller, n));
             }
         }
         v
@@ -204,8 +208,8 @@ impl Game {
         }
         let creature = from == Zone::Battlefield && self.types_of(id).creature;
         if creature && to == Zone::Graveyard {
-            for (source, player, trigger) in self.w4c_want8_watchers(W4cWant8When::CreaturesDie) {
-                self.w4c_want8_note(source, player, trigger, None);
+            for w in self.w4c_want8_watchers(W4cWant8When::CreaturesDie) {
+                self.w4c_want8_note(w, None);
             }
         }
         // A creature its controller loses, or a creature card from its owner's graveyard.
@@ -222,14 +226,14 @@ impl Game {
             let card = (id, self.obj(id).zcc + 1);
             let mut watching = self.w4c_want8_watchers(W4cWant8When::YoursExiled);
             watching.extend(self.w4c_want8.left.iter().copied());
-            for (source, player, trigger) in watching.into_iter().filter(|w| w.1 == q) {
-                self.w4c_want8_note(source, player, trigger, Some(card));
+            for w in watching.into_iter().filter(|w| w.2 == q) {
+                self.w4c_want8_note(w, Some(card));
             }
         }
         if from == Zone::Battlefield {
-            let p = self.obj(id).controller;
+            let (p, zcc) = (self.obj(id).controller, self.obj(id).zcc);
             for n in self.w4c_want8_triggers(id, W4cWant8When::YoursExiled) {
-                self.w4c_want8.left.push((id, p, n));
+                self.w4c_want8.left.push((id, zcc, p, n));
             }
             if self.def_of(id).mana_ext.w4c_want8.card {
                 self.obj_mut(id).kind_counters = 0; // CR 122.2: Chainsaw's cease to exist
@@ -238,21 +242,12 @@ impl Game {
     }
 
     /// One more event for that trigger's open batch.
-    fn w4c_want8_note(
-        &mut self,
-        source: ObjId,
-        player: PlayerId,
-        trigger: usize,
-        card: Option<(ObjId, u32)>,
-    ) {
+    fn w4c_want8_note(&mut self, by: Watcher, card: Option<(ObjId, u32)>) {
         let open = &mut self.w4c_want8.open;
-        let same = |o: &Open| (o.source, o.player, o.trigger) == (source, player, trigger);
-        match open.iter_mut().find(|o| same(o)) {
+        match open.iter_mut().find(|o| o.by == by) {
             Some(o) => o.cards.extend(card),
             None => open.push(Open {
-                source,
-                player,
-                trigger,
+                by,
                 cards: card.into_iter().collect(),
             }),
         }
@@ -279,10 +274,12 @@ impl Game {
                 amount = st.batch;
                 st.batches.push((amount, o.cards));
             }
+            let (source, zcc, player, trigger) = o.by;
             self.triggered.push(StackItem {
-                kind: StackKind::Trigger(o.trigger),
+                kind: StackKind::Trigger(trigger),
                 amount,
-                ..Game::casting(o.source, o.player)
+                source_zcc: Some(zcc),
+                ..Game::casting(source, player)
             });
         }
     }
@@ -296,7 +293,7 @@ impl Game {
             return;
         }
         let (p, zcc) = (self.obj(c).controller, self.obj(c).zcc);
-        for (x, q, n) in self.w4c_want8_watchers(W4cWant8When::YourEnchantedOrEquippedAttacks) {
+        for (x, _, q, n) in self.w4c_want8_watchers(W4cWant8When::YourEnchantedOrEquippedAttacks) {
             if q == p {
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
@@ -453,6 +450,11 @@ impl Game {
             Game::slot_object(item, legal, slot).filter(|&x| g.obj(x).zone == Zone::Battlefield)
         };
         match e {
+            W4cWant8Effect::RevCounterOnThis => {
+                if self.still_same_source(item) {
+                    self.run_effect(item, legal, Effect::KindCounterSelf(1));
+                }
+            }
             W4cWant8Effect::PumpIfArtifactCreature {
                 slot,
                 power,

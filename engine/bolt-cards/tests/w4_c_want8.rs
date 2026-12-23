@@ -538,6 +538,39 @@ fn chainsaw_comes_back_without_its_rev_counters() {
 }
 
 #[test]
+fn chainsaws_old_trigger_does_nothing_for_the_new_chainsaw() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Leyline of Anticipation");
+        let saw = put(&mut g, 0, "Chainsaw");
+        let theirs = put(&mut g, far(n), "Grizzly Bears");
+        let shock = hand(&mut g, 0, "Shock");
+        act(&mut g, Action::Cast(shock));
+        act(&mut g, Action::Target(obj(theirs)));
+        advance(&mut g, |g| {
+            g.obj(theirs).zone == Zone::Graveyard && g.pending == Pending::Priority(0)
+        });
+        assert_eq!(g.items.len(), 1, "{n}: the trigger is on the stack");
+        // In response, it goes to hand and is cast again.
+        let roil = hand(&mut g, 0, "Into the Roil");
+        act(&mut g, Action::Cast(roil));
+        act(&mut g, Action::Target(obj(saw)));
+        advance(&mut g, |g| {
+            g.obj(saw).zone == Zone::Hand && g.pending == Pending::Priority(0)
+        });
+        act(&mut g, Action::Cast(saw));
+        advance(&mut g, |g| g.obj(saw).zone == Zone::Battlefield);
+        assert!(!g.items.is_empty(), "{n}: the old trigger still waits");
+        run(&mut g, no_or_first);
+        assert_eq!(
+            (g.obj(saw).zone, g.obj(saw).kind_counters),
+            (Zone::Battlefield, 0),
+            "{n}"
+        );
+    }
+}
+
+#[test]
 fn chainsaw_may_enter_without_a_target() {
     let mut g = game2();
     let mine = put(&mut g, 0, "Grizzly Bears");
