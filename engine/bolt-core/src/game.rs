@@ -30110,9 +30110,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && self.is_token(c) == tokens)
                     .collect();
-                for c in all {
-                    self.move_to(c, Zone::Hand);
-                }
+                self.w4bugs18_return_all(all);
             }
             Effect::DecayedCounter(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -30551,9 +30549,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.obj(x).controller != item.controller && !self.types_of(x).land)
                     .collect();
-                for x in theirs {
-                    self.move_to(x, Zone::Hand);
-                }
+                self.w4bugs18_return_all(theirs);
             }
             Effect::CountersOnYourSubtype(sub) => {
                 for c in self.creatures(item.controller).collect::<Vec<_>>() {
@@ -30784,9 +30780,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).land)
                     .collect();
-                for l in lands {
-                    self.move_to(l, Zone::Hand);
-                }
+                self.w4bugs18_return_all(lands);
             }
             Effect::UntapLands(n) => {
                 let lands: Vec<ObjId> = self
@@ -30811,9 +30805,7 @@ impl Game {
                     .copied()
                     .filter(|&x| !self.types_of(x).land && !subs.iter().any(|s| self.has_subtype(x, s)))
                     .collect();
-                for x in all {
-                    self.move_to(x, Zone::Hand);
-                }
+                self.w4bugs18_return_all(all);
             }
             Effect::GainControlWhileSource(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
@@ -33454,11 +33446,7 @@ impl Game {
                     .as_ref()
                     .map(|c| c.attackers.clone())
                     .unwrap_or_default();
-                for a in attackers {
-                    if self.obj(a).zone == Zone::Battlefield {
-                        self.move_to(a, Zone::Hand);
-                    }
-                }
+                self.w4bugs18_return_all(attackers);
             }
             Effect::ReanimateAll {
                 all_graveyards,
@@ -38675,9 +38663,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.has_subtype(c, sub))
                     .collect();
-                for c in all {
-                    self.move_to(c, Zone::Hand);
-                }
+                self.w4bugs18_return_all(all);
             }
             Effect::MayCastAnyFromHandFree => {
                 let p = item.controller;

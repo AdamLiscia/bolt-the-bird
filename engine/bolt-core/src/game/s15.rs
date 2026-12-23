@@ -50,9 +50,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && self.obj(c).counters <= 0)
                     .collect();
-                for c in all {
-                    self.move_to(c, Zone::Hand);
-                }
+                self.w4bugs18_return_all(all);
             }
             S15Effect::GrantCreatedPermanently(k) => {
                 for c in self.last_created.clone() {

@@ -226,11 +226,7 @@ impl Game {
             GrowPcEffect::BounceNonlandTargetPlayerControls(slot) => {
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
                     let theirs: Vec<ObjId> = self.permanents(q).filter(|&x| !self.types_of(x).land).collect();
-                    for x in theirs {
-                        if self.obj(x).zone == Zone::Battlefield {
-                            self.move_to(x, Zone::Hand);
-                        }
-                    }
+                    self.w4bugs18_return_all(theirs);
                 }
             }
             GrowPcEffect::CasualtyCopy => {

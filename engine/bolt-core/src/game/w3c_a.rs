@@ -1449,9 +1449,7 @@ impl Game {
                     .into_iter()
                     .filter(|&x| self.w3ca_now(x, stat, &at) <= n)
                     .collect();
-                for x in hit {
-                    self.move_to(x, Zone::Hand);
-                }
+                self.w4bugs18_return_all(hit);
             }
         }
     }
