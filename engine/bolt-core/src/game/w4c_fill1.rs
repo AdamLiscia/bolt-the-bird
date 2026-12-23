@@ -69,9 +69,21 @@ pub struct W4cFill1State {
     /// Lands that left the battlefield while something was on the stack: the land, its zone-change count
     /// on the battlefield, and its basic land types ([`LAND_TYPES`]) as the event that took it began.
     left: Vec<(ObjId, u32, [bool; 5])>,
+    /// The token being created and its X/X size ([`Game::w4cfill1_size_token`]).
+    sized: Option<(usize, i32)>,
 }
 
 impl Game {
+    /// Token `id` is about to enter (`Game::create_token`): if it's the X/X being created, and not
+    /// another token instead of it, it has its size from the start (CR 111.3).
+    pub(super) fn w4cfill1_size_token(&mut self, id: ObjId) {
+        if let Some((def, x)) = self.w4cfill1.sized {
+            if self.obj(id).def == def {
+                self.obj_mut(id).copy_base_pt = Some((x, x));
+            }
+        }
+    }
+
     /// Card `def` is in the game (`Game::note_def_gates`).
     pub(super) fn w4cfill1_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
@@ -201,10 +213,9 @@ impl Game {
                 }
                 let delirium = W4cCond::AtLeast(W4cCondWho::You, W4cCondCount::GraveyardCardTypes, 4);
                 if self.w4c_cond_holds(&delirium, p, src) {
+                    self.w4cfill1.sized = Some((ooze, total as i32));
                     self.create_token(p, ooze);
-                    for t in self.last_created.clone() {
-                        self.obj_mut(t).copy_base_pt = Some((total as i32, total as i32));
-                    }
+                    self.w4cfill1.sized = None;
                 }
             }
             W4cFill1Effect::MillTwoSacrificeIfTypesShared => {

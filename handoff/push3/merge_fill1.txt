@@ -12,3 +12,6 @@ Lane fill1 (core-w4-fill1): notes for the merge.
        }
 2. bugs50 ced5996c or later: `o.sacrifice_at_end_by = Some(p)` after `o.sacrifice_at_end = true` in w4c_atktrig.rs
    (`W4cAtktrigAfter::SacrificeAtNextEndStep`). git shows no conflict.
+3. bugs101 gives every token its size before it enters (`create_token`). Convert to Slime does the same for its Ooze with
+   `w4cfill1_size_token`: once bugs101 is in, call its helper in w4c_fill1.rs and drop that function, `W4cFill1State::sized` and the line
+   in game.rs `create_token`.
