@@ -441,3 +441,67 @@ fn spark_doubles_loyalty_counters_are_replaced() {
         g.obj(spark).loyalty
     });
 }
+
+// ---- A planeswalker that left and came back (CR 400.7) ----
+
+/// With an ability of seat 0's `id` on the stack, seat 0 casts Shock, and Displacer Kitten's trigger
+/// ("exile up to one target nonland permanent you control, then return that card to the
+/// battlefield") exiles `id` and returns it. Then everything resolves.
+fn blink_in_response(g: &mut Game, id: ObjId) {
+    put(g, 0, "Displacer Kitten");
+    let before = g.obj(id).zcc;
+    assert!(!g.items.is_empty(), "the ability is on the stack");
+    let shock = g.add_card(0, cid("Shock"), Zone::Hand);
+    act(g, Action::Cast(shock));
+    act(g, Action::Target(Target::Player(1)));
+    settle(g, Some(id));
+    assert_eq!(g.obj(id).zone, Zone::Battlefield);
+    assert_ne!(g.obj(id).zcc, before, "a new object");
+}
+
+/// "Whenever you gain life, put a loyalty counter on Ajani.": not on the Ajani who came back.
+#[test]
+fn a_blinked_ajani_gets_no_counter_from_the_old_ones_trigger() {
+    for n in SEATS {
+        let mut g = table(n);
+        let ajani = walker(&mut g, 0, AJANI, 2);
+        act(&mut g, Action::Loyalty(ajani, 0));
+        advance(&mut g, |g| {
+            g.players[0].life == 41 && !g.items.is_empty() && g.pending == Pending::Priority(0)
+        });
+        blink_in_response(&mut g, ajani);
+        assert_eq!(Some(g.obj(ajani).loyalty), g.def_of(ajani).loyalty, "{n} seats");
+        // His own trigger still works.
+        loyalty(&mut g, ajani, 0);
+        assert_eq!(
+            Some(g.obj(ajani).loyalty - 1),
+            g.def_of(ajani).loyalty,
+            "{n} seats"
+        );
+    }
+}
+
+/// "Put that many loyalty counters on The Aetherspark.": not on the one that came back.
+#[test]
+fn a_blinked_aetherspark_gets_no_counters_from_the_old_ones_trigger() {
+    for n in SEATS {
+        let mut g = table(n);
+        let spark = walker(&mut g, 0, "The Aetherspark", 2);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let zcc = g.obj(bears).zcc;
+        g.objects[spark.0 as usize].attached_to = Some((bears, zcc));
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+        let attack = if g.multi_combat {
+            Action::AttackPlayer(bears, 1)
+        } else {
+            Action::Attack(bears)
+        };
+        act(&mut g, attack);
+        act(&mut g, Action::FinishAttacks);
+        advance(&mut g, |g| {
+            g.players[1].life == 38 && !g.items.is_empty() && g.pending == Pending::Priority(0)
+        });
+        blink_in_response(&mut g, spark);
+        assert_eq!(Some(g.obj(spark).loyalty), g.def_of(spark).loyalty, "{n} seats");
+    }
+}
