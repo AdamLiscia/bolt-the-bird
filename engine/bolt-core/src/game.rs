@@ -191,6 +191,8 @@ pub mod w4c_p2;
 pub mod w4c_p1;
 // Cards push 4, core lane atktrig: attack triggers that know attacker and defender.
 pub mod w4c_atktrig;
+// Push 4 core, lane p2b: triggers of other lanes that lane p2 gives (game/w4c_p2b.rs).
+pub mod w4c_p2b;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -4389,6 +4391,7 @@ impl Game {
         self.w4cp2_note_def(def); // game/w4c_p2.rs
         self.w4cp1_note_def(def); // game/w4c_p1.rs
         self.w4cat_note_def(def); // game/w4c_atktrig.rs
+        self.w4cp2b_note_def(def); // game/w4c_p2b.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the

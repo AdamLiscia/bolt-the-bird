@@ -2018,6 +2018,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    "sliver_army",          // Lazotep Sliver: "a 0/0 black Sliver Army creature token"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -2215,6 +2216,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
         "zombie_army" => Some(token(
             "Zombie Army",
             "Zombie Army",
+            0,
+            0,
+            Keywords::NONE,
+            [false, false, true, false, false],
+        )),
+        // Amass Slivers (Lazotep Sliver): "a 0/0 black Sliver Army creature token".
+        "sliver_army" => Some(token(
+            "Sliver Army",
+            "Sliver Army",
             0,
             0,
             Keywords::NONE,
@@ -4498,6 +4508,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w4_u19::script(name))
         .or_else(|| w4_u20::script(name))
         .or_else(|| w4_c_p2::script(name))
+        .or_else(|| w4_c_p2b::script(name))
         .or_else(|| w4_c_p1::script(name))
         .or_else(|| w3_tok::script(name))
         .or_else(|| w3_c_k::script(name))
@@ -4956,6 +4967,8 @@ mod w4_u20;
 pub use w4_u20::W4_U20_SCRIPTED;
 mod w4_c_p2;
 pub use w4_c_p2::W4_C_P2_SCRIPTED;
+mod w4_c_p2b;
+pub use w4_c_p2b::W4_C_P2B_SCRIPTED;
 mod w4_c_p1;
 pub use w4_c_p1::W4_C_P1_SCRIPTED;
 mod w3_tok;
@@ -8862,6 +8875,7 @@ mod one_script_per_card {
             ("w4_u19", W4_U19_SCRIPTED),
             ("w4_u20", W4_U20_SCRIPTED),
             ("w4_c_p2", W4_C_P2_SCRIPTED),
+            ("w4_c_p2b", W4_C_P2B_SCRIPTED),
             ("w4_c_p1", W4_C_P1_SCRIPTED),
             ("w3_tok", W3_TOK_SCRIPTED),
             ("w3_c_k", W3_C_K_SCRIPTED),
