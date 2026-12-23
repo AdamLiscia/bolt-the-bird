@@ -5,7 +5,8 @@
 
 use super::*;
 use bolt_core::{
-    LpPcEffect, W4cBecome, W4cPt, W4cTypeDoes, W4cTypeEffect, W4cTypeOf, W4cTypeStatic, W4cTypeWho,
+    LpPcEffect, W3cHEffect, W3cHFrom, W3cHKinds, W4cBecome, W4cPt, W4cTargetsRule, W4cTypeDoes,
+    W4cTypeEffect, W4cTypeOf, W4cTypeStatic, W4cTypeWho, W4C_TYPE_EVERYTHING,
 };
 
 /// A color and no other, by WUBRG number.
@@ -55,6 +56,27 @@ fn wisps(d: &mut CardDef, color: usize, keywords: Keywords) {
         vec![CREATURE],
         vec![become_eot(W4cTypeWho::Slot(0), how), draw(1)],
     );
+}
+
+/// Flood counters: lane counters3's kind (`W4C_COUNTERS3_FLOOD`), for The Flood of Mars too.
+const FLOOD: u8 = 93;
+
+/// "Target land".
+const LAND: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    lands: true,
+    ..Filter::ANY
+};
+
+/// "Put a [kind] counter on [the target in this slot]", a named kind (game/w4c_counters2.rs).
+fn put_named(slot: u8, kind: u8) -> Effect {
+    Effect::LaneW3cH(W3cHEffect::Put {
+        on: W3cHFrom::Slot(slot),
+        kind: W3cHKinds::One(kind),
+        n: 1,
+    })
 }
 
 pub fn script(name: &str) -> Option<Script> {
@@ -309,6 +331,54 @@ pub fn script(name: &str) -> Option<Script> {
                 continuous(d, W4cTypeOf::YourCreaturesAnywhere, W4cTypeDoes::ChosenCreatureType);
             },
         ),
+        "Omo, Queen of Vesuva" => s(
+            &[
+                "Whenever Omo enters or attacks, put an everything counter on each of up to one target land and up to one target creature.",
+                "Each land with an everything counter on it is every land type in addition to its other types.",
+                "Each nonland creature with an everything counter on it is every creature type.",
+            ],
+            |d, _| {
+                d.lp_pb.w4c_counters2.on = true;
+                // Either target may be chosen without the other.
+                let rule = W4cTargetsRule { skippable: true, ..W4cTargetsRule::NONE };
+                let land = Filter { w4c: rule, ..LAND };
+                for when in [When::Enters, When::Attacks] {
+                    let effects = vec![put_named(0, W4C_TYPE_EVERYTHING), put_named(1, W4C_TYPE_EVERYTHING)];
+                    d.triggers.push(Trigger { when, ability: up_to(vec![land, CREATURE], effects) });
+                }
+                continuous(d, W4cTypeOf::LandsWithCounter(W4C_TYPE_EVERYTHING), W4cTypeDoes::EveryLandType);
+                continuous(
+                    d,
+                    W4cTypeOf::NonlandCreaturesWithCounter(W4C_TYPE_EVERYTHING),
+                    W4cTypeDoes::EveryCreatureType,
+                );
+            },
+        ),
+        "Xolatoyac, the Smiling Flood" => s(
+            &[
+                "Whenever Xolatoyac enters or attacks, put a flood counter on target land. That land is an Island in addition to its other types for as long as it has a flood counter on it.",
+                "At the beginning of your end step, untap each permanent you control with a counter on it.",
+            ],
+            |d, _| {
+                d.lp_pb.w4c_counters2.on = true;
+                let island = W4cBecome { subtypes: &["Island"], while_counter: FLOOD, ..W4cBecome::default() };
+                for when in [When::Enters, When::Attacks] {
+                    let effects = vec![put_named(0, FLOOD), become_for_good(W4cTypeWho::Slot(0), island)];
+                    on(d, when, vec![LAND], effects);
+                }
+                let untap = Effect::LaneW4cType(W4cTypeEffect::UntapYoursWithCounters);
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![untap]);
+            },
+        ),
+        "Afterlife from the Loam" => s(
+            &["For each player, choose up to one target creature card in that player's graveyard. Put those cards onto the battlefield under your control. They're Zombies in addition to their other types."],
+            |d, _| {
+                d.mana_ext.delve = true;
+                let zombies = W4cBecome { subtypes: &["Zombie"], ..W4cBecome::default() };
+                let card = per_player(graveyard_cards(true, Controller::Any), bolt_core::LpPdSlot::EachUpTo);
+                d.spell = Some(up_to(card, vec![Effect::LaneW4cType(W4cTypeEffect::ReturnAllAs(zombies))]));
+            },
+        ),
         _ => None,
     }
 }
@@ -333,4 +403,7 @@ pub const W4_C_TYPE_SCRIPTED: &[&str] = &[
     "Encroaching Mycosynth",
     "Arcane Adaptation",
     "Rise from the Grave",
+    "Omo, Queen of Vesuva",
+    "Xolatoyac, the Smiling Flood",
+    "Afterlife from the Loam",
 ];

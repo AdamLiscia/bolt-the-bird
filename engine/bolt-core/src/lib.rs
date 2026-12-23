@@ -97,6 +97,7 @@ pub use effect::{W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds, W3cHSet, W3cHWhen};
 pub use game::mp_md::SecretChoice;
 pub use game::w4c_type::{
     W4cBecome, W4cPt, W4cTypeDoes, W4cTypeEffect, W4cTypeExt, W4cTypeOf, W4cTypeStatic, W4cTypeWho,
+    W4C_TYPE_EVERYTHING,
 };
 pub use game::w3c_d::{
     W3cDAbilities, W3cDAbilityCost, W3cDAmount, W3cDCond, W3cDCount, W3cDEffect, W3cDExt, W3cDPermanents,

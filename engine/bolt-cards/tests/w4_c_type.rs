@@ -871,6 +871,453 @@ fn rise_from_the_grave_at_four_seats() {
     assert!(g.players[2].graveyard.contains(&elf), "its owner's");
 }
 
+// ---------------------------------------------------------------- Omo, Queen of Vesuva
+
+const OMO: &str = "Omo, Queen of Vesuva";
+const EVERYTHING: u8 = bolt_core::W4C_TYPE_EVERYTHING;
+const FLOOD: u8 = 93;
+const LAND_TYPE_NAMES: [&str; 17] = [
+    "Plains",
+    "Island",
+    "Swamp",
+    "Mountain",
+    "Forest",
+    "Cave",
+    "Desert",
+    "Gate",
+    "Lair",
+    "Locus",
+    "Mine",
+    "Planet",
+    "Power-Plant",
+    "Sphere",
+    "Tower",
+    "Town",
+    "Urza's",
+];
+
+/// The basic land types `x` has.
+fn basic_types(g: &Game, x: ObjId) -> [bool; 5] {
+    std::array::from_fn(|i| g.has_subtype(x, LAND_TYPE_NAMES[i]))
+}
+
+/// `taps_for`, untapped: paying for a spell may have tapped it.
+fn could_tap_for(g: &Game, x: ObjId) -> Option<[bool; 5]> {
+    let mut g = g.clone();
+    g.objects[x.0 as usize].tapped = false;
+    taps_for(&g, x)
+}
+
+/// Casts `name` for seat 0 and answers its "enters" targets in order; None: `Action::No`.
+fn cast_choosing(g: &mut Game, name: &str, targets: &[Option<ObjId>]) -> ObjId {
+    let card = hand(g, 0, name);
+    act(g, Action::Cast(card));
+    answer_targets(g, targets);
+    assert_eq!(g.obj(card).zone, Zone::Battlefield);
+    card
+}
+
+fn answer_targets(g: &mut Game, targets: &[Option<ObjId>]) {
+    let mut left = targets.iter();
+    run(g, |g| match g.pending {
+        Pending::ChooseTarget(_) => match left.next().expect("one more target than expected") {
+            Some(x) => Action::Target(obj(*x)),
+            None => Action::No,
+        },
+        _ => first(g),
+    });
+    assert_eq!(left.next(), None, "it asked for fewer targets");
+}
+
+/// Declares `x` as the only attacker, at `at`, and answers its trigger's targets.
+fn attacks_choosing(g: &mut Game, x: ObjId, at: Option<Target>, targets: &[Option<ObjId>]) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(g, Action::Attack(x));
+    if let Some(at) = at {
+        if g.legal_actions().contains(&Action::Target(at)) {
+            act(g, Action::Target(at));
+        }
+    }
+    if matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::FinishAttacks);
+    }
+    answer_targets(g, targets);
+}
+
+#[test]
+fn omo_queen_of_vesuva() {
+    let mut g = game2();
+    let forest = named(&g, 0, "Forest")[0];
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let omo = cast_choosing(&mut g, OMO, &[Some(forest), Some(elf)]);
+    assert_eq!(g.w4c_counters2_named(forest, EVERYTHING), 1);
+    assert_eq!(g.w4c_counters2_named(elf, EVERYTHING), 1);
+    // Every land type, basic or not, and each basic one's mana ability (CR 305.6).
+    for s in LAND_TYPE_NAMES {
+        assert!(g.has_subtype(forest, s), "{s}");
+        assert!(!g.has_subtype(elf, s), "{s} isn't a creature type");
+    }
+    assert!(!g.has_subtype(forest, "Aura") && !g.has_subtype(forest, "Elf"));
+    assert!(g.types_of(forest).basic && !g.types_of(forest).creature);
+    assert_eq!(could_tap_for(&g, forest), Some([true; 5]));
+    // Every creature type.
+    for s in ["Elf", "Druid", "Goblin", "Zombie", "Shapeshifter"] {
+        assert!(g.has_subtype(elf, s), "{s}");
+    }
+    assert!(!g.has_subtype(elf, "Equipment") && !g.has_subtype(elf, "Treasure"));
+    assert!(!g.has_subtype(bears, "Elf") && !g.has_subtype(omo, "Elf"));
+    let other = named(&g, 0, "Forest")[1];
+    assert_eq!(basic_types(&g, other), GREEN);
+    // The counters stay without her, and mean nothing.
+    zap(&mut g, 0, "Murder", obj(omo));
+    assert_eq!(g.w4c_counters2_named(forest, EVERYTHING), 1);
+    assert_eq!(basic_types(&g, forest), GREEN);
+    assert_eq!(could_tap_for(&g, forest), Some(GREEN));
+    assert!(!g.has_subtype(forest, "Gate") && !g.has_subtype(elf, "Goblin"));
+    // Another Omo finds them again.
+    put(&mut g, 1, OMO);
+    assert!(g.has_subtype(forest, "Gate") && g.has_subtype(elf, "Goblin"));
+}
+
+#[test]
+fn omo_may_choose_either_or_neither_and_attacks() {
+    let mut g = game2();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let land = named(&g, 0, "Island")[0];
+    let count = |g: &Game, x: ObjId| g.w4c_counters2_named(x, EVERYTHING);
+    let mut h = g.clone();
+    cast_choosing(&mut h, OMO, &[None, Some(elf)]);
+    assert_eq!((count(&h, land), count(&h, elf)), (0, 1));
+    let mut h = g.clone();
+    cast_choosing(&mut h, OMO, &[Some(land), None]);
+    assert_eq!((count(&h, land), count(&h, elf)), (1, 0));
+    let mut h = g.clone();
+    cast_choosing(&mut h, OMO, &[None, None]);
+    assert_eq!((count(&h, land), count(&h, elf)), (0, 0));
+    // Attacking, and more than one counter changes nothing.
+    let omo = put(&mut g, 0, OMO);
+    attacks_choosing(&mut g, omo, None, &[Some(land), Some(omo)]);
+    assert_eq!((count(&g, land), count(&g, omo)), (1, 1));
+    assert!(g.has_subtype(omo, "Goblin") && g.has_subtype(land, "Swamp"));
+    turn_of(&mut g, 7, 0);
+    attacks_choosing(&mut g, omo, None, &[Some(land), None]);
+    assert_eq!(count(&g, land), 2);
+    assert_eq!(could_tap_for(&g, land), Some([true; 5]));
+}
+
+#[test]
+fn omo_leaves_a_land_creature_its_creature_types() {
+    // "Each nonland creature": a land creature is every land type only.
+    let mut g = game2();
+    let arbor = put(&mut g, 0, "Dryad Arbor");
+    cast_choosing(&mut g, OMO, &[Some(arbor), Some(arbor)]);
+    assert_eq!(g.w4c_counters2_named(arbor, EVERYTHING), 2);
+    assert!(g.has_subtype(arbor, "Island") && g.has_subtype(arbor, "Dryad"));
+    assert!(!g.has_subtype(arbor, "Goblin"));
+}
+
+#[test]
+fn omo_adds_mana_abilities_next_to_a_lands_own() {
+    // Ancient Tomb still makes two mana for two damage; each basic type's ability makes one, for none.
+    let mut g = game2();
+    let tomb = put(&mut g, 0, "Ancient Tomb");
+    let own = g.def_of(tomb).activated.len();
+    cast_choosing(&mut g, OMO, &[Some(tomb), None]);
+    assert_eq!(basic_types(&g, tomb), [true; 5]);
+    assert_eq!(g.def_of(tomb).activated.len(), own + 5);
+    assert!(g
+        .def_of(tomb)
+        .mana
+        .is_some_and(|m| m.colorless && m.colors == [false; 5]));
+    g.objects[tomb.0 as usize].tapped = false;
+    let before = life(&g);
+    act(&mut g, Action::Activate(tomb, own + 1));
+    assert!(g.obj(tomb).tapped);
+    assert_eq!(life(&g), before, "no damage from an Island's ability");
+    // A land without a mana ability of its own gets them all the same.
+    let mut g = game2();
+    let wilds = put(&mut g, 0, "Evolving Wilds");
+    assert_eq!(could_tap_for(&g, wilds), None);
+    cast_choosing(&mut g, OMO, &[Some(wilds), None]);
+    assert_eq!(could_tap_for(&g, wilds), Some([true; 5]));
+    assert!(
+        g.legal_actions().contains(&Action::Activate(wilds, 0)),
+        "and keeps its own"
+    );
+}
+
+#[test]
+fn omo_and_blood_moon_follow_timestamps() {
+    // CR 613.7: the Moon's setting and Omo's adding don't depend on each other.
+    let mut g = game2();
+    let tower = put(&mut g, 0, "Command Tower");
+    let mut h = g.clone();
+    put(&mut g, 1, "Blood Moon");
+    let omo = cast_choosing(&mut g, OMO, &[Some(tower), None]);
+    assert_eq!(basic_types(&g, tower), [true; 5], "Omo is newer");
+    assert!(g.has_subtype(tower, "Gate"));
+    assert_eq!(could_tap_for(&g, tower), Some([true; 5]));
+    zap(&mut g, 0, "Murder", obj(omo));
+    assert_eq!(basic_types(&g, tower), RED);
+    assert_eq!(could_tap_for(&g, tower), Some(RED));
+    // The other way round.
+    cast_choosing(&mut h, OMO, &[Some(tower), None]);
+    put(&mut h, 1, "Blood Moon");
+    assert_eq!(basic_types(&h, tower), RED, "the Moon is newer");
+    assert!(!h.has_subtype(tower, "Gate"));
+    assert_eq!(could_tap_for(&h, tower), Some(RED));
+}
+
+#[test]
+fn omo_and_song_of_the_dryads() {
+    // The Song makes the creature a land, so what adds land types comes after it (CR 613.8a).
+    let mut g = game2();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let omo = cast_choosing(&mut g, OMO, &[None, Some(elf)]);
+    assert!(g.has_subtype(elf, "Goblin"));
+    zap(&mut g, 0, "Song of the Dryads", obj(elf));
+    assert!(g.types_of(elf).land && !g.types_of(elf).creature);
+    assert_eq!(basic_types(&g, elf), [true; 5]);
+    assert_eq!(could_tap_for(&g, elf), Some([true; 5]));
+    // On Omo it takes her abilities away in layer 4 (CR 305.7).
+    zap(&mut g, 0, "Song of the Dryads", obj(omo));
+    assert_eq!(basic_types(&g, elf), GREEN);
+    assert_eq!(could_tap_for(&g, elf), Some(GREEN));
+}
+
+#[test]
+fn omo_at_four_seats() {
+    let mut g = multi(4);
+    let land = named(&g, 2, "Swamp")[0];
+    let elf = put(&mut g, 2, "Llanowar Elves");
+    let omo = put(&mut g, 0, OMO);
+    attacks_choosing(&mut g, omo, Some(Target::Player(2)), &[Some(land), Some(elf)]);
+    assert_eq!(
+        could_tap_for(&g, land),
+        Some([true; 5]),
+        "seat 2 taps it for anything"
+    );
+    assert!(g.has_subtype(elf, "Goblin"));
+    for p in [1, 3] {
+        let other = named(&g, p, "Swamp")[0];
+        assert_eq!(basic_types(&g, other), BLACK, "seat {p}");
+    }
+    turn_of(&mut g, 7, 0);
+    assert!(g.has_subtype(land, "Locus") && g.has_subtype(elf, "Zombie"));
+}
+
+// ---------------------------------------------------------------- Xolatoyac, the Smiling Flood
+
+const XOLATOYAC: &str = "Xolatoyac, the Smiling Flood";
+const FOREST_ISLAND: [bool; 5] = [false, true, false, false, true];
+
+#[test]
+fn xolatoyac_the_smiling_flood() {
+    let mut g = game2();
+    let forest = named(&g, 1, "Forest")[0];
+    let xolatoyac = cast_choosing(&mut g, XOLATOYAC, &[Some(forest)]);
+    assert_eq!(g.w4c_counters2_named(forest, FLOOD), 1);
+    assert_eq!(basic_types(&g, forest), FOREST_ISLAND);
+    assert_eq!(could_tap_for(&g, forest), Some(FOREST_ISLAND));
+    // The effect is the ability's, not Xolatoyac's: it goes on without it.
+    zap(&mut g, 0, "Murder", obj(xolatoyac));
+    turn_of(&mut g, 7, 0);
+    assert_eq!(basic_types(&g, forest), FOREST_ISLAND);
+    // It ends with the counter, and another counter doesn't bring it back (CR 611.2b).
+    let hexmage = put(&mut g, 0, "Vampire Hexmage");
+    activate(&mut g, hexmage, 0, vec![obj(forest)]);
+    assert_eq!(g.w4c_counters2_named(forest, FLOOD), 0);
+    assert_eq!(basic_types(&g, forest), GREEN);
+    assert_eq!(could_tap_for(&g, forest), Some(GREEN));
+    assert!(g.obj(forest).type_changes.is_empty());
+}
+
+#[test]
+fn xolatoyac_untaps_what_has_a_counter() {
+    let mut g = game2();
+    let xolatoyac = put(&mut g, 0, XOLATOYAC);
+    let mine = named(&g, 0, "Forest")[0];
+    let plain = named(&g, 0, "Forest")[1];
+    let theirs = named(&g, 1, "Forest")[0];
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let flyer = put(&mut g, 0, "Wall of Omens");
+    g.objects[elf.0 as usize].counters = 1;
+    g.objects[flyer.0 as usize].keyword_counters = Keywords::FLYING;
+    attacks_choosing(&mut g, xolatoyac, None, &[Some(mine)]);
+    assert_eq!(basic_types(&g, mine), FOREST_ISLAND);
+    let all = [mine, plain, theirs, elf, bears, flyer];
+    advance(&mut g, |g| g.step == Step::Main2 && g.active == 0);
+    for x in all {
+        g.objects[x.0 as usize].tapped = true;
+    }
+    advance(&mut g, |g| g.step == Step::End && !g.items.is_empty());
+    settle(&mut g);
+    let tapped: Vec<bool> = all.iter().map(|x| g.obj(*x).tapped).collect();
+    assert_eq!(tapped, [false, true, true, false, true, false]);
+    assert!(g.obj(xolatoyac).tapped, "it has no counter");
+}
+
+#[test]
+fn xolatoyacs_islands_follow_timestamps() {
+    // Under a Harbinger or a Moon: what's newer (CR 613.7).
+    let mut g = game2();
+    let tower = put(&mut g, 0, "Command Tower");
+    let mut h = g.clone();
+    let moon = put(&mut g, 1, "Blood Moon");
+    cast_choosing(&mut g, XOLATOYAC, &[Some(tower)]);
+    assert_eq!(basic_types(&g, tower), [false, true, false, true, false]);
+    assert_eq!(could_tap_for(&g, tower), Some([false, true, false, true, false]));
+    zap(&mut g, 0, "Vindicate", obj(moon));
+    assert_eq!(basic_types(&g, tower), BLUE);
+    assert_eq!(g.def_of(tower).name, "Command Tower");
+    cast_choosing(&mut h, XOLATOYAC, &[Some(tower)]);
+    put(&mut h, 1, "Blood Moon");
+    assert_eq!(basic_types(&h, tower), RED);
+}
+
+#[test]
+fn xolatoyac_at_four_seats() {
+    let mut g = multi(4);
+    let land = named(&g, 2, "Forest")[0];
+    let xolatoyac = put(&mut g, 0, XOLATOYAC);
+    attacks_choosing(&mut g, xolatoyac, Some(Target::Player(2)), &[Some(land)]);
+    assert_eq!(could_tap_for(&g, land), Some(FOREST_ISLAND));
+    g.objects[land.0 as usize].tapped = true;
+    // Only on seat 0's end step, and only what seat 0 controls.
+    let mine = put(&mut g, 0, "Llanowar Elves");
+    g.objects[mine.0 as usize].counters = 1;
+    advance(&mut g, |g| g.step == Step::Main2 && g.active == 0);
+    g.objects[mine.0 as usize].tapped = true;
+    advance(&mut g, |g| g.step == Step::End && !g.items.is_empty());
+    settle(&mut g);
+    assert!(!g.obj(mine).tapped && g.obj(land).tapped);
+    turn_of(&mut g, 5, 2);
+    assert_eq!(basic_types(&g, land), FOREST_ISLAND);
+}
+
+// ---------------------------------------------------------------- Afterlife from the Loam
+
+const AFTERLIFE: &str = "Afterlife from the Loam";
+
+#[test]
+fn afterlife_from_the_loam() {
+    let mut g = game2();
+    let champion = put(&mut g, 0, "Champion of the Perished");
+    let mine = graveyard(&mut g, 0, "Llanowar Elves");
+    let second = graveyard(&mut g, 0, "Grizzly Bears");
+    let theirs = graveyard(&mut g, 1, "Fire Elemental");
+    graveyard(&mut g, 1, "Shock");
+    let card = hand(&mut g, 0, AFTERLIFE);
+    act(&mut g, Action::Cast(card));
+    let mut offered = object_targets(&g);
+    offered.sort_unstable();
+    assert_eq!(offered, [mine, second, theirs], "creature cards only");
+    act(&mut g, Action::Target(obj(theirs)));
+    assert!(!object_targets(&g).contains(&theirs) && object_targets(&g).contains(&second));
+    act(&mut g, Action::Target(obj(mine)));
+    assert!(object_targets(&g).is_empty(), "one for each player");
+    run(&mut g, no_or_first);
+    for x in [mine, theirs] {
+        assert_eq!((g.obj(x).zone, g.obj(x).controller), (Zone::Battlefield, 0));
+        assert!(g.has_subtype(x, "Zombie"));
+    }
+    assert!(g.has_subtype(mine, "Elf") && g.has_subtype(theirs, "Elemental"));
+    assert_eq!(g.colors_of(theirs), RED, "their colors stay");
+    assert_eq!(g.obj(champion).counters, 2, "they entered as Zombies (CR 611.2e)");
+    assert_eq!(g.obj(second).zone, Zone::Graveyard);
+    turn_of(&mut g, 7, 0);
+    assert!(g.has_subtype(theirs, "Zombie"));
+    zap(&mut g, 0, "Murder", obj(theirs));
+    assert!(g.players[1].graveyard.contains(&theirs) && !g.has_subtype(theirs, "Zombie"));
+}
+
+#[test]
+fn afterlife_from_the_loam_may_choose_fewer_and_delves() {
+    let mut g = game_with(2, 0);
+    for _ in 0..3 {
+        put(&mut g, 0, "Swamp");
+    }
+    for _ in 0..5 {
+        graveyard(&mut g, 0, "Plains");
+    }
+    let mine = graveyard(&mut g, 0, "Llanowar Elves");
+    let theirs = graveyard(&mut g, 1, "Grizzly Bears");
+    let card = hand(&mut g, 0, AFTERLIFE);
+    assert!(
+        g.legal_actions().contains(&Action::Cast(card)),
+        "delve pays the {{5}}"
+    );
+    act(&mut g, Action::Cast(card));
+    act(&mut g, Action::Target(obj(theirs)));
+    act(&mut g, Action::No);
+    // Five cards to exile: the Plains, not the Elves.
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        let plains = l.iter().find(|a| match a {
+            Action::Pick(x) => g.def_of(*x).name == "Plains",
+            _ => false,
+        });
+        plains.copied().unwrap_or(l[0])
+    });
+    assert_eq!(
+        (g.obj(theirs).zone, g.obj(theirs).controller),
+        (Zone::Battlefield, 0)
+    );
+    assert_eq!(g.players[0].graveyard.len(), 2, "the Elves and the spell");
+    assert_eq!(g.obj(mine).zone, Zone::Graveyard);
+}
+
+#[test]
+fn afterlife_from_the_loam_at_four_seats() {
+    let mut g = multi(4);
+    let elves: Vec<ObjId> = (0..4).map(|p| graveyard(&mut g, p, "Llanowar Elves")).collect();
+    let extra = graveyard(&mut g, 2, "Grizzly Bears");
+    let card = hand(&mut g, 0, AFTERLIFE);
+    act(&mut g, Action::Cast(card));
+    // Seats 2, 3 and 0; none of seat 1's.
+    act(&mut g, Action::Target(obj(extra)));
+    assert!(!object_targets(&g).contains(&elves[2]), "seat 2 has its one");
+    act(&mut g, Action::Target(obj(elves[3])));
+    act(&mut g, Action::Target(obj(elves[0])));
+    assert_eq!(object_targets(&g), [elves[1]]);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    for x in [extra, elves[3], elves[0]] {
+        assert_eq!((g.obj(x).zone, g.obj(x).controller), (Zone::Battlefield, 0));
+        assert!(g.has_subtype(x, "Zombie"));
+    }
+    for x in [elves[1], elves[2]] {
+        assert_eq!(g.obj(x).zone, Zone::Graveyard);
+        assert!(!g.has_subtype(x, "Zombie"));
+    }
+    turn_of(&mut g, 7, 0);
+    zap(&mut g, 0, "Murder", obj(extra));
+    assert!(g.players[2].graveyard.contains(&extra), "its owner's");
+}
+
+// ---------------------------------------------------------------- copies with exceptions
+
+#[test]
+fn a_copy_keeps_its_exceptions_under_a_changed_type() {
+    // Copy Land: "except it's an enchantment in addition to its other types" (CR 707.9b).
+    let mut g = game2();
+    let tower = put(&mut g, 1, "Command Tower");
+    let copy = hand(&mut g, 0, "Copy Land");
+    act(&mut g, Action::Cast(copy));
+    run(&mut g, |_| Action::Pick(tower));
+    assert!(g.types_of(copy).land && g.types_of(copy).enchantment);
+    let harbinger = put(&mut g, 0, "Harbinger of the Seas");
+    assert!(g.types_of(copy).land && g.types_of(copy).enchantment);
+    assert_eq!(g.def_of(copy).name, "Command Tower");
+    assert_eq!(could_tap_for(&g, copy), Some(BLUE));
+    zap(&mut g, 0, "Murder", obj(harbinger));
+    assert!(g.types_of(copy).enchantment && !g.has_subtype(copy, "Island"));
+    cast_choosing(&mut g, OMO, &[Some(copy), None]);
+    assert!(g.types_of(copy).enchantment && g.has_subtype(copy, "Gate"));
+}
+
 // ---------------------------------------------------------------- Colossus Hammer
 
 /// Casts an Aura that gives flying on `target`.

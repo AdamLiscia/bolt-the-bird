@@ -31,6 +31,7 @@ const NOTHING: W4cBecome = W4cBecome {
     base_pt: None,
     keywords: Keywords::NONE,
     lose_abilities: false,
+    while_counter: 0,
 };
 
 const FROG: W4cBecome = W4cBecome {
