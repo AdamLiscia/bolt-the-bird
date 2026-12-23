@@ -2658,9 +2658,11 @@ fn darksteel_monolith_casts_one_colorless_spell_from_hand_free_each_turn() {
     );
     let one = g.add_card(0, 26, Zone::Hand);
     let two = g.add_card(0, 26, Zone::Hand);
+    let life0 = g.players[0].life;
     act(&mut g, Action::CastAlternative(one));
     settle(&mut g);
     assert_eq!(g.obj(one).zone, Zone::Graveyard, "cast for {{0}}");
+    assert_eq!(g.players[0].life, life0, "the {{0}} costs no life");
     assert!(
         !g.legal_actions().contains(&Action::CastAlternative(two)),
         "once each turn"

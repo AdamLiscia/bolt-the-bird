@@ -5478,6 +5478,10 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 3 core, lane K: the defending player of the source (an attacker) controls more lands
+    /// than you (Aerial Surveyor; CR 506.2, 508.5). Two players: the opponent, as
+    /// `OpponentControlsMoreLands` (game/w3c_k.rs).
+    W3cKDefendingPlayerControlsMoreLands,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

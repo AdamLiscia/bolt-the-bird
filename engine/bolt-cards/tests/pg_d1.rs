@@ -2802,9 +2802,11 @@ fn darksteel_monolith_casts_a_colorless_spell_from_hand_for_zero_once_each_turn(
     put(&mut g, 0, "Darksteel Monolith");
     let a = hand(&mut g, 0, "Ashnod's Altar");
     let b = hand(&mut g, 0, "Phyrexian Altar");
+    let life0 = g.players[0].life;
     act(&mut g, Action::CastAlternative(a));
     resolve_all(&mut g, &[]);
     assert_eq!(g.obj(a).zone, Zone::Battlefield, "{{3}} paid as {{0}}");
+    assert_eq!(g.players[0].life, life0, "the {{0}} costs no life");
     assert!(!legal(&g, Action::CastAlternative(b)), "once each turn");
 }
 
@@ -6891,6 +6893,7 @@ fn emrakul_the_world_anew_madness_casts_it_for_six_colorless_and_steals_creature
     let elf = put(&mut g, 1, "Llanowar Elves");
     let witness = put(&mut g, 1, "Eternal Witness");
     let emrakul = hand(&mut g, 0, "Emrakul, the World Anew");
+    let life0 = g.players[0].life;
     discard_to_bitter_triumph(&mut g, emrakul, elf);
     assert_eq!(g.obj(emrakul).zone, Zone::Exile, "exiled instead");
     assert!(matches!(g.pending, Pending::FreeCast(0)));
@@ -6900,6 +6903,7 @@ fn emrakul_the_world_anew_madness_casts_it_for_six_colorless_and_steals_creature
     act(&mut g, Action::CastAlternative(emrakul));
     resolve_all(&mut g, &[Action::Target(Target::Player(1))]);
     assert_eq!(g.obj(emrakul).zone, Zone::Battlefield);
+    assert_eq!(g.players[0].life, life0, "madness costs no life");
     assert_eq!(g.obj(witness).controller, 0, "gained control");
     assert!(g.keywords(emrakul).has(Keywords::FLYING));
     // Protection from spells: a Bitter Triumph can't target it.
@@ -7075,6 +7079,7 @@ fn madness_ignores_timing_and_the_exile_still_counts_as_a_discard() {
     let elf = put(&mut g, 1, "Llanowar Elves");
     let emrakul = hand(&mut g, 0, "Emrakul, the World Anew");
     let bt = hand(&mut g, 0, "Bitter Triumph");
+    let life0 = g.players[0].life;
     // The opponent's turn: player 0 gets priority in its first main phase.
     g.start_turn(4, 1);
     while !(g.step == Step::Main1 && g.pending == Pending::Priority(1)) {
@@ -7112,6 +7117,7 @@ fn madness_ignores_timing_and_the_exile_still_counts_as_a_discard() {
         act(&mut g, a);
     }
     assert_eq!(g.obj(emrakul).zone, Zone::Battlefield, "cast at instant speed");
+    assert_eq!(g.players[0].life, life0, "madness costs no life");
     assert_eq!(
         g.power(vizier),
         power + 1,

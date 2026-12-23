@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 3 core, lane K: bug fixes (game/w3c_k.rs).
+pub mod w3c_k;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -19952,7 +19954,9 @@ impl Game {
             && self.def_of(card).mana_ext.freerunning.is_none()
             && self.def_of(card).mana_ext.cleave.is_none()
             && !self.lppa_fist_alt(p, card)
-        // Fist of Suns: only the {W}{U}{B}{R}{G} (game/lp_pa.rs)
+            // Fist of Suns: only the {W}{U}{B}{R}{G} (game/lp_pa.rs)
+            && !self.w3ck_alt_costs_no_life(&item)
+        // Madness, mayhem, sneak, ...: no life either (game/w3c_k.rs)
         {
             let pips: u8 = Game::phyrexian_pips(self.def_of(card));
             // Phyrexian pips paid with life, or Defiler of Vigor's optional additional cost.
@@ -39175,6 +39179,9 @@ impl Game {
                 self.creature_entries
                     .iter()
                     .any(|&(p, c, t)| p == controller && c != source && t == last)
+            }
+            Some(Condition::W3cKDefendingPlayerControlsMoreLands) => {
+                self.w3ck_defending_player_more_lands(controller, source) // game/w3c_k.rs
             }
         }
     }
