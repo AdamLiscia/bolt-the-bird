@@ -34,3 +34,102 @@ Leyline of Punishment	bugs4: unpreventable damage is dealt through a shield coun
 Malignus	bugs4: unpreventable damage is dealt through a shield counter
 Questing Beast	bugs4: unpreventable damage is dealt through a shield counter
 Spider-Punk	bugs4: unpreventable damage is dealt through a shield counter
+# 7: no prowess or "whenever you cast" once the permanent has lost its abilities (CR 613.1f).
+@text	[Pp]rowess	bugs4: no cast trigger without its abilities
+@text	Whenever you cast a noncreature spell, this (token|creature)	bugs4: no cast trigger without its abilities
+Aang, the Last Airbender	bugs4: no cast trigger without its abilities
+Academy Instructor	bugs4: no cast trigger without its abilities
+Agent of Atlas	bugs4: no cast trigger without its abilities
+Ambling Stormshell	bugs4: no cast trigger without its abilities
+Armory Paladin	bugs4: no cast trigger without its abilities
+Black Waltz No. 3	bugs4: no cast trigger without its abilities
+Blisterspit Gremlin	bugs4: no cast trigger without its abilities
+Boar-q-pine	bugs4: no cast trigger without its abilities
+Bothersome Quasit	bugs4: no cast trigger without its abilities
+Cetacean Ops	bugs4: no cast trigger without its abilities
+Chandra's Emberling	bugs4: no cast trigger without its abilities
+Coruscation Mage	bugs4: no cast trigger without its abilities
+Crackling Cyclops	bugs4: no cast trigger without its abilities
+Crimson Operative	bugs4: no cast trigger without its abilities
+Cryotheory Adept	bugs4: no cast trigger without its abilities
+Daring Sleuth // Bearer of Overwhelming Truths	bugs4: no cast trigger without its abilities
+Death to Our Enemies	bugs4: no cast trigger without its abilities
+Deeproot Waters	bugs4: no cast trigger without its abilities
+Diregraf Colossus	bugs4: no cast trigger without its abilities
+Displacer Kitten	bugs4: no cast trigger without its abilities
+Drake Hatcher	bugs4: no cast trigger without its abilities
+Dwarven Forge-Chanter	bugs4: no cast trigger without its abilities
+Elementalist Adept	bugs4: no cast trigger without its abilities
+Elsha, Threefold Master	bugs4: no cast trigger without its abilities
+Emberheart Challenger	bugs4: no cast trigger without its abilities
+Eris, Roar of the Storm	bugs4: no cast trigger without its abilities
+Firebrand Archer	bugs4: no cast trigger without its abilities
+Firespitter Whelp	bugs4: no cast trigger without its abilities
+Flux Channeler	bugs4: no cast trigger without its abilities
+Guru Pathik	bugs4: no cast trigger without its abilities
+Harmonic Prodigy	bugs4: no cast trigger without its abilities
+Heartfire Immolator	bugs4: no cast trigger without its abilities
+Heartwood Storyteller	bugs4: no cast trigger without its abilities
+Hermes, Overseer of Elpis	bugs4: no cast trigger without its abilities
+Hraesvelgr of the First Brood	bugs4: no cast trigger without its abilities
+Ichormoon Gauntlet	bugs4: no cast trigger without its abilities
+Iguana Parrot	bugs4: no cast trigger without its abilities
+Jarvis, Earth's Mightiest Butler	bugs4: no cast trigger without its abilities
+Jeskai Ascendancy	bugs4: no cast trigger without its abilities
+Jeskai Brushmaster	bugs4: no cast trigger without its abilities
+Kessig Flamebreather	bugs4: no cast trigger without its abilities
+Kiri-Onna	bugs4: no cast trigger without its abilities
+Kitsa, Otterball Elite	bugs4: no cast trigger without its abilities
+Kor Spiritdancer	bugs4: no cast trigger without its abilities
+Kree Commandos	bugs4: no cast trigger without its abilities
+Kykar, Wind's Fury	bugs4: no cast trigger without its abilities
+Kykar, Zephyr Awakener	bugs4: no cast trigger without its abilities
+Lightshell Duo	bugs4: no cast trigger without its abilities
+Lys Alana Huntmaster	bugs4: no cast trigger without its abilities
+Lyse Hext	bugs4: no cast trigger without its abilities
+Madame Hydra	bugs4: no cast trigger without its abilities
+Mai, Jaded Edge	bugs4: no cast trigger without its abilities
+Mai, Scornful Striker	bugs4: no cast trigger without its abilities
+Medusa, Inhuman Queen	bugs4: no cast trigger without its abilities
+Merrow Reejerey	bugs4: no cast trigger without its abilities
+Meticulous Artisan	bugs4: no cast trigger without its abilities
+Monastery Mentor	bugs4: no cast trigger without its abilities
+Niblis of Frost	bugs4: no cast trigger without its abilities
+Papalymo Totolymo	bugs4: no cast trigger without its abilities
+Pinnacle Monk // Mystic Peak	bugs4: no cast trigger without its abilities
+Primeval Bounty	bugs4: no cast trigger without its abilities
+Pristine Skywise	bugs4: no cast trigger without its abilities
+Quake, Agent of S.H.I.E.L.D.	bugs4: no cast trigger without its abilities
+Queen Brahne	bugs4: no cast trigger without its abilities
+Ral, Crackling Wit	bugs4: no cast trigger without its abilities
+Rediscover the Way	bugs4: no cast trigger without its abilities
+Rin and Seri, Inseparable	bugs4: no cast trigger without its abilities
+Runescale Stormbrood	bugs4: no cast trigger without its abilities
+Ruric Thar, Biomagus	bugs4: no cast trigger without its abilities
+Rutherford, Upgraded Ensign	bugs4: no cast trigger without its abilities
+Saheeli, Jewel of Avishkar	bugs4: no cast trigger without its abilities
+Saheeli, Sublime Artificer	bugs4: no cast trigger without its abilities
+Sawblade Scamp	bugs4: no cast trigger without its abilities
+Shipwreck Dowser	bugs4: no cast trigger without its abilities
+Sire of the Storm	bugs4: no cast trigger without its abilities
+Sokka, Bold Boomeranger	bugs4: no cast trigger without its abilities
+Sokka, Tenacious Tactician	bugs4: no cast trigger without its abilities
+Sprite Dragon	bugs4: no cast trigger without its abilities
+Sram, Senior Edificer	bugs4: no cast trigger without its abilities
+Stormcatch Mentor	bugs4: no cast trigger without its abilities
+Tal Shiar Analyst	bugs4: no cast trigger without its abilities
+Thancred Waters	bugs4: no cast trigger without its abilities
+The Destined Black Mage	bugs4: no cast trigger without its abilities
+The Mechanist, Aerial Artisan	bugs4: no cast trigger without its abilities
+The Vision	bugs4: no cast trigger without its abilities
+Third Path Iconoclast	bugs4: no cast trigger without its abilities
+Thor Odinson	bugs4: no cast trigger without its abilities
+Traxos, Academy Guardian	bugs4: no cast trigger without its abilities
+Ty Lee, Artful Acrobat	bugs4: no cast trigger without its abilities
+Valley Floodcaller	bugs4: no cast trigger without its abilities
+Vivi Ornitier	bugs4: no cast trigger without its abilities
+Vraska, Soul of Stone	bugs4: no cast trigger without its abilities
+Whirlwind of Thought	bugs4: no cast trigger without its abilities
+Wiccan, Rising Magician	bugs4: no cast trigger without its abilities
+Winter, Team Player	bugs4: no cast trigger without its abilities
+Worthy Knight	bugs4: no cast trigger without its abilities

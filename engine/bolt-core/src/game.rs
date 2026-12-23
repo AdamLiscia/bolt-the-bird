@@ -21010,6 +21010,9 @@ impl Game {
             self.def_of(card).subtypes.clone(),
         );
         for id in self.permanents(p).collect::<Vec<_>>() {
+            if self.lost_abilities(id) {
+                continue;
+            }
             let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
             for (n, w) in whens.into_iter().enumerate() {
                 let hit = match w {
@@ -21049,6 +21052,9 @@ impl Game {
             }
             // Prowess and other cast triggers of the caster's permanents.
             for id in self.permanents(p).collect::<Vec<_>>() {
+                if self.lost_abilities(id) {
+                    continue;
+                }
                 if self.w4b4_not_the_casters(id, p) {
                     continue; // another player's creature has it (game/w4c_bugs4.rs)
                 }
