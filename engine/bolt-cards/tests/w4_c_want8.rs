@@ -207,7 +207,16 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 fn every_lane_want8_card_is_supported() {
     for name in bolt_cards::scripts::W4_C_WANT8_SCRIPTED {
         supported(name);
+        let ext = set("CMD").unwrap().defs[cid(name)].mana_ext.w4c_want8;
+        assert!(ext.card, "{name} turns the lane's hooks on");
     }
+    // No other card does.
+    assert!(
+        !set("CMD").unwrap().defs[cid("Bonesplitter")]
+            .mana_ext
+            .w4c_want8
+            .card
+    );
 }
 
 // ---- Helpers ----

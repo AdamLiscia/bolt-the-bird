@@ -804,6 +804,8 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
     if let Some(s) = scripts::script(&o.name) {
         if s.lines == rest.as_slice() {
             (s.build)(&mut def, tokens);
+            // Turns lane want8's hooks on (bolt-core game/w4c_want8.rs).
+            def.mana_ext.w4c_want8.card = scripts::W4_C_WANT8_SCRIPTED.contains(&o.name.as_str());
             claimed = true;
             if let (Some(face), Some(half)) = (&o.omen, def.omen.as_mut()) {
                 half.name = face.name.clone();
