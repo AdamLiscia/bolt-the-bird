@@ -52,7 +52,7 @@ pub struct W4cZonecast2Ext {
     /// value, and it's about the spell's owner.
     pub cast_this_way: Option<usize>,
     /// "If this creature would enter and it wasn't cast or no mana was spent to cast it, exile it
-    /// instead." Not seen: a token created as a copy of it (`Game::create_token`).
+    /// instead." So a token copy of it never enters, nor does a permanent entering as a copy of it.
     pub enters_only_for_mana: bool,
     /// Its mana ability makes {C}{C} instead of {C} while you have the initiative.
     pub two_with_initiative: bool,
@@ -113,6 +113,9 @@ pub enum W4zc2Why {
     ChooseDoctor,
     /// Exile all other creatures, for 13 damage to you?
     ExileOthers,
+    /// `Pick` which of the permanents that would each exile the resolving spell with themselves does
+    /// (two River Song's Diaries). Asked of the spell's controller (CR 616.1).
+    ExiledWithWhich,
 }
 
 /// "As long as ..." on a card's own way (`W3cEWhile::W4zc2`).
@@ -288,6 +291,18 @@ enum Ask {
         source: ObjId,
         chosen: Vec<ObjId>,
     },
+    /// The resolving spell, exiled with the permanent picked.
+    ExiledWithWhich { spell: ObjId },
+}
+
+/// A permanent that may enter as a copy, asked about once it's there, and its enters triggers.
+#[derive(Clone, Copy, Debug)]
+struct Entered {
+    card: ObjId,
+    zcc: u32,
+    /// Its place in `Game::triggered`: from this one, up to but not including that one.
+    from: usize,
+    to: usize,
 }
 
 /// The next spell this player casts this turn has cascade.
@@ -342,6 +357,10 @@ pub struct W4cZonecast2State {
     /// `W4zc2From::Batch`es with one spell for each nonland card type: (number, turn, the types of each
     /// spell cast so far).
     by_type: Vec<(u32, u32, Vec<u8>)>,
+    /// Token copies exiled instead of entering, until the effect that made them is done.
+    turned_away: Vec<ObjId>,
+    /// Permanents that may still turn out to have entered as a copy.
+    entered: Vec<Entered>,
 }
 
 /// The cost with mana spent as though it were mana of any color: any mana pays its colored pips; {C}
@@ -770,6 +789,10 @@ impl Game {
                 _ => vec![Action::No],
             },
             W4zc2Why::Villainous | W4zc2Why::ExileOthers => vec![Action::Yes, Action::No],
+            W4zc2Why::ExiledWithWhich => match self.w4zc2.ask {
+                Some(Ask::ExiledWithWhich { spell }) => picks(self.w4zc2_exilers(spell)).collect(),
+                _ => Vec::new(),
+            },
         }
     }
 
@@ -810,6 +833,9 @@ impl Game {
                 self.w3ce_allow(taker, &[card], W3cEPlay::play(W3cEUntil::WhileExiled));
             }
             (&mut Ask::PutLand { player, .. }, Action::Pick(card)) => self.move_to_under(card, player),
+            (&mut Ask::ExiledWithWhich { spell }, Action::Pick(x)) => {
+                self.w4zc2.inscribed.retain(|e| e.0 != spell || e.2 == x);
+            }
             (Ask::Villainous { .. }, Action::Yes) => {
                 let who = Who::TargetPlayer(0);
                 if let Some(r) = self.resolving.as_mut() {
@@ -1217,9 +1243,44 @@ impl Game {
         }
     }
 
+    /// The permanents that would each exile this spell with themselves as it resolves.
+    fn w4zc2_exilers(&self, spell: ObjId) -> Vec<ObjId> {
+        let zcc = self.obj(spell).zcc;
+        let mut v = Vec::new();
+        for e in &self.w4zc2.inscribed {
+            if (e.0, e.1) == (spell, zcc) && !v.contains(&e.2) {
+                v.push(e.2);
+            }
+        }
+        v
+    }
+
+    /// The resolving item's effects are done, and it's about to leave the stack. If more than one
+    /// permanent would exile the spell with itself, its controller chooses which (CR 616.1). True if
+    /// asked: `continue_resolving` comes back here after the answer.
+    pub(super) fn w4zc2_effects_done(&mut self) -> bool {
+        self.w4zc2_forget_turned_away();
+        let Some(r) = &self.resolving else {
+            return false;
+        };
+        let (spell, controller) = (r.item.source, r.item.controller);
+        let d = self.def_of(spell);
+        let bought_back = r.item.kicked && (d.buyback_sacrifice.is_some() || d.zones.buyback_mana);
+        if !r.acts
+            || r.item.kind != StackKind::Spell
+            || bought_back
+            || self.obj(spell).zone != Zone::Stack
+            || self.w4zc2_exilers(spell).len() < 2
+        {
+            return false;
+        }
+        self.w4zc2.ask = Some(Ask::ExiledWithWhich { spell });
+        self.w4zc2_ask(controller, spell, W4zc2Why::ExiledWithWhich);
+        self.decision.is_some()
+    }
+
     /// The instant or sorcery spell is exiled with a permanent instead of going to a graveyard as it
-    /// resolves. With more than one such permanent, the first to have said so: the card is exiled
-    /// once (CR 616.1), and which one it's exiled with isn't asked.
+    /// resolves: the only one that would, or the one chosen (`w4zc2_effects_done`).
     pub(super) fn w4zc2_exiled_as_it_resolves(&mut self, spell: ObjId) -> bool {
         let zcc = self.obj(spell).zcc;
         let entry = self.w4zc2.inscribed.iter().find(|e| (e.0, e.1) == (spell, zcc));
@@ -1239,10 +1300,99 @@ impl Game {
     // ----- Entering and leaving -----
 
     /// The card would enter the battlefield, and is exiled instead: it wasn't cast, or for no mana.
-    pub(super) fn w4zc2_exiled_instead(&self, id: ObjId) -> bool {
+    pub(super) fn w4zc2_exiled_instead(&mut self, id: ObjId) -> bool {
         let o = self.obj(id);
-        self.def_of(id).mana_ext.w4c_zonecast2.enters_only_for_mana
-            && (o.zone != Zone::Stack || o.mana_spent == 0)
+        let away = self.def_of(id).mana_ext.w4c_zonecast2.enters_only_for_mana
+            && (o.zone != Zone::Stack || o.mana_spent == 0);
+        if away && o.copy_token {
+            self.w4zc2.turned_away.push(id);
+        }
+        away
+    }
+
+    /// `create_token` would make a copy of such a card: a token is never cast, so it's put into exile
+    /// instead and ceases to exist. Nothing is made.
+    pub(super) fn w4zc2_no_token(&self, def: usize) -> bool {
+        self.defs[def].mana_ext.w4c_zonecast2.enters_only_for_mana
+    }
+
+    /// The effect that made tokens is done with them. Those exiled instead weren't created: no later
+    /// effect finds them, and they aren't attacking.
+    pub(super) fn w4zc2_forget_turned_away(&mut self) {
+        if self.w4zc2.turned_away.is_empty() {
+            return;
+        }
+        let away = std::mem::take(&mut self.w4zc2.turned_away);
+        self.last_created.retain(|x| !away.contains(x));
+        if let Some(c) = self.combat.as_mut() {
+            c.attackers.retain(|x| !away.contains(x));
+            c.at_planeswalker.retain(|e| !away.contains(&e.0));
+            c.attacked.retain(|e| !away.contains(&e.0));
+        }
+        if self.decision.is_some() {
+            self.w4zc2.turned_away = away; // the effect goes on with the answer
+        }
+    }
+
+    /// A permanent entered, with the enters triggers from `from` on. One that may enter as a copy is
+    /// asked about only now that it's there: they're remembered, for `w4zc2_copy_turned_away`.
+    pub(super) fn w4zc2_entered(&mut self, id: ObjId, from: usize) {
+        let d = self.def_of(id);
+        let may_copy = d.enter_as_copy
+            || d.gr_pc.w3c_c.enter.is_some()
+            || d.gr_pd.enter_as_copy_of_died_this_turn
+            || d.lp_p.enters_as_copy_of_graveyard_creature
+            || d.zones.enters_as_copy_of_exiled_graveyard_creature;
+        if !may_copy {
+            return;
+        }
+        let mut entered = std::mem::take(&mut self.w4zc2.entered);
+        entered.retain(|e| {
+            let o = self.obj(e.card);
+            o.zone == Zone::Battlefield && o.zcc == e.zcc
+        });
+        entered.push(Entered {
+            card: id,
+            zcc: self.obj(id).zcc,
+            from,
+            to: self.triggered.len(),
+        });
+        self.w4zc2.entered = entered;
+    }
+
+    /// `card`, on the battlefield, is answered to have entered as a copy of what `a` picks. If that's
+    /// a card that enters only when cast for mana, and `card` wasn't, it's exiled instead: it never
+    /// entered, so what triggered on that is taken back, and nothing sees it leave.
+    pub(super) fn w4zc2_copy_turned_away(&mut self, card: ObjId, a: Action) -> bool {
+        let Action::Pick(of) = a else {
+            return false;
+        };
+        let o = self.obj(card);
+        let zcc = o.zcc;
+        if o.zone != Zone::Battlefield
+            || (o.was_cast && o.mana_spent > 0)
+            || !self.w4zc2_no_token(self.obj(of).def)
+        {
+            return false;
+        }
+        let entry = self.w4zc2.entered.iter().find(|e| (e.card, e.zcc) == (card, zcc));
+        if let Some(&Entered { from, to, .. }) = entry {
+            for i in (from..self.triggered.len()).rev() {
+                let t = &self.triggered[i];
+                let about = |c: &Chosen| matches!(c, Chosen::Object(x, _) if *x == card);
+                if i < to || t.source == card || t.extra == Some(card) || t.targets.iter().any(about) {
+                    self.triggered.remove(i);
+                    for e in &mut self.w4zc2.entered {
+                        e.from -= (e.from > i) as usize;
+                        e.to -= (e.to > i) as usize;
+                    }
+                }
+            }
+        }
+        let n = self.triggered.len();
+        self.move_to(card, Zone::Exile);
+        self.triggered.truncate(n);
+        true
     }
 
     /// The permanent left the battlefield: cards playable while it remained there no longer are.

@@ -2337,3 +2337,208 @@ fn tlincalli_hunter_casts_a_creature_from_exile_for_nothing_once_each_turn() {
     assert!(way(&g, hunter).is_none(), "once each turn");
     assert!(can(&g, Action::Cast(hunter)), "for its mana cost");
 }
+
+/// Seat 0 has a Soul Warden, which sees creatures enter, and `cards` on top of its library.
+fn with_warden(cards: &[&str]) -> (Game, Vec<ObjId>) {
+    let mut g = game2();
+    put(&mut g, 0, "Soul Warden");
+    let cards = cards.iter().map(|n| library(&mut g, 0, n)).collect();
+    (g, cards)
+}
+
+/// Passes until seat 0 is asked what `card` enters as a copy of, and answers `a`.
+fn enters_as(g: &mut Game, card: ObjId, a: Action) {
+    advance(g, |g| matches!(g.decision, Some(Decision::EnterAsCopy { .. })));
+    assert!(matches!(g.decision, Some(Decision::EnterAsCopy { card: c }) if c == card));
+    act(g, a);
+}
+
+/// "If a creature token that is a copy of Primeval Spawn would be put onto the battlefield, it's put
+/// into exile instead and then ceases to exist." It never entered, so it doesn't leave either.
+#[test]
+fn a_token_copy_of_primeval_spawn_never_enters() {
+    let (mut g, top) = with_warden(&["Grizzly Bears"]);
+    let spawn = put(&mut g, 0, "Primeval Spawn");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let copy = hand(&mut g, 0, "Cackling Counterpart");
+    let mut other = g.clone();
+    let mut f = pick(vec![Target::Object(spawn)]);
+    act(&mut g, Action::Cast(copy));
+    run(&mut g, |g| {
+        assert!(!matches!(g.pending, Pending::FreeCast(_)), "it didn't leave");
+        f(g)
+    });
+    assert_eq!(named(&g, 0, "Primeval Spawn"), [spawn]);
+    assert!(g.last_created.is_empty());
+    assert!(
+        g.exile.iter().all(|&c| !g.is_token(c)),
+        "it ceased to exist: {:?}",
+        g.exile
+    );
+    assert_eq!((g.players[0].life, zone(&g, top[0])), (40, Zone::Library));
+    // Another creature's copy does enter.
+    cast_with(&mut other, copy, pick(vec![Target::Object(bears)]));
+    assert_eq!(tokens(&other, 0, "Grizzly Bears").len(), 1);
+    assert_eq!(other.players[0].life, 41);
+}
+
+/// Nor does one that would enter attacking.
+#[test]
+fn an_attacking_token_copy_of_primeval_spawn_never_enters() {
+    let mut g = game2();
+    put(&mut g, 0, "Echoing Assault");
+    let spawn = put(&mut g, 0, "Primeval Spawn");
+    attack(&mut g, spawn, 1);
+    settle(&mut g);
+    assert_eq!(g.combat.as_ref().map(|c| c.attackers.clone()), Some(vec![spawn]));
+    assert_eq!(named(&g, 0, "Primeval Spawn"), [spawn]);
+    next_turn(&mut g);
+    assert_eq!(life(&g), [50, 30], "one 10/10 with lifelink");
+    assert_eq!(zone(&g, spawn), Zone::Battlefield);
+}
+
+/// "If an effect causes a card to enter the battlefield as a copy of Primeval Spawn and that permanent
+/// wasn't cast ..., that card will be exiled instead of entering the battlefield."
+#[test]
+fn a_permanent_not_cast_does_not_enter_as_a_copy_of_primeval_spawn() {
+    let (mut g, top) = with_warden(&["Grizzly Bears"]);
+    let spawn = put(&mut g, 0, "Primeval Spawn");
+    let frostkite = put(&mut g, 0, "Deceptive Frostkite");
+    let blink = hand(&mut g, 0, "Cloudshift");
+    act(&mut g, Action::Cast(blink));
+    act(&mut g, Action::Target(Target::Object(frostkite)));
+    let mut plain = g.clone();
+    enters_as(&mut g, frostkite, Action::Pick(spawn));
+    settle(&mut g);
+    assert_eq!(zone(&g, frostkite), Zone::Exile);
+    assert_eq!(g.def_of(frostkite).name, "Deceptive Frostkite");
+    assert_eq!(named(&g, 0, "Primeval Spawn"), [spawn]);
+    assert_eq!(g.players[0].life, 40, "it never entered");
+    assert_eq!(zone(&g, top[0]), Zone::Library, "and never left");
+    // As itself, it enters.
+    enters_as(&mut plain, frostkite, Action::No);
+    settle(&mut plain);
+    assert_eq!(
+        (zone(&plain, frostkite), plain.players[0].life),
+        (Zone::Battlefield, 41)
+    );
+}
+
+/// The same, "or no mana was spent to cast it": asked as a spell that has already entered (Clever
+/// Impersonator) and as one that hasn't yet (Synth Infiltrator).
+#[test]
+fn a_spell_cast_for_no_mana_does_not_enter_as_a_copy_of_primeval_spawn() {
+    for name in ["Clever Impersonator", "Synth Infiltrator"] {
+        let (mut g, top) = with_warden(&[name]);
+        let clone = top[0];
+        let gone = put(&mut g, 0, "Primeval Spawn");
+        let spawn = put(&mut g, 0, "Primeval Spawn");
+        let below = g.players[0].library.len();
+        // The first Spawn leaves: the clone is cast without paying its mana cost.
+        let blink = hand(&mut g, 0, "Cloudshift");
+        act(&mut g, Action::Cast(blink));
+        to_window(&mut g, vec![Target::Object(gone)]);
+        assert_eq!(window(&g, 0), [clone]);
+        act(&mut g, Action::Cast(clone));
+        enters_as(&mut g, clone, Action::Pick(spawn));
+        settle(&mut g);
+        assert_eq!(zone(&g, clone), Zone::Exile, "{name}");
+        assert_eq!(g.def_of(clone).name, name);
+        assert_eq!(named(&g, 0, "Primeval Spawn"), [spawn], "{name}");
+        assert_eq!(g.players[0].life, 40, "{name} never entered");
+        assert_eq!(g.players[0].library.len() + 10, below, "{name} never left");
+
+        // Cast for mana, it enters as the Spawn.
+        let (mut g, _) = with_warden(&[]);
+        let spawn = put(&mut g, 0, "Primeval Spawn");
+        let clone = hand(&mut g, 0, name);
+        act(&mut g, Action::Cast(clone));
+        enters_as(&mut g, clone, Action::Pick(spawn));
+        settle(&mut g);
+        assert_eq!(
+            sorted(named(&g, 0, "Primeval Spawn")),
+            sorted(vec![spawn, clone]),
+            "{name}"
+        );
+        assert_eq!(g.players[0].life, 41, "{name}");
+    }
+}
+
+/// Two "exile it instead" effects apply to one spell: its controller chooses (CR 616.1).
+#[test]
+fn with_two_river_songs_diaries_the_spells_controller_chooses() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "River Song's Diary");
+    let theirs = put(&mut g, 1, "River Song's Diary");
+    let kept = |g: &Game, c: ObjId| -> Vec<ObjId> {
+        g.exiled_with.iter().filter(|e| e.2 == c).map(|e| e.0).collect()
+    };
+    next_turn(&mut g);
+    assert_eq!(g.active, 1);
+    let c = hand(&mut g, 1, "Divination");
+    act(&mut g, Action::Cast(c));
+    to_choice(&mut g);
+    assert_eq!(zone(&g, c), Zone::Stack);
+    assert_eq!(
+        hand_len(&g, 1),
+        3,
+        "one drawn for the turn, and two as it resolved"
+    );
+    let asked = answers(&g, 1, W4zc2Why::ExiledWithWhich);
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    for diary in [mine, theirs] {
+        assert!(asked.contains(&Action::Pick(diary)));
+        let mut g = g.clone();
+        act(&mut g, Action::Pick(diary));
+        settle(&mut g);
+        assert_eq!((zone(&g, c), kept(&g, c)), (Zone::Exile, vec![diary]));
+        assert_eq!(hand_len(&g, 1), 3, "it resolved once");
+    }
+}
+
+/// "You could cast one artifact creature as your artifact card and another artifact creature as your
+/// creature card." No card's type is fixed as it's cast: only whether all of them can differ counts.
+#[test]
+fn aminatous_augury_never_fixes_which_type_a_spell_was_cast_as() {
+    let mut g = game2();
+    let names = [
+        "Ornithopter",
+        "Memnite",
+        "Mind Stone",
+        "Grizzly Bears",
+        "Plains",
+        "Plains",
+        "Plains",
+        "Plains",
+    ];
+    let cards: Vec<ObjId> = names.iter().map(|n| library(&mut g, 0, n)).collect();
+    let &[thopter, memnite, stone, bears, ..] = cards.as_slice() else {
+        unreachable!()
+    };
+    let augury = hand(&mut g, 0, "Aminatou's Augury");
+    act(&mut g, Action::Cast(augury));
+    to_choice(&mut g);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    let offered = |g: &Game| -> Vec<ObjId> {
+        let all = [thopter, memnite, stone, bears];
+        all.into_iter().filter(|&c| way(g, c).is_some()).collect()
+    };
+    assert_eq!(offered(&g), [thopter, memnite, stone, bears]);
+    cast_way(&mut g, thopter);
+    assert_eq!(
+        offered(&g),
+        [memnite, stone, bears],
+        "as the artifact or the creature"
+    );
+    // Both types are used by any second one: three cards can't share two types.
+    for second in [memnite, stone, bears] {
+        let mut g = g.clone();
+        cast_way(&mut g, second);
+        assert_eq!(
+            (zone(&g, thopter), zone(&g, second)),
+            (Zone::Battlefield, Zone::Battlefield)
+        );
+        assert!(offered(&g).is_empty(), "after {}", g.def_of(second).name);
+    }
+}

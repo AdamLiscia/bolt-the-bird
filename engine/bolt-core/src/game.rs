@@ -9006,7 +9006,11 @@ impl Game {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
+        let w4zc2_from = self.triggered.len();
         self.zone_triggers(id, from, to, last_controller);
+        if to == Zone::Battlefield && self.w4zc2.on {
+            self.w4zc2_entered(id, w4zc2_from); // game/w4c_zonecast2.rs
+        }
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
         if !(from == Zone::Stack && self.obj(id).zone == Zone::Battlefield) {
@@ -22000,6 +22004,12 @@ impl Game {
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
             self.run_effect(&item, &legal, e);
+            if self.w4zc2.on {
+                self.w4zc2_forget_turned_away(); // game/w4c_zonecast2.rs
+            }
+        }
+        if self.w4zc2.on && self.w4zc2_effects_done() {
+            return; // which River Song's Diary exiles the spell (game/w4c_zonecast2.rs)
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
@@ -24745,6 +24755,9 @@ impl Game {
                 Some(x) => x,
                 None => return,
             };
+            // As a copy of Primeval Spawn: "exile it instead" (game/w4c_zonecast2.rs).
+            let away = self.w4zc2.on && self.w4zc2_copy_turned_away(card, a);
+            let a = if away { Action::No } else { a };
             if let Action::Pick(of) = a {
                 let def = self.obj(of).def;
                 let printed = self.obj(card).def;
@@ -39880,6 +39893,9 @@ impl Game {
             def
         };
         self.last_created.clear();
+        if self.w4zc2.on && self.w4zc2_no_token(def) {
+            return; // a copy of Primeval Spawn never enters (game/w4c_zonecast2.rs)
+        }
         let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
         for _ in 0..times {
             if self.is_over() {
