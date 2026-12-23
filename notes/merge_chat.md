@@ -138,6 +138,8 @@ Tests that show a wrong merge: miirym_copies_a_creature_that_was_a_dragon_by_mas
 
 **al) turnorder (3652283d) with bugs50:** both change the loop at the end of `brew_chosen` (Deadly Brew). Keep turnorder's function and add bugs50's two lines (`by` and `sacrificed`) to its loop, after the `Zone::Left` check.
 
+**am) oldbugs2 (0d2868d9) with attack2, blockedby and restrict2:** in `is_legal` (game.rs) each has its own arm for `Action::Attack`. Keep all of them, attack2's Blazing Archon arm first. Keep blockedby2's `printed_must_attack`. Only attack2 shows a conflict.
+
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
 - dmgmod, then prevent, then prevent2
@@ -288,3 +290,4 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | lastcopy | d29586ea | not compiled |
 | landtypes | 64c5be46 | not compiled |
 | umbra | 8b25acce | not compiled |
+| oldbugs2 | 0d2868d9 | not compiled |
