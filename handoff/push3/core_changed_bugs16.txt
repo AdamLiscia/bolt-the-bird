@@ -21,3 +21,5 @@ Terror of the Peaks	bugs16: Terror itself deals the damage; last known power of 
 Field of the Dead	bugs16: a face-down land (Yedora) has no name to count
 # "As this enters, choose" (CR 614.12)
 @text	\b[Aa]s [^.]{1,60} enters, choose|\b[Uu]nleash\b	bugs16: its "as this enters" choice is also asked when it is put onto the battlefield
+# bugs16b (branch core-w4-bugs16b). "Whenever a Snake you control deals combat damage" (CR 603.2c), two-player games too
+Seshiro the Anointed	bugs16b: triggers once for each Snake that deals combat damage to a player, not once for all of them
