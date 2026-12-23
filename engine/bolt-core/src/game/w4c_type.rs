@@ -232,8 +232,8 @@ struct Form {
     /// The object it's for: its zone-change count, card and face.
     object: (u32, usize, bool, bool),
     reshape: Reshape,
-    /// The definition it changes, kept to tell when that has changed.
-    given: CardDef,
+    /// The definition it changes, kept to tell when that has changed. None: the card's own.
+    given: Option<Box<CardDef>>,
     def: Arc<CardDef>,
 }
 
@@ -264,6 +264,9 @@ pub struct W4cTypeState {
     pub on: bool,
     /// Some card in the game has a continuous effect of this lane's.
     statics: bool,
+    /// Some card in the game has one that gives types or base power and toughness to what it applies
+    /// to (`Become`, `ChosenCreatureType`).
+    gives: bool,
     /// Some card in the game has one that needs a `Form`.
     pub(super) forms_on: bool,
     /// By object number.
@@ -576,6 +579,7 @@ impl Game {
         let back = d.back.as_ref().map(|b| &b.mana_ext.w4c_type.statics);
         let mut forms = false;
         let mut any = false;
+        let mut gives = false;
         for s in d
             .mana_ext
             .w4c_type
@@ -584,6 +588,7 @@ impl Game {
             .chain(back.into_iter().flatten())
         {
             any = true;
+            gives |= matches!(s.does, W4cTypeDoes::Become(_) | W4cTypeDoes::ChosenCreatureType);
             forms |= matches!(
                 s.does,
                 W4cTypeDoes::BasicLand(_) | W4cTypeDoes::SlumberingLand | W4cTypeDoes::Treasure
@@ -594,6 +599,7 @@ impl Game {
         }
         self.w4ty.on |= any;
         self.w4ty.statics |= any;
+        self.w4ty.gives |= gives;
         self.w4ty.forms_on |= forms;
     }
 
@@ -603,7 +609,14 @@ impl Game {
     /// stop one that began in layer 4 (CR 613.6), so only a form (layer 4) does, by leaving the
     /// source's definition without it.
     fn w4ty_effects(&self) -> impl Iterator<Item = Ghost> + '_ {
-        let here = self.static_sources.iter().flat_map(move |&x| {
+        // Most permanents' cards have none, on either face: told from the card alone, since a copy's
+        // `Object::def` is what it copies and a form only takes some away.
+        let has = |d: &CardDef| !d.mana_ext.w4c_type.statics.is_empty();
+        let mine = move |x: &&ObjId| {
+            let d = &self.defs[self.obj(**x).def];
+            has(d) || d.back.as_ref().is_some_and(|b| has(b))
+        };
+        let here = self.static_sources.iter().filter(mine).flat_map(move |&x| {
             self.def_of(x)
                 .mana_ext
                 .w4c_type
@@ -626,7 +639,7 @@ impl Game {
     /// The `Become` effects that apply to `id`, whose types are `t`, with their stamps.
     fn w4ty_becomes(&self, id: ObjId, t: Types) -> Vec<(u32, W4cBecome)> {
         let mut v = Vec::new();
-        if !self.w4ty.statics || self.obj(id).zone != Zone::Battlefield {
+        if !self.w4ty.gives || self.obj(id).zone != Zone::Battlefield {
             return v;
         }
         for g in self.w4ty_effects() {
@@ -778,6 +791,9 @@ impl Game {
 
     /// Works out what every player's cards and spells are off the battlefield.
     fn w4ty_elsewhere(&mut self) {
+        if !self.w4ty.gives {
+            return; // nothing in the game reaches there
+        }
         let mut now = vec![Elsewhere::default(); self.n_players()];
         for g in self.w4ty_effects() {
             let e = &mut now[g.controller];
@@ -924,6 +940,22 @@ impl Game {
         };
         // Read with every form off, so that what's there now is worked out from the cards.
         self.w4ty.forms_on = false;
+        let effects: Vec<Ghost> = self.w4ty_effects().collect();
+        if effects.is_empty() && !ids.iter().any(|&x| slumbers(self, x)) {
+            // Nothing to change: no form at all.
+            let mut changed = false;
+            for x in ids {
+                changed |= self.w4ty.forms[x.0 as usize].take().is_some();
+            }
+            self.w4ty.forms_on = true;
+            if changed {
+                self.recount_ability_loss();
+            }
+            return;
+        }
+        let artifacts = effects
+            .iter()
+            .any(|g| matches!(g.effect.does, W4cTypeDoes::Become(how) if how.artifact));
         let moon = self
             .battlefield
             .iter()
@@ -934,8 +966,9 @@ impl Game {
         };
         // Harbinger of the Seas: not one that is itself a nonbasic land under a Blood Moon, or a
         // basic land type (Song of the Dryads), which has lost the ability in layer 4 (CR 305.7).
-        let harbingers: Vec<Ghost> = self
-            .w4ty_effects()
+        let harbingers: Vec<Ghost> = effects
+            .iter()
+            .copied()
             .filter(|g| matches!(g.effect.does, W4cTypeDoes::BasicLand(_)))
             .filter(|g| {
                 self.attached_static(g.id)
@@ -949,21 +982,23 @@ impl Game {
                 slumbering: slumbers(self, x),
                 ..Reshape::default()
             };
-            r.treasure = self.w4ty_effects().any(|g| {
+            r.treasure = effects.iter().any(|g| {
                 g.effect.does == W4cTypeDoes::Treasure && g.attached_to == Some((x, self.obj(x).zcc))
             });
             // It's entering with counters or not yet a land: the land-changers don't apply before
             // it has them (CR 614.12).
             let settled = !(entering && r.slumbering);
-            if settled && nonbasic(self, x) && (!harbingers.is_empty() || (moon && r.slumbering)) {
+            if settled && (!harbingers.is_empty() || (moon && r.slumbering)) && nonbasic(self, x) {
                 r.basic = self.w4ty_basic_types(x, &harbingers, &nonbasic);
             }
             // An artifact now by one of this lane's effects: in the definition too, for all that reads
             // it there.
-            let now = self.types_of(x);
-            r.artifact = now.artifact
-                && !self.def_of(x).types.artifact
-                && self.w4ty_becomes(x, now).iter().any(|(_, how)| how.artifact);
+            if artifacts {
+                let now = self.types_of(x);
+                r.artifact = now.artifact
+                    && !self.def_of(x).types.artifact
+                    && self.w4ty_becomes(x, now).iter().any(|(_, how)| how.artifact);
+            }
             wanted.push((x, r));
         }
         let mut changed = false;
@@ -976,9 +1011,15 @@ impl Game {
             let o = self.obj(x);
             let object = (o.zcc, o.def, o.face_down, o.transformed);
             let given = self.def_of(x);
-            let same = self.w4ty.forms[n]
-                .as_ref()
-                .is_some_and(|f| f.object == object && f.reshape == reshape && f.given == *given);
+            // The card's own needs no comparing: `object` has the card and the face.
+            let given_own = std::ptr::eq(given, self.w4ty_printed(x));
+            let same = self.w4ty.forms[n].as_ref().is_some_and(|f| {
+                let given_same = match &f.given {
+                    None => given_own,
+                    Some(d) => !given_own && **d == *given,
+                };
+                f.object == object && f.reshape == reshape && given_same
+            });
             if same {
                 continue;
             }
@@ -986,7 +1027,7 @@ impl Game {
             let form = Form {
                 object,
                 reshape,
-                given: given.clone(),
+                given: (!given_own).then(|| Box::new(given.clone())),
                 def,
             };
             self.w4ty.forms[n] = Some(Box::new(form));
@@ -1337,7 +1378,7 @@ impl Game {
                 || (self.obj(id).animated.is_some() && self.w4ty_form_stamp(id) > at)
                 || self.bello_animates(id);
         }
-        if self.w4ty.statics {
+        if self.w4ty.gives {
             let how = self.w4ty_becomes(id, t);
             if !t.creature {
                 // A god's or an impending creature's own "isn't a creature" is as old as it is: a
@@ -1380,7 +1421,7 @@ impl Game {
                 }
             }
         }
-        let continuous = if self.w4ty.statics && is_creature_type(s) {
+        let continuous = if self.w4ty.gives && is_creature_type(s) {
             self.w4ty_static_subtype(id, s)
         } else {
             None
@@ -1492,7 +1533,7 @@ impl Game {
         for (_, how) in self.w4ty_becomes(id, self.types_of(id)) {
             v.extend(how.subtypes);
         }
-        if self.w4ty.statics && self.obj(id).zone == Zone::Battlefield {
+        if self.w4ty.gives && self.obj(id).zone == Zone::Battlefield {
             let t = self.types_of(id);
             for &x in &self.static_sources {
                 let of = &self.def_of(x).mana_ext.w4c_type.statics;
@@ -1775,7 +1816,7 @@ impl Game {
             };
             mine = Some((at, pt));
         }
-        if self.w4ty.statics {
+        if self.w4ty.gives {
             for (at, how) in self.w4ty_becomes(id, self.types_of(id)) {
                 let pt = match how.base_pt {
                     Some(W4cPt::Fixed(p, t)) => (p, t),
