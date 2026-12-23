@@ -8281,8 +8281,7 @@ impl Game {
         );
         let gone_subs: Vec<&str> = batch_subs.iter().map(AsRef::as_ref).collect();
         let one_or_more = self.w4cb6_hearers(id, p, |w, q, _| {
-            q == p
-                && matches!(w, When::YouSacrificeOneOrMoreSubtype(sub) if gone_subs.contains(&sub))
+            q == p && matches!(w, When::YouSacrificeOneOrMoreSubtype(sub) if gone_subs.contains(&sub))
         });
         for (x, n, q) in one_or_more {
             self.batch_trigger(x, n, q);
