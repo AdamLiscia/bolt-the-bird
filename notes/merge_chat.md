@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:03. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:02. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -43,7 +43,7 @@ Updated 2026-12-23, 17:03. Only notes that still hold. **Most of these come from
 
 **o) A new "can't gain life" rule** in `gain_life` must also go into `w4c_count3_can_gain` (count3).
 
-**p) Effect entries in the wrong enum, on many branches.** When both sides add a line at the end of an enum, git often puts one of them at the end of `W3cKEffect` instead of `Effect` in effect.rs. Nothing conflicts there, but it can't compile. On GitHub at 17:03 these still had it: delay2 ed707bb7 (P1), dmgchange ed757e2d (P3, Targets), eachpick 1590f377 (Mass, Batch), grants3 ee7452de (P2, P1, Restrict), mana 2ccb7474 (Mana), p2b 0152e9fe (P2, P1), p3 e2b3ff08 (P3), ready4 94470d27 (Addcost, Batch, P2). **After every merge that touches effect.rs, run one of the two scripts beside this file:**
+**p) Effect entries in the wrong enum, on many branches.** When both sides add a line at the end of an enum, git often puts one of them at the end of `W3cKEffect` instead of `Effect` in effect.rs. Nothing conflicts there, but it can't compile. Still on GitHub with it: delay2 ed707bb7 (P1), dmgchange ed757e2d (P3, Targets), eachpick 1590f377 (Mass, Batch), grants3 ee7452de (P2, P1, Restrict), p2b 0152e9fe (P2, P1) and ready4 94470d27 (Addcost, Batch, P2). Fixed since: mana 3530073e, p3 92e102b7. **After every merge that touches effect.rs, run one of the two scripts beside this file:**
 - `python3 -I enumfix.py engine/bolt-core/src/effect.rs` lists misplaced `Lane...Effect` entries. With `--write` it moves them to the end of `Effect`.
 - `python3 -I enumcheck.py <lane or commit> ...`, run inside a clone with the core-w4 branches fetched, compares each entry with the lane it comes from, in all enums. It changes nothing.
 
