@@ -7,6 +7,8 @@
 //!   creature attacks, for `Filter::lppa_about_controls` (CR 508.5).
 //! - A player's "hexproof from [color]" and protection from a card type are checked again as a spell or
 //!   ability resolves (CR 608.2b, 702.11c, 702.16b).
+//! - Shield counters: one prevention effect for all damage dealt at the same time, which takes one
+//!   counter also when the damage can't be prevented (CR 122.1c, 615.12, 615.13).
 
 use super::*;
 
@@ -18,7 +20,29 @@ pub struct W4cBugs4Ext {
     pub creature_has_triggers: bool,
 }
 
+/// Lane bugs4's part of the game.
+#[derive(Clone, Debug, Default)]
+pub struct W4cBugs4State {
+    /// The permanents (with their zone change count) whose shield counter effect has been applied to
+    /// the combat damage being dealt now.
+    pub shield_hit: Vec<(ObjId, u32)>,
+}
+
 impl Game {
+    /// Damage would be dealt to `id`: whether it's protected by a shield counter, which goes now.
+    /// Combat damage dealt at the same time removes one counter in all.
+    pub(super) fn w4b4_shield_counter(&mut self, id: ObjId) -> bool {
+        let hit = (id, self.obj(id).zcc);
+        if self.in_combat_damage && self.w4c_bugs4.shield_hit.contains(&hit) {
+            return true;
+        }
+        let used = self.use_shield_counter(id);
+        if used && self.in_combat_damage {
+            self.w4c_bugs4.shield_hit.push(hit);
+        }
+        used
+    }
+
     /// Who controls the creature `x` is attached to.
     fn w4b4_host_controller(&self, x: ObjId) -> Option<PlayerId> {
         let (c, zcc) = self.obj(x).attached_to?;

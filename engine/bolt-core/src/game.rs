@@ -3576,6 +3576,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Push 4 core, lane bugs4 (game/w4c_bugs4.rs).
+    pub w4c_bugs4: w4c_bugs4::W4cBugs4State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4125,6 +4127,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4c_bugs4: w4c_bugs4::W4cBugs4State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -41554,6 +41557,7 @@ impl Game {
         self.hit_players_step.clear();
         let events_before = self.events.len();
         self.in_combat_damage = true;
+        self.w4c_bugs4.shield_hit.clear();
         for (source, target, amount) in assigned {
             // Redirected here too, so damage redirected away from a player isn't combat damage to
             // that player (commander damage, "deals combat damage to a player"; game/lp_e.rs).
@@ -42150,12 +42154,6 @@ impl Game {
         } else {
             target
         };
-        // A shield counter: even unpreventable damage is replaced (CR 122.1c).
-        if let (true, Target::Object(id)) = (amount > 0, target) {
-            if self.use_shield_counter(id) {
-                return;
-            }
-        }
         // Malignus; Questing Beast ("combat damage ... by creatures you control can't be prevented").
         let unpreventable = self.def_of(source).damage_cant_be_prevented
             || (self.in_combat_damage
@@ -42164,7 +42162,14 @@ impl Game {
                     .permanents(self.obj(source).controller)
                     .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)))
             || (self.grpc.on && self.grpc_unpreventable()); // Leyline of Punishment (game/gr_pc.rs)
-                                                            // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
+        if let (true, Target::Object(id)) = (amount > 0, target) {
+            // A shield counter prevents it, and one goes; damage that can't be prevented is dealt, and
+            // one goes all the same (CR 122.1c, 615.12).
+            if self.w4b4_shield_counter(id) && !unpreventable {
+                return;
+            }
+        }
+        // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)

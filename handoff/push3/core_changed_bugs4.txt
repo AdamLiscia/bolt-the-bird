@@ -23,3 +23,14 @@ Veil of Summer	bugs4: a player target is illegal on resolution
 Serra's Emissary	bugs4: a player target is illegal on resolution
 # 6: no doubling once it has lost its abilities.
 Twinflame Tyrant	bugs4: no doubling without its abilities
+# 5: damage that can't be prevented is dealt to a permanent with a shield counter, and one counter goes
+# (CR 122.1c, 615.12); combat damage from several sources at once takes one counter, not one each (615.13).
+Diamond City	bugs4: shield counters and unpreventable or simultaneous damage
+Elspeth Resplendent	bugs4: shield counters and unpreventable or simultaneous damage
+Protection Magic	bugs4: shield counters and unpreventable or simultaneous damage
+Shield Broker	bugs4: shield counters and unpreventable or simultaneous damage
+Frenzied Baloth	bugs4: unpreventable damage is dealt through a shield counter
+Leyline of Punishment	bugs4: unpreventable damage is dealt through a shield counter
+Malignus	bugs4: unpreventable damage is dealt through a shield counter
+Questing Beast	bugs4: unpreventable damage is dealt through a shield counter
+Spider-Punk	bugs4: unpreventable damage is dealt through a shield counter
