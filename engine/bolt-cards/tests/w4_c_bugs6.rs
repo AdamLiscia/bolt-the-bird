@@ -341,6 +341,38 @@ fn hero_of_iroas_and_transcendent_envoy_make_a_bestowed_spell_cheaper() {
 }
 
 #[test]
+fn a_bestowed_spell_is_taxed_and_discounted_as_a_noncreature_spell() {
+    // Thalia: "Noncreature spells cost {1} more to cast." Nylea: "Creature spells you cast cost {1} less
+    // to cast." Lyse: "Noncreature spells you cast cost {1} less to cast."
+    let thalia = "Thalia, Guardian of Thraben";
+    assert_eq!((satyr_cost(thalia, false), satyr_cost(thalia, true)), (3, 6));
+    let nylea = "Nylea, Keen-Eyed";
+    assert_eq!((satyr_cost(nylea, false), satyr_cost(nylea, true)), (2, 5));
+    let lyse = "Lyse Hext";
+    assert_eq!((satyr_cost(lyse, false), satyr_cost(lyse, true)), (3, 4));
+}
+
+#[test]
+fn creature_spell_mana_doesnt_pay_for_a_bestowed_spell() {
+    // Ancient Ziggurat: "Add one mana of any color. Spend this mana only to cast a creature spell."
+    supported("Ancient Ziggurat");
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Ancient Ziggurat");
+    for _ in 0..4 {
+        put(&mut g, 0, "Forest");
+    }
+    let satyr = hand(&mut g, 0, "Boon Satyr");
+    assert!(g.legal_actions().contains(&Action::Cast(satyr)));
+    assert!(
+        !g.legal_actions().contains(&Action::CastAlternative(satyr)),
+        "four of the five"
+    );
+    put(&mut g, 0, "Forest");
+    assert!(g.legal_actions().contains(&Action::CastAlternative(satyr)));
+}
+
+#[test]
 fn codsworths_mana_pays_for_a_bestowed_spell() {
     // "{T}: Add {W}{W}. Spend this mana only to cast Aura and/or Equipment spells."
     supported("Codsworth, Handy Helper");
@@ -434,6 +466,149 @@ fn skittering_precursor_sees_what_is_sacrificed_with_it() {
         let spawn = tokens(&g, 0, "Eldrazi Spawn").len();
         assert_eq!(spawn, 3, "{n} seats: itself and both Bears");
     }
+}
+
+/// Seat 0 sacrifices `x` to Altar of Dementia ("Sacrifice a creature: Target player mills cards equal
+/// to the sacrificed creature's power"), aimed at seat 1; other questions are answered with `Yes`.
+fn altar(g: &mut Game, x: ObjId) {
+    supported("Altar of Dementia");
+    let a = put(g, 0, "Altar of Dementia");
+    act(g, Action::ActivateWith(a, 0, x));
+    run(g, |g| {
+        let l = g.legal_actions();
+        let seat1 = Action::Target(Target::Player(1));
+        if l.contains(&seat1) {
+            seat1
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.obj(x).zone, Zone::Graveyard);
+}
+
+/// Felothar enters: "you may sacrifice a nonland permanent": `x`. Targets are seat 1.
+fn felothar(g: &mut Game, x: ObjId) {
+    supported("Felothar, Dawn of the Abzan");
+    let c = hand(g, 0, "Felothar, Dawn of the Abzan");
+    act(g, Action::Cast(c));
+    run(g, |g| {
+        let l = g.legal_actions();
+        [Action::Pick(x), Action::Target(Target::Player(1))]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(g.obj(x).zone, Zone::Graveyard);
+}
+
+#[test]
+fn korvold_sees_itself_sacrificed() {
+    // "Whenever you sacrifice a permanent, put a +1/+1 counter on Korvold and draw a card."
+    supported("Korvold, Fae-Cursed King");
+    let mut g = game2();
+    let korvold = put(&mut g, 0, "Korvold, Fae-Cursed King");
+    let before = g.players[0].hand.len();
+    altar(&mut g, korvold);
+    assert_eq!(g.players[0].hand.len(), before + 1);
+}
+
+#[test]
+fn korvold_sees_what_is_sacrificed_with_it() {
+    supported("Living Death");
+    let mut g = game2();
+    put(&mut g, 0, "Korvold, Fae-Cursed King");
+    for _ in 0..2 {
+        put(&mut g, 0, "Grizzly Bears");
+    }
+    let before = g.players[0].hand.len();
+    let c = hand(&mut g, 0, "Living Death");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.players[0].hand.len(), before + 3, "itself and both Bears");
+}
+
+#[test]
+fn savra_sees_herself_sacrificed() {
+    // Black and green: "Whenever you sacrifice a black creature, you may pay 2 life. If you do, each
+    // other player sacrifices a creature of their choice." and "... a green creature, you may gain 2 life."
+    supported("Savra, Queen of the Golgari");
+    let mut g = game2();
+    let savra = put(&mut g, 0, "Savra, Queen of the Golgari");
+    let angel = put(&mut g, 1, "Serra Angel");
+    altar(&mut g, savra);
+    assert_eq!(g.obj(angel).zone, Zone::Graveyard, "their only creature");
+    assert_eq!(life(&g), vec![40, 40], "2 life paid and 2 gained");
+}
+
+#[test]
+fn scavengers_talent_sees_itself_sacrificed() {
+    // Level 2: "Whenever you sacrifice a permanent, target player mills two cards." Its level is read as
+    // it last existed: `move_to` sets `class_level` to 0 as it leaves.
+    supported("Scavenger's Talent");
+    let mut g = game2();
+    let talent = put(&mut g, 0, "Scavenger's Talent");
+    act(&mut g, Action::Activate(talent, 0));
+    settle(&mut g);
+    let before = g.players[1].graveyard.len();
+    felothar(&mut g, talent);
+    assert_eq!(g.players[1].graveyard.len(), before + 2);
+}
+
+#[test]
+fn tolls_of_war_sees_itself_sacrificed() {
+    // "Whenever you sacrifice a permanent during your turn, create a 1/1 white Ally creature token."
+    supported("Tolls of War");
+    let mut g = game2();
+    let tolls = put(&mut g, 0, "Tolls of War");
+    felothar(&mut g, tolls);
+    assert_eq!(tokens(&g, 0, "Ally").len(), 1);
+}
+
+#[test]
+fn tolls_of_war_sacrificed_after_it_triggered_makes_no_second_ally() {
+    // "This ability triggers only once each turn."
+    let mut g = game2();
+    let tolls = put(&mut g, 0, "Tolls of War");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    altar(&mut g, elves);
+    assert_eq!(tokens(&g, 0, "Ally").len(), 1);
+    felothar(&mut g, tolls);
+    assert_eq!(tokens(&g, 0, "Ally").len(), 1);
+}
+
+#[test]
+fn evin_sees_himself_sacrificed() {
+    // "Whenever one or more players sacrifice one or more creatures, you create a tapped Treasure token."
+    supported("Evin, Waterdeep Opportunist");
+    let mut g = game2();
+    let evin = put(&mut g, 0, "Evin, Waterdeep Opportunist");
+    altar(&mut g, evin);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+}
+
+#[test]
+fn evin_sacrificed_after_he_triggered_makes_no_second_treasure() {
+    // "This ability triggers only once each turn."
+    let mut g = game2();
+    let evin = put(&mut g, 0, "Evin, Waterdeep Opportunist");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    altar(&mut g, elves);
+    altar(&mut g, evin);
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+}
+
+#[test]
+fn zhao_doesnt_see_himself_sacrificed() {
+    // "Whenever you sacrifice another permanent, creatures you control get +1/+0 until end of turn."
+    supported("Zhao, Ruthless Admiral");
+    let mut g = game2();
+    let zhao = put(&mut g, 0, "Zhao, Ruthless Admiral");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    altar(&mut g, zhao);
+    assert_eq!(g.power(bears), 2);
+    let other = put(&mut g, 0, "Llanowar Elves");
+    let zhao = put(&mut g, 0, "Zhao, Ruthless Admiral");
+    altar(&mut g, other);
+    assert_eq!((g.power(bears), g.power(zhao)), (3, 4), "another one counts");
 }
 
 // ---------------------------------------------------------------- "can't block this turn"
