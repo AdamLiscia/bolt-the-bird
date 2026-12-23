@@ -1170,6 +1170,47 @@ fn pursued_whale() {
     assert_eq!(tapped(&g), before + 1);
 }
 
+#[test]
+fn doomed_artisan() {
+    for n in [2, 4] {
+        let (mut g, v) = table(n, &[(0, BEAR), (1, BEAR)]);
+        let artisan = cast_new(&mut g, "Doomed Artisan", first);
+        let sculptures = |g: &Game| tokens(g, 0, "Sculpture");
+        assert!(sculptures(&g).is_empty());
+        // Seat 1's turn: one was made at seat 0's end step. It can't block, the Bear can.
+        attacks_on(&mut g, 4, 1);
+        let one = sculptures(&g)[0];
+        assert_eq!(sculptures(&g), [one]);
+        assert_eq!((g.power(one), g.toughness(one)), (1, 1));
+        assert_eq!(g.colors_of(one), [false; 5]);
+        assert!(g.types_of(one).artifact && g.types_of(one).creature);
+        let hit = if n == 2 { Action::Attack(v[1]) } else { at(v[1], 0) };
+        declare(&mut g, &[hit]);
+        let l = blocks_of(&mut g, 0);
+        assert!(!l.contains(&block(one, v[1])) && l.contains(&block(v[0], v[1])));
+        assert!(l.contains(&block(artisan, v[1])), "not a Sculpture");
+        // It can't attack on seat 0's turn, a second one comes at its end, and both grow; no more than
+        // that at the other seats' end steps.
+        let l = attacks_on(&mut g, 3 + n as u32, 0);
+        assert!(!can(&l, one) && can(&l, v[0]) && can(&l, artisan));
+        let theirs = g.add_card(1, g.obj(one).def, Zone::Battlefield);
+        let l = attacks_on(&mut g, 4 + n as u32, 1);
+        assert_eq!(sculptures(&g).len(), 2);
+        for x in sculptures(&g) {
+            assert_eq!((g.power(x), g.toughness(x)), (2, 2), "yours only");
+        }
+        assert_eq!((g.power(theirs), g.toughness(theirs)), (1, 1));
+        assert!(can(&l, theirs), "Sculptures you control");
+        // Without the Artisan they can attack.
+        turn_of(&mut g, 3 + 2 * n as u32, 0);
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_with(&mut g, bolt, pick(vec![obj(artisan)]));
+        assert_eq!(g.obj(artisan).zone, Zone::Graveyard);
+        let l = attacks_on(&mut g, 3 + 2 * n as u32, 0);
+        assert!(can(&l, one));
+    }
+}
+
 // ---------------------------------------------------------------- the rest
 
 #[test]
@@ -1465,14 +1506,9 @@ fn every_lane_w4_c_restrict2_card_is_supported() {
         supported(name);
     }
     // Parked:
-    // Doomed Artisan: [needs:token=sculpture_per_sculpture] the token is on core-w4-tokens; the rules exist.
     // Ace's Baseball Bat: [needs:other] "must be blocked by a Dalek if able": the block solver counts "blocked by
     // someone", not by one of a kind.
-    // Last Night Together: [needs:other] "Only the chosen creatures can attack during that combat phase", with
-    // lane phases' additional combat.
     // Plasma Caster: [needs:other] a target filter "creature that's blocking equipped creature", then a coin flip.
     // Ghost of Ramirez DePietro: [needs:other] a target "card in a graveyard that was discarded or put there from a
     // library this turn" (its evasion only needs a toughness test).
-    // Forge of Heroes, Groundskeeper: [needs:other] target filters only (lane p11): "commander that entered this turn",
-    // "basic land card from your graveyard".
 }

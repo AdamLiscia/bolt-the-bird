@@ -492,6 +492,20 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_p.targeted_tax = 3;
             },
         ),
+        "Doomed Artisan" => s(
+            &[
+                "Sculptures you control can't attack or block.",
+                "At the beginning of your end step, create a colorless Sculpture artifact creature token with \"This token's power and toughness are each equal to the number of Sculptures you control.\"",
+            ],
+            |d, t| {
+                let sculptures = These::that(Whose::Yours, Which::Subtype("Sculpture"));
+                rule(d, Rule::CantAttack(sculptures, Whom::Anyone));
+                rule(d, Rule::CantBlock(sculptures, Whom::Anyone));
+                let def = t.grown("sculpture_per_sculpture");
+                let one = Effect::CreateToken { who: Who::You, def, n: 1 };
+                on(d, When::EndStep { your_turn_only: true }, vec![], vec![one]);
+            },
+        ),
         // ---- the rest ----
         "Rikku, Resourceful Guardian" => s(
             &[
@@ -600,6 +614,7 @@ pub const W4_C_RESTRICT2_SCRIPTED: &[&str] = &[
     "Baldin, Century Herdmaster",
     "Bast, Panther Goddess",
     "Pursued Whale",
+    "Doomed Artisan",
     "Rikku, Resourceful Guardian",
     "Council of Reeds",
     "Furygale Flocking",
