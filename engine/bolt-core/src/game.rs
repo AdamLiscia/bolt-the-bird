@@ -17278,11 +17278,6 @@ impl Game {
                         .collect();
                     return (!colors.is_empty()).then(|| (id, ManaSource::of(&colors)));
                 }
-                if self.w4c7.on {
-                    if let Some(m) = self.w4c7_land_mana(p, id) {
-                        return Some((id, m)); // Dark Fortress (game/w4c_want7.rs)
-                    }
-                }
                 if d.lp_pa.any_color_if_entered_this_turn && self.obj(id).since_turn == self.turn {
                     // Mirrex: any color too, the turn it entered.
                     return Some((id, ManaSource { colorless: true, ..ManaSource::of(&crate::Color::ALL) }));
@@ -17527,6 +17522,8 @@ impl Game {
                     Some(self.lpgu_land_mana(p)) // River of Tears (game/lp_gu.rs)
                 } else if d.lp_pa.color_of_your_permanents_mana {
                     Some(self.lppa_crater_mana(p)) // Meteor Crater (game/lp_pa.rs)
+                } else if d.mana_ext.w4c_want7.colors_if_entered_or_basic.is_some() {
+                    self.w4c7_land_mana(p, id) // Dark Fortress (game/w4c_want7.rs)
                 } else {
                     d.mana
                 };

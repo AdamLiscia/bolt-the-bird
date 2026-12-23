@@ -533,6 +533,31 @@ fn dark_fortress_loses_its_colors_after_the_turn_it_entered() {
 }
 
 #[test]
+fn dark_fortress_keeps_the_mana_other_cards_give_it() {
+    for n in [2, 4] {
+        for (card, colors) in [
+            ("Urborg, Tomb of Yawgmoth", [false, false, true, false, false]),
+            ("Yavimaya, Cradle of Growth", [false, false, false, false, true]),
+            ("Prismatic Omen", [true; 5]),
+            ("Dryad of the Ilysian Grove", [true; 5]),
+            ("Chromatic Lantern", [true; 5]),
+        ] {
+            let mut g = game_with(n, 0);
+            let there = put(&mut g, 0, "Dark Fortress");
+            assert_eq!(makes(&g, there), C_ONLY);
+            put(&mut g, 0, card);
+            assert_eq!(makes(&g, there), (colors, true), "{card}, {n} seats");
+        }
+        // With its own colors as well.
+        let mut g = game_with(n, 0);
+        let there = put(&mut g, 0, "Dark Fortress");
+        put(&mut g, 0, "Yavimaya, Cradle of Growth");
+        put(&mut g, 0, "Plains");
+        assert_eq!(makes(&g, there), ([false, false, true, true, true], true));
+    }
+}
+
+#[test]
 fn a_land_could_produce_dark_fortresss_colors_at_any_time() {
     let mut g = game_with(2, 0);
     put(&mut g, 0, "Dark Fortress");
