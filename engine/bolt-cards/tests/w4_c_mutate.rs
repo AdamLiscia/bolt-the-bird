@@ -1247,18 +1247,46 @@ fn the_owner_orders_the_cards_in_the_library() {
 #[test]
 fn chaos_warp_shuffles_every_card_in() {
     let mut g = game2();
-    let bear = put(&mut g, 0, BEAR);
-    let gem = hand(&mut g, 0, GEM);
-    mutate(&mut g, gem, bear, true);
-    cast_at(&mut g, "Chaos Warp", bear);
-    for c in [bear, gem] {
-        assert!(
-            matches!(g.obj(c).zone, Zone::Library | Zone::Battlefield),
-            "{:?}",
-            g.obj(c).zone
-        );
+    let (mut both_in, mut adjacent) = (0, 0);
+    for round in 0..8 {
+        let bear = put(&mut g, 0, BEAR);
+        let gem = hand(&mut g, 0, GEM);
+        mutate(&mut g, gem, bear, true);
+        let before = g.players[0].library.clone();
+        untap_lands(&mut g, 0);
+        let warp = hand(&mut g, 0, "Chaos Warp");
+        cast_with(&mut g, warp, |g| {
+            let ask = matches!(g.decision, Some(Decision::W4cMutateLibraryOrder { .. }));
+            assert!(
+                !ask,
+                "round {round}: they were shuffled in, not put there in an order"
+            );
+            answers(true, vec![bear])(g)
+        });
+        assert!(g.w4cmut.piles.is_empty());
+        // The library was shuffled: the cards that were there are in another order.
+        let lib = &g.players[0].library;
+        let now: Vec<ObjId> = lib.iter().copied().filter(|x| before.contains(x)).collect();
+        let was: Vec<ObjId> = before.iter().copied().filter(|x| now.contains(x)).collect();
+        assert_ne!(now, was, "round {round}");
+        // With both of them in it: at most the top card has been put onto the battlefield since.
+        let at = [bear, gem].map(|c| lib.iter().position(|&x| x == c));
+        for (c, at) in [bear, gem].into_iter().zip(at) {
+            assert!(
+                at.is_some() || g.obj(c).zone == Zone::Battlefield,
+                "round {round}"
+            );
+        }
+        if let [Some(a), Some(b)] = at {
+            both_in += 1;
+            adjacent += usize::from(a.abs_diff(b) == 1);
+        }
+        g.check_invariants().unwrap();
     }
-    assert!(g.w4cmut.piles.is_empty());
+    assert!(
+        both_in >= 4 && adjacent <= 2,
+        "{both_in} rounds, {adjacent} side by side"
+    );
 }
 
 #[test]
@@ -1485,7 +1513,13 @@ fn random_four_seat_games_lose_and_duplicate_no_card() {
                         .map(|p| p.host);
                     let host = host.unwrap_or_else(|| panic!("{}: {x:?} is lost", what()));
                     let z = g.obj(host).zone;
-                    assert!(matches!(z, Zone::Battlefield | Zone::Left), "{}: {z:?}", what());
+                    assert_eq!(z, Zone::Battlefield, "{}", what());
+                }
+            }
+            // Everything a player who left owned left with them (CR 800.4a).
+            for o in g.objects.iter().filter(|o| g.has_left(o.owner)) {
+                if g.result.is_none() && g.w4cmut_card(o.id).is_some() {
+                    assert_eq!(o.zone, Zone::Left, "{}: {:?}", what(), o.id);
                 }
             }
             let now = g.w4cmut.piles.len();
@@ -1795,6 +1829,216 @@ fn a_granted_return_finds_every_card_of_a_permanent_that_died() {
             assert_eq!(g.obj(back[0]).counters, counters, "{what}");
             g.check_invariants().unwrap();
         }
+    }
+}
+
+/// As `yes_at`, but no.
+fn no_at(want: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&x| Action::Target(obj(x)))
+            .find(|a| l.contains(a))
+            .unwrap_or_else(|| no_or_first(g))
+    }
+}
+
+fn cast_no(g: &mut Game, name: &str, target: ObjId) -> ObjId {
+    untap_lands(g, 0);
+    let c = hand(g, 0, name);
+    cast_with(g, c, no_at(vec![target]));
+    g.check_invariants().unwrap();
+    c
+}
+
+fn sorted(names: &[&str]) -> Vec<String> {
+    let mut v: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+    v.sort();
+    v
+}
+
+/// The owner leaves the commander where it went: it's one more card of the permanent, and returns too.
+#[test]
+fn a_merged_commander_left_where_it_went_returns_with_the_rest() {
+    let on_field = |g: &Game, other: &str, what: &str| {
+        assert_eq!(cards_in(g, 0, Zone::Exile), Vec::<String>::new(), "{what}");
+        assert_eq!(cards_in(g, 0, Zone::Command), Vec::<String>::new(), "{what}");
+        let (a, b) = (named(g, 0, other), named(g, 0, NETHROI));
+        assert_eq!((a.len(), b.len()), (1, 1), "{what}");
+        assert_eq!(g.commanders[0], Some(b[0]), "{what}");
+        [a[0], b[0]]
+    };
+    for joins in [false, true] {
+        let what = format!("commander mutates {joins}");
+        let (mut g, host, other) = merged_with_commander(true, joins);
+        let ring = cast_no(&mut g, "Oblivion Ring", host);
+        assert_eq!(cards_in(&g, 0, Zone::Exile), both(other, NETHROI), "{what}");
+        g.move_card(ring, Zone::Graveyard);
+        run(&mut g, no_at(vec![]));
+        on_field(&g, other, &what);
+
+        let (mut g, host, other) = merged_with_commander(true, joins);
+        cast_no(&mut g, "Flickerwisp", host);
+        assert_eq!(cards_in(&g, 0, Zone::Exile), both(other, NETHROI), "{what}");
+        play_to(&mut g, 4, 1);
+        on_field(&g, other, &what);
+
+        let (mut g, host, other) = merged_with_commander(true, joins);
+        cast_no(&mut g, "Feign Death", host);
+        cast_no(&mut g, "Murder", host);
+        for c in on_field(&g, other, &what) {
+            assert_eq!((g.obj(c).counters, g.obj(c).tapped), (1, true), "{what}");
+        }
+        g.check_invariants().unwrap();
+    }
+}
+
+/// CR 800.4a: every card of a merged permanent leaves the game with its owner, whoever controls it.
+#[test]
+fn a_player_who_leaves_takes_every_card_of_a_merged_permanent() {
+    for stolen in [false, true] {
+        let mut g = multi(4);
+        let bear = put(&mut g, 0, BEAR);
+        let gem = hand(&mut g, 0, GEM);
+        mutate(&mut g, gem, bear, true);
+        if stolen {
+            g.objects[bear.0 as usize].controller = 1;
+        }
+        g.concede(0);
+        assert!(g.has_left(0));
+        assert_eq!([bear, gem].map(|c| g.obj(c).zone), [Zone::Left; 2]);
+        assert!(g.w4cmut.piles.is_empty());
+        g.check_invariants().unwrap();
+    }
+    for (choice, joins) in WITH_COMMANDER {
+        let (mut g, ..) = merged_with_commander(choice, joins);
+        g.concede(0);
+        for zone in [Zone::Exile, Zone::Gone, Zone::Command] {
+            assert_eq!(cards_in(&g, 0, zone), Vec::<String>::new());
+        }
+        g.check_invariants().unwrap();
+    }
+}
+
+/// CR 603.6c: "put into a graveyard from anywhere" isn't a leaves-the-battlefield ability, so only the
+/// card that has it triggers, in the graveyard, and only that card is shuffled away.
+#[test]
+fn a_card_with_its_own_graveyard_trigger_is_shuffled_in_alone() {
+    for name in ["Vigor", "Serra Avatar"] {
+        for on_top in [true, false] {
+            let mut g = game2();
+            let host = put(&mut g, 0, name);
+            let gem = hand(&mut g, 0, GEM);
+            mutate(&mut g, gem, host, on_top);
+            cast_yes(&mut g, "Murder", host);
+            assert_eq!(cards_in(&g, 0, Zone::Library), vec![name], "{on_top}");
+            assert_eq!(
+                cards_in(&g, 0, Zone::Graveyard),
+                sorted(&[GEM, "Murder"]),
+                "{name} {on_top}"
+            );
+        }
+        // Nethroi on it: its trigger stays its own when the ids swap, and doesn't become Nethroi's.
+        for (choice, yes) in [(false, true), (true, true), (true, false)] {
+            let what = format!("{name}, asked {choice}, {yes}");
+            let (mut g, cmd) = game_commander(4, NETHROI);
+            g.commander_choice = choice;
+            let host = put(&mut g, 0, name);
+            mutate(&mut g, cmd, host, true);
+            let bait = graveyard(&mut g, 0, BEAR);
+            if yes {
+                cast_yes(&mut g, "Murder", host);
+            } else {
+                cast_no(&mut g, "Murder", host);
+            }
+            assert_eq!(cards_in(&g, 0, Zone::Library), vec![name], "{what}");
+            assert_eq!(g.obj(bait).zone, Zone::Graveyard, "{what}: Nethroi didn't mutate");
+            let mut left = vec![BEAR, "Murder"];
+            let mut command = vec![NETHROI];
+            if !yes {
+                left.append(&mut command);
+            }
+            assert_eq!(cards_in(&g, 0, Zone::Graveyard), sorted(&left), "{what}");
+            assert_eq!(cards_in(&g, 0, Zone::Command), command, "{what}");
+        }
+    }
+}
+
+/// CR 903.9b: a commander shuffled into the library instead of dying may go to the command zone, alone
+/// (CR 903.9c).
+#[test]
+fn a_commander_that_would_be_shuffled_in_goes_to_the_command_zone() {
+    for choice in [true, false] {
+        let (mut g, cmd) = game_commander(4, NETHROI);
+        g.commander_choice = choice;
+        let host = put(&mut g, 0, "Blightsteel Colossus");
+        mutate(&mut g, cmd, host, true);
+        let before = g.players[0].library.clone();
+        g.move_card(host, Zone::Graveyard);
+        run(&mut g, yes_at(vec![]));
+        assert_eq!(cards_in(&g, 0, Zone::Command), vec![NETHROI], "asked {choice}");
+        assert_eq!(
+            cards_in(&g, 0, Zone::Library),
+            vec!["Blightsteel Colossus"],
+            "asked {choice}"
+        );
+        let mut now = g.players[0].library.clone();
+        now.retain(|x| before.contains(x));
+        assert_ne!(now, before, "asked {choice}: shuffled");
+        g.check_invariants().unwrap();
+        // The same for one that isn't merged.
+        let (mut g, cmd) = game_commander(4, "Progenitus");
+        g.commander_choice = choice;
+        g.move_card(cmd, Zone::Battlefield);
+        g.move_card(cmd, Zone::Graveyard);
+        assert_eq!(g.obj(cmd).zone, Zone::Command, "asked {choice}");
+        g.check_invariants().unwrap();
+    }
+}
+
+/// CR 731.3d: a replacement effect applied to the permanent applies to all its components.
+#[test]
+fn every_card_exiled_by_dauthi_voidwalker_has_a_void_counter() {
+    let mut g = game2();
+    put(&mut g, 1, "Dauthi Voidwalker");
+    let bear = put(&mut g, 0, BEAR);
+    let gem = hand(&mut g, 0, GEM);
+    mutate(&mut g, gem, bear, true);
+    cast_yes(&mut g, "Murder", bear);
+    for c in [bear, gem] {
+        assert_eq!((g.obj(c).zone, g.obj(c).void_counter), (Zone::Exile, true));
+    }
+    for (choice, joins) in WITH_COMMANDER {
+        let (mut g, host, other) = merged_with_commander(choice, joins);
+        put(&mut g, 1, "Dauthi Voidwalker");
+        cast_yes(&mut g, "Murder", host);
+        assert_eq!(cards_in(&g, 0, Zone::Command), vec![NETHROI]);
+        let at = g.exile.iter().find(|&&c| g.defs[g.obj(c).def].name == other);
+        assert!(
+            g.obj(*at.unwrap()).void_counter,
+            "asked {choice}, commander mutates {joins}"
+        );
+    }
+}
+
+/// Hellkite Courser's "Return it to the command zone" is an effect, not the replacement effect of CR
+/// 903.9b that CR 903.9c limits to the commander: every component goes where the permanent goes (CR 731.3).
+#[test]
+fn hellkite_courser_returns_every_card_to_the_command_zone() {
+    for choice in [true, false] {
+        let (mut g, cmd) = game_commander(4, NETHROI);
+        g.commander_choice = choice;
+        cast_yes(&mut g, "Hellkite Courser", cmd);
+        assert_eq!(g.obj(cmd).zone, Zone::Battlefield);
+        let gem = hand(&mut g, 0, GEM);
+        mutate(&mut g, gem, cmd, true);
+        play_to(&mut g, 4, 1);
+        assert_eq!(
+            cards_in(&g, 0, Zone::Command),
+            both(GEM, NETHROI),
+            "asked {choice}"
+        );
+        g.check_invariants().unwrap();
     }
 }
 

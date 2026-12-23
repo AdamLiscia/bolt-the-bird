@@ -30,7 +30,9 @@
 //! ends (`Game::w3cc_merged`). A new way to copy a permanent goes in `tests::WAYS`, which fails without it.
 //!
 //! **Its abilities once it's gone.** After it leaves, triggers on the stack and delayed ones are still the
-//! merged permanent's: [`Game::w4cmut_keep_abilities`] keeps them by number, from `W4C_MUTATE_KEPT` up.
+//! merged permanent's: [`Game::w4cmut_keep_abilities`] keeps them by number, from `W4C_MUTATE_KEPT` up. An
+//! ability that triggers "from anywhere" isn't one of those (CR 603.6c): only the card that has it does, in
+//! the graveyard, and it finds only that card.
 //!
 //! Rule numbers are those of the Comprehensive Rules effective November 6, 2026.
 //!
@@ -217,6 +219,8 @@ pub(super) struct Apart {
     /// Triggers that got the permanent as their target as it left, without choosing one ("when this
     /// creature dies, return it"): (source, trigger).
     given: Vec<(ObjId, usize)>,
+    /// Kept triggers of the host's own card, which triggered in the graveyard: they find only that card.
+    own: Vec<usize>,
 }
 
 /// The cards of a merged permanent just put into a library, top first.
@@ -346,7 +350,7 @@ impl Game {
         (!self.defs[card].token && !o.copy_token && !o.card_copy).then_some(card)
     }
 
-    fn w4cmut_pile(&self, id: ObjId) -> Option<usize> {
+    pub(super) fn w4cmut_pile(&self, id: ObjId) -> Option<usize> {
         self.w4cmut.piles.iter().position(|p| p.host == id)
     }
 
@@ -825,8 +829,11 @@ impl Game {
             return id;
         }
         let (part, z) = self.w4cmut.apart[i].others.remove(k);
+        let own = self.w4cmut_swap_waiting((id, zcc), (part, z));
         if self.w4cmut.apart[i].others.is_empty() {
             self.w4cmut.apart.remove(i);
+        } else {
+            self.w4cmut.apart[i].own = own;
         }
         self.w4cmut_forget(part);
         let (was, own) = (self.obj(id).def, self.obj(part).def);
@@ -836,6 +843,47 @@ impl Game {
         self.w4cmut_keep_abilities(part, z, own);
         self.w4cmut_swap_status(id, part);
         part
+    }
+
+    /// Before `id` and `part` become each other's card in the zone they went to: triggers waiting to go on
+    /// the stack stay with their card. Those the merged permanent had as it left are `id`'s and have a
+    /// zone-change count (`w4cmut_left`); a card's own don't yet. Returns those `id` has now.
+    fn w4cmut_swap_waiting(&mut self, id: (ObjId, u32), part: (ObjId, u32)) -> Vec<usize> {
+        let mut own = Vec::new();
+        for k in 0..self.triggered.len() {
+            let t = &mut self.triggered[k];
+            if t.extra == Some(part.0) {
+                t.extra = Some(id.0);
+            }
+            for c in t
+                .targets
+                .iter_mut()
+                .filter(|c| **c == Chosen::Object(part.0, part.1))
+            {
+                *c = Chosen::Object(id.0, id.1);
+            }
+            let to = match (t.kind, t.source_zcc) {
+                (StackKind::Trigger(_), None) if t.source == part.0 => id,
+                (StackKind::Trigger(_), None) if t.source == id.0 => part,
+                _ => continue,
+            };
+            let n = self.w4cmut_keep_waiting(k);
+            let t = &mut self.triggered[k];
+            (t.source, t.source_zcc) = (to.0, Some(to.1));
+            if to == id {
+                own.push(n);
+            }
+        }
+        own
+    }
+
+    /// The ability of the waiting trigger `k` is kept as it is now, under the number returned.
+    fn w4cmut_keep_waiting(&mut self, k: usize) -> usize {
+        let ability = self.ability_of(&self.triggered[k]).clone();
+        self.w4cmut.kept.push(ability);
+        let n = W4C_MUTATE_KEPT.start + self.w4cmut.kept.len() - 1;
+        self.triggered[k].kind = StackKind::Trigger(n);
+        n
     }
 
     // ---- Leaving the battlefield -------------------------------------------------------------
@@ -879,8 +927,19 @@ impl Game {
         if let Some(v) = was {
             self.w4cmut_keep_abilities(id, zcc, v);
         }
+        // "Put into a graveyard from anywhere" (CR 603.6c): the host's own card's, once it's there. The
+        // other cards' trigger as they arrive.
+        let mut own = Vec::new();
+        if self.obj(id).zone == Zone::Graveyard && !self.is_token(id) {
+            let before = self.triggered.len();
+            self.fire_source(id, When::PutIntoGraveyardFromAnywhere);
+            for k in before..self.triggered.len() {
+                own.push(self.w4cmut_keep_waiting(k));
+            }
+        }
+        // To `Zone::Left` too: everything a player who leaves the game owns goes (CR 800.4a).
         let to = match to {
-            Zone::Gone | Zone::Stack | Zone::Battlefield | Zone::Left => Zone::Exile, // never
+            Zone::Gone | Zone::Stack | Zone::Battlefield => Zone::Exile, // never
             // The host went to the command zone; the rest would still have been exiled.
             Zone::Graveyard if self.obj(id).exile_if_dies == Some((zcc.wrapping_sub(1), self.turn)) => {
                 Zone::Exile
@@ -902,9 +961,13 @@ impl Game {
                 _ => None,
             })
             .collect();
+        let void = self.obj(id).void_counter;
         let mut others = Vec::new();
         for c in cards {
             self.move_to(c, to);
+            if void && self.obj(c).zone == Zone::Exile {
+                self.obj_mut(c).void_counter = true; // Dauthi Voidwalker's replacement (CR 731.3d)
+            }
             if self.obj(c).zone == Zone::Graveyard {
                 self.obj_mut(c).graveyard_from_battlefield = true;
             }
@@ -913,7 +976,7 @@ impl Game {
             }
         }
         if self.obj(id).zone == to && matches!(to, Zone::Graveyard | Zone::Exile) {
-            self.w4cmut_apart(id, others, given);
+            self.w4cmut_apart(id, others, given, own);
         }
     }
 
@@ -1029,7 +1092,13 @@ impl Game {
 
     // ---- Finding every card (CR 731.3c) --------------------------------------------------------
 
-    fn w4cmut_apart(&mut self, host: ObjId, others: Vec<(ObjId, u32)>, given: Vec<(ObjId, usize)>) {
+    fn w4cmut_apart(
+        &mut self,
+        host: ObjId,
+        others: Vec<(ObjId, u32)>,
+        given: Vec<(ObjId, usize)>,
+        own: Vec<usize>,
+    ) {
         if others.is_empty() {
             return;
         }
@@ -1042,6 +1111,7 @@ impl Game {
             modifiers: 0,
             playable: false,
             given,
+            own,
         });
     }
 
@@ -1077,6 +1147,10 @@ impl Game {
         let found = match self.resolving.as_ref().map(|r| &r.item) {
             // The card itself was chosen as the target: only it moves.
             Some(it) if self.w4cmut_chose(it, &a, was) => false,
+            // So is what the card itself triggered in the graveyard.
+            Some(it) if it.source == id && matches!(it.kind, StackKind::Trigger(n) if a.own.contains(&n)) => {
+                false
+            }
             // From a graveyard, only what looked for the permanent that died: its own abilities, those
             // that triggered for it, and effects that targeted it on the battlefield.
             Some(it) if from == Zone::Graveyard => {
@@ -1105,7 +1179,7 @@ impl Game {
                 moved.push((c, self.obj(c).zcc));
             }
         }
-        self.w4cmut_apart(id, moved, Vec::new());
+        self.w4cmut_apart(id, moved, Vec::new(), Vec::new());
     }
 
     /// Whether `it` has the card of `a` as a target it chose where it is now (`zcc`), not one its trigger

@@ -8754,6 +8754,13 @@ impl Game {
             if self.def_of(id).shuffle_instead_of_graveyard {
                 to = Zone::Library;
                 shuffle = true;
+                // CR 903.9b: a commander headed there may go to the command zone instead, as above. The
+                // library is still shuffled (CR 701.24c).
+                if self.is_commander(id)
+                    && !(self.w4cmut.on && from == Zone::Battlefield && self.w4cmut_commander_apart(id))
+                {
+                    to = Zone::Command;
+                }
             } else if from == Zone::Battlefield
                 && self.types_of(id).creature
                 && (o.exile_if_dies == Some((o.zcc, self.turn))
@@ -8878,7 +8885,11 @@ impl Game {
             }
         }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
-            self.fire_source(id, When::PutIntoGraveyardFromAnywhere);
+            // A merged permanent's card has these only once it's there (game/w4c_mutate.rs).
+            let merged = self.w4cmut.on && from == Zone::Battlefield && self.w4cmut_pile(id).is_some();
+            if !merged {
+                self.fire_source(id, When::PutIntoGraveyardFromAnywhere);
+            }
             if !self.lppa.watch.is_empty() {
                 self.lppa_card_to_graveyard(id); // Energy Field (game/lp_pa.rs)
             }

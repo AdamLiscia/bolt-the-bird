@@ -1,0 +1,2 @@
+# Lane mutate (core-w4-mutate): cards without mutate whose behaviour changes.
+Progenitus	commander_choice on: as a commander that would die, it was shuffled into the library; it goes to the command zone (CR 903.9b), as it already did with commander_choice off
