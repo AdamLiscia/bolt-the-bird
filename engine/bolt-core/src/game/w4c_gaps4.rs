@@ -239,10 +239,17 @@ impl Game {
             if self.has_left(r) || !there || self.cant_have_counters(x) {
                 continue;
             }
-            self.w4c_gaps4.doom.push((x, self.obj(x).zcc));
+            // Doubling Season for the permanent's controller, then Vorinclex for who puts it (as
+            // `plus_counter_replacements` orders them).
+            let n = self.vorinclex_scale(r, self.doubling(self.obj(x).controller));
+            if n <= 0 {
+                continue;
+            }
+            let zcc = self.obj(x).zcc;
+            self.w4c_gaps4.doom.extend((0..n).map(|_| (x, zcc)));
             // The player who chose it puts it.
             self.w4c_gaps4.putter = Some(r);
-            self.counters_placed(r, 1);
+            self.counters_placed(r, n);
             self.counter_put_on(x);
             self.w4c_gaps4.putter = None;
         }
