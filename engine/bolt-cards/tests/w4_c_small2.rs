@@ -1196,3 +1196,45 @@ fn spirit_sisters_call_exiles_nothing_as_its_owner_leaves_the_game() {
     assert_eq!((zone(&g, bears), zone(&g, elves)), (Zone::Left, Zone::Left));
     assert!(g.players[0].exile.is_empty());
 }
+
+/// CR 800.4a: a player leaves while another chooses: what they own isn't offered any more.
+#[test]
+fn choices_offer_nothing_of_a_player_who_left() {
+    // Zimone's Hypothesis.
+    let mut g = multi(4);
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let z = hand(&mut g, 0, "Zimone's Hypothesis");
+    act(&mut g, Action::Cast(z));
+    pass_until(&mut g, |g| asked(g).is_some());
+    assert!(can(&g, Action::Pick(bears)));
+    g.concede(2);
+    assert_eq!(asked(&g), Some((W4cSmall2Ask::CounterOnCreature, 0)));
+    assert_eq!(g.legal_actions(), [Action::Pick(elves), Action::No]);
+    act(&mut g, Action::Pick(elves));
+    assert_eq!(asked(&g), Some((W4cSmall2Ask::BounceOddOrEven, 0)));
+    act(&mut g, Action::Mode(0));
+    settle(&mut g);
+    assert_eq!((zone(&g, elves), g.power(elves)), (Zone::Battlefield, 2));
+    assert_eq!((zone(&g, bears), g.obj(bears).counters), (Zone::Left, 0));
+    // Spirit-Sister's Call, with a creature taken from the player who leaves.
+    let mut g = multi(4);
+    put(&mut g, 0, "Spirit-Sister's Call");
+    let elves = put(&mut g, 0, "Llanowar Elves");
+    let taken = put(&mut g, 2, "Grizzly Bears");
+    zap(&mut g, "Control Magic", taken, first);
+    assert_eq!(g.obj(taken).controller, 0);
+    let angel = graveyard(&mut g, 0, "Serra Angel");
+    advance(&mut g, |g| asked(g).is_some());
+    assert!(can(&g, Action::Pick(taken)));
+    g.concede(2);
+    assert_eq!(asked(&g), Some((W4cSmall2Ask::SacrificeToReturn, 0)));
+    assert_eq!(g.legal_actions(), [Action::Pick(elves), Action::No]);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, angel), zone(&g, elves)),
+        (Zone::Graveyard, Zone::Battlefield)
+    );
+    assert_eq!(zone(&g, taken), Zone::Left);
+}
