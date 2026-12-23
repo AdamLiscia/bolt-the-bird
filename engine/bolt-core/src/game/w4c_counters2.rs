@@ -446,7 +446,7 @@ impl Game {
     /// Another counter of a kind an object holds only once (a keyword counter it already had) was
     /// put on `id`: the counters it has can't show it.
     pub(super) fn w4c_counters2_put_again(&mut self, p: PlayerId, id: ObjId, k: u8, n: i32) {
-        if k >= FINALITY && k < W4C_COUNTERS2_NAMED && self.w4c_counters2_read(id).count(k) > 0 {
+        if (FINALITY..W4C_COUNTERS2_NAMED).contains(&k) && self.w4c_counters2_read(id).count(k) > 0 {
             self.w4c_counters2_record(p, id, &[(k, n)]);
         }
     }
