@@ -190,7 +190,7 @@ pub mod w3c_d;
 pub mod w4c_trigcond;
 // Push 4 core, lane facedown: manifest, megamorph, turned-face-up triggers (game/w4c_facedown.rs).
 pub mod w4c_facedown;
-// Push 4 core, lane tokcards: two effects for cards that waited for a token (game/w4c_tokcards.rs).
+// Push 4 core, lane tokcards: three effects for cards that waited for a token (game/w4c_tokcards.rs).
 pub mod w4c_tokcards;
 // Push 4 core, lane mutate: mutate and merged permanents (game/w4c_mutate.rs).
 pub mod w4c_mutate;
@@ -3674,6 +3674,8 @@ pub struct Game {
     pub w4cfd: w4c_facedown::W4cFacedownState,
     /// Push 4 core, lane mutate: game/w4c_mutate.rs. Untouched without that lane's cards.
     pub w4cmut: w4c_mutate::W4cMutateState,
+    /// Push 4 core, lane tokcards: game/w4c_tokcards.rs. Untouched without that lane's cards.
+    pub w4ctk: w4c_tokcards::W4cTokcardsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4191,6 +4193,7 @@ impl Game {
             w4ctc: w4c_trigcond::W4cTrigcondState::default(),
             w4cfd: w4c_facedown::W4cFacedownState::default(),
             w4cmut: w4c_mutate::W4cMutateState::default(),
+            w4ctk: w4c_tokcards::W4cTokcardsState::default(),
         }
     }
 
@@ -8130,6 +8133,9 @@ impl Game {
     /// from a graveyard" trigger also gets the creatures moved before it (those moved after it were
     /// batched as they entered; Twilight Diviner returned with others).
     fn entered_together(&mut self, cards: &[ObjId]) {
+        if self.w4ctc.on {
+            self.w4ctc_entered_together(cards); // Nakia (game/w4c_trigcond.rs)
+        }
         for (i, &d) in cards.iter().enumerate() {
             if self.obj(d).zone != Zone::Battlefield || self.lost_abilities(d) {
                 continue;
@@ -10544,12 +10550,18 @@ impl Game {
         // collected from the copied card; they'd now point at the wrong abilities, so they're dropped.
         if from == Zone::Battlefield && to != Zone::Battlefield {
             self.w3cc_left(id); // sets its leave triggers apart, if core lane C made the copy
+            if self.w4ctc.on {
+                self.w4ctc_copy_left(id); // a copy of Hawkeye (game/w4c_trigcond.rs)
+            }
             if let Some(d) = self.obj_mut(id).printed_def.take() {
                 self.obj_mut(id).def = d;
                 self.triggered
                     .retain(|t| !(t.source == id && matches!(t.kind, StackKind::Trigger(_))));
             }
             self.w3cc_left_triggers();
+            if self.w4ctc.on {
+                self.w4ctc_copy_left_triggers();
+            }
             // CR 711.8: a transformed permanent that leaves is front face up again; leave triggers
             // collected from its back face would point at the front's abilities, so they're dropped.
             self.obj_mut(id).copy_exceptions = false;
@@ -40045,6 +40057,9 @@ impl Game {
             let id = self.add_card(p, def, Zone::Battlefield);
             self.last_created.push(id);
             self.obj_mut(id).since_turn = self.turn;
+            if self.w4ctk.enters_with > 0 {
+                self.w4ctk_enters(id); // Printlifter Ooze (game/w4c_tokcards.rs)
+            }
             self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);
         }
         // Academy Manufactor: a Clue, Food or Treasure is one of each instead.
@@ -40871,6 +40886,9 @@ impl Game {
             }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        if self.w4ctc.on {
+            self.w4ctc_turn_began(active); // Don't Move ends (game/w4c_trigcond.rs)
+        }
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
