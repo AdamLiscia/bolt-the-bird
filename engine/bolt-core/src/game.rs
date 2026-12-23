@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane foretell: foretell as a special action: game/w4c_foretell.rs.
+pub mod w4c_foretell;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3655,6 +3657,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core, lane zonecast2: game/w4c_zonecast2.rs. Untouched in games without its cards.
     pub w4zc2: w4c_zonecast2::W4cZonecast2State,
+    /// Push 4, lane bugs: who may look at cards exiled face down (game/w4c_bugs.rs).
+    pub w4bugs: w4c_bugs::W4BugsState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4169,6 +4173,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4zc2: w4c_zonecast2::W4cZonecast2State::default(),
+            w4bugs: w4c_bugs::W4BugsState::default(),
         }
     }
 
@@ -8364,7 +8369,7 @@ impl Game {
             .flat_map(|(a, b)| [a, b])
             .flatten()
             .collect();
-        pinned.extend(&self.free_casts);
+        pinned.extend(self.w4bugs_known_free_casts(viewer)); // game/w4c_bugs.rs
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
         pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
@@ -8466,6 +8471,7 @@ impl Game {
                 }
                 Zone::Exile if o.owner != viewer && foretold(id) => self.lpdk_foretold_slot(),
                 Zone::Exile if self.w3ce.on && self.w3ce_hidden_from(viewer, id) => FaceDownSlot::Any,
+                Zone::Exile if self.exile_hidden_from(viewer, id) => FaceDownSlot::Any,
                 _ => continue,
             };
             out.push((id, slot));
@@ -15678,7 +15684,7 @@ impl Game {
                             true,
                         ), None),
                         uses_self.then_some(id),
-                        PayFor::Ability(id),
+                        Game::w4c_pay_for(a, id), // foretell and plot aren't abilities
                     )
                     || (!a.sacrifice_mv_x
                         && !a.x_from_victim_mana_value // Kozilek: checked per discard below
@@ -16272,9 +16278,13 @@ impl Game {
             {
                 return; // Phyrexian or K'rrik pips: mana or life, asked first (game/lp_ec.rs)
             }
+            let special = Game::w4c_special_action(self.activated_of(id, n));
             self.pay_activation(p, id, n, victim, 0);
             if self.pay_failed.is_some() {
                 return; // unpayable: `apply` rolls it back
+            }
+            if special {
+                return self.give_priority(p); // done: no stack (game/w4c_foretell.rs)
             }
             self.push_item(item);
             self.give_priority(p);
@@ -16477,7 +16487,7 @@ impl Game {
     }
 
     fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
-        if !self.is_mana_ability(id, n) {
+        if !self.is_mana_ability(id, n) && !Game::w4c_special_action(self.activated_of(id, n)) {
             self.fire_you_activate(p, id);
         }
         let a = self.activated_of(id, n).clone();
@@ -16504,7 +16514,7 @@ impl Game {
         {
             self.become_tapped(v);
         }
-        self.pay_mana_for(p, &cost, exclude, PayFor::Ability(source));
+        self.pay_mana_for(p, &cost, exclude, Game::w4c_pay_for(&a, source));
         self.w3cd_ability_paid(); // game/w3c_d.rs
         self.lp_ec.black_life = None; // used up (game/lp_ec.rs)
         if self.pay_failed.is_some() {
@@ -16793,6 +16803,7 @@ impl Game {
             let zcc = self.obj(id).zcc;
             self.foretold.retain(|e| e.0 != id);
             self.foretold.push((id, zcc));
+            self.w4bugs_exiled_face_down(id, Some(p), None);
             self.lpdk_foretold(p); // "Whenever you foretell a card" (game/lp_dk.rs)
         }
     }
@@ -21358,6 +21369,7 @@ impl Game {
         self.free_casts_max = 0;
         self.madness_casts.clear();
         self.lpns.miracle_casts.clear(); // game/lp_ns.rs
+        self.w4bugs.shown.clear(); // game/w4c_bugs.rs
         if self.lppc.rashmi_card.is_some() {
             self.lppc_free_casts_closing(); // Rashmi (game/lp_pc.rs)
         }
@@ -26467,6 +26479,7 @@ impl Game {
             }
             (Decision::ScrollRackExile { mut exiled }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
+                self.w4bugs_exiled_face_down(c, Some(p), None);
                 exiled.push(c);
                 if self.players[p].hand.is_empty() {
                     self.scroll_rack_finish(p, exiled);
@@ -26604,6 +26617,7 @@ impl Game {
             (Decision::HideawayPick { source, cards }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
                 self.obj_mut(source).hideaway = Some(c);
+                self.w4bugs_exiled_face_down(c, Some(p), Some(source));
                 let rest: Vec<ObjId> = cards.into_iter().filter(|&x| x != c).collect();
                 self.put_among_rest(p, rest, false);
             }
@@ -31573,6 +31587,7 @@ impl Game {
                         let late = self.active == p && matches!(self.step, Step::End | Step::Cleanup);
                         let zcc = self.obj(c).zcc;
                         self.face_down_to_hand.push((c, zcc, p, self.turn, late));
+                        self.w4bugs_exiled_face_down(c, None, None);
                     }
                 }
             }
@@ -32484,6 +32499,7 @@ impl Game {
                     .collect();
                 if !drawn.is_empty() {
                     for &c in &drawn {
+                        self.w4bugs.shown.push(c);
                         self.obj_mut(c).cast_free = true;
                     }
                     self.free_casts.extend(drawn);
@@ -32850,6 +32866,7 @@ impl Game {
                 let card = card.filter(|&c| self.obj(c).zone == Zone::Exile);
                 if let Some(c) = card {
                     self.obj_mut(c).face_down = true;
+                    self.w4bugs_exiled_face_down(c, None, None); // Ugin's controller may look: not shown yet
                 }
                 self.create_token(p, def);
                 if let Some(c) = card {
@@ -33501,7 +33518,7 @@ impl Game {
                 max_mana_value,
             } => {
                 let players: Vec<PlayerId> = if all_graveyards {
-                    vec![0, 1]
+                    self.w4bugs_every_player()
                 } else {
                     vec![item.controller]
                 };
@@ -37232,6 +37249,7 @@ impl Game {
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
+            Effect::LaneW4cForetell(e) => self.w4c_foretell_effect(item, legal, e),
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,

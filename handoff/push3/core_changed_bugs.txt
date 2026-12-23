@@ -14,3 +14,70 @@
 
 # df8a6b2d: the attacker leaves combat before the trigger resolves.
 Cavalcade of Calamity	BUGS: still deals its damage once the attacker is gone
+
+# b1814ad2: every player's graveyard, not only seats 0 and 1. Games with 3 or more players only.
+Open the Vaults	BUGS: all graveyards means every player's
+Rise of the Dark Realms	BUGS: all graveyards means every player's
+Sheoldred // The True Scriptures	BUGS: all graveyards means every player's
+
+# Cards exiled face down (CR 406.3): bots see less in games with such cards. Read from the scripts at a3fa55aa.
+# Morph and manifest cards show what they always did.
+Hoarding Broodlord	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Rev, Tithe Extractor	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Ixhel, Scion of Atraxa	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Decadent Dragon // Expensive Taste	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Praetor's Grasp	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Apple of Eden, Isu Relic	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Scroll Rack	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Beseech the Mirror	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Cemetery Tampering	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Evercoat Ursine	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Mosswort Bridge	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Spinerock Knoll	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Watcher for Tomorrow	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+Windbrisk Heights	BUGS: a card exiled face down reads -2 for a seat that may not look at it, and that seat's search guesses it
+# Foretell, and lane E's cards.
+Alrund's Epiphany	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Behold the Multiverse	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Delayed Blast Fireball	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Demon Bolt	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Dream Devourer	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Iron Verdict	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Lifestream's Blessing	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Ravenform	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Return Upon the Tide	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Rise of the Dread Marn	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Sage of the Beyond	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Saw It Coming	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Spectral Deluge	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Stoic Farmer	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Tergrid's Shadow	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Warhorn Blast	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Gonti, Canny Acquisitor	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Gonti, Lord of Luxury	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Kayla's Music Box	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Klaw, Master of Sound	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Scarlet Witch, Chaotic Avenger	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Siphon Insight	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+Urianger Augurelt	BUGS: a card exiled face down reads -2 for a seat that may not look at it (its search already guessed it)
+# The event log only: the card's way back to its owner's hand is no longer named.
+Necropotence	BUGS: the log no longer names the card as it goes to its owner's hand
+# Its last ability offers only face-up cards; foretold and hidden-away cards now count as face down.
+Ashiok, Nightmare Muse	BUGS: -7 no longer offers cards exiled face down
+
+# A card on offer to be cast free that a seat may not see (in a hidden hand, looked at in a library, exiled face
+# down) is guessed in that seat's search copies, no longer known. Only copies made while the window is open.
+Arcane Endeavor	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Baral's Expertise	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Beseech the Mirror	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Buster Sword	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Cemetery Tampering	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Cosmic Cube	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Coveted Prize	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Electrodominance	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Evercoat Ursine	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Jin-Gitaxias // The Great Synthesis	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Maelstrom Archangel	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Marvo, Deep Operative	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Rishkar's Expertise	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it
+Sram's Expertise	BUGS: while it offers a hidden card free, the search of a seat that may not see that card guesses it

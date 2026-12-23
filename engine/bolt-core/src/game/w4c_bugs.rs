@@ -1,7 +1,134 @@
 //! Push 4, lane bugs: helpers for rules fixes.
 use super::*;
 
+/// A card exiled face down (CR 406.3), kept after it has left exile: the log still can't name it.
+#[derive(Clone, Copy, Debug)]
+pub struct FaceDownExile {
+    pub card: ObjId,
+    /// Its zone-change count in exile.
+    pub zcc: u32,
+    /// Who was allowed to look at it. They may go on looking for as long as it stays exiled, even
+    /// if what allowed it is over (CR 406.3).
+    pub looker: Option<PlayerId>,
+    /// Hideaway: the permanent (with its zone-change count) whose controller may look (CR 702.75a).
+    pub by: Option<(ObjId, u32)>,
+}
+
+/// Lane bugs' own state.
+#[derive(Clone, Debug, Default)]
+pub struct W4BugsState {
+    pub face_down: Vec<FaceDownExile>,
+    /// Cards of the open free-cast window that were revealed in a hand or library (CR 701.20a).
+    pub shown: Vec<ObjId>,
+}
+
 impl Game {
+    /// `c` has just been exiled face down (nothing if it went elsewhere: a commander). `looker` may
+    /// look at it; so may the controller of `by`, the permanent with hideaway.
+    pub(super) fn w4bugs_exiled_face_down(&mut self, c: ObjId, looker: Option<PlayerId>, by: Option<ObjId>) {
+        if self.obj(c).zone != Zone::Exile {
+            return;
+        }
+        let zcc = self.obj(c).zcc;
+        if !self.face_down_exiled.contains(&(c, zcc)) {
+            self.face_down_exiled.push((c, zcc));
+        }
+        self.w4bugs.face_down.push(FaceDownExile {
+            card: c,
+            zcc,
+            looker,
+            by: by.map(|x| (x, self.obj(x).zcc)),
+        });
+    }
+
+    /// The cards that may be cast free now which `viewer` knows: the player who may cast them sees
+    /// them all, as does whoever controls that player's turn (CR 722.4); the others see only those
+    /// that aren't hidden or were revealed (CR 402.3, 406.3, 701.20a), and one already being cast in
+    /// a way of its own (CR 601.2a).
+    pub(super) fn w4bugs_known_free_casts(&self, viewer: PlayerId) -> Vec<ObjId> {
+        let knows = |c: ObjId| {
+            viewer == self.free_caster
+                || viewer == self.lpl_chooser_for(self.free_caster)
+                || match self.obj(c).zone {
+                    Zone::Hand | Zone::Library => {
+                        self.w4bugs.shown.contains(&c)
+                            || self.lpns.miracle_casts.contains(&c)
+                            || self.lppc.must_free_cast
+                    }
+                    Zone::Exile => !self.exile_hidden_from(viewer, c),
+                    _ => true,
+                }
+        };
+        self.free_casts.iter().copied().filter(|&c| knows(c)).collect()
+    }
+
+    /// Whether `viewer` may look at `c`, exiled face down (CR 406.3).
+    pub(super) fn w4bugs_may_look(&self, viewer: PlayerId, c: ObjId) -> bool {
+        let o = self.obj(c);
+        let controls = |(x, z): (ObjId, u32)| {
+            let x = self.obj(x);
+            (x.zone, x.zcc, x.controller) == (Zone::Battlefield, z, viewer)
+        };
+        o.playable.is_some_and(|p| p.0 == viewer)
+            || self
+                .w4bugs
+                .face_down
+                .iter()
+                .filter(|e| (e.card, e.zcc) == (c, o.zcc))
+                .any(|e| e.looker == Some(viewer) || e.by.is_some_and(controls))
+    }
+
+    /// Whether `c` is a card in exile face down that `viewer` may not look at (CR 406.3).
+    pub fn exile_hidden_from(&self, viewer: PlayerId, c: ObjId) -> bool {
+        self.obj(c).zone == Zone::Exile && self.exiled_face_down(c) && !self.w4bugs_may_look(viewer, c)
+    }
+
+    /// The moves in `log` (every event of the game so far, oldest first) that can't be named: into
+    /// or out of exile face down, of a card that hasn't been public since (it's still there, or in a
+    /// hand or library). Indices into `log`, last first.
+    pub fn secret_moves(&self, log: &[Event]) -> Vec<usize> {
+        let known = &self.w4bugs.face_down;
+        let mut out = Vec::new();
+        if known.is_empty() {
+            return out;
+        }
+        // Each move makes a new object (CR 400.7): counted back from what the card is now.
+        let mut now: Vec<(ObjId, u32)> = Vec::new();
+        for (i, e) in log.iter().enumerate().rev() {
+            let Event::Moved { card, from, to } = *e else {
+                continue;
+            };
+            if !known.iter().any(|k| k.card == card) {
+                continue;
+            }
+            let at = now.iter().position(|n| n.0 == card).unwrap_or_else(|| {
+                now.push((card, self.obj(card).zcc));
+                now.len() - 1
+            });
+            let after = now[at].1;
+            let before = after.saturating_sub(1);
+            now[at].1 = before;
+            let unseen = match self.obj(card).zone {
+                Zone::Hand | Zone::Library => true,
+                Zone::Exile => self.exiled_face_down(card),
+                _ => false,
+            };
+            let was = |zone: Zone, zcc: u32| {
+                zone == Zone::Exile && known.iter().any(|k| (k.card, k.zcc) == (card, zcc))
+            };
+            if unseen && (was(to, after) || was(from, before)) {
+                out.push(i);
+            }
+        }
+        out
+    }
+
+    /// Whether the moves on offer are `p`'s to see: the player the pending choice belongs to, and
+    /// whoever makes it for them (CR 722.2; Opposition Agent).
+    pub fn sees_legal_actions(&self, p: PlayerId) -> bool {
+        self.pending.player() == Some(p) || self.chooser() == Some(p)
+    }
+
     /// CR 510.4: the attacking and blocking creatures with first strike or double strike now, as
     /// the combat damage step begins. Any at all means a first-strike damage step comes first.
     /// A blocker stays a blocking creature when what it blocked is gone (CR 509.1g).
@@ -64,6 +191,17 @@ impl Game {
             Chosen::Object(w, zcc) => {
                 (self.obj(w).zcc == zcc && self.obj(w).zone == Zone::Battlefield).then_some(Target::Object(w))
             }
+        }
+    }
+
+    /// "All graveyards": every player still in the game (CR 800.4a), in turn order from the active
+    /// player, who chooses first what an Aura enters attached to (CR 101.4, 303.4f). Two players:
+    /// seat 0, then seat 1, as before.
+    pub(super) fn w4bugs_every_player(&self) -> Vec<PlayerId> {
+        if self.n_players() == 2 {
+            vec![0, 1]
+        } else {
+            self.apnap().collect()
         }
     }
 }

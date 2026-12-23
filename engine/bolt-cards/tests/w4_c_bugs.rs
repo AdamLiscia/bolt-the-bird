@@ -10,7 +10,9 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
-use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use bolt_core::{
+    Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, Step, Target, Zone,
+};
 use common::{act, obj, resolve_all};
 
 fn cid(name: &str) -> usize {
@@ -769,5 +771,727 @@ fn cavalcade_hits_what_the_attacker_was_attacking_once_it_is_gone() {
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------- all graveyards
+
+/// `card` in each seat's graveyard, in seat order.
+fn in_every_graveyard(g: &mut Game, card: &str) -> Vec<ObjId> {
+    (0..g.n_players()).map(|p| graveyard(g, p, card)).collect()
+}
+
+/// `cards` that are on the battlefield, in the order they entered.
+fn entered_order(g: &Game, cards: &[ObjId]) -> Vec<ObjId> {
+    g.battlefield
+        .iter()
+        .copied()
+        .filter(|x| cards.contains(x))
+        .collect()
+}
+
+#[test]
+fn rise_of_the_dark_realms_takes_creatures_from_every_graveyard() {
+    supported("Rise of the Dark Realms");
+    for n in [2, 3, 4] {
+        for gone in [None, Some(n - 1)] {
+            if n == 2 && gone.is_some() {
+                continue; // a two-player game ends instead
+            }
+            let mut g = multi(n);
+            let bears = in_every_graveyard(&mut g, "Grizzly Bears");
+            let rings = in_every_graveyard(&mut g, "Sol Ring");
+            let rise = hand(&mut g, 0, "Rise of the Dark Realms");
+            if let Some(q) = gone {
+                g.concede(q);
+            }
+            cast_with(&mut g, rise, first);
+            for p in 0..n {
+                if gone == Some(p) {
+                    assert!(!alive(&g, bears[p]), "seat {p} left the game");
+                } else {
+                    assert!(alive(&g, bears[p]), "{n} seats: seat {p}'s creature");
+                    assert_eq!(g.obj(bears[p]).controller, 0, "under your control");
+                }
+                assert!(!alive(&g, rings[p]));
+            }
+        }
+    }
+}
+
+#[test]
+fn the_true_scriptures_takes_creatures_from_every_graveyard() {
+    supported("Sheoldred // The True Scriptures");
+    for n in [2, 3, 4] {
+        let mut g = multi(n);
+        let s = put(&mut g, 0, "Sheoldred // The True Scriptures");
+        g.objects[s.0 as usize].transformed = true;
+        g.objects[s.0 as usize].lore = 2;
+        let bears = in_every_graveyard(&mut g, "Grizzly Bears");
+        turn_of(&mut g, 3 + n as u32, 0); // chapter III, then its main phase
+        for p in 0..n {
+            assert!(alive(&g, bears[p]), "{n} seats: seat {p}'s creature");
+            assert_eq!(g.obj(bears[p]).controller, 0);
+        }
+        assert!(alive(&g, s) && !g.obj(s).transformed);
+    }
+}
+
+#[test]
+fn open_the_vaults_returns_cards_from_every_graveyard_to_their_owners() {
+    supported("Open the Vaults");
+    for n in [2, 3, 4] {
+        for gone in [None, Some(n - 1)] {
+            if n == 2 && gone.is_some() {
+                continue;
+            }
+            let mut g = multi(n);
+            let host = put(&mut g, 0, "Grizzly Bears");
+            let rings = in_every_graveyard(&mut g, "Sol Ring");
+            let auras = in_every_graveyard(&mut g, "Rancor");
+            let bears = in_every_graveyard(&mut g, "Grizzly Bears");
+            let vaults = hand(&mut g, 0, "Open the Vaults");
+            if let Some(q) = gone {
+                g.concede(q);
+            }
+            let mut asked = Vec::new();
+            cast_with(&mut g, vaults, |g| {
+                if let Pending::Decide(p) = g.pending {
+                    asked.push(p);
+                }
+                assert!(can(g, Action::Pick(host)));
+                Action::Pick(host)
+            });
+            // CR 101.4: each Aura's owner chooses, the active player first.
+            let there: Vec<usize> = (0..n).filter(|&p| gone != Some(p)).collect();
+            assert_eq!(asked, there);
+            for p in 0..n {
+                for c in [rings[p], auras[p]] {
+                    assert_eq!(alive(&g, c), gone != Some(p), "{n} seats: seat {p}");
+                    if gone != Some(p) {
+                        assert_eq!(g.obj(c).controller, p, "under its owner's control");
+                    }
+                }
+                assert!(!alive(&g, bears[p]), "creature cards stay");
+            }
+        }
+    }
+}
+
+#[test]
+fn with_two_players_seat_0s_cards_still_return_first() {
+    // On seat 1's own turn too, where turn order would start with seat 1.
+    for (name, card) in [
+        ("Rise of the Dark Realms", "Grizzly Bears"),
+        ("Open the Vaults", "Sol Ring"),
+    ] {
+        let mut g = multi(2);
+        turn_of(&mut g, 4, 1);
+        let cards = in_every_graveyard(&mut g, card);
+        let c = hand(&mut g, 1, name);
+        cast_with(&mut g, c, first);
+        assert_eq!(entered_order(&g, &cards), cards, "{name}");
+    }
+}
+
+// ---------------------------------------------------------------- cards exiled face down (CR 406.3)
+
+/// A game with its whole event log, kept as the Python binding keeps it.
+struct Logged {
+    g: Game,
+    log: Vec<Event>,
+}
+
+impl Logged {
+    fn new(n: usize) -> Logged {
+        Logged {
+            g: game_n(n),
+            log: Vec::new(),
+        }
+    }
+
+    fn act(&mut self, a: Action) {
+        self.log.extend(act(&mut self.g, a));
+    }
+
+    /// Resolves everything on the stack, answering with the first of `want` that is legal.
+    fn run(&mut self, want: &[Action]) {
+        let mut guard = 0;
+        while !self.g.items.is_empty()
+            || !self.g.triggered.is_empty()
+            || !matches!(self.g.pending, Pending::Priority(_))
+        {
+            guard += 1;
+            assert!(guard < 500, "stuck at {:?} {:?}", self.g.pending, self.g.decision);
+            let l = self.g.legal_actions();
+            let a = match self.g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                _ => want.iter().copied().find(|a| l.contains(a)).unwrap_or(l[0]),
+            };
+            self.act(a);
+        }
+    }
+
+    /// Passes (no attacks or blocks) until `done`.
+    fn advance(&mut self, done: impl Fn(&Game) -> bool) {
+        let mut guard = 0;
+        while !done(&self.g) {
+            guard += 1;
+            assert!(guard < 2000, "stuck at {:?}", self.g.pending);
+            let a = match self.g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => first(&self.g),
+            };
+            self.act(a);
+        }
+    }
+
+    /// `c`'s moves, and whether the log names it there (what `events()` in bolt-py asks for).
+    fn moves(&self, c: ObjId) -> Vec<(Zone, Zone, bool)> {
+        let secret = self.g.secret_moves(&self.log);
+        let hidden = self.g.obj(c).zone == Zone::Exile && self.g.exiled_face_down(c);
+        let mut v = Vec::new();
+        for (i, e) in self.log.iter().enumerate() {
+            if let Event::Moved { card, from, to } = *e {
+                if card == c {
+                    v.push((from, to, !hidden && !secret.contains(&i)));
+                }
+            }
+        }
+        v
+    }
+
+    /// Only `lookers` may look at `c`, in exile face down: in their own view, and in the search's
+    /// copy of the game, where everyone else's holds a guess in its place.
+    fn only_seen_by(&self, c: ObjId, lookers: &[usize]) {
+        let g = &self.g;
+        assert_eq!(g.obj(c).zone, Zone::Exile);
+        assert!(g.exiled_face_down(c));
+        for p in 0..g.n_players() {
+            let looks = lookers.contains(&p);
+            assert_eq!(g.exile_hidden_from(p, c), !looks, "seat {p}'s view");
+            assert_eq!(g.hidden_face_down(p).iter().any(|e| e.0 == c), !looks);
+            let guessed = (0..30).any(|seed| {
+                let mut h = g.clone();
+                h.determinize(p, seed);
+                h.obj(c).def != g.obj(c).def
+            });
+            assert_eq!(guessed, !looks, "seat {p}'s search");
+        }
+        assert!(g.exile_hidden_from(usize::MAX, c), "a spectator's view");
+    }
+}
+
+/// On top of `p`'s library.
+fn on_top(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Library)
+}
+
+#[test]
+fn a_card_hoarding_broodlord_exiled_is_seen_by_its_controller_alone() {
+    supported("Hoarding Broodlord");
+    for n in [2, 4] {
+        let mut t = Logged::new(n);
+        let ring = on_top(&mut t.g, 0, "Sol Ring");
+        let lord = hand(&mut t.g, 0, "Hoarding Broodlord");
+        t.act(Action::Cast(lord));
+        t.run(&[Action::Pick(ring)]);
+        t.only_seen_by(ring, &[0]);
+        assert_eq!(t.moves(ring), [(Zone::Library, Zone::Exile, false)]);
+        // Public once it's cast.
+        act(&mut t.g, Action::Cast(ring));
+        assert_eq!(t.g.obj(ring).zone, Zone::Stack);
+        assert!((0..n).all(|p| !t.g.exile_hidden_from(p, ring)));
+        assert_eq!(t.moves(ring)[0], (Zone::Library, Zone::Exile, true));
+    }
+}
+
+#[test]
+fn a_foretold_card_is_seen_by_its_owner_alone() {
+    // CR 702.143a: "exile this card from your hand face down".
+    supported("Behold the Multiverse");
+    for n in [2, 4] {
+        let mut t = Logged::new(n);
+        let c = hand(&mut t.g, 0, "Behold the Multiverse");
+        t.act(Action::Activate(c, 0));
+        t.run(&[]);
+        let g = &t.g;
+        assert_eq!(g.obj(c).zone, Zone::Exile);
+        assert!(g.exiled_face_down(c));
+        for p in 0..n {
+            assert_eq!(g.exile_hidden_from(p, c), p != 0);
+            assert_eq!(g.hidden_face_down(p).iter().any(|e| e.0 == c), p != 0);
+        }
+        assert_eq!(t.moves(c), [(Zone::Hand, Zone::Exile, false)]);
+        t.advance(|g| {
+            let mine = g.active == 0 && g.turn > 3;
+            mine && g.step == Step::Main1 && g.pending == Pending::Priority(0)
+        });
+        assert!(t.g.exile_hidden_from(1, c));
+        t.act(Action::Cast(c));
+        assert!(t.moves(c).iter().all(|m| m.2), "public as it's cast");
+    }
+}
+
+#[test]
+fn a_card_hidden_away_is_seen_by_the_permanents_controller() {
+    // CR 702.75a, 406.3: whoever controls the permanent may look, and who has looked still may.
+    supported("Watcher for Tomorrow");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut t = Logged::new(n);
+        let ring = on_top(&mut t.g, 0, "Sol Ring");
+        let watcher = hand(&mut t.g, 0, "Watcher for Tomorrow");
+        t.act(Action::Cast(watcher));
+        t.run(&[Action::Pick(ring)]);
+        t.only_seen_by(ring, &[0]);
+        t.g.objects[watcher.0 as usize].controller = q;
+        t.only_seen_by(ring, &[0, q]);
+        t.g.objects[watcher.0 as usize].controller = 0;
+        // Put into its owner's hand without having been shown: the log names it nowhere.
+        let murder = hand(&mut t.g, 0, "Murder");
+        t.act(Action::Cast(murder));
+        t.run(&[Action::Target(obj(watcher))]);
+        assert_eq!(t.g.obj(ring).zone, Zone::Hand);
+        assert_eq!(
+            t.moves(ring),
+            [
+                (Zone::Library, Zone::Exile, false),
+                (Zone::Exile, Zone::Hand, false)
+            ]
+        );
+    }
+}
+
+#[test]
+fn nobody_sees_what_necropotence_exiled() {
+    supported("Necropotence");
+    for n in [2, 4] {
+        let mut t = Logged::new(n);
+        let ring = on_top(&mut t.g, 0, "Sol Ring");
+        let necro = put(&mut t.g, 0, "Necropotence");
+        t.act(Action::Activate(necro, 0));
+        t.run(&[]);
+        t.only_seen_by(ring, &[]);
+        t.advance(|g| g.obj(ring).zone != Zone::Exile);
+        assert_eq!(t.g.obj(ring).zone, Zone::Hand);
+        assert_eq!(
+            t.moves(ring),
+            [
+                (Zone::Library, Zone::Exile, false),
+                (Zone::Exile, Zone::Hand, false)
+            ]
+        );
+    }
+}
+
+#[test]
+fn an_opponents_card_exiled_face_down_is_hidden_from_its_owner_too() {
+    supported("Praetor's Grasp");
+    supported("Apple of Eden, Isu Relic");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let at = Action::Target(Target::Player(q));
+        let mut t = Logged::new(n);
+        let ring = on_top(&mut t.g, q, "Sol Ring");
+        let grasp = hand(&mut t.g, 0, "Praetor's Grasp");
+        t.act(Action::Cast(grasp));
+        t.run(&[at, Action::Pick(ring)]);
+        t.only_seen_by(ring, &[0]);
+
+        let mut t = Logged::new(n);
+        let ring = hand(&mut t.g, q, "Sol Ring");
+        let apple = put(&mut t.g, 0, "Apple of Eden, Isu Relic");
+        t.act(Action::Activate(apple, 0));
+        t.run(&[at]);
+        t.only_seen_by(ring, &[0]);
+        t.advance(|g| g.obj(ring).zone != Zone::Exile);
+        assert_eq!(
+            t.moves(ring),
+            [(Zone::Hand, Zone::Exile, false), (Zone::Exile, Zone::Hand, false)]
+        );
+    }
+}
+
+#[test]
+fn a_land_rev_exiled_is_still_seen_by_revs_controller() {
+    // Nobody can play it, but Rev's controller looked at it (CR 406.3).
+    supported("Rev, Tithe Extractor");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut t = Logged::new(n);
+        t.g.multi_combat = n > 2;
+        let land = on_top(&mut t.g, q, "Command Tower");
+        let rev = put(&mut t.g, 0, "Rev, Tithe Extractor");
+        t.advance(|g| matches!(g.pending, Pending::DeclareAttackers(0)));
+        t.act(if n == 2 {
+            Action::Attack(rev)
+        } else {
+            Action::AttackPlayer(rev, q)
+        });
+        t.act(Action::FinishAttacks);
+        t.advance(|g| g.step == Step::Main2);
+        t.only_seen_by(land, &[0]);
+    }
+}
+
+#[test]
+fn cards_that_only_pass_through_exile_face_down_stay_secret() {
+    supported("Scroll Rack");
+    supported("Beseech the Mirror");
+    for n in [2, 4] {
+        let mut t = Logged::new(n);
+        let ring = hand(&mut t.g, 0, "Sol Ring");
+        let rack = put(&mut t.g, 0, "Scroll Rack");
+        t.act(Action::Activate(rack, 0));
+        t.advance(|g| matches!(g.decision, Some(Decision::ScrollRackExile { .. })));
+        let other = hand(&mut t.g, 0, "Island");
+        t.act(Action::Pick(ring));
+        t.only_seen_by(ring, &[0]);
+        assert_eq!(t.g.obj(other).zone, Zone::Hand);
+        t.run(&[Action::No]);
+        assert_eq!(t.g.obj(ring).zone, Zone::Library);
+        assert_eq!(
+            t.moves(ring),
+            [
+                (Zone::Hand, Zone::Exile, false),
+                (Zone::Exile, Zone::Library, false)
+            ]
+        );
+
+        let mut t = Logged::new(n);
+        let ring = on_top(&mut t.g, 0, "Sol Ring");
+        let beseech = hand(&mut t.g, 0, "Beseech the Mirror");
+        t.act(Action::Cast(beseech));
+        t.run(&[Action::Pick(ring)]);
+        assert_eq!(t.g.obj(ring).zone, Zone::Hand);
+        assert_eq!(
+            t.moves(ring),
+            [
+                (Zone::Library, Zone::Exile, false),
+                (Zone::Exile, Zone::Hand, false)
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_card_exiled_face_up_is_seen_by_everyone() {
+    // Imprint exiles face up: Chrome Mox.
+    supported("Chrome Mox");
+    for n in [2, 4] {
+        let mut t = Logged::new(n);
+        let bolt = hand(&mut t.g, 0, "Lightning Bolt");
+        let mox = hand(&mut t.g, 0, "Chrome Mox");
+        t.act(Action::Cast(mox));
+        t.run(&[Action::Yes, Action::Pick(bolt)]);
+        assert_eq!(t.g.obj(bolt).zone, Zone::Exile);
+        assert!((0..n).all(|p| !t.g.exile_hidden_from(p, bolt)));
+        assert!((0..n).all(|p| t.g.hidden_face_down(p).is_empty()));
+        assert_eq!(t.moves(bolt), [(Zone::Hand, Zone::Exile, true)]);
+    }
+}
+
+#[test]
+fn lier_gives_a_modal_spell_a_flashback_with_modes() {
+    supported("Lier, Disciple of the Drowned");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Lier, Disciple of the Drowned");
+        let ring = put(&mut g, attacked(n), "Sol Ring");
+        let vent = graveyard(&mut g, 0, "Fissure Vent");
+        let way = g
+            .legal_actions()
+            .into_iter()
+            .find(|a| matches!(*a, Action::CastFromGraveyardAs(c, _) if c == vent))
+            .expect("flashback from Lier");
+        act(&mut g, way);
+        act(&mut g, Action::CastModal(vent, 0));
+        run(&mut g, pick(vec![obj(ring)]));
+        assert!(!alive(&g, ring));
+        assert_eq!(g.obj(vent).zone, Zone::Exile);
+    }
+}
+
+// ---------------------------------------------------------------- whose legal moves an observation lists
+
+/// The seats that see the moves on offer; a spectator never does.
+fn told(g: &Game) -> Vec<usize> {
+    assert!(!g.sees_legal_actions(usize::MAX), "a spectator");
+    (0..g.n_players()).filter(|&p| g.sees_legal_actions(p)).collect()
+}
+
+#[test]
+fn only_the_deciding_seat_is_told_the_legal_moves() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        assert_eq!(told(&g), [0]);
+        for p in 1..n {
+            act(&mut g, Action::PassPriority);
+            assert_eq!(g.pending, Pending::Priority(p));
+            assert_eq!(told(&g), [p]);
+        }
+    }
+}
+
+#[test]
+fn a_choice_made_for_another_player_is_told_to_both() {
+    // Opposition Agent: its controller searches for the player searching (CR 722.2).
+    supported("Opposition Agent");
+    supported("Wood Elves");
+    for (n, turn) in [(2, 4), (4, 5)] {
+        let q = attacked(n);
+        let mut g = game_n(n);
+        put(&mut g, 0, "Opposition Agent");
+        turn_of(&mut g, turn, q);
+        assert_eq!(told(&g), [q]);
+        let elves = hand(&mut g, q, "Wood Elves");
+        act(&mut g, Action::Cast(elves));
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::Search { .. })));
+        assert_eq!((g.pending, g.chooser()), (Pending::Decide(q), Some(0)));
+        assert_eq!(told(&g), [0, q]);
+    }
+}
+
+#[test]
+fn ashioks_last_ability_offers_only_face_up_cards() {
+    // Ashiok, Nightmare Muse: "−7: You may cast up to three spells from among face-up cards your
+    // opponents own from exile without paying their mana costs." A foretold card isn't one: CR
+    // 702.143a exiles it "from your hand face down".
+    supported("Ashiok, Nightmare Muse");
+    supported("Behold the Multiverse");
+    for (n, theirs, mine) in [(2, 4, 5), (4, 5, 7)] {
+        let q = attacked(n);
+        let mut g = game_n(n);
+        turn_of(&mut g, theirs, q);
+        let foretold = hand(&mut g, q, "Behold the Multiverse");
+        act(&mut g, Action::Activate(foretold, 0));
+        let face_up = g.add_card(q, cid("Sol Ring"), Zone::Exile);
+        turn_of(&mut g, mine, 0);
+        assert_eq!(g.obj(foretold).zone, Zone::Exile);
+        let ashiok = put(&mut g, 0, "Ashiok, Nightmare Muse");
+        g.objects[ashiok.0 as usize].loyalty = 7;
+        act(&mut g, Action::Loyalty(ashiok, 2));
+        advance(&mut g, |g| g.pending == Pending::FreeCast(0));
+        assert!(can(&g, Action::Cast(face_up)));
+        assert!(!can(&g, Action::Cast(foretold)));
+    }
+}
+
+// ---------------------------------------------------------------- hidden cards on offer to be cast free
+//
+// CR 402.3: "A player can't look at the cards in another player's hand". Being told that one of them
+// may be cast free (CR 608.2g) shows nobody which card it is, until it's cast (CR 601.2a) or if the
+// effect reveals it (CR 701.20a).
+
+/// The seats whose search knows `c`: it's the card it is in every copy `determinize` makes for them.
+/// Whatever is guessed, every zone keeps its cards in order, and each player's hidden cards are the
+/// same ones, dealt differently.
+fn known_to(g: &Game, c: ObjId) -> Vec<usize> {
+    let hidden = |g: &Game, p: usize| {
+        let mut defs: Vec<usize> = (g.players[p].hand.iter())
+            .chain(&g.players[p].library)
+            .chain(g.exile.iter().filter(|&&x| g.obj(x).owner == p))
+            .map(|&x| g.obj(x).def)
+            .collect();
+        defs.sort_unstable();
+        defs
+    };
+    let mut knows = Vec::new();
+    for viewer in 0..g.n_players() {
+        let mut always = true;
+        for seed in 0..30 {
+            let mut h = g.clone();
+            h.determinize(viewer, seed);
+            for p in 0..g.n_players() {
+                assert_eq!(h.players[p].hand, g.players[p].hand, "seat {p}'s hand");
+                assert_eq!(h.players[p].library, g.players[p].library, "seat {p}'s library");
+                assert_eq!(hidden(&h, p), hidden(g, p), "seat {p}'s hidden cards");
+            }
+            for &x in &g.players[viewer].hand {
+                assert_eq!(h.obj(x).def, g.obj(x).def, "seat {viewer}'s own hand");
+            }
+            always &= h.obj(c).def == g.obj(c).def;
+        }
+        if always {
+            knows.push(viewer);
+        }
+    }
+    knows
+}
+
+fn everyone(g: &Game) -> Vec<usize> {
+    (0..g.n_players()).collect()
+}
+
+fn to_free_cast(g: &mut Game, p: usize) {
+    advance(g, |g| g.pending == Pending::FreeCast(p));
+}
+
+#[test]
+fn a_card_in_hand_that_may_be_cast_free_is_known_to_its_owner_alone() {
+    // Rishkar's Expertise: "You may cast a spell with mana value 5 or less from your hand without
+    // paying its mana cost."
+    supported("Rishkar's Expertise");
+    for (n, theirs) in [(2, 4), (4, 5)] {
+        for p in [0, attacked(n)] {
+            let mut g = game_n(n);
+            if p != 0 {
+                turn_of(&mut g, theirs, p);
+            }
+            put(&mut g, p, "Savannah Lions");
+            let bolt = hand(&mut g, p, "Lightning Bolt");
+            let ring = hand(&mut g, p, "Sol Ring");
+            let expertise = hand(&mut g, p, "Rishkar's Expertise");
+            assert_eq!(known_to(&g, bolt), [p]);
+            act(&mut g, Action::Cast(expertise));
+            to_free_cast(&mut g, p);
+            assert!(can(&g, Action::Cast(bolt)) && can(&g, Action::Cast(ring)));
+            assert_eq!(known_to(&g, bolt), [p]);
+            assert_eq!(known_to(&g, ring), [p]);
+            // Cast, it's public; the other one still isn't.
+            act(&mut g, Action::Cast(ring));
+            assert_eq!(g.obj(ring).zone, Zone::Stack);
+            assert_eq!(known_to(&g, ring), everyone(&g));
+            assert_eq!(known_to(&g, bolt), [p]);
+        }
+    }
+}
+
+#[test]
+fn whoever_controls_the_casters_turn_knows_the_cards_on_offer() {
+    // CR 722.4: a player controlling another player can see the cards that player could see; they
+    // make that player's choices (CR 722.5), so what they choose from is what's really there.
+    supported("Rishkar's Expertise");
+    for n in [2, 4] {
+        let q = attacked(n);
+        let mut g = game_n(n);
+        put(&mut g, 0, "Savannah Lions");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let expertise = hand(&mut g, 0, "Rishkar's Expertise");
+        act(&mut g, Action::Cast(expertise));
+        to_free_cast(&mut g, 0);
+        g.lppc.turn_controlled = Some((0, q));
+        assert_eq!(g.chooser(), Some(q));
+        assert_eq!(known_to(&g, bolt), [0, q]);
+    }
+}
+
+#[test]
+fn cards_looked_at_and_offered_from_a_library_are_known_to_the_looker_alone() {
+    // Cosmic Cube: "Whenever you attack, look at the top six cards of your library. You may cast a
+    // spell from among them with mana value less than or equal to the greatest power among attacking
+    // creatures you control without paying its mana cost."
+    supported("Cosmic Cube");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Cosmic Cube");
+        let lions = put(&mut g, 0, "Savannah Lions");
+        let ring = on_top(&mut g, 0, "Sol Ring");
+        advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+        attack_with(&mut g, lions, None);
+        to_free_cast(&mut g, 0);
+        assert!(can(&g, Action::Cast(ring)));
+        assert_eq!(known_to(&g, ring), [0]);
+    }
+}
+
+#[test]
+fn a_card_exiled_face_down_and_offered_is_known_to_its_caster_alone() {
+    // Beseech the Mirror: "Search your library for a card, exile it face down, then shuffle. If this
+    // spell was bargained, you may cast the exiled card without paying its mana cost". CR 406.3.
+    supported("Beseech the Mirror");
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let stone = put(&mut g, 0, "Mind Stone");
+        let ring = on_top(&mut g, 0, "Sol Ring");
+        let beseech = hand(&mut g, 0, "Beseech the Mirror");
+        act(&mut g, Action::CastWith(beseech, stone));
+        advance(&mut g, |g| matches!(g.decision, Some(Decision::Search { .. })));
+        act(&mut g, Action::Pick(ring));
+        to_free_cast(&mut g, 0);
+        assert_eq!(g.obj(ring).zone, Zone::Exile);
+        assert!(can(&g, Action::Cast(ring)));
+        assert_eq!(known_to(&g, ring), [0]);
+    }
+}
+
+#[test]
+fn a_revealed_card_that_may_be_cast_free_is_known_to_everyone() {
+    for (n, theirs) in [(2, 4), (4, 5)] {
+        // Descendants' Path: "reveal the top card of your library. If it's a creature card that
+        // shares a creature type with a creature you control, you may cast it".
+        supported("Descendants' Path");
+        let mut g = game_n(n);
+        put(&mut g, 0, "Descendants' Path");
+        put(&mut g, 0, "Hungry Ghoul");
+        let crawler = on_top(&mut g, 0, "Gravecrawler");
+        assert!(known_to(&g, crawler).is_empty());
+        to_free_cast(&mut g, 0);
+        assert_eq!(g.obj(crawler).zone, Zone::Library);
+        assert_eq!(known_to(&g, crawler), everyone(&g));
+        // Rashmi: "reveal the top card of your library. You may cast it without paying its mana cost
+        // if it's a spell with lesser mana value."
+        supported("Rashmi, Eternities Crafter");
+        let mut g = game_n(n);
+        put(&mut g, 0, "Rashmi, Eternities Crafter");
+        let ring = on_top(&mut g, 0, "Sol Ring");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Cast(bears));
+        to_free_cast(&mut g, 0);
+        assert_eq!(g.obj(ring).zone, Zone::Library);
+        assert_eq!(known_to(&g, ring), everyone(&g));
+        // Wild Evocation: "that player reveals a card at random from their hand. [...] Otherwise, the
+        // player casts it without paying its mana cost if able."
+        supported("Wild Evocation");
+        let q = attacked(n);
+        let mut g = game_n(n);
+        put(&mut g, 0, "Wild Evocation");
+        g.players[q].hand.clear();
+        let bears = hand(&mut g, q, "Grizzly Bears");
+        to_free_cast(&mut g, q);
+        assert_eq!((g.turn, g.obj(bears).zone), (theirs, Zone::Hand));
+        assert_eq!(known_to(&g, bears), everyone(&g));
+    }
+}
+
+#[test]
+fn a_revealed_miracle_card_stays_known_while_it_may_be_cast() {
+    // CR 702.94a: "You may reveal this card from your hand as you draw it [...] When you reveal this
+    // card this way, you may cast it by paying [cost] rather than its mana cost."
+    supported("Reforge the Soul");
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let reforge = on_top(&mut g, 0, "Reforge the Soul");
+        advance(&mut g, |g| {
+            matches!(g.decision, Some(Decision::LpNsMiracleReveal { .. }))
+        });
+        assert_eq!(known_to(&g, reforge), [0], "not revealed yet");
+        act(&mut g, Action::Yes);
+        assert_eq!(known_to(&g, reforge), everyone(&g));
+        to_free_cast(&mut g, 0);
+        assert_eq!(g.obj(reforge).zone, Zone::Hand);
+        assert_eq!(known_to(&g, reforge), everyone(&g));
+    }
+}
+
+#[test]
+fn cards_drawn_and_revealed_in_mad_wizards_lair_are_known_to_everyone() {
+    // "Draw three cards and reveal them. You may cast one of them without paying its mana cost."
+    supported("Nadaar, Selfless Paladin");
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        g.venture[0] = Some((bolt_core::Dungeon::MadMage, 7)); // Deep Mines
+        let bolt = on_top(&mut g, 0, "Lightning Bolt");
+        let ring = hand(&mut g, 0, "Sol Ring");
+        let nadaar = hand(&mut g, 0, "Nadaar, Selfless Paladin");
+        act(&mut g, Action::Cast(nadaar));
+        to_free_cast(&mut g, 0);
+        assert_eq!(g.obj(bolt).zone, Zone::Hand);
+        assert!(can(&g, Action::Cast(bolt)) && !can(&g, Action::Cast(ring)));
+        assert_eq!(known_to(&g, bolt), everyone(&g));
+        assert_eq!(known_to(&g, ring), [0]);
     }
 }

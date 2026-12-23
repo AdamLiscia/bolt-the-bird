@@ -1150,6 +1150,7 @@ impl Game {
                     return;
                 }
                 self.move_to(c, Zone::Exile);
+                self.w4bugs_exiled_face_down(c, Some(p), None);
                 self.shuffle_library(p);
                 let castable = item.extra.is_some() && self.def_of(c).cost.mana_value() <= mv;
                 if castable {
