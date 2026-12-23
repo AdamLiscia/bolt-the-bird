@@ -1736,3 +1736,42 @@ fn winding_constrictor_sees_the_counters_of_infect_damage() {
         assert_eq!(g.obj(dino).counters, -2, "{n} seats");
     }
 }
+
+// ---- Moira Brown, Guide Author ----
+
+#[test]
+fn moira_brown_writes_a_guide_that_counts_quests() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let moira = cast(&mut g, "Moira Brown, Guide Author", first);
+        let guide = tokens(&g, 0, "Wasteland Survival Guide");
+        assert_eq!(guide.len(), 1, "{n} seats");
+        let guide = guide[0];
+        assert!(
+            g.types_of(guide).artifact && g.has_subtype(guide, "Equipment") && g.has_subtype(guide, "Book")
+        );
+        assert_eq!(g.colors_of(guide), [false; 5]);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        use_ability(&mut g, guide, 0, pick(vec![obj(bear)]));
+        assert_eq!(
+            (g.power(bear), g.toughness(bear)),
+            (2, 2),
+            "{n} seats: no quests yet"
+        );
+        // Yours count, on anything you control; others' don't.
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        g.objects[theirs.0 as usize].quest = 5;
+        g.objects[moira.0 as usize].quest = 1;
+        assert_eq!((g.power(bear), g.toughness(bear)), (3, 3), "{n} seats");
+        // Attacking: one on a nonland permanent you control, the Equipment here.
+        let mut offered = Vec::new();
+        attack(&mut g, &[(bear, q)], |g| {
+            offered.extend(object_targets(g));
+            pick(vec![obj(guide)])(g)
+        });
+        assert!(offered.contains(&moira) && offered.contains(&guide));
+        assert!(!offered.contains(&theirs) && offered.iter().all(|&x| !g.types_of(x).land));
+        assert_eq!(g.obj(guide).quest, 1, "{n} seats");
+        assert_eq!((g.power(bear), g.toughness(bear)), (4, 4), "{n} seats");
+    }
+}

@@ -2021,6 +2021,7 @@ pub const GROWN_TOKENS: &[&str] = &[
     "marit_lage", // Dark Depths: "Marit Lage, a legendary 20/20 black Avatar creature token with flying and indestructible"
     "fish_1_1_blue_unblockable", // Exotic Pets: "1/1 blue Fish creature tokens with 'This token can't be blocked.'"
     "treefolk_x_green", // Assemble the Entmoot: "X/X green Treefolk creature tokens" (X as they're created)
+    "wasteland_survival_guide", // Moira Brown: "a colorless Book Equipment artifact token named Wasteland Survival Guide"
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3893,6 +3894,18 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [false, false, false, false, true],
         )),
+        // 'with "Equipped creature gets +1/+1 for each quest counter among permanents you control" and
+        // equip {1}'.
+        "wasteland_survival_guide" => {
+            use bolt_core::game::w3c_a::{W3cACount, W3cAStat, W3cAWhat, W3cAWho};
+            let mut d = artifact_token("Wasteland Survival Guide");
+            d.subtypes = vec!["Book".to_string(), "Equipment".to_string()];
+            attached(&mut d, false, 1, 1, Keywords::NONE);
+            let quests = W3cACount::Total(W3cAStat::QuestCounters, W3cAWho::You, W3cAWhat::ANY);
+            d.statics.last_mut().expect("just added").scale = Some(quests.scale());
+            equip(&mut d, "{1}");
+            Some(d)
+        }
         _ => None,
     }
 }

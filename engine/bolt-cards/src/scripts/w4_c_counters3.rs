@@ -282,6 +282,19 @@ pub fn script(name: &str) -> Option<Script> {
                 d.lp_pb.w4c_counters3.your_counters_plus_one = true;
             },
         ),
+        "Moira Brown, Guide Author" => s(
+            &[
+                "When Moira Brown enters, create a colorless Book Equipment artifact token named Wasteland Survival Guide with \"Equipped creature gets +1/+1 for each quest counter among permanents you control\" and equip {1}.",
+                "Whenever you attack, put a quest counter on target nonland permanent you control.",
+            ],
+            |d, t| {
+                let guide = Effect::CreateToken { who: Who::You, def: t.grown("wasteland_survival_guide"), n: 1 };
+                on(d, When::Enters, vec![], vec![guide]);
+                let yours = Filter { controller: Controller::You, ..NONLAND_PERMANENT };
+                let quest = h(Op::Put { on: At::Slot(0), kind: Kinds::QUEST, n: 1 });
+                on(d, When::YouAttack, vec![yours], vec![quest]);
+            },
+        ),
         _ => None,
     }
 }
@@ -305,4 +318,5 @@ pub const W4_C_COUNTERS3_SCRIPTED: &[&str] = &[
     "Tayam, Luminous Enigma",
     "Denry Klin, Editor in Chief",
     "Winding Constrictor",
+    "Moira Brown, Guide Author",
 ];
