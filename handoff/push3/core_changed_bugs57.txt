@@ -1,0 +1,5 @@
+# Push 4 core, lane bugs57 (core-w4-bugs57): live behaviour that changes on purpose. Formats as core_changed_cards.txt.
+# After a face-down pile is shuffled, an object's id no longer tells which card it was (CR 701.24a); one more shuffle is drawn.
+# Merge note: docs/api.md ("Object ids ... stable across zone changes") needs this sentence with the merge:
+# "Exception: when a face-down pile is shuffled (Ghastly Conscription, Jeskai Infiltrator), an id in it may be another card afterwards."
+Ghastly Conscription	bugs57: the shuffled pile's ids no longer tell the cards
