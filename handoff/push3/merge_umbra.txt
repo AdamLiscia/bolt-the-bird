@@ -1,0 +1,12 @@
+Merge note for core-w4-umbra (base a3fa55aa).
+
+One place for every destroy effect: `destroy` and `destroy_no_regen` in game.rs, so no effect had to be changed.
+- core-w4-rest2: `use_umbra_armor` asks `rest2_umbra_on` there; this lane leaves that function alone. rest2's own order in
+  DestroyNonlands (Exterminatus) does no harm beside this lane and may stay.
+- core-w4-p5: `w4c_p5_spared` stands at the top of the same two functions; this lane's lines come after the shield
+  counter. If git asks, keep both.
+- core-w4-mass (read at 91601e64): its own effects settle umbra armor for the whole set before anything leaves
+  (`w4cmass_not_saved`), so they are right already. It doesn't change the older effects.
+
+Limit: a card that destroys several targets is written as one `Effect::Destroy` for each, and each counts as its own event.
+With the Aura as an earlier target than its creature the creature isn't saved.

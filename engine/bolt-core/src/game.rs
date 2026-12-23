@@ -172,6 +172,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
+// Push 4 core, lane umbra: umbra armor and its Aura destroyed at once (game/w4c_umbra.rs).
+pub mod w4c_umbra;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
 pub mod w3c_b;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
@@ -3642,6 +3644,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane umbra (game/w4c_umbra.rs).
+    pub w4cum: w4c_umbra::W4cUmbraState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4155,6 +4159,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4cum: w4c_umbra::W4cUmbraState::default(),
         }
     }
 
@@ -4362,6 +4367,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4cum_note_def(def); // game/w4c_umbra.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -21931,6 +21937,7 @@ impl Game {
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
+            self.w4cum_next_effect(); // game/w4c_umbra.rs
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
@@ -40021,8 +40028,12 @@ impl Game {
         if self.use_shield_counter(id) {
             return;
         }
+        if self.obj(id).zone != Zone::Battlefield {
+            return; // it went already, as an Aura does in its creature's place (CR 702.89a)
+        }
+        self.w4cum_note(); // game/w4c_umbra.rs
         let before = (self.obj(id).controller, self.types_of(id).creature);
-        if !self.use_regen_shield(id) && !self.use_umbra_armor(id) {
+        if !self.use_regen_shield(id) && !self.use_umbra_armor(id) && !self.w4cum_saved(id) {
             self.move_to(id, Zone::Graveyard);
         }
         self.fire_destroyed_by_opponent(id, before);
@@ -40067,8 +40078,15 @@ impl Game {
         if !self.keywords(id).has(Keywords::INDESTRUCTIBLE) && self.use_shield_counter(id) {
             return;
         }
+        if self.obj(id).zone != Zone::Battlefield {
+            return; // as in `destroy`
+        }
+        self.w4cum_note(); // game/w4c_umbra.rs
         let before = (self.obj(id).controller, self.types_of(id).creature);
-        if !self.keywords(id).has(Keywords::INDESTRUCTIBLE) && !self.use_umbra_armor(id) {
+        if !self.keywords(id).has(Keywords::INDESTRUCTIBLE)
+            && !self.use_umbra_armor(id)
+            && !self.w4cum_saved(id)
+        {
             self.move_to(id, Zone::Graveyard);
         }
         self.fire_destroyed_by_opponent(id, before);
