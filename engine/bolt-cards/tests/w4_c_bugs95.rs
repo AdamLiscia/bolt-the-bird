@@ -444,3 +444,36 @@ fn storm_from_prismari_counts_every_seat_and_players_who_left() {
         assert_eq!(g.players[1].life, 40 - 2 * shocks, "{n} seats, {gone:?} left");
     }
 }
+
+// ---- "for each creature on the battlefield" ----
+
+#[test]
+fn blasphemous_act_and_vanquish_the_horde_count_every_seats_creatures() {
+    for (name, full) in [("Blasphemous Act", 9), ("Vanquish the Horde", 8)] {
+        supported(name);
+        for (n, owners, gone) in [
+            (2, vec![], None),
+            (2, vec![0, 1], None),
+            (4, vec![2], None),
+            (4, vec![3, 3], None),
+            (4, vec![0, 1, 2, 3], None),
+            (4, vec![0, 1, 2, 3], Some(3)),
+        ] {
+            let mut g = multi(n);
+            for &q in &owners {
+                put(&mut g, q, "Grizzly Bears");
+            }
+            if let Some(q) = gone {
+                g.concede(q);
+            }
+            let there = owners.iter().filter(|&&q| Some(q) != gone).count();
+            let card = hand(&mut g, 0, name);
+            act(&mut g, Action::Cast(card));
+            assert_eq!(
+                tapped_lands(&g, 0),
+                full - there,
+                "{name}: {n} seats, {owners:?}, {gone:?} left"
+            );
+        }
+    }
+}
