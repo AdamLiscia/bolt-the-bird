@@ -746,6 +746,21 @@ fn sudden_salvation_returns_to_owners_and_draws_per_opponent() {
 }
 
 #[test]
+fn sudden_salvation_cant_reach_a_departed_players_card() {
+    let mut g = game_with(4, 10);
+    let dead = [1, 2].map(|q| put(&mut g, q, "Grizzly Bears"));
+    let salvation = hand(&mut g, 0, "Sudden Salvation");
+    play(&mut g, "Day of Judgment", first);
+    g.concede(2);
+    assert_eq!(zone(&g, dead[1]), Zone::Left);
+    cast_with(&mut g, salvation, |g| {
+        assert!(!object_targets(g).contains(&dead[1]));
+        pick(vec![Target::Object(dead[0])])(g)
+    });
+    assert_eq!(dead.map(|x| zone(&g, x)), [Zone::Battlefield, Zone::Left]);
+}
+
+#[test]
 fn gyome_counts_nontoken_creatures_gone_or_not() {
     let mut g = game_with(4, 10);
     let gyome = put(&mut g, 0, "Gyome, Master Chef");
