@@ -40744,7 +40744,8 @@ impl Game {
                         for id in self.creatures(o).collect::<Vec<_>>() {
                             if self.obj(id).stun > 0 && self.obj(id).tapped {
                                 self.obj_mut(id).stun -= 1;
-                            } else if !self.def_of(id).doesnt_untap && !self.enchanted_doesnt_untap(id) {
+                            } else if !self.w4bugs3_cant_become_untapped(id) {
+                                // Another player's untap step (game/w4c_bugs3.rs)
                                 self.obj_mut(id).tapped = false;
                             }
                         }
@@ -40761,7 +40762,7 @@ impl Game {
                             if std::mem::take(&mut self.obj_mut(id).skip_untap) {
                             } else if self.obj(id).stun > 0 && self.obj(id).tapped {
                                 self.obj_mut(id).stun -= 1;
-                            } else if !self.def_of(id).doesnt_untap && !self.enchanted_doesnt_untap(id) {
+                            } else if !self.w4bugs3_cant_become_untapped(id) {
                                 let was_tapped = self.obj(id).tapped;
                                 self.obj_mut(id).tapped = false;
                                 if was_tapped {

@@ -169,4 +169,13 @@ impl Game {
             }
         }
     }
+
+    // ---- Items 5 and 6: untapping during another player's untap step ----
+
+    /// Whether `id` can't untap at all (Blossombind's "can't become untapped"). "Doesn't untap
+    /// during its controller's untap step" (its own, an Aura's or Intruder Alarm's) says nothing
+    /// about another player's untap step (CR 502.3).
+    pub(super) fn w4bugs3_cant_become_untapped(&self, id: ObjId) -> bool {
+        self.attached_aura_has(id, |d| d.enchanted_cant_become_untapped)
+    }
 }

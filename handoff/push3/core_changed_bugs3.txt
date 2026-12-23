@@ -27,3 +27,8 @@ Hypnotic Sprite // Mesmeric Glare	bugs3 1: X, and the half cast, in that spell's
 # 3: more than two players only, when someone concedes during a vote or secret choice: Mob Verdict, Prisoner's Dilemma, Wheel of Misfortune, Círdan the Shipwright, Travel Through Caradhras, Malik. No 1v1 game differs.
 # 4
 @text	\bphases? out\b	bugs3 4: damage wears off phased-out permanents
+# 5 and 6: another player's untap step; one stun counter per step
+Seedborn Muse	bugs3 5 and 6: another player's untap step; one stun counter per step
+Drumbellower	bugs3 5 and 6: another player's untap step; one stun counter per step
+Unwinding Clock	bugs3 5 and 6: another player's untap step; one stun counter per step
+@text	Prop Room|[Uu]ntap (all|each) .* during each other player	bugs3 5: Prop Room
