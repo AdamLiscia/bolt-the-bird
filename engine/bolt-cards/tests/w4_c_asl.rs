@@ -1591,3 +1591,38 @@ fn existing_cards_are_unchanged_at_the_hooks() {
     };
     assert_eq!(play(false), play(true));
 }
+
+// ---------------------------------------------------------------- from the review
+
+/// An opponent's guess at the hidden cards (`Game::determinize`) while a put is going on: a card
+/// already chosen from the hand keeps what it is.
+#[test]
+fn a_card_chosen_from_the_hand_keeps_its_identity_for_an_opponent() {
+    for seed in 0..8 {
+        // The second of two lands is being chosen.
+        let mut g = multi(4);
+        let taiga = hand(&mut g, 0, "Taiga");
+        graveyard(&mut g, 0, "Forest");
+        let rage = hand(&mut g, 0, "Worldsoul's Rage");
+        act(&mut g, Action::CastX(rage, 2));
+        act(&mut g, Action::Target(Target::Player(2)));
+        until_asked(&mut g);
+        act(&mut g, Action::Pick(taiga));
+        g.determinize(1, seed);
+        assert_eq!(g.def_of(taiga).name, "Taiga");
+        // What an Aura will enchant is being chosen.
+        let mut g = game2();
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let v = hand(&mut g, 0, "Vault 101: Birthday Party");
+        cast_with(&mut g, v, first);
+        let rancor = hand(&mut g, 0, "Rancor");
+        until_asked(&mut g);
+        act(&mut g, Action::Pick(rancor));
+        assert_eq!(asked(&g), Some(W4cAslWhy::AuraHost));
+        g.determinize(1, seed);
+        assert!(can(&g, Action::Pick(bear)));
+        act(&mut g, Action::Pick(bear));
+        settle(&mut g);
+        assert_eq!(pt(&g, bear), (4, 2));
+    }
+}
