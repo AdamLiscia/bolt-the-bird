@@ -90,6 +90,10 @@ pub use effect::{EmblemKind, LookRest, LookTo, Pick, StaticCondition};
 pub use effect::{LpEEffect, LpSEffect, MpPaEffect, OneTypeMana, S13Effect, S15Effect, S16Effect, T8Effect};
 pub use effect::{LpPaCount, LpPaEffect};
 pub use game::mp_md::SecretChoice;
+pub use game::w4c_p4::{
+    W4cP4Ask, W4cP4Count, W4cP4Effect, W4cP4Ext, W4cP4From, W4cP4How, W4cP4HowMany, W4cP4If, W4cP4Look,
+    W4cP4Match, W4cP4Rest, W4cP4Take, W4cP4To, W4cP4When, W4cP4Who,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
