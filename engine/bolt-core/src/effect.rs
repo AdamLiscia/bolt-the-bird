@@ -902,10 +902,12 @@ pub enum Effect {
     /// Deal the damage divided as the ability was put on the stack to each of its targets (CR
     /// 601.2d); see [`Ability::divide`].
     DividedDamage,
-    /// Look at the top `n` cards and split them into two piles; an opponent chooses one for your
-    /// hand, and the other goes to your graveyard.
+    /// Look at (or reveal) the top `n` cards and split them into two piles; an opponent chooses one for
+    /// your hand, and the other goes to your graveyard. `face_down`: looked at, into a face-up and a
+    /// face-down pile (Curator of Destinies); otherwise revealed (Steam Augury).
     Piles {
         n: u8,
+        face_down: bool,
     },
     /// The player in `slot` mills two; repeat while two nonland cards sharing a color were milled.
     TutelageMill(u8),

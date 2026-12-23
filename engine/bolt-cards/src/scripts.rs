@@ -6740,7 +6740,7 @@ fn script_core(name: &str) -> Option<Script> {
             ],
             |d, _| {
                 d.uncounterable = true;
-                on(d, When::Enters, vec![], vec![Effect::Piles { n: 5 }]);
+                on(d, When::Enters, vec![], vec![Effect::Piles { n: 5, face_down: true }]);
             },
         ),
                 "Akroma's Memorial" => s(

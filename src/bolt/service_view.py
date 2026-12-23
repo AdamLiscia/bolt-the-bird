@@ -593,14 +593,22 @@ def _decision_label(dec: dict, kind: str, value: int, card_name: str) -> str | N
         "PayWard": (f"Pay ward {dec.get('cost', '')} for {subject}", f"Don't pay ({subject} is countered)"),
         "PayWardLife": (f"Pay {dec.get('life', 0)} life for ward ({subject})", f"Don't pay ({subject} is countered)"),
         "PayOrCountered": (f"Pay {dec.get('cost', '')} ({subject} resolves)", f"Don't pay ({subject} is countered)"),
-        "SplitPiles": (f"Put {subject} in pile A", f"Put {subject} in pile B"),
+        "SplitPiles": (
+            (f"Put {subject} in the face-up pile", f"Put {subject} in the face-down pile")
+            if dec.get("face_down")
+            else (f"Put {subject} in pile A", f"Put {subject} in pile B")
+        ),
         "ShockLand": (f"Pay {dec.get('life', 2)} life: {subject} enters untapped", f"{subject} enters tapped"),
         "CommanderToCommandZone": (f"Move {subject} to the command zone", f"Leave {subject} there"),
         "AssignAsThoughUnblocked": (
             f"{subject} assigns its combat damage as though it weren't blocked",
             f"{subject} deals its combat damage to its blockers",
         ),
-        "ChoosePile": ("Choose pile A", "Choose pile B"),
+        "ChoosePile": (
+            ("Choose the face-up pile", "Choose the face-down pile")
+            if dec.get("face_down")
+            else ("Choose pile A", "Choose pile B")
+        ),
         "CreaturePiles": (f"Put {subject} in pile A", f"Put {subject} in pile B"),
         "SacrificePile": ("They sacrifice pile A", "They sacrifice pile B"),
         "ParadigmCast": (f"Cast a copy of {subject} (paradigm, free)", "Don't cast it"),

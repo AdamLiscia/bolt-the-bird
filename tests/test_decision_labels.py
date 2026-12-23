@@ -1194,3 +1194,14 @@ def test_the_legend_rule_names_the_legend_you_keep():
         sv._decision_label(keep, "Pick", 0, "Isshin, Two Heavens as One")
         == "Keep (legend rule): Isshin, Two Heavens as One"
     )
+
+
+def test_looked_at_piles_say_face_up_and_face_down():
+    split = {"kind": "SplitPiles", "card": [7, 1], "a": [], "face_down": True}
+    assert label(split, "Yes", 0) == "Put Thriving Heath in the face-up pile"
+    assert label(split, "No", 0) == "Put Thriving Heath in the face-down pile"
+    choose = {"kind": "ChoosePile", "a": [], "b_count": 2, "face_down": True}
+    assert label(choose, "Yes", 0) == "Choose the face-up pile"
+    assert label(choose, "No", 0) == "Choose the face-down pile"
+    revealed = {"kind": "ChoosePile", "a": [], "b": [], "face_down": False}
+    assert label(revealed, "Yes", 0) == "Choose pile A"

@@ -1061,16 +1061,41 @@ impl Game {
                         e.set_item("cards", objs(cards))?;
                         e.set_item("x", *x)?;
                     }
-                    D::SplitPiles { rest, a, b, .. } => {
-                        if let Some(&c) = rest.first() {
+                    // Looked-at piles (Curator of Destinies, Riddles in the Dark): the cards still to place and
+                    // the face-down pile are the owner's alone; the face-up pile is public. Revealed piles
+                    // (Steam Augury): everyone sees everything.
+                    D::SplitPiles {
+                        rest,
+                        a,
+                        b,
+                        owner,
+                        face_down,
+                    } => {
+                        let sees = !*face_down || *owner == player;
+                        if let Some(&c) = rest.first().filter(|_| sees) {
                             e.set_item("card", one(c))?;
                         }
                         e.set_item("a", objs(a))?;
-                        e.set_item("b", objs(b))?;
+                        if sees {
+                            e.set_item("b", objs(b))?;
+                        } else {
+                            e.set_item("b_count", b.len())?;
+                        }
+                        e.set_item("face_down", *face_down)?;
                     }
-                    D::ChoosePile { a, b, .. } => {
+                    D::ChoosePile {
+                        a,
+                        b,
+                        owner,
+                        face_down,
+                    } => {
                         e.set_item("a", objs(a))?;
-                        e.set_item("b", objs(b))?;
+                        if !*face_down || *owner == player {
+                            e.set_item("b", objs(b))?;
+                        } else {
+                            e.set_item("b_count", b.len())?;
+                        }
+                        e.set_item("face_down", *face_down)?;
                     }
                     D::CreaturePiles { rest, a, b } => {
                         if let Some(&c) = rest.first() {

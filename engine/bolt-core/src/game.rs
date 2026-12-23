@@ -1322,18 +1322,22 @@ pub enum Decision {
     ChooseColor { card: ObjId },
     /// Choose a creature type for `card` from `options` (by index).
     ChooseCreatureType { card: ObjId, options: Vec<String> },
-    /// Put the first of `rest` into pile A (`Yes`) or B (`No`).
+    /// Put the first of `rest` into pile A (`Yes`) or B (`No`). `face_down`: the cards were only looked
+    /// at (Curator of Destinies, Riddles in the Dark): A is the face-up pile, B the face-down one, and only
+    /// the owner sees `rest` and `b`. Otherwise they were revealed (Steam Augury) and everyone sees them.
     SplitPiles {
         rest: Vec<ObjId>,
         a: Vec<ObjId>,
         b: Vec<ObjId>,
         owner: PlayerId,
+        face_down: bool,
     },
-    /// The opponent takes pile A (`Yes`) or B (`No`) for the owner's hand.
+    /// The opponent takes pile A (`Yes`) or B (`No`) for the owner's hand (`face_down`: B is face down).
     ChoosePile {
         a: Vec<ObjId>,
         b: Vec<ObjId>,
         owner: PlayerId,
+        face_down: bool,
     },
     /// Keep one permanent of permanent type `ty` (`Pick`); `kept` so far.
     KeepOfType { ty: u8, kept: Vec<ObjId> },
@@ -25629,6 +25633,7 @@ impl Game {
                     mut a,
                     mut b,
                     owner,
+                    face_down,
                 },
                 choice,
             ) => {
@@ -25639,10 +25644,24 @@ impl Game {
                     b.push(c)
                 }
                 if rest.is_empty() {
-                    let d = Decision::ChoosePile { a, b, owner };
+                    let d = Decision::ChoosePile {
+                        a,
+                        b,
+                        owner,
+                        face_down,
+                    };
                     self.opponent_then(owner, AfterChoice::Ask(Box::new(d)));
                 } else {
-                    self.ask(p, Decision::SplitPiles { rest, a, b, owner });
+                    self.ask(
+                        p,
+                        Decision::SplitPiles {
+                            rest,
+                            a,
+                            b,
+                            owner,
+                            face_down,
+                        },
+                    );
                 }
             }
             (Decision::ChoosePile { a, b, .. }, choice) => {
@@ -34480,7 +34499,7 @@ impl Game {
                     );
                 }
             }
-            Effect::Piles { n } => {
+            Effect::Piles { n, face_down } => {
                 let p = item.controller;
                 let rest: Vec<ObjId> = self.players[p]
                     .library
@@ -34497,6 +34516,7 @@ impl Game {
                             a: Vec::new(),
                             b: Vec::new(),
                             owner: p,
+                            face_down,
                         },
                     );
                 }

@@ -250,7 +250,7 @@ pub fn script(name: &str) -> Option<Script> {
         // Curator of Destinies' piles.
         "Steam Augury" => s(
             &["Reveal the top five cards of your library and separate them into two piles. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard."],
-            |d, _| spell(d, vec![], vec![Effect::Piles { n: 5 }]),
+            |d, _| spell(d, vec![], vec![Effect::Piles { n: 5, face_down: false }]),
         ),
         "Havengul Runebinder" => s(
             &["{2}{U}, {T}, Exile a creature card from your graveyard: Create a 2/2 black Zombie creature token, then put a +1/+1 counter on each Zombie creature you control."],

@@ -45,7 +45,7 @@ pub fn script(name: &str) -> Option<Script> {
         // As Curator of Destinies' piles, four cards.
         "Riddles in the Dark" => s(
             &["Look at the top four cards of your library and separate them into a face-down pile and a face-up pile. An opponent chooses one of the piles. Put that pile into your hand and the other into your graveyard."],
-            |d, _| spell(d, vec![], vec![Effect::Piles { n: 4 }]),
+            |d, _| spell(d, vec![], vec![Effect::Piles { n: 4, face_down: true }]),
         ),
         // The counter trigger as Predator Ooze's (lane Q's tracker counts every damage it deals).
         "Vampiric Dragon" => s(
