@@ -1,0 +1,41 @@
+NOT CHECKED: nothing has been compiled or run by this lane.
+
+Merge note, core-w4-bugs96. Built on core-w4-bugs58 9219f4f0 (which has bugs45 9217e81c in it).
+
+THE FUNCTIONS (game/w4c_bugs58.rs, game/w4c_bugs96.rs)
+- `w4b58_mv_now(id)`: the mana value of an object where it is now. A spell's on the stack; a permanent's from `w4b96_cost`
+  (a prototype's own cost, none for an eternalized token, else the definition's). `stack_mana_cost` ends in `w4b96_cost` too.
+- `w4b96_left_mv(id)`: of a permanent sacrificed or exiled as a cost, as it last existed (field `Object::w4b96_left_mv`, set in
+  `zone_triggers_once` only where the card's is another).
+- `w4b96_seen_mv(id)`: of a permanent something saw enter.
+New code about a permanent calls one of these, never `def_of(x).cost.mana_value()`. Searches, hands, libraries, graveyards and
+free casts stay on the card. Embalm is in no lane yet: its token needs a flag of its own, read in `w4b96_cost` like `eternalized` (that one also makes it black).
+
+LANES THAT READ A PROTOTYPE'S MANA VALUE THEMSELVES (each is right as it stands; the replacement leaves one place)
+1. mass (w4c_mass.rs, `w4cmass_mana_value`): the whole body becomes `self.w4b58_mv_now(x) as i32`. The back face arm isn't needed:
+   a nonmodal back face's definition carries its front's cost (bolt-cards/src/lib.rs). It gains the eternalized token's 0.
+2. dmgdies (w4c_dmgdies.rs, `w4cdd_look`): `mana_value` keeps its melded arm (CR 202.3c; `w4b96_cost` knows no melded permanent);
+   all other arms become `else { self.w4b58_mv_now(id) }`. It looks while the permanent is still on the battlefield, so its record
+   stays right and needn't use `w4b96_left_mv`.
+3. looks2 (w4c_looks2.rs): `w4c_looks2_cost(id)` is the same function: make its body `self.w4b96_cost(id)`, or drop it and call that.
+   In w3c_a.rs `w3ca_mana_value` keep `self.w4b58_mv_now(id) as i32`; its `eternalized` check is no longer needed.
+4. exilecast (`w4cx_prototype_cost`) and zonecast2 (`w4zc2_action_mv`): NOT replaced. They measure a card that's about to be cast
+   prototyped (CR 719.3a), not an object. zonecast2's `w4zc2_spell_mv` is about a spell: `w4b58_spell_mv(card)` replaces it.
+5. bugs69 (740916ca): after `self.move_to_under(id, ...)` of a copy of a permanent spell it sets `prototyped` (CR 719.3c). Move it before:
+   `self.w4b96_enters(id, &r.item);` in front of `move_to_under`, `self.w4b96_entered(id);` after it, and drop its three lines. Else
+   the token enters as the full card and what looks at it (Elemental Bond) is wrong.
+6. bugs83 (4b2c39da): they meet in `continue_resolving`. Its casts are `Action::CastAlternative` with `alt: true`, which is what
+   `w4b96_enters` goes by, so what it lets be cast enters prototyped with no change. Its `w4cb83_mv` is a cast's (as in 4), keep it. Git's
+   conflicts there are not bugs96's: the `mod` lines (keep both), and two with bugs45, in the top-of-library check and in `spell_cost`
+   (take bugs45's lines, then add `w4cb83_life` / `w4cb83_free`; `w4b45_top_faces` knows no prototype).
+
+EDITS OF EXISTING LINES
+- reads of `def_of(x).cost.mana_value()` replaced in game.rs, d4, gr_pc6, gr_pc11, gr_pd, grow5, grow13, lp_b, lp_d, lp_f, lp_g, lp_gu, lp_pa,
+  lp_pd, s15, w3c_h; of the mana cost in `devotion` and `w3cf_offered`.
+- `continue_resolving`: `prototyped` is set before the permanent enters.
+- w3c_c.rs `w3cc_copy_of`: a copy of a nonmodal back face has no mana cost (CR 202.3b).
+
+SEEN, NOT CHANGED
+- `Effect::EternalizeSelf` and The Scarab God's copies are made 4/4, black and without a mana cost only after they entered, as prototypes were.
+- `devotion` counts the front's mana symbols for a transformed permanent, whose back face has no mana cost (only a mana value).
+- Where the engine itself orders what is sacrificed for a cost (tokens first, then the cheapest), it goes by the card's mana value.

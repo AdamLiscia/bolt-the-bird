@@ -759,7 +759,7 @@ impl Game {
         let on_stack = self.obj(id).zone == Zone::Stack;
         match on_stack.then(|| self.w4b58_mode(id)).flatten() {
             Some(mode) => self.w4b36_cost(id, mode),
-            None => self.def_of(id).cost,
+            None => self.w4b96_cost(id),
         }
     }
 

@@ -323,7 +323,15 @@ impl Game {
             let c = d.as_ref().unwrap_or(&self.defs[def]);
             if let Some(back) = &c.back {
                 let up = if self.obj(of).transformed && self.obj(of).zone == Zone::Battlefield {
-                    (**back).clone()
+                    // A copy of a nonmodal back face has no mana cost, its mana value is 0 (CR 202.3b).
+                    CardDef {
+                        cost: if c.modal_back {
+                            back.cost
+                        } else {
+                            ManaCost::default()
+                        },
+                        ..(**back).clone()
+                    }
                 } else {
                     CardDef {
                         back: None,

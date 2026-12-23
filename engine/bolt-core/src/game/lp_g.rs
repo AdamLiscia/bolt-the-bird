@@ -59,7 +59,7 @@ impl Game {
                     .battlefield
                     .iter()
                     .copied()
-                    .filter(|&x| !self.types_of(x).land && self.def_of(x).cost.mana_value() <= 2)
+                    .filter(|&x| !self.types_of(x).land && self.w4b58_mv_now(x) <= 2)
                     .collect();
                 let mut destroyed = 0;
                 for x in doomed {

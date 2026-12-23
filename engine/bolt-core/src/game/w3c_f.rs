@@ -1272,7 +1272,7 @@ impl Game {
         let Some(x) = mode.extra else {
             return;
         };
-        let off = self.def_of(x).cost;
+        let off = self.w4b96_cost(x);
         fn take(from: &mut u8, n: u8) -> u8 {
             let k = n.min(*from);
             *from -= k;

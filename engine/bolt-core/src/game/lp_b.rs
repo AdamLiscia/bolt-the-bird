@@ -137,7 +137,7 @@ impl Game {
             }
             LpBEffect::DestroyNoRegenTokensPerManaValue { slot, def } => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
-                    let mv = self.def_of(c).cost.mana_value();
+                    let mv = self.w4b58_mv_now(c);
                     self.run_effect(item, legal, Effect::DestroyNoRegen(slot));
                     for _ in 0..mv {
                         self.create_token(p, def);

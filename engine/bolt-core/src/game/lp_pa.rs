@@ -1537,7 +1537,7 @@ impl Game {
                         } else {
                             t.artifact || t.creature || t.enchantment
                         };
-                        kind && self.def_of(c).cost.mana_value() <= x
+                        kind && self.w4b58_mv_now(c) <= x
                     })
                     .collect();
                 for c in doomed {

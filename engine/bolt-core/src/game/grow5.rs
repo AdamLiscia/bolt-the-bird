@@ -198,7 +198,7 @@ impl Game {
                         let o = self.obj(c);
                         o.owner == p && matches!(o.zone, Zone::Battlefield | Zone::Command)
                     })
-                    .map(|c| self.def_of(c).cost.mana_value())
+                    .map(|c| self.w4b58_mv_now(c))
                     .max()
                     .unwrap_or(0);
                 let cards: Vec<ObjId> = self.players[p]

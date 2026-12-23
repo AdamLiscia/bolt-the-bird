@@ -161,7 +161,7 @@ impl Game {
                 let x = self
                     .permanents(p)
                     .filter(|&a| self.types_of(a).artifact)
-                    .map(|a| self.def_of(a).cost.mana_value())
+                    .map(|a| self.w4b58_mv_now(a))
                     .max()
                     .unwrap_or(0);
                 let cards: Vec<ObjId> = self.players[p]

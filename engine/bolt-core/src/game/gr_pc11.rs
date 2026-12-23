@@ -204,7 +204,7 @@ impl Game {
                     return;
                 }
                 self.players[p].energy += 4;
-                let mv = self.def_of(c).cost.mana_value();
+                let mv = self.w4b58_mv_now(c);
                 if self.players[p].energy >= mv {
                     self.grpc.ask = Some(Ask11::StormdrakeEnergy(c, mv));
                     self.ask(p, Decision::May);

@@ -491,7 +491,7 @@ impl Game {
                 let t = self.types_of(x);
                 t.artifact || t.legendary || self.has_subtype(x, "Saga")
             })
-            .map(|x| self.def_of(x).cost.mana_value())
+            .map(|x| self.w4b58_mv_now(x))
             .sum()
     }
 

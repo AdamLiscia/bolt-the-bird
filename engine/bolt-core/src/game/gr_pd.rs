@@ -763,7 +763,7 @@ impl Game {
             }
             LpPbWhy::GrPdTransmuteSacrifice => {
                 let Action::Pick(x) = a else { return };
-                let mv = self.def_of(x).cost.mana_value();
+                let mv = self.w4b58_mv_now(x);
                 self.sacrifice_chosen(player, &[x]);
                 if let Some(g) = self.grpd.ask.as_mut() {
                     g.mv = mv;
@@ -1582,7 +1582,7 @@ impl Game {
             GrowPdEffect::ArtifactBecomesCreatureMv(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     if self.obj(c).zone == Zone::Battlefield && !self.types_of(c).creature {
-                        let mv = self.def_of(c).cost.mana_value() as i32;
+                        let mv = self.w4b58_mv_now(c) as i32;
                         self.obj_mut(c).eot_creature = Some((u32::MAX, mv, mv, "", Keywords::NONE));
                         let zcc = self.obj(c).zcc;
                         self.grpd.karn.push((c, zcc, p));
@@ -1640,7 +1640,7 @@ impl Game {
             }
             GrowPdEffect::SearchArtifactOneMoreThanSacrificed => {
                 if let Some(v) = item.extra {
-                    let mv = self.def_of(v).cost.mana_value() + 1;
+                    let mv = self.w4b96_left_mv(v) + 1;
                     let what = SearchFor::GrPdArtifactMvExactly(mv);
                     let to = SearchTo::Battlefield { tapped: false };
                     self.ask(p, Decision::Search { what, to, left: 1 });
@@ -1860,7 +1860,7 @@ impl Game {
             LpPbWhy::GrPdVivienSacrifice => {
                 self.grpd.ask = None;
                 if let Action::Pick(x) = a {
-                    let mv = self.def_of(x).cost.mana_value() + 1;
+                    let mv = self.w4b58_mv_now(x) + 1;
                     self.sacrifice_chosen(player, &[x]);
                     let what = SearchFor::CreatureMvExactly(mv);
                     let to = SearchTo::Battlefield { tapped: false };

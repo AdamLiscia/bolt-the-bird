@@ -28,6 +28,7 @@ mod w4c_bugs35;
 mod w4c_bugs45;
 mod w4c_bugs48;
 mod w4c_bugs58;
+mod w4c_bugs96;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -591,6 +592,9 @@ pub struct Object {
     /// Cast for its prototype cost and resolved (CR 702.160): its `ManaExt::prototype` power,
     /// toughness and colors; cleared as it leaves.
     pub prototyped: bool,
+    /// Lane bugs96: its mana value as it last left the battlefield, where its card's is another
+    /// (`Game::w4b96_left_mv`, game/w4c_bugs96.rs).
+    pub w4b96_left_mv: Option<u32>,
     /// Defense counters on a battle (CR 310).
     pub defense: i32,
     /// Cast from exile (set as it's cast, like `from_hand`): Hoarding Broodlord's convoke.
@@ -4555,6 +4559,7 @@ impl Game {
             last_toughness: 0,
             chosen_number: None,
             prototyped: false,
+            w4b96_left_mv: None,
             defense: 0,
             from_exile: false,
             playable_cast_only: false,
@@ -6175,7 +6180,7 @@ impl Game {
         self.permanents(p)
             .filter(|&x| !self.obj(x).eternalized) // no mana cost
             .map(|x| {
-                let c = self.def_of(x).cost;
+                let c = self.w4b96_cost(x); // a prototype has its own (game/w4c_bugs96.rs)
                 let mono: u32 = (0..5)
                     .filter(|&i| colors[i])
                     .map(|i| c.colored[i] as u32 + c.twobrid[i] as u32)
@@ -6990,7 +6995,7 @@ impl Game {
     /// sacrificed (Flare of Malice).
     fn greatest_mv_sacrifice_options(&self, p: PlayerId) -> Vec<ObjId> {
         let all: Vec<ObjId> = self.creature_or_walker_sacrifice_options(p);
-        let mv = |c: ObjId| self.def_of(c).cost.mana_value();
+        let mv = |c: ObjId| self.w4b58_mv_now(c);
         let top = all.iter().map(|&c| mv(c)).max();
         all.into_iter().filter(|&c| Some(mv(c)) == top).collect()
     }
@@ -7484,7 +7489,7 @@ impl Game {
         let d = self.def_of(id);
         let sub = |s: &str| d.subtypes.iter().any(|x| x == s);
         let fits = (d.types.artifact && !sub("Equipment")) || (d.types.enchantment && !sub("Aura"));
-        if !fits || d.cost.mana_value() < 4 {
+        if !fits || self.w4b58_mv_now(id) < 4 {
             return None;
         }
         self.battlefield.iter().copied().find(|&b| {
@@ -10512,6 +10517,7 @@ impl Game {
         // A copy leaving the battlefield is its own card again (CR 707.2). Its leave triggers were
         // collected from the copied card; they'd now point at the wrong abilities, so they're dropped.
         if from == Zone::Battlefield && to != Zone::Battlefield {
+            let mana_value = self.w4b58_mv_now(id); // of what leaves (game/w4c_bugs96.rs)
             self.w3cc_left(id); // sets its leave triggers apart, if core lane C made the copy
             if let Some(d) = self.obj_mut(id).printed_def.take() {
                 self.obj_mut(id).def = d;
@@ -10538,6 +10544,7 @@ impl Game {
                     self.lph_died_transformed(id, last_controller); // Polukranos (game/lp_h.rs)
                 }
             }
+            self.w4b96_left(id, mana_value);
         }
     }
 
@@ -11285,12 +11292,9 @@ impl Game {
                     && (!f.tokens_only || self.is_token(id))
                     && (!f.entered_this_turn || o.since_turn == self.turn)
                     && (!f.nontoken || !self.is_token(id))
-                    && f.max_mana_value
-                        .is_none_or(|m| self.def_of(id).cost.mana_value() <= m);
+                    && f.max_mana_value.is_none_or(|m| self.w4b58_mv_now(id) <= m);
                 // Kin-Tree Severance: "permanent with mana value 3 or greater".
-                kind_ok
-                    && f.min_mana_value
-                        .is_none_or(|m| self.def_of(id).cost.mana_value() >= m)
+                kind_ok && f.min_mana_value.is_none_or(|m| self.w4b58_mv_now(id) >= m)
             }
         }
     }
@@ -11740,15 +11744,13 @@ impl Game {
                 return false;
             }
         }
-        if f.g5_mv_at_most_plains
-            && self.def_of(x).cost.mana_value() as usize > self.g5_plains(item.controller)
-        {
+        if f.g5_mv_at_most_plains && self.w4b58_mv_now(x) as usize > self.g5_plains(item.controller) {
             return false;
         }
         if f.grow_power_at_most_x && self.grow_power_of(x) > item.x as i32 {
             return false;
         }
-        if f.mana_value_at_most_x && self.def_of(x).cost.mana_value() > item.x as u32 {
+        if f.mana_value_at_most_x && self.w4b58_mv_now(x) > item.x as u32 {
             return false;
         }
         if f.lpu_toughness_at_most_x && self.toughness(x) > item.x as i32 {
@@ -15764,7 +15766,7 @@ impl Game {
                 if a.sacrifice_mv_x {
                     // Sidisi: each other creature you control, with X its mana value plus 1.
                     for c in self.creatures(p).filter(|&c| c != id).collect::<Vec<_>>() {
-                        let x = (self.def_of(c).cost.mana_value() + 1).min(u8::MAX as u32) as u8;
+                        let x = (self.w4b58_mv_now(c) + 1).min(u8::MAX as u32) as u8;
                         let item = StackItem {
                             kind: StackKind::Activated(n),
                             x,
@@ -17861,9 +17863,7 @@ impl Game {
         if self.w3ch.on && self.w3ch_unblockable(blocker, attacker) {
             return false; // Nightkin Ambusher (game/w3c_h.rs)
         }
-        if self.def_of(blocker).cost.mana_value().is_multiple_of(2)
-            && self.even_locked(self.obj(blocker).controller)
-        {
+        if self.w4b58_mv_now(blocker).is_multiple_of(2) && self.even_locked(self.obj(blocker).controller) {
             return false; // Void Winnower
         }
         if !self.evades_ok(blocker, attacker) {
@@ -19901,7 +19901,7 @@ impl Game {
             return (t.creature || t.planeswalker) && self.obj(x).controller == self.obj(clone).controller;
         }
         // Mockingbird: mana value at most the mana spent to cast it.
-        if d.zones.copy_mv_at_most_spent && self.def_of(x).cost.mana_value() > self.obj(clone).mana_spent {
+        if d.zones.copy_mv_at_most_spent && self.w4b58_mv_now(x) > self.obj(clone).mana_spent {
             return false;
         }
         if d.copy_artifact {
@@ -22139,11 +22139,10 @@ impl Game {
                 if self.w3cc_asks_as_cast(source, r.item.controller) {
                     return; // it enters once that's answered (game/w3c_c.rs)
                 }
+                self.w4b96_enters(source, &r.item); // prototype: its smaller size and color
                 self.move_to_under(source, r.item.controller);
+                self.w4b96_entered(source);
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
-                if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
-                    self.obj_mut(source).prototyped = true; // prototype: its smaller size and color
-                }
                 if r.item.alt && self.defs[self.obj(source).def].warp.is_some() {
                     self.obj_mut(source).warped = true;
                 }
@@ -29399,7 +29398,7 @@ impl Game {
             }
             Effect::AddCreatureSpellManaExtraMvPlusOne => {
                 let p = item.controller;
-                let n = 1 + item.extra.map_or(0, |x| self.def_of(x).cost.mana_value());
+                let n = 1 + item.extra.map_or(0, |x| self.w4b96_left_mv(x));
                 let now = self.creature_mana_now(p);
                 self.creature_spell_mana[p] = (now + n, self.turn, self.step);
             }
@@ -32001,7 +32000,7 @@ impl Game {
                     .copied()
                     .filter(|&x| {
                         let t = self.types_of(x);
-                        let mv = self.def_of(x).cost.mana_value();
+                        let mv = self.w4b58_mv_now(x);
                         (artifacts && t.artifact)
                             || (enchantments && t.enchantment)
                             || (t.creature
@@ -32017,7 +32016,7 @@ impl Game {
             Effect::YouGainHexproofEot => self.player_hexproof_turn[item.controller] = self.turn,
             Effect::SearchCreatureBySacrificedMv { plus, exact } => {
                 if let Some(v) = item.extra {
-                    let mv = self.def_of(v).cost.mana_value() + plus as u32;
+                    let mv = self.w4b96_left_mv(v) + plus as u32;
                     let what = if exact {
                         SearchFor::CreatureMvExactly(mv)
                     } else {
@@ -32673,7 +32672,7 @@ impl Game {
                 let x = self
                     .permanents(item.controller)
                     .filter(|&c| self.types_of(c).artifact)
-                    .map(|c| self.def_of(c).cost.mana_value())
+                    .map(|c| self.w4b58_mv_now(c))
                     .max()
                     .unwrap_or(0) as i32;
                 if x > 0 && self.obj(src).zone == Zone::Battlefield {
@@ -32801,9 +32800,7 @@ impl Game {
                     .battlefield
                     .iter()
                     .copied()
-                    .filter(|&c| {
-                        self.colors_of(c).iter().any(|&b| b) && self.def_of(c).cost.mana_value() <= x
-                    })
+                    .filter(|&c| self.colors_of(c).iter().any(|&b| b) && self.w4b58_mv_now(c) <= x)
                     .collect();
                 for c in all {
                     self.move_to(c, Zone::Exile);
@@ -34815,7 +34812,7 @@ impl Game {
                 let mut mvs: Vec<u32> = self
                     .permanents(item.controller)
                     .filter(|&x| !self.types_of(x).land)
-                    .map(|x| self.def_of(x).cost.mana_value())
+                    .map(|x| self.w4b58_mv_now(x))
                     .collect();
                 mvs.sort_unstable();
                 mvs.dedup();
@@ -36239,7 +36236,7 @@ impl Game {
                 }
             }
             Effect::AddManaExtraMv(color) => {
-                let n = item.extra.map_or(0, |x| self.def_of(x).cost.mana_value());
+                let n = item.extra.map_or(0, |x| self.w4b96_left_mv(x));
                 self.players[item.controller]
                     .pool
                     .extend(std::iter::repeat_n(ManaSource::of(&[color]), n as usize));
@@ -36473,7 +36470,7 @@ impl Game {
             }
             Effect::LoseLifeSlotManaValue(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    let mv = self.def_of(id).cost.mana_value() as i32;
+                    let mv = self.w4b58_mv_now(id) as i32;
                     if mv > 0 {
                         self.lose_life(item.controller, mv);
                     }
@@ -36742,7 +36739,7 @@ impl Game {
                     .collect();
                 let mut gains = [0i32; MAX_SEATS];
                 for x in all {
-                    let (p, mv) = (self.obj(x).controller, self.def_of(x).cost.mana_value() as i32);
+                    let (p, mv) = (self.obj(x).controller, self.w4b58_mv_now(x) as i32);
                     self.destroy_no_regen(x);
                     if self.obj(x).zone != Zone::Battlefield {
                         gains[p] += mv;
@@ -37411,7 +37408,7 @@ impl Game {
             Effect::MayPutPermanentFromHandMvAtMostExtra => {
                 let p = item.controller;
                 if let Some(e) = item.extra.filter(|&e| !self.obj(e).put_by_kodama) {
-                    let max = self.def_of(e).cost.mana_value();
+                    let max = self.w4b96_seen_mv(e);
                     if !self.hand_cards_mv_at_most(p, max, false).is_empty() {
                         self.ask(p, Decision::PermanentFromHandMaxMv { max });
                     }
@@ -39433,7 +39430,7 @@ impl Game {
             Effect::EachPlayerDrawsPerKindCounter => self.each_player_draws_per_kind_counter(src),
             Effect::SearchCreatureBySacrificedMvPlusCounter { plus } => {
                 if let Some(v) = item.extra {
-                    let mv = self.def_of(v).cost.mana_value() + plus as u32;
+                    let mv = self.w4b96_left_mv(v) + plus as u32;
                     let (what, to) = (SearchFor::CreatureMvExactly(mv), SearchTo::BattlefieldPlusCounter);
                     self.ask(item.controller, Decision::Search { what, to, left: 1 });
                 }

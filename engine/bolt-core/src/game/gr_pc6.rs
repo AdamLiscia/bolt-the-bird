@@ -46,7 +46,7 @@ impl Game {
             }
             GrowPcEffect::ManaPerSacrificedMv { red_too } => {
                 // The sacrificed creature's mana value as it last existed (CR 608.2h).
-                let x = item.extra.map_or(0, |c| self.def_of(c).cost.mana_value());
+                let x = item.extra.map_or(0, |c| self.w4b96_left_mv(c));
                 let colors: &[crate::Color] = if red_too {
                     &[crate::Color::Black, crate::Color::Red]
                 } else {
@@ -108,7 +108,7 @@ impl Game {
             GrowPcEffect::StingingStudy => {
                 let mine = self.grpc_study_commanders(p);
                 let distinct: Vec<u32> = {
-                    let mut v: Vec<u32> = mine.iter().map(|&c| self.def_of(c).cost.mana_value()).collect();
+                    let mut v: Vec<u32> = mine.iter().map(|&c| self.w4b58_mv_now(c)).collect();
                     v.sort();
                     v.dedup();
                     v
@@ -321,7 +321,7 @@ impl Game {
     /// Stinging Study: `p` chose commander `c`; X is its mana value.
     pub(super) fn grpc_study_picked(&mut self, p: PlayerId, c: ObjId) {
         self.grpc.study = false;
-        let x = self.def_of(c).cost.mana_value();
+        let x = self.w4b58_mv_now(c);
         self.grpc_study(p, x);
         if self.decision.is_none() {
             self.continue_resolving();

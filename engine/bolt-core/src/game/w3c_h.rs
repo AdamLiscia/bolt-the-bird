@@ -403,8 +403,9 @@ impl Game {
                 .into_iter()
                 .map(|x| self.w3ch_count_on(x, k))
                 .sum(),
-            W3cHCount::ManaValueOfSlot(s) => Game::slot_object(item, legal, s)
-                .map_or(0, |x| self.def_of(x).cost.mana_value().min(255) as i32),
+            W3cHCount::ManaValueOfSlot(s) => {
+                Game::slot_object(item, legal, s).map_or(0, |x| self.w4b58_mv_now(x).min(255) as i32)
+            }
             W3cHCount::AttackersPastQuestCounters => {
                 let n = self.combat.as_ref().map_or(0, |c| c.attackers.len()) as i32;
                 n - self.obj(src).quest

@@ -1424,7 +1424,7 @@ impl Game {
             }
             2 => (a.artifact && b.artifact) || (a.creature && b.creature),
             3 => self.obj(x).controller != self.obj(y).controller,
-            4 => self.def_of(y).cost.mana_value() <= self.def_of(x).cost.mana_value(),
+            4 => self.w4b58_mv_now(y) <= self.w4b58_mv_now(x),
             5 => self.lppd_related(1, x, y) && self.obj(x).controller != self.obj(y).controller,
             _ => true,
         }

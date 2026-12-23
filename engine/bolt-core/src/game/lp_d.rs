@@ -221,7 +221,7 @@ impl Game {
                     let x = item.x as u32;
                     let all: Vec<ObjId> = self
                         .permanents(q)
-                        .filter(|&c| !self.types_of(c).land && self.def_of(c).cost.mana_value() == x)
+                        .filter(|&c| !self.types_of(c).land && self.w4b58_mv_now(c) == x)
                         .collect();
                     for c in all {
                         self.destroy(c);

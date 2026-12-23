@@ -88,14 +88,13 @@ impl Game {
         cost.mana_value() + u32::from(cost.x) * u32::from(mode.x)
     }
 
-    /// The mana value of the object `id` where it is now: a spell's on the stack, a prototyped permanent's
-    /// (CR 719.3b), else its card's.
+    /// The mana value of the object `id` where it is now: a spell's on the stack, else that of its mana
+    /// cost (`Game::w4b96_cost`: a prototype's, none for an eternalized token).
     pub(super) fn w4b58_mv_now(&self, id: ObjId) -> u32 {
-        let (o, d) = (self.obj(id), self.def_of(id));
-        match (o.zone, d.mana_ext.prototype) {
-            (Zone::Stack, _) => self.w4b58_spell_mv(id),
-            (Zone::Battlefield, Some(p)) if o.prototyped => p.0.mana_value(),
-            _ => d.cost.mana_value(),
+        if self.obj(id).zone == Zone::Stack {
+            self.w4b58_spell_mv(id)
+        } else {
+            self.w4b96_cost(id).mana_value() // game/w4c_bugs96.rs
         }
     }
 }
