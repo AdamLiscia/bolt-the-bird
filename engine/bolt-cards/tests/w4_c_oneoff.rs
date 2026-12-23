@@ -377,7 +377,7 @@ fn strict_proctor_leaves_other_triggers_alone() {
     put(&mut g, 1, "Strict Proctor");
     put(&mut g, 0, "Psychosis Crawler");
     let c = hand(&mut g, 0, "Divination");
-    assert_eq!(cast_paying(&mut g, c, &[]), []);
+    assert!(cast_paying(&mut g, c, &[]).is_empty());
     assert_eq!(life(&g), [40, 38], "two draws");
     // A Saga's chapter is caused by its lore counter (CR 714.2b).
     let ring = put(&mut g, 1, "Sol Ring");
@@ -460,7 +460,7 @@ fn strict_proctor_counters_without_asking_who_cannot_pay() {
         g.objects[x.0 as usize].tapped = true;
     }
     let bears = hand(&mut g, 0, "Grizzly Bears");
-    assert_eq!(cast_paying(&mut g, bears, &[2]), []);
+    assert!(cast_paying(&mut g, bears, &[2]).is_empty());
     assert_eq!(life(&g)[2], 40);
 }
 
