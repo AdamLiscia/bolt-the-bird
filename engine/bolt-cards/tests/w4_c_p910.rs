@@ -1378,15 +1378,24 @@ fn inkling_mascot() {
     let mut g = game2();
     let s = put(&mut g, 0, "Inkling Mascot");
     let theirs = put(&mut g, 1, "Colossal Dreadmaw");
+    let top = g.add_card(0, cid("Sol Ring"), Zone::Library);
     let shock = hand(&mut g, 0, "Shock");
     act(&mut g, Action::Cast(shock));
     let mut surveils = 0;
     run(&mut g, |g| {
-        surveils += usize::from(g.decision.is_some());
-        pick(vec![o(theirs)])(g)
+        if g.decision.is_none() {
+            return pick(vec![o(theirs)])(g);
+        }
+        assert_eq!(
+            g.decision,
+            Some(Decision::Surveil { cards: vec![top] }),
+            "your top card"
+        );
+        surveils += 1;
+        Action::Yes
     });
     assert!(g.keywords(s).has(Keywords::FLYING));
-    assert_eq!(surveils, 1, "surveil 1 asks once");
+    assert_eq!((surveils, zone(&g, top)), (1, Zone::Graveyard), "surveil 1");
 }
 
 #[test]
@@ -1423,7 +1432,31 @@ fn forum_necroscribe() {
         (zone(&g, bears), zone(&g, other)),
         (Zone::Battlefield, Zone::Graveyard)
     );
-    assert!(g.def_of(named(&g, 0, "Forum Necroscribe")[0]).ward_discard);
+    // Ward: seat 1 discards a card, or its spell is countered.
+    let troll = named(&g, 0, "Forum Necroscribe")[0];
+    for pays in [false, true] {
+        let mut g = g.clone();
+        let kill = hand(&mut g, 1, "Murder");
+        let ring = hand(&mut g, 1, "Sol Ring");
+        priority(&mut g, 1);
+        act(&mut g, Action::Cast(kill));
+        act(&mut g, Action::Target(o(troll)));
+        let mut asked = 0;
+        run(&mut g, |g| {
+            assert_eq!(g.decision, Some(Decision::PayWardDiscard { against: kill }));
+            assert_eq!(g.pending, Pending::Decide(1), "their choice");
+            asked += 1;
+            if pays {
+                Action::Discard(ring)
+            } else {
+                Action::No
+            }
+        });
+        let (g_y, field, h) = (Zone::Graveyard, Zone::Battlefield, Zone::Hand);
+        let want = if pays { (g_y, g_y) } else { (field, h) };
+        assert_eq!((asked, (zone(&g, troll), zone(&g, ring))), (1, want));
+        assert_eq!(zone(&g, kill), Zone::Graveyard);
+    }
 }
 
 #[test]
@@ -2512,4 +2545,260 @@ fn ghost_ark_crewed_on_another_turn_or_not_at_all() {
     run(&mut g, first);
     assert!(g.types_of(copter).creature);
     assert!(abilities(&g, memnite).is_empty());
+}
+
+// ---- Added after the review ----
+
+/// Seat `p` casts Murder at `c` in response, then everything resolves with `f`.
+fn murder_first(g: &mut Game, p: usize, c: ObjId, f: impl FnMut(&Game) -> Action) {
+    aim(g, p, "Murder", c);
+    run(g, f);
+    assert_ne!(zone(g, c), Zone::Battlefield);
+}
+
+/// Seat 0's Grizzly Bears attack seat 1's planeswalker, with Raid Bombardment's ability on the
+/// stack. Returns (the game, the Bears, the planeswalker).
+fn raid_on_a_planeswalker(n: usize) -> (Game, ObjId, ObjId) {
+    let mut g = multi(n);
+    put(&mut g, 0, "Raid Bombardment");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let walker = put(&mut g, 1, "Vivien Reid");
+    g.objects[walker.0 as usize].loyalty = 3;
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlaneswalker(bears, walker));
+    act(&mut g, Action::FinishAttacks);
+    assert_eq!(g.items.len(), 1);
+    (g, bears, walker)
+}
+
+#[test]
+fn raid_bombardment_at_a_planeswalker_and_after_the_attacker_left() {
+    for n in [2, 4] {
+        // Attacking a planeswalker: the damage is dealt to it, not to its controller.
+        let (mut g, bears, walker) = raid_on_a_planeswalker(n);
+        let (mut dead, mut gone) = (g.clone(), g.clone());
+        run(&mut g, first);
+        assert_eq!((g.obj(walker).loyalty, life(&g)), (2, vec![40; n]));
+        // The attacker is gone first: what it was attacking (CR 508.5, 608.2h).
+        murder_first(&mut dead, 1, bears, first);
+        assert_eq!((dead.obj(walker).loyalty, life(&dead)), (2, vec![40; n]));
+        // The planeswalker is gone first: nothing is attacked any more.
+        aim(&mut gone, 0, "Lightning Bolt", walker);
+        run(&mut gone, first);
+        assert_eq!((zone(&gone, walker), life(&gone)), (Zone::Graveyard, vec![40; n]));
+    }
+    // Attacking a player, and gone first: that player, not another one.
+    let mut g = multi(4);
+    put(&mut g, 0, "Raid Bombardment");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    declare(&mut g, &[(bears, 2)]);
+    murder_first(&mut g, 1, bears, first);
+    assert_eq!(life(&g), [40, 40, 39, 40]);
+}
+
+#[test]
+fn curse_of_the_forsaken_and_a_stolen_attacker() {
+    // Seat 2 attacks with seat 3's Bears; they die before the ability resolves.
+    let mut g = multi(4);
+    enchanting(&mut g, 0, "Curse of the Forsaken", 1);
+    let bears = put(&mut g, 3, "Grizzly Bears");
+    turn_of(&mut g, 5, 2);
+    cast(&mut g, 2, "Involuntary Employment", &[bears]);
+    assert_eq!(g.obj(bears).controller, 2);
+    declare(&mut g, &[(bears, 1)]);
+    assert_eq!(g.items.len(), 1);
+    murder_first(&mut g, 1, bears, first);
+    assert_eq!(life(&g), [40, 40, 41, 40], "its last controller, not its owner");
+}
+
+#[test]
+fn stun_counters_are_counters_put_on_a_creature() {
+    // Lulu's, with Generous Patron ("whenever you put one or more counters on a creature you don't
+    // control, draw a card"), then with your Vorinclex too (twice that many).
+    for (twice, stun) in [(false, 1), (true, 2)] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Lulu, Stern Guardian");
+        put(&mut g, 0, "Generous Patron");
+        if twice {
+            put(&mut g, 0, "Vorinclex, Monstrous Raider");
+        }
+        let a = put(&mut g, 2, "Grizzly Bears");
+        turn_of(&mut g, 5, 2);
+        let n = hand_size(&g, 0);
+        attack(&mut g, &[(a, 0)]);
+        assert_eq!((g.obj(a).stun, hand_size(&g, 0)), (stun, n + 1));
+    }
+    // Baloth Prime enters with them (CR 122.6): Danny Pink draws for the first counters each turn.
+    for (twice, stun) in [(false, 6), (true, 12)] {
+        let mut g = game2();
+        put(&mut g, 0, "Danny Pink");
+        if twice {
+            put(&mut g, 0, "Vorinclex, Monstrous Raider");
+        }
+        let n = hand_size(&g, 0);
+        let b = cast(&mut g, 0, "Baloth Prime", &[]);
+        assert_eq!((g.obj(b).stun, hand_size(&g, 0)), (stun, n + 1));
+    }
+}
+
+#[test]
+fn astrid_peth_explores_without_milling() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Astrid Peth");
+    let queen = put(&mut g, 0, "Mirelurk Queen"); // "whenever one or more nonland cards are milled"
+    attack(&mut g, &[(a, 1)]);
+    let food = tokens(&g, 0, "Food")[0];
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Library);
+    let n = hand_size(&g, 0);
+    priority(&mut g, 0);
+    act(&mut g, Action::Activate(food, 0));
+    run(&mut g, yes_or_first);
+    assert_eq!((zone(&g, bolt), counters(&g, a)), (Zone::Graveyard, 1));
+    assert_eq!((counters(&g, queen), hand_size(&g, 0)), (0, n), "not milled");
+    assert_ne!(g.obj(bolt).milled_turn, g.turn);
+    // Milling a card afterwards still counts.
+    let ring = g.add_card(1, cid("Sol Ring"), Zone::Library);
+    let scour = hand(&mut g, 0, "Thought Scour");
+    priority(&mut g, 0);
+    cast_with(&mut g, scour, pick(vec![Target::Player(1)]));
+    assert_eq!((zone(&g, ring), counters(&g, queen)), (Zone::Graveyard, 1));
+}
+
+#[test]
+fn archnemesis_stays_if_it_cant_enchant_the_attacker() {
+    // Seat 2 has protection from each of its opponents (Absolute Virtue), or has left the game.
+    for leaves in [false, true] {
+        let mut g = multi(4);
+        let c = enchanting(&mut g, 0, "Archnemesis", 1);
+        let x = put(&mut g, 2, "Memnite");
+        if !leaves {
+            put(&mut g, 2, "Absolute Virtue");
+        }
+        turn_of(&mut g, 5, 2);
+        declare(&mut g, &[(x, 0)]);
+        assert_eq!(g.items.len(), 1);
+        if leaves {
+            g.players[2].life = 3;
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            priority(&mut g, 0);
+            act(&mut g, Action::Cast(bolt));
+            act(&mut g, Action::Target(Target::Player(2)));
+        }
+        run(&mut g, yes_or_first);
+        assert_eq!(g.has_left(2), leaves);
+        assert_eq!(
+            (g.obj(c).enchanted_player, zone(&g, c)),
+            (Some(1), Zone::Battlefield),
+            "it doesn't move (CR 303.4j)"
+        );
+    }
+}
+
+#[test]
+fn gimlis_reckless_might_checks_its_condition_again() {
+    let mut g = game2();
+    put(&mut g, 0, "Gimli's Reckless Might");
+    let maw = put(&mut g, 0, "Colossal Dreadmaw");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let theirs = put(&mut g, 1, "Serra Angel");
+    declare(&mut g, &[(maw, 1)]);
+    act(&mut g, Action::Target(o(maw)));
+    act(&mut g, Action::Target(o(theirs)));
+    murder_first(&mut g, 1, bears, first);
+    assert_eq!(
+        (zone(&g, theirs), g.obj(maw).damage),
+        (Zone::Battlefield, 0),
+        "total power 6 as it resolves (CR 603.4)"
+    );
+}
+
+#[test]
+fn pack_tactics_looks_at_the_attack_as_it_was_declared() {
+    // The Dreadmaw dies in response: you did attack with total power 6 or greater this combat.
+    let mut g = multi(4);
+    let m = put(&mut g, 0, "Minion of the Mighty");
+    let maw = put(&mut g, 0, "Colossal Dreadmaw");
+    let dragon = hand(&mut g, 0, "Shivan Dragon");
+    declare(&mut g, &[(m, 1), (maw, 1)]);
+    murder_first(&mut g, 1, maw, |g| {
+        if can(g, Action::Pick(dragon)) {
+            Action::Pick(dragon)
+        } else {
+            first(g)
+        }
+    });
+    assert_eq!(zone(&g, dragon), Zone::Battlefield);
+    let mut g = multi(4);
+    let b = put(&mut g, 0, "Battle Cry Goblin");
+    let maw = put(&mut g, 0, "Colossal Dreadmaw");
+    declare(&mut g, &[(b, 1), (maw, 1)]);
+    murder_first(&mut g, 1, maw, first);
+    assert_eq!(tokens(&g, 0, "Goblin").len(), 1);
+}
+
+#[test]
+fn counter_unless_they_pay_leaves_their_other_ability_alone() {
+    // Two abilities of one Goblin Bombardment on the stack: the upper one targets your creature.
+    // (With the lower one targeting it, the wrong one is countered: a known limit.)
+    for name in ["Diffusion Sliver", "Frost Titan"] {
+        let mut g = game_n(4);
+        let x = put(&mut g, 0, name);
+        let bombs = put(&mut g, 1, "Goblin Bombardment");
+        let fodder = [0; 2].map(|_| put(&mut g, 1, "Memnite"));
+        priority(&mut g, 1);
+        act(&mut g, Action::ActivateWith(bombs, 0, fodder[0]));
+        act(&mut g, Action::Target(Target::Player(2)));
+        act(&mut g, Action::ActivateWith(bombs, 0, fodder[1]));
+        act(&mut g, Action::Target(o(x)));
+        let mut asked = 0;
+        run(&mut g, |g| {
+            assert!(matches!(g.decision, Some(Decision::PayOrCountered { .. })));
+            assert_eq!(g.pending, Pending::Decide(1));
+            asked += 1;
+            Action::No
+        });
+        assert_eq!((asked, g.obj(x).damage), (1, 0), "{name}");
+        assert_eq!(life(&g), [40, 40, 39, 40], "the other one resolves");
+    }
+}
+
+#[test]
+fn foe_razer_regent_watches_your_fighters_only() {
+    // Two creatures of other players fight.
+    let mut g = game_n(4);
+    let f = put(&mut g, 0, "Foe-Razer Regent");
+    let (a, b) = (put(&mut g, 1, "Colossal Dreadmaw"), put(&mut g, 2, "Serra Angel"));
+    cast(&mut g, 0, "Clash of Titans", &[a, b]);
+    assert_eq!((g.obj(a).damage, zone(&g, b)), (4, Zone::Graveyard));
+    until_step(&mut g, Step::End);
+    assert_eq!([f, a].map(|x| counters(&g, x)), [0, 0]);
+    // Yours fights; it stays, dies, or leaves and comes back (another object, CR 400.7).
+    for (spell, want) in [
+        (None, (Zone::Battlefield, 2)),
+        (Some("Murder"), (Zone::Graveyard, 0)),
+        (Some("Cloudshift"), (Zone::Battlefield, 0)),
+    ] {
+        let mut g = game_n(4);
+        put(&mut g, 0, "Foe-Razer Regent");
+        let maw = put(&mut g, 0, "Colossal Dreadmaw");
+        let theirs = put(&mut g, 1, "Serra Angel");
+        cast(&mut g, 0, "Clash of Titans", &[maw, theirs]);
+        assert_eq!(g.obj(maw).damage, 4);
+        if let Some(spell) = spell {
+            cast(&mut g, 0, spell, &[maw]);
+        }
+        until_step(&mut g, Step::End);
+        assert_eq!((zone(&g, maw), counters(&g, maw)), want, "{spell:?}");
+    }
+}
+
+#[test]
+fn a_player_who_left_gets_nothing_from_each_player() {
+    let mut g = game_n(4);
+    g.players[3].life = 1;
+    cast(&mut g, 0, "Boltwave", &[]);
+    assert!(g.has_left(3));
+    cast(&mut g, 0, "Party Dude", &[]);
+    let foods = [0, 1, 2, 3].map(|p| tokens(&g, p, "Food").len());
+    assert_eq!(foods, [1, 1, 1, 0]);
 }

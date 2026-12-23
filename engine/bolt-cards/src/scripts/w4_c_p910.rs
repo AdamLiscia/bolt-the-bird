@@ -183,7 +183,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever a creature you control with power 2 or less attacks, this enchantment deals 1 damage to the player or planeswalker that creature is attacking.",
             ],
             |d, _| {
-                let hit = Effect::LaneLpPa(LpPaEffect::DamageWhatExtraAttacks(1));
+                let hit = lane(P9Effect::DamageWhatItAttacks(1));
                 on(d, yours_attack(P9What::PowerAtMost(2)), vec![], vec![hit]);
             },
         ),

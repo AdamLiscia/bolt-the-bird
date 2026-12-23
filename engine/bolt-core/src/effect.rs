@@ -9871,7 +9871,7 @@ pub enum W4cP910When {
     NextXSpellAfterThisMana,
     /// "Whenever a creature you control fights": it's `extra`, and slot 0 if `triggering`.
     YourCreatureFights,
-    /// "Whenever this Vehicle becomes crewed" (CR 702.122d).
+    /// "Whenever this Vehicle becomes crewed" (CR 702.122e).
     ThisBecomesCrewed,
     /// "Whenever one or more opponents each lose exactly 1 life", in one event.
     OpponentsLoseExactlyOneLife,
@@ -10015,4 +10015,9 @@ pub enum W4cP910Effect {
     InvestigateAmount {
         def: usize,
     },
+    /// The source deals N damage to the player or planeswalker `extra` is attacking, or was attacking
+    /// before it left combat.
+    DamageWhatItAttacks(i32),
+    /// The end of `ThisExplores`: the revealed card into the graveyard, which isn't milling it.
+    ExploredToGraveyard,
 }

@@ -35,6 +35,19 @@ pub struct W4cP910Left {
     pub level: u8,
 }
 
+/// A creature declared as an attacker, as it last was (CR 508.5, 608.2h).
+#[derive(Clone, Copy, Debug)]
+pub struct W4cP910Attack {
+    pub id: ObjId,
+    pub zcc: u32,
+    pub controller: PlayerId,
+    /// The player or planeswalker it attacks (`None`: a battle).
+    pub at: Option<Chosen>,
+}
+
+/// The number of a stun counter among the counter kinds (`Game::add_counter_kind`).
+const STUN: u8 = 2;
+
 /// A permanent watching for an event: (it, the trigger's index, the trigger, its Class level).
 type Watcher = (ObjId, usize, W4cP910When, u8);
 
@@ -63,6 +76,8 @@ pub struct W4cP910State {
     /// Delayed triggers for the next end step: (source, trigger index, controller, the creature, its
     /// zcc, the turn set up, whether that was during an end step already).
     pub next_end_step: Vec<(ObjId, usize, PlayerId, ObjId, u32, u32, bool)>,
+    /// The attackers last declared.
+    pub attacks: Vec<W4cP910Attack>,
 }
 
 /// The trigger's own event data.
@@ -216,6 +231,9 @@ impl Game {
     /// `id` is about to leave the battlefield.
     pub(super) fn w4cp910_leaving(&mut self, id: ObjId) {
         let controller = self.obj(id).controller;
+        if let Some(k) = self.w4cp910.attacks.iter().position(|e| e.id == id) {
+            self.w4cp910.attacks[k] = self.w4cp910_attack(self.w4cp910.attacks[k]);
+        }
         let t = self.types_of(id);
         let mut subtypes: Vec<&'static str> = Vec::new();
         let own = self.w4cp910_triggers_of(id).into_iter().map(|e| e.1);
@@ -294,12 +312,8 @@ impl Game {
     /// `id` just entered: the stun counters it enters with (CR 614.1c).
     pub(super) fn w4cp910_entered(&mut self, id: ObjId) {
         let n = self.def_of(id).mana_ext.w4c_p910.enters_with_stun;
-        if n > 0 && !self.cant_have_counters(id) {
-            let p = self.obj(id).controller;
-            let n = n as i32 * self.doubling(p);
-            self.obj_mut(id).stun += n;
-            self.counters_placed(p, n);
-        }
+        let p = self.obj(id).controller;
+        self.w3ch_put(p, id, STUN, n as i32);
     }
 
     /// `p` sacrificed `id` (already moved): once for each object sacrificed.
@@ -325,6 +339,50 @@ impl Game {
 
     // ---- Combat ----
 
+    /// What `a`, just declared, attacks.
+    fn w4cp910_attacked_by(&self, a: ObjId) -> Option<Chosen> {
+        let c = self.combat.as_ref()?;
+        match c.at_planeswalker.iter().find(|e| e.0 == a) {
+            Some(&(_, w)) => {
+                let here = self.obj(w).zone == Zone::Battlefield && self.types_of(w).planeswalker;
+                here.then(|| Chosen::Object(w, self.obj(w).zcc))
+            }
+            None => self.lpo_attacked_player(a).map(Chosen::Player),
+        }
+    }
+
+    /// The declared attacker `e` as it is now, or as it last was if it has left combat or the
+    /// battlefield.
+    fn w4cp910_attack(&self, mut e: W4cP910Attack) -> W4cP910Attack {
+        if self.obj(e.id).zone == Zone::Battlefield && self.obj(e.id).zcc == e.zcc {
+            e.controller = self.obj(e.id).controller;
+            let attacking = self.combat.as_ref().is_some_and(|c| c.attackers.contains(&e.id));
+            if attacking {
+                // If the planeswalker is gone, `e.at` still names it as it was: no longer there.
+                e.at = self.w4cp910_attacked_by(e.id).or(e.at);
+            }
+        }
+        e
+    }
+
+    /// The attacker `c` that an attack trigger is about.
+    fn w4cp910_attack_of(&self, c: ObjId) -> Option<W4cP910Attack> {
+        let e = self.w4cp910.attacks.iter().find(|e| e.id == c)?;
+        Some(self.w4cp910_attack(*e))
+    }
+
+    /// Whether the Aura `x` can enchant player `q` (CR 303.4j): as its enchant ability says, and not
+    /// if `q` has protection from it (CR 702.16c).
+    fn w4cp910_can_enchant(&self, x: ObjId, q: PlayerId) -> bool {
+        let p = self.obj(x).controller;
+        let enchant = self.def_of(x).spell.as_ref().and_then(|a| a.targets.first());
+        enchant.is_none_or(|f| f.players && Game::controller_ok(f.controller, p, q))
+            && self.player_protected_until[q].is_none_or(|until| self.turn >= until)
+            && !self.protects_from_chosen_type(q, x)
+            && !(self.lppc.chaos_game && self.lpl_player_protected(q, p))
+            && !(self.grpd.on && self.grpd_player_protected(q, p))
+    }
+
     /// Attackers were just declared (at least one).
     pub(super) fn w4cp910_attacks_declared(&mut self) {
         let Some(attackers) = self.combat.as_ref().map(|c| c.attackers.clone()) else {
@@ -333,6 +391,15 @@ impl Game {
         let active = self.active;
         let total: i32 = attackers.iter().map(|&a| self.power(a)).sum();
         self.w4cp910.attacked_power = Some((self.turn, self.combats_this_turn as u32, active, total));
+        self.w4cp910.attacks = attackers
+            .iter()
+            .map(|&a| W4cP910Attack {
+                id: a,
+                zcc: self.obj(a).zcc,
+                controller: self.obj(a).controller,
+                at: self.w4cp910_attacked_by(a),
+            })
+            .collect();
         // Whom each attacks: a player, not a planeswalker or battle (CR 508.1b).
         let at: Vec<Option<PlayerId>> = attackers.iter().map(|&a| self.lpo_attacked_player(a)).collect();
         for q in self.seats() {
@@ -475,7 +542,7 @@ impl Game {
         }
     }
 
-    /// A crew ability of `v` resolved: it "becomes crewed" (CR 702.122d).
+    /// A crew ability of `v` resolved: it "becomes crewed" (CR 702.122e).
     pub(super) fn w4cp910_crewed(&mut self, v: ObjId) {
         self.fire_source(v, When::W4cP910(W4cP910When::ThisBecomesCrewed));
     }
@@ -864,7 +931,7 @@ impl Game {
             }
             W4cP910Effect::AttachThisToThatPlayer => {
                 let q = self.that_player(item);
-                if here && !self.has_left(q) {
+                if here && !self.has_left(q) && self.w4cp910_can_enchant(src, q) {
                     self.obj_mut(src).attached_to = None;
                     self.obj_mut(src).enchanted_player = Some(q);
                 }
@@ -918,7 +985,8 @@ impl Game {
                 }
             }
             W4cP910Effect::ThisExplores => {
-                // CR 701.44: if it left the battlefield, its last controller still does the rest.
+                // CR 701.44c: if it left the battlefield, its controller still does the rest.
+                let p = if here { self.obj(src).controller } else { p };
                 let top = self.players[p].library.last().copied();
                 if let Some(c) = top.filter(|&c| self.def_of(c).types.land) {
                     self.move_to(c, Zone::Hand);
@@ -928,10 +996,8 @@ impl Game {
                     self.add_counters(src, 1);
                 }
                 if top.is_some() {
-                    // "put the card back or put it into your graveyard": Yes mills it.
-                    if let Some(r) = self.resolving.as_mut() {
-                        r.remaining.push_front(Effect::Mill { who: Who::You, n: 1 });
-                    }
+                    // "put the card back or put it into your graveyard": Yes goes on to that.
+                    self.w4cp910_next(&[W4cP910Effect::ExploredToGraveyard]);
                     self.ask(p, Decision::May);
                 }
             }
@@ -963,7 +1029,10 @@ impl Game {
             }
             W4cP910Effect::ItsControllerGainsLife(n) => {
                 if let Some(c) = item.extra {
-                    let q = self.obj(c).controller;
+                    // An attacker that has left: its controller as it last was (CR 608.2h).
+                    let q = self
+                        .w4cp910_attack_of(c)
+                        .map_or(self.obj(c).controller, |e| e.controller);
                     if !self.has_left(q) {
                         self.gain_life(q, n);
                     }
@@ -1006,11 +1075,7 @@ impl Game {
             }
             W4cP910Effect::StunCounter(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
-                    if !self.cant_have_counters(c) {
-                        let n = self.doubling(self.obj(c).controller);
-                        self.obj_mut(c).stun += n;
-                        self.counters_placed(p, n);
-                    }
+                    self.w3ch_put(p, c, STUN, 1);
                 }
             }
             W4cP910Effect::ThatPlayerLosesLifePerSpellCast => {
@@ -1029,6 +1094,36 @@ impl Game {
             W4cP910Effect::InvestigateAmount { def } => {
                 for _ in 0..item.amount {
                     self.run_effect(item, legal, Effect::Investigate { def, n: 1 });
+                }
+            }
+            W4cP910Effect::DamageWhatItAttacks(n) => {
+                let at = item
+                    .extra
+                    .and_then(|c| self.w4cp910_attack_of(c))
+                    .and_then(|e| e.at);
+                match at {
+                    Some(Chosen::Player(q)) if !self.has_left(q) => {
+                        self.deal_damage(src, Target::Player(q), n);
+                    }
+                    // A planeswalker that left isn't attacked any more (CR 506.4c).
+                    Some(Chosen::Object(w, z))
+                        if self.obj(w).zone == Zone::Battlefield && self.obj(w).zcc == z =>
+                    {
+                        self.deal_damage(src, Target::Object(w), n);
+                    }
+                    _ => {}
+                }
+            }
+            W4cP910Effect::ExploredToGraveyard => {
+                let p = if here { self.obj(src).controller } else { p };
+                if let Some(&c) = self.players[p].library.last() {
+                    // Exploring isn't milling (CR 701.44a, 701.17a): no mill trigger or replacement
+                    // sees it, and it wasn't "milled this turn".
+                    let milled = self.obj(c).milled_turn;
+                    self.lpn.not_milling = true;
+                    self.move_to(c, Zone::Graveyard);
+                    self.lpn.not_milling = false;
+                    self.obj_mut(c).milled_turn = milled;
                 }
             }
         }
