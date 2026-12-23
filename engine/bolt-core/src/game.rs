@@ -39516,7 +39516,7 @@ impl Game {
             Some(Condition::ControlLandsWithDifferentNamesAtLeast(n)) => {
                 let mut names: Vec<&str> = self
                     .permanents(controller)
-                    .filter(|&x| self.types_of(x).land)
+                    .filter(|&x| self.types_of(x).land && !self.obj(x).face_down) // no name: CR 708.2a
                     .map(|x| self.def_of(x).name.as_str())
                     .collect();
                 names.sort_unstable();

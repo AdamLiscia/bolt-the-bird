@@ -67,3 +67,5 @@ Blazing Bomb	bugs16: last known power if it left and came back
 Warstorm Surge	bugs16: last known power of a creature that left and came back
 Soul's Fire	bugs16: last known power of a creature that left and came back
 Terror of the Peaks	bugs16: Terror itself deals the damage; last known power of a creature that left and came back
+# Names of face-down lands (CR 708.2)
+Field of the Dead	bugs16: a face-down land (Yedora) has no name to count
