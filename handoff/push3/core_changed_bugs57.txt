@@ -2,4 +2,8 @@
 # After a face-down pile is shuffled, an object's id no longer tells which card it was (CR 701.24a); one more shuffle is drawn.
 # Merge note: docs/api.md ("Object ids ... stable across zone changes") needs this sentence with the merge:
 # "Exception: when a face-down pile is shuffled (Ghastly Conscription, Jeskai Infiltrator), an id in it may be another card afterwards."
+# Two rare gaps, left as they are:
+# 1: an activated ability on the stack is remembered by id and ability number (Game::activated_snapshots). If the old card's is still
+#    there, and the new card behind the id is turned face up and activates the ability with the same number, the old one becomes that one.
+# 2: a delayed trigger the old card made finds its ability while the new card is face down (Game::w4c_bugs57_printed), not once it's face up.
 Ghastly Conscription	bugs57: the shuffled pile's ids no longer tell the cards
