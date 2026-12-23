@@ -6,8 +6,11 @@ use super::*;
 use bolt_core::game::w3c_a::{
     W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAWhat as What, W3cAWho as W,
 };
-use bolt_core::game::w3c_g::{W3cGCard, W3cGEffect, W3cGPool};
-use bolt_core::{W3cEFrom, W3cEWay, W3cHEffect, W3cHFrom, W3cHKinds};
+use bolt_core::game::w3c_g::{W3cGCard, W3cGEffect, W3cGModes, W3cGPool};
+use bolt_core::{
+    W3cBAct, W3cBEffect, W3cBWho, W3cEFrom, W3cEWay, W3cFEffect, W3cHCount, W3cHEffect, W3cHFrom, W3cHKinds,
+    W3cHSet,
+};
 
 /// Count on resolution, then do it (lane A).
 fn run(n: N, what: Do) -> Effect {
@@ -22,6 +25,31 @@ fn put_counter(kind: W3cHKinds) -> Effect {
         n: 1,
     })
 }
+
+fn token(def: usize) -> Effect {
+    Effect::CreateToken {
+        who: Who::You,
+        def,
+        n: 1,
+    }
+}
+
+/// You choose on resolution, with nothing to pay (lane B): `yes`, or else `no`. The two lists are kept
+/// for the life of the card pool, which is built once.
+fn choose(yes: Vec<Effect>, no: Vec<Effect>) -> Effect {
+    Effect::LaneW3cB(W3cBEffect::May {
+        who: W3cBWho::You,
+        act: W3cBAct::Choose,
+        then: yes.leak(),
+        otherwise: no.leak(),
+    })
+}
+
+const ANOTHER_WITH_PLUS: Filter = Filter {
+    other: true,
+    w3ch_counter: Some(W3cHKinds::PLUS),
+    ..YOUR_CREATURE
+};
 
 pub fn script(name: &str) -> Option<Script> {
     let s = |lines: &'static [&'static str], build: fn(&mut CardDef, &Tokens)| Some(Script { lines, build });
@@ -134,6 +162,126 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        "Zegana, Utopian Speaker" => s(
+            &[
+                "When Zegana enters, if you control another creature with a +1/+1 counter on it, draw a card.",
+                "{4}{G}{U}: Adapt 4.",
+                "Each creature you control with a +1/+1 counter on it has trample.",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true;
+                let another = Condition::W3cHAtLeast(W3cHCount::Size(W3cHSet::Filter(&ANOTHER_WITH_PLUS)), 1);
+                conditional(d, When::Enters, another, vec![], vec![draw(1)]);
+                activated(d, "{4}{G}{U}", false, vec![], vec![Effect::AdaptSelf(4)]);
+                static_on(d, Scope::YourCreaturesWithCounters, false, Keywords::TRAMPLE);
+            },
+        ),
+        "Alistair, the Brigadier" => s(
+            &[
+                "Whenever you cast a historic spell, create a 1/1 white Soldier creature token.",
+                "Whenever Alistair attacks, you may pay {8}. If you do, creatures you control get +X/+X until end of turn, where X is the number of historic permanents you control.",
+            ],
+            |d, t| {
+                on(d, When::LpPcYouCastHistoric, vec![], vec![token(t.soldier)]);
+                let historic = What { historic: true, ..What::ANY };
+                let pump = Do::Pump { on: On::Each(W::You, What::CREATURE), power: 1, toughness: 1 };
+                let pay = Effect::MayPay(ManaCost::parse("{8}").expect("cost"));
+                on(d, When::Attacks, vec![], vec![pay, run(N::Permanents(W::You, historic), pump)]);
+            },
+        ),
+        "Cult of Skaro" => s(
+            &[
+                "Whenever Cult of Skaro attacks, choose one at random —",
+                "• Thay — Put a +1/+1 counter on each artifact creature you control.",
+                "• Caan — Draw two cards.",
+                "• Sec — Create a 3/3 black Dalek artifact creature token with menace.",
+                "• Jast — Each opponent loses 4 life.",
+            ],
+            |d, t| {
+                let artifact_creatures = What { artifact_creature: true, ..What::ANY };
+                let thay = run(N::Fixed(1), Do::Counters(On::Each(W::You, artifact_creatures)));
+                let dalek = token(t.grown("dalek_3_3_black_artifact_menace"));
+                let jast = Effect::LoseLife { who: Who::EachOpponent, n: 4 };
+                let modes = [thay, draw(2), dalek, jast].map(|e| Ability::new(vec![], vec![e]));
+                on_modal(d, When::Attacks, None, modes.to_vec());
+                d.lp_pb.w3c_g.modes = W3cGModes::Random;
+            },
+        ),
+        "Lavaclaw Reaches" => s(
+            &[
+                "This land enters tapped.",
+                "{T}: Add {B} or {R}.",
+                "{1}{B}{R}: Until end of turn, this land becomes a 2/2 black and red Elemental creature with \"{X}: This creature gets +X/+0 until end of turn.\" It's still a land.",
+            ],
+            |d, _| {
+                d.enters_tapped = true;
+                d.mana = Some(ManaSource::of(&[Color::Black, Color::Red]));
+                let animate = Effect::BecomeCreatureUntilEotWith {
+                    power: 2,
+                    toughness: 2,
+                    subtypes: &["Elemental"],
+                    keywords: Keywords::NONE,
+                    colors: Some([false, false, true, true, false]),
+                    artifact: false,
+                    all_creature_types: false,
+                };
+                activated(d, "{1}{B}{R}", false, vec![], vec![animate]);
+                // The ability it gains: only while it's a creature from the ability above.
+                let grow = Do::Pump { on: On::Source, power: 1, toughness: 0 };
+                let n = activated(d, "{X}", false, vec![], vec![run(N::X, grow)]);
+                d.activated[n].lpa_only_if = Some(Condition::AnimatedByOwnAbility);
+            },
+        ),
+        "Madame Vastra" => s(
+            &[
+                "Partner with Jenny Flint",
+                "Madame Vastra must be blocked if able.",
+                "Whenever a creature dealt damage by Madame Vastra this turn dies, create a Clue token and a Food token.",
+            ],
+            |d, t| {
+                let fetch = W3cFEffect::PartnerWith { slot: 0, name: &["Jenny Flint"] };
+                on(d, When::Enters, vec![Filter::PLAYER], vec![Effect::LaneW3cF(fetch)]);
+                // "Must be blocked if able" matters only while she's attacking: set as she attacks.
+                on(d, When::Attacks, vec![], vec![Effect::MustBeBlockedThisTurnSelf]);
+                d.lp_q.tracks_creatures_damaged = true;
+                on(d, When::LpQCreatureDealtDamageByThisDies, vec![], vec![token(t.clue), token(t.food)]);
+            },
+        ),
+        "The Night of the Doctor" => s(
+            &[
+                "I — Destroy all creatures.",
+                "II — Return target legendary creature card from your graveyard to the battlefield. Put your choice of a first strike, vigilance, or lifelink counter on it.",
+            ],
+            |d, _| {
+                d.lp_pb.w3c_h.on = true;
+                chapter(d, 1, Ability::new(vec![], vec![Effect::DestroyAllCreatures]));
+                const KINDS: &[W3cHKinds] = &[
+                    W3cHKinds::Keyword(Keywords::FIRST_STRIKE),
+                    W3cHKinds::Keyword(Keywords::VIGILANCE),
+                    W3cHKinds::Keyword(Keywords::LIFELINK),
+                ];
+                let counter = Effect::LaneW3cH(W3cHEffect::PutChoice { on: W3cHFrom::Slot(0), kinds: KINDS });
+                let legend = Filter { legendary_only: true, ..graveyard_cards(true, Controller::You) };
+                chapter(d, 2, Ability::new(vec![legend], vec![Effect::Reanimate(0), counter]));
+            },
+        ),
+        // The token is chosen on resolution, not as the ability goes on the stack: Clue or not, then
+        // Food or Treasure.
+        "The Third Doctor" => s(
+            &[
+                "The Third Doctor gets +1/+1 for each noncreature token you control.",
+                "When The Third Doctor enters, create your choice of a Clue token, a Food token, or a Treasure token.",
+            ],
+            |d, t| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let noncreature_tokens = What { token: true, noncreature: true, ..What::ANY };
+                let grows = d.statics.last_mut().expect("just added");
+                (grows.power, grows.toughness) = (1, 1);
+                grows.scale = Some(N::Permanents(W::You, noncreature_tokens).scale());
+                let food_or_treasure = choose(vec![token(t.food)], vec![token(t.treasure)]);
+                on(d, When::Enters, vec![], vec![choose(vec![token(t.clue)], vec![food_or_treasure])]);
+            },
+        ),
         _ => None,
     }
 }
@@ -146,4 +294,11 @@ pub const W4_PC5_SCRIPTED: &[&str] = &[
     "Their Number Is Legion",
     "Heron's Grace Champion",
     "Tomb Fortress",
+    "Zegana, Utopian Speaker",
+    "Alistair, the Brigadier",
+    "Cult of Skaro",
+    "Lavaclaw Reaches",
+    "Madame Vastra",
+    "The Night of the Doctor",
+    "The Third Doctor",
 ];

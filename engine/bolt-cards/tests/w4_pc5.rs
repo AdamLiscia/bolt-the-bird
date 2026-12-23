@@ -10,6 +10,7 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
+use bolt_core::rng::Rng;
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
 use common::{act, obj, resolve_all};
 
@@ -254,7 +255,65 @@ fn every_lane_w4_pc5_card_is_supported() {
     // Stitcher Geralf: [needs:multiplayer][needs:choice][needs:token=X/X blue Zombie] "Exile up to two creature cards put into graveyards this way", X their total power
     // Fiend of the Shadows: [needs:zone-cast][needs:choice] "that player exiles a card from their hand. You may play that card for as long as it remains exiled"
     // Nihiloor: [needs:multiplayer][needs:choice] "for each opponent, tap up to one untapped creature you control. When you do, gain control of target creature that player controls" of at most that power; and no trigger for attacking with a creature an opponent owns
+    // Wayta, Trainer Prodigy: [needs:actcost2][needs:trigdouble] "costs {2} less to activate if it targets two creatures you control"; and no doubler for "If a creature you control being dealt damage causes a triggered ability ... to trigger"
+    // Zara, Renegade Recruiter: [needs:atktrig] "look at defending player's hand. You may put a creature card from it onto the battlefield under your control tapped and attacking that player or a planeswalker they control", returned to its owner's hand at the next end step
+    // Ace's Baseball Bat: [needs:restrict2] "must be blocked by a Dalek if able" (the two equip costs exist)
+    // An Unearthly Child: [needs:reveal] "until you reveal a Doctor card, a card with doctor's companion, or a Vehicle card": lane p4's look has the subtypes, not "with doctor's companion"
+    // Ashad, the Lone Cyberman: [needs:castcost] "The first nonlegendary artifact spell you cast each turn has casualty 2"
+    // Banish to Another Universe: [needs:reduce] "Affinity for historic permanents": W3cDPermanents has no historic; the exile exists
+    // Barbara Wright: [needs:saga] "Sagas you control have read ahead"
+    // Become the Pilot: [needs:restrict2][needs:targets] "can't be blocked unless it's attacking its owner or a permanent its owner controls"; "Enchant noncommander creature"
+    // Bill Potts: [needs:casttrig] "Whenever you cast an instant or sorcery spell that targets only Bill Potts or activate an ability that targets only Bill Potts" (lane P copies either)
+    // Clara Oswald: [needs:pregame] "If Clara Oswald is your commander, choose a color before the game begins"; the Doctor trigger doubler is lane ctype's
+    // Cyber Conversion: [needs:facedown] "Turn target creature face down. It's a 2/2 Cyberman artifact creature"
+    // Cyberman Patrol: [needs:scope] "Artifact creatures you control have afflict 3": afflict is a trigger on its own card only
+    // Cybership: [needs:facedown] "put the top two cards of that player's library onto the battlefield face down under your control. They're 2/2 Cyberman artifact creatures"
+    // Dan Lewis: [needs:scope] "Noncreature, non-Equipment artifacts you control are Equipment in addition to their other types and have \"Equipped creature gets +1/+0\" and equip {1}" (lane p2 has it for tokens of one subtype)
+    // Day of the Moon: [needs:group] "Choose a creature card name, then goad all creatures with a name chosen for this enchantment"
+    // Death in Heaven: [needs:facedown] "Put all creature cards exiled with this enchantment onto the battlefield face down under your control"
+    // Doomsday Confluence: [needs:modal] "Choose X. You may choose the same mode more than once"
+    // Ensnared by the Mara: [needs:group] "Each opponent faces a villainous choice" (lane p3's is for one player), with an exile until a nonland card or the top four cards' total mana value as damage
+    // Everybody Lives!: [needs:prevent] "Players can't lose life this turn and players can't lose the game or win the game this turn"
+    // Gallifrey Falls // No More: [needs:delay] "If a creature dealt damage this way would die this turn, exile it instead": ExileIfDiesThisTurn takes a target slot, not every creature a sweep damaged (fuse exists)
+    // Gallifrey Stands: [needs:group] "return all Doctor cards from your graveyard to your hand"; "you may put a Doctor creature card from your hand onto the battlefield. Then if you control thirteen or more Doctors, you win the game"
+    // Genesis of the Daleks: [needs:count2] "loses life equal to the total power of Daleks that died this turn"; the villainous choice itself is lane p3's
+    // Great Intelligence's Plan: [needs:zonecast2] "you may cast a spell from your hand without paying its mana cost": the free-cast window doesn't offer the Adventure, Omen or split half of a card; the villainous choice works (lane B, or p3)
+    // Hunted by The Family: [needs:group] "For each of them, that creature's controller faces a villainous choice": lane B asks slot by slot in the order the targets were chosen; players who face it together go in turn order (CR 101.4). Both results exist (BecomeCreatureForm, a token copy)
+    // Ian Chesterton: [needs:castcost] "Each Saga spell you cast has replicate. The replicate cost is equal to its mana cost"
+    // Jenny, Generated Anomaly: [needs:explore] "Whenever Jenny deals combat damage to a player, it explores": Effect::Explore needs the creature in a target slot, and the source isn't in one
+    // K-9, Mark I: [needs:scope] "As long as K-9 is untapped, other legendary creatures you control have ward {1}": lane p5's P5Static has the group and the ward, not the condition
+    // Karvanista, Loyal Lupari // Lupari Shield: [needs:scope] "Humans you control gain indestructible until your next turn": that duration exists for all your creatures only
+    // Last Night Together: [needs:restrict2] "Only the chosen creatures can attack during that combat phase" (lane phases has the additional combat after a main phase)
+    // Missy: [needs:facedown][needs:group] "return it to the battlefield under your control face down and tapped. It's a 2/2 Cyberman artifact creature"; "each opponent faces a villainous choice"
+    // Nyssa of Traken: [needs:atktrig] "sacrifice any number of artifacts. When you sacrifice one or more artifacts this way, tap up to that many target creatures and draw that many cards"
+    // Peri Brown: [needs:castcost] "The first historic spell you cast each turn has convoke"
+    // Rassilon, the War President: [needs:castcost] "Each noncreature spell you cast from exile has conspire" (lane E has the exiled card)
+    // Return the Past: [needs:zonecast2] "During your turn, each instant and sorcery card in your graveyard has flashback": W3cEWhile has no "during your turn"; the rest is lane E's
+    // River Song's Diary: [needs:zonecast2] "Whenever a player casts an instant or sorcery spell from their hand, exile it instead of putting it into a graveyard as it resolves"
+    // Run for Your Life: [needs:restrict2] escape is still a park by the brief; "can't be blocked this turn except by creatures with haste" is lane restrict's
+    // Strax, Sontaran Nurse: [needs:dmgtrig] "Whenever Strax deals damage to a creature": DealsDamageToOneOrMoreCreatures triggers once for two creatures damaged together, and this triggers for each
+    // The Curse of Fenric: [needs:become][needs:token=3/3 green Mutant with deathtouch] "Target nontoken creature becomes a 6/6 legendary Horror creature named Fenric and loses all abilities"; also no target by that name
+    // The Dalek Emperor: [needs:group] "each opponent faces a villainous choice" (lane p3's is for one player); affinity for Daleks, the haste and the token exist
+    // The Day of the Doctor: [needs:zonecast2] "Exile cards from the top of your library until you exile a legendary card. You may play that card for as long as this Saga remains on the battlefield"; IV chooses up to three Doctors without targeting
+    // The Eleventh Hour: [needs:token=1/1 white Human with "Doctor spells you cast cost {1} less to cast."] I works, and lane C can make the copy in III
+    // The First Doctor: [needs:casttrig] "Whenever you cast a spell with cascade"; and "search your library and/or graveyard for a card named TARDIS" to your hand (Named searches the library only)
+    // The Five Doctors: [needs:search] "Search your library and/or graveyard for up to five Doctor cards" to your hand, or onto the battlefield if kicked
+    // The Flood of Mars: [needs:counters2][needs:type] "put a flood counter on" another permanent (kind_counters doesn't say which kind); "it becomes an Island in addition to its other types" for good
+    // The Foretold Soldier: [needs:facedown] foretell, and "exile it face down. It becomes foretold": parked until the face-down leak is fixed
+    // The Master, Gallifrey's End: [needs:group] "choose an opponent with the most life among your opponents", who then faces the villainous choice: no choice among players with the most life
+    // The Master, Multiplied: [needs:scope] "Triggered abilities you control can't cause you to sacrifice or exile creature tokens you control"; the legend rule exception must be for creature tokens only
+    // The Ninth Doctor: [needs:phases] "Whenever The Ninth Doctor becomes untapped during your untap step, you get an additional upkeep step after this step"
+    // The Pandorica: [needs:hold] "it phases out. It can't phase in for as long as The Pandorica remains tapped" (lane phases has "until the source leaves" only)
+    // The Rani: [needs:token=Mark of the Rani, red Aura with enchant creature and "Enchanted creature gets +2/+2 and is goaded."][needs:atktrig] and no trigger for "Whenever a goaded creature deals combat damage to one of your opponents"
+    // The Seventh Doctor: [needs:guess] "Defending player guesses whether that card's mana value is greater than the number of artifacts you control"
+    // The Toymaker's Trap: [needs:guess] "secretly choose a number between 1 and 5 that hasn't been chosen. If you do, an opponent guesses which number you chose"
+    // The War Games: [needs:hold] "The tokens are goaded for as long as this Saga remains on the battlefield"
+    // Thijarian Witness: [needs:dietrig] "Whenever another creature dies, if it was attacking or blocking alone, exile it and investigate"
+    // This Is How It Ends: [needs:group] "Target creature's owner shuffles it into their library, then faces a villainous choice", the second being "they shuffle another creature they own into their library": no choice among creatures a player owns
     // Waiting for an engine lane (still claimed):
+    // Ace, Fearless Rebel: [needs:atktrig] ready once merged: lane c2 (MaySacrificeArtifact); then the counter and the fight as a reflexive trigger
+    // The Sound of Drums: [needs:prevent] ready once merged: lane dmgmod (the attached creature's combat damage, times two)
+    // Time Lord Regeneration: [needs:reveal] ready once merged: lane p4 (reveal until a creature card with the subtype, onto the battlefield). The loader stores "Time Lord" as "Time" and "Lord": check for "Lord" until that's fixed
     // Triarch Praetorian: [needs:keyword-trigger] ready once merged: lane enters ("enters from a graveyard"; its test must be kept to this creature alone)
     // Artificer Class: [needs:cost][needs:copy][needs:other] ready once merged: lane p4 (reveal until an artifact card); lanes D and C cover the discount and the token copy
     // Clan Crafter: [needs:other] ready once merged: lane p2 (an activated ability for commander creatures you own)
@@ -551,4 +610,271 @@ fn tomb_fortress_enters_tapped_and_works_at_sorcery_speed() {
         act(&mut g, Action::PassPriority);
     }
     assert!(!can(&g, Action::Activate(tomb, 0)), "only as a sorcery");
+}
+
+/// On to combat: seat 0's `c` attacks seat `q` alone and its attack triggers resolve, answered by `f`.
+/// With `random`, the next random number is `random.1` of `random.0`.
+fn attack(g: &mut Game, c: ObjId, q: usize, random: Option<(usize, usize)>, f: impl FnMut(&Game) -> Action) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::PassPriority);
+    }
+    let a = if g.multi_combat {
+        Action::AttackPlayer(c, q)
+    } else {
+        Action::Attack(c)
+    };
+    act(g, a);
+    if let Some((n, want)) = random {
+        let seed = (0..1_000_000u64).find(|&s| Rng::new(s).below(n) == want);
+        g.w3cg_seed(seed.expect("a seed"));
+    }
+    if matches!(g.pending, Pending::DeclareAttackers(_)) {
+        act(g, Action::FinishAttacks);
+    }
+    run(g, f);
+}
+
+#[test]
+fn zegana_draws_only_for_another_creature_with_a_plus_counter() {
+    for (case, draws) in [("plus", 1), ("stun", 0), ("theirs", 0), ("none", 0)] {
+        let mut g = game2();
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        match case {
+            "plus" => g.objects[bear.0 as usize].counters = 1,
+            "stun" => g.objects[bear.0 as usize].stun = 1,
+            "theirs" => g.objects[theirs.0 as usize].counters = 1,
+            _ => {}
+        }
+        let z = hand(&mut g, 0, "Zegana, Utopian Speaker");
+        act(&mut g, Action::Cast(z));
+        let before = g.players[0].hand.len();
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len() - before, draws, "{case}");
+        assert_eq!(g.keywords(bear).has(Keywords::TRAMPLE), case == "plus");
+        assert!(!g.keywords(theirs).has(Keywords::TRAMPLE), "yours only");
+        assert!(!g.keywords(z).has(Keywords::TRAMPLE));
+        act(&mut g, Action::Activate(z, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(z).counters, 4, "adapt 4");
+        assert!(g.keywords(z).has(Keywords::TRAMPLE));
+    }
+}
+
+#[test]
+fn alistair_makes_soldiers_and_may_pay_for_a_pump() {
+    for pays in [true, false] {
+        let mut g = game2();
+        let a = put(&mut g, 0, "Alistair, the Brigadier");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        put(&mut g, 1, "Sol Ring");
+        let bear = hand(&mut g, 0, "Grizzly Bears");
+        cast_with(&mut g, bear, first);
+        assert!(tokens(&g, 0, "Soldier").is_empty(), "not historic");
+        let ring = hand(&mut g, 0, "Sol Ring");
+        cast_with(&mut g, ring, first);
+        let soldiers = tokens(&g, 0, "Soldier");
+        assert_eq!(soldiers.len(), 1);
+        let s = soldiers[0];
+        assert_eq!((g.power(s), g.toughness(s)), (1, 1));
+        assert_eq!(g.colors_of(s), [true, false, false, false, false]);
+        attack(&mut g, a, 1, None, |g| {
+            assert!(can(g, Action::Yes) && can(g, Action::No));
+            if pays {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        });
+        // Alistair and your Sol Ring.
+        let x = if pays { 2 } else { 0 };
+        for (c, n) in [(a, 3), (bear, 2), (s, 1)] {
+            assert_eq!((g.power(c), g.toughness(c)), (n + x, n + x));
+        }
+        assert_eq!(g.power(theirs), 2, "creatures you control");
+        if pays {
+            turn_of(&mut g, 4, 1);
+            assert_eq!(g.power(bear), 2, "until end of turn");
+        }
+    }
+}
+
+#[test]
+fn cult_of_skaro_does_one_of_four_things_at_random() {
+    for mode in 0..4 {
+        let mut g = multi(4);
+        let c = put(&mut g, 0, "Cult of Skaro");
+        let memnite = put(&mut g, 0, "Memnite");
+        let others = [
+            put(&mut g, 0, "Grizzly Bears"),
+            put(&mut g, 0, "Sol Ring"),
+            put(&mut g, 2, "Memnite"),
+        ];
+        let cards = g.players[0].hand.len();
+        attack(&mut g, c, 2, Some((4, mode)), |g| {
+            panic!("nothing to choose: {:?}", g.legal_actions())
+        });
+        let one = i32::from(mode == 0);
+        assert_eq!((g.obj(c).counters, g.obj(memnite).counters), (one, one));
+        for x in others {
+            assert_eq!(g.obj(x).counters, 0, "each artifact creature you control");
+        }
+        assert_eq!(g.players[0].hand.len() - cards, if mode == 1 { 2 } else { 0 });
+        let daleks = tokens(&g, 0, "Dalek");
+        assert_eq!(daleks.len(), usize::from(mode == 2));
+        for d in daleks {
+            assert_eq!((g.power(d), g.toughness(d)), (3, 3));
+            assert_eq!(g.colors_of(d), [false, false, true, false, false]);
+            assert!(g.types_of(d).artifact && g.types_of(d).creature);
+            assert!(g.keywords(d).has(Keywords::MENACE));
+        }
+        let left = if mode == 3 { 36 } else { 40 };
+        assert_eq!(life(&g), [40, left, left, left]);
+    }
+}
+
+#[test]
+fn lavaclaw_reaches_gains_its_pump_with_its_creature_form() {
+    let mut g = game2();
+    let played = hand(&mut g, 0, "Lavaclaw Reaches");
+    act(&mut g, Action::PlayLand(played));
+    assert!(g.obj(played).tapped);
+    let l = put(&mut g, 0, "Lavaclaw Reaches");
+    let pump = |x| Action::ActivateX {
+        id: l,
+        n: 1,
+        victim: None,
+        x,
+    };
+    assert!(!can(&g, pump(1)), "not before it's a creature");
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    let t = g.types_of(l);
+    assert!(t.creature && t.land && !t.artifact);
+    assert!(g.has_subtype(l, "Elemental"));
+    assert_eq!(g.colors_of(l), [false, false, true, true, false]);
+    assert_eq!((g.power(l), g.toughness(l)), (2, 2));
+    act(&mut g, pump(3));
+    settle(&mut g);
+    assert_eq!((g.power(l), g.toughness(l)), (5, 2));
+    act(&mut g, pump(2));
+    settle(&mut g);
+    assert_eq!((g.power(l), g.toughness(l)), (7, 2));
+    turn_of(&mut g, 5, 0);
+    assert!(!g.types_of(l).creature && !can(&g, pump(1)), "until end of turn");
+}
+
+#[test]
+fn madame_vastra_lets_the_target_player_fetch_jenny_flint() {
+    let mut g = multi(4);
+    let jennys: Vec<ObjId> = (0..4)
+        .map(|p| g.add_card(p, cid("Jenny Flint"), Zone::Library))
+        .collect();
+    let v = hand(&mut g, 0, "Madame Vastra");
+    let mut asked = vec![];
+    cast_with(&mut g, v, |g| {
+        if let Pending::Decide(p) = g.pending {
+            asked.push(p);
+        }
+        let l = g.legal_actions();
+        [Action::Target(Target::Player(2)), Action::Pick(jennys[2])]
+            .into_iter()
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(asked, [2], "the target player searches");
+    for p in 0..4 {
+        let zone = if p == 2 { Zone::Hand } else { Zone::Library };
+        assert_eq!(g.obj(jennys[p]).zone, zone);
+    }
+}
+
+#[test]
+fn madame_vastra_must_be_blocked_and_leaves_clues() {
+    let mut g = multi(4);
+    let v = put(&mut g, 0, "Madame Vastra");
+    let bear = put(&mut g, 2, "Grizzly Bears");
+    attack(&mut g, v, 2, None, first);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(g.pending, Pending::DeclareBlockers(2));
+    assert!(!can(&g, Action::FinishBlocks), "must be blocked if able");
+    let block = first(&g);
+    act(&mut g, block);
+    if matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::FinishBlocks);
+    }
+    advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+    assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+    let made = |g: &Game| (tokens(g, 0, "Clue").len(), tokens(g, 0, "Food").len());
+    assert_eq!(made(&g), (1, 1));
+    let other = put(&mut g, 2, "Grizzly Bears");
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_with(&mut g, bolt, pick(vec![Target::Object(other)]));
+    assert_eq!(g.obj(other).zone, Zone::Graveyard);
+    assert_eq!(made(&g), (1, 1), "she didn't damage that one");
+}
+
+#[test]
+fn the_night_of_the_doctor_destroys_then_returns_a_legend() {
+    for (mode, keyword) in [
+        (0, Keywords::FIRST_STRIKE),
+        (1, Keywords::VIGILANCE),
+        (2, Keywords::LIFELINK),
+    ] {
+        let mut g = game2();
+        let mine = put(&mut g, 0, "Yargle, Glutton of Urborg");
+        let theirs = put(&mut g, 1, "Jenny Flint");
+        let bear = graveyard(&mut g, 0, "Grizzly Bears");
+        let jenny = graveyard(&mut g, 0, "Jenny Flint");
+        let saga = hand(&mut g, 0, "The Night of the Doctor");
+        cast_with(&mut g, saga, first);
+        assert_eq!(g.obj(mine).zone, Zone::Graveyard);
+        assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
+        advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+        assert_eq!((g.turn, g.active), (5, 0));
+        let offered = object_targets(&g);
+        assert!(offered.contains(&mine) && offered.contains(&jenny));
+        assert!(
+            !offered.contains(&bear) && !offered.contains(&theirs),
+            "a legendary creature card in your graveyard"
+        );
+        run(&mut g, |g| {
+            if matches!(g.pending, Pending::Decide(_)) {
+                assert_eq!(g.legal_actions(), [0, 1, 2].map(Action::Mode));
+                return Action::Mode(mode);
+            }
+            pick(vec![Target::Object(mine)])(g)
+        });
+        assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+        for k in [Keywords::FIRST_STRIKE, Keywords::VIGILANCE, Keywords::LIFELINK] {
+            assert_eq!(g.keywords(mine).has(k), k == keyword);
+        }
+        assert_eq!(g.obj(jenny).zone, Zone::Graveyard);
+        assert_eq!(g.obj(saga).zone, Zone::Graveyard, "after its last chapter");
+    }
+}
+
+#[test]
+fn the_third_doctor_makes_the_token_you_choose_and_counts_it() {
+    for (answers, name) in [
+        (vec![Action::Yes], "Clue"),
+        (vec![Action::No, Action::Yes], "Food"),
+        (vec![Action::No, Action::No], "Treasure"),
+    ] {
+        let mut g = game2();
+        put(&mut g, 0, "Alistair, the Brigadier");
+        put(&mut g, 0, "Sol Ring");
+        let c = hand(&mut g, 0, "The Third Doctor");
+        let mut left = answers.into_iter();
+        cast_with(&mut g, c, |_| left.next().expect("no more questions"));
+        assert_eq!(left.next(), None);
+        for kind in ["Clue", "Food", "Treasure"] {
+            assert_eq!(tokens(&g, 0, kind).len(), usize::from(kind == name));
+        }
+        // Alistair's Soldier (a historic spell) is a creature token, the Sol Ring no token.
+        assert_eq!(tokens(&g, 0, "Soldier").len(), 1);
+        assert_eq!((g.power(c), g.toughness(c)), (3, 3));
+    }
 }
