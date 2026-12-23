@@ -948,3 +948,25 @@ fn notion_thieves_and_doubled_draws_with_dredge_come_to_an_end() {
     let more: Vec<usize> = (0..4).map(|p| g.players[p].hand.len() - before[p]).collect();
     assert_eq!((asked, more), (3, vec![0, 0, 2, 0]));
 }
+
+#[test]
+fn two_different_draw_doublers_make_four_draws_of_one() {
+    for n in [2, 4] {
+        for dredge_card in [false, true] {
+            let mut g = multi(n);
+            for doubler in DRAW_DOUBLERS {
+                supported(doubler);
+                put(&mut g, 0, doubler);
+            }
+            if dredge_card {
+                graveyard(&mut g, 0, "Life from the Loam");
+            }
+            // With a dredge card: asked for the draw, its two, and their four (CR 614.5).
+            let got = draw_with(&mut g, "Elvish Visionary", |_| None);
+            assert_eq!(got, (if dredge_card { 7 } else { 0 }, 4, 4));
+            // Another effect's draws later the same turn are doubled anew.
+            let got = draw_with(&mut g, "Night's Whisper", |_| None);
+            assert_eq!(got, (if dredge_card { 14 } else { 0 }, 8, 8));
+        }
+    }
+}

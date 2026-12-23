@@ -28,14 +28,17 @@ pub struct T9State {
     pub no_defer: u32,
     /// Lane bugs2: beside `deferred`, what has already replaced each queued draw.
     pub w4bugs2_marks: VecDeque<W4Bugs2DrawMark>,
+    /// Lane bugs2: the permanents (with their zone-change count) that have doubled the draw
+    /// happening now: Alhammarret's Archive, Teferi's Ageless Insight.
+    pub w4bugs2_doubled_by: Vec<(ObjId, u32)>,
 }
 
 /// Lane bugs2: the replacement effects that already applied to one queued draw, so they don't
 /// apply to it again when it happens (CR 614.5).
 #[derive(Clone, Debug, Default)]
 pub struct W4Bugs2DrawMark {
-    /// Alhammarret's Archive or Teferi's Ageless Insight (`Game::draw_replacing`).
-    pub doubled: bool,
+    /// Alhammarret's Archive and Teferi's Ageless Insight (`T9State::w4bugs2_doubled_by`).
+    pub doubled_by: Vec<(ObjId, u32)>,
     /// The players whose Notion Thief did (`lp_c.thief_chain`).
     pub thief_chain: Vec<PlayerId>,
 }
@@ -78,10 +81,10 @@ impl Game {
             return false;
         }
         let mark = W4Bugs2DrawMark {
-            doubled: self.draw_replacing,
+            doubled_by: self.t9.w4bugs2_doubled_by.clone(),
             thief_chain: self.lp_c.thief_chain.clone(),
         };
-        if mark.doubled {
+        if !mark.doubled_by.is_empty() {
             // The two draws one became happen before the draws that waited behind it (CR 121.2).
             self.t9.deferred.push_front(p);
             self.t9.w4bugs2_marks.push_front(mark);
@@ -95,7 +98,7 @@ impl Game {
     /// Lane bugs2: the draw that's about to happen, or that a decision is pending for, has been
     /// replaced by what `mark` says. The default when it's done.
     pub(super) fn w4bugs2_mark_draw(&mut self, mark: W4Bugs2DrawMark) {
-        self.draw_replacing = mark.doubled;
+        self.t9.w4bugs2_doubled_by = mark.doubled_by;
         self.lp_c.thief_chain = mark.thief_chain;
     }
 

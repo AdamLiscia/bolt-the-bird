@@ -2982,8 +2982,6 @@ pub struct Game {
     pub investigated_turn: Seats<(u32, u32)>,
     /// The draw-step draw is happening (Alhammarret's Archive doesn't replace it).
     pub in_draw_step_draw: bool,
-    /// A replacement is drawing or making tokens now, so it doesn't apply to its own result.
-    pub draw_replacing: bool,
     pub token_replacing: bool,
     /// Words of War: the next draw this turn deals damage instead: (player, source, target, damage,
     /// turn).
@@ -3840,7 +3838,6 @@ impl Game {
             tokens_doubled_turn: [0; MAX_SEATS],
             investigated_turn: [(0, 0); MAX_SEATS],
             in_draw_step_draw: false,
-            draw_replacing: false,
             token_replacing: false,
             draw_damage_shields: Vec::new(),
             flash_casts: Vec::new(),
@@ -10329,16 +10326,18 @@ impl Game {
             return;
         }
         // Alhammarret's Archive, Teferi's Ageless Insight: two instead, except the draw step's first.
-        if !self.in_draw_step_draw
-            && !self.draw_replacing
-            && self
-                .permanents(p)
-                .any(|x| self.def_of(x).extra_draws_doubled && !self.lost_abilities(x))
-        {
-            self.draw_replacing = true;
+        // Each of them applies once to a draw and what it becomes (CR 614.5): with both, four.
+        let doubler = self.permanents(p).find(|&x| {
+            self.def_of(x).extra_draws_doubled
+                && !self.t9.w4bugs2_doubled_by.contains(&(x, self.obj(x).zcc))
+                && !self.lost_abilities(x)
+        });
+        if let Some(x) = doubler.filter(|_| !self.in_draw_step_draw) {
+            let zcc = self.obj(x).zcc;
+            self.t9.w4bugs2_doubled_by.push((x, zcc));
             self.draw(p);
             self.draw(p);
-            self.draw_replacing = false;
+            self.t9.w4bugs2_doubled_by.pop();
             return;
         }
         match self.players[p].library.last().copied() {
@@ -22056,7 +22055,13 @@ impl Game {
         let mut draws = vec![(player, left - 1)];
         draws.extend(more);
         draws.retain(|e| e.1 > 0);
-        if self.resolving.is_some() && self.t9.w4bugs2_marks.front().is_some_and(|m| m.doubled) {
+        if self.resolving.is_some()
+            && self
+                .t9
+                .w4bugs2_marks
+                .front()
+                .is_some_and(|m| !m.doubled_by.is_empty())
+        {
             // It became two draws, which wait (Alhammarret's Archive): the rest comes after them.
             for (p, n) in std::mem::take(&mut draws) {
                 for _ in 0..n {
