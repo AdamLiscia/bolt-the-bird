@@ -246,3 +246,6 @@ Seshiro the Anointed	BUGS: triggers for each Snake that hits
 Imprisoned in the Moon	BUGS: a creature that stops being one leaves combat
 Song of the Dryads	BUGS: a creature that stops being one leaves combat
 Zoetic Cavern	BUGS: a creature that stops being one leaves combat
+
+# A card exiled face down is no instant or sorcery card.
+Crackling Drake	BUGS: does not count cards exiled face down
