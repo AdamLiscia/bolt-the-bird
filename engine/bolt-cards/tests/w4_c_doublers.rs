@@ -1080,6 +1080,48 @@ fn a_counter_of_a_chosen_kind() {
     });
 }
 
+#[test]
+fn a_dead_creatures_counters_are_put_on_another() {
+    check(3, |g| {
+        let host = put(g, 0, "Host of the Hereafter");
+        let bear = put(g, 0, "Grizzly Bears");
+        g.objects[host.0 as usize].stun = 3;
+        zap(g, "Murder", host, pick(vec![obj(bear)]));
+        assert_eq!(g.obj(host).zone, Zone::Graveyard);
+        g.obj(bear).stun
+    });
+}
+
+#[test]
+fn a_copied_planeswalker_enters_with_its_loyalty() {
+    check(4, |g| {
+        let q = across(g);
+        let theirs = put(g, q, "Ajani, Caller of the Pride");
+        g.objects[theirs.0 as usize].loyalty = 4;
+        let copy = cast(g, "Clever Impersonator", say(Action::Pick(theirs)));
+        assert_eq!(g.def_of(copy).name, "Ajani, Caller of the Pride");
+        g.obj(copy).loyalty
+    });
+}
+
+#[test]
+fn half_of_one_keyword_counter_is_none() {
+    // A creature has a keyword counter or not: two of them show no more than one.
+    check_at(
+        |_| 0,
+        How::Effect,
+        |f| f(1).min(1),
+        |g| {
+            let hexavus = put(g, 0, "Hexavus");
+            let bear = put(g, 0, "Grizzly Bears");
+            plus(g, hexavus, 6);
+            activate(g, hexavus, 0, pick(vec![obj(bear)]));
+            assert_eq!(g.obj(hexavus).counters, 5, "the cost was paid");
+            g.keywords(bear).has(Keywords::FLYING) as i32
+        },
+    );
+}
+
 // ---- lore counters ----
 
 const SAGA: &str = "Oath of Eorl";
@@ -1386,6 +1428,55 @@ fn counters_on_a_player_are_not_doubled_by_doubling_season() {
     for (name, n, place) in places {
         println!("{name}");
         check_at(|_| 0, How::Cost, move |f| f(n), place);
+    }
+}
+
+#[test]
+fn rotpriests_additional_poison_counter() {
+    // Two events: toxic 1, and Necrogen Rotpriest's trigger.
+    check_at(
+        |_| 0,
+        How::Cost,
+        |f| f(1) + f(1),
+        |g| {
+            put(g, 0, "Necrogen Rotpriest");
+            let toxic = put(g, 0, "Bilious Skulldweller");
+            combat(g, &[(toxic, 1)], first);
+            g.players[1].poison
+        },
+    );
+}
+
+#[test]
+fn vraska_gives_the_difference_to_nine() {
+    // "They get a number of poison counters equal to the difference": seven here. Twice that is lethal.
+    for seats in [2, 4] {
+        for c in &CASES {
+            let label = format!("{seats} seats, {}", c.label);
+            let mut g = multi(seats);
+            for name in c.mine {
+                put(&mut g, 0, name);
+            }
+            for name in c.theirs {
+                put(&mut g, seats / 2, name);
+            }
+            let vraska = put(&mut g, 0, "Vraska, Betrayal's Sting");
+            g.objects[vraska.0 as usize].loyalty = 10;
+            g.players[1].poison = 2;
+            act(&mut g, Action::Loyalty(vraska, 2));
+            act(&mut g, Action::Target(Target::Player(1)));
+            let mut guard = 0;
+            while !g.is_over() && !g.has_left(1) && !g.items.is_empty() {
+                guard += 1;
+                assert!(guard < 100, "{label}: stuck at {:?}", g.pending);
+                act(&mut g, Action::PassPriority);
+            }
+            let total = 2 + (c.cost)(7);
+            assert_eq!(g.is_over() || g.has_left(1), total >= 10, "{label}");
+            if total < 10 {
+                assert_eq!(g.players[1].poison, total, "{label}");
+            }
+        }
     }
 }
 
