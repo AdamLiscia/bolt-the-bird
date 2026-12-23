@@ -2379,3 +2379,36 @@ fn a_countered_spells_controller_gets_the_treasures() {
         assert_eq!(tokens(&g, 0, "Treasure").len(), 0, "its owner");
     }
 }
+
+// ---------------------------------------------------------------- Waste Not
+
+/// The black mana and Zombies Waste Not gives seat 0 when seat `attacked(n)` discards `card`, and
+/// the cards seat 0 draws from it.
+fn waste_not(n: usize, card: &str) -> (usize, usize, usize) {
+    let q = attacked(n);
+    let mut g = multi(n);
+    put(&mut g, 0, "Waste Not");
+    let magus = put(&mut g, 0, "Magus of the Wheel");
+    for p in 0..n {
+        g.players[p].hand.clear();
+    }
+    let c = hand(&mut g, q, card);
+    act(&mut g, Action::Activate(magus, 0));
+    while !g.items.is_empty() && g.obj(c).zone == Zone::Hand {
+        act(&mut g, Action::PassPriority);
+    }
+    let before = g.players[0].hand.len();
+    settle(&mut g);
+    let zombies = tokens(&g, 0, "Zombie").len();
+    (g.players[0].pool.len(), zombies, g.players[0].hand.len() - before)
+}
+
+#[test]
+fn waste_not_sees_a_land_creature_card_as_both() {
+    for n in [2, 4] {
+        assert_eq!(waste_not(n, "Forest"), (2, 0, 0));
+        assert_eq!(waste_not(n, "Grizzly Bears"), (0, 1, 0));
+        assert_eq!(waste_not(n, "Murder"), (0, 0, 1));
+        assert_eq!(waste_not(n, "Dryad Arbor"), (2, 1, 0), "a land creature card");
+    }
+}
