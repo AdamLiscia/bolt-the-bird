@@ -868,6 +868,41 @@ fn baral_and_kari_zev_with_no_lesser_spell_make_ragavan_on_any_turn() {
     }
 }
 
+/// The half being cast is what's compared (CR 716.3a): Profane Insight, a {2}{B} instant, not the creature
+/// card it's on.
+#[test]
+fn a_free_spell_from_hand_may_be_an_adventure() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Baral and Kari Zev");
+        let knight = hand(&mut g, 0, "Foulmire Knight // Profane Insight");
+        let drain = hand(&mut g, 0, "Exsanguinate"); // {X}{B}{B} sorcery
+        let hold = g.clone();
+        act(&mut g, Action::CastX(drain, 2)); // 4, but a sorcery
+        run(&mut g, first);
+        assert_eq!(
+            tokens(&g, 0, "First Mate Ragavan").len(),
+            1,
+            "no shared card type"
+        );
+
+        let mut g = hold;
+        let reinterpret = hand(&mut g, 0, "Reinterpret"); // {2}{U}{R} instant, 4
+        act(&mut g, Action::CastX(drain, 1));
+        // The trigger for the sorcery first: nothing to cast with it.
+        while tokens(&g, 0, "First Mate Ragavan").is_empty() {
+            act(&mut g, Action::PassPriority);
+        }
+        act(&mut g, Action::Cast(reinterpret)); // counters mana value 3
+        to_window(&mut g, vec![Target::Object(drain)]);
+        assert!(can(&g, Action::Cast(knight)) && can(&g, Action::CastOmen(knight)));
+        let lands = tapped_lands(&g, 0);
+        act(&mut g, Action::CastOmen(knight));
+        settle(&mut g);
+        assert_eq!((zone(&g, knight), tapped_lands(&g, 0)), (Zone::Exile, lands));
+    }
+}
+
 /// A lane card far from play turns the hooks on; the same game offers the same choices without it.
 #[test]
 fn games_without_these_cards_stay_the_same() {

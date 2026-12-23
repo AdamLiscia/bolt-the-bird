@@ -17,7 +17,7 @@
 //! A card cast free from a hidden zone is offered only to the player who may cast it; what the bots'
 //! search knows of it is lane hidden's (`Game::w4bugs_known_free_casts`).
 
-use super::w3c_e::{W3cEPlay, W3cEUntil};
+use super::w3c_e::{W3cECards, W3cEPlay, W3cEUntil};
 use super::*;
 
 /// A card's pieces of this lane ([`crate::card::ManaExt::w4c_permit`]).
@@ -151,8 +151,9 @@ impl Game {
                 // Also cast if the spell can't be countered: its mana value as it was on the stack.
                 let most = self.w4permit_stack_mv(spell);
                 self.run_effect(item, legal, Effect::Counter(slot));
-                let mut cards = self.w4permit_spells_in_hand(p);
-                cards.retain(|&c| self.def_of(c).cost.mana_value() <= most);
+                let limit = FreeLimit::new(most, W3cECards::Any);
+                let cards = self.w4permit_castable_in_hand(p, limit);
+                self.w4fc_allow(&cards, limit);
                 self.w4permit_open(p, cards, false, None);
             }
             W4cPermitEffect::CastOneOfXChosenFromHand { slot } => {
@@ -169,7 +170,8 @@ impl Game {
             }
             W4cPermitEffect::CastCommanderFree => {
                 let mine = |&c: &ObjId| self.obj(c).owner == p && self.is_commander(c);
-                let cards = self.command.iter().copied().filter(mine).collect();
+                let cards: Vec<ObjId> = self.command.iter().copied().filter(mine).collect();
+                self.w4fc_allow(&cards, FreeLimit::ANY);
                 self.w4permit_open(p, cards, true, None);
             }
             W4cPermitEffect::CastSourceAsAdventure => {
@@ -186,11 +188,27 @@ impl Game {
                 }
             }
             W4cPermitEffect::CastSharingTypeOrToken { .. } => {
-                let mut cards = self.w4permit_spells_in_hand(p);
-                cards.retain(|&c| {
-                    let d = self.def_of(c);
-                    (d.cost.mana_value() as i32) < item.amount && type_bits(d.types) & item.x != 0
+                // A card type of an instant or sorcery spell, on the half or face being cast.
+                let shares = |t: Types| type_bits(t) & item.x != 0;
+                let instant = shares(Types {
+                    instant: true,
+                    ..Types::default()
                 });
+                let sorcery = shares(Types {
+                    sorcery: true,
+                    ..Types::default()
+                });
+                let what = match (instant, sorcery) {
+                    (true, true) => W3cECards::InstantOrSorcery,
+                    (true, false) => W3cECards::Instant,
+                    _ => W3cECards::Sorcery,
+                };
+                let limit = FreeLimit::new((item.amount - 1).max(0) as u32, what);
+                let mut cards = self.w4permit_castable_in_hand(p, limit);
+                if item.amount <= 0 {
+                    cards.clear(); // no mana value is less than 0
+                }
+                self.w4fc_allow(&cards, limit);
                 if cards.is_empty() {
                     self.w4permit_otherwise(item);
                 } else {
@@ -251,9 +269,10 @@ impl Game {
 
     // ----- Casts during a resolution -----
 
-    fn w4permit_spells_in_hand(&self, p: PlayerId) -> Vec<ObjId> {
-        let spell = |&c: &ObjId| !self.def_of(c).types.land;
-        self.players[p].hand.iter().copied().filter(spell).collect()
+    /// The cards in `p`'s hand with a half or face within `limit`.
+    fn w4permit_castable_in_hand(&self, p: PlayerId, limit: FreeLimit) -> Vec<ObjId> {
+        let fits = |&c: &ObjId| self.w4fc_any(c, limit);
+        self.players[p].hand.iter().copied().filter(fits).collect()
     }
 
     /// The mana value of a spell on the stack, its X counted (CR 202.3e); a face-down one's is 0.
@@ -291,7 +310,8 @@ impl Game {
                 }
             }
             let mut cards = s.chosen;
-            cards.retain(|&c| !self.def_of(c).types.land);
+            cards.retain(|&c| self.w4fc_any(c, FreeLimit::ANY));
+            self.w4fc_allow(&cards, FreeLimit::ANY);
             return self.w4permit_open(s.caster, cards, false, None);
         }
         let (player, source) = (s.player, s.source);

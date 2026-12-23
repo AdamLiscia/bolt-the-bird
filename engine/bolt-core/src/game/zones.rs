@@ -440,9 +440,12 @@ impl Game {
         let Some(b) = d.back.as_ref() else {
             return false;
         };
+        // Without paying: from another zone too, by a free permission, or with Omniscience.
+        let permitted = self.w4fc_ok(c, FreeFace::Back); // game/w4c_freecast.rs
+        let free = || permitted || self.w4fc_back_free_from_hand(p, c);
         d.modal_back
             && d.modes.is_empty()
-            && self.obj(c).zone == Zone::Hand
+            && (self.obj(c).zone == Zone::Hand || permitted)
             && !self.obj(c).transformed
             && !b.types.land
             && (b.types.is_permanent() || b.spell.is_some()) // Explore the Vastlands: a sorcery back
@@ -451,14 +454,21 @@ impl Game {
             && (timing_ok || b.keywords.has(Keywords::FLASH) || b.types.instant)
             && !self.cant_cast_now(p)
             && !(self.lppb.lock_seen && self.lppb_spell_locked_as(p, b.types.creature)) // Deafening Silence
-            && self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
+            && (if free() {
+                self.w4fc_back_free(p, c)
+            } else {
+                self.can_pay_for(p, &b.cost, None, PayFor::Spell(c))
+            })
     }
 
-    /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand
-    /// whose front has no modes.
+    /// `Action::CastModal(c, 1)` means "cast its back face" for a modal double-faced card in hand,
+    /// or cast without paying from elsewhere, whose front has no modes.
     pub(super) fn casts_back_face(&self, c: ObjId) -> bool {
         let d = &self.defs[self.obj(c).def];
-        d.modal_back && d.modes.is_empty() && self.obj(c).zone == Zone::Hand && d.back.is_some()
+        d.modal_back
+            && d.modes.is_empty()
+            && d.back.is_some()
+            && (self.obj(c).zone == Zone::Hand || self.w4fc_ok(c, FreeFace::Back))
     }
 
     /// The creatures `p` controls that the Aura `aura` could be moved onto (Breath of Fury).
@@ -1287,6 +1297,7 @@ impl Game {
             self.ask(p, Decision::MayPutExiledLandOntoBattlefield { card: c });
         } else {
             self.obj_mut(c).cast_free = true;
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             self.free_casts.push(c);
             self.free_caster = p;
         }
@@ -1367,6 +1378,7 @@ impl Game {
         }
         for c in cards {
             self.obj_mut(c).cast_free = true;
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             self.free_casts.push(c);
         }
         self.free_casts_one = true;
@@ -1414,6 +1426,7 @@ impl Game {
         }
         for c in cards {
             self.obj_mut(c).cast_free = true;
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             self.free_casts.push(c);
         }
         self.free_casts_max = max;
@@ -1485,6 +1498,7 @@ impl Game {
             self.obj_mut(c).cast_free = true;
             self.free_casts.push(c);
         }
+        self.w4fc_allow(&self.free_casts.clone(), FreeLimit::ANY);
         self.free_casts_one = true;
         self.free_casts_lands = true; // "play one of them": a land as a land play
         self.free_caster = p;
@@ -1676,6 +1690,7 @@ impl Game {
         };
         if self.def_of(c).types.creature && self.shares_creature_type_with_yours(p, c) {
             self.obj_mut(c).cast_free = true;
+            self.w4fc_allow(&[c], FreeLimit::ANY);
             self.free_casts.push(c);
             self.free_caster = p;
             self.free_casts_one = true;

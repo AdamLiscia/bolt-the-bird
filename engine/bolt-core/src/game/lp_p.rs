@@ -124,6 +124,7 @@ impl Game {
                 let zcc = self.obj(c).zcc;
                 self.lpp.exile_casts.push((c, zcc));
                 self.obj_mut(c).cast_free = true;
+                self.w4fc_allow(&[c], FreeLimit::ANY);
                 self.free_casts.push(c);
                 self.free_caster = p;
                 self.free_casts_one = true; // "up to one", and it may stay in the graveyard

@@ -315,6 +315,7 @@ impl Game {
                     // A one-card free-cast window that reaches graveyards (`free_casts_one`);
                     // "you may": pass to decline.
                     self.obj_mut(c).cast_free = true;
+                    self.w4fc_allow(&[c], FreeLimit::ANY);
                     self.free_casts.push(c);
                     self.free_casts_one = true;
                     self.free_caster = p;

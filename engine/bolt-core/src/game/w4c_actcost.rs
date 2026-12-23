@@ -1252,6 +1252,7 @@ impl Game {
             W4cActcostEffect::CastFoundFromLibraryFree => {
                 if let Some(c) = self.lppa.found.take() {
                     self.obj_mut(c).cast_free = true;
+                    self.w4fc_allow(&[c], FreeLimit::ANY); // "that card" (game/w4c_freecast.rs)
                     self.free_casts.push(c);
                     self.free_caster = p;
                     self.free_casts_one = true;

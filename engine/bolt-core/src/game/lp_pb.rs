@@ -924,6 +924,7 @@ impl Game {
                     let o = self.obj_mut(copy);
                     o.card_copy = true;
                     o.cast_free = true;
+                    self.w4fc_allow(&[copy], FreeLimit::ANY);
                     self.free_casts.push(copy);
                     self.free_caster = p;
                 }

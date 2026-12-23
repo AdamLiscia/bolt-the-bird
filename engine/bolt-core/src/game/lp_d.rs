@@ -120,6 +120,7 @@ impl Game {
                         self.move_to(c, Zone::Exile);
                         if !self.types_of(c).land {
                             self.obj_mut(c).cast_free = true;
+                            self.w4fc_allow(&[c], FreeLimit::ANY);
                             self.free_casts.push(c);
                             self.free_caster = p;
                             break;
@@ -158,6 +159,7 @@ impl Game {
                 for _ in 0..n {
                     if let Some(&c) = self.players[p].library.last() {
                         self.move_to(c, Zone::Exile);
+                        self.w4fc_allow(&[c], FreeLimit::ANY);
                         let o = self.obj_mut(c);
                         o.playable = Some((p, until));
                         o.cast_free = free;
