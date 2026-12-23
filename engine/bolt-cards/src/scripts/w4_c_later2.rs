@@ -4,8 +4,8 @@
 
 use super::*;
 use bolt_core::{
-    LpNEffect, LpPdCheck, LpPdSlot, T8Effect, W4cAtktrigAfter, W4cAtktrigEffect, W4cAtktrigWhen, W4cDelayBy,
-    W4cDelayEffect, W4cDelayTo, W4cDelayUntil, W4cDelayWhen, W4cL2Effect, W4cTargetsDivide, W4cTargetsRule,
+    LpNEffect, LpPdCheck, LpPdSlot, T8Effect, W4cAtktrigEffect, W4cAtktrigWhen, W4cDelayBy, W4cDelayEffect,
+    W4cDelayTo, W4cDelayUntil, W4cDelayWhen, W4cL2Effect, W4cTargetsDivide, W4cTargetsRule,
 };
 
 /// A lane delay effect: every card here uses one, which turns the hooks on.
