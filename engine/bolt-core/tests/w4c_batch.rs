@@ -236,6 +236,18 @@ fn fight(g: &mut Game, attacks: &[(ObjId, usize)], blocks: &[(ObjId, ObjId)]) ->
     seen
 }
 
+/// Plays on, without attacks, to player 0's first main phase of a later turn.
+fn next_main1(g: &mut Game) {
+    let turn = g.turn;
+    let there = |g: &Game| {
+        g.turn > turn && g.active == 0 && g.step == Step::Main1 && g.pending == Pending::Priority(0)
+    };
+    while !there(g) {
+        let a = step(g);
+        act(g, a);
+    }
+}
+
 /// (player it's about, amount) of each of `w`'s triggers among `seen`.
 fn about(seen: &[StackItem], w: ObjId) -> Vec<(Option<usize>, i32)> {
     let mut v: Vec<_> = seen
@@ -541,11 +553,7 @@ fn activate_only_if_an_opponent_was_hit_by_a_legendary_creature_this_turn() {
         fight(&mut g, &[(bear, far)], &[]);
         assert!(!can(&g), "the Bear isn't legendary");
         let turn = g.turn;
-        while !(g.turn > turn && (g.active, g.step) == (0, Step::Main1) && g.pending == Pending::Priority(0))
-        {
-            let a = step(&g);
-            act(&mut g, a);
-        }
+        next_main1(&mut g);
         fight(&mut g, &[(legend, far)], &[]);
         assert!(can(&g));
         // Not next turn, and it wasn't seat 1's opponents who were hit (at two seats).
@@ -708,11 +716,7 @@ fn each_opponent_a_named_creature_hit_this_game_loses_the_life_you_gained() {
         [38, 38, 38],
         "no life gained yet"
     );
-    let turn = g.turn;
-    while !(g.turn == turn + 4 && g.step == Step::Main1 && g.pending == Pending::Priority(0)) {
-        let a = step(&g);
-        act(&mut g, a);
-    }
+    next_main1(&mut g);
     g.life_gained_this_turn[0] = 3;
     // The Bear hits seat 1 again; the hits on seats 2 and 3 were a turn cycle ago.
     fight(&mut g, &[(bear, 1)], &[]);

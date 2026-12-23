@@ -445,7 +445,7 @@ impl Game {
         }
         for (x, n, w) in watchers {
             let you = self.obj(x).controller;
-            if w.while_monarch && !self.monarch.is_some_and(|(m, _)| m == you) {
+            if w.while_monarch && self.monarch.is_none_or(|(m, _)| m != you) {
                 continue;
             }
             let of_group: Vec<Hit> = hits
