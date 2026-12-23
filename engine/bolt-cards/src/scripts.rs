@@ -2018,6 +2018,11 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    "the_tiger_god",                   // White Tiger, Ava Ayala
+    "robot_villain_2_2_artifact",      // Ultron Drone, Age of Ultron
+    "leviathan_6_5_blue_hexproof",     // Atlantis Attacks
+    "ninja_turtle_spirit_1_1_white",   // The Last Ronin's Technique
+    "ox_2_4_white",                    // Transmogrifying Wand
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3861,6 +3866,53 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::FLYING,
             [false, false, true, false, false],
         )),
+        // White Tiger, Ava Ayala: 'The Tiger God, a legendary 4/4 green Cat God creature token with "The Tiger God can't be blocked by more than one creature."'
+        "the_tiger_god" => {
+            let mut t = token(
+                "The Tiger God",
+                "Cat God",
+                4,
+                4,
+                Keywords::NONE,
+                [false, false, false, false, true],
+            );
+            t.types.legendary = true;
+            t.zones.lph_max_one_blocker = true; // as Hungering Hydra
+            Some(t)
+        }
+        // Ultron Drone, Age of Ultron: "a 2/2 colorless Robot Villain artifact creature token"
+        "robot_villain_2_2_artifact" => {
+            let mut t = token("Robot Villain", "Robot Villain", 2, 2, Keywords::NONE, [false; 5]);
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Atlantis Attacks: "a 6/5 blue Leviathan creature token with hexproof"
+        "leviathan_6_5_blue_hexproof" => Some(token(
+            "Leviathan",
+            "Leviathan",
+            6,
+            5,
+            Keywords::HEXPROOF,
+            [false, true, false, false, false],
+        )),
+        // The Last Ronin's Technique: "three 1/1 white Ninja Turtle Spirit creature tokens"
+        "ninja_turtle_spirit_1_1_white" => Some(token(
+            "Ninja Turtle Spirit",
+            "Ninja Turtle Spirit",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
+        // Transmogrifying Wand: "a 2/4 white Ox creature token"
+        "ox_2_4_white" => Some(token(
+            "Ox",
+            "Ox",
+            2,
+            4,
+            Keywords::NONE,
+            [true, false, false, false, false],
+        )),
         _ => None,
     }
 }
@@ -4488,6 +4540,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_f::script(name))
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
+        .or_else(|| w3_tok5::script(name))
         .or_else(|| w3_c_j::script(name))
 }
 
@@ -4914,6 +4967,8 @@ mod w3_c_g;
 pub use w3_c_g::W3_C_G_SCRIPTED;
 mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
+mod w3_tok5;
+pub use w3_tok5::W3_TOK5_SCRIPTED;
 mod w3_c_j;
 pub use w3_c_j::W3_C_J_SCRIPTED;
 
@@ -8786,6 +8841,7 @@ mod one_script_per_card {
             ("w3_c_f", W3_C_F_SCRIPTED),
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
+            ("w3_tok5", W3_TOK5_SCRIPTED),
             ("w3_c_j", W3_C_J_SCRIPTED),
         ]
     }
