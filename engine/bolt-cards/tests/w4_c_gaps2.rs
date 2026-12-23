@@ -838,6 +838,38 @@ fn ravenous_slimes_controller_puts_its_counters() {
     }
 }
 
+/// "Equal to that creature's power": as it last existed, with everything that leaves at the same time
+/// still there (CR 608.2h). Crusader of Odric's power is the number of creatures its controller has.
+#[test]
+fn ravenous_slime_counts_what_leaves_together_by_its_last_power() {
+    for card in ["Plague Wind", "Crusader of Odric"] {
+        supported(card);
+    }
+    for n in [2, 4] {
+        for first in [true, false] {
+            let q = seat(n);
+            let mut g = multi(n);
+            let slime = put(&mut g, 0, "Ravenous Slime");
+            if first {
+                put(&mut g, q, "Crusader of Odric");
+            }
+            put(&mut g, q, BEARS);
+            put(&mut g, q, BEARS);
+            if !first {
+                put(&mut g, q, "Crusader of Odric");
+            }
+            let c = hand(&mut g, 0, "Plague Wind");
+            cast_with(&mut g, c, |g| g.legal_actions()[0]);
+            assert_eq!(g.permanents(q).filter(|&x| g.types_of(x).creature).count(), 0);
+            assert_eq!(
+                g.obj(slime).counters,
+                3 + 2 + 2,
+                "{n} seats, Crusader first: {first}"
+            );
+        }
+    }
+}
+
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
 /// in content and order, and every outcome is the same.
 fn same_with_hooks_on(n: usize, seed: u64, cards: &[&str]) {
