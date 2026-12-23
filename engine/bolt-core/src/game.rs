@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane becomes2: new types, colors and base power and toughness (game/w4c_becomes2.rs).
+pub mod w4c_becomes2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -3638,6 +3640,8 @@ pub struct Game {
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
     pub w3cc: w3c_c::W3cCState,
+    /// Push 4 core, lane becomes2 (game/w4c_becomes2.rs).
+    pub w4c_becomes2: w4c_becomes2::W4cBecomes2State,
     /// Push 3 core, lane E: game/w3c_e.rs. Untouched in games without its cards.
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
@@ -4155,6 +4159,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4c_becomes2: w4c_becomes2::W4cBecomes2State::default(),
         }
     }
 
@@ -4362,6 +4367,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_becomes2_note_def(def); // game/w4c_becomes2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4848,6 +4854,9 @@ impl Game {
 
     /// Kormus Bell: "All Swamps are 1/1 black creatures that are still lands."
     fn with_kormus_bell(&self, id: ObjId, mut t: Types) -> Types {
+        if self.w4c_becomes2.on {
+            t = self.w4c_becomes2_types(id, t); // game/w4c_becomes2.rs
+        }
         if t.land
             && !t.creature
             && self.obj(id).zone == Zone::Battlefield
@@ -5056,6 +5065,11 @@ impl Game {
             (true, Some((_, _, _, c))) => c, // prototype (CR 702.160)
             _ => printed,
         };
+        let printed = if self.w4c_becomes2.on {
+            self.w4c_becomes2_colors(id, printed) // game/w4c_becomes2.rs
+        } else {
+            printed
+        };
         // A resolved effect's colors (a manland's), else Kormus Bell's black; an Aura's set colors
         // come after.
         let printed = match self.type_changes(id).filter_map(|c| c.colors).last() {
@@ -5174,6 +5188,11 @@ impl Game {
     /// out static abilities, so they don't depend on each other).
     fn has_base_subtype(&self, id: ObjId, s: &str) -> bool {
         let o = self.obj(id);
+        if self.w4c_becomes2.on {
+            if let Some(has) = self.w4c_becomes2_subtype(id, s) {
+                return has; // game/w4c_becomes2.rs
+            }
+        }
         // Roaming Throne: "This creature is the chosen type in addition to its other types."
         if o.zone == Zone::Battlefield
             && self.def_of(id).doubles_chosen_type_triggers
@@ -5264,6 +5283,11 @@ impl Game {
             }
             if creature_type {
                 return false;
+            }
+        }
+        if self.w4c_becomes2.on {
+            if let Some(has) = self.w4c_becomes2_subtype(id, s) {
+                return has; // game/w4c_becomes2.rs
             }
         }
         if creature_type {
@@ -5864,6 +5888,11 @@ impl Game {
         } else {
             k
         }; // Blast-Furnace Hellkite
+        let k = if self.w4c_becomes2.on {
+            self.w4c_becomes2_keywords(id, k)
+        } else {
+            k
+        }; // game/w4c_becomes2.rs
         let o = self.obj(id);
         if o.suspend_haste && o.zone == Zone::Battlefield {
             return k.with(Keywords::HASTE);
@@ -6615,6 +6644,11 @@ impl Game {
         if let Some(pt) = self.w3ca_cda(id) {
             return pt; // `*` (game/w3c_a.rs)
         }
+        if self.w4c_becomes2.on {
+            if let Some(pt) = self.w4c_becomes2_base_pt(id) {
+                return pt; // Duplicant (game/w4c_becomes2.rs)
+            }
+        }
         (1..=o.stage as usize)
             .rev()
             .find_map(|s| d.stages[s - 1].base_pt)
@@ -6645,6 +6679,7 @@ impl Game {
             + self.lpv_power_bonus(id) as i64 // Nighthawk Scavenger (lane V)
             + if self.grpd.on { self.grpd_power_bonus(id) as i64 } else { 0 } // Rising of the Day (game/gr_pd.rs)
             + if self.grpc.on { self.grpc11_power_bonus(id) as i64 } else { 0 } // Rielle
+            + if self.w4c_becomes2.on { self.w4c_becomes2_bonus(id) as i64 } else { 0 } // Don Andres (game/w4c_becomes2.rs)
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
@@ -6681,6 +6716,7 @@ impl Game {
             + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
             + self.next_turn_pt(id).1 as i64
             + self.g5_strife(id).1 as i64 // Archangel of Strife (game/grow5.rs)
+            + if self.w4c_becomes2.on { self.w4c_becomes2_bonus(id) as i64 } else { 0 } // Don Andres (game/w4c_becomes2.rs)
             + if self.lppb.g13.mirror_seen {
                 self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
             } else {
@@ -7702,6 +7738,9 @@ impl Game {
 
     /// Decayed, printed or from a decayed counter (CR 702.147).
     fn is_decayed(&self, id: ObjId) -> bool {
+        if self.w4c_becomes2.on && self.w4c_becomes2_decayed(id) {
+            return true; // Ghouls' Night Out (game/w4c_becomes2.rs)
+        }
         self.obj(id).zone == Zone::Battlefield && (self.def_of(id).decayed || self.obj(id).decayed)
     }
 
@@ -10929,6 +10968,11 @@ impl Game {
         if self.w3cf.on {
             if let Some(a) = self.w3cf_encore_of(id, n) {
                 return a; // granted encore (game/w3c_f.rs)
+            }
+        }
+        if self.w4c_becomes2.on {
+            if let Some(a) = self.w4c_becomes2_crew_of(id, n) {
+                return a; // Swift Reconfiguration's crew 5 (game/w4c_becomes2.rs)
             }
         }
         // Its source changed since it was activated: the granted ability it was.
@@ -15477,6 +15521,7 @@ impl Game {
                 .chain(self.lpdk_granted_foretell_of(id)) // Dream Devourer (game/lp_dk.rs)
                 .chain(self.w3ce_granted_of(id)) // game/w3c_e.rs
                 .chain(self.w3cf_granted_encores(id)) // granted encore (game/w3c_f.rs)
+                .chain(self.w4c_becomes2_crew(id)) // crew 5 (game/w4c_becomes2.rs)
                 .enumerate()
                 .filter(|_| !self.obj(id).face_down)
             {
@@ -17009,6 +17054,11 @@ impl Game {
             } else {
                 m
             };
+            let m = if self.w4c_becomes2.on {
+                self.w4c_becomes2_mana_of(id, m, n) // game/w4c_becomes2.rs
+            } else {
+                m
+            };
             // Vorinclex: "Whenever you tap a land for mana, add one mana of any type that land produced."
             let n = if self.types_of(id).land && self.permanents(p).any(|x| self.def_of(x).vorinclex) {
                 n * 2
@@ -17172,6 +17222,7 @@ impl Game {
                     // Blood Moon: a Mountain's "{T}: Add {R}" (plus Urborg's Swamp, if one applies).
                     let mut m = ManaSource::of(&[crate::Color::Red]);
                     m.colors[crate::Color::Black as usize] |= self.urborged(id);
+                    m.colors[crate::Color::Blue as usize] |= self.w4c_becomes2.on && self.w4c_becomes2_island(id);
                     return Some((id, m));
                 }
                 if self.treasure_form(id) {
@@ -17463,6 +17514,11 @@ impl Game {
                     Some(self.lppa_crater_mana(p)) // Meteor Crater (game/lp_pa.rs)
                 } else {
                     d.mana
+                };
+                let mana = if self.w4c_becomes2.on {
+                    self.w4c_becomes2_mana(id, mana) // Stormtide Leviathan (game/w4c_becomes2.rs)
+                } else {
+                    mana
                 };
                 mana.map(|mut m| {
                     if forests {
@@ -20817,6 +20873,9 @@ impl Game {
         self.lpv_spell_cast(p, card); // lane V: Door of Destinies, eminence, Bloodlord
         if self.w3ce.on {
             self.w3ce_spell_cast(p, card); // game/w3c_e.rs
+        }
+        if self.w4c_becomes2.on {
+            self.w4c_becomes2_spell_cast(p, card, noncreature); // game/w4c_becomes2.rs
         }
         self.lppb_spell_cast(p, card, spell_mv); // lane PB: Vial Smasher
                                                  // Raggadragga: "if at least seven mana was spent to cast it" (an intervening if, CR 603.4).
@@ -30623,6 +30682,9 @@ impl Game {
                     let (pw, t) = (d.power, d.toughness);
                     let turn = self.turn;
                     self.obj_mut(src).eot_creature = Some((turn, pw, t, "Vehicle", Keywords::NONE));
+                    if self.w4c_becomes2.on {
+                        self.w4c_becomes2_crewed(src); // game/w4c_becomes2.rs
+                    }
                 }
             }
             Effect::MilledLandsToBattlefieldTapped => {
@@ -39502,6 +39564,7 @@ impl Game {
             }
             Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e), // game/w3c_k.rs
             Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e), // game/w3c_g.rs
+            Effect::LaneW4cBecomes2(e) => self.w4c_becomes2_effect(item, legal, e), // game/w4c_becomes2.rs
         }
     }
 
@@ -39724,6 +39787,12 @@ impl Game {
                 t == self.turn && k >= *n
             }
             Some(Condition::ManaSpentToCastAtLeast(_)) => true, // checked as it triggered
+            Some(Condition::ControlNoCreatureWithDecayed)
+                if self.w4c_becomes2.on
+                    && self.creatures(controller).any(|c| self.w4c_becomes2_decayed(c)) =>
+            {
+                false // game/w4c_becomes2.rs
+            }
             Some(Condition::ControlNoCreatureWithDecayed) => !self
                 .creatures(controller)
                 .any(|c| self.def_of(c).decayed || self.obj(c).decayed),
@@ -42679,6 +42748,9 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        if self.w4c_becomes2.on {
+            self.w4c_becomes2_tick(); // game/w4c_becomes2.rs
+        }
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
         }
