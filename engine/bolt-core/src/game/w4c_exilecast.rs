@@ -20,6 +20,11 @@ use super::w3c_e::{W3cECards, W3cEPlay, W3cEUntil};
 use super::*;
 use crate::effect::Who;
 
+/// The first number of the delayed triggers this module makes, whose abilities no definition lists
+/// (`Game::trigger_snapshots`). A block of its own: `1 << 24` to `(1 << 31) + 1` and `3 << 30` up are
+/// other modules' (game/lp_p.rs, game/w3c_f.rs and the push 4 lanes').
+const OWN_TRIGGERS: usize = 5 << 29;
+
 /// What a card has beyond its script's effects. One small value: `CardDef`s are built on the stack.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum W4cxHas {
@@ -159,10 +164,10 @@ pub enum W4cExilecastEffect {
         yes: &'static [Effect],
         no: &'static [Effect],
     },
-    /// "At the beginning of your next upkeep": trigger `n`, about the card found.
-    AtYourNextUpkeep(u8),
-    /// "At the beginning of the next end step": trigger `n`, about the card found.
-    AtNextEndStep(u8),
+    /// "At the beginning of your next upkeep," these, about the card found.
+    AtYourNextUpkeep(&'static [Effect]),
+    /// "At the beginning of the next end step, if you haven't cast it," these, about the card found.
+    AtNextEndStep(&'static [Effect]),
     /// The card the trigger noted goes back to its owner's hand if it's still in exile.
     NotedToHand,
     /// You may exile one of the discarded cards from your graveyard; if you do, you may cast it this
@@ -259,8 +264,9 @@ struct Note {
 /// A delayed trigger about a card.
 #[derive(Clone, Copy, Debug)]
 struct Delayed {
-    source: ObjId,
-    trigger: usize,
+    source: (ObjId, u32),
+    /// What it does, whatever its source is by then (CR 603.7).
+    effects: &'static [Effect],
     player: PlayerId,
     /// The turn it was set up.
     turn: u32,
@@ -285,6 +291,8 @@ pub struct W4cExilecastState {
     riders: Vec<(ObjId, u32)>,
     notes: Vec<Note>,
     delayed: Vec<Delayed>,
+    /// How many of them have triggered: the next one's number is `OWN_TRIGGERS` plus this.
+    next_trigger: usize,
     /// Milled cards one of which may be cast this turn: (the batch, the turn, the card, its count).
     batches: Vec<(u32, u32, ObjId, u32)>,
     batch: u32,
@@ -536,6 +544,9 @@ impl Game {
     fn w4cx_offer(&mut self, item: &StackItem, legal: &[bool], what: W4cxOffer) {
         let p = item.controller;
         self.w4cx.cast.clear();
+        if self.has_left(p) {
+            return;
+        }
         let max = match what.max {
             W4cxMax::Any => None,
             W4cxMax::X | W4cxMax::TotalX => Some(item.x as u32),
@@ -559,7 +570,16 @@ impl Game {
             W3cECards::Any
         };
         let limit = FreeLimit::new(max.unwrap_or(u32::MAX), kind);
-        cards.retain(|&c| self.w4fc_any(c, limit) || (what.lands && self.def_of(c).types.land));
+        // A card prototyped has another mana value (CR 719.3a).
+        let small = |g: &Game, c: ObjId| {
+            let small = g
+                .w4cx_prototype_cost(c)
+                .is_some_and(|m| m.mana_value() <= limit.max_mv);
+            small && kind == W3cECards::Any
+        };
+        cards.retain(|&c| {
+            self.w4fc_any(c, limit) || small(self, c) || (what.lands && self.def_of(c).types.land)
+        });
         if cards.is_empty() {
             return;
         }
@@ -571,6 +591,12 @@ impl Game {
             self.obj_mut(c).cast_free = what.price != W4cxPrice::Normal;
         }
         self.w4fc_allow(&cards, limit);
+        for &c in &cards {
+            if small(self, c) {
+                // Looked at as its front only: `w4cx_filter` measures each way to cast it.
+                self.w4fc_allow(&[c], FreeLimit::new(u32::MAX, kind));
+            }
+        }
         self.free_casts = cards.clone();
         self.free_caster = p;
         self.free_casts_one = !what.any_number;
@@ -592,10 +618,77 @@ impl Game {
         offer.is_some_and(|o| o.cards.contains(&c) && o.what.price != W4cxPrice::Normal)
     }
 
-    /// The spell's card types and mana value (X is 0), cast in this mode.
-    fn w4cx_spell(&self, p: PlayerId, c: ObjId, mode: Option<u8>) -> (Types, u32) {
+    /// The prototype cost, on a card with prototype.
+    fn w4cx_prototype_cost(&self, c: ObjId) -> Option<ManaCost> {
+        let d = self.def_of(c);
+        let own = d.mana_ext.prototype.filter(|_| d.alt_cost.is_none());
+        own.map(|e| e.0)
+    }
+
+    /// `c` has prototype and is on offer here, may be cast by a permission or a way of this turn's, or
+    /// was cast with one: it can be prototyped in any zone it can be cast from. That's a choice of
+    /// characteristics, not an alternative cost, so a free cast is still free (CR 702.160a, 719).
+    pub(super) fn w4cx_prototype(&self, c: ObjId) -> bool {
+        if !self.w4cx.on || self.w4cx_prototype_cost(c).is_none() {
+            return false;
+        }
+        let o = self.obj(c);
+        let zcc = o.zcc.saturating_sub((o.zone == Zone::Stack) as u32); // where it was cast from
+        let offer = self.w4cx.offer.as_ref();
+        let milled = |e: &(u32, u32, ObjId, u32)| (e.1, e.2, e.3) == (self.turn, c, zcc);
+        offer.is_some_and(|w| w.cards.contains(&c))
+            || self.w4cx_permitted(c)
+            || self.w4cx.batches.iter().any(milled)
+    }
+
+    /// Whether the spell's mana cost isn't paid in this mode, besides the plain ones: prototyped where
+    /// it's free, or for life in place of its mana cost with an additional cost chosen as X.
+    pub(super) fn w4cx_no_mana(&self, c: ObjId, mode: CastMode) -> bool {
+        if mode.flashback || !self.obj(c).cast_free {
+            return false;
+        }
+        if mode.alt {
+            return mode.extra.is_none() && self.w4cx_prototype(c);
+        }
+        let offer = self.w4cx.offer.as_ref();
+        mode.x > 0
+            && mode.mode != Some(OMEN_MODE)
+            && self.def_of(c).cost.x == 0
+            && offer.is_some_and(|w| w.what.price == W4cxPrice::Life && w.cards.contains(&c))
+    }
+
+    /// Whether casting `c` with `x` (`Action::CastWith`) pays an alternative cost: a card pitched or a
+    /// creature sacrificed rather than the mana cost, or energy (Nissa, Worldsoul Speaker), as
+    /// `spell_cost` has it. Every other `CastWith` pays an additional cost.
+    fn w4cx_paid_with(&self, c: ObjId, x: ObjId) -> bool {
+        let d = self.def_of(c);
+        d.pitch_not_your_turn.is_some()
+            || d.mana_ext.pitch_with_life.is_some()
+            || d.gr_pc.pitch_blue > 0
+            || d.mana_ext.alt_sacrifice_nontoken_color.is_some()
+            || (d.extra_cost.is_none() && d.types.is_permanent() && self.def_of(x).permanents_for_energy > 0)
+    }
+
+    /// A card a lasting permission makes free: whether it may be cast so, if that's for this lane to say.
+    pub(super) fn w4cx_free_permission(&self, c: ObjId, a: &Action) -> Option<bool> {
+        if !self.obj(c).cast_free || !self.w4cx_permitted(c) {
+            return None;
+        }
+        match *a {
+            Action::CastAlternative(_) if self.w4cx_prototype(c) => Some(true),
+            Action::CastWith(_, x) if self.w4cx_paid_with(c, x) => Some(false), // CR 118.9a
+            _ => None,
+        }
+    }
+
+    /// The spell's card types and mana value (X is 0), cast in this mode; `alt`: for its alternative
+    /// cost, or prototyped.
+    fn w4cx_spell(&self, p: PlayerId, c: ObjId, mode: Option<u8>, alt: bool) -> (Types, u32) {
         let d = self.def_of(c);
         let types = self.w3ck_cast_types(c, mode);
+        if let Some(cost) = self.w4cx_prototype_cost(c).filter(|_| alt) {
+            return (types, cost.mana_value()); // CR 719.3a
+        }
         let cost = match &d.omen {
             Some(o) if mode == Some(OMEN_MODE) && !d.subsystems.split_card => o.cost,
             _ => self.cast_mana_cost(&StackItem {
@@ -631,7 +724,7 @@ impl Game {
             let back = self.defs[self.obj(c).def].back.as_ref();
             let (types, mv) = match back.filter(|_| mode == Some(1) && self.casts_back_face(c)) {
                 Some(b) => (b.types, b.cost.mana_value()), // only that face counts (CR 712.8c)
-                None => self.w4cx_spell(p, c, mode),
+                None => self.w4cx_spell(p, c, mode, matches!(*a, Action::CastAlternative(_))),
             };
             if what.instant_or_sorcery && !(types.instant || types.sorcery) {
                 return false;
@@ -644,18 +737,21 @@ impl Game {
                 return true;
             }
             let d = self.def_of(c);
-            let pitch = d.pitch_not_your_turn.is_some()
-                || d.mana_ext.pitch_with_life.is_some()
-                || d.gr_pc.pitch_blue > 0
-                || d.mana_ext.alt_sacrifice_nontoken_color.is_some();
+            let mut also = 0; // life the spell costs besides
             match *a {
-                Action::CastAlternative(_) => return false,
+                Action::CastAlternative(_) if !self.w4cx_prototype(c) => return false,
                 Action::CastX(_, 1..) if d.cost.x > 0 => return false,
-                Action::CastWith(..) if pitch => return false, // an alternative cost
+                Action::CastWith(_, x) if self.w4cx_paid_with(c, x) => return false, // CR 118.9a
+                Action::CastX(_, x) if d.mana_ext.pay_x_life => also = x as i32,
+                Action::Cast(_) => {
+                    if let Some(ExtraCost::DiscardOrPayLife(n)) = d.extra_cost {
+                        also = n;
+                    }
+                }
                 _ => {}
             }
             // CR 119.4: only life you have; none at all if your life total can't change.
-            let life = mv as i32;
+            let life = mv as i32 + also;
             what.price != W4cxPrice::Life
                 || life == 0
                 || (self.players[p].life >= life && !self.life_locked(p))
@@ -663,11 +759,11 @@ impl Game {
     }
 
     /// `p` casts the card, still where it was. Whether it's exiled instead of put into a graveyard.
-    pub(super) fn w4cx_cast(&mut self, p: PlayerId, card: ObjId, mode: Option<u8>) -> bool {
+    pub(super) fn w4cx_cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) -> bool {
         let id = self.w4cx_id(card);
         let mut exiled = self.w4cx.exile_after.contains(&id);
         self.w4cx.exile_after.retain(|e| e.0 != card);
-        let (types, mv) = self.w4cx_spell(p, card, mode);
+        let (types, mv) = self.w4cx_spell(p, card, mode.mode, mode.alt);
         let owner = self.obj(card).owner;
         let offer = self.w4cx.offer.as_mut();
         if let Some(o) = offer.filter(|o| o.player == p && o.cards.contains(&card)) {
@@ -716,6 +812,55 @@ impl Game {
         true
     }
 
+    /// These players just left a game that goes on (CR 800.4a), their objects with them. What they were
+    /// casting from ends here: the game would wait for them as the next spell is cast.
+    pub(super) fn w4cx_players_left(&mut self, who: &[PlayerId]) {
+        if !self.free_casts.is_empty() && who.contains(&self.free_caster) {
+            self.w4cx_drop_window();
+        }
+        self.w4cx.offer.take_if(|w| who.contains(&w.player));
+        self.w4cx.ask.take_if(|k| who.contains(&k.player));
+        self.w4cx.delayed.retain(|e| !who.contains(&e.player));
+        if self.w4cx.offer.is_some() {
+            // Another player's window: a card that left the game isn't "one spell, already cast".
+            let here = |g: &Game, c: ObjId| g.obj(c).zone != Zone::Left;
+            if self.free_casts.iter().any(|&c| here(self, c)) {
+                let mut cards = std::mem::take(&mut self.free_casts);
+                cards.retain(|&c| here(self, c));
+                self.free_casts = cards;
+            }
+        }
+    }
+
+    /// The player of the open cast window (any card's) has left. The spell or ability it belongs to no
+    /// longer exists, so nothing more of it happens: the cards stay where they are.
+    fn w4cx_drop_window(&mut self) {
+        self.grpc7_free_casts_closing(); // Tinybones (game/gr_pc7.rs)
+        self.lppc.rashmi_card = None;
+        let offered = std::mem::take(&mut self.free_casts);
+        self.w4fc_closed(&offered);
+        for c in offered {
+            let o = self.obj_mut(c);
+            o.cast_free = false;
+            if o.zone == Zone::Exile {
+                o.transformed = false; // as `close_free_casts` does
+            }
+        }
+        self.free_casts_one = false;
+        self.free_casts_lands = false;
+        self.free_casts_from_library = false;
+        self.free_casts_from_hand = false;
+        self.free_casts_to_hand = false;
+        self.free_casts_to_bottom = false;
+        self.free_casts_max = 0;
+        self.free_casts_rest_to_graveyard.clear();
+        self.madness_casts.clear();
+        self.lpns.miracle_casts.clear();
+        self.lppc.must_free_cast = false;
+        self.grpc.finale_window = false;
+        self.w4cx_window_dropped(); // game/w3c_e.rs
+    }
+
     // ----- Questions -----
 
     fn w4cx_ask(
@@ -751,8 +896,13 @@ impl Game {
     pub(super) fn w4cx_legal(&self, why: W4cxWhy) -> Vec<Action> {
         match (&self.w4cx.ask, why) {
             (Some(k), W4cxWhy::Pick) => {
-                let picks = k.options.iter().copied().map(Action::Pick);
-                picks.chain(k.optional.then_some(Action::No)).collect()
+                // Not a card whose owner has left the game since.
+                let here = k.options.iter().filter(|&&c| self.obj(c).zone != Zone::Left);
+                let mut v: Vec<Action> = here.map(|&c| Action::Pick(c)).collect();
+                if k.optional || v.is_empty() {
+                    v.push(Action::No);
+                }
+                v
             }
             _ => vec![Action::Yes, Action::No],
         }
@@ -822,6 +972,9 @@ impl Game {
     pub(super) fn w4cx_effect(&mut self, item: &StackItem, legal: &[bool], e: W4cExilecastEffect) {
         self.w4cx.on = true;
         let p = item.controller;
+        if self.has_left(p) {
+            return; // it no longer exists (CR 800.4a)
+        }
         let source = (item.source, item.source_zcc.unwrap_or(self.obj(item.source).zcc));
         match e {
             W4cExilecastEffect::Find(what) => self.w4cx_find(item, legal, what),
@@ -852,11 +1005,11 @@ impl Game {
             W4cExilecastEffect::MayElse { yes, no } => {
                 self.w4cx_ask(p, source, Vec::new(), true, Then::MayElse { yes, no });
             }
-            W4cExilecastEffect::AtYourNextUpkeep(n) | W4cExilecastEffect::AtNextEndStep(n) => {
+            W4cExilecastEffect::AtYourNextUpkeep(effects) | W4cExilecastEffect::AtNextEndStep(effects) => {
                 for card in self.w4cx.found.clone() {
                     self.w4cx.delayed.push(Delayed {
-                        source: item.source,
-                        trigger: n as usize,
+                        source,
+                        effects,
                         player: p,
                         turn: self.turn,
                         card,
@@ -923,7 +1076,8 @@ impl Game {
                 let (batch, turn) = (self.w4cx.batch, self.turn);
                 self.w4cx.batches.retain(|e| e.1 == turn);
                 for &c in &milled {
-                    if self.obj(c).zone == Zone::Graveyard {
+                    // CR 701.17c: found in the public zone it went to (Rest in Peace).
+                    if matches!(self.obj(c).zone, Zone::Graveyard | Zone::Exile) {
                         let zcc = self.obj(c).zcc;
                         self.w4cx.batches.push((batch, turn, c, zcc));
                     }
@@ -940,6 +1094,7 @@ impl Game {
             W4cExilecastEffect::Dance => {
                 self.shuffle_library(p);
                 self.w4cx.found.clear();
+                self.w4cx.pool.clear();
                 self.w4cx_queue(&[Effect::LaneW4cExilecast(W4cExilecastEffect::DanceOn)]);
             }
             W4cExilecastEffect::DanceOn => {
@@ -987,7 +1142,14 @@ impl Game {
         }
     }
 
-    /// `W3cECards::W4cBatch`: a card milled this way, still in the graveyard.
+    /// The cards milled this way that went to exile instead, and are still there.
+    pub(super) fn w4cx_batch_exiled(&self, batch: u32) -> Vec<ObjId> {
+        let there = |c: ObjId| self.obj(c).zone == Zone::Exile && self.w4cx_in_batch(batch, c);
+        let cards = self.w4cx.batches.iter().map(|e| e.2);
+        cards.filter(|&c| there(c)).collect()
+    }
+
+    /// `W3cECards::W4cBatch`: a card milled this way, still where it was put.
     pub(super) fn w4cx_in_batch(&self, batch: u32, c: ObjId) -> bool {
         let (turn, zcc) = (self.turn, self.obj(c).zcc);
         self.w4cx.batches.contains(&(batch, turn, c, zcc))
@@ -1119,10 +1281,19 @@ impl Game {
             .partition(|e| e.upkeep == upkeep && (!upkeep || (e.player == active && e.turn < turn)));
         self.w4cx.delayed = wait;
         for e in due {
-            let trigger = self.def_of(e.source).triggers.get(e.trigger);
-            // The source could have become something else since: then it has no such ability to name.
-            if trigger.is_some_and(|t| t.when == When::Never) && !self.has_left(e.player) {
-                self.w4cx_note(e.source, e.trigger, e.player, e.card);
+            // "If you haven't cast it": it has to be there still (CR 603.4).
+            let gone = !upkeep && self.w4cx_still(&[e.card], Zone::Exile).is_empty();
+            if gone || self.has_left(e.player) {
+                continue;
+            }
+            let n = OWN_TRIGGERS + self.w4cx.next_trigger;
+            self.w4cx.next_trigger += 1;
+            let ability = Ability::new(vec![], e.effects.to_vec());
+            let (source, zcc) = e.source;
+            self.trigger_snapshots.push((source, zcc, n, ability));
+            self.w4cx_note(source, n, e.player, e.card);
+            if let Some(t) = self.triggered.last_mut() {
+                t.source_zcc = Some(zcc);
             }
         }
     }

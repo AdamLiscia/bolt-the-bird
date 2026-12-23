@@ -12991,6 +12991,16 @@ impl Game {
                         },
                     ));
                 }
+                if self.obj(c).zone != Zone::Hand && self.w4cx_prototype(c) {
+                    // Prototyped from where lane exilecast's cards let it be cast (game/w4c_exilecast.rs).
+                    v.push((
+                        Action::CastAlternative(c),
+                        CastMode {
+                            alt: true,
+                            ..CastMode::default()
+                        },
+                    ));
+                }
                 // Cleave: the bracketed words removed, for the cleave cost.
                 if def.mana_ext.cleave.is_some() && def.alt_cost.is_none() {
                     v.push((
@@ -13198,6 +13208,7 @@ impl Game {
             && !mode.flashback;
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
+        let free = free || (self.w4cx.on && self.w4cx_no_mana(c, mode)); // game/w4c_exilecast.rs
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
             || def.gr_pc.pitch_blue > 0
@@ -20178,7 +20189,7 @@ impl Game {
         // Lane E's ways and windows (game/w3c_e.rs).
         let any_graveyard = (self.w3ce.on && self.w3ce_cast(p, card)) || any_graveyard;
         // Lane exilecast's offers, and "exile it instead" (game/w4c_exilecast.rs).
-        let any_graveyard = (self.w4cx.on && self.w4cx_cast(p, card, mode.mode)) || any_graveyard;
+        let any_graveyard = (self.w4cx.on && self.w4cx_cast(p, card, mode)) || any_graveyard;
         self.move_to(card, Zone::Stack);
         if mode.alt && self.def_of(card).mana_ext.bestow {
             self.obj_mut(card).bestowed = true; // CR 702.103b

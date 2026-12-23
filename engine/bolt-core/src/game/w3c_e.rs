@@ -854,6 +854,17 @@ impl Game {
         self.w3ce_link(src, c);
     }
 
+    /// The card has a permission now, or is the spell cast with it.
+    pub(super) fn w4cx_permitted(&self, c: ObjId) -> bool {
+        self.w3ce_perm(c).is_some()
+    }
+
+    /// The player of the open cast window has left the game.
+    pub(super) fn w4cx_window_dropped(&mut self) {
+        self.w3ce.using = None;
+        self.w3ce.window = None;
+    }
+
     /// `p` may cast one of the cards from any graveyard this turn.
     pub(super) fn w4cx_turn_way(&mut self, p: PlayerId, cards: W3cECards) {
         self.w3ce.on = true;
@@ -1033,6 +1044,11 @@ impl Game {
             (None, W3cEFrom::ExiledWith) => r.src.map_or_else(Vec::new, |s| self.w3ce_exiled_with(s)),
             (None, W3cEFrom::YourGraveyard | W3cEFrom::ThisCard) => self.players[p].graveyard.clone(),
         };
+        // Locke's milled cards, those exiled instead too (game/w4c_exilecast.rs).
+        let exiled = match r.way.cards {
+            W3cECards::W4cBatch(batch) => self.w4cx_batch_exiled(batch),
+            _ => Vec::new(),
+        };
         // Lier's "instant and sorcery cards" and the like, offered as an action of their own, are cast as
         // any half or face that fits (game/w4c_freecast.rs). A way with nothing to pay or track adds to the
         // ordinary actions, which don't know which way allows a card: fronts only.
@@ -1040,6 +1056,7 @@ impl Game {
         let spells = (!r.way.plain() || r.single) && !r.way.alternative && limit.what == r.way.cards;
         cards
             .into_iter()
+            .chain(exiled)
             .filter(|&c| {
                 let d = self.def_of(c);
                 let card = (r.way.lands || !d.types.land) && self.w3ce_matches(r.way.cards, c);
@@ -1570,6 +1587,9 @@ impl Game {
             let o = self.obj(c);
             if self.def_of(c).zones.w3c_e.only_from_graveyard && o.zone != Zone::Graveyard {
                 return false; // Haakon
+            }
+            if let Some(ok) = self.w4cx.on.then(|| self.w4cx_free_permission(c, a)).flatten() {
+                return ok; // game/w4c_exilecast.rs
             }
             // Without paying its mana cost: X is 0 (CR 107.3b), and no other alternative cost.
             let window = self.w3ce.window.as_ref();

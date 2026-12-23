@@ -1,0 +1,9 @@
+# Push 4 core, lane exilecast: live behaviour that changes on purpose.
+#
+# Games of three or more players only: a player leaves (concedes or loses) while a window to cast cards is open for
+# them. The window now closes with them (CR 800.4a). Before, it stayed open, and the game waited for the player who
+# had left as soon as another spell was cast. No game changes in which nobody leaves during such a window.
+#
+# Every card that opens one: free casts, cascade, discover, suspend, rebound, madness, miracle, Sieges, paradigm.
+@text	without paying (its|their|that spell's|that card's|the) mana costs?|\b[Cc]ascade\b|\b[Dd]iscovers?\b|\b[Ss]uspend\b|\b[Rr]ebound\b|\b[Cc]ipher\b|\b[Pp]aradigm\b|\b[Pp]lot\b|\b[Mm]adness\b|\b[Mm]iracle\b|\bSiege\b	EXILECAST: a cast window closes when its player leaves the game
+@text	[Yy]ou may cast (it|that card|the exiled card|that spell|one of)\b	EXILECAST: a cast window closes when its player leaves the game

@@ -49,6 +49,16 @@ const TWO_TO_EACH_OPPONENT: &[Effect] = &[Effect::Damage {
     kicked: None,
     to: Recipient::EachOpponent,
 }];
+/// Power Pack, at the upkeep.
+const CAST_NOTED_ONCE: &[Effect] = &[
+    find(Find::Noted),
+    offer(W4cxOffer {
+        exile_after: true,
+        ..FREE
+    }),
+];
+/// Planeswalker's Mischief, at the end step.
+const NOTED_TO_HAND: &[Effect] = &[lane(X::NotedToHand)];
 /// Vault 112, one or more {E} paid.
 const EXILE_AND_PLAY_ONE: &[Effect] = &[
     find(Find::ShuffleTop(W4cxN::EnergyPaid)),
@@ -82,10 +92,8 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever Power Pack deals combat damage to a player, exile target instant or sorcery card from your graveyard chosen at random. At the beginning of your next upkeep, you may cast that card without paying its mana cost. If that spell would be put into your graveyard, exile it instead."],
             |d, _| {
                 let card = instant_or_sorcery_card(Controller::You);
-                let exile = vec![find(Find::Slot(0)), lane(X::AtYourNextUpkeep(1))];
+                let exile = vec![find(Find::Slot(0)), lane(X::AtYourNextUpkeep(CAST_NOTED_ONCE))];
                 on(d, When::DealsCombatDamageToPlayer, vec![card], exile);
-                let cast = W4cxOffer { exile_after: true, ..FREE };
-                on(d, When::Never, vec![], vec![find(Find::Noted), offer(cast)]); // trigger 1, delayed
                 d.lp_pb.w3c_g.random_targets = &[0];
             },
         ),
@@ -339,13 +347,11 @@ pub fn script(name: &str) -> Option<Script> {
         "Planeswalker's Mischief" => s(
             &["{3}{U}: Target opponent reveals a card at random from their hand. If it's an instant or sorcery card, exile it. You may cast it without paying its mana cost for as long as it remains exiled. At the beginning of the next end step, if you haven't cast it, return it to its owner's hand. Activate only as a sorcery."],
             |d, _| {
-                let back = d.triggers.len();
-                on(d, When::Never, vec![], vec![lane(X::NotedToHand)]); // the delayed trigger
                 let play = CAST_WHILE_EXILED.mana(W3cEMana::Free);
                 let effects = vec![
                     find(Find::RandomFromHand),
                     permit(play),
-                    lane(X::AtNextEndStep(back as u8)),
+                    lane(X::AtNextEndStep(NOTED_TO_HAND)),
                 ];
                 let n = activated(d, "{3}{U}", false, vec![OPPONENT], effects);
                 d.activated[n].sorcery = true;

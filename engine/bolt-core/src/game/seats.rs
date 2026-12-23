@@ -415,6 +415,7 @@ impl Game {
         }
         // Their objects' leave-the-battlefield triggers (just fired by the moves above) too.
         self.triggered.retain(|t| !gone(t.controller));
+        self.w4cx_players_left(who); // a cast window of theirs (game/w4c_exilecast.rs)
     }
 }
 

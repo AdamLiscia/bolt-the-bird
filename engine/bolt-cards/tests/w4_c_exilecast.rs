@@ -505,6 +505,7 @@ fn bismuth_mindrender_casts_the_damaged_players_card_for_life() {
     assert_eq!((zone(&poor, div), life(&poor)[0]), (Zone::Exile, 2));
 }
 
+/// Ruling: "Timing restrictions based on their types are ignored": a sorcery and a creature, in the end step.
 #[test]
 fn kefka_casts_any_number_and_each_owner_loses_that_much() {
     let mut g = multi(4);
@@ -530,7 +531,8 @@ fn kefka_casts_any_number_and_each_owner_loses_that_much() {
     assert!(!g.keywords(kefka).has(Keywords::INDESTRUCTIBLE));
 }
 
-/// Ruling: "Timing restrictions based on its types are ignored."
+/// "If you cast a creature spell this way, it gains haste and 'At the beginning of the end step, sacrifice
+/// this creature.'"
 #[test]
 fn strago_and_relm_casts_a_creature_that_is_sacrificed_at_the_end_step() {
     let mut g = multi(4);
@@ -1208,6 +1210,11 @@ fn planeswalkers_mischief_gives_the_card_back_at_the_next_end_step() {
     act(&mut g, Action::Cast(div));
     settle(&mut g);
     assert_eq!((hand_len(&g, 0), tapped_lands(&g, 0)), (2, 4));
+    // "If you haven't cast it" (CR 603.4): it doesn't trigger.
+    advance(&mut g, |g| {
+        g.step == Step::End && matches!(g.pending, Pending::Priority(_))
+    });
+    assert!(quiet(&g), "{:?}", g.items);
     advance(&mut g, |g| g.turn == 4);
     assert_eq!((zone(&g, div), hand_len(&g, 2)), (Zone::Graveyard, 0));
     let bears = hand(&mut creature, 2, "Grizzly Bears");
@@ -1437,4 +1444,287 @@ fn synth_eradicators_card_is_played_as_either_half() {
     ways_to_cast(&g, badger, &[Action::Cast(badger), Action::CastOmen(badger)]);
     turn_of(&mut g, 7, 0);
     ways_to_cast(&g, badger, &[]);
+}
+
+// ----- A player leaves (CR 800.4a) -----
+
+/// The game went on to seat 1 without seat 0, and nothing waits for a cast of theirs.
+fn goes_on_without_seat_0(g: &mut Game) {
+    assert!(g.has_left(0));
+    assert_eq!(g.pending, Pending::Priority(1));
+    assert!(g.free_casts.is_empty() && g.items.is_empty());
+    let shock = hand(g, 1, "Shock");
+    cast_with(g, shock, target_player(3));
+    assert_eq!(life(g)[3], 38);
+    assert!(quiet(g) && !window(g), "{:?}", g.pending);
+    turn_of(g, 4, 1);
+}
+
+#[test]
+fn a_player_who_leaves_during_their_window_casts_nothing_more() {
+    let mut g = multi(4);
+    let strago = put(&mut g, 0, "Strago and Relm");
+    let bears = library(&mut g, 2, "Grizzly Bears");
+    act(&mut g, Action::Activate(strago, 0));
+    to_window(&mut g, vec![Target::Player(2)]);
+    // The card's owner leaves instead: nothing to cast, and seat 0 goes on.
+    let mut owner = g.clone();
+    owner.concede(2);
+    assert_eq!(
+        (zone(&owner, bears), owner.pending),
+        (Zone::Left, Pending::FreeCast(0))
+    );
+    assert!(!castable(&owner, bears));
+    act(&mut owner, Action::PassPriority);
+    assert_eq!(owner.pending, Pending::Priority(0));
+
+    g.concede(0);
+    assert_eq!(zone(&g, bears), Zone::Exile);
+    assert!(!g.obj(bears).cast_free);
+    goes_on_without_seat_0(&mut g);
+    assert_eq!(zone(&g, bears), Zone::Exile);
+    assert!(!castable(&g, bears));
+}
+
+/// What the ability had still to do doesn't happen: it no longer exists.
+#[test]
+fn kefkas_ability_ends_with_the_player_who_leaves() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Kefka, Dancing Mad");
+    let div = graveyard(&mut g, 1, "Divination");
+    let bears = graveyard(&mut g, 3, "Grizzly Bears");
+    advance(&mut g, window);
+    act(&mut g, Action::Cast(div));
+    assert!(window(&g), "any number");
+    g.concede(0);
+    assert_eq!(life(&g)[1..], [40, 40, 40], "nobody loses life for the spell");
+    assert_eq!((zone(&g, div), zone(&g, bears)), (Zone::Exile, Zone::Exile));
+    goes_on_without_seat_0(&mut g);
+}
+
+#[test]
+fn a_player_who_leaves_at_a_question_is_offered_nothing() {
+    let mut g = multi(4);
+    let strago = put(&mut g, 0, "Strago and Relm");
+    let bears = library(&mut g, 2, "Grizzly Bears");
+    act(&mut g, Action::Activate(strago, 0));
+    to_window(&mut g, vec![Target::Player(2)]);
+    act(&mut g, Action::PassPriority); // the bears stay in exile
+    let dance = hand(&mut g, 0, "Dance with Calamity");
+    act(&mut g, Action::Cast(dance));
+    drive(&mut g, |g| mine(g).is_some(), first);
+    g.concede(0);
+    assert_eq!((g.decision.is_none(), zone(&g, bears)), (true, Zone::Exile));
+    goes_on_without_seat_0(&mut g);
+}
+
+/// The owner of one of the cards leaves: that one can't be chosen any more.
+#[test]
+fn a_question_goes_on_without_the_cards_of_a_player_who_left() {
+    let mut g = multi(4);
+    let shock = graveyard(&mut g, 1, "Shock");
+    let div = graveyard(&mut g, 2, "Divination");
+    let think = graveyard(&mut g, 3, "Think Twice");
+    let author = hand(&mut g, 0, "Author of Shadows");
+    act(&mut g, Action::Cast(author));
+    drive(&mut g, |g| mine(g).is_some(), first);
+    let picks = [Action::Pick(shock), Action::Pick(div), Action::Pick(think)];
+    asked(&g, W4cxWhy::Pick, &picks);
+    g.concede(2);
+    asked(&g, W4cxWhy::Pick, &[picks[0], picks[2]]);
+    act(&mut g, picks[2]);
+    settle(&mut g);
+    assert!(castable(&g, think) && !castable(&g, shock));
+}
+
+// ----- What a spell costs, and where a card is found -----
+
+/// Ruling: "If you cast Toxic Deluge without paying its mana cost, you'll still choose a value for X and
+/// pay X life." Both payments have to fit (CR 119.4), and no mana is paid besides.
+#[test]
+fn bismuth_mindrender_and_an_additional_cost_of_x_life() {
+    let mut g = multi(4);
+    let mindrender = put(&mut g, 0, "Bismuth Mindrender");
+    let deluge = library(&mut g, 2, "Toxic Deluge");
+    let bears = put(&mut g, 3, "Grizzly Bears");
+    g.players[0].life = 6;
+    attack(&mut g, mindrender, 2);
+    advance(&mut g, window);
+    assert!(can(&g, Action::CastX(deluge, 0)) && can(&g, Action::CastX(deluge, 3)));
+    assert!(!can(&g, Action::CastX(deluge, 4)), "3 + 4");
+    act(&mut g, Action::CastX(deluge, 2));
+    assert_eq!((life(&g)[0], tapped_lands(&g, 0)), (1, 0));
+    settle(&mut g);
+    assert_eq!(
+        (zone(&g, bears), zone(&g, mindrender)),
+        (Zone::Graveyard, Zone::Battlefield)
+    );
+}
+
+/// CR 118.9a: "Only one alternative cost can be applied to any one spell as it's being cast."
+#[test]
+fn energy_isnt_paid_for_a_spell_thats_free_already() {
+    let mut g = multi(4);
+    let strago = put(&mut g, 0, "Strago and Relm");
+    let nissa = put(&mut g, 0, "Nissa, Worldsoul Speaker");
+    let bears = library(&mut g, 2, "Grizzly Bears");
+    g.players[0].energy = 8;
+    let own = hand(&mut g, 0, "Grizzly Bears");
+    assert!(can(&g, Action::CastWith(own, nissa)));
+    act(&mut g, Action::Activate(strago, 0));
+    to_window(&mut g, vec![Target::Player(2)]);
+    assert!(can(&g, Action::Cast(bears)) && !can(&g, Action::CastWith(bears, nissa)));
+    act(&mut g, Action::Cast(bears));
+    settle(&mut g);
+    assert_eq!((zone(&g, bears), g.players[0].energy), (Zone::Battlefield, 8));
+}
+
+const CRADLE: &str = "Cradle Clearcutter"; // {6}, power 3; prototype {2}{G}, 1/3
+
+/// The card came in prototyped, for this many lands in all.
+fn prototyped(g: &Game, c: ObjId, lands: usize) {
+    assert_eq!((zone(g, c), g.obj(c).controller), (Zone::Battlefield, 0));
+    assert_eq!((g.power(c), g.toughness(c), tapped_lands(g, 0)), (1, 3, lands));
+}
+
+/// Rulings (Phyrexian Fleshgorger): "The prototype ability functions in any zone that the spell could be
+/// cast from." "If an effect allows you to cast an artifact card without paying its mana cost, you could
+/// either cast Blitz Automaton normally, or as a prototyped spell."
+#[test]
+fn a_prototype_card_is_cast_either_way_from_a_window() {
+    // For its cost.
+    let mut g = multi(4);
+    let chandra = put(&mut g, 0, "Chandra, Torch of Defiance");
+    g.objects[chandra.0 as usize].loyalty = 4;
+    let c = library(&mut g, 0, CRADLE);
+    act(&mut g, Action::Loyalty(chandra, 0));
+    advance(&mut g, window);
+    assert!(can(&g, Action::Cast(c)) && can(&g, Action::CastAlternative(c)));
+    act(&mut g, Action::CastAlternative(c));
+    settle(&mut g);
+    prototyped(&g, c, 3);
+    // Free: only Strago's own {2}{R} is paid.
+    let mut g = multi(4);
+    let strago = put(&mut g, 0, "Strago and Relm");
+    let c = library(&mut g, 2, CRADLE);
+    act(&mut g, Action::Activate(strago, 0));
+    to_window(&mut g, vec![Target::Player(2)]);
+    let mut whole = g.clone();
+    act(&mut whole, Action::Cast(c));
+    settle(&mut whole);
+    assert_eq!((whole.power(c), tapped_lands(&whole, 0)), (3, 3));
+    act(&mut g, Action::CastAlternative(c));
+    settle(&mut g);
+    prototyped(&g, c, 3);
+}
+
+/// CR 719.3a: a prototyped spell has the mana value of its prototype cost.
+#[test]
+fn a_prototyped_spell_is_measured_by_its_own_cost() {
+    // Life equal to it: 3, where the whole card is 6.
+    let mut g = multi(4);
+    let mindrender = put(&mut g, 0, "Bismuth Mindrender");
+    let c = library(&mut g, 2, CRADLE);
+    g.players[0].life = 5;
+    attack(&mut g, mindrender, 2);
+    advance(&mut g, window);
+    assert!(!can(&g, Action::Cast(c)) && can(&g, Action::CastAlternative(c)));
+    act(&mut g, Action::CastAlternative(c));
+    settle(&mut g);
+    assert_eq!(life(&g)[0], 2);
+    prototyped(&g, c, 0);
+    // Less than four artifacts, the Treasure among them.
+    let mut g = multi(4);
+    put(&mut g, 0, "Rashmi and Ragavan");
+    for _ in 0..3 {
+        put(&mut g, 0, "Mind Stone");
+    }
+    let c = library(&mut g, 2, CRADLE);
+    let shock = hand(&mut g, 0, "Shock");
+    act(&mut g, Action::Cast(shock));
+    drive(&mut g, window, target_player(2));
+    assert!(!can(&g, Action::Cast(c)) && can(&g, Action::CastAlternative(c)));
+    act(&mut g, Action::CastAlternative(c));
+    settle(&mut g);
+    prototyped(&g, c, 1);
+}
+
+#[test]
+fn a_permission_lets_a_card_be_prototyped() {
+    let mut g = multi(4);
+    let synth = put(&mut g, 0, "Synth Eradicator");
+    let c = library(&mut g, 0, CRADLE);
+    attack(&mut g, synth, 2);
+    drive(&mut g, main2, no_or_first);
+    assert!(can(&g, Action::Cast(c)) && can(&g, Action::CastAlternative(c)));
+    act(&mut g, Action::CastAlternative(c));
+    settle(&mut g);
+    prototyped(&g, c, 3);
+    // One of the milled cards.
+    let mut g = multi(4);
+    let locke = put(&mut g, 0, "Locke, Treasure Hunter");
+    let c = library(&mut g, 2, CRADLE);
+    attack(&mut g, locke, 2);
+    advance(&mut g, main2);
+    use_way(&mut g, c);
+    act(&mut g, Action::CastAlternative(c));
+    settle(&mut g);
+    prototyped(&g, c, 3);
+}
+
+/// CR 701.17c: "An effect that refers to a milled card can find that card in the zone it moved to from the
+/// library, as long as that zone is a public zone."
+#[test]
+fn locke_finds_the_milled_cards_in_exile() {
+    let mut g = multi(4);
+    let locke = put(&mut g, 0, "Locke, Treasure Hunter");
+    let rock = library(&mut g, 0, "Mind Stone");
+    let div = library(&mut g, 1, "Divination");
+    put(&mut g, 3, "Rest in Peace");
+    attack(&mut g, locke, 2);
+    advance(&mut g, main2);
+    assert_eq!((zone(&g, rock), zone(&g, div)), (Zone::Exile, Zone::Exile));
+    assert_eq!(tokens(&g, 0, "Treasure").len(), 1);
+    assert!(way(&g, div).is_some() && way(&g, rock).is_some());
+    let mut later = g.clone();
+    turn_of(&mut later, 7, 0);
+    assert!(!castable(&later, div), "until end of turn");
+    use_way(&mut g, div);
+    act(&mut g, Action::Cast(div));
+    settle(&mut g);
+    assert_eq!((hand_len(&g, 0), tapped_lands(&g, 0)), (2, 3));
+    assert!(!castable(&g, rock) && !castable(&g, div), "a spell: one");
+}
+
+/// Ruling: "If Planeswalker's Mischief leaves the battlefield, any cards it exiled are still under the
+/// effect of the ability ... (and if they are not cast, they are returned to the owner's hand)." A copy is
+/// its own card again by then.
+#[test]
+fn a_copy_of_planeswalkers_mischief_that_left_still_gives_the_card_back() {
+    let mut g = multi(4);
+    let mischief = put(&mut g, 3, "Planeswalker's Mischief");
+    let copy = hand(&mut g, 0, "Mirrormade");
+    cast_with(&mut g, copy, |g| {
+        let pick = Action::Pick(mischief);
+        if can(g, pick) {
+            pick
+        } else {
+            yes_or_first(g)
+        }
+    });
+    assert_eq!(g.def_of(copy).name, "Planeswalker's Mischief");
+    let div = hand(&mut g, 2, "Divination");
+    act(&mut g, Action::Activate(copy, 0));
+    run(&mut g, target_player(2));
+    assert_eq!(zone(&g, div), Zone::Exile);
+    let vindicate = hand(&mut g, 0, "Vindicate");
+    cast_with(&mut g, vindicate, pick(vec![Target::Object(copy)]));
+    assert_eq!(
+        (zone(&g, copy), g.def_of(copy).name.as_str()),
+        (Zone::Graveyard, "Mirrormade")
+    );
+    assert!(castable(&g, div));
+    advance(&mut g, |g| g.obj(div).zone == Zone::Hand);
+    assert_eq!((g.turn, g.step), (3, Step::End));
+    assert_eq!(g.players[2].hand, [div]);
 }
