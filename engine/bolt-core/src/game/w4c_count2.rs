@@ -320,10 +320,8 @@ impl Game {
 
     /// `who`, from the active player on in turn order (CR 101.4).
     fn w4c_count2_turn_order(&self, who: W4cCount2Who, you: PlayerId) -> VecDeque<PlayerId> {
-        let n = self.n_players();
-        let mut players = self.w4c_count2_players(who, you);
-        players.sort_by_key(|&q| (q + n - self.active % n) % n);
-        players.into()
+        let players = self.w4c_count2_players(who, you);
+        self.apnap().filter(|q| players.contains(q)).collect()
     }
 
     /// The mana value of `id`, the X of a spell on the stack included (CR 202.3e).
