@@ -308,7 +308,7 @@ fn every_lane_w3_d9_card_is_supported() {
     // Triarch Praetorian: an "enters from a graveyard" trigger condition
     // Dark Apostle: "the next noncreature spell you cast this turn has cascade"
     // Gargoyle Flock: a "creature entered under your control this turn" condition; token "1/1 blue Tyranid Gargoyle creature token with flying"
-    // Lazotep Reaver: amass that lets the player choose which Army gets the counter (Effect::Amass takes the first)
+    // Lazotep Reaver: needs amass Army choice (engine picks first Army)
     // Resurrection Orb: the "equipped creature dies" trigger putting that card in a target slot, so it can return under its owner's control at the next end step
     // Fiery Encore: a "when you discard a nonland card this way" reflexive trigger carrying the discarded card's mana value
     // Setzer, Wandering Gambler: a coin-flip "whenever you win" trigger; token "The Blackjack, a legendary 3/3 colorless Vehicle artifact token with flying and crew 2"
@@ -357,7 +357,7 @@ fn every_lane_w3_d9_card_is_supported() {
     // Volrath, the Shapestealer: becoming a copy until your next turn, except 7/5 and with this ability
     // New Perspectives: paying {0} for cycling with seven or more cards in hand
     // Coram, the Undertaker: power from the greatest creature card in all graveyards; playing a land and a spell from cards milled this turn
-    // Will Kenrith: base 0/3 and no abilities until your next turn; a cost reduction and a copying emblem for a target player; needs target-player choice for Partner with (no hard-wired "you")
+    // Will Kenrith: base 0/3 and no abilities until your next turn; a cost reduction and a copying emblem for a target player
     // Obscuring Aether: a discount for face-down creature spells; turning itself face down
     // Firebird, Blazing Ranger: other attacking creatures getting +X/+0 by its power
     // Animal Friend: a token with a counter per other Aura and Equipment attached to the creature
@@ -1151,6 +1151,7 @@ fn redcap_gutter_dweller_makes_rats_and_eats_one_each_upkeep() {
     let rats = tokens(&g, 0, "Rat");
     assert_eq!(rats.len(), 2);
     assert_eq!((g.power(rats[0]), g.toughness(rats[0])), (1, 1));
+    assert_eq!(g.colors_of(rats[0]), [false, false, true, false, false], "black");
     turn_of(&mut g, 4, 1);
     let bear = put(&mut g, 1, "Grizzly Bears");
     attack_as(&mut g, 1, bear);
