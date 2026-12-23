@@ -1,9 +1,13 @@
-//! Cards push 4, lane set1: cards whose engine pieces already exist (no engine changes).
+//! Cards push 4, lane set1: cards whose engine pieces already exist (no engine changes): the base,
+//! and lanes p910, search and p1.
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_set1.rs.
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpPbEffect, W4cP910Effect};
+use bolt_core::{
+    LpPaEffect, LpPbEffect, W4cP1Amount, W4cP1Event, W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose,
+    W4cP910Effect, W4cSearchEffect,
+};
 
 const FLIER: Filter = Filter {
     creature_needs_flying: true,
@@ -122,6 +126,35 @@ pub fn script(name: &str) -> Option<Script> {
                 d.triggers.push(Trigger { when: When::Enters, ability: a });
             },
         ),
+        // Lane p1's trigger: the creature as it last was, its power as the amount, and it deals the
+        // damage (as Wrathful Red Dragon's Dragons).
+        "Stalking Vengeance" => s(
+            &["Whenever another creature you control dies, it deals damage equal to its power to target player or planeswalker."],
+            |d, _| {
+                let dies = W4cP1When::new(W4cP1Event::Dies, W4cP1Who::Another, W4cP1Whose::You, &[W4cP1Was::Creature]);
+                let when = When::LaneW4cP1(dies.amount(W4cP1Amount::Power));
+                let hit = Effect::LaneLpPa(LpPaEffect::ExtraDealsAmountToSlot(0));
+                on(d, when, vec![PLAYER_OR_PLANESWALKER], vec![hit]);
+            },
+        ),
+        // Lane p1's trigger sees creatures that die together with the Gate (ruling); lane search's
+        // three-zone search. "Any": the Gate itself, should it be a creature.
+        "Gate to the Afterlife" => s(
+            &[
+                "Whenever a nontoken creature you control dies, you gain 1 life. Then you may draw a card. If you do, discard a card.",
+                "{2}, {T}, Sacrifice this artifact: Search your graveyard, hand, and/or library for a card named God-Pharaoh's Gift and put it onto the battlefield. If you search your library this way, shuffle. Activate only if there are six or more creature cards in your graveyard.",
+            ],
+            |d, _| {
+                let what = &[W4cP1Was::Creature, W4cP1Was::Nontoken];
+                let dies = W4cP1When::new(W4cP1Event::Dies, W4cP1Who::Any, W4cP1Whose::You, what);
+                let gain = Effect::GainLife { who: Who::You, n: 1 };
+                on(d, When::LaneW4cP1(dies), vec![], vec![gain, Effect::MayContinue, draw(1), discard(1)]);
+                let find = Effect::LaneW4cSearch(W4cSearchEffect::FromZones(&["God-Pharaoh's Gift"]));
+                let n = activated(d, "{2}", true, vec![], vec![find]);
+                d.activated[n].sacrifice_self = true;
+                d.activated[n].lpa_only_if = Some(Condition::GrPdCreatureCardsInYourGraveyardAtLeast(6));
+            },
+        ),
         _ => None,
     }
 }
@@ -135,4 +168,6 @@ pub const W4_C_SET1_SCRIPTED: &[&str] = &[
     "Continue?",
     "Mothdust Changeling",
     "Loaming Shaman",
+    "Stalking Vengeance",
+    "Gate to the Afterlife",
 ];

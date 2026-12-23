@@ -656,3 +656,134 @@ fn loaming_shaman_with_no_cards_or_no_player() {
     assert!(g.has_left(2));
     assert_ne!(g.obj(card).zone, Zone::Library);
 }
+
+#[test]
+fn stalking_vengeance_uses_the_dead_creatures_last_known_power() {
+    let mut g = multi(4);
+    let sv = put(&mut g, 0, "Stalking Vengeance");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    plus(&mut g, bears, 3);
+    zap(&mut g, "Murder", bears, pick(vec![Target::Player(3)]));
+    assert_eq!(life(&g), [40, 40, 40, 35], "2 and three counters");
+    // Not an opponent's creature.
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    zap(&mut g, "Murder", theirs, pick(vec![Target::Player(3)]));
+    assert_eq!(life(&g), [40, 40, 40, 35]);
+    // One you control but don't own.
+    let stolen = put(&mut g, 2, "Colossal Dreadmaw");
+    g.objects[stolen.0 as usize].controller = 0;
+    zap(&mut g, "Murder", stolen, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g), [40, 34, 40, 35]);
+    // A planeswalker, but no creature, can be the target.
+    let jace = put(&mut g, 2, "Jace Beleren");
+    g.objects[jace.0 as usize].loyalty = 5;
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    zap(&mut g, "Murder", bears, |g: &Game| {
+        assert_eq!(object_targets(g), [jace]);
+        Action::Target(obj(jace))
+    });
+    assert_eq!(g.obj(jace).loyalty, 3);
+    // "Another": not its own death.
+    zap(&mut g, "Murder", sv, pick(vec![Target::Player(3)]));
+    assert_eq!(g.obj(sv).zone, Zone::Graveyard);
+    assert_eq!(life(&g), [40, 34, 40, 35]);
+}
+
+/// They all die at once, Stalking Vengeance too: it still sees the others (CR 603.10a).
+#[test]
+fn stalking_vengeance_sees_creatures_that_die_with_it() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Stalking Vengeance");
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Colossal Dreadmaw");
+    put(&mut g, 1, "Serra Angel");
+    cast(&mut g, "Day of Judgment", pick(vec![Target::Player(2)]));
+    assert_eq!(life(&g), [40, 40, 40 - 2 - 6, 40]);
+}
+
+#[test]
+fn gate_to_the_afterlife_gains_and_may_loot_for_each_nontoken_creature() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Gate to the Afterlife");
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 2, "Grizzly Bears");
+    let def = g
+        .defs
+        .iter()
+        .position(|d| d.token && d.types.creature)
+        .expect("a creature token");
+    g.add_card(0, def, Zone::Battlefield);
+    hand(&mut g, 0, "Grizzly Bears");
+    let mut asked = 0;
+    cast(&mut g, "Day of Judgment", |g: &Game| {
+        if matches!(g.decision, Some(Decision::May)) {
+            asked += 1;
+            return if asked == 1 { Action::Yes } else { Action::No };
+        }
+        first(g)
+    });
+    assert_eq!(asked, 2, "not for the token, nor an opponent's creature");
+    assert_eq!(life(&g), [42, 40, 40, 40]);
+    assert_eq!(hands(&g)[0], 1, "one card, then drew and discarded once");
+    assert_eq!(
+        g.players[0].graveyard.len(),
+        4,
+        "two Bears, the sorcery and the discard"
+    );
+}
+
+/// Ruling: "If Gate to the Afterlife is put into a graveyard at the same time a nontoken creature you
+/// control dies, its first ability triggers for that creature."
+#[test]
+fn gate_to_the_afterlife_sees_a_creature_that_dies_with_it() {
+    let mut g = multi(4);
+    let gate = put(&mut g, 0, "Gate to the Afterlife");
+    put(&mut g, 0, "Grizzly Bears");
+    cast(&mut g, "Akroma's Vengeance", no_or_first);
+    assert_eq!(g.obj(gate).zone, Zone::Graveyard);
+    assert_eq!(life(&g), [41, 40, 40, 40]);
+}
+
+#[test]
+fn gate_to_the_afterlife_finds_the_gift_in_any_of_the_three_zones() {
+    for (from, search_library) in [
+        (Zone::Graveyard, false),
+        (Zone::Hand, false),
+        (Zone::Library, true),
+        (Zone::Library, false),
+    ] {
+        let mut g = multi(4);
+        let gate = put(&mut g, 0, "Gate to the Afterlife");
+        let gift = g.add_card(0, cid("God-Pharaoh's Gift"), from);
+        for _ in 0..5 {
+            graveyard(&mut g, 0, "Grizzly Bears");
+        }
+        graveyard(&mut g, 2, "Grizzly Bears");
+        assert!(!can(&g, Action::Activate(gate, 0)), "five creature cards");
+        graveyard(&mut g, 0, "Grizzly Bears");
+        let mut library = g.players[0].library.clone();
+        act(&mut g, Action::Activate(gate, 0));
+        assert_eq!(g.obj(gate).zone, Zone::Graveyard, "sacrificed");
+        assert_eq!(tapped_lands(&g, 0), 2);
+        run(&mut g, |g: &Game| {
+            let l = g.legal_actions();
+            if l.contains(&Action::Pick(gift)) {
+                Action::Pick(gift)
+            } else if l.contains(&Action::Yes) && search_library {
+                Action::Yes
+            } else {
+                no_or_first(g)
+            }
+        });
+        let found = from != Zone::Library || search_library;
+        assert_eq!(g.obj(gift).zone == Zone::Battlefield, found, "{from:?}");
+        if search_library {
+            library.retain(|&c| c != gift);
+            assert_eq!(g.players[0].library.len(), library.len());
+            assert_ne!(g.players[0].library, library, "shuffled");
+        } else {
+            assert_eq!(g.players[0].library, library, "not searched, not shuffled");
+        }
+    }
+}
