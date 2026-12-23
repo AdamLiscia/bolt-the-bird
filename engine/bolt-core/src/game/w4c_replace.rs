@@ -155,9 +155,9 @@ pub struct W4cReplaceState {
     held: Vec<Held>,
     releasing: bool,
     group: Option<Group>,
-    /// Token copies already changed, whose copy exceptions the effect may set after they entered:
-    /// changed once more before the next effect.
-    clean: Vec<(ObjId, u32, usize)>,
+    /// Tokens already changed, whose copy exceptions or size (an X/X token's) the effect may set after
+    /// they entered: put right before the next effect. (token, zcc, what it is, whether it's a copy)
+    clean: Vec<(ObjId, u32, usize, bool)>,
     /// Between `move_to`'s two hooks.
     moving: Vec<Rider>,
     /// Exiled, waiting for the question whose effect it was.
@@ -242,6 +242,8 @@ impl Game {
             self.w4r.then = Some(p);
             return true;
         }
+        // Still set if the player asked conceded instead: the game went on without an answer.
+        self.w4r.then = None;
         self.w4r_next_event(); // what was happening is over: costs are paid outside of it
         false
     }
@@ -277,9 +279,15 @@ impl Game {
 
     /// Settles what needs no choice and asks the first question that does.
     fn w4r_ask_next(&mut self) -> bool {
-        for (id, zcc, def) in std::mem::take(&mut self.w4r.clean) {
-            if self.obj(id).zone == Zone::Battlefield && self.obj(id).zcc == zcc {
+        for (id, zcc, def, copy) in std::mem::take(&mut self.w4r.clean) {
+            let o = self.obj(id);
+            if o.zone != Zone::Battlefield || o.zcc != zcc {
+                continue;
+            }
+            if copy {
                 self.w4r_become(id, def, None);
+            } else if o.def == def {
+                self.obj_mut(id).copy_base_pt = None; // the X/X was the other token's
             }
         }
         self.w4r_losing_next() || self.w4r_tokens_next() || self.w4r_riders_next()
@@ -305,6 +313,15 @@ impl Game {
     }
 
     pub(super) fn w4r_legal(&self, p: PlayerId, k: W4cReplaceAsk) -> Vec<Action> {
+        let v = self.w4r_answers(p, k);
+        if v.is_empty() {
+            // What could be picked left with a player who conceded: the game goes on without it.
+            return vec![Action::No];
+        }
+        v
+    }
+
+    fn w4r_answers(&self, p: PlayerId, k: W4cReplaceAsk) -> Vec<Action> {
         match k {
             W4cReplaceAsk::Draw => {
                 let eruth = self.w4r_eruth(p).is_some();
@@ -471,10 +488,8 @@ impl Game {
             if !(extra && self.w4r.main_creature) {
                 // It's this token in every order the effects could apply.
                 self.w4r_become(id, def, None);
-                if from == Zone::Hand {
-                    let zcc = self.obj(id).zcc;
-                    self.w4r.clean.push((id, zcc, def));
-                }
+                let zcc = self.obj(id).zcc;
+                self.w4r.clean.push((id, zcc, def, from == Zone::Hand));
                 return false;
             }
         }
@@ -500,6 +515,24 @@ impl Game {
             .unwrap_or(def)
     }
 
+    /// The card number for a copy of a face-down permanent of card `def`. Its values are a form's (CR 708.2),
+    /// but the number is public: a creature token's, a plain colorless 2/2 if there is one, never the hidden
+    /// card's.
+    fn w4r_blank(&self, def: usize) -> usize {
+        let token = |d: &CardDef| d.token && d.types.creature;
+        let plain = |d: &CardDef| {
+            token(d)
+                && !d.types.artifact
+                && (d.power, d.toughness, d.colors) == (2, 2, [false; 5])
+                && d.keywords == Keywords::NONE
+                && d.triggers.is_empty()
+                && d.activated.is_empty()
+                && d.statics.is_empty()
+        };
+        let place = self.defs.iter().position(plain);
+        place.or_else(|| self.defs.iter().position(token)).unwrap_or(def)
+    }
+
     /// The token `id` is created as `def` instead, or as a copy of `copied` (CR 707.2). It's the same
     /// object, so what the creating effect does to it still applies ("tapped and attacking").
     fn w4r_become(&mut self, id: ObjId, def: usize, copied: Option<ObjId>) {
@@ -511,6 +544,15 @@ impl Game {
         if self.defs[def].lp_b.your_permanents_are_enchantments {
             self.lpb.arcade_seen = true;
         }
+        // A face-down permanent's copiable values are a 2/2's with no name (CR 708.2).
+        let hidden = copied.filter(|&c| self.obj(c).face_down);
+        let form = hidden.map_or(0, |c| {
+            let shown = self.def_of(c).clone();
+            self.w3cc_intern(shown)
+        });
+        let copied = copied.filter(|_| hidden.is_none());
+        // CR 707.8a: a copy of a permanent with its back face up has its back face up.
+        let back = copied.is_some_and(|c| self.obj(c).transformed) && !self.defs[def].modal_back;
         let (copy, base, enchantment, nonlegendary, artifact) = match copied.map(|c| self.obj(c)) {
             Some(c) => (
                 c.copy_token || !self.defs[def].token,
@@ -519,9 +561,8 @@ impl Game {
                 c.not_legendary,
                 c.also_artifact,
             ),
-            None => (false, None, false, false, false),
+            None => (hidden.is_some(), None, false, false, false),
         };
-        let statics = !self.defs[def].statics.is_empty();
         let o = self.obj_mut(id);
         o.def = def;
         o.printed_def = None;
@@ -540,16 +581,13 @@ impl Game {
         o.land_copy_pending = false;
         // Its copy exceptions and form were the other token's (game/w3c_c.rs); a copy's own form
         // comes with `inherit_copy_grants` below.
-        o.w3cc.form = 0;
-        o.transformed = false;
+        o.w3cc.form = form;
+        o.transformed = back;
         o.lost_soulbond = false;
         o.copy_exceptions = false;
         o.sacrifice_when_targeted = None;
         self.static_sources.retain(|&x| x != id);
-        if statics {
-            self.static_sources.push(id);
-        }
-        self.recount_ability_loss();
+        self.resync_static_source(id);
         self.lppa_watch_enter(id);
         if let Some(c) = copied {
             self.inherit_copy_grants(c, id);
@@ -607,7 +645,10 @@ impl Game {
             match (step, copied) {
                 (TokenStep::Creatures(t) | TokenStep::All(t), _) => self.w4r_become(h.id, t, None),
                 (TokenStep::Copies { .. }, Some(c)) => {
-                    let def = self.obj(c).def;
+                    let mut def = self.obj(c).def;
+                    if self.obj(c).face_down {
+                        def = self.w4r_blank(def);
+                    }
                     self.w4r_become(h.id, def, Some(c));
                 }
                 (TokenStep::Copies { .. }, None) => {}

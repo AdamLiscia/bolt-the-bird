@@ -515,6 +515,41 @@ fn divine_visitation_makes_creature_tokens_angels() {
     assert_eq!(tokens(&g, 0, "Angel").len(), 2);
 }
 
+/// An X/X token is a 4/4 Angel too: X was the size of the token it would have been.
+#[test]
+fn divine_visitation_with_an_x_x_token() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Divine Visitation");
+        put(&mut g, 0, "Metallurgic Summonings");
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        cast_at(&mut g, bolt, Target::Player(n - 1));
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Construct").is_empty());
+        let angels = tokens(&g, 0, "Angel");
+        assert_eq!(angels.len(), 1, "{n} seats");
+        assert_eq!((g.power(angels[0]), g.toughness(angels[0])), (4, 4), "{n} seats");
+        // With X 0 it lives.
+        let typhoon = hand(&mut g, 0, "Shark Typhoon");
+        act(
+            &mut g,
+            Action::ActivateX {
+                id: typhoon,
+                n: 0,
+                victim: None,
+                x: 0,
+            },
+        );
+        settle(&mut g);
+        assert!(tokens(&g, 0, "Shark").is_empty());
+        let angels = tokens(&g, 0, "Angel");
+        assert_eq!(angels.len(), 2, "{n} seats");
+        for a in angels {
+            assert_eq!((g.power(a), g.toughness(a)), (4, 4), "{n} seats");
+        }
+    }
+}
+
 #[test]
 fn divine_visitation_and_added_tokens() {
     for (answer, angels, squirrels) in [(Action::Yes, 4, 0), (Action::No, 2, 2)] {
@@ -667,6 +702,100 @@ fn moonlit_meditation_copies_the_enchanted_permanent() {
     act(&mut g, Action::Pick(ring));
     settle(&mut g);
     assert_eq!(tokens(&g, 0, "Sol Ring").len(), 3);
+}
+
+/// `t` is a copy of a face-down creature: a face-up 2/2 with no name or text (CR 708.2). Nothing about it
+/// tells which card is hidden.
+fn is_a_blank(g: &Game, t: ObjId, hidden: &str) {
+    assert_eq!((g.power(t), g.toughness(t)), (2, 2));
+    assert_eq!(g.def_of(t).name, "");
+    assert_eq!(g.colors_of(t), [false; 5]);
+    assert!(g.types_of(t).creature && g.def_of(t).triggers.is_empty());
+    assert!(g.is_token(t) && !g.obj(t).face_down);
+    assert_ne!(g.obj(t).def, cid(hidden));
+}
+
+#[test]
+fn esix_copying_a_face_down_creature_doesnt_show_the_card() {
+    for (n, q) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Esix, Fractal Bloom");
+        let titan = put(&mut g, q, "Grave Titan");
+        g.objects[titan.0 as usize].face_down = true;
+        cast_name(&mut g, "Dragon Fodder");
+        assert_eq!(asked(&g), Some((0, Ask::TokenCopy)));
+        act(&mut g, Action::Pick(titan));
+        settle(&mut g);
+        let made = tokens(&g, 0, "");
+        assert_eq!(made.len(), 2, "{n} seats");
+        for t in made {
+            is_a_blank(&g, t, "Grave Titan");
+        }
+        assert!(tokens(&g, 0, "Zombie").is_empty(), "no Grave Titan entered");
+        assert!(tokens(&g, 0, "Goblin").is_empty());
+        assert!(g.obj(titan).face_down && g.obj(titan).def == cid("Grave Titan"));
+    }
+}
+
+#[test]
+fn moonlit_meditation_copying_a_face_down_creature_doesnt_show_the_card() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let titan = put(&mut g, 0, "Grave Titan");
+        g.objects[titan.0 as usize].face_down = true;
+        let aura = hand(&mut g, 0, "Moonlit Meditation");
+        cast_at(&mut g, aura, Target::Object(titan));
+        settle(&mut g);
+        assert_eq!(zone(&g, aura), Zone::Battlefield);
+        cast_name(&mut g, "Dragon Fodder");
+        assert_eq!(asked(&g), Some((0, Ask::TokenCopy)));
+        act(&mut g, Action::Pick(titan));
+        settle(&mut g);
+        let made = tokens(&g, 0, "");
+        assert_eq!(made.len(), 2, "{n} seats");
+        for t in made {
+            is_a_blank(&g, t, "Grave Titan");
+        }
+        assert!(tokens(&g, 0, "Zombie").is_empty());
+    }
+}
+
+/// CR 707.8a: a token copying a permanent with its back face up has its back face up.
+#[test]
+fn esix_and_moonlit_meditation_copy_a_transformed_permanent_as_it_is() {
+    const FRONT: &str = "Polukranos Reborn // Polukranos, Engine of Ruin";
+    const BACK: &str = "Polukranos, Engine of Ruin";
+    for (n, q) in [(2, 1), (4, 2)] {
+        for esix in [true, false] {
+            for transformed in [true, false] {
+                let mut g = multi(n);
+                let pk = put(&mut g, if esix { q } else { 0 }, FRONT);
+                g.objects[pk.0 as usize].transformed = transformed;
+                if esix {
+                    put(&mut g, 0, "Esix, Fractal Bloom");
+                } else {
+                    let aura = hand(&mut g, 0, "Moonlit Meditation");
+                    cast_at(&mut g, aura, Target::Object(pk));
+                    settle(&mut g);
+                }
+                let warriors = hand(&mut g, 0, "Secure the Wastes");
+                act(&mut g, Action::CastX(warriors, 1));
+                go(&mut g);
+                assert_eq!(asked(&g), Some((0, Ask::TokenCopy)));
+                act(&mut g, Action::Pick(pk));
+                // The legend rule keeps the newer one, the token, if you control the other one too.
+                let made: Vec<ObjId> = g.permanents(0).filter(|&x| g.is_token(x)).collect();
+                assert_eq!(made.len(), 1, "{n} seats");
+                let t = made[0];
+                assert_eq!(g.obj(t).transformed, transformed);
+                assert_eq!(g.def_of(t).name == BACK, transformed);
+                assert!(g.has_subtype(t, "Hydra"));
+                let size = if transformed { (6, 6) } else { (4, 5) };
+                assert_eq!((g.power(t), g.toughness(t)), size);
+                assert_eq!(g.keywords(t).has(Keywords::LIFELINK), transformed);
+            }
+        }
+    }
 }
 
 #[test]
@@ -1287,4 +1416,114 @@ fn exquisite_archangel_or_the_golden_throne_when_an_effect_makes_you_lose() {
         assert_eq!(zone(&g, angel) == Zone::Exile, archangel);
         assert_eq!(zone(&g, throne) == Zone::Exile, !archangel);
     }
+}
+
+/// Seat 2 would lose, is asked which card is exiled, and concedes instead. The next question of this lane
+/// comes up while a spell resolves: the rest of that spell still happens before anyone has priority.
+#[test]
+fn conceding_at_the_archangels_question_leaves_nothing_behind() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Enhanced Surveillance");
+    put(&mut g, 2, "The Golden Throne");
+    put(&mut g, 2, "Exquisite Archangel");
+    g.players[2].life = 3;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_at(&mut g, bolt, Target::Player(2));
+    assert_eq!(asked(&g), Some((2, Ask::LoseInstead)));
+    g.concede(2);
+    assert_eq!(asked(&g), None);
+    assert!(g.players[2].lost && !g.is_over());
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    let island = on_top(&mut g, 0, "Island");
+    let consider = hand(&mut g, 0, "Consider");
+    act(&mut g, Action::Cast(consider));
+    go(&mut g);
+    assert_eq!(asked(&g), Some((0, Ask::SurveilMore)));
+    act(&mut g, Action::No);
+    assert!(
+        matches!(g.decision, Some(Decision::Surveil { .. })),
+        "the surveil goes on: {:?} {:?}",
+        g.pending,
+        g.decision
+    );
+    act(&mut g, Action::No);
+    assert_eq!(zone(&g, island), Zone::Hand, "Consider's draw, still resolving");
+    assert!(g.items.is_empty());
+    assert_eq!(zone(&g, consider), Zone::Graveyard);
+}
+
+/// With two players that concession ends the game.
+#[test]
+fn conceding_at_the_archangels_question_with_two_players() {
+    let mut g = game2();
+    put(&mut g, 1, "The Golden Throne");
+    put(&mut g, 1, "Exquisite Archangel");
+    g.players[1].life = 3;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_at(&mut g, bolt, Target::Player(1));
+    assert_eq!(asked(&g), Some((1, Ask::LoseInstead)));
+    g.concede(1);
+    assert!(g.is_over() && g.players[1].lost && !g.players[0].lost);
+}
+
+/// The Archangel and the Throne are both seat 3's, and seat 3 concedes while seat 2 is choosing: neither is
+/// left, so seat 2 loses and the others play on.
+#[test]
+fn the_archangel_and_the_throne_leave_while_the_question_is_open() {
+    let mut g = multi(4);
+    for name in ["The Golden Throne", "Exquisite Archangel"] {
+        let x = put(&mut g, 3, name);
+        g.objects[x.0 as usize].controller = 2;
+    }
+    g.players[2].life = 3;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_at(&mut g, bolt, Target::Player(2));
+    assert_eq!(asked(&g), Some((2, Ask::LoseInstead)));
+    g.concede(3);
+    assert_eq!(asked(&g), Some((2, Ask::LoseInstead)));
+    assert_eq!(g.legal_actions(), vec![Action::No]);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert!(g.players[2].lost && !g.is_over());
+    assert!(matches!(g.pending, Pending::Priority(0 | 1)), "{:?}", g.pending);
+}
+
+/// Esix and Moonlit Meditation could both only copy seat 3's creature, which leaves with seat 3 while their
+/// order is being chosen: the tokens are what they were.
+#[test]
+fn the_only_creature_to_copy_leaves_while_the_question_is_open() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Esix, Fractal Bloom");
+    let titan = put(&mut g, 3, "Grave Titan");
+    g.objects[titan.0 as usize].controller = 0;
+    let aura = hand(&mut g, 0, "Moonlit Meditation");
+    cast_at(&mut g, aura, Target::Object(titan));
+    settle(&mut g);
+    assert_eq!(zone(&g, aura), Zone::Battlefield);
+    cast_name(&mut g, "Dragon Fodder");
+    assert_eq!(asked(&g), Some((0, Ask::TokenOrder)));
+    assert_eq!(g.legal_actions().len(), 2, "Esix or the Meditation");
+    g.concede(3);
+    assert_eq!(asked(&g), Some((0, Ask::TokenOrder)));
+    assert_eq!(g.legal_actions(), vec![Action::No]);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Goblin").len(), 2);
+    assert!(!g.is_over());
+}
+
+/// With two players there is always something to pick: the only other player can't leave a game that goes on.
+#[test]
+fn the_choice_with_two_players_has_no_way_out() {
+    let mut g = game2();
+    let throne = put(&mut g, 1, "The Golden Throne");
+    let angel = put(&mut g, 1, "Exquisite Archangel");
+    g.players[1].life = 3;
+    let bolt = hand(&mut g, 0, "Lightning Bolt");
+    cast_at(&mut g, bolt, Target::Player(1));
+    assert_eq!(g.legal_actions(), vec![Action::Pick(angel), Action::Pick(throne)]);
+    g.concede(0);
+    assert!(g.is_over() && !g.players[1].lost);
 }
