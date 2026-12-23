@@ -1305,3 +1305,252 @@ fn witch_king_discards_a_card_for_indestructible_and_taps() {
     turn_of(&mut g, 4, 1);
     assert!(!g.keywords(king).has(Keywords::INDESTRUCTIBLE));
 }
+
+// ---- After the review of 60991afd ----
+
+/// Names of the cards `ids`.
+fn names(g: &Game, ids: &[ObjId]) -> Vec<String> {
+    ids.iter().map(|&x| g.def_of(x).name.clone()).collect()
+}
+
+#[test]
+fn the_key_to_the_vaults_looked_at_cards_stay_known_to_who_looks() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = foe(n);
+        let key = put(&mut g, 0, "The Key to the Vault");
+        let grizzly = put(&mut g, 0, "Alpine Grizzly");
+        activate(&mut g, key, 0, pick(vec![obj(grizzly)]));
+        for _ in 0..60 {
+            on_top(&mut g, 0, "Divination"); // so a redealt land would often be one
+        }
+        let looked = ["Mountain", "Lightning Bolt", "Island", "Swamp"].map(|c| on_top(&mut g, 0, c));
+        let mut seen = 0;
+        battle(&mut g, 0, &[grizzly], q, &[], |g| {
+            if picks(g).contains(&looked[1]) {
+                seen += 1;
+                for seed in 0..12 {
+                    let mut h = g.clone();
+                    h.determinize(0, seed);
+                    assert_eq!(names(&h, &looked), names(g, &looked), "seed {seed}");
+                    assert_eq!(h.legal_actions(), g.legal_actions(), "seed {seed}");
+                }
+            }
+            no_or_first(g)
+        });
+        assert_eq!(seen, 1, "{n} seats");
+    }
+}
+
+#[test]
+fn wild_magic_surges_revealed_aura_stays_known_to_everyone() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = foe(n);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        put(&mut g, q, "Savannah Lions");
+        let target = put(&mut g, q, "Exploration");
+        let pacifism = on_top(&mut g, q, "Pacifism");
+        let surge = hand(&mut g, 0, "Wild Magic Surge");
+        let mut seen = 0;
+        act(&mut g, Action::Cast(surge));
+        run(&mut g, |g| {
+            if !picks(g).contains(&mine) {
+                return pick(vec![obj(target)])(g);
+            }
+            seen += 1;
+            for viewer in 0..n {
+                for seed in 0..12 {
+                    let mut h = g.clone();
+                    h.determinize(viewer, seed);
+                    assert_eq!(h.def_of(pacifism).name, "Pacifism", "seat {viewer}, seed {seed}");
+                    act(&mut h, Action::Pick(mine));
+                    assert_eq!(h.obj(pacifism).attached_to.map(|a| a.0), Some(mine));
+                }
+            }
+            Action::Pick(mine)
+        });
+        assert_eq!(seen, 1, "{n} seats");
+    }
+}
+
+/// Party Thrasher's ability exiled `card` and Divination, and you chose `card`, in a game where you
+/// have no lands but `creatures`.
+fn thrashed(n: usize, card: &str, creatures: &[&str]) -> (Game, ObjId, Vec<ObjId>) {
+    let mut g = game_with(n, 0);
+    let thrasher = put(&mut g, 0, "Party Thrasher");
+    let mut mine = vec![thrasher];
+    mine.extend(creatures.iter().map(|c| put(&mut g, 0, c)));
+    let turn = next_of_seat0(&g);
+    advance(&mut g, |g| (g.turn, g.step) == (turn, Step::Draw));
+    on_top(&mut g, 0, "Divination");
+    let card = on_top(&mut g, 0, card);
+    advance(&mut g, |g| {
+        matches!(g.pending, Pending::Decide(0)) && can(g, Action::Yes)
+    });
+    act(&mut g, Action::Yes);
+    run(&mut g, prefer(vec![Action::Pick(card)]));
+    assert_eq!(zone(&g, card), Zone::Exile);
+    (g, card, mine)
+}
+
+#[test]
+fn party_thrasher_gives_creature_spells_no_convoke() {
+    for n in [2, 4] {
+        // The red Thrasher could pay {R} for the Goblin, if it were a noncreature spell.
+        let (g, lackey, _) = thrashed(n, "Goblin Lackey", &[]);
+        assert!(!can(&g, Action::Cast(lackey)));
+        let (g, bolt, _) = thrashed(n, "Lightning Bolt", &[]);
+        assert!(can(&g, Action::Cast(bolt)));
+    }
+}
+
+#[test]
+fn party_thrasher_a_creature_card_cast_bestowed_from_exile_has_convoke() {
+    // CR 702.103b: as it's cast bestowed it becomes an Aura enchantment, not a creature spell.
+    for n in [2, 4] {
+        let (mut g, hydra, mine) = thrashed(n, "Nyxborn Hydra", &["Grizzly Bears", "Alpine Grizzly"]);
+        assert!(!can(&g, Action::CastX(hydra, 0)), "a creature spell");
+        assert!(can(&g, Action::CastAlternative(hydra)));
+        act(&mut g, Action::CastAlternative(hydra));
+        // {G}{G} from the two green creatures, {1} from the Thrasher.
+        assert_eq!(g.legal_actions(), vec![Action::Amount(0), Action::Amount(1)]);
+        act(&mut g, Action::Amount(1));
+        run(&mut g, pick(vec![obj(mine[1])]));
+        assert_eq!(g.obj(hydra).attached_to.map(|a| a.0), Some(mine[1]));
+        assert_eq!(pt(&g, mine[1]), (3, 3));
+        assert!(mine.iter().all(|&x| g.obj(x).tapped), "convoked");
+    }
+}
+
+#[test]
+fn party_thrasher_a_prepared_spell_is_cast_from_exile_with_convoke() {
+    // CR 723.3c: the copy of a prepare spell is in exile and is cast from there; it's a sorcery,
+    // whatever the card is.
+    for n in [2, 4] {
+        let mut g = game_with(n, 0);
+        let emeritus = put(&mut g, 0, "Emeritus of Abundance // Regrowth");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let shock = graveyard(&mut g, 0, "Shock");
+        g.become_prepared(emeritus);
+        assert!(!can(&g, Action::CastOmen(emeritus)), "without the Thrasher");
+        let thrasher = put(&mut g, 0, "Party Thrasher");
+        assert!(can(&g, Action::CastOmen(emeritus)));
+        act(&mut g, Action::CastOmen(emeritus));
+        let mut asked = false;
+        run(&mut g, |g| {
+            asked |= matches!(g.decision, Some(Decision::W3cPConvoke { .. }));
+            prefer(vec![
+                Action::Target(obj(shock)),
+                Action::Pick(bears),
+                Action::Pick(thrasher),
+            ])(g)
+        });
+        assert!(asked, "which creatures is the player's choice");
+        assert_eq!(zone(&g, shock), Zone::Hand);
+        assert_eq!(
+            [bears, thrasher, emeritus].map(|x| g.obj(x).tapped),
+            [true, true, false]
+        );
+    }
+}
+
+/// Four seats: seat 2 hit seat 0, who has Witch-king of Angmar, with two creatures of its own and two
+/// that seat 3 controls again as the trigger waits. (The game, Witch-king, seat 2's, seat 3's.)
+fn two_opponents_hit_you() -> (Game, ObjId, [ObjId; 2], [ObjId; 2]) {
+    let mut g = multi(4);
+    let king = put(&mut g, 0, "Witch-king of Angmar");
+    let own = ["Grizzly Bears", "Alpine Grizzly"].map(|c| put(&mut g, 2, c));
+    let lent = ["Savannah Lions", "Memnite"].map(|c| put(&mut g, 3, c));
+    turn_of(&mut g, 5, 2);
+    for x in lent {
+        g.objects[x.0 as usize].controller = 2;
+    }
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(2));
+    for x in own.into_iter().chain(lent) {
+        act(&mut g, Action::AttackPlayer(x, 0));
+    }
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.players[0].life < 40 && !g.items.is_empty());
+    for x in lent {
+        g.objects[x.0 as usize].controller = 3;
+    }
+    assert_eq!(g.players[0].life, 40 - 2 - 4 - 2 - 1);
+    while !matches!(g.pending, Pending::Decide(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!((g.pending, picks(&g)), (Pending::Decide(2), own.to_vec()));
+    (g, king, own, lent)
+}
+
+#[test]
+fn witch_king_asks_each_opponent_then_all_is_sacrificed_together() {
+    let (mut g, king, own, lent) = two_opponents_hit_you();
+    act(&mut g, Action::Pick(own[0]));
+    assert_eq!((g.pending, picks(&g)), (Pending::Decide(3), lent.to_vec()));
+    assert_eq!(zone(&g, own[0]), Zone::Battlefield, "CR 101.4: at the same time");
+    act(&mut g, Action::Pick(lent[1]));
+    settle(&mut g);
+    let graveyard: Vec<ObjId> = own
+        .into_iter()
+        .chain(lent)
+        .filter(|&x| zone(&g, x) == Zone::Graveyard)
+        .collect();
+    assert_eq!(graveyard, vec![own[0], lent[1]]);
+    assert_eq!((g.ring_level(0), g.ring_bearer(0)), (1, Some(king)));
+}
+
+#[test]
+fn witch_kings_round_goes_on_when_the_player_asked_concedes() {
+    // The first player asked: the next one still chooses.
+    let (mut g, king, _, lent) = two_opponents_hit_you();
+    g.concede(2);
+    assert_eq!((g.pending, picks(&g)), (Pending::Decide(3), lent.to_vec()));
+    act(&mut g, Action::Pick(lent[0]));
+    settle(&mut g);
+    assert_eq!(lent.map(|x| zone(&g, x)), [Zone::Graveyard, Zone::Battlefield]);
+    assert_eq!((g.ring_level(0), g.ring_bearer(0)), (1, Some(king)));
+
+    // The last player asked: what the others chose is still sacrificed.
+    let (mut g, king, own, _) = two_opponents_hit_you();
+    act(&mut g, Action::Pick(own[1]));
+    assert_eq!(g.pending, Pending::Decide(3));
+    g.concede(3);
+    settle(&mut g);
+    assert_eq!(own.map(|x| zone(&g, x)), [Zone::Battlefield, Zone::Graveyard]);
+    assert_eq!((g.ring_level(0), g.ring_bearer(0)), (1, Some(king)));
+}
+
+/// `card` cast with X = 2, copied with Lithoform Engine's last ability, both resolved.
+fn copied_with_x_2(g: &mut Game, card: &str) {
+    let engine = put(g, 0, "Lithoform Engine");
+    let spell = hand(g, 0, card);
+    act(g, Action::CastX(spell, 2));
+    act(g, Action::Activate(engine, 2));
+    run(g, pick(vec![obj(spell)]));
+    assert_eq!(named(g, 0, card).len(), 2);
+}
+
+#[test]
+#[ignore = "needs want7"]
+fn spiteful_banditry_from_a_copied_spell_keeps_its_x() {
+    // CR 707.10: a copy of a spell copies "the value of X"; CR 107.3m.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let angel = put(&mut g, foe(n), "Serra Angel");
+        copied_with_x_2(&mut g, "Spiteful Banditry");
+        assert_eq!(zone(&g, angel), Zone::Graveyard, "2 damage from each");
+    }
+}
+
+#[test]
+#[ignore = "needs want7"]
+fn nyxborn_hydra_from_a_copied_spell_enters_with_x_counters() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        copied_with_x_2(&mut g, "Nyxborn Hydra");
+        for hydra in named(&g, 0, "Nyxborn Hydra") {
+            assert_eq!(g.obj(hydra).counters, 2);
+        }
+    }
+}
