@@ -4193,6 +4193,8 @@ pub enum Effect {
     LaneW4cCycle(crate::game::w4c_cycle::W4cCycleEffect),
     /// Push 4 core, lane facedown's effects: game/w4c_facedown.rs.
     LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
+    /// Push 4 core, lane grants3's effects: game/w4c_grants3.rs.
+    LaneW4cGrants3(crate::game::w4c_grants3::W4cGrants3Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6668,6 +6670,8 @@ pub enum When {
     W4cCycle(crate::game::w4c_cycle::W4cCycleWhen),
     /// Push 4 core, lane facedown's trigger conditions: game/w4c_facedown.rs.
     W4cFacedown(crate::game::w4c_facedown::W4cFacedownWhen),
+    /// Push 4 core, lane grants3's trigger conditions: game/w4c_grants3.rs.
+    W4cGrants3(crate::game::w4c_grants3::W4cGrants3When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

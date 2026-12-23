@@ -90,6 +90,10 @@ pub struct W4cP2Who {
     pub legendary: bool,
     pub nontoken: bool,
     pub subtype: Option<&'static str>,
+    /// An artifact, a legendary permanent or card, or a Saga (CR 700.6).
+    pub historic: bool,
+    /// An Assassin, Mercenary, Pirate, Rogue or Warlock (CR 700.12).
+    pub outlaw: bool,
     /// "Commander creatures you own" (CR 903.3): yours by ownership, whoever controls them.
     pub commander_you_own: bool,
     /// "Enchanted creature", "Equipped creature": what the source is attached to.
@@ -97,6 +101,9 @@ pub struct W4cP2Who {
     /// Cards in your hand, not permanents ("Each creature card in your hand").
     pub hand: bool,
 }
+
+/// The outlaw creature types.
+const OUTLAWS: [&str; 5] = ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"];
 
 impl W4cP2Who {
     /// "Creatures you control".
@@ -109,6 +116,8 @@ impl W4cP2Who {
         legendary: false,
         nontoken: false,
         subtype: None,
+        historic: false,
+        outlaw: false,
         commander_you_own: false,
         attached: false,
         hand: false,
@@ -679,6 +688,8 @@ impl Game {
             && (!who.artifact || t.artifact)
             && (!who.land || t.land)
             && (!who.legendary || t.legendary)
+            && (!who.historic || t.artifact || t.legendary || self.has_subtype(x, "Saga"))
+            && (!who.outlaw || OUTLAWS.iter().any(|s| self.has_subtype(x, s)))
             && who.subtype.is_none_or(|s| self.has_subtype(x, s))
     }
 

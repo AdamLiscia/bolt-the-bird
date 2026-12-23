@@ -105,6 +105,8 @@ pub struct W3cAWhat {
     /// Equipped: an Equipment is attached to it.
     pub equipped: bool,
     pub named: Option<&'static str>,
+    /// Face down (CR 708).
+    pub face_down: bool,
 }
 
 impl W3cAWhat {
@@ -142,6 +144,7 @@ impl W3cAWhat {
         artifact_creature: false,
         equipped: false,
         named: None,
+        face_down: false,
     };
     pub const CREATURE: W3cAWhat = W3cAWhat {
         creature: true,
@@ -637,6 +640,7 @@ impl Game {
             && (!what.token || self.is_token(id))
             && !(what.nontoken && self.is_token(id))
             && (!what.tapped || o.tapped)
+            && (!what.face_down || o.face_down)
             && !(what.plus_counter && o.counters <= 0)
             && !(what.entered_this_turn && o.entered_turn != self.turn)
             && !(what.not_owned && o.owner == o.controller)

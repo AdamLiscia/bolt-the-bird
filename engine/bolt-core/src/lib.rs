@@ -110,6 +110,7 @@ pub use game::w3c_e::{
 };
 pub use game::w4c_cycle::{W4cCycleEffect, W4cCycleWhen};
 pub use game::w4c_facedown::{W4cFacedownEffect, W4cFacedownExt, W4cFacedownWhen, W4cFacedownWho};
+pub use game::w4c_grants3::{W4cGrants3Ask, W4cGrants3Effect, W4cGrants3Ext, W4cGrants3When};
 pub use game::w4c_p1::{
     W4cP1Amount, W4cP1Ask, W4cP1Effect, W4cP1Event, W4cP1Group, W4cP1Return, W4cP1Was, W4cP1When, W4cP1Who,
     W4cP1Whose,

@@ -44,7 +44,7 @@ enum Happened {
 /// The copy flags other lanes keep on an [`Object`]: they belong to the copy effect it had, so a
 /// new copy effect replaces them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-struct Flags {
+pub(super) struct Flags {
     not_legendary: bool,
     copy_base_pt: Option<(i32, i32)>,
     eternalized: bool,
@@ -58,7 +58,7 @@ struct Flags {
 }
 
 impl Flags {
-    fn of(o: &Object) -> Flags {
+    pub(super) fn of(o: &Object) -> Flags {
         Flags {
             not_legendary: o.not_legendary,
             copy_base_pt: o.copy_base_pt,
@@ -73,7 +73,7 @@ impl Flags {
         }
     }
 
-    fn put(self, o: &mut Object) {
+    pub(super) fn put(self, o: &mut Object) {
         o.not_legendary = self.not_legendary;
         o.copy_base_pt = self.copy_base_pt;
         o.eternalized = self.eternalized;
@@ -1514,6 +1514,9 @@ impl Game {
             }
             self.events.push(Event::Resolved { card });
         } else if of.is_some() {
+            if self.w4g3.on {
+                self.w4g3_entered(card); // as a copy of Ixidron (game/w4c_grants3.rs)
+            }
             // It entered as the copy: the copied card's "when this enters" triggers apply.
             let c = self.obj(card).controller;
             let multi = self.n_players() > 2;

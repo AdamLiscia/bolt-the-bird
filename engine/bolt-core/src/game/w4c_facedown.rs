@@ -167,7 +167,7 @@ impl Game {
         }
     }
 
-    fn w4cfd_manifest(&mut self, p: PlayerId, card: ObjId) {
+    pub(super) fn w4cfd_manifest(&mut self, p: PlayerId, card: ObjId) {
         self.manifest(p, card);
         self.w4cfd_mark(card);
     }
@@ -183,7 +183,12 @@ impl Game {
 
     /// A face-down permanent's disguise ward: not for a manifested one.
     pub(super) fn w4cfd_disguise_ward(&self, id: ObjId, ward: Option<ManaCost>) -> Option<ManaCost> {
-        ward.filter(|_| !self.w4cfd_manifested(id))
+        ward.filter(|_| !self.w4cfd_manifested(id) && !self.w4g3_only_morph(id))
+    }
+
+    /// `id` is turned face down again: it isn't the manifested permanent it was (lane grants3).
+    pub(super) fn w4cfd_forget(&mut self, id: ObjId) {
+        self.w4cfd.manifested.retain(|e| e.0 != id);
     }
 
     // ---------------------------------------------------------------- turning face up
@@ -235,7 +240,10 @@ impl Game {
     }
 
     /// `p` turns `id` face up other than for a morph cost.
-    fn w4cfd_turn_up(&mut self, id: ObjId, p: PlayerId) {
+    pub(super) fn w4cfd_turn_up(&mut self, id: ObjId, p: PlayerId) {
+        if self.w4g3.on {
+            self.w4g3_turning_up(id); // game/w4c_grants3.rs
+        }
         self.obj_mut(id).face_down = false;
         self.resync_static_source(id);
         self.w4cfd_turning_up(id, false);

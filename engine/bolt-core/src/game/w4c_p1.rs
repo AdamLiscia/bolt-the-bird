@@ -66,6 +66,7 @@ pub enum W4cP1Whose {
 pub enum W4cP1Was {
     Creature,
     Artifact,
+    Nonartifact,
     Enchantment,
     Token,
     Nontoken,
@@ -670,6 +671,7 @@ impl Game {
         match was {
             W4cP1Was::Creature => v.types.creature,
             W4cP1Was::Artifact => v.types.artifact,
+            W4cP1Was::Nonartifact => !v.types.artifact,
             W4cP1Was::Enchantment => v.types.enchantment,
             W4cP1Was::Token => v.token,
             W4cP1Was::Nontoken => !v.token,

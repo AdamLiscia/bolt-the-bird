@@ -197,6 +197,8 @@ pub mod w4c_p2b;
 pub mod w4c_cycle;
 // Push 4 core, lane facedown: manifest, megamorph, turned-face-up triggers (game/w4c_facedown.rs).
 pub mod w4c_facedown;
+// Push 4 core, lane grants3: turned and put face down, Cybermen (game/w4c_grants3.rs).
+pub mod w4c_grants3;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2705,6 +2707,9 @@ pub enum LpPbWhy {
     /// Push 4 core, lane atktrig (game/w4c_atktrig.rs): `Pick`, `Yes` or `No`, the question named by
     /// `W4cAtktrigPick`.
     W4cAtktrig(w4c_atktrig::W4cAtktrigPick),
+    /// Push 4 core, lane grants3 (game/w4c_grants3.rs): `Pick`, `Yes` or `No`, the question named by
+    /// `W4cGrants3Ask`.
+    W4cGrants3(w4c_grants3::W4cGrants3Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3676,6 +3681,8 @@ pub struct Game {
     pub w4cat: w4c_atktrig::W4cAtktrigState,
     /// Push 4 core, lane facedown: game/w4c_facedown.rs. Untouched without that lane's cards.
     pub w4cfd: w4c_facedown::W4cFacedownState,
+    /// Push 4 core, lane grants3: game/w4c_grants3.rs. Untouched without that lane's cards.
+    pub w4g3: w4c_grants3::W4cGrants3State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4194,6 +4201,7 @@ impl Game {
             w4p1: w4c_p1::W4cP1State::default(),
             w4cat: w4c_atktrig::W4cAtktrigState::default(),
             w4cfd: w4c_facedown::W4cFacedownState::default(),
+            w4g3: w4c_grants3::W4cGrants3State::default(),
         }
     }
 
@@ -4410,6 +4418,7 @@ impl Game {
         self.w4cp2b_note_def(def); // game/w4c_p2b.rs
         self.w4c_cycle_note_def(def); // game/w4c_cycle.rs
         self.w4cfd_note_def(def); // game/w4c_facedown.rs
+        self.w4g3_note_def(def); // game/w4c_grants3.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4628,6 +4637,11 @@ impl Game {
     fn face_down_def_of(&self, id: ObjId) -> &'static CardDef {
         if !self.lppa.forests.is_empty() && self.lppa.forests.contains(&id) {
             return lp_pa::face_down_forest_def(); // Yedora (game/lp_pa.rs)
+        }
+        if self.w4g3.on {
+            if let Some(d) = self.w4g3_face_down_def(id) {
+                return d; // a Cyberman (game/w4c_grants3.rs)
+            }
         }
         face_down_def()
     }
@@ -5294,7 +5308,7 @@ impl Game {
             return true; // "all creature types"
         }
         if o.stage > 0 {
-            let st = &self.def_of(id).stages[o.stage as usize - 1];
+            let st = &self.w4g3_stages(id)[o.stage as usize - 1];
             return st.subtypes.contains(&s) || o.extra_subtypes.contains(&s);
         }
         self.def_of(id).subtypes.iter().any(|x| x == s) || o.extra_subtypes.contains(&s)
@@ -6142,7 +6156,7 @@ impl Game {
             k = k.with(Keywords::INDESTRUCTIBLE).with(Keywords::HASTE);
         }
         if !self.lost_abilities(id) {
-            for s in &self.def_of(id).stages[..self.obj(id).stage as usize] {
+            for s in &self.w4g3_stages(id)[..self.obj(id).stage as usize] {
                 k = k.with(s.keywords);
             }
         }
@@ -6695,7 +6709,7 @@ impl Game {
         }
         (1..=o.stage as usize)
             .rev()
-            .find_map(|s| d.stages[s - 1].base_pt)
+            .find_map(|s| self.w4g3_stages(id)[s - 1].base_pt)
             .unwrap_or(o.copy_base_pt.unwrap_or((d.power, d.toughness)))
     }
 
@@ -8539,6 +8553,14 @@ impl Game {
             } else {
                 slot
             }; // game/w4c_facedown.rs
+            let slot = if self.w4g3.on {
+                match self.w4g3_slot(id, slot) {
+                    Some(slot) => slot,
+                    None => continue, // everybody saw it (game/w4c_grants3.rs)
+                }
+            } else {
+                slot
+            };
             out.push((id, slot));
         }
         out
@@ -9154,6 +9176,9 @@ impl Game {
         let before = self.triggered.len();
         if self.w3cf.on {
             self.w3cf_moved(id, from, to, last_controller); // celebration, revolt (game/w3c_f.rs)
+        }
+        if self.w4g3.on && to == Zone::Battlefield && from != Zone::Battlefield {
+            self.w4g3_entered(id); // Ixidron (game/w4c_grants3.rs)
         }
         if self.w4cfd.on {
             self.w4cfd_zone(id, from, to, last_controller); // game/w4c_facedown.rs
@@ -12065,6 +12090,10 @@ impl Game {
                         || s.top_spells_subtype
                             .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
                         || (s.top_spells_creatures && d.types.creature)
+                        // Summoning Materia (game/w4c_grants3.rs)
+                        || (s.mana_ext.w4c_grants3.top_creatures_while_attached
+                            && d.types.creature
+                            && self.obj(x).attached_to.is_some_and(|(c, _)| self.types_of(c).creature))
                         // Augur of Autumn's coven (game/grow9.rs)
                         || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
                         || (s.gr_pc.top_creatures_power_four_haste && d.types.creature && d.power >= 4)
@@ -16164,6 +16193,13 @@ impl Game {
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
+                } else if a.w4g3_exile_face_down {
+                    // Primordial Mist: "Exile a face-down permanent you control face up".
+                    v.extend(
+                        self.permanents(p)
+                            .filter(|&c| self.obj(c).face_down)
+                            .map(|c| Action::ActivateWith(id, n, c)),
+                    );
                 } else if a.exile_creature_you_control {
                     // Food Chain: "Exile a creature you control".
                     v.extend(self.creatures(p).map(|c| Action::ActivateWith(id, n, c)));
@@ -16261,6 +16297,7 @@ impl Game {
             if o.face_down
                 && (self.defs[o.def].types.creature || self.defs[o.def].morph.is_some())
                 && !self.lppa.forests.contains(&id)
+                && (self.defs[o.def].morph.is_some() || !self.w4g3_only_morph(id))
             {
                 // (Yedora's face-down Forests aren't turned face up this way; game/lp_pa.rs.)
                 let cost = self.defs[o.def].morph.unwrap_or(self.defs[o.def].cost);
@@ -16289,6 +16326,9 @@ impl Game {
             let cost = d.morph.unwrap_or(d.cost);
             let morph = d.morph.is_some();
             self.pay_mana_for(p, &cost, None, PayFor::Ability(id));
+            if self.w4g3.on {
+                self.w4g3_turning_up(id); // game/w4c_grants3.rs
+            }
             self.obj_mut(id).face_down = false;
             self.resync_static_source(id);
             if self.w4cfd.on {
@@ -16704,6 +16744,11 @@ impl Game {
                     if self.obj(c).zone == Zone::Hand {
                         self.move_to(c, Zone::Graveyard); // discarded
                     }
+                }
+            } else if a.w4g3_exile_face_down {
+                if self.obj(v).zone == Zone::Battlefield {
+                    self.move_to(v, Zone::Exile);
+                    self.w4g3_exiled_for_cost(v); // Primordial Mist (game/w4c_grants3.rs)
                 }
             } else if a.exile_creature_you_control {
                 if self.obj(v).zone == Zone::Battlefield {
@@ -19446,6 +19491,9 @@ impl Game {
                     if self.w4cat.on {
                         self.w4cat_attacks_declared(); // game/w4c_atktrig.rs
                     }
+                    if self.w4g3.on {
+                        self.w4g3_attacks_declared(); // Ugin's Mastery (game/w4c_grants3.rs)
+                    }
                     if self.grpc.on {
                         self.grpc.attackers_declared_turn = self.turn; // Norwood Priestess (game/gr_pc6.rs)
                     }
@@ -19713,6 +19761,7 @@ impl Game {
                 || a.exile_graveyard_card
                 || a.discard_cards > 0
                 || a.exile_creature_you_control
+                || a.w4g3_exile_face_down
                 || a.from_hand_exile
                 || a.from_graveyard
                 || a.from_command_zone)
@@ -20845,6 +20894,9 @@ impl Game {
             self.fire(p, When::YouCastCreatureOrPlaneswalker, None); // lane T (Ajani's emblem)
         }
         if self.w3ck_cast_types(card, cast_mode).creature {
+            if self.w4g3.on {
+                self.w4g3_creature_cast(p, card); // Ugin's Mastery (game/w4c_grants3.rs)
+            }
             let before = self.triggered.len();
             self.fire(p, When::YouCastCreature, None);
             let power = self.def_of(card).power;
@@ -24867,6 +24919,9 @@ impl Game {
                 if self.def_of(card).zones.enters_with_greatest_other_power_counters {
                     self.enter_with_greatest_other_power(card);
                 }
+                if self.w4g3.on {
+                    self.w4g3_entered(card); // as a copy of Ixidron (game/w4c_grants3.rs)
+                }
                 if eot {
                     // Cursed Mirror: until end of turn, with haste.
                     let zcc = self.obj(card).zcc;
@@ -27190,6 +27245,9 @@ impl Game {
                 }
             }
             (Decision::TurnFaceUp, Action::Pick(c)) => {
+                if self.w4g3.on {
+                    self.w4g3_turning_up(c); // game/w4c_grants3.rs
+                }
                 self.obj_mut(c).face_down = false;
                 self.resync_static_source(c);
                 if self.w4cfd.on {
@@ -35827,6 +35885,7 @@ impl Game {
             Effect::LaneW4cAtktrig(e) => self.w4cat_effect(item, legal, e), // game/w4c_atktrig.rs
             Effect::LaneW4cCycle(e) => self.w4c_cycle_effect(item, legal, e),
             Effect::LaneW4cFacedown(e) => self.w4cfd_effect(item, legal, e),
+            Effect::LaneW4cGrants3(e) => self.w4g3_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -42544,6 +42603,9 @@ impl Game {
         }
         if amount > 0 && self.obj(source).zone == Zone::Battlefield {
             self.obj_mut(source).dealt_damage = true;
+        }
+        if let (true, true, Target::Object(id)) = (self.w4g3.on, amount > 0, target) {
+            self.w4g3_dealt_damage(id); // Swift Demise (game/w4c_grants3.rs)
         }
         if amount == 1 {
             // Ghyrson Starn: "Whenever another source you control deals exactly 1 damage to a

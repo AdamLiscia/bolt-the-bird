@@ -452,6 +452,9 @@ pub struct Activated {
     /// "Exile a creature you control" in the cost (Food Chain): one `Action::ActivateWith` per
     /// creature you control; with `victim_in_extra` the effect sees the exiled card.
     pub exile_creature_you_control: bool,
+    /// "Exile a face-down permanent you control face up" in the cost (Primordial Mist): one
+    /// `Action::ActivateWith` each. With `victim_in_extra` the effect sees the card.
+    pub w4g3_exile_face_down: bool,
     /// "Activate only during combat." (Najeela, the Blade-Blossom)
     pub only_during_combat: bool,
     /// "Sacrifice a [first] and a [second]" in the cost: two different permanents you control,
@@ -2034,6 +2037,8 @@ pub struct ManaExt {
     pub w4c_p2: crate::game::w4c_p2::W4cP2Ext,
     /// Push 4 core, lane facedown: megamorph and the rest (game/w4c_facedown.rs).
     pub w4c_facedown: crate::game::w4c_facedown::W4cFacedownExt,
+    /// Push 4 core, lane grants3: see game/w4c_grants3.rs.
+    pub w4c_grants3: crate::game::w4c_grants3::W4cGrants3Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
