@@ -200,7 +200,49 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 /// One step with no choice of ours: pass, no attacks, no blocks, the first legal answer.
 #[test]
 fn every_lane_w3_l9_card_is_supported() {
-    // Parked: see the list below this function's loop (each needs a bolt-core piece or a token).
+    // Caps: Manifold Mouse picks double strike or trample as the trigger goes on the stack (two
+    // modes, as Silverback Elder), not on resolution. Sutina's attack trigger asks only while you
+    // control a land (with none there is nothing to return). Necron Deathmark: player slot first,
+    // the creature slot is the optional one.
+    // Parked (each needs a bolt-core piece): Muxus (no reveal-six put-all Goblins), Tariel (no
+    // random creature card from a graveyard), Omnath, Locus of the Void (+1/+1 per unspent mana
+    // counts green only), Annie Joins Up (no legendary-creature trigger doubler), Liesa (no
+    // life-for-commander-tax), Satoru (no "one or more nontoken, none cast" batch trigger),
+    // Gilt-Leaf Archdruid (tap_untapped excludes the source; no gain control of all lands),
+    // Woodland Weavemaster (no Elf-only restriction on power-X mana), Monica Rambeau (back: no
+    // counter on each other creature), Vivi's Persistence (no commander enters/attacks trigger from
+    // the graveyard), Through the Forest Gate (no any-number lands from top twenty), Gallifrey
+    // Council Chamber (any-color restriction takes one subtype, not Time Lord or Alien), Thief of
+    // Sanity (no look-three exile-one face down), Kardur (no forced attack on another player; no
+    // attacking-creature-dies trigger), Wandering Fumarole (no switch P/T), Echo Storm (no copies
+    // per commander cast), Kitt Kanto (no tap-two reflexive goad on each player's turn), Sydri
+    // (Karn's animate lasts until your next turn, not end of turn), Impact Resonance (no greatest
+    // damage this turn), Mirror Match (no blocking copies), Impending Flux (no paradox count),
+    // Iridian Maelstrom (no "isn't all colors" filter), Yavimaya Bloomsage (Channel half: no
+    // pay-life mana ability), Mastery of the Unseen (no manifest top card), Denry Klin (no counter
+    // choice or copy-counters), Kaya's Wrath (gain counts every creature, not yours), Mysterious
+    // Stranger (no per-graveyard exile and random copy), Aurora Phoenix (no cast-with-cascade
+    // graveyard trigger), Fight Rigging (PlayHideaway has no power-7 condition), Avengers Quinjet
+    // (no Hero-only put from hand), Kothophed (no another-player's-permanent to graveyard
+    // trigger), Riveteers Confluence (no land from hand or graveyard), Narset (no exile four, cast
+    // noncreature free), Sadistic Shell Game (no each-player-chooses), Cataclysmic Prospecting (no
+    // Desert mana tracking), O'aka (no remove-any-counter-from-nonland cost), Ravenous
+    // Gigantotherium (no devour, no divided-then-fight-back), Stilt-Man (no Villain batch
+    // damage steal), Kulrath Knight (no counters-can't-attack-or-block static), Hibernation Sliver
+    // (no granted sliver bounce), Boltbender (no change targets of any number), Knight Rampager (no
+    // attacks-random-opponent), Illuna (no mutate), Enhanced Surveillance (no surveil extra),
+    // Pyromancer's Goggles (no copy-when-mana-spent), Fear of Sleep Paralysis (no Room unlock
+    // trigger, no stun-counter lock), Lazav (no become-copy-of-graveyard-card), Constable of the
+    // Realm (no renown), Leonin Shikari (instant equip is your-turn only), Reg Barclay (no
+    // non-legendary Illusion-artifact copy), Thunderwolf Cavalry (no counter on each other
+    // creature you control).
+    // Token parks: Launch the Fleet and Charisma Bobblehead ("1/1 white Soldier creature token",
+    // no abilities; Launch also needs a granted attack trigger), Hero of Precinct One ("1/1 white
+    // Human creature token"), Ardoz ("1/1 red Goblin creature token with haste"), Night Soil ("1/1
+    // green Saproling creature token"), Grismold ("1/1 green Plant creature token"), Restless
+    // Anchorage (Map token: colorless artifact "{1}, {T}, Sacrifice this artifact: Target creature
+    // you control explores. Activate only as a sorcery."), Kitt Kanto also "1/1 green and white
+    // Citizen creature token".
     for name in bolt_cards::scripts::W3_L9_SCRIPTED {
         supported(name);
     }
