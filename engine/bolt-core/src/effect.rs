@@ -4198,6 +4198,8 @@ pub enum Effect {
     LaneW4cCasttrig(crate::game::w4c_casttrig::W4cCasttrigEffect),
     /// Push 4 core, lane count2: effects that take a count (game/w4c_count2.rs).
     LaneW4cCount2(&'static crate::game::w4c_count2::W4cCount2Effect),
+    /// Push 4 core, lane small: several small mechanics (game/w4c_small.rs).
+    LaneW4cSmall(crate::game::w4c_small::W4cSmallEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4986,6 +4988,8 @@ pub enum Scope {
     W4cP5(crate::game::w4c_p5::P5Static),
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
+    /// Lane small: tokens you control with this subtype, any card type ("Zombie tokens you control").
+    W4cSmallYourSubtypeTokens(&'static str),
 }
 
 /// What a scaled static ability counts.
@@ -6658,6 +6662,8 @@ pub enum When {
     W4cScopeGroupAttacks(&'static [crate::game::w4c_p5::P5Is]),
     /// Push 4 core, lane casttrig: cast triggers, and triggers from a graveyard (game/w4c_casttrig.rs).
     W4cCasttrig(crate::game::w4c_casttrig::W4cCasttrigWhen),
+    /// Push 4 core, lane small's triggers (game/w4c_small.rs).
+    LaneW4cSmall(crate::game::w4c_small::W4cSmallWhen),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

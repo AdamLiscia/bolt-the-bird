@@ -248,6 +248,12 @@ impl Game {
             }
             _ => {
                 self.decision = None;
+                if self.w4cs.on {
+                    self.w4cs_left(q); // game/w4c_small.rs
+                    if self.decision.is_some() {
+                        return; // someone still in the game is asked next
+                    }
+                }
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {

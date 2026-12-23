@@ -110,6 +110,7 @@ pub use game::w4c_casttrig::{
 pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
 pub use game::w4c_p5::{P5Is, P5Static, W4cP5Effect};
 pub use game::w4c_scope::{W4cScopeEffect, W4cScopeExt, W4cScopeFrom};
+pub use game::w4c_small::{W4cSmallAsk, W4cSmallEffect, W4cSmallExt, W4cSmallThan, W4cSmallWhen};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

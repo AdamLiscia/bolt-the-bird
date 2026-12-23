@@ -439,6 +439,9 @@ impl Game {
             return self.add_counters(id, n);
         }
         if k == 14 {
+            if self.w4cs.on && self.w4cs_put_lore(p, id, n) {
+                return; // read ahead, the turn the Saga entered (game/w4c_small.rs)
+            }
             for _ in 0..n {
                 self.add_lore(id); // each may trigger a chapter (CR 714.2c)
             }
