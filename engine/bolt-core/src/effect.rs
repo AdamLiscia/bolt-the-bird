@@ -4191,6 +4191,13 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core lane cond's effects: game/w4c_cond.rs.
     LaneW4cCond(crate::game::w4c_cond::W4cCondEffect),
+    /// Push 4, lane p4: the top cards of a library, game/w4c_p4.rs.
+    LaneW4cP4(crate::game::w4c_p4::W4cP4Effect),
+    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
+    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
+    /// Core lane mass (cards push 4): effects on everything that passes a list of tests:
+    /// game/w4c_mass.rs.
+    LaneW4cMass(W4cMassEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4203,13 +4210,6 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
-    /// Push 4, lane p4: the top cards of a library, game/w4c_p4.rs.
-    LaneW4cP4(crate::game::w4c_p4::W4cP4Effect),
-    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
-    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
-    /// Core lane mass (cards push 4): effects on everything that passes a list of tests:
-    /// game/w4c_mass.rs.
-    LaneW4cMass(W4cMassEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
