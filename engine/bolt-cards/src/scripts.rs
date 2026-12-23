@@ -1145,6 +1145,11 @@ const RETINT: &[(usize, &str, [bool; 5])] = &[
     (68, "Elf Druid", [false, false, false, false, true]), // elf_druid: green
     (69, "Frog", [false, false, false, false, true]),  // frog: green
     (76, "Goat", [true, false, false, false, false]),  // goat: white
+    // Cards push 4, lane tokens (handoff/push4/core_changed_cards_retint2.txt): green, as Wrenn and
+    // Seven, Awaken the Woods and Staff of Titania, and Nissa, Sage Animist print them.
+    (55, "Treefolk", [false, false, false, false, true]),
+    (57, "Forest Dryad", [false, false, false, false, true]),
+    (58, "Ashaya, the Awoken World", [false, false, false, false, true]),
 ];
 
 /// The Wicked Role (CR 111.10j): an Aura token, "Enchanted creature gets +1/+1. When this Aura is put
