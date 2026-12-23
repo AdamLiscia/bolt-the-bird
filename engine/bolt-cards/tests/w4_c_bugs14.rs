@@ -863,3 +863,71 @@ fn a_permission_to_cast_free_still_lets_you_pay() {
         assert_eq!(mana(&g), left - 7, "{n} seats");
     }
 }
+
+// ---- 4. Tree of Perdition ----
+//
+// CR 119.7: "If an effect says that a player can't gain life, that player can't make an exchange such
+// that the player's life total would become higher; in that case, the exchange won't happen."
+// CR 701.12a: "if the entire exchange can't be completed, no part of the exchange occurs."
+
+/// Activates Tree of Perdition targeting `q`, who has `life`; its ability is on the stack.
+fn perdition(g: &mut Game, q: usize, life: i32) -> ObjId {
+    let tree = put(g, 0, "Tree of Perdition");
+    g.players[q].life = life;
+    act(g, Action::Activate(tree, 0));
+    act(g, Action::Target(Target::Player(q)));
+    tree
+}
+
+#[test]
+fn tree_of_perdition_gives_no_life_to_a_player_who_cant_gain_it() {
+    for n in [2, 4] {
+        let q = far(n);
+        // (the lock, who controls it, whether it stops the target from gaining life)
+        for (lock, who, locked) in [
+            ("Giant Cindermaw", 0, true),
+            ("Leyline of Punishment", q, true),
+            ("Archfiend of Despair", 0, true),
+            ("Archfiend of Despair", q, false),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, who, lock);
+            let tree = perdition(&mut g, q, 5);
+            settle(&mut g);
+            let (life, toughness) = if locked { (5, 13) } else { (13, 5) };
+            assert_eq!(g.players[q].life, life, "{lock} of seat {who}, {n} seats");
+            assert_eq!(g.toughness(tree), toughness, "{lock} of seat {who}, {n} seats");
+            // Losing life by the exchange stays possible.
+            let mut g = multi(n);
+            put(&mut g, who, lock);
+            let tree = perdition(&mut g, q, 30);
+            settle(&mut g);
+            assert_eq!(
+                (g.players[q].life, g.toughness(tree)),
+                (13, 30),
+                "{lock}, {n} seats"
+            );
+        }
+    }
+}
+
+#[test]
+fn tree_of_perdition_blinked_in_response_exchanges_nothing() {
+    // It's a new object (CR 400.7): "this creature's toughness" isn't the new one's.
+    for n in [2, 4] {
+        for blink in [false, true] {
+            let q = far(n);
+            let mut g = multi(n);
+            let tree = perdition(&mut g, q, 30);
+            if blink {
+                let c = hand(&mut g, 0, "Cloudshift");
+                act(&mut g, Action::Cast(c));
+                act(&mut g, Action::Target(Target::Object(tree)));
+            }
+            settle(&mut g);
+            assert_eq!(zone(&g, tree), Zone::Battlefield);
+            let want = if blink { (30, 13) } else { (13, 30) };
+            assert_eq!((g.players[q].life, g.toughness(tree)), want, "{n} seats, {blink}");
+        }
+    }
+}
