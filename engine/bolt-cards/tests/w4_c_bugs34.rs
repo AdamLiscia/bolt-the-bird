@@ -598,7 +598,8 @@ fn another_target_is_never_the_source() {
 fn a_copy_of_the_ability_may_hit_its_source() {
     for n in [2, 4] {
         let mut g = multi(n);
-        let bear = put(&mut g, far(&g), "Grizzly Bears");
+        let q = far(&g);
+        let bear = put(&mut g, q, "Grizzly Bears");
         let resonator = put(&mut g, 0, "Strionic Resonator");
         let kavu = hand(&mut g, 0, "Flametongue Kavu");
         act(&mut g, Action::Cast(kavu));
