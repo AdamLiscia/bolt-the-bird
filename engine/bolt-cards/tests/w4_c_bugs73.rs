@@ -382,3 +382,43 @@ fn a_rat_king_sees_the_rest_returned_with_it() {
 
 /// Each player keeps a nonland permanent, and the rest are returned to their owners' hands.
 const RETURNER: &str = "Consuming Tide";
+
+/// Tiana, Ship's Caretaker (lane later2): "Whenever an Aura or Equipment you control is put into a
+/// graveyard from the battlefield, you may return that card to its owner's hand at the beginning of the
+/// next end step." Also those that are destroyed together with her.
+#[test]
+fn tiana_sees_auras_and_equipment_destroyed_with_her() {
+    supported("Tiana, Ship's Caretaker");
+    for n in [2, 4] {
+        for early in [true, false] {
+            let mut g = multi(n);
+            let q = seat(n);
+            let tiana = early.then(|| put(&mut g, 0, "Tiana, Ship's Caretaker"));
+            let bears = put(&mut g, 0, "Grizzly Bears");
+            let sword = put_on(&mut g, 0, "Bonesplitter", bears);
+            let aura = put_on(&mut g, 0, "Pacifism", bears);
+            let theirs = put_on(&mut g, q, "Bonesplitter", bears);
+            let tiana = tiana.unwrap_or_else(|| put(&mut g, 0, "Tiana, Ship's Caretaker"));
+            let c = hand(&mut g, 0, "Akroma's Vengeance");
+            cast_with(&mut g, c, aim(vec![]));
+            for x in [tiana, bears, sword, aura, theirs] {
+                assert_eq!(g.obj(x).zone, Zone::Graveyard, "not before the end step");
+            }
+            assert_eq!(g.w4c_delay_waiting(), 2, "{n} seats, first: {early}");
+            advance(&mut g, |g| g.step == Step::End);
+            run(&mut g, aim(vec![]));
+            assert_eq!(g.obj(sword).zone, Zone::Hand, "{n} seats, first: {early}");
+            assert_eq!(g.obj(aura).zone, Zone::Hand, "{n} seats, first: {early}");
+            assert_eq!(g.obj(theirs).zone, Zone::Graveyard, "not yours");
+            assert_eq!(g.obj(tiana).zone, Zone::Graveyard);
+        }
+    }
+}
+
+/// `name` for `p`, attached to `host`.
+fn put_on(g: &mut Game, p: usize, name: &str, host: ObjId) -> ObjId {
+    let x = put(g, p, name);
+    let zcc = g.obj(host).zcc;
+    g.objects[x.0 as usize].attached_to = Some((host, zcc));
+    x
+}
