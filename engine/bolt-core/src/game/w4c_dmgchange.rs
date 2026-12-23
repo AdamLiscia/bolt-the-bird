@@ -14,7 +14,7 @@
 //!   vote is cast. The question is `LpPbWhy::GrPdVoteAgain`, then the same vote is asked again.
 //! - "If an opponent would face a villainous choice, they face that choice an additional time" (The
 //!   Valeyard): the whole choice, its result included, happens again ([`Game::w4dc_villainous`]).
-//! - Steps and phases: a chosen step or phase skipped this turn, "end the combat phase" (CR 724.2), an
+//! - Steps and phases: a chosen step or phase skipped this turn, "end the combat phase" (CR 725.2), an
 //!   additional upkeep.
 //! - Melee granted to your other creatures of a type, a sweep that exiles what it kills, an exchange of
 //!   power until end of combat, and discards of land or nonland cards.
@@ -431,8 +431,9 @@ impl Game {
         self.w4dc.skips.contains(&(self.turn, what)).then_some(end)
     }
 
-    /// CR 724.2: everything on the stack is exiled, triggers not yet on it are gone, everything leaves
-    /// combat, and what follows the combat phase begins. There's no end of combat step.
+    /// CR 725.2: everything on the stack is exiled (the triggers not yet on it went before, see
+    /// `W4cDmgchangeEffect::EndCombatPhase`), everything leaves combat, and what follows the combat phase
+    /// begins. There's no end of combat step.
     pub(super) fn w4dc_end_combat(&mut self) {
         self.w4dc.end_combat = false;
         let spells: Vec<ObjId> = self
@@ -444,10 +445,6 @@ impl Game {
         for s in spells {
             self.move_to(s, Zone::Exile);
         }
-        self.triggered.clear();
-        self.triggered_scanned = 0;
-        self.lppa.veyran.clear();
-        self.w4cct.triggers_cleared();
         self.combat = None;
         self.w4dc.powers.clear();
         self.step = Step::EndCombat;
@@ -663,6 +660,12 @@ impl Game {
             }
             W4cDmgchangeEffect::EndCombatPhase => {
                 if self.w4dc_in_combat() {
+                    // CR 725.2a: what has triggered so far never gets to the stack. What triggers from
+                    // here on does, in the next phase (CR 725.2f).
+                    self.triggered.clear();
+                    self.triggered_scanned = 0;
+                    self.lppa.veyran.clear();
+                    self.w4cct.triggers_cleared();
                     self.w4dc.end_combat = true;
                     self.w4dc_queue(vec![Effect::ExileSourceSpell]);
                 }
