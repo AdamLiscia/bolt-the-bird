@@ -431,8 +431,7 @@ impl Game {
                     o.zone == Zone::Battlefield
                         && o.zcc == z
                         && self.types_of(x).creature
-                        && (o.damage > 0
-                            || (o.damage_by.0 == self.turn && o.damage_by.1.iter().any(|&n| n > 0)))
+                        && self.w4c_dealt_damage_this_turn(x)
                 }
                 Chosen::Player(_) => false,
             }),

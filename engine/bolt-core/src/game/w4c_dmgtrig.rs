@@ -161,6 +161,15 @@ impl Game {
             let d = &self.defs[def];
             self.w4c_dmgtrig.on = uses_piece(d) || d.back.as_deref().is_some_and(uses_piece);
         }
+        if !self.w4c_dmgmod.on {
+            // It asks what a source that has left was: dmgmod remembers that (game/w4c_dmgmod.rs).
+            let red = |d: &crate::card::CardDef| {
+                let when = When::LaneW4cDmgtrig(DmgTrig::YourRedSourceDeals);
+                d.triggers.iter().any(|t| t.when == when)
+            };
+            let d = &self.defs[def];
+            self.w4c_dmgmod.on = red(d) || d.back.as_deref().is_some_and(red);
+        }
     }
 
     /// `id` is about to leave the battlefield (`last_power` is set): remembers what it is.
@@ -313,7 +322,8 @@ impl Game {
                         Target::Player(_) => None,
                     },
                     DmgTrig::YourRedSourceDeals => Some(source).filter(|&s| {
-                        self.colors_of(s)[3] && self.obj(s).controller == self.obj(x).controller
+                        let s = self.w4c_dmgtrig_source(s); // as it last was, if it has left
+                        s.colors[3] && s.controller == self.obj(x).controller
                     }),
                 };
                 if let Some(about) = about.filter(|_| !self.lost_abilities(x)) {
@@ -416,13 +426,16 @@ impl Game {
             self.obj_mut(id).controller = e.controller;
         }
         let from = self.events.len();
+        let gained = last.map(|e| self.life_gained_this_turn[e.controller]);
         self.w4c_dmgtrig.by_old_object = true;
         self.deal_damage(id, target, n);
         self.w4c_dmgtrig.by_old_object = false;
         if gone {
             self.obj_mut(id).controller = now;
         }
-        if let Some(e) = last.filter(|e| e.lifelink && !linked) {
+        // Not if `deal_damage` has seen its lifelink itself, as it does with lane lastknown.
+        let unpaid = |e: &LeftPermanent| gained == Some(self.life_gained_this_turn[e.controller]);
+        if let Some(e) = last.filter(|e| e.lifelink && !linked && unpaid(e)) {
             let dealt = self.w4c_dmgtrig_since(from, id).map(|(_, k)| k).sum();
             self.gain_life(e.controller, dealt);
         }
