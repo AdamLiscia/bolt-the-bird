@@ -508,3 +508,68 @@ fn a_copied_selfless_spirits_ability_is_as_before() {
         assert_eq!(zone(&g, spirit), Zone::Battlefield, "indestructible");
     }
 }
+
+// ---- fault 1b: the same number is another ability by the time the older one resolves ----
+
+/// Mirage Mirror's ability is activated twice; the second makes it a Vizkopa Guildmage, whose first
+/// ability is then activated above the first of the Mirror's. That one is still the Mirror's (CR 113.7a).
+#[test]
+fn an_ability_under_another_of_the_same_number_stays_itself() {
+    for n in [2, 4] {
+        supported("Mirage Mirror");
+        let q = far(&multi(n));
+        let mut g = multi(n);
+        let mirror = put(&mut g, 0, "Mirage Mirror");
+        let guildmage = put(&mut g, q, "Vizkopa Guildmage");
+        let lions = put(&mut g, q, "Savannah Lions");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        for target in [lions, guildmage] {
+            act(&mut g, Action::Activate(mirror, 0));
+            act(&mut g, aim(target));
+        }
+        advance(&mut g, |g| {
+            g.items.len() == 1 && g.pending == Pending::Priority(0)
+        });
+        assert_eq!(g.def_of(mirror).name, "Vizkopa Guildmage");
+        act(&mut g, Action::Activate(mirror, 0));
+        act(&mut g, aim(bears));
+        assert_eq!(g.items.len(), 2);
+        settle(&mut g);
+        assert!(g.keywords(bears).has(Keywords::LIFELINK));
+        assert!(!g.keywords(lions).has(Keywords::LIFELINK));
+        assert_eq!(g.def_of(mirror).name, "Savannah Lions");
+    }
+}
+
+/// The older one is a target of its own still: Stifle, aimed at it before the newer one was activated.
+#[test]
+fn it_is_still_what_stifle_was_aimed_at() {
+    for n in [2, 4] {
+        let q = far(&multi(n));
+        let mut g = multi(n);
+        let mirror = put(&mut g, 0, "Mirage Mirror");
+        let guildmage = put(&mut g, q, "Vizkopa Guildmage");
+        let lions = put(&mut g, q, "Savannah Lions");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let stifle = hand(&mut g, 0, "Stifle");
+        act(&mut g, Action::Activate(mirror, 0));
+        act(&mut g, aim(lions));
+        act(&mut g, Action::Cast(stifle));
+        act(&mut g, aim(mirror));
+        advance(&mut g, |g| {
+            g.items.len() == 2 && g.pending == Pending::Priority(0)
+        });
+        act(&mut g, Action::Activate(mirror, 0));
+        act(&mut g, aim(guildmage));
+        advance(&mut g, |g| {
+            g.items.len() == 2 && g.pending == Pending::Priority(0)
+        });
+        assert_eq!(g.def_of(mirror).name, "Vizkopa Guildmage");
+        act(&mut g, Action::Activate(mirror, 0));
+        act(&mut g, aim(bears));
+        settle(&mut g);
+        assert!(g.keywords(bears).has(Keywords::LIFELINK), "not the newer one");
+        assert_eq!(g.def_of(mirror).name, "Vizkopa Guildmage", "countered");
+        assert_eq!(zone(&g, stifle), Zone::Graveyard);
+    }
+}
