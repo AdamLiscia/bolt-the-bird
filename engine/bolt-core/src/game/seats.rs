@@ -231,6 +231,9 @@ impl Game {
         if !self.has_left(q) {
             return;
         }
+        if self.w4ct.on && self.w4ct_window_left(q) {
+            return; // Guff Rewrites History (game/w4c_targets.rs)
+        }
         match self.pending {
             Pending::Mulligan(_) | Pending::Bottom(..) => self.after_keep(q),
             Pending::DeclareAttackers(_) => {

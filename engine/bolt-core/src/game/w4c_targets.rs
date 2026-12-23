@@ -222,6 +222,8 @@ pub struct W4cTargetsState {
     /// Exiled cards still to be offered, one player after another: (who may cast it, the card, its
     /// zone-change count).
     free_casts: Vec<(PlayerId, ObjId, u32)>,
+    /// Whose free-cast window of this lane is open.
+    window: Option<PlayerId>,
 }
 
 /// Whether `a` has a target slot with a rule, or one of this lane's effects.
@@ -911,6 +913,7 @@ impl Game {
             self.obj_mut(c).cast_free = true;
             self.free_casts.push(c);
             self.free_caster = q;
+            self.w4ct.window = Some(q);
             return true;
         }
         false
@@ -918,11 +921,24 @@ impl Game {
 
     /// A free-cast window closed (`Game::close_free_casts`): the next player's opens, if there is one.
     pub(super) fn w4ct_opens_free_cast(&mut self) -> bool {
+        self.w4ct.window = None;
         let next = self.w4ct_next_free_cast();
         if next {
             self.open_free_casts();
         }
         next
+    }
+
+    /// `q`, who was to act, conceded (`Game::after_concede`). If it was in their window, that closes and
+    /// the next player's opens. Returns whether it was.
+    pub(super) fn w4ct_window_left(&mut self, q: PlayerId) -> bool {
+        if self.w4ct.window != Some(q) {
+            return false;
+        }
+        self.choosing = None;
+        self.decision = None;
+        self.close_free_casts();
+        true
     }
 
     /// "When you do, ...": `source`'s trigger `n` (CR 603.12a).
