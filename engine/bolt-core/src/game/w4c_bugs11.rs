@@ -1,6 +1,7 @@
 //! Push 4, lane bugs11: rules that were right for two players only. Nothing here changes a
 //! two-player game unless its comment says so.
 use super::*;
+use crate::card::MpPcRole;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 /// Lane bugs11's state.

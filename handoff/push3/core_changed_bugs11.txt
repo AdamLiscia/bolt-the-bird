@@ -1,0 +1,48 @@
+# Push 4 core, lane bugs11 (core-w4-bugs11): rules that were right for two players only. Everything
+# here changes games of three or more players only, except the last block.
+# Item 9: "each player in turn" chains never ended once the player they start with had left.
+Accursed Marauder	bugs11: asks each player once, also when the active player has left
+Demon's Disciple	bugs11: asks each player once, also when the active player has left
+Gaius van Baelsar	bugs11: asks each player once, also when the active player has left
+Gluttonous Hellkite	bugs11: asks each player once, also when the active player has left
+Meathook Massacre II	bugs11: asks each player once, also when the active player has left
+Zodiark, Umbral God	bugs11: asks each player once, also when the active player has left
+Cataclysmic Gearhulk	bugs11: asks each player once, also when the active player has left
+Mythos of Snapdax	bugs11: asks each player once, also when the active player has left
+The Death of Gwen Stacy	bugs11: asks each player once, also when the active player has left
+Liege of the Hollows	bugs11: starts with a player still in the game when the active player has left
+Promise of Loyalty	bugs11: ends when its caster leaves during the choices
+Single Combat	bugs11: ends when its caster leaves during the choices; lasts through your next turn
+Consuming Tide	bugs11: ends when its caster leaves during the choices
+Deadly Brew	bugs11: ends when its caster leaves during the choices
+Braids, Arisen Nightmare	bugs11: ends when its controller leaves during the choices
+# Item 1: "(the end of) your next turn" was one or two turns on, whatever the number of players.
+End-Blaze Epiphany	bugs11: playable through your next turn
+Moonstone, Harsh Mistress	bugs11: playable through your next turn
+Strongbox Raider	bugs11: playable through your next turn
+Cori Mountain Monastery	bugs11: playable through your next turn
+Equilibrium Adept	bugs11: playable through your next turn
+Riverwheel Sweep	bugs11: playable through your next turn
+Tasha Yar, Out of Time	bugs11: playable through your next turn
+Commune with Lava	bugs11: playable through your next turn
+Zenith Festival	bugs11: playable through your next turn
+Hex Magic	bugs11: playable through your next turn
+Hurl Through Hell	bugs11: playable through your next turn
+Ignite the Future	bugs11: playable through your next turn
+You Find Some Prisoners	bugs11: playable through your next turn
+Jace, the Perfected Mind	bugs11: -3/-0 lasts until your next turn
+# Item 2: echo was never due with three or more players.
+Bone Shredder	bugs11: echo is due at your next upkeep
+Deranged Hermit	bugs11: echo is due at your next upkeep
+Karmic Guide	bugs11: echo is due at your next upkeep
+Mogg War Marshal	bugs11: echo is due at your next upkeep
+Raven Familiar	bugs11: echo is due at your next upkeep
+# Item 3
+Blasphemous Act	bugs11: every player's creatures make it cheaper
+Vanquish the Horde	bugs11: every player's creatures make it cheaper
+# Item 5
+Ethereal Investigator	bugs11: X is the number of opponents
+Chittering Witch	bugs11: one Rat for each opponent
+Tymna the Weaver	bugs11: X is the number of opponents dealt combat damage this turn
+# Item 4
+Y'shtola, Night's Blessed	bugs11: looks at every player's lost life
