@@ -145,6 +145,7 @@ impl Game {
                 Game::slot_object(item, legal, s).map(|id| self.obj(id).controller)
             }
             W3cBWho::ThatPlayer => Some(self.that_player(item)),
+            W3cBWho::ActivePlayer => Some(self.active),
             W3cBWho::TargetPlayer(s) => match item.targets.get(s as usize) {
                 Some(&Chosen::Player(q)) if legal.get(s as usize).copied().unwrap_or(false) => Some(q),
                 _ => None,
@@ -203,6 +204,14 @@ impl Game {
                     .max()
                     .unwrap_or(0),
             )),
+            W3cBAct::PayGenericActivePlayersHand => {
+                Some(generic(self.players[self.active].hand.len() as i32))
+            }
+            W3cBAct::PayGenericActivePlayersArtifacts => Some(generic(
+                self.permanents(self.active)
+                    .filter(|&x| self.types_of(x).artifact)
+                    .count() as i32,
+            )),
             W3cBAct::PayGenericSlotManaValue(s) => Game::slot_object(item, legal, s)
                 .map(|id| generic(self.def_of(id).cost.mana_value().min(255) as i32)),
             _ => None,
@@ -227,6 +236,7 @@ impl Game {
         match act {
             W3cBAct::Choose => true,
             W3cBAct::PayMana(_) | W3cBAct::PayGenericGreatestPowerYouControl => true,
+            W3cBAct::PayGenericActivePlayersHand | W3cBAct::PayGenericActivePlayersArtifacts => true,
             W3cBAct::PayGenericSlotManaValue(s) => Game::slot_object(item, legal, s).is_some(),
             W3cBAct::PayLife(n) => self.players[p].life >= n,
             W3cBAct::SacrificeSource => sacrificeable(item.source),
@@ -244,6 +254,7 @@ impl Game {
             | W3cBAct::PayMana(_)
             | W3cBAct::PayGenericGreatestPowerYouControl
             | W3cBAct::PayGenericSlotManaValue(_) => {}
+            W3cBAct::PayGenericActivePlayersHand | W3cBAct::PayGenericActivePlayersArtifacts => {}
             W3cBAct::PayLife(n) => self.lose_life(p, n),
             W3cBAct::SacrificeSource => {
                 let id = item.source;

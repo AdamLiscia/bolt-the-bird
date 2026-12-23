@@ -113,6 +113,15 @@ impl Game {
                     }
                 }
             }
+            LpFEffect::AttachSourceToSlot(slot) => {
+                let x = item.source;
+                let same = !item.source_zcc.is_some_and(|z| z != self.obj(x).zcc);
+                if let Some(c) = Game::slot_object(item, legal, slot) {
+                    if same && self.lpf_can_attach(x, c, p) {
+                        self.lpf_attach(x, c);
+                    }
+                }
+            }
             LpFEffect::CastFromHandFreeMvAtMostAmount => {
                 let max_mv = item.amount.max(0) as u32;
                 let cards: Vec<ObjId> = self.players[p]

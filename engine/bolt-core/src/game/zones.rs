@@ -1385,6 +1385,7 @@ impl Game {
         }
         let zcc = self.obj(c).zcc;
         self.face_down_exiled.push((c, zcc));
+        self.w4bugs_exiled_face_down(c, Some(p), None);
         if !self.def_of(c).types.land {
             self.obj_mut(c).playable = Some((p, u32::MAX));
         }
@@ -1679,6 +1680,7 @@ impl Game {
             self.free_caster = p;
             self.free_casts_one = true;
             self.free_casts_from_library = true;
+            self.w4bugs.shown.push(c);
         } else {
             self.put_on_bottom_of_library(c);
         }
@@ -1697,6 +1699,9 @@ impl Game {
     /// As a free-cast window closes: a library card it offered and that wasn't cast goes to the
     /// bottom (Descendants' Path).
     pub(super) fn library_free_casts_to_bottom(&mut self) {
+        if self.w4ca.on && self.w4ca_library_cast_closes() {
+            return; // game/w4c_actcost.rs
+        }
         if std::mem::take(&mut self.free_casts_from_library) {
             let left: Vec<ObjId> = self
                 .free_casts
@@ -1851,6 +1856,7 @@ impl Game {
         if self.obj(c).zone == Zone::Exile {
             let zcc = self.obj(c).zcc;
             self.face_down_exiled.push((c, zcc));
+            self.w4bugs_exiled_face_down(c, Some(p), None);
             let o = self.obj_mut(c);
             o.playable = Some((p, u32::MAX));
             o.any_color_mana = true;

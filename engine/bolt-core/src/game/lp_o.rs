@@ -656,7 +656,7 @@ impl Game {
             let in_combat = self
                 .combat
                 .as_ref()
-                .is_some_and(|c| c.attackers.contains(&x) || c.blocks.iter().any(|&(b, _)| b == x));
+                .is_some_and(|c| c.attackers.contains(&x) || c.is_blocking(x));
             if !in_combat {
                 return false;
             }

@@ -17,6 +17,7 @@
 //! And Grip of Chaos: "reselect its target at random. (Select from among all legal targets.)" See
 //! `w4cb43_random_targets`.
 
+use super::w4c_fromexile::W4cFromexileEffect;
 use super::*;
 use crate::effect::{
     GrowPcEffect, GrowPdEffect, LpNEffect, LpPaEffect, LpPcEffect, SubsystemEffect, T8Effect, W3cHEffect,
@@ -59,7 +60,13 @@ pub(super) fn trigger_of(e: &mut Effect) -> Option<&mut usize> {
         )
         | Effect::LaneLpN(LpNEffect::GetRad { trigger: n, .. })
         | Effect::LaneLpPc(LpPcEffect::AttackerGetsTwiceRad { rad: n })
-        | Effect::LaneW3cH(W3cHEffect::AtEndOfCombat(n)) => Some(n),
+        | Effect::LaneW3cH(W3cHEffect::AtEndOfCombat(n))
+        // Lane fromexile's (game/w4c_fromexile.rs), added by lane bugs63.
+        | Effect::LaneW4cFromexile(
+            W4cFromexileEffect::ExileTopMayPlay { then: Some(n) }
+            | W4cFromexileEffect::AmassCounters { then: n, .. }
+            | W4cFromexileEffect::ExileSelfUntilSlotLeaves { then: n, .. },
+        ) => Some(n),
         Effect::Emblem(kind) | Effect::Subsystem(SubsystemEffect::EmblemForTarget { kind, .. }) => match kind
         {
             EmblemKind::OnAnySpellCast { trigger }

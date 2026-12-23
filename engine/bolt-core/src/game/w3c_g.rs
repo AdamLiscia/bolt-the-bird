@@ -127,6 +127,8 @@ pub enum W3cGEffect {
         plus: W3cGPlus,
         rows: &'static [(u32, Fx)],
     },
+    /// Lane fight2: "Roll two d`sides` and ignore the lower roll", then the row as `RollTable`.
+    RollTwoHigher { sides: u32, rows: &'static [(u32, Fx)] },
     /// "Roll two d`sides` and choose one result": X is the chosen result, the amount the other.
     RollTwoChoose { sides: u32, then: Fx },
     /// "Clash with an opponent" (`defending`: with the defending player), then `win` if you won.
@@ -1145,6 +1147,23 @@ impl Game {
                     self.w3cg_push(row.1);
                 }
             }
+            W3cGEffect::RollTwoHigher { sides, rows } => {
+                let extra = self
+                    .permanents(p)
+                    .filter(|&x| self.def_of(x).lp_pb.w3c_g.extra_die && !self.lost_abilities(x))
+                    .count();
+                // An ignored roll never happened (CR 706.6): only the highest counts.
+                let roll = (0..2 + extra).map(|_| self.roll_die(sides)).max().unwrap_or(1);
+                self.w3cg_note(roll);
+                self.w3cg_fire(p, W3cGWhen::YouRollDice);
+                if roll == sides {
+                    self.w3cg_fire(p, W3cGWhen::YouRollHighest);
+                }
+                self.w3cg_set_amount(roll as i32);
+                if let Some(row) = rows.iter().rev().find(|r| r.0 <= roll) {
+                    self.w3cg_push(row.1);
+                }
+            }
             W3cGEffect::RollTwoChoose { sides, then } => {
                 let rolls = self.w3cg_roll(p, 2, sides);
                 if rolls[0] != rolls[1] {
@@ -1360,8 +1379,10 @@ impl Game {
                         .position(|i| i.kind == StackKind::Spell && i.source == c)
                 });
                 if let Some(i) = at {
-                    let spell = self.w4cb52_take(i).source;
-                    self.move_to(spell, Zone::Hand);
+                    // Cast with flashback or jump-start: exiled instead (CR 702.34a, 702.133a).
+                    let spell = self.w4cb52_take(i);
+                    let exiled = spell.flashback || self.w3ce_exiled_leaving_stack(spell.source);
+                    self.move_to(spell.source, if exiled { Zone::Exile } else { Zone::Hand });
                 }
             }
             W3cGEffect::ReanimateWithXCounters(slot) => {

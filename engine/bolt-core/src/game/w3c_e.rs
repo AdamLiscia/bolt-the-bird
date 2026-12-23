@@ -743,7 +743,7 @@ impl Game {
     // ----- Permissions for exiled cards -----
 
     /// `p` may play the exiled cards as `play` says, from now.
-    fn w3ce_permit(&mut self, p: PlayerId, cards: &[ObjId], play: W3cEPlay) {
+    pub(super) fn w3ce_permit(&mut self, p: PlayerId, cards: &[ObjId], play: W3cEPlay) {
         self.w3ce.on = true;
         self.w3ce.batches += 1;
         let batch = self.w3ce.batches;
@@ -775,6 +775,7 @@ impl Game {
         let zcc = self.obj(card).zcc;
         self.face_down_exiled.push((card, zcc));
         self.w3ce.looks.push((card, zcc, p));
+        self.w4bugs_exiled_face_down(card, Some(p), None);
     }
 
     /// A card this lane exiled face down that `viewer` may not look at.
@@ -1382,6 +1383,17 @@ impl Game {
             }
         }
         exiled
+    }
+
+    /// Whether the spell `id` was cast with one of these flashback or jump-start costs, so that it's
+    /// exiled wherever it would go from the stack (CR 702.34a, 702.133a). "If that spell would be put
+    /// into a graveyard, exile it instead" (`W3cEAfter::Exile`) isn't this.
+    pub(super) fn w3ce_exiled_leaving_stack(&self, id: ObjId) -> bool {
+        let zcc = self.obj(id).zcc;
+        self.w3ce
+            .casting
+            .iter()
+            .any(|u| u.card == id && u.zcc == zcc && u.from.way.exile_after)
     }
 
     /// A limited way is used up.

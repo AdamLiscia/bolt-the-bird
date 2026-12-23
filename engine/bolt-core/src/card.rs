@@ -579,6 +579,11 @@ pub struct Activated {
     /// hand once blockers are declared, as `Action::ActivateWith` naming the attacker returned
     /// (the player's choice); see game/lp_cl.rs.
     pub lpcl_ninjutsu: bool,
+    /// Cards push 4, core lane addcost: ninjutsu as `lpcl_ninjutsu`, but from the zone the ability
+    /// says otherwise (`from_command_zone`; `LpPbExt::g13_from_hand` for the hand).
+    pub w4c_ninjutsu: bool,
+    /// Cards push 4, core lane addcost: "Sacrifice another enchantment" in the cost.
+    pub w4c_sacrifice_enchantment: bool,
     /// Lane PA: "Put this creature on the bottom of its owner's library" in the cost (Timestream
     /// Navigator).
     pub lppa_bottom_self: bool,
@@ -601,10 +606,24 @@ pub struct Activated {
     /// pool-grow round 10 (Barrin, Master Wizard): with `sacrifice_artifact_or_creature`, "Sacrifice
     /// a permanent": any permanent you control.
     pub lppa_sacrifice_any_permanent: bool,
+    /// Cards push 4, lane actcost: the unusual parts of its cost (game/w4c_actcost.rs).
+    pub w4c_actcost: crate::game::w4c_actcost::W4cActcostCost,
+    /// Cards push 4, lane actcost2: X, {Q} and boast in it (game/w4c_actcost2.rs).
+    pub w4c_actcost2: crate::game::w4c_actcost::W4cActcost2Cost,
     /// Push 3 core lane D: "This ability costs {N} less to activate ..." (game/w3c_d.rs).
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
+    /// Core lane fromexile: "Put a card an opponent owns from exile into that player's graveyard" is
+    /// part of the cost (game/w4c_fromexile.rs).
+    pub w4c_fromexile_process: bool,
+    /// Push 4 core, lane batch: "Activate only if an opponent was dealt combat damage by a [group]
+    /// this turn." (Blitzball: a legendary creature; `Game::w4cbatch_may_activate`)
+    pub w4c_batch_opponent_hit_by: Option<&'static crate::game::w4c_batch::W4cBatchGroup>,
+    /// Push 4 core, lane P3: "Tap N untapped [subtype] you control" in the cost, this permanent
+    /// included, the player choosing which (`Decision::W4cP3TapForCost`, game/w4c_p3.rs). Goes with
+    /// `lpa_only_if: Condition::W4cP3UntappedSubtypeAtLeast`.
+    pub w4c_p3_tap: Option<(&'static str, u8)>,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -1504,6 +1523,19 @@ pub struct CardDef {
     pub mp_mb: MpMbExt,
 }
 
+/// A card's core lane C2 pieces (see [`GrowPcExt::w4c_c2`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cC2Ext {
+    /// "The \"legend rule\" doesn't apply to [these] you control."
+    pub no_legend_rule: Option<crate::effect::W4cC2Legends>,
+    /// With `W3cCExt::enter`: "it enters with additional counters on it equal to the same number and
+    /// kinds of counters the copied permanent has on it" (Dominion Saboteur).
+    pub enters_with_copied_counters: bool,
+    /// "Whenever you or a permanent you control becomes the target of a spell or ability an opponent
+    /// controls, counter that spell or ability unless that player pays N life" (Parnesse); 0: none.
+    pub targeting_yours_costs_life: u8,
+}
+
 /// A card's core lane C pieces (see [`GrowPcExt::w3c_c`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct W3cCExt {
@@ -2027,9 +2059,17 @@ pub struct ManaExt {
     /// Lane D: "Creatures you control with flying have 'Spells your opponents cast that target this
     /// creature cost {N} more to cast.'" (Jubilant Skybonder: 2; `Game::lpd_targeted_tax`)
     pub your_fliers_targeted_tax: u8,
+    /// Push 4 core lane restrict's rules on attacking, blocking, casting and drawing, read in
+    /// game/w4c_restrict.rs.
+    pub w4c_restrict: crate::game::w4c_restrict::W4cRestrictExt,
     /// Push 3 core lane D's cost reductions and discounts, read in game/w3c_d.rs. Kept here because
     /// bolt-cards builds `CardDef` itself field by field.
     pub w3c_d: crate::game::w3c_d::W3cDExt,
+    /// Cards push 4, core lane addcost: extra and alternative casting costs, read in
+    /// game/w4c_addcost.rs. Kept here because bolt-cards builds `CardDef` field by field.
+    pub w4c_addcost: crate::game::w4c_addcost::W4cAddcostExt,
+    /// Push 4 core, lane p2: abilities this card gives to others (game/w4c_p2.rs).
+    pub w4c_p2: crate::game::w4c_p2::W4cP2Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
@@ -3422,6 +3462,11 @@ pub struct ZonesExt {
     /// Lane N: "Creatures you control have \"...\"" (Phenax, God of Deception), in
     /// `Game::borrowed_activated`: each creature its controller controls has these abilities.
     pub lpn_creatures_you_control_have: Vec<Activated>,
+    /// Push 4 core, dmgmod: effects that change damage, and its other statics (game/w4c_dmgmod.rs).
+    pub w4c_dmgmod: crate::game::w4c_dmgmod::W4cDmgmodExt,
+    /// Push 4 core, dmgtrig: "As this creature enters, choose a player." (Stuffy Doll,
+    /// game/w4c_dmgtrig.rs)
+    pub w4c_dmgtrig_choose_player: bool,
     /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
     pub w3c_e: crate::game::w3c_e::W3cEExt,
 }
@@ -4375,10 +4420,19 @@ pub struct LpPbExt {
     /// Minn, Wily Illusionist (pool-grow r13): its "Whenever an Illusion you control dies" trigger
     /// learns that creature's power as it last existed (the trigger's amount).
     pub g13_minn: bool,
+    /// Cards push 4, lane actcost: its ward costs (game/w4c_actcost.rs).
+    pub w4c_actcost: crate::game::w4c_actcost::W4cActcostExt,
+    /// Cards push 4, lane actcost2's static text (game/w4c_actcost2.rs).
+    pub w4c_actcost2: crate::game::w4c_actcost::W4cActcost2Ext,
     /// Push 3 core lane G's pieces (coins, dice, random picks), read in game/w3c_g.rs.
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Core lane fromexile (game/w4c_fromexile.rs).
+    pub w4c_fromexile: crate::game::w4c_fromexile::W4cFromexileExt,
+    /// Push 4 core, lane P3 (Shadrix Silverquill): "you may choose" its modal trigger's modes: none is
+    /// a choice (`No` to `Decision::ChooseMode`, game/w4c_p3.rs).
+    pub w4c_p3_may_decline: bool,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).
@@ -4835,6 +4889,8 @@ pub struct GrowPcExt {
     pub target_creature_or_planeswalker_spell: bool,
     /// Push 3, core lane C's pieces (copy effects), read in game/w3c_c.rs.
     pub w3c_c: W3cCExt,
+    /// Push 4, core lane C2's pieces, read in game/w4c_c2.rs.
+    pub w4c_c2: W4cC2Ext,
 }
 
 /// A card's lane PC pieces (see [`CardDef::lp_pc`]), read in game/lp_pc.rs.
@@ -4957,6 +5013,11 @@ pub struct W3cHCost {
     pub energy_x: bool,
     /// "Costs {1} less to activate for each [kind] counter on this".
     pub less_per: Option<crate::effect::W3cHKinds>,
+    /// With `from_any_permanent`: only a +1/+1 counter or a charge counter (lane actcost2,
+    /// game/w4c_actcost2.rs).
+    pub w4c_plus_or_charge: bool,
+    /// With `from_any_permanent`: only from one of these (lane actcost2, game/w4c_actcost2.rs).
+    pub w4c_from: Option<crate::game::w4c_actcost::W4cActcost2From>,
 }
 
 impl W3cHCost {

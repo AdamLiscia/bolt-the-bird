@@ -361,6 +361,7 @@ impl Game {
                         self.free_caster = q;
                         self.free_casts_one = true;
                         self.lppc.must_free_cast = true;
+                        self.w4bugs.shown.push(c);
                     }
                 }
             }
@@ -483,6 +484,7 @@ impl Game {
                     self.free_casts_one = true;
                     self.free_casts_from_library = true;
                     self.lppc.rashmi_card = Some(c);
+                    self.w4bugs.shown.push(c);
                 } else {
                     self.move_to(c, Zone::Hand);
                 }

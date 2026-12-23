@@ -125,6 +125,8 @@ impl Game {
                 && !self.lost_abilities(x)
         }) && self.keywords(a).has(Keywords::VIGILANCE);
         let by_toughness = by_toughness || self.lpb_assigns_by_toughness(a); // Gauntlets of Light
+        let by_toughness = by_toughness || (self.w4c_dmgmod.on && self.w4c_dmgmod_by_toughness(a)); // Felothar
+        let by_toughness = by_toughness || (self.w4rs.on && self.w4rs2_by_toughness(a)); // Walking Bulwark
         if by_toughness {
             self.toughness(a)
         } else {

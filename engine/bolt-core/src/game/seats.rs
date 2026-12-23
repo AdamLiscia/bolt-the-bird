@@ -124,6 +124,7 @@ impl Game {
                 self.until_your_next_turn.retain(|e| e.3 != q);
                 self.lppa.combat_damage_draws.retain(|e| e.4 != q);
                 self.control_until_your_next_turn.retain(|e| e.3 != q);
+                self.w4c_p11.locks.retain(|l| l.until_turn_of != q); // Hope of Ghirapur
             }
         }
     }
@@ -224,6 +225,9 @@ impl Game {
 
     /// A conceding player may have been the one to act: the game moves on without them.
     fn after_concede(&mut self) {
+        if self.w4cp3_reask() {
+            return; // game/w4c_p3.rs
+        }
         let Some(q) = self.pending.player() else {
             return;
         };
@@ -996,6 +1000,9 @@ impl Game {
     /// able" (CR 701.15b). FinishAttacks while no attack requirement can still be met for free
     /// (CR 508.1d).
     pub(super) fn multi_attack_actions(&self, p: PlayerId) -> Vec<Action> {
+        if self.w4rs.on && self.w4rs_steers_attacks() {
+            return self.w4rs_attack_actions(p); // game/w4c_restrict.rs
+        }
         let forced = self.must_attack_turn[p] == self.turn && self.turn > 0;
         let mut v: Vec<Action> = Vec::new();
         let mut finish = true;

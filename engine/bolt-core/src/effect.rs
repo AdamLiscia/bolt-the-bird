@@ -4,6 +4,7 @@
 //! that don't fit get hand-written behavior later; until then they are unsupported, never faked.
 
 use crate::card::Keywords;
+use crate::game::w4c_p11::{W4cP11Check, W4cP11Effect};
 
 /// Whose permanent or which player a target or effect may refer to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -130,6 +131,8 @@ pub struct Filter {
     pub w3cc_one_target: bool,
     /// Core lane C: a target only like this.
     pub w3cc: W3cOnly,
+    /// Core lane C2: an ability or spell on the stack like this, or a restriction.
+    pub w4c_c2: W4cC2Only,
     /// Only while it's your main phase (Return to Dust's second target: "If you cast this spell
     /// during your main phase").
     pub only_in_your_main_phase: bool,
@@ -311,8 +314,14 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4, lane P11: more restrictions, all of which must hold (game/w4c_p11.rs). They read the
+    /// object in whatever zone it's in, so the same checks work for permanents, cards in graveyards
+    /// and spells. Empty: no check.
+    pub w4c_p11: &'static [W4cP11Check],
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
+    /// Push 4 core, lane fromexile: which objects, past the rest (game/w4c_fromexile.rs).
+    pub w4c_fromexile: crate::game::w4c_fromexile::W4cFromexileTargets,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -348,6 +357,10 @@ pub enum LpPdCheck {
     /// "if its toughness is less than or equal to the number of cards in your graveyard" (Ghastly
     /// Demise; checked as a target restriction, so on cast and on resolution).
     ToughnessAtMostYourGraveyard,
+    /// Lane fight2: "creature with haste" (Speed, Young Avenger).
+    W4cFight2Haste,
+    /// Lane fight2: "planeswalker card", in a graveyard (Onakke Oathkeeper).
+    W4cFight2PlaneswalkerCard,
     /// "creature with power or toughness 4 or greater" (Repel Calamity).
     PowerOrToughnessAtLeast4,
     /// Also a battle (Atraxa's Fall: "artifact, battle, enchantment, or creature with flying").
@@ -435,6 +448,7 @@ impl Filter {
         single_target: false,
         w3cc_one_target: false,
         w3cc: W3cOnly::Any,
+        w4c_c2: W4cC2Only::Any,
         only_in_your_main_phase: false,
         attacking: false,
         spell_instant_or_sorcery: false,
@@ -498,7 +512,9 @@ impl Filter {
         lppa_not_about: false,
         w3ch_counter: None,
         lppa_not_commander: false,
+        w4c_p11: &[],
         w3ce: crate::game::w3c_e::W3cECards::Any,
+        w4c_fromexile: crate::game::w4c_fromexile::W4cFromexileTargets::Any,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4157,6 +4173,23 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 lane P5's effects on groups of permanents: game/w4c_p5.rs.
+    LaneW4cP5(crate::game::w4c_p5::W4cP5Effect),
+    /// Push 4 core, dmgmod: damage changes with a duration, and Felothar's discard
+    /// (game/w4c_dmgmod.rs).
+    LaneW4cDmgmod(crate::game::w4c_dmgmod::W4cDmgmodEffect),
+    /// Push 4 core, prevent: damage prevented this turn, protection from a color for a player, and
+    /// Urza's Rage's damage (game/w4c_prevent.rs).
+    LaneW4cPrevent(crate::game::w4c_prevent::W4cPreventEffect),
+    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
+    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
+    /// Push 4, lane P11's effects: game/w4c_p11.rs.
+    LaneW4cP11(W4cP11Effect),
+    /// Push 4 core, dmgtrig: what its damage triggers do, and "if a creature is dealt damage this way"
+    /// (game/w4c_dmgtrig.rs).
+    LaneW4cDmgtrig(crate::game::w4c_dmgtrig::W4cDmgtrigEffect),
+    /// Cards push 4, lane actcost's effects: game/w4c_actcost.rs.
+    LaneW4cActcost(crate::game::w4c_actcost::W4cActcostEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -4172,6 +4205,8 @@ pub enum Effect {
     LaneW3cA(&'static crate::game::w3c_a::W3cAEffect),
     /// Push 3, core lane C: copy effects (game/w3c_c.rs).
     LaneW3cC(W3cCEffect),
+    /// Push 4, core lane C2: copying abilities, "whenever you copy a spell" (game/w4c_c2.rs).
+    LaneW4cC2(W4cC2Effect),
     /// Push 3 core lane G's effects (coins, dice, random picks, clash): game/w3c_g.rs.
     LaneW3cG(crate::game::w3c_g::W3cGEffect),
     /// Push 3 core, lane E: casting and playing cards from graveyards and exile (game/w3c_e.rs).
@@ -4182,6 +4217,16 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Cards push 4, core lane fromexile (game/w4c_fromexile.rs).
+    LaneW4cFromexile(crate::game::w4c_fromexile::W4cFromexileEffect),
+    /// Cards push 4, core lane addcost's effects (casting costs): game/w4c_addcost.rs.
+    LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
+    /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
+    LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
+    /// Push 4 core, lane p2: giving abilities (game/w4c_p2.rs).
+    LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
+    /// Push 4 core, lane P3: choices by each player or an opponent (game/w4c_p3.rs).
+    LaneW4cP3(crate::game::w4c_p3::W4cP3Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4820,6 +4865,12 @@ pub enum SearchFor {
     /// Pool-grow round 8 (lane PD): an artifact card with exactly this mana value (Oswald
     /// Fiddlebender).
     GrPdArtifactMvExactly(u32),
+    /// Cards push 4, lane actcost: an instant card of any of these colors (WUBRG) with mana value at
+    /// most `mv` (Sunforger).
+    W4cActcostInstant {
+        colors: [bool; 5],
+        mv: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4965,6 +5016,9 @@ pub enum Scope {
     G9OtherYourUntappedCreatures,
     /// Pool-grow r9: other artifacts you control (Inspirit, Flagship Vessel).
     G9OtherYourArtifacts,
+    /// Push 4 lane P5: the permanents that pass a list of tests, with ward for them if wanted
+    /// (`P5Static`, game/w4c_p5.rs).
+    W4cP5(crate::game::w4c_p5::P5Static),
     /// Core lane H: other creatures you control with a counter of any kind on them.
     W3cHOtherYourCreaturesWithCounters,
 }
@@ -5109,6 +5163,9 @@ pub enum StaticCondition {
     /// The source has at least this many kind counters (`Object::kind_counters`: a Spacecraft's
     /// charge counters; Deep Space 9's "9+ | ...").
     KindCountersAtLeast(i32),
+    /// Lane actcost2: "as long as this has N or more counters on it", of any kinds together (Gavel of
+    /// the Righteous: four).
+    W4cActcost2CountersAtLeast(i32),
     /// Lane T (poison): corrupted, an opponent has at least this many poison counters (1v1: the
     /// opponent; Skrelv's Hive: 3).
     OpponentPoisonAtLeast(u8),
@@ -5145,6 +5202,11 @@ pub enum StaticCondition {
     /// Lane PB: you control at least `.1` permanents with printed subtype `.0` (Gatebreaker Ram:
     /// two or more Gates).
     LpPbControlSubtypeAtLeast(&'static str, u8),
+    /// The source isn't attacking or blocking (Tromokratis: hexproof; game/w4c_restrict.rs).
+    W4cRestrictNotInCombat,
+    /// Push 4, core lane C2: at least this many Equipment are attached to what the source is
+    /// attached to (Brass Knuckles).
+    W4cC2AttachedHasEquipment(u8),
     /// Celebration: "as long as two or more nonland permanents entered the battlefield under your
     /// control this turn" (game/w3c_f.rs).
     W3cFCelebration,
@@ -5525,6 +5587,11 @@ pub enum Condition {
     LpPdControlLegendaryCreature,
     /// Lane PB: the source is harnessed (The Soul Stone's ∞ ability).
     LpPbHarnessed,
+    /// Lane fight2: it's an opponent's turn and you're the monarch (Champions of Minas Tirith).
+    W4cFight2MonarchOnOpponentsTurn,
+    /// Lane fight2: it's the turn of the player the source enchants, or enchanted as it left: that
+    /// isn't checked again as the ability resolves (Overencumbered).
+    W4cFight2EnchantedPlayersTurn,
     /// Lane PD: it's the enchanted player's turn (Tenuous Truce: "At the beginning of enchanted
     /// opponent's end step").
     LpPdEnchantedPlayersTurn,
@@ -5548,6 +5615,9 @@ pub enum Condition {
     W3cKDefendingPlayerControlsMoreLands,
     /// Push 3, core lane C (game/w3c_c.rs).
     W3cC(W3cIf),
+    /// Push 4, core lane C2: "if [this] is tapped", or was as it last left the battlefield (CR 608.2h)
+    /// (Kalamax).
+    W4cC2SourceWasTapped,
     /// Push 3 core lane G (game/w3c_g.rs).
     W3cG(crate::game::w3c_g::W3cGCond),
     /// Push 3 core, lane E: you've cast this many or more spells this turn.
@@ -5562,6 +5632,20 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Core lane fromexile (game/w4c_fromexile.rs).
+    W4cFromexile(crate::game::w4c_fromexile::W4cFromexileIf),
+    /// Cards push 4, core lane addcost: the source was cast using web-slinging
+    /// (game/w4c_addcost.rs).
+    W4cAddcostWebSlung,
+    /// Cards push 4, core lane addcost: this many creatures or more entered under your control this
+    /// turn (game/w4c_addcost.rs).
+    W4cAddcostCreaturesEntered(u8),
+    /// Lane p2: the source isn't a token (Merchant of Truth: "a nontoken creature you control dies",
+    /// itself included).
+    W4cP2SourceIsntToken,
+    /// Push 4 core, lane P3: you control this many untapped permanents of this subtype (High Perfect
+    /// Morcant's cost, with `Activated::w4c_p3_tap`).
+    W4cP3UntappedSubtypeAtLeast(&'static str, u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -5887,6 +5971,9 @@ pub enum When {
     AnotherCreatureYouControlEntersWithColor(usize),
     /// "Whenever you cast a noncreature spell with mana value N or greater" (Jin-Gitaxias: 3).
     YouCastNoncreatureMvAtLeast(u32),
+    /// Lane fight2: "Whenever you cast an instant or sorcery spell with mana value N or greater"
+    /// (Leitmotif Composer).
+    W4cFight2YouCastInstantOrSorceryMvAtLeast(u32),
     /// "Whenever a player casts their first multicolored spell each turn", for its controller's own
     /// spell (Zenith Chronicler pairs it with `OpponentCastsFirstMulticolored`).
     YouCastFirstMulticolored,
@@ -6580,12 +6667,35 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// "Whenever one or more [group] deal combat damage to a player": once for each player dealt
+    /// damage, that player as `about` (Feline Sovereign; game/w4c_p5.rs).
+    W4cP5GroupHitsPlayer(&'static [crate::game::w4c_p5::P5Is]),
+    /// "Whenever an attacking creature dies", anyone's (Kardur, Doomscourge; game/w4c_restrict.rs): the
+    /// creature as `extra`.
+    W4cRestrictAttackingCreatureDies,
+    /// "Whenever you put one or more counters on a creature", anyone's (Rikku; game/w4c_restrict2.rs):
+    /// the creature as `extra`, as for the next two.
+    W4cRestrictYouPutCountersOnCreature,
+    /// "Whenever equipped creature attacks", for an effect about that creature (Grappling Hook).
+    W4cRestrictEquippedCreatureAttacks,
+    /// Flanking (CR 702.25): "Whenever a creature without flanking blocks this creature".
+    W4cRestrictFlanking,
+    /// "Whenever a creature you control with power N or less attacks" (MacCready): it, as `extra`.
+    W4cRestrictYourCreatureAttacks(i32),
+    /// "Whenever a creature with power N or greater attacks you" (MacCready): it, as `extra`, and its
+    /// controller as `about`.
+    W4cRestrictCreatureAttacksYou(i32),
+    /// Push 4 core, dmgtrig: a creature deals or is dealt damage, combat or not, once for each damage
+    /// event, with the amount (game/w4c_dmgtrig.rs).
+    LaneW4cDmgtrig(crate::game::w4c_dmgtrig::DmgTrig),
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
     W3cKPlayerSacrificesAPermanent,
     /// Push 3, core lane C: a permanent this copies enters or dies, in `extra` (game/w3c_c.rs).
     W3cC(W3cWhen),
+    /// Push 4, core lane C2 (game/w4c_c2.rs).
+    W4cC2(W4cC2When),
     /// Push 3 core lane G: flips, rolls and clashes (game/w3c_g.rs).
     W3cG(crate::game::w3c_g::W3cGWhen),
     /// Push 3 core, lane E's triggers (game/w3c_e.rs).
@@ -6628,6 +6738,16 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Core lane fromexile's triggers (game/w4c_fromexile.rs).
+    W4cFromexile(crate::game::w4c_fromexile::W4cFromexileWhen),
+    /// Push 4 core, lane batch: "Whenever one or more [group] deal combat damage to a player" and its
+    /// relatives (game/w4c_batch.rs).
+    W4cBatch(&'static crate::game::w4c_batch::W4cBatchWhen),
+    /// Lane batch, from its owner's graveyard: "Whenever you attack with your commander".
+    W4cBatchYouAttackWithCommanderFromGraveyard,
+    /// Lane p2: "Whenever you cast a spell that shares a creature type with this creature, ... This
+    /// ability triggers only once each turn." (Folk Hero; game/w4c_p2.rs)
+    W4cP2YouCastSharingTypeOnceEachTurn,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -7330,6 +7450,9 @@ pub enum LpFEffect {
     /// Attach the Aura or Equipment in slot `what` to the creature in slot `to`, if it legally can
     /// (an Equipment: a creature; an Aura: what it could enchant) (Codsworth, Halvar).
     AttachSlotTo { what: u8, to: u8 },
+    /// Attach the source, an Aura or Equipment, to the creature in this slot, if it legally can (CR
+    /// 303.4j) (Prison Term).
+    AttachSourceToSlot(u8),
     /// Buster Sword (after its draw): "then you may cast a spell from your hand with mana value less
     /// than or equal to that damage [the item's amount] without paying its mana cost."
     CastFromHandFreeMvAtMostAmount,
@@ -9107,6 +9230,9 @@ pub enum W3cBWho {
     /// "That player" of a triggered ability (`Game::that_player`: the player it's about; two
     /// players: the opponent).
     ThatPlayer,
+    /// Lane fight2: the active player ("at the beginning of combat on each opponent's turn, ... that
+    /// opponent").
+    ActivePlayer,
     /// The player in target slot `.0`.
     TargetPlayer(u8),
 }
@@ -9123,6 +9249,10 @@ pub enum W3cBAct {
     /// Pay {N}, N the greatest power among creatures the ability's controller controls (Repulsive
     /// Mutation; 0 with none).
     PayGenericGreatestPowerYouControl,
+    /// Lane fight2: pay {1} for each card in the active player's hand (Champions of Minas Tirith).
+    PayGenericActivePlayersHand,
+    /// Lane fight2: pay {1} for each artifact the active player controls (Overencumbered).
+    PayGenericActivePlayersArtifacts,
     /// Pay {N}, N the mana value of the card in target slot `.0` ("pay {X} ... with mana value X":
     /// only X equal to it does anything, so that's the X offered).
     PayGenericSlotManaValue(u8),
@@ -9433,6 +9563,8 @@ pub struct W3cWhich {
     /// `Some(true)`: you control it; `Some(false)`: an opponent does.
     pub yours: Option<bool>,
     pub subtype: Option<&'static str>,
+    /// "If it has greater power than this" (lane actcost2): than the ability's source.
+    pub w4c_stronger: bool,
 }
 
 impl W3cWhich {
@@ -9445,6 +9577,7 @@ impl W3cWhich {
         legendary: false,
         yours: None,
         subtype: None,
+        w4c_stronger: false,
     };
     /// "Another nontoken creature you control".
     pub const YOUR_OTHER_NONTOKEN_CREATURE: W3cWhich = W3cWhich {
@@ -9559,6 +9692,148 @@ impl W3cCast {
             mana_value_is_power: false,
         }
     }
+}
+
+/// Core lane C2's effects ([`Effect::LaneW4cC2`]), resolved in game/w4c_c2.rs. "That spell" and "that
+/// ability" are what the trigger remembers ([`When::W4cC2`]), even once it has left the stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2Effect {
+    /// Copy the ability in `slot` ([`W4cC2Only::Stack`]) this many times; you may choose new targets
+    /// for each copy (CR 707.10). An ability with `W4cC2Times::X` can't be copied itself, and its X
+    /// can't be 0 (Gogo).
+    CopyAbility { slot: u8, n: W4cC2Times },
+    /// "Copy that ability. You may choose new targets for the copy."
+    CopyThatAbility,
+    /// "Copy that spell": you may choose new targets. A copy of a permanent spell `gains` this.
+    CopyThatSpell { gains: Option<W3cRider> },
+    /// Copy the spell or ability in `slot` for each other permanent or player it could target; each
+    /// copy targets a different one (Radiant Performer).
+    CopyForEachOther(u8),
+    /// The player in `slot` may copy that spell, and may choose new targets for their copy.
+    PlayerMayCopy(u8),
+    /// The rest of `PlayerMayCopy`, accepted.
+    PlayerCopies(u8),
+    /// Tempting offer: each opponent may copy the spell in `slot`; you copy it once, and once more
+    /// for each opponent who did (Tempt with Mayhem).
+    TemptCopy(u8),
+    /// The rest of `TemptCopy`: every opponent has answered.
+    TemptedCopy(u8),
+    /// "You may pay that much life again. If you do, ...": the life paid to activate that ability.
+    MayPayLifeAgain,
+    /// "You may pay [this much energy]. If you do, ..."
+    MayPayEnergy(u8),
+    /// The rest of `MayPayEnergy`, accepted.
+    PayEnergy(u8),
+    /// "You get that many {E}": the trigger's amount.
+    EnergyAmount,
+    /// "You may sacrifice an artifact. If you do, ..."
+    MaySacrificeArtifact,
+    /// The source gets +X/+0 until end of turn, X the creatures you control.
+    PumpSourcePerCreature,
+    /// The source gets +X/+0 until end of turn, X that spell's mana value.
+    PumpSourceByThatSpell,
+    /// The tokens this ability just created are goaded (by you) for the rest of the game.
+    GoadCreatedForever,
+    /// The source and the creature in `slot` attack this turn if able; with the source gone this
+    /// ability does nothing more ("if you do").
+    BothAttackIfAble(u8),
+    /// Put +1/+1 counters equal to the source's (last known) power on each creature you control
+    /// with this name.
+    CountersEqualPowerOnNamed(&'static str),
+    /// Exile the card in `slot`, "exiled with" the source.
+    ExileWithSource(u8),
+    /// Create a token that's a copy of a card exiled with the source, except `rider`; with several
+    /// you choose which.
+    CopyExiledWithSource(Option<W3cRider>),
+}
+
+/// How many times [`W4cC2Effect::CopyAbility`] copies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2Times {
+    N(u8),
+    X,
+}
+
+/// "Whenever you ...". The spell, the copy or the ability is what "that spell" or "that ability"
+/// means in the trigger's effects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2When {
+    /// "Whenever you copy a spell" (with `instant`: an instant spell): once for each copy, as it's
+    /// put onto the stack. A copy isn't cast (CR 707.10).
+    YouCopySpell { instant: bool },
+    /// "Whenever you cast your first instant spell each turn."
+    YouCastFirstInstant,
+    /// "Whenever you cast an instant or sorcery spell."
+    YouCastInstantOrSorcery,
+    /// "Whenever you cast a spell from anywhere other than your hand."
+    YouCastNotFromHand,
+    /// "Whenever you activate an ability of an artifact or creature that isn't a mana ability, if one
+    /// or more permanents were sacrificed to activate it."
+    YouActivateBySacrificing,
+    /// "Whenever you activate an ability that isn't a mana ability, if life was paid to activate it."
+    YouActivateByPayingLife,
+    /// "Whenever you cycle a card" (not a discard to any other ability).
+    YouCycle,
+}
+
+/// A target restriction ([`Filter::w4c_c2`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum W4cC2Only {
+    #[default]
+    Any,
+    /// A spell or ability on the stack, whether or not its source is still where it was. The target is
+    /// the source; its controller also chooses which of the source's entries, if several fit.
+    Stack(W4cC2Stack),
+    /// A permanent that entered this turn, under anyone's control.
+    EnteredThisTurn,
+}
+
+/// Which spells and abilities [`W4cC2Only::Stack`] means. Mana abilities are never on the stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct W4cC2Stack {
+    pub kind: W4cC2Kind,
+    /// "You control."
+    pub yours: bool,
+    pub source: W4cC2Source,
+    /// It targets only a single permanent or player.
+    pub one_target: bool,
+}
+
+impl W4cC2Stack {
+    /// "Activated or triggered ability you control".
+    pub const YOUR_ABILITY: W4cC2Stack = W4cC2Stack {
+        kind: W4cC2Kind::Ability,
+        yours: true,
+        source: W4cC2Source::Any,
+        one_target: false,
+    };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2Kind {
+    Ability,
+    TriggeredAbility,
+    SpellOrAbility,
+    InstantOrSorcerySpell,
+}
+
+/// "From an artifact source" and the like: as the source is, or as it last was (CR 113.7a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2Source {
+    Any,
+    Artifact,
+    Creature,
+    /// No color (lane ready4, game/w4c_ready4.rs).
+    Colorless,
+    /// "Another legendary source that's not a commander."
+    OtherLegendaryNotCommander,
+}
+
+/// "The legend rule doesn't apply to [these] you control" ([`crate::card::W4cC2Ext::no_legend_rule`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cC2Legends {
+    Tokens,
+    Subtype(&'static str),
 }
 
 /// Core lane H: which kinds of counters (CR 122.1) something means.

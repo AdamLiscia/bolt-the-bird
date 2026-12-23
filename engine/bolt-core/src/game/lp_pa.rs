@@ -1150,6 +1150,7 @@ impl Game {
                     return;
                 }
                 self.move_to(c, Zone::Exile);
+                self.w4bugs_exiled_face_down(c, Some(p), None);
                 self.shuffle_library(p);
                 let castable = item.extra.is_some() && self.def_of(c).cost.mana_value() <= mv;
                 if castable {
@@ -1448,7 +1449,7 @@ impl Game {
             }
             LpPaEffect::DamageWhatExtraAttacks(n) => {
                 if let Some(a) = item.extra {
-                    if let Some(t) = self.lppa_attacked_by(a) {
+                    if let Some(t) = self.lppa_attacked_by(a).or_else(|| self.w4bugs_was_attacking(a)) {
                         self.deal_damage(src, t, n);
                     }
                 }
@@ -2512,6 +2513,9 @@ impl Game {
     /// `id` just transformed: Norn's Inquisitor's "whenever a permanent you control transforms into
     /// a Phyrexian, put a +1/+1 counter on it".
     pub(super) fn lppa_transformed(&mut self, id: ObjId) {
+        if self.w4ca.on {
+            self.w4ca2_transformed(id); // game/w4c_actcost2.rs
+        }
         if self.lppa.watch.is_empty()
             || self.obj(id).zone != Zone::Battlefield
             || !self.has_subtype(id, "Phyrexian")
@@ -2952,6 +2956,12 @@ impl Game {
     /// Every `Pending::DeclareBlockers` is handed out through here.
     pub(super) fn lppa_block_declarer(&mut self, d: PlayerId) -> PlayerId {
         self.lppa.declaring_for = None;
+        if self.w4rs.on {
+            if let Some(c) = self.w4rs_block_chooser(d) {
+                self.lppa.declaring_for = Some(d);
+                return c; // Brutal Hordechief (game/w4c_restrict.rs)
+            }
+        }
         let Some((c, turn, k)) = self.lppa.block_chooser else {
             return d;
         };
@@ -4087,13 +4097,14 @@ impl Game {
                         extra: Some(a),
                         ..Game::casting(x, k)
                     });
+                    self.w4bugs_note_attacking(a);
                 }
             }
         }
     }
 
     /// The player or planeswalker attacker `a` is attacking.
-    fn lppa_attacked_by(&self, a: ObjId) -> Option<Target> {
+    pub(super) fn lppa_attacked_by(&self, a: ObjId) -> Option<Target> {
         let c = self.combat.as_ref()?;
         if !c.attackers.contains(&a) {
             return None;

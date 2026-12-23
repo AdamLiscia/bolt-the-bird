@@ -72,6 +72,7 @@ impl Game {
                         o.stash = true; // "mana of any type can be spent" (`Game::spell_cost`)
                         let zcc = o.zcc;
                         self.grpc.apple.push((c, zcc, src, p));
+                        self.w4bugs_exiled_face_down(c, Some(p), None);
                     }
                 }
                 // "At the beginning of the next end step" (CR 603.7): its trigger 1, put on the
@@ -140,8 +141,9 @@ impl Game {
                 }
                 let removed = self.w4cb52_take(i);
                 self.events.push(Event::Fizzled { source: id });
-                if removed.flashback {
-                    self.leave_stack(id, true); // flashback's exile replaces the hand (CR 702.34a)
+                if removed.flashback || self.w3ce_exiled_leaving_stack(id) {
+                    // Flashback's and jump-start's exile replaces the hand (CR 702.34a, 702.133a).
+                    self.leave_stack(id, true);
                 } else {
                     self.move_to(id, Zone::Hand);
                 }
@@ -169,6 +171,10 @@ impl Game {
                 let removed = self.w4cb52_take(i);
                 if removed.kind != StackKind::Spell {
                     return; // a copy ceases to exist
+                }
+                if removed.flashback || self.w3ce_exiled_leaving_stack(id) {
+                    self.move_to(id, Zone::Exile); // CR 702.34a, 702.133a: nothing to choose
+                    return;
                 }
                 let owner = self.obj(id).owner;
                 self.ask(owner, Decision::Tuck { card: id });
@@ -377,6 +383,7 @@ impl Game {
                     if self.obj(c).zone == Zone::Exile {
                         // As Apple of Eden's, "face down" only hides it (not a 2/2 face-down card).
                         self.obj_mut(c).playable = Some((p, u32::MAX)); // "for as long as it remains exiled"
+                        self.w4bugs_exiled_face_down(c, Some(p), None);
                     }
                 }
                 self.shuffle_library(q);
