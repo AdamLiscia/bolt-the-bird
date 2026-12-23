@@ -24,6 +24,10 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs12: rules fixes: game/w4c_bugs12.rs.
+mod w4c_bugs12;
+// Push 4, lane bugs17: the extra tokens of "those tokens plus ...": game/w4c_bugs17.rs.
+mod w4c_bugs17;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3161,9 +3165,6 @@ pub struct Game {
     pub control_while_shielded: Vec<(ObjId, u32, PlayerId, PlayerId)>,
     /// Nontoken creatures that died this turn: (turn, how many) (Gadrak).
     pub nontoken_creatures_died: (u32, u32),
-    /// While one effect creates its tokens: whether Xorn's additional Treasure has been made for
-    /// it ("one or more Treasure tokens": once per event).
-    xorn_batch: Option<bool>,
     /// The Ring (CR 701.54): how many of its four abilities each player's Ring emblem has.
     pub ring_level: Seats<u8>,
     /// Each player's Ring-bearer as chosen, (creature, its zcc) (CR 701.54a; see `Game::ring_bearer`).
@@ -3339,9 +3340,6 @@ pub struct Game {
     /// Granted loyalty abilities as they were activated: (planeswalker, ability number, the
     /// ability), so one still resolves if its granter leaves (Ichormoon Gauntlet).
     pub loyalty_snapshots: Vec<(ObjId, usize, Ability)>,
-    /// While one effect creates its tokens: whether Stridehangar Automaton's Thopter has been made
-    /// for it ("one or more artifact tokens": once per event), as `xorn_batch`.
-    artifact_plus_batch: Option<bool>,
     /// The Gemstone Caverns already asked about before the first turn (`Game::pregame_actions`).
     pregame_asked: Vec<ObjId>,
     /// A mana ability resolving at once (CR 605.3a): who gets priority back when it's done, instead
@@ -3665,6 +3663,10 @@ pub struct Game {
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
     pub w3cb: w3c_b::W3cBState,
+    /// Push 4, lane bugs12 (game/w4c_bugs12.rs).
+    w4b12: w4c_bugs12::W4cBugs12State,
+    /// Push 4, lane bugs17 (game/w4c_bugs17.rs).
+    w4b17: w4c_bugs17::W4cBugs17State,
     /// Push 3 core, lane A (game/w3c_a.rs).
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
@@ -3997,7 +3999,6 @@ impl Game {
             cleanup_again: false,
             control_while_shielded: Vec::new(),
             nontoken_creatures_died: (0, 0),
-            xorn_batch: None,
             ring_level: [0; MAX_SEATS],
             ring_bearer: [None; MAX_SEATS],
             ring_tempted: [0; MAX_SEATS],
@@ -4038,7 +4039,6 @@ impl Game {
             damage_to_you_prevented_until: [None; MAX_SEATS],
             mirrormind_used: [0; MAX_SEATS],
             loyalty_snapshots: Vec::new(),
-            artifact_plus_batch: None,
             pregame_asked: Vec::new(),
             sacrifice_enter_counters: Vec::new(),
             in_extra_turn: false,
@@ -4189,6 +4189,8 @@ impl Game {
             w4rs: w4c_restrict::W4cRestrictState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
+            w4b12: w4c_bugs12::W4cBugs12State::default(),
+            w4b17: w4c_bugs17::W4cBugs17State::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
@@ -8639,6 +8641,9 @@ impl Game {
 
     fn move_to(&mut self, id: ObjId, to: Zone) {
         self.work();
+        if to == Zone::Battlefield {
+            self.w4b17_copy_instead(id); // Academy Manufactor (game/w4c_bugs17.rs)
+        }
         if (self.oa.exiling.is_some() || !self.oa.found.is_empty()) && self.oa_redirect(id, to) {
             return; // Opposition Agent: a found card is exiled instead (game/oa.rs)
         }
@@ -9150,6 +9155,9 @@ impl Game {
         }
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
+        }
+        if from == Zone::Hand && to == Zone::Battlefield {
+            self.w4b12_copy_made(id); // a token copy: Chatterfang (game/w4c_bugs12.rs)
         }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
@@ -10644,14 +10652,17 @@ impl Game {
         // Alhammarret's Archive, Teferi's Ageless Insight: two instead, except the draw step's first.
         if !self.in_draw_step_draw
             && !self.draw_replacing
+            && !self.w4b12_archived_draw(p) // game/w4c_bugs12.rs
             && self
                 .permanents(p)
                 .any(|x| self.def_of(x).extra_draws_doubled && !self.lost_abilities(x))
         {
             self.draw_replacing = true;
+            let queued = self.t9.deferred.len();
             self.draw(p);
             self.draw(p);
             self.draw_replacing = false;
+            self.w4b12_archive_queued(p, queued); // game/w4c_bugs12.rs
             return;
         }
         match self.players[p].library.last().copied() {
@@ -17768,7 +17779,7 @@ impl Game {
     pub(super) fn declare_attacker(&mut self, c: ObjId) {
         // CR 508.1f: attacking taps the creature unless it has vigilance.
         if !self.keywords(c).has(Keywords::VIGILANCE) {
-            self.become_tapped(c);
+            self.w4b12_tap_attacker(c); // game/w4c_bugs12.rs
         }
         self.combat.as_mut().expect("in combat").attackers.push(c);
         self.attacked_this_turn[self.active] = true;
@@ -22208,6 +22219,7 @@ impl Game {
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
             }
+            self.w4b12_copies_before_effect(); // Chatterfang (game/w4c_bugs12.rs)
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
@@ -22215,7 +22227,9 @@ impl Game {
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
             self.sacrificed_watchers.clear();
+            self.w4b17_event(true); // the tokens it creates are created at once (game/w4c_bugs17.rs)
             self.run_effect(&item, &legal, e);
+            self.w4b17_event(false);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
@@ -22820,6 +22834,7 @@ impl Game {
         more: Vec<(PlayerId, u32)>,
         draw_step: bool,
     ) {
+        self.w4b12_queued_done(); // game/w4c_bugs12.rs
         let mut draws = vec![(player, left - 1)];
         draws.extend(more);
         draws.retain(|e| e.1 > 0);
@@ -25147,13 +25162,13 @@ impl Game {
                 }
                 self.last_created = made;
             } else {
-                self.xorn_batch = Some(false);
+                self.w4b17_event(true);
                 let mut made = Vec::new();
                 for _ in 0..n {
                     self.create_token(player, def);
                     made.extend(self.last_created.iter().copied());
                 }
-                self.xorn_batch = None;
+                self.w4b17_event(false);
                 self.last_created = made;
             }
             if self.resolving.is_some() {
@@ -25909,6 +25924,10 @@ impl Game {
                 // CR 104.3a: they lose now; state-based actions end the game (Herald: can't lose).
                 if !self.g5_cant_lose(p) {
                     self.players[p].lost = true;
+                    // Asked again: another replacement (lane replace) may go before this one.
+                    if self.players[p].lost {
+                        self.w4b12_throne_instead(p); // The Golden Throne (game/w4c_bugs12.rs)
+                    }
                 }
             }
             (Decision::KeepOfType { ty, mut kept }, Action::Pick(c)) => {
@@ -27308,9 +27327,11 @@ impl Game {
                 }
             }
             (Decision::DistributeCounters { left }, Action::Pick(c)) => {
-                self.add_counters(c, 1);
-                if left > 1 && self.creatures(p).next().is_some() {
+                self.w4b12.placing.push(c);
+                if left > 1 {
                     self.ask(p, Decision::DistributeCounters { left: left - 1 });
+                } else {
+                    self.w4b12_place_counters(); // game/w4c_bugs12.rs
                 }
             }
             (Decision::ReturnOwnCreatureOfColor { .. }, Action::Pick(c)) => self.move_to(c, Zone::Hand),
@@ -29431,14 +29452,17 @@ impl Game {
                         crown_player = Some(p);
                         continue;
                     }
-                    self.xorn_batch = Some(false);
-                    self.artifact_plus_batch = Some(false);
+                    let own = !self.w4b17_in_event();
+                    if own {
+                        self.w4b17_event(true);
+                    }
                     for _ in 0..n {
                         self.create_token(p, def);
                         made.extend(self.last_created.iter().copied());
                     }
-                    self.xorn_batch = None;
-                    self.artifact_plus_batch = None;
+                    if own {
+                        self.w4b17_event(false);
+                    }
                 }
                 self.last_created = made;
                 if let Some(p) = crown_player {
@@ -29566,11 +29590,12 @@ impl Game {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
                 }
             }
+            Effect::Endure { n: 0, .. } => {} // CR 701.63b
             Effect::Endure { n, spirit } => {
                 if self.obj(src).zone == Zone::Battlefield {
                     self.ask(item.controller, Decision::Endure { n, spirit });
                 } else {
-                    self.endure_token(item.controller, n, spirit); // CR 701.62b: gone, so a Spirit
+                    self.endure_token(item.controller, n, spirit); // CR 701.63: gone, so a Spirit
                 }
             }
             Effect::Scry { n } => {
@@ -30079,7 +30104,7 @@ impl Game {
                 }
             }
             Effect::SacrificeCreatedAtEnd => {
-                for id in self.last_created.clone() {
+                for id in self.w4b17_created() {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.obj_mut(id).sacrifice_at_end = true;
                     }
@@ -30155,6 +30180,9 @@ impl Game {
                     .filter(|(k, _)| o.keyword_counters.has(*k))
                     .count() as i32;
                 let n = (o.counters.max(0) + o.stun.max(0) + kinds).min(255) as u8;
+                if n == 0 {
+                    return; // CR 701.63b
+                }
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.ask(
@@ -30166,7 +30194,7 @@ impl Game {
                             },
                         );
                     } else {
-                        self.endure_token(item.controller, n, spirit); // CR 701.62b
+                        self.endure_token(item.controller, n, spirit); // CR 701.63
                     }
                 }
             }
@@ -30261,10 +30289,13 @@ impl Game {
             }
             Effect::EndureX { spirit } => {
                 let n = item.x;
+                if n == 0 {
+                    return; // CR 701.63b
+                }
                 if self.obj(src).zone == Zone::Battlefield {
                     self.ask(item.controller, Decision::Endure { n, spirit });
                 } else {
-                    self.endure_token(item.controller, n, spirit); // CR 701.62b
+                    self.endure_token(item.controller, n, spirit); // CR 701.63
                 }
             }
             Effect::AddColorless(n) => {
@@ -31337,10 +31368,16 @@ impl Game {
                 for _ in 0..n {
                     let copy = Effect::CopyToken {
                         slot: Some(slot),
-                        haste_and_sacrifice: true,
+                        haste_and_sacrifice: false,
                         extra_subtype: None,
                     };
                     self.run_effect(item, legal, copy);
+                    // "They gain haste. Sacrifice them ...": said of the tokens, not part of them.
+                    for id in self.last_created.clone() {
+                        let o = self.obj_mut(id);
+                        o.granted = o.granted.with(Keywords::HASTE);
+                        o.sacrifice_at_end = true;
+                    }
                 }
             }
             Effect::UnsealingDamage(n) => {
@@ -31587,8 +31624,9 @@ impl Game {
                             if let Some(id) = self.token_copy_of(p, of) {
                                 let o = self.obj_mut(id);
                                 o.granted = o.granted.with(Keywords::HASTE);
-                                o.exile_end_combat = true;
                                 o.lost_soulbond = true;
+                                self.w4b17_created_with(id); // "except" (game/w4c_bugs17.rs)
+                                self.obj_mut(id).exile_end_combat = true;
                             }
                         }
                     }
@@ -31613,6 +31651,7 @@ impl Game {
             Effect::Investigate { def, n } => {
                 let p = item.controller;
                 for _ in 0..n {
+                    self.w4b17_next_event(); // one after the other (CR 701.16)
                     let turn = self.turn;
                     let (t, k) = self.investigated_turn[p];
                     let k = if t == turn { k } else { 0 };
@@ -33082,7 +33121,7 @@ impl Game {
                 self.create_token(p, def);
                 if let Some(c) = card {
                     let czcc = self.obj(c).zcc;
-                    for t in self.last_created.clone() {
+                    for t in self.w4b17_created() {
                         if self.obj(t).zone == Zone::Battlefield {
                             let entry = (t, self.obj(t).zcc, c, czcc, src, trigger, p);
                             self.token_linked_exile.push(entry);
@@ -33829,7 +33868,7 @@ impl Game {
                 }
             }
             Effect::GrantCreated(keywords) => {
-                for id in self.last_created.clone() {
+                for id in self.w4b17_created() {
                     if self.obj(id).zone == Zone::Battlefield {
                         let zcc = self.obj(id).zcc;
                         self.until_eot.push(Modifier {
@@ -35072,6 +35111,7 @@ impl Game {
                         if haste_and_sacrifice {
                             ob.granted = ob.granted.with(Keywords::HASTE);
                             ob.sacrifice_at_end = true;
+                            self.w4b17_created_with(id); // abilities of the copy (game/w4c_bugs17.rs)
                         }
                     }
                 }
@@ -35879,7 +35919,7 @@ impl Game {
                 let n = item.amount;
                 self.create_token(item.controller, def);
                 for t in self.last_created.clone() {
-                    self.add_counters(t, n);
+                    self.w4b17_counters(t, n, false);
                 }
             }
             Effect::PutCreatureFromHandAttackingUntilEnd => {
@@ -39818,6 +39858,7 @@ impl Game {
             }
             Effect::LaneW4cP11(e) => self.w4c_p11_effect(item, legal, e), // game/w4c_p11.rs
             Effect::LaneW3cK(e) => self.w3ck_effect(item, legal, e),      // game/w3c_k.rs
+            Effect::LaneW4cBugs17(e) => self.w4b17_effect(e),             // game/w4c_bugs17.rs
             Effect::LaneW3cG(e) => self.w3cg_effect(item, legal, e),      // game/w3c_g.rs
         }
     }
@@ -40093,7 +40134,6 @@ impl Game {
 
     /// Creates a token on the battlefield. It is summoning sick like any new permanent.
     /// Doubling Season doubles tokens and counters (CR 614.1a).
-    /// Endure's Spirit: an `n`/`n` token (a 0/0 Spirit with `n` +1/+1 counters).
     /// Fabricate's other choice: `n` 1/1 Servo tokens (definition `servo`).
     fn fabricate_servos(&mut self, p: PlayerId, n: u8, servo: usize) {
         let mut made = Vec::new();
@@ -40104,17 +40144,11 @@ impl Game {
         self.last_created = made;
     }
 
+    /// Endure's Spirit (CR 701.63a), and "an X/X white Spirit": an `n`/`n` token, without counters.
     fn endure_token(&mut self, p: PlayerId, n: u8, spirit: usize) {
         self.create_token(p, spirit);
         for id in self.last_created.clone() {
-            // It enters with them (CR 122.6): the counter replacements apply (game/lp_hs.rs).
-            let n = self.enter_plus_counters(id, n as i32);
-            if n <= 0 {
-                continue;
-            }
-            self.obj_mut(id).counters += n;
-            self.counters_placed(p, n);
-            self.counter_put_on(id);
+            self.obj_mut(id).copy_base_pt = Some((n as i32, n as i32));
         }
     }
 
@@ -40131,6 +40165,7 @@ impl Game {
         } else {
             def
         };
+        let def = self.w4b17_token_instead(p, def); // Academy Manufactor (game/w4c_bugs17.rs)
         self.last_created.clear();
         let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
         for _ in 0..times {
@@ -40142,83 +40177,8 @@ impl Game {
             self.obj_mut(id).since_turn = self.turn;
             self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);
         }
-        // Academy Manufactor: a Clue, Food or Treasure is one of each instead.
-        if !self.token_replacing {
-            let kinds = self
-                .permanents(p)
-                .filter(|&x| !self.lost_abilities(x))
-                .find_map(|x| self.def_of(x).clue_food_treasure);
-            if let Some(kinds) = kinds.filter(|k| k.contains(&def)) {
-                let made = self.last_created.clone();
-                self.token_replacing = true;
-                for t in kinds.into_iter().filter(|&t| t != def) {
-                    for _ in 0..self.token_doubling(p) {
-                        let id = self.add_card(p, t, Zone::Battlefield);
-                        self.obj_mut(id).since_turn = self.turn;
-                        self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);
-                    }
-                }
-                self.token_replacing = false;
-                self.last_created = made;
-            }
-        }
-        // Peregrin Took, Quina, Chatterfang: "those tokens plus ..." (not applied to their own extras).
-        if !self.token_replacing {
-            let made = self.last_created.clone();
-            let extras: Vec<(usize, usize)> = self
-                .permanents(p)
-                .filter(|&x| !self.lost_abilities(x))
-                .flat_map(|x| {
-                    let d = self.def_of(x);
-                    d.tokens_plus_one
-                        .map(|t| (t, 1))
-                        .into_iter()
-                        .chain(
-                            d.treasures_plus_one
-                                .filter(|&t| t == def && self.xorn_batch != Some(true))
-                                .map(|t| (t, 1)),
-                        )
-                        .chain(d.tokens_plus_each.map(|t| (t, made.len())))
-                        .chain(
-                            d.artifact_tokens_plus_one
-                                .filter(|_| {
-                                    self.defs[def].types.artifact && self.artifact_plus_batch != Some(true)
-                                })
-                                .map(|t| (t, 1)),
-                        )
-                        .collect::<Vec<_>>()
-                })
-                .collect();
-            // Xorn: once for the whole event, so the next token of this effect makes none.
-            let xorn = self
-                .permanents(p)
-                .any(|x| !self.lost_abilities(x) && self.def_of(x).treasures_plus_one == Some(def));
-            if xorn && self.xorn_batch == Some(false) {
-                self.xorn_batch = Some(true);
-            }
-            // Stridehangar Automaton: once for the whole event, too.
-            let stride = self.defs[def].types.artifact
-                && self
-                    .permanents(p)
-                    .any(|x| !self.lost_abilities(x) && self.def_of(x).artifact_tokens_plus_one.is_some());
-            if stride && self.artifact_plus_batch == Some(false) {
-                self.artifact_plus_batch = Some(true);
-            }
-            self.token_replacing = true;
-            for (t, n) in extras {
-                for _ in 0..n {
-                    let times =
-                        self.token_doubling(p) * self.creature_token_tripling(p, self.defs[t].types.creature);
-                    for _ in 0..times {
-                        let id = self.add_card(p, t, Zone::Battlefield);
-                        self.obj_mut(id).since_turn = self.turn;
-                        self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);
-                    }
-                }
-            }
-            self.token_replacing = false;
-            self.last_created = made;
-        }
+        // Academy Manufactor, Chatterfang, Peregrin Took, Quina, Xorn (game/w4c_bugs17.rs).
+        self.w4b17_token_extras(p, def);
     }
 
     /// How many times over tokens for `p` are made: Doubling Season and token-only doublers (Elspeth).
@@ -40660,6 +40620,7 @@ impl Game {
             }
             self.after_choice = None;
         }
+        self.w4b12_copies_extras(); // Chatterfang (game/w4c_bugs12.rs)
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
         }
@@ -43216,6 +43177,8 @@ impl Game {
                         _ => ty.creature,
                     };
                     let ok = o.zone == Zone::Battlefield && o.zcc == z && fits;
+                    // "Enchant creature you control" (game/w4c_bugs12.rs).
+                    let ok = ok && (!self.def_of(id).aura || self.w4b12_enchants_controller(id, t));
                     // CR 702.16d: protection from it removes it, except where a chosen-color
                     // protection Aura says its effect doesn't (game/lp_e.rs).
                     let ok = ok && !self.protected_from_but(t, id, true);

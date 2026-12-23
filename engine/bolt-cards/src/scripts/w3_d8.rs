@@ -28,7 +28,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let another = Filter { other: true, ..YOUR_CREATURE };
                 let effects = vec![
                     Effect::TokenCopyOfSlot { slot: 0, subtype: None, nonlegendary: true },
-                    Effect::LaneS15(S15Effect::GrantCreatedPermanently(Keywords::HASTE)),
+                    Effect::LaneW4cBugs17(bolt_core::W4cBugs17Effect::CreatedGain(Keywords::HASTE)),
                     Effect::SacrificeCreatedAtEnd,
                 ];
                 let n = activated(d, "{2}{R}", true, vec![another], effects);

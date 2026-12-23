@@ -1449,8 +1449,13 @@ impl Game {
                     .into_iter()
                     .filter(|&x| self.w3ca_now(x, stat, &at) <= n)
                     .collect();
-                for x in hit {
-                    self.move_to(x, Zone::Hand);
+                let notes: Vec<W3cAMoved> = hit.iter().map(|&x| self.w3ca_note(x, &at)).collect();
+                for m in notes {
+                    let zcc = self.obj(m.id).zcc;
+                    self.move_to(m.id, Zone::Hand);
+                    if self.obj(m.id).zcc != zcc {
+                        self.w3ca.moved.push(m); // "returned this way"
+                    }
                 }
             }
         }

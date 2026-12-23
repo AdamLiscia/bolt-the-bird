@@ -982,7 +982,9 @@ pub enum Effect {
     /// battlefield and the rest into your graveyard.
     GenesisWave,
     /// Create a token that's a copy of the permanent or card in `slot` (or the source), optionally
-    /// with haste and "sacrifice it at the beginning of the end step", or an extra creature type
+    /// "except it has haste and "At the beginning of the end step, sacrifice this token."" (abilities
+    /// of the copy; for "It gains haste. Sacrifice it ...", follow it with `CreatedGain` and
+    /// `SacrificeCreatedAtEnd`), or with an extra creature type
     /// (CR 707.2, 111.10).
     CopyToken {
         slot: Option<u8>,
@@ -4181,6 +4183,8 @@ pub enum Effect {
     LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
+    /// Push 4 core, lane bugs17's effects on tokens just created: game/w4c_bugs17.rs.
+    LaneW4cBugs17(W4cBugs17Effect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
     /// game/w3c_b.rs.
     LaneW3cB(W3cBEffect),
@@ -4204,6 +4208,18 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+}
+
+/// Push 4 core, lane bugs17's effects (game/w4c_bugs17.rs). "The tokens just created" as for
+/// `Effect::GrantCreated`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cBugs17Effect {
+    /// The tokens just created have these keywords this turn as part of what they are ("except it has
+    /// haste", for a token that doesn't outlast the turn: Kiki-Jiki). The extra tokens created with
+    /// them (Chatterfang) don't.
+    CreatedWithUntilEndOfTurn(crate::Keywords),
+    /// "It gains haste.": the tokens just created, and the extra ones, for good.
+    CreatedGain(crate::Keywords),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

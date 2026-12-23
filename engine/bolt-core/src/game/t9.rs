@@ -93,9 +93,11 @@ impl Game {
             return false;
         }
         while let Some(p) = self.t9.deferred.pop_front() {
+            self.w4b12_next_queued(p); // game/w4c_bugs12.rs
             if self.draws_with_dredge(vec![(p, 1)], false) {
                 return true;
             }
+            self.w4b12_queued_done();
             if self.is_over() {
                 return true;
             }
@@ -120,6 +122,10 @@ impl Game {
         if self.t9_returnable_creatures(p).is_empty() {
             if !self.g5_cant_lose(p) {
                 self.players[p].lost = true;
+                // Asked again: another replacement (lane replace) may go before this one.
+                if self.players[p].lost {
+                    self.w4b12_throne_instead(p); // The Golden Throne (game/w4c_bugs12.rs)
+                }
             }
             return false;
         }

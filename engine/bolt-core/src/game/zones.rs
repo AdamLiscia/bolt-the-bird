@@ -1076,6 +1076,7 @@ impl Game {
                     self.last_created.push(id);
                 }
             }
+            self.w4b12_copies_extras(); // they count, too (game/w4c_bugs12.rs)
         }
         let mut names: Vec<&str> = self
             .permanents(p)

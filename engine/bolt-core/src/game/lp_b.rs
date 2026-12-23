@@ -133,7 +133,7 @@ impl Game {
                 self.create_token(p, def);
                 for t in self.last_created.clone() {
                     if x > 0 && self.obj(t).zone == Zone::Battlefield {
-                        self.add_counters(t, x);
+                        self.w4b17_counters(t, x, false);
                     }
                 }
             }
