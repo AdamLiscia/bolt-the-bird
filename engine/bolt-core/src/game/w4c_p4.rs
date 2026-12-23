@@ -853,6 +853,17 @@ impl Game {
         );
     }
 
+    /// The cards of the look going on, chosen or not, if `viewer` knows them: the player looking, or
+    /// everyone if they're revealed (CR 701.20a). They keep their identity in `determinize`.
+    pub(super) fn w4p4_pinned(&self, viewer: PlayerId) -> Vec<ObjId> {
+        let resolving = self.resolving.as_ref().map(|r| r.item.source);
+        let now = self.w4p4.now.as_ref().filter(|n| {
+            // Checked against what's resolving, as `w4p4_sacrificing`.
+            resolving == Some(n.item.source) && (n.player == viewer || n.look.how == W4cP4How::Reveal)
+        });
+        now.map(|n| n.cards.clone()).unwrap_or_default()
+    }
+
     /// [`Pick::W4cP4`]: whether `c` may be picked now.
     pub(super) fn w4p4_offered(&self, c: ObjId) -> bool {
         let Some(now) = self.w4p4.now.as_ref() else {
