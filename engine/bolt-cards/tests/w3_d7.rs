@@ -316,6 +316,8 @@ fn every_lane_w3_d7_card_is_supported() {
     // Archipelagore: no mutate.
     // Feral Ghoul: rad counters are a fixed number, not the source's power.
     // Aetherwind Basker: no energy for each creature you control.
+    // Unstable Molecule Suit: needs a commander target for "Equip commander" — the engine picks which
+    // of your two commanders gets it.
     for name in bolt_cards::scripts::W3_D7_SCRIPTED {
         supported(name);
     }
@@ -425,33 +427,10 @@ fn evernight_shade_pumps_and_comes_back_once() {
 }
 
 #[test]
-fn unstable_molecule_suit_goes_on_the_commander_for_two() {
-    let mut g = game2();
-    let suit = put(&mut g, 0, "Unstable Molecule Suit");
-    let bear = put(&mut g, 0, "Grizzly Bears");
-    assert!(
-        !can(&g, Action::Activate(suit, 0)),
-        "no commander on the battlefield"
-    );
-    act(&mut g, Action::Activate(suit, 1));
-    run(&mut g, pick(vec![obj(bear)]));
-    assert_eq!((g.power(bear), g.toughness(bear)), (4, 4));
-    assert!(g.keywords(bear).has(Keywords::INDESTRUCTIBLE));
-    let cmd = put(&mut g, 0, "Bello, Bard of the Brambles");
-    g.commanders[0] = Some(cmd);
-    let (p, untapped) = (g.power(cmd), g.mana_sources(0).len());
-    act(&mut g, Action::Activate(suit, 0));
-    settle(&mut g);
-    assert_eq!(g.mana_sources(0).len(), untapped - 2);
-    assert_eq!(g.power(cmd), p + 2);
-    assert_eq!(g.power(bear), 2);
-}
-
-#[test]
 fn super_mutant_scavenger_returns_gear_on_entering_and_on_dying() {
     let mut g = game_with(2, 8);
     let aura = graveyard(&mut g, 0, "Rancor");
-    let gear = graveyard(&mut g, 0, "Unstable Molecule Suit");
+    let gear = graveyard(&mut g, 0, "Swiftfoot Boots");
     let stone = graveyard(&mut g, 0, "Mind Stone");
     let s = hand(&mut g, 0, "Super Mutant Scavenger");
     act(&mut g, Action::Cast(s));
@@ -529,11 +508,11 @@ fn raksha_equipped_leads_the_cats() {
     let lion = put(&mut g, 0, "Savannah Lions");
     let bear = put(&mut g, 0, "Grizzly Bears");
     let theirs = put(&mut g, 1, "Savannah Lions");
-    let suit = put(&mut g, 0, "Unstable Molecule Suit");
+    let boots = put(&mut g, 0, "Swiftfoot Boots");
     assert_eq!((g.power(r), g.power(lion)), (3, 2));
-    act(&mut g, Action::Activate(suit, 1));
+    act(&mut g, Action::Activate(boots, 0));
     run(&mut g, pick(vec![obj(r)]));
-    assert_eq!((g.power(r), g.toughness(r)), (7, 8), "the Suit's +2/+2 too");
+    assert_eq!((g.power(r), g.toughness(r)), (5, 6));
     assert_eq!((g.power(lion), g.toughness(lion)), (4, 3));
     assert!(g.keywords(r).has(Keywords::DOUBLE_STRIKE) && g.keywords(lion).has(Keywords::DOUBLE_STRIKE));
     assert_eq!((g.power(bear), g.power(theirs)), (2, 2));

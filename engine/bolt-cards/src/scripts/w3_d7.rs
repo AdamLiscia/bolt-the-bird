@@ -3,7 +3,7 @@
 #![allow(unused_imports)]
 
 use super::*;
-use bolt_core::{LpBEffect, LpPbEffect, LpPdSlot, LpUEffect, StaticCondition, SubsystemEffect};
+use bolt_core::{LpBEffect, LpPbEffect, LpPdSlot, LpUEffect, StaticCondition};
 
 /// "Unearth {cost}" (as Perennial Behemoth, pg_b).
 fn unearth(d: &mut CardDef, cost: &str) {
@@ -67,17 +67,6 @@ pub fn script(name: &str) -> Option<Script> {
         "Evernight Shade" => s(&["{B}: This creature gets +1/+1 until end of turn."], |d, _| {
             activated(d, "{B}", false, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
         }),
-        // "Equip commander" as Commander's Plate (pg_d4).
-        "Unstable Molecule Suit" => s(
-            &["Equipped creature gets +2/+2 and has indestructible.", "Equip commander {2}", "Equip {4}"],
-            |d, _| {
-                attached(d, false, 2, 2, Keywords::INDESTRUCTIBLE);
-                let to_commander = Effect::Subsystem(SubsystemEffect::AttachToYourCommander);
-                let n = activated(d, "{2}", false, vec![], vec![to_commander]);
-                d.activated[n].sorcery = true;
-                equip(d, "{4}");
-            },
-        ),
         "Super Mutant Scavenger" => s(
             &["When this creature enters or dies, return up to one target Aura or Equipment card from your graveyard to your hand."],
             |d, _| {
@@ -256,7 +245,6 @@ pub const W3_D7_SCRIPTED: &[&str] = &[
     "Evolution Charm",
     "Krosan Warchief",
     "Evernight Shade",
-    "Unstable Molecule Suit",
     "Super Mutant Scavenger",
     "Tri-Sentinel, Act of Vengeance",
     "Elemental Masterpiece",
