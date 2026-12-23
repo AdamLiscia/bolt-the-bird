@@ -343,6 +343,27 @@ pub fn script(name: &str) -> Option<Script> {
             st.power = 1;
             st.condition = Some(StaticCondition::ControlArtifactsAtLeast(1));
         }),
+        // Station as Hearthhull's; the 2+ ability as Inspirit's 1+ (conditional on its counters).
+        "Synthesizer Labship" => s(
+            &[
+                "Station",
+                "2+ | At the beginning of combat on your turn, up to one other target artifact you control becomes an artifact creature with base power and toughness 2/2 and gains flying until end of turn.",
+                "9+ | Flying, vigilance",
+            ],
+            |d, _| {
+                let n = activated(d, "", false, vec![], vec![Effect::KindCountersSelfAmount]);
+                d.activated[n].tap_named_permanent = Some(YOUR_CREATURE);
+                d.activated[n].sorcery = true;
+                d.activated[n].amount_from_victim_power = true;
+                d.station_creature_at = 9;
+                static_on(d, Scope::This, false, Keywords::FLYING.with(Keywords::VIGILANCE));
+                d.statics.last_mut().expect("just added").condition = Some(StaticCondition::KindCountersAtLeast(9));
+                let other = Filter { other: true, controller: Controller::You, ..ARTIFACT };
+                let animate = Effect::SlotBecomesCreatureUntilEot { slot: 0, power: 2, toughness: 2, subtype: "", keywords: Keywords::FLYING };
+                conditional(d, When::BeginCombatYourTurn, Condition::SourceKindCountersAtLeast(2), vec![other], vec![animate]);
+                d.triggers.last_mut().expect("just added").ability.min_targets = Some(0);
+            },
+        ),
         _ => None,
     }
 }
@@ -376,6 +397,7 @@ pub const W3_S9_SCRIPTED: &[&str] = &[
     "Spider-Gwen, Free Spirit",
     "Lurking Lizards",
     "Steel Wrecking Ball",
+    "Synthesizer Labship",
     "Reroute Systems",
     "Scour for Scrap",
     "Dubious Delicacy",

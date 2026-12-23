@@ -954,3 +954,42 @@ fn gravblade_heavy_wants_an_artifact() {
     assert_eq!((g.power(h), g.toughness(h)), (4, 4));
     assert!(g.keywords(h).has(Keywords::DEATHTOUCH));
 }
+
+#[test]
+fn synthesizer_labship_animates_an_artifact_at_two_and_flies_at_nine() {
+    let mut g = game2();
+    let ship = put(&mut g, 0, "Synthesizer Labship");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let m = put(&mut g, 0, "Manalith");
+    put(&mut g, 1, "Manalith");
+    act(&mut g, Action::ActivateWith(ship, 0, bear));
+    settle(&mut g);
+    assert_eq!(g.objects[ship.0 as usize].kind_counters, 2);
+    assert!(g.obj(bear).tapped && !g.types_of(ship).creature);
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    assert_eq!(object_targets(&g), vec![m], "another artifact you control");
+    assert!(legal(&g, Action::No), "up to one");
+    act(&mut g, Action::Target(Target::Object(m)));
+    settle(&mut g);
+    let t = g.types_of(m);
+    assert!(t.creature && t.artifact);
+    assert_eq!((g.power(m), g.toughness(m)), (2, 2));
+    assert!(g.keywords(m).has(Keywords::FLYING));
+    play_to_turn(&mut g, 4);
+    assert!(!g.types_of(m).creature, "until end of turn");
+    g.objects[ship.0 as usize].kind_counters = 8;
+    assert!(!g.types_of(ship).creature);
+    g.objects[ship.0 as usize].kind_counters = 9;
+    let k = g.keywords(ship);
+    assert!(g.types_of(ship).creature && k.has(Keywords::FLYING) && k.has(Keywords::VIGILANCE));
+    // One charge counter: no trigger.
+    let mut g = game2();
+    let ship = put(&mut g, 0, "Synthesizer Labship");
+    let m = put(&mut g, 0, "Manalith");
+    g.objects[ship.0 as usize].kind_counters = 1;
+    advance(&mut g, |g| {
+        assert!(!matches!(g.pending, Pending::ChooseTarget(_)), "needs two");
+        g.step == Step::Main2
+    });
+    assert!(!g.types_of(m).creature);
+}
