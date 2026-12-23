@@ -167,6 +167,25 @@ impl Game {
             self.add_counters(c, (before - picks.len()) as i32);
         }
     }
+    /// The Golden Throne: "If you would lose the game, instead exile The Golden Throne and your life
+    /// total becomes 1", for `p` losing outside the state-based check. Returns whether it applied.
+    pub(super) fn w4b12_throne_instead(&mut self, p: PlayerId) -> bool {
+        let throne = self
+            .permanents(p)
+            .find(|&x| self.def_of(x).lose_replacement && !self.lost_abilities(x));
+        let Some(throne) = throne else { return false };
+        self.move_to(throne, Zone::Exile);
+        self.players[p].lost = false;
+        self.players[p].drew_from_empty = false;
+        // A life total that becomes a number is a gain or loss of the difference (CR 119.5).
+        let life = self.players[p].life;
+        if life > 1 {
+            self.lose_life(p, life - 1);
+        } else if life < 1 {
+            self.gain_life(p, 1 - life);
+        }
+        true
+    }
 }
 
 #[cfg(test)]

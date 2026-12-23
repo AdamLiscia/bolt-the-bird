@@ -649,3 +649,72 @@ fn life_gain_plus_one_applies_before_twice_that_much() {
         assert_eq!(g.players[0].life, 47, "loses 5, not 6, 10 or 12");
     }
 }
+
+// ---------------------------------------------------------------- 10. The Golden Throne
+
+/// Seat 0 would have lost: it's still in at 1 life, the Throne exiled, and nobody else is touched.
+fn saved(g: &Game, throne: ObjId) {
+    assert!(!g.is_over() && !g.players[0].lost && !g.has_left(0));
+    assert_eq!(g.obj(throne).zone, Zone::Exile);
+    let n = g.n_players();
+    assert_eq!(
+        life(g),
+        (0..n).map(|p| if p == 0 { 1 } else { 40 }).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn the_golden_throne_saves_you_from_an_unpaid_pact() {
+    for n in [2, 4] {
+        for with_throne in [true, false] {
+            let mut g = multi(n);
+            let pact = hand(&mut g, 0, "Summoner's Pact");
+            cast_with(&mut g, pact, first);
+            let throne = with_throne.then(|| put(&mut g, 0, "The Golden Throne"));
+            advance(&mut g, |g| {
+                matches!(g.decision, Some(Decision::PayOrLoseGame { .. }))
+            });
+            assert_eq!(g.active, 0);
+            act(&mut g, Action::No);
+            match throne {
+                Some(throne) => saved(&g, throne),
+                None => assert!(g.is_over() || g.has_left(0)),
+            }
+        }
+    }
+}
+
+#[test]
+fn the_golden_throne_saves_you_when_nine_lives_leaves() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let throne = put(&mut g, 0, "The Golden Throne");
+        let lives = [put(&mut g, 0, "Nine Lives"), put(&mut g, 0, "Nine Lives")];
+        let disenchant = hand(&mut g, 0, "Disenchant");
+        cast_with(&mut g, disenchant, pick(vec![Target::Object(lives[0])]));
+        saved(&g, throne);
+        // It's gone: the next time is the last.
+        let disenchant = hand(&mut g, 0, "Disenchant");
+        act(&mut g, Action::Cast(disenchant));
+        act(&mut g, Action::Target(Target::Object(lives[1])));
+        while !g.is_over() && !g.has_left(0) {
+            act(&mut g, Action::PassPriority);
+        }
+    }
+}
+
+#[test]
+fn the_golden_throne_saves_you_from_out_of_the_tombs() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let throne = put(&mut g, 0, "The Golden Throne");
+        put(&mut g, 0, "Out of the Tombs");
+        let library = std::mem::take(&mut g.players[0].library);
+        for c in library {
+            g.objects[c.0 as usize].zone = Zone::Exile;
+        }
+        let scour = hand(&mut g, 0, "Thought Scour");
+        cast_with(&mut g, scour, pick(vec![Target::Player(1)]));
+        saved(&g, throne);
+    }
+}

@@ -25616,6 +25616,10 @@ impl Game {
                 // CR 104.3a: they lose now; state-based actions end the game (Herald: can't lose).
                 if !self.g5_cant_lose(p) {
                     self.players[p].lost = true;
+                    // Asked again: another replacement (lane replace) may go before this one.
+                    if self.players[p].lost {
+                        self.w4b12_throne_instead(p); // The Golden Throne (game/w4c_bugs12.rs)
+                    }
                 }
             }
             (Decision::KeepOfType { ty, mut kept }, Action::Pick(c)) => {
