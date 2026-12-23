@@ -2,11 +2,12 @@ Lane bugs83 (core-w4-bugs83, on core-w4-freecast2 fe8b9f9d): merge notes
 
 - freecast and freecast2 must be in: the prototype is a fourth FreeFace there, so every effect that calls
   w4fc_allow offers it. A lane that adds such an effect needs only that call.
-- zonecast2 (8331cc6b) has the same for its own windows. Both can stay: `cast_modes` pushes the prototype
-  once per lane, so with both in drop zonecast2's own push there (this lane's comes last and doesn't push
-  a second one, but zonecast2's old line may). In `spell_cost` keep both `let free = free || ...` lines; in
-  `w3ce_filter` keep both exceptions. Its ways that take life for the mana value (`life_for_mana`) stay
-  with zonecast2: `w3ce_way_allows` is unchanged here.
+- zonecast2 (8331cc6b) has the same for its own windows; keep both, the prototype is offered once (this
+  lane's comes last and skips one that's there). git reports one conflict with it, in `spell_cost`: keep
+  both sides' `let free = free || ...` lines. `w3ce_way_allows` is unchanged here: ways that take life for
+  the mana value stay with zonecast2.
+- leaves2, p1, dietrig: one conflict in the list of `mod` lines in game.rs: keep both sides.
+- bugs54 merges without a conflict.
 - Not covered, as before: static permissions that don't call w4fc_allow (the top of the library without
   Bolas's Citadel, Muldrotha, Karador, Yawgmoth's Will ...) offer the normal way only.
 - Not covered, older: Void Winnower and Brisela look at the card's normal mana value for a prototyped
