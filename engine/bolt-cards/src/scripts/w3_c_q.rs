@@ -40,9 +40,8 @@ pub fn script(name: &str) -> Option<Script> {
             },
         ),
         "Vindictive Warden" => s(
-            &["Menace", "Firebending 1", "{3}: This creature deals 1 damage to each opponent."],
+            &["Firebending 1", "{3}: This creature deals 1 damage to each opponent."],
             |d, _| {
-                d.keywords = d.keywords.with(Keywords::MENACE);
                 firebending(d, 1);
                 activated(d, "{3}", false, vec![], vec![damage(1, Recipient::EachOpponent)]);
             },

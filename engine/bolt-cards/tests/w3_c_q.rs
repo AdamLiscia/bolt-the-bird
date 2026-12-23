@@ -412,7 +412,7 @@ fn tundra_tank_protects_then_is_crewed_and_bends() {
     assert!(has(&g, bear, Keywords::INDESTRUCTIBLE));
     turn_of(&mut g, 5, 0);
     assert!(!has(&g, bear, Keywords::INDESTRUCTIBLE));
-    act(&mut g, Action::Activate(tank, 0));
+    act(&mut g, Action::ActivateWith(tank, 0, bear));
     run(&mut g, pick(vec![obj(bear)]));
     assert!(g.types_of(tank).creature);
     firebends(&mut g, tank, 1, 1);
