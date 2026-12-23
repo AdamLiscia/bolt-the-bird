@@ -212,7 +212,43 @@ fn take(g: &Game) -> Action {
 
 #[test]
 fn every_lane_w3_l1_card_is_supported() {
-    // Parked (each needs a bolt-core piece or a new token): see the lane report.
+    // Parked (each needs a bolt-core piece or a new token): Conspicuous Snoop (no "has all
+    // activated abilities of the top card"), Odric, Lunarch Marshal (no keyword-sharing combat
+    // trigger), Mindleecher (no mutate), Flaming Tyrannosaurus (no untargeted damage equal to last
+    // known power to each opponent), Shared Fate (no draw replacement), My Precious (an omen half
+    // has no additional sacrifice cost), Starfall Invocation (no return of a creature put into the
+    // graveyard this way), Seedglaive Mentor (no valiant), Heiko (no attacks-alone trigger, cast
+    // artifact from graveyard), Slicer (no give-control upkeep trigger), Warren Instigator (no
+    // trigger on any damage to an opponent), Myojin of Towering Might (no enters-with indestructible
+    // keyword counter if cast; no remove-keyword-counter cost), Tasha (no cast-a-spell-you-don't-own
+    // trigger, page counters), Knowledge Pool, Acererak (no venture), Bosh (no damage by the
+    // sacrificed artifact's mana value), Blossoming Bogbeast (no pump by life gained this turn),
+    // Shadrix (no choose-two modes with different player targets), Arvad (no other-legendary scope),
+    // Enchanter's Bane (no punisher on a target enchantment), Lazotep Quarry (an {X} activation
+    // offers no sacrifice-a-Desert victim), Elementalist's Palette (no X-spell cast trigger or
+    // charge-count {C} for X), Sly Instigator (no unblockable until your next turn), Fallen Ideal
+    // (no pump of the granted ability's creature; PumpAttached reads the Aura), Skullbriar (no
+    // counters kept across zones), Arm-Mounted Anchor (no Pirate discard rider, equip discount),
+    // Agent Frank Horrigan (no "attacked this turn" static), Expert-Level Safe (no secret choice),
+    // Mass Polymorph, Duskana (no base-2/2 count or attack trigger), Wakanda Forever!, Channeler
+    // Initiate (no remove-a--1/-1-counter mana cost), Skirsdag High Priest (token: "5/5 black
+    // Demon creature token with flying"), Prodigy's Prototype (token: "1/1 colorless Pilot
+    // creature token with 'This token crews Vehicles as though its power were 2 greater.'"; the
+    // shared Pilot also saddles), For the Ancestors (no choose-a-creature-type look), Glint Raker
+    // (no reveal-that-many artifact pick), Plaxmanta (no "unless {G} was spent" negation), Overseer
+    // of Vault 76 (no remove-quest-counters-from-among cost), Alpha Deathclaw (only Monstrosity X),
+    // Interceptor (no attack-with-legendaries graveyard return), Kozilek's Return (no graveyard
+    // cast trigger), The Third Doctor (no per-noncreature-token scale), Bright-Palm (no backup),
+    // Field-Tested Frying Pan (no granted life-gain pump trigger; Food+Halfling attach), Vish Kal
+    // (no counters by sacrificed power, -1/-1 per removed counter), Ephara's Dispersal (no
+    // targets-an-attacker reduction), Furygale Flocking (token "3/3 blue and red Elemental creature
+    // token with flying"; no attacks-that-opponent), Hidden Dragonslayer (no megamorph), Archpriest
+    // of Iona (no party-size power), Katsumasa (no animate-noncreature-artifact), Raff Capashen (no
+    // historic flash), Aragorn (no "if you're the monarch, creatures can't block"), Vislor Turlough
+    // (no give-control-and-goad ETB), Photon (no combat-damage mana that persists), Frenetic Sliver
+    // (no coin-flip blink grant), Radiant Flames (no converge damage), Leonardo (no Partner—Character
+    // select), Ultramarines Honour Guard (no squad), The Caves of Androzani (no stun-counter chapter
+    // on up to two tapped, Doctor search), Lightning Rift (no any-player-cycles trigger).
     for name in bolt_cards::scripts::W3_L1_SCRIPTED {
         supported(name);
     }
