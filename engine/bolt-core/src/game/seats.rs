@@ -247,6 +247,9 @@ impl Game {
             }
             _ => {
                 self.decision = None;
+                if self.w4legend_go_on() {
+                    return; // they were choosing for the "legend rule" (game/w4c_legend.rs)
+                }
                 if self.resolving.is_some() {
                     self.continue_resolving();
                     if self.pending.player().is_some_and(|x| self.has_left(x)) {

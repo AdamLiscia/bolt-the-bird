@@ -106,6 +106,12 @@ pub fn resolve_all(g: &mut Game, answers: &[Action]) {
             {
                 kept_order(g).unwrap()
             }
+            // The "legend rule" (CR 704.5j): a test that doesn't answer keeps the newest, offered first.
+            Pending::Decide(_)
+                if legend_rule(g) && !answers.peek().is_some_and(|a| g.legal_actions().contains(a)) =>
+            {
+                g.legal_actions()[0]
+            }
             Pending::ChooseTarget(_) | Pending::Decide(_) => *answers
                 .next()
                 .unwrap_or_else(|| panic!("no answer for {:?}", g.legal_actions())),
@@ -114,6 +120,12 @@ pub fn resolve_all(g: &mut Game, answers: &[Action]) {
         act(g, a);
     }
     assert!(answers.next().is_none(), "unused answers");
+}
+
+/// Whether a player is choosing which legend to keep.
+fn legend_rule(g: &Game) -> bool {
+    use bolt_core::{game::LpPbWhy::W4Legend, Decision::LpPbAsk};
+    matches!(g.decision, Some(LpPbAsk { why: W4Legend, .. }))
 }
 
 /// At a surveil's order question (`Decision::ScryOrder`), the kept card highest in its library.

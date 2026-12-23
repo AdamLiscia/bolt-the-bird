@@ -327,7 +327,10 @@ fn a_second_angelo_triggers_the_legend_rule() {
             assert_eq!(tokens(&g, 0, "Angelo"), [mine], "one each is fine");
         }
     }
-    assert!(!g.permanents(0).any(|x| x == mine), "the engine keeps the newest");
+    assert!(
+        !g.permanents(0).any(|x| x == mine),
+        "`pick` takes the first one offered, the newest"
+    );
     assert_eq!(tokens(&g, 1, "Angelo"), [theirs], "the other player's stays");
     assert_eq!(g.obj(bear).zone, Zone::Battlefield);
 }

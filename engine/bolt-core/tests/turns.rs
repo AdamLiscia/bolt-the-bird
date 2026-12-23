@@ -205,6 +205,9 @@ fn legend_rule_keeps_one() {
     act(&mut g, Action::Cast(second));
     act(&mut g, Action::PassPriority);
     act(&mut g, Action::PassPriority);
+    // Its controller chooses.
+    assert_eq!(g.legal_actions(), [Action::Pick(second), Action::Pick(first)]);
+    act(&mut g, Action::Pick(second));
     assert_eq!(g.obj(first).zone, Zone::Graveyard);
     assert_eq!(g.obj(second).zone, Zone::Battlefield);
 }

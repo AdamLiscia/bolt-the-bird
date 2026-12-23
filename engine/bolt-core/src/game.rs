@@ -174,6 +174,8 @@ pub use mp_md::SecretChoice;
 pub mod oa;
 // Core lane mass (cards push 4): effects on everything that passes a list of tests (game/w4c_mass.rs).
 pub mod w4c_mass;
+// Push 4 core, lane legend: the "legend rule" (game/w4c_legend.rs).
+pub mod w4c_legend;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -2694,6 +2696,8 @@ pub enum LpPbWhy {
     G13Pick,
     /// Core lane mass (game/w4c_mass.rs), "Choose odd or even": `Mode(0)` even, `Mode(1)` odd.
     W4cMassOddOrEven,
+    /// The "legend rule" (game/w4c_legend.rs): `Pick` the one to keep.
+    W4Legend,
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
@@ -3658,6 +3662,8 @@ pub struct Game {
     pub oa: oa::OaState,
     /// Core lane mass: choices made as an effect resolves, attacks watched (game/w4c_mass.rs).
     pub w4cmass: w4c_mass::W4cMassState,
+    /// The "legend rule"'s choices (game/w4c_legend.rs).
+    pub w4legend: w4c_legend::W4LegendState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4181,6 +4187,7 @@ impl Game {
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
             w4cmass: w4c_mass::W4cMassState::default(),
+            w4legend: w4c_legend::W4LegendState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -24625,6 +24632,13 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if let Decision::LpPbAsk {
+            why: LpPbWhy::W4Legend,
+            ..
+        } = d
+        {
+            return self.w4legend_chosen(a); // between resolutions (game/w4c_legend.rs)
+        }
         if self.w3cb.pending.is_some() && self.w3cb_decide(p, &d, a) {
             // Push 3 core lane B: a branch's "may" (game/w3c_b.rs).
             if self.decision.is_none() {
@@ -40366,6 +40380,9 @@ impl Game {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
         self.state_based_actions();
+        if self.w4legend_ask(w4c_legend::W4LegendThen::Priority(p)) {
+            return; // game/w4c_legend.rs
+        }
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
             return;
@@ -41404,15 +41421,7 @@ impl Game {
             o.damage = 0;
             o.deathtouched = false;
         }
-        // CR 514.3a: if state-based actions or triggers happen in cleanup (a discard to hand size
-        // triggering "whenever you discard"), players get priority, then another cleanup step.
-        self.state_based_actions();
-        if !self.triggered.is_empty() && !self.is_over() {
-            self.cleanup_again = true;
-            self.give_priority(self.active);
-            return;
-        }
-        self.end_step();
+        self.w4legend_cleanup_checks(); // CR 514.3a (game/w4c_legend.rs)
     }
 
     // ---------------------------------------------------------------- combat damage
@@ -42709,6 +42718,7 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        self.w4legend.waits = false;
         if !self.lpx.library_follow.is_empty() {
             self.lpx_library_follow(); // a melded permanent's other card joins it (game/lp_x.rs)
         }
@@ -42790,6 +42800,10 @@ impl Game {
                     self.city_blessing[p] = true;
                 }
             }
+            // The "legend rule": its players choose before anything happens (game/w4c_legend.rs).
+            let Some(legends) = self.w4legend_losers() else {
+                return;
+            };
             let mut dies = Vec::new();
             for &id in &self.battlefield {
                 if !self.types_of(id).creature {
@@ -42829,7 +42843,7 @@ impl Game {
                     dies.retain(|&d| d != id);
                 }
             }
-            dies.extend(self.legend_rule_losers());
+            dies.extend(legends);
             // CR 714.4: a Saga with lore counters at least its final chapter, and no chapter ability
             // of it waiting or on the stack, is sacrificed.
             for &id in &self.battlefield {
@@ -42990,37 +43004,12 @@ impl Game {
                 self.pending = Pending::GameOver;
                 return;
             }
+            self.w4legend.kept.clear();
             if dies.is_empty() {
                 return;
             }
             self.w4bugs2_die_together(dies);
         }
-    }
-
-    /// CR 704.5j: of two legendary permanents with the same name and controller, one goes to the
-    /// graveyard. The player would choose; the engine keeps the newest (docs/engine/QUESTIONS.md).
-    fn legend_rule_losers(&self) -> Vec<ObjId> {
-        let mut out = Vec::new();
-        for (i, &a) in self.battlefield.iter().enumerate() {
-            if !self.types_of(a).legendary
-                || self.legend_rule_off(self.obj(a).controller)
-                || (self.w3cf.on && self.w3cf_no_legend_rule(a)) // Sliver Gravemother (game/w3c_f.rs)
-                || self.lppb_not_legendary(a)
-            {
-                continue;
-            }
-            let name = self.name_of(a);
-            let newer = self.battlefield[i + 1..].iter().any(|&b| {
-                self.obj(b).controller == self.obj(a).controller
-                    && self.name_of(b) == name
-                    && self.types_of(b).legendary
-                    && !self.lppb_not_legendary(b)
-            });
-            if newer {
-                out.push(a);
-            }
-        }
-        out
     }
 
     // ---------------------------------------------------------------- invariants

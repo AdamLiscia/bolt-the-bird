@@ -36,12 +36,12 @@ That's a large action space that rarely matters. The automatic split is what a p
 every time.
 **To reverse:** add a `Pending::AssignDamage` decision with one action per split.
 
-## 2026-11-05: Legend rule keeps the newest
+## 2026-11-05: Legend rule keeps the newest (reversed 2026-12-23)
 
-**Choice:** with two legendary permanents of the same name, the engine keeps the one that entered
-last. The player would choose (CR 704.5j).
-**Why:** it's the usual choice, and it removes a rare decision. It's a one-line change to a
-`Pending::ChooseLegend`.
+**Was:** with two legendary permanents of the same name, the engine kept the one that entered last.
+**Now:** the player chooses which one they keep (CR 704.5j), as `Decision::LpPbAsk` with
+`LpPbWhy::W4Legend`, answered with `Action::Pick`; the newest is offered first. The rest leave at the
+same time as everything else the same check finds. See `engine/bolt-core/src/game/w4c_legend.rs`.
 
 ## 2026-11-05: Priority passes itself when passing is the only legal action
 

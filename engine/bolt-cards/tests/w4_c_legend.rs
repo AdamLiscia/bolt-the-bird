@@ -497,14 +497,18 @@ fn a_legend_rule_that_starts_in_combat_is_asked_there() {
             },
         );
         act(&mut g, Action::FinishAttacks);
-        while !g.legal_actions().contains(&Action::Block(wall, saka)) {
+        let block = Action::Block {
+            blocker: wall,
+            attacker: saka,
+        };
+        while !g.legal_actions().contains(&block) {
             let a = match g.pending {
                 Pending::DeclareBlockers(_) => Action::FinishBlocks,
                 _ => Action::PassPriority,
             };
             act(&mut g, a);
         }
-        act(&mut g, Action::Block(wall, saka));
+        act(&mut g, block);
         act(&mut g, Action::FinishBlocks);
         advance(&mut g, |g| asked(g).is_some());
         assert_eq!(g.step, Step::CombatDamage);
