@@ -575,6 +575,16 @@ fn campsite_cuisine_makes_food_for_itself_and_your_legendary_creatures() {
     let torbran = hand(&mut g, 0, "Torbran, Thane of Red Fell");
     cast_with(&mut g, torbran, first);
     assert_eq!(tokens(&g, 0, "Food").len(), 2);
+    untap_all(&mut g, 0);
+    let skull = hand(&mut g, 0, "Crystal Skull, Isu Spyglass");
+    cast_with(&mut g, skull, first);
+    assert_eq!(tokens(&g, 0, "Food").len(), 2, "legendary, but no creature");
+    turn_of(&mut g, 4, 1);
+    let theirs = hand(&mut g, 1, "Torbran, Thane of Red Fell");
+    cast_with(&mut g, theirs, first);
+    assert_eq!(zone(&g, theirs), Zone::Battlefield);
+    let foods: Vec<usize> = (0..4).map(|q| tokens(&g, q, "Food").len()).collect();
+    assert_eq!(foods, [2, 0, 0, 0], "not yours");
 }
 
 /// Seat 0 with a Campsite Cuisine and two Foods.
@@ -700,6 +710,28 @@ fn case_of_the_locked_hothouse_solves_with_seven_lands_and_opens_the_library() {
     assert_eq!(zone(&g, bears), Zone::Battlefield);
 }
 
+/// CR 709.5a: both doors of a Room are enchantment spells.
+#[test]
+fn case_of_the_locked_hothouse_opens_either_door_of_a_room() {
+    const ROOM: &str = "Dazzling Theater // Prop Room";
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let case = put(&mut g, 0, "Case of the Locked Hothouse");
+        let room = on_top(&mut g, 0, ROOM);
+        assert!(!legal(&g, Action::CastOmen(room)), "unsolved");
+        g.objects[case.0 as usize].class_level = 2;
+        assert!(legal(&g, Action::Cast(room)));
+        act(&mut g, Action::CastOmen(room));
+        settle(&mut g);
+        assert_eq!(zone(&g, room), Zone::Battlefield);
+        assert_eq!(tapped_lands(&g, 0), 3, "Prop Room's {{2}}{{W}}");
+        untap_all(&mut g, 0);
+        let giant = on_top(&mut g, 0, "Realm-Cloaked Giant // Cast Off");
+        assert!(legal(&g, Action::Cast(giant)));
+        assert!(!legal(&g, Action::CastOmen(giant)), "that half is a sorcery");
+    }
+}
+
 // ---- Crystal Skull, Isu Spyglass ----
 
 #[test]
@@ -729,24 +761,45 @@ fn crystal_skull_plays_historic_cards_from_the_top() {
 
 #[test]
 fn defiler_of_dreams_pays_life_for_blue_and_draws() {
-    let mut g = game2();
-    put(&mut g, 0, "Defiler of Dreams");
-    let library = g.players[0].library.len();
-    let first_guard = hand(&mut g, 0, "Maritime Guard"); // {1}{U}
-    act(&mut g, Action::CastAlternative(first_guard));
-    assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (38, 1));
-    settle(&mut g);
-    assert_eq!(zone(&g, first_guard), Zone::Battlefield);
-    assert_eq!(g.players[0].library.len(), library - 1);
-    untap_all(&mut g, 0);
-    let second = hand(&mut g, 0, "Maritime Guard");
-    cast_with(&mut g, second, first);
-    assert_eq!(
-        (g.players[0].life, tapped_lands(&g, 0)),
-        (38, 2),
-        "the life is optional"
-    );
-    assert_eq!(g.players[0].library.len(), library - 2);
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Defiler of Dreams");
+        let library = g.players[0].library.len();
+        let guard = hand(&mut g, 0, "Maritime Guard"); // {1}{U}
+        act(&mut g, Action::Cast(guard));
+        assert_eq!(g.pending, Pending::Decide(0));
+        assert!(legal(&g, Action::Yes) && legal(&g, Action::No));
+        act(&mut g, Action::Yes);
+        assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (38, 1));
+        settle(&mut g);
+        assert_eq!(zone(&g, guard), Zone::Battlefield);
+        assert_eq!(g.players[0].library.len(), library - 1);
+        untap_all(&mut g, 0);
+        let second = hand(&mut g, 0, "Maritime Guard");
+        cast_with(&mut g, second, no_or_first);
+        assert_eq!(
+            (g.players[0].life, tapped_lands(&g, 0)),
+            (38, 2),
+            "the life is optional"
+        );
+        assert_eq!(g.players[0].library.len(), library - 2);
+        // Asked again for the next spell.
+        untap_all(&mut g, 0);
+        let third = hand(&mut g, 0, "Maritime Guard");
+        act(&mut g, Action::Cast(third));
+        act(&mut g, Action::Yes);
+        assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (36, 1));
+    }
+}
+
+/// Casting `card` with `a` asks nothing about life.
+fn not_asked(g: &mut Game, a: Action) {
+    let life = g.players[0].life;
+    act(g, a);
+    assert!(!matches!(g.pending, Pending::Decide(_)), "{:?}", g.decision);
+    settle(g);
+    assert_eq!(g.players[0].life, life);
+    untap_all(g, 0);
 }
 
 #[test]
@@ -754,33 +807,126 @@ fn defiler_of_dreams_leaves_other_spells_alone() {
     let mut g = game2();
     put(&mut g, 0, "Defiler of Dreams");
     let library = g.players[0].library.len();
-    let opt = hand(&mut g, 0, "Consider");
-    assert!(!legal(&g, Action::CastAlternative(opt)), "not a permanent spell");
+    let opt = hand(&mut g, 0, "Counterspell");
     let bears = hand(&mut g, 0, "Grizzly Bears");
-    assert!(!legal(&g, Action::CastAlternative(bears)), "not blue");
-    cast_with(&mut g, bears, first);
-    assert_eq!(g.players[0].library.len(), library);
+    act(&mut g, Action::Cast(bears)); // not blue
+    act(&mut g, Action::Cast(opt)); // not a permanent spell
+    assert!(matches!(g.pending, Pending::ChooseTarget(0)));
+    act(&mut g, Action::Target(at(bears)));
+    settle(&mut g);
+    assert_eq!((g.players[0].life, g.players[0].library.len()), (40, library));
+    untap_all(&mut g, 0);
     let guard = hand(&mut g, 0, "Maritime Guard");
     g.players[0].life = 1;
-    assert!(!legal(&g, Action::CastAlternative(guard)), "2 life can't be paid");
-    // Defiler of Vigor beside it works as it did, for green ones.
+    not_asked(&mut g, Action::Cast(guard)); // 2 life can't be paid
     g.players[0].life = 40;
+    let face_down = hand(&mut g, 0, "Willbender");
+    // A colorless 2/2 spell (CR 708.2a).
+    not_asked(&mut g, Action::CastAlternative(face_down));
+    // Defiler of Vigor beside it works as it did, for green ones.
     put(&mut g, 0, "Defiler of Vigor");
-    untap_all(&mut g, 0);
     let bears = hand(&mut g, 0, "Grizzly Bears");
     act(&mut g, Action::CastAlternative(bears));
     assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (38, 1));
 }
 
 #[test]
-fn defiler_of_dreams_draws_only_for_its_controller() {
+fn defiler_of_dreams_works_only_for_its_controller() {
     let mut g = multi(4);
     put(&mut g, 2, "Defiler of Dreams");
     let guard = hand(&mut g, 0, "Maritime Guard");
-    assert!(!legal(&g, Action::CastAlternative(guard)));
     let before = hands(&g);
-    cast_with(&mut g, guard, first);
+    not_asked(&mut g, Action::Cast(guard));
     assert_eq!(hands(&g), before);
+    turn_of(&mut g, 5, 2);
+    let guard = hand(&mut g, 2, "Maritime Guard");
+    act(&mut g, Action::Cast(guard));
+    assert_eq!(g.pending, Pending::Decide(2));
+    act(&mut g, Action::Yes);
+    assert_eq!((g.players[2].life, tapped_lands(&g, 2)), (38, 1));
+}
+
+/// CR 601.2b: X is the player's choice, whether or not the life is paid.
+#[test]
+fn defiler_of_dreams_leaves_x_to_the_player() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Defiler of Dreams");
+        let owl = hand(&mut g, 0, "Wan Shi Tong, Librarian"); // {X}{U}{U}
+        act(&mut g, Action::CastX(owl, 3));
+        act(&mut g, Action::Yes);
+        assert_eq!(g.pending, Pending::Priority(0), "one Defiler, one payment");
+        assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (38, 4));
+        settle(&mut g);
+        assert_eq!(g.obj(owl).counters, 3);
+    }
+}
+
+/// CR 118.8a: any number of additional costs.
+#[test]
+fn two_defilers_of_dreams_take_two_payments() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Defiler of Dreams");
+    put(&mut g, 0, "Defiler of Dreams");
+    let owl = hand(&mut g, 0, "Wan Shi Tong, Librarian");
+    act(&mut g, Action::CastX(owl, 2));
+    act(&mut g, Action::Yes);
+    assert_eq!(g.pending, Pending::Decide(0));
+    act(&mut g, Action::Yes);
+    assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (36, 2));
+    settle(&mut g);
+    untap_all(&mut g, 0);
+    // One {U} in the cost: the second payment would save nothing.
+    let guard = hand(&mut g, 0, "Maritime Guard");
+    act(&mut g, Action::Cast(guard));
+    act(&mut g, Action::Yes);
+    assert_eq!(g.pending, Pending::Priority(0));
+    assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (34, 1));
+}
+
+#[test]
+fn defiler_of_dreams_can_be_what_makes_a_spell_affordable() {
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Plains");
+    let guard = hand(&mut g, 0, "Maritime Guard");
+    assert!(!legal(&g, Action::Cast(guard)));
+    put(&mut g, 0, "Defiler of Dreams");
+    act(&mut g, Action::Cast(guard)); // {1}, and 2 life for the {U}
+    assert_eq!(g.legal_actions(), [Action::Yes], "it can't be cast without");
+    act(&mut g, Action::Yes);
+    settle(&mut g);
+    assert_eq!(zone(&g, guard), Zone::Battlefield);
+    assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (38, 1));
+}
+
+/// CR 118.9d: additional costs apply to an alternative cost too.
+#[test]
+fn defiler_of_dreams_goes_with_alternative_costs() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Defiler of Dreams");
+        let drifter = hand(&mut g, 0, "Mulldrifter");
+        act(&mut g, Action::CastAlternative(drifter)); // evoke {2}{U}
+        act(&mut g, Action::Yes);
+        assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (38, 2));
+        settle(&mut g);
+        assert_eq!(zone(&g, drifter), Zone::Graveyard, "evoked");
+        untap_all(&mut g, 0);
+        // Fist of Suns keeps its own offer: {W}{U}{B}{R}{G}, here without the {U}.
+        put(&mut g, 0, "Fist of Suns");
+        let guard = hand(&mut g, 0, "Maritime Guard");
+        act(&mut g, Action::CastAlternative(guard));
+        act(&mut g, Action::Yes);
+        assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (36, 4));
+        settle(&mut g);
+        untap_all(&mut g, 0);
+        // Both Defilers for a green and blue spell.
+        put(&mut g, 0, "Defiler of Vigor");
+        let oracle = hand(&mut g, 0, "Coiling Oracle"); // {G}{U}
+        act(&mut g, Action::CastAlternative(oracle)); // Defiler of Vigor's 2 life for {G}
+        act(&mut g, Action::Yes);
+        assert_eq!((g.players[0].life, tapped_lands(&g, 0)), (32, 0));
+    }
 }
 
 // ---- Dragon's Rage Channeler ----
@@ -879,6 +1025,48 @@ fn druid_class_level_three_makes_a_land_as_big_as_your_lands() {
     assert_eq!(g.power(land), 12);
 }
 
+/// CR 613.7: of two effects that set its size, the later one.
+#[test]
+fn druid_classs_land_takes_the_size_of_a_later_effect() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 3); // fifteen lands each
+        let class = put(&mut g, 0, "Druid Class");
+        g.objects[class.0 as usize].class_level = 2;
+        let land = put(&mut g, 0, "Ghost Quarter");
+        act(&mut g, Action::Activate(class, 1));
+        run(&mut g, pick(vec![at(land)]));
+        assert_eq!((g.power(land), g.toughness(land)), (16, 16));
+        untap_all(&mut g, 0);
+        // "Put four +1/+1 counters on target land you control. It becomes a 0/0 Elemental creature"
+        let titania = put(&mut g, 0, "Titania, Gaea Incarnate");
+        act(&mut g, Action::Activate(titania, 0));
+        run(&mut g, pick(vec![at(land)]));
+        assert_eq!((g.power(land), g.toughness(land)), (4, 4));
+        untap_all(&mut g, 0);
+        // A second Druid Class after that: as big as your lands again.
+        let class = put(&mut g, 0, "Druid Class");
+        g.objects[class.0 as usize].class_level = 2;
+        act(&mut g, Action::Activate(class, 1));
+        run(&mut g, pick(vec![at(land)]));
+        assert_eq!((g.power(land), g.toughness(land)), (20, 20));
+    }
+}
+
+#[test]
+fn druid_classs_level_three_after_an_earthbend_sets_the_size() {
+    let mut g = game_with(2, 2);
+    let land = put(&mut g, 0, "Ghost Quarter");
+    let cub = hand(&mut g, 0, "Badgermole Cub"); // earthbend 1
+    cast_with(&mut g, cub, pick(vec![at(land)]));
+    assert_eq!((g.power(land), g.toughness(land)), (1, 1));
+    untap_all(&mut g, 0);
+    let class = put(&mut g, 0, "Druid Class");
+    g.objects[class.0 as usize].class_level = 2;
+    act(&mut g, Action::Activate(class, 1));
+    run(&mut g, pick(vec![at(land)]));
+    assert_eq!((g.power(land), g.toughness(land)), (12, 12));
+}
+
 // ---- Elspeth Conquers Death ----
 
 #[test]
@@ -958,6 +1146,29 @@ fn elspeth_conquers_death_returns_a_planeswalker_with_a_loyalty_counter() {
     assert_eq!(g.obj(garruk).loyalty, 4, "three and one more");
 }
 
+/// CR 702.103b: a spell cast bestowed is an Aura spell, not a creature spell.
+#[test]
+fn elspeth_conquers_death_taxes_a_bestowed_creature_card() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 1, "Serra Angel");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let saga = hand(&mut g, 0, "Elspeth Conquers Death");
+        cast_with(&mut g, saga, first);
+        turn_of(&mut g, 3 + n as u32, 0); // chapter II
+        turn_of(&mut g, 4 + n as u32, 1);
+        let nantuko = hand(&mut g, 1, "Springheart Nantuko"); // {1}{G}, bestow {1}{G}
+        cast_with(&mut g, nantuko, first);
+        assert_eq!(tapped_lands(&g, 1), 2, "a creature spell");
+        untap_all(&mut g, 1);
+        let nantuko = hand(&mut g, 1, "Springheart Nantuko");
+        act(&mut g, Action::CastAlternative(nantuko));
+        run(&mut g, pick(vec![at(theirs)]));
+        assert_eq!(tapped_lands(&g, 1), 4);
+        assert_eq!(g.obj(nantuko).attached_to.map(|a| a.0), Some(theirs));
+    }
+}
+
 // ---- Elvish Mariner ----
 
 #[test]
@@ -999,6 +1210,74 @@ fn elvish_mariner_scries_as_it_attacks_and_ignores_surveil() {
     attack(&mut g, &[(mariner, 2)]);
     run(&mut g, pick(vec![at(bears)]));
     assert!(g.obj(bears).tapped);
+}
+
+/// How many of the opponents' creatures are tapped once everything has resolved, tapping as many as
+/// the Mariner's trigger allows.
+fn taps(g: &mut Game, theirs: &[ObjId]) -> usize {
+    run(g, |g| {
+        let l = g.legal_actions();
+        theirs
+            .iter()
+            .map(|&x| Action::Target(at(x)))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    theirs.iter().filter(|&&x| g.obj(x).tapped).count()
+}
+
+/// X is the number of cards looked at (CR 701.22): fewer than N from a small library.
+#[test]
+fn elvish_mariner_counts_the_cards_there_were() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Elvish Mariner");
+    let theirs: Vec<ObjId> = [1, 2, 3].map(|q| put(&mut g, q, "Grizzly Bears")).to_vec();
+    g.players[0].library.truncate(1);
+    let preordain = hand(&mut g, 0, "Preordain"); // scry 2
+    act(&mut g, Action::Cast(preordain));
+    assert_eq!(taps(&mut g, &theirs), 1);
+}
+
+/// The two other ways to scry: an effect's own scry X (The Scarab God) and "target player scries X"
+/// (Kozilek's Command).
+#[test]
+fn elvish_mariner_sees_every_kind_of_scry() {
+    let mut g = multi(4);
+    put(&mut g, 0, "Elvish Mariner");
+    put(&mut g, 0, "The Scarab God");
+    for _ in 0..2 {
+        put(&mut g, 0, "Llanowar Dead"); // Zombies
+    }
+    advance(&mut g, |g| g.turn == 6 && g.step == Step::Main1);
+    let theirs: Vec<ObjId> = [1, 2, 3].map(|q| put(&mut g, q, "Grizzly Bears")).to_vec();
+    advance(&mut g, |g| {
+        g.turn == 7 && !g.items.is_empty() && matches!(g.pending, Pending::Priority(_))
+    });
+    assert_eq!(taps(&mut g, &theirs), 2, "scry 2");
+
+    let mut g = multi(4);
+    put(&mut g, 0, "Elvish Mariner");
+    let theirs: Vec<ObjId> = [1, 2, 3].map(|q| put(&mut g, q, "Grizzly Bears")).to_vec();
+    for _ in 0..2 {
+        put(&mut g, 0, "Ghost Quarter"); // {C}
+    }
+    let command = hand(&mut g, 0, "Kozilek's Command"); // {X}{C}{C}
+    let modes: Vec<Action> = g
+        .legal_actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::CastModal(c, _) if *c == command))
+        .collect();
+    act(&mut g, modes[0]); // Spawn, and scry X
+    act(&mut g, Action::Amount(2));
+    let me = Action::Target(Target::Player(0));
+    run(&mut g, |g| {
+        let l = g.legal_actions();
+        std::iter::once(me)
+            .chain(theirs.iter().map(|&x| Action::Target(at(x))))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    });
+    assert_eq!(theirs.iter().filter(|&&x| g.obj(x).tapped).count(), 2);
 }
 
 // ---- Golgari Grave-Troll ----
@@ -1093,6 +1372,26 @@ fn grave_researcher_needs_three_creature_cards() {
     assert!(!g.is_prepared(researcher));
 }
 
+/// CR 400.7: back on the battlefield it's a new object, which that trigger doesn't know.
+#[test]
+fn grave_researcher_that_left_and_came_back_isnt_prepared() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let researcher = put(&mut g, 0, RESEARCHER);
+        for name in ["Grizzly Bears", "Memnite", "Ornithopter"] {
+            graveyard(&mut g, 0, name);
+        }
+        let turn = 3 + n as u32;
+        advance(&mut g, |g| {
+            g.turn == turn && !g.items.is_empty() && g.pending == Pending::Priority(0)
+        });
+        respond(&mut g, "Cloudshift", researcher);
+        assert_eq!(zone(&g, researcher), Zone::Battlefield);
+        turn_of(&mut g, turn, 0);
+        assert!(!g.is_prepared(researcher));
+    }
+}
+
 // ---- Halana and Alena, Partners ----
 
 #[test]
@@ -1183,6 +1482,31 @@ fn hopeful_initiate_may_take_both_from_one_creature_or_stop() {
     run(&mut g, pick(vec![at(ring)]));
     assert_eq!(g.obj(bears).counters, 0);
     assert_eq!(zone(&g, ring), Zone::Graveyard);
+}
+
+/// Hazel's Brewmaster gives a Food the ability, cost and all.
+#[test]
+fn hopeful_initiates_ability_costs_counters_wherever_it_is() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let ring = put(&mut g, 1, "Sol Ring");
+        let card = graveyard(&mut g, 1, "Hopeful Initiate");
+        let brewmaster = hand(&mut g, 0, "Hazel's Brewmaster");
+        cast_with(&mut g, brewmaster, pick(vec![at(card)]));
+        assert_eq!(zone(&g, card), Zone::Exile);
+        untap_all(&mut g, 0);
+        let food = tokens(&g, 0, "Food")[0];
+        let borrowed = Action::Activate(food, g.def_of(food).activated.len());
+        assert!(!legal(&g, borrowed), "no counters to remove");
+        g.objects[bears.0 as usize].counters = 3;
+        act(&mut g, borrowed);
+        act(&mut g, Action::Pick(bears));
+        act(&mut g, Action::Pick(bears));
+        run(&mut g, pick(vec![at(ring)]));
+        assert_eq!(g.obj(bears).counters, 1);
+        assert_eq!(zone(&g, ring), Zone::Graveyard);
+    }
 }
 
 // ---- Kozilek's Unsealing ----
