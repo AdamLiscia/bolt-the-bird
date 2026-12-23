@@ -61,6 +61,7 @@ impl Game {
                 self.move_to(c, Zone::Graveyard);
             }
         }
+        self.w4c_singles_note_milled(&top);
         top
     }
 }

@@ -1149,6 +1149,7 @@ impl Game {
                 let n = self.vorinclex_scale(p, self.players[p].poison);
                 self.gain_poison(p, n, Some(src));
                 let energy = self.vorinclex_scale(p, self.players[p].energy as i32);
+                let energy = energy + self.w4c_singles_energy_more(p, p, self.players[p].energy as i32);
                 self.players[p].energy += energy.max(0) as u32;
                 let exp = self.vorinclex_scale(p, self.grpd.experience[p] as i32);
                 self.grpd.experience[p] += exp.max(0) as u32;

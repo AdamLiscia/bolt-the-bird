@@ -27912,6 +27912,7 @@ impl Game {
                 let m = self.vorinclex_scale(p, 1); // lane T: Vorinclex
                 for (q, &chosen) in players.iter().enumerate() {
                     if chosen {
+                        let refined = self.w4c_singles_energy_more(p, q, 1);
                         let src = self.resolving.as_ref().map(|r| r.item.source);
                         if self.players[q].poison > 0 {
                             self.gain_poison(q, m, src);
@@ -27919,16 +27920,19 @@ impl Game {
                         let pl = &mut self.players[q];
                         if pl.energy > 0 {
                             pl.energy += m.max(0) as u32;
+                            pl.energy += refined as u32; // Aether Refinery (game/w4c_singles.rs)
                         }
                         if q == p && (self.players[q].poison > 0 || self.players[q].energy > 0) {
                             // Lae'zel (lane S16): one more of each kind on yourself.
                             let more = self.s16_laezels(p);
+                            let refined = self.w4c_singles_energy(q, more) - more;
                             if self.players[q].poison > 0 {
                                 self.gain_poison(q, more, src);
                             }
                             let pl = &mut self.players[q];
                             if pl.energy > 0 {
                                 pl.energy += more.max(0) as u32;
+                                pl.energy += refined.max(0) as u32;
                             }
                         }
                     }
