@@ -4157,6 +4157,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, lane sunburst: game/w4c_sunburst.rs.
+    LaneW4cSunburst(crate::game::w4c_sunburst::W4cSunburstEffect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -5551,6 +5553,8 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 4 core, lane sunburst: game/w4c_sunburst.rs.
+    LaneW4cSunburst(crate::game::w4c_sunburst::W4cSunburstCondition),
     /// Push 3 core, lane K: the defending player of the source (an attacker) controls more lands
     /// than you (Aerial Surveyor; CR 506.2, 508.5). Two players: the opponent, as
     /// `OpponentControlsMoreLands` (game/w3c_k.rs).
@@ -6594,6 +6598,8 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// Push 4 core, lane sunburst: game/w4c_sunburst.rs.
+    LaneW4cSunburst(crate::game::w4c_sunburst::W4cSunburstWhen),
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
