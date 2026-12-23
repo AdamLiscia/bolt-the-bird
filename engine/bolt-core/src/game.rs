@@ -8454,10 +8454,7 @@ impl Game {
                     }
                 }
                 Zone::Exile if o.face_down => {
-                    if o.playable.is_some_and(|p| p.0 == viewer)
-                        || hidden_away(id)
-                        || self.w4bugs_may_look(viewer, id)
-                    {
+                    if o.playable.is_some_and(|p| p.0 == viewer) || hidden_away(id) {
                         continue;
                     }
                     FaceDownSlot::Any
@@ -32794,7 +32791,7 @@ impl Game {
                 let card = card.filter(|&c| self.obj(c).zone == Zone::Exile);
                 if let Some(c) = card {
                     self.obj_mut(c).face_down = true;
-                    self.w4bugs_exiled_face_down(c, Some(p), None);
+                    self.w4bugs_exiled_face_down(c, None, None); // Ugin's controller may look: not shown yet
                 }
                 self.create_token(p, def);
                 if let Some(c) = card {

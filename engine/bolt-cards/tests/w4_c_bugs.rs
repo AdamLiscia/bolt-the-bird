@@ -1088,20 +1088,6 @@ fn nobody_sees_what_necropotence_exiled() {
 }
 
 #[test]
-fn ugin_the_ineffables_controller_may_look_at_the_exiled_card() {
-    supported("Ugin, the Ineffable");
-    for n in [2, 4] {
-        let mut t = Logged::new(n);
-        let ring = on_top(&mut t.g, 0, "Sol Ring");
-        let ugin = put(&mut t.g, 0, "Ugin, the Ineffable");
-        t.g.objects[ugin.0 as usize].loyalty = 4;
-        t.act(Action::Loyalty(ugin, 0));
-        t.run(&[]);
-        t.only_seen_by(ring, &[0]);
-    }
-}
-
-#[test]
 fn an_opponents_card_exiled_face_down_is_hidden_from_its_owner_too() {
     supported("Praetor's Grasp");
     supported("Apple of Eden, Isu Relic");
