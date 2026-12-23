@@ -1295,8 +1295,7 @@ impl Game {
             LpPaEffect::ReturnSlotToHandAtNextEnd(slot) => {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     if self.obj(c).zone == Zone::Graveyard {
-                        let zcc = self.obj(c).zcc;
-                        self.return_to_hand_at_end.push((c, zcc));
+                        self.rest2_return_at_end(c, p); // game/w4c_rest2.rs
                     }
                 }
             }

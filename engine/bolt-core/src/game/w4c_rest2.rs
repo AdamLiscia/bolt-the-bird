@@ -5,9 +5,12 @@
 //!   own changes, so they follow its timestamps.
 //! - A spell that became a color this turn ([`W4cRest2State::spells`]): read by `Game::w4ty_colors`,
 //!   which lane type's `on` guards. The permanent it becomes stays that color (CR 400.7a).
+//! - A card that returns to its owner's hand at the next end step, and whose trigger that is
+//!   ([`W4cRest2State::returns`]).
+//! - Every Aura on a player who has left goes to the graveyard (`Game::rest2_auras_on_no_one`).
 //! - `When::W4cRest2CreatureBlocksThis`, a card's own or one that lane p2 gives (game/w4c_p2.rs).
 //!
-//! Nothing here runs in a game without this lane's effects.
+//! Nothing else here runs in a game without this lane's effects.
 
 use super::w4c_type::{W4cBecome, W4cTypeEffect, W4cTypeWho};
 use super::*;
@@ -22,8 +25,8 @@ pub enum W4cRest2Effect {
     /// "Nonland permanents your opponents control lose [keywords] until end of turn." The group is
     /// fixed as this resolves (CR 611.2c).
     OpponentsNonlandsLose(Keywords),
-    /// "Destroy all nonland permanents", all at once: what was indestructible as it began stays, even
-    /// if what made it so is destroyed too.
+    /// "Destroy all nonland permanents", all at once (CR 608.2f): what was indestructible or had umbra
+    /// armor as it began stays, even if what made it so is destroyed too.
     DestroyNonlands,
     /// "Each creature with power `power` or greater you control deals damage equal to its power to"
     /// the permanent in `slot`.
@@ -44,6 +47,9 @@ pub struct W4cRest2State {
     spells: Vec<(ObjId, u32, u32, [bool; 5])>,
     /// Some card in the game has, or gives, a `When::W4cRest2CreatureBlocksThis` trigger.
     pub blocked: bool,
+    /// Cards to return to their owners' hands at the beginning of the next end step: (the card, its
+    /// zone-change count, whose delayed trigger it is).
+    returns: Vec<(ObjId, u32, PlayerId)>,
 }
 
 impl Game {
@@ -59,6 +65,42 @@ impl Game {
                     .chain(ext.gifts.iter().map(|g| &g.1))
                     .any(|g| matches!(&**g, W4cP2Gives::Trigger(t) if wanted(t.when)))
         });
+    }
+
+    /// The Aura with umbra armor on `id` that would be destroyed in its place (CR 702.89a).
+    pub(super) fn rest2_umbra_on(&self, id: ObjId) -> Option<ObjId> {
+        let here = Some((id, self.obj(id).zcc));
+        self.battlefield.iter().copied().find(|&a| {
+            self.obj(a).attached_to == here
+                && (self.def_of(a).umbra_armor || self.lpt_granted_umbra_armor(a, id))
+                && !self.lost_abilities(a)
+        })
+    }
+
+    /// CR 704.5m: Auras whose enchanted player has left the game go to the graveyard.
+    pub(super) fn rest2_auras_on_no_one(&self, dies: &mut Vec<ObjId>) {
+        for &x in &self.battlefield {
+            let gone = self.obj(x).enchanted_player.is_some_and(|q| self.has_left(q));
+            if gone && !dies.contains(&x) {
+                dies.push(x);
+            }
+        }
+    }
+
+    /// `p`'s delayed trigger: `c` returns to its owner's hand at the beginning of the next end step.
+    pub(super) fn rest2_return_at_end(&mut self, c: ObjId, p: PlayerId) {
+        let zcc = self.obj(c).zcc;
+        self.rest2.returns.push((c, zcc, p));
+    }
+
+    /// The beginning of the end step. A player who has left has no triggers any more (CR 800.4d).
+    pub(super) fn rest2_returns_to_hand(&mut self) {
+        for (c, zcc, p) in std::mem::take(&mut self.rest2.returns) {
+            let o = self.obj(c);
+            if (o.zone, o.zcc) == (Zone::Graveyard, zcc) && !self.has_left(p) {
+                self.move_to(c, Zone::Hand);
+            }
+        }
     }
 
     /// Blockers have been declared, every defending player's: `When::W4cRest2CreatureBlocksThis`.
@@ -114,15 +156,22 @@ impl Game {
                 self.w4ty_lose_keywords(&ids, keywords);
             }
             W4cRest2Effect::DestroyNonlands => {
-                let doomed: Vec<ObjId> = self
+                let mut doomed: Vec<(ObjId, u32)> = self
                     .battlefield
                     .iter()
                     .copied()
                     .filter(|&x| !self.types_of(x).land)
                     .filter(|&x| !self.keywords(x).has(Keywords::INDESTRUCTIBLE))
+                    .map(|x| (x, self.obj(x).zcc))
                     .collect();
-                for x in doomed {
-                    self.destroy(x);
+                // It's one event: umbra armor replaces it for the permanent although the Aura is
+                // destroyed too. One after another, those permanents come before their Auras.
+                doomed.sort_by_key(|&(x, _)| self.rest2_umbra_on(x).is_none());
+                for (x, zcc) in doomed {
+                    // Not an Aura that went in its permanent's place just now.
+                    if (self.obj(x).zone, self.obj(x).zcc) == (Zone::Battlefield, zcc) {
+                        self.destroy(x);
+                    }
                 }
             }
             W4cRest2Effect::EachStrongDamages { slot, power } => {

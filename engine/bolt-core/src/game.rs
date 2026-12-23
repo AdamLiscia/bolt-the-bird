@@ -6659,13 +6659,9 @@ impl Game {
         if self.obj(id).zone != Zone::Battlefield {
             return false;
         }
-        let zcc = self.obj(id).zcc;
-        let aura = self.battlefield.iter().copied().find(|&a| {
-            self.obj(a).attached_to == Some((id, zcc))
-                && (self.def_of(a).umbra_armor || self.lpt_granted_umbra_armor(a, id))
-                && !self.lost_abilities(a)
-        });
-        let Some(aura) = aura else { return false };
+        let Some(aura) = self.rest2_umbra_on(id) else {
+            return false; // game/w4c_rest2.rs
+        };
         let o = self.obj_mut(id);
         o.damage = 0;
         o.deathtouched = false;
@@ -17549,10 +17545,18 @@ impl Game {
                 }
                 if self.w4ty.forms_on {
                     if let Some(m) = self.w4ty_basic_mana(id) {
-                        return Some((id, m)); // Harbinger of the Seas (game/w4c_type.rs)
+                        // Harbinger of the Seas (game/w4c_type.rs); what the land was given stays.
+                        let given = lantern || self.grpd.on && self.grpd_land_any_color(id);
+                        let m = if given { ManaSource::of(&crate::Color::ALL) } else { m };
+                        return Some((id, m));
                     }
                 }
                 if self.blood_mooned(id) {
+                    if lantern || self.grpd.on && self.grpd_land_any_color(id) {
+                        // An ability another effect gave the land stays (CR 305.7): Chromatic
+                        // Lantern, Dune Chanter, Urban Utopia.
+                        return Some((id, ManaSource::of(&crate::Color::ALL)));
+                    }
                     // Blood Moon: a Mountain's "{T}: Add {R}" (plus Urborg's Swamp, if one applies).
                     let mut m = ManaSource::of(&[crate::Color::Red]);
                     m.colors[crate::Color::Black as usize] |= self.urborged(id);
@@ -28455,6 +28459,15 @@ impl Game {
         if self.toxic_land(l) {
             return ManaSource::of(&crate::Color::ALL); // Toxicrene (game/lp_pd.rs)
         }
+        let any_color_given = self
+            .permanents(p)
+            .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
+            || self.lppb_lands_any_color(p)
+            || (!self.lppa.watch.is_empty() && self.lppa_lands_any_color(p));
+        let made_basic = self.blood_mooned(l) || self.w4ty.forms_on && self.w4ty_basic_mana(l).is_some();
+        if made_basic && (any_color_given || self.grpd.on && self.grpd_land_any_color(l)) {
+            add(&mut m, all); // what other effects gave it stays (CR 305.7)
+        }
         if self.blood_mooned(l) {
             add(&mut m, ManaSource::of(&[crate::Color::Red]));
             return m; // CR 613.1d, 305.7: Blood Moon removes every other ability.
@@ -28480,12 +28493,7 @@ impl Game {
         if self.forest_granted(p, l) {
             add(&mut m, ManaSource::of(&[crate::Color::Green]));
         }
-        if self
-            .permanents(p)
-            .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
-            || self.lppb_lands_any_color(p)
-            || (!self.lppa.watch.is_empty() && self.lppa_lands_any_color(p))
-        {
+        if any_color_given {
             add(&mut m, all); // Chromatic Lantern, Great Divide Guide
         }
         let d = self.def_of(l);
@@ -41568,6 +41576,8 @@ impl Game {
                         self.move_to(c, Zone::Hand);
                     }
                 }
+                // Rienne, Liesa (game/w4c_rest2.rs).
+                self.rest2_returns_to_hand();
                 // "At the beginning of the end step, sacrifice this token."
                 let doomed: Vec<ObjId> = self
                     .battlefield
@@ -43462,6 +43472,8 @@ impl Game {
             if self.w4ccasttrig.on {
                 self.w4ccasttrig_auras_on_no_one(&mut dies); // Curse of Vengeance (game/w4c_casttrig.rs)
             }
+            // Every other one (game/w4c_rest2.rs).
+            self.rest2_auras_on_no_one(&mut dies);
             // CR 704.5d: a token outside the battlefield ceases to exist.
             let ceased: Vec<ObjId> = self
                 .objects
