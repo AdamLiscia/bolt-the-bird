@@ -7,6 +7,11 @@
 //! It may have asked a question, so do whatever comes after the return in the ability's next effect.
 //! If it says false there's no Aura among them, and the caller moves them as it always did.
 //!
+//! Auras that return at some other time, or in the middle of an effect ("until this leaves the
+//! battlefield", "at the beginning of the next end step"), wait in `due` ([`Game::w4c_bugs8_linked`],
+//! [`Game::w4c_bugs8_at_end_step`]) and are asked about by [`Game::w4c_bugs8_ask_due`]: before the
+//! resolving spell or ability goes on, or before anyone gets priority.
+//!
 //! The question is `Decision::AuraEntersAttachedTo` (as Glimpse of Tomorrow, Warp World), answered
 //! with `Action::Pick` for an object and `Action::ChoosePlayer` for a player. The hosts offered are
 //! those there before any of the cards return; then the cards enter together.
@@ -51,6 +56,12 @@ pub struct W4cBugs8State {
     /// Eerie Ultimatum: the Auras chosen so far, and the cards that entered already.
     held: Vec<ObjId>,
     entered: Vec<ObjId>,
+    /// Auras that return as soon as they can be asked about, those that return together in one.
+    due: Vec<Return>,
+    /// Who gets priority once the question is answered, if no resolution goes on.
+    then: Option<PlayerId>,
+    /// Permanents exiled until the next end step together with others: (card, its zcc, all of them).
+    flickered: Vec<(ObjId, u32, Vec<ObjId>)>,
 }
 
 impl Game {
@@ -80,6 +91,17 @@ impl Game {
         with: W4cBugs8With,
         barred: &[ObjId],
     ) {
+        let r = self.w4c_bugs8_return_of(cards, with, barred);
+        self.w4c_bugs8.then = None;
+        self.w4c_bugs8_next(r);
+    }
+
+    fn w4c_bugs8_return_of(
+        &self,
+        cards: &[(ObjId, PlayerId)],
+        with: W4cBugs8With,
+        barred: &[ObjId],
+    ) -> Return {
         let mut r = Return {
             barred: barred.to_vec(),
             with,
@@ -99,7 +121,102 @@ impl Game {
                 r.others.push(entry);
             }
         }
-        self.w4c_bugs8_next(r);
+        r
+    }
+
+    // ---- Auras that return outside a resolution, or in the middle of an effect ----
+
+    /// `back`, exiled until something left the battlefield, return now (CR 610.3): the Auras among
+    /// them wait to be asked about, in turn order (CR 101.4). The caller moves the others.
+    pub(super) fn w4c_bugs8_linked(&mut self, back: &[ObjId]) {
+        let mut auras: Vec<(ObjId, PlayerId)> = back
+            .iter()
+            .copied()
+            .filter(|&c| self.obj(c).zone == Zone::Exile && self.def_of(c).aura)
+            .map(|c| (c, self.obj(c).owner))
+            .collect();
+        if auras.is_empty() {
+            return;
+        }
+        auras.sort_by_key(|&(_, p)| self.turn_dist(self.active, p));
+        let r = self.w4c_bugs8_return_of(&auras, W4cBugs8With::default(), back);
+        self.w4c_bugs8.due.push(r);
+    }
+
+    /// `c` returns under `p`'s control at the beginning of the end step: whether it's an Aura, which
+    /// then waits to be asked about. If not, the caller moves it.
+    pub(super) fn w4c_bugs8_at_end_step(&mut self, c: ObjId, p: PlayerId, tapped: bool) -> bool {
+        if !self.def_of(c).aura {
+            return false;
+        }
+        let zcc = self.obj(c).zcc;
+        let with_it = self.w4c_bugs8.flickered.iter().find(|e| (e.0, e.1) == (c, zcc));
+        let barred = with_it.map_or(Vec::new(), |e| e.2.clone());
+        let with = W4cBugs8With {
+            tapped,
+            ..W4cBugs8With::default()
+        };
+        let r = self.w4c_bugs8_return_of(&[(c, p)], with, &barred);
+        self.w4c_bugs8.due.push(r);
+        true
+    }
+
+    /// `c` was exiled by `item` until the next end step. Whatever `item` exiled with it returns with
+    /// it, so it can't enchant that (Temporal Tribulation).
+    pub(super) fn w4c_bugs8_flickered(&mut self, item: &StackItem, c: ObjId) {
+        if item.targets.len() < 2 || !self.def_of(c).aura {
+            return;
+        }
+        let all: Vec<ObjId> = item
+            .targets
+            .iter()
+            .filter_map(|t| match t {
+                Chosen::Object(x, _) => Some(*x),
+                _ => None,
+            })
+            .collect();
+        let zcc = self.obj(c).zcc;
+        // Those that came back, or went elsewhere, are done with.
+        let mut kept = std::mem::take(&mut self.w4c_bugs8.flickered);
+        kept.retain(|e| self.obj(e.0).zcc == e.1);
+        kept.push((c, zcc, all));
+        self.w4c_bugs8.flickered = kept;
+    }
+
+    /// Whether an Aura waits to be asked about.
+    pub(super) fn w4c_bugs8_waiting(&self) -> bool {
+        !self.w4c_bugs8.due.is_empty()
+    }
+
+    /// Asks about the Auras that are due (several players: in turn order, CR 101.4); whether a
+    /// question is now pending. Those with nothing to enchant stay where they are. `then`: who gets
+    /// priority afterwards; `None` while a spell or ability is resolving, which then goes on.
+    pub(super) fn w4c_bugs8_ask_due(&mut self, then: Option<PlayerId>) -> bool {
+        if self.w4c_bugs8.due.is_empty() && self.w4c_bugs8.asked.is_none() {
+            return false;
+        }
+        if self.decision.is_some() || self.is_over() {
+            return false;
+        }
+        let left = self
+            .w4c_bugs8
+            .asked
+            .as_ref()
+            .is_some_and(|k| self.has_left(k.0 .2));
+        if let Some((_, r)) = self.w4c_bugs8.asked.take_if(|_| left) {
+            // Whoever was asked left the game instead: on with the rest.
+            self.w4c_bugs8.then = then;
+            self.w4c_bugs8_next(r);
+        }
+        while self.decision.is_none() && !self.w4c_bugs8.due.is_empty() {
+            let due = &self.w4c_bugs8.due;
+            let dist = |r: &Return| r.auras.front().map_or(0, |a| self.turn_dist(self.active, a.2));
+            let first = (0..due.len()).min_by_key(|&i| dist(&due[i])).unwrap_or(0);
+            let r = self.w4c_bugs8.due.remove(first);
+            self.w4c_bugs8.then = then;
+            self.w4c_bugs8_next(r);
+        }
+        self.decision.is_some()
     }
 
     /// `c`, a target of `item`, returns tapped under its controller's control. `item`'s other targets
@@ -207,7 +324,10 @@ impl Game {
         r.chosen.push((c, zcc, p, host));
         self.w4c_bugs8_next(r);
         if self.decision.is_none() && !self.is_over() {
-            self.continue_resolving();
+            match self.w4c_bugs8.then.take() {
+                Some(p) => self.give_priority(p),
+                None => self.continue_resolving(),
+            }
         }
         true
     }

@@ -10358,8 +10358,9 @@ impl Game {
                 .map(|&(_, _, card)| card)
                 .collect();
             self.links.retain(|&(src, z, _)| !(src == id && z == left_zcc));
+            self.w4c_bugs8_linked(&back); // the Auras among them (game/w4c_bugs8.rs)
             for card in back {
-                if self.obj(card).zone == Zone::Exile {
+                if self.obj(card).zone == Zone::Exile && !self.def_of(card).aura {
                     self.move_to(card, Zone::Battlefield);
                 }
             }
@@ -21935,6 +21936,9 @@ impl Game {
             }
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
+            }
+            if self.w4c_bugs8_ask_due(None) {
+                continue; // an Aura returned as something left the battlefield (game/w4c_bugs8.rs)
             }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
@@ -34392,6 +34396,7 @@ impl Game {
                     self.move_to(id, Zone::Exile);
                     let zcc = self.obj(id).zcc;
                     self.delayed_returns.push((id, zcc, 0));
+                    self.w4c_bugs8_flickered(item, id); // an Aura exiled with others
                 }
             }
             Effect::ReturnNextEndStepWithFewerRevival => {
@@ -40385,7 +40390,13 @@ impl Game {
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
+        if self.w4c_bugs8_ask_due(Some(p)) {
+            return; // what a returning Aura enchants (game/w4c_bugs8.rs)
+        }
         self.state_based_actions();
+        if self.w4c_bugs8_ask_due(Some(p)) {
+            return; // the same, for what just left the battlefield
+        }
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
             return;
@@ -41137,6 +41148,9 @@ impl Game {
                     let o = self.obj(c);
                     if o.zcc == zcc && matches!(o.zone, Zone::Exile | Zone::Graveyard) {
                         let owner = self.obj(c).owner;
+                        if self.w4c_bugs8_at_end_step(c, owner, false) {
+                            continue; // an Aura (game/w4c_bugs8.rs)
+                        }
                         self.move_to_under(c, owner);
                         let n = revival * self.doubling(owner);
                         self.obj_mut(c).revival = n;
@@ -41147,6 +41161,9 @@ impl Game {
                 for (c, zcc, p) in std::mem::take(&mut self.delayed_returns_yours) {
                     let o = self.obj(c);
                     if o.zcc == zcc && matches!(o.zone, Zone::Exile | Zone::Graveyard) {
+                        if self.w4c_bugs8_at_end_step(c, p, false) {
+                            continue; // an Aura (game/w4c_bugs8.rs)
+                        }
                         self.move_to_under(c, p);
                     }
                 }
@@ -41155,6 +41172,9 @@ impl Game {
                 for (c, zcc) in std::mem::take(&mut self.delayed_returns_tapped) {
                     if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Exile {
                         let owner = self.obj(c).owner;
+                        if self.w4c_bugs8_at_end_step(c, owner, true) {
+                            continue; // an Aura (game/w4c_bugs8.rs)
+                        }
                         self.move_to_under(c, owner);
                         self.obj_mut(c).tapped = true;
                     }
@@ -41423,7 +41443,7 @@ impl Game {
         // CR 514.3a: if state-based actions or triggers happen in cleanup (a discard to hand size
         // triggering "whenever you discard"), players get priority, then another cleanup step.
         self.state_based_actions();
-        if !self.triggered.is_empty() && !self.is_over() {
+        if (!self.triggered.is_empty() || self.w4c_bugs8_waiting()) && !self.is_over() {
             self.cleanup_again = true;
             self.give_priority(self.active);
             return;

@@ -31,3 +31,33 @@ Oblivion Ring	bugs8: a returning Aura is attached to what the player chooses, or
 Admonition Angel	bugs8: a returning Aura is attached to what the player chooses, or stays where it is
 Open the Vaults	bugs8: Auras that enchant a player or a creature card in a graveyard return too
 Cleansing Meditation	bugs8: Auras that enchant a player or a creature card in a graveyard return too
+# Second step: Auras that return outside a resolution.
+Flickerwisp	bugs8: an Aura returning at the next end step is attached to what the player chooses, or stays in exile
+Oath of Teferi	bugs8: an Aura returning at the next end step is attached to what the player chooses, or stays in exile
+Wiccan, Rising Magician	bugs8: an Aura returning at the next end step is attached to what the player chooses, or stays in exile
+Mistmeadow Vanisher	bugs8: an Aura returning at the next end step is attached to what the player chooses, or stays in exile
+Ghost of Illyria	bugs8: an Aura returning at the next end step is attached to what the player chooses, or stays in exile
+Elrond, Moon-Reader	bugs8: an Aura returning at the next end step is attached to what the player chooses, or stays in exile
+Temporal Tribulation	bugs8: an Aura returning at the next end step is attached to what the player chooses, or stays in exile
+Balance of Terror	bugs8: an Aura returning at the next end step is attached to what the player chooses, or stays in exile
+Venser, the Sojourner	bugs8: an Aura returning at the next end step is attached to what the player chooses, or stays in exile
+Banishing Light	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Cast Out	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Conclave Tribunal	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Grasp of Fate	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Buried in the Garden	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Chains of Custody	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Celebrate the Mountain-king	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Earth Kingdom Jailer	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Journey to Oblivion	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Liminal Hold	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Malfunctioning Holodeck	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Memory Trap	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Prayer of Binding	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Seam Rip	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Sheltered by Ghosts	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Static Net	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Stormplain Detainment	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Web Up	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+White Auracite	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
+Abdel Adrian, Gorion's Ward	bugs8: an Aura returning as this leaves is attached to what its owner chooses, or stays in exile
