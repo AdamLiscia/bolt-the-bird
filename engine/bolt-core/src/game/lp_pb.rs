@@ -1134,7 +1134,6 @@ impl Game {
                             self.deal_damage(source, Target::Player(player), n);
                         }
                     }
-                    self.lppb_villain_next(source);
                 }
                 LpPbWhy::AssistWho => {} // answered before resolution (`lppb_assist_chosen`)
                 LpPbWhy::SearchLibraryToo => {
@@ -1888,10 +1887,11 @@ impl Game {
     }
 
     /// Sycorax Commander: the next opponent faces the villainous choice.
-    fn lppb_villain_next(&mut self, src: ObjId) {
+    pub(super) fn lppb_villain_next(&mut self, src: ObjId) {
         while !self.lppb.villains.is_empty() {
             let q = self.lppb.villains.remove(0);
             if !self.players[q].lost {
+                self.w4c_cmdr2_villain_waits(); // they come next even if `q` leaves (game/w4c_cmdr2.rs)
                 self.ask(
                     q,
                     Decision::LpPbAsk {

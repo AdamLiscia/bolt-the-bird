@@ -38,6 +38,8 @@ pub enum W4cCmdr2Effect {
     WoundedOpponentsDrawOrDiscard(i32),
     /// The next of those opponents faces it (CR 701.55: one player finishes before the next).
     NextFaces,
+    /// The same for the older Sycorax Commander (`Game::lppb_villain_next`).
+    NextVillain,
     /// "If [this] is your Ring-bearer and the Ring has tempted you N or more times this game, draw a
     /// card." (Frodo)
     DrawIfRingBearer { tempted: u32 },
@@ -174,6 +176,7 @@ impl Game {
                 self.w4c_cmdr2_next_faces(src);
             }
             W4cCmdr2Effect::NextFaces => self.w4c_cmdr2_next_faces(src),
+            W4cCmdr2Effect::NextVillain => self.lppb_villain_next(src),
             W4cCmdr2Effect::DrawIfRingBearer { tempted } => {
                 let mine = self.obj(src).controller == p && self.is_ring_bearer(src);
                 if mine && self.ring_tempted[p] >= tempted {
@@ -292,6 +295,18 @@ impl Game {
                 .push_front(Effect::LaneW4cCmdr2(W4cCmdr2Effect::FinalityOnReturned));
         }
         self.w4c_bugs8_return_all(&[(c, p)], Default::default(), &[]);
+    }
+
+    /// Sycorax Commander is about to ask an opponent: those after them wait behind the answer, and come
+    /// too if that opponent concedes instead (CR 701.55d).
+    pub(super) fn w4c_cmdr2_villain_waits(&mut self) {
+        if self.lppb.villains.is_empty() {
+            return;
+        }
+        if let Some(r) = self.resolving.as_mut() {
+            r.remaining
+                .push_front(Effect::LaneW4cCmdr2(W4cCmdr2Effect::NextVillain));
+        }
     }
 
     fn w4c_cmdr2_next_faces(&mut self, src: ObjId) {
