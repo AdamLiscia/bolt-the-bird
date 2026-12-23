@@ -181,6 +181,19 @@ fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
     }
 }
 
+/// The active player attacks seat `q` with `attackers`.
+fn declare(g: &mut Game, q: usize, attackers: &[ObjId]) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for &a in attackers {
+        if g.multi_combat {
+            act(g, Action::AttackPlayer(a, q));
+        } else {
+            act(g, Action::Attack(a));
+        }
+    }
+    act(g, Action::FinishAttacks);
+}
+
 /// Seat `q`'s turn `turn`, at its first main phase with priority.
 fn turn_of(g: &mut Game, turn: u32, q: usize) {
     // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
