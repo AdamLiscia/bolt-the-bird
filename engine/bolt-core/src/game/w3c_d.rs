@@ -285,7 +285,7 @@ pub struct W3cDState {
 }
 
 /// The colors of the mana symbols in a mana cost (CR 202.2).
-fn w3cd_cost_colors(cost: &ManaCost) -> [bool; 5] {
+pub(super) fn w3cd_cost_colors(cost: &ManaCost) -> [bool; 5] {
     let mut v: [bool; 5] = std::array::from_fn(|i| cost.colored[i] > 0 || cost.twobrid[i] > 0);
     for (k, &(a, b)) in crate::mana::PAIRS.iter().enumerate() {
         if cost.hybrid[k] > 0 {

@@ -135,6 +135,17 @@ impl Game {
         self.w4fc.faces.take().is_some()
     }
 
+    /// The colors of `c` cast as `face`: a half's are those of its mana cost (CR 202.2, 709.3b, 716.3b).
+    pub(super) fn w4fc_colors(&self, c: ObjId, face: FreeFace) -> [bool; 5] {
+        let d = self.def_of(c);
+        let colors = match face {
+            FreeFace::Front => d.subsystems.left_cost.as_ref().map(w3c_d::w3cd_cost_colors),
+            FreeFace::Half => d.omen.as_ref().map(|o| w3c_d::w3cd_cost_colors(&o.cost)),
+            FreeFace::Back => self.defs[self.obj(c).def].back.as_ref().map(|b| b.colors),
+        };
+        colors.unwrap_or_else(|| self.colors_of(c))
+    }
+
     /// Whether some way of casting `c` from where it is fits `limit`.
     pub(super) fn w4fc_any(&self, c: ObjId, limit: FreeLimit) -> bool {
         [FreeFace::Front, FreeFace::Half, FreeFace::Back]
@@ -174,7 +185,11 @@ impl Game {
         if only.is_some_and(|(_, _, ok)| !ok[face as usize]) {
             return false;
         }
-        match self.w4fc_limit(c) {
+        let said = self.w4fc_limit(c);
+        if said.is_none() && self.obj(c).zone == Zone::Library && !self.free_casts.contains(&c) {
+            return self.w4b45_top_faces(c)[face as usize]; // the top card, by a static ability
+        }
+        match said {
             Some((_, front)) if face == FreeFace::Front => front,
             Some((limit, _)) => self.w4fc_fits(c, face, limit),
             None => face == FreeFace::Front,

@@ -11988,35 +11988,12 @@ impl Game {
             .copied()
             .filter(move |&c| self.obj(c).owner == p);
         // The top card of your library (Glarb, Oracle of Mul Daya, Traveling Chocobo).
+        // Which halves and faces, and what they pay in life: game/w4c_bugs45.rs.
         let top = self.players[p].library.last().copied().filter(|&c| {
             let d = self.def_of(c);
-            self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
-                let s = self.def_of(x);
-                if s.citadel && (d.types.land || self.players[p].life >= d.cost.mana_value() as i32) {
-                    return true; // Bolas's Citadel: it can pay the mana value in life
-                }
-                if self.top_cards_after_a_spell(p, x) {
-                    return true; // Fortune Teller's Talent, level 2: lands and spells
-                }
-                if d.types.land {
-                    s.lands_from_top
-                } else {
-                    s.top_spells_min_mana_value
-                        .is_some_and(|m| d.cost.mana_value() >= m)
-                        || s.top_spells_subtype
-                            .is_some_and(|sub| d.subtypes.iter().any(|t| t == sub))
-                        || (s.top_spells_creatures && d.types.creature)
-                        // Augur of Autumn's coven (game/grow9.rs)
-                        || (s.lp_pb.g9_coven_top_creatures && d.types.creature && self.g9_coven(p))
-                        || (s.gr_pc.top_creatures_power_four_haste && d.types.creature && d.power >= 4)
-                        // Realmwalker (game/grow13.rs)
-                        || (s.lp_pb.g13_top_chosen_type && self.g13_top_ok(p, c))
-                        || (s.zones.top_spells_artifact_or_colorless
-                            && (d.types.artifact || !d.colors.iter().any(|&k| k)))
-                        || (s.zones.top_spells_flash_or_flying
-                            && (d.keywords.has(Keywords::FLASH) || d.keywords.has(Keywords::FLYING)))
-                }
-            })
+            let land_back = d.modal_back && d.back.as_ref().is_some_and(|b| b.types.land);
+            ((d.types.land || land_back) && self.w4b45_top_lands(p))
+                || self.w4b45_top_faces(c).contains(&true)
         });
         let candidates: Vec<(ObjId, bool)> = hand
             .chain(top.map(|c| (c, false)))
@@ -12050,7 +12027,11 @@ impl Game {
             if def.types.land || mdfc_land {
                 // CR 305.2: one land per turn, at sorcery timing. Ragavan's "cast" permission
                 // doesn't let a land be played.
-                let cast_only = self.obj(c).zone == Zone::Exile && self.obj(c).playable_cast_only;
+                let cast_only = match self.obj(c).zone {
+                    Zone::Exile => self.obj(c).playable_cast_only,
+                    Zone::Library => !self.w4b45_top_lands(p), // "creature spells from the top"
+                    _ => false,
+                };
                 if sorcery_timing && self.land_play_left(p) && !cast_only {
                     v.push(Action::PlayLand(c));
                 }
@@ -19855,7 +19836,7 @@ impl Game {
         } else {
             mode.flashback && def.flashback.is_some_and(|f| f.x > 0)
         };
-        let no_x = self.obj(card).cast_free || (mode.alt && !mode.flashback); // a miracle's half
+        let no_x = self.citadel_top(p, card) || self.obj(card).cast_free || (mode.alt && !mode.flashback); // a miracle's half
         if !has_x || no_x || self.lppc_airbend_cost(card).is_some() {
             // Without paying its mana cost, or for an alternative cost with no {X}, X is 0 (CR 107.3b).
             return self.cast(p, card, mode);
@@ -20557,7 +20538,7 @@ impl Game {
         }
         if std::mem::take(&mut self.obj_mut(card).citadel_cast) {
             // Bolas's Citadel: life equal to its mana value instead of its mana cost.
-            let mv = self.def_of(card).cost.mana_value() as i32;
+            let mv = self.w4b45_spell_mv(card, item.mode) as i32;
             self.pay_life(p, mv);
         }
         let delved = std::mem::take(&mut self.obj_mut(card).delve);

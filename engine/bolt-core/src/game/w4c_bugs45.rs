@@ -7,6 +7,9 @@
 //! chooses before the spell is put onto the stack (CR 712.8b, 716.3a, 721.3a, 709.3a). What fits is
 //! `FreeLimit`'s to say (game/w4c_freecast.rs), measured for the half or face being cast.
 //!
+//! And the top card of a library, where each static ability (Mystic Forge, Glarb ...) is asked about the half
+//! or face being cast, and foretold cards, whose foretell cost pays for any of them (CR 702.143a).
+//!
 //! Not here: Underworld Breach's escape and Dawnhand Dissident, fronts only.
 use super::w3c_e::{W3cECards, W3cEWay};
 use super::*;
@@ -116,5 +119,83 @@ impl Game {
         self.lppc.must_free_cast = true;
         self.open_free_casts();
         true
+    }
+
+    // ----- The top of the library -----
+
+    /// Whether `p` may play lands from the top of their library.
+    pub(super) fn w4b45_top_lands(&self, p: PlayerId) -> bool {
+        self.permanents(p).any(|x| {
+            let s = self.def_of(x);
+            (s.lands_from_top || s.citadel || self.top_cards_after_a_spell(p, x)) && !self.lost_abilities(x)
+        })
+    }
+
+    /// Whether the abilities of its owner's permanents let `c`, the top card of a library, be cast as its
+    /// front, its half and its back.
+    pub(super) fn w4b45_top_faces(&self, c: ObjId) -> [bool; 3] {
+        let p = self.obj(c).owner;
+        if self.players[p].library.last() != Some(&c) {
+            return [false; 3];
+        }
+        [FreeFace::Front, FreeFace::Half, FreeFace::Back].map(|face| {
+            self.w4fc_fits(c, face, FreeLimit::ANY)
+                && self
+                    .permanents(p)
+                    .any(|x| self.w4b45_top_allows(p, x, c, face) && !self.lost_abilities(x))
+        })
+    }
+
+    /// Whether `x`'s ability lets `p` cast `c` from the top of their library as `face`.
+    fn w4b45_top_allows(&self, p: PlayerId, x: ObjId, c: ObjId, face: FreeFace) -> bool {
+        let s = self.def_of(x);
+        if self.top_cards_after_a_spell(p, x) {
+            return true; // Fortune Teller's Talent, level 2
+        }
+        let d = self.def_of(c);
+        let is = |what| self.w4fc_fits(c, face, FreeLimit::new(u32::MAX, what));
+        let mv = match face {
+            FreeFace::Front => d.subsystems.left_cost.unwrap_or(d.cost).mana_value(),
+            FreeFace::Half => d.omen.as_ref().map_or(0, |o| o.cost.mana_value()),
+            FreeFace::Back => d.back.as_ref().map_or(0, |b| b.cost.mana_value()),
+        };
+        // An Adventure, an Omen or a half of a split card has no creature type, power or keyword of the card's.
+        let own = match face {
+            FreeFace::Front => Some(d),
+            FreeFace::Half => None,
+            FreeFace::Back => d.back.as_deref(),
+        };
+        let creature = is(W3cECards::Creature);
+        // Bolas's Citadel: it can pay the mana value in life (CR 119.4).
+        (s.citadel && self.players[p].life >= mv as i32)
+            || s.top_spells_min_mana_value.is_some_and(|m| mv >= m)
+            || s.top_spells_subtype
+                .is_some_and(|sub| own.is_some_and(|d| d.subtypes.iter().any(|t| t == sub)))
+            || (creature
+                && (s.top_spells_creatures
+                    // Augur of Autumn's coven (game/grow9.rs)
+                    || (s.lp_pb.g9_coven_top_creatures && self.g9_coven(p))
+                    || (s.gr_pc.top_creatures_power_four_haste && own.is_some_and(|d| d.power >= 4))
+                    // Realmwalker (game/grow13.rs)
+                    || (s.lp_pb.g13_top_chosen_type
+                        && match face {
+                            FreeFace::Back => self.obj(x).chosen_type.as_deref().is_some_and(|t| {
+                                own.is_some_and(|b| b.subtypes.iter().any(|s| s == t))
+                            }),
+                            _ => self.g13_top_ok(p, c),
+                        })))
+            || (s.zones.top_spells_artifact_or_colorless
+                && (is(W3cECards::Artifact) || !self.w4fc_colors(c, face).contains(&true)))
+            || (s.zones.top_spells_flash_or_flying
+                && own.is_some_and(|d| d.keywords.has(Keywords::FLASH) || d.keywords.has(Keywords::FLYING)))
+    }
+
+    /// The mana value of the spell `card` cast in `mode`, with X 0: a half's own (CR 709.3b, 716.3b).
+    pub(super) fn w4b45_spell_mv(&self, card: ObjId, mode: Option<u8>) -> u32 {
+        let d = self.def_of(card);
+        match &d.omen {
+            Some(o) if mode == Some(OMEN_MODE) => o.cost.mana_value(),
+            _ => d.subsystems.left_cost.unwrap_or(d.cost).mana_value(),
+        }
     }
 }
