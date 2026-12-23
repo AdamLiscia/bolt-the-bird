@@ -92,12 +92,13 @@ impl Game {
         len: u8,
     ) {
         let me = item.controller;
-        let theirs: Vec<(ObjId, PlayerId, bool)> = self
+        let theirs: Vec<(ObjId, PlayerId, bool, usize)> = self
             .items
             .iter()
+            .enumerate()
             .rev()
-            .filter(|i| i.controller != me)
-            .map(|i| (i.source, i.controller, self.w4cb29_cant_be_countered(i)))
+            .filter(|(_, i)| i.controller != me)
+            .map(|(n, i)| (i.source, i.controller, self.w4cb29_cant_be_countered(i), n))
             .collect();
         let at = if len == 0 {
             0
@@ -106,7 +107,7 @@ impl Game {
         } else {
             at
         };
-        let Some(&(id, payer, uncounterable)) = theirs.get(at as usize) else {
+        let Some(&(id, payer, uncounterable, n)) = theirs.get(at as usize) else {
             return;
         };
         let next = Effect::CounterOpponentItemsUnlessPay {
@@ -124,6 +125,7 @@ impl Game {
             generic,
             ..ManaCost::default()
         };
+        self.w4cb40.paying = Some(n); // that one, not another of the same source (game/w4c_bugs40.rs)
         self.ask(payer, Decision::PayOrCountered { cost, against: id });
     }
 

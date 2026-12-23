@@ -464,7 +464,7 @@ impl Game {
                     self.pay_life(p, *life);
                     let (spell, _) = self.grpc.extortion.take().expect("extortion");
                     if self.obj(spell).zone == Zone::Stack {
-                        self.counter_from(spell);
+                        self.w4cb40_counter(spell);
                     }
                 } else {
                     self.grpc7_extortion_next();

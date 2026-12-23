@@ -26,6 +26,7 @@ mod subtype_depth;
 mod w4c_bugs;
 mod w4c_bugs26;
 mod w4c_bugs29;
+pub mod w4c_bugs40;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3606,6 +3607,8 @@ pub struct Game {
     pub lpns: lp_ns::LpNsState,
     /// Push 3 core, lane P: picks for costs and targets in progress: game/w3c_p.rs.
     pub w3cp: w3c_p::W3cPState,
+    /// Push 4 core, lane bugs40: copies of spells as targets (game/w4c_bugs40.rs).
+    pub w4cb40: w4c_bugs40::W4cB40State,
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
@@ -4139,6 +4142,7 @@ impl Game {
             lpjn: lp_jn::LpJnState::default(),
             lpns: lp_ns::LpNsState::default(),
             w3cp: w3c_p::W3cPState::default(),
+            w4cb40: w4c_bugs40::W4cB40State::default(),
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
@@ -10746,7 +10750,7 @@ impl Game {
                         let is_source = !self.slot_ok(&c.item, &filter, Target::Object(x));
                         let chosen = Chosen::Object(x, self.obj(x).zcc);
                         let taken = same_word.iter().any(|&i| c.item.targets.get(i) == Some(&chosen));
-                        !is_source && !taken
+                        !is_source && (!taken || self.w4cb40_another(&c.item, &filter, x))
                     }
                     // CR 115.3: one player can't fill two slots of a single "divided" target word.
                     Target::Player(p) => {
@@ -11099,8 +11103,8 @@ impl Game {
                     // Absolute Virtue: protection from each opponent (game/gr_pd.rs).
                     && !(self.grpd.on && self.grpd_player_protected(p, controller))
             }
-            // A source with several abilities on the stack: any of them (game/w3c_p.rs).
-            Target::Object(id) if f.abilities && self.w3cp_several_abilities(id) => {
+            // A source with several abilities or copies on the stack: any of them (game/w3c_p.rs).
+            Target::Object(id) if (f.abilities || f.spells) && self.w3cp_several_abilities(f, id) => {
                 !self.w3cp_ability_options(f, controller, id).is_empty()
             }
             Target::Object(id) => {
@@ -11424,6 +11428,7 @@ impl Game {
                     .filter(|&x| f.abilities && !(f.spells && self.obj(x).zone == Zone::Stack))
                     .map(Target::Object),
             )
+            .chain(self.w4cb40_lone_copies(f).into_iter().map(Target::Object)) // game/w4c_bugs40.rs
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
     }
@@ -11454,9 +11459,9 @@ impl Game {
     /// the topmost ability of that source.
     fn targeted_item(&self, id: ObjId) -> Option<usize> {
         if self.w4cb26_is_spell(id) {
-            self.items
-                .iter()
-                .rposition(|i| i.source == id && matches!(i.kind, StackKind::Spell | StackKind::SpellCopy))
+            let copy = |i: &StackItem| i.source == id && i.kind == StackKind::SpellCopy;
+            self.w4cb26_spell_entry(id)
+                .or_else(|| self.items.iter().rposition(copy))
         } else {
             self.ability_on_stack(id)
         }
@@ -11484,7 +11489,7 @@ impl Game {
                 self.w4cb26_new_target(it, &f, t)
                     .unwrap_or_else(|| !it.targets.contains(&chosen(t)))
             })
-            .filter(|&t| t != Target::Object(it.source))
+            .filter(|&t| t != Target::Object(it.source) || self.w4cb40_not_itself(it, &f, it.source))
             .collect()
     }
 
@@ -11545,6 +11550,9 @@ impl Game {
     /// Target legality that depends on the stack entry itself: "other" and "mana value at most the
     /// source's power".
     fn slot_ok(&self, item: &StackItem, f: &Filter, t: Target) -> bool {
+        if let Some(ok) = self.w4cb40_any_fits(item, f, t) {
+            return ok; // the spell or a copy of it (game/w4c_bugs40.rs)
+        }
         if f.up_to_x {
             // While choosing, `t` isn't among the targets yet; on resolution it is.
             // Only the "up to X" word's own targets count (Kozilek's Command pairs it with another
@@ -21758,10 +21766,11 @@ impl Game {
 
     /// Counters the topmost spell or ability on the stack from `source` (CR 701.5).
     fn counter_from(&mut self, source: ObjId) {
+        let meant = self.w4cb40.meant.take(); // which entry (game/w4c_bugs40.rs)
         if self.grpc.on && self.grpc11_nothing_countered() {
             return; // Spider-Punk (game/gr_pc11.rs)
         }
-        if let Some(pos) = self.items.iter().rposition(|i| i.source == source) {
+        if let Some(pos) = meant.or_else(|| self.items.iter().rposition(|i| i.source == source)) {
             if self.w4cb29_cant_be_countered(&self.items[pos]) {
                 return; // "This spell can't be countered."
             }
@@ -21904,6 +21913,7 @@ impl Game {
             item.targets.clear();
             legal.clear();
         }
+        self.w4cb40_resolving(&mut item, &legal); // copies it targets (game/w4c_bugs40.rs)
         let fizzled = !legal.is_empty() && !legal.iter().any(|&b| b);
         let is_trigger = matches!(item.kind, StackKind::Trigger(_));
         let condition_failed = is_trigger
@@ -21958,6 +21968,7 @@ impl Game {
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
+        self.w4cb40_put_back(); // game/w4c_bugs40.rs
         let source = r.item.source;
         // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
         if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
@@ -25879,9 +25890,8 @@ impl Game {
                     None => {}
                 }
             }
-            (Decision::PayWard { against, .. } | Decision::PayOrCountered { against, .. }, Action::No) => {
-                self.counter_from(against)
-            }
+            (Decision::PayWard { against, .. }, Action::No) => self.counter_from(against),
+            (Decision::PayOrCountered { against, .. }, Action::No) => self.w4cb40_unpaid(against),
             (Decision::May, Action::Yes) => {
                 self.lppc_may_answered(true); // lane PC's `No` path (game/lp_pc.rs)
             }
@@ -27063,6 +27073,7 @@ impl Game {
                         Target::Player(q) => Chosen::Player(q),
                         Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
                     };
+                    self.w4cb40_changing(item, slot as usize); // game/w4c_bugs40.rs
                     self.items[item].targets[slot as usize] = chosen;
                     self.lppd_target_changed(item, slot as usize); // lane PD (game/lp_pd.rs)
                     if self.w4cb26_retargeted(p, item, slot as usize, true) {
@@ -27126,6 +27137,7 @@ impl Game {
                     Target::Player(q) => Chosen::Player(q),
                     Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
                 };
+                self.w4cb40_changing(item, slot as usize); // game/w4c_bugs40.rs
                 self.items[item].targets[slot as usize] = chosen;
                 self.w4cb26_retargeted(p, item, slot as usize, false); // game/w4c_bugs26.rs
             }
@@ -32941,16 +32953,17 @@ impl Game {
             }
             Effect::CounterOpponentsSpellsAndAbilitiesTokenEach { def } => {
                 let me = item.controller;
-                let theirs: Vec<ObjId> = self
+                let theirs: Vec<StackItem> = self
                     .items
                     .iter()
                     .filter(|i| i.controller != me && i.source != src)
-                    .map(|i| i.source)
+                    .cloned()
                     .collect();
                 let mut n = 0;
                 for s in theirs {
                     let before = self.items.len();
-                    self.counter_from(s);
+                    self.w4cb40.meant = self.items.iter().position(|i| *i == s);
+                    self.counter_from(s.source);
                     if self.items.len() < before {
                         n += 1;
                     }

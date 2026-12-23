@@ -157,7 +157,7 @@ impl Game {
                 };
                 let mv = self.def_of(id).cost.with_x(self.obj(id).x).mana_value();
                 if mv == x {
-                    self.counter_from(id);
+                    self.w4cb40_counter(id);
                 }
             }
             GrowPcEffect::TuckSpell(slot) => {
@@ -167,7 +167,7 @@ impl Game {
                 };
                 let Some(i) = self.targeted_item(id) else { return };
                 let removed = self.items.remove(i);
-                if removed.kind != StackKind::Spell {
+                if removed.kind != StackKind::Spell || self.obj(id).card_copy {
                     return; // a copy ceases to exist
                 }
                 let owner = self.obj(id).owner;

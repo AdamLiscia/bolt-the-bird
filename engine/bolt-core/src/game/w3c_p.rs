@@ -930,6 +930,9 @@ impl Game {
                     .into_iter()
                     .filter(|&t| self.slot_ok(&copy, f, t))
                     .any(|t| {
+                        if let Some(new) = self.w4cb26_new_target(spell, f, t) {
+                            return new; // another copy on the stack (game/w4c_bugs40.rs)
+                        }
                         let c = match t {
                             Target::Player(q) => Chosen::Player(q),
                             Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
@@ -1099,19 +1102,32 @@ impl Game {
 
     /// Whether `id` has two or more abilities on the stack, each a target of its own (or is a spell
     /// there itself, with one or more: a cast trigger).
-    pub(super) fn w3cp_several_abilities(&self, id: ObjId) -> bool {
+    ///
+    /// Lane bugs40: so are the copies of a spell, one alone too (its object may be the original's).
+    pub(super) fn w3cp_several_abilities(&self, f: &Filter, id: ObjId) -> bool {
         self.w3cp.viewed.is_none_or(|v| v.0 != id)
-            && self.w3cp_abilities_of(id).len() > usize::from(self.obj(id).zone != Zone::Stack)
+            && match self.w4cb40_entries(f, id)[..] {
+                [] => false,
+                [n] => match self.items[n].kind {
+                    StackKind::Spell => false,
+                    StackKind::SpellCopy => true,
+                    _ => self.obj(id).zone == Zone::Stack,
+                },
+                _ => true,
+            }
     }
 
     /// Those of them that `f` can target, topmost first; the spell `id` is one too, if `f` takes spells.
     pub(super) fn w3cp_ability_options(&self, f: &Filter, controller: PlayerId, id: ObjId) -> Vec<usize> {
         let mut g = self.clone();
-        let mut all = self.w3cp_abilities_of(id);
-        all.extend(self.w4cb26_spell_entry(id).filter(|_| f.spells));
-        all.sort_unstable_by(|a, b| b.cmp(a));
-        all.into_iter()
+        self.w4cb40_entries(f, id)
+            .into_iter()
             .filter(|&n| {
+                if self.items[n].kind == StackKind::SpellCopy {
+                    let mut g = self.clone();
+                    let copy = g.w4cb40_own_object(n); // game/w4c_bugs40.rs
+                    return g.target_ok(f, controller, Target::Object(copy));
+                }
                 g.w3cp.viewed = Some((id, n));
                 g.target_ok(f, controller, Target::Object(id))
             })
@@ -1139,7 +1155,9 @@ impl Game {
     pub(super) fn w3cp_picked(&self, item: &StackItem, slot: usize) -> Option<&(StackItem, usize)> {
         let &k = item.division.get(slot).filter(|&&k| k != NO_PICK)?;
         let f = self.ability_of(item).targets.get(slot)?;
-        let picked = self.w3cp.abilities.get(k as usize).filter(|_| f.abilities)?;
+        let picked = self.w3cp.abilities.get(k as usize);
+        // (Lane bugs40: or a copy of a spell.)
+        let picked = picked.filter(|e| f.abilities || (f.spells && e.0.kind == StackKind::SpellCopy))?;
         // (Not after the target was changed to something else.)
         let source = picked.0.source;
         matches!(item.targets.get(slot), Some(&Chosen::Object(x, _)) if x == source).then_some(picked)
@@ -1149,7 +1167,10 @@ impl Game {
     /// controller changed since) the one that's otherwise the same. Entries only ever move down.
     pub(super) fn w3cp_locate(&self, picked: &(StackItem, usize)) -> Option<usize> {
         let (it, at) = picked;
-        let all = self.w3cp_abilities_of(it.source);
+        let all = match it.kind {
+            StackKind::SpellCopy => self.w4cb40_copies(it.source).into_iter().rev().collect(),
+            _ => self.w3cp_abilities_of(it.source),
+        };
         let alike = |n: usize| {
             StackItem {
                 targets: it.targets.clone(),
@@ -1175,6 +1196,9 @@ impl Game {
         let Some(n) = self.w3cp_locate(picked) else {
             return Some(false);
         };
+        if picked.0.kind == StackKind::SpellCopy {
+            return Some(self.w4cb40_entry_ok(item, f, id, n)); // game/w4c_bugs40.rs
+        }
         let mut g = self.clone();
         g.w3cp.viewed = Some((id, n));
         let t = Target::Object(id);
@@ -1193,20 +1217,24 @@ impl Game {
         let (Some(&f), Target::Object(id)) = (a.targets.get(slot), target) else {
             return false;
         };
-        if !f.abilities || a.divide > 0 {
+        if !(f.abilities || f.spells) || a.divide > 0 {
             return false;
         }
         if let Some(n) = answer {
             self.w4cb26_choose(slot, n);
             return false;
         }
-        if !self.w3cp_several_abilities(id) {
-            if let Some(&n) = self.w3cp_abilities_of(id).first() {
+        if !self.w3cp_several_abilities(&f, id) {
+            if let Some(&n) = self.w3cp_abilities_of(id).first().filter(|_| f.abilities) {
                 self.w4cb26_choose(slot, n);
             }
             return false;
         }
-        let options = self.w4cb26_choices(&f, p, id);
+        let options = if self.w4cb40_copies(id).is_empty() {
+            self.w4cb26_choices(&f, p, id)
+        } else {
+            self.w4cb40_choices(&c.item, &f, id) // copies of a spell (game/w4c_bugs40.rs)
+        };
         if options.len() > 1 {
             self.ask(p, Decision::W3cPStackAbility { source: id, options });
             return true;
@@ -1230,7 +1258,7 @@ impl Game {
         for i in entries {
             let filters = &self.ability_of(i).targets;
             for (s, &k) in i.division.iter().enumerate() {
-                if filters.get(s).is_some_and(|f| f.abilities) {
+                if filters.get(s).is_some_and(|f| f.abilities || f.spells) {
                     used.push(k);
                 }
             }

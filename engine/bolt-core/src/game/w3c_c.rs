@@ -704,7 +704,7 @@ impl Game {
         for id in std::mem::take(&mut self.w3cc.spell_copies) {
             if live(self, id) {
                 self.w3cc.spell_copies.push(id);
-            } else {
+            } else if self.obj(id).zone != Zone::Gone {
                 self.move_to(id, Zone::Gone);
             }
         }

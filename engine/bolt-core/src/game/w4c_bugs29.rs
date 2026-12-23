@@ -29,18 +29,17 @@ impl Game {
         Cow::Owned(kept.map(|(_, &t)| t).collect())
     }
 
-    /// Whether `item` targets an ability with `slot`.
+    /// Whether `item` targets an ability with `slot` (or a copy of a spell, lane bugs40: what its object
+    /// is isn't targeted either).
     fn w4cb29_ability_slot(&self, item: &StackItem, slot: usize) -> bool {
-        self.ability_of(item)
-            .targets
-            .get(slot)
-            .is_some_and(|f| f.abilities)
-            && match item.targets.get(slot) {
-                Some(&Chosen::Object(x, _)) => {
-                    self.obj(x).zone != Zone::Stack || self.w3cp_picked(item, slot).is_some()
-                }
-                _ => false,
+        let f = self.ability_of(item).targets.get(slot);
+        match item.targets.get(slot) {
+            Some(&Chosen::Object(x, _)) => {
+                self.w3cp_picked(item, slot).is_some()
+                    || (f.is_some_and(|f| f.abilities) && self.obj(x).zone != Zone::Stack)
             }
+            _ => false,
+        }
     }
 
     /// `item` without the targets that are abilities. `None`: it has none, use it as it is.

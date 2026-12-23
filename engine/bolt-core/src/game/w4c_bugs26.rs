@@ -13,6 +13,11 @@
 use super::w3c_p::NO_PICK;
 use super::*;
 
+/// The spell itself. (A copy is a target like an ability, lane bugs40.)
+fn is_original(i: &StackItem) -> bool {
+    i.kind == StackKind::Spell
+}
+
 fn is_spell(i: &StackItem) -> bool {
     matches!(i.kind, StackKind::Spell | StackKind::SpellCopy)
 }
@@ -27,7 +32,7 @@ impl Game {
     /// The spell `x`'s entry in `items`, if it's on the stack.
     pub(super) fn w4cb26_spell_entry(&self, x: ObjId) -> Option<usize> {
         let on_stack = self.obj(x).zone == Zone::Stack;
-        let entry = self.items.iter().rposition(|i| i.source == x && is_spell(i));
+        let entry = self.items.iter().rposition(|i| i.source == x && is_original(i));
         entry.filter(|_| on_stack)
     }
 
@@ -50,7 +55,7 @@ impl Game {
             let source = c.item.source;
             self.w3cp.aimed = Some((source, self.obj(source).zcc, n));
         }
-        if is_spell(&self.items[n]) {
+        if is_original(&self.items[n]) {
             return; // the spell itself: its object is the target
         }
         let k = self.w3cp_note_ability(n);
@@ -71,12 +76,16 @@ impl Game {
     /// CR 608.2b for a target that's a spell with an ability of its own on the stack: that ability
     /// doesn't stand in for the spell. `None`: it isn't one.
     pub(super) fn w4cb26_spell_still_legal(&self, item: &StackItem, slot: usize) -> Option<bool> {
-        let f = self.ability_of(item).targets.get(slot).filter(|f| f.abilities)?;
+        let f = self
+            .ability_of(item)
+            .targets
+            .get(slot)
+            .filter(|f| f.abilities || f.spells)?;
         let &Chosen::Object(x, zcc) = item.targets.get(slot)? else {
             return None;
         };
         let n = self.w4cb26_spell_entry(x)?;
-        if self.w3cp_abilities_of(x).is_empty() {
+        if !self.w3cp_several_abilities(f, x) {
             return None;
         }
         let mut g = self.clone();
@@ -89,8 +98,11 @@ impl Game {
     /// chosen, everything it could be.
     pub(super) fn w4cb26_aimed(&self, p: PlayerId, c: ObjId, x: ObjId) -> Vec<usize> {
         let f = self.def_of(c).spell.as_ref().and_then(|a| a.targets.first());
-        let abilities = self.w3cp_abilities_of(x);
-        let (Some(f), false) = (f.filter(|f| f.abilities), abilities.is_empty()) else {
+        let several = |f: &&Filter| {
+            (f.abilities && !self.w3cp_abilities_of(x).is_empty())
+                || (f.spells && !self.w4cb40_copies(x).is_empty())
+        };
+        let Some(f) = f.filter(several) else {
             return self.targeted_item(x).into_iter().collect();
         };
         let zcc = self.obj(c).zcc;
@@ -103,16 +115,26 @@ impl Game {
     // ---- changed targets (CR 115.7) ----
 
     /// What `it` could newly target through `x`: its choices, less those it already targets.
-    fn w4cb26_new_choices(&self, it: &StackItem, f: &Filter, x: ObjId) -> Vec<usize> {
+    /// `was`: the slot that was just changed, and what it targeted before.
+    fn w4cb26_new_choices(
+        &self,
+        it: &StackItem,
+        f: &Filter,
+        x: ObjId,
+        was: Option<(usize, Option<usize>)>,
+    ) -> Vec<usize> {
         let taken: Vec<usize> = (0..it.targets.len())
-            .filter_map(|s| match (self.w3cp_picked(it, s), it.targets[s]) {
-                (Some(k), _) => self.w3cp_locate(k),
-                (None, Chosen::Object(y, z)) if self.obj(y).zcc == z => self.w4cb26_spell_entry(y),
-                _ => None,
+            .filter_map(|s| match was {
+                Some((slot, before)) if slot == s => before,
+                _ => self.w4cb40_target_entry(it, s),
             })
             .collect();
         let mut v = self.w4cb26_choices(f, it.controller, x);
         v.retain(|n| !taken.contains(n));
+        if f.spells && !self.w4cb40_copies(x).is_empty() {
+            // Not itself (CR 115.5).
+            v.retain(|&n| !std::ptr::eq(&self.items[n], it) && self.w4cb40_entry_ok(it, f, x, n));
+        }
         v
     }
 
@@ -121,25 +143,39 @@ impl Game {
         let Target::Object(x) = t else {
             return None;
         };
-        if !f.abilities || self.w3cp_abilities_of(x).is_empty() {
+        let copies = f.spells && !self.w4cb40_copies(x).is_empty();
+        if !copies && (!f.abilities || self.w3cp_abilities_of(x).is_empty()) {
             return None;
         }
-        Some(!self.w4cb26_new_choices(it, f, x).is_empty())
+        Some(!self.w4cb26_new_choices(it, f, x, None).is_empty())
     }
 
     /// The choices for the target `items[item]` was just given in `slot`.
     fn w4cb26_changed(&self, item: usize, slot: usize) -> Option<(ObjId, Vec<usize>)> {
         let it = self.items.get(item)?;
-        let f = self.ability_of(it).targets.get(slot).filter(|f| f.abilities)?;
+        let f = self
+            .ability_of(it)
+            .targets
+            .get(slot)
+            .filter(|f| f.abilities || f.spells)?;
+        let was = self.w4cb40_was(item, slot).map(|n| (slot, n));
         match it.targets.get(slot) {
-            Some(&Chosen::Object(x, _)) => Some((x, self.w4cb26_new_choices(it, f, x))),
+            // A plain "target spell" with no copies about.
+            Some(&Chosen::Object(x, _))
+                if !f.abilities
+                    && !self.w3cp_several_abilities(f, x)
+                    && it.division.get(slot).is_none_or(|&k| k == NO_PICK) =>
+            {
+                None
+            }
+            Some(&Chosen::Object(x, _)) => Some((x, self.w4cb26_new_choices(it, f, x, was))),
             _ => None,
         }
     }
 
     /// `items[item]` now targets `items[n]` with `slot`.
-    fn w4cb26_record(&mut self, item: usize, slot: usize, n: Option<usize>) {
-        let n = n.filter(|&n| !is_spell(&self.items[n]));
+    pub(super) fn w4cb26_record(&mut self, item: usize, slot: usize, n: Option<usize>) {
+        let n = n.filter(|&n| !is_original(&self.items[n]));
         let k = n.and_then(|n| self.w3cp_note_ability(n)).unwrap_or(NO_PICK);
         let d = &mut self.items[item].division;
         if d.len() <= slot {
