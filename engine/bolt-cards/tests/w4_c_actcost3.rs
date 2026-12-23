@@ -351,6 +351,13 @@ fn every_lane_w4_c_actcost3_card_is_supported() {
     for &name in bolt_cards::scripts::W4_C_ACTCOST3_SCRIPTED {
         supported(name);
     }
+    // Known limits, parked:
+    // Gix, Yawgmoth Praetor: [needs:land-play] Scorched Ruins and Lake of the Dead have their own
+    // land-play code (`play_scorched_ruins`, `lpr_play_lake`): played from Gix's window, they close it and
+    // enter under their owner's control instead of the player's (CR 305.1).
+    // Gix, Yawgmoth Praetor: [needs:last-controller] if the creature left the battlefield before the
+    // trigger resolves, its owner may be asked instead of its last controller (CR 608.2h). Branch
+    // core-w4-bugs-c (895524f8) records the last controller; use that once it is merged.
 }
 
 #[test]
