@@ -33,11 +33,6 @@ fn limit_of(tag: u8) -> Option<FreeLimit> {
 }
 
 impl Game {
-    /// Whether `c` has a half or a back face within `limit`.
-    pub(super) fn w4b45_two_ways(&self, c: ObjId, limit: FreeLimit) -> bool {
-        self.w4fc_fits(c, FreeFace::Half, limit) || self.w4fc_fits(c, FreeFace::Back, limit)
-    }
-
     /// The permissions for their graveyard `p` has now.
     fn w4b45_permissions(&self, p: PlayerId) -> Vec<u8> {
         let mut tags = Vec::new();
@@ -78,9 +73,7 @@ impl Game {
             return; // on the copy `w3ce_faces` makes
         }
         let grave = self.players[p].graveyard.iter().copied();
-        let cards: Vec<ObjId> = grave
-            .filter(|&c| self.w4b45_two_ways(c, FreeLimit::ANY))
-            .collect();
+        let cards: Vec<ObjId> = grave.filter(|&c| self.w4fc_two_ways(c, FreeLimit::ANY)).collect();
         if cards.is_empty() {
             return;
         }
@@ -104,7 +97,7 @@ impl Game {
     /// `p` casts `c` with the permission `tag`: if it can be cast as more than its front, opens the window
     /// where they choose. The permission is used, so one of them has to be cast.
     pub(super) fn w4b45_window(&mut self, p: PlayerId, c: ObjId, tag: u8) -> bool {
-        let Some(limit) = limit_of(tag).filter(|&l| self.w4b45_two_ways(c, l)) else {
+        let Some(limit) = limit_of(tag).filter(|&l| self.w4fc_two_ways(c, l)) else {
             return false;
         };
         let faces = self.w3ce_faces(p, W3cEWay::NONE, &[c], limit)[0].1;

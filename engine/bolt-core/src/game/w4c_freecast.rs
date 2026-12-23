@@ -129,6 +129,11 @@ impl Game {
         self.w4fc.faces = Some((card, self.obj(card).zcc, faces));
     }
 
+    /// Whether `c` has a half or a back face within `limit`.
+    pub(super) fn w4fc_two_ways(&self, c: ObjId, limit: FreeLimit) -> bool {
+        self.w4fc_fits(c, FreeFace::Half, limit) || self.w4fc_fits(c, FreeFace::Back, limit)
+    }
+
     /// Whether an effect said what `c` may be cast as.
     pub(super) fn w4fc_said(&self, c: ObjId) -> bool {
         self.w4fc_limit(c).is_some()

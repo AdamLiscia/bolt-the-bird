@@ -1129,13 +1129,6 @@ impl Game {
         }
     }
 
-    /// Whether this casting action goes with the way: no second alternative cost, no X without the
-    /// mana cost, and enough cards for both the way's costs and the spell's own.
-    /// Whether these lists are being made for a way to cast something, on a copy.
-    pub(super) fn w3ce_trying(&self) -> bool {
-        self.w3ce.trial.is_some()
-    }
-
     /// Whether `p` could cast each of `cards`, where they are, as its front, its half and its back if they
     /// may be cast `way` as anything within `limit`: with each one's own timing, targets and costs.
     pub(super) fn w3ce_faces(
@@ -1170,6 +1163,13 @@ impl Game {
             .collect()
     }
 
+    /// Whether these lists are being made for a way to cast something, on a copy.
+    pub(super) fn w3ce_trying(&self) -> bool {
+        self.w3ce.trial.is_some()
+    }
+
+    /// Whether this casting action goes with the way: no second alternative cost, no X without the
+    /// mana cost, and enough cards for both the way's costs and the spell's own.
     fn w3ce_way_allows(
         &self,
         p: PlayerId,
@@ -1294,7 +1294,7 @@ impl Game {
         if !u.from.way.life_for_mana {
             let limit = u.from.way.cast_limit();
             self.w4fc_allow(&[card], limit);
-            if self.w4b45_two_ways(card, limit) {
+            if self.w4fc_two_ways(card, limit) {
                 // Each half's own timing: not a creature with its instant Adventure.
                 for (c, faces) in self.w3ce_faces(p, u.from.way, &[card], limit) {
                     self.w4fc_only(c, faces);

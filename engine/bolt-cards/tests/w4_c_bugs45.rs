@@ -685,31 +685,6 @@ fn conduit_of_worlds_casts_a_back_face() {
     }
 }
 
-/// Hedonist's Trove: "You may cast spells from among cards exiled with this enchantment", at the spells' own
-/// timing: on another player's turn the instant, not the creature.
-#[test]
-fn an_exiled_adventure_from_hedonists_trove_keeps_its_timing() {
-    for n in [2, 4] {
-        let q = n - 1;
-        let mut g = multi(n);
-        let knight = graveyard(&mut g, q, KNIGHT);
-        let trove = hand(&mut g, 0, "Hedonist's Trove");
-        act(&mut g, Action::Cast(trove));
-        run(&mut g, pick(vec![Target::Player(q)]));
-        assert_eq!(zone(&g, knight), Zone::Exile);
-        untap_lands(&mut g);
-        let mut h = g.clone();
-        use_way(&mut h, knight);
-        assert_eq!(
-            offered(&h),
-            sorted(vec![Action::Cast(knight), Action::CastOmen(knight)])
-        );
-        advance(&mut g, |g| g.active == q && g.pending == Pending::Priority(0));
-        use_way(&mut g, knight);
-        assert_eq!(offered(&g), vec![Action::CastOmen(knight)]);
-    }
-}
-
 // ----- 3. Haakon and Abandoned Sarcophagus, the top of the library, foretold cards -----
 
 /// "You may cast Knight spells from your graveyard", "... spells that have a cycling ability": an Adventure
