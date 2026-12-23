@@ -4209,6 +4209,8 @@ pub enum W3cKEffect {
     ShieldCounterOnSlot(u8),
     /// Cards push 4, core lane addcost's effects (casting costs): game/w4c_addcost.rs.
     LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
+    /// Push 4 core lane batch's effects (combat-damage triggers for a group): game/w4c_batch.rs.
+    LaneW4cBatch(crate::game::w4c_batch::W4cBatchEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -6659,6 +6661,11 @@ pub enum When {
     W3cH(W3cHWhen),
     /// Core lane fromexile's triggers (game/w4c_fromexile.rs).
     W4cFromexile(crate::game::w4c_fromexile::W4cFromexileWhen),
+    /// Push 4 core, lane batch: "Whenever one or more [group] deal combat damage to a player" and its
+    /// relatives (game/w4c_batch.rs).
+    W4cBatch(&'static crate::game::w4c_batch::W4cBatchWhen),
+    /// Lane batch, from its owner's graveyard: "Whenever you attack with your commander".
+    W4cBatchYouAttackWithCommanderFromGraveyard,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

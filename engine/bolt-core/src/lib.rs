@@ -112,6 +112,10 @@ pub use game::w4c_addcost::{
     W4cAddcostAsk, W4cAddcostEffect, W4cAddcostExt, W4cAdditional, W4cCount, W4cObjects, W4cPay,
     W4cPermanents, W4cSpells,
 };
+pub use game::w4c_batch::{
+    W4cBatchAsk, W4cBatchCounters, W4cBatchEffect, W4cBatchGroup, W4cBatchPer, W4cBatchTo, W4cBatchWhen,
+    W4cBatchWhose,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

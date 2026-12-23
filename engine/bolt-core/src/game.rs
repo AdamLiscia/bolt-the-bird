@@ -197,6 +197,8 @@ pub mod w3c_f;
 pub mod w3c_d;
 // Cards push 4, core lane addcost: extra and alternative casting costs, behind `W4cAddcostState::on`.
 pub mod w4c_addcost;
+// Push 4 core, lane batch: combat-damage triggers for a group (game/w4c_batch.rs).
+pub mod w4c_batch;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2707,6 +2709,8 @@ pub enum LpPbWhy {
     /// Cards push 4, core lane addcost (game/w4c_addcost.rs): part of what a spell being cast
     /// costs, by `W4cAddcostAsk`.
     W4cAddcostPick(w4c_addcost::W4cAddcostAsk),
+    /// Push 4 core, lane batch's questions, one value each (game/w4c_batch.rs).
+    W4cBatchPick(w4c_batch::W4cBatchAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3680,6 +3684,8 @@ pub struct Game {
     pub w4bugs: w4c_bugs::W4BugsState,
     /// Cards push 4, core lane addcost's state (casting costs): game/w4c_addcost.rs.
     pub w4ac: w4c_addcost::W4cAddcostState,
+    /// Push 4 core lane batch's state (combat-damage triggers for a group): game/w4c_batch.rs.
+    pub w4cbatch: w4c_batch::W4cBatchState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4199,6 +4205,7 @@ impl Game {
             w3cd: w3c_d::W3cDState::default(),
             w4bugs: w4c_bugs::W4BugsState::default(),
             w4ac: w4c_addcost::W4cAddcostState::default(),
+            w4cbatch: w4c_batch::W4cBatchState::default(),
         }
     }
 
@@ -4411,6 +4418,7 @@ impl Game {
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4fe_note_def(def); // game/w4c_fromexile.rs
         self.w4ac_note_def(def); // game/w4c_addcost.rs
+        self.w4cbatch_note_def(def); // game/w4c_batch.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -15735,6 +15743,7 @@ impl Game {
                     || (a.lppb_min_red_noncombat_damage > 0
                         && self.lppb_red_noncombat_this_turn(p) < a.lppb_min_red_noncombat_damage as i32)
                     || self.lpv_activation_blocked(p, id, &a.lp_v) // lane V
+                    || !self.w4cbatch_may_activate(p, a.w4c_batch_opponent_hit_by) // game/w4c_batch.rs
                     || self.players[p].life < a.life
                     || !self.can_pay_for(
                         p,
@@ -19464,6 +19473,9 @@ impl Game {
                     if self.w3ch.on {
                         self.w3ch_attackers_declared(); // game/w3c_h.rs
                     }
+                    if self.w4cbatch.on {
+                        self.w4cbatch_attackers_declared(); // game/w4c_batch.rs
+                    }
                     self.mppd_attacks_declared(); // Jolene, Akiri: more than two players (game/mp_pd.rs)
                                                   // Raggadragga: "Whenever a creature you control with a mana ability attacks".
                     let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
@@ -22110,6 +22122,9 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            if self.w4cbatch.on {
+                self.w4cbatch_next_effect(); // game/w4c_batch.rs
+            }
             self.run_effect(&item, &legal, e);
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
@@ -35848,6 +35863,7 @@ impl Game {
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cFromexile(e) => self.w4fe_effect(item, legal, e),
             Effect::LaneW4cAddcost(e) => self.w4ac_effect(item, legal, e),
+            Effect::LaneW4cBatch(e) => self.w4cbatch_effect(item, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -41772,6 +41788,9 @@ impl Game {
         if self.w4c_dmgmod.on {
             self.w4c_dmgmod_combat_begins(); // game/w4c_dmgmod.rs
         }
+        if self.w4cbatch.on {
+            self.w4cbatch_before_combat_damage(&assigned); // game/w4c_batch.rs
+        }
         self.in_combat_damage = true;
         for (source, target, amount) in assigned {
             // Redirected here too, so damage redirected away from a player isn't combat damage to
@@ -41848,6 +41867,9 @@ impl Game {
             }
         }
         self.in_combat_damage = false;
+        if self.w4cbatch.on {
+            self.w4cbatch_combat_damage(events_before); // game/w4c_batch.rs
+        }
         // Briarbridge Patrol: "Whenever this creature deals damage to one or more creatures", once
         // for the step.
         let mut hit_creatures: Vec<ObjId> = Vec::new();
@@ -42939,6 +42961,9 @@ impl Game {
             target,
             amount,
         });
+        if self.w4cbatch.on && !self.in_combat_damage {
+            self.w4cbatch_noncombat_damage(source, target, amount); // game/w4c_batch.rs
+        }
         if k.has(Keywords::LIFELINK) {
             let c = self.obj(source).controller;
             self.gain_life(c, amount);

@@ -613,6 +613,9 @@ pub struct Activated {
     /// Core lane fromexile: "Put a card an opponent owns from exile into that player's graveyard" is
     /// part of the cost (game/w4c_fromexile.rs).
     pub w4c_fromexile_process: bool,
+    /// Push 4 core, lane batch: "Activate only if an opponent was dealt combat damage by a [group]
+    /// this turn." (Blitzball: a legendary creature; `Game::w4cbatch_may_activate`)
+    pub w4c_batch_opponent_hit_by: Option<&'static crate::game::w4c_batch::W4cBatchGroup>,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
