@@ -864,23 +864,65 @@ fn mariposa_is_seen_entering_tapped_or_untapped() {
     }
 }
 
-/// "Lands you control enter untapped" (Horizon Explorer) applies to it as well: its controller orders
-/// the two (CR 616.1).
+/// Whether the game is asking which of "enters tapped" and "enter untapped" comes last (lane bugs16).
+fn asks_untapped(g: &Game) -> bool {
+    matches!(
+        &g.decision,
+        Some(Decision::LpPbAsk {
+            why: LpPbWhy::W4Bugs16EntersUntapped,
+            ..
+        })
+    )
+}
+
+/// "Lands you control enter untapped" (Horizon Explorer, Spelunking) applies to it as well: its
+/// controller orders the two (CR 616.1), and gets the rad counters whichever comes last. Declined,
+/// there's nothing to order.
 #[test]
 fn mariposa_and_lands_enter_untapped_ask_the_order() {
-    let mut g = game2();
-    put(&mut g, 0, "Horizon Explorer");
-    let base = hand(&mut g, 0, "Mariposa Military Base");
-    act(&mut g, Action::PlayLand(base));
-    act(&mut g, Action::Yes);
-    assert_eq!(why(&g), Some(W4cCostrepAsk::EnterOrder));
-    assert_eq!(g.pending, Pending::Decide(0));
-    assert_eq!(g.legal_actions(), vec![Action::Yes, Action::No]);
-    for (a, tapped) in [(Action::Yes, false), (Action::No, true)] {
-        let mut h = g.clone();
-        act(&mut h, a);
-        assert_eq!(h.pending, Pending::Priority(0));
-        assert_eq!((h.obj(base).tapped, h.t8.rad[0].0), (tapped, 2));
+    for n in [2, 4] {
+        for name in ["Horizon Explorer", "Spelunking"] {
+            let mut g = multi(n);
+            put(&mut g, 0, name);
+            let base = hand(&mut g, 0, "Mariposa Military Base");
+            act(&mut g, Action::PlayLand(base));
+            let mut no = g.clone();
+            act(&mut g, Action::Yes);
+            assert!(asks_untapped(&g), "{name}: {:?}", g.decision);
+            assert_eq!(g.pending, Pending::Decide(0));
+            assert_eq!(g.legal_actions(), vec![Action::Yes, Action::No]);
+            for (a, tapped) in [(Action::Yes, false), (Action::No, true)] {
+                let mut h = g.clone();
+                act(&mut h, a);
+                assert_eq!(h.pending, Pending::Priority(0), "{name}: asked once");
+                assert_eq!((h.obj(base).tapped, h.t8.rad[0].0), (tapped, 2), "{name}");
+            }
+            act(&mut no, Action::No);
+            assert_eq!(no.pending, Pending::Priority(0), "{name}");
+            assert_eq!((no.obj(base).tapped, no.t8.rad[0].0), (false, 0), "{name}");
+        }
+    }
+}
+
+/// An opponent's Archon of Emeria has it enter tapped as well: the order is still asked once, whether
+/// its controller takes the rad counters or not.
+#[test]
+fn mariposa_under_spelunking_and_archon_of_emeria_asks_the_order_once() {
+    for take in [true, false] {
+        for untapped in [true, false] {
+            let mut g = game2();
+            put(&mut g, 0, "Spelunking");
+            put(&mut g, 1, "Archon of Emeria");
+            let base = hand(&mut g, 0, "Mariposa Military Base");
+            act(&mut g, Action::PlayLand(base));
+            assert_eq!(why(&g), Some(W4cCostrepAsk::EnterTappedRad));
+            act(&mut g, if take { Action::Yes } else { Action::No });
+            assert!(asks_untapped(&g), "{:?}", g.decision);
+            act(&mut g, if untapped { Action::Yes } else { Action::No });
+            assert_eq!(g.pending, Pending::Priority(0), "asked once");
+            assert_eq!(g.obj(base).tapped, !untapped);
+            assert_eq!(g.t8.rad[0].0, if take { 2 } else { 0 });
+        }
     }
 }
 

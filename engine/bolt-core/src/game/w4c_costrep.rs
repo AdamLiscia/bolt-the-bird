@@ -117,9 +117,6 @@ pub enum W4cCostrepAsk {
     ShuffleOrExile,
     /// `Yes`: the land enters tapped and you get two rad counters.
     EnterTappedRad,
-    /// The land enters tapped by its own choice and "lands you control enter untapped" applies too:
-    /// `Yes` applies that one last (it enters untapped), `No` first (tapped) (CR 616.1).
-    EnterOrder,
 }
 
 /// What a replacement effect does to a life gain.
@@ -786,21 +783,18 @@ impl Game {
                 self.w4cr.enters.remove(0);
                 if a == Action::Yes {
                     let p = self.obj(source).controller;
-                    self.obj_mut(source).tapped = true;
+                    // Under Spelunking or Horizon Explorer lane bugs16 asks which comes last
+                    // (game/w4c_bugs16.rs), once, though something else has it enter tapped too.
+                    let zcc = self.obj(source).zcc;
+                    if !self.w4bugs16.asks.contains(&(source, zcc)) {
+                        let untapped = self.w4bugs16_enters_untapped(source);
+                        self.w4bugs16_enters_tapped(source, untapped);
+                    }
                     let r = &mut self.t8.rad[p];
                     r.0 += 2;
                     r.1 = Some((source, 0));
-                    // Horizon Explorer, Spelunking: which of the two applies last is its controller's.
-                    let untaps = self.permanents(p).any(|x| {
-                        self.def_of(x).mana_ext.your_lands_enter_untapped && !self.lost_abilities(x)
-                    });
-                    if untaps {
-                        self.w4c_costrep_put_question(p, source, W4cCostrepAsk::EnterOrder);
-                        return;
-                    }
                 }
             }
-            (W4cCostrepAsk::EnterOrder, Action::Yes) => self.obj_mut(source).tapped = false,
             _ => {}
         }
         if self.resolving.is_some() {
