@@ -113,7 +113,7 @@ impl Game {
         self.mpmd.vote = None;
     }
 
-    /// Stalking Leonin's chosen player is revealed (its exile ability).
+    /// Stalking Leonin's chosen player is revealed (its exile ability's cost).
     pub(super) fn mpmd_reveal_one(&mut self, source: ObjId, player: PlayerId, choice: SecretChoice) {
         self.events.push(Event::SecretChoiceRevealed {
             source,

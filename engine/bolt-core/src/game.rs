@@ -21422,6 +21422,9 @@ impl Game {
                 if self.pay_failed.is_some() {
                     return; // unpayable: `apply` rolls it back
                 }
+                if !self.mppb.chosen.is_empty() {
+                    self.w4c_hidden2_reveal_cost(&c.item); // Stalking Leonin (game/w4c_hidden2.rs)
+                }
             }
             self.ward_check(&c.item);
             self.crime_check(&c.item);

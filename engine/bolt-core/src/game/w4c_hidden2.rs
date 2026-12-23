@@ -29,10 +29,27 @@ impl Game {
         });
     }
 
-    pub(super) fn w4c_hidden2_revealed(&mut self, source: ObjId, zcc: u32) {
+    /// "Reveal the player you chose" in the cost of `item`, just paid for (CR 602.1a): public from now.
+    pub(super) fn w4c_hidden2_reveal_cost(&mut self, item: &StackItem) {
+        let source = item.source;
+        let zcc = self.obj(source).zcc;
+        let known = self.mppb.chosen.iter().find(|c| (c.0, c.1) == (source, zcc));
+        let Some(&(_, _, q)) = known else {
+            return;
+        };
+        let reveals = |e: &Effect| {
+            matches!(
+                e,
+                Effect::MpPb(crate::effect::MpPbEffect::ExileSlotIfChosenPlayers(_))
+            )
+        };
+        if !self.ability_of(item).effects.iter().any(reveals) {
+            return;
+        }
         for s in &mut self.mppb.secrets {
             s.revealed |= s.source == source && s.zcc == zcc;
         }
+        self.mpmd_reveal_one(source, item.controller, SecretChoice::Player(q));
     }
 
     /// `determinize`: each opponent chosen secretly from `viewer` is guessed, every player it could

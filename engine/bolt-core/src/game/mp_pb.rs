@@ -175,14 +175,7 @@ impl Game {
                 self.w4c_hidden2_chosen(p, src, zcc); // game/w4c_hidden2.rs
             }
             MpPbEffect::ExileSlotIfChosenPlayers(slot) => {
-                // "Reveal the player you chose": revealed as the ability resolves (game/mp_md.rs).
-                if self.n_players() > 2 {
-                    let zcc = self.obj(src).zcc;
-                    if let Some(&(_, _, q)) = self.mppb.chosen.iter().find(|x| x.0 == src && x.1 == zcc) {
-                        self.mpmd_reveal_one(src, p, SecretChoice::Player(q));
-                        self.w4c_hidden2_revealed(src, zcc);
-                    }
-                }
+                // "Reveal the player you chose" was its cost (game/w4c_hidden2.rs).
                 if let Some(x) = Game::slot_object(item, legal, slot) {
                     if self.mppb_leonin_chose(src, x) {
                         self.run_effect(item, legal, Effect::Exile(slot));
