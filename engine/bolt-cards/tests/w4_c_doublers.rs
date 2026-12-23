@@ -1149,10 +1149,12 @@ fn most_lore(g: &mut Game, id: ObjId, f: impl Fn(&Game) -> Action) -> i32 {
 
 #[test]
 fn a_saga_enters_with_a_lore_counter() {
-    // Secrets of Strixhaven Update Bulletin (April 2026): "we've made the ability that causes Sagas to
-    // enter with lore counters on them an intrinsic ability. [...] Doubling Season will now double the
-    // number of lore counters a Saga enters with." CR 715.3a: "This ability creates a replacement
-    // effect."
+    // Secrets of Strixhaven Update Bulletin, Wizards of the Coast, April 15, 2026
+    // (magic.wizards.com/en/news/announcements/secrets-of-strixhaven-update-bulletin):
+    // "Specifically, we've made the ability that causes Sagas to enter with lore counters on them an
+    // intrinsic ability." "Doubling Season will now double the number of lore counters a Saga enters
+    // with." In the Comprehensive Rules effective April 17, 2026 (then 714.3a); the set came out on
+    // April 24. Now CR 715.3a: "This ability creates a replacement effect (see rule 614.1c)."
     check(1, |g| {
         untap_basics(g);
         let saga = hand(g, 0, SAGA);
