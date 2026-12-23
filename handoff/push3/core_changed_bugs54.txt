@@ -1,3 +1,5 @@
 # Push 4 core, lane bugs54 (branch core-w4-bugs54): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
 @text	([Cc]hange (the|a|any) targets? of|[Cc]hange the target|[Cc]hoose new targets for)	bugs54: what a spell or ability is turned on becomes its target: ward, valiant, Kira and the like trigger (CR 702.21a, 603.2e; before: only for Grip of Chaos)
 Spellskite	bugs54: it becomes the target, so Kira and the like trigger
+@text	\b(Replicate|Casualty)\b	bugs54: a copy with no other target to choose targets its own: ward and the like trigger for it too
+Taigam, Master Opportunist	bugs54: ward and the like trigger for the copy too

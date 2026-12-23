@@ -30228,6 +30228,7 @@ impl Game {
                             ..snap.clone()
                         };
                         if keep {
+                            self.ward_check(&copy); // its targets become its (game/w4c_bugs54.rs)
                             self.push_item(copy);
                         } else {
                             // Onto the stack with new targets chosen, as other copies (CR 707.10c).
@@ -30372,11 +30373,13 @@ impl Game {
                 });
                 if let Some(spell) = spell {
                     let c = spell.source;
-                    self.push_item(StackItem {
+                    let copy = StackItem {
                         kind: StackKind::SpellCopy,
                         controller: item.controller,
                         ..spell
-                    });
+                    };
+                    self.ward_check(&copy); // its targets become its (game/w4c_bugs54.rs)
+                    self.push_item(copy);
                     self.copied_or_cast_instant_sorcery(item.controller, c);
                     self.items
                         .retain(|i| !(i.kind == StackKind::Spell && i.source == c));

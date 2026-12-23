@@ -9,6 +9,10 @@
 //! already exists or retrigger if it persists." So a target that's kept (CR 115.7d: "the player may leave
 //! any number of the targets unchanged"), or that only changed places with another (CR 115.7e: "only the
 //! final set of targets is evaluated"), triggers nothing.
+//!
+//! A copy is another spell (CR 707.10), so what it targets becomes its target as it's put on the stack,
+//! also when it keeps the original's targets: CR 707.10c, "Once the player has decided what the copy's
+//! targets will be, the copy is put onto the stack with those targets." See `Game::ward_check`'s callers.
 
 use super::*;
 
