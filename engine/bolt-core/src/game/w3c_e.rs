@@ -1384,6 +1384,17 @@ impl Game {
         exiled
     }
 
+    /// Whether the spell `id` was cast with one of these flashback or jump-start costs, so that it's
+    /// exiled wherever it would go from the stack (CR 702.34a, 702.133a). "If that spell would be put
+    /// into a graveyard, exile it instead" (`W3cEAfter::Exile`) isn't this.
+    pub(super) fn w3ce_exiled_leaving_stack(&self, id: ObjId) -> bool {
+        let zcc = self.obj(id).zcc;
+        self.w3ce
+            .casting
+            .iter()
+            .any(|u| u.card == id && u.zcc == zcc && u.from.way.exile_after)
+    }
+
     /// A limited way is used up.
     fn w3ce_note_use(&mut self, u: &Use) {
         if u.from.single {

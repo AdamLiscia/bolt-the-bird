@@ -1,0 +1,3 @@
+# Push 4 core, lane bugs15 (core-w4-bugs15): live behaviour that changes on purpose. Formats as core_changed_cards.txt.
+# 1: a spell cast with flashback or jump-start is exiled, not put into the library (CR 702.34a)
+Commit // Memory	bugs15 1: a spell cast with flashback or jump-start is exiled, not put into the library
