@@ -1,0 +1,8 @@
+Merge note, core-w4-looks2
+
+1. With core-w4-bugs58 (cccd7972): both change `w3ca_mana_value` (game/w3c_a.rs). Keep bugs58's version, `self.w4b58_mv_now(id) as i32`
+   behind the `eternalized` check. Then, in `w4b58_mv_now` (game/w4c_bugs58.rs), the last arm has to read the prototype's cost of a
+   permanent: `_ => self.w4c_looks2_cost(id).mana_value()`, was `self.def_of(id).cost.mana_value()`. bugs58 reads a prototype only while
+   it's a spell; looks2 only on the battlefield. tests/w4_c_looks2.rs one_with_the_machine_reads_a_prototypes_own_mana_value fails
+   if this is left out. `w4c_looks2_note_mana_value` needs nothing.
+2. With core-w4-eachpick (971884da): both add one `pinned.extend(...)` line after w3cf's in `Game::determinize`: keep both.

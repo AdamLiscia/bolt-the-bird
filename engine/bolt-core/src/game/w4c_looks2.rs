@@ -262,9 +262,18 @@ impl Game {
     /// `c` is about to be sacrificed for `MaySacrificeCreature`.
     pub(super) fn w4c_looks2_note_mana_value(&mut self, c: ObjId) {
         // A creature on the battlefield: its X is 0 (CR 202.3e).
-        let none = self.obj(c).eternalized; // no mana cost
-        let mv = if none { 0 } else { self.def_of(c).cost.mana_value() };
-        self.w4p4.looks2.sacrificed_mana_value = mv as i32;
+        self.w4p4.looks2.sacrificed_mana_value = self.w4c_looks2_cost(c).mana_value() as i32;
+    }
+
+    /// The mana cost of `id`, a spell's cast in another way aside: none for an eternalized token, and only
+    /// the alternative one for a prototyped permanent (CR 719.3b).
+    pub(super) fn w4c_looks2_cost(&self, id: ObjId) -> ManaCost {
+        let (o, d) = (self.obj(id), self.def_of(id));
+        match d.mana_ext.prototype {
+            _ if o.eternalized => ManaCost::default(),
+            Some(p) if o.prototyped && o.zone == Zone::Battlefield => p.0,
+            _ => d.cost,
+        }
     }
 
     // ---- the look's matches and choices ----
