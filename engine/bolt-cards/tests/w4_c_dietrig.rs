@@ -907,3 +907,104 @@ fn skola_grovedancer_counts_no_land_milled_before_it_entered() {
         );
     }
 }
+
+#[test]
+fn coin_and_bounty_counters_count_wherever_every_kind_does() {
+    for n in [2, 4] {
+        // Vampire Hexmage: "Remove all counters from target permanent."
+        let mut g = multi(n);
+        put(&mut g, 0, "Bounty Board");
+        let hexmage = put(&mut g, 0, "Vampire Hexmage");
+        let bear = put(&mut g, n - 1, "Grizzly Bears");
+        g.objects[bear.0 as usize].w4cdr_counters = [1, 2];
+        act(&mut g, Action::Activate(hexmage, 0));
+        run(&mut g, prefer(vec![aim(bear)]));
+        assert_eq!(g.obj(bear).w4cdr_counters, [0, 0]);
+        murder(&mut g, bear, vec![]);
+        assert_eq!(life(&g), vec![40; n], "no bounty on it");
+
+        // Vorel: "Double the number of each kind of counter on target artifact, creature, or land."
+        let mut g = multi(n);
+        put(&mut g, 0, "Bounty Board");
+        let vorel = put(&mut g, 0, "Vorel of the Hull Clade");
+        let bear = put(&mut g, n - 1, "Grizzly Bears");
+        g.objects[bear.0 as usize].w4cdr_counters = [1, 2];
+        act(&mut g, Action::Activate(vorel, 0));
+        run(&mut g, prefer(vec![aim(bear)]));
+        assert_eq!(g.obj(bear).w4cdr_counters, [2, 4]);
+
+        // Kyler: "Other Humans you control get +1/+1 for each counter on Kyler."
+        let mut g = multi(n);
+        put(&mut g, 0, "Bounty Board");
+        let kyler = put(&mut g, 0, "Kyler, Sigardian Emissary");
+        let human = put(&mut g, 0, "Commissar Severina Raine");
+        let (kyler_had, power) = (g.obj(kyler).counters, g.power(human));
+        g.objects[kyler.0 as usize].w4cdr_counters = [1, 2];
+        assert_eq!(g.obj(kyler).counters, kyler_had);
+        assert_eq!(g.power(human), power + 3);
+
+        // Orochi Merge-Keeper: "As long as this creature is modified, it has "{T}: Add {G}{G}."" (CR 700.9).
+        let mut g = multi(n);
+        put(&mut g, 0, "Bounty Board");
+        let keeper = put(&mut g, 0, "Orochi Merge-Keeper");
+        let mana = |g: &Game| g.mana_sources(0).iter().filter(|e| e.0 == keeper).count();
+        assert_eq!(mana(&g), 1);
+        g.objects[keeper.0 as usize].w4cdr_counters = [1, 0];
+        assert_eq!(mana(&g), 2);
+
+        // Twitching Doll: a Spider "for each counter on this creature", as it last was (CR 608.2h).
+        let mut g = multi(n);
+        put(&mut g, 0, "Bounty Board");
+        let doll = put(&mut g, 0, "Twitching Doll");
+        g.objects[doll.0 as usize].w4cdr_counters = [1, 2];
+        act(&mut g, Action::Activate(doll, 1));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Spider").len(), 3);
+        assert_eq!(g.obj(doll).w4cdr_counters, [0, 0]);
+    }
+}
+
+#[test]
+fn coin_and_bounty_counters_pay_costs_that_remove_counters() {
+    for n in [2, 4] {
+        // Reaping Willow: "Remove two counters from this creature": two of one kind, or one of each.
+        for counters in [[2, 0], [0, 2], [1, 1]] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Bounty Board");
+            let willow = put(&mut g, 0, "Reaping Willow");
+            g.objects[willow.0 as usize].counters = 0;
+            let elf = graveyard(&mut g, 0, "Llanowar Elves");
+            assert!(!g.legal_actions().contains(&Action::Activate(willow, 0)));
+            g.objects[willow.0 as usize].w4cdr_counters = counters;
+            act(&mut g, Action::Activate(willow, 0));
+            run(&mut g, prefer(vec![aim(elf)]));
+            assert_eq!(zone(&g, elf), Zone::Battlefield, "{counters:?}");
+            assert_eq!(g.obj(willow).w4cdr_counters, [0, 0], "{counters:?}");
+        }
+
+        // Quilled Greatwurm: "by removing six counters from among creatures you control".
+        let mut g = multi(n);
+        put(&mut g, 0, "Bounty Board");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let wurm = graveyard(&mut g, 0, "Quilled Greatwurm");
+        g.objects[bear.0 as usize].w4cdr_counters = [3, 2];
+        let again = Action::CastFromGraveyard(wurm);
+        assert!(!g.legal_actions().contains(&again), "five");
+        g.objects[bear.0 as usize].w4cdr_counters = [3, 3];
+        act(&mut g, again);
+        settle(&mut g);
+        assert_eq!(zone(&g, wurm), Zone::Battlefield);
+        assert_eq!(g.obj(bear).w4cdr_counters, [0, 0]);
+
+        // Tekuthal: three counters from among the others.
+        let mut g = multi(n);
+        put(&mut g, 0, "Bounty Board");
+        let tek = put(&mut g, 0, "Tekuthal, Inquiry Dominus");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        g.objects[bear.0 as usize].w4cdr_counters = [0, 3];
+        act(&mut g, Action::Activate(tek, 0));
+        run(&mut g, prefer(vec![Action::Pick(bear)]));
+        assert_eq!(g.obj(bear).w4cdr_counters, [0, 0]);
+        assert!(g.keywords(tek).has(Keywords::INDESTRUCTIBLE));
+    }
+}
