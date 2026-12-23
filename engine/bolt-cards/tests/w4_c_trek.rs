@@ -1326,6 +1326,42 @@ fn dack_gives_each_opponent_a_goaded_creature() {
     assert_eq!(may_attack(&g, c[0]), [1, 3], "goaded by you");
 }
 
+/// A creature that may enter as a copy enters under Dack's controller, who chooses (CR 614.12a) and has
+/// the copy's "when this enters" (CR 603.3a), though an opponent has it by then.
+#[test]
+fn dacks_controller_chooses_what_a_revealed_creature_copies() {
+    for n in [2, 4] {
+        for yes in [true, false] {
+            let mut g = multi(n);
+            let elf = put(&mut g, 1, "Elvish Visionary"); // when it enters, draw a card
+            for _ in 2..n {
+                top(&mut g, 0, "Savannah Lions");
+            }
+            let synth = top(&mut g, 0, "Synth Infiltrator"); // goes to the first opponent chosen
+            let before = hands(&g);
+            let mut chose = Vec::new();
+            cast(&mut g, "Dack Fayden, Helping Hand", |g| {
+                if let Some(Decision::EnterAsCopy { card }) = g.decision {
+                    chose.push((card, g.chooser()));
+                    return if yes { Action::Pick(elf) } else { Action::No };
+                }
+                first(g)
+            });
+            assert_eq!(chose, [(synth, Some(0))], "{n} seats");
+            let mut after = before.clone();
+            if yes {
+                assert_eq!(g.def_of(synth).name, "Elvish Visionary");
+                assert_eq!((g.power(synth), g.obj(synth).controller), (1, 1), "{n} seats");
+                assert!(g.is_goaded(synth) && g.types_of(synth).artifact);
+                after[0] += 1;
+            } else {
+                assert_eq!(zone(&g, synth), Zone::Graveyard, "a 0/0");
+            }
+            assert_eq!(hands(&g), after, "{n} seats: Dack's controller draws");
+        }
+    }
+}
+
 // ---- the rest ----
 
 #[test]

@@ -132,8 +132,11 @@ pub struct W3cCState {
     bases: Vec<Base>,
     /// `become_copy` is being called from here, not by another lane.
     applying: bool,
-    /// Permanents that entered without being cast and may be a copy ([`W3cEnter`]).
-    pub entering: Vec<(ObjId, u32)>,
+    /// Permanents that entered without being cast and may be a copy ([`W3cEnter`]), each with its
+    /// zone-change count and the player it entered under, who chooses (CR 614.12a).
+    pub entering: Vec<(ObjId, u32, PlayerId)>,
+    /// The one of `entering` being asked about.
+    enters_for: Option<(ObjId, u32, PlayerId)>,
     /// What another lane's effect is about to make copies of (see `w3cc_copying`).
     copying: Option<(ObjId, usize)>,
     /// The leave triggers `w3cc_left` set apart.
@@ -1367,7 +1370,10 @@ impl Game {
         let Some(e) = self.w3cc_enter_of(card) else {
             return Vec::new();
         };
-        let p = self.obj(card).controller;
+        // Who chooses: it may have changed controllers since it entered (Dack Fayden).
+        let zcc = self.obj(card).zcc;
+        let entered = self.w3cc.enters_for.filter(|e| (e.0, e.1) == (card, zcc));
+        let p = entered.map_or(self.obj(card).controller, |e| e.2);
         if e.died_this_turn {
             let turn = self.turn;
             return self.players[p]
@@ -1435,27 +1441,28 @@ impl Game {
     /// `id` entered some other way than as a spell: `give_priority` asks before anything else.
     pub(super) fn w3cc_note_entered(&mut self, id: ObjId) {
         if self.obj(id).printed_def.is_none() {
-            let zcc = self.obj(id).zcc;
+            let (zcc, p) = (self.obj(id).zcc, self.obj(id).controller);
             self.w3cc.on = true;
-            self.w3cc.entering.push((id, zcc));
+            self.w3cc.entering.push((id, zcc, p));
         }
     }
 
     /// Asks about the next permanent in `entering`. True if asked.
     fn w3cc_ask_entering(&mut self) -> bool {
         while !self.w3cc.entering.is_empty() {
-            let (id, zcc) = self.w3cc.entering.remove(0);
+            let (id, zcc, p) = self.w3cc.entering.remove(0);
+            self.w3cc.enters_for = Some((id, zcc, p));
             if self.obj(id).zcc == zcc
                 && self.obj(id).zone == Zone::Battlefield
                 && !self.w3cc_enter_options(id).is_empty()
             {
-                let p = self.obj(id).controller;
                 self.ask(p, Decision::EnterAsCopy { card: id });
                 if self.decision.is_some() {
                     return true;
                 }
             }
         }
+        self.w3cc.enters_for = None;
         false
     }
 
@@ -1514,8 +1521,8 @@ impl Game {
             }
             self.events.push(Event::Resolved { card });
         } else if of.is_some() {
-            // It entered as the copy: the copied card's "when this enters" triggers apply.
-            let c = self.obj(card).controller;
+            // It entered as the copy: the copied card's "when this enters" triggers apply. They're
+            // `p`'s, under whom it entered (CR 603.3a).
             let multi = self.n_players() > 2;
             let enters: Vec<usize> = self
                 .def_of(card)
@@ -1528,12 +1535,12 @@ impl Game {
             for n in enters {
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(n),
-                    ..Game::casting(card, c)
+                    ..Game::casting(card, p)
                 });
             }
         }
         if let (Some(of), Zone::Battlefield) = (of, self.obj(card).zone) {
-            self.w3cc_enter_extra(card, of, e.extra);
+            self.w3cc_enter_extra(card, p, of, e.extra);
         }
         if self.end_turn {
             self.end_the_turn();
@@ -1542,7 +1549,7 @@ impl Game {
         }
     }
 
-    fn w3cc_enter_extra(&mut self, card: ObjId, of: ObjId, e: W3cEnterExtra) {
+    fn w3cc_enter_extra(&mut self, card: ObjId, p: PlayerId, of: ObjId, e: W3cEnterExtra) {
         match e {
             W3cEnterExtra::None => {}
             W3cEnterExtra::Tapped => self.obj_mut(card).tapped = true,
@@ -1554,7 +1561,6 @@ impl Game {
             W3cEnterExtra::TapCopiedHoldsWhileYouControl => {
                 self.become_tapped(of);
                 let (z, zcc) = (self.obj(of).zcc, self.obj(card).zcc);
-                let p = self.obj(card).controller;
                 self.w3cc.holds.push((card, zcc, p, of, z));
             }
         }
