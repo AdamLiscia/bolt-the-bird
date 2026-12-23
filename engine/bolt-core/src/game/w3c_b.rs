@@ -164,6 +164,7 @@ impl Game {
                 self.condition_holds(&ability, p, item.source)
             }
             W3cBCond::Not(c) => !self.w3cb_holds(item, legal, c),
+            W3cBCond::W4cCond(c) => self.w4c_cond_item_ok(c, item),
             W3cBCond::YouAreMonarch => self.monarch.is_some_and(|(q, _)| q == p),
             W3cBCond::SlotHasSubtype { slot, sub } => {
                 Game::slot_object(item, legal, *slot).is_some_and(|id| self.has_subtype(id, sub))

@@ -59,6 +59,9 @@ impl Game {
     /// whose land entered (`StackItem::about`), not any opponent. Two players: always true (the
     /// ability's own condition decides, as before).
     pub(super) fn mppa_condition_ok(&self, ability: &Ability, item: &StackItem) -> bool {
+        if let Some(Condition::W4cCond(c)) = &ability.condition {
+            return self.w4c_cond_item_ok(c, item); // game/w4c_cond.rs
+        }
         if self.n_players() == 2 {
             return true;
         }
