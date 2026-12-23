@@ -374,18 +374,17 @@ impl Game {
             W3cHCount::YouPutCounterOnCreatureThisTurn => {
                 i32::from(self.turn > 0 && self.w3ch.put_on_creature_turn[p] == self.turn)
             }
+            W3cHCount::OnSource(k) if self.w4bugs28_source_is_new(item) => {
+                // As the old object last was (CR 608.2h).
+                let last = self.w3ch.last.iter().find(|l| l.id == src);
+                last.map_or(0, |l| total(&l.counters, k))
+            }
             W3cHCount::OnSource(k) => self.w3ch_count_on(src, k),
             W3cHCount::OnSlot(s, k) => {
                 Game::slot_object(item, legal, s).map_or(0, |x| self.w3ch_count_on(x, k))
             }
             W3cHCount::OnEventObject(k) => item.extra.map_or(0, |x| self.w3ch_count_on(x, k)),
-            W3cHCount::SourcePower => {
-                if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                }
-            }
+            W3cHCount::SourcePower => self.w4bugs39_source_power(item),
             W3cHCount::Experience => self.grpd.experience[p] as i32,
             W3cHCount::Energy => self.players[p].energy.min(i32::MAX as u32) as i32,
             W3cHCount::RadOfThatPlayer => self

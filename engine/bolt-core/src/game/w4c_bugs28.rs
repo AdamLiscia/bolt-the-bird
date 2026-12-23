@@ -137,10 +137,21 @@ fn w4bugs30_lane_only_for_its_source(e: &Effect) -> bool {
     }
 }
 
+/// Lane bugs39: what a permanent last was, beside `Object::last_power` and the like, for its old
+/// abilities once its card is back as another object (CR 400.7, 608.2h).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4Bugs39Last {
+    /// `attached_to` as it left the battlefield.
+    pub host: Option<(ObjId, u32)>,
+    /// `linked_card` until it entered again.
+    pub linked: Option<ObjId>,
+}
+
 impl Game {
-    /// `id` is about to leave the battlefield: its abilities that have triggered but aren't on the
-    /// stack yet are this object's, not those of the one it becomes (CR 603.2, 400.7). What triggers
-    /// because it leaves comes later, and finds the card where it went (CR 603.10a, 400.7d).
+    /// `id` is about to change zones: its abilities that have triggered but aren't on the stack yet
+    /// are this object's, not those of the one it becomes (CR 603.2, 400.7). What triggers because
+    /// it leaves the battlefield comes later: it's noted as the card where that went, so it finds it
+    /// there (CR 603.10a, 400.7d), but not once that has moved on, as when a blink returns it at once.
     pub(super) fn w4bugs30_note_sources(&mut self, id: ObjId) {
         let zcc = self.obj(id).zcc;
         for t in &mut self.triggered {
@@ -168,6 +179,57 @@ impl Game {
     /// effect that's about its source, when there's more to it.
     pub(super) fn w4bugs28_source_there(&self, item: &StackItem) -> bool {
         self.obj(item.source).zone == Zone::Battlefield && !self.w4bugs28_source_is_new(item)
+    }
+
+    /// The power of the source of `item`, or what it last was: once it has left, also if the card is
+    /// back as another object (CR 608.2h, 400.7). `Object::last_power` and the like are set only as
+    /// a permanent leaves, so they're still the old object's then.
+    pub(super) fn w4bugs39_source_power(&self, item: &StackItem) -> i32 {
+        if self.w4bugs28_source_there(item) {
+            self.power(item.source)
+        } else {
+            self.obj(item.source).last_power
+        }
+    }
+
+    /// The same for its toughness.
+    pub(super) fn w4bugs39_source_toughness(&self, item: &StackItem) -> i32 {
+        if self.w4bugs28_source_there(item) {
+            self.toughness(item.source)
+        } else {
+            self.obj(item.source).last_toughness
+        }
+    }
+
+    /// The same for its +1/+1 counters (less than 0: -1/-1 counters).
+    pub(super) fn w4bugs39_source_counters(&self, item: &StackItem) -> i32 {
+        let o = self.obj(item.source);
+        if self.w4bugs28_source_there(item) {
+            o.counters
+        } else {
+            o.last_counters.0
+        }
+    }
+
+    /// The same for what it's attached to ("enchanted creature").
+    pub(super) fn w4bugs39_source_host(&self, item: &StackItem) -> Option<(ObjId, u32)> {
+        let o = self.obj(item.source);
+        if self.w4bugs28_source_there(item) {
+            o.attached_to
+        } else {
+            o.w4bugs39_last.host
+        }
+    }
+
+    /// "The exiled card" of the source of `item` (CR 607.2a): the one that object exiled. A card that
+    /// has left keeps it until it's back.
+    pub(super) fn w4bugs39_linked_card(&self, item: &StackItem) -> Option<ObjId> {
+        let o = self.obj(item.source);
+        if self.w4bugs28_source_is_new(item) {
+            o.w4bugs39_last.linked
+        } else {
+            o.linked_card
+        }
     }
 
     /// Whether effect `e` of `item` does nothing because its source has become another object.

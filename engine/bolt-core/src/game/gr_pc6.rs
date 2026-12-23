@@ -60,7 +60,7 @@ impl Game {
             GrowPcEffect::TokensPerCounterOnSource { def } => {
                 // "For each counter on this creature": every kind, as it last existed (it was
                 // sacrificed to pay the cost).
-                let n = if self.obj(src).zone == Zone::Battlefield {
+                let n = if self.w4bugs28_source_there(item) {
                     self.counter_total(src)
                 } else {
                     let o = self.obj(src);
@@ -187,7 +187,7 @@ impl Game {
             }
             GrowPcEffect::CountersOnYourCreaturesSourcePower => {
                 // X is the source's power as the ability resolves (as it last existed, CR 608.2h).
-                let x = self.power(src);
+                let x = self.w4bugs39_source_power(item);
                 if x > 0 {
                     for c in self.creatures(p).collect::<Vec<_>>() {
                         self.add_counters(c, x);

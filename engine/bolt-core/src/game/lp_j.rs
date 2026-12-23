@@ -25,11 +25,7 @@ impl Game {
         let (p, src) = (item.controller, item.source);
         match e {
             LpJEffect::CreateTokensAttackingPerSourceCounters { def } => {
-                let n = if self.obj(src).zone == Zone::Battlefield {
-                    self.obj(src).counters
-                } else {
-                    self.obj(src).last_counters.0
-                };
+                let n = self.w4bugs39_source_counters(item);
                 for _ in 0..n.max(0) {
                     self.create_token(p, def);
                     for id in self.last_created.clone() {

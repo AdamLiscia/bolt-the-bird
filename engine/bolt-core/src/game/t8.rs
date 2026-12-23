@@ -171,11 +171,7 @@ impl Game {
                 self.t8_mill(a, n);
             }
             T8Effect::DamageTargetPlayerAndGainSourcePower(slot) => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
+                let power = self.w4bugs39_source_power(item);
                 if power <= 0 {
                     return;
                 }

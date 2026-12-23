@@ -249,11 +249,7 @@ impl Game {
                 );
             }
             LpNEffect::TargetMillsSourceToughness(slot) => {
-                let t = if self.obj(src).zone == Zone::Battlefield {
-                    self.toughness(src)
-                } else {
-                    self.obj(src).last_toughness
-                };
+                let t = self.w4bugs39_source_toughness(item);
                 for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
                     self.lpn_mill(q, t.max(0) as usize);
                 }

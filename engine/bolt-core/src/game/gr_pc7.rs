@@ -102,12 +102,7 @@ impl Game {
                     return;
                 }
                 let q = opponents[self.rng.below(opponents.len())];
-                let amount = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                }
-                .max(0);
+                let amount = self.w4bugs39_source_power(item).max(0);
                 if self.grpc7_nontoken_creatures(q).is_empty() {
                     if amount > 0 {
                         self.deal_damage(src, Target::Player(q), amount);

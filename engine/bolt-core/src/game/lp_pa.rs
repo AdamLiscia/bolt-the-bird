@@ -1704,11 +1704,7 @@ impl Game {
                 }
             }
             LpPaEffect::DamageSourcePowerAnyTarget(slot) => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
+                let power = self.w4bugs39_source_power(item);
                 let target = match item.targets.get(slot as usize) {
                     Some(&Chosen::Player(q)) if legal[slot as usize] => Some(Target::Player(q)),
                     Some(&Chosen::Object(id, _)) if legal[slot as usize] => Some(Target::Object(id)),

@@ -28,6 +28,7 @@ mod w4c_bugs;
 mod w4c_bugs16;
 // Push 4, lane bugs28: "this creature" after its source left and came back: game/w4c_bugs28.rs.
 mod w4c_bugs28;
+pub use w4c_bugs28::W4Bugs39Last;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -568,6 +569,8 @@ pub struct Object {
     pub last_slime: i32,
     /// Lane bugs16: `quest` as it last left the battlefield, and the `zcc` it had there.
     pub w4bugs16_last_quest: (u32, i32),
+    /// Lane bugs39: more of what it last was (game/w4c_bugs28.rs).
+    pub w4bugs39_last: W4Bugs39Last,
     /// Damage dealt to it this turn by sources each player controlled: (the turn, per player)
     /// (Grothama, All-Devouring).
     pub damage_by: (u32, Seats<i32>),
@@ -4527,6 +4530,7 @@ impl Game {
             slime: 0,
             last_slime: 0,
             w4bugs16_last_quest: (0, 0),
+            w4bugs39_last: W4Bugs39Last::default(),
             damage_by: (0, [0; MAX_SEATS]),
             put_by_kodama: false,
             last_toughness: 0,
@@ -8617,7 +8621,7 @@ impl Game {
             .then(|| self.obj(id).attached_to)
             .flatten();
         let (owner, from) = (self.obj(id).owner, self.obj(id).zone);
-        if from == Zone::Battlefield && !self.triggered.is_empty() {
+        if !self.triggered.is_empty() {
             self.w4bugs30_note_sources(id); // its triggers still to be put on the stack
         }
         // Replacement effects on going to a graveyard (CR 614.6).
@@ -8971,6 +8975,9 @@ impl Game {
             o.stage = 0;
             o.fellowship = 0;
             o.soul = 0;
+        }
+        if from == Zone::Battlefield {
+            o.w4bugs39_last.host = o.attached_to;
         }
         o.attached_to = None;
         if to != Zone::Battlefield && to != Zone::Stack {
@@ -9822,7 +9829,8 @@ impl Game {
         }
         if to == Zone::Battlefield {
             self.obj_mut(id).chosen_mode = None; // a new object chooses again
-            self.obj_mut(id).linked_card = None;
+            let o = self.obj_mut(id);
+            o.w4bugs39_last.linked = o.linked_card.take();
             // Replacement effects on entering (CR 614.1c-d).
             let def = self.def_of(id).clone();
             let controller_now = self.obj(id).controller;
@@ -11678,12 +11686,7 @@ impl Game {
         }
         if f.grpd_power_at_most_source_power {
             // Body Launderer: power at most its (last-known) power.
-            let s = self.obj(item.source);
-            let power = if s.zone == Zone::Battlefield {
-                self.power(item.source)
-            } else {
-                s.last_power
-            };
+            let power = self.w4bugs16_power_of(item.source, item.source_zcc);
             if self.def_of(x).power > power {
                 return false;
             }
@@ -11694,12 +11697,7 @@ impl Game {
             return false; // Chthonian Nightmare's X
         }
         if f.mana_value_at_most_source_power {
-            let s = self.obj(item.source);
-            let power = if s.zone == Zone::Battlefield {
-                self.power(item.source)
-            } else {
-                s.last_power
-            };
+            let power = self.w4bugs16_power_of(item.source, item.source_zcc);
             if self.def_of(x).cost.mana_value() as i32 > power {
                 return false;
             }
@@ -29115,11 +29113,7 @@ impl Game {
                 }
             }
             Effect::CreateTokensPowerTapped { def } => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
+                let power = self.w4bugs39_source_power(item);
                 let mut made = Vec::new();
                 for _ in 0..power.max(0) {
                     self.create_token(item.controller, def);
@@ -29605,11 +29599,7 @@ impl Game {
                 }
             }
             Effect::MillSourcePower(n) => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
+                let power = self.w4bugs39_source_power(item);
                 for p in self.players_for(item, legal, Who::TargetPlayer(n)) {
                     self.mill(p, power.max(0) as usize);
                 }
@@ -29675,7 +29665,7 @@ impl Game {
                 }
             }
             Effect::LinkedOwnerCreatesSpirit { spirit } => {
-                if let Some(c) = self.obj(src).linked_card {
+                if let Some(c) = self.w4bugs39_linked_card(item) {
                     let owner = self.obj(c).owner;
                     let x = self.def_of(c).cost.mana_value();
                     self.endure_token(owner, x as u8, spirit);
@@ -30862,7 +30852,7 @@ impl Game {
                 }
             }
             Effect::AnnihilatorPerCounters => {
-                let n = self.obj(src).counters.clamp(0, 255) as u8;
+                let n = self.w4bugs39_source_counters(item).clamp(0, 255) as u8;
                 if n > 0 {
                     self.sacrifice_permanents(self.defending_player(src), n); // annihilator
                 }
@@ -31829,11 +31819,7 @@ impl Game {
                 if t != self.turn || n != 1 {
                     self.resolving.as_mut().expect("resolving").remaining.clear();
                 } else {
-                    let power = if self.obj(src).zone == Zone::Battlefield {
-                        self.power(src)
-                    } else {
-                        self.obj(src).last_power
-                    };
+                    let power = self.w4bugs39_source_power(item);
                     let cost = ManaCost {
                         generic: power.clamp(0, 255) as u8,
                         ..ManaCost::default()
@@ -32290,11 +32276,7 @@ impl Game {
                 }
             }
             Effect::CreateTokensPerLastCounters { def } => {
-                let n = if self.obj(src).zone == Zone::Battlefield {
-                    self.obj(src).counters
-                } else {
-                    self.obj(src).last_counters.0
-                };
+                let n = self.w4bugs39_source_counters(item);
                 for _ in 0..n.max(0) {
                     self.create_token(item.controller, def);
                 }
@@ -32334,7 +32316,7 @@ impl Game {
                 }
             }
             Effect::LinkedOwnerCreatesXx { def } => {
-                if let Some(c) = self.obj(src).linked_card {
+                if let Some(c) = self.w4bugs39_linked_card(item) {
                     let owner = self.obj(c).owner;
                     let x = self.def_of(c).cost.mana_value() as i32;
                     self.create_token(owner, def);
@@ -34684,7 +34666,7 @@ impl Game {
             }
             Effect::ExtraTurn => self.extra_turns.push(item.controller),
             Effect::PumpBySourcePower(n) => {
-                let x = self.power(src);
+                let x = self.w4bugs39_source_power(item);
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     let zcc = self.obj(id).zcc;
                     self.until_eot.push(Modifier {
@@ -35840,11 +35822,7 @@ impl Game {
                 }
             }
             Effect::CreateTokensPower { def } => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
+                let power = self.w4bugs39_source_power(item);
                 let mut made = Vec::new();
                 for _ in 0..power.max(0) {
                     self.create_token(item.controller, def);
@@ -36255,11 +36233,7 @@ impl Game {
                 }
             }
             Effect::DrawSourcePower => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
+                let power = self.w4bugs39_source_power(item);
                 for _ in 0..power.max(0) {
                     self.draw(item.controller);
                 }
@@ -36270,11 +36244,7 @@ impl Game {
                 }
             }
             Effect::GainLifeAndDrawSourcePower => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
+                let power = self.w4bugs39_source_power(item);
                 if power > 0 {
                     self.gain_life(item.controller, power);
                     for _ in 0..power {
@@ -37714,11 +37684,7 @@ impl Game {
                 }
             }
             Effect::LoseLifeSourcePower(who) => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
+                let power = self.w4bugs39_source_power(item);
                 if power > 0 {
                     for p in self.players_for(item, legal, who) {
                         self.lose_life(p, power);
@@ -38467,11 +38433,7 @@ impl Game {
                 }
             }
             Effect::DiscoverSourceToughness => {
-                let t = if self.obj(src).zone == Zone::Battlefield {
-                    self.toughness(src)
-                } else {
-                    self.obj(src).last_toughness // CR 608.2h: last known information
-                };
+                let t = self.w4bugs39_source_toughness(item);
                 self.discover(item.controller, t.max(0) as u32);
             }
             Effect::ExtrasControllerMayDraw => {
@@ -39010,11 +38972,7 @@ impl Game {
                         .map(|t| t.controller);
                     if let Some(payer) = payer {
                         if !self.uncounterable(id) {
-                            let power = if self.obj(src).zone == Zone::Battlefield {
-                                self.power(src)
-                            } else {
-                                self.obj(src).last_power
-                            };
+                            let power = self.w4bugs39_source_power(item);
                             let cost = ManaCost {
                                 generic: power.clamp(0, 255) as u8,
                                 ..ManaCost::default()

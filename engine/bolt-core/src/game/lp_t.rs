@@ -57,11 +57,9 @@ impl Game {
                 self.lpt_graveyard_permanents_enter(auras, others, Vec::new(), creatures_only);
             }
             LpTEffect::ReturnSlotsAttachedToEnchanted => {
-                let host = self.obj(src).attached_to.filter(|&(x, z)| {
-                    self.obj(src).zone == Zone::Battlefield
-                        && self.obj(x).zone == Zone::Battlefield
-                        && self.obj(x).zcc == z
-                });
+                let host = self
+                    .w4bugs39_source_host(item)
+                    .filter(|&(x, z)| self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == z);
                 let Some((host, zcc)) = host else {
                     return;
                 };

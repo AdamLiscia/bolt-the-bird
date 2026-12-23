@@ -66,11 +66,7 @@ impl Game {
                 }
             }
             LpFEffect::TwoTokensIfSourcePowerSevenOrMore { def } => {
-                let power = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power
-                };
+                let power = self.w4bugs39_source_power(item);
                 if power >= 7 {
                     let make = Effect::CreateToken {
                         who: Who::You,

@@ -402,11 +402,7 @@ impl Game {
             }
             W3cFEffect::CreatureFromHandAttackingMvAtMostPower => {
                 let src = item.source;
-                let x = if self.obj(src).zone == Zone::Battlefield {
-                    self.power(src)
-                } else {
-                    self.obj(src).last_power // CR 608.2h: as it last existed
-                };
+                let x = self.w4bugs39_source_power(item);
                 self.w3cf_ask(W3cFPick {
                     cards: self.hand_cards_mv_at_most(p, x.max(0) as u32, true),
                     ..W3cFPick::new(W3cFPickKind::AttackingCard, src, p)
@@ -598,7 +594,7 @@ impl Game {
                 }
             }
             W3cFEffect::TopPowerPutPermanent => {
-                let x = self.w3cf_power(item.source).max(0) as usize;
+                let x = self.w4bugs39_source_power(item).max(0) as usize;
                 let top: Vec<ObjId> = self.players[p].library.iter().rev().take(x).copied().collect();
                 let (cards, rest): (Vec<ObjId>, Vec<ObjId>) = top.into_iter().partition(|&c| {
                     let d = self.def_of(c);
@@ -1313,15 +1309,6 @@ impl Game {
             k.with(Keywords::DOUBLE_STRIKE)
         } else {
             k
-        }
-    }
-
-    /// The power of `c`, as it last existed on the battlefield if it has left (CR 608.2h).
-    fn w3cf_power(&self, c: ObjId) -> i32 {
-        if self.obj(c).zone == Zone::Battlefield {
-            self.power(c)
-        } else {
-            self.obj(c).last_power
         }
     }
 
