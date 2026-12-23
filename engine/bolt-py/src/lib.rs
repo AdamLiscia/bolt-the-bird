@@ -1048,7 +1048,9 @@ impl Game {
                     }
                     // Pact of the Serpent (lane V): the creature types it may name (the chooser's own
                     // cards, hidden ones included): the chooser alone.
-                    D::LpVPactCreatureType { options, .. } if mine => e.set_item("options", options.clone())?,
+                    D::LpVPactCreatureType { options, .. } if mine => {
+                        e.set_item("options", options.clone())?
+                    }
                     D::Surveil { cards } | D::Scry { cards, .. } if mine => {
                         e.set_item("cards", objs(cards))?
                     }
