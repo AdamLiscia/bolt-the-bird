@@ -549,25 +549,6 @@ fn dead_token(g: &mut Game, p: usize, name: &str) {
     assert!(g.is_token(t) && g.players[p].graveyard.contains(&t));
 }
 
-/// Seat 0 activates the first ability of `x`, whose one color is black; a black Zombie token dies while it
-/// resolves. The mana it made.
-fn mana_made(g: &mut Game, x: ObjId, f: impl Fn(&Game) -> Action) -> usize {
-    act(g, Action::Activate(x, 0));
-    // Everyone else passes, so the next pass resolves it.
-    for _ in 1..g.n_players() {
-        act(g, Action::PassPriority);
-    }
-    dead_token(g, 0, "Zombie");
-    let before = g.players[0].pool.len();
-    act(g, Action::PassPriority);
-    while matches!(g.pending, Pending::Decide(_)) {
-        let a = f(g);
-        act(g, a);
-    }
-    assert!(g.items.is_empty());
-    g.players[0].pool.len() - before
-}
-
 /// "{2}, {T}: Add {B} for each black creature card in your graveyard." and "{T}: Add X mana of any one color,
 /// where X is the number of creature cards in your graveyard."
 #[test]
@@ -578,7 +559,11 @@ fn mana_per_creature_card_counts_no_token() {
             let mut g = multi(n);
             let x = put(&mut g, 0, name);
             fill(&mut g, &["Blood Artist", "Blood Artist", "Opt"]);
-            assert_eq!(mana_made(&mut g, x, first), 2, "{name}, {n} seats");
+            dead_token(&mut g, 0, "Zombie"); // black
+                                             // A mana ability resolves at once (CR 605.3b), before a state-based check.
+            act(&mut g, Action::Activate(x, 0));
+            assert!(g.items.is_empty());
+            assert_eq!(g.players[0].pool.len(), 2, "{name}, {n} seats");
         }
     }
 }

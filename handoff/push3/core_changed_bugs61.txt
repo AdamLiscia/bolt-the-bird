@@ -42,7 +42,7 @@ Wight of the Reliquary	bugs61: a dead token no longer counts for its size until 
 Jarad, Golgari Lich Lord	bugs61: a dead token no longer counts for its size until the next state-based check
 Moon-Vigil Adherents	bugs61: a dead token no longer counts for its size until the next state-based check
 Fiend Artisan	bugs61: a dead token no longer counts for its size until the next state-based check
-# These three count after a state-based check in every way of playing them that was found, so nothing should differ:
+# These three have no way found in which a dead token is there as they count, so nothing should differ:
 # Bygone Marvels' "if" is read as its trigger is put on the stack, after the check that removes the Treasures that paid.
 Bygone Marvels	bugs61: a dead token is no permanent card (no difference expected)
 Crypt of Agadeem	bugs61: a dead token is no creature card (no difference expected)
