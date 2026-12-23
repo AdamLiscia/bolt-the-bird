@@ -227,6 +227,9 @@ impl Game {
         let Some(q) = self.pending.player() else {
             return;
         };
+        if self.w4b80_choice_ceases() {
+            return; // whoever was choosing its targets
+        }
         if !self.has_left(q) {
             return;
         }
@@ -245,6 +248,7 @@ impl Game {
                 let a = self.active;
                 self.give_priority(a);
             }
+            Pending::ChooseTarget(_) if self.w4b80_chooser_left() => {}
             _ => {
                 self.decision = None;
                 if self.resolving.is_some() {
@@ -257,6 +261,51 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// The spell or ability whose targets are being chosen ceases to exist if its controller has left
+    /// (CR 800.4a; 800.4d for a triggered ability), also while another player chooses for it
+    /// (Confusion in the Ranks), and so do their copies waiting for targets. Returns whether the game
+    /// has moved on; if not, `after_concede` still has to.
+    fn w4b80_choice_ceases(&mut self) -> bool {
+        let left: Vec<bool> = (0..self.n_players()).map(|p| self.has_left(p)).collect();
+        self.pending_copies.retain(|c| !left[c.controller]);
+        let Some(c) = self.choosing.take_if(|c| left[c.item.controller]) else {
+            return false;
+        };
+        self.cast_snapshot = None; // nothing to roll back to
+        let asked = match self.pending {
+            Pending::ChooseTarget(q) | Pending::Divide(q) | Pending::RemoveCounters(q) => q,
+            _ => return false,
+        };
+        if self.resolving.is_none() {
+            self.decision = None;
+            self.put_pending_copies(c.then); // the other players' copies, then priority
+            return true;
+        }
+        // Cast during a resolution: that goes on.
+        if left[asked] {
+            return false; // as for any other question they were asked
+        }
+        self.decision = None;
+        self.continue_resolving();
+        true
+    }
+
+    /// The player choosing a triggered ability's target for its controller (Confusion in the Ranks)
+    /// has left, and the permanent it's about with them: no exchange is possible, so the ability is
+    /// removed (CR 603.3d) and the game goes on where it was put on the stack.
+    fn w4b80_chooser_left(&mut self) -> bool {
+        let trigger = |c: &mut Choosing| !c.cast && c.pay.is_none() && c.loyalty.is_none();
+        if self.resolving.is_some() {
+            return false;
+        }
+        let Some(c) = self.choosing.take_if(trigger) else {
+            return false;
+        };
+        self.decision = None;
+        self.give_priority(c.then);
+        true
     }
 
     /// Players who just lost together leave the game (CR 800.4a; games of more than two players

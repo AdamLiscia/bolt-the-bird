@@ -1,0 +1,5 @@
+# Push 4 core, lane bugs80 (branch core-w4-bugs80): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# Only in games of more than two players, and only when somebody leaves while targets are being chosen.
+Confusion in the Ranks	bugs80: its ability is gone when its controller leaves while another player chooses the target
+# Any card, no name to give: when a player leaves while choosing targets for their own trigger, priority goes where it would have gone
+# once the trigger was on the stack (not to the player after them), and copies of theirs still waiting for targets are gone.
