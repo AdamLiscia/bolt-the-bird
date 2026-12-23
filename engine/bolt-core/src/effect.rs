@@ -4161,6 +4161,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, lane p1 (game/w4c_p1.rs).
+    LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
     /// Cards push 4, core lane p910's effects: game/w4c_p910.rs.
     LaneW4cP910(W4cP910Effect),
     /// Push 4 core, lane search: library searches and library placement (game/w4c_search.rs).
@@ -5575,6 +5577,8 @@ pub enum Condition {
     W3cHLessThan(W3cHCount, i32),
     /// Cards push 4, core lane p910: game/w4c_p910.rs.
     W4cP910(W4cP910Condition),
+    /// Push 4 core, lane p1: a creature died under an opponent's control this turn.
+    W4cP1CreatureDiedUnderOpponent,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6646,6 +6650,8 @@ pub enum When {
     W3cH(W3cHWhen),
     /// Cards push 4, core lane p910's trigger events: game/w4c_p910.rs.
     W4cP910(W4cP910When),
+    /// Push 4 core, lane p1: a permanent dying or leaving, as it last was (game/w4c_p1.rs).
+    LaneW4cP1(crate::game::w4c_p1::W4cP1When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
