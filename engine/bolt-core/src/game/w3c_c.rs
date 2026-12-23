@@ -193,6 +193,11 @@ impl Game {
     pub(super) fn w3cc_def(&self, id: ObjId) -> &CardDef {
         let o = self.obj(id);
         let d = self.w3cc_form_def(o.w3cc.form);
+        if o.w4c_flipped {
+            if let Some(half) = &d.lp_pb.w4c_flip {
+                return half; // a flipped copy (game/w4c_flip.rs)
+            }
+        }
         match &d.back {
             Some(back) if o.transformed => back,
             _ => d,
@@ -247,6 +252,9 @@ impl Game {
         let mut edit = |f: &mut dyn FnMut(&mut CardDef)| {
             let mut c = d.take().unwrap_or_else(|| self.defs[o.def].clone());
             f(&mut c);
+            if let Some(half) = c.lp_pb.w4c_flip.as_deref_mut() {
+                f(half); // a flip card's exceptions hold for both halves (game/w4c_flip.rs)
+            }
             d = Some(c);
         };
         if let Some(own) = self.copy_printed(id) {
@@ -341,9 +349,15 @@ impl Game {
                     if let Some(b) = f.back.as_deref_mut() {
                         (r.0)(b);
                     }
+                    if let Some(half) = f.lp_pb.w4c_flip.as_deref_mut() {
+                        (r.0)(half); // game/w4c_flip.rs
+                    }
                 }
                 if let Some((p, t)) = pt {
                     w3c_set_pt(f, p, t);
+                    if let Some(half) = f.lp_pb.w4c_flip.as_deref_mut() {
+                        w3c_set_pt(half, p, t); // game/w4c_flip.rs
+                    }
                 }
             }
             d = Some(c);

@@ -128,6 +128,7 @@ pub fn signature(g: &Game, seat: PlayerId) -> Signature {
             o.loyalty_turn == g.turn,
             o.transformed,
             o.filter_used_turn == g.turn,
+            o.w4c_flipped,
         ];
         let flags = bits
             .iter()

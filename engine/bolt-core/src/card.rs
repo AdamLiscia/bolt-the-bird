@@ -4379,6 +4379,8 @@ pub struct LpPbExt {
     pub w3c_g: crate::game::w3c_g::W3cGExt,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3c_h: W3cHExt,
+    /// Push 4 core, lane FLIP: a flip card's flipped half (CR 710; game/w4c_flip.rs).
+    pub w4c_flip: Option<Box<CardDef>>,
 }
 
 /// What a [`LpPbExt::g13_hook`] trigger waits for (game/grow13.rs).

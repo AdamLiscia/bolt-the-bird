@@ -55152,7 +55152,15 @@
   "layout": "flip",
   "loyalty": null,
   "produced_mana": null,
-  "collector_number": "71"
+  "collector_number": "71",
+  "flip": {
+   "name": "Nighteyes the Desecrator",
+   "mana_cost": "",
+   "type_line": "Legendary Creature \u2014 Rat Wizard",
+   "oracle_text": "{4}{B}: Put target creature card from a graveyard onto the battlefield under your control.",
+   "power": "4",
+   "toughness": "2"
+  }
  },
  {
   "name": "Patron of the Nezumi",

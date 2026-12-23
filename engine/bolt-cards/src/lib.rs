@@ -231,6 +231,9 @@ pub struct Oracle {
     /// A split card's right half (CR 709); the front fields are its left half.
     #[serde(default)]
     pub split: Option<OmenFace>,
+    /// A flip card's flipped half (CR 710); the front fields are its upper half.
+    #[serde(default)]
+    pub flip: Option<BackFace>,
 }
 
 /// A double-faced card's back face, as Scryfall describes it (`scripts/fetch_oracle.py`).
@@ -778,6 +781,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
             omen: None,
             back: None,
             split: None,
+            flip: None,
             layout: String::new(),
         };
         let (mut back, _) = definition(&face, tokens);
@@ -798,6 +802,33 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
                 .into_iter()
                 .filter(|l| keyword_line(l).is_none())
                 .map(|l| format!("Back: {l}")),
+        );
+    }
+    // A flip card's flipped half: its own definition with the card's cost and colors (CR 710.1c), its
+    // lines claimed by the card's script, written "Flip: <line>" (lane FLIP).
+    if let Some(f) = &o.flip {
+        let half = Oracle {
+            name: f.name.clone(),
+            type_line: f.type_line.clone(),
+            oracle_text: f.oracle_text.clone(),
+            power: f.power.clone(),
+            toughness: f.toughness.clone(),
+            loyalty: None,
+            omen: None,
+            back: None,
+            split: None,
+            flip: None,
+            layout: String::new(),
+            ..o.clone()
+        };
+        let (mut half, _) = definition(&half, tokens);
+        half.color_identity = def.color_identity;
+        def.lp_pb.w4c_flip = Some(Box::new(half));
+        rest.extend(
+            abilities(f.oracle_text.as_deref().unwrap_or(""))
+                .into_iter()
+                .filter(|l| keyword_line(l).is_none())
+                .map(|l| format!("Flip: {l}")),
         );
     }
     let mut claimed = rest.is_empty();
@@ -1359,6 +1390,7 @@ mod tests {
             scripts::W3_C_F_SCRIPTED,
             scripts::W3_C_G_SCRIPTED,
             scripts::W3_C_H_SCRIPTED,
+            scripts::W4_C_FLIP_SCRIPTED,
         ];
         for &name in lists.iter().copied().flatten() {
             let i = t

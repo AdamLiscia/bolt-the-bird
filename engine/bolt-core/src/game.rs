@@ -150,6 +150,8 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane FLIP: flip cards (CR 710).
+pub mod w4c_flip;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -480,6 +482,9 @@ pub struct Object {
     /// A transforming double-faced permanent with its back face up (CR 712.8e): its characteristics
     /// are its definition's `back`. Front face up again once it leaves the battlefield (CR 711.8).
     pub transformed: bool,
+    /// Push 4 core, lane FLIP: a flipped permanent (CR 710): its characteristics are its definition's
+    /// flipped half, if it has one (game/w4c_flip.rs). Forgotten as it leaves the battlefield.
+    pub w4c_flipped: bool,
     /// It entered as a copy with its own card's exceptions (`CardDef::copy_artifact`,
     /// `copy_keeps_name`, `copy_keeps_abilities` of `printed_def`); cleared when it leaves.
     pub copy_exceptions: bool,
@@ -4477,6 +4482,7 @@ impl Game {
             eternalized: false,
             attacks_turn: (0, 0),
             transformed: false,
+            w4c_flipped: false,
             copy_exceptions: false,
             face_down: false,
             conduit_turn: 0,
@@ -4559,6 +4565,11 @@ impl Game {
             return self.w3cc_def(id); // a copy with exceptions (game/w3c_c.rs)
         }
         let d = &self.defs[o.def];
+        if o.w4c_flipped {
+            if let Some(half) = &d.lp_pb.w4c_flip {
+                return half; // CR 710.1b (game/w4c_flip.rs)
+            }
+        }
         match &d.back {
             Some(back) if o.transformed => back,
             _ => d,
@@ -10470,6 +10481,7 @@ impl Game {
             self.obj_mut(id).copy_enchantment_only = false;
             self.obj_mut(id).warped = false;
             self.obj_mut(id).prototyped = false;
+            self.obj_mut(id).w4c_flipped = false; // CR 710.4 (game/w4c_flip.rs)
             if self.obj(id).transformed {
                 self.obj_mut(id).transformed = false;
                 self.triggered
@@ -35656,6 +35668,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cFlip(e) => self.w4c_flip_effect(item, legal, e), // game/w4c_flip.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
