@@ -280,6 +280,23 @@ pub fn script(name: &str) -> Option<Script> {
                 continuous(d, W4cTypeOf::Attached, W4cTypeDoes::Treasure);
             },
         ),
+        "Encroaching Mycosynth" => s(
+            &["Nonland permanents you control are artifacts in addition to their other types. The same is true for permanent spells you control and nonland permanent cards you own that aren't on the battlefield."],
+            |d, _| {
+                let how = W4cBecome { artifact: true, ..W4cBecome::default() };
+                continuous(d, W4cTypeOf::YourNonlandsAnywhere, W4cTypeDoes::Become(how));
+            },
+        ),
+        "Arcane Adaptation" => s(
+            &[
+                "As this enchantment enters, choose a creature type.",
+                "Creatures you control are the chosen type in addition to their other types. The same is true for creature spells you control and creature cards you own that aren't on the battlefield.",
+            ],
+            |d, _| {
+                d.choose_creature_type = true;
+                continuous(d, W4cTypeOf::YourCreaturesAnywhere, W4cTypeDoes::ChosenCreatureType);
+            },
+        ),
         _ => None,
     }
 }
@@ -301,4 +318,6 @@ pub const W4_C_TYPE_SCRIPTED: &[&str] = &[
     "Arixmethes, Slumbering Isle",
     "Starfield of Nyx",
     "Minimus Containment",
+    "Encroaching Mycosynth",
+    "Arcane Adaptation",
 ];

@@ -19842,6 +19842,9 @@ impl Game {
             self.evoked.push((card, zcc));
         }
         self.obj_mut(card).controller = p;
+        if self.w4ty.forms_on {
+            self.w4ty_cast(card); // game/w4c_type.rs
+        }
         self.obj_mut(card).kicked = mode.kicked;
         self.obj_mut(card).x = mode.x;
         let amount = self.lpw_cast_amount(p, card); // Lifestream's Blessing (lane W)
