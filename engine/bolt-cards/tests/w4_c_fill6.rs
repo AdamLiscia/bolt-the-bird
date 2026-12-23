@@ -366,7 +366,10 @@ fn tapped(g: &Game, id: ObjId) -> bool {
 /// Picks the first object offered for as long as objects are asked for.
 fn pick_all(g: &mut Game) -> usize {
     let mut n = 0;
-    while let (Pending::Decide(_), Some(&x)) = (&g.pending, picks(g).first()) {
+    while matches!(g.pending, Pending::Decide(_)) {
+        let Some(x) = picks(g).first().copied() else {
+            break;
+        };
         act(g, Action::Pick(x));
         n += 1;
         assert!(n < 100);
