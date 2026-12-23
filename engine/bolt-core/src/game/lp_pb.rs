@@ -1029,10 +1029,11 @@ impl Game {
                     .copied()
                     .filter(|&c| self.def_of(c).types.enchantment)
                     .collect();
+                let all: Vec<(ObjId, PlayerId)> = cards.iter().map(|&c| (c, p)).collect();
+                if self.w4c_bugs8_returns(&all, Default::default(), &[]) {
+                    return; // with Auras among them (game/w4c_bugs8.rs)
+                }
                 for c in cards {
-                    if self.def_of(c).aura {
-                        continue; // nothing chosen to enchant: it stays (simplified, CR 303.4g)
-                    }
                     self.move_to_under(c, p);
                 }
             }

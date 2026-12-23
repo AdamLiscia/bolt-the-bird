@@ -54,6 +54,13 @@ impl Game {
                         }
                     }
                 }
+                if !creatures_only {
+                    // Open the Vaults: under their owners' control (game/w4c_bugs8.rs).
+                    others.extend(auras);
+                    let all: Vec<(ObjId, PlayerId)> =
+                        others.into_iter().map(|c| (c, self.obj(c).owner)).collect();
+                    return self.w4c_bugs8_return_all(&all, Default::default(), &[]);
+                }
                 self.lpt_graveyard_permanents_enter(auras, others, Vec::new(), creatures_only);
             }
             LpTEffect::ReturnSlotsAttachedToEnchanted => {

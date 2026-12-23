@@ -254,7 +254,9 @@ impl Game {
             (Decision::LpAShepherdToBattlefield { card }, a) => {
                 if self.obj(card).zone == Zone::Graveyard {
                     if a == Action::Yes {
-                        self.move_to_under(card, p);
+                        if !self.w4c_bugs8_returns(&[(card, p)], Default::default(), &[]) {
+                            self.move_to_under(card, p); // not an Aura (game/w4c_bugs8.rs)
+                        }
                     } else {
                         self.move_to(card, Zone::Hand);
                     }

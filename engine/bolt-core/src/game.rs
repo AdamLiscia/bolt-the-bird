@@ -179,6 +179,10 @@ pub mod oa;
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
 pub mod w3c_b;
+// Lane bugs8: returning Auras choose what they enchant (game/w4c_bugs8.rs).
+pub mod w4c_bugs8;
+// Lane bugs55: found Auras, lost attack triggers, once each turn (game/w4c_bugs55.rs).
+pub mod w4c_bugs55;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
 pub mod w3c_p;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
@@ -3646,6 +3650,10 @@ pub struct Game {
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
     pub w3cb: w3c_b::W3cBState,
+    /// Lane bugs8: returning cards waiting on what an Aura enchants (game/w4c_bugs8.rs).
+    pub w4c_bugs8: w4c_bugs8::W4cBugs8State,
+    /// Lane bugs55: a search waiting on what its Aura enchants (game/w4c_bugs55.rs).
+    pub w4bugs55: w4c_bugs55::W4cBugs55State,
     /// Push 3 core, lane A (game/w3c_a.rs).
     pub w3ca: w3c_a::W3cAState,
     /// Core lane C: copies with exceptions, and the copy effects that end (game/w3c_c.rs).
@@ -4169,6 +4177,8 @@ impl Game {
             oa: oa::OaState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
+            w4c_bugs8: w4c_bugs8::W4cBugs8State::default(),
+            w4bugs55: w4c_bugs55::W4cBugs55State::default(),
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
@@ -10381,8 +10391,9 @@ impl Game {
                 .map(|&(_, _, card)| card)
                 .collect();
             self.links.retain(|&(src, z, _)| !(src == id && z == left_zcc));
+            self.w4c_bugs8_linked(&back); // the Auras among them (game/w4c_bugs8.rs)
             for card in back {
-                if self.obj(card).zone == Zone::Exile {
+                if self.obj(card).zone == Zone::Exile && !self.def_of(card).aura {
                     self.move_to(card, Zone::Battlefield);
                 }
             }
@@ -17637,7 +17648,7 @@ impl Game {
         // CR 508.3a: "whenever this creature attacks".
         let whens: Vec<When> = self.def_of(c).triggers.iter().map(|tr| tr.when).collect();
         for (n, w) in whens.into_iter().enumerate() {
-            if w == When::Attacks {
+            if w == When::Attacks && !self.lost_abilities(c) {
                 self.triggered.push(StackItem {
                     source: c,
                     controller: self.active,
@@ -21951,6 +21962,12 @@ impl Game {
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
+            if self.w4c_bugs8_ask_due(None) {
+                continue; // an Aura returned as something left the battlefield (game/w4c_bugs8.rs)
+            }
+            if self.w4bugs55_search_on() {
+                continue; // the search that found an Aura (game/w4c_bugs55.rs)
+            }
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
@@ -24429,6 +24446,7 @@ impl Game {
                 v.push(Action::No);
                 v
             }
+            Decision::AuraEntersAttachedTo { .. } if self.w4c_bugs8_asking() => self.w4c_bugs8_actions(),
             Decision::AuraEntersAttachedTo { aura, .. } => {
                 self.aura_hosts(*aura, p).into_iter().map(Action::Pick).collect()
             }
@@ -24549,6 +24567,9 @@ impl Game {
 
     fn decide(&mut self, p: PlayerId, a: Action) {
         let d = self.decision.take().expect("a decision");
+        if self.w4c_bugs8_asking() && self.w4c_bugs8_decide(&d, a) {
+            return; // what a returning Aura enchants (game/w4c_bugs8.rs)
+        }
         if self.w3cb.pending.is_some() && self.w3cb_decide(p, &d, a) {
             // Push 3 core lane B: a branch's "may" (game/w3c_b.rs).
             if self.decision.is_none() {
@@ -25757,6 +25778,9 @@ impl Game {
                 if let Some(c) = chosen {
                     match to {
                         LookTo::Hand => self.move_to(c, Zone::Hand),
+                        // An Aura from a graveyard or exile (Desecrate Reality; game/w4c_bugs8.rs).
+                        LookTo::Battlefield if self.w4c_bugs8_returns(&[(c, p)], Default::default(), &[]) => {
+                        }
                         LookTo::Battlefield => self.move_to(c, Zone::Battlefield),
                         LookTo::BattlefieldTwoCounters => {
                             self.move_to(c, Zone::Battlefield);
@@ -25966,16 +25990,18 @@ impl Game {
             }
             (Decision::ReturnDifferentNames { mut names }, Action::Pick(c)) => {
                 names.push(self.def_of(c).name.clone());
-                self.move_to(c, Zone::Battlefield);
+                self.w4c_bugs8_pick(c); // onto the battlefield, an Aura last (game/w4c_bugs8.rs)
                 let more = self.players[p]
                     .graveyard
                     .iter()
                     .any(|&k| self.def_of(k).types.is_permanent() && !names.contains(&self.def_of(k).name));
                 if more {
                     self.ask(p, Decision::ReturnDifferentNames { names });
+                } else {
+                    self.w4c_bugs8_picked(p);
                 }
             }
-            (Decision::ReturnDifferentNames { .. }, Action::No) => {}
+            (Decision::ReturnDifferentNames { .. }, Action::No) => self.w4c_bugs8_picked(p),
             (Decision::DiscardReflexive { source, trigger }, Action::Discard(c)) => {
                 self.move_to(c, Zone::Graveyard);
                 if !self.def_of(c).types.land {
@@ -26250,6 +26276,8 @@ impl Game {
                     self.w3ck_surveil_done(p);
                 }
             }
+            (Decision::Search { what, to, left }, Action::Pick(c))
+                if self.w4bugs55_found_aura(p, what, to, left, c) => {} // game/w4c_bugs55.rs
             (Decision::Search { what, to, left }, Action::Pick(c)) => {
                 let agent_owner = self.oa_controller_for(p); // the latest Agent's (game/oa.rs)
                 let agent = agent_owner.is_some();
@@ -26402,7 +26430,11 @@ impl Game {
                 self.sacrificed(c, p);
                 self.ask_return_other(p, c);
             }
-            (Decision::ReturnOtherPermanent { .. }, Action::Pick(c)) => self.move_to(c, Zone::Battlefield),
+            (Decision::ReturnOtherPermanent { .. }, Action::Pick(c)) => {
+                if !self.w4c_bugs8_returns(&[(c, p)], Default::default(), &[]) {
+                    self.move_to(c, Zone::Battlefield); // not an Aura (game/w4c_bugs8.rs)
+                }
+            }
             (Decision::ReturnOtherPermanent { .. }, Action::No) => {}
             (Decision::HandToTop { left }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Library); // on top; the next one goes over it
@@ -26628,6 +26660,14 @@ impl Game {
                 }
             }
             (Decision::HulkSearch { .. }, Action::No) => self.shuffle_library(p),
+            (Decision::PrimalSurge { card }, Action::Yes)
+                if self.w4c_bugs8_returns(&[(card, p)], Default::default(), &[]) =>
+            {
+                // An Aura: once it's on the battlefield the process repeats (game/w4c_bugs8.rs).
+                if let (true, Some(r)) = (self.w4c_bugs8_asking(), self.resolving.as_mut()) {
+                    r.remaining.push_front(Effect::PrimalSurge);
+                }
+            }
             (Decision::PrimalSurge { card }, Action::Yes) => {
                 self.move_to(card, Zone::Battlefield);
                 self.primal_surge(p);
@@ -29564,6 +29604,9 @@ impl Game {
             }
             Effect::Reanimate(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
+                    if self.w4c_bugs8_returns(&[(id, item.controller)], Default::default(), &[]) {
+                        return; // an Aura (game/w4c_bugs8.rs)
+                    }
                     if self.obj(id).zone == Zone::Graveyard {
                         self.move_to_under(id, item.controller);
                     }
@@ -29997,6 +30040,9 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.move_to(id, Zone::Exile);
+                        if self.w4c_bugs8_returns(&[(id, item.controller)], Default::default(), &[]) {
+                            return; // an Aura (game/w4c_bugs8.rs)
+                        }
                         self.move_to_under(id, item.controller);
                     }
                 }
@@ -33826,6 +33872,9 @@ impl Game {
             }
             Effect::ReanimateTapped(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
+                    if self.w4c_bugs8_returns_tapped(item, id) {
+                        return; // an Aura (game/w4c_bugs8.rs)
+                    }
                     if self.obj(id).zone == Zone::Graveyard {
                         self.move_to_under(id, item.controller);
                         self.obj_mut(id).tapped = true;
@@ -33959,6 +34008,9 @@ impl Game {
                     if self.obj(id).zone == Zone::Battlefield {
                         self.move_to(id, Zone::Exile);
                         let owner = self.obj(id).owner;
+                        if self.w4c_bugs8_returns(&[(id, owner)], Default::default(), &[]) {
+                            return; // an Aura (game/w4c_bugs8.rs)
+                        }
                         self.move_to_under(id, owner);
                     }
                 }
@@ -34256,6 +34308,14 @@ impl Game {
                 };
                 if let Some(c) = card.filter(|&c| self.obj(c).zone == Zone::Graveyard) {
                     let owner = self.obj(c).owner;
+                    let with = w4c_bugs8::W4cBugs8With {
+                        tapped: false,
+                        keywords,
+                        counters,
+                    };
+                    if subtype.is_none() && self.w4c_bugs8_returns(&[(c, owner)], with, &[]) {
+                        return; // an Aura (game/w4c_bugs8.rs)
+                    }
                     self.move_to_under(c, owner);
                     let o = self.obj_mut(c);
                     o.extra_subtypes.extend(subtype);
@@ -34361,6 +34421,7 @@ impl Game {
                     self.move_to(id, Zone::Exile);
                     let zcc = self.obj(id).zcc;
                     self.delayed_returns.push((id, zcc, 0));
+                    self.w4c_bugs8_flickered(item, id); // an Aura exiled with others
                 }
             }
             Effect::ReturnNextEndStepWithFewerRevival => {
@@ -35319,6 +35380,8 @@ impl Game {
                     self.ask(item.controller, Decision::CopyOneFromGraveyardBatch { cards });
                 }
             }
+            // "Triggers only once each turn": seen to as it triggered (game/w4c_bugs55.rs).
+            Effect::OnlyOnceEachTurn if !self.ability_of(item).optional => {}
             Effect::OnlyOnceEachTurn => {
                 let n = match item.kind {
                     StackKind::Trigger(n) => n,
@@ -40224,6 +40287,7 @@ impl Game {
             self.lppc_control_sweep(); // Risky Move's control trigger (game/lp_pc.rs)
         }
         self.flush_graveyard_leaves();
+        self.w4bugs55_only_once(); // before anything doubles them (game/w4c_bugs55.rs)
         let (scan_from, scan_to) = (
             self.triggered_scanned.min(self.triggered.len()),
             self.triggered.len(),
@@ -40326,7 +40390,13 @@ impl Game {
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
         }
+        if self.w4c_bugs8_ask_due(Some(p)) {
+            return; // what a returning Aura enchants (game/w4c_bugs8.rs)
+        }
         self.state_based_actions();
+        if self.w4c_bugs8_ask_due(Some(p)) {
+            return; // the same, for what just left the battlefield
+        }
         self.exile_without_legendary_vampire(); // Olivia's returned creatures (game/zones.rs)
         if !self.is_over() && self.ask_commander_choice(p) {
             return;
@@ -41083,6 +41153,9 @@ impl Game {
                     let o = self.obj(c);
                     if o.zcc == zcc && matches!(o.zone, Zone::Exile | Zone::Graveyard) {
                         let owner = self.obj(c).owner;
+                        if self.w4c_bugs8_at_end_step(c, owner, false) {
+                            continue; // an Aura (game/w4c_bugs8.rs)
+                        }
                         self.move_to_under(c, owner);
                         let n = revival * self.doubling(owner);
                         self.obj_mut(c).revival = n;
@@ -41093,6 +41166,9 @@ impl Game {
                 for (c, zcc, p) in std::mem::take(&mut self.delayed_returns_yours) {
                     let o = self.obj(c);
                     if o.zcc == zcc && matches!(o.zone, Zone::Exile | Zone::Graveyard) {
+                        if self.w4c_bugs8_at_end_step(c, p, false) {
+                            continue; // an Aura (game/w4c_bugs8.rs)
+                        }
                         self.move_to_under(c, p);
                     }
                 }
@@ -41101,6 +41177,9 @@ impl Game {
                 for (c, zcc) in std::mem::take(&mut self.delayed_returns_tapped) {
                     if self.obj(c).zcc == zcc && self.obj(c).zone == Zone::Exile {
                         let owner = self.obj(c).owner;
+                        if self.w4c_bugs8_at_end_step(c, owner, true) {
+                            continue; // an Aura (game/w4c_bugs8.rs)
+                        }
                         self.move_to_under(c, owner);
                         self.obj_mut(c).tapped = true;
                     }
@@ -41357,7 +41436,7 @@ impl Game {
         // CR 514.3a: if state-based actions or triggers happen in cleanup (a discard to hand size
         // triggering "whenever you discard"), players get priority, then another cleanup step.
         self.state_based_actions();
-        if !self.triggered.is_empty() && !self.is_over() {
+        if (!self.triggered.is_empty() || self.w4c_bugs8_waiting()) && !self.is_over() {
             self.cleanup_again = true;
             self.give_priority(self.active);
             return;

@@ -1,0 +1,337 @@
+# Push 4 core, lane bugs55 (core-w4-bugs55). Names only.
+Academy Rector	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library
+Planar Bridge	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library
+Wargate	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library
+Zur the Enchanter	bugs55: an Aura it finds is attached to what the player chooses, or stays in the library; no attack trigger once he has lost his abilities
+Aclazotz, Deepest Betrayal // Temple of the Dead	bugs55: no attack trigger once it has lost its abilities
+Acolyte Hybrid	bugs55: no attack trigger once it has lost its abilities
+Adventurer's Airship	bugs55: no attack trigger once it has lost its abilities
+Aerial Surveyor	bugs55: no attack trigger once it has lost its abilities
+Aethergeode Miner	bugs55: no attack trigger once it has lost its abilities
+Aetherstorm Roc	bugs55: no attack trigger once it has lost its abilities
+Aetherwind Basker	bugs55: no attack trigger once it has lost its abilities
+Afterthought Sentry	bugs55: no attack trigger once it has lost its abilities
+Alesha, Who Laughs at Fate	bugs55: no attack trigger once it has lost its abilities
+Alesha, Who Smiles at Death	bugs55: no attack trigger once it has lost its abilities
+Ambling Stormshell	bugs55: no attack trigger once it has lost its abilities
+Anje's Ravager	bugs55: no attack trigger once it has lost its abilities
+Ankle Shanker	bugs55: no attack trigger once it has lost its abilities
+Arabella, Abandoned Doll	bugs55: no attack trigger once it has lost its abilities
+Archon of Cruelty	bugs55: no attack trigger once it has lost its abilities
+Arthur, Marigold Knight	bugs55: no attack trigger once it has lost its abilities
+Artisan of Kozilek	bugs55: no attack trigger once it has lost its abilities
+Ashcoat of the Shadow Swarm	bugs55: no attack trigger once it has lost its abilities
+Ashe, Princess of Dalmasca	bugs55: no attack trigger once it has lost its abilities
+Ashroot Animist	bugs55: no attack trigger once it has lost its abilities
+Audacious Thief	bugs55: no attack trigger once it has lost its abilities
+Auron, Venerated Guardian	bugs55: no attack trigger once it has lost its abilities
+Avenging Huntbonder	bugs55: no attack trigger once it has lost its abilities
+Backdraft Hellkite	bugs55: no attack trigger once it has lost its abilities
+Balamb Garden, SeeD Academy // Balamb Garden, Airborne	bugs55: no attack trigger once it has lost its abilities
+Bane of Bala Ged	bugs55: no attack trigger once it has lost its abilities
+Bard's Company	bugs55: no attack trigger once it has lost its abilities
+Barret Wallace	bugs55: no attack trigger once it has lost its abilities
+Barrowin of Clan Undurr	bugs55: no attack trigger once it has lost its abilities
+Baxter, Fly in the Ointment	bugs55: no attack trigger once it has lost its abilities
+Bessie, the Doctor's Roadster	bugs55: no attack trigger once it has lost its abilities
+Big Mother Mouser	bugs55: no attack trigger once it has lost its abilities
+Blight Titan	bugs55: no attack trigger once it has lost its abilities
+Bloodhall Priest	bugs55: no attack trigger once it has lost its abilities
+Blossoming Bogbeast	bugs55: no attack trigger once it has lost its abilities
+Boomer Scrapper	bugs55: no attack trigger once it has lost its abilities
+Boulderborn Dragon	bugs55: no attack trigger once it has lost its abilities
+Bright-Palm, Soul Awakener	bugs55: no attack trigger once it has lost its abilities
+Bruna, Light of Alabaster	bugs55: no attack trigger once it has lost its abilities
+Bruse Tarl, Boorish Herder	bugs55: no attack trigger once it has lost its abilities
+Bruse Tarl, Roving Rancher	bugs55: no attack trigger once it has lost its abilities
+Captain America, Wings of Freedom	bugs55: no attack trigger once it has lost its abilities
+Captain Lannery Storm	bugs55: no attack trigger once it has lost its abilities
+Cat-Owl	bugs55: no attack trigger once it has lost its abilities
+Chiss-Goria, Forge Tyrant	bugs55: no attack trigger once it has lost its abilities
+Cityscape Leveler	bugs55: no attack trigger once it has lost its abilities
+Clockwork Dragon	bugs55: no attack trigger once it has lost its abilities
+Cloud, Ex-SOLDIER	bugs55: no attack trigger once it has lost its abilities
+Coastline Marauders	bugs55: no attack trigger once it has lost its abilities
+Colossal Grave-Reaver	bugs55: no attack trigger once it has lost its abilities
+Colossal Whale	bugs55: no attack trigger once it has lost its abilities
+Combat Celebrant	bugs55: no attack trigger once it has lost its abilities
+Commissar Severina Raine	bugs55: no attack trigger once it has lost its abilities
+Company Commander	bugs55: no attack trigger once it has lost its abilities
+Courageous Goblin	bugs55: no attack trigger once it has lost its abilities
+Crypt Feaster	bugs55: no attack trigger once it has lost its abilities
+Círdan the Shipwright	bugs55: no attack trigger once it has lost its abilities
+Daemogoth Titan	bugs55: no attack trigger once it has lost its abilities
+Danny Pink	bugs55: no attack trigger once it has lost its abilities
+Dauntless Veteran	bugs55: no attack trigger once it has lost its abilities
+Decadent Dragon // Expensive Taste	bugs55: no attack trigger once it has lost its abilities
+Delina, Wild Mage	bugs55: no attack trigger once it has lost its abilities
+Delta Bloodflies	bugs55: no attack trigger once it has lost its abilities
+Den of the Bugbear	bugs55: no attack trigger once it has lost its abilities
+Descendant of Storms	bugs55: no attack trigger once it has lost its abilities
+Desdemona, Freedom's Edge	bugs55: no attack trigger once it has lost its abilities
+Doc Ock's Henchmen	bugs55: no attack trigger once it has lost its abilities
+Dragonhawk, Fate's Tempest	bugs55: no attack trigger once it has lost its abilities
+Drakuseth, Maw of Flames	bugs55: no attack trigger once it has lost its abilities
+Dreadwing Scavenger	bugs55: no attack trigger once it has lost its abilities
+Dusk Urchins	bugs55: no attack trigger once it has lost its abilities
+Dwynen, Gilt-Leaf Daen	bugs55: no attack trigger once it has lost its abilities
+Eagle of the Great Shelf	bugs55: no attack trigger once it has lost its abilities
+Edgar Markov	bugs55: no attack trigger once it has lost its abilities
+Elder Brain	bugs55: no attack trigger once it has lost its abilities
+Elder Gargaroth	bugs55: no attack trigger once it has lost its abilities
+Emergent Woodwurm	bugs55: no attack trigger once it has lost its abilities
+Emeritus of Abundance // Regrowth	bugs55: no attack trigger once it has lost its abilities
+Emeritus of Ideation // Ancestral Recall	bugs55: no attack trigger once it has lost its abilities
+Encouraging Aviator // Jump	bugs55: no attack trigger once it has lost its abilities
+Entropic Battlecruiser	bugs55: no attack trigger once it has lost its abilities
+Erinis, Gloom Stalker	bugs55: no attack trigger once it has lost its abilities
+Esika's Chariot	bugs55: no attack trigger once it has lost its abilities
+Etali, Primal Storm	bugs55: no attack trigger once it has lost its abilities
+Eternal Taskmaster	bugs55: no attack trigger once it has lost its abilities
+Eumidian Wastewaker	bugs55: no attack trigger once it has lost its abilities
+Felothar, Dawn of the Abzan	bugs55: no attack trigger once it has lost its abilities
+Ferocious Colonist	bugs55: no attack trigger once it has lost its abilities
+Firebird, Blazing Ranger	bugs55: no attack trigger once it has lost its abilities
+Fireflux Squad	bugs55: no attack trigger once it has lost its abilities
+Flamerush Rider	bugs55: no attack trigger once it has lost its abilities
+Flayer of Loyalties	bugs55: no attack trigger once it has lost its abilities
+Fleet Swallower	bugs55: no attack trigger once it has lost its abilities
+Foot Elite	bugs55: no attack trigger once it has lost its abilities
+Frenzied Goblin	bugs55: no attack trigger once it has lost its abilities
+Galepowder Mage	bugs55: no attack trigger once it has lost its abilities
+Gary Clone	bugs55: no attack trigger once it has lost its abilities
+Giant Space Amoeba	bugs55: no attack trigger once it has lost its abilities
+Glint-Sleeve Siphoner	bugs55: no attack trigger once it has lost its abilities
+Goblin Piledriver	bugs55: no attack trigger once it has lost its abilities
+Goblin Wardriver	bugs55: no attack trigger once it has lost its abilities
+Golden Argosy	bugs55: no attack trigger once it has lost its abilities
+Goldspan Dragon	bugs55: no attack trigger once it has lost its abilities
+Goliath Daydreamer	bugs55: no attack trigger once it has lost its abilities
+Goliath Truck	bugs55: no attack trigger once it has lost its abilities
+Goreclaw, Terror of Qal Sisma	bugs55: no attack trigger once it has lost its abilities
+Goring Ceratops	bugs55: no attack trigger once it has lost its abilities
+Grave Titan	bugs55: no attack trigger once it has lost its abilities
+Green Goblin, Revenant	bugs55: no attack trigger once it has lost its abilities
+Guardian Scalelord	bugs55: no attack trigger once it has lost its abilities
+Hazel's Brewmaster	bugs55: no attack trigger once it has lost its abilities
+Hedge Shredder	bugs55: no attack trigger once it has lost its abilities
+Hellkite Charger	bugs55: no attack trigger once it has lost its abilities
+Helmut Zemo, Mastermind	bugs55: no attack trigger once it has lost its abilities
+Herald of Amity	bugs55: no attack trigger once it has lost its abilities
+Herald of War	bugs55: no attack trigger once it has lost its abilities
+Hero of Bladehold	bugs55: no attack trigger once it has lost its abilities
+Hideous Taskmaster	bugs55: no attack trigger once it has lost its abilities
+High-Society Hunter	bugs55: no attack trigger once it has lost its abilities
+Identity Thief	bugs55: no attack trigger once it has lost its abilities
+Il Mheg Pixie	bugs55: no attack trigger once it has lost its abilities
+Ilharg, the Raze-Boar	bugs55: no attack trigger once it has lost its abilities
+Imperial Hullbreachers	bugs55: no attack trigger once it has lost its abilities
+Inferno Titan	bugs55: no attack trigger once it has lost its abilities
+Inspirited Vanguard	bugs55: no attack trigger once it has lost its abilities
+Iraxxa, Empress of Mars	bugs55: no attack trigger once it has lost its abilities
+It That Betrays	bugs55: no attack trigger once it has lost its abilities
+Jacked Rabbit	bugs55: no attack trigger once it has lost its abilities
+Jedit Ojanen of Efrava	bugs55: no attack trigger once it has lost its abilities
+Jeleva, Nephalia's Scourge	bugs55: no attack trigger once it has lost its abilities
+Julian Bashir, Frontier Doctor	bugs55: no attack trigger once it has lost its abilities
+Jumbo Cactuar	bugs55: no attack trigger once it has lost its abilities
+K't'inga-Class Battle Cruiser	bugs55: no attack trigger once it has lost its abilities
+Kaalia of the Vast	bugs55: no attack trigger once it has lost its abilities
+Kalonian Hydra	bugs55: no attack trigger once it has lost its abilities
+Kang, Temporal Tyrant	bugs55: no attack trigger once it has lost its abilities
+Kangee's Lieutenant	bugs55: no attack trigger once it has lost its abilities
+Kellogg, Dangerous Mind	bugs55: no attack trigger once it has lost its abilities
+Kinscaer Sentry	bugs55: no attack trigger once it has lost its abilities
+Kiora, the Rising Tide	bugs55: no attack trigger once it has lost its abilities
+Klauth, Unrivaled Ancient	bugs55: no attack trigger once it has lost its abilities
+Kogla, the Titan Ape	bugs55: no attack trigger once it has lost its abilities
+Korok, Liberated Rage	bugs55: no attack trigger once it has lost its abilities
+Korvold, Fae-Cursed King	bugs55: no attack trigger once it has lost its abilities
+Kozilek, Butcher of Truth	bugs55: no attack trigger once it has lost its abilities
+Krenko, Tin Street Kingpin	bugs55: no attack trigger once it has lost its abilities
+Kurn, Son of Mogh	bugs55: no attack trigger once it has lost its abilities
+Laelia, the Blade Reforged	bugs55: no attack trigger once it has lost its abilities
+Leatherhead, Iron Gator	bugs55: no attack trigger once it has lost its abilities
+Lightning Runner	bugs55: no attack trigger once it has lost its abilities
+Living Laser	bugs55: no attack trigger once it has lost its abilities
+Loki, the Deceiver	bugs55: no attack trigger once it has lost its abilities
+Lorthos, the Tidemaker	bugs55: no attack trigger once it has lost its abilities
+Lumbering Worldwagon	bugs55: no attack trigger once it has lost its abilities
+Majestic Heliopterus	bugs55: no attack trigger once it has lost its abilities
+Mardu Shadowspear	bugs55: no attack trigger once it has lost its abilities
+Mardu Siegebreaker	bugs55: no attack trigger once it has lost its abilities
+Mardu Strike Leader	bugs55: no attack trigger once it has lost its abilities
+Memnarch, the Warden	bugs55: no attack trigger once it has lost its abilities
+Mirkwood Elk	bugs55: no attack trigger once it has lost its abilities
+Mirri, Weatherlight Duelist	bugs55: no attack trigger once it has lost its abilities
+Mirror-Style Master	bugs55: no attack trigger once it has lost its abilities
+Moonglove Extractor	bugs55: no attack trigger once it has lost its abilities
+Mr. Foxglove	bugs55: no attack trigger once it has lost its abilities
+Myr Battlesphere	bugs55: no attack trigger once it has lost its abilities
+Myrel, Shield of Argive	bugs55: no attack trigger once it has lost its abilities
+Mysterio's Phantasm	bugs55: no attack trigger once it has lost its abilities
+Nadaar, Selfless Paladin	bugs55: no attack trigger once it has lost its abilities
+Narset, Enlightened Master	bugs55: no attack trigger once it has lost its abilities
+Nelly Borca, Impulsive Accuser	bugs55: no attack trigger once it has lost its abilities
+Nemesis of Reason	bugs55: no attack trigger once it has lost its abilities
+Nightveil Sprite	bugs55: no attack trigger once it has lost its abilities
+Nogi, Draco-Zealot	bugs55: no attack trigger once it has lost its abilities
+Nori, Teller of Tales	bugs55: no attack trigger once it has lost its abilities
+Null Group Biological Assets	bugs55: no attack trigger once it has lost its abilities
+Olivia, Crimson Bride	bugs55: no attack trigger once it has lost its abilities
+Orcish Siegemaster	bugs55: no attack trigger once it has lost its abilities
+Otharri, Suns' Glory	bugs55: no attack trigger once it has lost its abilities
+Overlord of the Boilerbilges	bugs55: no attack trigger once it has lost its abilities
+Overlord of the Hauntwoods	bugs55: no attack trigger once it has lost its abilities
+Overlord of the Mistmoors	bugs55: no attack trigger once it has lost its abilities
+Ozai, the Phoenix King	bugs55: no attack trigger once it has lost its abilities
+Pah-Wraith	bugs55: no attack trigger once it has lost its abilities
+Park Heights Maverick	bugs55: no attack trigger once it has lost its abilities
+Passenger Ferry	bugs55: no attack trigger once it has lost its abilities
+Pathbreaker Ibex	bugs55: no attack trigger once it has lost its abilities
+Pathrazer of Ulamog	bugs55: no attack trigger once it has lost its abilities
+Phantom Steed	bugs55: no attack trigger once it has lost its abilities
+Predator Ooze	bugs55: no attack trigger once it has lost its abilities
+Primaris Chaplain	bugs55: no attack trigger once it has lost its abilities
+Primeval Herald	bugs55: no attack trigger once it has lost its abilities
+Prognostic Sphinx	bugs55: no attack trigger once it has lost its abilities
+Pugnacious Hammerskull	bugs55: no attack trigger once it has lost its abilities
+Pulse Tracker	bugs55: no attack trigger once it has lost its abilities
+Purestrain Genestealer	bugs55: no attack trigger once it has lost its abilities
+Pyreswipe Hawk	bugs55: no attack trigger once it has lost its abilities
+Queen Brahne	bugs55: no attack trigger once it has lost its abilities
+Radha, Heir to Keld	bugs55: no attack trigger once it has lost its abilities
+Raging Ravine	bugs55: no attack trigger once it has lost its abilities
+Raging Regisaur	bugs55: no attack trigger once it has lost its abilities
+Rakshasa Debaser	bugs55: no attack trigger once it has lost its abilities
+Rampaging Brontodon	bugs55: no attack trigger once it has lost its abilities
+Raph & Leo, Sibling Rivals	bugs55: no attack trigger once it has lost its abilities
+Raph & Mikey, Troublemakers	bugs55: no attack trigger once it has lost its abilities
+Ravening Warg	bugs55: no attack trigger once it has lost its abilities
+Redoubled Stormsinger	bugs55: no attack trigger once it has lost its abilities
+Restless Anchorage	bugs55: no attack trigger once it has lost its abilities
+Restless Bivouac	bugs55: no attack trigger once it has lost its abilities
+Restless Prairie	bugs55: no attack trigger once it has lost its abilities
+Rhys the Exiled	bugs55: no attack trigger once it has lost its abilities
+Ria Ivor, Bane of Bladehold	bugs55: no attack trigger once it has lost its abilities
+Rolling Hamsphere	bugs55: no attack trigger once it has lost its abilities
+Rose Tyler	bugs55: no attack trigger once it has lost its abilities
+Royal Talon Fighter Jet	bugs55: no attack trigger once it has lost its abilities
+Ruby, Daring Tracker	bugs55: no attack trigger once it has lost its abilities
+Sally Pride, Lioness Leader	bugs55: no attack trigger once it has lost its abilities
+Salvation Engine	bugs55: no attack trigger once it has lost its abilities
+Sanguine Syphoner	bugs55: no attack trigger once it has lost its abilities
+Savage Ventmaw	bugs55: no attack trigger once it has lost its abilities
+Savvy Hunter	bugs55: no attack trigger once it has lost its abilities
+Sazh Katzroy	bugs55: no attack trigger once it has lost its abilities
+Scourge of the Throne	bugs55: no attack trigger once it has lost its abilities
+Screeching Scorchbeast	bugs55: no attack trigger once it has lost its abilities
+Screeching Soulbreaker	bugs55: no attack trigger once it has lost its abilities
+Sela, Tal Shiar Paradox	bugs55: no attack trigger once it has lost its abilities
+Sephiroth, Fabled SOLDIER // Sephiroth, One-Winged Angel	bugs55: no attack trigger once it has lost its abilities
+Shakedown Heavy	bugs55: no attack trigger once it has lost its abilities
+Shopkeeper's Bane	bugs55: no attack trigger once it has lost its abilities
+Shredder, Shadow Master	bugs55: no attack trigger once it has lost its abilities
+Shroudstomper	bugs55: no attack trigger once it has lost its abilities
+Shuttlecraft Galileo	bugs55: no attack trigger once it has lost its abilities
+Silent Sentinel	bugs55: no attack trigger once it has lost its abilities
+Silverwing Squadron	bugs55: no attack trigger once it has lost its abilities
+Sinkhole Surveyor	bugs55: no attack trigger once it has lost its abilities
+Six	bugs55: no attack trigger once it has lost its abilities
+Skyknight Vanguard	bugs55: no attack trigger once it has lost its abilities
+Skysovereign, Consul Flagship	bugs55: no attack trigger once it has lost its abilities
+Slash, Reptile Rampager	bugs55: no attack trigger once it has lost its abilities
+Sledge-Class Seedship	bugs55: no attack trigger once it has lost its abilities
+Smaug the Magnificent	bugs55: no attack trigger once it has lost its abilities
+Smirking Spelljacker	bugs55: no attack trigger once it has lost its abilities
+Smuggler's Copter	bugs55: no attack trigger once it has lost its abilities
+Specimen Freighter	bugs55: no attack trigger once it has lost its abilities
+Spellbinding Soprano	bugs55: no attack trigger once it has lost its abilities
+Sphinx of False Conclusions	bugs55: no attack trigger once it has lost its abilities
+Sphinx of Forgotten Lore	bugs55: no attack trigger once it has lost its abilities
+Spider-Mobile	bugs55: no attack trigger once it has lost its abilities
+Squee, Dubious Monarch	bugs55: no attack trigger once it has lost its abilities
+Stadium Tidalmage	bugs55: no attack trigger once it has lost its abilities
+Starry-Eyed Skyrider	bugs55: no attack trigger once it has lost its abilities
+Stone-Giant of High Pass	bugs55: no attack trigger once it has lost its abilities
+Storvald, Frost Giant Jarl	bugs55: no attack trigger once it has lost its abilities
+Suki, Kyoshi Warrior	bugs55: no attack trigger once it has lost its abilities
+Sun Titan	bugs55: no attack trigger once it has lost its abilities
+Sunset Saboteur	bugs55: no attack trigger once it has lost its abilities
+Sutina, Speaker of the Tajuru	bugs55: no attack trigger once it has lost its abilities
+Syr Alin, the Lion's Claw	bugs55: no attack trigger once it has lost its abilities
+Syr Vondam, the Lucent	bugs55: no attack trigger once it has lost its abilities
+Tal Shiar Operative	bugs55: no attack trigger once it has lost its abilities
+Teacher's Pest	bugs55: no attack trigger once it has lost its abilities
+Terisian Mindbreaker	bugs55: no attack trigger once it has lost its abilities
+Terra Ravager	bugs55: no attack trigger once it has lost its abilities
+Tersa Lightshatter	bugs55: no attack trigger once it has lost its abilities
+Teval, the Balanced Scale	bugs55: no attack trigger once it has lost its abilities
+The Dawning Archaic	bugs55: no attack trigger once it has lost its abilities
+The Haunt of Hightower	bugs55: no attack trigger once it has lost its abilities
+The Regalia	bugs55: no attack trigger once it has lost its abilities
+The Tarrasque	bugs55: no attack trigger once it has lost its abilities
+The Unbeatable Squirrel Girl	bugs55: no attack trigger once it has lost its abilities
+The Wasp, Winsome Avenger	bugs55: no attack trigger once it has lost its abilities
+Thrakkus the Butcher	bugs55: no attack trigger once it has lost its abilities
+Thraximundar	bugs55: no attack trigger once it has lost its abilities
+Threefold Thunderhulk	bugs55: no attack trigger once it has lost its abilities
+Thundering Raiju	bugs55: no attack trigger once it has lost its abilities
+Tidus, Blitzball Star	bugs55: no attack trigger once it has lost its abilities
+Tifa, Martial Artist	bugs55: no attack trigger once it has lost its abilities
+Titans' Vanguard	bugs55: no attack trigger once it has lost its abilities
+Tributary Instructor	bugs55: no attack trigger once it has lost its abilities
+Triumphant Adventurer	bugs55: no attack trigger once it has lost its abilities
+Trygon Prime	bugs55: no attack trigger once it has lost its abilities
+Twenty-Toed Toad	bugs55: no attack trigger once it has lost its abilities
+Two-Headed Hellkite	bugs55: no attack trigger once it has lost its abilities
+Ty Lee, Artful Acrobat	bugs55: no attack trigger once it has lost its abilities
+Tyrant's Familiar	bugs55: no attack trigger once it has lost its abilities
+Ulamog's Crusher	bugs55: no attack trigger once it has lost its abilities
+Ulamog, the Ceaseless Hunger	bugs55: no attack trigger once it has lost its abilities
+Ulamog, the Defiler	bugs55: no attack trigger once it has lost its abilities
+Ulamog, the Infinite Gyre	bugs55: no attack trigger once it has lost its abilities
+Ureni of the Unwritten	bugs55: no attack trigger once it has lost its abilities
+Uro, Titan of Nature's Wrath	bugs55: no attack trigger once it has lost its abilities
+Vaevictis Asmadi, the Dire	bugs55: no attack trigger once it has lost its abilities
+Valley Rotcaller	bugs55: no attack trigger once it has lost its abilities
+Vampire Gourmand	bugs55: no attack trigger once it has lost its abilities
+Vedalken Humiliator	bugs55: no attack trigger once it has lost its abilities
+Vengeful Ancestor	bugs55: no attack trigger once it has lost its abilities
+Vengeful Villagers	bugs55: no attack trigger once it has lost its abilities
+Veteran Ice Climber	bugs55: no attack trigger once it has lost its abilities
+Vibranium Mining Mech	bugs55: no attack trigger once it has lost its abilities
+Vicious Conquistador	bugs55: no attack trigger once it has lost its abilities
+Vinebred Brawler	bugs55: no attack trigger once it has lost its abilities
+Wandering Musicians	bugs55: no attack trigger once it has lost its abilities
+Wargling	bugs55: no attack trigger once it has lost its abilities
+Wild Beastmaster	bugs55: no attack trigger once it has lost its abilities
+Wilderland Scrounger	bugs55: no attack trigger once it has lost its abilities
+Winter Soldier, Reborn Avenger	bugs55: no attack trigger once it has lost its abilities
+Wintermoor Commander	bugs55: no attack trigger once it has lost its abilities
+Wreck Remover	bugs55: no attack trigger once it has lost its abilities
+Wyleth, Soul of Steel	bugs55: no attack trigger once it has lost its abilities
+insect_1_1_black_flying	bugs55: no attack trigger once it has lost its abilities
+moloid	bugs55: no attack trigger once it has lost its abilities
+pest_bg_attack_life	bugs55: no attack trigger once it has lost its abilities
+redwing	bugs55: no attack trigger once it has lost its abilities
+Bloombrute	bugs55: a later event the same turn no longer puts a trigger on the stack
+Crossbones, Malicious Mercenary	bugs55: a later event the same turn no longer puts a trigger on the stack
+Deep Gnome Terramancer	bugs55: a later event the same turn no longer puts a trigger on the stack
+Donal, Herald of Wings	bugs55: a later event the same turn no longer puts a trigger on the stack
+Elvish Warmaster	bugs55: a later event the same turn no longer puts a trigger on the stack
+Fang, Fearless l'Cie	bugs55: a later event the same turn no longer puts a trigger on the stack
+Flying Octobot	bugs55: a later event the same turn no longer puts a trigger on the stack
+G'raha Tia	bugs55: a later event the same turn no longer puts a trigger on the stack
+Hologram Stalker	bugs55: a later event the same turn no longer puts a trigger on the stack
+Ingenious Smith	bugs55: a later event the same turn no longer puts a trigger on the stack
+Kwia Vigorbloom	bugs55: a later event the same turn no longer puts a trigger on the stack
+Mary Jane Watson	bugs55: a later event the same turn no longer puts a trigger on the stack
+Moon Girl and Devil Dinosaur	bugs55: a later event the same turn no longer puts a trigger on the stack
+Prudent Fateseer // Peer Review	bugs55: a later event the same turn no longer puts a trigger on the stack
+Saheeli, Consul of Oversight	bugs55: a later event the same turn no longer puts a trigger on the stack
+Sand Scout	bugs55: a later event the same turn no longer puts a trigger on the stack
+Sarah Jane Smith	bugs55: a later event the same turn no longer puts a trigger on the stack
+The Sixth Doctor	bugs55: a later event the same turn no longer puts a trigger on the stack
+Tolls of War	bugs55: a later event the same turn no longer puts a trigger on the stack
+Vash, Freelance Archaeologist	bugs55: a later event the same turn no longer puts a trigger on the stack
