@@ -4157,6 +4157,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core, costs2 (game/w4c_costs2.rs).
+    LaneW4cCosts2(crate::game::w4c_costs2::W4cCosts2Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -6398,6 +6400,18 @@ pub enum When {
     /// Lane O: "Whenever a goaded creature attacks" (Vengeful Ancestor), either player's: the
     /// attacker in `extra` (`Game::lpo_attacker_declared`).
     LpOGoadedCreatureAttacks,
+    /// Piece costs2: "Whenever you discard a [creature / land / noncreature, nonland] card"
+    /// (`Game::w4c_costs2_discarded`).
+    W4cCosts2YouDiscard(crate::game::w4c_costs2::W4cCosts2Card),
+    /// Piece costs2: "At the beginning of each player's first main phase"
+    /// (`Game::w4c_costs2_first_main`).
+    W4cCosts2EachFirstMainPhase,
+    /// Piece costs2: "Whenever your commander is put into the command zone from anywhere"
+    /// (`Game::w4c_costs2_to_command_zone`).
+    W4cCosts2YourCommanderToCommandZone,
+    /// Piece costs2: "Whenever you cast an instant or sorcery spell from your hand, if [this]
+    /// attacked this turn": the spell in `extra` (`Game::w4c_costs2_cast_from_hand`).
+    W4cCosts2InstantOrSorceryFromHandAfterAttacking,
     /// Lane O: "Whenever enchanted player is attacked" (Curse of Opulence), once per combat as
     /// attackers are declared (`Game::lpo_attacks_declared`).
     LpOEnchantedPlayerAttacked,

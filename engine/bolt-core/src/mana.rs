@@ -270,6 +270,25 @@ pub fn spent_colors(cost: &ManaCost, units: &[ManaSource]) -> u8 {
     0
 }
 
+/// Whether `units` could have paid `cost` making every color in `want` and none of the others in
+/// `among` (WUBRG bits; colors outside `among` don't matter).
+pub fn could_spend_only(cost: &ManaCost, units: &[ManaSource], among: u8, want: u8) -> bool {
+    let banned = among & !want;
+    let mut left = units.to_vec();
+    for u in &mut left {
+        let before = u.breadth();
+        for c in (0..5).filter(|c| banned >> c & 1 == 1) {
+            u.colors[c] = false;
+        }
+        if before > 0 && u.breadth() == 0 {
+            return false; // it makes nothing else
+        }
+    }
+    cost.twobrid_options()
+        .iter()
+        .any(|c| witnesses_fit(c, &left, want, 0))
+}
+
 /// Whether `units` pay `cost` with each color in `want` (from color `from` on) made by some unit:
 /// one of the cost's own pips of that color, else a generic or hybrid pip paid in that color.
 fn witnesses_fit(cost: &ManaCost, units: &[ManaSource], want: u8, from: usize) -> bool {
@@ -382,6 +401,25 @@ mod tests {
         let mut got = pay(&ManaCost::parse("{W}{U}").unwrap(), &[dual, plains]).unwrap();
         got.sort();
         assert_eq!(got, vec![0, 1]);
+    }
+
+    #[test]
+    fn could_spend_only_asks_for_exactly_those_colors() {
+        const RG: u8 = 0b11000;
+        let (forest, mountain) = (ManaSource::of(&[Green]), ManaSource::of(&[Red]));
+        let (dual, plains) = (ManaSource::of(&[Red, Green]), ManaSource::of(&[White]));
+        let ways = |units: &[ManaSource]| -> Vec<u8> {
+            let cost = ManaCost::parse("{2}{R/G}").unwrap();
+            (0..4u8)
+                .map(|m| m << 3)
+                .filter(|&m| could_spend_only(&cost, units, RG, m))
+                .collect()
+        };
+        assert_eq!(ways(&[mountain, plains, plains]), [0b01000]);
+        assert_eq!(ways(&[mountain, forest, plains]), [0b11000]);
+        assert_eq!(ways(&[dual, plains, plains]), [0b01000, 0b10000]);
+        assert_eq!(ways(&[dual, dual, plains]), [0b01000, 0b10000, 0b11000]);
+        assert_eq!(ways(&[dual, forest, plains]), [0b10000, 0b11000]);
     }
 
     #[test]

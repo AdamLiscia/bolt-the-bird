@@ -48,6 +48,8 @@ pub enum W3cDCond {
     YouControlYourCommander,
     /// You've cast a noncreature spell this turn (Traxos, Academy Guardian).
     YouCastNoncreatureThisTurn,
+    /// An opponent controls N or more lands (Avatar of Fury; piece costs2).
+    W4cCosts2OpponentControlsLands(u8),
 }
 
 /// "... for each ..." (see [`W3cDAmount::Per`]). "You" is the player casting the spell.
@@ -118,6 +120,9 @@ pub enum W3cDSpells {
     TargetsSource,
     /// Spells that target a permanent with this subtype the change's controller controls (Kopala).
     TargetsYour(&'static str),
+    /// Spells that target the change's controller or a permanent they control, while the change's
+    /// source has this mode chosen (Monastery Siege; piece costs2).
+    W4cCosts2TargetsYouOrYoursInMode(u8),
 }
 
 /// Whose spells a permanent's lane D cost change is about, from its controller's side.
@@ -298,6 +303,9 @@ fn w3cd_cost_colors(cost: &ManaCost) -> [bool; 5] {
 impl W3cDSpells {
     /// Whether a spell's being one of these depends on its targets.
     fn by_target(self) -> bool {
+        if let W3cDSpells::W4cCosts2TargetsYouOrYoursInMode(_) = self {
+            return true;
+        }
         matches!(self, W3cDSpells::TargetsSource | W3cDSpells::TargetsYour(_))
     }
 }
@@ -449,6 +457,9 @@ impl Game {
                     }
             }),
             W3cDCond::YouControlYourCommander => self.lpj_controls_commander(p),
+            W3cDCond::W4cCosts2OpponentControlsLands(n) => self
+                .opponents(p)
+                .any(|q| self.permanents(q).filter(|&x| self.types_of(x).land).count() >= n as usize),
         }
     }
 
@@ -625,6 +636,17 @@ impl Game {
                 let z = self.obj(source).zcc;
                 targets.contains(&Chosen::Object(source, z))
             }
+            W3cDSpells::W4cCosts2TargetsYouOrYoursInMode(mode) => {
+                let you = self.obj(source).controller;
+                self.obj(source).chosen_mode == Some(mode)
+                    && targets.iter().any(|t| match *t {
+                        Chosen::Object(x, _) => {
+                            let o = self.obj(x);
+                            o.zone == Zone::Battlefield && o.controller == you
+                        }
+                        Chosen::Player(q) => q == you,
+                    })
+            }
             W3cDSpells::TargetsYour(sub) => {
                 let you = self.obj(source).controller;
                 targets.iter().any(|t| match *t {
@@ -715,6 +737,10 @@ impl Game {
                     change.less = change.less.saturating_add(n);
                 }
             }
+        }
+        if self.w4c_costs2.on {
+            let n = self.w4c_costs2_less(p, c, spell.colors); // game/w4c_costs2.rs
+            change.less = change.less.saturating_add(n);
         }
         for t in self.w3cd_turn_changes(p) {
             if self.w3cd_is(p, &spell, t.spells, t.source, targets) {

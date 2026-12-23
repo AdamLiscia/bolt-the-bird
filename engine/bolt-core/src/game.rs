@@ -170,6 +170,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core: costs, colors spent and casting (game/w4c_costs2.rs).
+pub mod w4c_costs2;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -2675,6 +2677,9 @@ pub enum LpPbWhy {
     /// pool-grow round 13 (game/grow13.rs): `Pick` one of the cards on offer, `No` to stop, or
     /// `Mode(i)` of the options (a creature type, an amount of life); `G13State::pick`.
     G13Pick,
+    /// Push 4 core, costs2 (Firespout): which of red and green mana was spent: `Mode(m)`, bit 0 red,
+    /// bit 1 green (game/w4c_costs2.rs).
+    W4cCosts2RedGreenSpent,
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
@@ -3630,6 +3635,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core, costs2: game/w4c_costs2.rs. Untouched in games without its cards.
+    pub w4c_costs2: w4c_costs2::W4cCosts2State,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -4150,6 +4157,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4c_costs2: w4c_costs2::W4cCosts2State::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4362,6 +4370,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4c_costs2_note_def(def); // game/w4c_costs2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -7195,6 +7204,7 @@ impl Game {
     fn uncounterable(&self, id: ObjId) -> bool {
         self.def_of(id).uncounterable
             || (self.w3ce.on && self.w3ce_uncounterable()) // Lier (game/w3c_e.rs)
+            || (self.w4c_costs2.on && self.w4c_costs2_uncounterable(id)) // Taigam, Ojutai Master
             || self.obj(id).cast_uncounterable
             || self.statically_uncounterable(id)
             || self.uncounterable_this_turn(id)
@@ -9067,6 +9077,9 @@ impl Game {
         if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w3cf_entered(id); // squad (game/w3c_f.rs)
         }
+        if self.w4c_costs2.on && to == Zone::Command && from != Zone::Command {
+            self.w4c_costs2_to_command_zone(id); // Myth Unbound (game/w4c_costs2.rs)
+        }
         if from == Zone::Battlefield && to == Zone::Command {
             self.lpq_died_or_command(id, last_controller, false); // Reyhan (game/lp_q.rs)
         }
@@ -9218,6 +9231,9 @@ impl Game {
             self.fill_triggering(before, id);
             if self.w3cc.watch {
                 self.w3cc_discarded(id, owner); // game/w3c_c.rs
+            }
+            if self.w4c_costs2.on {
+                self.w4c_costs2_discarded(id, owner); // Bone Miser (game/w4c_costs2.rs)
             }
             self.fire_batched(owner, |w| w == When::YouDiscardOneOrMore);
             if self.grpc.on {
@@ -17538,6 +17554,9 @@ impl Game {
         }
         self.combat.as_mut().expect("in combat").attackers.push(c);
         self.attacked_this_turn[self.active] = true;
+        if self.w4c_costs2.on {
+            self.w4c_costs2_attacked(c); // Taigam (game/w4c_costs2.rs)
+        }
         if self.grpd.on {
             self.grpd12_attacked(c); // Faramir (game/gr_pd12.rs)
         }
@@ -20981,6 +21000,9 @@ impl Game {
                 for t in &mut self.triggered[before..] {
                     t.extra = Some(card); // Invocation of the Founders: "copy that spell"
                 }
+                if self.w4c_costs2.on {
+                    self.w4c_costs2_cast_from_hand(p, card); // Taigam (game/w4c_costs2.rs)
+                }
             }
             let earlier = self.instants_sorceries_cast[p];
             self.instants_sorceries_cast[p] += 1;
@@ -22117,6 +22139,8 @@ impl Game {
                         || self.def_of(source).zones.buyback_mana)
                 {
                     self.move_to(source, Zone::Hand); // buyback
+                } else if r.acts && self.w4c_costs2.on && self.w4c_costs2_rebounds(source) {
+                    // exiled: it gained rebound (game/w4c_costs2.rs)
                 } else if !self.exile_with_dream_counter(source) {
                     self.leave_stack(source, r.item.flashback);
                 }
@@ -22877,6 +22901,13 @@ impl Game {
                 .map(Action::Pick)
                 .collect(),
             Decision::ExileCreature => self.creatures(p).map(Action::Pick).collect(),
+            Decision::ChooseColor { card }
+                if self.w4c_costs2.on && self.w4c_costs2_first_color(*card).is_some() =>
+            {
+                // The second of two colors (game/w4c_costs2.rs).
+                let first = self.w4c_costs2_first_color(*card);
+                (0..5).filter(|&c| Some(c) != first).map(Action::Mode).collect()
+            }
             Decision::ChooseColor { card } => {
                 // The Thriving lands: "a color other than" their own.
                 let not = self.def_of(*card).thriving_color.map(|c| c as u8);
@@ -25427,6 +25458,9 @@ impl Game {
             return;
         }
         if let (Decision::ChooseColor { card }, Action::Mode(c)) = (&d, a) {
+            if self.w4c_costs2.on && self.w4c_costs2_color_chosen(p, *card, c) {
+                return; // the second of two colors comes next (game/w4c_costs2.rs)
+            }
             self.obj_mut(*card).chosen_color = Some(c);
             let then = self.lppd.enter_then.take(); // lane PD: asked before priority (game/lp_pd.rs)
             if self.end_turn {
@@ -37142,6 +37176,7 @@ impl Game {
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
             Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
+            Effect::LaneW4cCosts2(e) => self.w4c_costs2_effect(item, legal, e), // game/w4c_costs2.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -41285,6 +41320,9 @@ impl Game {
                 self.t8_rad_trigger(a); // rad counters (Nuclear Fallout)
                 self.fire(a, When::FirstMainPhaseYourTurn, None); // Black Market Connections
                 self.lpgu_first_main(); // Blinkmoth Urn (game/lp_gu.rs)
+                if self.w4c_costs2.on {
+                    self.w4c_costs2_first_main(); // Magus of the Vineyard (game/w4c_costs2.rs)
+                }
                 match self.paradigm_offer(a, Vec::new()) {
                     Some(d) => self.ask(a, d),
                     None => self.give_priority(a),
