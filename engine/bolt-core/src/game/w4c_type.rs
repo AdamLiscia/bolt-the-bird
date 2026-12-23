@@ -76,6 +76,8 @@ pub struct W4cTypeChange {
     /// `Fixed` or `LandsYouControl`: the rest are worked out as the effect resolves.
     pub base_pt: Option<W4cPt>,
     pub keywords: Keywords,
+    /// It ends as this player's next turn begins (with `TypeChange::turn` `u32::MAX`).
+    pub until_turn_of: Option<u8>,
 }
 
 /// A continuous effect of a permanent. The card also needs a (neutral) `Static`, which is what
@@ -109,6 +111,12 @@ pub enum W4cTypeOf {
     /// Nonland permanents you control, permanent spells you control, and nonland permanent cards you
     /// own that aren't on the battlefield.
     YourNonlandsAnywhere,
+    /// Creatures that aren't of this type, anyone's ("Non-Archon creatures").
+    CreaturesWithout(&'static str),
+    /// Other creatures you control.
+    OtherYourCreatures,
+    /// Creatures you control with +1/+1 counters on them.
+    YourCreaturesWithPlusCounters,
 }
 
 /// What a [`W4cTypeStatic`] does.
@@ -123,6 +131,9 @@ pub enum W4cTypeDoes {
     SlumberingLand,
     /// It's a Treasure artifact with that ability, and loses all other abilities, with `Attached`.
     Treasure,
+    /// It's a colorless Clue artifact with that ability, and loses all other abilities, with
+    /// `Attached`.
+    Clue,
     LoseKeywords(Keywords),
     /// They are the source's chosen creature type in addition.
     ChosenCreatureType,
@@ -145,6 +156,10 @@ pub enum W4cTypeWho {
     CreaturesOfPlayer(u8),
     /// Each other permanent you control with this subtype.
     OtherYours(&'static str),
+    /// Each creature your opponents control.
+    OpponentsCreatures,
+    /// Each unblocked creature, anyone's.
+    UnblockedCreatures,
 }
 
 /// Lane type's effects ([`Effect::LaneW4cType`]).
@@ -156,6 +171,8 @@ pub enum W4cTypeEffect {
         how: W4cBecome,
         for_good: bool,
     },
+    /// "Until your next turn, [these] become ...".
+    BecomeUntilYourNextTurn { who: W4cTypeWho, how: W4cBecome },
     /// "Return target ... card to the battlefield [under your control]. It's a ...": it enters as that
     /// already (CR 611.2e).
     ReturnAs { slot: u8, how: W4cBecome },
@@ -228,7 +245,9 @@ struct Reshape {
     slumbering: bool,
     /// Its land types are these basic ones, in WUBRG order (CR 305.7).
     basic: Option<[bool; 5]>,
+    /// It's a Treasure artifact, or with `clue` a Clue one, and nothing else.
     treasure: bool,
+    clue: bool,
     /// An artifact in addition.
     artifact: bool,
 }
@@ -418,7 +437,12 @@ const STARS: [&str; 61] = [
 
 /// Cards and a token (Minn's) that get +1/+0 "for each other" of their own kind, and are defined with
 /// one power less than printed and +1/+0 for each of that kind, themselves included.
-const COUNT_THEMSELVES: [&str; 3] = ["Persistent Marshstalker", "Rat Colony", "Illusion"];
+const COUNT_THEMSELVES: [&str; 4] = [
+    "Boneclub Berserker",
+    "Persistent Marshstalker",
+    "Rat Colony",
+    "Illusion",
+];
 
 /// `given` as `r` makes it. `printed` is the card's own definition: what `given` has beyond it was
 /// given to it by something else, which a basic land type doesn't take away (CR 305.7).
@@ -474,7 +498,7 @@ fn reshaped(given: &CardDef, printed: &CardDef, r: Reshape) -> CardDef {
     if r.treasure {
         // It loses its abilities in layer 6: what they do from layer 4 on goes on (CR 613.6).
         let own = d.mana_ext.w4c_type.statics.iter().copied();
-        let own = own.filter(|s| !matches!(s.does, W4cTypeDoes::LoseKeywords(_)));
+        let own = own.filter(|s| !matches!(s.does, W4cTypeDoes::LoseKeywords(_)) && !only_base_pt(s.does));
         e.mana_ext.w4c_type.statics = own.collect();
         e.nonbasic_lands_are_mountains = d.nonbasic_lands_are_mountains;
         e.lands_are_swamps = d.lands_are_swamps;
@@ -496,6 +520,12 @@ fn reshaped(given: &CardDef, printed: &CardDef, r: Reshape) -> CardDef {
         e.mana = Some(ManaSource::of(&crate::Color::ALL));
         e.sac_for_mana = true;
     }
+    if r.clue {
+        e.subtypes = vec!["Clue".to_string()];
+        e.colors = [false; 5];
+        (e.mana, e.sac_for_mana) = (None, false);
+        e.activated.push(w4c_last2::clue_ability()); // the last one
+    }
     e
 }
 
@@ -515,6 +545,17 @@ const NOTHING_STATIC: Static = Static {
     set_colors: None,
     becomes_land: false,
 };
+
+/// Whether it sets base power and toughness and does nothing in layers 4 and 5: its source has already
+/// lost it, where it loses its abilities (CR 613.6).
+fn only_base_pt(does: W4cTypeDoes) -> bool {
+    matches!(does, W4cTypeDoes::Become(h) if h == W4cBecome { base_pt: h.base_pt, ..W4cBecome::default() })
+}
+
+/// It makes what it's attached to an artifact of one kind and nothing else.
+fn one_artifact(does: W4cTypeDoes) -> bool {
+    matches!(does, W4cTypeDoes::Treasure | W4cTypeDoes::Clue)
+}
 
 impl Game {
     // ------------------------------------------------------------------ timestamps
@@ -600,11 +641,17 @@ impl Game {
             gives |= matches!(s.does, W4cTypeDoes::Become(_) | W4cTypeDoes::ChosenCreatureType);
             forms |= matches!(
                 s.does,
-                W4cTypeDoes::BasicLand(_) | W4cTypeDoes::SlumberingLand | W4cTypeDoes::Treasure
+                W4cTypeDoes::BasicLand(_)
+                    | W4cTypeDoes::SlumberingLand
+                    | W4cTypeDoes::Treasure
+                    | W4cTypeDoes::Clue
             ) || matches!(
                 s.of,
-                W4cTypeOf::YourCreaturesAnywhere | W4cTypeOf::YourNonlandsAnywhere
-            ) || s.of == W4cTypeOf::YourLandsAnywhere;
+                W4cTypeOf::YourCreaturesAnywhere
+                    | W4cTypeOf::YourNonlandsAnywhere
+                    | W4cTypeOf::YourCreaturesWithPlusCounters
+                    | W4cTypeOf::YourLandsAnywhere
+            );
         }
         self.w4ty.on |= any;
         self.w4ty.statics |= any;
@@ -648,6 +695,16 @@ impl Game {
 
     /// The `Become` effects that apply to `id`, whose types are `t`, with their stamps.
     fn w4ty_becomes(&self, id: ObjId, t: Types) -> Vec<(u32, W4cBecome)> {
+        self.w4ty_becomes_where(id, t, |_| true)
+    }
+
+    /// Those of them that `wanted` is true of, asked before whether they apply.
+    fn w4ty_becomes_where(
+        &self,
+        id: ObjId,
+        t: Types,
+        wanted: impl Fn(&W4cBecome) -> bool,
+    ) -> Vec<(u32, W4cBecome)> {
         let mut v = Vec::new();
         if !self.w4ty.gives || self.obj(id).zone != Zone::Battlefield {
             return v;
@@ -656,7 +713,7 @@ impl Game {
             let W4cTypeDoes::Become(how) = g.effect.does else {
                 continue;
             };
-            if self.w4ty_applies(&g, id, t) {
+            if wanted(&how) && self.w4ty_applies(&g, id, t) {
                 v.push((g.stamp, how));
             }
         }
@@ -685,8 +742,11 @@ impl Game {
             }
             W4cTypeOf::YourCreaturesAnywhere => yours && t.creature,
             W4cTypeOf::YourNonlandsAnywhere => yours && !t.land,
+            W4cTypeOf::CreaturesWithout(s) => t.creature && !self.has_subtype(id, s),
+            W4cTypeOf::OtherYourCreatures => g.id != id && yours && t.creature,
+            W4cTypeOf::YourCreaturesWithPlusCounters => yours && t.creature && o.counters > 0,
         };
-        applies && self.w4ty_enough(g)
+        applies && self.w4ty_enough(g) && !(only_base_pt(g.effect.does) && self.lost_abilities(g.id))
     }
 
     /// The creature type the source of `g` gives, if it gives a chosen one.
@@ -706,6 +766,9 @@ impl Game {
     pub(super) fn w4ty_enchants(&self, aura: ObjId, t: Types) -> bool {
         let d = self.def_of(aura);
         let nonland = d.spell.as_ref().and_then(|s| s.targets.first());
+        if self.last2_enchants_clue(aura) {
+            return true; // In Too Deep
+        }
         d.aura
             && !t.land
             && nonland.is_some_and(|f| f.nonland_permanents)
@@ -739,7 +802,7 @@ impl Game {
         for g in self.w4ty_effects() {
             let only = match g.effect.does {
                 W4cTypeDoes::LoseKeywords(k) => Some(k),
-                W4cTypeDoes::Treasure => None,
+                W4cTypeDoes::Treasure | W4cTypeDoes::Clue => None,
                 _ => continue,
             };
             let Some((id, zcc)) = g.attached_to else {
@@ -923,8 +986,30 @@ impl Game {
     /// Whether activated ability `n` of `id` is one it has lost.
     pub(super) fn w4ty_lost_activated(&self, id: ObjId, n: usize) -> bool {
         self.w4ty_form(id).is_some_and(|f| {
-            f.reshape.treasure || (f.reshape.basic.is_some() && n < self.w4ty_printed(id).activated.len())
+            // A Clue's own ability is its last.
+            (f.reshape.treasure && !(f.reshape.clue && n + 1 == f.def.activated.len()))
+                || (f.reshape.basic.is_some() && n < self.w4ty_printed(id).activated.len())
         })
+    }
+
+    /// Whether activated ability `n` of `id` is the one a Clue form gave it, and nothing newer has
+    /// taken it: what lost its abilities before still gets this one (CR 613.7).
+    pub(super) fn w4ty_clue_ability(&self, id: ObjId, n: usize) -> bool {
+        self.w4ty_form(id)
+            .is_some_and(|f| f.reshape.clue && n + 1 == f.def.activated.len())
+            && self
+                .w4ty_one_artifact(id)
+                .is_some_and(|(at, _)| !self.w4ty_lost_after(id, at))
+    }
+
+    /// The stamp of the newest effect that makes `id` an artifact of one kind, and whether that's a
+    /// Clue.
+    fn w4ty_one_artifact(&self, id: ObjId) -> Option<(u32, bool)> {
+        let here = Some((id, self.obj(id).zcc));
+        self.w4ty_effects()
+            .filter(|g| one_artifact(g.effect.does) && g.attached_to == here)
+            .map(|g| (g.stamp, g.effect.does == W4cTypeDoes::Clue))
+            .max()
     }
 
     /// The definition of `id`'s card, before anyone's changes.
@@ -1009,9 +1094,10 @@ impl Game {
                 slumbering: slumbers(self, x),
                 ..Reshape::default()
             };
-            r.treasure = effects.iter().any(|g| {
-                g.effect.does == W4cTypeDoes::Treasure && g.attached_to == Some((x, self.obj(x).zcc))
-            });
+            if effects.iter().any(|g| one_artifact(g.effect.does)) {
+                let newest = self.w4ty_one_artifact(x);
+                (r.treasure, r.clue) = (newest.is_some(), newest.is_some_and(|n| n.1));
+            }
             // It's entering with counters or not yet a land: the land-changers don't apply before
             // it has them (CR 614.12).
             let settled = !(entering && r.slumbering);
@@ -1201,31 +1287,14 @@ impl Game {
         self.w4ty_tick();
         match e {
             W4cTypeEffect::Become { who, how, for_good } => {
-                let ids: Vec<ObjId> = match who {
-                    W4cTypeWho::Slot(n) => Game::slot_object(item, legal, n).into_iter().collect(),
-                    W4cTypeWho::Source => {
-                        let same = item.source_zcc.is_none_or(|z| z == self.obj(item.source).zcc);
-                        same.then_some(item.source).into_iter().collect()
-                    }
-                    W4cTypeWho::CreaturesOfPlayer(n) => self
-                        .players_for(item, legal, Who::TargetPlayer(n))
-                        .into_iter()
-                        .flat_map(|p| self.creatures(p))
-                        .collect(),
-                    W4cTypeWho::OtherYours(sub) => self
-                        .permanents(item.controller)
-                        .filter(|&x| x != item.source && self.has_subtype(x, sub))
-                        .collect(),
-                };
                 let change = self.w4ty_change(item, how, for_good);
-                for &id in &ids {
-                    if self.obj(id).zone == Zone::Battlefield {
-                        if how.lose_abilities {
-                            self.w4ty_lose(id, change.turn, change.w4c_type.stamp);
-                        }
-                        self.add_type_change(id, change);
-                    }
-                }
+                self.w4ty_become(item, legal, who, how, change);
+            }
+            W4cTypeEffect::BecomeUntilYourNextTurn { who, how } => {
+                self.last2.until_turn = true;
+                let mut change = self.w4ty_change(item, how, true);
+                change.w4c_type.until_turn_of = Some(item.controller as u8);
+                self.w4ty_become(item, legal, who, how, change);
             }
             W4cTypeEffect::ReturnAs { slot, how } => {
                 let Some(id) = Game::slot_object(item, legal, slot) else {
@@ -1289,6 +1358,46 @@ impl Game {
         }
     }
 
+    /// `change`, made of `how`, on each of `who`: a group is the ones there now (CR 611.2c).
+    fn w4ty_become(
+        &mut self,
+        item: &StackItem,
+        legal: &[bool],
+        who: W4cTypeWho,
+        how: W4cBecome,
+        change: TypeChange,
+    ) {
+        let ids: Vec<ObjId> = match who {
+            W4cTypeWho::Slot(n) => Game::slot_object(item, legal, n).into_iter().collect(),
+            W4cTypeWho::Source => {
+                let same = item.source_zcc.is_none_or(|z| z == self.obj(item.source).zcc);
+                same.then_some(item.source).into_iter().collect()
+            }
+            W4cTypeWho::CreaturesOfPlayer(n) => self
+                .players_for(item, legal, Who::TargetPlayer(n))
+                .into_iter()
+                .flat_map(|p| self.creatures(p))
+                .collect(),
+            W4cTypeWho::OtherYours(sub) => self
+                .permanents(item.controller)
+                .filter(|&x| x != item.source && self.has_subtype(x, sub))
+                .collect(),
+            W4cTypeWho::OpponentsCreatures => self
+                .opponents(item.controller)
+                .flat_map(|q| self.creatures(q))
+                .collect(),
+            W4cTypeWho::UnblockedCreatures => self.last2_unblocked(),
+        };
+        for &id in &ids {
+            if self.obj(id).zone == Zone::Battlefield {
+                if how.lose_abilities {
+                    self.w4ty_lose(id, change.turn, change.w4c_type.stamp);
+                }
+                self.add_type_change(id, change);
+            }
+        }
+    }
+
     /// `how` as a type change made now: amounts are worked out once (CR 608.2h, 611.2d).
     fn w4ty_change(&mut self, item: &StackItem, how: W4cBecome, for_good: bool) -> TypeChange {
         let base_pt = how.base_pt.map(|pt| match pt {
@@ -1332,6 +1441,7 @@ impl Game {
                 add_colors: how.add_colors,
                 base_pt,
                 keywords: how.keywords,
+                until_turn_of: None,
             },
             ..TypeChange::default()
         }
@@ -1418,7 +1528,7 @@ impl Game {
             // The older effects that made it a creature are gone with its other types (CR 613.7).
             let at = self
                 .w4ty_effects()
-                .filter(|g| g.effect.does == W4cTypeDoes::Treasure)
+                .filter(|g| one_artifact(g.effect.does))
                 .filter(|g| g.attached_to == Some((id, self.obj(id).zcc)))
                 .map(|g| g.stamp)
                 .max()
@@ -1431,7 +1541,9 @@ impl Game {
                 || self.bello_animates(id);
         }
         if self.w4ty.gives {
-            let how = self.w4ty_becomes(id, t);
+            // Only those that give a card type: one for "non-Archon creatures" asks for the creature
+            // types, which may ask for the card types.
+            let how = self.w4ty_becomes_where(id, t, |h| h.creature || h.artifact);
             if !t.creature {
                 // A god's or an impending creature's own "isn't a creature" is as old as it is: a
                 // newer effect makes it one, an older one doesn't (CR 613.7).
@@ -1468,7 +1580,7 @@ impl Game {
         if self.w4ty.forms_on {
             if let Some(f) = self.w4ty_form(id) {
                 if f.reshape.treasure && !is_creature_type(s) {
-                    return Some(s == "Treasure");
+                    return Some(s == if f.reshape.clue { "Clue" } else { "Treasure" });
                 }
                 if let Some(basic) = f.reshape.basic {
                     if let Some(i) = LAND_TYPES.iter().position(|&t| t == s) {
@@ -1526,7 +1638,7 @@ impl Game {
         }
         if self.w4ty.statics {
             for g in self.w4ty_effects() {
-                if g.effect.does == W4cTypeDoes::Treasure && g.attached_to == Some((id, o.zcc)) {
+                if one_artifact(g.effect.does) && g.attached_to == Some((id, o.zcc)) {
                     take(g.stamp, None, true);
                 }
                 // Curse of Conformity.
@@ -1680,7 +1792,12 @@ impl Game {
         }
         let colored =
             |c: &TypeChange| c.w4c_type.mine && (c.colors.is_some() || c.w4c_type.add_colors != [false; 5]);
-        if !self.type_changes(id).any(colored) {
+        let clue = if self.w4ty.forms_on && self.w4ty_form(id).is_some_and(|f| f.reshape.clue) {
+            self.w4ty_one_artifact(id)
+        } else {
+            None
+        };
+        if clue.is_none() && !self.type_changes(id).any(colored) {
             return None;
         }
         // The newest effect that sets its colors.
@@ -1690,6 +1807,9 @@ impl Game {
                 set = Some((at, c));
             }
         };
+        if let Some((at, _)) = clue {
+            take(at, [false; 5]); // "a colorless Clue artifact"
+        }
         for c in self.type_changes(id) {
             if let Some(colors) = c.colors {
                 take(Game::change_stamp(c), colors);
@@ -2029,7 +2149,12 @@ impl Game {
                 };
                 s.scope == Scope::This && kind.is_some_and(|k| self.has_base_subtype(id, k))
             });
-            return (i32::from(counted), 0);
+            // As much for itself as for each other one (Boneclub Berserker: 2).
+            let each = |s: &&Static| {
+                s.scope == Scope::This && matches!(s.scale, Some(Scale::PerYouControlSubtype(_)))
+            };
+            let each = d.statics.iter().find(each).map_or(0, |s| s.power);
+            return (if counted { each } else { 0 }, 0);
         }
         let p = self.obj(id).controller;
         let mut both = 0;

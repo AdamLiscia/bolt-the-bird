@@ -253,6 +253,7 @@ impl Game {
             || self.eot_creature(id).is_some()
             || self.attached_base_pt(id).is_some()
             || self.bello_animates(id)
+            || (self.w4ty.on && self.w4ty_base(id).is_some())
             || (self.lppd.godhead && self.lppd_base_one_one(id))
             || (self.grpc.on && self.grpc_base_pt(id).is_some())
             || (self.lppb.g13.gallery_seen && self.g13_gallery_pt(id).is_some());

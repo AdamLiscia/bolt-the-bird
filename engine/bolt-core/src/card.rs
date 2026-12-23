@@ -2036,6 +2036,8 @@ pub struct ManaExt {
     pub w4c_scope: crate::game::w4c_scope::W4cScopeExt,
     /// Push 4 core, lane type: continuous type changes (game/w4c_type.rs).
     pub w4c_type: crate::game::w4c_type::W4cTypeExt,
+    /// Push 4, lane last2: rules for a creature type you control (game/w4c_last2.rs).
+    pub w4c_last2: Option<&'static crate::game::w4c_last2::W4cLast2Ext>,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana
