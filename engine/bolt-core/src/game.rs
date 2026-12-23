@@ -12725,6 +12725,9 @@ impl Game {
                 .collect();
         }
         if from_graveyard && def.modes.is_empty() {
+            if let Some(v) = self.w4bugs_flashback_costs(p, c) {
+                return v; // its additional cost is paid too (game/w4c_bugs.rs)
+            }
             // Dread Return: "Flashback—Sacrifice three creatures" needs that many to sacrifice.
             let victims = self.creatures(p).filter(|&x| !self.cant_be_sacrificed(x)).count();
             if (def.flashback_sacrifice as usize) > victims {
@@ -18722,8 +18725,10 @@ impl Game {
                     self.ask(p, Decision::ChooseCreatureType { card: c, options });
                 }
             }
-            (Pending::Priority(p), Action::Cast(c)) if self.discard_cards_cost(c) > 0 => {
-                let need = self.discard_cards_cost(c);
+            (Pending::Priority(p), Action::Cast(c) | Action::CastFlashback(c))
+                if self.discard_cards_cost(p, c) > 0 =>
+            {
+                let need = self.discard_cards_cost(p, c);
                 let d = Decision::DiscardCardsForCost {
                     card: c,
                     chosen: Vec::new(),
@@ -18732,8 +18737,8 @@ impl Game {
                 };
                 self.ask(p, d);
             }
-            (Pending::Priority(p), Action::CastKicked(c)) if self.discard_cards_cost(c) > 0 => {
-                let need = self.discard_cards_cost(c);
+            (Pending::Priority(p), Action::CastKicked(c)) if self.discard_cards_cost(p, c) > 0 => {
+                let need = self.discard_cards_cost(p, c);
                 let d = Decision::DiscardCardsForCost {
                     card: c,
                     chosen: Vec::new(),
@@ -18930,6 +18935,7 @@ impl Game {
                     && self.def_of(c).extra_cost.is_none();
                 let mut mode = CastMode {
                     alt: energy,
+                    flashback: self.w4bugs_flashback_pays(p, c),
                     ..CastMode::with(x)
                 };
                 if self.def_of(c).mana_ext.blight_chooses_last_mode {
@@ -20524,9 +20530,11 @@ impl Game {
         }
         // March of Swirling Mist (game/lp_c.rs): the blue cards exiled as its additional cost.
         self.lpc_exile_chosen_blue(card);
+        // Harmonize names a creature to tap; flashback, the choice for the additional cost.
+        let harmonizes = item.flashback && (self.def_of(card).harmonize || self.obj(card).harmonize_eot);
         // Feed the Cycle: foraged by exiling the named graveyard card and two more.
         let foraged = matches!(self.def_of(card).extra_cost, Some(ExtraCost::ForageOrPay(_)))
-            && !item.flashback
+            && !harmonizes
             && item.extra.is_some_and(|x| self.obj(x).zone == Zone::Graveyard);
         if let (true, Some(x)) = (foraged, item.extra) {
             self.move_to(x, Zone::Exile);
@@ -20542,14 +20550,14 @@ impl Game {
         );
         // Blight N: N -1/-1 counters on the named creature instead of sacrificing it.
         let blight = match self.def_of(card).extra_cost {
-            Some(ExtraCost::BlightOrPay(n, _)) if !item.flashback => Some(n),
+            Some(ExtraCost::BlightOrPay(n, _)) if !harmonizes => Some(n),
             // A modal one with flashback names the creature too (CR 118.9d).
             Some(ExtraCost::BlightOrPay(n, _)) if item.mode.is_some() => Some(n),
             _ => None,
         };
         // Bitter Triumph: cast without naming a card, it pays the life.
         let triumph = match &self.def_of(card).extra_cost {
-            Some(ExtraCost::DiscardOrPayLife(n)) if item.extra.is_none() && !item.flashback => *n,
+            Some(ExtraCost::DiscardOrPayLife(n)) if item.extra.is_none() && !harmonizes => *n,
             _ => 0,
         };
         if triumph > 0 {
@@ -20568,14 +20576,14 @@ impl Game {
             self.def_of(card).extra_cost,
             Some(ExtraCost::GrPdKickerTapVampire)
         );
-        if let (true, Some(x), false) = (tapped, item.extra, item.flashback) {
+        if let (true, Some(x), false) = (tapped, item.extra, harmonizes) {
             if self.obj(x).zone == Zone::Battlefield {
                 self.become_tapped(x);
             }
         }
         let revealed = revealed || tapped;
         // Champions of the Perfect: the beheld Elf is exiled, not sacrificed (game/lp_pa.rs).
-        let revealed = revealed || self.lppa_behold_exile(card, item.extra.filter(|_| !item.flashback));
+        let revealed = revealed || self.lppa_behold_exile(card, item.extra.filter(|_| !harmonizes));
         if let Some(x) = item
             .extra
             .filter(|_| energy_by.is_none() && !foraged && !revealed)
@@ -21219,9 +21227,13 @@ impl Game {
     }
 
     /// How many cards `c`'s "discard N cards" additional cost asks for, from the hand (0: none).
-    fn discard_cards_cost(&self, c: ObjId) -> u8 {
+    fn discard_cards_cost(&self, p: PlayerId, c: ObjId) -> u8 {
         match self.def_of(c).extra_cost {
-            Some(ExtraCost::DiscardCards(n)) if self.obj(c).zone == Zone::Hand => n,
+            Some(ExtraCost::DiscardCards(n))
+                if self.obj(c).zone == Zone::Hand || self.w4bugs_flashback_pays(p, c) =>
+            {
+                n
+            }
             _ => 0,
         }
     }
@@ -25034,6 +25046,7 @@ impl Game {
                             card,
                             CastMode {
                                 kicked,
+                                flashback: self.w4bugs_flashback_pays(p, card),
                                 ..CastMode::default()
                             },
                         );

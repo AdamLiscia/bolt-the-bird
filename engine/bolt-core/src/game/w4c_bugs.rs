@@ -433,4 +433,37 @@ impl Game {
             c.blocks.retain(|b| b.0 != x && b.1 != x);
         }
     }
+
+    /// Whether the nonmodal card `c` in a graveyard would be cast with flashback (or The Great Work)
+    /// and has an additional cost, which is paid as well (CR 118.8, 702.34a). Harmonize is left out:
+    /// its action already names the creature it taps.
+    pub(super) fn w4bugs_flashback_pays(&self, p: PlayerId, c: ObjId) -> bool {
+        let (d, o) = (self.def_of(c), self.obj(c));
+        o.zone == Zone::Graveyard
+            && d.modes.is_empty()
+            && d.extra_cost.is_some()
+            && d.cost.x == 0
+            && !d.zones.sacrifice_any_number_for_copies
+            && !(d.harmonize || o.harmonize_eot)
+            && (d.flashback.is_some() || o.flashback_eot || self.casts_from_any_graveyard(p, c))
+            && !self.graveyard_cast_permitted(p, c, self.spells_cast[p] == 0)
+    }
+
+    /// The ways to cast `c` with flashback that pay its additional cost: those from hand.
+    pub(super) fn w4bugs_flashback_costs(&self, p: PlayerId, c: ObjId) -> Option<Vec<(Action, CastMode)>> {
+        if !self.w4bugs_flashback_pays(p, c) {
+            return None;
+        }
+        let with_flashback = |(a, m): (Action, CastMode)| {
+            let a = match a {
+                Action::Cast(_) => Action::CastFlashback(c),
+                Action::CastWith(..) => a,
+                _ => return None,
+            };
+            let flashback = true;
+            Some((a, CastMode { flashback, ..m }))
+        };
+        let ways = self.cast_modes_base(p, c, false);
+        Some(ways.into_iter().filter_map(with_flashback).collect())
+    }
 }
