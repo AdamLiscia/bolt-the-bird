@@ -730,6 +730,7 @@ impl Game {
             LpPaEffect::RemoveTimeCounterSelf => {
                 if self.obj(src).zone == Zone::Battlefield && self.obj(src).time_counters > 0 {
                     self.obj_mut(src).time_counters -= 1;
+                    self.w4c_suspend_removed(src, 1, false); // game/w4c_suspend.rs
                 }
             }
             LpPaEffect::TokenTapped(def) => {
@@ -2125,6 +2126,7 @@ impl Game {
         let n = self.vorinclex_scale(controller, n).clamp(0, 255) as u8;
         self.obj_mut(id).time_counters = n;
         self.counters_placed(controller, n as i32);
+        self.w4c_suspend_put(id, n as i32, controller); // game/w4c_suspend.rs
         let zcc = self.obj(id).zcc;
         let live: Vec<(ObjId, u32)> = self
             .lppa

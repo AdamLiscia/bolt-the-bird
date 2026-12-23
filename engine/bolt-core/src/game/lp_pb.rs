@@ -1220,6 +1220,7 @@ impl Game {
                 }
                 LpPbWhy::G5Pick => self.g5_decide(source, player, a),
                 LpPbWhy::G13Pick => self.g13_decide(a), // game/grow13.rs
+                LpPbWhy::W4cSuspend(k) => self.w4c_suspend_decide(player, k, a), // game/w4c_suspend.rs
                 LpPbWhy::GrowCounterOnto => {
                     if let Action::Pick(c) = a {
                         self.grow_counter_onto(c);
@@ -1361,6 +1362,7 @@ impl Game {
                 LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
+                LpPbWhy::W4cSuspend(k) => self.w4c_suspend_legal(*player, *k), // game/w4c_suspend.rs
                 LpPbWhy::GrowTalentReturn => self
                     .grow_talent_creature_cards(*player)
                     .into_iter()
@@ -1780,7 +1782,8 @@ impl Game {
     /// or battles) while `q` controls one (CR 508.1c).
     #[inline]
     pub(super) fn lppb_attack_you_full(&self, q: PlayerId) -> bool {
-        self.lppb.crawl_seen && self.lppb_attack_you_full_scan(q)
+        (self.lppb.crawl_seen && self.lppb_attack_you_full_scan(q))
+            || (self.w4csuspend.on && self.w4c_suspend_attack_you_full(q)) // game/w4c_suspend.rs
     }
 
     fn lppb_attack_you_full_scan(&self, q: PlayerId) -> bool {

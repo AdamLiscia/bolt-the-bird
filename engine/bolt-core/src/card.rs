@@ -1972,6 +1972,8 @@ pub struct ManaExt {
     pub your_fliers_targeted_tax: u8,
     /// Push 4, lane casting: game/w4c_casting.rs.
     pub w4c_casting: crate::game::w4c_casting::W4cCastingExt,
+    /// Push 4, lane suspend: game/w4c_suspend.rs.
+    pub w4c_suspend: crate::game::w4c_suspend::W4cSuspendExt,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

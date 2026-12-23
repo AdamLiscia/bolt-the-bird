@@ -94,6 +94,9 @@ pub use game::w4c_casting::{
     W4cCastingEffect, W4cCastingExt, W4cCastingFlash, W4cCastingIf, W4cCastingLoss, W4cCastingSpells,
     W4cCastingWhile,
 };
+pub use game::w4c_suspend::{
+    W4cSuspendAsk, W4cSuspendEffect, W4cSuspendExt, W4cSuspendIf, W4cSuspendTrigger, W4cSuspendWho,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

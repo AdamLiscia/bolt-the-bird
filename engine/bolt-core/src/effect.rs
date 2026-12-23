@@ -4148,6 +4148,8 @@ pub enum Effect {
     },
     /// Push 4, lane casting: game/w4c_casting.rs.
     LaneW4cCasting(crate::game::w4c_casting::W4cCastingEffect),
+    /// Push 4, lane suspend: game/w4c_suspend.rs.
+    LaneW4cSuspend(crate::game::w4c_suspend::W4cSuspendEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5196,6 +5198,8 @@ pub enum Pick {
     LpPbHistoric,
     /// pool-grow round 4 (Ureni of the Unwritten): a creature card with this subtype.
     LpPaSubtypeCreature(&'static str),
+    /// Lane suspend: a nonland permanent card with mana value at most this (Wilfred Mott).
+    W4cSuspendNonlandPermanentMvAtMost(u32),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5490,6 +5494,8 @@ pub enum Condition {
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
     /// Push 4, lane casting: game/w4c_casting.rs.
     W4cCasting(crate::game::w4c_casting::W4cCastingIf),
+    /// Push 4, lane suspend: game/w4c_suspend.rs.
+    W4cSuspend(crate::game::w4c_suspend::W4cSuspendIf),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
