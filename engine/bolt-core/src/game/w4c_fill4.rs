@@ -80,7 +80,8 @@ impl W4cFill4Ask {
 #[derive(Clone, Debug)]
 struct W4cFill4Tapped {
     land: ObjId,
-    /// What the waiting triggers have as their amount until the colors are known: below zero.
+    /// What its waiting triggers (`Game::w4c_fill4_taps`) have as their amount until the colors are
+    /// known: below zero.
     key: i32,
     /// Its mana, in [`W4cFill4Paid::units`].
     units: Vec<usize>,
@@ -548,6 +549,19 @@ impl Game {
         }
     }
 
+    /// Whether the waiting trigger is a "whenever fortified land is tapped for mana" ability: no other's
+    /// amount is a [`W4cFill4Tapped::key`], whatever it is.
+    fn w4c_fill4_taps(&self, t: &StackItem) -> bool {
+        let StackKind::Trigger(n) = t.kind else {
+            return false;
+        };
+        let on = When::W4cFill4(W4cFill4When::FortifiedLandTappedForMana);
+        self.def_of(t.source)
+            .triggers
+            .get(n)
+            .is_some_and(|x| x.when == on)
+    }
+
     /// The first unsettled land's mana had these colors: its triggers can go on the stack.
     fn w4c_fill4_settle(&mut self, bits: u8, units: Vec<ManaSource>) {
         let paid = &mut self.w4cf4.paid[0];
@@ -568,9 +582,10 @@ impl Game {
         if self.w4cf4.paid[0].lands.is_empty() {
             self.w4cf4.paid.remove(0);
         }
-        for t in self.triggered.iter_mut().filter(|t| t.amount == land.key) {
-            if matches!(t.kind, StackKind::Trigger(_)) {
-                t.amount = bits as i32;
+        for i in 0..self.triggered.len() {
+            let t = &self.triggered[i];
+            if t.amount == land.key && self.w4c_fill4_taps(t) {
+                self.triggered[i].amount = bits as i32;
             }
         }
     }
