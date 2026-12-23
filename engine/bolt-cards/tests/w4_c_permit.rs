@@ -416,22 +416,36 @@ fn emet_selch_casts_from_the_graveyard_once_each_turn_for_less() {
         // Once each turn.
         let second = graveyard(&mut g, 0, "Divination");
         let shock = hand(&mut g, 0, "Shock");
-        cast_with(&mut g, shock, target_player(n - 1));
+        cast_with(&mut g, shock, |g| {
+            // CR 603.2h: it doesn't even trigger once the cast was made that turn.
+            assert!(!object_targets(g).contains(&second), "no second trigger");
+            target_player(n - 1)(g)
+        });
         assert!(matches!(g.pending, Pending::Priority(_)));
         assert_eq!(zone(&g, second), Zone::Graveyard);
+        // It triggers again on another turn.
+        next_turn(&mut g);
+        let shock = hand(&mut g, 0, "Shock");
+        advance(&mut g, |g| g.pending == Pending::Priority(0));
+        act(&mut g, Action::Cast(shock));
+        act(&mut g, Action::Target(Target::Player(n - 1)));
+        until_asked(&mut g);
+        assert_eq!(object_targets(&g), vec![second]);
     }
 }
 
 #[test]
 fn emet_selch_doesnt_count_your_own_loss() {
-    let mut g = multi(4);
-    put(&mut g, 0, "Emet-Selch of the Third Seat");
-    graveyard(&mut g, 0, "Divination");
-    let shock = hand(&mut g, 0, "Shock");
-    act(&mut g, Action::Cast(shock));
-    act(&mut g, Action::Target(Target::Player(0)));
-    until_asked(&mut g);
-    assert!(matches!(g.pending, Pending::Priority(_)) && g.items.is_empty());
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Emet-Selch of the Third Seat");
+        graveyard(&mut g, 0, "Divination");
+        let shock = hand(&mut g, 0, "Shock");
+        act(&mut g, Action::Cast(shock));
+        act(&mut g, Action::Target(Target::Player(0)));
+        until_asked(&mut g);
+        assert!(matches!(g.pending, Pending::Priority(_)) && g.items.is_empty());
+    }
 }
 
 #[test]
@@ -481,6 +495,82 @@ fn elsha_casts_noncreature_spells_from_the_top_at_instant_speed() {
         settle(&mut g);
         assert_eq!(hand_len(&g, 0), cards + 2);
         assert_eq!((g.power(elsha), g.toughness(elsha)), (4, 4), "prowess");
+    }
+}
+
+/// "You may cast noncreature spells": playing a land isn't casting one (CR 116.2a), so a spell card's land
+/// back stays where it is, unless lands may be played from there too.
+#[test]
+fn elsha_plays_no_land_from_the_top() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Elsha of the Infinite");
+        let top = library(&mut g, 0, "Valakut Awakening // Valakut Stoneforge");
+        let own = hand(&mut g, 0, "Valakut Awakening // Valakut Stoneforge");
+        assert!(can(&g, Action::Cast(top)) && !can(&g, Action::PlayLand(top)));
+        assert!(can(&g, Action::PlayLand(own)), "from hand, as before");
+        put(&mut g, 0, "Oracle of Mul Daya");
+        assert!(can(&g, Action::Cast(top)) && can(&g, Action::PlayLand(top)));
+        act(&mut g, Action::PlayLand(top));
+        assert_eq!(zone(&g, top), Zone::Battlefield);
+    }
+}
+
+/// The same for the older cards that let creature spells be cast from there.
+#[test]
+fn vizier_of_the_menagerie_plays_no_land_from_the_top() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Vizier of the Menagerie");
+        let top = library(&mut g, 0, "Boggart Trawler // Boggart Bog");
+        assert!(can(&g, Action::Cast(top)) && !can(&g, Action::PlayLand(top)));
+        let forest = library(&mut g, 0, "Forest");
+        assert!(!castable(&g, forest));
+    }
+}
+
+/// "Only the alternative characteristics are evaluated" (CR 716.3a): a creature card's Adventure is a
+/// noncreature spell, with flash from there.
+#[test]
+fn elsha_casts_the_adventure_of_the_card_on_top() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Elsha of the Infinite");
+        let own = hand(&mut g, 0, "Virtue of Loyalty // Ardenvale Fealty");
+        let virtue = library(&mut g, 0, "Virtue of Loyalty // Ardenvale Fealty");
+        assert!(can(&g, Action::Cast(virtue)) && can(&g, Action::CastOmen(virtue)));
+        assert!(can(&g, Action::CastOmen(own)), "from hand, as before");
+        let knight = library(&mut g, 0, "Foulmire Knight // Profane Insight");
+        assert!(!can(&g, Action::CastOmen(virtue)), "not on top now");
+        assert!(can(&g, Action::CastOmen(knight)) && !castable(&g, knight));
+        let theirs = library(&mut g, 1, "Foulmire Knight // Profane Insight");
+        assert!(!can(&g, Action::CastOmen(theirs)));
+        advance(&mut g, |g| g.turn == 4 && g.pending == Pending::Priority(0));
+        let (cards, lands) = (hand_len(&g, 0), tapped_lands(&g, 0));
+        act(&mut g, Action::CastOmen(knight));
+        settle(&mut g);
+        assert_eq!((hand_len(&g, 0), tapped_lands(&g, 0)), (cards + 1, lands + 3));
+        assert_eq!(zone(&g, knight), Zone::Exile, "on an adventure");
+    }
+}
+
+#[test]
+fn elsha_casts_the_noncreature_back_of_the_card_on_top() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Elsha of the Infinite");
+        let birgi = library(&mut g, 0, "Birgi, God of Storytelling // Harnfel, Horn of Bounty");
+        assert!(!can(&g, Action::Cast(birgi)), "a creature");
+        assert!(can(&g, Action::CastModal(birgi, 1)));
+        advance(&mut g, |g| g.turn == 4 && g.pending == Pending::Priority(0));
+        let lands = tapped_lands(&g, 0);
+        act(&mut g, Action::CastModal(birgi, 1));
+        settle(&mut g);
+        assert_eq!(
+            (zone(&g, birgi), tapped_lands(&g, 0)),
+            (Zone::Battlefield, lands + 5)
+        );
+        assert_eq!(g.def_of(birgi).name, "Harnfel, Horn of Bounty");
     }
 }
 
@@ -645,28 +735,122 @@ fn extract_brain_lets_the_opponent_choose_what_you_see() {
 
 #[test]
 fn extract_brain_takes_a_whole_hand_without_asking() {
-    let mut g = game2();
-    let bears = hand(&mut g, 1, "Grizzly Bears");
-    let brain = hand(&mut g, 0, "Extract Brain");
-    act(&mut g, Action::CastX(brain, 3));
-    act(&mut g, Action::Target(Target::Player(1)));
-    until_asked(&mut g);
-    assert_eq!(g.pending, Pending::FreeCast(0));
-    act(&mut g, Action::PassPriority);
-    settle(&mut g);
-    assert_eq!(zone(&g, bears), Zone::Hand);
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let bears = hand(&mut g, q, "Grizzly Bears");
+        let brain = hand(&mut g, 0, "Extract Brain");
+        act(&mut g, Action::CastX(brain, 3));
+        act(&mut g, Action::Target(Target::Player(q)));
+        until_asked(&mut g);
+        assert_eq!(g.pending, Pending::FreeCast(0));
+        act(&mut g, Action::PassPriority);
+        settle(&mut g);
+        assert_eq!(zone(&g, bears), Zone::Hand);
+    }
 }
 
 #[test]
 fn extract_brain_shows_lands_with_nothing_to_cast() {
-    let mut g = multi(4);
-    let forest = hand(&mut g, 3, "Forest");
-    let brain = hand(&mut g, 0, "Extract Brain");
-    act(&mut g, Action::CastX(brain, 1));
-    act(&mut g, Action::Target(Target::Player(3)));
-    until_asked(&mut g);
-    assert!(matches!(g.pending, Pending::Priority(_)), "no window");
-    assert_eq!(g.cards_looked_at(0), vec![forest]);
+    for n in [2, 4] {
+        let q = n - 1;
+        let mut g = multi(n);
+        let forest = hand(&mut g, q, "Forest");
+        let brain = hand(&mut g, 0, "Extract Brain");
+        act(&mut g, Action::CastX(brain, 1));
+        act(&mut g, Action::Target(Target::Player(q)));
+        until_asked(&mut g);
+        assert!(matches!(g.pending, Pending::Priority(_)), "no window");
+        assert_eq!(g.cards_looked_at(0), vec![forest]);
+    }
+}
+
+/// The game goes on for the others: nobody who left is asked, and seat 2 can still cast a spell.
+fn goes_on_without_seat_0(g: &mut Game) {
+    let there = |g: &Game| assert_ne!(g.pending.player(), Some(0), "{:?}", g.pending);
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::Priority(_)) {
+        there(g);
+        guard += 1;
+        assert!(guard < 20, "stuck at {:?}", g.pending);
+        let a = first(g);
+        act(g, a);
+    }
+    there(g);
+    let shock = hand(g, 2, "Shock");
+    advance(g, |g| g.pending == Pending::Priority(2));
+    act(g, Action::Cast(shock));
+    act(g, Action::Target(Target::Player(1)));
+    run(g, |g| {
+        there(g);
+        first(g)
+    });
+    there(g);
+    assert_eq!(g.players[1].life, 38);
+    assert!(g.free_casts.is_empty());
+    let ragavan = |&x: &ObjId| g.def_of(x).name == "First Mate Ragavan";
+    assert!(!g.battlefield.iter().any(ragavan), "nobody is left to create it");
+    let turn = g.turn;
+    advance(g, |g| {
+        there(g);
+        g.turn > turn && g.step == Step::Main1
+    });
+}
+
+/// CR 800.4a: the caster leaves while the opponent is choosing. With two players the game is over.
+#[test]
+fn extract_brains_caster_may_leave_before_the_cards_are_chosen() {
+    for n in [2, 4] {
+        let q = n / 2;
+        for chosen in [0, 1] {
+            let mut g = multi(n);
+            let angel = hand(&mut g, q, "Serra Angel");
+            let bears = hand(&mut g, q, "Grizzly Bears");
+            hand(&mut g, q, "Forest");
+            let brain = hand(&mut g, 0, "Extract Brain");
+            act(&mut g, Action::CastX(brain, 2));
+            act(&mut g, Action::Target(Target::Player(q)));
+            until_asked(&mut g);
+            assert_eq!(g.pending, Pending::Decide(q));
+            if chosen == 1 {
+                act(&mut g, Action::Pick(angel));
+            }
+            g.concede(0);
+            assert_eq!(g.is_over(), n == 2);
+            if n == 4 {
+                goes_on_without_seat_0(&mut g);
+                assert_eq!([zone(&g, angel), zone(&g, bears)], [Zone::Hand; 2]);
+            }
+        }
+    }
+}
+
+/// The caster leaves while the window is open, or while choosing the free spell's target.
+#[test]
+fn a_caster_may_leave_with_the_window_open() {
+    for n in [2, 4] {
+        for casting in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Baral and Kari Zev");
+            let bears = put(&mut g, 1, "Grizzly Bears");
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            let murder = hand(&mut g, 0, "Murder");
+            act(&mut g, Action::Cast(murder));
+            act(&mut g, Action::Target(Target::Object(bears)));
+            until_asked(&mut g);
+            assert_eq!(g.pending, Pending::FreeCast(0));
+            if casting {
+                act(&mut g, Action::Cast(bolt));
+                assert_eq!(g.pending, Pending::ChooseTarget(0));
+            }
+            g.concede(0);
+            assert_eq!(g.is_over(), n == 2);
+            if n == 4 {
+                goes_on_without_seat_0(&mut g);
+                assert_eq!(zone(&g, bears), Zone::Battlefield, "Murder left with its caster");
+            }
+        }
+    }
 }
 
 #[test]
