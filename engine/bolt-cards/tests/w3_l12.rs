@@ -215,7 +215,30 @@ fn mode_then(m: u8, want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 
 #[test]
 fn every_lane_w3_l12_card_is_supported() {
-    // Parked: see the report (each needs a bolt-core piece or a new token).
+    // Parked (each needs a bolt-core piece): Hydroelectric Specimen (no change-the-target), Liliana,
+    // Untouched by Death (no if-a-Zombie-milled rider, no cast-Zombies-from-graveyard), Howlsquad
+    // Heavy (no speed), Caesar (no reflexive sacrifice with choose two), Bladegraft Aspirant (no
+    // Equipment spell / equip-this discount), Ishgard (no artifact-and/or-enchantment card filter),
+    // Beorn (no becomes-a-Bear trample counter), Galion (no base P/T set to the source's), Sword
+    // Coast Sailor (no granted commander attack trigger), Mikey & Leo (the once-a-turn counter
+    // trigger counts opponents' counters too), Daxos (no toughness from devotion), Emberwilde
+    // Captain (no opponent-attacks-the-monarch trigger), Firebender Ascension (no attack-trigger
+    // copy), Island Sanctuary (no skip-draw protection), Cantankerous Keepers (no mill-put-Elves),
+    // Replication Technique (no demonstrate), Angel of Indemnity (no encore), Misfortune Teller (no
+    // branch on the exiled card's type), Domineering Will, Thundercloud Shaman (no non-Giant
+    // damage), Oona, Hooded Hydra (no "as turned face up" counters), Thieving Amalgam, Havengul
+    // Lich, Ironsoul Enforcer (no commander-attacks-alone trigger), Harsh Mercy, Venture Forth,
+    // Betor, Perrie (no pump by counter kinds), Shadow Kin, Exterminator Magmarch, Epistolary
+    // Librarian, Strong, Thought Sponge, Gimli (no another-legendary-enters trigger), Coastal Breach
+    // (no undaunted), Gruff Triplets, Wyleth (no draw per attachment), V.A.T.S., Lier, Hildibrand
+    // Manderville, Breath of the Sleepless (no Spirit-only flash), Aetheric Amplifier (no doubling of
+    // a player's counters), Kurbis, Inniaz, Gorex, Chandra, Legacy of Fire, Sanctuary Blade (no
+    // color choice on attach), Owlin Spiralmancer (no first-X-spell copy), Balefire Liege (no
+    // other-creatures-of-a-color scope), Angel of Glory's Rise.
+    // Token parks: The Earth King ("a 4/4 green Bear creature token"; its attack trigger is core too),
+    // Trostani's Summoner ("a 3/3 green Centaur creature token", "a 4/4 green Rhino creature token
+    // with trample"), Recon Craft Theta ("a 0/0 blue Alien creature token"), Visions of Glory ("a 1/1
+    // white Human creature token"; its flashback discount is core too).
     let list = bolt_cards::scripts::W3_L12_SCRIPTED;
     assert!(
         list.contains(&"Knight of Autumn") && list.contains(&"Demon of Wailing Agonies"),
