@@ -2,3 +2,4 @@
 # A copy of a spell is a target of its own (CR 707.10). Only games where a copy of a spell is on the stack as one of these is cast or activated
 @text	[Tt]arget [^.]*\b(spell|spells)\b	bugs40: with a copy of a spell on the stack, "target spell" asks which of the two is meant, and acts on that one (before: always the original, or the one on top)
 Whirlwind Denial	bugs40: not paying for one of a spell and its copy counters that one
+@text	\b[Ww]ard\b	bugs40: with several spells, copies or abilities of one source on the stack, ward is about the one that targeted the permanent: its controller pays, and it's the one that's countered (before: the topmost of that source, such as a storm trigger)

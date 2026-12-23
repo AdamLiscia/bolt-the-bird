@@ -21572,6 +21572,7 @@ impl Game {
         // An ability it targets isn't the permanent it's from (game/w4c_bugs29.rs).
         let own = self.w4cb29_without_abilities(item);
         let item = own.as_ref().unwrap_or(item);
+        let w4cb40 = self.triggered.len();
         if self.w3cf.on {
             self.w3cf_targeted(item); // valiant (game/w3c_f.rs)
         }
@@ -21762,6 +21763,7 @@ impl Game {
                 }
             }
         }
+        self.w4cb40_warded(item, w4cb40); // which entry they're about (game/w4c_bugs40.rs)
     }
 
     /// Counters the topmost spell or ability on the stack from `source` (CR 701.5).
@@ -21775,6 +21777,7 @@ impl Game {
                 return; // "This spell can't be countered."
             }
             let countered = self.items.remove(pos);
+            self.w4cb40_left(&countered, pos); // game/w4c_bugs40.rs
             if countered.kind == StackKind::Spell {
                 self.leave_stack(source, countered.flashback);
                 if !self.lppa.watch.is_empty() {
@@ -21805,13 +21808,7 @@ impl Game {
                 remaining: VecDeque::new(),
                 acts: true,
             });
-            if let Some(payer) = self
-                .items
-                .iter()
-                .rev()
-                .find(|i| i.source == against)
-                .map(|i| i.controller)
-            {
+            if let Some(payer) = self.w4cb40_ward_payer(against) {
                 if self.players[payer].hand.is_empty() {
                     self.counter_from(against);
                 } else {
@@ -21829,13 +21826,7 @@ impl Game {
                 remaining: VecDeque::new(),
                 acts: true,
             });
-            if let Some(payer) = self
-                .items
-                .iter()
-                .rev()
-                .find(|i| i.source == against)
-                .map(|i| i.controller)
-            {
+            if let Some(payer) = self.w4cb40_ward_payer(against) {
                 let have = self
                     .permanents(payer)
                     .filter(|&x| self.ward_sacrifice_candidate(source, x))
@@ -21864,13 +21855,7 @@ impl Game {
                 remaining: VecDeque::new(),
                 acts: true,
             });
-            if let Some(payer) = self
-                .items
-                .iter()
-                .rev()
-                .find(|i| i.source == against)
-                .map(|i| i.controller)
-            {
+            if let Some(payer) = self.w4cb40_ward_payer(against) {
                 self.ask(payer, Decision::PayWardLife { life, against });
                 return;
             }
@@ -21884,14 +21869,7 @@ impl Game {
                 remaining: VecDeque::new(),
                 acts: true,
             });
-            if self.items.iter().any(|i| i.source == against) {
-                let payer = self
-                    .items
-                    .iter()
-                    .rev()
-                    .find(|i| i.source == against)
-                    .expect("on the stack")
-                    .controller;
+            if let Some(payer) = self.w4cb40_ward_payer(against) {
                 self.ask(payer, Decision::PayWard { cost, against });
                 return;
             }
@@ -30706,6 +30684,7 @@ impl Game {
                             }
                         } else {
                             self.items.remove(pos); // a copy or an ability: it just leaves the stack
+                            self.w4cb40_left(&it, pos); // game/w4c_bugs40.rs
                         }
                     }
                 }
@@ -31454,6 +31433,7 @@ impl Game {
                             }
                         } else {
                             self.items.remove(pos);
+                            self.w4cb40_left(&it, pos); // game/w4c_bugs40.rs
                         }
                     }
                 }

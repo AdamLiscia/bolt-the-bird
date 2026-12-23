@@ -184,6 +184,7 @@ impl Game {
                     return;
                 }
                 let countered = self.items.remove(i);
+                self.w4cb40_left(&countered, i); // game/w4c_bugs40.rs
                 self.events.push(Event::Fizzled { source: id });
                 let t = self.types_of(id);
                 if self.obj(id).zone == Zone::Battlefield

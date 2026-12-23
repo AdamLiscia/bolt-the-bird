@@ -9,6 +9,8 @@
 //! 2. While what targets it resolves, the copy has an object of its own (`w4cb40_own_object`), so every
 //!    effect on "target spell" acts on it and leaves the original alone. If it's still on the stack
 //!    after that, it's put back as it was.
+//! 3. A ward trigger names the object of what it's about, too. So each remembers its entry
+//!    (`W4cB40Ward`): its controller pays, and it's the one that's countered (CR 702.21a).
 
 use super::w3c_p::NO_PICK;
 use super::*;
@@ -17,14 +19,47 @@ use super::*;
 #[derive(Clone, Debug, Default)]
 pub struct W4cB40State {
     /// Copies with an object of their own while something that targets them resolves: (it, the
-    /// original's object).
-    out: Vec<(ObjId, ObjId)>,
+    /// original's object, how many copies of that were below it).
+    out: Vec<(ObjId, ObjId, usize)>,
     /// The entry in `items` that `Game::counter_from` is to counter, when it isn't just the topmost.
     pub meant: Option<usize>,
     /// The entry `Decision::PayOrCountered` is about, when it isn't the spell it names.
     pub paying: Option<usize>,
     /// The entry a target being changed was: (the entry it's a target of, the slot, what it was).
     was: Option<(usize, usize, Option<usize>)>,
+    /// What the ward triggers that haven't resolved are about.
+    wards: Vec<W4cB40Ward>,
+    /// `Game::ward_check` is about this entry, not one that's about to be put on the stack.
+    pub placed: Option<usize>,
+}
+
+/// The entry a ward trigger is about: the one of its source and kind with `below` more of them below
+/// it on the stack. Entries are only ever put on top, so that changes only as one of them leaves.
+#[derive(Clone, Debug)]
+struct W4cB40Ward {
+    source: ObjId,
+    kind: StackKind,
+    /// `None`: it has left the stack.
+    below: Option<usize>,
+    /// It was the only entry of its source, so its ward triggers don't carry its number.
+    alone: bool,
+}
+
+/// What a ward trigger is against.
+fn ward_against(kind: &mut StackKind) -> Option<&mut ObjId> {
+    match kind {
+        StackKind::Ward { against, .. }
+        | StackKind::WardLife { against, .. }
+        | StackKind::WardDiscard { against }
+        | StackKind::WardSacrifice { against, .. } => Some(against),
+        _ => None,
+    }
+}
+
+/// Whether `i` is a ward trigger: against `x`, if that's given.
+fn is_ward(i: &StackItem, x: Option<ObjId>) -> bool {
+    let mut kind = i.kind;
+    ward_against(&mut kind).is_some_and(|a| x.is_none_or(|x| *a == x))
 }
 
 impl Game {
@@ -101,7 +136,11 @@ impl Game {
 
     /// The copies `item` targets get objects of their own, which it then targets. With `legal`, only
     /// the targets that are still legal.
-    fn w4cb40_bring_out(&mut self, item: &mut StackItem, legal: Option<&[bool]>) -> Vec<(ObjId, ObjId)> {
+    fn w4cb40_bring_out(
+        &mut self,
+        item: &mut StackItem,
+        legal: Option<&[bool]>,
+    ) -> Vec<(ObjId, ObjId, usize)> {
         let mut found = Vec::new();
         for s in 0..item.targets.len().min(item.division.len()) {
             if legal.is_some_and(|l| !l[s]) {
@@ -109,16 +148,18 @@ impl Game {
             }
             let picked = self.w3cp_picked(item, s);
             if let Some(k) = picked.filter(|k| k.0.kind == StackKind::SpellCopy) {
-                found.extend(self.w3cp_locate(k).map(|n| (s, n, k.0.source)));
+                let copy = StackKind::SpellCopy;
+                let below = |n| self.w4cb40_below(k.0.source, copy, n);
+                found.extend(self.w3cp_locate(k).map(|n| (s, n, k.0.source, below(n))));
             }
         }
         let mut out = Vec::new();
-        for (s, n, src) in found {
+        for (s, n, src, below) in found {
             let id = self.w4cb40_own_object(n);
             item.targets[s] = Chosen::Object(id, self.obj(id).zcc);
             item.division[s] = NO_PICK;
-            if !out.contains(&(id, src)) {
-                out.push((id, src));
+            if !out.iter().any(|o: &(ObjId, ObjId, usize)| o.0 == id) {
+                out.push((id, src, below));
             }
         }
         out
@@ -127,17 +168,28 @@ impl Game {
     /// `item` starts resolving, with these targets legal.
     pub(super) fn w4cb40_resolving(&mut self, item: &mut StackItem, legal: &[bool]) {
         self.w4cb40_put_back(); // (what was resolving went away with its player)
-        self.w4cb40 = W4cB40State::default();
+        self.w4cb40 = W4cB40State {
+            wards: std::mem::take(&mut self.w4cb40.wards),
+            ..W4cB40State::default()
+        };
         self.w4cb40.out = self.w4cb40_bring_out(item, Some(legal));
     }
 
     /// What targeted them has resolved: the copies still on the stack share the original's object again.
     pub(super) fn w4cb40_put_back(&mut self) {
-        for (id, src) in std::mem::take(&mut self.w4cb40.out) {
+        self.w4cb40.meant = None; // (a ward that was paid for)
+        let mut out = std::mem::take(&mut self.w4cb40.out);
+        out.sort_by_key(|o| std::cmp::Reverse(o.2)); // so the ones below stay where they were
+        for (id, src, below) in out {
+            // Ward triggers about a object that goes away: a copy of the copy, made meanwhile.
+            let wards = 0..self.w4cb40.wards.len();
+            let wards = wards.filter(|&k| self.w4cb40.wards[k].source == id && id != src);
+            let wards: Vec<_> = wards.map(|k| (k, self.w4cb40_ward_entry(k))).collect();
             let spell = |i: &StackItem| i.kind == StackKind::Spell && i.source == id;
             let at = self.items.iter().position(spell);
-            if let Some(n) = at {
-                self.items[n].kind = StackKind::SpellCopy;
+            match at {
+                Some(n) => self.items[n].kind = StackKind::SpellCopy,
+                None => self.w4cb40_forget(src, StackKind::SpellCopy, below),
             }
             if id == src {
                 continue;
@@ -151,6 +203,15 @@ impl Game {
                 if t.extra == Some(id) {
                     t.extra = Some(src);
                 }
+                if let Some(a) = ward_against(&mut t.kind).filter(|a| **a == id) {
+                    *a = src;
+                }
+            }
+            for (k, n) in wards {
+                let kind = n.map_or(StackKind::SpellCopy, |n| self.items[n].kind);
+                let below = n.map(|n| self.w4cb40_below(src, kind, n));
+                let w = &mut self.w4cb40.wards[k];
+                (w.source, w.kind, w.below) = (src, kind, below);
             }
             if at.is_some() {
                 // Something was made to target it meanwhile.
@@ -269,5 +330,109 @@ impl Game {
         let n = self.w4cb40.paying.take();
         self.w4cb40.meant = n.or_else(|| self.w4cb26_spell_entry(x));
         self.counter_from(x);
+    }
+
+    // ---- ward ----
+
+    /// How many entries of this source and kind are below `items[n]`.
+    fn w4cb40_below(&self, source: ObjId, kind: StackKind, n: usize) -> usize {
+        let same = |i: &&StackItem| i.source == source && i.kind == kind;
+        self.items[..n].iter().filter(same).count()
+    }
+
+    /// `item` is becoming a target: the ward triggers among `triggered[before..]` are about it. It's
+    /// about to be put on the stack, or it's `items[placed]`.
+    ///
+    /// While it's the only thing on the stack of its source, and no ward trigger about another one
+    /// waits, they stay as they are. Otherwise they carry its number, in `division`.
+    pub(super) fn w4cb40_warded(&mut self, item: &StackItem, before: usize) {
+        let at = self.w4cb40.placed.take().unwrap_or(self.items.len());
+        let x = item.source;
+        if !self.triggered[before..].iter().any(|t| is_ward(t, Some(x))) {
+            return;
+        }
+        let waiting = |x: Option<ObjId>| {
+            let resolving = self.resolving.as_ref().map(|r| &r.item);
+            let all = self.items.iter().chain(&self.triggered[..before]);
+            let mut all = all.chain(&self.pending_copies).chain(resolving);
+            all.any(|i| is_ward(i, x))
+        };
+        let others = (0..self.items.len()).any(|n| n != at && self.items[n].source == x);
+        let alone = !others && !waiting(Some(x));
+        if !waiting(None) {
+            self.w4cb40.wards.clear();
+        }
+        let k = self.w4cb40.wards.len();
+        let below = Some(self.w4cb40_below(x, item.kind, at));
+        self.w4cb40.wards.push(W4cB40Ward {
+            source: x,
+            kind: item.kind,
+            below,
+            alone,
+        });
+        if alone {
+            return;
+        }
+        for t in &mut self.triggered[before..] {
+            if is_ward(t, Some(x)) {
+                t.division = vec![(k & 255) as u8, (k >> 8) as u8];
+            }
+        }
+    }
+
+    /// Where the entry `wards[k]` is about is now.
+    fn w4cb40_ward_entry(&self, k: usize) -> Option<usize> {
+        let w = &self.w4cb40.wards[k];
+        let same = |n: &usize| self.items[*n].source == w.source && self.items[*n].kind == w.kind;
+        (0..self.items.len()).filter(same).nth(w.below?)
+    }
+
+    /// The ward trigger that's resolving is against `x`: who pays, the controller of the entry it's
+    /// about. `Game::counter_from` then counters that one. `None`: it has left the stack.
+    pub(super) fn w4cb40_ward_payer(&mut self, x: ObjId) -> Option<PlayerId> {
+        self.w4cb40_put_back(); // (what was resolving went away with its player)
+        let division = self.resolving.as_ref().map(|r| r.item.division.clone());
+        let wards = &self.w4cb40.wards;
+        let k = match division.as_deref() {
+            Some(&[low, high]) => Some(low as usize | (high as usize) << 8),
+            _ => wards.iter().rposition(|w| w.alone && w.source == x),
+        };
+        let n = match k.filter(|&k| k < wards.len()) {
+            Some(k) => self.w4cb40_ward_entry(k)?,
+            None => self.items.iter().rposition(|i| i.source == x)?,
+        };
+        self.w4cb40.meant = Some(n);
+        Some(self.items[n].controller)
+    }
+
+    /// `gone` just left the stack, where it was `items[n]`.
+    pub(super) fn w4cb40_left(&mut self, gone: &StackItem, n: usize) {
+        if !self.w4cb40.wards.is_empty() {
+            let below = self.w4cb40_below(gone.source, gone.kind, n);
+            self.w4cb40_forget(gone.source, gone.kind, below);
+        }
+    }
+
+    /// These entries are about to leave the stack (with their player).
+    pub(super) fn w4cb40_leaving(&mut self, gone: impl Fn(&StackItem) -> bool) {
+        for n in (0..self.items.len()).rev() {
+            if gone(&self.items[n]) {
+                let i = self.items[n].clone();
+                self.w4cb40_left(&i, n);
+            }
+        }
+    }
+
+    /// The entry of this source and kind with `below` of them below it has left the stack.
+    fn w4cb40_forget(&mut self, source: ObjId, kind: StackKind, below: usize) {
+        for w in &mut self.w4cb40.wards {
+            if w.source == source && w.kind == kind {
+                w.below = match w.below {
+                    Some(b) if b == below => None,
+                    Some(b) if b > below => Some(b - 1),
+                    b => b,
+                };
+            }
+        }
     }
 }

@@ -321,6 +321,7 @@ impl Game {
             .filter(|i| gone(i.controller))
             .cloned()
             .collect();
+        self.w4cb40_leaving(|i| gone(i.controller)); // game/w4c_bugs40.rs
         self.items.retain(|i| !gone(i.controller));
         self.triggered.retain(|t| !gone(t.controller));
         for i in theirs {

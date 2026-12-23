@@ -637,6 +637,7 @@ impl Game {
             self.items[i].targets[0] = chosen;
             self.w4cb26_retargeted_topmost(i, 0); // game/w4c_bugs26.rs
             let changed = self.items[i].clone();
+            self.w4cb40.placed = Some(i); // game/w4c_bugs40.rs
             self.ward_check(&changed); // it became the target (CR 702.21a)
         }
     }
