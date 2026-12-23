@@ -26,3 +26,5 @@ Wild Growth	oldbugs2: adds no mana when the permanent tapped made none (Serra's 
 Wolfwillow Haven	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
 Shimmerwilds Growth	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
 Caged Sun	oldbugs2: adds no mana when the permanent tapped made none (Serra's Sanctum with no enchantment, Gaea's Cradle with no creature; CR 106.12a)
+Gaea's Cradle	oldbugs2: when its own ability makes no mana, a second one it was given (Yavimaya, Urborg, Chromatic Lantern, Prismatic Omen) still makes one, and what adds mana adds to that
+Serra's Sanctum	oldbugs2: when its own ability makes no mana, a second one it was given (Yavimaya, Urborg, Chromatic Lantern, Prismatic Omen) still makes one, and what adds mana adds to that

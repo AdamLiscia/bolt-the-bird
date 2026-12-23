@@ -15,6 +15,48 @@ struct Attack {
 }
 
 impl Game {
+    /// The one mana another ability of `id` makes, when its own makes none (Gaea's Cradle with no
+    /// creatures): a basic land type's from Yavimaya, Urborg or a Blood Moon, or "{T}: Add one mana of any
+    /// color" (Chromatic Lantern). `m` is what `single_sources` found with both together. None without one.
+    ///
+    /// Known limit: when its own ability makes some, that amount counts for the second one too (three
+    /// creatures and Urborg: {B}{B}{B} is offered), since each mana is offered to the payer by itself.
+    pub(super) fn w4c_oldbugs2_second_mana(
+        &self,
+        p: PlayerId,
+        id: ObjId,
+        m: ManaSource,
+    ) -> Option<ManaSource> {
+        if self.lost_abilities(id) {
+            return Some(m); // its own is gone: all of it is another one's
+        }
+        let land = self.types_of(id).land;
+        let any = land
+            && (self.every_basic_type(id)
+                || self
+                    .permanents(p)
+                    .any(|x| self.def_of(x).mana_ext.lands_tap_any_color && !self.lost_abilities(x))
+                || self.lppb_lands_any_color(p)
+                || (!self.lppa.watch.is_empty() && self.lppa_lands_any_color(p))
+                || (self.grpd.on && self.grpd_land_any_color(id)));
+        let mut colors = [any; 5];
+        colors[crate::Color::Green as usize] |= self.forest_granted(p, id);
+        colors[crate::Color::Black as usize] |= self.urborged(id);
+        if colors == [false; 5] {
+            return None;
+        }
+        for (c, made) in colors.iter_mut().zip(m.colors) {
+            *c &= made;
+        }
+        if colors == [false; 5] {
+            return Some(m); // Infernal Darkness: {B} instead of any other
+        }
+        Some(ManaSource {
+            colors,
+            ..ManaSource::default()
+        })
+    }
+
     // ---- each replacement effect once ----
 
     /// The life `p` loses instead of `n`: twice as much for each Bloodletter of Aclazotz the active

@@ -17056,6 +17056,21 @@ impl Game {
             } else {
                 n
             };
+            // Its own ability makes nothing: one mana from a second one (game/w4c_oldbugs2.rs).
+            let (m, n) = match (n == 0)
+                .then(|| self.w4c_oldbugs2_second_mana(p, id, m))
+                .flatten()
+            {
+                Some(second) => {
+                    for e in &mut out[before..] {
+                        if e.1 == m {
+                            e.1 = second; // Dictate of Karametra: a type it produced
+                        }
+                    }
+                    (second, 1)
+                }
+                None => (m, n),
+            };
             // Nyxbloom Ancient: a permanent tapped for mana produces three times as much.
             let untapping =
                 self.def_of(id).mana_ext.sac_mana_no_tap || self.def_of(id).mana_ext.counter_mana_no_tap;
