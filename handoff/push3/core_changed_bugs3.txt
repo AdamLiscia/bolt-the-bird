@@ -102,3 +102,5 @@ K'rrik, Son of Yawgmoth	bugs3 B: {B} paid with life isn't mana spent
 # 20: a skipped untap step untaps nothing of anyone
 Stasis	bugs3 20: a skipped untap step untaps nothing of anyone
 Savor the Moment	bugs3 20: a skipped untap step untaps nothing of anyone
+# 21, 22: its stun counters, and becoming untapped
+Bender's Waterskin	bugs3 21, 22: its stun counters, and becoming untapped

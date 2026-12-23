@@ -40809,7 +40809,9 @@ impl Game {
                     // Prop Room (game/gr_pc.rs)
                     {
                         for id in self.creatures(o).collect::<Vec<_>>() {
-                            if self.obj(id).stun > 0 && self.obj(id).tapped {
+                            if stunned.contains(&id) {
+                                // (Bender's Waterskin, a creature: its counter is gone already.)
+                            } else if self.obj(id).stun > 0 && self.obj(id).tapped {
                                 self.obj_mut(id).stun -= 1;
                                 stunned.push(id);
                             } else if !self.w4bugs3_cant_become_untapped(id) {
@@ -40819,7 +40821,7 @@ impl Game {
                         }
                     }
                     if self.grpc.on {
-                        self.grpc11_untap_others(); // Bender's Waterskin (game/gr_pc11.rs)
+                        self.grpc11_untap_others(&mut stunned); // Bender's Waterskin (game/gr_pc11.rs)
                     }
                     // Seedborn Muse: "Untap all permanents you control during each other player's untap step."
                     if self

@@ -881,7 +881,7 @@ impl Game {
     }
 
     /// The untap step of another player: Bender's Waterskin untaps.
-    pub(super) fn grpc11_untap_others(&mut self) {
+    pub(super) fn grpc11_untap_others(&mut self, stunned: &mut Vec<ObjId>) {
         let active = self.active;
         for x in self.battlefield.clone() {
             if self.obj(x).controller != active
@@ -889,6 +889,14 @@ impl Game {
                 && self.def_of(x).gr_pc.untaps_self_on_others_untap
                 && !self.lost_abilities(x)
             {
+                if stunned.contains(&x) {
+                    continue; // a stun counter was removed instead already
+                }
+                if self.obj(x).stun > 0 {
+                    self.obj_mut(x).stun -= 1; // CR 122.1d
+                    stunned.push(x);
+                    continue;
+                }
                 self.obj_mut(x).tapped = false;
             }
         }
