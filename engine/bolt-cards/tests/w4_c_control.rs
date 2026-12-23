@@ -1199,3 +1199,206 @@ fn the_wrath_of_khan_exiling_nothing() {
     settle(&mut g);
     assert_eq!(g.players[0].hand.len(), n);
 }
+
+// ---------------------------------------------------------------- older cards: a creature that
+// changes controller is removed from combat (CR 506.4), whatever changed it and both ways
+
+fn in_combat(g: &Game, c: ObjId) -> bool {
+    let k = g.combat.as_ref();
+    k.is_some_and(|k| k.attackers.contains(&c) || k.is_blocking(c))
+}
+
+/// Seat 0 attacks seat `q` with `attackers` on turn 3; returns when seat `p` has priority with the
+/// attack declared.
+fn attack_until(g: &mut Game, attackers: &[ObjId], q: usize, p: usize) {
+    let l = attacks_on(g, 3, 0);
+    for &c in attackers {
+        let one = Action::Attack(c);
+        let a = if l.contains(&one) {
+            one
+        } else {
+            Action::AttackPlayer(c, q)
+        };
+        act(g, a);
+    }
+    act(g, Action::FinishAttacks);
+    on_until(g, |g| {
+        g.step == Step::DeclareAttackers && g.pending == Pending::Priority(p)
+    });
+}
+
+/// Resolves the spell or ability `a` now (its targets from `want`), not passing on into blocks.
+fn now(g: &mut Game, a: Action, want: Vec<Target>) {
+    act(g, a);
+    run(g, pick(want));
+}
+
+fn after_combat(g: &mut Game) {
+    on_until(g, |g| g.step == Step::Main2);
+}
+
+#[test]
+fn a_stolen_attacker_deals_no_damage() {
+    for (name, n) in [
+        ("Act of Aggression", 2),
+        ("Act of Aggression", 4),
+        ("Word of Seizing", 2),
+        ("Word of Seizing", 4),
+    ] {
+        let thief = n / 2; // seat 1 of 2, seat 2 of 4
+        let (mut g, v) = table(n, &[(0, BIG), (0, BEAR)]);
+        let c = hand(&mut g, thief, name);
+        attack_until(&mut g, &[v[0], v[1]], thief, thief);
+        let before = g.players[thief].life;
+        assert!(in_combat(&g, v[0]));
+        act(&mut g, Action::Cast(c));
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            let at = Action::Target(obj(v[0]));
+            if l.contains(&at) {
+                at
+            } else {
+                *l.last().unwrap()
+            }
+        });
+        assert_eq!(who(&g, v[0]), thief, "{name}");
+        assert!(!in_combat(&g, v[0]), "{name}, {n} seats");
+        assert!(in_combat(&g, v[1]));
+        let paid = g.players[thief].life; // Phyrexian mana may cost life
+        assert!(paid <= before);
+        after_combat(&mut g);
+        assert_eq!(g.players[thief].life, paid - 2, "{name}: only the Bear's 2");
+    }
+}
+
+#[test]
+fn a_creature_you_already_control_keeps_attacking() {
+    let (mut g, v) = table(2, &[(0, BIG)]);
+    let c = hand(&mut g, 0, "Word of Seizing");
+    attack_until(&mut g, &[v[0]], 1, 0);
+    let life = g.players[1].life;
+    now(&mut g, Action::Cast(c), vec![obj(v[0])]);
+    assert!(in_combat(&g, v[0]));
+    after_combat(&mut g);
+    assert_eq!(g.players[1].life, life - 6);
+}
+
+#[test]
+fn a_stolen_blocker_is_out_of_combat() {
+    // That the attacker stays blocked (CR 509.1h) is lane bugs' fix.
+    for n in [2, 4] {
+        let q = n / 2;
+        let (mut g, v) = table(n, &[(0, BEAR), (q, BIG)]);
+        let c = hand(&mut g, 0, "Word of Seizing");
+        attack_until(&mut g, &[v[0]], q, 0);
+        on_until(&mut g, |g| g.pending == Pending::DeclareBlockers(q));
+        act(
+            &mut g,
+            Action::Block {
+                blocker: v[1],
+                attacker: v[0],
+            },
+        );
+        act(&mut g, Action::FinishBlocks);
+        on_until(&mut g, |g| g.pending == Pending::Priority(0));
+        assert!(in_combat(&g, v[1]));
+        now(&mut g, Action::Cast(c), vec![obj(v[1])]);
+        assert_eq!(who(&g, v[1]), 0);
+        assert!(!in_combat(&g, v[1]));
+        after_combat(&mut g);
+        assert_eq!(g.obj(v[0]).zone, Zone::Battlefield); // the 6/6 dealt it no damage
+        assert_eq!(g.obj(v[1]).damage, 0);
+    }
+}
+
+#[test]
+fn control_magic_destroyed_in_combat() {
+    for name in ["Control Magic", "Treachery", "Corrupted Conscience"] {
+        for n in [2, 4] {
+            let q = n / 2;
+            let (mut g, v) = table(n, &[(q, BIG)]);
+            let aura = cast_new(&mut g, 0, name, |g| {
+                let l = g.legal_actions();
+                let at = Action::Target(obj(v[0]));
+                if l.contains(&at) {
+                    at
+                } else {
+                    *l.last().unwrap()
+                }
+            });
+            assert_eq!(who(&g, v[0]), 0, "{name}");
+            // It has to be there since before the turn to attack.
+            g.objects[v[0].0 as usize].since_turn = 0;
+            let d = hand(&mut g, q, "Disenchant");
+            attack_until(&mut g, &[v[0]], q, q);
+            let life = life(&g);
+            now(&mut g, Action::Cast(d), vec![obj(aura)]);
+            assert_eq!(who(&g, v[0]), q, "{name}");
+            assert!(!in_combat(&g, v[0]), "{name}, {n} seats");
+            after_combat(&mut g);
+            assert_eq!(self::life(&g), life);
+        }
+    }
+}
+
+#[test]
+fn sower_and_roil_elemental_leaving_in_combat() {
+    for name in ["Sower of Temptation", "Roil Elemental"] {
+        let (mut g, v) = table(2, &[(1, BIG)]);
+        let thief = if name == "Roil Elemental" {
+            let r = put(&mut g, 0, name);
+            let land = hand(&mut g, 0, "Forest");
+            act(&mut g, Action::PlayLand(land));
+            run(&mut g, |g| {
+                let l = g.legal_actions();
+                [Action::Yes, Action::Target(obj(v[0]))]
+                    .into_iter()
+                    .find(|a| l.contains(a))
+                    .unwrap_or(l[0])
+            });
+            r
+        } else {
+            cast_new(&mut g, 0, name, pick(vec![obj(v[0])]))
+        };
+        assert_eq!(who(&g, v[0]), 0, "{name}");
+        g.objects[v[0].0 as usize].since_turn = 0;
+        let s = hand(&mut g, 1, "Swords to Plowshares");
+        attack_until(&mut g, &[v[0]], 1, 1);
+        let life = g.players[1].life;
+        now(&mut g, Action::Cast(s), vec![obj(thief)]);
+        assert_eq!(who(&g, v[0]), 1, "{name}");
+        assert!(!in_combat(&g, v[0]), "{name}");
+        after_combat(&mut g);
+        assert_eq!(g.players[1].life, life, "{name}");
+    }
+}
+
+#[test]
+fn homeward_path_in_combat() {
+    let (mut g, v) = table(4, &[(2, BIG), (0, BEAR), (2, "Homeward Path")]);
+    g.objects[v[0].0 as usize].controller = 0;
+    attack_until(&mut g, &[v[0], v[1]], 2, 2);
+    let life = g.players[2].life;
+    let l = g.legal_actions();
+    let path = l
+        .iter()
+        .copied()
+        .find(|a| matches!(a, Action::Activate(c, _) if *c == v[2]));
+    now(&mut g, path.expect("Homeward Path's ability"), vec![]);
+    assert_eq!(who(&g, v[0]), 2);
+    assert!(!in_combat(&g, v[0]) && in_combat(&g, v[1]));
+    after_combat(&mut g);
+    assert_eq!(g.players[2].life, life - 2);
+}
+
+#[test]
+fn memnarch_in_combat() {
+    let (mut g, v) = table(2, &[(0, "Solemn Simulacrum"), (1, "Memnarch")]);
+    attack_until(&mut g, &[v[0]], 1, 1);
+    let life = g.players[1].life;
+    now(&mut g, Action::Activate(v[1], 1), vec![obj(v[0])]);
+    assert_eq!(who(&g, v[0]), 1);
+    assert!(!in_combat(&g, v[0]));
+    after_combat(&mut g);
+    assert_eq!(g.players[1].life, life);
+}
