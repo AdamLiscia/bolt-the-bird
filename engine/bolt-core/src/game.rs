@@ -8814,7 +8814,7 @@ impl Game {
             // The Aura's own ability does the sacrificing (Sigarda looks at its controller, not at
             // a spell that's resolving).
             if o.zcc == z && o.zone == Zone::Battlefield && !self.cant_be_sacrificed_by(c, last_controller) {
-                self.move_to(c, Zone::Graveyard);
+                self.w4cb10_sacrifice(c);
             }
         }
         let turn = self.turn;
