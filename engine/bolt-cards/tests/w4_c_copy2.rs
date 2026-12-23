@@ -717,6 +717,106 @@ fn spirit_of_resilience_may_stay_as_it_is() {
     assert_eq!((name(&g, s), size(&g, s)), ("Grizzly Bears", (5, 5)));
 }
 
+#[test]
+fn spirit_of_resilience_sees_a_spell_and_its_cost_leave_one_after_the_other() {
+    let mut g = game_with(4, 10);
+    let s = put(&mut g, 0, "Spirit of Resilience");
+    // CR 601.2a: the spell goes onto the stack; CR 601.2h: later the escape cost is paid.
+    let uro = graveyard(&mut g, 0, "Uro, Titan of Nature's Wrath");
+    for _ in 0..5 {
+        graveyard(&mut g, 0, "Forest");
+    }
+    act(&mut g, Action::CastAlternative(uro));
+    let mut times = 0;
+    let stay = |g: &Game| {
+        times += 1;
+        assert_eq!(picks(g), [uro]);
+        Action::No
+    };
+    run(&mut g, with(stay, first));
+    assert_eq!((times, size(&g, s)), (1, (4, 4)));
+    assert_eq!(obj(&g, uro).zone, Zone::Battlefield);
+    // Underworld Breach: the same.
+    put(&mut g, 0, "Underworld Breach");
+    let b = graveyard(&mut g, 0, "Lightning Bolt");
+    let e = graveyard(&mut g, 0, "Fire Elemental");
+    for _ in 0..2 {
+        graveyard(&mut g, 0, "Forest");
+    }
+    act(&mut g, Action::CastFromGraveyard(b));
+    let mut times = 0;
+    let stay = |g: &Game| {
+        times += 1;
+        assert_eq!(picks(g), [e]);
+        Action::No
+    };
+    run(&mut g, with(stay, pick(vec![P2])));
+    assert_eq!((times, size(&g, s)), (1, (6, 6)));
+    // Delve for a spell from the hand: only the cost.
+    for _ in 0..3 {
+        graveyard(&mut g, 0, "Forest");
+    }
+    let c = hand(&mut g, 0, "Treasure Cruise");
+    act(&mut g, Action::Cast(c));
+    // Every card it can: at most the seven generic mana.
+    let most = |g: &Game| match g.legal_actions().last() {
+        Some(&Action::Amount(n)) => Action::Amount(n),
+        _ => first(g),
+    };
+    let before = size(&g, s).0;
+    run(&mut g, with(|_| Action::No, most));
+    assert_eq!(size(&g, s).0, before + 1);
+}
+
+// ----------------------------------------------------------- "Exile this spell" on a copied spell
+
+/// Answers with `f` and passes until only `n` objects are left on the stack.
+fn down_to(g: &mut Game, n: usize, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while g.items.len() > n || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn a_copy_that_exiles_itself_leaves_the_original_on_the_stack() {
+    for counter in [false, true] {
+        let mut g = game_with(4, 10);
+        let (a, b) = (
+            graveyard(&mut g, 0, "Lightning Bolt"),
+            graveyard(&mut g, 0, "Giant Growth"),
+        );
+        let flood = hand(&mut g, 0, "Flood of Recollection");
+        let twin = hand(&mut g, 0, "Twincast");
+        act(&mut g, Action::Cast(flood));
+        down_to(&mut g, 1, pick(vec![on(a)]));
+        act(&mut g, Action::Cast(twin));
+        down_to(&mut g, 2, pick(vec![on(flood)]));
+        // Twincast resolves, then the copy.
+        down_to(&mut g, 1, yes_pick(vec![on(b)]));
+        assert_eq!((obj(&g, b).zone, obj(&g, a).zone), (Zone::Hand, Zone::Graveyard));
+        assert_eq!(g.items[0].source, flood);
+        assert_eq!(obj(&g, flood).zone, Zone::Stack);
+        if counter {
+            // Countered, the original goes to the graveyard: it never exiled itself.
+            let c = hand(&mut g, 0, "Counterspell");
+            cast_with(&mut g, c, pick(vec![on(flood)]));
+            assert_eq!(obj(&g, flood).zone, Zone::Graveyard);
+            assert_eq!(obj(&g, a).zone, Zone::Graveyard);
+        } else {
+            settle(&mut g);
+            assert_eq!(obj(&g, flood).zone, Zone::Exile);
+            assert_eq!(obj(&g, a).zone, Zone::Hand);
+        }
+    }
+}
+
 /// `Mode` for this nonbasic land type.
 fn land_type(name: &str) -> Action {
     let types = bolt_core::game::w4c_copy2::NONBASIC_LAND_TYPE_CHOICES;
@@ -893,6 +993,38 @@ fn mirror_match_with_a_doubler_and_a_blocked_attacker() {
     to_step(&mut g, Step::Main2);
     assert!(tokens(&g, 1, "Ornithopter").is_empty());
     assert_eq!(obj(&g, bear).zone, Zone::Battlefield);
+}
+
+#[test]
+fn mirror_match_makes_an_unblocked_attacker_become_blocked() {
+    // CR 509.3c: "becomes blocked" triggers if it wasn't blocked before, once for all the tokens.
+    for blocked in [false, true] {
+        let mut g = game2();
+        let myr = put(&mut g, 0, "Ichorclaw Myr");
+        let wall = put(&mut g, 1, "Ornithopter");
+        put(&mut g, 1, "Anointed Procession");
+        let m = hand(&mut g, 1, "Mirror Match");
+        attack(&mut g, &[myr], 1);
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareBlockers(_)));
+        if blocked {
+            act(
+                &mut g,
+                Action::Block {
+                    blocker: wall,
+                    attacker: myr,
+                },
+            );
+        }
+        act(&mut g, Action::FinishBlocks);
+        advance(&mut g, |g| g.items.is_empty() && g.triggered.is_empty());
+        assert_eq!(size(&g, myr), if blocked { (3, 3) } else { (1, 1) });
+        priority_of(&mut g, 1);
+        assert!(g.step == Step::DeclareBlockers);
+        act(&mut g, Action::Cast(m));
+        advance(&mut g, |g| g.items.is_empty() && g.triggered.is_empty());
+        assert_eq!(tokens(&g, 1, "Ichorclaw Myr").len(), 2);
+        assert_eq!(size(&g, myr), (3, 3), "blocked before: {blocked}");
+    }
 }
 
 // ----------------------------------------------------------------------------------- granted replicate
@@ -1236,23 +1368,23 @@ fn one_copy_sets_off_each_whenever_you_copy_a_spell_once() {
 }
 
 /// A game past every hook with existing cards, and what came of it. With `extra` one of this lane's
-/// cards is in seat 1's library.
-fn a_game(extra: bool) -> (bool, Vec<String>) {
-    let mut g = game_with(2, 10);
+/// cards is in the last seat's library.
+fn a_game(n: usize, extra: bool) -> (bool, Vec<String>) {
+    let mut g = game_with(n, 10);
+    g.multi_combat = n > 2;
     if extra {
-        g.add_card(1, cid("Mirror Match"), Zone::Library);
+        g.add_card(n - 1, cid("Mirror Match"), Zone::Library);
     }
     let mut log = Vec::new();
     let line = |g: &Game| {
-        let stats: Vec<(i32, i32, i32, bool)> = g
-            .permanents(0)
-            .chain(g.permanents(1))
+        let stats: Vec<(i32, i32, i32, bool)> = (0..n)
+            .flat_map(|p| g.permanents(p))
             .map(|x| (g.power(x), g.toughness(x), obj(g, x).counters, obj(g, x).tapped))
             .collect();
         format!("{:?} {stats:?} {}", life(g), g.players[0].hand.len())
     };
     let jace = walker(&mut g, 0, "Jace Beleren", 4);
-    let theirs = walker(&mut g, 1, "Jace Beleren", 9);
+    let theirs = walker(&mut g, n - 1, "Jace Beleren", 9);
     act(&mut g, Action::Loyalty(jace, 1));
     act(&mut g, Action::Target(P0));
     settle(&mut g);
@@ -1281,16 +1413,18 @@ fn a_game(extra: bool) -> (bool, Vec<String>) {
     log.push(format!("{}", obj(&g, theirs).loyalty));
     let d = hand(&mut g, 0, "Day of Judgment");
     cast_with(&mut g, d, first);
-    turn_of(&mut g, 5, 0);
+    turn_of(&mut g, 3 + n as u32, 0);
     log.push(line(&g));
     (g.w4copy2.on, log)
 }
 
 #[test]
 fn existing_cards_play_the_same_at_every_hook() {
-    let (without, with) = (a_game(false), a_game(true));
-    assert!(!without.0 && with.0);
-    assert_eq!(without.1, with.1);
-    assert!(without.1[1].starts_with("[40, 37]"), "{}", without.1[1]);
-    assert_eq!(without.1[5], "1");
+    for n in [2, 4] {
+        let (without, with) = (a_game(n, false), a_game(n, true));
+        assert!(!without.0 && with.0);
+        assert_eq!(without.1, with.1);
+        assert!(without.1[1].starts_with("[40, 37"), "{}", without.1[1]);
+        assert_eq!(without.1[5], "1");
+    }
 }

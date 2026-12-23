@@ -1,0 +1,20 @@
+# Lane copy3. (1) Effect::Rebound on a copy of a spell (Twincast, storm, ...) exiled the original from the stack and
+# gave it rebound; now a copy, which wasn't cast from a hand, does nothing there (CR 702.88a).
+# (2) A copy of a planeswalker left the battlefield as its own card before the ability it spent its last loyalty on
+# resolved. The cards below make such copies; anything else that makes a copy of a planeswalker changes the same way.
+Distortion Strike	copy3: a copy of it no longer exiles the original spell and gives it rebound
+Ephemerate	copy3: a copy of it no longer exiles the original spell and gives it rebound
+Fantastic Elasticity	copy3: a copy of it no longer exiles the original spell and gives it rebound
+Fevered Suspicion	copy3: a copy of it no longer exiles the original spell and gives it rebound
+Flame On!	copy3: a copy of it no longer exiles the original spell and gives it rebound
+Into the Time Vortex	copy3: a copy of it no longer exiles the original spell and gives it rebound
+It's Clobberin' Time!	copy3: a copy of it no longer exiles the original spell and gives it rebound
+Nomads' Assembly	copy3: a copy of it no longer exiles the original spell and gives it rebound
+Quantum Misalignment	copy3: a copy of it no longer exiles the original spell and gives it rebound
+Recurring Insight	copy3: a copy of it no longer exiles the original spell and gives it rebound
+Terramorph	copy3: a copy of it no longer exiles the original spell and gives it rebound
+Transpose	copy3: a copy of it no longer exiles the original spell and gives it rebound
+World at War	copy3: a copy of it no longer exiles the original spell and gives it rebound
+Clever Impersonator	copy3: a copy of a planeswalker that spends its last loyalty: the ability still resolves (it did nothing), and its emblem has the copied card's ability
+Mirrorform	copy3: a copy of a planeswalker that spends its last loyalty: the ability still resolves (it did nothing), and its emblem has the copied card's ability
+Spark Double	copy3: a copy of a planeswalker that spends its last loyalty: the ability still resolves (it did nothing), and its emblem has the copied card's ability

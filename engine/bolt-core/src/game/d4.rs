@@ -466,9 +466,10 @@ impl Game {
         for (owner, kind, card) in self.emblems.clone() {
             if let EmblemKind::Triggered { when: w, trigger } = kind {
                 if owner == p && w == when {
+                    let emblem = self.w4c_bugs21_emblem(owner, kind, card);
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(trigger),
-                        ..Game::casting(card, owner)
+                        ..Game::casting(emblem, owner)
                     });
                 }
             }
@@ -480,10 +481,11 @@ impl Game {
                 let spell = self.stack.last().copied();
                 let hit = spell.is_some_and(|s| self.colors_of(s).get(color).copied().unwrap_or(false));
                 if owner == p && when == When::YouCast && hit {
+                    let emblem = self.w4c_bugs21_emblem(owner, kind, card);
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(trigger),
                         extra: spell,
-                        ..Game::casting(card, owner)
+                        ..Game::casting(emblem, owner)
                     });
                 }
             }
@@ -573,7 +575,7 @@ impl Game {
             SubsystemEffect::EmblemForTarget { slot, kind } => {
                 if legal.get(slot as usize).copied().unwrap_or(false) {
                     if let Some(&Chosen::Player(q)) = item.targets.get(slot as usize) {
-                        self.emblems.push((q, kind, item.source));
+                        self.w4c_bugs21_get_emblem(q, kind, item.source);
                     }
                 }
             }

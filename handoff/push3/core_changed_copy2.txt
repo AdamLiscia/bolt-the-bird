@@ -1,0 +1,32 @@
+# Lane copy2. Effect::ExileSourceSpell on a copy of a spell (Twincast, storm, ...) exiled the original
+# while it was still on the stack; now the copy just ceases to exist (CR 707.10a) and the original stays.
+# It shows when the original is countered or returned afterwards, or its own effect looks for it.
+All Suns' Dawn	copy2: a copy of it no longer exiles the original spell from the stack
+Alrund's Epiphany	copy2: a copy of it no longer exiles the original spell from the stack
+Avatar's Wrath	copy2: a copy of it no longer exiles the original spell from the stack
+Bygone Marvels	copy2: a copy of it no longer exiles the original spell from the stack
+Divergent Equation	copy2: a copy of it no longer exiles the original spell from the stack
+Ecological Appreciation	copy2: a copy of it no longer exiles the original spell from the stack
+Eldritch Evolution	copy2: a copy of it no longer exiles the original spell from the stack
+Emergent Ultimatum	copy2: a copy of it no longer exiles the original spell from the stack
+Expropriate	copy2: a copy of it no longer exiles the original spell from the stack
+Flood of Recollection	copy2: a copy of it no longer exiles the original spell from the stack
+Game Plan	copy2: a copy of it no longer exiles the original spell from the stack
+Genesis Ultimatum	copy2: a copy of it no longer exiles the original spell from the stack
+Heartless Conscription	copy2: a copy of it no longer exiles the original spell from the stack
+Karn's Temporal Sundering	copy2: a copy of it no longer exiles the original spell from the stack
+Mizzix's Mastery	copy2: a copy of it no longer exiles the original spell from the stack
+Mnemonic Betrayal	copy2: a copy of it no longer exiles the original spell from the stack
+Morningtide's Light	copy2: a copy of it no longer exiles the original spell from the stack
+Perch Protection	copy2: a copy of it no longer exiles the original spell from the stack
+Rise of the Eldrazi	copy2: a copy of it no longer exiles the original spell from the stack
+Rite of Renewal	copy2: a copy of it no longer exiles the original spell from the stack
+Seeds of Renewal	copy2: a copy of it no longer exiles the original spell from the stack
+Storm of Souls	copy2: a copy of it no longer exiles the original spell from the stack
+Teferi's Protection	copy2: a copy of it no longer exiles the original spell from the stack
+Temporal Trespass	copy2: a copy of it no longer exiles the original spell from the stack
+The Needs of the Many	copy2: a copy of it no longer exiles the original spell from the stack
+Travel Through Caradhras	copy2: a copy of it no longer exiles the original spell from the stack
+Ultima	copy2: a copy of it no longer exiles the original spell from the stack
+Volcanic Vision	copy2: a copy of it no longer exiles the original spell from the stack
+Wisdom of Ages	copy2: a copy of it no longer exiles the original spell from the stack

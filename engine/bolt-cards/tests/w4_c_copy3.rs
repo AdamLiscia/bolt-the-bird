@@ -709,6 +709,50 @@ fn aboleth_spawn_leaves_other_triggers_alone() {
     run(&mut g, never);
 }
 
+#[test]
+fn aboleth_spawn_sees_what_a_creature_that_entered_as_a_copy_triggers() {
+    // Cast (Spark Double), and put onto the battlefield (Synth Infiltrator, core lane C's clones).
+    for cast in [true, false] {
+        let mut g = game_with(4, 10);
+        put(&mut g, 2, "Aboleth Spawn");
+        let victim = put(&mut g, 2, "Fire Elemental");
+        let chupacabra = put(&mut g, 0, "Ravenous Chupacabra");
+        let mine = put(&mut g, 0, "Fire Elemental");
+        let (clone, spell) = if cast {
+            let c = hand(&mut g, 0, "Spark Double");
+            (c, c)
+        } else {
+            let c = graveyard(&mut g, 0, "Synth Infiltrator");
+            (c, hand(&mut g, 0, "Zombify"))
+        };
+        act(&mut g, Action::Cast(spell));
+        let mut asked = 0;
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            if matches!(g.decision, Some(Decision::EnterAsCopy { .. })) {
+                return Action::Pick(chupacabra);
+            }
+            if g.pending == Pending::Decide(2) {
+                asked += 1;
+                assert_eq!(l, [Action::Yes, Action::No]);
+                return Action::Yes;
+            }
+            if g.pending == Pending::ChooseTarget(2) {
+                return Action::Target(on(mine)); // the copy is seat 2's
+            }
+            assert_eq!(g.pending, Pending::ChooseTarget(0));
+            if l.contains(&Action::Target(on(clone))) {
+                return Action::Target(on(clone)); // Zombify
+            }
+            Action::Target(on(victim))
+        });
+        assert_eq!(asked, 1, "cast: {cast}");
+        assert_eq!(name(&g, clone), "Ravenous Chupacabra");
+        assert_eq!(obj(&g, victim).zone, Zone::Graveyard);
+        assert_eq!(obj(&g, mine).zone, Zone::Graveyard);
+    }
+}
+
 // ---------------------------------------------------------------------------------------- goaded
 
 #[test]
@@ -752,6 +796,26 @@ fn mocking_doppelganger_goads_creatures_with_its_name() {
     advance(&mut g, |g| g.items.is_empty());
     assert_eq!(obj(&g, m).zone, Zone::Graveyard);
     assert!(!g.is_goaded(third) && !g.is_goaded(mine));
+}
+
+#[test]
+fn a_copy_of_mocking_doppelgangers_copy_goads_too() {
+    let mut g = multi(4);
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let m = hand(&mut g, 0, "Mocking Doppelganger");
+    clone_of(&mut g, m, theirs);
+    assert!(g.is_goaded(theirs) && !g.is_goaded(m));
+    // CR 707.2, 707.9b: what the copy is except for is copied as well.
+    let c = hand(&mut g, 0, "Cackling Counterpart");
+    cast_with(&mut g, c, pick(vec![on(m)]));
+    let t = tokens(&g, 0, "Grizzly Bears");
+    assert_eq!(t.len(), 1);
+    assert!(g.is_goaded(m) && g.is_goaded(t[0]));
+    // Without the first one, the token still goads.
+    bolt(&mut g, on(m));
+    settle(&mut g);
+    assert_eq!(obj(&g, m).zone, Zone::Graveyard);
+    assert!(g.is_goaded(theirs) && !g.is_goaded(t[0]));
 }
 
 #[test]
@@ -862,6 +926,107 @@ fn djinn_illuminatus_gives_replicate_for_the_mana_cost() {
     priority_of(&mut g, 1);
     act(&mut g, Action::Cast(c));
     assert_eq!(g.pending, Pending::ChooseTarget(1));
+}
+
+/// `n` of each of these lands for seat 0, and no others.
+fn lands_only(lands: &[(&str, usize)]) -> Game {
+    let mut g = game_with(4, 0);
+    for &(name, n) in lands {
+        for _ in 0..n {
+            put(&mut g, 0, name);
+        }
+    }
+    g
+}
+
+fn amounts(g: &Game) -> Vec<u8> {
+    let l = g.legal_actions().into_iter();
+    l.map(|a| match a {
+        Action::Amount(n) => n,
+        other => panic!("{other:?}"),
+    })
+    .collect()
+}
+
+#[test]
+fn a_phyrexian_replicate_cost_is_paid_with_mana_or_life() {
+    // Gut Shot costs {R/P} (CR 107.4f). One Mountain is left and 5 life: up to 1 + 2 times.
+    let mut g = lands_only(&[("Mountain", 2)]);
+    put(&mut g, 0, "Djinn Illuminatus");
+    g.players[0].life = 5;
+    let c = hand(&mut g, 0, "Gut Shot");
+    act(&mut g, Action::Cast(c));
+    known(&g);
+    assert_eq!(amounts(&g), [0, 1, 2, 3]);
+    act(&mut g, Action::Amount(2));
+    known(&g);
+    assert_eq!(amounts(&g), [1, 2]); // how many of the two with life
+    act(&mut g, Action::Amount(2));
+    act(&mut g, Action::Target(P2));
+    run(&mut g, pick(vec![P2]));
+    assert_eq!(life(&g), [1, 40, 37, 40]);
+    assert_eq!(tapped_lands(&g, 0), 1);
+    // Not replicated: nothing more is asked or paid.
+    let c = hand(&mut g, 0, "Gut Shot");
+    act(&mut g, Action::Cast(c));
+    assert_eq!(g.pending, Pending::ChooseTarget(0)); // 1 life and no land left
+    act(&mut g, Action::Target(P2));
+    run(&mut g, never);
+    assert_eq!(life(&g), [1, 40, 36, 40]);
+}
+
+#[test]
+fn a_phyrexian_spell_and_its_replicate_cost_share_the_life() {
+    // Dismember, its own two {B/P} with life, and each time {1} and two {B/P} more.
+    let mut g = lands_only(&[("Plains", 3)]);
+    put(&mut g, 0, "Djinn Illuminatus");
+    let e = [0, 1].map(|_| put(&mut g, 2, "Fire Elemental"));
+    g.players[0].life = 9;
+    let c = hand(&mut g, 0, "Dismember");
+    act(&mut g, Action::CastAlternative(c));
+    known(&g);
+    assert_eq!(amounts(&g), [0, 1]); // twice would be 12 life
+    act(&mut g, Action::Amount(1)); // no black mana: only with life
+    act(&mut g, Action::Target(on(e[0])));
+    run(&mut g, pick(vec![on(e[1])]));
+    assert_eq!((life(&g)[0], tapped_lands(&g, 0)), (1, 2));
+    assert!(e.iter().all(|&x| obj(&g, x).zone == Zone::Graveyard));
+}
+
+// ---------------------------------------------------------------- copies that exile their spell
+
+/// Answers with `f` and passes until only `n` objects are left on the stack.
+fn down_to(g: &mut Game, n: usize, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while g.items.len() > n || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+#[test]
+fn a_copy_of_a_spell_with_rebound_leaves_the_original_alone() {
+    let mut g = game_with(4, 5);
+    let (a, b) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Fire Elemental"));
+    let strike = hand(&mut g, 0, "Distortion Strike");
+    let twin = hand(&mut g, 0, "Twincast");
+    act(&mut g, Action::Cast(strike));
+    down_to(&mut g, 1, pick(vec![on(a)]));
+    act(&mut g, Action::Cast(twin));
+    down_to(&mut g, 2, pick(vec![on(strike)]));
+    down_to(&mut g, 1, yes_pick(vec![on(b)]));
+    // The copy has resolved. It wasn't cast from a hand, and nothing happened to the original.
+    assert_eq!((size(&g, a), size(&g, b)), ((2, 2), (6, 4)));
+    assert_eq!(obj(&g, strike).zone, Zone::Stack);
+    assert!(g.rebound.is_empty());
+    settle(&mut g);
+    assert_eq!(size(&g, a), (3, 2));
+    assert_eq!((obj(&g, strike).zone, g.rebound.len()), (Zone::Exile, 1));
 }
 
 // ------------------------------------------------------------------------------------ the Kenriths
@@ -1043,6 +1208,69 @@ fn will_kenriths_emblem_copies_instants_and_sorceries() {
     act(&mut g, Action::Target(P3));
     run(&mut g, never);
     assert_eq!(life(&g), [40, 37, 37, 37]);
+}
+
+/// Spark Double as a copy of `of`, with exactly the loyalty that ability `n` costs, which it activates.
+fn double_spends_its_last_loyalty(g: &mut Game, of: ObjId, n: usize, target: Option<Target>) -> ObjId {
+    let d = hand(g, 0, "Spark Double");
+    clone_of(g, d, of);
+    assert_eq!(name(g, d), name(g, of));
+    g.objects[d.0 as usize].loyalty = -g.def_of(d).loyalty_abilities[n].0;
+    act(g, Action::Loyalty(d, n));
+    if let Some(t) = target {
+        act(g, Action::Target(t));
+    }
+    assert_eq!(obj(g, d).zone, Zone::Graveyard);
+    assert_eq!(name(g, d), "Spark Double");
+    settle(g);
+    d
+}
+
+#[test]
+fn a_copied_planeswalkers_last_ability_still_resolves() {
+    let mut g = game_with(4, 5);
+    let jace = walker(&mut g, 0, "Jace Beleren", 3);
+    let n = g.players[2].hand.len();
+    double_spends_its_last_loyalty(&mut g, jace, 1, Some(P2));
+    assert_eq!(g.players[2].hand.len(), n + 1);
+    assert_eq!(obj(&g, jace).loyalty, 3);
+}
+
+#[test]
+fn an_emblem_from_a_copied_planeswalker_has_its_ability() {
+    // This lane's emblems.
+    let mut g = game_with(4, 10);
+    let will = walker(&mut g, 0, "Will Kenrith", 4);
+    let d = double_spends_its_last_loyalty(&mut g, will, 2, Some(P0));
+    // The emblem itself is the source (CR 113.7), and the entry names the card it copied.
+    let (owner, _, source) = g.emblems[0];
+    assert!(owner == 0 && source != d && source != will);
+    assert_eq!(obj(&g, source).def, cid("Will Kenrith"));
+    bolt(&mut g, P1);
+    assert!(g.items.iter().any(|i| i.source == source));
+    run(&mut g, pick(vec![P2]));
+    assert_eq!(life(&g), [40, 37, 37, 40]);
+    // Rowan's, for another player.
+    let mut g = game_with(4, 10);
+    let rowan = walker(&mut g, 0, "Rowan Kenrith", 4);
+    double_spends_its_last_loyalty(&mut g, rowan, 2, Some(P2));
+    let (a, b) = (put(&mut g, 2, "Grizzly Bears"), put(&mut g, 2, "Grizzly Bears"));
+    let w = put(&mut g, 2, "Kessig Wolf Run");
+    priority_of(&mut g, 2);
+    wolf_run(&mut g, w, 1, a);
+    run(&mut g, pick(vec![on(b)]));
+    assert_eq!((size(&g, a), size(&g, b)), ((3, 2), (3, 2)));
+}
+
+#[test]
+fn an_older_emblem_from_a_copied_planeswalker_has_its_ability() {
+    // "Whenever you gain life, target opponent loses that much life."
+    let mut g = game_with(4, 5);
+    let fel = walker(&mut g, 0, "Professor Dellian Fel", 5);
+    double_spends_its_last_loyalty(&mut g, fel, 3, None);
+    act(&mut g, Action::Loyalty(fel, 0));
+    run(&mut g, pick(vec![P2]));
+    assert_eq!(life(&g), [43, 40, 37, 40]);
 }
 
 // --------------------------------------------- lane copy2's conspire and replicate, other casts
