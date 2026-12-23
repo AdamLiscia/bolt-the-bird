@@ -844,3 +844,22 @@ fn a_doubler_or_a_suppressor_among_them_counts_for_all() {
         }
     }
 }
+
+/// Animate Dead returned with other cards returns its creature with an enters trigger, after them.
+#[test]
+fn a_creature_that_a_returned_animate_dead_returns_comes_after_the_others() {
+    for n in [2, 4] {
+        for (mine, dead, gained) in [
+            ("Savannah Lions", "Soul Warden", 0),
+            ("Soul Warden", "Savannah Lions", 1),
+        ] {
+            let mut g = game_n(n);
+            let cards = yard(&mut g, 0, &[mine, "Animate Dead"]);
+            let theirs = graveyard(&mut g, n / 2, dead);
+            let c = change(&mut g, |g| cast(g, "Return to the Light Realms", take(&[theirs])));
+            all_there(&g, &cards);
+            all_there(&g, &[theirs]);
+            assert_eq!(c, only(&g, 0, gained), "{dead} at {n} seats");
+        }
+    }
+}

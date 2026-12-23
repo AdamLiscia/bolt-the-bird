@@ -834,7 +834,9 @@ fn hourglass_of_the_lost_taps_for_white_and_works_only_as_a_sorcery() {
             .any(|a| matches!(a, Action::ActivateX { id, .. } if *id == glass))
     };
     assert!(!off(&g));
-    go(&mut g, Action::Activate(glass, 0), first);
+    act(&mut g, Action::Activate(glass, 0));
+    assert!(g.items.is_empty(), "a mana ability doesn't use the stack");
+    assert_eq!(g.pending, Pending::Priority(0));
     assert_eq!(g.obj(glass).kind_counters, 1);
     assert!(g.obj(glass).tapped);
     assert_eq!(g.players[0].pool.len(), 1, "one white mana");
@@ -1161,36 +1163,36 @@ fn wash_out_asks_for_a_color() {
 
 #[test]
 fn terminus_lets_each_owner_order_their_own_creatures() {
-    let mut g = table4();
-    let a = put(&mut g, 2, "Grizzly Bears");
-    let b = stolen(&mut g, 2, 1, "Serra Angel");
-    let alone = put(&mut g, 3, "Grizzly Bears");
-    let (x, y) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Llanowar Elves"));
-    let c = hand(&mut g, 0, "Terminus");
-    act(&mut g, Action::Cast(c));
-    let mut asked = Vec::new();
-    run(&mut g, |g| {
-        if let Pending::Decide(p) = g.pending {
+    for last in [false, true] {
+        let mut g = table4();
+        let a = put(&mut g, 2, "Grizzly Bears");
+        let b = stolen(&mut g, 2, 1, "Serra Angel");
+        let alone = put(&mut g, 3, "Grizzly Bears");
+        let (x, y) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 0, "Llanowar Elves"));
+        let c = hand(&mut g, 0, "Terminus");
+        act(&mut g, Action::Cast(c));
+        let mut picked = Vec::new();
+        run(&mut g, |g| {
+            let Pending::Decide(p) = g.pending else {
+                return first(g);
+            };
             assert!(matches!(g.decision, Some(Decision::BottomOrder { .. })));
-            asked.push(p);
+            let l = g.legal_actions();
+            let a = if last { *l.last().unwrap() } else { l[0] };
+            let Action::Pick(card) = a else { panic!("{a:?}") };
+            picked.push((p, card));
+            a
+        });
+        let seats: Vec<usize> = picked.iter().map(|e| e.0).collect();
+        assert_eq!(seats, [0, 2], "in turn order; one card needs no order");
+        all_in(&g, &[a, b, alone, x, y], Zone::Library);
+        // The one picked first goes to the bottom first, so the other ends up below it.
+        for ((p, card), both) in picked.into_iter().zip([[x, y], [a, b]]) {
+            let other = if card == both[0] { both[1] } else { both[0] };
+            assert_eq!(g.players[p].library[..2], [other, card], "seat {p}'s order");
         }
-        *g.legal_actions().last().unwrap()
-    });
-    asked.dedup();
-    assert_eq!(asked, [0, 2], "in turn order; one card needs no order");
-    all_in(&g, &[a, b, alone, x, y], Zone::Library);
-    let bottom = |p: usize, n: usize| {
-        let mut v = g.players[p].library[..n].to_vec();
-        v.sort();
-        v
-    };
-    let sorted = |mut v: Vec<ObjId>| {
-        v.sort();
-        v
-    };
-    assert_eq!(bottom(2, 2), sorted(vec![a, b]));
-    assert_eq!(bottom(0, 2), sorted(vec![x, y]));
-    assert_eq!(bottom(3, 1), [alone]);
+        assert_eq!(g.players[3].library[0], alone);
+    }
 }
 
 #[test]
@@ -1637,4 +1639,376 @@ fn sudden_demise_burns_the_color_you_choose() {
     all_in(&g, &[serra], Zone::Graveyard);
     all_in(&g, &[bears, anthem], Zone::Battlefield);
     assert_eq!(g.obj(bears).damage, 0);
+}
+
+// ---- Auras that come back, objects that left, older effects (review of 91601e64) ----
+
+/// Seat 0 casts `c` and passes until it's asked something.
+fn cast_until_asked(g: &mut Game, c: ObjId) {
+    act(g, Action::Cast(c));
+    advance(g, |g| matches!(g.pending, Pending::Decide(_)));
+    assert_eq!(g.pending, Pending::Decide(0));
+}
+
+/// Passes until `c` is on the battlefield and one of its triggers waits on the stack.
+fn until_its_trigger(g: &mut Game, c: ObjId) {
+    advance(g, |g| {
+        g.obj(c).zone == Zone::Battlefield && !g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+}
+
+fn zcc(g: &Game, id: ObjId) -> (ObjId, u32) {
+    (id, g.obj(id).zcc)
+}
+
+#[test]
+fn an_aura_that_enchants_a_player_comes_back_on_the_player_its_controller_chooses() {
+    for name in [
+        "Redress Fate",
+        "Return to the Light Realms",
+        "Hourglass of the Lost",
+    ] {
+        let mut g = table4();
+        let curse = graveyard(&mut g, 0, "Curse of Verbosity");
+        let stone = graveyard(&mut g, 0, "Mana Vault");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        // Seat 1 has protection from everything (The One Ring): it can't be enchanted.
+        g.player_protected_until[1] = Some(99);
+        if name == "Hourglass of the Lost" {
+            let id = put(&mut g, 0, name);
+            g.objects[id.0 as usize].kind_counters = 3;
+            let (n, victim, x) = (1, None, 3);
+            act(&mut g, Action::ActivateX { id, n, victim, x });
+            advance(&mut g, |g| matches!(g.pending, Pending::Decide(_)));
+            assert_eq!(g.pending, Pending::Decide(0));
+        } else {
+            let c = hand(&mut g, 0, name);
+            cast_until_asked(&mut g, c);
+        }
+        assert_eq!(
+            g.legal_actions(),
+            [0, 2, 3].map(Action::ChoosePlayer),
+            "{name}: any player it could enchant"
+        );
+        act(&mut g, Action::ChoosePlayer(3));
+        settle(&mut g);
+        all_in(&g, &[curse], Zone::Battlefield);
+        if name != "Hourglass of the Lost" {
+            all_in(&g, &[stone], Zone::Battlefield);
+        }
+        let o = g.obj(curse);
+        assert_eq!(
+            (o.controller, o.enchanted_player, o.attached_to),
+            (0, Some(3), None)
+        );
+        // It works: whenever enchanted player is attacked, you draw a card.
+        let n = hand_len(&g, 0);
+        declare(&mut g, &[(bears, 3)]);
+        settle(&mut g);
+        assert_eq!(hand_len(&g, 0), n + 1, "{name}");
+    }
+}
+
+#[test]
+fn each_aura_is_asked_about_on_its_own() {
+    let mut g = table4();
+    let serra = put(&mut g, 2, "Serra Angel");
+    let curse = graveyard(&mut g, 0, "Curse of Verbosity");
+    let pacifism = graveyard(&mut g, 0, "Pacifism");
+    let second = graveyard(&mut g, 0, "Curse of Verbosity");
+    let c = hand(&mut g, 0, "Redress Fate");
+    cast_until_asked(&mut g, c);
+    act(&mut g, Action::ChoosePlayer(1));
+    assert_eq!(
+        g.legal_actions(),
+        [Action::Pick(serra)],
+        "enchant creature: no player"
+    );
+    act(&mut g, Action::Pick(serra));
+    all_in(&g, &[curse, pacifism, second], Zone::Graveyard); // all enter together, once chosen
+    act(&mut g, Action::ChoosePlayer(2));
+    settle(&mut g);
+    all_in(&g, &[curse, pacifism, second], Zone::Battlefield);
+    let on = |x: ObjId| (g.obj(x).enchanted_player, g.obj(x).attached_to.map(|a| a.0));
+    assert_eq!(
+        [curse, pacifism, second].map(on),
+        [(Some(1), None), (None, Some(serra)), (Some(2), None)]
+    );
+}
+
+#[test]
+fn animate_dead_comes_back_on_a_creature_card_that_stays_in_a_graveyard() {
+    // Return to the Light Realms returns your creature cards too: they can't be enchanted there.
+    for (name, both) in [("Redress Fate", true), ("Return to the Light Realms", false)] {
+        let mut g = table4();
+        let own = graveyard(&mut g, 0, "Grizzly Bears");
+        let serra = graveyard(&mut g, 2, "Serra Angel");
+        graveyard(&mut g, 2, "Murder");
+        let dead = graveyard(&mut g, 0, "Animate Dead");
+        put(&mut g, 1, "Grizzly Bears");
+        let c = hand(&mut g, 0, name);
+        cast_until_asked(&mut g, c);
+        let mut want = vec![Action::Pick(serra)];
+        if both {
+            want.insert(0, Action::Pick(own));
+        }
+        assert_eq!(g.legal_actions(), want, "{name}");
+        act(&mut g, Action::Pick(serra));
+        settle(&mut g);
+        all_in(&g, &[dead, serra], Zone::Battlefield);
+        assert_eq!(g.obj(serra).controller, 0);
+        assert_eq!(g.obj(dead).attached_to.map(|a| a.0), Some(serra));
+        assert_eq!(pt(&g, serra), (3, 4), "enchanted creature gets -1/-0");
+        all_in(&g, &[own], if both { Zone::Graveyard } else { Zone::Battlefield });
+    }
+    // Two of them on one card: the second has nothing left to enchant.
+    let mut g = table4();
+    let serra = graveyard(&mut g, 2, "Serra Angel");
+    let dead = graveyard(&mut g, 0, "Animate Dead");
+    let dance = graveyard(&mut g, 0, "Dance of the Dead");
+    cast(&mut g, "Redress Fate");
+    all_in(&g, &[dead, serra], Zone::Battlefield);
+    all_in(&g, &[dance], Zone::Graveyard);
+    // No creature card anywhere: it stays where it is (CR 303.4g), and nobody is asked.
+    let mut g = table4();
+    let dead = graveyard(&mut g, 0, "Animate Dead");
+    let ring = graveyard(&mut g, 0, "Sol Ring");
+    cast(&mut g, "Redress Fate");
+    all_in(&g, &[dead], Zone::Graveyard);
+    all_in(&g, &[ring], Zone::Battlefield);
+}
+
+#[test]
+fn watchers_see_everything_enter_when_an_aura_comes_too() {
+    for reversed in [false, true] {
+        let mut names = ["Soul Warden", "Grizzly Bears", "Essence Warden", "Pacifism"];
+        if reversed {
+            names.reverse();
+        }
+        let mut g = table4();
+        put(&mut g, 2, "Serra Angel");
+        let cards: Vec<ObjId> = names.iter().map(|n| graveyard(&mut g, 0, n)).collect();
+        cast(&mut g, "Return to the Light Realms");
+        all_in(&g, &cards, Zone::Battlefield);
+        assert_eq!(life(&g), [44, 40, 40, 40], "each Warden saw two creatures enter");
+    }
+}
+
+#[test]
+fn subjugate_the_hobbits_keeps_a_creature_you_already_borrowed() {
+    let mut g = table4();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let rule = hand(&mut g, 0, "Mob Rule");
+    go(&mut g, Action::CastModal(rule, 1), first);
+    assert_eq!(g.obj(bears).controller, 0);
+    cast(&mut g, "Subjugate the Hobbits");
+    turn_of(&mut g, 4, 1);
+    assert_eq!(g.obj(bears).controller, 0, "for good (CR 611.2a)");
+}
+
+#[test]
+fn subjugate_the_hobbits_outlasts_what_others_borrowed_with() {
+    let mut g = table4();
+    let ring = put(&mut g, 2, "Sol Ring");
+    let (r, rz) = zcc(&g, ring);
+    // Seat 2 has three of seat 1's creatures: until end of turn, while it controls the Ring, and
+    // while the Ring is on the battlefield.
+    let borrowed: Vec<ObjId> = (0..3).map(|_| stolen(&mut g, 1, 2, "Grizzly Bears")).collect();
+    let on = |k: usize| zcc(&g, borrowed[k]);
+    let ((a, az), (b, bz), (c, cz)) = (on(0), on(1), on(2));
+    g.control_until_eot.push((a, az, 1));
+    g.control_while.push((b, bz, r, rz, 2, 1));
+    g.lppa.control_while_on_battlefield.push((c, cz, r, rz, 2, 1));
+    // Seat 3's Treachery controls a fourth, and seat 0's own a fifth.
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let near = put(&mut g, 1, "Llanowar Elves");
+    for (seat, on) in [(3, elf), (0, near)] {
+        let aura = put(&mut g, seat, "Treachery");
+        g.objects[aura.0 as usize].attached_to = Some(zcc(&g, on));
+    }
+    cast(&mut g, "Sol Ring"); // its state-based checks give the Auras control
+    assert_eq!([elf, near].map(|x| g.obj(x).controller), [3, 0]);
+    cast(&mut g, "Subjugate the Hobbits");
+    let d = hand(&mut g, 0, "Disenchant");
+    go(&mut g, Action::Cast(d), pick(t(ring)));
+    all_in(&g, &[ring], Zone::Graveyard);
+    let yours = named(&g, 0, "Treachery")[0];
+    let d = hand(&mut g, 0, "Disenchant");
+    go(&mut g, Action::Cast(d), pick(t(yours)));
+    all_in(&g, &[yours], Zone::Graveyard);
+    turn_of(&mut g, 5, 2);
+    for x in borrowed.into_iter().chain([elf, near]) {
+        assert_eq!(g.obj(x).controller, 0, "{}", g.def_of(x).name);
+    }
+}
+
+/// Seat 0 casts Raise the Palisade; the creature types it offers.
+fn palisade(g: &mut Game) -> Vec<String> {
+    let c = hand(g, 0, "Raise the Palisade");
+    cast_until_asked(g, c);
+    let options = g.creature_type_options();
+    assert_eq!(options.last().map(String::as_str), Some(""));
+    options
+}
+
+fn choose_type(g: &mut Game, options: &[String], name: &str) {
+    let i = options.iter().position(|o| o == name).expect(name);
+    act(g, Action::Mode(i as u8));
+    settle(g);
+}
+
+#[test]
+fn a_changeling_has_whatever_type_raise_the_palisade_names() {
+    let mut g = table4();
+    let changeling = put(&mut g, 1, "Universal Automaton");
+    let bears = put(&mut g, 2, "Grizzly Bears");
+    put(&mut g, 3, "Maskwood Nexus");
+    let every = put(&mut g, 3, "Llanowar Elves");
+    let options = palisade(&mut g);
+    assert_eq!(options, ["Bear", "Druid", "Elf", "Shapeshifter", ""]);
+    choose_type(&mut g, &options, "");
+    all_in(&g, &[changeling, every], Zone::Battlefield);
+    all_in(&g, &[bears], Zone::Hand);
+}
+
+#[test]
+fn raise_the_palisade_offers_types_that_effects_give() {
+    let mut g = table4();
+    put(&mut g, 0, "March of the World Ooze");
+    let own = put(&mut g, 0, "Grizzly Bears");
+    let other = put(&mut g, 0, "Serra Angel");
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    let mage = put(&mut g, 2, "Grizzly Bears");
+    let rod = put(&mut g, 2, "Black Mage's Rod");
+    g.objects[rod.0 as usize].attached_to = Some(zcc(&g, mage));
+    let goblin = put(&mut g, 3, "Grizzly Bears");
+    g.objects[goblin.0 as usize].eot_subtype = Some((g.turn, "Goblin"));
+    let throne = put(&mut g, 3, "Roaming Throne");
+    g.objects[throne.0 as usize].chosen_type = Some("Merfolk".to_string());
+    let options = palisade(&mut g);
+    assert_eq!(
+        options,
+        ["Angel", "Bear", "Druid", "Elf", "Goblin", "Golem", "Merfolk", "Ooze", "Wizard", ""],
+        "no artifact or enchantment types"
+    );
+    for (name, stay) in [
+        ("Ooze", vec![own, other]),
+        ("Wizard", vec![mage]),
+        ("Goblin", vec![goblin]),
+        ("Merfolk", vec![throne]),
+    ] {
+        let mut g = g.clone();
+        choose_type(&mut g, &options, name);
+        for x in [own, other, elf, mage, goblin, throne] {
+            assert_eq!(
+                g.obj(x).zone == Zone::Battlefield,
+                stay.contains(&x),
+                "{name}: {}",
+                g.def_of(x).name
+            );
+        }
+    }
+}
+
+/// A Grizzly Bears card of seat 0's that is a copy of Summon: Leviathan, with this many lore counters.
+fn leviathan_copy(g: &mut Game, lore: u8) -> ObjId {
+    let id = put(g, 0, "Grizzly Bears");
+    let o = &mut g.objects[id.0 as usize];
+    o.printed_def = Some(o.def);
+    o.def = cid("Summon: Leviathan");
+    o.lore = lore;
+    id
+}
+
+#[test]
+fn a_copy_of_summon_leviathan_draws_after_it_is_gone() {
+    // Chapter III: the copy is sacrificed, and is a Grizzly Bears card again (CR 603.7e).
+    let mut g = table4();
+    let kraken = put(&mut g, 0, "Kraken Hatchling");
+    let copy = leviathan_copy(&mut g, 2);
+    turn_of(&mut g, 7, 0);
+    all_in(&g, &[copy], Zone::Graveyard);
+    let n = hand_len(&g, 0);
+    declare(&mut g, &[(kraken, 2)]);
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), n + 1);
+    // Chapter II on the stack, and the copy dies in response.
+    let mut g = table4();
+    let kraken = put(&mut g, 0, "Kraken Hatchling");
+    let copy = leviathan_copy(&mut g, 1);
+    advance(&mut g, |g| {
+        g.turn == 7 && !g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+    assert_eq!(g.obj(copy).lore, 2);
+    let m = hand(&mut g, 0, "Murder");
+    go(&mut g, Action::Cast(m), pick(t(copy)));
+    all_in(&g, &[copy], Zone::Graveyard);
+    let n = hand_len(&g, 0);
+    declare(&mut g, &[(kraken, 2)]);
+    settle(&mut g);
+    assert_eq!(hand_len(&g, 0), n + 1);
+}
+
+#[test]
+fn a_prototyped_permanent_has_its_prototype_costs_mana_value() {
+    let mut g = table4();
+    let small = put(&mut g, 1, "Cradle Clearcutter");
+    g.objects[small.0 as usize].prototyped = true; // {2}{G}
+    let full = put(&mut g, 2, "Cradle Clearcutter"); // {6}
+    let mut odd = g.clone();
+    cast(&mut g, "Subjugate the Hobbits");
+    assert_eq!([small, full].map(|x| g.obj(x).controller), [0, 2]);
+    let c = hand(&mut odd, 0, "Extinction Event");
+    cast_until_asked(&mut odd, c);
+    act(&mut odd, Action::Mode(1));
+    settle(&mut odd);
+    all_in(&odd, &[small], Zone::Exile);
+    all_in(&odd, &[full], Zone::Battlefield);
+}
+
+#[test]
+fn banishment_that_left_and_came_back_exiles_only_for_its_new_trigger() {
+    let mut g = table4();
+    let bears = put(&mut g, 1, "Grizzly Bears");
+    let far = put(&mut g, 2, "Grizzly Bears");
+    let serra = put(&mut g, 3, "Serra Angel");
+    let c = hand(&mut g, 0, "Banishment");
+    act(&mut g, Action::Cast(c));
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    act(&mut g, Action::Target(Target::Object(bears)));
+    until_its_trigger(&mut g, c);
+    let f = hand(&mut g, 0, "Flicker of Fate");
+    go(
+        &mut g,
+        Action::Cast(f),
+        pick(vec![Target::Object(c), Target::Object(serra)]),
+    );
+    all_in(&g, &[c, bears, far], Zone::Battlefield); // CR 610.3b
+    all_in(&g, &[serra], Zone::Exile);
+    let d = hand(&mut g, 0, "Disenchant");
+    go(&mut g, Action::Cast(d), pick(t(c)));
+    all_in(&g, &[serra], Zone::Battlefield);
+}
+
+#[test]
+fn a_source_that_left_and_came_back_is_another_creature() {
+    // Raging Swordtooth: the first trigger hits the new Swordtooth, the new one's doesn't.
+    let mut g = table4();
+    let serra = put(&mut g, 2, "Serra Angel");
+    let c = hand(&mut g, 0, "Raging Swordtooth");
+    act(&mut g, Action::Cast(c));
+    until_its_trigger(&mut g, c);
+    let f = hand(&mut g, 0, "Cloudshift");
+    go(&mut g, Action::Cast(f), pick(t(c)));
+    all_in(&g, &[c], Zone::Battlefield);
+    assert_eq!((g.obj(c).damage, g.obj(serra).damage), (1, 2));
+    // Harbinger of the Hunt: "each other creature with flying".
+    let mut g = table4();
+    let h = put(&mut g, 0, "Harbinger of the Hunt");
+    let serra = put(&mut g, 2, "Serra Angel");
+    act(&mut g, Action::Activate(h, 1));
+    let f = hand(&mut g, 0, "Cloudshift");
+    go(&mut g, Action::Cast(f), pick(t(h)));
+    all_in(&g, &[h], Zone::Battlefield);
+    assert_eq!((g.obj(h).damage, g.obj(serra).damage), (1, 1));
 }
