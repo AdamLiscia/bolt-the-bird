@@ -428,6 +428,23 @@ pub fn script(name: &str) -> Option<Script> {
             a.tap_named_count = 2;
             a.tap_named_includes_source = true;
         }),
+        // ---- batch 9: typed lords ----
+        // Behold and exile as Champions of the Perfect's.
+        "Champion of the Clachan" => s(
+            &[
+                "As an additional cost to cast this spell, behold a Kithkin and exile it.",
+                "Other Kithkin you control get +1/+1.",
+                "When this creature leaves the battlefield, return the exiled card to its owner's hand.",
+            ],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::LpPaBeholdAndExile("Kithkin"));
+                lord(d, "Kithkin");
+                on(d, When::LeavesBattlefield, vec![], vec![Effect::LaneLpPa(LpPaEffect::ReturnBeheldCardToHand)]);
+            },
+        ),
+        "Boldwyr Aggressor" => s(&["Other Giants you control have double strike."], |d, _| {
+            static_on(d, Scope::OtherYourSubtype("Giant"), false, Keywords::DOUBLE_STRIKE);
+        }),
         _ => None,
     }
 }
@@ -478,4 +495,6 @@ pub const W3_S15_SCRIPTED: &[&str] = &[
     "Sudden Strike",
     "Raging Goblinoids",
     "Supportive Parents",
+    "Champion of the Clachan",
+    "Boldwyr Aggressor",
 ];

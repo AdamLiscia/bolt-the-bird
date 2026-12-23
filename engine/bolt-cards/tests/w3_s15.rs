@@ -331,8 +331,6 @@ fn every_lane_w3_s15_card_is_supported() {
     // The Spot, Living Portal: [needs:other] exile linked to the source from the battlefield and a graveyard, returned to hands after it goes to the library's bottom.
     // Rocket-Powered Goblin Glider: [needs:zone-cast][needs:branch] an "if it was cast from your graveyard" condition for an enters trigger.
     // Alien Symbiosis: [needs:zone-cast] casting from the graveyard by discarding any card: retrace takes a land card only.
-    // Champion of the Clachan: [needs:other] a lord scope that counts changelings: OtherYourSubtype reads printed types, so a changeling you control isn't a Kithkin for it.
-    // Boldwyr Aggressor: [needs:other] a lord scope that counts changelings: OtherYourSubtype reads printed types, so a changeling you control isn't a Giant for it.
     // Invasion Tactics: [needs:multiplayer] needs 4-player fix: Allies that hit two players in one combat damage step draw one card, not one for each player.
     for name in bolt_cards::scripts::W3_S15_SCRIPTED {
         supported(name);
@@ -1255,4 +1253,43 @@ fn supportive_parents_tap_two_creatures_for_any_color() {
     assert!(g.obj(p).tapped && g.obj(bear).tapped);
     assert_eq!(g.players[0].pool.len(), 1);
     assert!(g.players[0].pool[0].colors[3], "red");
+}
+
+#[test]
+fn champion_of_the_clachan_beholds_a_kithkin_and_returns_it() {
+    let mut g = game2();
+    let mine = put(&mut g, 0, "Gallant Fowlknight");
+    let theirs = put(&mut g, 1, "Gallant Fowlknight");
+    let in_hand = hand(&mut g, 0, "Mistmeadow Council");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Champion of the Clachan");
+    assert!(!can(&g, Action::Cast(c)), "the behold isn't optional");
+    assert!(can(&g, Action::CastWith(c, mine)));
+    assert!(!can(&g, Action::CastWith(c, bear)) && !can(&g, Action::CastWith(c, theirs)));
+    act(&mut g, Action::CastWith(c, in_hand));
+    assert_eq!(g.obj(in_hand).zone, Zone::Exile);
+    settle(&mut g);
+    assert_eq!((g.power(mine), g.toughness(mine)), (4, 5));
+    assert_eq!((g.power(c), g.toughness(c)), (4, 5), "other Kithkin");
+    assert_eq!((g.power(bear), g.power(theirs)), (2, 3));
+    g.move_card(c, Zone::Graveyard);
+    settle(&mut g);
+    assert_eq!(g.obj(in_hand).zone, Zone::Hand);
+    assert_eq!(g.power(mine), 3);
+}
+
+#[test]
+fn boldwyr_aggressor_gives_your_other_giants_double_strike() {
+    let mut g = game2();
+    let giant = put(&mut g, 0, "Pummeler for Hire");
+    let theirs = put(&mut g, 1, "Pummeler for Hire");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let ds = |g: &Game, c| g.keywords(c).has(Keywords::DOUBLE_STRIKE);
+    assert!(!ds(&g, giant));
+    let b = put(&mut g, 0, "Boldwyr Aggressor");
+    assert!(ds(&g, giant));
+    assert!(!ds(&g, theirs) && !ds(&g, bear));
+    g.move_card(b, Zone::Graveyard);
+    settle(&mut g);
+    assert!(!ds(&g, giant), "only while the Aggressor is there");
 }
