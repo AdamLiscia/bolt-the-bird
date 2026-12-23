@@ -1366,7 +1366,7 @@ impl Game {
                 let n = self.players[p]
                     .library
                     .iter()
-                    .filter(|&&c| self.def_of(c).subtypes.iter().any(|s| s == sub))
+                    .filter(|&&c| self.w4b67_card_is(c, sub))
                     .count();
                 if let Some(r) = self.resolving.as_mut() {
                     for _ in 0..n {

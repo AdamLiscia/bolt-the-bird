@@ -150,9 +150,7 @@ impl Game {
                     .library
                     .iter()
                     .copied()
-                    .filter(|&c| {
-                        self.def_of(c).types.creature && self.def_of(c).subtypes.iter().any(|s| s == sub)
-                    })
+                    .filter(|&c| self.def_of(c).types.creature && self.w4b67_card_is(c, sub))
                     .collect();
                 self.g5_begin_pick(src, p, p, G5PickKind::LibraryToBattlefield, cards, u8::MAX, true);
             }

@@ -1550,7 +1550,7 @@ impl Game {
             let revealed = self.players[p]
                 .hand
                 .iter()
-                .any(|&x| x != id && self.def_of(x).subtypes.iter().any(|s| s == sub));
+                .any(|&x| x != id && self.w4b67_card_is(x, sub));
             let controlled = self.permanents(p).any(|x| x != id && self.has_subtype(x, sub));
             return !(revealed || controlled);
         }

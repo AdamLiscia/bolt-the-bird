@@ -13159,7 +13159,7 @@ impl Game {
             || self.players[p]
                 .hand
                 .iter()
-                .any(|&x| x != c && self.def_of(x).subtypes.iter().any(|s| s == sub))
+                .any(|&x| x != c && self.w4b67_card_is(x, sub))
     }
 
     /// The mana a spell costs in `mode` with these targets (CR 601.2f).
@@ -17265,7 +17265,7 @@ impl Game {
                     !self.players[p]
                         .graveyard
                         .iter()
-                        .any(|&x| self.def_of(x).subtypes.iter().any(|s| s == sub))
+                        .any(|&x| self.w4b67_card_is(x, sub))
                 }) {
                     return None; // Lys Alana Dignitary: "only if there is an Elf card in your graveyard"
                 }
@@ -22410,7 +22410,7 @@ impl Game {
             Pick::Land => d.types.land,
             Pick::Enchantment => d.types.enchantment,
             Pick::InstantSorceryOrSubtype(sub) => {
-                d.types.instant || d.types.sorcery || d.subtypes.iter().any(|s| s == sub)
+                d.types.instant || d.types.sorcery || self.w4b67_card_is(c, sub)
             }
             Pick::CreatureMvAtMostLands => {
                 let owner = self.obj(c).owner;
@@ -22431,9 +22431,7 @@ impl Game {
                     && !d.changeling
                     && !d.subtypes.iter().any(|s| s == "Human")
             }
-            Pick::SubtypesAny(subs) => subs.iter().any(|&sub| {
-                d.subtypes.iter().any(|s| s == sub) || (d.changeling && !NONCREATURE_SUBTYPES.contains(&sub))
-            }),
+            Pick::SubtypesAny(subs) => subs.iter().any(|&sub| self.w4b67_card_is(c, sub)),
             Pick::Permanent => d.types.is_permanent(),
             Pick::LpGuArtifact => d.types.artifact, // Muzzio (lane GU)
             Pick::LpPaAuraCreatureOrPlaneswalker => {
@@ -22442,7 +22440,7 @@ impl Game {
             Pick::LpPbHistoric => {
                 d.types.artifact || d.types.legendary || d.subtypes.iter().any(|s| s == "Saga")
             }
-            Pick::LpPaSubtypeCreature(sub) => d.types.creature && d.subtypes.iter().any(|s| s == sub), // Ureni
+            Pick::LpPaSubtypeCreature(sub) => d.types.creature && self.w4b67_card_is(c, sub), // Ureni
         }
     }
 
@@ -22714,7 +22712,7 @@ impl Game {
                     SearchFor::CreatureMvAtMostX => false, // resolved to CreatureMvAtMost first
                     SearchFor::Named(names) => names.contains(&d.name.as_str()),
                     SearchFor::Colored(c) => d.colors[c as usize],
-                    SearchFor::Subtype(sub) => d.subtypes.iter().any(|s| s == sub),
+                    SearchFor::Subtype(sub) => self.w4b67_card_is(c, sub),
                     SearchFor::ColorlessNonland => !d.types.land && !d.colors.iter().any(|&c| c),
                     SearchFor::Land => d.types.land,
                     SearchFor::CreatureMvAtLeast(mv) => d.types.creature && d.cost.mana_value() >= mv,
@@ -22756,7 +22754,7 @@ impl Game {
                     }
                     SearchFor::ManaValueAtMost(mv) => d.cost.mana_value() <= mv,
                     SearchFor::ManaValueAtMostLands => false, // resolved first
-                    SearchFor::AnySubtype(subs) => d.subtypes.iter().any(|s| subs.contains(&s.as_str())),
+                    SearchFor::AnySubtype(subs) => subs.iter().any(|sub| self.w4b67_card_is(c, sub)),
                     SearchFor::AuraOrEquipment => {
                         (d.types.enchantment && d.subtypes.iter().any(|s| s == "Aura"))
                             || (d.types.artifact && d.subtypes.iter().any(|s| s == "Equipment"))
@@ -22766,11 +22764,9 @@ impl Game {
                     SearchFor::Permanent => d.types.is_permanent(),
                     SearchFor::GrPcCreatureToughnessAtMost(n) => d.types.creature && d.toughness <= n,
                     SearchFor::GrPcPermanentSubtype(sub) => {
-                        d.types.is_permanent() && d.subtypes.iter().any(|s| s == sub)
+                        d.types.is_permanent() && self.w4b67_card_is(c, sub)
                     }
-                    SearchFor::GrPcCreatureSubtype(sub) => {
-                        d.types.creature && d.subtypes.iter().any(|s| s == sub)
-                    }
+                    SearchFor::GrPcCreatureSubtype(sub) => d.types.creature && self.w4b67_card_is(c, sub),
                     SearchFor::NonlegendaryColoredCreatureMvAtMost(c, mv) => {
                         d.types.creature
                             && !d.types.legendary
@@ -22795,7 +22791,7 @@ impl Game {
                     SearchFor::LpPaArtifactMvAtMost(mv) => d.types.artifact && d.cost.mana_value() <= mv,
                     SearchFor::LpPaColors(cs) => (0..5).any(|i| cs[i] && d.colors[i]),
                     SearchFor::LpPaBasicLandOr(sub) => {
-                        (d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == sub)
+                        (d.types.basic && d.types.land) || self.w4b67_card_is(c, sub)
                     }
                     SearchFor::LpPaSnowLand => d.types.snow && d.types.land,
                     SearchFor::LpPaSameNameAs(x) => d.name == self.def_of(x).name,
@@ -22811,12 +22807,8 @@ impl Game {
                         ((d.types.basic && d.types.land) || d.subtypes.iter().any(|s| s == "Town"))
                             && name != Some(self.obj(c).def)
                     }
-                    SearchFor::LpPaArtifactOrSubtype(sub) => {
-                        d.types.artifact || d.subtypes.iter().any(|s| s == sub)
-                    }
-                    SearchFor::LpPaSubtypeCreature(sub) => {
-                        d.types.creature && d.subtypes.iter().any(|s| s == sub)
-                    }
+                    SearchFor::LpPaArtifactOrSubtype(sub) => d.types.artifact || self.w4b67_card_is(c, sub),
+                    SearchFor::LpPaSubtypeCreature(sub) => d.types.creature && self.w4b67_card_is(c, sub),
                     SearchFor::GrowLegendary => d.types.legendary,
                     SearchFor::GrPdLegendary => d.types.legendary, // Captain Sisay
                     SearchFor::G5BlueInstant => d.types.instant && d.colors[1],
@@ -26792,7 +26784,7 @@ impl Game {
                 let squirrel_card = match a {
                     Action::Pick(c) => {
                         self.move_to(c, Zone::Hand);
-                        self.def_of(c).subtypes.iter().any(|s| s == "Squirrel")
+                        self.w4b67_card_is(c, "Squirrel")
                     }
                     _ => false,
                 };

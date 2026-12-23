@@ -1151,12 +1151,7 @@ impl Game {
                     };
                     let cards: Vec<ObjId> = zones
                         .into_iter()
-                        .filter(|&c| {
-                            self.def_of(c)
-                                .subtypes
-                                .iter()
-                                .any(|s| subs.iter().any(|t| s == t))
-                        })
+                        .filter(|&c| subs.iter().any(|t| self.w4b67_card_is(c, t)))
                         .collect();
                     if library {
                         // "If you search your library this way, shuffle", after the card is put.
