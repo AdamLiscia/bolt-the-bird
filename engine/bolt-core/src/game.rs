@@ -10564,6 +10564,7 @@ impl Game {
                     self.lppb_first_draw(p, card); // Keranos (game/lp_pb.rs)
                 }
                 self.fire(p, When::YouDraw, None);
+                self.w4c_oneoff_drew(p); // Curse of Fool's Wisdom (game/w4c_oneoff.rs)
                 let before = self.triggered.len();
                 self.fire_opponents_of(p, When::OpponentDraws, None);
                 self.lppd_filter_draw_triggers(p, before); // Tataru Taru (game/lp_pd.rs)

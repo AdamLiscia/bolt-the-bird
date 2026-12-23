@@ -3,7 +3,10 @@
 //! tests/w4_c_oneoff.rs.
 
 use super::*;
-use bolt_core::{W4cOneoffActivated, W4cOneoffCond, W4cOneoffEffect, W4cOneoffWhen};
+use bolt_core::game::w3c_a::{
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn as On, W3cAWhat as What, W3cAWho as W,
+};
+use bolt_core::{GrowPdEffect, W4cOneoffActivated, W4cOneoffCond, W4cOneoffEffect, W4cOneoffWhen};
 
 const OPPONENT: Filter = Filter {
     controller: Controller::Opponent,
@@ -12,6 +15,11 @@ const OPPONENT: Filter = Filter {
 
 fn oo(e: W4cOneoffEffect) -> Effect {
     Effect::LaneW4cOneoff(e)
+}
+
+/// Count on resolution, then do it.
+fn run(n: N, what: Do) -> Effect {
+    W3cAEffect::Run(n, what).effect()
 }
 
 pub(super) fn script(name: &str) -> Option<Script> {
@@ -136,6 +144,57 @@ pub(super) fn script(name: &str) -> Option<Script> {
                 d.activated[n].w4c_oneoff = W4cOneoffActivated { max_per_turn: 2 };
             },
         ),
+        // Lane A's counts (game/w3c_a.rs).
+        "Vault 75: Middle School" => s(
+            &["I — Exile all creatures with power 4 or greater.", "II, III — Put a +1/+1 counter on each creature you control."],
+            |d, _| {
+                let big = What { min_power: Some(4), ..What::CREATURE };
+                let exile = W3cAEffect::Exile(On::Each(W::Everyone, big)).effect();
+                chapter(d, 1, Ability::new(vec![], vec![exile]));
+                for n in [2, 3] {
+                    chapter(d, n, Ability::new(vec![], vec![Effect::CountersAll { who: Who::You, n: 1 }]));
+                }
+            },
+        ),
+        "Necron Monolith" => s(
+            &[
+                "Eternity Gate — Whenever this Vehicle attacks, mill three cards. For each creature card milled this way, create a 2/2 black Necron Warrior artifact creature token.",
+                "Crew 4",
+            ],
+            |d, t| {
+                let warriors = run(N::ThisWay(W::You, What::CREATURE), Do::Tokens { who: W::You, def: t.necron_warrior });
+                on(d, When::Attacks, vec![], vec![run(N::Fixed(3), Do::Mill(W::You)), warriors]);
+                let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
+                d.activated[n].crew = 4;
+            },
+        ),
+        "Kelsien, the Plague" => s(
+            &[
+                "Kelsien gets +1/+1 for each experience counter you have.",
+                "{T}: Kelsien deals 1 damage to target creature you don't control. When that creature dies this turn, you get an experience counter.",
+            ],
+            |d, _| {
+                static_on(d, Scope::This, false, Keywords::NONE);
+                let s = d.statics.last_mut().expect("just added");
+                (s.power, s.toughness, s.scale) = (1, 1, Some(N::Experience.scale()));
+                on(d, When::Never, vec![], vec![Effect::GrowPd(GrowPdEffect::ExperienceCounter)]); // trigger 0
+                // Lethal damage kills after the resolution (CR 704.3): the delayed trigger is set in time.
+                let watch = Effect::DelayedWhenSlotDiesThisTurn { slot: 0, trigger: 0 };
+                let hit = Effect::Damage { amount: 1, kicked: None, to: Recipient::Target(0) };
+                activated(d, "", true, vec![OPP_CREATURE], vec![hit, watch]);
+            },
+        ),
+        "Curse of Fool's Wisdom" => s(
+            &["Enchant player", "Whenever enchanted player draws a card, they lose 2 life and you gain 2 life.", "Madness {3}{B}"],
+            |d, _| {
+                d.aura = true;
+                spell(d, vec![Filter::PLAYER], vec![]);
+                let when = When::W4cOneoff(W4cOneoffWhen::EnchantedPlayerDraws);
+                on(d, when, vec![], vec![oo(W4cOneoffEffect::AboutLosesYouGain(2))]);
+                d.mana_ext.madness = Some(ManaCost::parse("{3}{B}").expect("cost"));
+                on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+            },
+        ),
         _ => None,
     }
 }
@@ -154,4 +213,8 @@ pub const W4_C_ONEOFF_SCRIPTED: &[&str] = &[
     "Ever-Watching Threshold",
     "Learn from the Past",
     "Fire-Belly Changeling",
+    "Vault 75: Middle School",
+    "Necron Monolith",
+    "Kelsien, the Plague",
+    "Curse of Fool's Wisdom",
 ];

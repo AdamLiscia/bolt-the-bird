@@ -17,6 +17,8 @@ const PUMPER: usize = 4; // {R}: +1/+0, at most twice each turn
 const FREE: usize = 5; // {R}: +1/+0, no limit
 const CHIEF: usize = 6; // everyone's commander, which nobody can cast
 const NAMESAKES: usize = 7; // another creature entering, with two creatures named Bear: gain 5 life
+const CURSE: usize = 8; // enchanted player draws: loses 2, you gain 2
+const INSIGHT: usize = 9; // sorcery: each player draws a card
 
 fn gain(n: i32) -> Effect {
     Effect::GainLife { who: Who::You, n }
@@ -56,6 +58,19 @@ fn defs() -> Vec<CardDef> {
         });
         d
     };
+    let mut curse = CardDef::creature("Curse", "{R}", 1, 1, k);
+    trigger(
+        &mut curse,
+        When::W4cOneoff(W4cOneoffWhen::EnchantedPlayerDraws),
+        oo(W4cOneoffEffect::AboutLosesYouGain(2)),
+    );
+    let everyone = vec![
+        Effect::Draw { who: Who::You, n: 1 },
+        Effect::Draw {
+            who: Who::EachOpponent,
+            n: 1,
+        },
+    ];
     let mut chief = CardDef::creature("Chief", "{W}{W}", 2, 2, k);
     chief.types.legendary = true;
     let mut namesakes = CardDef::creature("Namesakes", "{R}", 1, 1, k);
@@ -72,6 +87,8 @@ fn defs() -> Vec<CardDef> {
         pump("Free", 0),
         chief,
         namesakes,
+        curse,
+        CardDef::spell("Insight", "{R}", false, Ability::new(vec![], everyone)),
     ]
 }
 
@@ -183,6 +200,19 @@ fn a_proctor_that_came_later_does_nothing_to_older_triggers() {
         act(&mut g, Action::PassPriority);
     }
     assert_eq!(life(&g)[0], 41);
+}
+
+#[test]
+fn enchanted_players_draws_trigger_for_that_player_only() {
+    for (n, foe) in [(2, 1), (4, 2)] {
+        let mut g = game(n);
+        let curse = put(&mut g, 0, CURSE);
+        g.objects[curse.0 as usize].enchanted_player = Some(foe);
+        cast(&mut g, INSIGHT, |_| Action::No);
+        let mut want = vec![40; n];
+        (want[0], want[foe]) = (42, 38);
+        assert_eq!(life(&g), want);
+    }
 }
 
 #[test]

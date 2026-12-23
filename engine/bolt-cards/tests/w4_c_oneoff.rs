@@ -207,14 +207,9 @@ fn every_card_is_supported() {
     for name in NAMES {
         supported(name);
     }
-    // Waiting for tonight's merge (claims kept):
-    // Vault 75: Middle School: [needs:count] exiling all creatures with power 4 or greater (lane A)
-    // Necron Monolith: [needs:count] a token for each creature card milled this way (lane A)
-    // Kelsien, the Plague: [needs:count] +1/+1 for each experience counter (lane A)
-    // Unholy Annex // Ritual Chamber: [needs:branch] "if you control a Demon ..., otherwise" (lane B)
-    // Unholy Annex // Ritual Chamber: [needs:token=6/6 black Demon with flying]
-    // Gleaming Overseer: [needs:choice] which Army amass puts its counters on (lane P)
-    // Curse of Fool's Wisdom: [needs:madness] (lane K)
+    // Waiting for other push 4 lanes (claims kept):
+    // Unholy Annex // Ritual Chamber: [needs:token=6/6 black Demon with flying] (lane tokens)
+    // Gleaming Overseer: [needs:other] a bonus for Zombie tokens you control (lane p5)
     // Caesar, Legion's Emperor: [needs:multiplayer] who each token attacks (lane addcost)
     // Immobilizing Ink: [needs:other] giving the enchanted creature an activated ability (lane p2)
     // Chamber of Manipulation: [needs:other] giving the enchanted land an activated ability (lane p2)
@@ -234,6 +229,10 @@ const NAMES: &[&str] = &[
     "Ever-Watching Threshold",
     "Learn from the Past",
     "Fire-Belly Changeling",
+    "Vault 75: Middle School",
+    "Necron Monolith",
+    "Kelsien, the Plague",
+    "Curse of Fool's Wisdom",
 ];
 
 fn deck(g: &mut Game, p: usize, name: &str) -> ObjId {
@@ -801,6 +800,92 @@ fn fire_belly_changeling_pumps_twice_each_turn() {
     play(&mut g, to_main(5), first);
     assert!(can(&g, c));
     assert_eq!(g.power(c), 1);
+}
+
+#[test]
+fn vault_75_exiles_the_big_and_grows_the_rest() {
+    let mut g = game2();
+    let big = [put(&mut g, 0, "Shivan Dragon"), put(&mut g, 1, "Shivan Dragon")];
+    let (small, theirs) = (put(&mut g, 0, "Grizzly Bears"), put(&mut g, 1, "Grizzly Bears"));
+    let c = hand(&mut g, 0, "Vault 75: Middle School");
+    cast_with(&mut g, c, first);
+    for x in big {
+        assert_eq!(g.obj(x).zone, Zone::Exile);
+    }
+    play(&mut g, to_main(5), first);
+    assert_eq!((g.power(small), g.power(theirs)), (3, 2));
+    play(&mut g, to_main(7), first);
+    assert_eq!((g.power(small), g.power(theirs)), (4, 2));
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+}
+
+#[test]
+fn necron_monolith_makes_a_warrior_for_each_creature_card_milled() {
+    let mut g = multi(4);
+    let ship = put(&mut g, 0, "Necron Monolith");
+    for _ in 0..2 {
+        put(&mut g, 0, "Grizzly Bears");
+    }
+    graveyard(&mut g, 0, "Grizzly Bears"); // not milled this way
+    for name in ["Grizzly Bears", "Divination", "Soul Warden"] {
+        deck(&mut g, 0, name);
+    }
+    let crew = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(*a, Action::Activate(x, _) | Action::ActivateWith(x, _, _) if x == ship));
+    act(&mut g, crew.expect("crew 4"));
+    settle(&mut g);
+    to_attack(&mut g);
+    act(&mut g, Action::AttackPlayer(ship, 2));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    assert_eq!(g.players[0].graveyard.len(), 4);
+    assert_eq!(tokens(&g, 0, "Necron Warrior").len(), 2);
+}
+
+#[test]
+fn kelsien_grows_when_the_creature_he_hit_dies_this_turn() {
+    for (n, foe) in [(2, 1), (4, 2)] {
+        let mut g = multi(n);
+        let k = put(&mut g, 0, "Kelsien, the Plague");
+        let second = put(&mut g, 0, "Grizzly Bears"); // yours: not a target
+        let w = put(&mut g, foe, "Soul Warden");
+        let bears = put(&mut g, foe, "Grizzly Bears");
+        let before = (g.power(k), g.toughness(k));
+        act(&mut g, Action::Activate(k, 0));
+        let offered = object_targets(&g);
+        assert!(offered.contains(&w) && offered.contains(&bears) && !offered.contains(&second));
+        run(&mut g, pick(vec![Target::Object(w)]));
+        assert_eq!(g.obj(w).zone, Zone::Graveyard);
+        assert_eq!((g.power(k), g.toughness(k)), (before.0 + 1, before.1 + 1));
+        // Another creature's death gives nothing.
+        let murder = hand(&mut g, 0, "Murder");
+        cast_with(&mut g, murder, pick(vec![Target::Object(bears)]));
+        assert_eq!(g.power(k), before.0 + 1);
+    }
+}
+
+#[test]
+fn curse_of_fools_wisdom_drains_the_enchanted_players_draws() {
+    for (n, foe) in [(2, 1), (4, 2)] {
+        // Cast from exile for {3}{B} as it's discarded (madness), on `foe`.
+        let mut g = multi(n);
+        let curse = hand(&mut g, 0, "Curse of Fool's Wisdom");
+        let thrill = hand(&mut g, 0, "Thrill of Possibility");
+        act(&mut g, Action::CastWith(thrill, curse));
+        assert_eq!(g.obj(curse).zone, Zone::Exile);
+        play(&mut g, |g| matches!(g.pending, Pending::FreeCast(_)), first);
+        act(&mut g, Action::CastAlternative(curse));
+        run(&mut g, pick(vec![Target::Player(foe)]));
+        assert_eq!(g.obj(curse).enchanted_player, Some(foe));
+        assert_eq!(life(&g), vec![40; n], "seat 0's own draws don't count");
+        // Its draw step.
+        play(&mut g, to_main(3 + foe as u32), first);
+        let mut want = vec![40; n];
+        (want[0], want[foe]) = (42, 38);
+        assert_eq!(life(&g), want);
+    }
 }
 
 // ---- cards that were here before -----------------------------------------------------------------

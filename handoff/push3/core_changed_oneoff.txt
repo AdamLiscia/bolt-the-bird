@@ -1,0 +1,2 @@
+# Push 4 core, lane oneoff (core-w4-oneoff): no live card's behaviour changes on purpose.
+# Every hook returns at once unless one of the lane's own cards is in the game.
