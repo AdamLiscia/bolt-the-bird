@@ -31,16 +31,42 @@
 //!   abilities printed below it, held here until end of turn (`Backed`).
 //! - **Demonstrate** (CR 702.144a): a trigger on the spell or given to it; its copies are ordinary
 //!   `StackKind::SpellCopy` items, the second one the chosen opponent's.
+//! - **Encore given to cards in a graveyard** ([`W3cFExt::grants_encore`]): abilities numbered after
+//!   the card's own (`Game::activated_of`), each distinct cost once.
 //!
 //! Choices are `Decision::LpPbAsk` with `LpPbWhy::W3cFPick`, about [`W3cFState::pick`].
 
 use super::*;
-use crate::card::{HitConnives, Offering, W3cFExt};
+use crate::card::{EncoreGrant, HitConnives, Offering, W3cFExt};
 use crate::effect::{StaticCondition, W3cFEffect};
 
 /// The first trigger number this module hands out for abilities no definition lists
 /// (`Game::trigger_snapshots`), apart from game/lp_p.rs's.
 const OWN_TRIGGERS: usize = 1 << 25;
+
+/// "Encore [cost]" (CR 702.141a), one ability for each cost asked for.
+fn encore_ability(mana: ManaCost, phyrexian: [u8; 5]) -> &'static Activated {
+    static ALL: std::sync::Mutex<Vec<&'static Activated>> = std::sync::Mutex::new(Vec::new());
+    let mut all = ALL.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(&a) = all.iter().find(|a| a.mana == mana && a.phyrexian == phyrexian) {
+        return a;
+    }
+    // Kept for good: there are only as many as costs on cards.
+    let a: &'static Activated = Box::leak(Box::new(Activated {
+        mana,
+        phyrexian,
+        from_graveyard: true,
+        exile_self: true,
+        sorcery: true,
+        ability: Ability {
+            effects: vec![Effect::LaneW3cF(W3cFEffect::Encore)],
+            ..Ability::default()
+        },
+        ..Activated::default()
+    }));
+    all.push(a);
+    a
+}
 
 /// Creatures, each with its zone-change count.
 pub type Convokers = Vec<(ObjId, u32)>;
@@ -109,17 +135,19 @@ pub struct Encored {
     pub controller: PlayerId,
 }
 
-/// What a [`W3cFPick`] is for.
+/// What a [`W3cFPick`] is for, and the card or creature it's about where that one is public. Every
+/// player may see this: a kind about a card that others can't see (`AttackWhat`'s is still in hand)
+/// doesn't name it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum W3cFPickKind {
     /// Whiskervale Forerunner: the creature card to reveal, or `No`.
     ForerunnerReveal,
     /// Whiskervale Forerunner: `Yes` puts the revealed card onto the battlefield, `No` into hand.
-    ForerunnerPut,
+    ForerunnerPut(ObjId),
     /// Aid from the Cowl: the revealed permanent card onto the battlefield?
-    CowlPut,
+    CowlPut(ObjId),
     /// Aid from the Cowl: the revealed card on the bottom of the library?
-    CowlBottom,
+    CowlBottom(ObjId),
     /// Paladin Elizabeth Taggerdy: the creature card to put onto the battlefield, or `No`.
     AttackingCard,
     /// What `rest`'s card enters attacking: a player, or a planeswalker or battle.
@@ -127,7 +155,7 @@ pub enum W3cFPickKind {
     /// Emergent Woodwurm: the card put onto the battlefield, `rest` those not on offer.
     TopPut,
     /// Mirror-Style Master: what the copy of `rest`'s first creature attacks, the others after it.
-    MirrorAttack,
+    MirrorAttack(ObjId),
     /// Demonstrate: `Yes` copies the spell `src`.
     Demonstrate,
     /// Demonstrate: the opponent who copies it too.
@@ -144,12 +172,12 @@ pub enum W3cFPickKind {
     /// Obscura Confluence: the creature card returned to its owner's hand.
     CreatureToHand,
     /// Baron Strucker: `Yes` has `rest`'s creature connive.
-    ConniveOnce,
+    ConniveOnce(ObjId),
     /// Kamiz: the attacking creature that gains double strike.
     DoubleStriker,
     /// Trickster's Stratagem, asked of the owner of `rest`'s creature: `Yes` second from the top,
     /// `No` the bottom.
-    SecondOrBottom,
+    SecondOrBottom(ObjId),
     /// Exploit: the creature to sacrifice, or `No`; `zcc` is the exploiting creature's.
     Exploit,
 }
@@ -223,6 +251,71 @@ impl Game {
         self.w3cf.on |= has(d) || d.back.as_deref().is_some_and(has);
     }
 
+    /// The encore abilities `id` has from [`W3cFExt::grants_encore`] now, one for each cost.
+    pub(super) fn w3cf_granted_encores(&self, id: ObjId) -> Vec<&'static Activated> {
+        let o = self.obj(id);
+        if !self.w3cf.on || o.zone != Zone::Graveyard {
+            return Vec::new();
+        }
+        let d = self.def_of(id);
+        let mut v: Vec<&'static Activated> = Vec::new();
+        for x in self.permanents(o.owner) {
+            let Some(grant) = self.def_of(x).mana_ext.w3c_f.grants_encore else {
+                continue;
+            };
+            let outlaw = ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"];
+            let has = d.types.creature
+                && !self.lost_abilities(x)
+                && match grant {
+                    EncoreGrant::Outlaws => outlaw.iter().any(|s| self.has_subtype(id, s)),
+                    EncoreGrant::Slivers => self.has_subtype(id, "Sliver"),
+                    // No mana cost: one that can't be paid (CR 118.6).
+                    EncoreGrant::Artifacts => d.types.artifact && !d.zones.no_mana_cost,
+                };
+            if !has {
+                continue;
+            }
+            let a = if grant == EncoreGrant::Artifacts {
+                encore_ability(d.cost, d.phyrexian)
+            } else {
+                let cost = ManaCost {
+                    generic: d.cost.mana_value() as u8,
+                    ..ManaCost::default()
+                };
+                encore_ability(cost, [0; 5])
+            };
+            if !v.contains(&a) {
+                v.push(a);
+            }
+        }
+        v
+    }
+
+    /// `activated_of`'s ability `n` of `id` past its own, kept and borrowed ones: a granted encore,
+    /// or the one it was activated as (the card is exiled as a cost).
+    pub(super) fn w3cf_encore_of(&self, id: ObjId, n: usize) -> Option<&Activated> {
+        let own = self.def_of(id).activated.len();
+        let first = own + self.kept_activated(id).count() + self.borrowed_activated(id).count();
+        let now = self.w3cf_granted_encores(id);
+        if let Some(&a) = n.checked_sub(first).and_then(|k| now.get(k)) {
+            return Some(a);
+        }
+        let encore = [Effect::LaneW3cF(W3cFEffect::Encore)];
+        self.activated_snapshots
+            .iter()
+            .rev()
+            .find(|e| e.0 == id && e.1 == n && n >= own && e.2.ability.effects == encore)
+            .map(|e| &e.2)
+    }
+
+    /// Whether the legend rule doesn't apply to `id` (Sliver Gravemother).
+    pub(super) fn w3cf_no_legend_rule(&self, id: ObjId) -> bool {
+        self.has_subtype(id, "Sliver")
+            && self
+                .permanents(self.obj(id).controller)
+                .any(|x| self.def_of(x).mana_ext.w3c_f.sliver_legends && !self.lost_abilities(x))
+    }
+
     /// Whether `w` is one of this lane's trigger events.
     fn w3cf_when(w: When) -> bool {
         matches!(
@@ -277,9 +370,9 @@ impl Game {
             W3cFEffect::CowlReveal => {
                 if let Some(&c) = self.players[p].library.last() {
                     let kind = if self.def_of(c).types.is_permanent() {
-                        W3cFPickKind::CowlPut
+                        W3cFPickKind::CowlPut(c)
                     } else {
-                        W3cFPickKind::CowlBottom
+                        W3cFPickKind::CowlBottom(c)
                     };
                     self.w3cf_ask(W3cFPick {
                         yes: true,
@@ -441,7 +534,7 @@ impl Game {
                     self.w3cf_ask(W3cFPick {
                         yes: true,
                         rest: vec![c],
-                        ..W3cFPick::new(W3cFPickKind::ConniveOnce, item.source, p)
+                        ..W3cFPick::new(W3cFPickKind::ConniveOnce(c), item.source, p)
                     });
                 }
             }
@@ -467,7 +560,7 @@ impl Game {
                     self.w3cf_ask(W3cFPick {
                         yes: true,
                         rest: vec![c],
-                        ..W3cFPick::new(W3cFPickKind::SecondOrBottom, item.source, owner)
+                        ..W3cFPick::new(W3cFPickKind::SecondOrBottom(c), item.source, owner)
                     });
                 }
             }
@@ -707,9 +800,28 @@ impl Game {
         }
     }
 
+    /// The cards of the choice in progress that `viewer`'s guess at what's hidden leaves as they are
+    /// (`Game::determinize`): all that the chooser has looked at; for anyone else, the one already
+    /// revealed or chosen.
+    pub(super) fn w3cf_pinned(&self, viewer: PlayerId) -> Vec<ObjId> {
+        let Some(k) = &self.w3cf.pick else {
+            return Vec::new();
+        };
+        if k.player == viewer {
+            return [&k.cards[..], &k.rest].concat();
+        }
+        match k.kind {
+            W3cFPickKind::ForerunnerPut(c) | W3cFPickKind::CowlPut(c) | W3cFPickKind::CowlBottom(c) => {
+                vec![c]
+            }
+            W3cFPickKind::AttackWhat => k.rest.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     /// Asks `k`'s player to choose, unless the only answer is `No`.
     fn w3cf_ask(&mut self, k: W3cFPick) {
-        let (source, player) = (k.src, k.player);
+        let (source, player, kind) = (k.src, k.player, k.kind);
         let only_no = k.cards.is_empty() && k.players.is_empty() && !k.yes;
         self.w3cf.pick = Some(k);
         if only_no {
@@ -720,7 +832,7 @@ impl Game {
             Decision::LpPbAsk {
                 source,
                 player,
-                why: LpPbWhy::W3cFPick,
+                why: LpPbWhy::W3cFPick(kind),
             },
         );
     }
@@ -758,7 +870,7 @@ impl Game {
                     Some(c) if self.active == p => self.w3cf_ask(W3cFPick {
                         yes: true,
                         rest: std::iter::once(c).chain(rest).collect(),
-                        ..W3cFPick::new(W3cFPickKind::ForerunnerPut, k.src, p)
+                        ..W3cFPick::new(W3cFPickKind::ForerunnerPut(c), k.src, p)
                     }),
                     _ => {
                         if let Some(c) = picked {
@@ -768,18 +880,18 @@ impl Game {
                     }
                 }
             }
-            W3cFPickKind::CowlPut => {
+            W3cFPickKind::CowlPut(c) => {
                 if a == Action::Yes {
-                    self.move_to(k.rest[0], Zone::Battlefield);
+                    self.move_to(c, Zone::Battlefield);
                 } else {
                     self.w3cf_ask(W3cFPick {
                         yes: true,
                         rest: k.rest,
-                        ..W3cFPick::new(W3cFPickKind::CowlBottom, k.src, p)
+                        ..W3cFPick::new(W3cFPickKind::CowlBottom(c), k.src, p)
                     });
                 }
             }
-            W3cFPickKind::CowlBottom => {
+            W3cFPickKind::CowlBottom(_) => {
                 if a == Action::Yes {
                     self.put_among_rest(p, k.rest, false);
                 }
@@ -838,7 +950,7 @@ impl Game {
                 }
                 _ => {}
             },
-            W3cFPickKind::ConniveOnce => {
+            W3cFPickKind::ConniveOnce(_) => {
                 if a == Action::Yes {
                     let key = (k.src, self.obj(k.src).zcc, self.turn);
                     self.w3cf.did_once.push(key);
@@ -851,7 +963,7 @@ impl Game {
                     self.w3cf_eot(c, 0, 0, Keywords::DOUBLE_STRIKE);
                 }
             }
-            W3cFPickKind::SecondOrBottom => {
+            W3cFPickKind::SecondOrBottom(_) => {
                 let c = k.rest[0];
                 self.move_to(c, Zone::Library);
                 let lib = &mut self.players[p].library;
@@ -873,7 +985,7 @@ impl Game {
                 }
                 self.put_among_rest(p, rest, false);
             }
-            W3cFPickKind::MirrorAttack => {
+            W3cFPickKind::MirrorAttack(_) => {
                 let (q, at) = match a {
                     Action::ChoosePlayer(q) => (q, None),
                     Action::Pick(x) => (self.attacked_through(x), Some(x)),
@@ -945,7 +1057,7 @@ impl Game {
                 let you = self.resolving.as_ref().map_or(p, |r| r.item.controller);
                 self.w3cf_waste_next(k.src, you, chosen);
             }
-            W3cFPickKind::ForerunnerPut => {
+            W3cFPickKind::ForerunnerPut(_) => {
                 let c = k.rest[0]; // the revealed card; the others follow it
                 self.move_to(
                     c,
@@ -1235,12 +1347,13 @@ impl Game {
     fn w3cf_mirror_next(&mut self, src: ObjId, p: PlayerId, rest: Vec<ObjId>) {
         let (players, cards) = self.w3cf_attackable(p);
         if !rest.is_empty() && players.len() + cards.len() > 1 {
+            let about = rest[0];
             return self.w3cf_ask(W3cFPick {
                 cards,
                 players,
                 no: false,
                 rest,
-                ..W3cFPick::new(W3cFPickKind::MirrorAttack, src, p)
+                ..W3cFPick::new(W3cFPickKind::MirrorAttack(about), src, p)
             });
         }
         let mut all = std::mem::take(&mut self.w3cf.mirrored);

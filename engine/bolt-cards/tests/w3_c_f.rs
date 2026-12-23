@@ -223,9 +223,6 @@ fn every_lane_w3_c_f_card_is_supported() {
     // Thrill-Kill Disciple: [needs:cost][needs:token=Junk] squad only takes a mana cost.
     // Ruthless Radrat: [needs:cost] squad only takes a mana cost ("exile four cards from your
     // graveyard").
-    // Graywater's Fixer: [needs:other] encore given to cards in a graveyard, with its own cost.
-    // Sliver Gravemother: [needs:other] encore given to cards in a graveyard, with its own cost.
-    // Wire Surgeons: [needs:other] encore given to cards in a graveyard, with its own cost.
     // Goddric, Cloaked Reveler: [needs:other] a static that replaces creature types ("is a Dragon")
     // and gives an activated ability while celebration holds.
     // Norman Osborn: [needs:zone-cast] his back face gives mayhem to cards in a graveyard, at their
@@ -3224,4 +3221,259 @@ fn spellbinding_soprano_makes_spells_cheaper_for_the_turn() {
     turn_of(&mut g, 0);
     let l = g.legal_actions();
     assert!(!l.contains(&Action::Cast(div)), "that turn only");
+}
+
+// ---- What the other players see of a choice ----
+
+/// The choice being made: its kind as text.
+fn asked(g: &Game) -> Option<String> {
+    match g.decision {
+        Some(Decision::LpPbAsk { why, .. }) => Some(format!("{why:?}")),
+        _ => None,
+    }
+}
+
+/// Plays on, answering with `f`, until a choice whose kind starts with `kind`.
+fn until_asked(g: &mut Game, kind: &str, mut f: impl FnMut(&Game) -> Action) {
+    for _ in 0..200 {
+        if asked(g).is_some_and(|a| a.starts_with(&format!("W3cFPick({kind}"))) {
+            return;
+        }
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    panic!("never asked {kind}");
+}
+
+/// Player 0 is choosing among `cards`, hidden from the others: the choice's text names no object
+/// but its source, only player 0 may answer, and what another player can work out
+/// (`Game::determinize`) isn't fixed, while the chooser's view keeps each card.
+fn hidden_from_others(g: &Game, kind: &str, cards: &[ObjId]) {
+    assert_eq!(asked(g).unwrap(), format!("W3cFPick({kind})"));
+    assert_eq!(g.pending, Pending::Decide(0));
+    let Some(Decision::LpPbAsk { source, .. }) = g.decision else {
+        panic!()
+    };
+    assert_eq!(g.obj(source).zone, Zone::Battlefield);
+    for &c in cards {
+        assert!(
+            matches!(g.obj(c).zone, Zone::Library | Zone::Hand),
+            "not revealed"
+        );
+        let name = g.def_of(c).name.clone();
+        let seen = |viewer: usize| {
+            (0..20).all(|seed| {
+                let mut h = g.clone();
+                h.determinize(viewer, seed);
+                h.def_of(c).name == name
+            })
+        };
+        assert!(seen(0));
+        for q in 1..g.n_players() {
+            assert!(!seen(q), "seat {q} can't tell {name}");
+        }
+    }
+}
+
+#[test]
+fn hidden_cards_on_offer_stay_hidden_from_the_other_players() {
+    for n in [2, 4] {
+        // Whiskervale Forerunner: the top five; then the revealed card is public.
+        let mut g = multi(n);
+        let c = put(&mut g, 0, "Whiskervale Forerunner");
+        let big = on_top(&mut g, "Blast-Furnace Hellkite");
+        let elf = on_top(&mut g, "Llanowar Elves");
+        let s = hand(&mut g, 0, "Expedite");
+        act(&mut g, Action::Cast(s));
+        until_asked(&mut g, "ForerunnerReveal", |g| {
+            let t = Action::Target(Target::Object(c));
+            assert!(g.legal_actions().contains(&t));
+            t
+        });
+        hidden_from_others(&g, "ForerunnerReveal", &[elf]);
+        act(&mut g, Action::Pick(elf));
+        assert_eq!(asked(&g).unwrap(), format!("W3cFPick(ForerunnerPut({elf:?}))"));
+        for viewer in 0..n {
+            let mut h = g.clone();
+            h.determinize(viewer, 7);
+            assert_eq!(h.def_of(elf).name, "Llanowar Elves", "revealed to all");
+            if viewer == 0 {
+                assert_eq!(h.def_of(big).name, "Blast-Furnace Hellkite", "looked at");
+            }
+        }
+
+        // Paladin Elizabeth Taggerdy: a card in hand, also while its attack is chosen.
+        let mut g = multi(n);
+        let paladin = put(&mut g, 0, "Paladin Elizabeth Taggerdy");
+        let mut who = squadmates(&mut g, 2);
+        who.push(paladin);
+        let small = hand(&mut g, 0, "Seedglaive Mentor");
+        attack(&mut g, &who, 1);
+        until_asked(&mut g, "AttackingCard", first);
+        hidden_from_others(&g, "AttackingCard", &[small]);
+        act(&mut g, Action::Pick(small));
+        if n > 2 {
+            assert_eq!(
+                asked(&g).unwrap(),
+                "W3cFPick(AttackWhat)",
+                "still in hand: not named"
+            );
+        }
+
+        // Emergent Woodwurm: the top cards.
+        let mut g = multi(n);
+        let mice = put(&mut g, 0, "Armory Mice");
+        let land = on_top(&mut g, "Forest");
+        back(&mut g, "Emergent Woodwurm", Some(mice));
+        attack(&mut g, &[mice], 1);
+        until_asked(&mut g, "TopPut", first);
+        hidden_from_others(&g, "TopPut", &[land]);
+    }
+}
+
+// ---- Encore given to cards in a graveyard ----
+
+/// Player 0's Activate options for `c`.
+fn activations_of(g: &Game, c: ObjId) -> Vec<Action> {
+    g.legal_actions()
+        .into_iter()
+        .filter(|a| matches!(a, Action::Activate(x, _) if *x == c))
+        .collect()
+}
+
+/// Whether player 0 can activate `c` with only `lands` of `land` besides `granter`.
+fn encorable_with(granter: &str, card: &str, land: &str, lands: usize) -> bool {
+    let mut g = game_with(2, 0);
+    for _ in 0..lands {
+        put(&mut g, 0, land);
+    }
+    put(&mut g, 0, granter);
+    let c = graveyard(&mut g, 0, card);
+    !activations_of(&g, c).is_empty()
+}
+
+#[test]
+fn graywaters_fixer_gives_outlaws_encore_for_their_mana_value() {
+    for (n, seats) in [(2, 1), (4, 3)] {
+        let mut g = multi(n);
+        let fixer = put(&mut g, 0, "Graywater's Fixer");
+        let theirs = graveyard(&mut g, 1, "Universal Automaton");
+        let bird = graveyard(&mut g, 0, "Baleful Strix"); // no outlaw; a changeling is one
+        let held = hand(&mut g, 0, "Universal Automaton");
+        let c = graveyard(&mut g, 0, "Universal Automaton");
+        assert!(activations_of(&g, bird).is_empty() && activations_of(&g, theirs).is_empty());
+        assert!(activations_of(&g, held).is_empty());
+        assert_eq!(activations_of(&g, c), [Action::Activate(c, 0)]);
+        act(&mut g, Action::Activate(c, 0));
+        assert_eq!(g.obj(c).zone, Zone::Exile);
+        // It resolves even with the Fixer someone else's.
+        g.objects[fixer.0 as usize].controller = 1;
+        settle(&mut g);
+        let made = tokens(&g, 0, "Universal Automaton");
+        assert_eq!(made.len(), seats, "{n} seats");
+        to_attacks(&mut g);
+        for (i, &t) in made.iter().enumerate() {
+            let at = if n == 2 {
+                Action::Attack(t)
+            } else {
+                Action::AttackPlayer(t, i + 1)
+            };
+            assert_eq!(attacks_of(&g, t), [at], "its own opponent");
+            act(&mut g, at);
+        }
+        act(&mut g, Action::FinishAttacks);
+        to_step(&mut g, Step::End, first);
+        assert!(tokens(&g, 0, "Universal Automaton").is_empty(), "sacrificed");
+    }
+}
+
+#[test]
+fn a_granted_encore_ends_with_its_granter_and_costs_the_mana_value() {
+    for lands in [0, 1] {
+        assert_eq!(
+            encorable_with("Graywater's Fixer", "Universal Automaton", "Island", lands),
+            lands == 1
+        );
+    }
+    let mut g = game2();
+    let fixer = put(&mut g, 0, "Graywater's Fixer");
+    let c = graveyard(&mut g, 0, "Universal Automaton");
+    cast_at(&mut g, 0, "Murder", fixer, first);
+    assert_eq!(g.obj(fixer).zone, Zone::Graveyard);
+    assert!(activations_of(&g, c).is_empty());
+    assert!(activations_of(&g, fixer).is_empty());
+}
+
+#[test]
+fn wire_surgeons_give_artifact_creatures_encore_for_their_mana_cost() {
+    // Baleful Strix, {U}{B}: the colors matter.
+    assert!(!encorable_with("Wire Surgeons", "Baleful Strix", "Island", 2));
+    let mut g = game_with(2, 0);
+    put(&mut g, 0, "Wire Surgeons");
+    put(&mut g, 0, "Island");
+    put(&mut g, 0, "Swamp");
+    let elf = graveyard(&mut g, 0, "Llanowar Elves");
+    let mask = graveyard(&mut g, 0, "Mask of the Schemer");
+    let c = graveyard(&mut g, 0, "Baleful Strix");
+    assert!(activations_of(&g, elf).is_empty(), "not an artifact");
+    assert!(activations_of(&g, mask).is_empty(), "not a creature");
+    let before = hand_len(&g, 0);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Baleful Strix").len(), 1);
+    assert_eq!(hand_len(&g, 0), before + 1, "the token entered");
+    // Goldhound's own ability comes first.
+    let mut g = game2();
+    put(&mut g, 0, "Wire Surgeons");
+    let dog = graveyard(&mut g, 0, "Goldhound");
+    assert_eq!(activations_of(&g, dog), [Action::Activate(dog, 1)]);
+    act(&mut g, Action::Activate(dog, 1));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Goldhound").len(), 1);
+}
+
+#[test]
+fn granted_encores_that_cost_the_same_are_offered_once() {
+    let mut g = game2();
+    put(&mut g, 0, "Wire Surgeons");
+    put(&mut g, 0, "Graywater's Fixer");
+    let c = graveyard(&mut g, 0, "Universal Automaton"); // {1} by either
+    let pirate = graveyard(&mut g, 0, "Impulsive Pilferer");
+    assert_eq!(activations_of(&g, c), [Action::Activate(c, 0)]);
+    // Its own encore ({3}{R}) and the Fixer's ({1}).
+    let both = [Action::Activate(pirate, 0), Action::Activate(pirate, 1)];
+    assert_eq!(activations_of(&g, pirate), both);
+}
+
+#[test]
+fn sliver_gravemother_frees_slivers_from_the_legend_rule() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Sliver Gravemother");
+    let b = put(&mut g, 0, "Sliver Gravemother");
+    let x = put(&mut g, 0, "Kamiz, Obscura Oculus");
+    let y = put(&mut g, 0, "Kamiz, Obscura Oculus");
+    cast_at(&mut g, 0, "Expedite", a, first);
+    assert!([a, b, y].iter().all(|&c| g.obj(c).zone == Zone::Battlefield));
+    assert_eq!(g.obj(x).zone, Zone::Graveyard, "not a Sliver");
+}
+
+#[test]
+fn sliver_gravemother_encores_slivers_and_itself() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Sliver Gravemother");
+        let elf = graveyard(&mut g, 0, "Llanowar Elves");
+        let c = graveyard(&mut g, 0, "Gemhide Sliver");
+        assert!(activations_of(&g, elf).is_empty());
+        act(&mut g, Action::Activate(c, 0));
+        settle(&mut g);
+        assert_eq!(tokens(&g, 0, "Gemhide Sliver").len(), n - 1);
+        // Its own encore: legendary tokens that all stay, one for each opponent.
+        let mut g = multi(n);
+        let made = encore(&mut g, "Sliver Gravemother", first);
+        assert_eq!(made.len(), n - 1);
+    }
 }

@@ -783,6 +783,26 @@ pub fn script(name: &str) -> Option<Script> {
                 encore(d, "{3}{R}");
             },
         ),
+        "Graywater's Fixer" => s(
+            &["Each outlaw creature card in your graveyard has encore {X}, where X is its mana value."],
+            |d, _| d.mana_ext.w3c_f.grants_encore = Some(bolt_core::EncoreGrant::Outlaws),
+        ),
+        "Sliver Gravemother" => s(
+            &[
+                "The \"legend rule\" doesn't apply to Slivers you control.",
+                "Each Sliver creature card in your graveyard has encore {X}, where X is its mana value.",
+                "Encore {5}",
+            ],
+            |d, _| {
+                d.mana_ext.w3c_f.sliver_legends = true;
+                d.mana_ext.w3c_f.grants_encore = Some(bolt_core::EncoreGrant::Slivers);
+                encore(d, "{5}");
+            },
+        ),
+        "Wire Surgeons" => s(
+            &["Each artifact creature card in your graveyard has encore. Its encore cost is equal to its mana cost."],
+            |d, _| d.mana_ext.w3c_f.grants_encore = Some(bolt_core::EncoreGrant::Artifacts),
+        ),
         _ => None,
     }
 }
@@ -874,4 +894,7 @@ pub const W3_C_F_SCRIPTED: &[&str] = &[
     "Villainous Hideout",
     "Eumidian Wastewaker",
     "Spellbinding Soprano",
+    "Graywater's Fixer",
+    "Sliver Gravemother",
+    "Wire Surgeons",
 ];

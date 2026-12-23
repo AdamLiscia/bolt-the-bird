@@ -2609,7 +2609,7 @@ pub enum LpPbWhy {
     G13Pick,
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
-    W3cFPick,
+    W3cFPick(w3c_f::W3cFPickKind),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -8219,6 +8219,7 @@ impl Game {
             .collect();
         pinned.extend(&self.free_casts);
         pinned.extend(self.lpns.miracle_revealed.iter().map(|e| e.0)); // revealed (game/lp_ns.rs)
+        pinned.extend(self.w3cf_pinned(viewer)); // looked at or revealed (game/w3c_f.rs)
         pinned.extend(self.links.iter().flat_map(|&(a, _, b)| [a, b]));
         pinned.extend(self.emblems.iter().map(|e| e.2));
         // `viewer` choosing among hidden cards (searching a library, picking from a hand they were
@@ -10733,6 +10734,11 @@ impl Game {
         if k == usize::from(fight_now) + usize::from(soulbond_now) {
             if let Some(a) = self.lpdk_granted_foretell_of(id) {
                 return a;
+            }
+        }
+        if self.w3cf.on {
+            if let Some(a) = self.w3cf_encore_of(id, n) {
+                return a; // granted encore (game/w3c_f.rs)
             }
         }
         // Its source changed since it was activated: the granted ability it was.
@@ -15218,6 +15224,7 @@ impl Game {
                 .chain(self.granted_fight_of(id))
                 .chain(self.soulbond_granted_of(id))
                 .chain(self.lpdk_granted_foretell_of(id)) // Dream Devourer (game/lp_dk.rs)
+                .chain(self.w3cf_granted_encores(id)) // granted encore (game/w3c_f.rs)
                 .enumerate()
                 .filter(|_| !self.obj(id).face_down)
             {
@@ -42427,6 +42434,7 @@ impl Game {
         for (i, &a) in self.battlefield.iter().enumerate() {
             if !self.types_of(a).legendary
                 || self.legend_rule_off(self.obj(a).controller)
+                || (self.w3cf.on && self.w3cf_no_legend_rule(a)) // Sliver Gravemother (game/w3c_f.rs)
                 || self.lppb_not_legendary(a)
             {
                 continue;

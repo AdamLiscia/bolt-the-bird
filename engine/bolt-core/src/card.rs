@@ -4834,6 +4834,10 @@ pub struct W3cFExt {
     /// "The first spell you cast from anywhere other than your hand each turn has demonstrate." (The
     /// Twelfth Doctor)
     pub first_elsewhere_demonstrates: bool,
+    /// Gives encore (CR 702.141) to creature cards in its controller's graveyard.
+    pub grants_encore: Option<EncoreGrant>,
+    /// "The \"legend rule\" doesn't apply to Slivers you control." (Sliver Gravemother)
+    pub sliver_legends: bool,
 }
 
 /// What an Aura or Equipment does as its creature deals combat damage to a player
@@ -4848,6 +4852,18 @@ pub enum HitConnives {
     /// "Whenever equipped creature deals combat damage to a player, it connives X, where X is the
     /// amount of damage it dealt to that player." (Mask of the Schemer): the Equipment's trigger.
     ByAmount,
+}
+
+/// Which creature cards have encore, and its cost ([`W3cFExt::grants_encore`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EncoreGrant {
+    /// "Each outlaw creature card in your graveyard has encore {X}, where X is its mana value."
+    Outlaws,
+    /// "Each Sliver creature card in your graveyard has encore {X}, where X is its mana value."
+    Slivers,
+    /// "Each artifact creature card in your graveyard has encore. Its encore cost is equal to its
+    /// mana cost."
+    Artifacts,
 }
 
 /// What an offering card may have sacrificed ([`W3cFExt::offering`]).
