@@ -191,7 +191,7 @@ impl Game {
     // ------------------------------------------------------------------ what's on the stack
 
     /// The number of a reference to `item`.
-    fn w4c2_note(&mut self, item: StackItem, life: i32) -> i32 {
+    pub(super) fn w4c2_note(&mut self, item: StackItem, life: i32) -> i32 {
         let idle = self.items.len() <= 1 && self.triggered.is_empty() && self.resolving.is_none();
         if idle && self.pending_copies.is_empty() && self.w4c2.refs.len() > 64 {
             self.w4c2.refs.clear();
@@ -221,14 +221,14 @@ impl Game {
     }
 
     /// The spell or ability reference `n` means: as it is, or as it last was.
-    fn w4c2_that(&self, n: i32) -> Option<StackItem> {
+    pub(super) fn w4c2_that(&self, n: i32) -> Option<StackItem> {
         let r = &self.w4c2_ref(n)?.item;
         let live = self.w4c2_live(r).map(|i| &self.items[i]);
         Some(live.unwrap_or(r).clone())
     }
 
     /// Whether the spell `i` is an instant, a sorcery, a permanent spell: by the half it was cast as.
-    fn w4c2_spell_kind(&self, i: &StackItem) -> (bool, bool, bool) {
+    pub(super) fn w4c2_spell_kind(&self, i: &StackItem) -> (bool, bool, bool) {
         let d = self.def_of(i.source);
         match &d.omen {
             Some(o) if i.mode == Some(OMEN_MODE) && !d.zones.room => (o.instant, !o.instant, false),
@@ -674,7 +674,7 @@ impl Game {
     }
 
     /// `p` copies the spell `spell` was or is. A copy of a permanent spell also `gains` this.
-    fn w4c2_copy_spell(&mut self, p: PlayerId, spell: &StackItem, gains: Option<W3cRider>) {
+    pub(super) fn w4c2_copy_spell(&mut self, p: PlayerId, spell: &StackItem, gains: Option<W3cRider>) {
         if !self.w4c2_spell_kind(spell).2 {
             self.pending_copies.push(StackItem {
                 kind: StackKind::SpellCopy,

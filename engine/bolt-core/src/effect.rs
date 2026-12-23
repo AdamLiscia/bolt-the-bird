@@ -4187,6 +4187,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4, core lane copy2: storm-like copies and copies of cards elsewhere (game/w4c_copy2.rs).
+    LaneW4cCopy2(W4cCopy2Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6641,6 +6643,8 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// Push 4, core lane copy2 (game/w4c_copy2.rs).
+    W4cCopy2(W4cCopy2When),
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
@@ -9928,4 +9932,55 @@ pub enum W3cHEffect {
     /// The card a `SearchTo::LpPaHold` search found goes onto the battlefield tapped, or into your
     /// hand.
     PutFound { battlefield: bool },
+}
+
+/// Core lane copy2's effects ([`Effect::LaneW4cCopy2`]), resolved in game/w4c_copy2.rs. "That spell" is
+/// what the trigger remembers, even once it has left the stack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy2Effect {
+    /// "The next instant or sorcery spell you cast this turn has storm." (Crackling Spellslinger)
+    NextSpellHasStorm,
+    /// Gravestorm (CR 702.69a), for `When::YouCastThis`: copy the source spell for each permanent put
+    /// into a graveyard from the battlefield this turn; you may choose new targets.
+    CopyGravestorm,
+    /// Copy that spell as many times as the trigger's X says; you may choose new targets. The engine's
+    /// own storm and replicate triggers use it.
+    CopyThatSpellX,
+    /// "Copy the next loyalty ability you activate this turn when you activate it. You may choose new
+    /// targets for the copy." (Jaya's Phoenix)
+    CopyNextLoyalty,
+    /// Return the source from your graveyard to the battlefield, if it's still the same object there.
+    ReturnThisFromGraveyard,
+    /// The player in this slot reveals cards from the top of their library until a creature card; the
+    /// source becomes a copy of it until end of turn; the revealed cards go to the bottom of that
+    /// library in a random order (Nascent Metamorph).
+    RevealAndBecome(u8),
+    /// "You may have this creature become a copy of an artifact or creature card from among those cards
+    /// until end of turn", with [`W4cCopy2When::CardsLeftYourGraveyard`] (Spirit of Resilience).
+    MayBecomeLeftCard,
+    /// "Choose a nonbasic land type. Each land you control of that type becomes a copy of [the creature
+    /// in this slot] until end of turn and gains haste until end of turn." (March from Velis Vel)
+    LandsBecome(u8),
+    /// "You may exile a creature you control and put a takeover counter on it." (The Master)
+    MayExileWithTakeover,
+    /// "For each creature attacking you or a planeswalker you control, create a token that's a copy of
+    /// that creature and that's blocking that creature. Exile those tokens at end of combat." (Mirror
+    /// Match)
+    BlockWithCopies,
+    /// "Copy that spell. The copy targets that token", the token this ability just created (Frontline
+    /// Heroism). No copy if the token isn't a legal target for each target of the spell (CR 707.10e).
+    CopyThatSpellOntoCreated,
+}
+
+/// Core lane copy2's triggers ([`When::W4cCopy2`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCopy2When {
+    /// "Whenever this creature deals combat damage to a player or planeswalker."
+    HitsPlayerOrPlaneswalker,
+    /// "Whenever you cast a planeswalker spell", from your graveyard.
+    CastPlaneswalkerFromGraveyard,
+    /// "Whenever one or more cards leave your graveyard": it remembers which ones.
+    CardsLeftYourGraveyard,
+    /// "Whenever you cast a spell that targets only a single creature you control."
+    CastTargetingOneOfYours,
 }

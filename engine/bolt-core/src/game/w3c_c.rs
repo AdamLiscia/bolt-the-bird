@@ -89,7 +89,7 @@ impl Flags {
 
 /// When a [`Layer`] ends.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Ends {
+pub(super) enum Ends {
     /// It doesn't, or it's another lane's copy effect (which ends in `finish_cleanup`).
     Legacy,
     EndOfTurn,
@@ -310,7 +310,7 @@ impl Game {
 
     /// The definition and form of a copy of `of` with these exceptions. A permanent that becomes a
     /// copy takes only the face that's up (`one_face`); a token has both (CR 707.8a).
-    fn w3cc_copy_of(
+    pub(super) fn w3cc_copy_of(
         &mut self,
         of: ObjId,
         lki: bool,
@@ -885,7 +885,7 @@ impl Game {
         }
     }
 
-    fn w3cc_grant_eot(&mut self, id: ObjId, power: i32, toughness: i32, keywords: Keywords) {
+    pub(super) fn w3cc_grant_eot(&mut self, id: ObjId, power: i32, toughness: i32, keywords: Keywords) {
         let zcc = self.obj(id).zcc;
         self.until_eot.push(Modifier {
             obj: id,
@@ -924,7 +924,7 @@ impl Game {
     // ------------------------------------------------------------------------ becoming a copy
 
     /// `id` becomes a copy of `of`.
-    fn w3cc_become(
+    pub(super) fn w3cc_become(
         &mut self,
         id: ObjId,
         of: ObjId,
@@ -953,7 +953,7 @@ impl Game {
 
     /// A copy effect starts to apply to the permanent `id`, over the ones it has; `None` lasts for
     /// good, so nothing under it can show again.
-    fn w3cc_apply(&mut self, id: ObjId, def: usize, form: u32, ends: Option<Ends>) {
+    pub(super) fn w3cc_apply(&mut self, id: ObjId, def: usize, form: u32, ends: Option<Ends>) {
         self.w3cc.on = true;
         self.w3cc_open_base(id);
         let zcc = self.obj(id).zcc;
@@ -1367,6 +1367,9 @@ impl Game {
         let Some(e) = self.w3cc_enter_of(card) else {
             return Vec::new();
         };
+        if self.def_of(card).gr_pc.w4c_copy2.enter_from_takeover {
+            return self.w4copy2_takeover_cards(); // The Master, Formed Anew (game/w4c_copy2.rs)
+        }
         let p = self.obj(card).controller;
         if e.died_this_turn {
             let turn = self.turn;
