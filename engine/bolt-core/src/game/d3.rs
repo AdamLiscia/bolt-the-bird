@@ -993,7 +993,7 @@ impl Game {
         let controller = self.obj(id).controller;
         for any in self
             .permanents(controller)
-            .filter(|&x| x != id)
+            .filter(|&x| x != id && !self.lost_abilities(x)) // CR 113.10
             .collect::<Vec<_>>()
         {
             let ns: Vec<usize> = (0..self.def_of(any).triggers.len())

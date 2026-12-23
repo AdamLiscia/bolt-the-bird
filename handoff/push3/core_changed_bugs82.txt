@@ -60,6 +60,12 @@ Thoughtweft Lieutenant	bugs82: sees noncreature permanents of the type; not with
 Théoden, King of Rohan	bugs82: sees noncreature permanents of the type; not without its abilities
 Vigilante Justice	bugs82: sees noncreature permanents of the type; not without its abilities
 
+# "Whenever another nontoken [subtype] you control enters": nothing once it has lost its abilities (CR 113.10).
+Black Panther, Vanguard	bugs82: doesn't trigger without its abilities
+Go-Shintai of Life's Origin	bugs82: doesn't trigger without its abilities
+Guild Summit	bugs82: doesn't trigger without its abilities
+Lathliss, Dragon Queen	bugs82: doesn't trigger without its abilities
+
 # Arahbo, the First Fang and Darksteel Splicer also trigger for themselves as tokens ("this creature or another nontoken").
 
 # Merge note.
@@ -70,3 +76,6 @@ Vigilante Justice	bugs82: sees noncreature permanents of the type; not without i
 # nothing more: it has "Vampire" in extra_subtypes before it enters, so has_subtype sees it. W4cP3State::entering_vampires
 # then goes too.
 # core-w4-changeling: has_subtype becomes that lane's; nothing here has a list of its own.
+
+# Known, not changed here (needs f3): "as this enters, choose a creature type" is asked after what enters has triggered,
+# so Metallic Mimic naming Elf doesn't trigger Marwyn, the Nurturer.
