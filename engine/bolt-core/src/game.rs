@@ -16443,6 +16443,32 @@ impl Game {
     }
 
     fn pay_activation(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
+        let paid_with = (self.obj(id).zone == Zone::Battlefield).then_some(self.obj(id).zcc);
+        self.pay_activation_costs(p, id, n, victim, x);
+        if let Some(zcc) = paid_with {
+            self.keep_exiled_with(id, zcc);
+        }
+    }
+
+    /// The permanent `id` (then `zcc`) may have left the battlefield to pay for its own ability
+    /// ("Sacrifice this creature: Cast any number of cards exiled with this creature"). The ability
+    /// goes on the stack with the count it has now (`push_item`), so the cards exiled with the
+    /// permanent it was are linked to that count too (CR 608.2h).
+    fn keep_exiled_with(&mut self, id: ObjId, zcc: u32) {
+        let now = self.obj(id).zcc;
+        if now == zcc || self.exiled_with.is_empty() {
+            return;
+        }
+        let kept: Vec<_> = self
+            .exiled_with
+            .iter()
+            .filter(|e| (e.0, e.1) == (id, zcc))
+            .map(|&(_, _, card, card_zcc)| (id, now, card, card_zcc))
+            .collect();
+        self.exiled_with.extend(kept);
+    }
+
+    fn pay_activation_costs(&mut self, p: PlayerId, id: ObjId, n: usize, victim: Option<ObjId>, x: u8) {
         if !self.is_mana_ability(id, n) {
             self.fire_you_activate(p, id);
         }
@@ -32366,7 +32392,10 @@ impl Game {
                 if let Some(c) = Game::slot_object(item, legal, slot) {
                     if self.obj(c).zone == Zone::Graveyard {
                         self.move_to(c, Zone::Exile);
-                        let (szcc, czcc) = (self.obj(src).zcc, self.obj(c).zcc);
+                        // Exiled with the source as it was when the ability went on the stack: one
+                        // that left and came back since is a new object (CR 400.7).
+                        let szcc = item.source_zcc.unwrap_or(self.obj(src).zcc);
+                        let czcc = self.obj(c).zcc;
                         self.exiled_with.push((src, szcc, c, czcc));
                     }
                 }
