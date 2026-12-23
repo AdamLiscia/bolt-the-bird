@@ -1,0 +1,275 @@
+//! Push 4 core, lane hidden2: Stalking Leonin's secretly chosen opponent is guessed by the search of
+//! everyone who doesn't know it (engine/bolt-core/src/game/w4c_hidden2.rs). Helpers copied from
+//! tests/mp_md.rs.
+#![allow(dead_code)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::{
+    Action, CommanderOptions, Decision, Event, Game, ObjId, Pending, PlayerId, SecretChoice, Step, Target,
+    Zone,
+};
+use common::act;
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+/// A Commander game on the CMD pool (99 Plains each) with `seats` players, at seat 0's first main
+/// phase on turn 3; every seat has five of each basic.
+fn table(seats: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let names = [
+        "Bello, Bard of the Brambles",
+        "Ms. Bumbleflower",
+        "Glarb, Calamity's Augur",
+        "Kaalia of the Vast",
+    ];
+    let cmds: Vec<usize> = names[..seats].iter().map(|n| cid(n)).collect();
+    let mut g = if seats == 2 {
+        Game::new_commander(
+            set("CMD").unwrap().defs.clone(),
+            [&plains, &plains],
+            [cmds[0], cmds[1]],
+            7,
+            0,
+        )
+    } else {
+        let decks: Vec<&[usize]> = vec![&plains; seats];
+        let cm: Vec<&[usize]> = cmds.iter().map(std::slice::from_ref).collect();
+        let options = CommanderOptions {
+            starting_life: 40,
+            auto_command_zone: [false; bolt_core::game::MAX_SEATS],
+        };
+        Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cm, options, 7, 0)
+    };
+    g.auto_pass = false;
+    for p in 0..seats {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..5 {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 || !matches!(g.pending, Pending::Priority(_)) {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => g.legal_actions()[0],
+        };
+        act(&mut g, a);
+    }
+    g
+}
+
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    g.players.iter().map(|p| p.life).collect()
+}
+
+fn revealed(events: &[Event]) -> Vec<(PlayerId, SecretChoice)> {
+    events
+        .iter()
+        .filter_map(|e| match *e {
+            Event::SecretChoiceRevealed { player, choice, .. } => Some((player, choice)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// What a secret round did: the events of the whole action, and the voters asked in order.
+struct Round {
+    events: Vec<Event>,
+    asked: Vec<PlayerId>,
+}
+
+/// Plays `start` (a cast or activation), then passes until the stack is empty. Each secret choice
+/// takes the next of `votes` (which must be asked of that seat); before it, the checks a later
+/// voter relies on: the open vote names who voted and who waits, no event so far reveals a choice,
+/// and nothing is revealed until the last. Anything else: `other`, else `No` if legal, else the
+/// first legal action.
+fn round(
+    g: &mut Game,
+    start: Action,
+    votes: &[(PlayerId, Action)],
+    other: &dyn Fn(&Game) -> Option<Action>,
+) -> Round {
+    let mut events = act(g, start);
+    let mut asked = Vec::new();
+    let mut it = votes.iter();
+    for _ in 0..2000 {
+        let asking = matches!(g.pending, Pending::Decide(_) | Pending::ChooseTarget(_));
+        if g.items.is_empty() && g.triggered.is_empty() && !asking {
+            break;
+        }
+        let a = match g.pending {
+            Pending::Decide(p)
+                if g.mpmd
+                    .vote
+                    .as_ref()
+                    .is_some_and(|v| v.waiting().first() == Some(&p)) =>
+            {
+                let v = g.mpmd.vote.as_ref().unwrap();
+                assert_eq!(v.voted(), asked, "the open vote: who has voted");
+                assert!(
+                    revealed(&events).is_empty(),
+                    "nothing revealed before seat {p} votes"
+                );
+                asked.push(p);
+                let &(who, a) = it.next().unwrap_or_else(|| panic!("no vote for seat {p}"));
+                assert_eq!(who, p, "seat {p} asked, expected seat {who}");
+                a
+            }
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => other(g).unwrap_or_else(|| {
+                let legal = g.legal_actions();
+                if legal.contains(&Action::No) {
+                    Action::No
+                } else {
+                    legal[0]
+                }
+            }),
+        };
+        events.extend(act(g, a));
+    }
+    assert!(it.next().is_none(), "unused votes");
+    assert!(g.mpmd.vote.is_none(), "the vote is closed");
+    Round { events, asked }
+}
+
+fn none(_: &Game) -> Option<Action> {
+    None
+}
+
+/// The opponent `viewer`'s search has for `leonin`, for each seed.
+fn guesses(g: &Game, leonin: ObjId, viewer: usize, seeds: u64) -> Vec<PlayerId> {
+    let zcc = g.obj(leonin).zcc;
+    (0..seeds)
+        .map(|seed| {
+            let mut h = g.clone();
+            h.determinize(viewer, seed);
+            let of = |c: &&(ObjId, u32, PlayerId)| (c.0, c.1) == (leonin, zcc);
+            let mine: Vec<_> = h.mppb.chosen.iter().filter(of).collect();
+            assert_eq!(mine.len(), 1);
+            mine[0].2
+        })
+        .collect()
+}
+
+/// Seat 0's Stalking Leonin, with `q` chosen.
+fn leonin(g: &mut Game, q: PlayerId) -> ObjId {
+    let c = hand(g, 0, "Stalking Leonin");
+    round(g, Action::Cast(c), &[(0, Action::ChoosePlayer(q))], &none);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    c
+}
+
+/// "Secretly choose an opponent": to the others it may be any of them, each as likely, whoever it
+/// really is; the player who chose knows.
+#[test]
+fn only_its_chooser_knows_stalking_leonins_opponent() {
+    for seats in [3, 4] {
+        for q in 1..seats {
+            let mut g = table(seats);
+            let c = leonin(&mut g, q);
+            assert!(guesses(&g, c, 0, 30).iter().all(|&x| x == q), "seat 0 knows");
+            for viewer in 1..seats {
+                let all = guesses(&g, c, viewer, 300);
+                assert_eq!(
+                    all,
+                    guesses(&g, c, viewer, 300),
+                    "the same seeds, the same guesses"
+                );
+                for x in 1..seats {
+                    let k = all.iter().filter(|&&y| y == x).count();
+                    let even = 300 / (seats - 1);
+                    assert!(
+                        k > even / 2 && k < even * 2,
+                        "{seats} seats, {q} chosen: seat {viewer} guesses {x} {k} times"
+                    );
+                }
+                assert!(!all.contains(&0), "not an opponent of seat 0's");
+            }
+        }
+    }
+}
+
+/// The guess comes after the cards': they are dealt as they would be without it.
+#[test]
+fn the_guess_leaves_the_rest_of_the_search_alone() {
+    let mut g = table(4);
+    for (p, name) in [(1, "Grizzly Bears"), (2, "Lightning Bolt"), (3, "Sol Ring")] {
+        hand(&mut g, p, name);
+    }
+    leonin(&mut g, 2);
+    let mut without = g.clone();
+    without.mppb.chosen.clear();
+    without.mppb.secrets.clear();
+    for viewer in 0..4 {
+        for seed in 0..10 {
+            let (mut a, mut b) = (g.clone(), without.clone());
+            a.determinize(viewer, seed);
+            b.determinize(viewer, seed);
+            let defs = |g: &Game| g.objects.iter().map(|o| o.def).collect::<Vec<_>>();
+            assert_eq!(defs(&a), defs(&b), "seat {viewer}, seed {seed}");
+        }
+    }
+}
+
+/// Two players: the only opponent is no secret, and nothing is kept.
+#[test]
+fn two_players_have_nothing_to_guess() {
+    let mut g = table(2);
+    let c = hand(&mut g, 0, "Stalking Leonin");
+    round(&mut g, Action::Cast(c), &[], &none);
+    assert_eq!(g.obj(c).zone, Zone::Battlefield);
+    assert!(g.mppb.chosen.is_empty() && g.mppb.secrets.is_empty());
+}
+
+/// "Reveal the player you chose": from then on everyone knows.
+#[test]
+fn a_revealed_opponent_is_known_to_everyone() {
+    for seats in [3, 4] {
+        let mut g = table(seats);
+        g.multi_combat = true;
+        let c = leonin(&mut g, 2);
+        let bear = put(&mut g, 2, "Grizzly Bears");
+        // Played through to seat 2's next attack.
+        while g.pending != Pending::DeclareAttackers(2) {
+            let a = match g.pending {
+                Pending::Priority(_) => Action::PassPriority,
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                _ => g.legal_actions()[0],
+            };
+            act(&mut g, a);
+        }
+        act(&mut g, Action::AttackPlayer(bear, 0));
+        act(&mut g, Action::FinishAttacks);
+        while g.pending != Pending::Priority(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        let differs = |g: &Game| guesses(g, c, 1, 30).iter().any(|&x| x != 2);
+        assert!(differs(&g), "{seats} seats: still secret");
+        act(&mut g, Action::Activate(c, 0));
+        act(&mut g, Action::Target(Target::Object(bear)));
+        round(&mut g, Action::PassPriority, &[], &none);
+        assert_eq!(g.obj(bear).zone, Zone::Exile);
+        assert!(!differs(&g), "{seats} seats: revealed");
+    }
+}

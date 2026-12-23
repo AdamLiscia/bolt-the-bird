@@ -20,6 +20,8 @@ use crate::effect::MpPbEffect;
 pub struct MpPbState {
     /// Stalking Leonin: (the Leonin, its zcc, the opponent chosen as it entered).
     pub chosen: Vec<(ObjId, u32, PlayerId)>,
+    /// Who knows each of `chosen` (game/w4c_hidden2.rs).
+    pub secrets: Vec<super::w4c_hidden2::W4cHidden2Secret>,
     /// Mob Verdict while its votes are cast: (voter, the player they voted for), in voting order.
     pub votes: Vec<(PlayerId, PlayerId)>,
 }
@@ -170,6 +172,7 @@ impl Game {
                 let zcc = self.obj(src).zcc;
                 self.mppb.chosen.retain(|x| x.0 != src);
                 self.mppb.chosen.push((src, zcc, q));
+                self.w4c_hidden2_chosen(p, src, zcc); // game/w4c_hidden2.rs
             }
             MpPbEffect::ExileSlotIfChosenPlayers(slot) => {
                 // "Reveal the player you chose": revealed as the ability resolves (game/mp_md.rs).
@@ -177,6 +180,7 @@ impl Game {
                     let zcc = self.obj(src).zcc;
                     if let Some(&(_, _, q)) = self.mppb.chosen.iter().find(|x| x.0 == src && x.1 == zcc) {
                         self.mpmd_reveal_one(src, p, SecretChoice::Player(q));
+                        self.w4c_hidden2_revealed(src, zcc);
                     }
                 }
                 if let Some(x) = Game::slot_object(item, legal, slot) {

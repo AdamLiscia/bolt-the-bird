@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4 core, lane hidden2: a secretly chosen opponent, guessed by the search: game/w4c_hidden2.rs.
+pub mod w4c_hidden2;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -8428,6 +8430,7 @@ impl Game {
         }
         let mine = self.players[viewer].library.clone();
         redeal(self, mine);
+        self.w4c_hidden2_guess(viewer, &mut rng); // Stalking Leonin (game/w4c_hidden2.rs)
         self.rng = Rng::new(rng.next_u64());
     }
 

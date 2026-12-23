@@ -1,0 +1,3 @@
+# Push 4 core, lane hidden2: live behaviour that changes on purpose. The game itself plays the same.
+# The only card that keeps an opponent in `mppb.chosen`; only with more than two players.
+Stalking Leonin	the search of a seat that did not choose guesses the secretly chosen opponent, evenly, until it is revealed; it knew it before
