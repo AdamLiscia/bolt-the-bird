@@ -4190,6 +4190,8 @@ pub enum Effect {
     LaneW4cZonecast2(crate::game::w4c_zonecast2::W4cZonecast2Effect),
     /// Push 4 core lane exilecast's effects (casting cards just exiled): game/w4c_exilecast.rs.
     LaneW4cExilecast(crate::game::w4c_exilecast::W4cExilecastEffect),
+    /// Push 3 core, lane N: the speed cards' effects (game/w3c_n.rs).
+    LaneW3cN(crate::game::w3c_n::W3cNEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5066,6 +5068,8 @@ pub enum Scale {
     W3cA(&'static crate::game::w3c_a::W3cACount),
     /// Core lane H: "for each [kind] counter on" the source.
     W3cHPerCounterOnSource(W3cHKinds),
+    /// Push 3 core, lane N: your speed (Samut, the Driving Force; game/w3c_n.rs).
+    W3cNYourSpeed,
 }
 
 /// A condition on a static ability ("as long as ...").
@@ -5572,6 +5576,10 @@ pub enum Condition {
     W3cHLessThan(W3cHCount, i32),
     /// Push 4 core lane zonecast2's (game/w4c_zonecast2.rs).
     W4cZonecast2(crate::game::w4c_zonecast2::W4zc2If),
+    /// Push 3 core, lane N: you have max speed (game/w3c_n.rs).
+    W3cNMaxSpeed,
+    /// Push 3 core, lane N: the source isn't a token (Zahur, Glory's Past, dying itself).
+    W3cNSourceNontoken,
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.

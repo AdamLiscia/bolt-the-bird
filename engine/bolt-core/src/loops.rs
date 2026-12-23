@@ -114,6 +114,10 @@ pub fn signature(g: &Game, seat: PlayerId) -> Signature {
         scalars.push(g.players[q].lands_played as i64);
         scalars.push(g.has_left(q) as i64);
     }
+    if g.w3cn.on {
+        // Speed changes what "Max speed —" cards do (game/w3c_n.rs).
+        scalars.extend((0..n).map(|q| g.speed(q) as i64));
+    }
     let mut objs = Vec::new();
     let mut push = |id: ObjId| {
         let o = g.obj(id);

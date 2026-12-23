@@ -605,6 +605,9 @@ pub struct Activated {
     pub w3c_d_less: Option<crate::game::w3c_d::W3cDAmount>,
     /// Core lane H: counters and energy in the cost (game/w3c_h.rs).
     pub w3c_h: W3cHCost,
+    /// Push 3 core, lane N: with `sacrifice_artifact_or_creature`, only a creature or Vehicle (Gas
+    /// Guzzler; game/w3c_n.rs).
+    pub w3cn_creature_or_vehicle: bool,
 }
 
 /// A loyalty ability's cost of −X (CR 606.4, 107.3): `loyalty_abilities` uses this as the cost,
@@ -3428,6 +3431,8 @@ pub struct ZonesExt {
     pub lpn_creatures_you_control_have: Vec<Activated>,
     /// Push 3 core, lane E's pieces: ways to cast cards from graveyards and exile (game/w3c_e.rs).
     pub w3c_e: crate::game::w3c_e::W3cEExt,
+    /// Push 3 core, lane N: start your engines and max speed (game/w3c_n.rs).
+    pub w3c_n: crate::game::w3c_n::W3cNExt,
 }
 
 /// What an Aura's "Enchanted creature has protection from the chosen color" doesn't remove

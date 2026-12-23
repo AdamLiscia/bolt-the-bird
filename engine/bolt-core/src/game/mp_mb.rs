@@ -94,5 +94,6 @@ impl Game {
             .must_attack
             .iter()
             .any(|&(x, z, t)| x == id && z == zcc && t == turn)
+            || (self.w3cn.on && self.w3cn_must_attack(id)) // Howlsquad Heavy (game/w3c_n.rs)
     }
 }
