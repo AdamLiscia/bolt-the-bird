@@ -234,7 +234,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | castx | 131f14cb | not compiled |
 | cycle | d7dab864 | compiles |
 | defender | fbfdcac9 | compiles |
-| p5 | b32dfcbf | full run passed |
+| p5 | feb7d7f8 | not compiled; one line on top of b32dfcbf, which passed its full run |
 | p11 | 5fb28350 | see its check message |
 | c2 | 136c78e6 | not compiled |
 | dmgtrig | 5dee27b7 | HOLD: contains the old dmgmod |
@@ -255,7 +255,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | count2 | da2bb453 | HOLD: two wrong tests and three faults are being fixed |
 | count3 | b0691030 | not compiled |
 | count4 | 366db82f | HOLD: review faults are being fixed |
-| scope | ce517340 | not compiled |
+| scope | 63ba822b | not compiled; contains p5 feb7d7f8 |
 | scope2 | b2428f7f | HOLD: five review faults are being fixed |
 | seetypes | e08a6639 | not compiled |
 | everyone | f469b1e3 | not compiled |
