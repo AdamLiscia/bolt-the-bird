@@ -1,0 +1,4 @@
+# Push 4 core, lane zonecast2: a land played from another player's graveyard with one of lane E's ways enters
+# under the player who played it, not its owner (CR 110.2a). No live card reaches it: Titania, Nature's Force and
+# The Eighth Doctor play lands only from your own graveyard, and Hedonist's Trove plays them from exile, which
+# was already right. Only this lane's own Coram, the Undertaker does.
