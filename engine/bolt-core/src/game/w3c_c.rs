@@ -836,10 +836,10 @@ impl Game {
     }
 
     /// What the rest of `t` says about token `id`.
-    /// The opponents the attacking source isn't attacking; none if it's attacking a planeswalker.
+    /// The opponents the source didn't attack. Attacking a planeswalker, it didn't trigger
+    /// (`mppa_drop_not_at_a_player`), and turned to one since, it still attacked a player (CR 508.7a).
     fn w3cc_other_opponents(&self, item: &StackItem) -> Vec<Option<PlayerId>> {
-        let at_player = |c: &Combat| c.at_planeswalker.iter().all(|a| a.0 != item.source);
-        if !self.combat.as_ref().is_some_and(at_player) {
+        if self.combat.is_none() {
             return Vec::new();
         }
         let hit = item.about.unwrap_or_else(|| self.defending_player(item.source));

@@ -292,9 +292,14 @@ impl Game {
         if !self.multi_combat_now() {
             return;
         }
+        let left = item.about.is_some_and(|q| self.has_left(q));
         if let (Some(q), Some(c)) = (item.about, self.combat.as_mut()) {
             c.attacked.retain(|e| e.0 != id);
-            c.attacked.push((id, q));
+            if left {
+                c.attackers.retain(|&a| a != id); // CR 508.4a
+            } else {
+                c.attacked.push((id, q));
+            }
         }
     }
 

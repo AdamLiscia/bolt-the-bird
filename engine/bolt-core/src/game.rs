@@ -17731,6 +17731,7 @@ impl Game {
                         self.triggered.push(StackItem {
                             kind: StackKind::Trigger(n),
                             about,
+                            extra: Some(c), // a reselected attack finds it (game/lp_pa.rs)
                             ..Game::casting(any, q)
                         });
                         self.fill_triggering(before, c);
@@ -19258,6 +19259,7 @@ impl Game {
                 }
             }
             (Pending::DeclareAttackers(_), Action::FinishAttacks) => {
+                self.mppa_drop_not_at_a_player(); // Elder Brain, Kaalia (game/mp_pa.rs)
                 let before = self.triggered.len();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
                     self.fire(self.active, When::YouAttack, None);
@@ -39211,13 +39213,10 @@ impl Game {
             Effect::SacrificeEnchantedMoveAura => self.sacrifice_enchanted_move_aura(src, item.controller),
             Effect::CreatureFromHandAttacking(subtypes) => {
                 let p = item.controller;
-                let at_walker = self
-                    .combat
-                    .as_ref()
-                    .is_some_and(|c| c.at_planeswalker.iter().any(|&(a, _)| a == src));
-                if !at_walker && !self.creatures_in_hand_with(p, subtypes).is_empty() {
+                // Attacking a planeswalker, it didn't trigger (`mppa_drop_not_at_a_player`).
+                if !self.creatures_in_hand_with(p, subtypes).is_empty() {
                     self.ask(p, Decision::CreatureFromHandAttacking { subtypes });
-                    self.mppd_attack_as_source(src); // Kaalia: "attacking that opponent"
+                    self.mppd_attack_as_source(item); // Kaalia: "attacking that opponent"
                 }
             }
             Effect::CommanderFromCommandZoneToHand => {
@@ -39305,7 +39304,7 @@ impl Game {
             }
             Effect::ExileDefendingHandDrawThatManyPlayable => {
                 if let Some(q) = self.trigger_defender(item) {
-                    self.exile_defending_hand_draw_that_many(src, item.controller, q)
+                    self.exile_defending_hand_draw_that_many(item.controller, q)
                 }
             }
             Effect::YouLoseLifePerKindCounter => {

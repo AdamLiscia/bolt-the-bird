@@ -3103,11 +3103,17 @@ impl Game {
         };
         let multi = self.multi_combat_now();
         if multi {
-            // CR 508.5: its attack triggers' defending player is the one it's attacking now.
+            // CR 508.5: its attack triggers' defending player is the one it's attacking now. "That
+            // player" of "attacks a player" stays the one it attacked (CR 508.7a).
+            let on_stack = self.items.iter().chain(&self.triggered);
+            let keeps: Vec<bool> = on_stack.map(|t| self.mppa_about_who_was_attacked(t)).collect();
             let old = Some(self.defending_player(a));
             let host = Some((a, self.obj(a).zcc));
             let (objects, waiting) = (&self.objects, self.items.iter_mut().chain(&mut self.triggered));
-            for t in waiting.filter(|t| matches!(t.kind, StackKind::Trigger(_)) && t.about == old) {
+            for (t, keeps) in waiting.zip(keeps) {
+                if keeps || !matches!(t.kind, StackKind::Trigger(_)) || t.about != old {
+                    continue;
+                }
                 let on_it = objects[t.source.0 as usize].attached_to == host;
                 if t.source == a || t.extra == Some(a) || on_it {
                     t.about = Some(q);
