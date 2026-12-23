@@ -1558,3 +1558,69 @@ fn ghoulish_impetus_doesnt_return_for_a_player_who_left() {
         }
     }
 }
+
+// ---- what the first tests left out ----
+
+/// "Power or toughness 1 or less": either is enough.
+#[test]
+fn arnyn_asks_for_either_one() {
+    for n in [2, 4] {
+        for (name, drained) in [
+            ("Fleshbag Marauder", 2),
+            ("Wall of Omens", 2),
+            ("Grizzly Bears", 0),
+        ] {
+            let mut g = multi(n);
+            let q = far(&g);
+            put(&mut g, 0, "Arnyn, Deathbloom Botanist");
+            let c = put(&mut g, 0, name); // 3/1, 0/4, 2/2
+            murder(&mut g, c, vec![seat(q)]);
+            assert_eq!(
+                (life(&g)[0], life(&g)[q]),
+                (40 + drained, 40 - drained),
+                "{name}, {n} seats"
+            );
+        }
+    }
+}
+
+/// Modified (CR 700.9): equipped, or enchanted by an Aura its controller controls.
+#[test]
+fn costume_closet_knows_every_kind_of_modified() {
+    for n in [2, 4] {
+        for (name, whose, more) in [
+            ("Bonesplitter", 0, 1),
+            ("Pacifism", 0, 1),
+            ("Pacifism", n / 2, 0),
+            ("Bonesplitter", n / 2, 1),
+        ] {
+            let mut g = multi(n);
+            let closet = cast(&mut g, "Costume Closet", vec![]);
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            let on_it = put(&mut g, whose, name);
+            attach(&mut g, on_it, bear);
+            cast(&mut g, "Unsummon", vec![aim(bear)]);
+            assert_eq!(
+                g.obj(closet).counters,
+                2 + more,
+                "seat {whose}'s {name}, {n} seats"
+            );
+        }
+    }
+}
+
+/// "Under its owner's control": a Villain you'd taken goes back to its owner.
+#[test]
+fn thunderbolts_conspiracy_returns_a_taken_villain_to_its_owner() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = far(&g);
+        put(&mut g, 0, "Thunderbolts Conspiracy");
+        let kraven = put(&mut g, q, "Kraven the Hunter");
+        g.objects[kraven.0 as usize].controller = 0;
+        murder(&mut g, kraven, vec![]);
+        assert_eq!(zone(&g, kraven), Zone::Battlefield);
+        assert_eq!(g.obj(kraven).controller, q, "{n} seats");
+        assert!(g.obj(kraven).finality && g.has_subtype(kraven, "Hero"));
+    }
+}
