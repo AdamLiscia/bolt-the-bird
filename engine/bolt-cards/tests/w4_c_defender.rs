@@ -391,17 +391,233 @@ fn afflict_knows_the_defending_player_after_the_attacker_is_gone() {
     assert_eq!(life(&g), vec![40, 40, 37, 40]);
 }
 
+/// Resolves everything, answering whom each creature put in attacking attacks with `whom` in order.
+fn choosing(g: &mut Game, whom: &[usize]) {
+    let mut left = whom.to_vec();
+    run(g, |g| {
+        if matches!(g.decision, Some(Decision::ChooseOpponent { .. })) {
+            assert_eq!(g.pending, Pending::Decide(0), "its controller chooses");
+            assert!(!left.is_empty(), "asked too often");
+            return Action::ChoosePlayer(left.remove(0));
+        }
+        first(g)
+    });
+    assert!(left.is_empty(), "not asked for {left:?}");
+}
+
+/// Whom each of these attacks, in seat order. All of them are attacking.
+fn attacked(g: &Game, who: &[ObjId]) -> Vec<usize> {
+    let c = g.combat.as_ref().expect("combat");
+    assert!(who.iter().all(|x| c.attackers.contains(x)), "attacking");
+    let mut v: Vec<usize> = who.iter().map(|&x| g.defending_player(x)).collect();
+    v.sort_unstable();
+    v
+}
+
 #[test]
-fn tokens_created_attacking_attack_the_same_player() {
+fn the_controller_chooses_whom_attacking_tokens_attack() {
+    // CR 508.4: one at a time, and not only the player its source attacks.
+    for (name, token, whom) in [
+        ("Hero of Bladehold", "Soldier", [3, 1].as_slice()),
+        ("Skyknight Vanguard", "Soldier", [1].as_slice()),
+        ("General Kreat, the Boltbringer", "Goblin", [3].as_slice()),
+        ("Suki, Kyoshi Warrior", "Ally", [2].as_slice()),
+    ] {
+        let mut g = multi(4);
+        let source = put(&mut g, 0, name);
+        attack(&mut g, &[(source, 2)]);
+        choosing(&mut g, whom);
+        let mut want = whom.to_vec();
+        want.sort_unstable();
+        assert_eq!(attacked(&g, &tokens(&g, 0, token)), want, "{name}");
+        assert_eq!(attacked(&g, &[source]), vec![2]);
+    }
+}
+
+#[test]
+fn with_one_opponent_nobody_is_asked_whom_a_token_attacks() {
+    let mut g = game2();
+    let hero = put(&mut g, 0, "Hero of Bladehold");
+    attack(&mut g, &[(hero, 1)]);
+    choosing(&mut g, &[]);
+    assert_eq!(attacked(&g, &tokens(&g, 0, "Soldier")), vec![1, 1]);
+
     let mut g = multi(4);
     let hero = put(&mut g, 0, "Hero of Bladehold");
+    g.concede(1);
+    g.concede(3);
     attack(&mut g, &[(hero, 2)]);
-    settle(&mut g);
-    let soldiers = tokens(&g, 0, "Soldier");
-    assert_eq!(soldiers.len(), 2);
-    for s in soldiers {
-        assert_eq!(g.defending_player(s), 2);
+    choosing(&mut g, &[]);
+    assert_eq!(attacked(&g, &tokens(&g, 0, "Soldier")), vec![2, 2]);
+}
+
+#[test]
+fn attacking_that_player_isnt_a_choice() {
+    let mut g = multi(4);
+    let light = put(&mut g, 0, "Soaring Lightbringer");
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    attack(&mut g, &[(light, 2), (bear, 3)]);
+    choosing(&mut g, &[]);
+    assert_eq!(attacked(&g, &tokens(&g, 0, "Glimmer")), vec![2, 3]);
+}
+
+#[test]
+fn a_creature_attacking_a_player_who_left_isnt_attacking() {
+    // CR 508.4a.
+    let mut g = multi(4);
+    let light = put(&mut g, 0, "Soaring Lightbringer");
+    attack(&mut g, &[(light, 2)]);
+    g.concede(2);
+    choosing(&mut g, &[]);
+    let glimmer = tokens(&g, 0, "Glimmer");
+    assert_eq!(glimmer.len(), 1);
+    assert!(g.obj(glimmer[0]).tapped);
+    let attacking = |g: &Game, x: ObjId| g.combat.as_ref().is_some_and(|c| c.attackers.contains(&x));
+    assert!(!attacking(&g, glimmer[0]));
+
+    let mut g = multi(4);
+    let kaalia = put(&mut g, 0, "Kaalia of the Vast");
+    let angel = hand(&mut g, 0, "Serra Angel");
+    attack(&mut g, &[(kaalia, 2)]);
+    g.concede(2);
+    with_angel(&mut g, angel);
+    assert_eq!((zone(&g, angel), g.obj(angel).tapped), (Zone::Battlefield, true));
+    assert!(!attacking(&g, angel));
+}
+
+/// Resolves everything, with `angel` for Kaalia.
+fn with_angel(g: &mut Game, angel: ObjId) {
+    run(g, |g| match g.decision {
+        Some(Decision::CreatureFromHandAttacking { .. }) => Action::Pick(angel),
+        _ => first(g),
+    });
+}
+
+/// With seat 0's attack triggers on the stack, seat 2's Portal Mage turns `attacker` to `to`. Everything
+/// resolves, with `angel` for Kaalia.
+fn turn_attack(g: &mut Game, attacker: ObjId, to: Action, angel: Option<ObjId>) {
+    let mage = hand(g, 2, "Portal Mage");
+    while g.pending != Pending::Priority(2) {
+        act(g, Action::PassPriority);
     }
+    act(g, Action::Cast(mage));
+    let mut asked = false;
+    run(g, |g| {
+        let l = g.legal_actions();
+        match (&g.decision, angel) {
+            (Some(Decision::LpPaReselectAttack { .. }), _) => {
+                asked = true;
+                return to;
+            }
+            (Some(Decision::CreatureFromHandAttacking { .. }), Some(x)) => return Action::Pick(x),
+            _ => {}
+        }
+        let aim = Action::Target(at(attacker));
+        if l.contains(&aim) {
+            aim
+        } else {
+            l[0]
+        }
+    });
+    assert!(asked);
+}
+
+#[test]
+fn a_reselected_attack_doesnt_change_who_was_attacked() {
+    // CR 508.7a: "it's still considered to have attacked the player" chosen as it was declared.
+    for walker in [false, true] {
+        let mut g = multi(4);
+        let garruk = put(&mut g, 3, "Garruk Wildspeaker");
+        g.objects[garruk.0 as usize].loyalty = 5;
+        let to = if walker {
+            Action::Pick(garruk)
+        } else {
+            Action::ChoosePlayer(3)
+        };
+        let brain = put(&mut g, 0, "Elder Brain");
+        let held = [2, 3].map(|q| hand(&mut g, q, "Grizzly Bears"));
+        attack(&mut g, &[(brain, 2)]);
+        turn_attack(&mut g, brain, to, None);
+        assert_eq!(held.map(|c| zone(&g, c)), [Zone::Exile, Zone::Hand], "{to:?}");
+    }
+
+    let mut g = multi(4);
+    let kaalia = put(&mut g, 0, "Kaalia of the Vast");
+    let angel = hand(&mut g, 0, "Serra Angel");
+    attack(&mut g, &[(kaalia, 2)]);
+    turn_attack(&mut g, kaalia, Action::ChoosePlayer(3), Some(angel));
+    assert_eq!(
+        (attacked(&g, &[kaalia]), attacked(&g, &[angel])),
+        (vec![3], vec![2])
+    );
+}
+
+#[test]
+fn attacking_a_planeswalker_isnt_attacking_a_player() {
+    for n in [2, 4] {
+        for name in ["Elder Brain", "Kaalia of the Vast"] {
+            let mut g = game_n(n);
+            g.multi_combat = n > 2;
+            let source = put(&mut g, 0, name);
+            hand(&mut g, 0, "Serra Angel");
+            let garruk = put(&mut g, 1, "Garruk Wildspeaker");
+            g.objects[garruk.0 as usize].loyalty = 5;
+            advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+            act(&mut g, Action::AttackPlaneswalker(source, garruk));
+            act(&mut g, Action::FinishAttacks);
+            assert!(g.items.iter().all(|t| t.source != source), "{name} at {n}");
+        }
+    }
+}
+
+#[test]
+fn a_reselected_attack_moves_silumgars_defending_player() {
+    // CR 508.5: "defending player" is whoever the other Dragon is attacking.
+    let mut g = multi(4);
+    put(&mut g, 0, "Silumgar, the Drifting Death");
+    let dragon = put(&mut g, 0, "Dromoka, the Eternal");
+    let bears = [2, 3].map(|q| put(&mut g, q, "Grizzly Bears"));
+    attack(&mut g, &[(dragon, 2)]);
+    turn_attack(&mut g, dragon, Action::ChoosePlayer(3), None);
+    assert_eq!(bears.map(|b| g.power(b)), [2, 1]);
+}
+
+#[test]
+fn what_a_planeswalker_does_after_the_attack_doesnt_matter() {
+    // CR 508.5: "the controller of the planeswalker that creature was attacking before".
+    for leaves in [true, false] {
+        let mut g = multi(4);
+        let nemesis = put(&mut g, 0, "Nemesis of Reason");
+        let walker = put(&mut g, 2, "Garruk Wildspeaker");
+        g.objects[walker.0 as usize].loyalty = 5;
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+        act(&mut g, Action::AttackPlaneswalker(nemesis, walker));
+        act(&mut g, Action::FinishAttacks);
+        if leaves {
+            g.move_card(walker, Zone::Exile);
+        } else {
+            g.objects[walker.0 as usize].controller = 3;
+        }
+        settle(&mut g);
+        assert_eq!(yards(&g), vec![0, 10, 0], "leaves: {leaves}");
+    }
+}
+
+#[test]
+fn a_battles_protector_is_the_defending_player() {
+    let mut g = multi(4);
+    let nemesis = put(&mut g, 0, "Nemesis of Reason");
+    let battle = put(&mut g, 0, "Invasion of Ikoria // Zilortha, Apex of Ikoria");
+    let zcc = g.obj(battle).zcc;
+    g.objects[battle.0 as usize].defense = 6;
+    g.protectors.retain(|e| e.0 != battle);
+    g.protectors.push((battle, zcc, 3));
+    advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    act(&mut g, Action::AttackPlaneswalker(nemesis, battle));
+    act(&mut g, Action::FinishAttacks);
+    respond(&mut g, "Murder", nemesis);
+    settle(&mut g);
+    assert_eq!(yards(&g), vec![0, 0, 10]);
 }
 
 #[test]
