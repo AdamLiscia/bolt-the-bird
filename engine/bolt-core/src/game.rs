@@ -1443,6 +1443,8 @@ pub enum Decision {
     ShockLand { card: ObjId },
     /// `Pick` a creature card in hand to put onto the battlefield tapped and attacking, or `No`.
     PutCreatureAttacking,
+    /// `Pick` one of `cards`, your commanders in the command zone, to put into your hand.
+    CommanderToHand { cards: Vec<ObjId> },
     /// Unleash: `Yes` for a +1/+1 counter on it, or `No`.
     Unleash { card: ObjId },
     /// `Pick` a land to sacrifice, or `No` to sacrifice `source` (The Gitrog Monster).
@@ -23999,6 +24001,7 @@ impl Game {
                 v.push(Action::No);
                 v
             }
+            Decision::CommanderToHand { cards } => cards.iter().map(|&c| Action::Pick(c)).collect(),
             Decision::OpponentShufflesOne { cards, .. } => cards.iter().map(|&c| Action::Pick(c)).collect(),
             Decision::GraveyardToHand { .. } => {
                 let mut v: Vec<Action> = self.players[p]
@@ -26027,6 +26030,7 @@ impl Game {
                 }
             }
             (Decision::SearchMonoNames { picked }, Action::No) => self.finish_mono_search(p, picked),
+            (Decision::CommanderToHand { .. }, Action::Pick(c)) => self.move_to(c, Zone::Hand),
             (Decision::OpponentShufflesOne { cards, caster }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Library);
                 self.shuffle_library(caster);
@@ -39184,13 +39188,16 @@ impl Game {
             }
             Effect::CommanderFromCommandZoneToHand => {
                 let p = item.controller;
-                let mine = self
+                let cards: Vec<ObjId> = self
                     .command
                     .iter()
                     .copied()
-                    .find(|&c| self.obj(c).owner == p && self.is_commander(c));
-                if let Some(c) = mine {
-                    self.move_to(c, Zone::Hand);
+                    .filter(|&c| self.obj(c).owner == p && self.is_commander(c))
+                    .collect();
+                match cards[..] {
+                    [] => {}
+                    [c] => self.move_to(c, Zone::Hand),
+                    _ => self.ask(p, Decision::CommanderToHand { cards }), // partners: one of them
                 }
             }
             Effect::ExileTopCards(n) => {

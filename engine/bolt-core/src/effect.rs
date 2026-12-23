@@ -2818,7 +2818,8 @@ pub enum Effect {
     /// Kaalia of the Vast: you may put a creature card with one of these subtypes from your hand onto
     /// the battlefield tapped and attacking (`Decision::CreatureFromHandAttacking`).
     CreatureFromHandAttacking(&'static [&'static str]),
-    /// Command Beacon: put your commander into your hand from the command zone.
+    /// Command Beacon: put your commander into your hand from the command zone; with two there, you
+    /// choose one (`Decision::CommanderToHand`).
     CommanderFromCommandZoneToHand,
     /// Exile the top `n` cards of your library (Mystic Forge: 1).
     ExileTopCards(u8),
