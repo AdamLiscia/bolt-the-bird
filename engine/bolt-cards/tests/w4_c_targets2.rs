@@ -990,8 +990,7 @@ fn guff_rewrites_history_finds_a_card_and_not_the_token_shuffled_in() {
         for seed in 0..10 {
             let (mut g, q) = (multi(n), n - 1);
             let mine = put(&mut g, 0, "Grizzly Bears");
-            put(&mut g, q, "Grizzly Bears");
-            let theirs = named(&g, q, "Grizzly Bears")[0];
+            let theirs = put(&mut g, q, "Grizzly Bears");
             let curse = hand(&mut g, 0, "Curse of the Swine");
             act(&mut g, Action::CastX(curse, 1));
             act(&mut g, target(theirs));
