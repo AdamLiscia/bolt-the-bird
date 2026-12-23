@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane oldbugs2: each doubler once, Crawlspace's places (game/w4c_oldbugs2.rs).
+mod w4c_oldbugs2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -7914,16 +7916,8 @@ impl Game {
         if self.life_locked(p) {
             return; // Teferi's Protection: "your life total can't change"
         }
-        // Bloodletter of Aclazotz: an opponent loses twice as much during your turn.
-        let n = if p != self.active
-            && self
-                .permanents(self.active)
-                .any(|x| self.def_of(x).opponents_lose_double_your_turn && !self.lost_abilities(x))
-        {
-            n * 2
-        } else {
-            n
-        };
+        // Bloodletter of Aclazotz: an opponent loses twice as much during your turn, for each.
+        let n = self.w4c_oldbugs2_life_loss(p, n);
         if self.grpc.on && n > 0 {
             self.grpc_life_loss(p); // Valgavoth (game/gr_pc.rs)
         }
@@ -10524,18 +10518,18 @@ impl Game {
             }
             return;
         }
-        // Alhammarret's Archive, Teferi's Ageless Insight: two instead, except the draw step's first.
-        if !self.in_draw_step_draw
-            && !self.draw_replacing
-            && self
-                .permanents(p)
-                .any(|x| self.def_of(x).extra_draws_doubled && !self.lost_abilities(x))
-        {
-            self.draw_replacing = true;
-            self.draw(p);
-            self.draw(p);
-            self.draw_replacing = false;
-            return;
+        // Alhammarret's Archive, Teferi's Ageless Insight: two instead, except the draw step's first;
+        // with both, four.
+        if !self.in_draw_step_draw && !self.draw_replacing {
+            let n = self.w4c_oldbugs2_draws(p);
+            if n > 1 {
+                self.draw_replacing = true;
+                for _ in 0..n {
+                    self.draw(p);
+                }
+                self.draw_replacing = false;
+                return;
+            }
         }
         match self.players[p].library.last().copied() {
             Some(card) => {
@@ -10605,6 +10599,9 @@ impl Game {
         }
         if self.w3cg.on_attack() && matches!(self.pending, Pending::DeclareAttackers(_)) {
             self.w3cg_attack_filter(&mut v); // game/w3c_g.rs
+        }
+        if let (true, Pending::DeclareAttackers(p)) = (self.lppb.crawl_seen, self.pending) {
+            self.w4c_oldbugs2_keep_places(p, &mut v); // Crawlspace (game/w4c_oldbugs2.rs)
         }
         if !self.failed_casts.is_empty() {
             v.retain(|a| {
@@ -17009,12 +17006,6 @@ impl Game {
             } else {
                 m
             };
-            // Vorinclex: "Whenever you tap a land for mana, add one mana of any type that land produced."
-            let n = if self.types_of(id).land && self.permanents(p).any(|x| self.def_of(x).vorinclex) {
-                n * 2
-            } else {
-                n
-            };
             // Serra's Sanctum, Sanctum Weaver: one mana for each enchantment you control.
             let n = if self.def_of(id).mana_per_enchantment {
                 self.permanents(p)
@@ -17081,11 +17072,14 @@ impl Game {
                     .count();
                 out.extend(std::iter::repeat_n((id, m), kinnans));
             }
-            // Mirari's Wake: a land tapped for mana adds one more of a type it produced.
+            // Mirari's Wake; Vorinclex, Voice of Hunger: a land tapped for mana adds one more of a type
+            // it produced.
             if self.types_of(id).land {
                 let wakes = self
                     .permanents(p)
-                    .filter(|&x| self.def_of(x).lands_add_same && !self.lost_abilities(x))
+                    .filter(|&x| {
+                        (self.def_of(x).lands_add_same || self.def_of(x).vorinclex) && !self.lost_abilities(x)
+                    })
                     .count();
                 out.extend(std::iter::repeat_n((id, m), wakes));
                 // Regal Behemoth (game/lp_pc.rs): one more of any color while you're the monarch.
@@ -18364,6 +18358,13 @@ impl Game {
                 second
                     && (self.block_resets_this_step() < MAX_BLOCK_RESETS
                         || self.block_completable(p, combat, blocker, attacker))
+            }
+            // Crawlspace (game/w4c_oldbugs2.rs). An attack on a planeswalker or at one of several
+            // players was checked before it came here.
+            (Pending::DeclareAttackers(_), Action::Attack(_))
+                if self.lppb.crawl_seen && !self.attacking_planeswalker && !self.multi_combat_now() =>
+            {
+                self.legal_actions().contains(&action)
             }
             (Pending::DeclareAttackers(p), Action::Attack(c)) => {
                 self.attack_candidates(p).any(|x| x == c)
@@ -39805,7 +39806,10 @@ impl Game {
             def
         };
         self.last_created.clear();
-        let times = self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature);
+        // Academy Manufactor: each one after the first makes three of each (game/w4c_oldbugs2.rs).
+        let thrice = self.w4c_oldbugs2_manufactors(p, def);
+        let times =
+            self.token_doubling(p) * self.creature_token_tripling(p, self.defs[def].types.creature) * thrice;
         for _ in 0..times {
             if self.is_over() {
                 break; // a loop cap ended the game
@@ -39825,7 +39829,7 @@ impl Game {
                 let made = self.last_created.clone();
                 self.token_replacing = true;
                 for t in kinds.into_iter().filter(|&t| t != def) {
-                    for _ in 0..self.token_doubling(p) {
+                    for _ in 0..self.token_doubling(p) * thrice {
                         let id = self.add_card(p, t, Zone::Battlefield);
                         self.obj_mut(id).since_turn = self.turn;
                         self.zone_triggers(id, Zone::Gone, Zone::Battlefield, p);

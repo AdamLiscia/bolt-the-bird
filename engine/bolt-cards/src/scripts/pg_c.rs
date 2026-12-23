@@ -872,7 +872,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever you tap a land for mana, add one mana of any type that land produced.",
                 "Whenever an opponent taps a land for mana, that land doesn't untap during its controller's next untap step.",
             ],
-            // Mana abilities' triggers resolve at once (CR 605.4a): the land's mana is simply doubled.
+            // Mana abilities' triggers resolve at once (CR 605.4a): one more mana with the land's.
             |d, _| d.vorinclex = true,
         ),
         "Blightsteel Colossus" => s(

@@ -251,11 +251,11 @@ fn crawl(must: usize, may: usize) -> (Game, Vec<ObjId>, Vec<ObjId>) {
 fn crawlspaces_places_are_kept_for_creatures_that_must_attack() {
     let (mut g, must, may) = crawl(2, 1);
     to_attacks(&mut g);
-    for i in 0..2 {
+    for (i, &c) in must.iter().enumerate() {
         assert!(!can(&g, Action::Attack(may[0])), "{i} attacking");
         assert!(g.apply(Action::Attack(may[0])).is_err(), "refused too");
         assert!(!can(&g, Action::FinishAttacks));
-        act(&mut g, Action::Attack(must[i]));
+        act(&mut g, Action::Attack(c));
     }
     assert_eq!(g.legal_actions(), [Action::FinishAttacks]);
 }

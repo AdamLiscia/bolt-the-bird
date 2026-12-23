@@ -1,0 +1,8 @@
+# Push 4 core, lane oldbugs2 (core-w4-oldbugs2): live cards whose behaviour changes on purpose.
+Bloodletter of Aclazotz	oldbugs2: two of them make an opponent lose four times as much, three eight times; one alone is unchanged
+Alhammarret's Archive	oldbugs2: together with another draw doubler (Teferi's Ageless Insight) a draw becomes four cards, not two; alone unchanged
+Teferi's Ageless Insight	oldbugs2: together with another draw doubler (Alhammarret's Archive) a draw becomes four cards, not two; alone unchanged
+Bard, King of Dale	oldbugs2: together with another draw doubler (Alhammarret's Archive, Teferi's Ageless Insight) a draw becomes four cards, not two; alone unchanged
+Academy Manufactor	oldbugs2: two of them make three of each token, three make nine; one alone is unchanged
+Vorinclex, Voice of Hunger	oldbugs2: adds one mana to what a land made, not as much again (Ancient Tomb: three, not four); two of them add two; none once it lost its abilities
+Crawlspace	oldbugs2: its two places are kept for creatures that attack if able, those with the most requirements first (CR 508.1d); without such creatures unchanged
