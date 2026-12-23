@@ -1,5 +1,5 @@
 //! Cards push 4, core lane tokcards. Scripts in src/scripts/w4_c_tokcards.rs. Helpers as in
-//! tests/w4_c_trigcond.rs and tests/w4_c_facedown.rs.
+//! tests/w4_c_trigcond.rs, tests/w4_c_facedown.rs and tests/w4_c_mutate.rs.
 #![allow(
     dead_code,
     unused_imports,
@@ -763,4 +763,116 @@ fn printlifter_ooze_alone_at_resolution_makes_a_token_that_dies() {
     respond(&mut g, 1, "Murder", o);
     assert_eq!(g.obj(o).zone, Zone::Graveyard);
     assert!(tokens(&g, 0, "Ooze").is_empty());
+}
+
+// ---- Everquill Phoenix ----
+// "Mutate {3}{R}"
+// "Whenever this creature mutates, create a red artifact token named Feather with "{1}, Sacrifice this
+// token: Return target Phoenix card from your graveyard to the battlefield tapped.""
+
+const BEAR: &str = "Grizzly Bears";
+
+fn untap_lands(g: &mut Game, p: usize) {
+    for l in g.permanents(p).collect::<Vec<_>>() {
+        if g.types_of(l).land {
+            g.objects[l.0 as usize].tapped = false;
+        }
+    }
+}
+
+/// Answers `Mode` for on top or underneath, the given targets in order of preference, else the first
+/// legal action.
+fn answers(on_top: bool, want: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        if matches!(g.decision, Some(Decision::W4cMutateTopOrBottom { .. })) {
+            assert_eq!(l, vec![Action::Mode(0), Action::Mode(1)]);
+            return Action::Mode(if on_top { 0 } else { 1 });
+        }
+        want.iter()
+            .flat_map(|&x| [Action::Target(obj(x)), Action::Pick(x)])
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+/// Seat 0 casts `card` for its mutate cost onto `host` and resolves everything.
+fn mutate_with(g: &mut Game, card: ObjId, host: ObjId, on_top: bool, want: Vec<ObjId>) {
+    untap_lands(g, 0);
+    act(g, Action::CastAlternative(card));
+    act(g, Action::Target(obj(host)));
+    run(g, answers(on_top, want));
+    g.check_invariants().unwrap();
+}
+
+fn mutate(g: &mut Game, card: ObjId, host: ObjId, on_top: bool) {
+    mutate_with(g, card, host, on_top, vec![]);
+}
+
+fn cast_at(g: &mut Game, name: &str, target: ObjId) {
+    untap_lands(g, 0);
+    let c = hand(g, 0, name);
+    cast_with(g, c, answers(true, vec![target]));
+    g.check_invariants().unwrap();
+}
+
+fn merged(g: &Game, id: ObjId) -> bool {
+    g.w4cmut.piles.iter().any(|p| p.host == id)
+}
+
+#[test]
+fn everquill_phoenix_makes_a_feather_that_returns_it() {
+    for on_top in [true, false] {
+        let mut g = multi(4);
+        let bear = put(&mut g, 0, BEAR);
+        let phoenix = hand(&mut g, 0, "Everquill Phoenix");
+        mutate(&mut g, phoenix, bear, on_top);
+        assert!(g.keywords(bear).has(Keywords::FLYING));
+        let feathers = tokens(&g, 0, "Feather");
+        assert_eq!(feathers.len(), 1);
+        assert!((1..4).all(|p| tokens(&g, p, "Feather").is_empty()));
+        let feather = feathers[0];
+        let d = g.def_of(feather);
+        assert!(d.types.artifact && !d.types.creature && d.subtypes.is_empty());
+        assert_eq!(d.colors, [false, false, false, true, false]);
+        untap_lands(&mut g, 0);
+        assert!(
+            !g.legal_actions().contains(&Action::Activate(feather, 0)),
+            "no Phoenix card in the graveyard"
+        );
+        // Both cards go to the graveyard; only the Phoenix card comes back, on its own.
+        cast_at(&mut g, "Murder", bear);
+        assert_eq!(
+            [bear, phoenix].map(|c| g.obj(c).zone),
+            [Zone::Graveyard, Zone::Graveyard]
+        );
+        untap_lands(&mut g, 0);
+        act(&mut g, Action::Activate(feather, 0));
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            assert_eq!(object_targets(&g), vec![phoenix], "not the Bears");
+        }
+        run(&mut g, answers(true, vec![phoenix]));
+        assert_eq!(
+            [bear, phoenix].map(|c| g.obj(c).zone),
+            [Zone::Graveyard, Zone::Battlefield]
+        );
+        assert!(g.obj(phoenix).tapped && !merged(&g, phoenix));
+        assert_eq!(g.def_of(phoenix).name, "Everquill Phoenix");
+        assert!(
+            tokens(&g, 0, "Feather").is_empty(),
+            "sacrificed, and it didn't mutate again"
+        );
+        g.check_invariants().unwrap();
+    }
+}
+
+#[test]
+fn a_second_mutation_makes_a_feather_for_each_everquill_phoenix_in_it() {
+    let mut g = multi(4);
+    let bear = put(&mut g, 0, BEAR);
+    for want in [1, 3] {
+        let phoenix = hand(&mut g, 0, "Everquill Phoenix");
+        mutate(&mut g, phoenix, bear, true);
+        assert_eq!(tokens(&g, 0, "Feather").len(), want);
+    }
 }

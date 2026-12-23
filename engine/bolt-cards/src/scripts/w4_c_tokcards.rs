@@ -1,11 +1,11 @@
 //! Cards push 4, core lane tokcards: cards that waited only for a token. Their triggers are lanes
-//! trigcond's and facedown's; two small effects are in bolt-core game/w4c_tokcards.rs.
+//! trigcond's, facedown's and mutate's; two small effects are in bolt-core game/w4c_tokcards.rs.
 //! Card text: assets/CMD_oracle.json, CMD_oracle_ext.json. Tests: tests/w4_c_tokcards.rs.
 
 use super::*;
 use bolt_core::{
-    W3cBAct, W3cBEffect, W3cBWho, W4cFacedownWhen, W4cTokcardsEffect, W4cTrigcondEffect, W4cTrigcondSpell,
-    W4cTrigcondWhen,
+    W3cBAct, W3cBEffect, W3cBWho, W4cFacedownWhen, W4cMutateFilter, W4cMutateWhen, W4cTokcardsEffect,
+    W4cTrigcondEffect, W4cTrigcondSpell, W4cTrigcondWhen,
 };
 
 /// One token of card number `def` for you.
@@ -71,8 +71,27 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::W4cFacedown(up), vec![], vec![Effect::LaneW4cTokcards(ooze)]);
             },
         ),
+        "Everquill Phoenix" => s(
+            &[
+                "Mutate {3}{R}",
+                "Whenever this creature mutates, create a red artifact token named Feather with \"{1}, Sacrifice this token: Return target Phoenix card from your graveyard to the battlefield tapped.\"",
+            ],
+            |d, t| {
+                // Mutate, as lane mutate's own cards have it (scripts/w4_c_mutate.rs).
+                let host = Filter { w4c_mutate: W4cMutateFilter::Host, ..CREATURE };
+                d.alt_cost = Some((ManaCost::parse("{3}{R}").expect("mutate cost"), 0));
+                d.overload_spell = Some(Ability::new(vec![host], vec![]));
+                d.mana_ext.w4c_mutate.mutate = true;
+                on(d, When::W4cMutate(W4cMutateWhen::Mutates), vec![], vec![one(t.grown("feather"))]);
+            },
+        ),
         _ => None,
     }
 }
 
-pub const W4_C_TOKCARDS_SCRIPTED: &[&str] = &["Namor, Atlantean King", "The Fantasticar", "Printlifter Ooze"];
+pub const W4_C_TOKCARDS_SCRIPTED: &[&str] = &[
+    "Namor, Atlantean King",
+    "The Fantasticar",
+    "Printlifter Ooze",
+    "Everquill Phoenix",
+];
