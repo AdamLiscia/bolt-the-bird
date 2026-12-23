@@ -402,3 +402,34 @@ fn a_token_copy_of_peregrin_took_adds_nothing_to_its_own_creation() {
         assert!(tokens(&g, 0, "Food").is_empty());
     }
 }
+
+// ---------------------------------------------------------------- 6. Surveil (already right: lane K)
+
+/// CR 701.25a: the kept cards go back on top in any order. Fixed by lane K before this lane.
+#[test]
+fn surveil_asks_for_the_order_of_the_kept_cards() {
+    for n in [2, 4] {
+        for swap in [false, true] {
+            let mut g = multi(n);
+            let bears = g.add_card(0, cid("Grizzly Bears"), Zone::Library);
+            let ring = g.add_card(0, cid("Sol Ring"), Zone::Library);
+            let elves = g.add_card(0, cid("Llanowar Elves"), Zone::Library); // the top card
+            let gaze = hand(&mut g, 0, "Otherworldly Gaze");
+            act(&mut g, Action::Cast(gaze));
+            advance(&mut g, |g| matches!(g.decision, Some(Decision::Surveil { .. })));
+            for a in [Action::No, Action::Yes, Action::No] {
+                act(&mut g, a); // the Ring to the graveyard
+            }
+            assert!(
+                matches!(g.decision, Some(Decision::ScryOrder { .. })),
+                "{:?}",
+                g.decision
+            );
+            let (top, next) = if swap { (bears, elves) } else { (elves, bears) };
+            act(&mut g, Action::Pick(top));
+            settle(&mut g);
+            assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+            assert!(g.players[0].library.ends_with(&[next, top]));
+        }
+    }
+}
