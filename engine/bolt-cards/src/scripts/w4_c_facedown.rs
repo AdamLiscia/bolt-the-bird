@@ -48,7 +48,8 @@ fn disguise(d: &mut CardDef, cost: &str) {
 }
 
 pub fn script(name: &str) -> Option<Script> {
-    Some(match name {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
         "Hooded Hydra" => s(
             &[
                 "This creature enters with X +1/+1 counters on it.",
@@ -310,8 +311,8 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, when, vec![], vec![Effect::Scry { n: 1 }, draw(1)]);
             },
         ),
-        _ => return None,
-    })
+        _ => None,
+    }
 }
 
 pub const W4_C_FACEDOWN_SCRIPTED: &[&str] = &[

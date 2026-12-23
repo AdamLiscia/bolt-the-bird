@@ -1412,7 +1412,7 @@ fn hidden_game(how: How, name: &str) -> (Vec<String>, Game, ObjId) {
         How::Orochi => {
             put(&mut g, 0, "Orochi Soul-Reaver");
             let bears = put(&mut g, 0, "Grizzly Bears");
-            play_on(&mut g, &|g| g.pending == Pending::DeclareAttackers(0));
+            play_on(&mut g, &|g: &Game| g.pending == Pending::DeclareAttackers(0));
             act(&mut g, Action::AttackPlayer(bears, 2));
             act(&mut g, Action::FinishAttacks);
         }
@@ -1438,12 +1438,12 @@ fn hidden_game(how: How, name: &str) -> (Vec<String>, Game, ObjId) {
     // On to seat 1's (or, for the Amalgam, seat 3's) turn: it may block, and it's a target.
     let (turn, q) = if g.turn < 4 { (4, 1) } else { (6, 3) };
     let bears = put(&mut g, q, "Grizzly Bears");
-    play_on(&mut g, &|g| {
+    play_on(&mut g, &|g: &Game| {
         g.turn == turn && g.pending == Pending::DeclareAttackers(q)
     });
     act(&mut g, Action::AttackPlayer(bears, 0));
     act(&mut g, Action::FinishAttacks);
-    play_on(&mut g, &|g| g.pending == Pending::DeclareBlockers(0));
+    play_on(&mut g, &|g: &Game| g.pending == Pending::DeclareBlockers(0));
     assert!(can(
         &g,
         Action::Block {
@@ -1451,14 +1451,14 @@ fn hidden_game(how: How, name: &str) -> (Vec<String>, Game, ObjId) {
             attacker: bears
         }
     ));
-    play_on(&mut g, &|g| {
+    play_on(&mut g, &|g: &Game| {
         g.turn == turn && g.step == Step::Main2 && g.pending == Pending::Priority(q)
     });
     let m = hand(&mut g, q, "Murder");
     act(&mut g, Action::Cast(m));
     assert!(object_targets(&g).contains(&c));
     act(&mut g, Action::Target(obj(c)));
-    play_on(&mut g, &|g| g.pending == Pending::Priority(0));
+    play_on(&mut g, &|g: &Game| g.pending == Pending::Priority(0));
     (log, g, c)
 }
 
