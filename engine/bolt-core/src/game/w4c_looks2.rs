@@ -150,10 +150,13 @@ impl Game {
                 let Some(c) = top.filter(|&c| self.def_of(c).types.creature) else {
                     return;
                 };
-                let (power, toughness) = self.base_pt(c);
+                // With what its own abilities say (CR 604.3), each read as it's used (CR 608.2c, 608.2h):
+                // Serra Avatar's power is the life total after the gain. No ruling on that was found.
+                let toughness = self.toughness(c);
                 if toughness > 0 {
                     self.gain_life(p, toughness);
                 }
+                let power = self.power(c);
                 if power > 0 {
                     self.lose_life(p, power);
                 }
