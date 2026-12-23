@@ -23,6 +23,8 @@ use super::*;
 /// Trigger numbers for triggers whose source's card doesn't have them (any more): over any card's own
 /// count, and apart from those of lp_p.rs (1 << 24) and w3c_f.rs (1 << 25). `Game::trigger_snapshots` has the ability.
 const KEPT_TRIGGERS: usize = 1 << 26;
+/// The next number that is not this lane's: other lanes keep theirs from here up.
+const KEPT_TRIGGERS_END: usize = 1 << 27;
 
 /// What happens to the permanent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -549,7 +551,7 @@ impl Game {
             let is_held = |t: &StackItem| {
                 t.source == id
                     && matches!(t.kind, StackKind::Trigger(n)
-                        if n >= KEPT_TRIGGERS
+                        if (KEPT_TRIGGERS..KEPT_TRIGGERS_END).contains(&n)
                             || self.def_of(id).triggers.get(n).is_some_and(|t| matches!(t.when, When::LaneW4cP1(_))))
             };
             let held: Vec<StackItem> = self.triggered.iter().filter(|t| is_held(t)).cloned().collect();
