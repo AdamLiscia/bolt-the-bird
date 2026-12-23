@@ -1496,11 +1496,8 @@ impl Game {
                 let (Some(aura), Some(&token)) = (item.extra, self.last_created.last()) else {
                     return;
                 };
-                let ok = self.obj(aura).zone == Zone::Battlefield
-                    && self.def_of(aura).aura
-                    && self.obj(token).zone == Zone::Battlefield
-                    && self.types_of(token).creature;
-                if ok {
+                // Only if it can enchant the token (CR 303.4j; game/lp_f.rs).
+                if self.def_of(aura).aura && self.lpf_can_attach(aura, token, p) {
                     let mut a = start();
                     a.cards = vec![aura, token];
                     self.grpd.ask = Some(a);
@@ -1815,11 +1812,7 @@ impl Game {
             LpPbWhy::GrPdAttachAura => {
                 let Some(g) = self.grpd.ask.take() else { return };
                 if let (Action::Yes, [aura, token]) = (a, g.cards.as_slice()) {
-                    let (aura, token) = (*aura, *token);
-                    if self.obj(aura).zone == Zone::Battlefield && self.obj(token).zone == Zone::Battlefield {
-                        let zcc = self.obj(token).zcc;
-                        self.obj_mut(aura).attached_to = Some((token, zcc));
-                    }
+                    self.lpf_attach_if_able(*aura, *token, g.controller);
                 }
             }
             LpPbWhy::GrPdDuneblastKeep => {
