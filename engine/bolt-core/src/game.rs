@@ -19041,14 +19041,7 @@ impl Game {
                 } else {
                     c
                 };
-                self.cast_maybe_x(
-                    p,
-                    c,
-                    CastMode {
-                        mode: Some(OMEN_MODE),
-                        ..CastMode::default()
-                    },
-                )
+                self.cast_maybe_x(p, c, self.w4fc_half_mode(c))
             }
             (Pending::Priority(p), Action::CastFlashback(c)) => self.cast(
                 p,
@@ -19774,7 +19767,8 @@ impl Game {
         } else {
             mode.flashback && def.flashback.is_some_and(|f| f.x > 0)
         };
-        if !has_x || self.obj(card).cast_free || self.lppc_airbend_cost(card).is_some() {
+        let no_x = self.obj(card).cast_free || (mode.alt && !mode.flashback); // a miracle's half
+        if !has_x || no_x || self.lppc_airbend_cost(card).is_some() {
             // Without paying its mana cost, or for an alternative cost with no {X}, X is 0 (CR 107.3b).
             return self.cast(p, card, mode);
         }

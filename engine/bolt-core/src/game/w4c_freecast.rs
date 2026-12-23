@@ -202,19 +202,21 @@ impl Game {
             && !self.lppd_jailer_blocks_noncreature(c)
             && !self.lppd_prelate_forbids(c, 0) // `cast_now` asks the same
             && d.omen.as_ref().is_some_and(|o| self.trigger_can_target(&Game::casting(c, p), &o.spell))
-            && self.mode_affordable(
-                p,
-                c,
-                CastMode {
-                    mode: Some(OMEN_MODE),
-                    ..CastMode::default()
-                },
-            )
+            && self.mode_affordable(p, c, self.w4fc_half_mode(c))
         {
             v.push(Action::CastOmen(c));
         }
         if self.w4fc_ok(c, FreeFace::Back) && self.w4fc_back_castable(p, c) {
             v.push(Action::CastModal(c, 1));
+        }
+    }
+
+    /// Casting `c` as its half: in a miracle window, for the miracle cost.
+    pub(super) fn w4fc_half_mode(&self, c: ObjId) -> CastMode {
+        CastMode {
+            mode: Some(OMEN_MODE),
+            alt: self.lpns.miracle_casts.contains(&c) && self.obj(c).zone == Zone::Hand,
+            ..CastMode::default()
         }
     }
 
