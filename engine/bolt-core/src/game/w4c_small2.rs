@@ -510,8 +510,10 @@ impl Game {
             .position(|i| i.kind == StackKind::Spell && i.source == id);
         if let Some(pos) = spell {
             let it = self.items.remove(pos);
-            if it.flashback || self.w4s2_exiled_leaving_stack(id) {
-                self.move_to(id, Zone::Exile); // "instead of putting it anywhere else" (CR 702.34a)
+            let aftermath = it.mode == Some(OMEN_MODE) && self.def_of(id).aftermath;
+            if it.flashback || aftermath || self.w4s2_exiled_leaving_stack(id) {
+                // "Instead of putting it anywhere else" (CR 702.34a, 702.127a).
+                self.move_to(id, Zone::Exile);
                 return;
             }
         }
