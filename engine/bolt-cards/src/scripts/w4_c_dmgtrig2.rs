@@ -325,6 +325,21 @@ pub fn script(name: &str) -> Option<Script> {
                 spell(d, vec![YOUR_CREATURE, Filter::ANY], vec![dmg2(Dmg2::PowerToOtherAndItself)]);
             },
         ),
+        "The Rani" => s(
+            &[
+                "Whenever The Rani enters or attacks, create a red Aura enchantment token named Mark of the Rani attached to another target creature. That token has enchant creature and \"Enchanted creature gets +2/+2 and is goaded.\"",
+                "Whenever a goaded creature deals combat damage to one of your opponents, investigate.",
+            ],
+            |d, t| {
+                let another = Filter { other: true, ..CREATURE };
+                for when in [When::Enters, When::Attacks] {
+                    let mark = Effect::CreateRoleAttached { def: t.grown("mark_of_the_rani"), slot: 0 };
+                    on(d, when, vec![another], vec![mark]);
+                }
+                let clue = Effect::Investigate { def: t.clue, n: 1 };
+                on2(d, hits(Hitters::Goaded, false), vec![], vec![clue]);
+            },
+        ),
         _ => None,
     }
 }
@@ -351,4 +366,5 @@ pub const W4_C_DMGTRIG2_SCRIPTED: &[&str] = &[
     "Sleep Magic",
     "Red Hulk",
     "Self-Destruct",
+    "The Rani",
 ];
