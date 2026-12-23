@@ -736,7 +736,8 @@ impl Game {
             spell,
             creatures: Vec::new(),
         };
-        let Some((left, paid)) = self.w3cp_convoke_way(&bill, &picked.chosen) else {
+        // (What they pay isn't mana spent: CR 702.51a.)
+        let Some((left, _)) = self.w3cp_convoke_way(&bill, &picked.chosen) else {
             return false; // (each pick was checked)
         };
         let units: Vec<ManaSource> = picked
@@ -752,9 +753,6 @@ impl Game {
         }
         // What they paid is noted as the payer notes the creatures it convokes with.
         self.paid_now.extend(units.iter().copied());
-        if !units.is_empty() {
-            self.spent_mana_now.0.push((paid, units));
-        }
         let only = self.w3cp.convoke_only.replace(Vec::new());
         self.pay_mana_for_inner(p, &left, exclude, spell);
         self.w3cp.convoke_only = only;

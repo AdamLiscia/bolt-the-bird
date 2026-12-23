@@ -316,9 +316,16 @@ impl Game {
         w4bugs3_spent_on_spell(cost, &part(false), &convoked, &filters).unwrap_or((*fixed, units))
     }
 
-    /// Whether `id` paid by convoking (item 17a).
-    fn w4bugs3_convokes(&self, _p: PlayerId, _spell: PayFor, _id: Option<ObjId>, _m: &ManaSource) -> bool {
-        false
+    /// Whether `id` paid by convoking, not with mana: "you may tap an untapped creature you control
+    /// rather than pay that mana" (CR 702.51a), so its color isn't one of the mana spent.
+    fn w4bugs3_convokes(&self, p: PlayerId, spell: PayFor, id: Option<ObjId>, m: &ManaSource) -> bool {
+        id.is_some_and(|x| {
+            self.types_of(x).creature
+                && self
+                    .convoke_sources(p, None, spell)
+                    .iter()
+                    .any(|s| (s.0, &s.1) == (x, m))
+        })
     }
 }
 
