@@ -30055,11 +30055,17 @@ impl Game {
                 }
             }
             Effect::BlinkSlot(slot) => {
-                if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if self.obj(id).zone == Zone::Battlefield {
-                        self.move_to(id, Zone::Exile);
-                        self.move_to_under(id, item.controller);
+                let mut out = Vec::new();
+                for slot in self.w4b19_blinked_together(slot) {
+                    if let Some(id) = Game::slot_object(item, legal, slot) {
+                        if self.obj(id).zone == Zone::Battlefield {
+                            self.move_to(id, Zone::Exile);
+                            out.push(id);
+                        }
                     }
+                }
+                for id in out {
+                    self.move_to_under(id, item.controller);
                 }
             }
             Effect::DrawPerCreatureYouControl => {

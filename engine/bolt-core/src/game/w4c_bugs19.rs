@@ -10,6 +10,7 @@
 //!   Primal Surge ("repeat this process"), `Decision::LandTappedDrawRepeat`, Delina (each roll),
 //!   Coiling Rebirth ("Then ..."), Unfinished Business ("then return"), Warp World (creatures and
 //!   lands, enchantments, the rest) and Glimpse of Tomorrow (the Auras come last);
+//! - "return two target cards" is two effects in a script, joined by [`Game::w4b19_effect_next`];
 
 use super::*;
 
@@ -62,12 +63,30 @@ impl Game {
             self.w4cmass_see_each_other(&cards);
         }
     }
+
+    /// "Exile two target creatures, then return those cards" is one `BlinkSlot` a target in a
+    /// script: takes the ones that follow `slot`'s off the list and returns the slots of all of
+    /// them, so that they're all exiled before any returns.
+    pub(super) fn w4b19_blinked_together(&mut self, slot: u8) -> Vec<u8> {
+        let mut slots = vec![slot];
+        if w4b19_off() {
+            return slots;
+        }
+        if let Some(r) = self.resolving.as_mut() {
+            while let Some(&Effect::BlinkSlot(n)) = r.remaining.front() {
+                slots.push(n);
+                r.remaining.pop_front();
+            }
+        }
+        slots
+    }
 }
 
 /// Whether two effects in a row are one event: "return two target cards to the battlefield" (one for
-/// each target) isn't yet, "search for any number of Dragon cards" (one for each) is.
+/// each target), "search for any number of Dragon cards" (one for each).
 fn w4b19_one_event(last: Option<Effect>, next: Option<Effect>) -> bool {
-    last == next && matches!(next, Some(Effect::Search { .. }))
+    let returns = |e| matches!(e, Some(Effect::Reanimate(_) | Effect::ReanimateTapped(_)));
+    (returns(last) && returns(next)) || (last == next && matches!(next, Some(Effect::Search { .. })))
 }
 
 #[cfg(not(test))]
