@@ -714,6 +714,49 @@ fn a_hidden_commander_keeps_its_own_form() {
     }
 }
 
+/// Face down (manifested) it may be guessed to be another card, and its form is then on the object that
+/// is guessed to be it, through every later redeal too: never on another card, and never on two.
+#[test]
+fn a_face_down_commanders_form_goes_with_its_card() {
+    for n in [2, 4] {
+        let mut g = game(n);
+        let p = n - 1;
+        let c = commander(&g, p);
+        let mut d = g.def_of(c).clone();
+        d.name = "Blue Elves".to_string();
+        g.w3cc.forms.push(std::sync::Arc::new(d));
+        let form = g.w3cc.forms.len() as u32;
+        g.objects[c.0 as usize].w3cc.form = form;
+        g.objects[c.0 as usize].face_down = true;
+        for name in ["Unsummon", "Harmonize", "Damnation"] {
+            hand(&mut g, p, name);
+        }
+        // Another one, redealt after it.
+        let second = put(&mut g, p, "Plains");
+        g.objects[second.0 as usize].face_down = true;
+        let elves = g.obj(c).def;
+        let (mut there, mut elsewhere) = (0, 0);
+        for seed in 0..400 {
+            let mut h = g.clone();
+            h.determinize(0, seed);
+            let of_p = || h.objects.iter().filter(|o| o.owner == p);
+            let formed: Vec<ObjId> = of_p().filter(|o| o.w3cc.form == form).map(|o| o.id).collect();
+            let cards: Vec<ObjId> = of_p().filter(|o| o.def == elves).map(|o| o.id).collect();
+            assert_eq!(formed.len(), 1, "{n} seats, seed {seed}: one form");
+            assert_eq!(formed, cards, "{n} seats, seed {seed}: the form is on its card");
+            if formed == [c] {
+                there += 1;
+            } else {
+                elsewhere += 1;
+            }
+        }
+        assert!(
+            there > 0 && elsewhere > 0,
+            "{n} seats: {there} there, {elsewhere} elsewhere"
+        );
+    }
+}
+
 /// With no commander in a hidden zone the guesses are the ones made before: the same random numbers for
 /// the same cards.
 #[test]
