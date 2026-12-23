@@ -124,6 +124,18 @@ Tests that show a wrong merge: miirym_copies_a_creature_that_was_a_dragon_by_mas
 
 **ak) bugs59 (evolve) with rest2:** rest2's evolve test is marked `#[ignore]` until bugs59 is in. Take the mark off at that merge.
 
+**ar) monarch with bugs3, `deal_damage` in game.rs: put monarch's lines INSIDE bugs3's `else`.** With monarch's block before the `if infect { .. }`, it compiles, but a hit with infect leaves a flag set, and that player's next real life loss is skipped (Archon of Coronation). Right:
+```
+} else {
+    if self.w4c_monarch.on {
+        self.w4c_monarch_damage_to(p); // Archon of Coronation (game/w4c_monarch.rs)
+    }
+    self.lose_life(p, loss);
+}
+```
+
+**as) dmgtrig2 with bugs3: Archaic's Agony copied.** No conflict in git. In `w4c_dmgtrig2_deal` (w4c_dmgtrig2.rs), change `self.lppa_converge(src)` to `self.w4bugs3_converge(item)`: no mana was spent on a copy (CR 707.10). Both points come from reading, not compiled.
+
 ## 2. Order
 - **tokenstack goes first**, then the token lanes. tokpieces adds four keys at the end of `GROWN_TOKENS`, in this order: goblin_1_1_red_attack_each_combat, elemental_0_1_red_returns_rekindling_phoenix, pilot_1_1_colorless_crews, smoke_blessing. Token rows must always stay in the same order as `GROWN_TOKENS`.
 - dmgmod, then prevent, then prevent2
