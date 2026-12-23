@@ -89,6 +89,8 @@ pub struct W4cP2Who {
     pub land: bool,
     pub legendary: bool,
     pub nontoken: bool,
+    /// "[Subtype] tokens" (lane ready5: Arterial Alchemy).
+    pub token: bool,
     pub subtype: Option<&'static str>,
     /// "Commander creatures you own" (CR 903.3): yours by ownership, whoever controls them.
     pub commander_you_own: bool,
@@ -108,6 +110,7 @@ impl W4cP2Who {
         land: false,
         legendary: false,
         nontoken: false,
+        token: false,
         subtype: None,
         commander_you_own: false,
         attached: false,
@@ -671,6 +674,7 @@ impl Game {
             || !Game::controller_ok(who.controller, p, of)
             || (who.commander_you_own && (!self.is_commander(x) || o.owner != p))
             || (who.nontoken && self.is_token(x))
+            || (who.token && !self.is_token(x))
         {
             return false;
         }

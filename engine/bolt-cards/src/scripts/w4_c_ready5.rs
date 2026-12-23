@@ -165,7 +165,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 let blood = Effect::LaneLpPa(LpPaEffect::CreateTokenPerOpponent(t.blood));
                 on(d, When::Enters, vec![], vec![blood]);
-                let bloods = W4cP2Who::yours("Blood");
+                let bloods = W4cP2Who { token: true, ..W4cP2Who::yours("Blood") };
                 grant(d, bloods, Arc::new(W4cP2Gives::Subtype("Equipment")));
                 let mut of = CardDef::default();
                 attached(&mut of, false, 2, 0, Keywords::NONE);

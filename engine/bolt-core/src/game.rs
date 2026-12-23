@@ -641,7 +641,7 @@ pub struct TypeChange {
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
-const NONCREATURE_SUBTYPES: [&str; 27] = [
+const NONCREATURE_SUBTYPES: [&str; 46] = [
     "Plains",
     "Island",
     "Swamp",
@@ -669,6 +669,26 @@ const NONCREATURE_SUBTYPES: [&str; 27] = [
     "Power-Plant",
     "Tower",
     "Urza's",
+    // The other artifact types (CR 205.3g; push 4, lane ready5).
+    "Attraction",
+    "Blood",
+    "Bobblehead",
+    "Book",
+    "Communicator",
+    "Contraption",
+    "Fortification",
+    "Gold",
+    "Heartwood",
+    "Incubator",
+    "Infinity",
+    "Junk",
+    "Lander",
+    "Map",
+    "Mutagen",
+    "Powerstone",
+    "Spacecraft",
+    "Stone",
+    "Vibranium",
 ];
 
 /// The nonbasic land types (CR 205.3i), for "this land is every nonbasic land type" (Planar Nexus).
@@ -5274,16 +5294,6 @@ impl Game {
         let Some(_level) = subtype_depth::Level::enter() else {
             return self.has_base_subtype(id, s);
         };
-        const NOT_CREATURE_TYPES: [&str; 8] = [
-            "Plains",
-            "Island",
-            "Swamp",
-            "Mountain",
-            "Forest",
-            "Saga",
-            "Equipment",
-            "Aura",
-        ];
         let creature_type = !NONCREATURE_SUBTYPES.contains(&s);
         if self.obj(id).bestowed {
             // CR 702.103b: the Aura subtype, and no creature types.
@@ -5309,7 +5319,7 @@ impl Game {
             }
         }
         if (self.def_of(id).changeling || self.obj(id).copy_changeling)
-            && !NOT_CREATURE_TYPES.contains(&s)
+            && creature_type
             && !self.lost_abilities(id)
         {
             return true; // changeling: every creature type
@@ -29577,7 +29587,7 @@ impl Game {
             Effect::Attach { slot } => {
                 // CR 701.3: attach the source if it's still on the battlefield.
                 if let Some(id) = Game::slot_object(item, legal, slot) {
-                    if self.obj(src).zone == Zone::Battlefield {
+                    if self.obj(src).zone == Zone::Battlefield && self.w4cready5_can_attach(src) {
                         let zcc = self.obj(id).zcc;
                         self.obj_mut(src).attached_to = Some((id, zcc));
                     }

@@ -284,6 +284,16 @@ fn every_lane_w4_c_ready5_card_is_supported() {
 
 // ---- More helpers ----
 
+/// Untaps every land, so that what a test paid before doesn't decide what it can pay now.
+fn untap_lands(g: &mut Game) {
+    for p in 0..g.n_players() {
+        let lands: Vec<ObjId> = g.permanents(p).filter(|&x| g.types_of(x).land).collect();
+        for x in lands {
+            g.objects[x.0 as usize].tapped = false;
+        }
+    }
+}
+
 /// `owner`'s card on the battlefield under `p`'s control.
 fn stolen(g: &mut Game, owner: usize, p: usize, name: &str) -> ObjId {
     let id = put(g, owner, name);
@@ -558,7 +568,8 @@ fn dusk_legion_sergeant_gives_your_nontoken_vampires_persist() {
         for c in [sergeant, bears, theirs, late] {
             assert_eq!(zone(&g, c), Zone::Graveyard, "{}", g.def_of(c).name);
         }
-        // New objects, without persist.
+        // New objects, without persist (its -1/-1 counter would stop persist too, so it goes first).
+        g.objects[mine.0 as usize].counters = 0;
         cast_at(&mut g, 0, "Damnation", &[]);
         assert_eq!(zone(&g, mine), Zone::Graveyard);
     }
@@ -659,15 +670,114 @@ fn two_arterial_alchemies_add_up_and_blood_comes_off_without_them() {
     let e = equips(&g, b);
     act(&mut g, Action::Activate(b, e[0]));
     settle(&mut g);
+    untap_lands(&mut g);
     let second = hand(&mut g, 0, "Arterial Alchemy");
     cast_with(&mut g, second, first);
     assert_eq!(power(&g, fire), 9);
+    untap_lands(&mut g);
     cast_at(&mut g, 0, "Disenchant", &[second]);
     assert_eq!(power(&g, fire), 7);
     cast_at(&mut g, 0, "Disenchant", &[c]);
     assert_eq!((power(&g, fire), g.obj(b).attached_to), (5, None));
     assert!(!g.has_subtype(b, "Equipment") && g.has_subtype(b, "Blood"));
     assert!(equips(&g, b).is_empty());
+}
+
+/// The artifact types (CR 205.3g).
+const ARTIFACT_TYPES: [&str; 24] = [
+    "Attraction",
+    "Blood",
+    "Bobblehead",
+    "Book",
+    "Clue",
+    "Communicator",
+    "Contraption",
+    "Equipment",
+    "Food",
+    "Fortification",
+    "Gold",
+    "Heartwood",
+    "Incubator",
+    "Infinity",
+    "Junk",
+    "Lander",
+    "Map",
+    "Mutagen",
+    "Powerstone",
+    "Spacecraft",
+    "Stone",
+    "Treasure",
+    "Vehicle",
+    "Vibranium",
+];
+
+/// "Every creature type" has no artifact type in it (CR 205.3g, 702.73a).
+#[test]
+fn every_creature_type_is_no_artifact_type() {
+    let mut g = game2();
+    let changeling = put(&mut g, 0, "Universal Automaton");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Maskwood Nexus");
+    for c in [changeling, bears] {
+        assert!(g.has_subtype(c, "Vampire") && g.has_subtype(c, "Sliver"));
+        for s in ARTIFACT_TYPES {
+            assert!(!g.has_subtype(c, s), "{} is no {s}", g.def_of(c).name);
+        }
+    }
+}
+
+/// "Blood tokens": not a changeling, and not a card that is a copy of one.
+#[test]
+fn arterial_alchemy_leaves_changelings_and_nontoken_blood_alone() {
+    let mut g = game2();
+    let changeling = put(&mut g, 0, "Universal Automaton");
+    let c = hand(&mut g, 0, "Arterial Alchemy");
+    cast_with(&mut g, c, first);
+    let blood = tokens(&g, 0, "Blood")[0];
+    untap_lands(&mut g);
+    let steel = hand(&mut g, 0, "Sculpting Steel");
+    act(&mut g, Action::Cast(steel));
+    run(&mut g, |g| {
+        let copy = Action::Pick(blood);
+        if can(g, copy) {
+            copy
+        } else {
+            yes_or_first(g)
+        }
+    });
+    untap_lands(&mut g);
+    assert!(
+        g.has_subtype(steel, "Blood") && !g.is_token(steel),
+        "a copy of it"
+    );
+    assert!(g.has_subtype(blood, "Equipment"));
+    assert_eq!(equips(&g, blood).len(), 1);
+    for x in [changeling, steel] {
+        assert!(!g.has_subtype(x, "Equipment"), "{}", g.def_of(x).name);
+        assert!(equips(&g, x).is_empty());
+    }
+}
+
+/// Blood that is no Equipment any more as equip resolves doesn't become attached (CR 701.3b).
+#[test]
+fn blood_that_stopped_being_equipment_is_not_attached() {
+    let mut g = game2();
+    let fire = put(&mut g, 0, "Fire Elemental");
+    let c = hand(&mut g, 0, "Arterial Alchemy");
+    cast_with(&mut g, c, first);
+    let b = tokens(&g, 0, "Blood")[0];
+    untap_lands(&mut g);
+    let e = equips(&g, b);
+    act(&mut g, Action::Activate(b, e[0]));
+    untap_lands(&mut g);
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::Target(obj(fire)));
+    }
+    assert_eq!(g.items.len(), 1, "equip waits");
+    cast_at(&mut g, 0, "Disenchant", &[c]); // in response; then equip resolves
+    assert_eq!((zone(&g, c), zone(&g, b)), (Zone::Graveyard, Zone::Battlefield));
+    assert!(g.items.is_empty() && !g.has_subtype(b, "Equipment"));
+    assert_eq!((g.obj(b).attached_to, power(&g, fire)), (None, 5));
 }
 
 #[test]
@@ -711,6 +821,7 @@ fn clan_crafter_gives_the_ability_to_commanders_you_own() {
 fn bigger(g: &mut Game, host: ObjId, q: usize, color: u8) {
     if named(g, 0, "Bigger on the Inside").is_empty() {
         cast_at(g, 0, "Bigger on the Inside", &[host]);
+        untap_lands(g); // `host` may be a land that paid for it
     }
     let l = usable(g, host);
     act(g, Action::Activate(host, l[0]));
@@ -810,6 +921,102 @@ fn bigger_on_the_inside_twice_cascades_twice() {
     assert_eq!(cast_only(&mut g, 0, "Lightning Bolt", Target::Player(1)), 2);
     run(&mut g, no_or_first);
     assert_eq!(life(&g)[1], 37);
+}
+
+/// Seat 0 uses Bigger on the Inside on themself, with `library` on top of their library, first card on top.
+fn bigger_over(library: &[&str]) -> (Game, Vec<ObjId>) {
+    let mut g = game2();
+    let ring = put(&mut g, 0, "Sol Ring");
+    bigger(&mut g, ring, 0, 2);
+    put(&mut g, 1, "Grizzly Bears"); // a target for Murder
+    let from_the_bottom = library.iter().rev();
+    let mut cards: Vec<ObjId> = from_the_bottom
+        .map(|name| g.add_card(0, cid(name), Zone::Library))
+        .collect();
+    cards.reverse();
+    (g, cards)
+}
+
+/// The cards the next cascade offers.
+fn cascades_into(g: &mut Game) -> Vec<ObjId> {
+    advance(g, |g| matches!(g.pending, Pending::FreeCast(_)));
+    let l = g.legal_actions().into_iter();
+    l.filter_map(|a| match a {
+        Action::Cast(c) => Some(c),
+        _ => None,
+    })
+    .collect()
+}
+
+/// The mana value is that of the spell as it was cast: a split card's half (CR 202.3d), an Adventure
+/// (CR 716.3b), a prototyped spell (CR 719.3b), and X as chosen (CR 202.3e).
+#[test]
+fn bigger_on_the_inside_cascades_by_the_mana_value_of_what_was_cast() {
+    let raid = "Midgar, City of Mako // Reactor Raid";
+    type Cast = fn(ObjId) -> Action;
+    let cases: [(&str, Cast, [&str; 2], usize); 6] = [
+        // Fire and Ice are 2 each, the card is 4.
+        (
+            "Fire // Ice",
+            Action::Cast,
+            ["Grizzly Bears", "Llanowar Elves"],
+            1,
+        ),
+        (
+            "Fire // Ice",
+            Action::CastOmen,
+            ["Grizzly Bears", "Llanowar Elves"],
+            1,
+        ),
+        // {2}{B}; the land is 0.
+        (raid, Action::CastOmen, ["Murder", "Grizzly Bears"], 1),
+        // {2}{G}; the card is {6}.
+        (
+            "Cradle Clearcutter",
+            Action::CastAlternative,
+            ["Murder", "Grizzly Bears"],
+            1,
+        ),
+        // {X}{B}{B}
+        (
+            "Exsanguinate",
+            |c| Action::CastX(c, 2),
+            ["Murder", "Grizzly Bears"],
+            0,
+        ),
+        (
+            "Exsanguinate",
+            |c| Action::CastX(c, 1),
+            ["Murder", "Grizzly Bears"],
+            1,
+        ),
+    ];
+    for (name, cast, library, want) in cases {
+        let (mut g, cards) = bigger_over(&library);
+        let c = hand(&mut g, 0, name);
+        act(&mut g, cast(c));
+        assert_eq!(cascades_into(&mut g), [cards[want]], "{name}");
+    }
+}
+
+/// ... and stays that once the spell has left the stack.
+#[test]
+fn bigger_on_the_inside_cascades_by_a_countered_spells_mana_value() {
+    let (mut g, cards) = bigger_over(&["Murder", "Llanowar Elves"]);
+    let c = hand(&mut g, 0, "Exsanguinate");
+    let counter = hand(&mut g, 1, "Counterspell");
+    act(&mut g, Action::CastX(c, 2));
+    until_priority(&mut g, 1);
+    act(&mut g, Action::Cast(counter));
+    if matches!(g.pending, Pending::ChooseTarget(_)) {
+        act(&mut g, Action::Target(obj(c)));
+    }
+    let before = g.items.len();
+    while g.items.len() == before {
+        act(&mut g, Action::PassPriority);
+    }
+    assert_eq!(zone(&g, c), Zone::Graveyard, "countered first");
+    assert_eq!(cascades_into(&mut g), [cards[0]], "X was 2: less than 4");
 }
 
 // ---- Arvad ----
