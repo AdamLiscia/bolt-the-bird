@@ -246,6 +246,27 @@ fn pay_cost(g: &mut Game) {
     }
 }
 
+/// Multi-combat: `attackers` attack seat `q`, then on to the second main phase.
+fn attack_seat(g: &mut Game, attackers: &[ObjId], q: usize) {
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(g);
+    }
+    for &a in attackers {
+        act(g, Action::AttackPlayer(a, q));
+    }
+    act(g, Action::FinishAttacks);
+    while g.step != Step::Main2 {
+        step(g);
+    }
+}
+
+fn untap_all(g: &mut Game, p: usize) {
+    let mine: Vec<ObjId> = g.permanents(p).collect();
+    for x in mine {
+        g.objects[x.0 as usize].tapped = false;
+    }
+}
+
 fn hand_len(g: &Game, p: usize) -> usize {
     g.players[p].hand.len()
 }
@@ -256,7 +277,55 @@ const GREEN: [bool; 5] = [false, false, false, false, true];
 
 #[test]
 fn every_lane_w3_tok_card_is_supported() {
-    // PARKS
+    // Parked (one line each):
+    // Rekindling Phoenix: [needs:other] its Elemental's "sacrifice this, return target card named Rekindling Phoenix, it gains haste until end of turn" (no plain reanimate-with-haste-until-EOT); token not grown.
+    // Prodigy's Prototype: [needs:other] the base Pilot also saddles at +2 (crew_power is shared); a crew-only Pilot needs a flag.
+    // Kari Zev, Skyship Raider: [needs:other] no token tapped and attacking that's exiled at end of combat.
+    // Wingmate Roc: [needs:count] GainLifePerAttacking needs a subtype; no "for each attacking creature".
+    // Ghired, Conclave Exile: [needs:copy] no populate that enters tapped and attacking.
+    // Thunderhawk Gunship: [needs:other] no "attacking creatures you control gain flying until end of turn".
+    // Recon Craft Theta: [needs:counters] no +1/+1 counter on just the token created.
+    // Prismari Pianist: [needs:branch] no cast trigger branching on the spell's mana value.
+    // Spoils of Blood: [needs:count] no X/X token with X the creatures that died this turn.
+    // Song of Earendil: [needs:counters] no flying counter on each creature you control without flying (III).
+    // Birth of the Imperium: [needs:count] III, draw two for each opponent with fewer creatures than you.
+    // Belisarius Cawl: [needs:cost] "Tap two untapped artifacts" plus "Tap X untapped creatures" costs.
+    // Vault 101: Birthday Party: [needs:zone-cast] Aura or Equipment from hand or graveyard onto the battlefield, then attach.
+    // Alistair, the Brigadier: [needs:count] attack pay {8} for +X/+X per historic permanent.
+    // Heidegger, Shinra Executive: [needs:count] tokens per opponent controlling more creatures; pump per Soldier.
+    // SOLDIER Military Program: [needs:choice] "choose both if you control a commander" modal trigger.
+    // Kate Stewart: [needs:keyword-trigger] no trigger on putting time counters on a permanent.
+    // Radagast, Wizard of Wilds: [needs:branch] Beasts and Birds ward {1}; cast-MV-5 modal trigger.
+    // Quintorius, History Chaser: [needs:other] planeswalker -4 Spirits double strike; Loremaster: [needs:zone-cast] cast the card exiled with it.
+    // The Earth King: [needs:count] search for up to that many basics per attacking power-4 creature.
+    // Visions of Glory: [needs:cost] flashback reduced by your commander's mana value.
+    // Mister Gutsy: [needs:keyword-trigger] no "whenever you cast an Aura or Equipment spell".
+    // Rose, Cutthroat Raider: [needs:count] Junk per opponent attacked; "whenever you sacrifice a Junk".
+    // Veronica, Dissident Scribe: [needs:keyword-trigger] first nonland discard each turn.
+    // Thranduil, Sindarin Liege: [needs:other] Silvan Rally's "up to two land cards" (only creature-or-land exists).
+    // Down in the Valley: [needs:other] a Saga that gains a landfall ability (II).
+    // Farid, Enterprising Salvager: [needs:keyword-trigger] nontoken artifact to graveyard trigger + modal sacrifice ability.
+    // Doomsday Confluence: [needs:choice] choose X modes, the same more than once.
+    // Brimaz, King of Oreskos: [needs:other] a token that's blocking the blocked creature.
+    // Sophia, Dogged Detective: [needs:cost] "Sacrifice an artifact token" (only any-token).
+    // Lord of the Nazgul: [needs:other] protection from Ring-bearers; nine-Wraiths base 9/9.
+    // In the Darkness Bind Them: [needs:multiplayer] IV, for each opponent gain control of up to one target creature.
+    // Preston Garvey, Minuteman: [needs:other] untap each enchanted permanent you control (Settlement token grown).
+    // Kimoyo Beads: [needs:choice] "choose one that hasn't been chosen".
+    // Wasitora, Nekoru Queen: [needs:branch] sacrifice, or if the player can't, you create the Cat Dragon (token grown).
+    // Wickersmith's Tools: [needs:keyword-trigger] -1/-1 counters put on a creature (Scarecrow token grown).
+    // Topography Tracker: [needs:other] explore twice replacement (Map grown); Storm Fleet Negotiator: [needs:other] parley Maps.
+    // Commander Sofia Daguerre: [needs:other] the destroyed permanent's controller creates the Junk.
+    // Chishiro, the Shattered Blade: [needs:keyword-trigger] Aura or Equipment you control enters; counters on modified creatures.
+    // Mortarion, Daemon Primarch: [needs:cost] pay X capped by life lost this turn.
+    // Genesis Effect: [needs:other] its creature and land-you-control slots can be the same land creature.
+    // Aerid Konstrari: [needs:count] +X/+0 per artifact you control.
+    // Doctor Doom: [needs:other] indestructible while you control an artifact creature or a Plan.
+    // Way of the Deathbringer: [needs:other] empower Jace and a granted planeswalker ability; Garruk, Veiled Butcher: [needs:other] until your next turn -4/-1 and the each-player-sacrifices branch.
+    // Splinter, the Mentor: [needs:keyword-trigger] "this or another nontoken creature you control leaves".
+    // Grismold, the Dreadsower: [needs:keyword-trigger] "whenever a creature token dies".
+    // Launch the Fleet: [needs:cost] strive. Ulasht: [needs:counters] enters with counters per other red and green creature. Night Soil: [needs:cost] exile two creature cards from a single graveyard.
+    // Trynn, Champion of Freedom: already on lane-w3-d2.
     for name in bolt_cards::scripts::W3_TOK_SCRIPTED {
         supported(name);
     }
@@ -544,10 +613,11 @@ fn mobilization_makes_soldiers_and_gives_every_soldier_vigilance() {
 
 #[test]
 fn company_commander_makes_a_soldier_per_opponent() {
-    let mut g = multi(3);
+    // Four seats: three opponents, the non-adjacent one included.
+    let mut g = multi(4);
     let c = hand(&mut g, 0, "Company Commander");
     cast_with(&mut g, c, first);
-    assert_eq!(tokens(&g, 0, "Soldier").len(), 2);
+    assert_eq!(tokens(&g, 0, "Soldier").len(), 3);
 }
 
 #[test]
@@ -633,4 +703,369 @@ fn break_down_destroys_and_makes_a_junk_that_impulses() {
     settle(&mut g);
     assert_eq!(g.obj(top).zone, Zone::Exile);
     assert!(tokens(&g, 0, "Junk").is_empty());
+}
+
+// ---- Batch 2 ----
+
+#[test]
+fn vitu_ghazi_guildmage_makes_a_centaur_then_populates_it() {
+    let mut g = game2();
+    let v = put(&mut g, 0, "Vitu-Ghazi Guildmage");
+    act(&mut g, Action::Activate(v, 0));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Centaur").len(), 1);
+    untap_all(&mut g, 0);
+    act(&mut g, Action::Activate(v, 1));
+    run(&mut g, first);
+    let c = tokens(&g, 0, "Centaur");
+    assert_eq!(c.len(), 2);
+    assert_eq!((g.power(c[1]), g.def_of(c[1]).colors), (3, GREEN));
+}
+
+#[test]
+fn tooth_and_claw_sacrifices_two_for_carnivore() {
+    let mut g = game2();
+    let t = put(&mut g, 0, "Tooth and Claw");
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(t, 0));
+    pay_cost(&mut g);
+    settle(&mut g);
+    assert_eq!((g.obj(a).zone, g.obj(b).zone), (Zone::Graveyard, Zone::Graveyard));
+    let c = tokens(&g, 0, "Carnivore");
+    assert_eq!(c.len(), 1);
+    assert_eq!(
+        (g.power(c[0]), g.toughness(c[0]), g.def_of(c[0]).colors),
+        (3, 1, [false, false, false, true, false])
+    );
+    assert!(g.has_subtype(c[0], "Beast"));
+}
+
+#[test]
+fn stable_wormhole_makes_a_tapped_new_planet_on_attack() {
+    let mut g = game2();
+    put(&mut g, 0, "Stable Wormhole");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[b]);
+    let p = tokens(&g, 0, "New Planet");
+    assert_eq!(p.len(), 1);
+    assert!(g.obj(p[0]).tapped && g.def_of(p[0]).types.land);
+    assert!(g.has_subtype(p[0], "Planet"));
+}
+
+#[test]
+fn new_planet_taps_for_any_color() {
+    let mut g = game2();
+    let d = hand(&mut g, 0, "David and Carol Marcus, Creators");
+    cast_with(&mut g, d, first);
+    let p = tokens(&g, 0, "New Planet");
+    assert_eq!(p.len(), 1);
+    assert!(g.obj(p[0]).tapped);
+    g.objects[p[0].0 as usize].tapped = false;
+    g.manual_mana[0] = true;
+    act(&mut g, Action::TapForMana(p[0], 2));
+    assert!(g.players[0].pool[0].colors[2]);
+}
+
+#[test]
+fn subspace_anomaly_sacrifices_for_two_officers_and_a_planet() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Subspace Anomaly");
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+    let o = tokens(&g, 0, "Officer");
+    assert_eq!(o.len(), 2);
+    assert_eq!(g.def_of(o[0]).colors, [false, false, false, true, false]);
+    assert_eq!(tokens(&g, 0, "New Planet").len(), 1);
+}
+
+#[test]
+fn iron_hills_blacksmith_makes_an_axe_that_equips_for_two() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Iron Hills Blacksmith");
+    cast_with(&mut g, c, first);
+    let axe = tokens(&g, 0, "Axe");
+    assert_eq!(axe.len(), 1);
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(axe[0], 0));
+    run(&mut g, pick(vec![Target::Object(b)]));
+    assert_eq!((g.power(b), g.toughness(b)), (3, 2));
+}
+
+#[test]
+fn crimson_caravaneer_makes_junk_hitting_a_far_opponent() {
+    let mut g = multi(4);
+    let c = put(&mut g, 0, "Crimson Caravaneer");
+    attack_seat(&mut g, &[c], 2);
+    assert_eq!(g.players[2].life, 40 - 2, "double strike, one each");
+    assert_eq!(tokens(&g, 0, "Junk").len(), 2, "one per combat damage step");
+}
+
+#[test]
+fn hero_of_precinct_one_makes_a_human_for_a_multicolored_spell() {
+    let mut g = game2();
+    put(&mut g, 0, "Hero of Precinct One");
+    let c = hand(&mut g, 0, "Iraxxa, Empress of Mars");
+    cast_with(&mut g, c, first);
+    assert!(tokens(&g, 0, "Human").is_empty(), "Iraxxa is mono-red");
+    let s = hand(&mut g, 0, "Sek'Kuar, Deathkeeper");
+    cast_with(&mut g, s, first);
+    let h = tokens(&g, 0, "Human");
+    assert_eq!(h.len(), 1);
+    assert_eq!(g.def_of(h[0]).colors, WHITE);
+}
+
+#[test]
+fn iraxxa_battle_cries_its_attack() {
+    let mut g = game2();
+    let i = put(&mut g, 0, "Iraxxa, Empress of Mars");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        step(&mut g);
+    }
+    act(&mut g, Action::Attack(i));
+    act(&mut g, Action::Attack(b));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    assert_eq!((g.power(b), g.power(i)), (3, 5), "each other attacker gets +1/+0");
+}
+
+#[test]
+fn lossarnach_captain_taps_and_makes_human_soldiers() {
+    // Four seats: the target is the non-adjacent opponent's creature.
+    let mut g = multi(4);
+    put(&mut g, 1, "Grizzly Bears");
+    let v = put(&mut g, 2, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Lossarnach Captain");
+    cast_with(&mut g, c, pick(vec![Target::Object(v)]));
+    assert!(g.obj(v).tapped);
+    turn_of(&mut g, 5, 0);
+    let h = tokens(&g, 0, "Human Soldier");
+    assert_eq!(h.len(), 1);
+    assert_eq!(g.def_of(h[0]).colors, WHITE);
+}
+
+#[test]
+fn patient_instructor_recruits_a_white_human_soldier() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Patient Instructor");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Cast(c));
+    let mut guard = 0;
+    while !(g.items.is_empty() && g.triggered.is_empty() && matches!(g.pending, Pending::Priority(_)))
+        || guard == 0
+    {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Discard(_) => Action::Discard(b),
+            Pending::Priority(_) => Action::PassPriority,
+            _ => {
+                let l = g.legal_actions();
+                if l.contains(&Action::Pick(b)) {
+                    Action::Pick(b)
+                } else {
+                    l[0]
+                }
+            }
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.obj(b).zone, Zone::Graveyard);
+    let h = tokens(&g, 0, "Human Soldier");
+    assert_eq!(h.len(), 1);
+    assert_eq!(g.def_of(h[0]).colors, WHITE);
+}
+
+#[test]
+fn boomer_scrapper_makes_junk_and_grows_when_a_token_leaves() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Boomer Scrapper");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.players[0].life, 39);
+    let j = tokens(&g, 0, "Junk");
+    assert_eq!(j.len(), 1);
+    act(&mut g, Action::Activate(j[0], 0));
+    settle(&mut g);
+    assert_eq!(g.obj(c).counters, 1);
+}
+
+#[test]
+fn syr_armont_puts_a_monster_role_on_another_creature() {
+    let mut g = game2();
+    let b = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Syr Armont, the Redeemer");
+    cast_with(&mut g, c, pick(vec![Target::Object(b)]));
+    assert_eq!(tokens(&g, 0, "Monster Role").len(), 1);
+    assert_eq!(
+        (g.power(b), g.toughness(b)),
+        (4, 4),
+        "2/2, +1/+1 Role, +1/+1 Armont"
+    );
+    assert!(g.keywords(b).has(Keywords::TRAMPLE));
+    assert_eq!(g.power(c), 4, "not enchanted");
+}
+
+#[test]
+fn charisma_bobblehead_makes_a_soldier_per_bobblehead() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Charisma Bobblehead");
+    put(&mut g, 0, "Charisma Bobblehead");
+    act(&mut g, Action::Activate(a, 0));
+    settle(&mut g);
+    let s = tokens(&g, 0, "Soldier");
+    assert_eq!(s.len(), 2);
+    assert_eq!(g.def_of(s[0]).colors, WHITE);
+}
+
+#[test]
+fn midnight_angel_armor_arrives_on_its_soldier() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Midnight Angel Armor");
+    cast_with(&mut g, c, first);
+    let s = tokens(&g, 0, "Soldier");
+    assert_eq!(s.len(), 1);
+    assert_eq!((g.power(s[0]), g.toughness(s[0])), (4, 4));
+    assert!(g.keywords(s[0]).has(Keywords::FLYING) && g.keywords(s[0]).has(Keywords::VIGILANCE));
+}
+
+#[test]
+fn ardoz_pumps_entering_creatures_and_makes_hasty_goblins() {
+    let mut g = game2();
+    let a = hand(&mut g, 0, "Ardoz, Cobbler of War");
+    cast_with(&mut g, a, first);
+    assert_eq!(g.power(a), 3);
+    act(&mut g, Action::Activate(a, 0));
+    settle(&mut g);
+    let gob = tokens(&g, 0, "Goblin");
+    assert_eq!(gob.len(), 1);
+    assert_eq!(g.power(gob[0]), 3, "1/1 +2/+0");
+    assert!(
+        g.keywords(gob[0]).has(Keywords::HASTE)
+            && g.def_of(gob[0]).colors == [false, false, false, true, false]
+    );
+}
+
+// ---- Batch 3 ----
+
+#[test]
+fn oath_of_eorl_makes_soldiers_then_knights_then_a_monarch() {
+    let mut g = game2();
+    let o = hand(&mut g, 0, "Oath of Eorl");
+    cast_with(&mut g, o, first);
+    let h = tokens(&g, 0, "Human Soldier");
+    assert_eq!(h.len(), 2);
+    assert_eq!(g.def_of(h[0]).colors, WHITE);
+    turn_of(&mut g, 5, 0);
+    let k = tokens(&g, 0, "Human Knight");
+    assert_eq!(k.len(), 2);
+    assert!(g.keywords(k[0]).has(Keywords::HASTE) && g.keywords(k[0]).has(Keywords::TRAMPLE));
+    g.start_turn(7, 0);
+    let mut guard = 0;
+    while !(g.step == Step::Main1 && g.items.is_empty() && g.pending == Pending::Priority(0)) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::ChooseTarget(_) => Action::Target(Target::Object(h[0])),
+            _ => first(&g),
+        };
+        act(&mut g, a);
+    }
+    assert_eq!(g.monarch.map(|(p, _)| p), Some(0));
+    assert!(g.keywords(h[0]).has(Keywords::INDESTRUCTIBLE));
+}
+
+#[test]
+fn sigarda_herons_grace_exiles_a_card_for_a_human_soldier() {
+    let mut g = game2();
+    let s = put(&mut g, 0, "Sigarda, Heron's Grace");
+    let x = graveyard(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::ActivateWith(s, 0, x));
+    settle(&mut g);
+    assert_eq!(g.obj(x).zone, Zone::Exile);
+    let h = tokens(&g, 0, "Human Soldier");
+    assert_eq!(h.len(), 1);
+    assert!(
+        g.keywords(h[0]).has(Keywords::HEXPROOF),
+        "Humans you control have hexproof"
+    );
+    assert!(!g.keywords(s).has(Keywords::HEXPROOF), "Sigarda is an Angel");
+}
+
+#[test]
+fn broodhatch_nantuko_makes_insects_for_damage_dealt() {
+    let mut g = game2();
+    let n = put(&mut g, 0, "Broodhatch Nantuko");
+    let b = hand(&mut g, 0, "Lightning Bolt");
+    act(&mut g, Action::Cast(b));
+    act(&mut g, Action::Target(Target::Object(n)));
+    run(&mut g, yes_or_first);
+    let i = tokens(&g, 0, "Insect");
+    assert_eq!(i.len(), 3);
+    assert_eq!(g.def_of(i[0]).colors, GREEN);
+}
+
+#[test]
+fn restless_anchorage_attacks_for_a_map() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Restless Anchorage");
+    act(&mut g, Action::Activate(l, 0));
+    settle(&mut g);
+    assert!(g.keywords(l).has(Keywords::FLYING) && g.power(l) == 2);
+    attack_with(&mut g, &[l]);
+    let m = tokens(&g, 0, "Map");
+    assert_eq!(m.len(), 1);
+    assert!(g.def_of(m[0]).types.artifact);
+}
+
+#[test]
+fn stingerquill_charm_makes_a_hasty_cadet() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Stingerquill Charm");
+    act(&mut g, Action::CastModal(c, 2));
+    settle(&mut g);
+    let cadet = tokens(&g, 0, "Cadet");
+    assert_eq!(cadet.len(), 1);
+    assert!(g.keywords(cadet[0]).has(Keywords::HASTE));
+    assert!(g.has_subtype(cadet[0], "Wizard") && g.has_subtype(cadet[0], "Soldier"));
+    assert_eq!((g.power(cadet[0]), g.def_of(cadet[0]).colors), (2, [false; 5]));
+}
+
+#[test]
+fn semester_foreseer_casts_peer_review_for_a_cadet() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Semester Foreseer // Peer Review");
+    cast_with(&mut g, c, first);
+    assert!(g.is_prepared(c));
+    act(&mut g, Action::CastOmen(c));
+    run(&mut g, first);
+    assert!(!g.is_prepared(c));
+    assert_eq!(tokens(&g, 0, "Cadet").len(), 1);
+}
+
+#[test]
+fn fatehold_chronologist_enters_prepared_for_peer_review() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Fatehold Chronologist // Peer Review");
+    cast_with(&mut g, c, first);
+    assert!(g.is_prepared(c));
+    act(&mut g, Action::CastOmen(c));
+    run(&mut g, first);
+    assert_eq!(tokens(&g, 0, "Cadet").len(), 1);
+}
+
+#[test]
+fn temporal_anomaly_mills_four_and_leaves_a_new_planet() {
+    let mut g = game2();
+    let l = put(&mut g, 0, "Temporal Anomaly");
+    let lib = g.players[0].library.len();
+    act(&mut g, Action::Activate(l, 0));
+    run(&mut g, first);
+    assert_eq!(g.obj(l).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].library.len(), lib - 4);
+    let p = tokens(&g, 0, "New Planet");
+    assert_eq!(p.len(), 1);
+    assert!(g.obj(p[0]).tapped);
 }
