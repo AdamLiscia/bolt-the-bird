@@ -416,6 +416,41 @@ fn strict_proctor_counters_enters_tapped_and_modal_triggers() {
     assert_eq!(life(&g)[0], 40);
 }
 
+/// A clone's copied "when this enters" triggers once the copy is chosen: cast (Phantasmal Image) and
+/// put onto the battlefield (Synth Infiltrator, lane C's copies).
+#[test]
+fn strict_proctor_counters_a_clones_copied_enters_trigger() {
+    for reanimated in [false, true] {
+        for pays in [false, true] {
+            let mut g = game2();
+            put(&mut g, 1, "Strict Proctor");
+            let wall = put(&mut g, 0, "Wall of Omens");
+            let (clone, spell) = if reanimated {
+                let c = graveyard(&mut g, 0, "Synth Infiltrator");
+                (c, hand(&mut g, 0, "Reanimate"))
+            } else {
+                let c = hand(&mut g, 0, "Phantasmal Image");
+                (c, c)
+            };
+            let library = g.players[0].library.len();
+            let mut asked = 0;
+            cast_with(&mut g, spell, |g| {
+                if payer_asked(g).is_some() {
+                    asked += 1;
+                    return if pays { Action::Yes } else { Action::No };
+                }
+                match g.decision {
+                    Some(Decision::EnterAsCopy { .. }) => Action::Pick(wall),
+                    _ => pick(vec![Target::Object(clone)])(g),
+                }
+            });
+            assert_eq!(g.def_of(clone).name, "Wall of Omens");
+            assert_eq!(asked, 1, "reanimated: {reanimated}");
+            assert_eq!(library - g.players[0].library.len(), pays as usize);
+        }
+    }
+}
+
 #[test]
 fn strict_proctor_counters_without_asking_who_cannot_pay() {
     let mut g = multi(4);

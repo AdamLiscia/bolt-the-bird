@@ -207,23 +207,33 @@ impl Game {
     }
 
     /// Triggers caused by an entering that fire outside `zone_triggers` ("enters tapped", "if you
-    /// cast it", offspring), as triggers are about to go on the stack.
+    /// cast it", offspring, a clone's copied "when this enters", Twilight Diviner returned with others),
+    /// as triggers are about to go on the stack.
     pub(super) fn w4c_oneoff_mark_waiting(&mut self) {
         if !self.w4c_oneoff.proctor {
             return;
         }
         self.w4c_oneoff_mark(0, |g, t| match t.kind {
             StackKind::Offspring => true,
-            StackKind::Trigger(n) => matches!(
-                g.def_of(t.source).triggers.get(n).map(|tr| tr.when),
-                Some(
-                    When::PermanentYouControlEntersTapped
-                        | When::EntersUntapped
-                        | When::CastCreatureYouControlEnters
-                        | When::CastAuraYouControlEnters
-                        | When::W4cOneoff(W4cOneoffWhen::LandYouControlEntersTapped)
-                )
-            ),
+            StackKind::Trigger(n) => match g.def_of(t.source).triggers.get(n).map(|tr| tr.when) {
+                // Pushed once the copy is chosen, after `zone_triggers`. Any other permanent's was
+                // seen there, by the Proctors of that moment.
+                Some(When::Enters | When::MpPbEnters) => {
+                    let o = g.obj(t.source);
+                    o.copy_exceptions || o.w3cc.mine
+                }
+                when => matches!(
+                    when,
+                    Some(
+                        When::PermanentYouControlEntersTapped
+                            | When::EntersUntapped
+                            | When::CastCreatureYouControlEnters
+                            | When::CastAuraYouControlEnters
+                            | When::OtherCreaturesYouControlEnterFromGraveyardOnceEachTurn
+                            | When::W4cOneoff(W4cOneoffWhen::LandYouControlEntersTapped)
+                    )
+                ),
+            },
             _ => false,
         });
     }
