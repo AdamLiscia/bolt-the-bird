@@ -409,11 +409,11 @@ fn every_lane_w4_u3_card_is_supported() {
     // Parked, one line per card:
     // Noxious Gearhulk: scripted on core-w3-a
     // Staff of the Storyteller: [needs:keyword-trigger] "whenever you create one or more creature tokens" (only the any-token batch exists)
-    // Terrasymbiosis: scripted on core-w3-h, not pushed yet
+    // Terrasymbiosis: scripted on core-w3-h
     // Occult Epiphany: [needs:count] tokens per card type among the cards discarded this way
     // Stitch Together: [needs:branch] threshold returns the card to the battlefield instead of to hand
     // Scourge of Fleets: scripted on core-w3-a
-    // Runaway Steam-Kin: scripted on core-w3-h, not pushed yet
+    // Runaway Steam-Kin: scripted on core-w3-h
     // Annie Joins Up: [needs:other] trigger doubler for legendary creatures you control
     // Woodland Weavemaster: [needs:other] X mana of any one color, X its power, only for Elf spells and abilities
     // Odric, Lunarch Marshal: [needs:branch] each keyword granted only if a creature you control has it; skulk too
@@ -422,14 +422,14 @@ fn every_lane_w4_u3_card_is_supported() {
     // Lathiel, the Bounteous Dawn: [needs:counters] distribute up to the life gained this turn among any number of targets
     // Endbringer: [needs:other] target creature can't attack this turn
     // One with the Machine: scripted on core-w3-a
-    // Winged Words: scripted on core-w3-d, not pushed yet
+    // Winged Words: scripted on core-w3-d
     // Diregraf Colossus: scripted on core-w3-a
     // Liliana, Death's Majesty: [needs:other] the reanimated creature also becomes black in addition to its other colors
     // Momentous Fall: scripted on core-w3-a
     // Blight Mound: [needs:other] static for attacking creatures of one subtype; also a 1/1 black and green Pest token that gains 1 life when it dies (t.pest is colorless)
     // Pest Rescuer: [needs:other] "if you don't control a Pest creature token" condition; also a 1/1 black and green Pest token that gains 1 life when it dies (t.pest is colorless)
     // Eldritch Immunity: [needs:other] protection from each color for one target creature
-    // Angel of Indemnity: scripted on core-w3-f, not pushed yet
+    // Angel of Indemnity: scripted on core-w3-f
     // Deadly Tempest: scripted on core-w3-a
     // Armorcraft Judge: scripted on core-w3-a
     // Oblivion Sower: [needs:other] put any number of exiled land cards that player owns onto the battlefield
@@ -442,12 +442,12 @@ fn every_lane_w4_u3_card_is_supported() {
     // High Score: [needs:branch] greatest-power check only as the end step trigger resolves (a trigger condition is also checked as it triggers)
     // Eden, Seat of the Sanctum: [needs:branch] optional sacrifice of this land, then a "when you do" trigger
     // Maester Seymour: [needs:count] counters equal to its power on another target; monstrosity by the counters among your creatures
-    // Flamerush Rider: scripted on core-w3-c, not pushed yet
+    // Flamerush Rider: scripted on core-w3-c
     // Venat, Heart of Hydaelyn // Hydaelyn, the Mothercrystal: [needs:other] target gains indestructible until your next turn, and a card if it's legendary
     // Murkfiend Liege: [needs:other] untap only your green and/or blue creatures in other players' untap steps
     // Forgotten Creation: [needs:other] skulk
     // Ishgard, the Holy See // Faith & Grief: [needs:other] graveyard target filter for artifact and/or enchantment cards (Auras too)
-    // Liliana's Standard Bearer: scripted on core-w3-a, not pushed yet
+    // Liliana's Standard Bearer: scripted on core-w3-a
     // Gimli's Reckless Might: [needs:branch] formidable condition on an attack trigger
     // Joined Researchers // Secret Rendezvous: [needs:branch] "if an opponent has more cards in hand than you"
     // Desynchronization: [needs:other] return every nonland permanent that isn't historic
@@ -469,12 +469,12 @@ fn every_lane_w4_u3_card_is_supported() {
     // Overmaster: [needs:other] only the next instant or sorcery spell can't be countered
     // Emeritus of Woe // Demonic Tutor: [needs:count] two or more creatures died this turn
     // Death's Presence: [needs:count] counters equal to the power of the creature that died
-    // Krark, the Thumbless: scripted on core-w3-g, not pushed yet
+    // Krark, the Thumbless: scripted on core-w3-g
     // Anowon, the Ruin Sage: [needs:choice] each player sacrifices a non-Vampire creature
     // Demonic Junker: [needs:branch] counters if a creature you controlled was destroyed this way
     // Gallifrey Council Chamber: [needs:other] mana only for Time Lord or Alien spells and abilities (two subtypes)
-    // Feral Ghoul: [needs:count] rad counters equal to its power
-    // Ruinous Intrusion: scripted on core-w3-a, not pushed yet
+    // Feral Ghoul: scripted on core-w3-h
+    // Ruinous Intrusion: scripted on core-w3-a
     // Miara, Thorn of the Glade: [needs:cost] {1} and 1 life as one optional payment
     // Avatar of Slaughter: [needs:other] all creatures attack each combat if able
     // Ominous Harvest: [needs:copy] gravestorm
@@ -487,7 +487,7 @@ fn every_lane_w4_u3_card_is_supported() {
     // Cream of the Crop: [needs:choice] look at cards equal to the entering creature's power, order the rest on the bottom
     // Unlucky Cabbage Merchant: [needs:branch] "if you search your library this way", this creature goes to the bottom
     // Terminus: [needs:other] put all creatures on the bottom of their owners' libraries
-    // Avatar of Woe: scripted on core-w3-d, not pushed yet
+    // Avatar of Woe: scripted on core-w3-d
     // Witherbloom Command: [needs:choice] returning a land card is mandatory (ReturnPickFromGraveyardToHand and ReturnFromGraveyard let you decline)
     // Eyeblight Massacre: [needs:other] fixed -2/-2 for creatures without a subtype
     // Benevolent Offering: [needs:multiplayer] a chosen opponent creates tokens; a second chosen opponent gains life per creature
@@ -499,7 +499,7 @@ fn every_lane_w4_u3_card_is_supported() {
     // Hancock, Ghoulish Mayor: [needs:count] +X/+X for other Zombies and Mutants, X the counters on it
     // Troyan, Gutsy Explorer: [needs:other] mana only for spells with mana value 5 or more or with {X}
     // Dissipation Field: [needs:keyword-trigger] any permanent deals damage to you (only creatures now)
-    // Owlin Spiralmancer: scripted on core-w3-c, not pushed yet
+    // Owlin Spiralmancer: scripted on core-w3-c
     // Gau, Feral Youth: [needs:branch] "if a card left your graveyard this turn" end step condition
     // Withering Curse: scripted on core-w3-b
     // Aatchik, Emerald Radian: [needs:count] tokens per artifact and/or creature card in your graveyard
@@ -510,14 +510,14 @@ fn every_lane_w4_u3_card_is_supported() {
     // Bagel and Schmear: scripted on lane-w3-s10 and sweep-w3-y4
     // Monstrosity of the Lake: [needs:counters] tap all opponents' creatures and put a stun counter on each
     // Oubliette: [needs:other] phase out until this leaves the battlefield, tapped as it returns
-    // Luck Bobblehead: scripted on core-w3-g, not pushed yet
+    // Luck Bobblehead: scripted on core-w3-g
     // Drana, the Last Bloodchief: [needs:multiplayer] defending player chooses the creature card in your graveyard
-    // Ardbert, Warrior of Darkness: scripted on core-w3-h, not pushed yet
+    // Ardbert, Warrior of Darkness: scripted on core-w3-h
     // Furygale Flocking: [needs:other] tokens that must attack a given opponent this turn; also needs token elemental_3_3_blue_red_flying
     // Panther Habit: [needs:other] prevent damage to the equipped creature and put that many +1/+1 counters on it
     // Time Beetle: [needs:other] skulk and time travel
     // Endless Detour: [needs:other] target spell, nonland permanent or graveyard card; its owner puts it on top or bottom
-    // Seven Dwarves: scripted on core-w3-a, not pushed yet
+    // Seven Dwarves: scripted on core-w3-a
     // The Emperor of Palamecia // The Lord Master of Hell: [needs:branch] transform if it has three or more +1/+1 counters
     // Curator Beastie: [needs:counters] colorless creatures you control enter with two additional +1/+1 counters
     // Mentor of the Meek: [needs:keyword-trigger] another creature with power 2 or less enters under your control (only a once-each-turn one exists; a triggering filter would check again as it resolves)
