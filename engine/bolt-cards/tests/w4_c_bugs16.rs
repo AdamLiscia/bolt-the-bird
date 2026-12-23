@@ -759,6 +759,15 @@ fn a_cast_permanent_still_asks_its_enters_choice_once() {
     }
 }
 
+/// `c` attacks `q`: with two players there's no one else to name.
+fn attack(n: usize, c: ObjId, q: usize) -> Action {
+    if n == 2 {
+        Action::Attack(c)
+    } else {
+        Action::AttackPlayer(c, q)
+    }
+}
+
 /// CR 603.2c: "Whenever a Snake you control deals combat damage to a player, you may draw a card"
 /// triggers once for each Snake, also when they hit the same player, and each asks. A creature
 /// that isn't a Snake doesn't trigger it.
@@ -778,7 +787,7 @@ fn seshiro_triggers_for_each_snake() {
                 act(&mut g, Action::PassPriority);
             }
             for (x, q) in [(snakes[0], hit[0]), (snakes[1], hit[1]), (bears, hit[0])] {
-                act(&mut g, Action::AttackPlayer(x, q));
+                act(&mut g, attack(n, x, q));
             }
             act(&mut g, Action::FinishAttacks);
             let mut asked = 0;
@@ -977,7 +986,7 @@ fn den_of_the_bugbears_goblin_comes_when_the_den_is_bounced() {
         while !matches!(g.pending, Pending::DeclareAttackers(_)) {
             act(&mut g, Action::PassPriority);
         }
-        act(&mut g, Action::AttackPlayer(den, n - 1));
+        act(&mut g, attack(n, den, n - 1));
         act(&mut g, Action::FinishAttacks);
         until_triggered(&mut g, vec![]);
         respond(&mut g, "Unsummon", den, vec![]);
