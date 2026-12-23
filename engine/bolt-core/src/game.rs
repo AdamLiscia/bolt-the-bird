@@ -24,6 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+mod w4c_bugs35;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3662,6 +3663,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4, lane bugs: who may look at cards exiled face down (game/w4c_bugs.rs).
     pub w4bugs: w4c_bugs::W4BugsState,
+    /// Push 4, lane bugs35 (game/w4c_bugs35.rs).
+    pub w4b35: w4c_bugs35::W4Bugs35State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4176,6 +4179,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4bugs: w4c_bugs::W4BugsState::default(),
+            w4b35: w4c_bugs35::W4Bugs35State::default(),
         }
     }
 
@@ -12237,7 +12241,7 @@ impl Game {
                         continue; // an Aura needs something to enchant
                     }
                 }
-                if !self.mode_affordable(p, c, CastMode::default()) {
+                if !self.w4b35_affordable(p, c) {
                     continue;
                 }
                 for t in [0u8, 1, 2, 4] {
@@ -12258,11 +12262,7 @@ impl Game {
             for &c in &self.players[p].graveyard {
                 let def = self.def_of(c);
                 let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
-                if def.types.creature
-                    && !def.types.land
-                    && timing
-                    && self.mode_affordable(p, c, CastMode::default())
-                {
+                if def.types.creature && !def.types.land && timing && self.w4b35_affordable(p, c) {
                     v.push(Action::CastFromGraveyardAs(c, KARADOR_CAST));
                 }
             }
@@ -12281,7 +12281,7 @@ impl Game {
                     && !def.zones.no_mana_cost
                     && def.modes.is_empty()
                     && timing
-                    && self.mode_affordable(p, c, CastMode::default())
+                    && self.w4b35_affordable(p, c)
                     // CR 601.2c: a spell with a required target needs a legal one.
                     && def
                         .spell
@@ -12327,7 +12327,7 @@ impl Game {
             if n > 0
                 && (sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH))
                 && available >= n as i32
-                && self.mode_affordable(p, c, CastMode::default())
+                && self.w4b35_affordable(p, c)
             {
                 v.push(Action::CastFromGraveyardAs(c, DISSIDENT_CAST));
             }
@@ -12368,9 +12368,7 @@ impl Game {
                         continue;
                     }
                 }
-                if self.mode_affordable(p, c, CastMode::default())
-                    && !v.contains(&Action::CastFromGraveyard(c))
-                {
+                if self.w4b35_escape_affordable(p, c, breach) && !v.contains(&Action::CastFromGraveyard(c)) {
                     v.push(Action::CastFromGraveyard(c));
                 }
             }
@@ -18794,14 +18792,11 @@ impl Game {
             }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, TOMB_CAST)) => {
                 self.grpd_tomb_use(p, c); // The Tomb of Aclazotz (game/gr_pd.rs)
-                self.cast(p, c, CastMode::default());
-                if self.obj(c).zone == Zone::Stack {
-                    self.obj_mut(c).enters_with_finality = true;
-                }
+                self.w4b35_cast(p, c, TOMB_CAST, CastMode::default()); // enters with finality
             }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, PARAGON_CAST)) => {
                 self.grpd_paragon_use(p, c); // Serra Paragon (game/gr_pd.rs)
-                self.cast(p, c, CastMode::default());
+                self.w4b35_cast(p, c, PARAGON_CAST, CastMode::default());
             }
             (Pending::Priority(p), Action::CastFromGraveyardAs(c, t)) if t >= W3CE_WAY => {
                 self.w3ce_use_way(p, c, t); // game/w3c_e.rs
@@ -18814,7 +18809,7 @@ impl Game {
                 } else {
                     self.graveyard_types_used[p][t as usize] = true;
                 }
-                self.cast(p, c, CastMode::default());
+                self.w4b35_cast(p, c, t, CastMode::default());
             }
             (Pending::Priority(p), Action::CastFromGraveyard(c))
                 if self.breach_exile_count(p) > 0
@@ -20258,6 +20253,7 @@ impl Game {
         self.obj_mut(card).controller = p;
         self.obj_mut(card).kicked = mode.kicked;
         self.obj_mut(card).x = mode.x;
+        self.w4b35_cast_begun(p, card); // the permission it's cast with (game/w4c_bugs35.rs)
         let amount = self.lpw_cast_amount(p, card); // Lifestream's Blessing (lane W)
         let item = StackItem {
             source: card,
@@ -22990,7 +22986,9 @@ impl Game {
                     .filter(|x| x != card && !chosen.contains(x))
                     .map(Action::Pick)
                     .collect();
-                v.push(Action::No);
+                if !self.w4b35_committed(*card) {
+                    v.push(Action::No);
+                }
                 v
             }
             Decision::EscapeExile { card, chosen, .. } => {
@@ -25030,14 +25028,14 @@ impl Game {
                         for &(c, k) in &chosen {
                             after.remove_counter_kind(c, k);
                         }
-                        if !after.mode_affordable(p, card, CastMode::default()) {
+                        if !after.w4b35_affordable(p, card) {
                             self.give_priority(p);
                             return;
                         }
                         for (c, k) in chosen {
                             self.remove_counter_kind(c, k);
                         }
-                        self.cast(p, card, CastMode::default());
+                        self.w4b35_cast(p, card, DISSIDENT_CAST, CastMode::default());
                     }
                 }
                 _ => self.give_priority(p), // cancelled: nothing was removed
@@ -25076,7 +25074,7 @@ impl Game {
                             card,
                             CastMode {
                                 kicked,
-                                flashback: self.w4bugs_flashback_pays(p, card),
+                                flashback: self.w4bugs_flashback_pays(p, card) && !self.w4b35_committed(card),
                                 ..CastMode::default()
                             },
                         );
@@ -25118,7 +25116,7 @@ impl Game {
                             let max = self.cast_x_max(p);
                             self.ask(p, Decision::ChooseCastX { card, mode, max });
                         } else {
-                            self.cast(p, card, mode);
+                            self.w4b35_cast(p, card, w4c_bugs35::BREACH_ESCAPE, mode);
                         }
                     }
                 }

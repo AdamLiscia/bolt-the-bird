@@ -6,3 +6,14 @@ Jennifer Walters // The Sensational She-Hulk	bugs35: back face castable, own man
 King T'Challa // Black Panther, Hope Enduring	bugs35: back face castable, own mana value
 # A token copy of any modal double-faced permanent whose back face is up now has its back face up (CR 707.8a);
 # it had its front up before.
+# 2. A spell cast with another card's permission has its own additional costs, and may be kicked (CR 118.8, 601.2b,
+# 601.2f). Before, they weren't charged. Only spells that have an additional cost or kicker play differently.
+Muldrotha, the Gravetide	bugs35: spells cast with it pay their additional costs
+Karador, Ghost Chieftain	bugs35: spells cast with it pay their additional costs
+Kess, Dissident Mage	bugs35: spells cast with it pay their additional costs
+Yawgmoth's Will	bugs35: spells cast with it pay their additional costs
+Underworld Breach	bugs35: spells cast with it pay their additional costs
+Dawnhand Dissident	bugs35: spells cast with it pay their additional costs
+Serra Paragon	bugs35: spells cast with it pay their additional costs
+Rivaz of the Claw	bugs35: spells cast with it pay their additional costs
+Tarrian's Journal // The Tomb of Aclazotz	bugs35: spells cast with it pay their additional costs

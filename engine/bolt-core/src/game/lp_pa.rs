@@ -331,7 +331,7 @@ impl Game {
             if (def.types.instant || def.types.sorcery)
                 && def.modes.is_empty()
                 && timing
-                && self.mode_affordable(p, c, CastMode::default())
+                && self.w4b35_affordable(p, c)
                 && def
                     .spell
                     .as_ref()
@@ -358,7 +358,7 @@ impl Game {
             if def.types.creature
                 && def.subtypes.iter().any(|s| s == "Dragon")
                 && timing
-                && self.mode_affordable(p, c, CastMode::default())
+                && self.w4b35_affordable(p, c)
             {
                 v.push(Action::CastFromGraveyardAs(c, RIVAZ_CAST));
             }
@@ -379,9 +379,12 @@ impl Game {
     /// "When this creature dies, exile it."
     pub(super) fn lppa_rivaz_cast(&mut self, p: PlayerId, c: ObjId) {
         self.lppa.rivaz_turn[p] = self.turn;
-        let rivaz = self.lppa_rivaz_of(p);
-        self.cast(p, c, CastMode::default());
-        if let (Some(r), Zone::Stack) = (rivaz, self.obj(c).zone) {
+        self.w4b35_cast(p, c, RIVAZ_CAST, CastMode::default()); // then `lppa_rivaz_note`
+    }
+
+    /// The spell `c` cast with Rivaz's permission is on the stack.
+    pub(super) fn lppa_rivaz_note(&mut self, p: PlayerId, c: ObjId) {
+        if let Some(r) = self.lppa_rivaz_of(p) {
             let zcc = self.obj(c).zcc;
             self.lppa.rivaz_cast.push((c, zcc, r));
         }
@@ -391,7 +394,7 @@ impl Game {
     pub(super) fn lppa_kess_cast(&mut self, p: PlayerId, c: ObjId) {
         self.lppa.kess_turn[p] = self.turn;
         self.lppa.kess_cast.push(c);
-        self.cast(p, c, CastMode::default());
+        self.w4b35_cast(p, c, KESS_CAST, CastMode::default());
     }
 
     /// Rivaz: a creature cast with its permission left the battlefield; if it died, its granted

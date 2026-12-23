@@ -1039,7 +1039,7 @@ impl Game {
                     continue; // an Aura needs something to enchant
                 }
             }
-            if self.mode_affordable(p, c, CastMode::default()) {
+            if self.w4b35_affordable(p, c) {
                 v.push(Action::CastFromGraveyardAs(c, PARAGON_CAST));
             }
         }
@@ -1370,7 +1370,7 @@ impl Game {
             if !(sorcery_timing || flash_all || d.keywords.has(Keywords::FLASH)) {
                 continue;
             }
-            if self.mode_affordable(p, c, CastMode::default()) {
+            if self.w4b35_affordable(p, c) {
                 v.push(Action::CastFromGraveyardAs(c, TOMB_CAST));
             }
         }

@@ -9,7 +9,7 @@
 mod common;
 
 use bolt_cards::set;
-use bolt_core::game::MAX_SEATS;
+use bolt_core::game::{DISSIDENT_CAST, KESS_CAST, MAX_SEATS, YAWGMOTH_CAST};
 use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
 use common::{act, obj, resolve_all};
 
@@ -423,5 +423,237 @@ fn a_token_copy_of_a_modal_back_has_its_back_face_up() {
         cast_with(&mut g, legion, pick(vec![Target::Player(1)]));
         assert_eq!(tokens(&g, 0, "The Sensational She-Hulk").len(), 1);
         assert!(tokens(&g, 0, JENNIFER).is_empty());
+    }
+}
+
+// ------------------------- 2. additional costs of a spell cast with a permission (CR 118.8, 601.2f)
+
+const ARTIFACT_TYPE: u8 = 0; // as Muldrotha's action numbers them
+const CREATURE_TYPE: u8 = 1;
+
+/// The cards or permanents `Decision::PickOneOf` or `Decision::DiscardCardsForCost` offers.
+fn picked(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Pick(x) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Seat 0 casts Yawgmoth's Will, with an empty hand and graveyard otherwise.
+fn yawgmoth(n: usize) -> Game {
+    supported("Yawgmoth's Will");
+    let mut g = multi(n);
+    g.players[0].hand.clear();
+    let will = hand(&mut g, 0, "Yawgmoth's Will");
+    cast_with(&mut g, will, first);
+    g
+}
+
+#[test]
+fn kess_casts_village_rites_by_sacrificing_the_creature_chosen() {
+    supported("Village Rites");
+    for n in seats() {
+        let mut g = multi(n);
+        let kess = put(&mut g, 0, "Kess, Dissident Mage");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Grizzly Bears");
+        let rites = graveyard(&mut g, 0, "Village Rites");
+        let before = g.players[0].hand.len();
+        act(&mut g, Action::CastFromGraveyardAs(rites, KESS_CAST));
+        let options = picked(&g);
+        assert!(options.contains(&bears) && options.contains(&kess) && !options.contains(&theirs));
+        act(&mut g, Action::Pick(bears));
+        assert_eq!((zone(&g, rites), zone(&g, bears)), (Zone::Stack, Zone::Graveyard));
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), before + 2);
+        assert_eq!(zone(&g, rites), Zone::Exile, "Kess: exiled instead");
+        assert_eq!(zone(&g, kess), Zone::Battlefield);
+    }
+}
+
+#[test]
+fn a_permission_does_not_offer_a_spell_whose_additional_cost_cannot_be_paid() {
+    supported("Cathartic Reunion");
+    for n in seats() {
+        let mut g = yawgmoth(n);
+        let rites = graveyard(&mut g, 0, "Village Rites");
+        let reunion = graveyard(&mut g, 0, "Cathartic Reunion");
+        hand(&mut g, 0, "Plains");
+        assert!(
+            !can(&g, Action::CastFromGraveyardAs(rites, YAWGMOTH_CAST)),
+            "no creature"
+        );
+        assert!(
+            !can(&g, Action::CastFromGraveyardAs(reunion, YAWGMOTH_CAST)),
+            "one card"
+        );
+        put(&mut g, 0, "Grizzly Bears");
+        hand(&mut g, 0, "Island");
+        assert!(can(&g, Action::CastFromGraveyardAs(rites, YAWGMOTH_CAST)));
+        assert!(can(&g, Action::CastFromGraveyardAs(reunion, YAWGMOTH_CAST)));
+    }
+}
+
+#[test]
+fn yawgmoths_will_discards_the_two_cards_chosen_for_cathartic_reunion() {
+    for n in seats() {
+        let mut g = yawgmoth(n);
+        let reunion = graveyard(&mut g, 0, "Cathartic Reunion");
+        let cards: Vec<ObjId> = ["Plains", "Island", "Swamp"]
+            .into_iter()
+            .map(|c| hand(&mut g, 0, c))
+            .collect();
+        act(&mut g, Action::CastFromGraveyardAs(reunion, YAWGMOTH_CAST));
+        assert_eq!(picked(&g).len(), 3);
+        assert!(!can(&g, Action::No), "the permission is used: the cast goes on");
+        act(&mut g, Action::Pick(cards[0]));
+        act(&mut g, Action::Pick(cards[2]));
+        settle(&mut g);
+        assert_eq!(zone(&g, cards[1]), Zone::Hand, "not chosen");
+        assert_eq!(zone(&g, cards[0]), Zone::Exile, "Yawgmoth's Will: exiled instead");
+        assert_eq!(zone(&g, cards[2]), Zone::Exile);
+        assert_eq!(g.players[0].hand.len(), 1 + 3);
+    }
+}
+
+#[test]
+fn muldrotha_casts_creatures_with_their_additional_costs() {
+    supported("Vile Mutilator");
+    supported("Lesser Masticore");
+    for n in seats() {
+        let mut g = multi(n);
+        g.players[0].hand.clear();
+        let muldrotha = put(&mut g, 0, "Muldrotha, the Gravetide");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let mutilator = graveyard(&mut g, 0, "Vile Mutilator");
+        let masticore = graveyard(&mut g, 0, "Lesser Masticore");
+        assert!(
+            !can(&g, Action::CastFromGraveyardAs(masticore, ARTIFACT_TYPE)),
+            "nothing to discard"
+        );
+        act(&mut g, Action::CastFromGraveyardAs(mutilator, CREATURE_TYPE));
+        act(&mut g, Action::Pick(bears));
+        settle(&mut g);
+        assert_eq!(zone(&g, bears), Zone::Graveyard);
+        assert_eq!(zone(&g, muldrotha), Zone::Battlefield);
+        assert_eq!(zone(&g, mutilator), Zone::Battlefield);
+        let plains = hand(&mut g, 0, "Plains");
+        act(&mut g, Action::CastFromGraveyardAs(masticore, ARTIFACT_TYPE));
+        settle(&mut g);
+        assert_eq!(zone(&g, plains), Zone::Graveyard, "the only card there was");
+        assert_eq!(zone(&g, masticore), Zone::Battlefield);
+    }
+}
+
+/// "Blight 1 or pay {3}": the player chooses which.
+#[test]
+fn kess_asks_which_way_to_pay_an_or_cost() {
+    supported("Bogslither's Embrace");
+    for n in seats() {
+        for blight in [true, false] {
+            let mut g = multi(n);
+            let kess = put(&mut g, 0, "Kess, Dissident Mage");
+            put(&mut g, 0, "Grizzly Bears");
+            let victim = put(&mut g, 1, "Serra Angel");
+            let embrace = graveyard(&mut g, 0, "Bogslither's Embrace");
+            act(&mut g, Action::CastFromGraveyardAs(embrace, KESS_CAST));
+            assert_eq!(g.legal_actions(), vec![Action::Mode(0), Action::Mode(1)]);
+            act(&mut g, Action::Mode(blight as u8));
+            if blight {
+                act(&mut g, Action::Pick(kess));
+            }
+            run(&mut g, pick(vec![obj(victim)]));
+            assert_eq!(zone(&g, victim), Zone::Exile);
+            assert_eq!(counters(&g, kess), -(blight as i32));
+            assert_eq!(tapped_lands(&g, 0), if blight { 2 } else { 5 });
+        }
+    }
+}
+
+/// Kicker is an additional cost too (CR 702.33a).
+#[test]
+fn a_spell_cast_with_muldrothas_permission_can_be_kicked() {
+    supported("Skyclave Relic");
+    for n in seats() {
+        for kicked in [true, false] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Muldrotha, the Gravetide");
+            let relic = graveyard(&mut g, 0, "Skyclave Relic");
+            act(&mut g, Action::CastFromGraveyardAs(relic, ARTIFACT_TYPE));
+            act(&mut g, Action::Mode(if kicked { 2 } else { 0 }));
+            settle(&mut g);
+            let relics = named(&g, 0, "Skyclave Relic").len();
+            assert_eq!(relics, if kicked { 3 } else { 1 });
+            assert_eq!(tapped_lands(&g, 0), if kicked { 6 } else { 3 });
+        }
+    }
+}
+
+/// Escape's cost is the mana cost and three other cards; the additional cost comes on top.
+#[test]
+fn underworld_breach_pays_the_additional_cost_as_well() {
+    supported("Underworld Breach");
+    for n in seats() {
+        let mut g = multi(n);
+        put(&mut g, 0, "Underworld Breach");
+        let rites = graveyard(&mut g, 0, "Village Rites");
+        let others: Vec<ObjId> = (0..3).map(|_| graveyard(&mut g, 0, "Plains")).collect();
+        assert!(
+            !can(&g, Action::CastFromGraveyard(rites)),
+            "no creature to sacrifice"
+        );
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let angel = put(&mut g, 0, "Serra Angel");
+        let before = g.players[0].hand.len();
+        act(&mut g, Action::CastFromGraveyard(rites));
+        for &x in &others {
+            act(&mut g, Action::Pick(x));
+        }
+        assert_eq!(picked(&g).len(), 2);
+        act(&mut g, Action::Pick(bears));
+        settle(&mut g);
+        assert_eq!(
+            (zone(&g, bears), zone(&g, angel)),
+            (Zone::Graveyard, Zone::Battlefield)
+        );
+        assert_eq!(g.players[0].hand.len(), before + 2);
+        assert_eq!(zone(&g, others[0]), Zone::Exile);
+    }
+}
+
+/// "In addition to paying their other costs": Dawnhand Dissident's counters and the discard.
+#[test]
+fn dawnhand_dissident_pays_the_additional_cost_as_well() {
+    supported("Dawnhand Dissident");
+    for n in seats() {
+        let mut g = multi(n);
+        g.players[0].hand.clear();
+        let exiler = put(&mut g, 0, "Dawnhand Dissident");
+        let other = put(&mut g, 0, "Dawnhand Dissident");
+        let hoof = put(&mut g, 0, "Craterhoof Behemoth");
+        let masticore = graveyard(&mut g, 0, "Lesser Masticore");
+        act(&mut g, Action::ActivateWith(exiler, 1, hoof)); // blight 2
+        run(&mut g, pick(vec![obj(masticore)]));
+        act(&mut g, Action::ActivateWith(other, 0, hoof)); // blight 1
+        run(&mut g, no_or_first);
+        assert_eq!((zone(&g, masticore), counters(&g, hoof)), (Zone::Exile, -3));
+        let cast = Action::CastFromGraveyardAs(masticore, DISSIDENT_CAST);
+        assert!(!can(&g, cast), "nothing to discard");
+        let cards = [hand(&mut g, 0, "Plains"), hand(&mut g, 0, "Island")];
+        act(&mut g, cast);
+        for _ in 0..3 {
+            act(&mut g, Action::Mode(0));
+        }
+        act(&mut g, Action::Pick(cards[1]));
+        settle(&mut g);
+        assert_eq!(zone(&g, masticore), Zone::Battlefield);
+        assert_eq!(
+            (zone(&g, cards[0]), zone(&g, cards[1])),
+            (Zone::Hand, Zone::Graveyard)
+        );
+        assert_eq!(counters(&g, hoof), 0);
     }
 }
