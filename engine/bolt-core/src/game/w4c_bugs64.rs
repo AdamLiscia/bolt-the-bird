@@ -35,6 +35,7 @@ use super::*;
 
 /// Who controlled an object: `by[0]` by default, then each player an effect gave control of it, in order.
 #[derive(Clone, Debug)]
+pub(super) struct Trail {
     pub(super) id: ObjId,
     pub(super) zcc: u32,
     pub(super) by: Vec<PlayerId>,
