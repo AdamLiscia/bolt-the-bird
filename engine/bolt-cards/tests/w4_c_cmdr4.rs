@@ -820,6 +820,175 @@ fn the_bridge_needs_its_five_colors_and_the_tax() {
     assert!(can(&g, Action::CastModal(c, 1)) && can(&g, Action::Cast(c)));
 }
 
+// ---------------------------------------------------------------- Jared Carthalion
+
+#[test]
+fn jared_makes_a_kavu_of_all_colors() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let jared = walker(&mut g, 0, "Jared Carthalion", 5);
+        act(&mut g, Action::Loyalty(jared, 0));
+        settle(&mut g);
+        let kavu = tokens(&g, 0, "Kavu")[0];
+        assert_eq!((g.power(kavu), g.toughness(kavu)), (3, 3));
+        assert!(g.keywords(kavu).has(Keywords::TRAMPLE));
+        assert_eq!(g.def_of(kavu).colors, [true; 5]);
+        assert_eq!(g.obj(jared).loyalty, 6);
+    }
+}
+
+#[test]
+fn jared_counts_the_colors_of_each_target() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let jared = walker(&mut g, 0, "Jared Carthalion", 5);
+        let dragon = put(&mut g, 0, "Prossh, Skyraider of Kher");
+        let bear = put(&mut g, n - 1, "Grizzly Bears");
+        let other = put(&mut g, 0, "Grizzly Bears");
+        act(&mut g, Action::Loyalty(jared, 1));
+        run(&mut g, targets(vec![dragon, bear]));
+        assert_eq!([dragon, bear, other].map(|x| counters(&g, x)), [3, 1, 0]);
+        let mut g = multi(n);
+        let jared = walker(&mut g, 0, "Jared Carthalion", 5);
+        let thopter = put(&mut g, 0, "Ornithopter");
+        act(&mut g, Action::Loyalty(jared, 1));
+        run(&mut g, targets(vec![thopter]));
+        assert_eq!(counters(&g, thopter), 0, "no color");
+    }
+}
+
+#[test]
+fn jared_returns_a_multicolored_card() {
+    for all_colors in [true, false] {
+        let mut g = game2();
+        let jared = walker(&mut g, 0, "Jared Carthalion", 7);
+        assert!(!can(&g, Action::Loyalty(jared, 2)), "no target");
+        let five = graveyard(&mut g, 0, "The Ur-Dragon");
+        let three = graveyard(&mut g, 0, "Prossh, Skyraider of Kher");
+        graveyard(&mut g, 0, "Grizzly Bears");
+        let cards = g.players[0].hand.len();
+        act(&mut g, Action::Loyalty(jared, 2));
+        assert_eq!(object_targets(&g), [five, three]);
+        let card = if all_colors { five } else { three };
+        run(&mut g, targets(vec![card]));
+        assert_eq!(zone(&g, card), Zone::Hand);
+        assert_eq!(g.players[0].hand.len(), cards + if all_colors { 2 } else { 1 });
+        assert_eq!(tokens(&g, 0, "Treasure").len(), if all_colors { 2 } else { 0 });
+    }
+}
+
+#[test]
+fn jared_from_the_command_zone() {
+    for n in [2, 4] {
+        let (g, c) = cast_twice(n, "Jared Carthalion", Action::Cast, 5);
+        assert_eq!(g.obj(c).loyalty, 5);
+    }
+}
+
+// ---------------------------------------------------------------- Gavi, Nest Warden
+
+/// The number of `c`'s cycling ability.
+fn cycling(g: &Game, c: ObjId) -> usize {
+    let abilities = &g.def_of(c).activated;
+    abilities
+        .iter()
+        .position(|a| a.from_hand_discard)
+        .expect("cycling")
+}
+
+#[test]
+fn gavi_cycles_the_first_card_each_turn_for_nothing() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Gavi, Nest Warden");
+        let [a, b, c] = [(); 3].map(|_| hand(&mut g, 0, "Tranquil Thicket"));
+        let k = cycling(&g, a);
+        leave_each(&mut g, 0, 0);
+        let cards = g.players[0].hand.len();
+        assert!(can(&g, Action::Activate(a, k)) && can(&g, Action::Activate(b, k)));
+        act(&mut g, Action::Activate(a, k)); // {G} can't be paid: nothing to ask
+        assert_eq!(asked(&g), None);
+        settle(&mut g);
+        assert_eq!((zone(&g, a), g.players[0].hand.len()), (Zone::Graveyard, cards));
+        assert!(!can(&g, Action::Activate(b, k)), "the first card only");
+        // The next turn, another player's: free again, or for {G}.
+        advance(&mut g, |g| g.turn == 4 && g.pending == Pending::Priority(0));
+        leave_each(&mut g, 0, 1);
+        act(&mut g, Action::Activate(b, k));
+        assert_eq!(asked(&g), Some(W4cCmdr4Ask::FreeCycling));
+        act(&mut g, Action::Yes);
+        settle(&mut g);
+        assert_eq!((zone(&g, b), tapped_lands(&g, 0)), (Zone::Graveyard, 20));
+        assert_eq!(tokens(&g, 0, "Dinosaur Cat").len(), 0, "one card drawn this turn");
+        act(&mut g, Action::Activate(c, k));
+        assert_eq!(asked(&g), None);
+        assert_eq!(tapped_lands(&g, 0), 21, "{{G}} for the second");
+        settle(&mut g);
+        let cat = tokens(&g, 0, "Dinosaur Cat")[0];
+        assert_eq!((g.power(cat), g.toughness(cat)), (2, 2));
+        assert_eq!(g.def_of(cat).colors, [true, false, false, true, false]);
+    }
+}
+
+#[test]
+fn gavi_counts_a_card_cycled_for_its_cost_or_before_she_came() {
+    for before in [true, false] {
+        let mut g = game2();
+        library(&mut g, 0, "Gavi, Nest Warden");
+        let [a, b] = [(); 2].map(|_| hand(&mut g, 0, "Tranquil Thicket"));
+        let k = cycling(&g, a);
+        if !before {
+            put(&mut g, 0, "Gavi, Nest Warden");
+        }
+        act(&mut g, Action::Activate(a, k));
+        if !before {
+            act(&mut g, Action::No);
+        }
+        assert_eq!(tapped_lands(&g, 0), 1);
+        settle(&mut g);
+        if before {
+            put(&mut g, 0, "Gavi, Nest Warden");
+        }
+        leave_each(&mut g, 0, 0);
+        assert!(!can(&g, Action::Activate(b, k)));
+    }
+}
+
+#[test]
+fn gavi_replaces_x_and_life_in_a_cycling_cost() {
+    let mut g = game2();
+    put(&mut g, 0, "Gavi, Nest Warden");
+    let typhoon = hand(&mut g, 0, "Shark Typhoon");
+    let wraith = hand(&mut g, 0, "Street Wraith");
+    let (x, w) = (cycling(&g, typhoon), cycling(&g, wraith));
+    let mut h = g.clone();
+    act(&mut g, Action::Activate(typhoon, x)); // {0}: X is 0, so the Shark is a 0/0
+    settle(&mut g);
+    assert_eq!((tapped_lands(&g, 0), zone(&g, typhoon)), (0, Zone::Graveyard));
+    assert_eq!(tokens(&g, 0, "Shark").len(), 0);
+    act(&mut h, Action::Activate(wraith, w));
+    act(&mut h, Action::Yes);
+    settle(&mut h);
+    assert_eq!((life(&h)[0], zone(&h, wraith)), (40, Zone::Graveyard));
+}
+
+#[test]
+fn gavi_is_only_for_her_controller() {
+    let mut g = multi(4);
+    put(&mut g, 1, "Gavi, Nest Warden");
+    let a = hand(&mut g, 0, "Tranquil Thicket");
+    leave_each(&mut g, 0, 0);
+    let k = cycling(&g, a);
+    assert!(!can(&g, Action::Activate(a, k)));
+}
+
+#[test]
+fn gavi_from_the_command_zone() {
+    for n in [2, 4] {
+        cast_twice(n, "Gavi, Nest Warden", Action::Cast, 5);
+    }
+}
+
 // ---------------------------------------------------------------- existing cards unchanged
 
 /// Plays the same random game twice, one with this lane's hooks on, and checks that every offer,
