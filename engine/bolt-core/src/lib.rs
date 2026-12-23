@@ -107,6 +107,11 @@ pub use game::w4c_casttrig::{
     W4cCasttrigAmount, W4cCasttrigEffect, W4cCasttrigEvent, W4cCasttrigFrom, W4cCasttrigKind,
     W4cCasttrigSpell, W4cCasttrigTargets, W4cCasttrigTo, W4cCasttrigWhen, W4cCasttrigWho,
 };
+pub use game::w4c_dietrig::{W4cDrEffect, W4CDR_BOUNTY, W4CDR_COIN};
+pub use game::w4c_p1::{
+    W4cP1Amount, W4cP1Ask, W4cP1Effect, W4cP1Event, W4cP1Group, W4cP1Return, W4cP1Was, W4cP1When, W4cP1Who,
+    W4cP1Whose,
+};
 pub use game::w4c_p11::{W4cP11Check, W4cP11Effect};
 pub use game::w4c_p5::{P5Is, P5Static, W4cP5Effect};
 pub use game::w4c_scope::{W4cScopeEffect, W4cScopeExt, W4cScopeFrom};

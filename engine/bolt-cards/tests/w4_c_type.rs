@@ -794,6 +794,83 @@ fn liliana_destroys_the_rest() {
     assert_eq!(g.obj(theirs).zone, Zone::Graveyard);
 }
 
+// ---------------------------------------------------------------- Rise from the Grave
+
+#[test]
+fn rise_from_the_grave() {
+    let mut g = game2();
+    let champion = put(&mut g, 0, "Champion of the Perished");
+    let mine = graveyard(&mut g, 0, "Llanowar Elves");
+    let theirs = graveyard(&mut g, 1, "Wall of Omens");
+    graveyard(&mut g, 1, "Shock");
+    let rise = hand(&mut g, 0, "Rise from the Grave");
+    act(&mut g, Action::Cast(rise));
+    let mut offered = object_targets(&g);
+    offered.sort_unstable();
+    assert_eq!(offered, [mine, theirs], "creature cards in either graveyard");
+    let cards = g.players[0].hand.len();
+    run(&mut g, pick(vec![obj(theirs)]));
+    assert_eq!(
+        (g.obj(theirs).zone, g.obj(theirs).controller),
+        (Zone::Battlefield, 0)
+    );
+    // It entered as a Zombie (CR 611.2e), and its own ability is seat 0's.
+    assert_eq!(g.obj(champion).counters, 1);
+    assert_eq!(g.players[0].hand.len(), cards + 1);
+    assert!(g.has_subtype(theirs, "Zombie") && g.has_subtype(theirs, "Wall"));
+    assert_eq!(g.colors_of(theirs), [true, false, true, false, false]);
+    assert_eq!(pt(&g, theirs), (0, 4));
+    assert!(g.keywords(theirs).has(Keywords::DEFENDER));
+    // For good, until it leaves for its owner's graveyard, where it's neither.
+    turn_of(&mut g, 5, 0);
+    assert!(g.has_subtype(theirs, "Zombie"));
+    zap(&mut g, 0, "Murder", obj(theirs));
+    assert!(g.players[1].graveyard.contains(&theirs));
+    assert!(!g.has_subtype(theirs, "Zombie"));
+    assert_eq!(g.colors_of(theirs), WHITE);
+}
+
+#[test]
+fn rise_from_the_grave_does_nothing_without_its_target() {
+    // CR 608.2b: the card has left the graveyard in response.
+    let mut g = game2();
+    let elf = graveyard(&mut g, 1, "Llanowar Elves");
+    let rise = hand(&mut g, 0, "Rise from the Grave");
+    act(&mut g, Action::Cast(rise));
+    act(&mut g, Action::Target(obj(elf)));
+    assert_eq!(g.items.len(), 1);
+    let crypt = put(&mut g, 0, "Tormod's Crypt");
+    act(&mut g, Action::Activate(crypt, 0));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(g.obj(elf).zone, Zone::Exile);
+    assert_eq!(g.obj(rise).zone, Zone::Graveyard);
+    assert!(!g.has_subtype(elf, "Zombie"));
+}
+
+#[test]
+fn rise_from_the_grave_at_four_seats() {
+    let mut g = multi(4);
+    let elves: Vec<ObjId> = (0..4).map(|p| graveyard(&mut g, p, "Llanowar Elves")).collect();
+    let rise = hand(&mut g, 0, "Rise from the Grave");
+    act(&mut g, Action::Cast(rise));
+    let mut offered = object_targets(&g);
+    offered.sort_unstable();
+    assert_eq!(offered, elves, "any player's graveyard");
+    run(&mut g, pick(vec![obj(elves[2])]));
+    let elf = elves[2];
+    assert_eq!((g.obj(elf).zone, g.obj(elf).controller), (Zone::Battlefield, 0));
+    assert!(g.has_subtype(elf, "Zombie") && g.has_subtype(elf, "Elf"));
+    assert_eq!(g.colors_of(elf), [false, false, true, false, true]);
+    for p in [1, 3] {
+        assert_eq!(g.obj(elves[p]).zone, Zone::Graveyard);
+    }
+    turn_of(&mut g, 7, 0);
+    assert!(g.has_subtype(elf, "Zombie"));
+    assert_eq!(g.obj(elf).controller, 0);
+    zap(&mut g, 0, "Murder", obj(elf));
+    assert!(g.players[2].graveyard.contains(&elf), "its owner's");
+}
+
 // ---------------------------------------------------------------- Colossus Hammer
 
 /// Casts an Aura that gives flying on `target`.
@@ -921,6 +998,121 @@ fn kudo_makes_every_star_two_two() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Every supported card and every token with `*` for power or toughness. Its star counts something
+/// here, and Kudo's 2/2 replaces it (CR 613.4a, 613.4b). A card that fails with more than 2/2 is
+/// missing from `STARS` in src/game/w4c_type.rs, or its star is counted in a way `w4ty_star` lacks.
+#[test]
+fn every_star_is_replaced_by_a_set_base() {
+    let t = set("CMD").unwrap();
+    // Something for each kind of star to count.
+    let mut base = game_with(2, 1);
+    for (p, name) in [
+        (0, "Sol Ring"),
+        (0, "Steel Overseer"),
+        (0, "Llanowar Elves"),
+        (1, "Sol Ring"),
+        (1, "Command Tower"),
+    ] {
+        put(&mut base, p, name);
+    }
+    for p in 0..2 {
+        for name in ["Grizzly Bears", "Shock", "Wrath of God", "Forest", "Sol Ring"] {
+            graveyard(&mut base, p, name);
+        }
+        hand(&mut base, p, "Forest");
+        hand(&mut base, p, "Shock");
+        base.add_card(p, cid("Grizzly Bears"), Zone::Exile);
+    }
+    // Needs a player chosen as it enters, which `add_card` skips.
+    let idle_here = ["Sewer Nemesis"];
+    // Tokens that "get" a bonus for each something: that comes on top (CR 613.4c).
+    let on_top = ["Construct"];
+
+    let (mut cards, mut tokens) = (0, 0);
+    let (mut idle, mut wrong, mut uneven) = (vec![], vec![], vec![]);
+    let mut check = |number: usize, power: bool, toughness: bool| {
+        let d = &t.defs[number];
+        let mut g = base.clone();
+        let x = g.add_card(0, number, Zone::Battlefield);
+        if !d.types.creature {
+            // A Vehicle, crewed: a creature with its printed power and toughness.
+            let turn = g.turn;
+            g.objects[x.0 as usize].eot_creature =
+                Some((turn, d.power, d.toughness, "Vehicle", Keywords::NONE));
+        }
+        let before = pt(&g, x);
+        if (power && before.0 <= d.power) || (toughness && before.1 <= d.toughness) {
+            idle.push(d.name.clone());
+        }
+        g.add_card(1, cid("Kudo, King Among Bears"), Zone::Battlefield);
+        if pt(&g, x) != (2, 2) {
+            wrong.push(format!("{}: {before:?}, then {:?}", d.name, pt(&g, x)));
+        }
+    };
+    for json in [
+        include_str!("../../../assets/CMD_oracle.json"),
+        include_str!("../../../assets/CMD_oracle_ext.json"),
+    ] {
+        for row in serde_json::from_str::<Vec<serde_json::Value>>(json).unwrap() {
+            let star = |key: &str| row[key].as_str().is_some_and(|v| v.contains('*'));
+            let (power, toughness) = (star("power"), star("toughness"));
+            let number = row["name"].as_str().and_then(|name| t.index_of(name));
+            let Some(number) = number.filter(|&i| t.supported[i]) else {
+                continue;
+            };
+            if power || toughness {
+                cards += 1;
+                check(number, power, toughness);
+                continue;
+            }
+            // Defined with another number than printed, and a bonus that makes up for it.
+            let d = &t.defs[number];
+            let printed = |key: &str| row[key].as_str().and_then(|v| v.parse::<i32>().ok());
+            let as_printed = |key: &str, n: i32| printed(key).is_none_or(|p| p == n);
+            if d.types.creature && !(as_printed("power", d.power) && as_printed("toughness", d.toughness)) {
+                uneven.push(d.name.clone());
+                check(number, false, false);
+            }
+        }
+    }
+    // Tokens have no printed text here: one that is bigger than its definition says has a star.
+    for number in (t.base..t.base + t.n_tokens).chain(t.grown_tokens.iter().copied()) {
+        let d = &t.defs[number];
+        if !d.types.creature || on_top.contains(&d.name.as_str()) {
+            continue;
+        }
+        let mut g = base.clone();
+        let x = g.add_card(0, number, Zone::Battlefield);
+        let now = pt(&g, x);
+        if now != (d.power, d.toughness) {
+            tokens += 1;
+            check(number, now.0 != d.power, now.1 != d.toughness);
+        }
+    }
+    assert!(cards >= 50 && tokens >= 3, "{cards} cards, {tokens} tokens");
+    assert!(uneven.iter().any(|name| name == "Rat Colony"), "{uneven:?}");
+    assert!(wrong.is_empty(), "not replaced:\n{}", wrong.join("\n"));
+    idle.retain(|name| !idle_here.contains(&name.as_str()));
+    assert!(idle.is_empty(), "nothing to count here: {idle:?}");
+}
+
+#[test]
+fn kudo_and_a_bonus_for_each_other() {
+    // "Gets +1/+0 for each other Rat you control" comes on top of the 2/2 (CR 613.4b, 613.4c).
+    let mut g = game2();
+    let [a, b] = [0; 2].map(|p| put(&mut g, p, "Rat Colony"));
+    let stalker = put(&mut g, 0, "Persistent Marshstalker");
+    let theirs = put(&mut g, 1, "Rat Colony");
+    assert_eq!([a, b, theirs].map(|x| pt(&g, x)), [(4, 1), (4, 1), (2, 1)]);
+    let kudo = put(&mut g, 1, "Kudo, King Among Bears");
+    assert_eq!(
+        [a, b, stalker, theirs].map(|x| pt(&g, x)),
+        [(4, 2), (4, 2), (4, 2), (2, 2)]
+    );
+    zap(&mut g, 0, "Lightning Bolt", obj(kudo));
+    assert_eq!([a, b, theirs].map(|x| pt(&g, x)), [(4, 1), (4, 1), (2, 1)]);
 }
 
 #[test]
@@ -1384,6 +1576,231 @@ fn harbinger_leaves_a_contained_permanent_alone() {
     zap(&mut g, 0, "Minimus Containment", obj(elf));
     assert!(!g.types_of(elf).land && !g.has_subtype(elf, "Island"));
     assert_eq!(taps_for(&g, elf), Some([true; 5]));
+}
+
+// ---------------------------------------------------------------- Encroaching Mycosynth
+
+const MYCOSYNTH: &str = "Encroaching Mycosynth";
+
+#[test]
+fn encroaching_mycosynth() {
+    let mut g = game2();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let prison = put(&mut g, 0, "Ghostly Prison");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let land = named(&g, 0, "Forest")[0];
+    let myco = put(&mut g, 0, MYCOSYNTH);
+    assert!(g.types_of(elf).artifact && g.types_of(elf).creature);
+    assert!(g.types_of(prison).artifact && g.types_of(prison).enchantment);
+    assert!(!g.types_of(theirs).artifact && !g.types_of(land).artifact);
+    // A token too, and what enters is one as it enters.
+    let fire = put(&mut g, 0, "Reckless Fireweaver");
+    assert!(g.types_of(fire).artifact);
+    let before = life(&g);
+    let bear = hand(&mut g, 0, "Birds of Paradise");
+    cast_with(&mut g, bear, first);
+    assert_eq!(life(&g)[1], before[1] - 1, "an artifact entered");
+    zap(&mut g, 0, "Disenchant", obj(myco));
+    assert!(!g.types_of(elf).artifact && !g.types_of(prison).artifact);
+}
+
+#[test]
+fn encroaching_mycosynth_reaches_spells_and_cards() {
+    let mut g = game2();
+    put(&mut g, 0, "Vedalken Archmage"); // "Whenever you cast an artifact spell, draw a card."
+    let myco = put(&mut g, 0, MYCOSYNTH);
+    let elf = hand(&mut g, 0, "Llanowar Elves");
+    let opt = hand(&mut g, 0, "Giant Growth");
+    let land = hand(&mut g, 0, "Command Tower");
+    let dead = graveyard(&mut g, 0, "Ghostly Prison");
+    let theirs = graveyard(&mut g, 1, "Ghostly Prison");
+    let top = g.add_card(0, cid("Blood Artist"), Zone::Library);
+    let settle_here = put(&mut g, 0, "Birds of Paradise");
+    assert!(g.types_of(settle_here).artifact);
+    for (x, artifact) in [
+        (elf, true),
+        (opt, false),
+        (land, false),
+        (dead, true),
+        (theirs, false),
+        (top, true),
+    ] {
+        assert_eq!(g.types_of(x).artifact, artifact, "{}", g.def_of(x).name);
+        assert_eq!(g.def_of(x).types.artifact, artifact, "{}", g.def_of(x).name);
+    }
+    let n = g.players[0].hand.len();
+    cast_with(&mut g, elf, first);
+    assert_eq!(
+        g.players[0].hand.len(),
+        n,
+        "cast one, drew one: an artifact spell"
+    );
+    // Fabricate finds a creature card.
+    let mut offered = vec![];
+    let c = hand(&mut g, 0, "Fabricate");
+    let artist = g.add_card(0, cid("Blood Artist"), Zone::Library);
+    cast_with(&mut g, c, |g| {
+        offered.extend(g.legal_actions());
+        g.legal_actions()
+            .into_iter()
+            .find(|a| *a == Action::Pick(artist))
+            .unwrap_or(g.legal_actions()[0])
+    });
+    assert!(!offered.is_empty());
+    let found = [artist, top].iter().any(|&x| g.obj(x).zone == Zone::Hand);
+    assert!(found, "{offered:?}");
+    zap(&mut g, 0, "Disenchant", obj(myco));
+    assert!(!g.types_of(dead).artifact);
+}
+
+#[test]
+fn encroaching_mycosynth_is_only_for_its_controller() {
+    let mut g = multi(4);
+    let elves: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Llanowar Elves")).collect();
+    let cards: Vec<ObjId> = (0..4).map(|p| graveyard(&mut g, p, "Blood Artist")).collect();
+    put(&mut g, 2, MYCOSYNTH);
+    for p in 0..4 {
+        assert_eq!(g.types_of(elves[p]).artifact, p == 2);
+        assert_eq!(g.types_of(cards[p]).artifact, p == 2);
+    }
+}
+
+#[test]
+fn encroaching_mycosynth_goes_on_without_its_ability() {
+    // It applies in layer 4; losing it is layer 6 (CR 613.6).
+    let mut g = game2();
+    let myco = put(&mut g, 0, MYCOSYNTH);
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    zap(&mut g, 0, "Minimus Containment", obj(myco));
+    assert!(g.has_subtype(myco, "Treasure"));
+    assert!(g.types_of(elf).artifact);
+}
+
+#[test]
+fn encroaching_mycosynth_and_the_elk() {
+    // Oko's newer "becomes a green Elk creature" leaves no other card type (CR 205.1a, 613.7); a
+    // newer Mycosynth adds one again.
+    let mut g = game2();
+    let artist = put(&mut g, 0, "Blood Artist");
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let oko = put(&mut g, 0, "Oko, Thief of Crowns");
+    act(&mut g, Action::Loyalty(oko, 1));
+    run(&mut g, pick(vec![obj(artist)]));
+    put(&mut g, 0, MYCOSYNTH);
+    assert!(g.types_of(artist).artifact && g.has_subtype(artist, "Elk"));
+    turn_of(&mut g, 7, 0);
+    act(&mut g, Action::Loyalty(oko, 1));
+    run(&mut g, pick(vec![obj(elf)]));
+    assert!(g.has_subtype(elf, "Elk") && !g.types_of(elf).artifact);
+    assert!(g.types_of(artist).artifact);
+}
+
+// ---------------------------------------------------------------- Arcane Adaptation
+
+/// An Arcane Adaptation of `p`'s with `ty` chosen.
+fn adaptation(g: &mut Game, p: usize, ty: &str) -> ObjId {
+    let x = put(g, p, "Arcane Adaptation");
+    g.objects[x.0 as usize].chosen_type = Some(ty.to_string());
+    x
+}
+
+#[test]
+fn arcane_adaptation() {
+    let mut g = game2();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let theirs = put(&mut g, 1, "Llanowar Elves");
+    let ring = put(&mut g, 0, "Sol Ring");
+    adaptation(&mut g, 0, "Goblin");
+    put(&mut g, 0, "Goblin Chieftain"); // other Goblins get +1/+1 and haste
+    assert!(g.has_subtype(elf, "Goblin") && g.has_subtype(elf, "Elf"));
+    assert_eq!(pt(&g, elf), (2, 2));
+    assert!(g.keywords(elf).has(Keywords::HASTE));
+    assert!(!g.has_subtype(theirs, "Goblin") && !g.has_subtype(ring, "Goblin"));
+}
+
+#[test]
+fn arcane_adaptation_asks_as_it_enters() {
+    let mut g = game2();
+    let elf = put(&mut g, 0, "Llanowar Elves");
+    let c = hand(&mut g, 0, "Arcane Adaptation");
+    let mut asked = false;
+    cast_with(&mut g, c, |g| {
+        asked |= matches!(g.decision, Some(Decision::ChooseCreatureType { .. }));
+        first(g)
+    });
+    assert!(asked);
+    let chosen = g.obj(c).chosen_type.clone().expect("a type");
+    assert!(g.has_subtype(elf, &chosen));
+}
+
+#[test]
+fn arcane_adaptation_reaches_spells_and_cards() {
+    let mut g = game2();
+    adaptation(&mut g, 0, "Goblin");
+    let artist = g.add_card(0, cid("Blood Artist"), Zone::Library);
+    let ring = g.add_card(0, cid("Sol Ring"), Zone::Library);
+    let dead = graveyard(&mut g, 0, "Llanowar Elves");
+    let theirs = graveyard(&mut g, 1, "Llanowar Elves");
+    let matron = hand(&mut g, 0, "Goblin Matron");
+    let birds = put(&mut g, 0, "Birds of Paradise"); // things settle
+    assert!(g.has_subtype(birds, "Goblin"));
+    for (x, goblin) in [(artist, true), (ring, false), (dead, true), (theirs, false)] {
+        assert_eq!(g.has_subtype(x, "Goblin"), goblin, "{}", g.def_of(x).name);
+    }
+    // The Matron finds any creature card.
+    cast_with(&mut g, matron, |g| {
+        let l = g.legal_actions();
+        assert!(!l.contains(&Action::Pick(ring)));
+        if l.contains(&Action::Pick(artist)) {
+            return Action::Pick(artist);
+        }
+        yes_or_first(g)
+    });
+    assert_eq!(g.obj(artist).zone, Zone::Hand);
+}
+
+#[test]
+fn arcane_adaptation_is_seen_as_a_creature_enters() {
+    let mut g = game2();
+    adaptation(&mut g, 0, "Zombie");
+    let champion = put(&mut g, 0, "Champion of the Perished");
+    let elf = hand(&mut g, 0, "Llanowar Elves");
+    cast_with(&mut g, elf, first);
+    assert_eq!(g.obj(champion).counters, 1, "a Zombie entered");
+}
+
+#[test]
+fn arcane_adaptation_at_four_seats() {
+    let mut g = multi(4);
+    let elves: Vec<ObjId> = (0..4).map(|p| put(&mut g, p, "Llanowar Elves")).collect();
+    let cards: Vec<ObjId> = (0..4).map(|p| graveyard(&mut g, p, "Blood Artist")).collect();
+    let x = adaptation(&mut g, 2, "Goblin");
+    adaptation(&mut g, 3, "Zombie");
+    put(&mut g, 0, "Sol Ring"); // things settle
+    for p in 0..4 {
+        for c in [elves[p], cards[p]] {
+            assert_eq!(g.has_subtype(c, "Goblin"), p == 2, "seat {p}");
+            assert_eq!(g.has_subtype(c, "Zombie"), p == 3, "seat {p}");
+        }
+    }
+    // Gone, and so is what it gave everywhere.
+    zap(&mut g, 0, "Disenchant", obj(x));
+    assert!(!g.has_subtype(elves[2], "Goblin") && !g.has_subtype(cards[2], "Goblin"));
+}
+
+#[test]
+fn arcane_adaptation_and_the_jest() {
+    // Newer: "becomes a blue Frog" and nothing else (CR 613.7). Those that enter after are both.
+    let mut g = game2();
+    let elf = put(&mut g, 1, "Llanowar Elves");
+    adaptation(&mut g, 1, "Goblin");
+    assert!(g.has_subtype(elf, "Goblin"));
+    zap(&mut g, 0, "Polymorphist's Jest", Target::Player(1));
+    assert!(g.has_subtype(elf, "Frog") && !g.has_subtype(elf, "Goblin"));
+    let late = put(&mut g, 1, "Llanowar Elves");
+    assert!(g.has_subtype(late, "Goblin") && !g.has_subtype(late, "Frog"));
+    turn_of(&mut g, 4, 1);
+    assert!(g.has_subtype(elf, "Goblin"));
 }
 
 // ---------------------------------------------------------------- layers and existing cards
