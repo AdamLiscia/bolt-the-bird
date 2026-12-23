@@ -22685,6 +22685,7 @@ impl Game {
         if self.lppb.lock_seen && self.lppb_censor_search(p, &d) {
             self.lppb_search_asked(p); // Aven Mindcensor's top four (game/lp_pb.rs)
         }
+        self.w4b5_search_asked(p, &d); // game/w4c_bugs5.rs
         self.decision = Some(d);
         self.pending = Pending::Decide(p);
         self.oa_note_ask(p); // Opposition Agent (game/oa.rs)
@@ -24544,6 +24545,9 @@ impl Game {
     }
 
     fn shuffle_library(&mut self, p: PlayerId) {
+        if self.w4b5.search.is_some() && self.w4b5_no_shuffle(p) {
+            return; // game/w4c_bugs5.rs
+        }
         let mut lib = std::mem::take(&mut self.players[p].library);
         self.rng.shuffle(&mut lib);
         self.players[p].library = lib;
@@ -25895,6 +25899,7 @@ impl Game {
                 self.counter_from(against)
             }
             (Decision::May, Action::Yes) => {
+                self.w4b5_said_yes(); // game/w4c_bugs5.rs
                 self.lppc_may_answered(true); // lane PC's `No` path (game/lp_pc.rs)
             }
             (Decision::May, Action::No) => {
@@ -27905,7 +27910,7 @@ impl Game {
 
     /// CR 701.19: shuffle after searching. A card found "to the top" goes on top after the shuffle.
     fn finish_search(&mut self, p: PlayerId, to: SearchTo, found: Option<ObjId>) {
-        self.fire_opponents_of(p, When::OpponentSearchesLibrary, None);
+        self.w4b5_search_finished(p); // "whenever an opponent searches their library"
         self.shuffle_library(p);
         if let (SearchTo::Top, Some(c)) = (to, found) {
             let lib = &mut self.players[p].library;
@@ -30104,6 +30109,7 @@ impl Game {
                 {
                     self.ask(p, Decision::SearchMonoNames { picked: Vec::new() });
                 } else {
+                    self.w4b5_search_finished(p);
                     self.shuffle_library(p);
                 }
             }
@@ -31135,6 +31141,7 @@ impl Game {
                 if any {
                     self.ask(p, Decision::HulkSearch { budget: n });
                 } else {
+                    self.w4b5_search_finished(p);
                     self.shuffle_library(p);
                 }
             }

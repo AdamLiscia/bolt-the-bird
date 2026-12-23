@@ -1390,6 +1390,7 @@ impl Game {
                     };
                     self.run_effect(item, legal, search);
                 } else {
+                    self.w4b5_search_finished(p);
                     self.shuffle_library(p);
                 }
             }

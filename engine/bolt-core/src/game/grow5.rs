@@ -537,6 +537,7 @@ impl Game {
                         self.move_to(c, Zone::Battlefield);
                     }
                 }
+                self.w4b5_search_finished(k.controller);
                 self.shuffle_library(k.controller);
             }
             G5PickKind::HandToBattlefield | G5PickKind::ShowAndTell => {
@@ -567,6 +568,7 @@ impl Game {
             }
             G5PickKind::IntuitionSearch => {
                 if k.chosen.is_empty() {
+                    self.w4b5_search_finished(k.controller);
                     self.shuffle_library(k.controller);
                     return;
                 }

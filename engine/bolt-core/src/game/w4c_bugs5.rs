@@ -11,6 +11,21 @@ pub struct W4cB5State {
     pub exerted: Vec<Exerted>,
     /// Attackers of the declaration going on whose "you may exert" is answered.
     pub exert_asked: Vec<ObjId>,
+    /// The search of a player's own library going on, until that library is shuffled.
+    pub search: Option<LibrarySearch>,
+    /// "You may [search ...]" was answered yes: the effects left when that search is asked.
+    pub may_yes: Option<usize>,
+}
+
+/// A player searching their own library ([`W4cB5State::search`]).
+#[derive(Clone, Copy, Debug)]
+pub struct LibrarySearch {
+    pub player: PlayerId,
+    /// `Game::lppd_search_key`: the same search asked again has the same one.
+    pub key: lp_pd::SearchKey,
+    /// They can't search (Stranglehold, Leonin Arbiter unpaid) and didn't have to: "then shuffle"
+    /// is skipped with the search.
+    pub skip_shuffle: bool,
 }
 
 /// A permanent `player` exerted (CR 701.43a). `Object::skip_untap` is set too; `other`: it was set
@@ -218,5 +233,83 @@ impl Game {
         events.extend(self.apply(Action::FinishAttacks).expect("the attack was legal"));
         self.events = events;
         self.w4b5.exert_asked.clear();
+    }
+
+    /// `p` can't search a library now: an opponent's Stranglehold, or a Leonin Arbiter `p` hasn't paid.
+    fn w4b5_cant_search(&self, p: PlayerId) -> bool {
+        let turn = self.turn;
+        let paid = self.lppd.arbiter_paid.contains(&(p, turn));
+        self.battlefield.iter().any(|&x| {
+            let d = self.def_of(x);
+            let stops = (d.gr_pc.opponents_cant_search && self.obj(x).controller != p)
+                || (d.lp_pd.leonin_arbiter && !paid);
+            stops && !self.lost_abilities(x) && !self.phased_out_now(x)
+        })
+    }
+
+    /// `p` searches their library: "whenever an opponent searches their library".
+    fn w4b5_searches(&mut self, p: PlayerId) {
+        self.fire_opponents_of(p, When::OpponentSearchesLibrary, None);
+    }
+
+    fn w4b5_same_search(&self, p: PlayerId) -> bool {
+        let key = self.lppd_search_key(p);
+        self.w4b5.search.is_some_and(|s| s.player == p && s.key == key)
+    }
+
+    /// "You may" was answered yes: if what follows is a search, it was a "may search".
+    pub(super) fn w4b5_said_yes(&mut self) {
+        let Some(r) = self.resolving.as_ref() else {
+            return;
+        };
+        let once = |e: &&Effect| matches!(e, Effect::OnlyOnceEachTurn);
+        let skipped = r.remaining.iter().take_while(once).count();
+        self.w4b5.may_yes = r.remaining.len().checked_sub(skipped + 1);
+    }
+
+    /// The search being asked follows a "you may" just answered yes.
+    fn w4b5_may_was_asked(&self) -> bool {
+        let left = self.resolving.as_ref().map(|r| r.remaining.len());
+        left.is_some() && self.w4b5.may_yes == left
+    }
+
+    /// `ask`: `d` is asked of `p` now. A new search of their own library happens, unless they can't.
+    pub(super) fn w4b5_search_asked(&mut self, p: PlayerId, d: &Decision) {
+        if self.lppd_searched_library(p, d) != Some(p) || self.w4b5_same_search(p) {
+            return;
+        }
+        let key = self.lppd_search_key(p);
+        let locked = self.lppd.arbiter_refused == Some(key);
+        self.w4b5.search = Some(LibrarySearch {
+            player: p,
+            key,
+            skip_shuffle: locked && self.w4b5_may_was_asked(),
+        });
+        if !locked {
+            self.w4b5_searches(p);
+        }
+    }
+
+    /// `p`'s search is over, or there was nothing to ask in it: it counts all the same.
+    pub(super) fn w4b5_search_finished(&mut self, p: PlayerId) {
+        if self.w4b5_same_search(p) {
+            return;
+        }
+        if !self.w4b5_cant_search(p) {
+            self.w4b5_searches(p);
+        }
+    }
+
+    /// `p`'s library is about to be shuffled, which ends a search. True: that "then shuffle" went
+    /// with a search that never happened.
+    pub(super) fn w4b5_no_shuffle(&mut self, p: PlayerId) -> bool {
+        if !self.w4b5_same_search(p) {
+            return false;
+        }
+        let s = self.w4b5.search.take().expect("a search");
+        if self.lppd.arbiter_refused == Some(s.key) {
+            self.lppd.arbiter_refused = None; // the next search is a new one
+        }
+        s.skip_shuffle
     }
 }

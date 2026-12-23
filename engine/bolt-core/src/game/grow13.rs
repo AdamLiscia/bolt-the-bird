@@ -369,6 +369,7 @@ impl Game {
                         self.move_to(c, Zone::Hand);
                     }
                 }
+                self.w4b5_search_finished(p);
                 self.shuffle_library(p);
             }
             G13PickKind::LibraryToBattlefield => {
@@ -377,6 +378,7 @@ impl Game {
                         self.move_to(c, Zone::Battlefield);
                     }
                 }
+                self.w4b5_search_finished(p);
                 self.shuffle_library(p);
             }
             G13PickKind::HandToBattlefield => {

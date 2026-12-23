@@ -128,6 +128,7 @@ impl Game {
             .is_empty()
         {
             if library {
+                self.w4b5_search_finished(p);
                 self.shuffle_library(p);
             }
             return;

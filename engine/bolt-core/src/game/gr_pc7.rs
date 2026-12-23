@@ -622,6 +622,7 @@ impl Game {
                 self.grpc.omenpath_cards.push((src, zcc, c, czcc));
             }
         }
+        self.w4b5_search_finished(p);
         self.shuffle_library(p);
         true
     }

@@ -150,3 +150,16 @@ Ray Fillet, Wave Warrior	evolve only triggers for a bigger creature, and still c
 Scurry Oak	evolve only triggers for a bigger creature, and still counts one that left
 Combat Celebrant	exerted (or not) as attackers are declared, not as a trigger resolves; exerted, it misses only the exerting player's next untap step
 Arena of Glory	exerted, it misses only the exerting player's next untap step
+# "Whenever an opponent searches their library": every search, and only one that happened. A player who can't
+# search (Stranglehold, Leonin Arbiter unpaid) doesn't, and with "you may search ... then shuffle" doesn't shuffle.
+Archivist of Oghma\ttriggers for every search of an opponent's own library, not for one that couldn't happen
+Wan Shi Tong, Librarian\ttriggers for every search of an opponent's own library, not for one that couldn't happen
+Leonin Arbiter\tunpaid, a "you may search" doesn't shuffle; more searches ask for the {2}
+Stranglehold\ta "you may search" that can't happen doesn't shuffle; more searches are stopped
+Aven Mindcensor\tmore searches are kept to the top four cards
+Opposition Agent\tmore searches are controlled
+Doubling Chant	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Intuition	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Praetor's Grasp	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Remembrance	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
+Transmute Artifact	its search is one Leonin Arbiter, Stranglehold, Aven Mindcensor and Opposition Agent apply to
