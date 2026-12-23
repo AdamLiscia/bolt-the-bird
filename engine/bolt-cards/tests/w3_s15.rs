@@ -308,6 +308,32 @@ fn every_lane_w3_s15_card_is_supported() {
     // Pummeler for Hire: [needs:count] life equal to the greatest power among a subtype: only draws and pumps read the greatest power.
     // Hovel Hurler: [needs:counters][needs:choice] counter-kind choice: the engine picks which kind of counter "Remove a counter" takes.
     // Sozin's Comet: [needs:keyword-trigger] firebending mana: nothing adds mana that lasts until end of combat (an attack trigger's AddMana empties with the step).
+    // Azula, Cunning Usurper: [needs:keyword-trigger][needs:zone-cast] firebending mana: nothing adds mana that lasts until end of combat; and casting cards exiled by a target opponent.
+    // Jeong Jeong, the Deserter: [needs:keyword-trigger][needs:copy] firebending mana: nothing adds mana that lasts until end of combat; and copying your next Lesson spell this turn.
+    // Zuko, Exiled Prince: [needs:keyword-trigger] firebending mana: nothing adds mana that lasts until end of combat.
+    // Sun Warriors: [needs:keyword-trigger] firebending mana: nothing adds mana that lasts until end of combat.
+    // Suki, Courageous Rescuer: [needs:keyword-trigger] "another permanent you control leaves the battlefield" trigger: limited to your turn and once each turn.
+    // Day of Black Sun: [needs:other] "each creature with mana value X or less loses all abilities, then destroy those": the mass destroy can't take abilities first.
+    // Zhao, the Moon Slayer: [needs:counters] a counter-gated "nonbasic lands are Mountains": Blood Moon's flag has no condition.
+    // Katara, Water Tribe's Hope: [needs:cost] waterbend in an activation cost: only ward's cost can be paid by tapping artifacts and creatures.
+    // Katara, Bending Prodigy: [needs:cost] waterbend in an activation cost: only ward's cost can be paid by tapping artifacts and creatures.
+    // Hama, the Bloodbender: [needs:cost][needs:zone-cast] waterbend in a spell's cost: only ward's cost can be paid by tapping artifacts and creatures; and casting the exiled card while you control Hama.
+    // Secret Tunnel: [needs:other] two targets that share a creature type: lp_pd_pair has no such relation.
+    // Joo Dee, One of Many: [needs:choice] "sacrifice an artifact or creature" as an effect: only the "you may" form exists.
+    // Unlucky Cabbage Merchant: [needs:branch] "if you search your library this way": nothing puts the source on the bottom of the library only after the search is made.
+    // Dai Li Indoctrination: [needs:choice] a hand choice limited to nonland permanent cards: ChooseDiscard offers every nonland card.
+    // Earth Rumble Wrestlers: [needs:branch] a "you control a land creature or a land entered this turn" static condition.
+    // Gwenom, Remorseless: [needs:zone-cast][needs:cost] playing from the top of your library until end of turn, paying life for the mana cost.
+    // Arachne, Psionic Weaver: [needs:cost][needs:choice] web-slinging on the card itself; and a card type chosen after looking at an opponent's hand.
+    // Hydro-Man, Fluid Felon: [needs:other] a creature that becomes a land until your next turn.
+    // Parker Luck: [needs:other] two target players who each lose life by the other's revealed card.
+    // Cheering Crowd: [needs:choice][needs:counters] a trigger on each player's first main phase in which that player chooses.
+    // The Spot, Living Portal: [needs:other] exile linked to the source from the battlefield and a graveyard, returned to hands after it goes to the library's bottom.
+    // Rocket-Powered Goblin Glider: [needs:zone-cast][needs:branch] an "if it was cast from your graveyard" condition for an enters trigger.
+    // Alien Symbiosis: [needs:zone-cast] casting from the graveyard by discarding any card: retrace takes a land card only.
+    // Champion of the Clachan: [needs:other] a lord scope that counts changelings: OtherYourSubtype reads printed types, so a changeling you control isn't a Kithkin for it.
+    // Boldwyr Aggressor: [needs:other] a lord scope that counts changelings: OtherYourSubtype reads printed types, so a changeling you control isn't a Giant for it.
+    // Invasion Tactics: [needs:multiplayer] needs 4-player fix: Allies that hit two players in one combat damage step draw one card, not one for each player.
     for name in bolt_cards::scripts::W3_S15_SCRIPTED {
         supported(name);
     }
@@ -577,4 +603,101 @@ fn donatello_grows_for_your_artifacts_only() {
     let m = hand(&mut g, 1, "Mind Stone");
     cast_with(&mut g, m, first);
     assert_eq!(g.power(d), 2, "an opponent's");
+}
+
+#[test]
+fn hard_won_jitte_gives_double_strike_to_the_equipped_creature() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Grizzly Bears");
+    let other = put(&mut g, 0, "Grizzly Bears");
+    let j = put(&mut g, 0, "Hard-Won Jitte");
+    act(&mut g, Action::Activate(j, 0));
+    run(&mut g, pick(vec![Target::Object(bear)]));
+    assert!(g.keywords(bear).has(Keywords::DOUBLE_STRIKE));
+    assert!(!g.keywords(other).has(Keywords::DOUBLE_STRIKE));
+    declare(&mut g, &[bear, other]);
+    to_main2(&mut g, first);
+    assert_eq!(g.players[1].life, 34, "2 + 2 + 2");
+}
+
+#[test]
+fn action_news_crew_channels_for_counters_and_a_card() {
+    let mut g = game2();
+    let a = put(&mut g, 0, "Grizzly Bears");
+    let b = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Action News Crew");
+    let n = hand_len(&g, 0);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(c).zone, Zone::Graveyard);
+    assert_eq!((g.power(a), g.power(b)), (3, 2));
+    assert_eq!(hand_len(&g, 0), n, "one discarded, one drawn");
+    let c = put(&mut g, 0, "Action News Crew");
+    assert!(!can(&g, Action::Activate(c, 0)), "only from hand");
+}
+
+#[test]
+fn utrom_scientists_tap_and_stun_up_to_one_creature() {
+    let mut g = game2();
+    let bear = put(&mut g, 1, "Grizzly Bears");
+    let u = hand(&mut g, 0, "Utrom Scientists");
+    cast_with(&mut g, u, pick(vec![Target::Object(bear)]));
+    assert!(g.obj(bear).tapped);
+    turn_of(&mut g, 4, 1);
+    assert!(g.obj(bear).tapped, "the stun counter went instead");
+    turn_of(&mut g, 6, 1);
+    assert!(!g.obj(bear).tapped);
+    // "Up to one".
+    turn_of(&mut g, 7, 0);
+    let u = hand(&mut g, 0, "Utrom Scientists");
+    cast_with(&mut g, u, no_or_first);
+    assert!(!g.obj(bear).tapped);
+}
+
+#[test]
+fn null_group_has_first_strike_on_your_turn_and_loots_on_attack() {
+    for take in [true, false] {
+        let mut g = game2();
+        let n = put(&mut g, 0, "Null Group Biological Assets");
+        assert!(g.keywords(n).has(Keywords::FIRST_STRIKE));
+        let bolt = hand(&mut g, 0, "Lightning Bolt");
+        let h = hand_len(&g, 0);
+        let lib = g.players[0].library.len();
+        declare(&mut g, &[n]);
+        run(&mut g, |g| {
+            let l = g.legal_actions();
+            let discard = Action::Discard(bolt);
+            if take && l.contains(&discard) {
+                discard
+            } else if take {
+                yes_or_first(g)
+            } else {
+                no_or_first(g)
+            }
+        });
+        assert_eq!(hand_len(&g, 0), h);
+        assert_eq!(g.players[0].library.len(), lib - take as usize);
+        assert_eq!(g.obj(bolt).zone, if take { Zone::Graveyard } else { Zone::Hand });
+        turn_of(&mut g, 4, 1);
+        assert!(!g.keywords(n).has(Keywords::FIRST_STRIKE));
+    }
+}
+
+#[test]
+fn omni_cheese_pizza_draws_then_makes_mana_or_life() {
+    let mut g = game2();
+    let n = hand_len(&g, 0);
+    let p = hand(&mut g, 0, "Omni-Cheese Pizza");
+    cast_with(&mut g, p, first);
+    assert_eq!(hand_len(&g, 0), n + 1);
+    act(&mut g, Action::Activate(p, 1));
+    settle(&mut g);
+    assert_eq!(g.obj(p).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].life, 43);
+    let p = put(&mut g, 0, "Omni-Cheese Pizza");
+    act(&mut g, Action::Activate(p, 0));
+    settle(&mut g);
+    assert_eq!(g.obj(p).zone, Zone::Graveyard);
+    assert_eq!(g.players[0].life, 43);
+    assert_eq!(g.players[0].pool.len(), 1, "one mana");
 }

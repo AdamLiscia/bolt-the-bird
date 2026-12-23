@@ -133,6 +133,50 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever an artifact you control enters, put a +1/+1 counter on Donatello."],
             |d, _| on(d, When::ArtifactYouControlEnters, vec![], vec![Effect::CountersSelf { n: 1 }]),
         ),
+        // ---- batch 3 ----
+        "Hard-Won Jitte" => s(&["Equipped creature has double strike.", "Equip {2}"], |d, _| {
+            attached(d, false, 0, 0, Keywords::DOUBLE_STRIKE);
+            equip(d, "{2}");
+        }),
+        "Action News Crew" => s(
+            &["Channel \u{2014} {6}, Discard this card: Put a +1/+1 counter on each creature you control. Draw a card."],
+            |d, _| {
+                let n = activated(d, "{6}", false, vec![], vec![Effect::CountersAll { who: Who::You, n: 1 }, draw(1)]);
+                d.activated[n].from_hand_discard = true;
+            },
+        ),
+        "Utrom Scientists" => s(
+            &["When this creature enters, tap up to one target creature and put a stun counter on it."],
+            |d, _| {
+                let ability = up_to(vec![CREATURE], vec![Effect::TapAndStun(0)]);
+                d.triggers.push(Trigger { when: When::Enters, ability });
+            },
+        ),
+        "Null Group Biological Assets" => s(
+            &[
+                "During your turn, this creature has first strike.",
+                "Whenever this creature attacks, you may discard a card. If you do, draw a card.",
+            ],
+            |d, _| {
+                static_on(d, Scope::This, true, Keywords::FIRST_STRIKE);
+                on(d, When::Attacks, vec![], vec![Effect::MayDiscardToDraw]);
+            },
+        ),
+        // The mana ability as Chromatic Star's.
+        "Omni-Cheese Pizza" => s(
+            &[
+                "When this artifact enters, draw a card.",
+                "{1}, {T}, Sacrifice this artifact: Add one mana of any color.",
+                "{2}, {T}, Sacrifice this artifact: You gain 3 life.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![draw(1)]);
+                let n = activated(d, "{1}", true, vec![], vec![Effect::AddManaAnyColor]);
+                d.activated[n].sacrifice_self = true;
+                let n = activated(d, "{2}", true, vec![], vec![Effect::GainLife { who: Who::You, n: 3 }]);
+                d.activated[n].sacrifice_self = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -150,4 +194,9 @@ pub const W3_S15_SCRIPTED: &[&str] = &[
     "Improvised Arsenal",
     "Featherbrained Filcher",
     "Donatello, Way with Machines",
+    "Hard-Won Jitte",
+    "Action News Crew",
+    "Utrom Scientists",
+    "Null Group Biological Assets",
+    "Omni-Cheese Pizza",
 ];
