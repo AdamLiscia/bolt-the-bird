@@ -13,6 +13,7 @@
 //!    (`W4cB40Ward`): its controller pays, and it's the one that's countered (CR 702.21a).
 
 use super::w3c_p::NO_PICK;
+use super::w4c_bugs54::W4cB54State;
 use super::*;
 
 /// Lane bugs40's state on [`Game`].
@@ -60,6 +61,11 @@ fn ward_against(kind: &mut StackKind) -> Option<&mut ObjId> {
 fn is_ward(i: &StackItem, x: Option<ObjId>) -> bool {
     let mut kind = i.kind;
     ward_against(&mut kind).is_some_and(|a| x.is_none_or(|x| *a == x))
+}
+
+/// The number `k` of a ward trigger's entry, as its `division` has it.
+fn ward_number(k: usize) -> Vec<u8> {
+    vec![(k & 255) as u8, (k >> 8) as u8]
 }
 
 impl Game {
@@ -168,6 +174,7 @@ impl Game {
     /// `item` starts resolving, with these targets legal.
     pub(super) fn w4cb40_resolving(&mut self, item: &mut StackItem, legal: &[bool]) {
         self.w4cb40_put_back(); // (what was resolving went away with its player)
+        self.w4cb54 = W4cB54State::default();
         self.w4cb40 = W4cB40State {
             wards: std::mem::take(&mut self.w4cb40.wards),
             ..W4cB40State::default()
@@ -181,18 +188,18 @@ impl Game {
         let mut out = std::mem::take(&mut self.w4cb40.out);
         out.sort_by_key(|o| std::cmp::Reverse(o.2)); // so the ones below stay where they were
         for (id, src, below) in out {
-            // Ward triggers about a object that goes away: a copy of the copy, made meanwhile.
+            // Ward triggers made meanwhile: about it (its target was changed, lane bugs54), or about a
+            // copy of it.
+            let about = |w: &W4cB40Ward| w.source == id && (id != src || w.kind == StackKind::Spell);
             let wards = 0..self.w4cb40.wards.len();
-            let wards = wards.filter(|&k| self.w4cb40.wards[k].source == id && id != src);
+            let wards = wards.filter(|&k| about(&self.w4cb40.wards[k]));
             let wards: Vec<_> = wards.map(|k| (k, self.w4cb40_ward_entry(k))).collect();
+            let alone = wards.iter().map(|w| w.0).find(|&k| self.w4cb40.wards[k].alone);
             let spell = |i: &StackItem| i.kind == StackKind::Spell && i.source == id;
             let at = self.items.iter().position(spell);
             match at {
                 Some(n) => self.items[n].kind = StackKind::SpellCopy,
                 None => self.w4cb40_forget(src, StackKind::SpellCopy, below),
-            }
-            if id == src {
-                continue;
             }
             for i in self.items.iter_mut().chain(&mut self.pending_copies) {
                 if i.source == id {
@@ -205,13 +212,24 @@ impl Game {
                 }
                 if let Some(a) = ward_against(&mut t.kind).filter(|a| **a == id) {
                     *a = src;
+                    // The original may have a ward trigger without a number, too.
+                    if let Some(k) = alone.filter(|_| t.division.is_empty()) {
+                        t.division = ward_number(k);
+                    }
                 }
             }
             for (k, n) in wards {
                 let kind = n.map_or(StackKind::SpellCopy, |n| self.items[n].kind);
                 let below = n.map(|n| self.w4cb40_below(src, kind, n));
-                let w = &mut self.w4cb40.wards[k];
-                (w.source, w.kind, w.below) = (src, kind, below);
+                self.w4cb40.wards[k] = W4cB40Ward {
+                    source: src,
+                    kind,
+                    below,
+                    alone: false,
+                };
+            }
+            if id == src {
+                continue;
             }
             if at.is_some() {
                 // Something was made to target it meanwhile.
@@ -297,6 +315,7 @@ impl Game {
 
     /// The target in `slot` of `items[item]` is about to change.
     pub(super) fn w4cb40_changing(&mut self, item: usize, slot: usize) {
+        self.w4cb54_changing(item); // game/w4c_bugs54.rs
         let was = self.w4cb40_target_entry(&self.items[item], slot);
         self.w4cb40.was = Some((item, slot, was));
     }
@@ -375,7 +394,7 @@ impl Game {
         }
         for t in &mut self.triggered[before..] {
             if is_ward(t, Some(x)) {
-                t.division = vec![(k & 255) as u8, (k >> 8) as u8];
+                t.division = ward_number(k);
             }
         }
     }

@@ -634,11 +634,10 @@ impl Game {
             Target::Object(x) => Chosen::Object(x, self.obj(x).zcc),
         };
         if chosen != item.targets[0] {
+            self.w4cb54_changing(i); // game/w4c_bugs54.rs
             self.items[i].targets[0] = chosen;
             self.w4cb26_retargeted_topmost(i, 0); // game/w4c_bugs26.rs
-            let changed = self.items[i].clone();
-            self.w4cb40.placed = Some(i); // game/w4c_bugs40.rs
-            self.ward_check(&changed); // it became the target (CR 702.21a)
+            self.w4cb54_changed(); // it became the target (CR 702.21a)
         }
     }
 

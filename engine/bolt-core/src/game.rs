@@ -27,6 +27,7 @@ mod w4c_bugs;
 mod w4c_bugs26;
 mod w4c_bugs29;
 pub mod w4c_bugs40;
+pub mod w4c_bugs54;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3609,6 +3610,8 @@ pub struct Game {
     pub w3cp: w3c_p::W3cPState,
     /// Push 4 core, lane bugs40: copies of spells as targets (game/w4c_bugs40.rs).
     pub w4cb40: w4c_bugs40::W4cB40State,
+    /// Push 4 core, lane bugs54: targets being changed (game/w4c_bugs54.rs).
+    pub w4cb54: w4c_bugs54::W4cB54State,
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
@@ -4143,6 +4146,7 @@ impl Game {
             lpns: lp_ns::LpNsState::default(),
             w3cp: w3c_p::W3cPState::default(),
             w4cb40: w4c_bugs40::W4cB40State::default(),
+            w4cb54: w4c_bugs54::W4cB54State::default(),
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
@@ -11545,6 +11549,7 @@ impl Game {
                 return;
             }
         }
+        self.w4cb54_changed(); // game/w4c_bugs54.rs
     }
 
     /// Target legality that depends on the stack entry itself: "other" and "mana value at most the
@@ -27117,11 +27122,15 @@ impl Game {
                 };
                 self.w4cb40_changing(item, slot as usize); // game/w4c_bugs40.rs
                 self.items[item].targets[slot as usize] = chosen;
-                self.w4cb26_retargeted(p, item, slot as usize, false); // game/w4c_bugs26.rs
+                if !self.w4cb26_retargeted(p, item, slot as usize, false) {
+                    self.w4cb54_changed(); // game/w4c_bugs54.rs
+                }
             }
             (Decision::TargetToSource { item, source }, Action::Mode(slot)) => {
                 let zcc = self.obj(source).zcc;
+                self.w4cb54_changing(item); // game/w4c_bugs54.rs
                 self.items[item].targets[slot as usize] = Chosen::Object(source, zcc);
+                self.w4cb54_changed();
             }
             (
                 Decision::KeepNonlandOfTypeFor {
@@ -36695,7 +36704,9 @@ impl Game {
                             0 => {}
                             1 => {
                                 let zcc = self.obj(src).zcc;
+                                self.w4cb54_changing(i); // game/w4c_bugs54.rs
                                 self.items[i].targets[slots[0] as usize] = Chosen::Object(src, zcc);
+                                self.w4cb54_changed();
                             }
                             _ => self.ask(item.controller, Decision::TargetToSource { item: i, source: src }),
                         }

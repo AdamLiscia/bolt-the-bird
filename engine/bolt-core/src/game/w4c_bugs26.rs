@@ -212,6 +212,8 @@ impl Game {
             self.w4cb26_record(item, slot, n);
             if more {
                 self.ask_new_target(p, item, slot + 1);
+            } else {
+                self.w4cb54_changed(); // game/w4c_bugs54.rs
             }
         }
         if self.decision.is_none() {

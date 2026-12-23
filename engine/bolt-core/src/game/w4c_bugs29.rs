@@ -31,7 +31,7 @@ impl Game {
 
     /// Whether `item` targets an ability with `slot` (or a copy of a spell, lane bugs40: what its object
     /// is isn't targeted either).
-    fn w4cb29_ability_slot(&self, item: &StackItem, slot: usize) -> bool {
+    pub(super) fn w4cb29_ability_slot(&self, item: &StackItem, slot: usize) -> bool {
         let f = self.ability_of(item).targets.get(slot);
         match item.targets.get(slot) {
             Some(&Chosen::Object(x, _)) => {

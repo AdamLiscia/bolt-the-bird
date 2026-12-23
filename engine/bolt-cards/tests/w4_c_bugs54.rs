@@ -714,3 +714,25 @@ fn spellskite_under_kira() {
         }
     }
 }
+
+/// Both have a ward trigger: the original for the creature it was cast at, its copy for the one it was
+/// turned on. Each is about its own.
+#[test]
+fn a_copy_turned_on_a_warded_creature() {
+    for n in [2, 4] {
+        for paid in [vec![], vec![FROGS], vec![MAHA], vec![FROGS, MAHA]] {
+            let mut g = multi(n);
+            let q = far(&g);
+            let (frogs, maha) = (put(&mut g, q, FROGS), put(&mut g, q, MAHA));
+            hand(&mut g, 0, "Plains");
+            let bolt = bolt_at(&mut g, aim(maha));
+            twincast(&mut g, 0, bolt, seat(q));
+            cast_at_one(&mut g, 0, "Bolt Bend", bolt, true);
+            let asked = retarget_and_pay(&mut g, &[frogs], &paid);
+            assert_eq!(asked, [FROGS, MAHA], "{n} seats, {paid:?}");
+            let hit = [frogs, maha].map(|c| g.obj(c).damage == 3);
+            assert_eq!(hit, [FROGS, MAHA].map(|c| paid.contains(&c)), "{paid:?}");
+            assert_eq!(life(&g)[q], 40);
+        }
+    }
+}
