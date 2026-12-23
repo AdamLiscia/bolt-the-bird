@@ -80,6 +80,8 @@ pub enum W4cP4Match {
     AnyOf(&'static [W4cP4Match]),
     /// Shares a card type with the permanent `W4cRevealEffect::PutOnBottomNotingTypes` moved.
     SharesCardTypeWithBottomed,
+    /// A card with doctor's companion (CR 702.124m).
+    DoctorsCompanion,
 }
 
 /// Whose library.
@@ -281,6 +283,9 @@ pub struct W4cP4Ext {
     pub enters_with_x_loyalty: bool,
     /// "X can't be greater than the number of players in the game." (Open the Way)
     pub x_at_most_players: bool,
+    /// The card has "Doctor's companion": set from its text for every card, scripted or not. It turns no
+    /// hook on.
+    pub doctors_companion: bool,
 }
 
 /// A look in progress.
@@ -414,6 +419,7 @@ impl Game {
             W4cP4Match::All(ms) => ms.iter().all(|&m| self.w4p4_matches(item, c, m)),
             W4cP4Match::AnyOf(ms) => ms.iter().any(|&m| self.w4p4_matches(item, c, m)),
             W4cP4Match::SharesCardTypeWithBottomed => self.w4c_reveal_shares_card_type(c),
+            W4cP4Match::DoctorsCompanion => d.mana_ext.w4c_p4.doctors_companion,
         }
     }
 
@@ -1168,7 +1174,9 @@ impl Game {
     pub(super) fn w4p4_note_def(&mut self, def: usize) {
         let hits = |e: &Effect| matches!(e, Effect::LaneW4cP4(W4cP4Effect::WheneverYoursHitThisTurn { .. }));
         let needs = |d: &crate::card::CardDef| {
-            d.mana_ext.w4c_p4 != W4cP4Ext::default()
+            let ext = &d.mana_ext.w4c_p4;
+            ext.enters_with_x_loyalty
+                || ext.x_at_most_players
                 || d.loyalty_abilities.iter().any(|a| a.1.effects.iter().any(hits))
                 || d.triggers.iter().any(|t| {
                     matches!(

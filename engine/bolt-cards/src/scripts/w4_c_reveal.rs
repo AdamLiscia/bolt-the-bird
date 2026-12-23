@@ -164,6 +164,62 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{X}", true, vec![], vec![top]);
             },
         ),
+        "Yuna's Whistle" => s(
+            &["Reveal cards from the top of your library until you reveal a creature card. Put that card into your hand and the rest on the bottom of your library in a random order. When you reveal a creature card this way, put X +1/+1 counters on target creature you control, where X is the mana value of that card."],
+            |d, _| {
+                let dig = look!(How::Reveal, From::Until(M::Creature, N::Fixed(1)), [Take::new(Many::All, M::Creature, To::Hand)], Rest::BottomRandom);
+                spell(d, vec![], vec![dig, reveal(Reveal::WhenFoundItsManaValue { trigger: 0 })]);
+                let counters = W3cAEffect::Run(W3cACount::Amount, Do::Counters(On::Slot(0))).effect();
+                on(d, When::Never, vec![YOUR_CREATURE], vec![counters]);
+            },
+        ),
+        "An Unearthly Child" => s(
+            &["I, II, III — Reveal cards from the top of your library until you reveal a Doctor card, a card with doctor's companion, or a Vehicle card. Put that card into your hand and the rest on the bottom of your library in a random order."],
+            |d, _| {
+                const FOUND: M = M::AnyOf(&[M::Subtype("Doctor"), M::DoctorsCompanion, M::Subtype("Vehicle")]);
+                let dig = look!(How::Reveal, From::Until(FOUND, N::Fixed(1)), [Take::new(Many::All, FOUND, To::Hand)], Rest::BottomRandom);
+                for n in 1..=3 {
+                    chapter(d, n, Ability::new(vec![], vec![dig]));
+                }
+            },
+        ),
+        "Old Stickfingers" => s(
+            &[
+                "When you cast this spell, reveal cards from the top of your library until you reveal X creature cards. Put all creature cards revealed this way into your graveyard, then put the rest on the bottom of your library in a random order.",
+                "Old Stickfingers's power and toughness are each equal to the number of creature cards in your graveyard.",
+            ],
+            |d, _| {
+                on(d, When::YouCastThis, vec![], vec![reveal(Reveal::XCreaturesToGraveyard)]);
+                let creatures = W3cACount::Cards(W::You, What::CREATURE);
+                d.subsystems.w3c_a.cda = Some((Some(creatures), Some(creatures)));
+            },
+        ),
+        "Kruphix's Insight" => s(
+            &["Reveal the top six cards of your library. Put up to three enchantment cards from among them into your hand and the rest of the revealed cards into your graveyard."],
+            |d, _| {
+                let six = look!(How::Reveal, From::Top(N::Fixed(6)), [Take::new(Many::UpTo(3), M::Enchantment, To::Hand)], Rest::Graveyard);
+                spell(d, vec![], vec![six]);
+            },
+        ),
+        "Treasure Hunt" => s(
+            &["Reveal cards from the top of your library until you reveal a nonland card, then put all cards revealed this way into your hand."],
+            |d, _| {
+                let dig = look!(How::Reveal, From::Until(M::Not(&M::Land), N::Fixed(1)), [Take::new(Many::All, M::Any, To::Hand)], Rest::Stay);
+                spell(d, vec![], vec![dig]);
+            },
+        ),
+        "Tazri, Beacon of Unity" => s(
+            &[
+                "This spell costs {1} less to cast for each creature in your party.",
+                "{2/U}{2/B}{2/R}{2/G}: Look at the top six cards of your library. You may reveal up to two Cleric, Rogue, Warrior, Wizard, and/or Ally cards from among them and put them into your hand. Put the rest on the bottom of your library in a random order.",
+            ],
+            |d, _| {
+                d.reduction = Some(Reduction::LpPdPerPartyMember);
+                const PARTY: M = M::AnyOf(&[M::Subtype("Cleric"), M::Subtype("Rogue"), M::Subtype("Warrior"), M::Subtype("Wizard"), M::Subtype("Ally")]);
+                let six = look!(How::Look, From::Top(N::Fixed(6)), [Take::new(Many::UpTo(2), PARTY, To::Hand)], Rest::BottomRandom);
+                activated(d, "{2/U}{2/B}{2/R}{2/G}", false, vec![], vec![six]);
+            },
+        ),
         _ => None,
     }
 }
@@ -180,4 +236,10 @@ pub const W4_C_REVEAL_SCRIPTED: &[&str] = &[
     "Muxus, Goblin Grandee",
     "Thranduil, Sindarin Liege // Silvan Rally",
     "Heroes' Podium",
+    "Yuna's Whistle",
+    "An Unearthly Child",
+    "Old Stickfingers",
+    "Kruphix's Insight",
+    "Treasure Hunt",
+    "Tazri, Beacon of Unity",
 ];

@@ -43,6 +43,15 @@ pub enum W4cRevealEffect {
     ItGainsReturnAtYourEndStep { trigger: usize },
     /// Return the triggering object to its owner's hand, if it's still that object.
     ReturnItToHand,
+    /// "When you cast this spell, reveal cards from the top of your library until you reveal X creature
+    /// cards. Put all creature cards revealed this way into your graveyard, then put the rest on the
+    /// bottom of your library in a random order": the X the spell was cast with, even if it has left
+    /// the stack since (CR 608.2h).
+    XCreaturesToGraveyard,
+    /// "When you reveal [a card] this way, ...": if the look just before took a card, the source's
+    /// trigger of this index (written with `When::Never`), its amount that card's mana value
+    /// (CR 603.12).
+    WhenFoundItsManaValue { trigger: usize },
 }
 
 /// A permanent with a granted end-step trigger: it and its zone-change count, then the source and the
@@ -133,6 +142,35 @@ impl Game {
             W4cRevealEffect::ReturnItToHand => {
                 if let Some(c) = self.w4c_reveal_it(item) {
                     self.move_to(c, Zone::Hand);
+                }
+            }
+            W4cRevealEffect::XCreaturesToGraveyard => {
+                let mut casts = self.cast_snapshots.iter().rev();
+                let mut left = casts.find(|s| s.source == item.source).map_or(0, |s| s.x);
+                let (mut creatures, mut rest) = (Vec::new(), Vec::new());
+                for &c in self.players[p].library.iter().rev() {
+                    if left == 0 {
+                        break;
+                    }
+                    if self.def_of(c).types.creature {
+                        left -= 1;
+                        creatures.push(c);
+                    } else {
+                        rest.push(c);
+                    }
+                }
+                for c in creatures {
+                    self.move_to(c, Zone::Graveyard);
+                }
+                self.put_among_rest(p, rest, false);
+            }
+            W4cRevealEffect::WhenFoundItsManaValue { trigger } => {
+                if let Some(&c) = self.w4p4_last_taken().first() {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(trigger),
+                        amount: self.def_of(c).cost.mana_value() as i32,
+                        ..Game::casting(item.source, p)
+                    });
                 }
             }
         }

@@ -557,7 +557,8 @@ fn chaos_mutation_with_no_targets_or_changed_controllers() {
     assert_eq!(count(&g, &t, Zone::Library), 4);
     assert_eq!(zone(&g, c), Zone::Graveyard);
 
-    // Now both are one player's: neither is a legal target (CR 608.2b).
+    // Now both are one player's: neither is a legal target. That's our reading of CR 608.2b; no ruling
+    // found.
     let mut h = g.clone();
     let c = hand(&mut h, 0, "Chaos Mutation");
     cast_at(&mut h, c, &[a, b]);
@@ -869,6 +870,160 @@ fn heroes_podium_counts_other_legends_and_looks_for_one() {
     assert_eq!(bottom(&g, 0, 3), sorted(&[t[0], t[1], t[3]]));
     assert_eq!(g.players[0].library.last(), Some(&t[4]));
     assert!(g.obj(p).tapped);
+}
+
+// ---- the second round ----
+
+#[test]
+fn yunas_whistle_finds_a_creature_and_then_targets() {
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Bear Cub");
+    let theirs = put(&mut g, 1, "Bear Cub");
+    let t = top(&mut g, 0, &["Murder", "Forest", "Krenko, Mob Boss"]);
+    let y = hand(&mut g, 0, "Yuna's Whistle");
+    act(&mut g, Action::Cast(y));
+    assert!(
+        !matches!(g.pending, Pending::ChooseTarget(_)),
+        "the spell has no target"
+    );
+    run(&mut g, |g| {
+        assert_eq!(zone(g, t[2]), Zone::Hand, "found before the target is chosen");
+        assert!(!object_targets(g).contains(&theirs));
+        pick(vec![obj(bear)])(g)
+    });
+    assert_eq!(g.obj(bear).counters, 4, "Krenko's mana value");
+    assert_eq!(bottom(&g, 0, 2), sorted(&t[..2]));
+    // Without a creature card there's no second part.
+    let mut g = game2();
+    let bear = put(&mut g, 0, "Bear Cub");
+    let y = hand(&mut g, 0, "Yuna's Whistle");
+    cast_with(&mut g, y, first);
+    assert_eq!(g.obj(bear).counters, 0);
+}
+
+#[test]
+fn an_unearthly_child_finds_doctors_companions_and_vehicles() {
+    // Yasmin Khan is a card with doctor's companion.
+    for found in ["Yasmin Khan", "Smuggler's Copter", "The Tenth Doctor"] {
+        let mut g = game2();
+        let t = top(&mut g, 0, &["Murder", "Bear Cub", found, "Forest"]);
+        let c = hand(&mut g, 0, "An Unearthly Child");
+        cast_with(&mut g, c, first);
+        assert_eq!(zone(&g, t[2]), Zone::Hand, "{found}");
+        assert_eq!(bottom(&g, 0, 2), sorted(&t[..2]), "{found}");
+        assert_eq!(zone(&g, t[3]), Zone::Library);
+        // Chapter II, after the next draw (the Forest).
+        let u = top(&mut g, 0, &["Forest", "Shock", "Yasmin Khan"]);
+        turn_of(&mut g, 5, 0);
+        settle(&mut g);
+        assert_eq!(zone(&g, u[2]), Zone::Hand, "{found}");
+        assert_eq!(zone(&g, u[1]), Zone::Library, "{found}");
+    }
+}
+
+#[test]
+fn old_stickfingers_bins_x_creatures_as_its_cast() {
+    let mut g = game2();
+    let t = top(
+        &mut g,
+        0,
+        &["Bear Cub", "Murder", "Swab Goblin", "Shock", "Elvish Warrior"],
+    );
+    graveyard(&mut g, 1, "Bear Cub");
+    let o = hand(&mut g, 0, "Old Stickfingers");
+    act(&mut g, Action::CastX(o, 2));
+    settle(&mut g);
+    assert_eq!(count(&g, &[t[0], t[2]], Zone::Graveyard), 2);
+    assert_eq!(g.players[0].library[0], t[1]);
+    assert_eq!(count(&g, &t[3..], Zone::Library), 2, "no more than X");
+    assert_eq!((g.power(o), g.toughness(o)), (2, 2), "yours only");
+}
+
+#[test]
+fn old_stickfingers_remembers_x_once_countered() {
+    let mut g = game2();
+    let t = top(&mut g, 0, &["Bear Cub", "Murder", "Swab Goblin"]);
+    let o = hand(&mut g, 0, "Old Stickfingers");
+    let c = hand(&mut g, 0, "Counterspell");
+    act(&mut g, Action::CastX(o, 1));
+    cast_at(&mut g, c, &[o]);
+    settle(&mut g);
+    assert_eq!(zone(&g, o), Zone::Graveyard);
+    assert_eq!(zone(&g, t[0]), Zone::Graveyard);
+    assert_eq!(count(&g, &t[1..], Zone::Library), 2);
+}
+
+#[test]
+fn kruphixs_insight_takes_up_to_three_enchantments() {
+    let mut g = game2();
+    let t = top(
+        &mut g,
+        0,
+        &[
+            "Bitterblossom",
+            "Pacifism",
+            "Murder",
+            "Rancor",
+            "Shifting Shadow",
+            "Forest",
+            "Ethereal Armor",
+        ],
+    );
+    let k = hand(&mut g, 0, "Kruphix's Insight");
+    cast_with(
+        &mut g,
+        k,
+        names(&["Pacifism", "Rancor", "Bitterblossom", "Shifting Shadow"]),
+    );
+    assert_eq!(count(&g, &[t[0], t[1], t[3]], Zone::Hand), 3);
+    assert_eq!(count(&g, &[t[2], t[4], t[5]], Zone::Graveyard), 3);
+    assert_eq!(zone(&g, t[6]), Zone::Library);
+}
+
+#[test]
+fn treasure_hunt_takes_the_lands_and_the_nonland() {
+    let mut g = game2();
+    let t = top(&mut g, 0, &["Forest", "Island", "Murder", "Swamp"]);
+    let h = hand(&mut g, 0, "Treasure Hunt");
+    cast_with(&mut g, h, first);
+    assert_eq!(count(&g, &t[..3], Zone::Hand), 3);
+    assert_eq!(zone(&g, t[3]), Zone::Library);
+}
+
+#[test]
+fn tazri_costs_less_for_a_party_and_finds_two_members() {
+    let mut g = game2();
+    put(&mut g, 0, "Elvish Warrior");
+    put(&mut g, 0, "Soul Warden"); // a Cleric
+    let z = hand(&mut g, 0, "Tazri, Beacon of Unity");
+    cast_with(&mut g, z, first);
+    assert_eq!(lands_tapped(&g, 0), 3, "{{4}}{{W}} less {{2}}");
+    let t = top(
+        &mut g,
+        0,
+        &[
+            "Murder",
+            "Soul Warden",
+            "Bear Cub",
+            "Elvish Warrior",
+            "Soul Warden",
+            "Forest",
+            "Soul Warden",
+        ],
+    );
+    activate(&mut g, z, 0);
+    let mut offers = Vec::new();
+    run(&mut g, |g| {
+        if offers.is_empty() {
+            offers = offered(g);
+        }
+        names(&["Elvish Warrior", "Soul Warden"])(g)
+    });
+    assert_eq!(sorted(&offers), sorted(&[t[1], t[3], t[4]]));
+    assert_eq!(count(&g, &t, Zone::Hand), 2);
+    assert_eq!(zone(&g, t[3]), Zone::Hand);
+    assert_eq!(zone(&g, t[6]), Zone::Library);
+    assert_eq!(lands_tapped(&g, 0), 7, "one land for each of the four symbols");
 }
 
 // ---- other cards ----
