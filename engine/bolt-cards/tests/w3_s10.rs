@@ -580,3 +580,125 @@ fn jet_burns_for_your_creatures_and_leaves_counters() {
     run(&mut g, only(vec![obj(a), obj(b)]));
     assert_eq!((pt(&g, a), pt(&g, b)), ((3, 3), (2, 2)));
 }
+
+#[test]
+fn compassionate_healer_gains_as_it_becomes_tapped() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Compassionate Healer");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    attack_with(&mut g, &[b]);
+    assert_eq!(life(&g), vec![40, 38], "another creature tapping: nothing");
+    turn_of(&mut g, 5, 0);
+    declare(&mut g, &[h]);
+    let mut scried = false;
+    run(&mut g, |g| {
+        scried |= matches!(g.decision, Some(Decision::Scry { .. }));
+        first(g)
+    });
+    assert_eq!(life(&g)[0], 41);
+    assert!(scried);
+}
+
+#[test]
+fn sandbenders_storm_destroys_the_big_or_earthbends() {
+    let mut g = game_with(2, 9);
+    let small = put(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Sandbenders' Storm");
+    assert!(!g.legal_actions().contains(&Action::CastModal(c, 0)), "power 2");
+    let big = put(&mut g, 1, "Alpine Grizzly");
+    act(&mut g, Action::CastModal(c, 0));
+    assert_eq!(object_targets(&g), vec![big]);
+    settle(&mut g);
+    assert_eq!(
+        (g.obj(big).zone, g.obj(small).zone),
+        (Zone::Graveyard, Zone::Battlefield)
+    );
+    let c = hand(&mut g, 0, "Sandbenders' Storm");
+    let f = named(&g, 0, "Forest")[0];
+    act(&mut g, Action::CastModal(c, 1));
+    run(&mut g, only(vec![obj(f)]));
+    assert_eq!(pt(&g, f), (3, 3));
+    let k = hand(&mut g, 0, "Swords to Plowshares");
+    cast_with(&mut g, k, only(vec![obj(f)]));
+    assert_eq!(g.obj(f).zone, Zone::Battlefield, "exiled, then returned");
+    assert!(g.obj(f).tapped && !g.types_of(f).creature);
+}
+
+#[test]
+fn iguana_parrot_has_prowess() {
+    let mut g = game2();
+    let p = put(&mut g, 0, "Iguana Parrot");
+    let b = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, b, first);
+    assert_eq!(pt(&g, p), (2, 2), "a creature spell");
+    let o = hand(&mut g, 0, "Opt");
+    cast_with(&mut g, o, first);
+    assert_eq!(pt(&g, p), (3, 3));
+    assert!(g.keywords(p).has(Keywords::FLYING) && g.keywords(p).has(Keywords::VIGILANCE));
+}
+
+#[test]
+fn azula_always_lies_does_either_or_both() {
+    for mode in 0..3u8 {
+        let mut g = game2();
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs = put(&mut g, 1, "Llanowar Elves");
+        let c = hand(&mut g, 0, "Azula Always Lies");
+        act(&mut g, Action::CastModal(c, mode));
+        if mode != 1 {
+            act(&mut g, Action::Target(obj(theirs)));
+        }
+        if mode != 0 {
+            assert_eq!(
+                object_targets(&g).len(),
+                2,
+                "the same creature may be chosen twice"
+            );
+            act(&mut g, Action::Target(obj(mine)));
+        }
+        settle(&mut g);
+        let dead = g.obj(theirs).zone == Zone::Graveyard;
+        assert_eq!(
+            (dead, pt(&g, mine)),
+            (mode != 1, if mode == 0 { (2, 2) } else { (3, 3) })
+        );
+    }
+}
+
+#[test]
+fn hog_monkey_grows_once_and_gives_menace_at_combat() {
+    let mut g = game2();
+    let h = put(&mut g, 0, "Hog-Monkey");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    act(&mut g, Action::Activate(h, 0));
+    settle(&mut g);
+    assert_eq!(pt(&g, h), (5, 4));
+    assert!(!g.legal_actions().contains(&Action::Activate(h, 0)), "exhausted");
+    while !matches!(g.pending, Pending::ChooseTarget(_)) {
+        step(&mut g);
+    }
+    assert_eq!(
+        (g.step, object_targets(&g)),
+        (Step::BeginCombat, vec![h]),
+        "only with a +1/+1 counter"
+    );
+    settle(&mut g);
+    assert!(g.keywords(h).has(Keywords::MENACE) && !g.keywords(b).has(Keywords::MENACE));
+}
+
+#[test]
+fn deserters_disciple_makes_a_small_creature_unblockable() {
+    let mut g = game2();
+    let d = put(&mut g, 0, "Deserter's Disciple");
+    let b = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Colossal Dreadmaw");
+    put(&mut g, 1, "Llanowar Elves");
+    act(&mut g, Action::Activate(d, 0));
+    assert_eq!(
+        object_targets(&g),
+        vec![b],
+        "not itself, not power 6, not an opponent's"
+    );
+    settle(&mut g);
+    assert!(g.keywords(b).has(Keywords::UNBLOCKABLE) && g.obj(d).tapped);
+}

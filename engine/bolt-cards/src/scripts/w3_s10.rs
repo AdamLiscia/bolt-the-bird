@@ -174,6 +174,67 @@ pub fn script(name: &str) -> Option<Script> {
                 d.triggers.push(Trigger { when: When::Dies, ability: up_to(vec![CREATURE; 2], grow) });
             },
         ),
+        "Compassionate Healer" => s(&["Whenever this creature becomes tapped, you gain 1 life and scry 1."], |d, _| {
+            let effects = vec![Effect::GainLife { who: Who::You, n: 1 }, Effect::Scry { n: 1 }];
+            on(d, When::BecomesTapped, vec![], effects);
+        }),
+        "Sandbenders' Storm" => s(
+            &["Choose one —", "• Destroy target creature with power 4 or greater.", "• Earthbend 3."],
+            |d, _| {
+                let big = Filter { creature_min_power: Some(4), ..CREATURE };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![big], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![YOUR_LAND], vec![earth(LpPaEffect::Earthbend { slot: 0, n: 3 })]),
+                    ],
+                );
+                earthbend_return(d);
+            },
+        ),
+        "Iguana Parrot" => s(&["Prowess"], |d, _| {
+            on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+        }),
+        "Azula Always Lies" => s(
+            &[
+                "Choose one or both —",
+                "• Target creature gets -1/-1 until end of turn.",
+                "• Put a +1/+1 counter on target creature.",
+            ],
+            |d, _| {
+                // Two "target creature"s: the second filter differs (any mana value), so one creature
+                // may be both (CR 115.3).
+                let second = Filter { min_mana_value: Some(0), ..CREATURE };
+                let shrink = Effect::Pump { slot: 0, power: -1, toughness: -1 };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![CREATURE], vec![shrink]),
+                        Ability::new(vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]),
+                        Ability::new(vec![CREATURE, second], vec![shrink, Effect::Counters { slot: 1, n: 1 }]),
+                    ],
+                );
+            },
+        ),
+        "Hog-Monkey" => s(
+            &[
+                "At the beginning of combat on your turn, target creature you control with a +1/+1 counter on it gains menace until end of turn.",
+                "Exhaust — {5}: Put two +1/+1 counters on this creature.",
+            ],
+            |d, _| {
+                let grown = Filter { plus_counter: true, ..YOUR_CREATURE };
+                on(d, When::BeginCombatYourTurn, vec![grown], vec![Effect::Grant { slot: 0, keywords: Keywords::MENACE }]);
+                let n = activated(d, "{5}", false, vec![], vec![Effect::CountersSelf { n: 2 }]);
+                d.activated[n].exhaust = true;
+            },
+        ),
+        "Deserter's Disciple" => s(
+            &["{T}: Another target creature you control with power 2 or less can't be blocked this turn."],
+            |d, _| {
+                let small = Filter { other: true, creature_max_power: Some(2), ..YOUR_CREATURE };
+                activated(d, "", true, vec![small], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
+            },
+        ),
         _ => None,
     }
 }
@@ -195,4 +256,10 @@ pub const W3_S10_SCRIPTED: &[&str] = &[
     "Northern Air Temple",
     "Rockalanche",
     "Jet, Freedom Fighter",
+    "Compassionate Healer",
+    "Sandbenders' Storm",
+    "Iguana Parrot",
+    "Azula Always Lies",
+    "Hog-Monkey",
+    "Deserter's Disciple",
 ];
