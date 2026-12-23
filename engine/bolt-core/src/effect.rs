@@ -4159,6 +4159,14 @@ pub enum Effect {
     },
     /// Push 4 core, lane ASL: putting cards onto the battlefield (game/w4c_asl.rs).
     LaneW4cAsl(crate::game::w4c_asl::W4cAslEffect),
+    /// Push 4 core, dmgmod: damage changes with a duration, and Felothar's discard
+    /// (game/w4c_dmgmod.rs).
+    LaneW4cDmgmod(crate::game::w4c_dmgmod::W4cDmgmodEffect),
+    /// Push 4 core, dmgtrig: what its damage triggers do, and "if a creature is dealt damage this way"
+    /// (game/w4c_dmgtrig.rs).
+    LaneW4cDmgtrig(crate::game::w4c_dmgtrig::W4cDmgtrigEffect),
+    /// Push 4 core, dmgtrig2: excess damage, and what its triggers do (game/w4c_dmgtrig2.rs).
+    LaneW4cDmgtrig2(crate::game::w4c_dmgtrig2::W4cDmgtrig2Effect),
     /// Push 3 core, lane K's effects (bug fixes): game/w3c_k.rs.
     LaneW3cK(W3cKEffect),
     /// Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"):
@@ -6609,6 +6617,12 @@ pub enum W4cAslWhen {
     /// An Aura's or Equipment's grant "Whenever this creature deals combat damage to a player" on the
     /// creature it's attached to, controlled by that creature's controller (Combat Research).
     AttachedDealsCombatDamageToPlayer,
+    /// Push 4 core, dmgtrig: a creature deals or is dealt damage, combat or not, once for each damage
+    /// event, with the amount (game/w4c_dmgtrig.rs).
+    LaneW4cDmgtrig(crate::game::w4c_dmgtrig::DmgTrig),
+    /// Push 4 core, dmgtrig2: combat damage by goaded, skulking or equipped creatures, or to an owner
+    /// (game/w4c_dmgtrig2.rs).
+    LaneW4cDmgtrig2(crate::game::w4c_dmgtrig2::W4cDmgtrig2When),
     /// Push 3 core, lane K: "Whenever a player sacrifices a permanent" (Mayhem Devil, Carmen,
     /// Cruel Skymarcher), the source itself included: it looks back in time (CR 603.10a), so its
     /// own sacrifice triggers it (game/w3c_k.rs).
