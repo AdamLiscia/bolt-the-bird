@@ -14336,7 +14336,7 @@ impl Game {
                 let o = self.obj_mut(land);
                 o.kind_counters = (o.kind_counters - 1).max(0); // Tendo Ice Bridge
             } else if self.def_of(land).mana_ext.colored_gives_opponent_life {
-                for q in self.opponents(p) {
+                for q in self.apnap_opponents(p) {
                     self.gain_life(q, 1); // Grove of the Burnwillows: each opponent
                 }
             } else {
@@ -14656,7 +14656,7 @@ impl Game {
             o.kind_counters = (o.kind_counters - 1).max(0); // Tendo Ice Bridge
         }
         if self.def_of(id).mana_ext.colored_gives_opponent_life && c != 5 {
-            for q in self.opponents(p) {
+            for q in self.apnap_opponents(p) {
                 self.gain_life(q, 1);
             }
         }
@@ -28904,7 +28904,7 @@ impl Game {
         };
         match who {
             Who::You => vec![item.controller],
-            Who::EachOpponent => self.opponents(item.controller).collect(),
+            Who::EachOpponent => self.apnap_opponents(item.controller).collect(),
             Who::TargetPlayer(n) | Who::ControllerOf(n) => slot_player(n).into_iter().collect(),
             // CR 800.4j: no active player once they've left during their turn (bugs-2p's APNAP
             // "each player" scripts start with `ActivePlayer`, lane MC's turn now goes on).
@@ -28956,7 +28956,10 @@ impl Game {
                         Some(&Chosen::Object(id, _)) => vec![Target::Object(id)],
                         None => vec![],
                     },
-                    Recipient::EachOpponent => self.opponents(item.controller).map(Target::Player).collect(),
+                    Recipient::EachOpponent => self
+                        .apnap_opponents(item.controller)
+                        .map(Target::Player)
+                        .collect(),
                     Recipient::OpponentThatPlayer => self
                         .mppd_that_players(item)
                         .into_iter()
@@ -28964,10 +28967,7 @@ impl Game {
                         .collect(),
                     Recipient::Seat(q) => vec![Target::Player(q as PlayerId)],
                     Recipient::You => vec![Target::Player(item.controller)],
-                    Recipient::EachPlayer => std::iter::once(item.controller)
-                        .chain(self.opponents(item.controller))
-                        .map(Target::Player)
-                        .collect(),
+                    Recipient::EachPlayer => self.apnap().map(Target::Player).collect(),
                     Recipient::EachCreatureAndPlaneswalker => self
                         .battlefield
                         .iter()
@@ -28981,11 +28981,7 @@ impl Game {
                         .copied()
                         .filter(|&id| self.types_of(id).creature && self.keywords(id).has(Keywords::FLYING))
                         .map(Target::Object)
-                        .chain(
-                            std::iter::once(item.controller)
-                                .chain(self.opponents(item.controller))
-                                .map(Target::Player),
-                        )
+                        .chain(self.apnap().map(Target::Player))
                         .collect(),
                     Recipient::EachCreature { without_flying } => self
                         .battlefield
@@ -29550,7 +29546,7 @@ impl Game {
                 });
                 if exiled_creature {
                     // Soul-Shackled Zombie: each opponent loses n life and you gain n life.
-                    for opp in self.opponents(item.controller) {
+                    for opp in self.apnap_opponents(item.controller) {
                         self.lose_life(opp, n);
                     }
                     self.gain_life(item.controller, n);
@@ -30661,7 +30657,7 @@ impl Game {
                 }
             }
             Effect::LifeBecomesCreatureCount => {
-                for q in std::iter::once(item.controller).chain(self.opponents(item.controller)) {
+                for q in self.apnap() {
                     let n = self.creatures(q).count() as i32;
                     let life = self.players[q].life;
                     if n > life {
@@ -31043,7 +31039,7 @@ impl Game {
                     }
                 } else if power >= 7 {
                     // Each opponent and each creature and planeswalker they control.
-                    for q in self.opponents(item.controller) {
+                    for q in self.apnap_opponents(item.controller) {
                         self.deal_damage(src, Target::Player(q), 4);
                         let theirs: Vec<ObjId> = self
                             .permanents(q)
@@ -32536,7 +32532,7 @@ impl Game {
                 }
             }
             Effect::EachPlayerMayDrawGainOne => {
-                let p = item.controller;
+                let p = self.apnap().next().unwrap_or(item.controller); // CR 101.4
                 let next = self.chain_begin(p);
                 self.ask(p, Decision::MayDrawGainOne { next });
             }
@@ -33183,7 +33179,7 @@ impl Game {
                 self.draws_with_dredge(vec![(item.controller, item.x as u32)], false);
             }
             Effect::EachPlayerDrawsX => {
-                for p in std::iter::once(item.controller).chain(self.opponents(item.controller)) {
+                for p in self.apnap() {
                     for _ in 0..item.x {
                         self.draw(p);
                     }
@@ -33565,8 +33561,7 @@ impl Game {
             }
             Effect::EachPlayerDrawsDamageDealtToSourceThisTurn => {
                 let (turn, by) = self.obj(src).damage_by;
-                let you = item.controller;
-                for p in std::iter::once(you).chain(self.opponents(you)) {
+                for p in self.apnap() {
                     let n = if turn == self.turn { by[p].max(0) } else { 0 };
                     for _ in 0..n {
                         self.draw(p);
@@ -33681,13 +33676,12 @@ impl Game {
                 }
             }
             Effect::EachPlayerDiscardsHandThenDraws(n) => {
-                let you = item.controller;
-                for q in std::iter::once(you).chain(self.opponents(you)) {
+                for q in self.apnap() {
                     for c in self.players[q].hand.clone() {
                         self.move_to(c, Zone::Graveyard);
                     }
                 }
-                for q in std::iter::once(you).chain(self.opponents(you)) {
+                for q in self.apnap() {
                     for _ in 0..n {
                         self.draw(q);
                     }
@@ -33724,9 +33718,10 @@ impl Game {
             Effect::EachCreatureDealsDamageToItsController(n) => self.each_creature_damages_its_controller(n),
             Effect::EachPlayerReturnsCreatureCard => {
                 let n = self.live_players() as u8;
-                self.exhume(item.controller, Vec::new(), n)
+                let first = self.apnap().next().unwrap_or(item.controller); // CR 101.4
+                self.exhume(first, Vec::new(), n)
             }
-            Effect::LivingDeath => self.living_death(item.controller),
+            Effect::LivingDeath => self.living_death(self.active),
             Effect::DrawPerYourAuraAttachedToCreature => {
                 let n = self.your_auras_on_creatures(item.controller) as u32;
                 self.draws_with_dredge(vec![(item.controller, n)], false);
@@ -33902,23 +33897,32 @@ impl Game {
                 let x = item.x;
                 let n = x as i32;
                 let queued = [
-                    Effect::LoseLife { who: Who::You, n },
                     Effect::LoseLife {
-                        who: Who::EachOpponent,
+                        who: Who::ActivePlayer,
                         n,
                     },
-                    Effect::Discard { who: Who::You, n: x },
+                    Effect::LoseLife {
+                        who: Who::NonActivePlayers,
+                        n,
+                    },
                     Effect::Discard {
-                        who: Who::EachOpponent,
+                        who: Who::ActivePlayer,
                         n: x,
                     },
-                    Effect::SacrificeCreatures { who: Who::You, n: x },
+                    Effect::Discard {
+                        who: Who::NonActivePlayers,
+                        n: x,
+                    },
                     Effect::SacrificeCreatures {
-                        who: Who::EachOpponent,
+                        who: Who::ActivePlayer,
                         n: x,
                     },
-                    Effect::SacrificeLandsBy(Who::You, x),
-                    Effect::SacrificeLandsBy(Who::EachOpponent, x),
+                    Effect::SacrificeCreatures {
+                        who: Who::NonActivePlayers,
+                        n: x,
+                    },
+                    Effect::SacrificeLandsBy(Who::ActivePlayer, x),
+                    Effect::SacrificeLandsBy(Who::NonActivePlayers, x),
                 ];
                 if x > 0 {
                     let r = self.resolving.as_mut().expect("resolving");
@@ -33974,11 +33978,11 @@ impl Game {
                 }
             }
             Effect::EachKeepsCreatureOrPlaneswalkerSacrificesRest => {
-                let p = item.controller;
+                let p = self.apnap().next().unwrap_or(item.controller); // CR 101.4
                 self.keep_one_choose(p, p, Vec::new(), false, false);
             }
             Effect::EachKeepsNonlandBouncesRest => {
-                let p = item.controller;
+                let p = self.apnap().next().unwrap_or(item.controller); // CR 101.4
                 self.keep_one_choose(p, p, Vec::new(), false, true);
             }
             Effect::NoCreatureOrPlaneswalkerSpellsThroughYourNextTurn => {
@@ -34216,7 +34220,7 @@ impl Game {
             Effect::OpponentsMillUntilLand => {
                 // Reveal until a land, then put every revealed card into the graveyard (so a card
                 // that goes elsewhere instead, like Progenitus, is not revealed again).
-                for opp in self.opponents(item.controller) {
+                for opp in self.apnap_opponents(item.controller) {
                     let lib = &self.players[opp].library;
                     let n = lib
                         .iter()
@@ -34296,7 +34300,7 @@ impl Game {
                     o.last_soul
                 };
                 if n > 0 {
-                    for q in self.opponents(item.controller) {
+                    for q in self.apnap_opponents(item.controller) {
                         self.lose_life(q, n);
                     }
                 }
@@ -34689,7 +34693,7 @@ impl Game {
                 // Exsanguinate: each opponent loses X; you gain the life lost this way.
                 let x = item.x as i32;
                 if x > 0 {
-                    let opps = self.opponents(item.controller);
+                    let opps = self.apnap_opponents(item.controller);
                     let n = opps.len() as i32;
                     for opp in opps {
                         self.lose_life(opp, x);
@@ -35946,7 +35950,7 @@ impl Game {
                 let x = self.devotion(p, colors) as i32;
                 if x > 0 {
                     // Gray Merchant: each opponent loses X; you gain the life lost this way.
-                    let opps = self.opponents(p);
+                    let opps = self.apnap_opponents(p);
                     let n = opps.len() as i32;
                     for q in opps {
                         self.lose_life(q, x);
@@ -36316,15 +36320,15 @@ impl Game {
             }
             Effect::DiscardHandsDrawThatManyMinusOne => {
                 let mut counts = [0usize; MAX_SEATS];
-                for (p, count) in counts.iter_mut().enumerate().take(self.n_players()) {
+                for p in self.apnap() {
                     let hand = self.players[p].hand.clone();
-                    *count = hand.len();
+                    counts[p] = hand.len();
                     for c in hand {
                         self.move_to(c, Zone::Graveyard); // discarded (CR 701.9)
                     }
                 }
-                for (p, &n) in counts.iter().enumerate() {
-                    for _ in 0..n.saturating_sub(1) {
+                for p in self.apnap() {
+                    for _ in 0..counts[p].saturating_sub(1) {
                         self.draw(p);
                     }
                 }
@@ -36789,7 +36793,7 @@ impl Game {
                 if self.n_players() > 2 {
                     // Each opponent sacrifices a creature, or half their creatures rounded up.
                     let per: Vec<(PlayerId, u8)> = self
-                        .opponents(p)
+                        .apnap_opponents(p)
                         .map(|q| {
                             let n = if self.city_blessing[p] {
                                 self.creatures(q).count().div_ceil(2)
@@ -36865,9 +36869,9 @@ impl Game {
                         lands[q] = lands[q].saturating_add(1);
                     }
                 }
-                let p = item.controller;
+                let p = self.apnap().next().unwrap_or(item.controller); // CR 101.4
                 if self.n_players() > 2 {
-                    // Each player, you first then in turn order, searches for that many basics.
+                    // Each player, the active player first, searches for that many basics.
                     let mut order: Vec<(PlayerId, u8)> = std::iter::once(p)
                         .chain(self.opponents(p))
                         .filter(|&q| lands[q] > 0)
@@ -36901,7 +36905,7 @@ impl Game {
                 // Winds of Abandon (overloaded): each opponent, in turn order, searches for as
                 // many basics as creatures of theirs were exiled.
                 let mut order: Vec<(PlayerId, u8)> = Vec::new();
-                for q in self.opponents(item.controller) {
+                for q in self.apnap_opponents(item.controller) {
                     let theirs: Vec<ObjId> = self.creatures(q).collect();
                     let mut n = 0u8;
                     for x in theirs {
@@ -37355,7 +37359,9 @@ impl Game {
                 }
             }
             Effect::OpponentsWhoLostLifeSacrificeGreatestPower => {
-                for q in self.opponents(item.controller) {
+                // (Each goes before the ones queued so far, so the last in turn order comes first here.)
+                let opps: Vec<PlayerId> = self.apnap_opponents(item.controller).collect();
+                for q in opps.into_iter().rev() {
                     let (turn, lost) = self.life_lost_turn[q];
                     if self.turn > 0 && turn == self.turn && lost > 0 {
                         let who = if self.n_players() == 2 {
@@ -37777,7 +37783,7 @@ impl Game {
                 planeswalkers,
             } => {
                 let mut targets: Vec<Target> = Vec::new();
-                for opp in self.opponents(item.controller) {
+                for opp in self.apnap_opponents(item.controller) {
                     if player {
                         targets.push(Target::Player(opp));
                     }
@@ -37798,7 +37804,7 @@ impl Game {
                 let life = item.x as i32 * n as i32;
                 if life > 0 {
                     let mut lost = 0;
-                    for opp in self.opponents(item.controller) {
+                    for opp in self.apnap_opponents(item.controller) {
                         let before = self.players[opp].life;
                         self.lose_life(opp, life);
                         lost += (before - self.players[opp].life).max(0);
@@ -38269,7 +38275,7 @@ impl Game {
                 let p = item.controller;
                 let n = self.instants_sorceries_cast[p] as i32;
                 if let (Some(spell), true) = (item.extra, n > 0) {
-                    for q in self.opponents(p) {
+                    for q in self.apnap_opponents(p) {
                         self.deal_damage(spell, Target::Player(q), n);
                     }
                 }
@@ -39153,7 +39159,7 @@ impl Game {
             }
             Effect::DamageEachOpponentAmount => {
                 if item.amount > 0 {
-                    for q in self.opponents(item.controller) {
+                    for q in self.apnap_opponents(item.controller) {
                         self.deal_damage(src, Target::Player(q), item.amount);
                     }
                 }
@@ -39225,7 +39231,7 @@ impl Game {
                 self.cellar_turn[item.controller] = self.turn;
             }
             Effect::EachPlayerTakesLandAndSpellFromTopFive => {
-                let p = item.controller;
+                let p = self.apnap().next().unwrap_or(item.controller); // CR 101.4
                 let next = self.chain_begin(p);
                 self.vastlands_ask(p, next);
             }
@@ -39313,7 +39319,7 @@ impl Game {
                 if let Some(s) = item.extra {
                     let mv = self.stack_mana_cost(s).with_x(self.obj(s).x).mana_value() as i32;
                     if mv > 0 {
-                        for q in self.opponents(item.controller) {
+                        for q in self.apnap_opponents(item.controller) {
                             self.deal_damage(src, Target::Player(q), mv);
                         }
                     }

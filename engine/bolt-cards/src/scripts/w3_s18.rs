@@ -303,7 +303,7 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         "Risky Shortcut" => s(&["Draw two cards. Each player loses 2 life."], |d, _| {
             let lose = |who| Effect::LoseLife { who, n: 2 };
-            spell(d, vec![], vec![draw(2), lose(Who::You), lose(Who::EachOpponent)]);
+            spell(d, vec![], vec![draw(2), lose(Who::ActivePlayer), lose(Who::NonActivePlayers)]);
         }),
         "Dynamite Diver" => s(&["This creature saddles Mounts and crews Vehicles as though its power were 2 greater.", "When this creature dies, it deals 1 damage to any target."], |d, _| {
             d.zones.crews_as_power_plus = 2;

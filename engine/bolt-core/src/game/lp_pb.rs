@@ -1,6 +1,6 @@
 //! Lane PB: the pieces DonSpider's The Lich King (NL 138) and Spr3adsh33t's Wheel of Snakes (NL 82)
 //! need. Each is reached only through its own effect, variant or flag, so every other card plays as
-//! before. "Each player" runs from the controller in turn order and "each opponent" over the
+//! before. "Each player" runs from the active player in turn order (CR 101.4) and "each opponent" over the
 //! opponents still in the game (game/seats.rs), so all of it is correct at any number of seats.
 //!
 //! - Wheels: discard hands and draw the greatest number discarded (Windfall, Jace's Archivist),
@@ -165,7 +165,7 @@ impl Game {
         let src = item.source;
         match e {
             LpPbEffect::DiscardHandsDrawGreatest | LpPbEffect::DiscardHandsDrawThatMany => {
-                let players = self.lppb_each_player(p);
+                let players: Vec<PlayerId> = self.apnap().collect();
                 let mut counts = Vec::new();
                 for &q in &players {
                     let hand = self.players[q].hand.clone();
@@ -187,7 +187,7 @@ impl Game {
                 }
             }
             LpPbEffect::ShuffleHandsDrawThatMany => {
-                let players = self.lppb_each_player(p);
+                let players: Vec<PlayerId> = self.apnap().collect();
                 let mut counts = Vec::new();
                 for &q in &players {
                     let hand = self.players[q].hand.clone();
@@ -206,7 +206,7 @@ impl Game {
             LpPbEffect::MetalcraftDamagePerCardsDrawn => {
                 let artifacts = self.permanents(p).filter(|&x| self.types_of(x).artifact).count();
                 if artifacts >= 3 {
-                    for q in self.opponents(p).collect::<Vec<_>>() {
+                    for q in self.apnap_opponents(p).collect::<Vec<_>>() {
                         let n = self.cards_drawn_this_turn_by(q) as i32;
                         if n > 0 {
                             self.deal_damage(src, Target::Player(q), n);
@@ -215,7 +215,7 @@ impl Game {
                 }
             }
             LpPbEffect::ShuffleHandsAndGraveyardsDrawSeven => {
-                let players = self.lppb_each_player(p);
+                let players: Vec<PlayerId> = self.apnap().collect();
                 for &q in &players {
                     let cards: Vec<ObjId> = self.players[q]
                         .hand
@@ -325,7 +325,7 @@ impl Game {
                 }
             }
             LpPbEffect::EachOpponentMillsHandSize => {
-                for q in self.opponents(p).collect::<Vec<_>>() {
+                for q in self.apnap_opponents(p).collect::<Vec<_>>() {
                     let n = self.players[q].hand.len();
                     self.mill(q, n);
                 }
@@ -508,7 +508,7 @@ impl Game {
                 }
             }
             LpPbEffect::EachPlayerDiscardsHand => {
-                for q in self.lppb_each_player(p) {
+                for q in self.apnap() {
                     for c in self.players[q].hand.clone() {
                         self.move_to(c, Zone::Graveyard); // discarded (CR 701.9)
                     }
@@ -978,7 +978,7 @@ impl Game {
                 self.lppb_number_next();
             }
             LpPbEffect::ShuffleHandGraveyardExileTen => {
-                for q in self.lppb_each_player(p) {
+                for q in self.apnap() {
                     let cards: Vec<ObjId> = self.players[q]
                         .hand
                         .iter()
@@ -1012,7 +1012,7 @@ impl Game {
             LpPbEffect::EachOpponentLosesXYouGainX => {
                 let x = item.x as i32;
                 if x > 0 {
-                    for q in self.opponents(p).collect::<Vec<_>>() {
+                    for q in self.apnap_opponents(p).collect::<Vec<_>>() {
                         self.lose_life(q, x);
                     }
                     self.gain_life(p, x);
@@ -1830,8 +1830,7 @@ impl Game {
     /// Join forces (an ability word, CR 207.2c): every player draws the total paid.
     pub(super) fn lppb_join_forces_draw(&mut self, paid: &[(PlayerId, u8)]) {
         let total: u32 = paid.iter().map(|&(_, n)| n as u32).sum();
-        let first = paid.first().map(|e| e.0).unwrap_or(self.active);
-        for q in self.lppb_each_player(first) {
+        for q in self.apnap() {
             for _ in 0..total {
                 self.draw(q);
             }
@@ -1857,11 +1856,7 @@ impl Game {
             return;
         }
         let (_, foes) = self.lppb.fury.take().expect("fury");
-        let friends: Vec<PlayerId> = self
-            .lppb_each_player(caster)
-            .into_iter()
-            .filter(|q| !foes.contains(q))
-            .collect();
+        let friends: Vec<PlayerId> = self.apnap().filter(|q| !foes.contains(q)).collect();
         let counts: Vec<(PlayerId, usize)> =
             friends.iter().map(|&q| (q, self.players[q].hand.len())).collect();
         for &(q, _) in &counts {
@@ -1874,7 +1869,7 @@ impl Game {
                 self.draw(q);
             }
         }
-        for q in foes {
+        for q in self.apnap().filter(|q| foes.contains(q)) {
             let n = self.players[q].hand.len() as i32;
             if n > 0 && !self.players[q].lost {
                 self.deal_damage(src, Target::Player(q), n);

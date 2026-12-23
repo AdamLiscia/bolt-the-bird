@@ -123,7 +123,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Whenever an opponent draws their second card each turn, this creature becomes prepared."],
             |d, _| {
                 d.prepare.card = true;
-                let edit = vec![draw(2), Effect::LoseLife { who: Who::You, n: 2 }, Effect::LoseLife { who: Who::EachOpponent, n: 2 }];
+                let edit = vec![draw(2), Effect::LoseLife { who: Who::ActivePlayer, n: 2 }, Effect::LoseLife { who: Who::NonActivePlayers, n: 2 }];
                 d.omen = Some(bolt_core::Omen {
                     name: "Vandal's Edit".into(),
                     cost: ManaCost::parse("{1}{W}{B}").expect("cost"),

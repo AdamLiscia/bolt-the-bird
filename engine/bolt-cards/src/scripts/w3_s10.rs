@@ -437,7 +437,7 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         "Edge Rover" => s(&["When this creature dies, each player creates a Lander token."], |d, t| {
             let make = |who| Effect::CreateToken { who, def: t.lander, n: 1 };
-            on(d, When::Dies, vec![], vec![make(Who::You), make(Who::EachOpponent)]);
+            on(d, When::Dies, vec![], vec![make(Who::ActivePlayer), make(Who::NonActivePlayers)]);
         }),
         // Marchesa, the Black Rose's death trigger, drawing at once.
         "Meltstrider Eulogist" => s(

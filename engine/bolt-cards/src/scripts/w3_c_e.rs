@@ -577,7 +577,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let once = W3cEOnce::EachYourTurn;
                 d.zones.w3c_e.ways = vec![W3cEWay { cards: W3cECards::MilledThisTurn, once, ..W3cEWay::NONE }];
                 let mill = |who| Effect::Mill { who, n: 1 };
-                activated(d, "", true, vec![], vec![mill(Who::You), mill(Who::EachOpponent)]);
+                activated(d, "", true, vec![], vec![mill(Who::ActivePlayer), mill(Who::NonActivePlayers)]);
             },
         ),
         "Skyclave Shade" => s(

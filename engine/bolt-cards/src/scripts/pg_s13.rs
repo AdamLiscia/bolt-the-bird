@@ -7,12 +7,15 @@
 use super::*;
 use bolt_core::{OneTypeMana, S13Effect};
 
-/// "Each player draws a card." (two players: you, then the opponent)
+/// "Each player draws a card." (the active player first: CR 101.4)
 fn each_player_draws() -> Vec<Effect> {
     vec![
-        draw(1),
         Effect::Draw {
-            who: Who::EachOpponent,
+            who: Who::ActivePlayer,
+            n: 1,
+        },
+        Effect::Draw {
+            who: Who::NonActivePlayers,
             n: 1,
         },
     ]

@@ -192,7 +192,7 @@ impl Game {
                     n,
                 } => {
                     let mut drew = 0u8;
-                    for q in self.opponents(p).collect::<Vec<_>>() {
+                    for q in self.apnap_opponents(p).collect::<Vec<_>>() {
                         let before = self.players[q].hand.len();
                         for _ in 0..n {
                             self.draw(q);

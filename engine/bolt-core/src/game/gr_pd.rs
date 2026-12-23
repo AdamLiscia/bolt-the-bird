@@ -438,7 +438,7 @@ impl Game {
             GrowPdEffect::OpponentsOfCasterMayDraw => {
                 let caster = item.about.unwrap_or(p);
                 let mut a = start([0, 0]);
-                a.left = self.opponents(caster).collect();
+                a.left = self.apnap_opponents(caster).collect();
                 self.grpd.ask = Some(a);
                 self.grpd_next_may_draw();
             }

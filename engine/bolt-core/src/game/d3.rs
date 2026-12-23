@@ -232,8 +232,8 @@ impl Game {
         self.entered_together(&entered);
     }
 
-    /// Living Death, for both players (you first): exile the graveyards' creature cards, sacrifice
-    /// every creature, then return the exiled cards to the battlefield under their owners' control.
+    /// Living Death, for each player (`me`, the active player, first: CR 101.4): exile the
+    /// graveyards' creature cards, sacrifice every creature, then return the exiled cards to the battlefield under their owners' control.
     pub(super) fn living_death(&mut self, me: PlayerId) {
         let mut exiled = Vec::new();
         for p in std::iter::once(me).chain(self.opponents(me)) {

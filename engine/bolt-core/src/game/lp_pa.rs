@@ -712,8 +712,7 @@ impl Game {
                 self.run_effect(&role, &[true], Effect::CreateRoleAttached { def, slot: 0 });
             }
             LpPaEffect::EachPlayerTappedTokenGoadedForever(def) => {
-                let players: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
-                for q in players {
+                for q in self.apnap() {
                     self.last_created.clear();
                     self.create_token(q, def);
                     for t in self.last_created.clone() {
@@ -1536,7 +1535,7 @@ impl Game {
                 }
             }
             LpPaEffect::EachPoisonedOpponentLoses { poison, n } => {
-                for q in self.opponents(p) {
+                for q in self.apnap_opponents(p) {
                     if self.players[q].poison >= poison as i32 {
                         self.lose_life(q, n as i32);
                     }
@@ -1637,11 +1636,7 @@ impl Game {
                 }
             }
             LpPaEffect::HandAwayDrawThatMany { shuffle, each } => {
-                let players: Vec<PlayerId> = if each {
-                    std::iter::once(p).chain(self.opponents(p)).collect()
-                } else {
-                    vec![p]
-                };
+                let players: Vec<PlayerId> = if each { self.apnap().collect() } else { vec![p] };
                 let mut counts = Vec::new();
                 for &q in &players {
                     let hand = self.players[q].hand.clone();
@@ -1730,7 +1725,7 @@ impl Game {
                         for x in others {
                             self.deal_damage(c, Target::Object(x), power);
                         }
-                        for q in self.opponents(p) {
+                        for q in self.apnap_opponents(p) {
                             self.deal_damage(c, Target::Player(q), power);
                         }
                     }

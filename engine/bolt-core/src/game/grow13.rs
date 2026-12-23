@@ -420,7 +420,7 @@ impl Game {
                 }
             }
             G13PickKind::PayLife => {
-                for q in self.g13_turn_order_from(p) {
+                for q in self.g13_turn_order_from(self.active) {
                     for _ in 0..k.paid[q].max(0) {
                         if self.is_over() {
                             break;

@@ -15,9 +15,12 @@ fn lane(e: LpPbEffect) -> Effect {
 /// "Each player draws a card."
 fn each_player_draws() -> Vec<Effect> {
     vec![
-        draw(1),
         Effect::Draw {
-            who: Who::EachOpponent,
+            who: Who::ActivePlayer,
+            n: 1,
+        },
+        Effect::Draw {
+            who: Who::NonActivePlayers,
             n: 1,
         },
     ]

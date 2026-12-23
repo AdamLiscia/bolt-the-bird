@@ -44,9 +44,9 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::LeavesBattlefield, vec![], vec![Effect::LaneLpH(LpHEffect::ORingReturn)]);
             },
         ),
-        // You first, then each opponent (APNAP), as pg_d2's "each player draws".
+        // The active player first, then each other player in turn order (CR 101.4).
         "Vision Skeins" => s(&["Each player draws two cards."], |d, _| {
-            spell(d, vec![], vec![Effect::Draw { who: Who::You, n: 2 }, Effect::Draw { who: Who::EachOpponent, n: 2 }]);
+            spell(d, vec![], vec![Effect::Draw { who: Who::ActivePlayer, n: 2 }, Effect::Draw { who: Who::NonActivePlayers, n: 2 }]);
         }),
         // A permanent of your choice, as annihilator's.
         "Perilous Research" => s(&["Draw two cards, then sacrifice a permanent."], |d, _| {

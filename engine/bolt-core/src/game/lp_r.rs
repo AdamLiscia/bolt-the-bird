@@ -67,7 +67,7 @@ impl Game {
                 }
             }
             LpREffect::EachOpponentDiscardsHand => {
-                for q in self.opponents(p) {
+                for q in self.apnap_opponents(p) {
                     for c in self.players[q].hand.clone() {
                         self.move_to(c, Zone::Graveyard);
                     }

@@ -421,7 +421,7 @@ pub fn script(name: &str) -> Option<Script> {
         // Each player's loss at once: you and each opponent.
         "Orzhov Guildmage" => s(&["{2}{W}: Target player gains 1 life.", "{2}{B}: Each player loses 1 life."], |d, _| {
             activated(d, "{2}{W}", false, vec![Filter::PLAYER], vec![Effect::GainLife { who: Who::TargetPlayer(0), n: 1 }]);
-            let loss = vec![Effect::LoseLife { who: Who::You, n: 1 }, Effect::LoseLife { who: Who::EachOpponent, n: 1 }];
+            let loss = vec![Effect::LoseLife { who: Who::ActivePlayer, n: 1 }, Effect::LoseLife { who: Who::NonActivePlayers, n: 1 }];
             activated(d, "{2}{B}", false, vec![], loss);
         }),
         // As Hanweir Battlements' grant.

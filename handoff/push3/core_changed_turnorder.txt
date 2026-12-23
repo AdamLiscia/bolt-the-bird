@@ -1,0 +1,405 @@
+# Push 4 core, lane turnorder: "each player" and "each opponent" in turn order from the active player (CR 101.4),
+# not from the controller. On the controller's own turn nothing changes. No flag gate.
+# The second list is over-inclusive: it has every card that uses Who::EachOpponent or Recipient::EachOpponent, also
+# those that resolve only on their controller's own turn.
+# Random discards and shuffles use the game's random numbers in the new order.
+Slagstorm	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Kwain, Itinerant Meddler	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Friendly Teddy	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Squall Line	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Biorhythm	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Wandering Archaic // Explore the Vastlands	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Dragon Mage	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Dark Deal	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Syr Konrad, the Grim	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Pyrohemia	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Pestilence Demon	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Grothama, All-Devouring	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Wheel of Fortune	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Gleaming Splendor	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Geier Reach Sanitarium	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Temple Bell	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Mikokoro, Center of the Sea	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Weird Harvest	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Wave of Vitriol	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Skyscribing	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Burning Inquiry	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Exhume	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Living Death	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Single Combat	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Consuming Tide	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Death Cloud	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Whirlpool Warrior	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Fascination	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Plague Spitter	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Plague of Vermin	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Winds of Change	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Naktamun Lorespinner // Wheel of Fortune	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Timetwister	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Mindslicer	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+March of Souls	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Shaman of Forgotten Ways	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Breach the Multiverse	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Extract from Darkness	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Rendmaw, Creaking Nest	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Magus of the Wheel	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Reforge the Soul	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Windfall	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Jace's Archivist	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Molten Psyche	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Folio of Fancies	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Prosperity	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Jace Beleren	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Echo of Eons	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Day's Undoing	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Commit // Memory	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Wheel of Fate	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Sire of Insanity	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Collective Voyage	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Minds Aglow	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Khorvath's Fury	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Game Plan	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Whispering Madness	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Diminishing Returns	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Círdan the Shipwright	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Faerie Mastermind	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Ichor Rats	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Earthquake	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Runehorn Hellkite	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Orzhov Guildmage	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Evincar's Justice	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Squallmonger	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Cloudthresher	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Vision Skeins	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Breath of Darigaaz	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Magma Giant	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Hammerfist Giant	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Raul, Trouble Shooter	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Earth-Cult Elemental	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Danse Macabre	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Volcanic Fallout	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Defacing Duskmage	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Encounter the Unknown	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Edge Rover	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Risky Shortcut	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Year of Hell	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Impossible Choice	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Cast Away Doubt	turnorder: each player chooses, draws, discards, mills, loses life, is dealt damage, sacrifices or gets a token in turn order from the active player, not from the controller; shows on another player's turn, at 2 seats too
+Boltwave	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Burglar Rat	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Arbiter of Woe	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Soul-Shackled Zombie	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Seeker's Folly	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sanguine Syphoner	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Marauding Blight-Priest	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Firebrand Archer	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Scrawling Crawler	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Firespitter Whelp	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Spitfire Lagac	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Perforating Artist	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Consuming Aberration	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Ravenous Amulet	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Lathril, Blade of the Elves	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Tinybones, Bauble Burglar	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Exsanguinate	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Liliana, Dreadhorde General	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Venerated Stormsinger	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Cori Mountain Stalwart	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Devoted Duelist	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Corroding Dragonstorm	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Bastion of Remembrance	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Agate Instigator	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Cut a Deal	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Zulaport Cutthroat	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Decree of Pain	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Octomancer	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Teapot Slinger	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Tempt with Discovery	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Bloodroot Apothecary	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Poison-Tip Archer	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Psychosis Crawler	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Nadier's Nightblade	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Tempt with Bunnies	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Grim Guardian	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Artisan of Kozilek	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Cliffhaven Vampire	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Electrostatic Field	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Erebor Flamesmith	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Kessig Flamebreather	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Blisterspit Gremlin	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Thermo-Alchemist	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Unruly Catapult	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Monument to Endurance	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Bolas's Citadel	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Rankle, Master of Pranks	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Archfiend of Despair	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Rankle and Torbran	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Reckless Handling	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Ingenious Artillerist	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Agent of the Iron Throne	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Soul Shatter	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sheoldred's Edict	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Vona's Hunger	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Kaya's Guile	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Make an Example	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Flayer of Loyalties	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Pathrazer of Ulamog	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Rise of the Witch-king	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Purphoros, God of the Forge	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sarkhan's Unsealing	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Massacre Wurm	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Butcher of Malakir	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Reckless Fireweaver	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Crackling Doom	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Dragonhawk, Fate's Tempest	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Vohar, Vodalian Desecrator	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Alchemist's Talent	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Kambal, Profiteering Mayor	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Final Act	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Dictate of Erebos	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Impact Tremors	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Gray Merchant of Asphodel	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Bontu's Monument	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Crypt Ghast	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Grove of the Burnwillows	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Marionette Apprentice	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Jarad, Golgari Lich Lord	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sorcerer Class	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Deathrite Shaman	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Flare of Malice	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Ayara, First of Locthwain	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Weftstalker Ardent	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Warlock Class	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Junji, the Midnight Sky	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Kynaios and Tiro of Meletis	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Elas il-Kor, Sadistic Pilgrim	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Mirkwood Bats	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Altar of the Brood	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Wound Reflection	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Witherbloom Apprentice	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Zenith Chronicler	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Lobber Crew	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Witch of the Moors	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Vizkopa Guildmage	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Glaring Fleshraker	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Grave Pact	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Lantern of the Lost	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Kokusho, the Evening Star	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Lunar Convocation	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Oloro, Ageless Ascetic	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Bontu the Glorified	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sabotender	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Tannuk, Memorial Ensign	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Kenrith, the Returned King	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Adeline, Resplendent Cathar	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Cruel Celebrant	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Starscape Cleric	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Mai, Scornful Striker	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Y'shtola, Night's Blessed	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Fandaniel, Telophoroi Ascian	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Fate Unraveler	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Underworld Dreams	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Liliana's Caress	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Master of the Feast	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Epicure of Blood	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Gixian Puppeteer	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Ob Nixilis, the Hate-Twisted	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sword of Feast and Famine	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Emissary of Despair	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Cindervines	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Winds of Abandon	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Archfiend of Ifnir	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+The Meathook Massacre	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Savra, Queen of the Golgari	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Professor Onyx	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+End the Festivities	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Tectonic Hazard	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Smash to Dust	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Debt to the Deathless	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Portal to Phyrexia	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Exalted Flamer of Tzeentch	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Torment of Hailfire	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Papalymo Totolymo	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Hearthhull, the Worldseed	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Vile Mutilator	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Fiery Inscription	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sheoldred // The True Scriptures	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Urabrask // The Great Work	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Coruscation Mage	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Guttersnipe	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Glint-Horn Buccaneer	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Brallin, Skyshark Rider	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Magmakin Artillerist	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Chandra's Ignition	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Stormfist Crusader	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Winter, Misanthropic Guide	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Warleader's Call	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Slash, Reptile Rampager	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Heartwood Storyteller	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Tempting Contract	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Entropic Battlecruiser	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sarkhan, Dragonsoul	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Gandalf the Grey	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Cauldron of Essence	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Cavalier of Flame	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Stensian Sanguinist // Exsanguinate	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Ainok Strike Leader	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Dragon's Approach	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Languish	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Cauldron Familiar	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Dina, Soul Steeper	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Black Mage's Rod	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+The Destined Black Mage	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Mind Grind	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Mob Verdict	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Scavenger Grounds	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Deepmuck Desperado	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Maddening Cacophony	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Dawnhand Eulogist	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Trystan, Callous Cultivator // Trystan, Penitent Culler	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Baba Lysaga, Night Witch	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Megrim	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Nekusar, the Mindrazer	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Spiteful Visions	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Kederekt Parasite	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Witty Roastmaster	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Hunted Bonebrute	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Myojin of Night's Reach	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+The Haunt of Hightower	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Blind Obedience	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sanctum Seeker	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Tithe Drinker	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Szat's Will	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Crackling Perimeter	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sanctum of Stone Fangs	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Zhur-Taa Druid	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Aurelia, the Law Above	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Rest in Peace	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Scheming Aspirant	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Coiling Rebirth	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Vivi Ornitier	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Infectious Bite	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Infectious Inquiry	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Phyresis Outbreak	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Prologue to Phyresis	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Vraska's Fall	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Shivan Gorge	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Malakir Bloodwitch	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Soul-Guide Lantern	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Unnerve	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Fractured Sanity	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Vela the Night-Clad	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Golgari Charm	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Banshee of the Dread Choir	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Wayward Servant	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Plague Belcher	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Mindwrack Harpy	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Night Incarnate	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Breath of Malfegor	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Herald of Anguish	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Bewildering Blizzard	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Skirmish Rhino	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Delta Bloodflies	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Thunder of Unity	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Barrensteppe Siege	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Ro Laren, Double Agent	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Gagh Slinger	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Mizzium Mortars	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+General Kreat, the Boltbringer	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Smitten Swordmaster // Curry Favor	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Syphon Mind	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Withering Curse	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Tempt with Reflections	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Curse of Echoes	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Social Snub	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Stolen Strategy	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Heartfire Hero	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Doctor Doom, King of Latveria	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Fiery Gambit	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Mutalith Vortex Beast	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Grave Endeavor	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Typhoid Mary, Fractured	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Chaos Defiler	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Chandra, Legacy of Fire	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Tenured Inkcaster	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Lasting Tarfire	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Feral Ghoul	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Village Pillagers	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Hideous Taskmaster	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Everything Pizza	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Soul Snuffers	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Dirge of Dread	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Advanced Reconstruction	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Phyrexian Scriptures	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Underworld Coinsmith	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Maestros Charm	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Fiery Confluence	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Faith of the Devoted	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Blight Grenade	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Tal Shiar Analyst	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Avengers: Under Siege	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Send in the Pest	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Northern Air Temple	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Susurian Dirgecraft	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Dauntless Scrapbot	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Boggart Mischief	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Enraged Flamecaster	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Debris Beetle	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Dream Seizer	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Angry Rabble	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Iroh's Demonstration	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Merciless Enforcers	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Jecht, Reluctant Guardian // Braska's Final Aeon	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Pactdoll Terror	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Silverquill Charm	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Summon: Anima	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Hecteyes	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Ripclaw Wrangler	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sting-Slinger	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Black Waltz No. 3	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Malboro	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Vampire Neonate	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Engine Rat	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Vampire Spawn	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Fugitive Listener	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Rank Rat	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sneering Shadewriter	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Bloodtithe Collector	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Khan, Despot by Design	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Screeching Soulbreaker	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Quark's Bar	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Artificial Anomaly	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Colossus of the Blood Age	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Artistic Process	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Blastoneuron	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Fulminous Forte	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Crossbones, Malicious Mercenary	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Cool but Rude	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Dream Beavers	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Captain Michael Burnham	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Extended Absence	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Gollum the Abandoned	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Glóin the Mighty // Easy Pickings	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Stony-Voiced Goblins	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Boggart Cursecrafter	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Virus Beetle	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Feed the Infection	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Phyrexian Atlas	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Indulging Patrician	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Syndicate Heavy	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Leech Collector // Bloodletting	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Pulse Tracker	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Vicious Conquistador	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Mardu Shadowspear	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+God-Pharaoh's Statue	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Loyal Subordinate	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Ulamog's Crusher	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Drossclaw	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Sawblade Scamp	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Ramunap Ruins	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Corpse Knight	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Kang, Temporal Tyrant	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Obyra, Dreaming Duelist	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Spellscorn Coven // Take It Back	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+Knight Paladin	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only
+@text	\b[Ee]xtort\b	turnorder: the opponents do so in turn order from the active player, not from the controller; shows on another player's turn, 3 or more seats only

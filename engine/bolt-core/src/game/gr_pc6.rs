@@ -202,7 +202,7 @@ impl Game {
                 if x <= 0 {
                     return;
                 }
-                for q in self.opponents(p).collect::<Vec<_>>() {
+                for q in self.apnap_opponents(p).collect::<Vec<_>>() {
                     self.deal_damage(src, Target::Player(q), x);
                     let walkers: Vec<ObjId> = self
                         .permanents(q)

@@ -122,7 +122,7 @@ pub fn script(name: &str) -> Option<Script> {
             &["Infect", "When this creature enters, each player gets a poison counter."],
             |d, _| {
                 d.infect = true;
-                on(d, When::Enters, vec![], vec![poison(Who::You, 1), poison_each_opponent()]);
+                on(d, When::Enters, vec![], vec![poison(Who::ActivePlayer, 1), poison(Who::NonActivePlayers, 1)]);
             },
         ),
         "Infectious Bite" => s(

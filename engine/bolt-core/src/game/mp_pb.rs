@@ -195,7 +195,7 @@ impl Game {
                     r.remaining.drain(..r.remaining.len().min(2));
                 }
                 let mut lost = 0;
-                for q in self.opponents(p).collect::<Vec<_>>() {
+                for q in self.apnap_opponents(p).collect::<Vec<_>>() {
                     let before = self.players[q].life;
                     self.lose_life(q, 1);
                     lost += (before - self.players[q].life).max(0);
@@ -245,7 +245,7 @@ impl Game {
         if let Some(r) = self.resolving.as_mut() {
             r.remaining.clear();
         }
-        for q in self.opponents(p).collect::<Vec<_>>() {
+        for q in self.apnap_opponents(p).collect::<Vec<_>>() {
             let k = votes.iter().filter(|v| v.1 == q).count() as i32;
             if k == 0 {
                 continue;

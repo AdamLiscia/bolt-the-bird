@@ -166,10 +166,9 @@ impl Game {
                 }
             }
             Effect::EachOpponentSacrificesCreatureOrPlaneswalker => {
-                self.chain_start = p;
-                let q = self.next_seat(p);
-                let after = self.chain_after(q);
-                self.sacrifice_creature_or_walker_next(q, after);
+                if let Some(q) = self.effect_each_opponent(p, e) {
+                    self.sacrifice_creature_or_walker_next(q, None);
+                }
             }
             Effect::RevealTopCreatureOrPlaneswalkerToHandElseMayBottom => {
                 if let Some(c) = self.players[p].library.last().copied() {

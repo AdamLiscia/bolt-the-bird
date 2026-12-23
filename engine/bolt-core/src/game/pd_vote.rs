@@ -112,7 +112,7 @@ impl Game {
             }
             LpPbEffect::PdSecretCouncilDraw => {
                 let r = self.lppb.pd_result.received;
-                for q in self.pdv_from(p) {
+                for q in self.apnap() {
                     for _ in 0..r[q] {
                         self.draw(q);
                     }

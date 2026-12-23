@@ -71,7 +71,7 @@ impl Game {
                         made[q] += 1;
                     }
                 }
-                for q in std::iter::once(p).chain(self.opponents(p)) {
+                for q in self.apnap() {
                     for _ in 0..made[q] {
                         self.create_token(q, def);
                     }

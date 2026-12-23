@@ -912,7 +912,7 @@ pub fn script(name: &str) -> Option<Script> {
                 ] {
                     on(d, when, vec![], vec![damage(1, Recipient::EachOpponent)]);
                 }
-                let mill = vec![Effect::Mill { who: Who::You, n: 1 }, Effect::Mill { who: Who::EachOpponent, n: 1 }];
+                let mill = vec![Effect::Mill { who: Who::ActivePlayer, n: 1 }, Effect::Mill { who: Who::NonActivePlayers, n: 1 }];
                 activated(d, "{1}{B}", false, vec![], mill);
             },
         ),
@@ -2465,7 +2465,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, t| {
                 on(d, When::OpponentDrawsSecond, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 1 }]);
                 // 1v1: two different target players are both players (untargeted, as before).
-                let both = vec![Effect::Draw { who: Who::You, n: 1 }, Effect::Draw { who: Who::EachOpponent, n: 1 }];
+                let both = vec![Effect::Draw { who: Who::ActivePlayer, n: 1 }, Effect::Draw { who: Who::NonActivePlayers, n: 1 }];
                 let n = activated(d, "{2}{W}", false, vec![], both);
                 // More than two players: two different target players (lane PD's per-player
                 // slots), each draws (`CardDef::mp_mb`).

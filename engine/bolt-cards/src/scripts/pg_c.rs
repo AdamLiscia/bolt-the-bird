@@ -2922,7 +2922,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.modal_back = true;
                 let b = d.back.as_mut().expect("Explore the Vastlands");
                 let gain = |who| Effect::GainLife { who, n: 3 };
-                spell(b, vec![], vec![Effect::EachPlayerTakesLandAndSpellFromTopFive, gain(Who::You), gain(Who::EachOpponent)]);
+                spell(b, vec![], vec![Effect::EachPlayerTakesLandAndSpellFromTopFive, gain(Who::ActivePlayer), gain(Who::NonActivePlayers)]);
             },
         ),
         "Walk-In Closet // Forgotten Cellar" => s(

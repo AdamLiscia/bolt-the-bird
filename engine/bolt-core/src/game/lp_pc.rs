@@ -653,8 +653,8 @@ impl Game {
     }
 
     /// Collective Voyage: every payment is in (`paid`, starting with its controller). Each player,
-    /// in that order, searches for up to the total of basic land cards (CR 701.19), onto the
-    /// battlefield tapped, then shuffles; nobody searches when nothing was paid.
+    /// in turn order from the active player (CR 101.4), searches for up to the total of basic land
+    /// cards (CR 701.19), onto the battlefield tapped, then shuffles; nobody searches when nothing was paid.
     pub(super) fn lppc_voyage_paid(&mut self, paid: Vec<(PlayerId, u8)>) {
         self.lppc.voyage = false;
         let x: u32 = paid.iter().map(|&(_, n)| n as u32).sum();
@@ -662,7 +662,7 @@ impl Game {
             return;
         }
         let x = x.min(u8::MAX as u32) as u8;
-        let mut order: Vec<(PlayerId, u8)> = paid.iter().map(|&(q, _)| (q, x)).collect();
+        let mut order: Vec<(PlayerId, u8)> = self.apnap().map(|q| (q, x)).collect();
         let (q, n) = order.remove(0);
         self.basics_queue = order;
         self.ask(q, Decision::BasicsTappedUpTo { left: n, next: None });

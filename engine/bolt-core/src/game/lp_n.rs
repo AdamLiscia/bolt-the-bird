@@ -188,7 +188,7 @@ impl Game {
                 }
             }
             LpNEffect::OpponentsRevealUntilXLandsToGraveyard => {
-                for q in self.opponents(p) {
+                for q in self.apnap_opponents(p) {
                     let x = item.x as usize;
                     let mut revealed = Vec::new();
                     let mut lands = 0;

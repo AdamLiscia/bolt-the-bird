@@ -112,12 +112,15 @@ fn talisman(d: &mut CardDef, a: Color, b: Color) {
     d.pain_colored = true;
 }
 
-/// "Each player draws a card." (two players: you, then the opponent)
+/// "Each player draws a card." (the active player first: CR 101.4)
 fn each_player_draws() -> Vec<Effect> {
     vec![
-        draw(1),
         Effect::Draw {
-            who: Who::EachOpponent,
+            who: Who::ActivePlayer,
+            n: 1,
+        },
+        Effect::Draw {
+            who: Who::NonActivePlayers,
             n: 1,
         },
     ]
@@ -169,8 +172,8 @@ pub fn script(name: &str) -> Option<Script> {
                     // "Each player ... discards": choices in APNAP order, the active player first
                     // (CR 101.4), which isn't its controller when it's activated on an opponent's turn.
                     vec![
-                        draw(1),
-                        Effect::Draw { who: Who::EachOpponent, n: 1 },
+                        Effect::Draw { who: Who::ActivePlayer, n: 1 },
+                        Effect::Draw { who: Who::NonActivePlayers, n: 1 },
                         Effect::Discard { who: Who::ActivePlayer, n: 1 },
                         Effect::Discard { who: Who::NonActivePlayers, n: 1 },
                     ],
@@ -832,7 +835,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Weird Harvest" => s(
             &["Each player may search their library for up to X creature cards, reveal those cards, put them into their hand, then shuffle."],
             |d, _| {
-                let each = [Effect::SearchCreaturesUpToX(Who::You), Effect::SearchCreaturesUpToX(Who::EachOpponent)];
+                let each = [Effect::SearchCreaturesUpToX(Who::ActivePlayer), Effect::SearchCreaturesUpToX(Who::NonActivePlayers)];
                 spell(d, vec![], each.to_vec());
             },
         ),
@@ -2713,10 +2716,10 @@ pub fn script(name: &str) -> Option<Script> {
                 d,
                 vec![],
                 vec![
-                    Effect::Draw { who: Who::You, n: 3 },
-                    Effect::Draw { who: Who::EachOpponent, n: 3 },
-                    Effect::DiscardAtRandom { who: Who::You, n: 3 },
-                    Effect::DiscardAtRandom { who: Who::EachOpponent, n: 3 },
+                    Effect::Draw { who: Who::ActivePlayer, n: 3 },
+                    Effect::Draw { who: Who::NonActivePlayers, n: 3 },
+                    Effect::DiscardAtRandom { who: Who::ActivePlayer, n: 3 },
+                    Effect::DiscardAtRandom { who: Who::NonActivePlayers, n: 3 },
                 ],
             );
         }),

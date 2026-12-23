@@ -104,7 +104,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d,
                 vec![
                     Ability::new(vec![CREATURE], vec![Effect::Destroy(0), officers]),
-                    Ability::new(vec![], vec![draw(2), lose(Who::You), lose(Who::EachOpponent)]),
+                    Ability::new(vec![], vec![draw(2), lose(Who::ActivePlayer), lose(Who::NonActivePlayers)]),
                 ],
             );
         }),

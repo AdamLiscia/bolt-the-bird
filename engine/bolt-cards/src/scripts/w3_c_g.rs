@@ -143,7 +143,7 @@ on(d, When::Attacks, vec![], vec![table(20, W3cGPlus::Nothing, vec![(1, n(1)), (
 "20 | Each opponent sacrifices two permanents of their choice."], |d, _| {
 let sacrifice = |who: Who, n: u8| Effect::SacrificePermanents { who, n };
 let rows = vec![
-    (1, vec![sacrifice(Who::You, 1), sacrifice(Who::EachOpponent, 1)]),
+    (1, vec![sacrifice(Who::ActivePlayer, 1), sacrifice(Who::NonActivePlayers, 1)]),
     (10, vec![sacrifice(Who::EachOpponent, 1)]),
     (20, vec![sacrifice(Who::EachOpponent, 2)]),
 ];

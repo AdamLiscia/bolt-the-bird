@@ -599,7 +599,7 @@ impl Game {
                 lose,
             } => {
                 // `left` counts the opponents still to flip for; the coins go to them in turn order.
-                let opponents: Vec<PlayerId> = self.opponents(p).collect();
+                let opponents: Vec<PlayerId> = self.apnap_opponents(p).collect();
                 let i = opponents.len().saturating_sub(left as usize);
                 let mask = mask | ((won as u8) << i);
                 if left > 1 {
@@ -1261,21 +1261,24 @@ impl Game {
                 }
             }
             W3cGEffect::EachSacrificesNontokenCreature { asked } => {
-                let players: Vec<PlayerId> = std::iter::once(p).chain(self.opponents(p)).collect();
-                if let Some(&q) = players.get(asked as usize) {
-                    self.w3cg_push_one(W3cGEffect::EachSacrificesNontokenCreature { asked: asked + 1 });
+                // In turn order (CR 101.4), counting seats: nobody is passed over when a player leaves
+                // between two questions. Slot 0 is yours, then each seat after you.
+                let next = (asked as usize..self.n_players()).find_map(|k| Some((k, self.apnap_seat(k)?)));
+                if let Some((k, q)) = next {
+                    let (asked, at) = (k as u8 + 1, self.turn_dist(p, q) as u8);
+                    self.w3cg_push_one(W3cGEffect::EachSacrificesNontokenCreature { asked });
                     let from: Vec<Chosen> = self
                         .permanents(q)
                         .filter(|&x| self.types_of(x).creature && !self.is_token(x))
                         .filter(|&x| !self.cant_be_sacrificed(x))
                         .map(|x| Chosen::Object(x, self.obj(x).zcc))
                         .collect();
-                    return self.w3cg_choose(q, from, asked, false);
+                    return self.w3cg_choose(q, from, at, false);
                 }
                 let yours = Game::slot_object(item, legal, 0).map_or(0, |x| self.toughness(x));
                 self.w3cg_set_amount(yours);
-                for (at, &q) in players.iter().enumerate() {
-                    let at = at as u8;
+                for q in self.apnap() {
+                    let at = self.turn_dist(p, q) as u8;
                     if let Some(x) = Game::slot_object(item, legal, at) {
                         self.move_to(x, Zone::Graveyard);
                         self.sacrificed(x, q);

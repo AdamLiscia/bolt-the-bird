@@ -83,7 +83,7 @@ impl Game {
             }
             LpBEffect::AttachedDealsDamageEachOpponent(n) => {
                 if let Some(c) = self.lpb_attached_creature(src) {
-                    for q in self.opponents(p) {
+                    for q in self.apnap_opponents(p) {
                         self.deal_damage(c, Target::Player(q), n);
                     }
                 }
@@ -109,7 +109,7 @@ impl Game {
             }
             LpBEffect::DamageEachOpponentFullParty { n, full } => {
                 let amount = if self.lpb_full_party(p) { full } else { n };
-                for q in self.opponents(p) {
+                for q in self.apnap_opponents(p) {
                     self.deal_damage(src, Target::Player(q), amount);
                 }
             }

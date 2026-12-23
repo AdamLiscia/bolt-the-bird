@@ -78,7 +78,7 @@ pub fn script(name: &str) -> Option<Script> {
             static_on(d, Scope::YourAttackingCreatures, false, Keywords::DOUBLE_STRIKE)
         }),
         "Friendly Teddy" => s(&["When this creature dies, each player draws a card."], |d, _| {
-            on(d, When::Dies, vec![], vec![draw(1), Effect::Draw { who: Who::EachOpponent, n: 1 }]);
+            on(d, When::Dies, vec![], vec![Effect::Draw { who: Who::ActivePlayer, n: 1 }, Effect::Draw { who: Who::NonActivePlayers, n: 1 }]);
         }),
         "Long-Bodied Grey Dog" => s(&["When this creature enters, create a tapped Treasure token."], |d, t| {
             on(d, When::Enters, vec![], vec![Effect::CreateTokensTapped { def: t.treasure, n: 1 }]);

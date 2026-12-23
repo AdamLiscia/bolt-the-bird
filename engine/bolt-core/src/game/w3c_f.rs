@@ -362,7 +362,7 @@ impl Game {
             W3cFEffect::LastPowerToEachOpponent => {
                 let n = self.obj(item.source).last_power;
                 if n > 0 {
-                    for q in self.opponents(p).collect::<Vec<_>>() {
+                    for q in self.apnap_opponents(p).collect::<Vec<_>>() {
                         self.deal_damage(item.source, Target::Player(q), n);
                     }
                 }

@@ -155,6 +155,22 @@ impl Game {
         self.live_from(self.active, 0)
     }
 
+    /// `p`'s opponents still in the game in APNAP order (CR 101.4), for "each opponent" where they
+    /// choose, draw or lose something. Two players: exactly `opponents(p)`.
+    pub fn apnap_opponents(&self, p: PlayerId) -> SeatList {
+        let mut out = SeatList::new();
+        for q in self.apnap().filter(|&q| q != p) {
+            out.push(q);
+        }
+        out
+    }
+
+    /// The player `k` seats after the active player, if they're still in the game. For rounds that
+    /// count: it doesn't change when somebody leaves.
+    pub(crate) fn apnap_seat(&self, k: usize) -> Option<PlayerId> {
+        (0..self.n_players()).find(|&q| self.turn_dist(self.active, q) == k && !self.has_left(q))
+    }
+
     /// The player `attacker` is attacking, or who controls the planeswalker or protects the
     /// battle it's attacking. Two players: its controller's opponent.
     pub fn defending_player(&self, attacker: ObjId) -> PlayerId {
@@ -620,12 +636,12 @@ impl Game {
 impl Game {
     /// In effect `e` of a resolving spell or ability controlled by `p`, written for one opponent:
     /// "each opponent ..." where each may be asked something. Returns the opponent to run it for
-    /// now; when more come after them (turn order after `p`), `e` is queued to run again, for the
+    /// now; when more come after them (APNAP order, CR 101.4), `e` is queued to run again, for the
     /// next one, once this run (and any decision it asks) is done. Two players: the opponent, once.
     pub(crate) fn effect_each_opponent(&mut self, p: PlayerId, e: Effect) -> Option<PlayerId> {
-        let opps: Vec<PlayerId> = self.opponents(p).collect();
+        let opps: Vec<PlayerId> = self.apnap_opponents(p).collect();
         let cursor = self.opponent_cursor.take();
-        let dist = |x: PlayerId| self.turn_dist(p, x); // turn order after `p`
+        let dist = |x: PlayerId| self.turn_dist(self.active, x);
         let at = match cursor {
             Some(prev) => opps
                 .iter()
@@ -745,7 +761,8 @@ impl Game {
                 ..
             } | E::SacrificeCreatureOrPlaneswalkerElseDiscard {
                 who: Who::NonActivePlayers
-            }
+            } | E::SacrificeLandsBy(Who::NonActivePlayers, _)
+                | E::SearchCreaturesUpToX(Who::NonActivePlayers)
         );
         let each = if nonactive {
             Who::NonActivePlayers
@@ -771,7 +788,9 @@ impl Game {
                 _ => return None,
             })
         };
-        let opps: Vec<PlayerId> = self.opponents(if nonactive { self.active } else { p }).collect();
+        let opps: Vec<PlayerId> = self
+            .apnap_opponents(if nonactive { self.active } else { p })
+            .collect();
         let Some(first) = opps.first() else { return false };
         if for_seat(*first).is_none() || self.resolving.is_none() {
             return false;

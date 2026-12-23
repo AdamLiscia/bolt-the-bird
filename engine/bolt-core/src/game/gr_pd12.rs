@@ -490,7 +490,7 @@ impl Game {
             }
             GrowPdEffect::EachPlayerMillsX => {
                 let x = item.x as usize;
-                for q in self.grpd_from(p) {
+                for q in self.grpd_from(self.active) {
                     if !self.has_left(q) {
                         self.mill(q, x);
                     }

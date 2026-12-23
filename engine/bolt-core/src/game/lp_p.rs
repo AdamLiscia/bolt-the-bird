@@ -38,14 +38,14 @@ impl Game {
         let src = item.source;
         match e {
             LpPEffect::BreachTheMultiverse => {
-                for q in std::iter::once(p).chain(self.opponents(p)) {
+                for q in self.apnap() {
                     self.lpp_mill(q, 10);
                 }
                 self.lpp_graveyard_pick_next(p, Some(p), Vec::new(), true);
                 // The second player's graveyard is asked once the first is answered.
             }
             LpPEffect::ExtractFromDarkness => {
-                for q in std::iter::once(p).chain(self.opponents(p)) {
+                for q in self.apnap() {
                     self.lpp_mill(q, 2);
                 }
                 if !self.lpp_graveyard_options(None, false).is_empty() {
