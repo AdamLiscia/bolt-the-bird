@@ -4569,6 +4569,9 @@ impl Game {
         if zone == Zone::Battlefield {
             self.lppa_watch_enter(id); // lane PA's per-call hooks (game/lp_pa.rs)
         }
+        if self.w4cct.on && zone == Zone::Battlefield {
+            self.w4cct_entered(id); // Cloud Key (game/w4c_ctype.rs)
+        }
         id
     }
 
@@ -8460,6 +8463,7 @@ impl Game {
         let mine = self.players[viewer].library.clone();
         redeal(self, mine);
         self.rng = Rng::new(rng.next_u64());
+        self.w4cct_guess_votes(viewer, seed); // secret votes (game/w4c_ctype.rs)
     }
 
     /// The face-down cards `viewer` can't look at, in id order, each with what could be in its
@@ -8840,6 +8844,9 @@ impl Game {
         }
         if to == Zone::Battlefield {
             self.lppa_watch_enter(id);
+        }
+        if self.w4cct.on && to == Zone::Battlefield {
+            self.w4cct_entered(id); // Cloud Key (game/w4c_ctype.rs)
         }
         if undying_kw {
             self.triggered.push(StackItem {
@@ -29056,6 +29063,9 @@ impl Game {
     fn run_effect(&mut self, item: &StackItem, legal: &[bool], e: Effect) {
         let src = item.source;
         let e = self.mppb_rewrite(item, e); // "that player" (game/mp_pb.rs; two players: as is)
+        if self.w4cct.on {
+            self.w4cct.new_event(); // Annie Joins Up (game/w4c_ctype.rs)
+        }
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
             return; // lane PC's cards at more than two players (game/mp_pc.rs)
         }
@@ -42885,6 +42895,9 @@ impl Game {
             }
             if self.end_reason.is_some() {
                 return; // a loop cap ended the game
+            }
+            if self.w4cct.on {
+                self.w4cct.new_event(); // Annie Joins Up (game/w4c_ctype.rs)
             }
             // Ascend (CR 702.131b): ten or more permanents and an ascend permanent.
             for p in self.seats() {

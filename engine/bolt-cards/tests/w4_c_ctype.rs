@@ -523,6 +523,26 @@ fn annie_doubles_a_legendary_creatures_dies_trigger_looking_back() {
     assert_eq!(life(&g), [45, 35]);
 }
 
+// CR 603.10a: Annie leaves with them, whichever the engine moves first.
+#[test]
+fn annie_counts_for_what_leaves_together_with_her() {
+    let life_after = |names: [&str; 2]| {
+        let mut g = game2();
+        for name in names {
+            put(&mut g, 0, name);
+        }
+        let disk = put(&mut g, 0, "Nevinyrral's Disk");
+        act(&mut g, Action::Activate(disk, 0));
+        settle(&mut g);
+        assert!(names.iter().all(|n| named(&g, 0, n).is_empty()));
+        life(&g)
+    };
+    let (annie, kokusho) = ("Annie Joins Up", "Kokusho, the Evening Star");
+    assert_eq!(life_after([annie, kokusho]), [50, 30]);
+    assert_eq!(life_after([kokusho, annie]), [50, 30]);
+    assert_eq!(life_after(["Sol Ring", kokusho]), [45, 35]);
+}
+
 #[test]
 fn annie_doubles_legendary_creatures_only_and_adds_to_isshin() {
     let mut g = game2();
@@ -843,6 +863,46 @@ fn cloud_key_asks_as_it_enters_and_discounts_that_type() {
     assert_eq!(price(&mut g, "Mulldrifter"), 4); // the opponent's doesn't help
 }
 
+// CR 702.103b: cast with bestow, it's an Aura spell and no creature spell.
+#[test]
+fn cloud_key_sees_a_bestowed_spell_as_an_enchantment() {
+    for (chosen, bestowed) in [(1, 5), (2, 4)] {
+        let mut g = game2();
+        cast(&mut g, "Cloud Key", &[(0, Mode(chosen))]);
+        untap_all(&mut g, 0);
+        assert_eq!(price(&mut g, "Boon Satyr"), 2, "an enchantment creature");
+        untap_all(&mut g, 0);
+        let on = put(&mut g, 0, "Mulldrifter");
+        let before = untapped_lands(&g, 0);
+        let c = hand(&mut g, 0, "Boon Satyr");
+        act(&mut g, Action::CastAlternative(c));
+        act(&mut g, on_card(on));
+        assert_eq!(before - untapped_lands(&g, 0), bestowed);
+        settle(&mut g);
+    }
+}
+
+// "As this enters": what became a Cloud Key later chooses nothing and has no type; what entered as
+// one chooses its own.
+#[test]
+fn a_cloud_key_that_didnt_enter_as_one_has_no_type() {
+    let mut g = game2();
+    cast(&mut g, "Cloud Key", &[(0, Mode(1))]);
+    let key = named(&g, 0, "Cloud Key")[0];
+    let mirror = put(&mut g, 0, "Mirage Mirror");
+    act(&mut g, Action::Activate(mirror, 0));
+    let log = answer(&mut g, &[(0, on_card(key))]);
+    assert_eq!(g.def_of(mirror).name, "Cloud Key");
+    assert!(seats_asked(&log, "W4cCtypeCardType").is_empty());
+    untap_all(&mut g, 0);
+    assert_eq!(price(&mut g, "Mulldrifter"), 4);
+    untap_all(&mut g, 0);
+    let log = cast(&mut g, "Sculpting Steel", &[(0, Pick(key)), (0, Mode(1))]);
+    assert_eq!(seats_asked(&log, "W4cCtypeCardType"), [0]);
+    untap_all(&mut g, 0);
+    assert_eq!(price(&mut g, "Mulldrifter"), 3);
+}
+
 #[test]
 fn selfless_safewright_protects_your_other_permanents_of_the_type() {
     let mut g = multi(4);
@@ -867,6 +927,68 @@ fn selfless_safewright_protects_your_other_permanents_of_the_type() {
     assert!(!safe(&g, late));
     turn_of(&mut g, 4, 1);
     assert!(!safe(&g, elf));
+}
+
+// CR 205.3m: a type an effect gave, a Kindred permanent's, and an object with every type.
+#[test]
+fn selfless_safewright_offers_the_types_your_permanents_have_now() {
+    let mut start = multi(4);
+    let ravine = put(&mut start, 0, "Raging Ravine");
+    let blossom = put(&mut start, 0, "Bitterblossom");
+    let shifter = put(&mut start, 0, "Universal Automaton");
+    act(&mut start, Action::Activate(ravine, 0));
+    settle(&mut start);
+    let c = hand(&mut start, 0, "Selfless Safewright");
+    act(&mut start, Action::Cast(c));
+    until_asked(&mut start);
+    let safe = |g: &Game| [ravine, blossom, shifter].map(|x| has(g, x, Keywords::INDESTRUCTIBLE));
+    for (t, want) in [
+        ("Elemental", [true, false, true]),
+        ("Faerie", [false, true, true]),
+        ("Shapeshifter", [false, false, true]),
+    ] {
+        let mut g = start.clone();
+        let a = typed(&g, t);
+        act(&mut g, a);
+        settle(&mut g);
+        assert_eq!(safe(&g), want, "{t}");
+    }
+}
+
+// With more types in the deck than a decision can offer, those on the battlefield are offered.
+#[test]
+fn the_types_on_the_battlefield_come_before_the_limit_of_64() {
+    let mut g = multi(4);
+    let s = set("CMD").unwrap();
+    let plain = |i: usize| {
+        let d = &s.defs[i];
+        s.supported[i] && !d.token && d.types.creature && d.triggers.is_empty() && d.statics.is_empty()
+    };
+    let is_zombie = |i: usize| s.defs[i].subtypes.iter().any(|t| t == "Zombie");
+    for i in (0..s.supported.len()).filter(|&i| plain(i) && !is_zombie(i)) {
+        if g.creature_types_known_to(0).len() == 64 {
+            break;
+        }
+        let known = g.creature_types_known_to(0);
+        let early = |t: &String| t.as_str() < "W";
+        let new = s.defs[i].subtypes.iter().any(|t| !known.contains(t));
+        if new && s.defs[i].subtypes.iter().all(early) {
+            g.add_card(0, i, Zone::Library);
+        }
+    }
+    assert_eq!(g.creature_types_known_to(0).len(), 64);
+    let i = (0..s.supported.len())
+        .find(|&i| plain(i) && is_zombie(i) && s.defs[i].toughness > 0)
+        .unwrap();
+    let zombie = g.add_card(0, i, Zone::Battlefield);
+    let c = hand(&mut g, 0, "Selfless Safewright");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g);
+    assert_eq!(g.creature_type_options().len(), 64);
+    let a = typed(&g, "Zombie");
+    act(&mut g, a);
+    settle(&mut g);
+    assert!(has(&g, zombie, Keywords::HEXPROOF));
 }
 
 #[test]
@@ -1085,6 +1207,51 @@ fn a_voter_who_leaves_is_passed_over() {
     act(&mut g, Pick(y));
     settle(&mut g);
     assert_eq!([g.obj(x).stun, g.obj(y).stun], [2, 1]);
+}
+
+// CR 800.4a: what left the game with a player can't be voted for, nor come back by the votes it had.
+#[test]
+fn what_left_with_a_conceding_player_stays_out_of_councils_judgment() {
+    let start = |mine: bool| {
+        let mut g = multi(4);
+        let a = put(&mut g, 1, "Elvish Mystic");
+        let b = put(&mut g, 3, "Mulldrifter");
+        put(&mut g, 3, "Sol Ring");
+        if !mine {
+            g.move_card(a, Zone::Graveyard);
+        }
+        let c = hand(&mut g, 0, "Council's Judgment");
+        act(&mut g, Action::Cast(c));
+        until_asked(&mut g);
+        act(&mut g, Pick(b));
+        assert_eq!(g.pending, Pending::Decide(1));
+        (g, a, b, c)
+    };
+    // Seat 1 is asked as seat 3 leaves: only what's still there is offered.
+    let (mut g, a, b, _) = start(true);
+    g.concede(3);
+    assert_eq!(
+        (g.pending, g.legal_actions()),
+        (Pending::Decide(1), vec![Pick(a)])
+    );
+    act(&mut g, Pick(a));
+    act(&mut g, Pick(a));
+    settle(&mut g);
+    assert_eq!([a, b].map(|x| g.obj(x).zone), [Zone::Exile, Zone::Left]);
+    // It had the most votes already: it stays gone, and nothing else moves up.
+    let (mut g, a, b, _) = start(true);
+    act(&mut g, Pick(b));
+    assert_eq!(g.pending, Pending::Decide(2));
+    g.concede(3);
+    assert_eq!(g.legal_actions(), [Pick(a)]);
+    act(&mut g, Pick(a));
+    settle(&mut g);
+    assert_eq!([a, b].map(|x| g.obj(x).zone), [Zone::Battlefield, Zone::Left]);
+    // Nothing is left to vote for: the question goes and the spell finishes.
+    let (mut g, _, b, c) = start(false);
+    g.concede(3);
+    assert!(g.decision.is_none() && matches!(g.pending, Pending::Priority(_)));
+    assert_eq!([b, c].map(|x| g.obj(x).zone), [Zone::Left, Zone::Graveyard]);
 }
 
 #[test]
@@ -1467,6 +1634,92 @@ fn vault_11_shows_nothing_until_every_vote_is_in() {
         assert_eq!(*first_seen.get_or_insert_with(|| seen.clone()), seen);
         assert_eq!(reveals(&act(&mut g, Action::No)), 4);
     }
+}
+
+#[test]
+fn vault_11_doesnt_destroy_what_left_with_a_conceding_player() {
+    let (mut g, x, y) = vault(false);
+    act(&mut g, Pick(x));
+    act(&mut g, Pick(x));
+    assert_eq!(g.pending, Pending::Decide(2));
+    g.concede(1);
+    assert_eq!(g.pending, Pending::Decide(2));
+    assert!(!can(&g, Pick(x)) && can(&g, Pick(y)) && can(&g, Action::No));
+    act(&mut g, Action::No);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!([x, y].map(|c| g.obj(c).zone), [Zone::Left, Zone::Battlefield]);
+}
+
+/// The open secret vote's choices so far, in order.
+fn secrets(g: &Game) -> Vec<(usize, String)> {
+    let v = g.mpmd.vote.as_ref().expect("an open vote");
+    v.choices.iter().map(|e| (e.0, format!("{:?}", e.1))).collect()
+}
+
+// A search copy (`determinize`) guesses the others' secret votes, the same everywhere they're kept:
+// what's destroyed is what the guess says. The viewer's own vote stays.
+#[test]
+fn a_search_copy_doesnt_know_vault_11s_votes() {
+    let (mut start, x, y) = vault(true);
+    let creatures: Vec<ObjId> = (0..4)
+        .flat_map(|q| start.creatures(q).collect::<Vec<_>>())
+        .collect();
+    act(&mut start, Pick(x));
+    act(&mut start, Pick(y));
+    let name = |c: &ObjId| format!("Object({c:?})");
+    let mut seen: [Vec<String>; 2] = Default::default();
+    for seed in 0..60 {
+        let mut g = start.clone();
+        g.determinize(2, seed);
+        assert_eq!(g.legal_actions(), start.legal_actions());
+        let votes = secrets(&g);
+        assert_eq!(votes.iter().map(|v| v.0).collect::<Vec<_>>(), [0, 1]);
+        for (all, v) in seen.iter_mut().zip(&votes) {
+            if !all.contains(&v.1) {
+                all.push(v.1.clone());
+            }
+        }
+        act(&mut g, Action::No);
+        act(&mut g, Action::No);
+        for c in &creatures {
+            // One or two votes, for one or two creatures: each has the most.
+            let voted = votes.iter().any(|v| v.1 == name(c));
+            assert_eq!(here(&g, *c), !voted, "{votes:?}");
+        }
+        let mut own = start.clone();
+        own.determinize(0, seed);
+        assert_eq!(secrets(&own)[0], (0, name(&x)));
+    }
+    assert!(seen.iter().all(|s| s.len() == creatures.len() + 1), "{seen:?}");
+}
+
+#[test]
+fn a_search_copy_doesnt_know_elronds_votes() {
+    let mut start = multi(4);
+    put(&mut start, 1, "Elvish Mystic");
+    let c = hand(&mut start, 0, "Elrond of the White Council");
+    act(&mut start, Action::Cast(c));
+    until_asked(&mut start);
+    act(&mut start, Mode(0));
+    act(&mut start, Mode(1));
+    let mut seen = Vec::new();
+    for seed in 0..40 {
+        let mut g = start.clone();
+        g.determinize(2, seed);
+        let votes = secrets(&g);
+        act(&mut g, Mode(1));
+        act(&mut g, Mode(1));
+        // The fellowship voters of the guess choose a creature.
+        let log = answer(&mut g, &[]);
+        let gave = seats_asked(&log, "W4cCtypeGiveCreature");
+        let voted = votes.iter().filter(|v| v.1.contains("fellowship")).map(|v| v.0);
+        assert_eq!(gave, voted.collect::<Vec<_>>());
+        if !seen.contains(&gave) {
+            seen.push(gave);
+        }
+    }
+    assert_eq!(seen.len(), 4, "{seen:?}");
 }
 
 // ---- Custodi Squire ----

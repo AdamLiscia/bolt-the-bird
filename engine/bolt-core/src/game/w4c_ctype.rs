@@ -20,6 +20,9 @@
 //!   another object, it marks it ([`Game::w4cct_apart`]). So a "when this dies" or "deals combat
 //!   damage" trigger granted to another creature isn't doubled, even if that creature is legendary
 //!   or a Ninja; granted attack triggers are (their `extra` names the creature).
+//!   A doubler that leaves at the same time as others still counts for their own abilities (CR
+//!   603.10a), whichever the engine moves first. It doesn't for a permanent that stays and sees them
+//!   leave: a limit the older doublers share.
 //!
 //! Before each question [`W4cCtypeEffect::Continue`] is queued in front of the resolving entry's
 //! other effects, so a voter who leaves the game while voting (CR 800.4a) is passed over.
@@ -29,6 +32,44 @@
 
 use super::*;
 use crate::effect::LpPbEffect;
+
+/// Every creature type (CR 205.3m).
+const CREATURE_TYPES: &str =
+    "Advisor, Aenar, Aetherborn, Alien, Ally, Andorian, Android, Angel, Antelope, Ape, Archer, \
+    Archon, Armadillo, Army, Artificer, Assassin, Assembly-Worker, Astartes, Atog, Aurochs, \
+    Avatar, Azra, Badger, Bajoran, Balloon, Barbarian, Bard, Basilisk, Bat, Bear, Beast, Beaver, \
+    Beeble, Beholder, Berserker, Betazoid, Bird, Bison, Blinkmoth, Boar, Bolian, Borg, Brikar, \
+    Bringer, Brushwagg, C'tan, Caitian, Camarid, Camel, Capybara, Cardassian, Caribou, Carrier, \
+    Cat, Centaur, Child, Chimera, Citizen, Cleric, Clown, Cockatrice, Construct, Coward, Coyote, \
+    Crab, Crocodile, Custodes, Cyberman, Cyclops, Dalek, Dauthi, Demigod, Demon, Denobulan, \
+    Deserter, Detective, Devil, Dinosaur, Djinn, Doctor, Dog, Dragon, Drake, Dreadnought, Drix, \
+    Drone, Druid, Dryad, Dwarf, Echidna, Edosian, Efreet, Egg, El-Aurian, Elder, Eldrazi, \
+    Elemental, Elephant, Elf, Elk, Employee, Eternal, Excalbian, Eye, Faerie, Ferengi, Ferret, \
+    Fish, Flagbearer, Fox, Fractal, Frog, Fungus, Gamer, Gamma, Gargoyle, Germ, Giant, Giraffe, \
+    Gith, Glimmer, Gnoll, Gnome, Goat, Goblin, God, Golem, Gorgon, Gorn, Graveborn, Gremlin, \
+    Griffin, Guest, Hag, Halfling, Hamster, Harpy, Hedgehog, Hellion, Hero, Hippo, Hippogriff, \
+    Hirogen, Homarid, Homunculus, Horror, Horse, Human, Hydra, Hyena, Illusion, Illyrian, Imp, \
+    Incarnation, Inhuman, Inkling, Inquisitor, Insect, Jackal, Jellyfish, Jem'Hadar, Juggernaut, \
+    Kangaroo, Kavu, Kelpien, Kirin, Kithkin, Klingon, Knight, Kobold, Kor, Kraken, Kree, \
+    Kwejian, Lamia, Lammasu, Lanthanite, Leech, Lemur, Leviathan, Lhurgoyf, Licid, Lizard, \
+    Llama, Lobster, Manticore, Masticore, Medusan, Melkotian, Mercenary, Merfolk, Metathran, \
+    Minion, Minotaur, Mite, Mole, Monger, Mongoose, Monk, Monkey, Moogle, Moonfolk, Mount, \
+    Mouse, Mutant, Myr, Mystic, Na'kuhl, Nautilus, Necron, Nephilim, Nightmare, Nightstalker, \
+    Ninja, Noble, Noggle, Nomad, Nymph, Ocampa, Octopus, Officer, Ogre, Ooze, Orb, Orc, Orgg, \
+    Orion, Otter, Ouphe, Ox, Oyster, Pangolin, Peasant, Pegasus, Pentavite, Performer, Pest, \
+    Phelddagrif, Phoenix, Phyrexian, Pilot, Pincher, Pirate, Plant, Platypus, Porcupine, Possum, \
+    Praetor, Primarch, Prism, Processor, Q, Qu, Rabbit, Raccoon, Ranger, Rat, Rebel, Reflection, \
+    Rhino, Rigger, Robot, Rogue, Romulan, Sable, Salamander, Samurai, Sand, Saproling, Satyr, \
+    Scarecrow, Scientist, Scion, Scorpion, Scout, Sculpture, Seal, Serf, Serpent, Servo, Shade, \
+    Shaman, Shapeshifter, Shark, Sheep, Shi'ar, Siren, Skeleton, Skrull, Skunk, Slith, Sliver, \
+    Sloth, Slug, Snail, Snake, Soldier, Soltari, Sorcerer, Spawn, Specter, Spellshaper, Sphinx, \
+    Spider, Spike, Spirit, Splinter, Sponge, Spy, Squid, Squirrel, Starfish, Surrakar, Survivor, \
+    Symbiote, Synth, Talaxian, Talosian, Tamarian, Tellarite, Tentacle, Tetravite, Thalakos, \
+    Tholian, Thopter, Thrull, Tiefling, Time Lord, Tosk, Toy, Treefolk, Tribble, Trill, \
+    Trilobite, Triskelavite, Troll, Turtle, Tyranid, Unicorn, Utrom, Vampire, Varmint, \
+    Vau-N'Akat, Vedalken, Villain, Volver, Vorta, Vulcan, Wall, Walrus, Warlock, Warrior, \
+    Weasel, Weird, Werewolf, Whale, Wizard, Wolf, Wolverine, Wombat, Worm, Wraith, Wurm, Xindi, \
+    Yeti, Zombie, Zubera";
 
 /// This lane's static abilities on a card (`LpPbExt::w4c_ctype`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -69,6 +110,9 @@ pub enum W4cCtypeEffect {
     /// Goes on with the vote, or what follows from it, in progress (never in a script).
     Continue,
 }
+
+/// How a vote for no creature is revealed (Vault 11).
+const NO_CREATURE: &str = "no creature";
 
 /// Until end of turn, permanents of the chosen type get this.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,6 +248,11 @@ pub struct W4cCtypeState {
     /// Permanents that left since waiting triggers were last looked at: each with its controller
     /// and how many doublers it had then (leaving looks back in time, CR 603.10a).
     left: Vec<(ObjId, PlayerId, usize)>,
+    /// Doublers that left in the event going on (one effect, or one look at state-based actions),
+    /// each with its controller: what leaves after them left at the same time.
+    left_doublers: Vec<(PlayerId, W4cCtypeDoubler)>,
+    /// What entered since a player last got priority: a Cloud Key among them chooses its type.
+    entered: Vec<ObjId>,
     /// Trigger numbers (by card definition) that aren't the card's own abilities
     /// ([`Game::w4cct_apart`]).
     apart: Vec<(usize, usize)>,
@@ -214,6 +263,12 @@ impl W4cCtypeState {
     pub(super) fn triggers_cleared(&mut self) {
         self.attack_ranges.clear();
         self.left.clear();
+        self.left_doublers.clear();
+    }
+
+    /// What leaves from now on doesn't leave at the same time as what already did.
+    pub(super) fn new_event(&mut self) {
+        self.left_doublers.clear();
     }
 }
 
@@ -227,9 +282,7 @@ impl Game {
         let (p, src) = (item.controller, item.source);
         match e {
             W4cCtypeEffect::ChooseType(then) => {
-                // The types they could know of; naming another would do nothing.
-                let mut options = self.creature_types_known_to(p);
-                options.retain(|t| !NONCREATURE_SUBTYPES.contains(&t.as_str()));
+                let options = self.w4cct_type_options(p, src, then);
                 self.w4cct.type_then = None;
                 if !options.is_empty() {
                     self.w4cct.type_then = Some((src, then));
@@ -293,6 +346,57 @@ impl Game {
 
     // ---- choose, then act ----
 
+    /// The creature types `p` may name, at most 64 (a decision's limit): first those the permanents
+    /// `then` could affect have now (a type an effect gave, a Kindred permanent's), the commonest
+    /// first; then those of `p`'s Kindred cards and the others they know of. Another type would do
+    /// nothing. An object with every creature type counts with its printed ones and Shapeshifter.
+    fn w4cct_type_options(&self, p: PlayerId, src: ObjId, then: W4cCtypeThen) -> Vec<String> {
+        const MAX: usize = 64;
+        let mut counts: Vec<(&str, usize)> = CREATURE_TYPES.split(", ").map(|t| (t, 0)).collect();
+        for x in self.permanents(p) {
+            if !self.w4cct_then_affects(x, src, then) {
+                continue;
+            }
+            let mut has: Vec<bool> = counts.iter().map(|e| self.has_subtype(x, e.0)).collect();
+            if has.iter().all(|&h| h) {
+                let printed = &self.def_of(x).subtypes;
+                has = counts
+                    .iter()
+                    .map(|e| e.0 == "Shapeshifter" || printed.iter().any(|s| s == e.0))
+                    .collect();
+            }
+            for (e, h) in counts.iter_mut().zip(has) {
+                e.1 += usize::from(h);
+            }
+        }
+        counts.retain(|e| e.1 > 0);
+        counts.sort_by_key(|e| std::cmp::Reverse(e.1)); // stable: ties stay alphabetical
+        let now = counts.into_iter().map(|e| e.0.to_string());
+        let kindred = self
+            .objects
+            .iter()
+            .filter(|o| o.owner == p && o.zone != Zone::Gone && self.def_of(o.id).lp_pa.kindred)
+            .flat_map(|o| self.def_of(o.id).subtypes.iter().cloned());
+        let mut options: Vec<String> = Vec::new();
+        for t in now.chain(kindred).chain(self.creature_types_known_to(p)) {
+            if options.len() < MAX && !NONCREATURE_SUBTYPES.contains(&t.as_str()) && !options.contains(&t) {
+                options.push(t);
+            }
+        }
+        options.sort();
+        options
+    }
+
+    /// Whether `then`, from the source `src`, is about its controller's permanent `x` if that has the
+    /// chosen type.
+    fn w4cct_then_affects(&self, x: ObjId, src: ObjId, then: W4cCtypeThen) -> bool {
+        if then.creatures {
+            self.types_of(x).creature
+        } else {
+            x != src
+        }
+    }
+
     /// `card`'s creature type `t` was chosen; false if this lane didn't ask.
     pub(super) fn w4cct_type_chosen(&mut self, card: ObjId, t: &str) -> bool {
         let Some((_, then)) = self.w4cct.type_then.take_if(|e| e.0 == card) else {
@@ -303,14 +407,7 @@ impl Game {
         };
         let affected: Vec<ObjId> = self
             .permanents(p)
-            .filter(|&x| {
-                if then.creatures {
-                    self.types_of(x).creature
-                } else {
-                    x != card
-                }
-            })
-            .filter(|&x| self.has_subtype(x, t))
+            .filter(|&x| self.w4cct_then_affects(x, card, then) && self.has_subtype(x, t))
             .collect();
         for obj in affected {
             let zcc = self.obj(obj).zcc;
@@ -326,14 +423,25 @@ impl Game {
         true
     }
 
-    /// The first Cloud Key without a type asks its controller; then priority goes to `then`.
+    /// `id` just entered the battlefield, perhaps to become a copy of a Cloud Key as it did.
+    pub(super) fn w4cct_entered(&mut self, id: ObjId) {
+        self.w4cct.entered.push(id);
+    }
+
+    /// The first Cloud Key that entered and has no type asks its controller; then priority goes to
+    /// `then`. A permanent that became a copy of one later (Mirage Mirror) has no type: "as this
+    /// enters" is over.
     pub(super) fn w4cct_ask_card_type(&mut self, then: PlayerId) -> bool {
         let key = self.battlefield.iter().copied().find(|&x| {
             self.def_of(x).lp_pb.w4c_ctype.card_type_discount > 0
+                && self.w4cct.entered.contains(&x)
                 && !self.has_left(self.obj(x).controller)
                 && self.w4cct_card_type(x).is_none()
         });
-        let Some(card) = key else { return false };
+        let Some(card) = key else {
+            self.w4cct.entered.clear(); // the "enters as a copy" choices came before this
+            return false;
+        };
         self.w4cct.card_type_then = then;
         self.ask(self.obj(card).controller, Decision::W4cCtypeCardType { card });
         true
@@ -365,6 +473,10 @@ impl Game {
             // The instant or sorcery half (an Omen, an Adventure, a split card).
             let instant = d.omen.as_ref().is_some_and(|o| o.instant);
             is = [false, false, false, instant, !instant];
+        } else if mode.alt && d.mana_ext.bestow {
+            is = [false, false, true, false, false]; // CR 702.103b: an Aura, not a creature
+        } else if self.obj(c).face_down || (mode.alt && d.morph.is_some() && d.alt_cost.is_none()) {
+            is = [false, true, false, false, false]; // CR 708.4: a 2/2 creature and nothing else
         }
         match self.w4cct_card_type(key) {
             Some(k) if is.get(k as usize) == Some(&true) => less,
@@ -679,12 +791,12 @@ impl Game {
                 }
             }
             W4cCtypeVote::PermanentToExile => {
-                for x in self.w4cct_most_voted(&b.objects) {
+                for x in self.w4cct_most_voted(&b.objects, Zone::Battlefield) {
                     self.move_to(x, Zone::Exile);
                 }
             }
             W4cCtypeVote::CardInYourGraveyard => {
-                for x in self.w4cct_most_voted(&b.objects) {
+                for x in self.w4cct_most_voted(&b.objects, Zone::Graveyard) {
                     self.move_to(x, Zone::Hand);
                 }
             }
@@ -750,7 +862,7 @@ impl Game {
                 }
             }
             W4cCtypeVote::UpToOneCreature => {
-                for x in self.w4cct_most_voted(&b.objects) {
+                for x in self.w4cct_most_voted(&b.objects, Zone::Battlefield) {
                     self.destroy(x);
                 }
             }
@@ -789,15 +901,18 @@ impl Game {
         }
     }
 
-    /// The permanents or cards with the most votes or tied for most, those still where they were.
+    /// The permanents or cards with the most votes or tied for most, those still where they were, in
+    /// `zone`.
     /// One that has gone keeps its votes, so the next one down doesn't move up.
-    fn w4cct_most_voted(&self, votes: &[(ObjId, u32)]) -> Vec<ObjId> {
+    fn w4cct_most_voted(&self, votes: &[(ObjId, u32)], zone: Zone) -> Vec<ObjId> {
         let count = |v: &(ObjId, u32)| votes.iter().filter(|w| *w == v).count();
         let most = votes.iter().map(count).max().unwrap_or(0);
         let mut out = Vec::new();
         for v in votes {
             // Any zone change raises the count.
-            if count(v) == most && self.obj(v.0).zcc == v.1 && !out.contains(&v.0) {
+            let o = self.obj(v.0);
+            let here = o.zone == zone && o.zcc == v.1;
+            if here && count(v) == most && !out.contains(&v.0) {
                 out.push(v.0);
             }
         }
@@ -847,7 +962,7 @@ impl Game {
         match (d, a) {
             (Decision::W4cCtypeVoteUpToOneCreature { .. }, Action::No) => {
                 // No vote for a choice; the others only learn it at the reveal.
-                self.mpmd_voted(p, SecretChoice::Word("no creature"));
+                self.mpmd_voted(p, SecretChoice::Word(NO_CREATURE));
             }
             (Decision::W4cCtypeReturnFromGraveyard { source, left }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Hand);
@@ -903,9 +1018,110 @@ impl Game {
         }
     }
 
+    /// The secret votes of players other than `viewer`, which they can't know, become random ones that
+    /// player could have cast (`Game::determinize`, for search). Uses random numbers of its own, so the
+    /// game's stay as they were. Only for this lane's votes.
+    pub(super) fn w4cct_guess_votes(&mut self, viewer: PlayerId, seed: u64) {
+        let (Some(vote), Some(b)) = (self.mpmd.vote.as_ref(), self.w4cct.ballot.as_ref()) else {
+            return;
+        };
+        if b.source != vote.source || b.giving || !b.kind.secret() {
+            return;
+        }
+        let (source, kind) = (b.source, b.kind);
+        let mut options: Vec<SecretChoice> = if kind == W4cCtypeVote::FellowshipOrAid {
+            kind.words().map(SecretChoice::Word).to_vec()
+        } else {
+            let from = self.w4cct_candidates(b.caster, kind);
+            from.into_iter().map(SecretChoice::Object).collect()
+        };
+        if kind == W4cCtypeVote::UpToOneCreature {
+            options.push(SecretChoice::Word(NO_CREATURE));
+        }
+        if options.is_empty() {
+            return; // all that was voted for has left the game
+        }
+        let mut rng = Rng::new(seed ^ 0x5EC2_E7BA_1107);
+        let mut choices = vote.choices.clone();
+        for e in choices.iter_mut().filter(|e| e.0 != viewer) {
+            e.1 = options[rng.below(options.len())];
+        }
+        // The same votes in each of the three places that keep them.
+        let mut words = [Vec::new(), Vec::new()];
+        let mut objects = Vec::new();
+        for &(q, c) in &choices {
+            match c {
+                SecretChoice::Object(x) => {
+                    let mine = b.objects.iter().find(|e| q == viewer && e.0 == x);
+                    objects.push(mine.copied().unwrap_or((x, self.obj(x).zcc)));
+                }
+                SecretChoice::Word(w) => {
+                    if let Some(i) = kind.words().iter().position(|&x| x == w) {
+                        words[i].push(q);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if self.w4cct.on {
+            self.w4cct.votes.retain(|v| v.0 != source);
+            for &(q, c) in choices.iter().filter(|e| e.1 != SecretChoice::Word(NO_CREATURE)) {
+                self.w4cct.votes.push((source, q, c));
+            }
+        }
+        if let Some(b) = self.w4cct.ballot.as_mut() {
+            (b.words, b.objects) = (words, objects);
+        }
+        if let Some(v) = self.mpmd.vote.as_mut() {
+            v.choices = choices;
+        }
+    }
+
+    /// The question being asked is over without an answer; the game goes on.
+    fn w4cct_question_gone(&mut self) {
+        self.decision = None;
+        if self.resolving.is_some() {
+            self.continue_resolving();
+        }
+        if let Some(q) = self.pending.player() {
+            if self.has_left(q) {
+                self.give_priority(q); // on to the next player, as `after_concede`
+            }
+        }
+    }
+
+    /// After a concession, with the vote still going on: what left the game with that player can't be
+    /// voted for, or given, any more (CR 800.4a), and a permanent that went back to its owner may
+    /// count now. A question with nothing left to name goes.
+    fn w4cct_options_left(&mut self) {
+        let (Some(q), Some(b)) = (self.pending.player(), self.w4cct.ballot.as_ref()) else {
+            return;
+        };
+        let now: Vec<ObjId> = if b.giving {
+            self.creatures(q).collect()
+        } else {
+            self.w4cct_candidates(b.caster, b.kind)
+        };
+        let gone = now.is_empty();
+        match self.decision.as_mut() {
+            Some(
+                Decision::W4cCtypeVotePermanent { from, .. }
+                | Decision::W4cCtypeVoteUpToOneCreature { from, .. }
+                | Decision::W4cCtypeGiveCreature { from },
+            ) => *from = now,
+            _ => return,
+        }
+        if gone {
+            self.w4cct_question_gone();
+        }
+    }
+
     /// After a concession: another player is still being asked about a vote that ended with its
     /// caster. The question goes, and the game goes on.
     pub(super) fn w4cct_vote_dropped(&mut self) {
+        if self.w4cct.ballot.is_some() {
+            return self.w4cct_options_left();
+        }
         let ours = matches!(
             self.decision,
             Some(
@@ -925,19 +1141,13 @@ impl Game {
                     | Decision::W4cCtypeMayDiscardHandDrawSeven { .. }
             )
         );
-        if !ours || self.w4cct.ballot.is_some() || self.w4cct.each.is_some() {
+        if !ours || self.w4cct.each.is_some() {
             return;
         }
-        self.decision = None;
         if let Some(r) = self.resolving.as_mut() {
             r.remaining.clear();
-            self.continue_resolving();
         }
-        if let Some(q) = self.pending.player() {
-            if self.has_left(q) {
-                self.give_priority(q); // on to the next player, as `after_concede`
-            }
-        }
+        self.w4cct_question_gone();
     }
 
     // ---- "that ability triggers an additional time" ----
@@ -977,27 +1187,37 @@ impl Game {
             let q = self.obj(id).controller;
             self.w4cct.left.push((id, q, n));
         }
+        if let Some(d) = self.def_of(id).lp_pb.w4c_ctype.doubles {
+            if !self.lost_abilities(id) {
+                self.w4cct.left_doublers.push((self.obj(id).controller, d));
+            }
+        }
     }
 
-    /// How many doublers cover any triggered ability of the permanent `x`.
+    /// How many doublers cover any triggered ability of the permanent `x`, those that left at the
+    /// same time as `x` is leaving included.
     fn w4cct_doublers_of(&self, x: ObjId) -> usize {
-        self.permanents(self.obj(x).controller)
-            .filter(|&d| match self.def_of(d).lp_pb.w4c_ctype.doubles {
-                Some(W4cCtypeDoubler::LegendaryCreature) => {
-                    let t = self.types_of(x);
-                    t.legendary && t.creature && !self.lost_abilities(d)
-                }
-                Some(W4cCtypeDoubler::SubtypeCreature(s)) => {
-                    self.types_of(x).creature && self.has_subtype(x, s) && !self.lost_abilities(d)
-                }
-                Some(W4cCtypeDoubler::CreatureAttacking) | None => false,
-            })
-            .count()
+        let p = self.obj(x).controller;
+        let covers = |d: W4cCtypeDoubler| {
+            let t = self.types_of(x);
+            match d {
+                W4cCtypeDoubler::LegendaryCreature => t.legendary && t.creature,
+                W4cCtypeDoubler::SubtypeCreature(s) => t.creature && self.has_subtype(x, s),
+                W4cCtypeDoubler::CreatureAttacking => false,
+            }
+        };
+        let here = self.permanents(p).filter(|&d| {
+            let doubles = self.def_of(d).lp_pb.w4c_ctype.doubles;
+            doubles.is_some_and(covers) && !self.lost_abilities(d)
+        });
+        let left = self.w4cct.left_doublers.iter();
+        here.count() + left.filter(|e| e.0 == p && covers(e.1)).count()
     }
 
     /// The waiting triggers `from..to` (each looked at once, without other doublers' copies made
     /// while looking) trigger again, once for each doubler of this lane.
     pub(super) fn w4cct_double(&mut self, from: usize, to: usize) {
+        self.w4cct.new_event(); // what's still here didn't leave with them
         let isshins: Vec<PlayerId> = self
             .battlefield
             .iter()
