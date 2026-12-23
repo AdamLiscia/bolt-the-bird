@@ -25,3 +25,8 @@ Perch Protection	trek: with the gift, gives its caster protection from everythin
 # "You may have this enter as a copy", put onto the battlefield without being cast (game/w3c_c.rs): the player it entered
 # under chooses, also if another player gained control of it as the same ability resolved (CR 614.12a, 603.3a)
 @text	may have (this|[A-Z][^.]*) enter (tapped )?as a copy	trek: the player it entered under chooses, not a player who gained control of it since
+
+# Opposition Agent answers a search of "your library and/or graveyard" too, when no Leonin Arbiter, Aven Mindcensor or such
+# is in the game (lppd_searching, game/lp_pd.rs; CR 722.2)
+Opposition Agent	trek: its controller answers searches of library and graveyard at once
+@needs	Opposition Agent	trek: an opponent's Agent answers this card's search	Finale of Devastation;Invasion of Ikoria // Zilortha, Apex of Ikoria

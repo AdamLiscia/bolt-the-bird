@@ -812,7 +812,9 @@ impl Game {
                 r.remaining
                     .push_front(Effect::LaneLpPb(LpPbEffect::ShuffleYourLibrary));
             }
-            self.lppd_searching(p); // Leonin Arbiter, Aven Mindcensor, Stranglehold
+            self.lppd_searching(p); // Leonin Arbiter, Aven Mindcensor, Stranglehold, Opposition Agent
+        } else {
+            self.lppd.search_ctx = None; // his other ability may have searched the library this turn
         }
         if !cards.is_empty() {
             self.ask(

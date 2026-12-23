@@ -1085,6 +1085,67 @@ fn kirk_finds_the_enterprise_in_the_graveyard_or_a_land_in_the_library() {
     assert_eq!(g.power(kirk), 3);
 }
 
+/// An opponent's Opposition Agent answers his library search and exiles the card; the graveyard alone
+/// he searches himself, also later in the same turn.
+#[test]
+fn kirks_library_search_is_answered_by_opposition_agents_controller() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let agent = n - 1;
+        put(&mut g, agent, "Opposition Agent");
+        let forest = top(&mut g, 0, "Forest");
+        let mut who = Vec::new();
+        let kirk = cast(&mut g, "Captain Kirk, Boldly Going", |g| {
+            if asked(g).is_some() {
+                assert_eq!(g.chooser(), Some(0), "whether to search the library");
+                return Action::Yes;
+            }
+            who.push(g.chooser());
+            Action::Pick(forest)
+        });
+        assert_eq!(who, [Some(agent)], "{n} seats");
+        assert_eq!(zone(&g, forest), Zone::Exile);
+        assert_eq!(g.obj(forest).playable.map(|p| p.0), Some(agent));
+        let ship = graveyard(&mut g, 0, "Starship Enterprise");
+        g.objects[kirk.0 as usize].since_turn = 0;
+        let mut who = Vec::new();
+        attack(&mut g, &[(kirk, 1)], |g| {
+            if asked(g).is_some() {
+                return Action::No;
+            }
+            who.push(g.chooser());
+            Action::Pick(ship)
+        });
+        assert_eq!(who, [Some(0)], "{n} seats: no library search");
+        assert_eq!(zone(&g, ship), Zone::Hand);
+    }
+}
+
+/// The same for a live card that searches library and graveyard at once.
+#[test]
+fn finale_of_devastation_is_answered_by_opposition_agents_controller() {
+    for n in [2, 4] {
+        for there in [true, false] {
+            let mut g = multi(n);
+            if there {
+                put(&mut g, n - 1, "Opposition Agent");
+            }
+            let bear = top(&mut g, 0, "Grizzly Bears");
+            let finale = hand(&mut g, 0, "Finale of Devastation");
+            let mut who = Vec::new();
+            act(&mut g, Action::CastX(finale, 2));
+            run(&mut g, |g| {
+                who.push(g.chooser());
+                Action::Pick(bear)
+            });
+            let by = if there { n - 1 } else { 0 };
+            assert_eq!(who, [Some(by)], "{n} seats");
+            let to = if there { Zone::Exile } else { Zone::Battlefield };
+            assert_eq!(zone(&g, bear), to, "{n} seats");
+        }
+    }
+}
+
 #[test]
 fn the_sword_of_kahless_works_for_the_equipped_creatures_controller() {
     let mut g = multi(4);
