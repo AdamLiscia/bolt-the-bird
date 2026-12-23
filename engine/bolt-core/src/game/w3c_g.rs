@@ -425,7 +425,7 @@ pub struct W3cGState {
     /// Players whose creatures don't untap during their next untap step (a bit per seat).
     pub(super) stay_tapped: u8,
     /// The secret votes so far: truth, consequences.
-    votes: [u32; 2],
+    pub votes: [u32; 2],
     /// Set while an older effect runs with its flip or roll already decided.
     replaying: bool,
 }
