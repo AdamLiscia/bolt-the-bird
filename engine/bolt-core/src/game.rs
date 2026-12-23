@@ -3465,6 +3465,9 @@ pub struct Game {
     /// What convoked or improvised for the spell being cast (its colors), each in place of one mana
     /// (CR 702.51a, 702.126a), and a convoked spell's cost with them (game/w4c_bugs3.rs).
     w4bugs3_convoked_now: Vec<[bool; 5]>,
+    /// Creatures (with their `zcc`) dealt damage as -1/-1 counters by a source with deathtouch since
+    /// state-based actions were last checked (CR 702.2b).
+    w4bugs3_deathtouched: Vec<(ObjId, u32)>,
     /// The {B} of the spell being cast paid with 2 life each instead of mana (K'rrik).
     w4bugs3_life_now: u8,
     w4bugs3_convoked: Vec<(ObjId, ManaCost, Vec<[bool; 5]>)>,
@@ -4035,6 +4038,7 @@ impl Game {
             spent_mana_now: (Vec::new(), 0),
             spent_mana: Vec::new(),
             w4bugs3_convoked_now: Vec::new(),
+            w4bugs3_deathtouched: Vec::new(),
             w4bugs3_life_now: 0,
             w4bugs3_convoked: Vec::new(),
             paradigms: Vec::new(),
@@ -42848,12 +42852,14 @@ impl Game {
                 } else if !indestructible
                     && ((o.damage >= t && !self.lethal_by_power(id))
                         || (self.lethal_by_power(id) && o.damage > 0 && o.damage >= self.power(id))
-                        || (o.deathtouched && o.damage > 0))
+                        || (o.deathtouched && o.damage > 0)
+                        || self.w4bugs3_deathtouched.contains(&(id, o.zcc)))
                 {
                     dies.push(id); // CR 704.5g, 704.5h
                 }
             }
-            // Destruction by lethal damage can be regenerated (CR 701.15); zero toughness can't.
+            self.w4bugs3_deathtouched.clear(); // "since the last time" (CR 702.2b)
+                                               // Destruction by lethal damage can be regenerated (CR 701.15); zero toughness can't.
             let regenerate: Vec<ObjId> = dies
                 .iter()
                 .copied()

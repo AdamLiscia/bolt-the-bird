@@ -194,6 +194,10 @@ impl Game {
             o.damage_by = (turn, [0; MAX_SEATS]);
         }
         o.damage_by.1[by] += amount;
+        let hit = (id, o.zcc);
+        if self.keywords(source).has(Keywords::DEATHTOUCH) {
+            self.w4bugs3_deathtouched.push(hit); // no damage is marked (CR 702.90c, 704.5h)
+        }
         if self.grpd.on {
             self.grpd_creature_dealt_damage(id, amount); // She-Hulk (game/gr_pd.rs)
         }
