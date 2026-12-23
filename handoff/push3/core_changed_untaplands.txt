@@ -7,4 +7,4 @@ Peregrine Drake	the player picks the lands, other players' too (before: the firs
 Cloud of Faeries	the player picks the lands, other players' too (before: the first two of your own)
 Palinchron	the player picks the lands, other players' too (before: the first seven of your own)
 # These four don't ask when no other player has a tapped land and all of yours untap, or yours are all the same basic land.
-# TO DO AT MERGE: Great Whale (lane u17, "up to seven lands") and Finale of Revelation (lane gaps2, "up to five lands") use Effect::UntapLands(7) and Effect::UntapLands(5).
+# At merge: Great Whale (lane u17, Effect::UntapLandsUpToChosen(7)) gets the new choices by itself. Finale of Revelation (lane gaps2) has its own question for anyone's lands (W4cGaps2Effect::UntapLands(5)): right as it is; Effect::UntapLandsUpToChosen(5) would give it the shorter one.
