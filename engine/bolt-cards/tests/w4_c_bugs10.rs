@@ -877,3 +877,275 @@ fn g_the_creature_of_a_reanimating_aura() {
         e.check(&g, &only_seat(seats, 0, 1));
     }
 }
+
+// ---- "sacrifice this. If you do" / "When you do": only if it was sacrificed (CR 608.2c, 603.12) ----
+
+/// Seat `q` takes `x`, for good.
+fn take(g: &mut Game, x: ObjId, q: usize) {
+    g.objects[x.0 as usize].controller = q;
+}
+
+/// Plays on until a trigger of `x` is on the stack and seat 0 has priority.
+fn until_trigger(g: &mut Game, x: ObjId, want: &[Action]) {
+    go(g, want, |g| {
+        g.pending == Pending::Priority(0) && g.items.iter().any(|i| i.source == x)
+    });
+}
+
+/// Seat 0 destroys `x` with Beast Within in response, then everything resolves.
+fn destroy_in_response(g: &mut Game, x: ObjId, want: &[Action]) {
+    let beast = hand(g, 0, "Beast Within");
+    act(g, Action::Cast(beast));
+    let mut w = vec![aim(x)];
+    w.extend_from_slice(want);
+    done_now(g, &w);
+    assert_eq!(zone(g, x), Zone::Graveyard);
+}
+
+/// Seat 0 with Sanctum of Ugin and two Spellskites to find.
+fn sanctum(seats: usize) -> (Game, Ears, ObjId, [ObjId; 2]) {
+    let mut g = multi(seats);
+    let e = ears(&mut g, seats - 1);
+    let land = put(&mut g, 0, "Sanctum of Ugin");
+    let skites = [0; 2].map(|_| g.add_card(0, cid("Spellskite"), Zone::Library));
+    (g, e, land, skites)
+}
+
+fn found(g: &Game, cards: &[ObjId]) -> usize {
+    cards.iter().filter(|&&c| zone(g, c) == Zone::Hand).count()
+}
+
+#[test]
+fn sanctum_of_ugin_sacrificed_searches_once() {
+    for seats in SEATS {
+        let (mut g, e, land, skites) = sanctum(seats);
+        let want = e.want(vec![
+            Action::Yes,
+            Action::Pick(skites[0]),
+            Action::Pick(skites[1]),
+        ]);
+        let spell = hand(&mut g, 0, "Platinum Angel");
+        act(&mut g, Action::Cast(spell));
+        done_now(&mut g, &want);
+        assert_eq!((zone(&g, land), found(&g, &skites)), (Zone::Graveyard, 1));
+        e.check(&g, &only_seat(seats, 0, 1));
+    }
+}
+
+#[test]
+fn sanctum_of_ugin_already_gone_searches_nothing() {
+    for seats in SEATS {
+        let (mut g, e, land, skites) = sanctum(seats);
+        let want = e.want(vec![
+            Action::Yes,
+            Action::Pick(skites[0]),
+            Action::Pick(skites[1]),
+        ]);
+        let spell = hand(&mut g, 0, "Platinum Angel");
+        act(&mut g, Action::Cast(spell));
+        until_trigger(&mut g, land, &want);
+        destroy_in_response(&mut g, land, &want);
+        assert_eq!(found(&g, &skites), 0, "{seats} seats");
+        e.check(&g, &vec![0; seats]);
+    }
+}
+
+#[test]
+fn sanctum_of_ugin_with_two_triggers_searches_once() {
+    for seats in SEATS {
+        let (mut g, e, land, skites) = sanctum(seats);
+        put(&mut g, 0, "Vedalken Orrery");
+        let want = e.want(vec![
+            Action::Yes,
+            Action::Pick(skites[0]),
+            Action::Pick(skites[1]),
+        ]);
+        for _ in 0..2 {
+            let spell = hand(&mut g, 0, "Platinum Angel");
+            act(&mut g, Action::Cast(spell));
+        }
+        until_trigger(&mut g, land, &want);
+        assert_eq!(g.items.iter().filter(|i| i.source == land).count(), 2);
+        done_now(&mut g, &want);
+        assert_eq!((zone(&g, land), found(&g, &skites)), (Zone::Graveyard, 1));
+        e.check(&g, &only_seat(seats, 0, 1));
+    }
+}
+
+#[test]
+fn angelic_renewal_already_gone_returns_nothing() {
+    for seats in SEATS {
+        let mut g = multi(seats);
+        let e = ears(&mut g, seats - 1);
+        let renewal = put(&mut g, 0, "Angelic Renewal");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let want = e.want(vec![Action::Yes]);
+        let murder = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(murder));
+        act(&mut g, aim(bear));
+        until_trigger(&mut g, renewal, &want);
+        destroy_in_response(&mut g, renewal, &want);
+        assert_eq!(zone(&g, bear), Zone::Graveyard, "{seats} seats");
+        e.check(&g, &vec![0; seats]);
+    }
+}
+
+#[test]
+fn angelic_renewal_returns_one_of_two_creatures() {
+    for seats in SEATS {
+        let mut g = multi(seats);
+        let renewal = put(&mut g, 0, "Angelic Renewal");
+        let bears = [0; 2].map(|_| put(&mut g, 0, "Grizzly Bears"));
+        cast(&mut g, "Day of Judgment", vec![Action::Yes]);
+        assert_eq!(zone(&g, renewal), Zone::Graveyard);
+        assert_eq!(
+            bears.iter().filter(|&&b| !gone(&g, b)).count(),
+            1,
+            "{seats} seats"
+        );
+    }
+}
+
+#[test]
+fn angelic_renewal_somebody_else_took_returns_nothing() {
+    for seats in SEATS {
+        let mut g = multi(seats);
+        let renewal = put(&mut g, 0, "Angelic Renewal");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        let murder = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(murder));
+        act(&mut g, aim(bear));
+        until_trigger(&mut g, renewal, &[]);
+        take(&mut g, renewal, far(seats));
+        done_now(&mut g, &[Action::Yes]);
+        assert_eq!(
+            (gone(&g, renewal), gone(&g, bear)),
+            (false, true),
+            "{seats} seats"
+        );
+    }
+}
+
+const CAPENNA: [&str; 5] = [
+    "Brokers Hideout",
+    "Cabaretti Courtyard",
+    "Maestros Theater",
+    "Obscura Storefront",
+    "Riveteers Overlook",
+];
+
+/// Seat 0 plays `name` with one of each basic in the library, all of them wanted.
+fn capenna(g: &mut Game, name: &str) -> (ObjId, Vec<Action>) {
+    let mut want = vec![Action::Yes];
+    for basic in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        want.push(Action::Pick(g.add_card(0, cid(basic), Zone::Library)));
+    }
+    let land = hand(g, 0, name);
+    act(g, Action::PlayLand(land));
+    (land, want)
+}
+
+#[test]
+fn a_new_capenna_land_is_sacrificed_then_searches() {
+    for seats in SEATS {
+        for name in CAPENNA {
+            let mut g = multi(seats);
+            let e = ears(&mut g, seats - 1);
+            let before = (g.permanents(0).count(), g.players[0].life);
+            let (land, want) = capenna(&mut g, name);
+            done_now(&mut g, &e.want(want));
+            assert_eq!(zone(&g, land), Zone::Graveyard, "{name}");
+            let now = (g.permanents(0).count(), g.players[0].life);
+            assert_eq!(now, (before.0 + 1, before.1 + 1), "{name}");
+            e.check(&g, &only_seat(seats, 0, 1));
+        }
+    }
+}
+
+#[test]
+fn a_new_capenna_land_already_gone_does_nothing() {
+    for seats in SEATS {
+        for name in CAPENNA {
+            let mut g = multi(seats);
+            let e = ears(&mut g, seats - 1);
+            let (land, want) = capenna(&mut g, name);
+            let want = e.want(want);
+            until_trigger(&mut g, land, &want);
+            let before = (named(&g, 0, "Beast").len(), g.players[0].life);
+            let lands = |g: &Game| g.permanents(0).filter(|&c| g.def_of(c).types.land).count();
+            let n = lands(&g);
+            destroy_in_response(&mut g, land, &want);
+            assert_eq!(lands(&g), n - 1, "{name}: only the land itself is gone");
+            assert_eq!(before, (0, g.players[0].life), "{name}: no life");
+            e.check(&g, &vec![0; seats]);
+        }
+    }
+}
+
+#[test]
+fn claim_the_kingdom_already_gone_gives_no_counter() {
+    for (seats, respond) in [(2, false), (2, true), (4, false), (4, true)] {
+        let mut g = multi(seats);
+        let e = ears(&mut g, seats - 1);
+        let claim = put(&mut g, 0, "Claim the Kingdom");
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        g.objects[claim.0 as usize].kind_counters = 3;
+        let want = e.want(vec![aim(bear)]);
+        let forest = hand(&mut g, 0, "Forest");
+        act(&mut g, Action::PlayLand(forest));
+        until_trigger(&mut g, claim, &want); // the landfall trigger
+        go(&mut g, &want, |g| g.obj(claim).kind_counters == 4);
+        if respond {
+            until_trigger(&mut g, claim, &want);
+            destroy_in_response(&mut g, claim, &want);
+        } else {
+            done_now(&mut g, &want);
+        }
+        assert_eq!(zone(&g, claim), Zone::Graveyard);
+        assert_eq!(g.keywords(bear).has(Keywords::INDESTRUCTIBLE), !respond);
+        e.check(&g, &only_seat(seats, 0, i32::from(!respond)));
+    }
+}
+
+#[test]
+fn death_to_our_enemies_already_gone_deals_no_damage() {
+    for (seats, respond) in [(2, false), (2, true), (4, false), (4, true)] {
+        let mut g = multi(seats);
+        let e = ears(&mut g, 0);
+        let q = far(seats);
+        let plan = put(&mut g, 0, "Death to Our Enemies");
+        g.objects[plan.0 as usize].kind_counters = 3;
+        // Seat 0 has the Devil: its own damage goes to itself, the seven to seat `q`.
+        let life = g.players[q].life;
+        let mut done = false;
+        let mut want = vec![Action::Amount(7)];
+        want.extend(e.want(vec![]));
+        let bauble = hand(&mut g, 0, "Mishra's Bauble");
+        act(&mut g, Action::Cast(bauble));
+        go(&mut g, &want, |g| g.obj(plan).kind_counters == 4);
+        if respond {
+            until_trigger(&mut g, plan, &want);
+            destroy_in_response(&mut g, plan, &want);
+        } else {
+            run(&mut g, |g| {
+                let l = g.legal_actions();
+                let ours = g.choosing.as_ref().is_some_and(|c| c.item.source == plan);
+                if ours && !done && l.contains(&seat(q)) {
+                    done = true;
+                    return seat(q);
+                }
+                if ours && l.contains(&Action::No) {
+                    return Action::No; // one target only
+                }
+                answer(g, &want)
+            });
+        }
+        assert_eq!(zone(&g, plan), Zone::Graveyard);
+        assert_eq!(
+            g.players[q].life,
+            life - if respond { 0 } else { 7 },
+            "{seats} seats"
+        );
+        e.check(&g, &only_seat(seats, 0, i32::from(!respond)));
+    }
+}
