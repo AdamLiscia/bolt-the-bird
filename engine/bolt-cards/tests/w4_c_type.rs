@@ -1256,17 +1256,18 @@ fn afterlife_from_the_loam_may_choose_fewer_and_delves() {
         "delve pays the {{5}}"
     );
     cast_afterlife(&mut g, card, 5);
-    act(&mut g, Action::Target(obj(theirs)));
-    act(&mut g, Action::No);
-    // Five cards to exile: the Plains, not the Elves.
-    run(&mut g, |g| {
+    // The five cards to exile are asked for before the targets: the Plains, not the Elves.
+    for _ in 0..5 {
         let l = g.legal_actions();
         let plains = l.iter().find(|a| match a {
             Action::Pick(x) => g.def_of(*x).name == "Plains",
             _ => false,
         });
-        plains.copied().unwrap_or(l[0])
-    });
+        act(&mut g, *plains.expect("a Plains to exile"));
+    }
+    act(&mut g, Action::Target(obj(theirs)));
+    act(&mut g, Action::No);
+    settle(&mut g);
     assert_eq!(
         (g.obj(theirs).zone, g.obj(theirs).controller),
         (Zone::Battlefield, 0)
