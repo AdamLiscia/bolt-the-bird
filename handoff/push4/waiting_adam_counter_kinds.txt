@@ -1,0 +1,5 @@
+# Cards without a script here: they show the nets new numbers for kinds of counters (Mode(kind)), which is
+# Adam's decision. Card<TAB>new number<TAB>why<TAB>lane. Both are scripted and tested on core-w4-counters2
+# f5482fac920e57dbad444ff89b19f791596fbc21.
+Aven Mimeomancer	90 (feather)	puts it on a permanent, where any card asking for a kind of counter offers it	counters2
+Turf War	91 (contested)	puts it on a permanent, where any card asking for a kind of counter offers it	counters2
