@@ -660,6 +660,7 @@ impl Game {
                 }
                 self.move_to_under(id, p);
                 if self.obj(id).zone == Zone::Battlefield && !self.types_of(id).legendary {
+                    self.w4b19_event_over(); // before the next one enters (game/w4c_bugs19.rs)
                     self.lppd_one_one_copy(p, id);
                 }
             }

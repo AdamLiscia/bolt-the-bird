@@ -3574,6 +3574,7 @@ impl Game {
         if let Some(c) = creature {
             self.move_to_under(c, p);
         }
+        self.w4b19_event_over(); // "then return" the others (game/w4c_bugs19.rs)
         let host = creature.filter(|&c| self.obj(c).zone == Zone::Battlefield);
         for slot in 1..item.targets.len() as u8 {
             let Some(a) = Game::slot_object(item, legal, slot) else {

@@ -365,6 +365,7 @@ impl Game {
                 self.move_to_under(c, p);
             }
         }
+        self.w4b19_event_over(); // the Auras come after them (game/w4c_bugs19.rs)
         self.glimpse_next_aura(p, auras, rest);
     }
 

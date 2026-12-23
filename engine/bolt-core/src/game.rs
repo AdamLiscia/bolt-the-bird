@@ -3342,6 +3342,8 @@ pub struct Game {
     pub w4bugs2_copy: Option<w4c_bugs2::W4Bugs2Copy>,
     /// Lane bugs2: clones that entered without being cast (`Game::w4bugs2_holds`, game/w4c_bugs2.rs).
     pub w4bugs2_clones: w4c_bugs2::W4Bugs2Clones,
+    /// Lane bugs19: what is entering at the same time (game/w4c_bugs19.rs).
+    pub w4b19: w4c_bugs19::W4Bugs19State,
     /// Ral, Storm Conduit's "when you next cast an instant or sorcery spell this turn": (source, its
     /// trigger number, controller, the turn).
     pub copy_next_instant_sorcery: Vec<(ObjId, usize, PlayerId, u32)>,
@@ -4070,6 +4072,7 @@ impl Game {
             w4bugs2_once_again: Vec::new(),
             w4bugs2_copy: None,
             w4bugs2_clones: w4c_bugs2::W4Bugs2Clones::default(),
+            w4b19: w4c_bugs19::W4Bugs19State::default(),
             copy_next_instant_sorcery: Vec::new(),
             mana_ability_then: None,
             trigger_snapshots: Vec::new(),
@@ -6288,6 +6291,7 @@ impl Game {
     /// Delina: roll a d20; a tapped and attacking nonlegendary copy of `target`, exiled at end of
     /// combat; on 15 or more, you may roll again.
     fn delina_roll(&mut self, p: PlayerId, target: ObjId) {
+        self.w4b19_event_over(); // before the next one enters (game/w4c_bugs19.rs)
         if self.w3cg.on && self.w3cg_delina(p, target) {
             return; // a roll watched or replaced (game/w3c_g.rs)
         }
@@ -7365,6 +7369,7 @@ impl Game {
         // Lane N: nonland cards / creature cards milled (game/lp_n.rs).
         self.lpn_flush_milled();
         // "Whenever a permanent you control enters tapped" (Amulet of Vigor).
+        self.w4b19_done(); // game/w4c_bugs19.rs
         for (id, zcc) in std::mem::take(&mut self.entered_pending) {
             let o = self.obj(id);
             if o.zone == Zone::Battlefield && o.zcc == zcc && o.tapped {
@@ -8097,9 +8102,12 @@ impl Game {
     }
 
     /// `cards` were put onto the battlefield in one simultaneous move, one at a time, in this order
-    /// (CR 603.6a: they all see each other enter).
+    /// (CR 603.6a: they all see each other enter). While an effect resolves this waits until it has
+    /// put everything there (`Game::w4b19_effect_next`, game/w4c_bugs19.rs).
     fn entered_together(&mut self, cards: &[ObjId]) {
-        self.w4cmass_see_each_other(cards);
+        if !self.w4b19.running() {
+            self.w4cmass_see_each_other(cards);
+        }
     }
 
     /// Creature `c` entered from a graveyard or cast from one (`Object::graveyard_origin`): its
@@ -21993,6 +22001,7 @@ impl Game {
             if self.w4bugs2_ask_held() {
                 continue; // the last effect put a clone onto the battlefield (game/w4c_bugs2.rs)
             }
+            self.w4b19_effect_next(); // what the last effect put onto the battlefield entered together
             self.w4bugs2_clones.entered_from = self.entered_pending.len();
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
@@ -26679,6 +26688,7 @@ impl Game {
             }
             (Decision::HulkSearch { .. }, Action::No) => self.shuffle_library(p),
             (Decision::PrimalSurge { card }, Action::Yes) => {
+                self.w4b19_event_over(); // before the next one enters (game/w4c_bugs19.rs)
                 self.move_to(card, Zone::Battlefield);
                 self.primal_surge(p);
             }
@@ -26726,6 +26736,7 @@ impl Game {
             }
             (Decision::ReturnAnotherForIndestructible { .. }, Action::No) => {}
             (Decision::LandTappedDrawRepeat, Action::Pick(c)) => {
+                self.w4b19_event_over(); // before the next one enters (game/w4c_bugs19.rs)
                 self.move_to(c, Zone::Battlefield);
                 self.obj_mut(c).tapped = true;
                 self.draw(p);

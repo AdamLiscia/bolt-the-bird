@@ -3,6 +3,72 @@
 //! engine puts them there one at a time, so an earlier one sees a later one enter by itself; what a
 //! later one misses is found by [`Game::w4cmass_see_each_other`] (game/w4c_mass.rs).
 //! Tests in bolt-cards/tests/w4_c_bugs19.rs.
+//!
+//! What one effect puts onto the battlefield enters at the same time: `continue_resolving` says where
+//! each effect ends, its choices included (a search for two cards), and
+//! - an effect that does it one after the other says so with [`Game::w4b19_event_over`] in between:
+//!   Primal Surge ("repeat this process"), `Decision::LandTappedDrawRepeat`, Delina (each roll),
+//!   Coiling Rebirth ("Then ..."), Unfinished Business ("then return"), Warp World (creatures and
+//!   lands, enchantments, the rest) and Glimpse of Tomorrow (the Auras come last);
+
+use super::*;
+
+/// Lane bugs19's part of the game.
+#[derive(Clone, Debug, Default)]
+pub struct W4Bugs19State {
+    /// Where in `Game::entered_pending` what's entering now began.
+    from: usize,
+    /// An effect of the spell or ability that's resolving has begun.
+    running: bool,
+    /// The last effect, for one that only is a part of it with the next ("return two target cards").
+    last: Option<Effect>,
+}
+
+impl W4Bugs19State {
+    pub(super) fn running(&self) -> bool {
+        self.running
+    }
+}
+
+impl Game {
+    /// `continue_resolving` is about to run the next effect, if any is left.
+    pub(super) fn w4b19_effect_next(&mut self) {
+        let next = self.resolving.as_ref().and_then(|r| r.remaining.front().copied());
+        if !self.w4b19.running {
+            self.w4b19.from = self.entered_pending.len();
+        } else if !w4b19_one_event(self.w4b19.last, next) {
+            self.w4b19_event_over();
+        }
+        self.w4b19.last = next;
+        self.w4b19.running = next.is_some();
+    }
+
+    /// Priority comes next: nothing is entering any more.
+    pub(super) fn w4b19_done(&mut self) {
+        self.w4b19.from = 0;
+        self.w4b19.running = false;
+    }
+
+    /// Everything that entered since the last event did so at the same time.
+    pub(super) fn w4b19_event_over(&mut self) {
+        let to = self.entered_pending.len();
+        let from = std::mem::replace(&mut self.w4b19.from, to);
+        if to >= from + 2 {
+            let cards: Vec<ObjId> = self.entered_pending[from..]
+                .iter()
+                .filter(|e| self.obj(e.0).zcc == e.1)
+                .map(|e| e.0)
+                .collect();
+            self.w4cmass_see_each_other(&cards);
+        }
+    }
+}
+
+/// Whether two effects in a row are one event: "return two target cards to the battlefield" (one for
+/// each target) isn't yet, "search for any number of Dragon cards" (one for each) is.
+fn w4b19_one_event(last: Option<Effect>, next: Option<Effect>) -> bool {
+    last == next && matches!(next, Some(Effect::Search { .. }))
+}
 
 #[cfg(not(test))]
 pub(super) fn w4b19_off() -> bool {

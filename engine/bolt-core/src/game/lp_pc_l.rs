@@ -82,7 +82,7 @@ impl Game {
             self.move_to_under(c, p);
             entered.push(c);
         }
-        self.entered_together(&entered);
+        self.w4b19_event_over(); // the enchantments come after them (game/w4c_bugs19.rs)
         self.lppc.warp = Some(warp);
         self.lpl_warp_next();
     }
@@ -365,6 +365,7 @@ impl Game {
                 return;
             }
         } else {
+            self.w4b19_event_over(); // before the next one enters (game/w4c_bugs19.rs)
             self.move_to_under(c, p);
             if self.obj(c).zone == Zone::Battlefield {
                 self.obj_mut(c).tapped = true;
