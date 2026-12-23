@@ -151,12 +151,14 @@ impl Game {
 
     // ----- Havengul Lich -----
 
-    /// The graveyard cards `p` may cast this turn.
+    /// The graveyard cards `p` may cast this turn. A land isn't cast (CR 305.9), so a Dryad Arbor isn't
+    /// one of them, and playing it is left to whatever else allows that.
     pub(super) fn w4cf3_castable(&self, p: PlayerId) -> Vec<ObjId> {
         let mut v: Vec<ObjId> = Vec::new();
         for e in &self.w4cf3.castable {
             let there = self.obj(e.card).zone == Zone::Graveyard && self.obj(e.card).zcc == e.zcc;
-            if there && e.player == p && e.turn == self.turn && !v.contains(&e.card) {
+            let nonland = !self.def_of(e.card).types.land;
+            if there && nonland && e.player == p && e.turn == self.turn && !v.contains(&e.card) {
                 v.push(e.card);
             }
         }
