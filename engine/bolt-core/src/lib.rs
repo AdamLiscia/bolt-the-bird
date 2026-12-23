@@ -123,6 +123,9 @@ pub use game::w4c_p4::{
     W4cP4Match, W4cP4Rest, W4cP4Take, W4cP4To, W4cP4When, W4cP4Who,
 };
 pub use game::w4c_set2::W4cSet2Effect;
+pub use game::w4c_phases::{
+    W4cPhasesAmount, W4cPhasesEffect, W4cPhasesExt, W4cPhasesGroup, W4cPhasesPhase,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{

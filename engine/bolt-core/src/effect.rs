@@ -321,6 +321,10 @@ pub struct Filter {
     pub w4c_p910_first_targets_graveyard: bool,
     /// Push 4, lane suspend: a suspended card in exile too (Clockspinning; game/w4c_suspend.rs).
     pub w4c_suspended_too: bool,
+    /// Push 4 core lane phases (Goblin Welder): 1, an artifact whose controller has an artifact card
+    /// to target in their graveyard; 2, an artifact card in the graveyard of the first target's
+    /// controller. In `Game::slot_ok` (game/w4c_phases.rs).
+    pub w4c_phases_swap: u8,
 }
 
 /// Per-player target slots (`Filter::lp_pd_slot`): "for each opponent, (up to) one target ... that
@@ -512,6 +516,7 @@ impl Filter {
         w3ce: crate::game::w3c_e::W3cECards::Any,
         w4c_p910_first_targets_graveyard: false,
         w4c_suspended_too: false,
+        w4c_phases_swap: 0,
     };
 
     pub const CREATURE: Filter = Filter {
@@ -4221,6 +4226,8 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
+    /// Push 4 core lane phases' effects: game/w4c_phases.rs.
+    LaneW4cPhases(crate::game::w4c_phases::W4cPhasesEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -4997,6 +5004,12 @@ pub enum Scope {
     /// Cards push 4, core lane p910: "creatures you control with counters on them", of any kind (Nev,
     /// the Practical Dean).
     W4cP910YourCreaturesWithAnyCounter,
+    /// Push 4 core lane phases: other creatures you control of this color (WUBRG index; Murkfiend
+    /// Liege).
+    W4cPhasesOtherYourCreaturesOfColor(u8),
+    /// Push 4 core lane phases: the source and the creature it's paired with (soulbond, CR 702.95),
+    /// while it's paired (Druid's Familiar).
+    W4cPhasesSoulbondPair,
 }
 
 /// What a scaled static ability counts.
