@@ -4186,6 +4186,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core lane exilecast's effects (casting cards just exiled): game/w4c_exilecast.rs.
     LaneW4cExilecast(crate::game::w4c_exilecast::W4cExilecastEffect),
+    /// Cards push 4, core lane addcost's effects (casting costs): game/w4c_addcost.rs.
+    LaneW4cAddcost(crate::game::w4c_addcost::W4cAddcostEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -5566,6 +5568,12 @@ pub enum Condition {
     W3cHAtLeast(W3cHCount, i32),
     /// Core lane H: the count is less than this (game/w3c_h.rs).
     W3cHLessThan(W3cHCount, i32),
+    /// Cards push 4, core lane addcost: the source was cast using web-slinging
+    /// (game/w4c_addcost.rs).
+    W4cAddcostWebSlung,
+    /// Cards push 4, core lane addcost: this many creatures or more entered under your control this
+    /// turn (game/w4c_addcost.rs).
+    W4cAddcostCreaturesEntered(u8),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
