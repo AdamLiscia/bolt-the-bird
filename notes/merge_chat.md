@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 17:31. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 17:32. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -69,7 +69,7 @@ Updated 2026-12-23, 17:31. Only notes that still hold. **Most of these come from
 
 **aa) Lane type with p2: the order in `def_of` (game.rs) matters.** Ask lane type first (`w4ty_def`), then p2 (`w4cp2_def`). type's changed definition is built on top of p2's; with p2 first, a permanent that has an ability from p2 loses type's change. From reading the code. rest2 (b90b2242) has the right order.
 
-**ab) Missing from the script-text check list in bolt-cards/src/lib.rs:** W4_C_RESTRICT_SCRIPTED and W4_C_RESTRICT2_SCRIPTED (already so in restrict2 ff76a816), W4_C_ADDCOST_SCRIPTED.
+**ab) Lists missing from the card-text test in bolt-cards/src/lib.rs.** After each merge run `python3 -I listcheck.py HEAD` (next to this file; reads git only, commit first). It names every list still missing. Add each on its own line, `scripts::NAME,`. In our lanes these are missing: W4_C_DMGMOD, W4_C_P5, W4_C_C2, W4_C_COPY5, W4_C_COPY6, W4_C_RESTRICT, W4_C_RESTRICT2, W4_C_COND, W4_C_PC13B, W4_C_TARGETS, W4_C_PHASES, W4_C_BATCH, W4_C_ATKTRIG, W4_C_ADDCOST and W3_TOK5 (each with `_SCRIPTED`). The texts of their cards were compared separately: no mistakes. We're not adding them lane by lane; once at the merge is enough.
 
 **ac) oldbugs (978bdda5) with bugs35:** both limit how often a spell can be kicked, in `max_kicks` (`w4ob_kick_limit` and `w4b35_kick_limit`). They do the same thing: keep one. For Comet Storm, keep bugs35's 31 slots AND oldbugs' line `d.lp_pb.distinct_player_targets = true`. After the merge, Meteor Blast and Firestorm need that line too; check that Firestorm's X (paid by discarding) goes through bugs35's limit.
 
@@ -216,13 +216,13 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | last4 | dc6bc71a | not compiled |
 | costs3 | 06cc3357 | not compiled |
 | last2 | 71070dba | not compiled |
-| last6 | cbd0edf7 | not compiled |
+| last6 | ef1452a2 | not compiled |
 | copy6 | 536c79da | not compiled |
 | count5 | a1210be8 | not compiled |
 | ruxa | 9c13a398 | not compiled |
 | dblcount | da195c3f | not compiled |
 | lastpower | 13eb978d | not compiled |
-| last7 | e150fd0f | not compiled |
+| last7 | 9ed0a202 | not compiled |
 | rest2 | 6b2035f2 | not compiled |
 | oldbugs | 978bdda5 | not compiled |
 | rest1 | 91f95cb4 | not compiled |
