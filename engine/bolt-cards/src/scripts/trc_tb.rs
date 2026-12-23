@@ -67,6 +67,7 @@ pub fn script(name: &str) -> Option<Script> {
         ),
         // "Up to two" as Angel of the Ruins.
         "Chancellor Gorkon" => s(&["When Chancellor Gorkon dies, exile up to two target creatures."], |d, _| {
+            d.mana_ext.w4c_bugs18.leaves_at_once = true;
             d.triggers.push(Trigger {
                 when: When::Dies,
                 ability: up_to(vec![CREATURE; 2], vec![Effect::Exile(0), Effect::Exile(1)]),

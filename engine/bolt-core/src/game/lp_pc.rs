@@ -134,8 +134,7 @@ impl Game {
         match e {
             LpPcEffect::ExileYourCreaturesReturnAtEnd => {
                 let mine: Vec<ObjId> = self.creatures(p).collect();
-                for c in mine {
-                    self.move_to(c, Zone::Exile);
+                for c in self.w4bugs18_exile_all(mine) {
                     let zcc = self.obj(c).zcc;
                     self.delayed_returns.push((c, zcc, 0));
                 }
@@ -307,9 +306,7 @@ impl Game {
                     .copied()
                     .filter(|&x| !self.types_of(x).land && !self.lppc_has_fate(x))
                     .collect();
-                for x in doomed {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
                 self.lppc.fate.clear();
             }
             LpPcEffect::ExertSelfHasteRed => {

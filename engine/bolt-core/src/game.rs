@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+pub mod w4c_bugs18;
+mod w4c_bugs2;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -170,6 +172,12 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Core lane mass (cards push 4): effects on everything that passes a list of tests (game/w4c_mass.rs).
+pub mod w4c_mass;
+// Push 4 core: continuous effects that change damage (game/w4c_dmgmod.rs).
+pub mod w4c_dmgmod;
+// Core lane lastknown (cards push 4): damage from a source that has left (game/w4c_lastknown.rs).
+pub mod w4c_lastknown;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 4 core, lane lastpower: "that creature" once it has left (game/w4c_lastpower.rs).
@@ -191,6 +199,7 @@ pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
 use crate::effect::Dungeon;
+use crate::effect::W4Bugs2AfterDraws;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
 pub use w3c_e::W3CE_WAY;
@@ -464,6 +473,13 @@ pub struct Object {
     pub activated_turn: Option<u32>,
     /// Counters of the card's own named kind (hoofprint, acorn), which nothing else reads.
     pub kind_counters: i32,
+    /// How many of them the object it was before had when it entered as this one (last known
+    /// information, CR 608.2h): `Game::w4bugs2_kind_counters`.
+    pub w4bugs2_last_kind_counters: i32,
+    /// Its card types as it last was on the battlefield, and who controlled it (CR 608.2h): lane
+    /// bugs18, for what looks back at a permanent that left.
+    pub w4bugs18_last_types: Types,
+    pub w4bugs18_last_controller: PlayerId,
     /// A copy that isn't legendary (Helm of the Host: "except the token isn't legendary").
     pub not_legendary: bool,
     /// A shock land that entered and hasn't had its "pay 2 life" choice yet.
@@ -569,6 +585,9 @@ pub struct Object {
     /// Damage dealt to it this turn by sources each player controlled: (the turn, per player)
     /// (Grothama, All-Devouring).
     pub damage_by: (u32, Seats<i32>),
+    /// How much of `damage_by` was dealt before it entered the battlefield, to another object: (the
+    /// turn it entered, the total) (`Game::w4c_damage_taken`, game/w4c_dmgmod.rs).
+    pub w4c_damage_before_entering: (u32, i32),
     /// Put onto the battlefield by Kodama of the East Tree's ability (so its entering doesn't
     /// trigger that ability again); cleared as it leaves.
     pub put_by_kodama: bool,
@@ -1073,6 +1092,11 @@ pub enum StackKind {
     },
     /// Myriad's attack trigger (CR 702.116a), one per instance; multi_combat only.
     Myriad,
+    /// Lane bugs2: Arcane Denial's delayed trigger: `about` draws `amount` cards.
+    /// (`up_to`: the player chooses how many, up to the item's amount.)
+    W4Bugs2UpkeepDraw {
+        up_to: bool,
+    },
 }
 
 /// The ability of a ward trigger, which has no targets or effects of its own.
@@ -2679,6 +2703,8 @@ pub enum LpPbWhy {
     /// pool-grow round 13 (game/grow13.rs): `Pick` one of the cards on offer, `No` to stop, or
     /// `Mode(i)` of the options (a creature type, an amount of life); `G13State::pick`.
     G13Pick,
+    /// Core lane mass (game/w4c_mass.rs), "Choose odd or even": `Mode(0)` even, `Mode(1)` odd.
+    W4cMassOddOrEven,
     /// Core push 3, lane F (game/w3c_f.rs): `Pick` one of the cards on offer, `Yes`, or `No`
     /// (`W3cFState::pick`).
     W3cFPick(w3c_f::W3cFPickKind),
@@ -3026,8 +3052,9 @@ pub struct Game {
     /// "For as long as you control [source]" control changes: (permanent, its zcc, source, source's
     /// zcc, new controller, controller before) (Roil Elemental).
     pub control_while: Vec<(ObjId, u32, ObjId, u32, PlayerId, PlayerId)>,
-    /// Draws at the beginning of the next turn's upkeep: (player, cards) (Arcane Denial).
-    pub next_upkeep_draws: Vec<(PlayerId, u8)>,
+    /// Draws at the beginning of the next turn's upkeep: (player, cards, source, its controller, "up
+    /// to") (Arcane Denial).
+    pub next_upkeep_draws: Vec<(PlayerId, u8, ObjId, PlayerId, bool)>,
     /// Snow mana ({S}) spent so far on the spell being paid for (Blessing of Frost).
     pub snow_paid: u32,
     /// Creatures whose combat damage dealt is prevented this turn (Maze of Ith), with their zcc.
@@ -3053,8 +3080,6 @@ pub struct Game {
     pub investigated_turn: Seats<(u32, u32)>,
     /// The draw-step draw is happening (Alhammarret's Archive doesn't replace it).
     pub in_draw_step_draw: bool,
-    /// A replacement is drawing or making tokens now, so it doesn't apply to its own result.
-    pub draw_replacing: bool,
     pub token_replacing: bool,
     /// Words of War: the next draw this turn deals damage instead: (player, source, target, damage,
     /// turn).
@@ -3321,6 +3346,14 @@ pub struct Game {
     /// Triggered abilities that trigger only once each turn, kept per ability: (source, its zcc,
     /// trigger number, the turn it last triggered) (Jin-Gitaxias, Progress Tyrant's two).
     pub triggered_once_turn: Vec<(ObjId, u32, usize, u32)>,
+    /// Lane bugs2, as `triggered_once_turn`: one entry for each additional time a doubler made such
+    /// an ability trigger, until it acts (`Game::w4bugs2_triggers_again`, game/w4c_bugs2.rs).
+    pub w4bugs2_once_again: Vec<(ObjId, u32, usize, u32)>,
+    /// Lane bugs2: the clone spell that's entering, once what it copies was chosen
+    /// (`Game::w4bugs2_what_to_copy`, game/w4c_bugs2.rs).
+    pub w4bugs2_copy: Option<w4c_bugs2::W4Bugs2Copy>,
+    /// Lane bugs2: clones that entered without being cast (`Game::w4bugs2_holds`, game/w4c_bugs2.rs).
+    pub w4bugs2_clones: w4c_bugs2::W4Bugs2Clones,
     /// Ral, Storm Conduit's "when you next cast an instant or sorcery spell this turn": (source, its
     /// trigger number, controller, the turn).
     pub copy_next_instant_sorcery: Vec<(ObjId, usize, PlayerId, u32)>,
@@ -3638,6 +3671,12 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Core lane mass: choices made as an effect resolves, attacks watched (game/w4c_mass.rs).
+    pub w4cmass: w4c_mass::W4cMassState,
+    /// Push 4 core, dmgmod: game/w4c_dmgmod.rs. Untouched in games without its cards, except `last`.
+    pub w4c_dmgmod: w4c_dmgmod::W4cDmgmodState,
+    /// Core lane lastknown: the source of the damage being dealt, if it left (game/w4c_lastknown.rs).
+    pub w4c_lastknown: w4c_lastknown::W4cLastknownState,
     /// Push 3 core, lane K's state (game/w3c_k.rs).
     pub w3ck: w3c_k::W3cKState,
     /// Push 3 core lane B: the branch waiting on a player's answer (game/w3c_b.rs).
@@ -3935,7 +3974,6 @@ impl Game {
             tokens_doubled_turn: [0; MAX_SEATS],
             investigated_turn: [(0, 0); MAX_SEATS],
             in_draw_step_draw: false,
-            draw_replacing: false,
             token_replacing: false,
             draw_damage_shields: Vec::new(),
             flash_casts: Vec::new(),
@@ -4049,6 +4087,9 @@ impl Game {
             firing_spell: None,
             creatures_entered: [(0, 0); MAX_SEATS],
             triggered_once_turn: Vec::new(),
+            w4bugs2_once_again: Vec::new(),
+            w4bugs2_copy: None,
+            w4bugs2_clones: w4c_bugs2::W4Bugs2Clones::default(),
             copy_next_instant_sorcery: Vec::new(),
             mana_ability_then: None,
             trigger_snapshots: Vec::new(),
@@ -4160,6 +4201,9 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4cmass: w4c_mass::W4cMassState::default(),
+            w4c_dmgmod: w4c_dmgmod::W4cDmgmodState::default(),
+            w4c_lastknown: w4c_lastknown::W4cLastknownState::default(),
             w3ck: w3c_k::W3cKState::default(),
             w3cb: w3c_b::W3cBState::default(),
             w3cc: w3c_c::W3cCState::default(),
@@ -4318,7 +4362,7 @@ impl Game {
 
     /// Olivia's Attendants: `source` dealt `amount` damage (one event, or a combat damage step).
     fn fire_deals_damage_amount(&mut self, source: ObjId, amount: i32) {
-        if self.obj(source).zone != Zone::Battlefield {
+        if !self.w4lk_there(source) {
             return;
         }
         let before = self.triggered.len();
@@ -4365,6 +4409,8 @@ impl Game {
         self.lppc_note_def(def); // game/lp_pc.rs
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
+        self.w4c_dmgmod_note_def(def); // game/w4c_dmgmod.rs
+        self.w4lk_note_def(def); // game/w4c_lastknown.rs
         self.w3cg_note_def(def); // game/w3c_g.rs
         self.w4c_lastpower_note_def(def); // game/w4c_lastpower.rs
         self.w4c_lastcopy_note_def(def); // game/w4c_lastcopy.rs
@@ -4480,6 +4526,9 @@ impl Game {
             quest: 0,
             activated_turn: None,
             kind_counters: 0,
+            w4bugs2_last_kind_counters: 0,
+            w4bugs18_last_types: Types::default(),
+            w4bugs18_last_controller: 0,
             not_legendary: false,
             milled_turn: 0,
             activations_stopped_turn: 0,
@@ -4523,6 +4572,7 @@ impl Game {
             slime: 0,
             last_slime: 0,
             damage_by: (0, [0; MAX_SEATS]),
+            w4c_damage_before_entering: (0, 0),
             put_by_kodama: false,
             last_toughness: 0,
             chosen_number: None,
@@ -5941,13 +5991,9 @@ impl Game {
         if self.def_of(id).mana_ext.protection_from_spells_and_cast_this_turn
             && self.obj(id).zone == Zone::Battlefield
             && !self.lost_abilities(id)
+            && self.w4lk_spell_or_cast_now(source)
         {
-            let s = self.obj(source);
-            if s.zone == Zone::Stack
-                || (s.zone == Zone::Battlefield && s.was_cast && s.since_turn == self.turn && self.turn > 0)
-            {
-                return true;
-            }
+            return true;
         }
         if self.def_of(id).protection_from_everything
             && self.obj(id).zone == Zone::Battlefield
@@ -5965,7 +6011,7 @@ impl Game {
         if let Some(sub) = self.def_of(id).protection_from_planeswalkers_and {
             if self.obj(id).zone == Zone::Battlefield
                 && !self.lost_abilities(id)
-                && (self.types_of(source).planeswalker || self.has_subtype(source, sub))
+                && (self.w4lk_types(source).planeswalker || self.w4lk_has_subtype(source, sub))
             {
                 return true;
             }
@@ -5973,7 +6019,7 @@ impl Game {
         if let Some(sub) = self.def_of(id).protection_from_subtype {
             if self.obj(id).zone == Zone::Battlefield
                 && !self.lost_abilities(id)
-                && self.has_subtype(source, sub)
+                && self.w4lk_has_subtype(source, sub)
             {
                 return true; // Yawgmoth: protection from Humans
             }
@@ -5993,11 +6039,11 @@ impl Game {
         if self.lpdk_aura_subtype_protected(id, source) {
             return true; // Katilda's Rising Dawn: protection from Vampires (game/lp_dk.rs)
         }
-        if self.colors_of(source).iter().all(|c| !c) && self.colorless_protected(id) {
+        if self.w4lk_colors(source).iter().all(|c| !c) && self.colorless_protected(id) {
             return true; // Giver of Runes: protection from colorless (CR 105.2c)
         }
         let p = self.protection_but(id, spare.then_some(source));
-        self.colors_of(source).iter().zip(p).any(|(c, pr)| *c && pr)
+        self.w4lk_colors(source).iter().zip(p).any(|(c, pr)| *c && pr)
     }
 
     /// Whether `id` has protection from colorless this turn (`Game::colorless_protection_grants`).
@@ -6020,7 +6066,7 @@ impl Game {
         if mask == 0 {
             return false;
         }
-        let t = self.types_of(source);
+        let t = self.w4lk_types(source);
         let kinds = [
             t.artifact,
             t.creature,
@@ -6071,6 +6117,9 @@ impl Game {
         }
         if let Some((_, _, _, _, kw)) = self.eot_creature(id) {
             k = k.with(kw);
+        }
+        if !self.w4c_dmgmod.hexproof.is_empty() {
+            k = self.w4c_dmgmod_keywords(id, k); // Old Fat Spider Can't See Me (game/w4c_dmgmod.rs)
         }
         if self.bello_animates(id) {
             k = k.with(Keywords::INDESTRUCTIBLE).with(Keywords::HASTE);
@@ -6329,6 +6378,9 @@ impl Game {
                 self.battlefield.remove(pos);
                 self.phased_out.push((y, p));
                 self.lppa_watch_leave(y); // phased out (game/lp_pa.rs)
+                if self.w4c_dmgmod.on {
+                    self.w4c_dmgmod_phased_out(y); // game/w4c_dmgmod.rs
+                }
                 self.resync_static_source(y); // its statics stop applying (CR 702.26b)
                 if let Some(c) = self.combat.as_mut() {
                     c.attackers.retain(|&a| a != y);
@@ -7892,7 +7944,11 @@ impl Game {
     /// "That card" / "that creature": the triggers added since `before` whose first target filter is
     /// `triggering` get `id` (as it is now) in slot 0.
     fn fill_triggering(&mut self, before: usize, id: ObjId) {
-        let zcc = self.obj(id).zcc;
+        self.fill_triggering_at(before, id, self.obj(id).zcc);
+    }
+
+    /// `fill_triggering` with the object `id` was at zone-change count `zcc`.
+    fn fill_triggering_at(&mut self, before: usize, id: ObjId, zcc: u32) {
         for i in before..self.triggered.len() {
             let refers = self
                 .ability_of(&self.triggered[i])
@@ -8099,7 +8155,9 @@ impl Game {
                     let entered = o.zone == Zone::Battlefield && o.controller == p && o.graveyard_origin;
                     if entered && self.types_of(x).creature {
                         let zcc = o.zcc;
+                        let before = self.triggered.len();
                         self.enter_batch(d, n, p, (x, zcc), true);
+                        self.w4bugs2_also_entering(before, x); // Panharmonicon, Torpor Orb
                     }
                 }
             }
@@ -8734,6 +8792,10 @@ impl Game {
                 to = Zone::Exile;
             }
         }
+        // With its own static abilities still on: before they're dropped below.
+        if from == Zone::Battlefield && to != Zone::Battlefield {
+            self.w4lk_leaving(id); // game/w4c_lastknown.rs
+        }
         // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
         // become a copy since it was listed); entering: listed by the face it enters with.
         if from == Zone::Battlefield {
@@ -8807,6 +8869,11 @@ impl Game {
             Vec::new()
         };
         let was_artifact = from == Zone::Battlefield && self.types_of(id).artifact;
+        if from == Zone::Battlefield && to != Zone::Battlefield {
+            let types = self.types_of(id);
+            let o = self.obj_mut(id);
+            (o.w4bugs18_last_types, o.w4bugs18_last_controller) = (types, last_controller);
+        }
         let list = self.zone_list(owner, from);
         let pos = list.iter().position(|&x| x == id).expect("object is in its zone");
         list.remove(pos);
@@ -8938,6 +9005,14 @@ impl Game {
             o.eot_creature = None;
         }
         o.tapped = false;
+        if to == Zone::Battlefield {
+            let dealt: i32 = if o.damage_by.0 == turn {
+                o.damage_by.1.iter().sum()
+            } else {
+                0
+            };
+            o.w4c_damage_before_entering = (turn, dealt);
+        }
         o.damage = 0;
         o.deathtouched = false;
         o.counters = 0;
@@ -8980,6 +9055,11 @@ impl Game {
             o.controller = o.owner;
         }
         if to == Zone::Battlefield {
+            // CR 400.7, 122.2: a new object, without the counters it had before. Reset here, not as
+            // it left: until now they were its last known information.
+            if from != Zone::Battlefield {
+                o.w4bugs2_last_kind_counters = std::mem::take(&mut o.kind_counters);
+            }
             o.since_turn = turn;
             o.was_cast = false;
             o.dealt_damage = false;
@@ -9072,12 +9152,19 @@ impl Game {
             let turn = self.turn;
             self.obj_mut(id).entered_turn = turn;
             self.lppd_entered(id); // Pendant of Prosperity (game/lp_pd.rs)
+            if self.def_of(id).lp_pb.w4c_mass_fresh_kind_counters {
+                self.obj_mut(id).kind_counters = 0; // game/w4c_mass.rs
+            }
         }
         if self.w3cc.watch {
             self.w3cc_keep_choices(id); // game/w3c_c.rs
         }
         // Jinnie Fay: a token just created waits for its controller's choice (game/lp_jn.rs).
         if to == Zone::Battlefield && !self.lpjn.not_created && self.lpjn_holds(id, from, last_controller) {
+            return;
+        }
+        // A clone that wasn't cast waits for what it copies (game/w4c_bugs2.rs).
+        if to == Zone::Battlefield && self.w4bugs2_holds(id, from, last_controller) {
             return;
         }
         let before = self.triggered.len();
@@ -9115,6 +9202,11 @@ impl Game {
         if to != Zone::Battlefield || from == Zone::Battlefield || self.obj(id).zone != Zone::Battlefield {
             return;
         }
+        self.w4bugs2_entering_triggers_again(before, id);
+    }
+
+    /// The triggers waiting since `before`, caused by `id` entering, trigger again for each doubler.
+    fn w4bugs2_entering_triggers_again(&mut self, before: usize, id: ObjId) {
         // Yarok, Ancient Greenwarden, Traveling Chocobo: the entering's triggers trigger again.
         let land = self.types_of(id).land;
         let doublers: Vec<PlayerId> = self
@@ -9143,9 +9235,10 @@ impl Game {
             .collect();
         let new: Vec<StackItem> = self.triggered[before..].to_vec();
         for p in doublers {
-            for t in &new {
+            for (i, t) in new.iter().enumerate() {
                 let src = self.obj(t.source);
                 if t.controller == p && src.controller == p && src.zone == Zone::Battlefield {
+                    self.w4bugs2_triggers_again(before + i); // "only once each turn"
                     self.triggered.push(t.clone());
                 }
             }
@@ -9828,7 +9921,10 @@ impl Game {
             self.obj_mut(id).chosen_mode = None; // a new object chooses again
             self.obj_mut(id).linked_card = None;
             // Replacement effects on entering (CR 614.1c-d).
-            let def = self.def_of(id).clone();
+            let mut def = self.def_of(id).clone();
+            if self.grpc.on && self.grpc11_mech(id).is_some() {
+                def.types = self.types_of(id); // Imposter Mech's copy enters as a Vehicle (CR 707.9b)
+            }
             let controller_now = self.obj(id).controller;
             let opponent_forces_tapped = (def.types.creature
                 && self
@@ -10553,16 +10649,18 @@ impl Game {
             return;
         }
         // Alhammarret's Archive, Teferi's Ageless Insight: two instead, except the draw step's first.
-        if !self.in_draw_step_draw
-            && !self.draw_replacing
-            && self
-                .permanents(p)
-                .any(|x| self.def_of(x).extra_draws_doubled && !self.lost_abilities(x))
-        {
-            self.draw_replacing = true;
+        // Each of them applies once to a draw and what it becomes (CR 614.5): with both, four.
+        let doubler = self.permanents(p).find(|&x| {
+            self.def_of(x).extra_draws_doubled
+                && !self.t9.w4bugs2_doubled_by.contains(&(x, self.obj(x).zcc))
+                && !self.lost_abilities(x)
+        });
+        if let Some(x) = doubler.filter(|_| !self.in_draw_step_draw) {
+            let zcc = self.obj(x).zcc;
+            self.t9.w4bugs2_doubled_by.push((x, zcc));
             self.draw(p);
             self.draw(p);
-            self.draw_replacing = false;
+            self.t9.w4bugs2_doubled_by.pop();
             return;
         }
         match self.players[p].library.last().copied() {
@@ -11094,6 +11192,7 @@ impl Game {
             StackKind::MonarchDraw => monarch_draw_ability(),
             StackKind::UpkeepTokenCopy { .. } => upkeep_token_copy_ability(),
             StackKind::Myriad => myriad_ability(),
+            StackKind::W4Bugs2UpkeepDraw { .. } => w4c_bugs2::w4bugs2_upkeep_draw_ability(),
         }
     }
 
@@ -11232,7 +11331,7 @@ impl Game {
                     && f.creature_max_power.is_none_or(|m| self.power(id) <= m)
                     && (!f.lppa_one_one || (self.power(id) == 1 && self.toughness(id) == 1))
                     && (!f.in_combat || in_combat)
-                    && (!f.was_dealt_damage || o.damage > 0);
+                    && (!f.was_dealt_damage || self.w4c_dealt_damage_this_turn(id));
                 // CR 115.4: "any target" (a player, creature or planeswalker filter) includes battles.
                 let any_target = f.players && f.creatures && f.planeswalkers;
                 let kind_ok = creature_ok
@@ -11791,6 +11890,7 @@ impl Game {
                 self.trigger_snapshots.push((src, zcc, n, a));
             }
         }
+        self.w4lk_note_extra(&item); // game/w4c_lastknown.rs
         self.items.push(item);
         if self.lppc.chaos_game {
             self.lppc_put_on_stack(self.items.len() - 1); // Grip of Chaos (game/lp_pc.rs)
@@ -13747,7 +13847,7 @@ impl Game {
                 n += self.grpd_discount_from(x, c); // Grand Arbiter, Herald of War (game/gr_pd.rs)
             }
             if let Some((sub, less)) = e.subtype_spell_discount {
-                if mode.mode != Some(OMEN_MODE) && def.subtypes.iter().any(|s| s == sub) {
+                if mode.mode != Some(OMEN_MODE) && Game::w4bugs2_card_has_subtype(def, sub) {
                     n += less as usize; // Nogi: Dragon spells
                 }
             }
@@ -13771,7 +13871,7 @@ impl Game {
                 n += e.chosen_type_spell_discount as usize; // Gathering Stone
             }
             if def.colors == [false; 5] && mode.mode != Some(OMEN_MODE) {
-                if def.subtypes.iter().any(|s| s == "Eldrazi") {
+                if Game::w4bugs2_card_has_subtype(def, "Eldrazi") {
                     n += e.colorless_eldrazi_spell_discount as usize; // Eye of Ugin
                 }
                 if let Some((mv, less)) = e.colorless_big_spell_discount {
@@ -13785,7 +13885,7 @@ impl Game {
                                                                 // Momo: the first non-Lemur creature spell with flying during each of your turns.
                 if p == self.active
                     && self.flier_cast_turn[p] != self.turn
-                    && !def.subtypes.iter().any(|s| s == "Lemur")
+                    && !Game::w4bugs2_card_has_subtype(def, "Lemur")
                 {
                     n += e.first_flier_discount_your_turn as usize;
                 }
@@ -15792,6 +15892,21 @@ impl Game {
                     }
                     continue;
                 }
+                if a.w4c_mass_remove_x_kind_counters {
+                    // Hourglass of the Lost (game/w4c_mass.rs).
+                    let have = self.obj(id).kind_counters.clamp(0, 30) as u8;
+                    for x in 0..=have {
+                        if self.can_pay_for(p, &a.mana, uses_self.then_some(id), PayFor::Ability(id)) {
+                            v.push(Action::ActivateX {
+                                id,
+                                n,
+                                victim: None,
+                                x,
+                            });
+                        }
+                    }
+                    continue;
+                }
                 if a.tap_x_untapped_tokens {
                     let tokens = self.untapped_tokens(p, id).len().min(30) as u8;
                     for x in 0..=tokens {
@@ -16713,6 +16828,9 @@ impl Game {
             self.obj_mut(id).activated_turn = Some(self.turn);
         }
         self.obj_mut(id).kind_counters -= a.remove_kind_counters;
+        if a.w4c_mass_remove_x_kind_counters {
+            self.obj_mut(id).kind_counters -= x as i32; // Hourglass of the Lost
+        }
         if a.lpa_add_kind_counter {
             self.lpa_put_kind_counter(id); // Mazemind Tome (game/lp_a.rs)
         }
@@ -17518,6 +17636,7 @@ impl Game {
         self.creatures(p).filter(move |&id| {
             let o = self.obj(id);
             let k = self.keywords(id);
+            let k = if self.w4c_dmgmod.on { self.w4c_dmgmod_attack_keywords(id, k) } else { k };
             !o.tapped
                 && !barred
                 && (!k.has(Keywords::DEFENDER) || o.defender_ignored_turn == self.turn)
@@ -19360,6 +19479,9 @@ impl Game {
                             });
                         }
                     }
+                    if !self.w4cmass.attack_watch.is_empty() {
+                        self.w4cmass_attackers_declared(); // Summon: Leviathan (game/w4c_mass.rs)
+                    }
                     // "When you next attack this turn": once.
                     let (now, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.delayed_on_next_attack)
                         .into_iter()
@@ -19618,6 +19740,7 @@ impl Game {
             && !a.forage
             && a.blight == 0
             && !a.lpq_remove_plus_counter_from_yours
+            && !a.w4c_mass_remove_x_kind_counters
             && a.w3c_h == crate::card::W3cHCost::default()
     }
 
@@ -20679,8 +20802,9 @@ impl Game {
         }
         self.cast_a_spell_this_game[p] = true;
         let d = self.def_of(card);
-        let flier =
-            d.types.creature && d.keywords.has(Keywords::FLYING) && !d.subtypes.iter().any(|s| s == "Lemur");
+        let flier = d.types.creature
+            && d.keywords.has(Keywords::FLYING)
+            && !Game::w4bugs2_card_has_subtype(d, "Lemur");
         if flier {
             self.flier_cast_turn[p] = self.turn; // Momo's "first ... each of your turns"
         }
@@ -21069,6 +21193,7 @@ impl Game {
                     });
                 }
             }
+            let before = self.triggered.len();
             // Prowess and other cast triggers of the caster's permanents.
             for id in self.permanents(p).collect::<Vec<_>>() {
                 let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
@@ -21093,6 +21218,7 @@ impl Game {
                     }
                 }
             }
+            self.lpb_attached_triggered(before); // Black Mage's Rod (game/lp_b.rs)
         }
         if instant_or_sorcery && (!self.lppa.watch.is_empty() || !self.lppa.storm_emblems.is_empty()) {
             self.lppa_instant_sorcery_cast(p, card, veyran_from); // Prismari, Ral, Veyran (game/lp_pa.rs)
@@ -21960,10 +22086,21 @@ impl Game {
             if self.lpjn_ask() {
                 continue; // Jinnie Fay: the last effect created tokens (game/lp_jn.rs)
             }
+            if self.w4bugs2_ask_held() {
+                continue; // the last effect put a clone onto the battlefield (game/w4c_bugs2.rs)
+            }
+            self.w4bugs2_clones.entered_from = self.entered_pending.len();
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            if self.w4bugs18_one_instruction(&item, &legal, e) {
+                continue; // "destroy two target creatures" (game/w4c_bugs18.rs)
+            }
             self.run_effect(&item, &legal, e);
+        }
+        // "You may have this enter as a copy of ...": chosen before it enters (CR 614.12a).
+        if self.w4bugs2_asks_what_to_copy() {
+            return;
         }
         // A mana ability (CR 605.3a): priority goes back to whoever activated it.
         let then = self.mana_ability_then.take().unwrap_or(self.active);
@@ -22044,6 +22181,7 @@ impl Game {
                     return; // it enters once that's answered (game/w3c_c.rs)
                 }
                 self.move_to_under(source, r.item.controller);
+                self.w4bugs2_copy_entered(source); // a clone (game/w4c_bugs2.rs)
                 self.room_entered(source, r.item.mode == Some(OMEN_MODE));
                 if r.item.alt && self.defs[self.obj(source).def].mana_ext.prototype.is_some() {
                     self.obj_mut(source).prototyped = true; // prototype: its smaller size and color
@@ -22152,33 +22290,6 @@ impl Game {
             }
             if r.acts {
                 self.events.push(Event::Resolved { card: source });
-            }
-            // Body Double: a copy of any creature card in a graveyard (game/lp_p.rs).
-            if r.acts && self.lpp_body_double_asks(source) {
-                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
-                return;
-            }
-            // Activated Sleeper: a creature card put into a graveyard from the battlefield this turn.
-            if r.acts && self.grpd.on && self.grpd_sleeper_asks(source) {
-                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
-                return;
-            }
-            // The Mimeoplasm: exile two creature cards from graveyards (game/s13.rs).
-            if r.acts && self.s13_mimeoplasm_asks(source) {
-                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
-                return;
-            }
-            // "You may have this creature enter as a copy of any creature" (Naga Fleshcrafter).
-            if r.acts
-                && self.def_of(source).enter_as_copy
-                && self.obj(source).zone == Zone::Battlefield
-                && self
-                    .battlefield
-                    .iter()
-                    .any(|&x| x != source && self.copy_option(source, x))
-            {
-                self.ask(r.item.controller, Decision::EnterAsCopy { card: source });
-                return;
             }
             // "As this enters, choose [A] or [B]" (the Sieges). Asked as the spell resolves, like the
             // color choice below: a Siege put onto the battlefield another way gets no mode.
@@ -22561,9 +22672,25 @@ impl Game {
         more: Vec<(PlayerId, u32)>,
         draw_step: bool,
     ) {
+        self.w4bugs2_mark_draw(t9::W4Bugs2DrawMark::default()); // that draw is done (game/t9.rs)
         let mut draws = vec![(player, left - 1)];
         draws.extend(more);
         draws.retain(|e| e.1 > 0);
+        if self.resolving.is_some()
+            && self
+                .t9
+                .w4bugs2_marks
+                .back()
+                .is_some_and(|m| !m.doubled_by.is_empty() || !m.thief_chain.is_empty())
+        {
+            // It became draws that wait (Alhammarret's Archive, Notion Thief): the rest comes after them.
+            for (p, n) in std::mem::take(&mut draws) {
+                for _ in 0..n {
+                    self.t9.deferred.push_back(p);
+                    self.t9.w4bugs2_marks.push_back(t9::W4Bugs2DrawMark::default());
+                }
+            }
+        }
         if self.draws_with_dredge(draws, draw_step) {
             return;
         }
@@ -22574,6 +22701,8 @@ impl Game {
             self.give_priority(active);
         } else if self.resolving.is_some() {
             self.continue_resolving();
+        } else if let Some(p) = self.t9.w4bugs2_then.take() {
+            self.give_priority(p); // the other draws queued outside a resolution first
         }
     }
 
@@ -22678,6 +22807,9 @@ impl Game {
         }
         if self.lpjn_stashes(p, &d) {
             return; // asked once Jinnie Fay's question about held tokens is answered (game/lp_jn.rs)
+        }
+        if self.w4bugs2_stashes(p, &d) {
+            return; // asked once what a clone copies is chosen (game/w4c_bugs2.rs)
         }
         if self.t9_stashes(p, &d) {
             return; // asked once the queued draws are done (game/t9.rs)
@@ -23122,6 +23254,9 @@ impl Game {
             }
             Decision::EnterAsCopy { card } if self.w3cc_enter_of(*card).is_some() => {
                 self.w3cc_enter_actions(*card) // game/w3c_c.rs
+            }
+            Decision::EnterAsCopy { card } if self.w4bugs2_held_answers(*card).is_some() => {
+                self.w4bugs2_held_answers(*card).expect("held") // it wasn't cast (game/w4c_bugs2.rs)
             }
             Decision::EnterAsCopy { card } if self.s13_is_mimeoplasm(*card) => {
                 self.s13_mimeoplasm_options(*card)
@@ -24707,6 +24842,12 @@ impl Game {
                 Some(x) => x,
                 None => return,
             };
+            if self.obj(card).zone == Zone::Stack {
+                return self.w4bugs2_what_to_copy(card, a, extra); // a spell, about to enter
+            }
+            if self.w4bugs2_is_held(card) {
+                return self.w4bugs2_held_answered(card, a, extra); // it entered some other way
+            }
             if let Action::Pick(of) = a {
                 let def = self.obj(of).def;
                 let printed = self.obj(card).def;
@@ -25204,7 +25345,10 @@ impl Game {
                         self.move_to_under(card, p);
                         self.obj_mut(card).was_cast = true;
                     }
-                    _ => self.move_to(card, Zone::Graveyard), // straight from the stack
+                    _ => {
+                        self.w4bugs2_not_a_copy(card); // a clone that would have entered as it
+                        self.move_to(card, Zone::Graveyard) // straight from the stack
+                    }
                 }
             }
             if self.end_turn {
@@ -25288,6 +25432,13 @@ impl Game {
                     Zone::Hand
                 },
             );
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return;
+        }
+        if self.w4cmass.asked.is_some() && self.w4cmass_chosen(&d, a) {
+            // A creature type or color chosen as a mass effect resolves (game/w4c_mass.rs).
             if self.decision.is_none() {
                 self.continue_resolving();
             }
@@ -28481,7 +28632,7 @@ impl Game {
     /// Whether a permanent `p` controls gives `p` and their creatures protection from `source`'s
     /// card type (Serra's Emissary).
     fn protects_from_chosen_type(&self, p: PlayerId, source: ObjId) -> bool {
-        let t = self.types_of(source);
+        let t = self.w4lk_types(source);
         let kinds = [
             t.artifact,
             t.creature,
@@ -28870,9 +29021,7 @@ impl Game {
         }
         let mine: Vec<ObjId> = self.permanents(p).collect();
         if mine.len() <= n as usize {
-            for x in mine {
-                self.move_to(x, Zone::Exile);
-            }
+            self.w4bugs18_exile_all(mine);
         } else {
             self.ask(p, Decision::ExileOwnPermanent { left: n - 1 });
         }
@@ -29562,7 +29711,9 @@ impl Game {
             }
             Effect::Reanimate(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    if self.obj(id).zone == Zone::Graveyard {
+                    if self.obj(id).zone == Zone::Graveyard
+                        && !self.w4bugs2_returns_as_aura(id, item.controller)
+                    {
                         self.move_to_under(id, item.controller);
                     }
                 }
@@ -30033,9 +30184,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && self.is_token(c) == tokens)
                     .collect();
-                for c in all {
-                    self.move_to(c, Zone::Hand);
-                }
+                self.w4bugs18_return_all(all);
             }
             Effect::DecayedCounter(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -30342,9 +30491,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && self.power(c) >= n)
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::PumpOthersAndGrant {
                 power,
@@ -30441,9 +30588,7 @@ impl Game {
                         .copied()
                         .filter(|&c| self.types_of(c).creature)
                         .collect();
-                    for c in all {
-                        self.destroy(c);
-                    }
+                    self.w4bugs18_destroy_all(all, true);
                 }
             }
             Effect::UntapAllNonland => {
@@ -30478,9 +30623,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.obj(x).controller != item.controller && !self.types_of(x).land)
                     .collect();
-                for x in theirs {
-                    self.move_to(x, Zone::Hand);
-                }
+                self.w4bugs18_return_all(theirs);
             }
             Effect::CountersOnYourSubtype(sub) => {
                 for c in self.creatures(item.controller).collect::<Vec<_>>() {
@@ -30711,9 +30854,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).land)
                     .collect();
-                for l in lands {
-                    self.move_to(l, Zone::Hand);
-                }
+                self.w4bugs18_return_all(lands);
             }
             Effect::UntapLands(n) => {
                 let lands: Vec<ObjId> = self
@@ -30738,9 +30879,7 @@ impl Game {
                     .copied()
                     .filter(|&x| !self.types_of(x).land && !subs.iter().any(|s| self.has_subtype(x, s)))
                     .collect();
-                for x in all {
-                    self.move_to(x, Zone::Hand);
-                }
+                self.w4bugs18_return_all(all);
             }
             Effect::GainControlWhileSource(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
@@ -30842,13 +30981,7 @@ impl Game {
                         t.artifact || t.enchantment
                     })
                     .collect();
-                let mut n = 0;
-                for x in all {
-                    self.destroy(x);
-                    if self.obj(x).zone != Zone::Battlefield {
-                        n += 1;
-                    }
-                }
+                let n = self.w4bugs18_destroy_all(all, true).len() as i32;
                 self.add_counters(src, n);
             }
             Effect::DrawIfPowerThreeElseTwoCounters(n) => {
@@ -31487,7 +31620,7 @@ impl Game {
                 let p = item.controller;
                 let toks: Vec<ObjId> = self.creatures(p).filter(|&c| self.is_token(c)).collect();
                 match toks.len() {
-                    0 => {}
+                    0 => self.last_created.clear(), // "the token created this way": there's none
                     1 => self.populate_copy(p, toks[0]),
                     _ => self.ask(p, Decision::Populate),
                 }
@@ -31615,12 +31748,9 @@ impl Game {
             }
             Effect::DrawThenSourceOnTop => {
                 let p = item.controller;
-                self.t9.no_defer += 1; // the draw comes before the source goes on top
                 self.draw(p);
-                self.t9.no_defer -= 1;
-                if self.obj(src).zone == Zone::Battlefield {
-                    self.move_to(src, Zone::Library);
-                }
+                // The draw comes before the source goes on top.
+                self.w4bugs2_after_draws(item, W4Bugs2AfterDraws::SourceOnTop);
             }
             Effect::GrantFightAbilityEot => {
                 // CR 611.2c: the creatures you control as it resolves.
@@ -31744,9 +31874,11 @@ impl Game {
             Effect::NextUpkeepDraws { slot, theirs, yours } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let them = self.obj(id).controller;
-                    self.next_upkeep_draws.push((them, theirs));
+                    self.next_upkeep_draws
+                        .push((them, theirs, src, item.controller, true));
                 }
-                self.next_upkeep_draws.push((item.controller, yours));
+                self.next_upkeep_draws
+                    .push((item.controller, yours, src, item.controller, false));
             }
             Effect::Unearth => {
                 if self.obj(src).zone == Zone::Graveyard {
@@ -31866,9 +31998,7 @@ impl Game {
                                 && mv <= creature_mv.1 as u32)
                     })
                     .collect();
-                for x in doomed {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             Effect::YouGainHexproofEot => self.player_hexproof_turn[item.controller] = self.turn,
             Effect::SearchCreatureBySacrificedMv { plus, exact } => {
@@ -31999,6 +32129,7 @@ impl Game {
                         o.quest *= 2;
                         o.time_counters = o.time_counters.saturating_mul(2);
                         self.counters_placed(item.controller, added);
+                        self.w4bugs2_double_other_kinds(item.controller, id);
                     }
                 }
             }
@@ -32412,26 +32543,11 @@ impl Game {
                 // Mad Wizard's Lair: the three drawn are revealed; one may be cast free as the
                 // ability finishes resolving (CR 608.2g), as Rishkar's Expertise's window.
                 let p = item.controller;
-                let before = self.players[p].hand.clone();
-                self.t9.no_defer += 1; // reads the drawn cards right away
+                self.t9.w4bugs2_drawn_before = self.drawn_this_turn.clone();
                 for _ in 0..3 {
                     self.draw(p);
                 }
-                self.t9.no_defer -= 1;
-                let drawn: Vec<ObjId> = self.players[p]
-                    .hand
-                    .iter()
-                    .copied()
-                    .filter(|c| !before.contains(c) && !self.types_of(*c).land)
-                    .collect();
-                if !drawn.is_empty() {
-                    for &c in &drawn {
-                        self.obj_mut(c).cast_free = true;
-                    }
-                    self.free_casts.extend(drawn);
-                    self.free_caster = p;
-                    self.free_casts_one = true;
-                }
+                self.w4bugs2_after_draws(item, W4Bugs2AfterDraws::CastOneFree);
             }
             Effect::FlipGainControlOfSpellOrCounter(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -32465,9 +32581,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.has_subtype(c, sub))
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::DefendingPlayerExilesTop(n) => {
                 let d = self.damaged_player(item); // the attacker's defending player
@@ -32665,9 +32779,7 @@ impl Game {
                         self.colors_of(c).iter().any(|&b| b) && self.def_of(c).cost.mana_value() <= x
                     })
                     .collect();
-                for c in all {
-                    self.move_to(c, Zone::Exile);
-                }
+                self.w4bugs18_exile_all(all);
             }
             Effect::PermanentsFromHandUpTo(n) => {
                 let p = item.controller;
@@ -32741,7 +32853,7 @@ impl Game {
                     .first()
                     .copied()
                 {
-                    let x = self.obj(src).kind_counters.clamp(0, 255) as u8;
+                    let x = self.w4bugs2_kind_counters(item).clamp(0, 255) as u8;
                     let player = item.controller;
                     self.ask(q, Decision::LetDrawOrMill { player, x });
                 }
@@ -32815,19 +32927,8 @@ impl Game {
                 // Copies of the token share the card: once it's moved, the rest find it gone.
             }
             Effect::KindCounterSelfThenPerTargetDraw(slot) => {
-                let mut n = 1;
-                for q in self.players_for(item, legal, Who::TargetPlayer(slot)) {
-                    let before = self.players[q].hand.len();
-                    self.t9.no_defer += 1; // counts the card drawn right away
-                    self.draw(q);
-                    self.t9.no_defer -= 1;
-                    n += self.players[q].hand.len().saturating_sub(before) as i32;
-                }
-                if self.obj(src).zone == Zone::Battlefield {
-                    let n = n * self.doubling(self.obj(src).controller);
-                    self.obj_mut(src).kind_counters += n;
-                    self.counters_placed(item.controller, n);
-                }
+                let drawing = self.players_for(item, legal, Who::TargetPlayer(slot));
+                self.w4bugs2_draw_counting(item, &drawing);
             }
             Effect::CastSpellEntersWithCountersPerKindCounter => {
                 let n = if self.obj(src).zone == Zone::Battlefield {
@@ -32895,16 +32996,11 @@ impl Game {
             Effect::ExileSelfAndOpponentsArtifactsCreaturesIfLifeAbove(n) => {
                 let p = item.controller;
                 if self.players[p].life >= self.starting_life + n {
-                    if self.obj(src).zone == Zone::Battlefield {
-                        self.move_to(src, Zone::Exile);
-                    }
-                    let theirs: Vec<ObjId> = self
+                    let theirs = self
                         .opponents_permanents(p)
-                        .filter(|&x| self.types_of(x).artifact || self.types_of(x).creature)
-                        .collect();
-                    for x in theirs {
-                        self.move_to(x, Zone::Exile);
-                    }
+                        .filter(|&x| self.types_of(x).artifact || self.types_of(x).creature);
+                    let all = std::iter::once(src).chain(theirs).collect();
+                    self.w4bugs18_exile_all(all);
                 }
             }
             Effect::ExileIfPowerAtMostExtra(slot) => {
@@ -32974,8 +33070,7 @@ impl Game {
                     .filter(|e| self.obj(e.2).zone == Zone::Battlefield && self.obj(e.2).zcc == e.3)
                     .map(|e| e.2)
                     .collect();
-                for c in crewers {
-                    self.move_to(c, Zone::Exile);
+                for c in self.w4bugs18_exile_all(crewers) {
                     if self.obj(c).zone == Zone::Exile {
                         let zcc = self.obj(c).zcc;
                         self.delayed_returns_tapped.push((c, zcc));
@@ -33203,10 +33298,8 @@ impl Game {
                         .copied()
                         .filter(|&x| x != id && self.def_of(x).name == name)
                         .collect();
-                    self.destroy(id);
-                    for x in others {
-                        self.destroy(x);
-                    }
+                    let all = std::iter::once(id).chain(others).collect();
+                    self.w4bugs18_destroy_all(all, true);
                 }
             }
             Effect::DrawX => {
@@ -33357,9 +33450,7 @@ impl Game {
                     .opponents_permanents(item.controller)
                     .filter(|&c| !self.types_of(c).land)
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::DestroyCreaturesAndEnchantmentsDraw => {
                 let all: Vec<ObjId> = self
@@ -33368,13 +33459,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature || self.types_of(c).enchantment)
                     .collect();
-                let mut destroyed = 0;
-                for c in all {
-                    self.destroy(c);
-                    if self.obj(c).zone != Zone::Battlefield {
-                        destroyed += 1;
-                    }
-                }
+                let destroyed = self.w4bugs18_destroy_all(all, true).len();
                 for _ in 0..destroyed {
                     self.draw(item.controller);
                 }
@@ -33386,9 +33471,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature)
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::DestroyAllCreaturesNoRegen => {
                 let all: Vec<ObjId> = self
@@ -33397,9 +33480,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature)
                     .collect();
-                for c in all {
-                    self.destroy_no_regen(c);
-                }
+                self.w4bugs18_destroy_all(all, false);
             }
             Effect::DamageEqualSourcePower(n) => {
                 let power = if self.obj(src).zone == Zone::Battlefield {
@@ -33410,6 +33491,11 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     if power > 0 {
                         self.deal_damage(src, Target::Object(id), power);
+                    }
+                }
+                if let (Some(&Chosen::Player(q)), true) = (item.targets.get(n as usize), power > 0) {
+                    if legal[n as usize] {
+                        self.deal_damage(src, Target::Player(q), power); // Leafkin Avenger
                     }
                 }
             }
@@ -33432,11 +33518,7 @@ impl Game {
                     .as_ref()
                     .map(|c| c.attackers.clone())
                     .unwrap_or_default();
-                for a in attackers {
-                    if self.obj(a).zone == Zone::Battlefield {
-                        self.move_to(a, Zone::Hand);
-                    }
-                }
+                self.w4bugs18_return_all(attackers);
             }
             Effect::ReanimateAll {
                 all_graveyards,
@@ -33738,7 +33820,8 @@ impl Game {
                 self.run_effect(item, legal, Effect::Grant { slot, keywords });
             }
             Effect::KindCountersSelfAmount => {
-                if self.obj(src).zone == Zone::Battlefield && item.amount > 0 {
+                let here = self.obj(src).zone == Zone::Battlefield && self.still_same_source(item);
+                if here && item.amount > 0 {
                     let before = self.obj(src).kind_counters;
                     self.obj_mut(src).kind_counters += item.amount;
                     self.counters_placed(item.controller, item.amount);
@@ -33800,13 +33883,7 @@ impl Game {
                         t.artifact || t.enchantment
                     })
                     .collect();
-                let mut destroyed = 0;
-                for x in all {
-                    self.destroy(x);
-                    if self.obj(x).zone != Zone::Battlefield {
-                        destroyed += 1;
-                    }
-                }
+                let destroyed = self.w4bugs18_destroy_all(all, true).len() as i32;
                 if destroyed > 0 {
                     self.gain_life(item.controller, n * destroyed);
                 }
@@ -34191,9 +34268,7 @@ impl Game {
             }
             Effect::DoubleCounters(n) => {
                 if let Some(id) = Game::slot_object(item, legal, n) {
-                    // "each kind of counter": +1/+1 and stun counters.
                     let c = self.obj(id).counters;
-                    self.obj_mut(id).stun *= 2;
                     self.add_counters(id, c);
                 }
             }
@@ -34732,11 +34807,11 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let x = item.x as i32;
                     // CR 120.10: excess damage is damage beyond what was lethal.
-                    let lethal = (self.toughness(id) - self.obj(id).damage).max(0);
-                    let excess = (x - lethal).max(0);
+                    let before = self.w4c_before_damage(id, self.keywords(src).has(Keywords::DEATHTOUCH));
                     if x > 0 {
                         self.deal_damage(src, Target::Object(id), x);
                     }
+                    let excess = self.w4c_excess_damage(id, before);
                     for _ in 0..excess {
                         self.create_token(item.controller, def);
                     }
@@ -34791,9 +34866,7 @@ impl Game {
                     .permanents(item.controller)
                     .filter(|&c| !keep.contains(&c) && self.is_token(c) && self.has_subtype(c, sub))
                     .collect();
-                for c in others {
-                    self.move_to(c, Zone::Exile);
-                }
+                self.w4bugs18_exile_all(others);
             }
             Effect::LoyaltySelf(n) => {
                 if self.obj(src).zone == Zone::Battlefield {
@@ -35133,13 +35206,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature)
                     .collect();
-                let mut n = 0;
-                for c in all {
-                    self.destroy_no_regen(c); // "They can't be regenerated."
-                    if self.obj(c).zone != Zone::Battlefield {
-                        n += 1;
-                    }
-                }
+                let n = self.w4bugs18_destroy_all(all, false).len(); // "They can't be regenerated."
                 for _ in 0..n {
                     self.draw(item.controller);
                 }
@@ -35199,11 +35266,11 @@ impl Game {
                 }
             }
             Effect::DestroyOpponentsArtifacts => {
-                for a in self.opponents_permanents(item.controller).collect::<Vec<_>>() {
-                    if self.types_of(a).artifact {
-                        self.destroy(a);
-                    }
-                }
+                let all: Vec<ObjId> = self
+                    .opponents_permanents(item.controller)
+                    .filter(|&a| self.types_of(a).artifact)
+                    .collect();
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::PumpMinusXMinusX(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
@@ -35344,7 +35411,7 @@ impl Game {
                     StackKind::Trigger(n) => n,
                     _ => usize::MAX,
                 };
-                if !self.first_trigger_this_turn(src, n) {
+                if !self.first_trigger_this_turn(src, n) && !self.w4bugs2_acts_again(item, n) {
                     if let Some(r) = self.resolving.as_mut() {
                         r.remaining.clear();
                     }
@@ -35681,6 +35748,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cMass(e) => self.w4cmass_effect(item, legal, e),
             Effect::LaneW3cB(e) => self.w3cb_effect(item, legal, e), // game/w3c_b.rs
             Effect::LaneW3cA(e) => self.w3ca_effect(item, legal, e), // game/w3c_a.rs
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
@@ -35816,7 +35884,7 @@ impl Game {
                 }
             }
             Effect::KindCounterSelf(n) => {
-                if self.obj(src).zone == Zone::Battlefield {
+                if self.obj(src).zone == Zone::Battlefield && self.still_same_source(item) {
                     let n = n * self.doubling(self.obj(src).controller);
                     let before = self.obj(src).kind_counters;
                     self.obj_mut(src).kind_counters += n;
@@ -36162,9 +36230,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).artifact)
                     .collect();
-                for x in all {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::DestroyAllLands => {
                 let all: Vec<ObjId> = self
@@ -36173,9 +36239,7 @@ impl Game {
                     .copied()
                     .filter(|&x| self.types_of(x).land)
                     .collect();
-                for x in all {
-                    self.destroy(x);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::TargetDrawsXLosesX(slot) => {
                 for p in self.players_for(item, legal, Who::TargetPlayer(slot)) {
@@ -36200,9 +36264,7 @@ impl Game {
                         }
                     })
                     .collect();
-                for x in all {
-                    self.move_to(x, Zone::Exile);
-                }
+                self.w4bugs18_exile_all(all);
             }
             Effect::UntapNonlandYouControl => {
                 let mine: Vec<ObjId> = self
@@ -36276,6 +36338,8 @@ impl Game {
                     self.draw(item.controller);
                 }
             }
+            Effect::W4Bugs2AfterDraws(what) => self.w4bugs2_finish_draws(item, what),
+            Effect::W4Bugs2UpkeepDraw => self.w4bugs2_upkeep_draw(item),
             Effect::UpkeepTokenCopyOfSource => {
                 if let StackKind::UpkeepTokenCopy { zcc, def } = item.kind {
                     self.upkeep_token_copy(item.controller, src, zcc, def);
@@ -36579,10 +36643,13 @@ impl Game {
                     .filter(|&x| self.types_of(x).artifact)
                     .collect();
                 let mut gains = [0i32; MAX_SEATS];
-                for x in all {
-                    let (p, mv) = (self.obj(x).controller, self.def_of(x).cost.mana_value() as i32);
-                    self.destroy_no_regen(x);
-                    if self.obj(x).zone != Zone::Battlefield {
+                let values: Vec<(ObjId, PlayerId, i32)> = all
+                    .iter()
+                    .map(|&x| (x, self.obj(x).controller, self.def_of(x).cost.mana_value() as i32))
+                    .collect();
+                let gone = self.w4bugs18_destroy_all(all, false);
+                for (x, p, mv) in values {
+                    if gone.contains(&x) {
                         gains[p] += mv;
                     }
                 }
@@ -36932,16 +36999,14 @@ impl Game {
                 // Winds of Abandon (overloaded): each opponent, in turn order, searches for as
                 // many basics as creatures of theirs were exiled.
                 let mut order: Vec<(PlayerId, u8)> = Vec::new();
-                for q in self.opponents(item.controller) {
-                    let theirs: Vec<ObjId> = self.creatures(q).collect();
-                    let mut n = 0u8;
-                    for x in theirs {
-                        let owner_side = self.obj(x).controller;
-                        self.move_to(x, Zone::Exile);
-                        if self.obj(x).zone == Zone::Exile && owner_side == q {
-                            n = n.saturating_add(1);
-                        }
-                    }
+                let theirs: Vec<(PlayerId, Vec<ObjId>)> = self
+                    .opponents(item.controller)
+                    .map(|q| (q, self.creatures(q).collect()))
+                    .collect();
+                self.w4bugs18_exile_all(theirs.iter().flat_map(|(_, all)| all.clone()).collect());
+                for (q, all) in theirs {
+                    let exiled = all.iter().filter(|&&x| self.obj(x).zone == Zone::Exile).count();
+                    let n = exiled.min(255) as u8;
                     if n > 0 {
                         order.push((q, n));
                     }
@@ -37172,7 +37237,8 @@ impl Game {
             Effect::LaneLpR(e) => self.lpr_effect(item, legal, e),
             Effect::LaneLpG(e) => self.lpg_effect(item, e),
             Effect::LaneLpP(e) => self.lpp_effect(item, legal, e),
-            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e), // game/w3c_e.rs
+            Effect::LaneW4cDmgmod(e) => self.w4c_dmgmod_effect(item, legal, e), // game/w4c_dmgmod.rs
+            Effect::LaneW3cE(e) => self.w3ce_effect(item, legal, e),            // game/w3c_e.rs
             Effect::BecomeCreatureUntilEotWith {
                 power,
                 toughness,
@@ -38281,9 +38347,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.types_of(c).artifact)
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::CountersOnOtherYourSubtype(sub) => {
                 for c in self.creatures(item.controller).collect::<Vec<_>>() {
@@ -38668,9 +38732,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.has_subtype(c, sub))
                     .collect();
-                for c in all {
-                    self.move_to(c, Zone::Hand);
-                }
+                self.w4bugs18_return_all(all);
             }
             Effect::MayCastAnyFromHandFree => {
                 let p = item.controller;
@@ -38940,24 +39002,19 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && self.has_subtype(c, sub))
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             Effect::ExileAllNonlandNonlegendary => {
-                for x in self.battlefield.clone() {
-                    let t = self.types_of(x);
-                    if self.obj(x).zone == Zone::Battlefield && !t.land && !t.legendary {
-                        self.move_to(x, Zone::Exile);
-                    }
-                }
+                let all: Vec<ObjId> = self
+                    .battlefield
+                    .iter()
+                    .copied()
+                    .filter(|&x| !self.types_of(x).land && !self.types_of(x).legendary)
+                    .collect();
+                self.w4bugs18_exile_all(all);
             }
             Effect::ExileAllPermanents => {
-                for x in self.battlefield.clone() {
-                    if self.obj(x).zone == Zone::Battlefield {
-                        self.move_to(x, Zone::Exile);
-                    }
-                }
+                self.w4bugs18_exile_all(self.battlefield.clone());
             }
             Effect::YouDiscardHand => {
                 let p = item.controller;
@@ -39176,7 +39233,7 @@ impl Game {
                 }
             }
             Effect::ExileTopPowerFourPlayableUntilNextEndStep { trigger } => {
-                self.exile_top_power_four(src, trigger, item.controller)
+                self.exile_top_power_four(item, trigger)
             }
             Effect::DamageEachOpponentAmount => {
                 if item.amount > 0 {
@@ -39270,7 +39327,7 @@ impl Game {
                     self.draw_half_library_lose_half_life(q);
                 }
             }
-            Effect::EachPlayerDrawsPerKindCounter => self.each_player_draws_per_kind_counter(src),
+            Effect::EachPlayerDrawsPerKindCounter => self.each_player_draws_per_kind_counter(item),
             Effect::SearchCreatureBySacrificedMvPlusCounter { plus } => {
                 if let Some(v) = item.extra {
                     let mv = self.def_of(v).cost.mana_value() + plus as u32;
@@ -39296,13 +39353,13 @@ impl Game {
                 self.exile_defending_hand_draw_that_many(src, item.controller)
             }
             Effect::YouLoseLifePerKindCounter => {
-                let n = self.obj(src).kind_counters.max(0);
+                let n = self.w4bugs2_kind_counters(item).max(0);
                 if n > 0 {
                     self.lose_life(item.controller, n);
                 }
             }
             Effect::YouDrawPerKindCounter => {
-                for _ in 0..self.obj(src).kind_counters.max(0) {
+                for _ in 0..self.w4bugs2_kind_counters(item).max(0) {
                     self.draw(item.controller);
                 }
             }
@@ -39459,7 +39516,7 @@ impl Game {
             Effect::DiscardThenMayCastFreeIfKindCounters(n) => {
                 let p = item.controller;
                 if !self.players[p].hand.is_empty() {
-                    let free = self.obj(src).kind_counters >= n as i32;
+                    let free = self.w4bugs2_kind_counters(item) >= n as i32;
                     self.ask(p, Decision::DiscardMayCastFree { free });
                 }
             }
@@ -40167,6 +40224,7 @@ impl Game {
                     })
                     .count();
                 for _ in 0..n {
+                    self.w4bugs2_triggers_again(i); // "only once each turn"
                     self.triggered.push(item.clone());
                 }
             }
@@ -40247,6 +40305,7 @@ impl Game {
                 })
                 .count();
             for _ in 0..n {
+                self.w4bugs2_triggers_again(i); // "only once each turn"
                 self.triggered.push(item.clone());
             }
         }
@@ -40343,6 +40402,9 @@ impl Game {
     fn give_priority(&mut self, p: PlayerId) {
         // A player who left never gets priority: the next one in turn order does (CR 800.4a).
         let p = if self.has_left(p) { self.next_seat(p) } else { p };
+        if self.w4bugs2_outside_draws(p) {
+            return; // a draw replacement to choose (game/w4c_bugs2.rs)
+        }
         // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.
         if !self.choices_due.is_empty() && !self.is_over() {
             let (chooser, k) = self.choices_due.remove(0);
@@ -40362,6 +40424,9 @@ impl Game {
         }
         if self.lpjn_ask_before_priority(p) {
             return; // Jinnie Fay: tokens created outside a resolution (game/lp_jn.rs)
+        }
+        if self.w4bugs2_ask_held_before_priority(p) {
+            return; // a clone that wasn't cast (game/w4c_bugs2.rs)
         }
         if self.w3cc.on && self.w3cc_before_priority() {
             return; // "enter as a copy", however it entered (game/w3c_c.rs)
@@ -40657,6 +40722,9 @@ impl Game {
             }
         }
         self.until_your_next_turn.retain(|e| e.3 != active);
+        if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_turn_began(active); // Lightning, Army of One (game/w4c_dmgmod.rs)
+        }
         self.w3cc_turn_began(active); // copies until your next turn (game/w3c_c.rs)
         if self.grpd.on {
             self.grpd_turn_began(active); // Karn, the Great Creator's +1 ends (game/gr_pd.rs)
@@ -40914,10 +40982,20 @@ impl Game {
             Step::FirstStrikeDamage => {
                 // Zilortha: each choice first, then the damage and priority.
                 let left = self.unblocked_damage_candidates(true);
+                let left = if self.w4c_dmgmod.on {
+                    self.w4c_dmgmod_unblocked(left, true)
+                } else {
+                    left
+                };
                 self.ask_unblocked_damage(left, true);
             }
             Step::CombatDamage => {
                 let left = self.unblocked_damage_candidates(false);
+                let left = if self.w4c_dmgmod.on {
+                    self.w4c_dmgmod_unblocked(left, false)
+                } else {
+                    left
+                };
                 self.ask_unblocked_damage(left, false);
             }
             Step::EndCombat => {
@@ -41211,11 +41289,15 @@ impl Game {
                         .count();
                     self.extra_upkeeps = hazes.min(u8::MAX as usize) as u8;
                 }
-                // Arcane Denial: "at the beginning of the next turn's upkeep".
-                for (q, n) in std::mem::take(&mut self.next_upkeep_draws) {
-                    for _ in 0..n {
-                        self.draw(q);
-                    }
+                // Arcane Denial: "at the beginning of the next turn's upkeep", a delayed trigger of the
+                // spell's controller (CR 603.7a, 603.7d), so its draws can be dredged.
+                for (q, n, src, p, up_to) in std::mem::take(&mut self.next_upkeep_draws) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::W4Bugs2UpkeepDraw { up_to },
+                        about: Some(q),
+                        amount: i32::from(n),
+                        ..Game::casting(src, p)
+                    });
                 }
                 // Delayed "at the beginning of your next upkeep" triggers (Pact of Negation).
                 let turn = self.turn;
@@ -41357,6 +41439,7 @@ impl Game {
     /// CR 514.2: damage wears off. No player gets priority in cleanup (CR 514.3).
     fn finish_cleanup(&mut self) {
         self.until_eot.clear(); // CR 514.2
+        self.w4c_dmgmod.unpreventable_turn = None; // Stomp (game/w4c_dmgmod.rs)
         self.w3cc_cleanup(); // copies until end of turn (game/w3c_c.rs)
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
@@ -41570,6 +41653,9 @@ impl Game {
         let mut hit_whom: Vec<(ObjId, i32, PlayerId)> = Vec::new(); // the player each hit (lane K)
         self.hit_players_step.clear();
         let events_before = self.events.len();
+        if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_combat_begins(); // game/w4c_dmgmod.rs
+        }
         self.in_combat_damage = true;
         for (source, target, amount) in assigned {
             // Redirected here too, so damage redirected away from a player isn't combat damage to
@@ -41596,6 +41682,11 @@ impl Game {
                 } if s == source && n > 0 => Some((q, n.min(amount))),
                 _ => None,
             });
+            let dealt_to_player = if self.w4c_dmgmod.on {
+                self.w4c_dmgmod_hit(dealt_from, source, dealt_to_player)
+            } else {
+                dealt_to_player
+            };
             // Flitterwing Nuisance's delayed "a creature you control deals combat damage to a player
             // or planeswalker this turn".
             let at_player_or_walker = match target {
@@ -41976,6 +42067,9 @@ impl Game {
                 }
             }
         }
+        if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_note_hits(events_before); // Lightning's "that player" (game/w4c_dmgmod.rs)
+        }
         self.state_based_actions();
     }
 
@@ -42037,7 +42131,7 @@ impl Game {
                 if let When::YourSubtypeDealDamageToPlayer(sub) = w {
                     if sources
                         .iter()
-                        .any(|&s| self.obj(s).controller == p && self.has_subtype(s, sub))
+                        .any(|&s| self.w4lk_controller(s) == p && self.w4lk_has_subtype(s, sub))
                     {
                         // "[This] explores": a first filter `triggering` means the source.
                         let refers = self.def_of(any).triggers[n]
@@ -42106,11 +42200,8 @@ impl Game {
     /// Twinflame Tyrant: 2 per copy its controller has when damage goes to an opponent or a
     /// permanent they control.
     fn damage_doubling(&self, source: ObjId, target: Target) -> i32 {
-        let c = self.obj(source).controller;
-        let o = self.obj(source);
-        let new_creature =
-            o.zone == Zone::Battlefield && o.since_turn == self.turn && self.types_of(source).creature;
-        let neriv = if new_creature {
+        let c = self.w4lk_controller(source);
+        let neriv = if self.w4lk_new_creature(source) {
             let n = self
                 .permanents(c)
                 .filter(|&x| self.def_of(x).doubles_damage_of_new_creatures && !self.lost_abilities(x))
@@ -42119,7 +42210,7 @@ impl Game {
         } else {
             1
         };
-        let violence = if self.types_of(source).creature && o.zone == Zone::Battlefield {
+        let violence = if self.w4lk_creature(source) {
             let n = self
                 .permanents(c)
                 .filter(|&x| self.def_of(x).doubles_your_creatures_damage && !self.lost_abilities(x))
@@ -42142,7 +42233,7 @@ impl Game {
     }
 
     fn opponent_damage_doubling(&self, source: ObjId, target: Target) -> i32 {
-        let c = self.obj(source).controller;
+        let c = self.w4lk_controller(source);
         let to_opponent = match target {
             Target::Player(p) => p != c,
             Target::Object(id) => self.obj(id).controller != c,
@@ -42157,7 +42248,8 @@ impl Game {
         1 << n.min(10)
     }
 
-    fn deal_damage(&mut self, source: ObjId, target: Target, amount: i32) {
+    /// `deal_damage` (game/w4c_lastknown.rs), with `W4cLastknownState::dealing` set.
+    fn deal_damage_now(&mut self, source: ObjId, target: Target, amount: i32) {
         // "Is dealt to [a creature] instead" (Pariah, Saving Grace; game/lp_e.rs): first, so
         // prevention and the rest apply to the new recipient.
         let target = if amount > 0 {
@@ -42175,19 +42267,20 @@ impl Game {
             }
         }
         // Malignus; Questing Beast ("combat damage ... by creatures you control can't be prevented").
-        let unpreventable = self.def_of(source).damage_cant_be_prevented
+        let unpreventable = self.w4lk_unpreventable(source)
             || (self.in_combat_damage
                 && self.types_of(source).creature
                 && self
                     .permanents(self.obj(source).controller)
                     .any(|x| self.def_of(x).your_combat_damage_cant_be_prevented && !self.lost_abilities(x)))
             || (self.grpc.on && self.grpc_unpreventable()); // Leyline of Punishment (game/gr_pc.rs)
-                                                            // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
+        let unpreventable = unpreventable || self.w4c_dmgmod.unpreventable_turn == Some(self.turn); // Stomp
+                                                                                                    // The One Ring (protection from everything) and Inkshield (combat damage, a token per point).
         if let (false, Target::Player(q), true) = (unpreventable, target, amount > 0) {
             if self.player_protected_until[q].is_some_and(|until| self.turn < until)
                 || self.damage_to_you_prevented_until[q].is_some_and(|until| self.turn < until)
-                || (self.lppc.chaos_game && self.lpl_player_protected(q, self.obj(source).controller))
-                || (self.grpd.on && self.grpd_player_protected(q, self.obj(source).controller))
+                || (self.lppc.chaos_game && self.lpl_player_protected(q, self.w4lk_controller(source)))
+                || (self.grpd.on && self.grpd_player_protected(q, self.w4lk_controller(source)))
             {
                 return self.lpns_damage_prevented(target, amount); // The One Ring, Morningtide's Light
             }
@@ -42206,6 +42299,9 @@ impl Game {
                 }
                 return self.lpns_damage_prevented(target, amount); // Inkshield
             }
+        }
+        if self.w4c_dmgmod.on && !unpreventable && self.w4c_dmgmod_into_counters(source, target, amount) {
+            return; // Panther Habit (game/w4c_dmgmod.rs)
         }
         if !unpreventable {
             if self.grpd.on && (self.grpd_damage_prevented(source) || self.grpd12_damage_prevented_to(target))
@@ -42312,6 +42408,11 @@ impl Game {
             }
         }
         let amount = amount * self.damage_doubling(source, target);
+        let amount = if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_times(source, target, amount) // game/w4c_dmgmod.rs
+        } else {
+            amount
+        };
         // Rankle and Torbran: "If a source would deal damage to a player ... this turn, it deals
         // that much damage plus 2 instead." (each resolved mode adds 2), after the doublers.
         let amount = match (target, self.plus_two_to_players) {
@@ -42333,8 +42434,21 @@ impl Game {
             .filter(|&x| self.def_of(x).prevents_half_damage_to_you_and_yours && !self.lost_abilities(x))
             .count();
         let amount = amount << doublers.min(10);
+        let amount = if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_plus(source, target, amount) // game/w4c_dmgmod.rs
+        } else {
+            amount
+        };
         // Ojer Axonil (game/lp_pb.rs): after the other replacements (CR 616.1, see there).
         let amount = self.lppb_at_least_power(source, target, amount);
+        let amount = if self.w4c_dmgmod.on {
+            match self.w4c_dmgmod_prevent(source, target, amount, unpreventable) {
+                Some(left) => left,
+                None => return, // all of it prevented (game/w4c_dmgmod.rs)
+            }
+        } else {
+            amount
+        };
         let before_prevention = amount;
         let amount = if unpreventable {
             amount
@@ -42382,14 +42496,14 @@ impl Game {
                 }
             }
         }
-        if amount > 0 && self.obj(source).zone == Zone::Battlefield {
+        if amount > 0 && self.w4lk_there(source) {
             self.obj_mut(source).dealt_damage = true;
         }
         if amount == 1 {
             // Ghyrson Starn: "Whenever another source you control deals exactly 1 damage to a
             // permanent or player" (slot 0, if `triggering`, is that permanent or player).
             let before = self.triggered.len();
-            let by = self.obj(source).controller;
+            let by = self.w4lk_controller(source);
             self.fire(by, When::AnotherSourceYouControlDealsExactlyOne, Some(source));
             let chosen = match target {
                 Target::Player(p) => Chosen::Player(p),
@@ -42439,7 +42553,7 @@ impl Game {
         if let Target::Player(p) = target {
             let toxic = self.toxic_of(source); // printed and granted (lane T)
             if toxic > 0 && amount > 0 && self.in_combat_damage {
-                let by = self.obj(source).controller;
+                let by = self.w4lk_controller(source);
                 let toxic = self.vorinclex_scale(by, toxic); // lane T: Vorinclex
                 self.gain_poison(p, toxic, Some(source));
                 self.counters_placed(by, toxic);
@@ -42448,20 +42562,26 @@ impl Game {
                 }
             }
         }
-        let k = self.keywords(source);
-        let infect = self.has_infect(source);
+        let k = self.w4lk_keywords(source);
+        let infect = self.w4lk_infect(source);
+        let before = match target {
+            Target::Object(id) if amount > 0 && !self.lppa.watch.is_empty() && self.types_of(id).creature => {
+                Some((id, self.w4c_before_damage(id, k.has(Keywords::DEATHTOUCH))))
+            }
+            _ => None,
+        };
         match target {
             Target::Player(p) if infect => {
-                let by = self.obj(source).controller;
+                let by = self.w4lk_controller(source);
                 let amount = self.vorinclex_scale(by, amount); // lane T: Vorinclex
                 self.gain_poison(p, amount, Some(source)); // CR 702.90b: poison counters, not life loss
                 self.counters_placed(by, amount);
             }
             Target::Object(id) if infect && self.types_of(id).creature => {
-                let amount = self.vorinclex_scale(self.obj(source).controller, amount); // lane T
+                let amount = self.vorinclex_scale(self.w4lk_controller(source), amount); // lane T
                 let amount = self.minus_counters_for(id, amount); // Vizier of Remedies
                 self.obj_mut(id).counters -= amount; // CR 702.90c: -1/-1 counters
-                let by = self.obj(source).controller;
+                let by = self.w4lk_controller(source);
                 self.counters_placed(by, amount);
                 if self.w3ch.on && amount > 0 {
                     self.w3ch_put_on_creature(by, id); // game/w3c_h.rs
@@ -42486,14 +42606,17 @@ impl Game {
                 if amount > 0 {
                     self.lpo_player_dealt_damage(source, p, amount); // Darien (game/lp_o.rs)
                 }
-                let controller = self.obj(source).controller;
+                let controller = self.w4lk_controller(source);
                 if amount >= 5 {
                     self.fire(controller, When::YourSourceDealsFiveOrMoreToPlayer, None);
                     // Dragonborn Champion
                 }
                 if amount >= 6 && controller != p {
                     let before = self.triggered.len();
-                    self.fire_source(source, When::DealsSixOrMoreToOpponent); // Deus of Calamity
+                    if self.w4lk_there(source) {
+                        self.fire_source(source, When::DealsSixOrMoreToOpponent);
+                        // Deus of Calamity
+                    }
                     if self.n_players() > 2 {
                         for t in &mut self.triggered[before..] {
                             t.about = Some(p); // "that player" (game/mp_pc.rs)
@@ -42512,14 +42635,14 @@ impl Game {
                     }
                 }
                 if amount > 0 {
-                    if self.types_of(source).creature {
+                    if self.w4lk_types(source).creature {
                         let before = self.triggered.len();
                         self.fire(p, When::CreatureDealsDamageToYou, None);
-                        self.fill_triggering(before, source); // "destroy it"
+                        self.fill_triggering_at(before, source, self.w4lk_zcc(source)); // "destroy it"
                         if self.in_combat_damage {
                             let before = self.triggered.len();
                             self.fire(p, When::CreatureDealsCombatDamageToYou, None);
-                            self.fill_triggering(before, source);
+                            self.fill_triggering_at(before, source, self.w4lk_zcc(source));
                             for t in &mut self.triggered[before..] {
                                 t.amount = amount;
                             }
@@ -42534,7 +42657,7 @@ impl Game {
                         let whens: Vec<When> = self.def_of(any).triggers.iter().map(|tr| tr.when).collect();
                         for (n, w) in whens.into_iter().enumerate() {
                             if let When::SubtypeDealsDamageToYou(sub) = w {
-                                if self.has_subtype(source, sub) {
+                                if self.w4lk_has_subtype(source, sub) {
                                     self.triggered.push(StackItem {
                                         kind: StackKind::Trigger(n),
                                         ..Game::casting(any, p)
@@ -42543,10 +42666,12 @@ impl Game {
                             }
                         }
                     }
-                    self.fill_triggering(before, source);
+                    self.fill_triggering_at(before, source, self.w4lk_zcc(source));
                     if controller != p {
                         let b = self.triggered.len();
-                        self.fire_source(source, When::DealsDamageToOpponent);
+                        if self.w4lk_there(source) {
+                            self.fire_source(source, When::DealsDamageToOpponent);
+                        }
                         if self.n_players() > 2 {
                             for t in &mut self.triggered[b..] {
                                 t.about = Some(p); // "that player"
@@ -42554,7 +42679,7 @@ impl Game {
                         }
                         // Tandem Lookout: "each of those creatures has 'Whenever this creature deals
                         // damage to an opponent, draw a card.'"
-                        if let Some(x) = self.paired_partner(source) {
+                        if let Some(x) = self.paired_partner(source).filter(|_| self.w4lk_there(source)) {
                             for holder in [source, x] {
                                 let d = self.def_of(holder);
                                 if !d.soulbond_damage_draw
@@ -42580,7 +42705,7 @@ impl Game {
                         self.fire_opponents_of(p, When::OpponentDealtNoncombatDamage, None);
                     }
                     // "Whenever enchanted creature deals damage to an opponent" (the Aura's).
-                    let zcc = self.obj(source).zcc;
+                    let zcc = self.w4lk_zcc(source);
                     let auras: Vec<ObjId> = self
                         .battlefield
                         .iter()
@@ -42598,7 +42723,7 @@ impl Game {
                     // Helm of the Ghastlord: the creature's granted ability (by its colors), so
                     // the creature's controller controls the trigger.
                     if controller != p {
-                        let colors = self.colors_of(source);
+                        let colors = self.w4lk_colors(source);
                         let helms: Vec<ObjId> = self
                             .battlefield
                             .iter()
@@ -42645,7 +42770,7 @@ impl Game {
             Target::Object(id) => {
                 if amount > 0 {
                     // Grothama: damage dealt to it this turn by each player's sources.
-                    let (by, turn) = (self.obj(source).controller, self.turn);
+                    let (by, turn) = (self.w4lk_controller(source), self.turn);
                     let o = self.obj_mut(id);
                     if o.damage_by.0 != turn {
                         o.damage_by = (turn, [0; MAX_SEATS]);
@@ -42675,6 +42800,9 @@ impl Game {
                 }
             }
         }
+        if let Some((id, before)) = before {
+            self.lppa_note_excess(id, before); // Rith (game/lp_pa.rs)
+        }
         if amount > 0 && !self.in_combat_damage {
             self.fire_deals_damage_amount(source, amount);
         }
@@ -42683,11 +42811,7 @@ impl Game {
                 self.lpq_damage_dealt(source, id); // Predator Ooze (game/lp_q.rs)
             }
             // Briarbridge Patrol, outside combat (combat damage is batched in `combat_damage`).
-            if amount > 0
-                && !self.in_combat_damage
-                && self.types_of(id).creature
-                && self.obj(source).zone == Zone::Battlefield
-            {
+            if amount > 0 && !self.in_combat_damage && self.types_of(id).creature && self.w4lk_there(source) {
                 self.fire_source(source, When::DealsDamageToOneOrMoreCreatures);
             }
         }
@@ -42701,7 +42825,7 @@ impl Game {
             amount,
         });
         if k.has(Keywords::LIFELINK) {
-            let c = self.obj(source).controller;
+            let c = self.w4lk_controller(source);
             self.gain_life(c, amount);
         }
     }
@@ -42994,9 +43118,7 @@ impl Game {
             if dies.is_empty() {
                 return;
             }
-            for id in dies {
-                self.move_to(id, Zone::Graveyard);
-            }
+            self.w4bugs2_die_together(dies);
         }
     }
 

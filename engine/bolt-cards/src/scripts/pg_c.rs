@@ -357,6 +357,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Destroy up to two target artifacts and/or enchantments.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 d.pitch_not_your_turn = Some(4);
                 let mut a = up_to(vec![ARTIFACT_OR_ENCHANTMENT, ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0), Effect::Destroy(1)]);
                 a.min_targets = Some(0);

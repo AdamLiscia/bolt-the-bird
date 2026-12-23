@@ -385,6 +385,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Destroy target artifact or enchantment. If the gift was promised, instead destroy two target artifacts and/or enchantments.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 d.kicker = Some(ManaCost::default());
                 spell(d, vec![ARTIFACT_OR_ENCHANTMENT], vec![Effect::Destroy(0)]);
                 let two = vec![ARTIFACT_OR_ENCHANTMENT; 2];

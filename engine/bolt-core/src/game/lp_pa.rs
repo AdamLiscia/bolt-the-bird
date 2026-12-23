@@ -462,14 +462,7 @@ impl Game {
             .copied()
             .filter(|&c| self.types_of(c).creature)
             .collect();
-        let mut n = 0;
-        for c in all {
-            self.destroy(c);
-            if self.obj(c).zone != Zone::Battlefield {
-                n += 1;
-            }
-        }
-        n
+        self.w4bugs18_destroy_all(all, true).len() as i32
     }
 
     /// Phyrexian Vindicator: damage that would be dealt to `id` is prevented; "When damage is
@@ -1516,9 +1509,7 @@ impl Game {
                         kind && self.def_of(c).cost.mana_value() <= x
                     })
                     .collect();
-                for c in doomed {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             LpPaEffect::DestroyAllCreaturesGainPerDestroyed => {
                 let n = self.lppa_destroy_all_creatures();
@@ -1665,8 +1656,8 @@ impl Game {
                 }
             }
             LpPaEffect::ExileYourCreaturesUntilNextCombat => {
-                for c in self.creatures(p).collect::<Vec<_>>() {
-                    self.move_to(c, Zone::Exile);
+                let mine: Vec<ObjId> = self.creatures(p).collect();
+                for c in self.w4bugs18_exile_all(mine) {
                     if self.obj(c).zone == Zone::Exile {
                         let zcc = self.obj(c).zcc;
                         self.lppa.legion.push((c, zcc));
@@ -1735,7 +1726,7 @@ impl Game {
                 }
             }
             LpPaEffect::MayPutCreatureFromHandMvChargeCounters => {
-                let mv = self.obj(src).kind_counters.max(0) as u32;
+                let mv = self.w4bugs2_kind_counters(item).max(0) as u32;
                 let fits = |x: ObjId| self.def_of(x).types.creature && self.def_of(x).cost.mana_value() == mv;
                 if self.players[p].hand.iter().any(|&x| fits(x)) {
                     self.lppa.vial_mv = Some(mv);
@@ -1800,11 +1791,7 @@ impl Game {
                         !t.artifact && !t.land && !self.has_subtype(x, "Phyrexian")
                     })
                     .collect();
-                for x in doomed {
-                    if self.obj(x).zone == Zone::Battlefield {
-                        self.destroy(x);
-                    }
-                }
+                self.w4bugs18_destroy_all(doomed, true);
             }
             LpPaEffect::ReconfigureUnattach => {
                 let src = item.source;
@@ -1878,8 +1865,7 @@ impl Game {
                     .filter(|&x| self.types_of(x).creature)
                     .collect();
                 let mut n = 0;
-                for x in all {
-                    self.move_to(x, Zone::Exile);
+                for x in self.w4bugs18_exile_all(all) {
                     if self.obj(x).zone == Zone::Exile || self.is_token(x) {
                         n += 1;
                     }
@@ -3166,7 +3152,7 @@ impl Game {
     #[cold]
     #[inline(never)]
     pub(super) fn lppa_damage_dealt(&mut self, source: ObjId, target: Target) {
-        let c = self.obj(source).controller;
+        let c = self.w4lk_controller(source);
         let hurt = match target {
             Target::Player(q) => q,
             Target::Object(x) => self.obj(x).controller,
@@ -3756,12 +3742,12 @@ impl Game {
     /// Torbran, Thane of Red Fell: plus 2 for each Torbran the red source's controller controls,
     /// when it deals damage to that player's opponent or a permanent an opponent controls.
     pub(super) fn lppa_plus_two(&self, source: ObjId, target: Target, amount: i32) -> i32 {
-        let c = self.obj(source).controller;
+        let c = self.w4lk_controller(source);
         let victim = match target {
             Target::Player(q) => q,
             Target::Object(x) => self.obj(x).controller,
         };
-        if victim == c || !self.colors_of(source)[3] {
+        if victim == c || !self.w4lk_colors(source)[3] {
             return amount;
         }
         let n = self
@@ -3778,7 +3764,7 @@ impl Game {
         let watched = self.lppa_watched();
         match target {
             Target::Player(q) => {
-                self.obj(source).controller != q
+                self.w4lk_controller(source) != q
                     && watched.iter().any(|&x| {
                         self.obj(x).controller == q && self.def_of(x).lp_pa.prevent_damage_to_you_from_others
                     })
@@ -3811,21 +3797,23 @@ impl Game {
         }
     }
 
+    /// Rith: the creature `id` was just dealt damage; excess damage (CR 120.10), if any, is remembered
+    /// (`before`: the creature before it).
+    pub(super) fn lppa_note_excess(&mut self, id: ObjId, before: w4c_dmgmod::BeforeDamage) {
+        let tracked = self
+            .lppa_watched()
+            .iter()
+            .any(|&x| self.def_of(x).lp_pa.tracks_excess_damage);
+        let (q, turn) = (self.obj(id).controller, self.turn);
+        if tracked && self.w4c_excess_damage(id, before) > 0 && !self.lppa.excess.contains(&(q, turn)) {
+            self.lppa.excess.retain(|e| e.1 == turn);
+            self.lppa.excess.push((q, turn));
+        }
+    }
+
     /// Wrathful Red Dragon: the permanent `id` was dealt `amount` damage.
     pub(super) fn lppa_dealt_damage(&mut self, id: ObjId, amount: i32) {
         let q = self.obj(id).controller;
-        // Rith: excess damage (CR 120.10), the damage beyond lethal, to a creature.
-        if self.types_of(id).creature && self.obj(id).damage > self.toughness(id) && amount > 0 {
-            let turn = self.turn;
-            let tracked = self
-                .lppa_watched()
-                .iter()
-                .any(|&x| self.def_of(x).lp_pa.tracks_excess_damage);
-            if tracked && !self.lppa.excess.contains(&(q, turn)) {
-                self.lppa.excess.retain(|e| e.1 == turn);
-                self.lppa.excess.push((q, turn));
-            }
-        }
         for x in self.lppa_watched() {
             if self.obj(x).controller != q {
                 continue;

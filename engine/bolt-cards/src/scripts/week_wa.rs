@@ -324,6 +324,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "You may cast a spell with mana value 4 or less from your hand without paying its mana cost.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 let f = ARTIFACT_OR_CREATURE;
                 let effects = vec![
                     Effect::Bounce(0),

@@ -120,9 +120,7 @@ impl Game {
                         t.artifact || t.enchantment
                     })
                     .collect();
-                for x in doomed {
-                    self.destroy_no_regen(x);
-                }
+                self.w4bugs18_destroy_all(doomed, false);
             }
             G5Effect::CantCastKickedNoAttacks(slot) => {
                 if let (Some(&Chosen::Player(q)), true) = (

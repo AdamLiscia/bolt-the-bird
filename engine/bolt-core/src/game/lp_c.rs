@@ -160,7 +160,7 @@ impl Game {
             return false;
         };
         self.lp_c.thief_chain.push(q);
-        self.draw_now(q);
+        self.draw(q); // dredge may replace this draw too (CR 702.52a)
         self.lp_c.thief_chain.pop();
         true
     }

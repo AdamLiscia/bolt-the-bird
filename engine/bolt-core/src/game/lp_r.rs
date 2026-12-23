@@ -45,9 +45,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && self.power(c) <= n)
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             LpREffect::MinusCounterEachNonblack => {
                 let ids: Vec<ObjId> = self
@@ -283,7 +281,13 @@ impl Game {
 
     /// Whether `source` has wither (Midnight Banshee).
     pub(super) fn lpr_wither(&self, source: ObjId) -> bool {
-        self.def_of(source).lp_r.wither && !self.lost_abilities(source)
+        if self.w4c_dmgmod.on && self.w4c_dmgmod_withers() {
+            return true; // Everlasting Torment (game/w4c_dmgmod.rs)
+        }
+        match self.w4lk_from(source) {
+            Some(e) => e.deals.wither, // as it last was (game/w4c_lastknown.rs)
+            None => self.def_of(source).lp_r.wither && !self.lost_abilities(source),
+        }
     }
 
     /// Wither (CR 702.80): `amount` damage from `source` to the creature `id` is dealt as that many
@@ -292,7 +296,7 @@ impl Game {
         if amount <= 0 {
             return;
         }
-        let by = self.obj(source).controller;
+        let by = self.w4lk_controller(source);
         let n = self.vorinclex_scale(by, amount); // lane T: Vorinclex
         let n = self.minus_counters_for(id, n); // Vizier of Remedies
         self.obj_mut(id).counters -= n;
@@ -316,6 +320,9 @@ impl Game {
         self.w4c_lastpower_about(before, source);
         if self.lppb.g5.damage_seen {
             self.g5_damaged(id, amount); // Smaug (game/grow5.rs)
+        }
+        if self.w4c_dmgmod.on {
+            self.w4c_dmgmod_withered(id, amount); // game/w4c_dmgmod.rs
         }
     }
 

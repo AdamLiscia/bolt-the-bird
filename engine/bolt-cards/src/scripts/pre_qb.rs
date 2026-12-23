@@ -380,6 +380,7 @@ pub fn script(name: &str) -> Option<Script> {
             on(d, When::LpPbAnotherNontokenArtifactEnters, vec![], vec![Effect::Proliferate]);
         }),
         "Aether Gale" => s(&["Return six target nonland permanents to their owners' hands."], |d, _| {
+            d.mana_ext.w4c_bugs18.leaves_at_once = true;
             let nonland = Filter { players: false, creatures: false, planeswalkers: false, nonland_permanents: true, ..Filter::ANY };
             spell(d, vec![nonland; 6], (0..6).map(Effect::Bounce).collect());
         }),

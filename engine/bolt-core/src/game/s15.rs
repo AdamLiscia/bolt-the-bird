@@ -35,9 +35,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && !self.has_counter(c))
                     .collect();
-                for c in all {
-                    self.destroy(c);
-                }
+                self.w4bugs18_destroy_all(all, true);
             }
             S15Effect::CreateTokensPerAttackingCreature { def } => {
                 let n = self.combat.as_ref().map_or(0, |c| c.attackers.len());
@@ -52,9 +50,7 @@ impl Game {
                     .copied()
                     .filter(|&c| self.types_of(c).creature && self.obj(c).counters <= 0)
                     .collect();
-                for c in all {
-                    self.move_to(c, Zone::Hand);
-                }
+                self.w4bugs18_return_all(all);
             }
             S15Effect::GrantCreatedPermanently(k) => {
                 for c in self.last_created.clone() {

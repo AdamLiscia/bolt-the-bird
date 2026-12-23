@@ -107,6 +107,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "\u{2022} Smash Relics \u{2014} Destroy up to X target artifacts and/or enchantments.",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs18.leaves_at_once = true;
                 // "Up to X targets" as Kozilek's Command: twelve optional slots, at most X chosen.
                 const UP_TO: u8 = 12;
                 let relic = Filter {
