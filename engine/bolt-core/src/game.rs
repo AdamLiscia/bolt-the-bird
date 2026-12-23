@@ -1077,7 +1077,10 @@ pub enum StackKind {
     /// Myriad's attack trigger (CR 702.116a), one per instance; multi_combat only.
     Myriad,
     /// Lane bugs2: Arcane Denial's delayed trigger: `about` draws `amount` cards.
-    W4Bugs2UpkeepDraw,
+    /// (`up_to`: the player chooses how many, up to the item's amount.)
+    W4Bugs2UpkeepDraw {
+        up_to: bool,
+    },
 }
 
 /// The ability of a ward trigger, which has no targets or effects of its own.
@@ -3033,8 +3036,9 @@ pub struct Game {
     /// "For as long as you control [source]" control changes: (permanent, its zcc, source, source's
     /// zcc, new controller, controller before) (Roil Elemental).
     pub control_while: Vec<(ObjId, u32, ObjId, u32, PlayerId, PlayerId)>,
-    /// Draws at the beginning of the next turn's upkeep: (player, cards) (Arcane Denial).
-    pub next_upkeep_draws: Vec<(PlayerId, u8, ObjId, PlayerId)>,
+    /// Draws at the beginning of the next turn's upkeep: (player, cards, source, its controller, "up
+    /// to") (Arcane Denial).
+    pub next_upkeep_draws: Vec<(PlayerId, u8, ObjId, PlayerId, bool)>,
     /// Snow mana ({S}) spent so far on the spell being paid for (Blessing of Frost).
     pub snow_paid: u32,
     /// Creatures whose combat damage dealt is prevented this turn (Maze of Ith), with their zcc.
@@ -11104,7 +11108,7 @@ impl Game {
             StackKind::MonarchDraw => monarch_draw_ability(),
             StackKind::UpkeepTokenCopy { .. } => upkeep_token_copy_ability(),
             StackKind::Myriad => myriad_ability(),
-            StackKind::W4Bugs2UpkeepDraw => w4c_bugs2::w4bugs2_upkeep_draw_ability(),
+            StackKind::W4Bugs2UpkeepDraw { .. } => w4c_bugs2::w4bugs2_upkeep_draw_ability(),
         }
     }
 
@@ -31783,10 +31787,11 @@ impl Game {
             Effect::NextUpkeepDraws { slot, theirs, yours } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     let them = self.obj(id).controller;
-                    self.next_upkeep_draws.push((them, theirs, src, item.controller));
+                    self.next_upkeep_draws
+                        .push((them, theirs, src, item.controller, true));
                 }
                 self.next_upkeep_draws
-                    .push((item.controller, yours, src, item.controller));
+                    .push((item.controller, yours, src, item.controller, false));
             }
             Effect::Unearth => {
                 if self.obj(src).zone == Zone::Graveyard {
@@ -41244,9 +41249,9 @@ impl Game {
                 }
                 // Arcane Denial: "at the beginning of the next turn's upkeep", a delayed trigger of the
                 // spell's controller (CR 603.7a, 603.7d), so its draws can be dredged.
-                for (q, n, src, p) in std::mem::take(&mut self.next_upkeep_draws) {
+                for (q, n, src, p, up_to) in std::mem::take(&mut self.next_upkeep_draws) {
                     self.triggered.push(StackItem {
-                        kind: StackKind::W4Bugs2UpkeepDraw,
+                        kind: StackKind::W4Bugs2UpkeepDraw { up_to },
                         about: Some(q),
                         amount: i32::from(n),
                         ..Game::casting(src, p)

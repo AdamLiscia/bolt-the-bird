@@ -1650,16 +1650,66 @@ fn arcane_denials_draws_are_a_trigger_and_can_be_dredged() {
         assert_eq!(g.items.len(), 2, "two delayed triggers (CR 603.7a)");
         assert!(g.items.iter().all(|t| t.controller == q));
         // Seat 0 dredges the first of its two; seat `q` doesn't dredge its one.
-        let asked = run_asking(
-            &mut g,
-            |_, p| if p == 0 { Action::Pick(loam) } else { Action::No },
-        );
+        let mut asked = vec![0; n];
+        run(&mut g, |g: &Game| match (&g.decision, &g.pending) {
+            (Some(Decision::Dredge { .. }), &Pending::Decide(p)) => {
+                asked[p] += 1;
+                if p == 0 {
+                    Action::Pick(loam)
+                } else {
+                    Action::No
+                }
+            }
+            (Some(Decision::ChooseNumber { .. }), _) => Action::Amount(2),
+            _ => first(g),
+        });
         assert_eq!((asked[0], asked[q]), (1, 1));
         assert_eq!(cards(&g, 0), mine + 2, "Loam and a card");
         assert_eq!(cards(&g, q), theirs + 1);
         assert_eq!(g.obj(loam).zone, Zone::Hand);
         assert_eq!(g.obj(salvage).zone, Zone::Graveyard);
         assert_eq!(g.step, Step::Upkeep);
+    }
+}
+
+/// Arcane Denial, Gatherer ruling of 9/16/2007: "The controller of the countered spell doesn't choose
+/// how many cards to draw until the relevant ability resolves. The player may draw 0, 1, or 2 cards.
+/// They choose the number before drawing any cards."
+#[test]
+fn arcane_denial_lets_the_countered_player_choose_how_many_to_draw() {
+    supported("Narset, Parter of Veils");
+    for n in [2, 4] {
+        let q = seat(n);
+        for (narset, choice) in [(false, 0), (false, 1), (false, 2), (true, 1)] {
+            let mut g = multi(n);
+            if narset {
+                let x = put(&mut g, q, "Narset, Parter of Veils");
+                g.objects[x.0 as usize].loyalty = 5;
+            }
+            let v = hand(&mut g, 0, "Elvish Visionary");
+            act(&mut g, Action::Cast(v));
+            respond(&mut g, q, "Arcane Denial", vec![at(v)]);
+            advance(&mut g, |g| {
+                (g.turn, g.step) == (4, Step::Upkeep) && !g.items.is_empty()
+            });
+            assert!(g.decision.is_none(), "not asked before it resolves");
+            let hands = |g: &Game| (g.players[0].hand.len(), g.players[q].hand.len());
+            let (mine, theirs) = hands(&g);
+            let mut asked = 0;
+            run(&mut g, |g: &Game| {
+                let Some(Decision::ChooseNumber { min, max, .. }) = g.decision else {
+                    return first(g);
+                };
+                asked += 1;
+                assert_eq!(g.pending, Pending::Decide(0), "the countered spell's controller");
+                assert_eq!((min, max), (0, if narset { 1 } else { 2 }), "CR 121.2b");
+                assert_eq!(g.players[0].hand.len(), mine, "before any card is drawn");
+                Action::Amount(choice)
+            });
+            assert_eq!(asked, 1, "once, for both cards");
+            assert_eq!(hands(&g), (mine + choice as usize, theirs + 1), "{n} seats");
+            assert_eq!(g.step, Step::Upkeep);
+        }
     }
 }
 

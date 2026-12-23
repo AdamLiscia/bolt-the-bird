@@ -85,9 +85,31 @@ impl Game {
         true
     }
 
-    /// `Effect::W4Bugs2UpkeepDraw`: the player `item` is about draws its amount of cards.
+    /// `Effect::W4Bugs2UpkeepDraw`: the player `item` is about draws its amount of cards, or up to
+    /// that many: they choose the number first, then draw (as Diminishing Returns).
     pub(super) fn w4bugs2_upkeep_draw(&mut self, item: &StackItem) {
         if let Some(q) = item.about.filter(|&q| !self.has_left(q)) {
+            if item.kind == (StackKind::W4Bugs2UpkeepDraw { up_to: true }) {
+                let mut most = item.amount.clamp(0, 255) as u8;
+                // CR 121.2b: with Narset, a player can't choose to draw more than they can.
+                let narset = self.opponents(q).any(|o| {
+                    self.permanents(o)
+                        .any(|x| self.def_of(x).opponents_draw_at_most_one && !self.lost_abilities(x))
+                });
+                if narset {
+                    most = most.min(u8::from(self.draws_this_turn[q] == 0));
+                }
+                if most > 0 {
+                    self.lppb.numbers = Some(lp_pb::LpPbNumbers {
+                        card: item.source,
+                        up_to: Some(most),
+                        left: vec![q],
+                        chosen: Vec::new(),
+                    });
+                    self.lppb_number_next();
+                }
+                return;
+            }
             // A dredge decision may be pending: the rest follows its answer.
             self.draws_with_dredge(vec![(q, item.amount.max(0) as u32)], false);
         }
