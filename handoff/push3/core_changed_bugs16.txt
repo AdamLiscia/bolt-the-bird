@@ -52,3 +52,10 @@ Voice of the Woods	bugs16: a permanent with shroud can be tapped for its cost
 Voyager Glidecar	bugs16: a permanent with shroud can be tapped for its cost
 Wanderbrine Trapper	bugs16: a permanent with shroud can be tapped for its cost
 Whirler Rogue	bugs16: a permanent with shroud can be tapped for its cost
+# Doubled counters (CR 701.10e)
+Biogenic Upgrade	bugs16: doubles only +1/+1 counters, not stun or -1/-1 counters
+Bright-Palm, Soul Awakener	bugs16: doubles only +1/+1 counters, not stun or -1/-1 counters
+Sage of the Fang	bugs16: doubles only +1/+1 counters, not stun or -1/-1 counters
+Sazh Katzroy	bugs16: doubles only +1/+1 counters, not stun or -1/-1 counters
+Solidarity of Heroes	bugs16: doubles only +1/+1 counters, not stun or -1/-1 counters
+Zimone, Paradox Sculptor	bugs16: doubles every kind of counter, not only +1/+1 and stun counters
