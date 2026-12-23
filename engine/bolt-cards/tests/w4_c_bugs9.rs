@@ -818,3 +818,240 @@ fn a_changeling_made_a_treasure_is_one() {
     assert!(g.has_subtype(one, "Treasure") && !g.has_subtype(one, "Goblin"));
     assert_eq!(g.power(evin), plain + 2, "one Treasure, not the other changeling");
 }
+
+// ---- Changeling works in every zone (CR 702.73a): spells and library cards ----
+
+/// Passes and answers yes until a library search is asked; its choices.
+fn until_search(g: &mut Game) -> Vec<Action> {
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::Search { .. })) {
+        guard += 1;
+        assert!(guard < 200, "no search at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => yes_or_first(g),
+        };
+        act(g, a);
+    }
+    g.legal_actions()
+}
+
+fn library(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Library)
+}
+
+#[test]
+fn a_changeling_spell_triggers_whenever_you_cast_an_elf_or_merfolk_spell() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Deeproot Waters");
+        put(&mut g, 0, "Lys Alana Huntmaster");
+        put(&mut g, 1, "Deeproot Waters");
+        let bears = put(&mut g, 0, "Grizzly Bears");
+        let plain = hand(&mut g, 0, "Savannah Lions");
+        cast_with(&mut g, plain, yes_or_first);
+        assert!(tokens(&g, 0, "Merfolk").is_empty() && tokens(&g, 0, "Elf Warrior").is_empty());
+        let c = hand(&mut g, 0, "Changeling Outcast");
+        cast_with(&mut g, c, yes_or_first);
+        assert_eq!(tokens(&g, 0, "Merfolk").len(), 1);
+        assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 1);
+        // A kindred instant with changeling is an Elf and a Merfolk spell too.
+        let swap = hand(&mut g, 0, "Crib Swap");
+        act(&mut g, Action::Cast(swap));
+        run(&mut g, |g| {
+            let want = Action::Target(Target::Object(bears));
+            if g.legal_actions().contains(&want) {
+                want
+            } else {
+                yes_or_first(g)
+            }
+        });
+        assert_eq!(tokens(&g, 0, "Merfolk").len(), 2);
+        assert_eq!(tokens(&g, 0, "Elf Warrior").len(), 2);
+        assert!(tokens(&g, 1, "Merfolk").is_empty(), "seat 1 cast nothing");
+    }
+}
+
+#[test]
+fn a_changeling_spell_is_a_spirit_spell_once_and_not_arcane() {
+    let mut g = multi(2);
+    put(&mut g, 0, "Sire of the Storm"); // a Spirit or Arcane spell: may draw a card
+    let c = hand(&mut g, 0, "Changeling Outcast");
+    let before = g.players[0].hand.len();
+    cast_with(&mut g, c, yes_or_first);
+    assert_eq!(g.players[0].hand.len(), before, "cast one, drew one");
+}
+
+#[test]
+fn a_changeling_spell_is_a_dragon_spell() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Firespitter Whelp"); // a noncreature or Dragon spell: 1 to each opponent
+        let c = hand(&mut g, 0, "Changeling Outcast");
+        cast_with(&mut g, c, first);
+        assert_eq!(life(&g)[0], 40);
+        assert!(life(&g)[1..].iter().all(|&l| l == 39), "{:?}", life(&g));
+    }
+}
+
+#[test]
+fn a_changeling_spell_isnt_a_lesson_saga_or_shrine_spell() {
+    let mut g = multi(2);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    put(&mut g, 0, "Guru Pathik");
+    let c = hand(&mut g, 0, "Changeling Outcast");
+    cast_with(&mut g, c, first);
+    assert_eq!(g.obj(bears).counters, 0);
+}
+
+#[test]
+fn a_search_for_a_goblin_card_finds_a_changeling() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let goblin = library(&mut g, 0, "Goblin Chieftain");
+        let one = library(&mut g, 0, "Changeling Outcast");
+        let swap = library(&mut g, 0, "Crib Swap");
+        let bears = library(&mut g, 0, "Grizzly Bears");
+        let matron = hand(&mut g, 0, "Goblin Matron");
+        act(&mut g, Action::Cast(matron));
+        let l = until_search(&mut g);
+        for x in [goblin, one, swap] {
+            assert!(l.contains(&Action::Pick(x)), "{l:?}");
+        }
+        assert!(!l.contains(&Action::Pick(bears)));
+        act(&mut g, Action::Pick(one));
+        settle(&mut g);
+        assert_eq!(g.obj(one).zone, Zone::Hand);
+    }
+}
+
+#[test]
+fn a_search_for_a_dragon_creature_card_finds_only_creature_changelings() {
+    let mut g = multi(2);
+    let one = library(&mut g, 0, "Changeling Outcast");
+    let swap = library(&mut g, 0, "Crib Swap");
+    let triumph = hand(&mut g, 0, "Sarkhan's Triumph");
+    act(&mut g, Action::Cast(triumph));
+    let l = until_search(&mut g);
+    assert!(
+        l.contains(&Action::Pick(one)) && !l.contains(&Action::Pick(swap)),
+        "{l:?}"
+    );
+}
+
+#[test]
+fn a_search_for_any_number_of_gods_finds_every_changeling() {
+    let mut g = multi(2);
+    let own = ["Changeling Outcast", "Universal Automaton"].map(|c| library(&mut g, 0, c));
+    let tree = put(&mut g, 0, "The World Tree");
+    let l = g.legal_actions();
+    let search = l
+        .iter()
+        .find(|a| matches!(a, Action::Activate(x, _) if *x == tree));
+    act(&mut g, *search.expect("ten mana is there"));
+    run(&mut g, first);
+    for x in own {
+        assert_eq!(g.obj(x).zone, Zone::Battlefield);
+    }
+}
+
+#[test]
+fn maskwood_nexus_covers_creature_spells_and_library_cards() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Maskwood Nexus");
+        put(&mut g, 0, "Deeproot Waters");
+        let shock = hand(&mut g, 0, "Shock");
+        cast_with(&mut g, shock, pick(vec![Target::Player(1)]));
+        assert!(tokens(&g, 0, "Merfolk").is_empty(), "not a creature spell");
+        let bears = hand(&mut g, 0, "Grizzly Bears");
+        cast_with(&mut g, bears, first);
+        assert_eq!(tokens(&g, 0, "Merfolk").len(), 1);
+        let elves = library(&mut g, 0, "Llanowar Elves");
+        let bolt = library(&mut g, 0, "Shock");
+        let matron = hand(&mut g, 0, "Goblin Matron");
+        act(&mut g, Action::Cast(matron));
+        let l = until_search(&mut g);
+        assert!(
+            l.contains(&Action::Pick(elves)) && !l.contains(&Action::Pick(bolt)),
+            "{l:?}"
+        );
+    }
+}
+
+#[test]
+fn an_opponents_maskwood_nexus_changes_nothing_for_you() {
+    let mut g = multi(4);
+    put(&mut g, 2, "Maskwood Nexus");
+    put(&mut g, 0, "Deeproot Waters");
+    let bears = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, bears, first);
+    assert!(tokens(&g, 0, "Merfolk").is_empty());
+}
+
+// ---- Lands animated as Elementals ----
+
+/// `land` is an Elemental and has no other creature type.
+fn check_elemental(g: &Game, land: ObjId) {
+    assert!(g.types_of(land).creature && g.types_of(land).land);
+    assert!(g.has_subtype(land, "Elemental"));
+    for t in ["Goblin", "Elf", "Ally", "Gate"] {
+        assert!(!g.has_subtype(land, t), "{t}");
+    }
+}
+
+#[test]
+fn a_land_animated_by_nissa_is_only_an_elemental() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let land = named(&g, 0, "Forest")[0];
+        let nissa = put(&mut g, 0, "Nissa, Who Shakes the World");
+        g.objects[nissa.0 as usize].loyalty = 5;
+        act(&mut g, Action::Loyalty(nissa, 0));
+        act(&mut g, Action::Target(Target::Object(land)));
+        settle(&mut g);
+        check_elemental(&g, land);
+        assert!(g.has_subtype(land, "Forest"));
+        let power = g.power(land);
+        put(&mut g, 0, "Goblin Chieftain");
+        assert_eq!(g.power(land), power, "not a Goblin");
+    }
+}
+
+#[test]
+fn a_land_animated_by_titania_is_only_an_elemental_until_it_becomes_every_type() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 7);
+        let land = put(&mut g, 0, "Soulstone Sanctuary");
+        let titania = put(&mut g, 0, "Titania, Gaea Incarnate");
+        act(&mut g, Action::Activate(titania, 0));
+        act(&mut g, Action::Target(Target::Object(land)));
+        settle(&mut g);
+        check_elemental(&g, land);
+        // Its own ability, later, gives it all creature types (CR 613.7).
+        act(&mut g, Action::Activate(land, 0));
+        settle(&mut g);
+        for t in ["Goblin", "Elf", "Ally", "Elemental"] {
+            assert!(g.has_subtype(land, t), "{t}");
+        }
+        assert!(!g.has_subtype(land, "Gate"));
+    }
+}
+
+// ---- "No" to conspire's second creature ----
+
+#[test]
+fn no_to_conspires_second_creature_casts_the_spell_without_it() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let two = conspirators(&mut g);
+        let card = hand(&mut g, 0, "Rally the Galadhrim");
+        act(&mut g, Action::CastWith(card, two.0));
+        assert_eq!(g.legal_actions(), vec![Action::Pick(two.1), Action::No]);
+        act(&mut g, Action::No);
+        assert_eq!(g.obj(card).zone, Zone::Stack);
+        assert!(!rally(&mut g, two, true), "not asked again");
+        assert!(!g.obj(two.0).tapped && !g.obj(two.1).tapped);
+        assert_eq!(tokens(&g, 0, "Grizzly Bears").len(), 1);
+    }
+}
