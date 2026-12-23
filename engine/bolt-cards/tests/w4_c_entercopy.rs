@@ -230,3 +230,21 @@ fn a_copy_of_stalking_leonin_chooses_an_opponent() {
         assert_eq!(got, want, "{n} seats");
     }
 }
+
+/// Palace Jailer has two enter triggers: each triggers once, and each is doubled once.
+#[test]
+fn a_copy_with_two_enters_triggers_has_each_once() {
+    assert!(set("CMD").unwrap().supported[cid("Palace Jailer")]);
+    for n in [2, 4] {
+        for (clone, how) in [
+            ("Phantasmal Image", How::Cast),
+            ("Synth Infiltrator", How::Reanimated),
+            ("Synth Infiltrator", How::Cast),
+        ] {
+            let jailer = |others: &[(usize, &str)]| with(n, others, clone, how, "Palace Jailer");
+            assert_eq!(jailer(&[]), 2, "{clone}, {how:?}, {n} seats");
+            assert_eq!(jailer(&[(0, "Panharmonicon")]), 4, "{clone}, {how:?}, {n} seats");
+            assert_eq!(jailer(&[(0, "Torpor Orb")]), 0, "{clone}, {how:?}, {n} seats");
+        }
+    }
+}
