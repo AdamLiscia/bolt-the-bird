@@ -1624,3 +1624,29 @@ fn nothing_was_paid_when_the_player_asked_to_pay_leaves() {
         }
     }
 }
+
+/// CR 800.4b: the token would be created under the control of a player who left while an opponent was
+/// asked, so there's none, for anybody.
+#[test]
+fn charismatic_conquerors_controller_gets_no_token_when_they_left() {
+    for leaves in [false, true] {
+        let mut g = game_n(4);
+        put(&mut g, 0, "Charismatic Conqueror");
+        let bear = hand(&mut g, 2, "Grizzly Bears");
+        g.move_card(bear, Zone::Battlefield);
+        up_to_question(&mut g, &[], |p, d| {
+            p == 2 && matches!(d, Decision::MayTapElseOpponentToken { .. })
+        });
+        if leaves {
+            g.concede(0);
+            assert_eq!(g.pending, Pending::Decide(2), "still asked");
+        }
+        act(&mut g, Action::No);
+        settle(&mut g, &[]);
+        for p in 0..4 {
+            let tokens = g.permanents(p).filter(|&x| g.is_token(x)).count();
+            assert_eq!(tokens, usize::from(p == 0 && !leaves), "seat {p}, left: {leaves}");
+        }
+        assert_eq!(g.last_created.len(), usize::from(!leaves));
+    }
+}
