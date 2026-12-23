@@ -1570,6 +1570,26 @@ fn transforming_turns_the_double_faced_card_on_top_or_underneath() {
     }
 }
 
+/// Duskmantle Guildmage's trigger has a number of its own (bolt-core game/lp_p.rs, `OWN_TRIGGERS`), past
+/// those this lane uses.
+#[test]
+fn a_trigger_numbered_by_another_lane_resolves_in_a_game_with_mutate() {
+    let mut g = multi(4);
+    let guildmage = put(&mut g, 0, "Duskmantle Guildmage");
+    let bear = put(&mut g, 0, BEAR);
+    let ring = put(&mut g, 2, "Sol Ring");
+    let gem = hand(&mut g, 0, GEM);
+    act(&mut g, Action::Activate(guildmage, 0));
+    settle(&mut g);
+    assert_eq!(life(&g), vec![40; 4]);
+    mutate_with(&mut g, gem, bear, true, vec![ring]);
+    assert_eq!(g.obj(ring).zone, Zone::Graveyard);
+    assert_eq!(life(&g), vec![40, 40, 39, 40], "its owner loses 1 life");
+    // The merged permanent's own cards are seat 0's: nobody loses life for them.
+    cast_at(&mut g, "Murder", bear);
+    assert_eq!(life(&g), vec![40, 40, 39, 40]);
+}
+
 // ---- The same id is the same thing across a merge ----
 
 #[test]

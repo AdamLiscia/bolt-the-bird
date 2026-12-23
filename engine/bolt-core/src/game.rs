@@ -20967,6 +20967,7 @@ impl Game {
         let mut i = before;
         while i < self.triggered.len() {
             let cond = match self.triggered[i].kind {
+                StackKind::Trigger(n) if n >= w4c_mutate::W4C_MUTATE_KEPT.start => None, // an emblem's
                 StackKind::Trigger(n) => self.def_of(self.triggered[i].source).triggers[n]
                     .ability
                     .condition
@@ -24050,8 +24051,8 @@ impl Game {
             }
             Decision::ChooseMode => {
                 let (item, _) = self.mode_pending.as_ref().expect("a modal trigger");
-                if self.w4cmut.on && item.source_zcc.is_some() {
-                    // A merged permanent's trigger once it has left (game/w4c_mutate.rs).
+                if self.w4cmut.on {
+                    // A merged permanent's trigger once it has left, a delayed one too (game/w4c_mutate.rs).
                     let modes = &self.ability_of(item).modes;
                     return (0..modes.len())
                         .filter(|&m| self.trigger_can_target(item, &modes[m]))
