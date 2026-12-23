@@ -577,6 +577,10 @@ fn creature_tokens_are_as_printed() {
                 false,
             ),
         ),
+        (
+            "dragon_spirit_5_4_red_green",
+            ("Dragon Spirit", "Dragon Spirit", (5, 4), RG, NO, false, false),
+        ),
     ];
     for (key, (name, sub, pt, colors, kw, artifact, legendary)) in list {
         let d = bolt_cards::scripts::grown_token_def(key).unwrap_or_else(|| panic!("{key}"));
@@ -600,6 +604,7 @@ fn artifact_tokens_are_as_printed() {
         ("sword", "Sword", "Equipment"),
         ("munitions", "Munitions", ""),
         ("replicated_ring", "Replicated Ring", ""),
+        ("land_mine", "Land Mine", ""),
     ] {
         let d = bolt_cards::scripts::grown_token_def(key).unwrap();
         assert!(
@@ -691,6 +696,8 @@ const KEYS: &[&str] = &[
     "assassin_1_1_black_lose",
     "elemental_shaman_3_1_red_haste",
     "samurai_2_2_white_double_strike",
+    "land_mine",
+    "dragon_spirit_5_4_red_green",
 ];
 
 /// The number of the grown token `key` in the Commander pool: the one row with its definition (a token

@@ -2,7 +2,7 @@
 //! "Cards push 4, lane tokens"). Card-only: no engine-core changes. Tests: tests/w4_c_tokens.rs.
 use super::*;
 use bolt_core::effect::{W3cObjs, W3cRider, W3cTokens};
-use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAWhat, W3cAWho};
+use bolt_core::game::w3c_a::{W3cACount, W3cADo, W3cAEffect, W3cAOn, W3cATo, W3cAWhat, W3cAWho};
 use bolt_core::game::w3c_c::w3c_only_creature_type;
 use bolt_core::game::w3c_g::{W3cGEffect, W3cGWhen};
 use bolt_core::{LpJEffect, LpPbEffect, MpPaEffect, W3cFEffect, W3cHEffect, W3cHSet};
@@ -14,6 +14,12 @@ fn one(def: usize) -> Effect {
         def,
         n: 1,
     }
+}
+
+/// "This creature deals `n` damage to itself", if it's still there.
+fn damage_itself(n: i32) -> Effect {
+    let to = W3cATo::Objects(W3cAOn::Source);
+    W3cAEffect::Run(W3cACount::Fixed(n), W3cADo::Damage(to)).effect()
 }
 
 /// "Amass Goblins `n`" (CR 701.47a).
@@ -557,6 +563,14 @@ pub fn script(name: &str) -> Option<Script> {
                 d.flashback = ManaCost::parse("{6}{G}{G}");
             },
         ),
+        "Goblin Kaboomist" => s(
+            &["At the beginning of your upkeep, create a colorless artifact token named Land Mine with \"{R}, Sacrifice this token: This token deals 2 damage to target attacking creature without flying.\" Then flip a coin. If you lose the flip, this creature deals 2 damage to itself."],
+            |d, t| {
+                let hurt: &[Effect] = Box::leak(Box::new([damage_itself(2)]));
+                let flip = Effect::LaneW3cG(W3cGEffect::Flip { win: &[], lose: hurt });
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![one(t.grown("land_mine")), flip]);
+            },
+        ),
         _ => None,
     }
 }
@@ -604,4 +618,5 @@ pub const W4_C_TOKENS_SCRIPTED: &[&str] = &[
     "Rage into the Valley",
     "Replicating Ring",
     "Vengeful Regrowth",
+    "Goblin Kaboomist",
 ];

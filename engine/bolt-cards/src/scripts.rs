@@ -2120,6 +2120,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "assassin_1_1_black_lose",         // Vraska the Unseen
     "elemental_shaman_3_1_red_haste",  // Hostility
     "samurai_2_2_white_double_strike", // The Eternal Wanderer
+    "land_mine",                       // Goblin Kaboomist
+    "dragon_spirit_5_4_red_green",     // Vrondiss, Rage of Ancients
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4867,6 +4869,45 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::DOUBLE_STRIKE,
             [true, false, false, false, false],
         )),
+        // Goblin Kaboomist: 'a colorless artifact token named Land Mine with "{R}, Sacrifice this token: This
+        // token deals 2 damage to target attacking creature without flying."'
+        "land_mine" => {
+            let mut d = artifact_token("Land Mine");
+            d.subtypes.clear();
+            let grounded = Filter {
+                attacking: true,
+                creature_without_flying: true,
+                ..CREATURE
+            };
+            let n = activated(
+                &mut d,
+                "{R}",
+                false,
+                vec![grounded],
+                vec![damage(2, Recipient::Target(0))],
+            );
+            d.activated[n].sacrifice_self = true;
+            Some(d)
+        }
+        // Vrondiss, Rage of Ancients: 'a 5/4 red and green Dragon Spirit creature token with "When this token
+        // deals damage, sacrifice it."'
+        "dragon_spirit_5_4_red_green" => {
+            let mut d = token(
+                "Dragon Spirit",
+                "Dragon Spirit",
+                5,
+                4,
+                Keywords::NONE,
+                [false, false, false, true, true],
+            );
+            on(
+                &mut d,
+                When::DealsDamageAmount,
+                vec![],
+                vec![Effect::SacrificeSource],
+            );
+            Some(d)
+        }
         _ => None,
     }
 }
