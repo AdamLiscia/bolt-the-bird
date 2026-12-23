@@ -6654,6 +6654,10 @@ pub enum When {
     /// "Whenever an artifact you control becomes tapped" (Tezzeret, Betrayer of Flesh's emblem;
     /// game/w4c_nfill1.rs).
     W4cNfill1YourArtifactBecomesTapped,
+    /// "Whenever a [subtype] or [subtype] you control dies, if its power was different from its base
+    /// power" (Jason Bright, Glowing Prophet), itself included: once for it, in `extra`
+    /// (game/w4c_nfill1.rs).
+    W4cNfill1YoursDiesPowerChanged(&'static [&'static str]),
     /// "Whenever an opponent gains control of a permanent from you" (Zidane, Tantalus Thief), once for
     /// each (game/w4c_control.rs).
     W4cControlOpponentGainsFromYou,

@@ -84,6 +84,19 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
             },
         ),
+        "Jason Bright, Glowing Prophet" => s(
+            &[
+                "Whenever a Zombie or Mutant you control dies, if its power was different from its base power, draw a card.",
+                "Come Fly With Me — {2}, Sacrifice a creature: Put a +1/+1 counter on target creature you control. It gains flying until end of turn.",
+            ],
+            |d, _| {
+                on(d, When::W4cNfill1YoursDiesPowerChanged(&["Zombie", "Mutant"]), vec![], vec![draw(1)]);
+                let fly = Effect::Grant { slot: 0, keywords: Keywords::FLYING };
+                let effects = vec![Effect::Counters { slot: 0, n: 1 }, fly];
+                let n = activated(d, "{2}", false, vec![YOUR_CREATURE], effects);
+                d.activated[n].sacrifice_creature = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -93,4 +106,5 @@ pub const W4_C_NFILL1_SCRIPTED: &[&str] = &[
     "Angelic Aberration",
     "Wreck and Rebuild",
     "The Pandorica",
+    "Jason Bright, Glowing Prophet",
 ];

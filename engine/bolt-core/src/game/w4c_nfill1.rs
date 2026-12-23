@@ -14,9 +14,11 @@
 //! - The Pandorica: a permanent that phases out and can't phase in for as long as The Pandorica remains
 //!   tapped, with a delayed trigger for when it becomes untapped or leaves ([`W4cNfill1Hold`]; its
 //!   "you may choose not to untap" is lane control's).
+//! - Jason Bright: "whenever a Zombie or Mutant you control dies, if its power was different from its base
+//!   power", both as it last existed (CR 603.10a), so worked out just before it leaves.
 //!
 //! The hooks in the rest of the engine sit behind [`W4cNfill1State::on`], set only when a card with a
-//! [`W4cNfill1Ext`] is in the game; The Pandorica's behind a hold being there.
+//! [`W4cNfill1Ext`] is in the game (Jason Bright's behind [`W4cNfill1State::power_changed`]); The Pandorica's behind a hold being there.
 
 use super::*;
 use crate::effect::Who;
@@ -86,6 +88,10 @@ pub struct W4cNfill1State {
     /// The payment being made leaves artifacts' mana abilities alone.
     pub(super) holding: bool,
     small: Option<W4cNfill1Small>,
+    /// A card with `When::W4cNfill1YoursDiesPowerChanged` has been in the game (never cleared).
+    pub(super) power_changed: bool,
+    /// Those triggers for a permanent on its way to the graveyard: it, their source and number.
+    dying: Vec<(ObjId, ObjId, usize)>,
     /// Empty but for The Pandorica's.
     pub(super) holds: Vec<W4cNfill1Hold>,
 }
@@ -94,6 +100,12 @@ impl Game {
     /// Card `def` is in the game (`Game::note_def_gates`).
     pub(super) fn w4c_nfill1_note_def(&mut self, def: usize) {
         let d = &self.defs[def];
+        let looks = |f: &CardDef| {
+            f.triggers
+                .iter()
+                .any(|t| matches!(t.when, When::W4cNfill1YoursDiesPowerChanged(_)))
+        };
+        let changed = looks(d) || d.back.as_deref().is_some_and(looks);
         let mut faces = std::iter::once(d).chain(d.back.as_deref());
         if faces.any(|f| f.mana_ext.w4c_nfill1 != W4cNfill1Ext::default()) {
             self.w4c_nfill1.on = true;
@@ -101,6 +113,7 @@ impl Game {
             // adds the larger X's that a discount reaches.
             self.w3cd.abilities = true;
         }
+        self.w4c_nfill1.power_changed |= changed;
     }
 
     // ---------------------------------------------------------------- the first artifact ability
@@ -236,6 +249,41 @@ impl Game {
         if self.types_of(id).artifact {
             let p = self.obj(id).controller;
             self.fire(p, When::W4cNfill1YourArtifactBecomesTapped, None);
+        }
+    }
+
+    /// Hook of `Game::move_to`: `id` is about to go from the battlefield to a graveyard. Its power, base
+    /// power and types are still what they were, and so are the sources (its own trigger included).
+    pub(super) fn w4c_nfill1_dying(&mut self, id: ObjId) {
+        if !self.types_of(id).creature || self.power(id) == self.w4c_scope_base_pt(id).0 {
+            return;
+        }
+        let p = self.obj(id).controller;
+        let mut found = Vec::new();
+        for src in self.permanents(p) {
+            for (n, t) in self.def_of(src).triggers.iter().enumerate() {
+                if let When::W4cNfill1YoursDiesPowerChanged(subtypes) = t.when {
+                    if subtypes.iter().any(|s| self.has_subtype(id, s)) && !self.lost_abilities(src) {
+                        found.push((id, src, n));
+                    }
+                }
+            }
+        }
+        self.w4c_nfill1.dying.extend(found);
+    }
+
+    /// Hook of `Game::move_to`: `id` died, `p` controlled it.
+    pub(super) fn w4c_nfill1_died(&mut self, id: ObjId, p: PlayerId) {
+        for (x, src, n) in std::mem::take(&mut self.w4c_nfill1.dying) {
+            if x == id {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    extra: Some(id),
+                    ..Game::casting(src, p)
+                });
+            } else {
+                self.w4c_nfill1.dying.push((x, src, n));
+            }
         }
     }
 

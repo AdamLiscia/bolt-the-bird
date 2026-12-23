@@ -831,3 +831,89 @@ fn the_pandorica_untapped_in_response_holds_nothing_back() {
     assert!(!g.phased_out_now(angel), "its controller's next untap step");
     assert_eq!(g.obj(angel).controller, 1);
 }
+
+/// Seat 0 casts Murder at `x`; how many cards each seat's hand changed by.
+fn drawn_as_it_dies(g: &mut Game, x: ObjId) -> Vec<isize> {
+    let before = hands(g);
+    zap(g, "Murder", x, first);
+    assert_ne!(zone(g, x), Zone::Battlefield);
+    (0..before.len())
+        .map(|p| hands(g)[p] as isize - before[p] as isize)
+        .collect()
+}
+
+/// Rulings (2024-03-08): "Normally, a creature’s base power is the power printed on the card [...]. If an
+/// effect modifies a creature’s power without setting it, that is not included when determining its base
+/// power."
+#[test]
+fn jason_bright_draws_for_zombies_and_mutants_with_changed_power() {
+    let mut g = game_n(4);
+    let jason = put(&mut g, 0, "Jason Bright, Glowing Prophet");
+    let plain = put(&mut g, 0, "Gravecrawler");
+    let grown = put(&mut g, 0, "Gravecrawler");
+    plus(&mut g, grown, 1);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    plus(&mut g, bears, 1);
+    let theirs = put(&mut g, 2, "Gravecrawler");
+    plus(&mut g, theirs, 1);
+    let stolen = put(&mut g, 2, "Gravecrawler");
+    plus(&mut g, stolen, 1);
+    g.objects[stolen.0 as usize].controller = 0;
+    supported("Murder");
+    assert_eq!(
+        drawn_as_it_dies(&mut g, plain),
+        [0, 0, 0, 0],
+        "2 is its base power"
+    );
+    assert_eq!(drawn_as_it_dies(&mut g, grown), [1, 0, 0, 0]);
+    assert_eq!(
+        drawn_as_it_dies(&mut g, bears),
+        [0, 0, 0, 0],
+        "neither a Zombie nor a Mutant"
+    );
+    assert_eq!(drawn_as_it_dies(&mut g, theirs), [0, 0, 0, 0], "not yours");
+    assert_eq!(
+        drawn_as_it_dies(&mut g, stolen),
+        [1, 0, 0, 0],
+        "yours when it died"
+    );
+    // Itself: a Zombie Mutant, once.
+    plus(&mut g, jason, 1);
+    assert_eq!(drawn_as_it_dies(&mut g, jason), [1, 0, 0, 0]);
+}
+
+/// Ruling (2024-03-08): "If a creature has a characteristic-defining ability that sets its power,
+/// indicated with a * [...], that ability is taken into account when determining its base power."
+#[test]
+fn jason_bright_doesnt_draw_for_a_zombie_whose_star_made_its_power() {
+    let mut g = game_n(2);
+    put(&mut g, 0, "Jason Bright, Glowing Prophet");
+    let star = put(&mut g, 0, "Soulless One");
+    supported("Soulless One");
+    assert!(g.power(star) > 0, "worth something");
+    assert_eq!(drawn_as_it_dies(&mut g, star), [0, 0]);
+    let star = put(&mut g, 0, "Soulless One");
+    plus(&mut g, star, 1);
+    assert_eq!(drawn_as_it_dies(&mut g, star), [1, 0]);
+}
+
+#[test]
+fn jason_bright_sacrifices_a_creature_for_a_counter_and_flying() {
+    let mut g = game_n(4);
+    let jason = put(&mut g, 0, "Jason Bright, Glowing Prophet");
+    let zombie = put(&mut g, 0, "Gravecrawler");
+    plus(&mut g, zombie, 1);
+    let theirs = put(&mut g, 2, "Grizzly Bears");
+    let before = hands(&g);
+    assert!(!can(&g, Action::ActivateWith(jason, 0, theirs)));
+    act(&mut g, Action::ActivateWith(jason, 0, zombie));
+    assert!(!object_targets(&g).contains(&theirs), "a creature you control");
+    run(&mut g, pick(vec![obj(jason)]));
+    assert_eq!(zone(&g, zombie), Zone::Graveyard);
+    assert_eq!(hands(&g), [before[0] + 1, before[1], before[2], before[3]]);
+    assert_eq!((g.power(jason), g.toughness(jason)), (3, 4));
+    assert!(g.keywords(jason).has(Keywords::FLYING));
+    turn_of(&mut g, 4, 1);
+    assert!(!g.keywords(jason).has(Keywords::FLYING));
+    assert_eq!(g.power(jason), 3);
+}

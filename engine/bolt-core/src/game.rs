@@ -8826,6 +8826,9 @@ impl Game {
         {
             to = Zone::Exile;
         }
+        if self.w4c_nfill1.power_changed && (from, to) == (Zone::Battlefield, Zone::Graveyard) {
+            self.w4c_nfill1_dying(id); // Jason Bright (game/w4c_nfill1.rs)
+        }
         // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
         // become a copy since it was listed); entering: listed by the face it enters with.
         if from == Zone::Battlefield {
@@ -10481,6 +10484,9 @@ impl Game {
         if from == Zone::Battlefield {
             // Deep-Cavern Bat: cards exiled from a hand until this leaves go back to their owner's hand.
             self.return_hand_links(id);
+        }
+        if dies && self.w4c_nfill1.power_changed {
+            self.w4c_nfill1_died(id, last_controller); // Jason Bright (game/w4c_nfill1.rs)
         }
         if dies {
             // Granted "when this creature dies" triggers, from before it changed zones.
