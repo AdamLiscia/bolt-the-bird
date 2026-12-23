@@ -4491,6 +4491,8 @@ pub enum MpPcRole {
     W4cBugs11PerOpponentHit,
     /// Lane bugs11: its target attacks you or a planeswalker you control (Soul Snare).
     W4cBugs11AttackingYouOrYours,
+    /// Lane bugs11: its "each other player" is each player but the caster (Zenith Chronicler).
+    W4cBugs11EachPlayerButCaster,
     /// "Defending player" / "that player": the script's `Who::EachOpponent` (and "each creature
     /// they control", "each artifact that player controls") is the one player the ability is about
     /// (`Game::mppc_that_player`), and a target an opponent controls must be theirs (annihilator,

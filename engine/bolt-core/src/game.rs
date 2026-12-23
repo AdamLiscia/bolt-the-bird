@@ -28943,6 +28943,9 @@ impl Game {
         } else {
             e
         };
+        if self.n_players() > 2 && self.w4c_bugs11_effect(item, e) {
+            return; // Zenith Chronicler (game/w4c_bugs11.rs)
+        }
         if self.n_players() > 2 && self.mppc_effect(item, legal, e) {
             return; // lane PC's cards at more than two players (game/mp_pc.rs)
         }

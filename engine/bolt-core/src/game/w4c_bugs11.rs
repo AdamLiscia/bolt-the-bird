@@ -169,6 +169,19 @@ impl Game {
                         .any(|&(a, w)| a == x && self.obj(w).controller == p && self.types_of(w).planeswalker)
             })
     }
+
+    /// More than two players: `e` as lane bugs11's cards with a role mean it; whether it was done
+    /// here. Zenith Chronicler, when an opponent casts: each player but the caster draws, in turn
+    /// order (CR 101.4).
+    pub(super) fn w4c_bugs11_effect(&mut self, item: &StackItem, e: Effect) -> bool {
+        let caster = match (self.def_of(item.source).mp_pc.role, e, item.about) {
+            (MpPcRole::W4cBugs11EachPlayerButCaster, Effect::Draw { who: Who::You, .. }, Some(q)) => q,
+            _ => return false,
+        };
+        let draws: Vec<(PlayerId, u32)> = self.apnap().filter(|&q| q != caster).map(|q| (q, 1)).collect();
+        self.draws_with_dredge(draws, false);
+        true
+    }
 }
 
 #[cfg(test)]

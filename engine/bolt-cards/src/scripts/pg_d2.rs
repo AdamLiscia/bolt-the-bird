@@ -878,7 +878,8 @@ pub fn script(name: &str) -> Option<Script> {
         "Zenith Chronicler" => s(
             &["Whenever a player casts their first multicolored spell each turn, each other player draws a card."],
             |d, _| {
-                // 1v1: "each other player" is the caster's opponent.
+                // 1v1: "each other player" is the caster's opponent. More: game/w4c_bugs11.rs.
+                d.mp_pc.role = bolt_core::MpPcRole::W4cBugs11EachPlayerButCaster;
                 on(d, When::YouCastFirstMulticolored, vec![], vec![Effect::Draw { who: Who::EachOpponent, n: 1 }]);
                 on(d, When::OpponentCastsFirstMulticolored, vec![], vec![draw(1)]);
             },
