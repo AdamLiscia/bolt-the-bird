@@ -2048,3 +2048,53 @@ fn an_exiled_or_destroyed_creatures_controller_gets_the_token_not_its_owner() {
         }
     }
 }
+
+/// Seat 0's Blacksmith's Talent at level 2 in the main phase, and its Sword on `on`.
+fn talent_at_level_2(g: &mut Game, on: ObjId) -> ObjId {
+    let talent = hand(g, 0, "Blacksmith's Talent");
+    cast_with(g, talent, first);
+    let sword = tokens(g, 0, "Sword")[0];
+    act(g, Action::Activate(sword, 0));
+    run(g, pick(vec![obj(on)]));
+    act(g, Action::Activate(talent, 0));
+    settle(g);
+    sword
+}
+
+#[test]
+fn blacksmiths_talent_leaves_the_sword_where_it_is_if_it_cant_be_attached() {
+    let mut g = game_with(2, 8);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let tower = put(&mut g, 0, "Tower of the Magistrate");
+    let sword = talent_at_level_2(&mut g, lions);
+    g.objects[tower.0 as usize].tapped = false; // it may have paid for something
+    act(&mut g, Action::Activate(tower, 0));
+    run(&mut g, pick(vec![obj(bears)])); // protection from artifacts
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    act(&mut g, Action::Target(obj(sword)));
+    assert!(
+        object_targets(&g).contains(&bears),
+        "the Class is no artifact: the Bears are a target"
+    );
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert_eq!((g.power(bears), g.toughness(bears)), (2, 2));
+    assert_eq!((g.power(lions), g.toughness(lions)), (3, 2), "it doesn't move");
+}
+
+#[test]
+fn blacksmiths_talent_cant_attach_an_equipment_thats_a_creature() {
+    let mut g = game_with(2, 8);
+    let lions = put(&mut g, 0, "Savannah Lions");
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let armor = put(&mut g, 0, "Komainu Battle Armor");
+    talent_at_level_2(&mut g, lions);
+    assert!(g.types_of(armor).creature);
+    advance(&mut g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+    act(&mut g, Action::Target(obj(armor)));
+    act(&mut g, Action::Target(obj(bears)));
+    settle(&mut g);
+    assert_eq!(g.obj(armor).attached_to, None);
+    assert_eq!((g.power(bears), g.toughness(bears)), (2, 2));
+}
