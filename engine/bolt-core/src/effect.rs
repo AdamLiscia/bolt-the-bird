@@ -4182,6 +4182,8 @@ pub enum Effect {
     LaneW3cD(crate::game::w3c_d::W3cDEffect),
     /// Cards push 3, core lane H: counter operations (game/w3c_h.rs).
     LaneW3cH(W3cHEffect),
+    /// Push 4 core, lane P3: choices by each player or an opponent (game/w4c_p3.rs).
+    LaneW4cP3(crate::game::w4c_p3::W4cP3Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4194,8 +4196,6 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
-    /// Push 4 core, lane P3: choices by each player or an opponent (game/w4c_p3.rs).
-    LaneW4cP3(crate::game::w4c_p3::W4cP3Effect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
