@@ -29,6 +29,7 @@ pub mod w4c_bugs11;
 mod w4c_bugs11b;
 mod w4c_bugs11c;
 mod w4c_bugs64;
+mod w4c_bugs70;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -3482,6 +3483,8 @@ pub struct Game {
     pub control_until_your_next_turn: Vec<(ObjId, u32, PlayerId, PlayerId, u32)>,
     /// Push 4 core, lane bugs64: who controls what by default (game/w4c_bugs64.rs).
     pub w4b64: w4c_bugs64::W4cBugs64State,
+    /// Push 4 core, lane bugs70: older control effects under one that lasts for good (game/w4c_bugs70.rs).
+    pub w4b70: w4c_bugs70::W4cBugs70State,
     /// Cards each player discarded this turn: (the turn, how many) (Change of Fortune).
     pub discarded_turn: Seats<(u32, u32)>,
     /// Single Combat: no player may cast creature or planeswalker spells through this turn (0:
@@ -4100,6 +4103,7 @@ impl Game {
             delayed_returns_yours: Vec::new(),
             control_until_your_next_turn: Vec::new(),
             w4b64: w4c_bugs64::W4cBugs64State::default(),
+            w4b70: w4c_bugs70::W4cBugs70State::default(),
             discarded_turn: [(0, 0); MAX_SEATS],
             creature_walker_spells_locked_until: 0,
             creature_entries: Vec::new(),
@@ -26431,13 +26435,8 @@ impl Game {
                 if chosen.len() < need as usize {
                     self.ask(p, Decision::UpkeepGainLandsOrSacrifice { source, chosen, need });
                 } else {
-                    let turn = self.turn;
                     for l in chosen {
-                        if self.obj(l).zone == Zone::Battlefield {
-                            let o = self.obj_mut(l);
-                            o.controller = p; // for good
-                            o.since_turn = turn; // CR 302.6
-                        }
+                        self.lppd_give_control(l, p); // for good (game/lp_pd.rs)
                     }
                 }
             }
@@ -26927,12 +26926,7 @@ impl Game {
             }
             (Decision::ExileThreeForFood { .. }, _) => {} // No: stop repeating
             (Decision::ExpropriatePick { money, .. }, Action::Pick(c)) => {
-                if self.obj(c).controller != p {
-                    let turn = self.turn;
-                    let o = self.obj_mut(c);
-                    o.controller = p;
-                    o.since_turn = turn;
-                }
+                self.lppd_give_control(c, p); // the one control setter (game/lp_pd.rs)
                 self.expropriate_next_pick(p, money);
             }
             (
@@ -30886,13 +30880,10 @@ impl Game {
                 }
             }
             Effect::CreaturesToOwners => {
-                let turn = self.turn;
                 for c in self.battlefield.clone() {
-                    let o = self.obj(c);
-                    if self.types_of(c).creature && o.controller != o.owner {
-                        let o = self.obj_mut(c);
-                        o.controller = o.owner;
-                        o.since_turn = turn;
+                    if self.types_of(c).creature {
+                        // Theirs already too: no older effect takes it again (CR 613.7, game/lp_pd.rs).
+                        self.lppd_give_control(c, self.obj(c).owner);
                     }
                 }
             }
@@ -32349,12 +32340,7 @@ impl Game {
                 for _ in 0..n {
                     self.draw(a);
                 }
-                if self.obj(src).zone == Zone::Battlefield && self.obj(src).controller != a {
-                    let turn = self.turn;
-                    let o = self.obj_mut(src);
-                    o.controller = a;
-                    o.since_turn = turn; // CR 302.6
-                }
+                self.lppd_give_control(src, a); // the one control setter (game/lp_pd.rs)
                 if self.obj(src).zone == Zone::Battlefield {
                     self.untap_by_effect(src);
                 }
@@ -35570,12 +35556,9 @@ impl Game {
             }
             Effect::GainControlOfOpponentsArtifacts => {
                 let me = item.controller;
-                let turn = self.turn;
                 for a in self.opponents_permanents(me).collect::<Vec<_>>() {
                     if self.types_of(a).artifact {
-                        let o = self.obj_mut(a);
-                        o.controller = me;
-                        o.since_turn = turn; // CR 302.6
+                        self.lppd_give_control(a, me); // the one control setter (game/lp_pd.rs)
                     }
                 }
             }
@@ -36028,18 +36011,13 @@ impl Game {
             }
             Effect::GainControlAllCreaturesOfTarget(slot) => {
                 let me = item.controller;
-                let turn = self.turn;
                 if let (Some(&Chosen::Player(q)), true) = (
                     item.targets.get(slot as usize),
                     legal.get(slot as usize).copied().unwrap_or(false),
                 ) {
                     let all: Vec<ObjId> = self.creatures(q).collect();
                     for x in all {
-                        if self.obj(x).controller != me {
-                            let o = self.obj_mut(x);
-                            o.controller = me;
-                            o.since_turn = turn; // CR 302.6
-                        }
+                        self.lppd_give_control(x, me); // the one control setter (game/lp_pd.rs)
                     }
                 }
             }
@@ -38574,13 +38552,10 @@ impl Game {
             }
             Effect::OwnersRegainLandsYouControl => {
                 let me = item.controller;
-                let turn = self.turn;
                 for l in self.permanents(me).collect::<Vec<_>>() {
-                    let owner = self.obj(l).owner;
-                    if self.types_of(l).land && owner != me {
-                        let o = self.obj_mut(l);
-                        o.controller = owner;
-                        o.since_turn = turn;
+                    if self.types_of(l).land {
+                        // Your own too: no older effect takes it again (CR 613.7, game/lp_pd.rs).
+                        self.lppd_give_control(l, self.obj(l).owner);
                     }
                 }
             }
@@ -38965,7 +38940,6 @@ impl Game {
             }
             Effect::GainControlAllSubtypeThenUntap(sub) => {
                 let me = item.controller;
-                let turn = self.turn;
                 let all: Vec<ObjId> = self
                     .battlefield
                     .iter()
@@ -38973,11 +38947,7 @@ impl Game {
                     .filter(|&x| self.has_subtype(x, sub))
                     .collect();
                 for &x in &all {
-                    if self.obj(x).controller != me {
-                        let o = self.obj_mut(x);
-                        o.controller = me;
-                        o.since_turn = turn; // CR 302.6
-                    }
+                    self.lppd_give_control(x, me); // the one control setter (game/lp_pd.rs)
                 }
                 for x in all {
                     self.untap_by_effect(x);
@@ -41391,7 +41361,8 @@ impl Game {
                 self.w4b64_ended(id, before); // CR 800.4c (game/w4c_bugs64.rs)
             }
         }
-        for (id, zcc, before) in std::mem::take(&mut self.control_until_eot) {
+        // The newest first: what is left is who had it before the oldest (CR 613.7; lane bugs70).
+        for (id, zcc, before) in std::mem::take(&mut self.control_until_eot).into_iter().rev() {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
                 let turn = self.turn;
                 let o = self.obj_mut(id);
@@ -41402,6 +41373,7 @@ impl Game {
         }
         self.combat_damage_prevented.clear();
         self.combat_damage_by_prevented.clear();
+        self.w4b70_turn_ends(); // game/w4c_bugs70.rs
         if self.w3ce.on {
             self.w3ce_cleanup(); // game/w3c_e.rs
         }

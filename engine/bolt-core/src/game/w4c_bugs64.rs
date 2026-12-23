@@ -29,20 +29,20 @@ use super::*;
 
 /// Who controlled an object: `by[0]` by default, then each player an effect gave control of it, in order.
 #[derive(Clone, Debug)]
-struct Trail {
-    id: ObjId,
-    zcc: u32,
-    by: Vec<PlayerId>,
+pub(super) struct Trail {
+    pub(super) id: ObjId,
+    pub(super) zcc: u32,
+    pub(super) by: Vec<PlayerId>,
 }
 
 /// This lane's state on [`Game`]. Empty in a two-player game, where nobody leaves.
 #[derive(Clone, Debug, Default)]
 pub struct W4cBugs64State {
-    trails: Vec<Trail>,
+    pub(super) trails: Vec<Trail>,
 }
 
 impl Game {
-    fn w4b64_trail(&self, id: ObjId) -> Option<usize> {
+    pub(super) fn w4b64_trail(&self, id: ObjId) -> Option<usize> {
         let zcc = self.obj(id).zcc;
         self.w4b64.trails.iter().position(|t| (t.id, t.zcc) == (id, zcc))
     }
@@ -79,7 +79,7 @@ impl Game {
     }
 
     /// Notes who controls `id` now, if that has changed.
-    fn w4b64_see(&mut self, id: ObjId) {
+    pub(super) fn w4b64_see(&mut self, id: ObjId) {
         let o = self.obj(id);
         let (zcc, owner, now) = (o.zcc, o.owner, o.controller);
         match self.w4b64_trail(id) {
@@ -116,6 +116,7 @@ impl Game {
         for x in look {
             self.w4b64_see(x);
         }
+        self.w4b70_watch(); // game/w4c_bugs70.rs
     }
 
     /// The effect that gave someone control of `id`, whose controller had been `before`, is over, and
@@ -133,27 +134,6 @@ impl Game {
         }
         if self.has_left(before) {
             self.w4b64_exile(id);
-        }
-    }
-
-    /// `Game::lppd_give_control` forgets the effects on `x` that would have ended: so does its trail.
-    pub(super) fn w4b64_forget(&mut self, x: ObjId) {
-        if self.n_players() == 2 {
-            return;
-        }
-        self.w4b64_see(x);
-        let mut before: Vec<PlayerId> = Vec::new();
-        before.extend(self.control_until_eot.iter().filter(|e| e.0 == x).map(|e| e.2));
-        before.extend(self.control_while.iter().filter(|e| e.0 == x).map(|e| e.5));
-        let turns = self.control_until_your_next_turn.iter();
-        before.extend(turns.filter(|e| e.0 == x).map(|e| e.2));
-        if let Some(i) = self.w4b64_trail(x) {
-            let by = &mut self.w4b64.trails[i].by;
-            for q in before {
-                if let Some(k) = by[..by.len() - 1].iter().rposition(|&b| b == q) {
-                    by.remove(k + 1);
-                }
-            }
         }
     }
 
@@ -215,6 +195,7 @@ impl Game {
                 .is_some()
         });
         self.lppa.control_while_on_battlefield = there;
+        self.w4b70_left(); // what is under a lasting effect (game/w4c_bugs70.rs)
         for i in 0..self.w4b64.trails.len() {
             let t = &self.w4b64.trails[i];
             let mut by = vec![t.by[0]];

@@ -166,12 +166,7 @@ impl Game {
         let Some(id) = Game::slot_object(item, legal, slot) else {
             return;
         };
-        let (me, turn) = (item.controller, self.turn);
-        if self.obj(id).controller != me {
-            let o = self.obj_mut(id);
-            o.controller = me;
-            o.since_turn = turn; // CR 302.6
-        }
+        self.lppd_give_control(id, item.controller); // the one control setter (game/lp_pd.rs)
         self.add_type_change(
             id,
             TypeChange {
@@ -817,11 +812,13 @@ impl Game {
     /// Treachery: each Aura with "You control enchanted creature." gives its controller control of
     /// the creature, kept in `control_while` (which hands it back once the Aura leaves).
     pub(super) fn aura_control(&mut self) {
+        self.w4b70_watch_auras(); // game/w4c_bugs70.rs
         let auras: Vec<ObjId> = self
             .battlefield
             .iter()
             .copied()
             .filter(|&a| self.def_of(a).controls_enchanted && !self.lost_abilities(a))
+            .filter(|&a| !self.w4b70_aura_under(a)) // a newer effect has it for good (CR 613.7)
             .collect();
         for a in auras {
             let Some((id, zcc)) = self.obj(a).attached_to else {

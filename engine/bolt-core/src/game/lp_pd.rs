@@ -232,7 +232,7 @@ impl Game {
                 }
                 for (list, from, to) in [(&mine, p, q), (&theirs, q, p)] {
                     for &c in list {
-                        if self.lppd_give_control(c, to) {
+                        if self.lppd_set_control(c, to) {
                             let zcc = self.obj(c).zcc;
                             self.control_until_eot.push((c, zcc, from));
                             self.until_eot.push(Modifier {
@@ -1295,16 +1295,23 @@ impl Game {
     }
 
     /// `q` gains control of permanent `x` (CR 108.4). False if it can't: not on the battlefield,
-    /// already theirs, or `q` has left the game.
+    /// already theirs, or `q` has left the game. For good: an effect that ends goes through
+    /// `Game::lppd_set_control` and notes who had it before.
     pub(crate) fn lppd_give_control(&mut self, x: ObjId, q: PlayerId) -> bool {
+        if self.obj(x).zone != Zone::Battlefield || self.has_left(q) {
+            return false;
+        }
+        // CR 613.7: the newest control effect wins; an older one ending later mustn't undo it, even if
+        // `q` has it already (game/w4c_bugs70.rs).
+        self.w4b70_newest(x, q);
+        self.lppd_set_control(x, q)
+    }
+
+    /// `x` is `q`'s now, whatever makes it so and for how long. False as `Game::lppd_give_control`.
+    pub(super) fn lppd_set_control(&mut self, x: ObjId, q: PlayerId) -> bool {
         if self.obj(x).zone != Zone::Battlefield || self.obj(x).controller == q || self.has_left(q) {
             return false;
         }
-        // CR 613.7: the newest control effect wins; an older one ending later mustn't undo it.
-        self.w4b64_forget(x); // game/w4c_bugs64.rs
-        self.control_until_eot.retain(|e| e.0 != x);
-        self.control_while.retain(|e| e.0 != x);
-        self.control_until_your_next_turn.retain(|e| e.0 != x);
         let turn = self.turn;
         let o = self.obj_mut(x);
         let from = o.controller;

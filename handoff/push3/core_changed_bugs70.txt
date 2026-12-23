@@ -1,0 +1,33 @@
+# Push 4 core, lane bugs70 (branch core-w4-bugs70): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# Two-player games too. CR 613.7, 611.2a: once a player gains control of a permanent for good, the end of an older control effect ("until
+# end of turn", "for as long as", "you control enchanted creature") no longer gives it back, also if that player had it already; and an
+# older Control Magic no longer takes it again at the next state-based check. First difference: that check, or a cleanup step.
+# The cards named here set control directly before; now, like every other, they also remove what they move from combat (CR 506.4).
+# More than two players: when the player who had it for good leaves, an older effect that is still going on applies again (CR 800.4a).
+# Reins of Power: what its caster had only until end of turn is its owner's at the cleanup step, not the caster's.
+# Two "until end of turn" effects on one permanent: the cleanup step gives it to who had it before the older one.
+@text	[Gg]ains? control of|[Ee]xchange control|[Yy]ou control enchanted	bugs70: gaining control for good outlasts an older control effect
+Captivating Vampire	bugs70: a permanent it moves is removed from combat
+Blatant Thievery	bugs70: a permanent it moves is removed from combat
+Karrthus, Tyrant of Jund	bugs70: a permanent it moves is removed from combat
+Emrakul, the World Anew	bugs70: a permanent it moves is removed from combat
+Herald of Leshrac	bugs70: a permanent it moves is removed from combat
+Expropriate	bugs70: a permanent it moves is removed from combat
+Hellkite Tyrant	bugs70: a permanent it moves is removed from combat
+Homeward Path	bugs70: a permanent it moves is removed from combat
+Trostani Discordant	bugs70: a permanent it moves is removed from combat
+Coveted Jewel	bugs70: a permanent it moves is removed from combat
+Wishclaw Talisman	bugs70: a permanent it moves is removed from combat
+Gilded Drake	bugs70: a permanent it moves is removed from combat
+Reins of Power	bugs70: a loan its caster had ends at the cleanup step
+#
+# Merge notes, core-w4-control 79a2f2a5 (it orders the effects that end, `w4c_control_cleanup_order` and `w4c_control_lasting_ends`; it
+# doesn't have this fault's fix):
+# - Where control added `self.w4c_control_out_of_combat(x, q); // CR 506.4` before a line this lane replaced by `lppd_give_control`, take
+#   this lane's side: the setter removes it from combat itself. Keep control's line at the effects that end (Sower, Shield Broker, Roil
+#   Elemental, Treasure Nabber, `GainControlUntilEot`, `aura_control`, Hot Pursuit).
+# - lp_pd.rs: control's `if self.w4cl.on { self.w4c_control_given(x, q); }` goes into `lppd_give_control` just before `w4b70_newest`;
+#   its two combat lines (`w4bugs_removed`, `w4sb_not_attacked`) go into `lppd_set_control`.
+# - w4c_control.rs `w4c_control_resync` calls the setter to apply its own record, which may be the end of an effect: it must call
+#   `lppd_set_control`, not `lppd_give_control`.
+# - bugs64's `w4b64_ended` after each end stays, also after control's own ends.

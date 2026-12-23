@@ -1031,18 +1031,10 @@ impl Game {
     pub(super) fn exchange_control_or_sacrifice(&mut self, item: &StackItem, legal: &[bool], slot: u8) {
         let src = item.source;
         let on = |g: &Game, x: ObjId| g.obj(x).zone == Zone::Battlefield;
-        let other = Game::slot_object(item, legal, slot).filter(|&t| on(self, t));
-        if let Some(t) =
-            other.filter(|&t| on(self, src) && self.obj(t).controller != self.obj(src).controller)
-        {
-            let (a, b) = (self.obj(src).controller, self.obj(t).controller);
-            let turn = self.turn;
-            for (x, to) in [(src, b), (t, a)] {
-                let o = self.obj_mut(x);
-                o.controller = to;
-                o.since_turn = turn; // CR 302.6
-            }
-        } else if on(self, src) && !self.cant_be_sacrificed(src) {
+        let other = Game::slot_object(item, legal, slot);
+        // The one control setter (game/lp_pd.rs).
+        let exchanged = other.is_some_and(|t| self.lppd_exchange_control(src, t));
+        if !exchanged && on(self, src) && !self.cant_be_sacrificed(src) {
             let p = self.obj(src).controller;
             self.move_to(src, Zone::Graveyard);
             self.sacrificed(src, p);

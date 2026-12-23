@@ -149,15 +149,12 @@ impl Game {
                     // Hellkite Tyrant: "gain control of all artifacts that player controls."
                     Effect::GainControlOfOpponentsArtifacts => {
                         if let Some(q) = that {
-                            let turn = self.turn;
                             let theirs: Vec<ObjId> = self
                                 .permanents(q)
                                 .filter(|&a| self.types_of(a).artifact)
                                 .collect();
                             for a in theirs {
-                                let o = self.obj_mut(a);
-                                o.controller = p;
-                                o.since_turn = turn; // CR 302.6
+                                self.lppd_give_control(a, p); // game/lp_pd.rs
                             }
                         }
                         true

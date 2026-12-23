@@ -874,10 +874,7 @@ impl Game {
             AfterChoice::GainLife(n) => self.gain_life(q, n),
             AfterChoice::Token(def) => self.create_token(q, def),
             AfterChoice::GiveControl(src) => {
-                let turn = self.turn;
-                let o = self.obj_mut(src);
-                o.controller = q;
-                o.since_turn = turn; // CR 302.6
+                self.lppd_give_control(src, q); // the one control setter (game/lp_pd.rs)
             }
             AfterChoice::SplitFound {
                 owner,
