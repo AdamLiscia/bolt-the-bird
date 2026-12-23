@@ -971,6 +971,56 @@ fn ravenous_slime_exiles_what_dies_with_it() {
     }
 }
 
+/// All of `set` have lethal damage, seen together by the next state-based actions (CR 704.3), after
+/// seat 0 cast a Lightning Bolt.
+fn die_together(g: &mut Game, set: &[ObjId]) {
+    for &x in set {
+        g.objects[x.0 as usize].damage = 99;
+    }
+    let c = hand(g, 0, "Lightning Bolt");
+    act(g, Action::Cast(c));
+    act(g, player(1));
+}
+
+/// CR 616.1: "the affected object's controller ... chooses one to apply": also a Slime that died at the
+/// same time, so that nobody gets the counters.
+#[test]
+fn a_slime_that_died_with_the_creature_may_be_chosen() {
+    for n in [2, 4] {
+        for k in [0, 1] {
+            let mut g = multi(n);
+            let q = n - 1;
+            let other = if n == 2 { 0 } else { 1 };
+            let slimes = [0, other].map(|p| put(&mut g, p, "Ravenous Slime"));
+            g.objects[slimes[0].0 as usize].counters = 5;
+            // With four seats the dying Slime is an opponent's creature too.
+            let eaten = if n == 2 { 0 } else { g.power(slimes[1]) };
+            let bears = put(&mut g, q, BEARS);
+            die_together(&mut g, &[slimes[1], bears]);
+            assert_eq!(g.pending, Pending::Decide(q), "{n} seats");
+            assert_eq!(zone(&g, bears), Zone::Exile);
+            assert_ne!(zone(&g, slimes[1]), Zone::Battlefield);
+            assert_eq!(g.legal_actions(), picks(&slimes), "{n} seats");
+            act(&mut g, Action::Pick(slimes[k]));
+            let got = if k == 0 { 2 } else { 0 };
+            assert_eq!(g.obj(slimes[0]).counters, 5 + eaten + got, "{n} seats, {k}");
+        }
+    }
+}
+
+/// Every Slime died too: the answer would change nothing, and nobody is asked.
+#[test]
+fn nobody_is_asked_if_every_slime_died_with_the_creature() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let slimes = [0, 0].map(|p| put(&mut g, p, "Ravenous Slime"));
+        let bears = put(&mut g, n - 1, BEARS);
+        die_together(&mut g, &[slimes[0], slimes[1], bears]);
+        assert_eq!(g.pending, Pending::Priority(0), "{n} seats");
+        assert_eq!(zone(&g, bears), Zone::Exile, "{n} seats");
+    }
+}
+
 /// "This creature can't be blocked by creatures with power 2 or less."
 #[test]
 fn small_creatures_cannot_block_ravenous_slime() {
