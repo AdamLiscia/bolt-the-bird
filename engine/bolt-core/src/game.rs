@@ -21940,8 +21940,12 @@ impl Game {
         let then = self.mana_ability_then.take().unwrap_or(self.active);
         let r = self.resolving.take().expect("resolving");
         let source = r.item.source;
-        // CR 707.10f: a copy of a permanent spell becomes a token as it resolves.
-        if r.item.kind == StackKind::SpellCopy && r.acts && self.types_of(source).is_permanent() {
+        // CR 707.10f: a copy of a permanent spell becomes a token as it resolves. The half that was
+        // cast decides: an Adventure on a creature card isn't a permanent spell.
+        if r.item.kind == StackKind::SpellCopy
+            && r.acts
+            && self.w3ck_cast_types(source, r.item.mode).is_permanent()
+        {
             let def = self.obj(source).def;
             let id = self.add_card(r.item.controller, def, Zone::Hand);
             self.obj_mut(id).copy_token = true;

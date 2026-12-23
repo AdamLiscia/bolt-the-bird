@@ -1,0 +1,81 @@
+# Core lane bugs65 (core-w4-bugs65): live behaviour that changes on purpose. Formats as in core_changed_cards.txt.
+# Made by a script: every supported card with a permanent front and an instant or sorcery half (an Adventure, an Omen or a
+# prepared spell). A game differs only if a COPY of that half resolves: it no longer makes a token of the card (CR 707.10f).
+# Split cards and Rooms don't change. Not run against games.
+Adventurous Eater // Have a Bite	bugs65: a copy of its prepared spell no longer makes a token of the card
+Beanstalk Giant // Fertile Footsteps	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Beorn, Reluctant Host // Till and Tend	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Bilbo Baggins, Burglar // Take a Glance	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Blazing Firesinger // Seething Song	bugs65: a copy of its prepared spell no longer makes a token of the card
+Bloomvine Regent	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Blossom-Blessed Angel // Seed Suture	bugs65: a copy of its prepared spell no longer makes a token of the card
+Bofur, Reliable Guardian // Concerted Care	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Bramble Familiar // Fetch Quest	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Brightcap Badger // Fungus Frolic	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Cheerful Osteomancer // Raise Dead	bugs65: a copy of its prepared spell no longer makes a token of the card
+Cruel Somnophage // Can't Wake Up	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Decadent Dragon // Expensive Taste	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Defacing Duskmage	bugs65: a copy of its prepared spell no longer makes a token of the card
+Dirgur Island Dragon	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Disruptive Stormbrood	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Diviner of Victory // Unwind History	bugs65: a copy of its prepared spell no longer makes a token of the card
+Elite Interceptor // Rejoinder	bugs65: a copy of its prepared spell no longer makes a token of the card
+Embereth Shieldbreaker // Battle Display	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Emergency Phytomedic // Seed Suture	bugs65: a copy of its prepared spell no longer makes a token of the card
+Emeritus of Abundance // Regrowth	bugs65: a copy of its prepared spell no longer makes a token of the card
+Emeritus of Ideation // Ancestral Recall	bugs65: a copy of its prepared spell no longer makes a token of the card
+Encouraging Aviator // Jump	bugs65: a copy of its prepared spell no longer makes a token of the card
+Fatehold Chronologist // Peer Review	bugs65: a copy of its prepared spell no longer makes a token of the card
+Feral Deathgorger	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Foulmire Knight // Profane Insight	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Glóin the Mighty // Easy Pickings	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Goblin Glasswright // Craft with Pride	bugs65: a copy of its prepared spell no longer makes a token of the card
+Gollum, Silent Slinker // Meager Meal	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Hallway Heckler // Vicious Verse	bugs65: a copy of its prepared spell no longer makes a token of the card
+Harmonized Trio // Brainstorm	bugs65: a copy of its prepared spell no longer makes a token of the card
+Honorbound Page // Forum's Favor	bugs65: a copy of its prepared spell no longer makes a token of the card
+Hypnotic Sprite // Mesmeric Glare	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Jidoor, Aristocratic Capital // Overture	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Kellan, the Fae-Blooded // Birthright Boon	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Konstrari Improviser // Soul Tether	bugs65: a copy of its prepared spell no longer makes a token of the card
+Leech Collector // Bloodletting	bugs65: a copy of its prepared spell no longer makes a token of the card
+Lindblum, Industrial Regency // Mage Siege	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Maelstrom Artisan // Rocket Volley	bugs65: a copy of its prepared spell no longer makes a token of the card
+Marang River Regent	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Midgar, City of Mako // Reactor Raid	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Monster Manual // Zoological Study	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Naktamun Lorespinner // Wheel of Fortune	bugs65: a copy of its prepared spell no longer makes a token of the card
+Order of Midnight // Alter Fate	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Prudent Fateseer // Peer Review	bugs65: a copy of its prepared spell no longer makes a token of the card
+Purging Stormbrood	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Quill-Blade Laureate // Twofold Intent	bugs65: a copy of its prepared spell no longer makes a token of the card
+Realm-Cloaked Giant // Cast Off	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Riling Dawnbreaker	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Rimrock Knight // Boulder Rush	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Runescale Stormbrood	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Sagu Wildling	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Scathing Shadelock // Venomous Words	bugs65: a copy of its prepared spell no longer makes a token of the card
+Scavenger Regent	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Scheming Silvertongue // Sign in Blood	bugs65: a copy of its prepared spell no longer makes a token of the card
+Semester Foreseer // Peer Review	bugs65: a copy of its prepared spell no longer makes a token of the card
+Skycoach Conductor // All Aboard	bugs65: a copy of its prepared spell no longer makes a token of the card
+Smaug, the Great Calamity // Spew Flame	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Smitten Swordmaster // Curry Favor	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Spellbook Seeker // Careful Study	bugs65: a copy of its prepared spell no longer makes a token of the card
+Spellscorn Coven // Take It Back	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Spiritcall Enthusiast // Scrollboost	bugs65: a copy of its prepared spell no longer makes a token of the card
+Stensian Sanguinist // Exsanguinate	bugs65: a copy of its prepared spell no longer makes a token of the card
+Stingerquill Voxmancer // Vicious Verse	bugs65: a copy of its prepared spell no longer makes a token of the card
+Stormkeld Vanguard // Bear Down	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Stormshriek Feral	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Striding Shotcaller	bugs65: a copy of its prepared spell no longer makes a token of the card
+Strife Scholar // Awaken the Ages	bugs65: a copy of its prepared spell no longer makes a token of the card
+Studious First-Year // Rampant Growth	bugs65: a copy of its prepared spell no longer makes a token of the card
+Tam, Observant Sequencer // Deep Sight	bugs65: a copy of its prepared spell no longer makes a token of the card
+The Arkenstone // Seek the Heart	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Twinmaw Stormbrood	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Velvetwing Butterflies // Gaze in Wonder	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Virtue of Loyalty // Ardenvale Fealty	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Virtue of Persistence // Locthwain Scorn	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card
+Void Extrapolator // Omit Variables	bugs65: a copy of its prepared spell no longer makes a token of the card
+Whirlwing Stormbrood	bugs65: a copy of its Adventure or Omen half no longer makes a token of the card

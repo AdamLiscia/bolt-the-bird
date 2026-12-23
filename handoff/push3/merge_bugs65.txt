@@ -1,0 +1,33 @@
+Lane bugs65 (core-w4-bugs65, from a3fa55aa). NOT CHECKED: nothing has been compiled or run by this lane.
+
+What changed: one condition in game.rs, `continue_resolving`, at the comment "CR 707.10f". A copy of a spell becomes a
+token if the half that was cast is a permanent spell: `self.w3ck_cast_types(source, r.item.mode).is_permanent()` in place
+of `self.types_of(source).is_permanent()`. `w3ck_cast_types` (game/w3c_k.rs, lane K) was already there and is not changed:
+instant or sorcery for an Adventure, an Omen or a prepared spell; `types_of` for a Room's door, a split card and the rest.
+No new state, no new file in bolt-core, and no change to the legal-action list by itself.
+
+Two lanes did this only for games with their own cards. Keep this lane's condition and drop theirs:
+
+1. zonecast2 (read at 1efd3898)
+   - game.rs, `continue_resolving`: delete the comment "A copy of an Adventure isn't a permanent spell: no token" and the
+     whole `let r = if self.w4zc2.on && self.w4zc2_copied_half(&r.item) { Resolving { acts: false, ..r } } else { r };`
+   - game/w4c_zonecast2.rs: delete `w4zc2_copied_half` with its doc comment. That was its only caller.
+2. c2 (read at 964b8e98)
+   - game.rs, `continue_resolving`: delete `let r = if self.w4c2.on { self.w4c2_resolved(r) } else { r };`
+   - game/w4c_c2.rs: delete `w4c2_resolved` with its doc comment. That was its only caller.
+   - KEEP `w4c2_spell_kind`: four other places in w4c_c2.rs use it.
+   Its `acts = false` also caught copies of cards that aren't permanents at all; those never made a token here either.
+
+A conflict is likely at that `if` in both merges: take this lane's.
+
+Tests: engine/bolt-cards/tests/w4_c_bugs65.rs, 11 tests, each at 2 and 4 seats, copied by the caster and by another seat.
+Expected to fail without the fix (5): the two Adventures on a creature and an enchantment, the one on a land, the Omen, the
+prepared spell. The other 6 (split card, creature, creature half, prototype, morph, Room doors) guard what must stay.
+
+Seen by reading, NOT fixed here (no test shows them yet):
+- See Double and Lithoform Engine copying a prototyped spell: `prototyped` isn't set on the token, so it has the full size
+  and color (CR 719.3c says the copy is prototyped too).
+- The same for a face-down (morph) spell: the token is the face-up card, which also shows what it was.
+- `copy_target_spell` in zones.rs (Lithoform Engine's {4}) and filters such as `spell_instant_or_sorcery` still ask the
+  card: an Adventure half can be copied as a "permanent spell" and can't be targeted as an instant or sorcery. Likewise
+  `copied_or_cast_instant_sorcery`: copying an Adventure half triggers no magecraft.
