@@ -1,0 +1,1350 @@
+[
+{
+"set": "trk",
+"name": "Excalbian Gamemaster"
+},
+{
+"set": "trk",
+"name": "Georgiou, Terran Emperor"
+},
+{
+"set": "trk",
+"name": "Dr. Joseph M'Benga"
+},
+{
+"set": "trk",
+"name": "Deanna Troi, Psychic Counsel"
+},
+{
+"set": "trk",
+"name": "The Caretaker"
+},
+{
+"set": "trk",
+"name": "Wesley Crusher, Starfleet Cadet"
+},
+{
+"set": "trk",
+"name": "Overflow Submatrix"
+},
+{
+"set": "trk",
+"name": "Lwaxana Troi, Charming Guest"
+},
+{
+"set": "trk",
+"name": "Captain Pike, Fullness of Time"
+},
+{
+"set": "trk",
+"name": "The City on the Edge of Forever"
+},
+{
+"set": "trk",
+"name": "Nog, Ambitious Cadet"
+},
+{
+"set": "trk",
+"name": "Ni'Var Science Academy"
+},
+{
+"set": "trk",
+"name": "Dr. McCoy, Surly Surgeon"
+},
+{
+"set": "trk",
+"name": "There's Coffee in that Nebula"
+},
+{
+"set": "trk",
+"name": "Ensign Pavel Chekov"
+},
+{
+"set": "trk",
+"name": "V'Ger, the Intruder"
+},
+{
+"set": "trk",
+"name": "De-evolve"
+},
+{
+"set": "trk",
+"name": "Tell Me What You See"
+},
+{
+"set": "trk",
+"name": "Khaaaaaaaaaaaannn!"
+},
+{
+"set": "trk",
+"name": "Targ Wrangler"
+},
+{
+"set": "trk",
+"name": "Jake Sisko, War Correspondent"
+},
+{
+"set": "trk",
+"name": "U.S.S. Voyager, Lone Wanderer"
+},
+{
+"set": "trk",
+"name": "D'Vana Tendi, Optimistic Ensign"
+},
+{
+"set": "trk",
+"name": "Spock, Always Your Friend"
+},
+{
+"set": "trk",
+"name": "Type-2 Phaser"
+},
+{
+"set": "trk",
+"name": "Command Decision"
+},
+{
+"set": "trk",
+"name": "Set Phasers to . . ."
+},
+{
+"set": "trk",
+"name": "Emergency Holographic Crew"
+},
+{
+"set": "trk",
+"name": "Open Communications"
+},
+{
+"set": "trk",
+"name": "Fugitive Listener"
+},
+{
+"set": "trk",
+"name": "Tal Shiar Operative"
+},
+{
+"set": "trk",
+"name": "Perils of the Past"
+},
+{
+"set": "trk",
+"name": "Astute Terraformer"
+},
+{
+"set": "trk",
+"name": "Moopsy"
+},
+{
+"set": "trk",
+"name": "Tea, Earl Grey, Hot"
+},
+{
+"set": "trk",
+"name": "Qo'noS"
+},
+{
+"set": "fra",
+"name": "Overwrite the Multiverse"
+},
+{
+"set": "fra",
+"name": "Ingris Stingerquill"
+},
+{
+"set": "fra",
+"name": "Garruk, Curse Breaker"
+},
+{
+"set": "fra",
+"name": "Diviner of Victory // Unwind History"
+},
+{
+"set": "fra",
+"name": "Rise of the Deathbringer"
+},
+{
+"set": "fra",
+"name": "Pompous Battlemage // Improvised Act"
+},
+{
+"set": "fra",
+"name": "Entrust the Spark"
+},
+{
+"set": "fra",
+"name": "Vindictive Triumph"
+},
+{
+"set": "fra",
+"name": "Lyra, Tolarian Archangel"
+},
+{
+"set": "fra",
+"name": "Prophesied End"
+},
+{
+"set": "fra",
+"name": "Rewrite Regrets"
+},
+{
+"set": "fra",
+"name": "Hunter's Axe"
+},
+{
+"set": "fra",
+"name": "Mind Meanderer"
+},
+{
+"set": "fra",
+"name": "Twisted Fates"
+},
+{
+"set": "fra",
+"name": "Danitha, Sword of Hope"
+},
+{
+"set": "fra",
+"name": "Way of the Healer"
+},
+{
+"set": "fra",
+"name": "Ruric Thar, Biomagus"
+},
+{
+"set": "fra",
+"name": "Loot, the Anomaly"
+},
+{
+"set": "fra",
+"name": "Winter, Tormented Loner"
+},
+{
+"set": "fra",
+"name": "Tetsuko Umezawa, Pursuer"
+},
+{
+"set": "fra",
+"name": "Jiang Yanggu, Never Alone"
+},
+{
+"set": "fra",
+"name": "Yoshimaru, Scrappy Stray"
+},
+{
+"set": "fra",
+"name": "Fateshaper Aspirant"
+},
+{
+"set": "fra",
+"name": "Cryotheory Adept"
+},
+{
+"set": "fra",
+"name": "Surveillance Phantasm"
+},
+{
+"set": "fra",
+"name": "Rank Rat"
+},
+{
+"set": "fra",
+"name": "Blazing Crescendo"
+},
+{
+"set": "fra",
+"name": "Wrath of the Bloodmane"
+},
+{
+"set": "fra",
+"name": "Tethermage's Advantage"
+},
+{
+"set": "fra",
+"name": "Konstrari Improviser // Soul Tether"
+},
+{
+"set": "fra",
+"name": "Medic's Kitesail"
+},
+{
+"set": "hob",
+"name": "Thorin, Mountain-king"
+},
+{
+"set": "hob",
+"name": "Most Decrepit Old Bird // Speak Secrets"
+},
+{
+"set": "hob",
+"name": "Supper for Spiders"
+},
+{
+"set": "hob",
+"name": "Bejeweled Warg"
+},
+{
+"set": "hob",
+"name": "Glamdring, Foe-hammer // Gleam of Death"
+},
+{
+"set": "hob",
+"name": "The Mountain-king's Return"
+},
+{
+"set": "hob",
+"name": "Desolation Prowler"
+},
+{
+"set": "hob",
+"name": "Bombur, Gentle Dreamer"
+},
+{
+"set": "hob",
+"name": "Nasty Little Rabbit"
+},
+{
+"set": "hob",
+"name": "Fearsome Goblin Pair"
+},
+{
+"set": "hob",
+"name": "Dwarven Shortsword"
+},
+{
+"set": "hob",
+"name": "Vow to Erebor"
+},
+{
+"set": "hob",
+"name": "Gollum, Silent Slinker // Meager Meal"
+},
+{
+"set": "hob",
+"name": "Goblin-town Flunkies"
+},
+{
+"set": "hob",
+"name": "Tidings of War"
+},
+{
+"set": "hob",
+"name": "Well-Worn Spatula"
+},
+{
+"set": "msh",
+"name": "Bruce Banner // The Incredible Hulk"
+},
+{
+"set": "msh",
+"name": "Mj\u00f6lnir, Hammer of Thor"
+},
+{
+"set": "msh",
+"name": "Captain America, Wings of Freedom"
+},
+{
+"set": "msh",
+"name": "Secret Invasion"
+},
+{
+"set": "msh",
+"name": "Thunderbolts Conspiracy"
+},
+{
+"set": "msh",
+"name": "Mole Man, Moloid Master"
+},
+{
+"set": "msh",
+"name": "Cloak and Dagger, Entwined"
+},
+{
+"set": "msh",
+"name": "Storm, Windrider"
+},
+{
+"set": "msh",
+"name": "Captain America's Shield"
+},
+{
+"set": "msh",
+"name": "Training Compound"
+},
+{
+"set": "msh",
+"name": "Okoye, Dora Milaje Leader"
+},
+{
+"set": "msh",
+"name": "Falcon, Winged Wonder"
+},
+{
+"set": "msh",
+"name": "Super Intelligence"
+},
+{
+"set": "msh",
+"name": "Madame Masque"
+},
+{
+"set": "msh",
+"name": "Death to Our Enemies"
+},
+{
+"set": "msh",
+"name": "Photon Blast Barrage"
+},
+{
+"set": "msh",
+"name": "Hulkling, Burgeoning Bruiser"
+},
+{
+"set": "msh",
+"name": "Tigra, Feline Fury"
+},
+{
+"set": "msh",
+"name": "Bullseye, Death Dealer"
+},
+{
+"set": "msh",
+"name": "Thor Odinson"
+},
+{
+"set": "msh",
+"name": "Agents of S.H.I.E.L.D."
+},
+{
+"set": "msh",
+"name": "Panther Pounce"
+},
+{
+"set": "msh",
+"name": "Atlantean Cavalry"
+},
+{
+"set": "msh",
+"name": "S.H.I.E.L.D. Deployment Drone"
+},
+{
+"set": "msh",
+"name": "HYDRA Infiltration"
+},
+{
+"set": "msh",
+"name": "Unliving Legionnaire"
+},
+{
+"set": "msh",
+"name": "K'un-Lun Warrior"
+},
+{
+"set": "msh",
+"name": "Ant-Man's Army"
+},
+{
+"set": "msh",
+"name": "Restorative Technique"
+},
+{
+"set": "msh",
+"name": "H.E.R.B.I.E. Scout Unit"
+},
+{
+"set": "sos",
+"name": "The Dawning Archaic"
+},
+{
+"set": "sos",
+"name": "Germination Practicum"
+},
+{
+"set": "sos",
+"name": "Exhibition Tidecaller"
+},
+{
+"set": "sos",
+"name": "Pox Plague"
+},
+{
+"set": "sos",
+"name": "Ambitious Augmenter"
+},
+{
+"set": "sos",
+"name": "Colorstorm Stallion"
+},
+{
+"set": "sos",
+"name": "Suspend Aggression"
+},
+{
+"set": "sos",
+"name": "Daydream"
+},
+{
+"set": "sos",
+"name": "Spiritcall Enthusiast // Scrollboost"
+},
+{
+"set": "sos",
+"name": "Fractal Anomaly"
+},
+{
+"set": "sos",
+"name": "Arnyn, Deathbloom Botanist"
+},
+{
+"set": "sos",
+"name": "Rabid Attack"
+},
+{
+"set": "sos",
+"name": "Impractical Joke"
+},
+{
+"set": "sos",
+"name": "Emil, Vastlands Roamer"
+},
+{
+"set": "sos",
+"name": "Abigale, Poet Laureate // Heroic Stanza"
+},
+{
+"set": "sos",
+"name": "Killian's Confidence"
+},
+{
+"set": "sos",
+"name": "Proctor's Gaze"
+},
+{
+"set": "sos",
+"name": "Spectacular Skywhale"
+},
+{
+"set": "sos",
+"name": "Skycoach Waypoint"
+},
+{
+"set": "sos",
+"name": "Interjection"
+},
+{
+"set": "sos",
+"name": "Deluge Virtuoso"
+},
+{
+"set": "sos",
+"name": "Adventurous Eater // Have a Bite"
+},
+{
+"set": "sos",
+"name": "Sneering Shadewriter"
+},
+{
+"set": "sos",
+"name": "Strife Scholar // Awaken the Ages"
+},
+{
+"set": "sos",
+"name": "Glorious Decay"
+},
+{
+"set": "sos",
+"name": "Elemental Mascot"
+},
+{
+"set": "sos",
+"name": "Pursue the Past"
+},
+{
+"set": "sos",
+"name": "Page, Loose Leaf"
+},
+{
+"set": "tmt",
+"name": "Broadcast Takeover"
+},
+{
+"set": "tmt",
+"name": "Agent Bishop, Man in Black"
+},
+{
+"set": "tmt",
+"name": "Donatello, Gadget Master"
+},
+{
+"set": "tmt",
+"name": "Savanti Romero, Time's Exile"
+},
+{
+"set": "tmt",
+"name": "Ravenous Robots"
+},
+{
+"set": "tmt",
+"name": "Don & Leo, Problem Solvers"
+},
+{
+"set": "tmt",
+"name": "The Ooze"
+},
+{
+"set": "tmt",
+"name": "Leonardo, Leader in Blue"
+},
+{
+"set": "tmt",
+"name": "Metalhead"
+},
+{
+"set": "tmt",
+"name": "Shredder's Armor"
+},
+{
+"set": "tmt",
+"name": "Raphael, Most Attitude"
+},
+{
+"set": "tmt",
+"name": "West Wind Avatar"
+},
+{
+"set": "tmt",
+"name": "Pizza Face, Gastromancer"
+},
+{
+"set": "tmt",
+"name": "Grounded for Life"
+},
+{
+"set": "tmt",
+"name": "Donatello, Turtle Techie"
+},
+{
+"set": "tmt",
+"name": "Foot Mystic"
+},
+{
+"set": "tmt",
+"name": "Bot Bashing Time"
+},
+{
+"set": "tmt",
+"name": "Rock Soldiers"
+},
+{
+"set": "tmt",
+"name": "Rocksteady, Crash Courser"
+},
+{
+"set": "tmt",
+"name": "Mouser Mark III"
+},
+{
+"set": "ecl",
+"name": "Curious Colossus"
+},
+{
+"set": "ecl",
+"name": "Celestial Reunion"
+},
+{
+"set": "ecl",
+"name": "Champions of the Shoal"
+},
+{
+"set": "ecl",
+"name": "Champion of the Path"
+},
+{
+"set": "ecl",
+"name": "Brigid's Command"
+},
+{
+"set": "ecl",
+"name": "Sygg's Command"
+},
+{
+"set": "ecl",
+"name": "Kithkeeper"
+},
+{
+"set": "ecl",
+"name": "Pestered Wellguard"
+},
+{
+"set": "ecl",
+"name": "Wanderwine Farewell"
+},
+{
+"set": "ecl",
+"name": "Nightmare Sower"
+},
+{
+"set": "ecl",
+"name": "Impolite Entrance"
+},
+{
+"set": "ecl",
+"name": "Bristlebane Outrider"
+},
+{
+"set": "ecl",
+"name": "Deepchannel Duelist"
+},
+{
+"set": "ecl",
+"name": "Twinflame Travelers"
+},
+{
+"set": "ecl",
+"name": "Reluctant Dounguard"
+},
+{
+"set": "ecl",
+"name": "Gravelgill Scoundrel"
+},
+{
+"set": "ecl",
+"name": "Bile-Vial Boggart"
+},
+{
+"set": "ecl",
+"name": "Cinder Strike"
+},
+{
+"set": "ecl",
+"name": "Reckless Ransacking"
+},
+{
+"set": "ecl",
+"name": "Wildvine Pummeler"
+},
+{
+"set": "ecl",
+"name": "Prideful Feastling"
+},
+{
+"set": "tla",
+"name": "Koh, the Face Stealer"
+},
+{
+"set": "tla",
+"name": "Bumi, Unleashed"
+},
+{
+"set": "tla",
+"name": "Tiger-Seal"
+},
+{
+"set": "tla",
+"name": "Obsessive Pursuit"
+},
+{
+"set": "tla",
+"name": "Earthbender Ascension"
+},
+{
+"set": "tla",
+"name": "Fire Lord Azula"
+},
+{
+"set": "tla",
+"name": "Sokka, Bold Boomeranger"
+},
+{
+"set": "tla",
+"name": "Airbender's Reversal"
+},
+{
+"set": "tla",
+"name": "Invasion Reinforcements"
+},
+{
+"set": "tla",
+"name": "Boomerang Basics"
+},
+{
+"set": "tla",
+"name": "North Pole Patrol"
+},
+{
+"set": "tla",
+"name": "Cat-Gator"
+},
+{
+"set": "tla",
+"name": "Northern Air Temple"
+},
+{
+"set": "tla",
+"name": "Combustion Technique"
+},
+{
+"set": "tla",
+"name": "Solstice Revelations"
+},
+{
+"set": "tla",
+"name": "Bumi, King of Three Trials"
+},
+{
+"set": "tla",
+"name": "Rockalanche"
+},
+{
+"set": "tla",
+"name": "Cruel Administrator"
+},
+{
+"set": "tla",
+"name": "Jet, Freedom Fighter"
+},
+{
+"set": "tla",
+"name": "White Lotus Reinforcements"
+},
+{
+"set": "tla",
+"name": "Compassionate Healer"
+},
+{
+"set": "tla",
+"name": "Sandbenders' Storm"
+},
+{
+"set": "tla",
+"name": "Iguana Parrot"
+},
+{
+"set": "tla",
+"name": "Azula Always Lies"
+},
+{
+"set": "tla",
+"name": "Hog-Monkey"
+},
+{
+"set": "tla",
+"name": "Deserter's Disciple"
+},
+{
+"set": "tla",
+"name": "Yuyan Archers"
+},
+{
+"set": "tla",
+"name": "Saber-Tooth Moose-Lion"
+},
+{
+"set": "tla",
+"name": "Platypus-Bear"
+},
+{
+"set": "tla",
+"name": "Foggy Bottom Swamp"
+},
+{
+"set": "spm",
+"name": "Anti-Venom, Horrifying Healer"
+},
+{
+"set": "spm",
+"name": "Miles Morales // Ultimate Spider-Man"
+},
+{
+"set": "spm",
+"name": "Rent Is Due"
+},
+{
+"set": "spm",
+"name": "Spider-Sense"
+},
+{
+"set": "spm",
+"name": "J. Jonah Jameson"
+},
+{
+"set": "spm",
+"name": "Spider-Ham, Peter Porker"
+},
+{
+"set": "spm",
+"name": "Mary Jane Watson"
+},
+{
+"set": "spm",
+"name": "Ultimate Green Goblin"
+},
+{
+"set": "spm",
+"name": "Aunt May"
+},
+{
+"set": "spm",
+"name": "Madame Web, Clairvoyant"
+},
+{
+"set": "spm",
+"name": "Spider-Man Noir"
+},
+{
+"set": "spm",
+"name": "Wisecrack"
+},
+{
+"set": "spm",
+"name": "Green Goblin, Revenant"
+},
+{
+"set": "spm",
+"name": "Spider-Man India"
+},
+{
+"set": "spm",
+"name": "Daily Bugle Building"
+},
+{
+"set": "spm",
+"name": "Wild Pack Squad"
+},
+{
+"set": "spm",
+"name": "Unstable Experiment"
+},
+{
+"set": "spm",
+"name": "Venom, Evil Unleashed"
+},
+{
+"set": "spm",
+"name": "Spider-Islanders"
+},
+{
+"set": "spm",
+"name": "Professional Wrestler"
+},
+{
+"set": "spm",
+"name": "Bagel and Schmear"
+},
+{
+"set": "spm",
+"name": "Subway Train"
+},
+{
+"set": "eoe",
+"name": "Alpharael, Stonechosen"
+},
+{
+"set": "eoe",
+"name": "Kavaron, Memorial World"
+},
+{
+"set": "eoe",
+"name": "Sunstar Chaplain"
+},
+{
+"set": "eoe",
+"name": "Archenemy's Charm"
+},
+{
+"set": "eoe",
+"name": "Nova Hellkite"
+},
+{
+"set": "eoe",
+"name": "Loading Zone"
+},
+{
+"set": "eoe",
+"name": "Ragost, Deft Gastronaut"
+},
+{
+"set": "eoe",
+"name": "Dual-Sun Adepts"
+},
+{
+"set": "eoe",
+"name": "Rescue Skiff"
+},
+{
+"set": "eoe",
+"name": "Codecracker Hound"
+},
+{
+"set": "eoe",
+"name": "Specimen Freighter"
+},
+{
+"set": "eoe",
+"name": "Faller's Faithful"
+},
+{
+"set": "eoe",
+"name": "Susurian Dirgecraft"
+},
+{
+"set": "eoe",
+"name": "Galvanizing Sawship"
+},
+{
+"set": "eoe",
+"name": "Ruinous Rampage"
+},
+{
+"set": "eoe",
+"name": "Edge Rover"
+},
+{
+"set": "eoe",
+"name": "Meltstrider Eulogist"
+},
+{
+"set": "eoe",
+"name": "Haliya, Ascendant Cadet"
+},
+{
+"set": "eoe",
+"name": "Bygone Colossus"
+},
+{
+"set": "eoe",
+"name": "Flight-Deck Coordinator"
+},
+{
+"set": "eoe",
+"name": "Weftblade Enhancer"
+},
+{
+"set": "eoe",
+"name": "Illvoi Operative"
+},
+{
+"set": "eoe",
+"name": "Starbreach Whale"
+},
+{
+"set": "eoe",
+"name": "Gravkill"
+},
+{
+"set": "eoe",
+"name": "Bombard"
+},
+{
+"set": "eoe",
+"name": "Orbital Plunge"
+},
+{
+"set": "eoe",
+"name": "Diplomatic Relations"
+},
+{
+"set": "eoe",
+"name": "Sami's Curiosity"
+},
+{
+"set": "eoe",
+"name": "Wurmwall Sweeper"
+},
+{
+"set": "fin",
+"name": "Yuna, Hope of Spira"
+},
+{
+"set": "fin",
+"name": "Ultima"
+},
+{
+"set": "fin",
+"name": "The Water Crystal"
+},
+{
+"set": "fin",
+"name": "Vincent Valentine // Galian Beast"
+},
+{
+"set": "fin",
+"name": "Zell Dincht"
+},
+{
+"set": "fin",
+"name": "Choco, Seeker of Paradise"
+},
+{
+"set": "fin",
+"name": "Sin, Spira's Punishment"
+},
+{
+"set": "fin",
+"name": "Lindblum, Industrial Regency // Mage Siege"
+},
+{
+"set": "fin",
+"name": "Xande, Dark Mage"
+},
+{
+"set": "fin",
+"name": "Crystal Fragments // Summon: Alexander"
+},
+{
+"set": "fin",
+"name": "Summon: Primal Garuda"
+},
+{
+"set": "fin",
+"name": "Relm's Sketching"
+},
+{
+"set": "fin",
+"name": "Ultros, Obnoxious Octopus"
+},
+{
+"set": "fin",
+"name": "Phantom Train"
+},
+{
+"set": "fin",
+"name": "Coral Sword"
+},
+{
+"set": "fin",
+"name": "Self-Destruct"
+},
+{
+"set": "fin",
+"name": "Galuf's Final Act"
+},
+{
+"set": "fin",
+"name": "Cloud of Darkness"
+},
+{
+"set": "fin",
+"name": "Judge Magister Gabranth"
+},
+{
+"set": "fin",
+"name": "Ultimecia, Time Sorceress // Ultimecia, Omnipotent"
+},
+{
+"set": "fin",
+"name": "Eden, Seat of the Sanctum"
+},
+{
+"set": "fin",
+"name": "Magitek Infantry"
+},
+{
+"set": "fin",
+"name": "Dragoon's Wyvern"
+},
+{
+"set": "fin",
+"name": "Scorpion Sentinel"
+},
+{
+"set": "fin",
+"name": "Qutrub Forayer"
+},
+{
+"set": "fin",
+"name": "Haste Magic"
+},
+{
+"set": "fin",
+"name": "Thunder Magic"
+},
+{
+"set": "fin",
+"name": "Gigantoad"
+},
+{
+"set": "fin",
+"name": "Instant Ramen"
+},
+{
+"set": "fin",
+"name": "Crossroads Village"
+},
+{
+"set": "fin",
+"name": "Vector, Imperial Capital"
+},
+{
+"set": "dft",
+"name": "Hazoret, Godseeker"
+},
+{
+"set": "dft",
+"name": "Pyrewood Gearhulk"
+},
+{
+"set": "dft",
+"name": "Skyseer's Chariot"
+},
+{
+"set": "dft",
+"name": "Waxen Shapethief"
+},
+{
+"set": "dft",
+"name": "Daretti, Rocketeer Engineer"
+},
+{
+"set": "dft",
+"name": "Aatchik, Emerald Radian"
+},
+{
+"set": "dft",
+"name": "Samut, the Driving Force"
+},
+{
+"set": "dft",
+"name": "Canyon Vaulter"
+},
+{
+"set": "dft",
+"name": "Roadside Assistance"
+},
+{
+"set": "dft",
+"name": "Roadside Blowout"
+},
+{
+"set": "dft",
+"name": "Carrion Cruiser"
+},
+{
+"set": "dft",
+"name": "Shefet Archfiend"
+},
+{
+"set": "dft",
+"name": "Outpace Oblivion"
+},
+{
+"set": "dft",
+"name": "Autarch Mammoth"
+},
+{
+"set": "dft",
+"name": "Ooze Patrol"
+},
+{
+"set": "dft",
+"name": "Broodheart Engine"
+},
+{
+"set": "dft",
+"name": "Haunted Hellride"
+},
+{
+"set": "dft",
+"name": "Pit Automaton"
+},
+{
+"set": "dft",
+"name": "Wild Roads"
+},
+{
+"set": "dft",
+"name": "Lightshield Parry"
+},
+{
+"set": "dft",
+"name": "Flood the Engine"
+},
+{
+"set": "dft",
+"name": "Nimble Thopterist"
+},
+{
+"set": "dft",
+"name": "Grim Bauble"
+},
+{
+"set": "dft",
+"name": "Streaking Oilgorger"
+},
+{
+"set": "dft",
+"name": "Gastal Blockbuster"
+},
+{
+"set": "dft",
+"name": "Beastrider Vanguard"
+},
+{
+"set": "dft",
+"name": "Silken Strength"
+},
+{
+"set": "dft",
+"name": "Skybox Ferry"
+},
+{
+"set": "fdn",
+"name": "Darksteel Colossus"
+},
+{
+"set": "fdn",
+"name": "Nullpriest of Oblivion"
+},
+{
+"set": "fdn",
+"name": "Crawling Barrens"
+},
+{
+"set": "fdn",
+"name": "Leonin Skyhunter"
+},
+{
+"set": "fdn",
+"name": "Battle-Rattle Shaman"
+},
+{
+"set": "fdn",
+"name": "Syr Alin, the Lion's Claw"
+},
+{
+"set": "fdn",
+"name": "Tribute to Hunger"
+},
+{
+"set": "fdn",
+"name": "Venom Connoisseur"
+},
+{
+"set": "fdn",
+"name": "Confiscate"
+},
+{
+"set": "fdn",
+"name": "Angelic Edict"
+},
+{
+"set": "fdn",
+"name": "Crow of Dark Tidings"
+},
+{
+"set": "fdn",
+"name": "Fire Elemental"
+},
+{
+"set": "fdn",
+"name": "Magnigoth Sentry"
+},
+{
+"set": "fdn",
+"name": "Felidar Cub"
+},
+{
+"set": "fdn",
+"name": "Kitesail Corsair"
+}
+]

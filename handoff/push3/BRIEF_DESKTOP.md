@@ -88,3 +88,19 @@ want each one; work roughly in that order.
   - the caps;
   - the parks;
   - the check results.
+
+## Standard lanes S1-S8 (added 12-23)
+- Same setup and rules as the D-lanes, with branch `lane-w3-sN`, worktree `~/bolt-w3-sN`, files
+  `src/scripts/w3_sN.rs` + `tests/w3_sN.rs`, target dir `$HOME/bolt-target-w3-sN`, test `--test w3_sN`, and the
+  test `every_lane_w3_sN_card_is_supported`.
+- **List:** `handoff/push3/std_sN.json`, entries `{"set", "name"}`. It's newest set first (trk, fra, hob, msh, sos,
+  tmt, ecl, tla, spm, eoe, fin, dft, fdn), and mythic/rare before uncommon/common within a set. Rarity is the only
+  "most played" signal used; no EDHREC.
+- **Pool:** every listed card is already in the CMD pool (assets/CMD_oracle_ext.json), and tests use the CMD helpers
+  exactly as the D-lanes do. Scripts are by card name, so a scripted card works in any future Standard set. A
+  separate Standard pool and set are NOT part of this push: that comes with a Standard bot, if Adam approves one.
+- **Standard specifics:**
+  - Script the full printed card, as everywhere. Many of these cards are newer than anything scripted so far, so
+    expect more parks for new mechanics. Name the mechanic in the park line, so one core piece can unlock a batch.
+  - Universes Beyond cards (Marvel, TMNT, Spider-Man, Avatar, Final Fantasy, Hobbit, Star Trek) are ordinary cards
+    here. Use their oracle text from the pool.
