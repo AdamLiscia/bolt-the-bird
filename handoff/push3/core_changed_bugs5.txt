@@ -1,0 +1,2 @@
+# core lane bugs5 (branch core-w4-bugs5, base a3fa55aa): live cards whose behaviour changes.
+Sycorax Commander	opponents face the villainous choice in APNAP order (three or more players, not on its controller's turn)
