@@ -229,3 +229,35 @@ fn a_changeling_is_a_dragon_that_returns_a_dragonstorm() {
         assert_eq!(zone(&g, storm), Zone::Hand, "{n} seats");
     }
 }
+
+// ---- Fault 2: a permanent of that type that isn't a creature (CR 109.2, 308.2) ----
+
+#[test]
+fn a_noncreature_permanent_of_the_type_counts() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Obyra, Dreaming Duelist");
+        let elf = put(&mut g, 0, "Marwyn, the Nurturer");
+        let lost = |g: &Game| 40 * (n as i32 - 1) - life(g)[1..].iter().sum::<i32>();
+        cast(&mut g, "Bitterblossom", first);
+        assert_eq!(lost(&g), n as i32 - 1, "{n} seats: a Faerie enchantment");
+        assert_eq!(plus(&g, elf), 0);
+        cast(&mut g, "Morcant's Eyes", first);
+        assert_eq!(plus(&g, elf), 1, "an Elf enchantment");
+        cast(&mut g, "Firdoch Core", first);
+        assert_eq!(plus(&g, elf), 2, "a changeling artifact");
+        assert_eq!(lost(&g), 2 * (n as i32 - 1));
+        cast(&mut g, "Sol Ring", first);
+        assert_eq!((plus(&g, elf), lost(&g)), (2, 2 * (n as i32 - 1)));
+    }
+}
+
+#[test]
+fn a_noncreature_changeling_is_a_nontoken_cat() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Arahbo, the First Fang");
+        cast(&mut g, "Firdoch Core", first);
+        assert_eq!(token_count(&g, 0), 1, "{n} seats");
+    }
+}
