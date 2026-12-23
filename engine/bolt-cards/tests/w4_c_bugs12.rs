@@ -625,3 +625,27 @@ fn distributed_counters_are_put_on_each_creature_at_once() {
         }
     }
 }
+
+// ---------------------------------------------------------------- 9. Two life-gain replacements (a listed cap)
+
+/// CR 616.1: the player who would gain the life chooses which replacement applies first: 5 life is
+/// (5 + 1) * 2 = 12 or 5 * 2 + 1 = 11. The engine always takes "plus 1" first, without asking. A listed
+/// cap for now; a lane for asking comes later. It's about "plus 1" (Angel of Vitality, Cleric Class)
+/// with "twice that much" (Alhammarret's Archive, Boon Reflection, Rhox Faithmender, The Wind
+/// Crystal), and those with an opponent's "loses that much life instead" (Plague Drone, Tainted
+/// Remedy), which always applies first.
+#[test]
+fn life_gain_plus_one_applies_before_twice_that_much() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Angel of Vitality");
+        put(&mut g, 0, "Alhammarret's Archive");
+        let tusk = hand(&mut g, 0, "Thragtusk"); // "you gain 5 life"
+        cast_with(&mut g, tusk, first);
+        assert_eq!(g.players[0].life, 52);
+        put(&mut g, n - 1, "Plague Drone");
+        let tusk = hand(&mut g, 0, "Thragtusk");
+        cast_with(&mut g, tusk, first);
+        assert_eq!(g.players[0].life, 47, "loses 5, not 6, 10 or 12");
+    }
+}
