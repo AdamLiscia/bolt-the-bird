@@ -150,6 +150,9 @@ pub mod grow13;
 // Push 3 core lane G: coins, dice, random picks, clash: game/w3c_g.rs.
 pub mod w3c_g;
 pub mod w3c_h;
+// Push 4 core, lane fromexile: cards exiled with a permanent, amounts from a card just moved, cards in
+// exile chosen or targeted (game/w4c_fromexile.rs).
+pub mod w4c_fromexile;
 // Lane PD: votes asked as `Decision::LpPbAsk` (Travel Through Caradhras, Círdan the Shipwright).
 pub mod pd_vote;
 // Lane PC (multiplayer phase 2): lane PC's cards at more than two players: game/mp_pc.rs.
@@ -2681,6 +2684,9 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Core lane fromexile (game/w4c_fromexile.rs), the question named by `W4cFromexileAsk`;
+    /// `W4cFromexileState::pick`.
+    W4cFromexilePick(w4c_fromexile::W4cFromexileAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3574,6 +3580,8 @@ pub struct Game {
     pub lppb: lp_pb::LpPbState,
     /// Core lane H: counter operations (game/w3c_h.rs).
     pub w3ch: w3c_h::W3cHState,
+    /// Core lane fromexile (game/w4c_fromexile.rs).
+    pub w4fe: w4c_fromexile::W4cFromexileState,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4123,6 +4131,7 @@ impl Game {
             mppb: mp_pb::MpPbState::default(),
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
+            w4fe: w4c_fromexile::W4cFromexileState::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4362,6 +4371,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4fe_note_def(def); // game/w4c_fromexile.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -6615,6 +6625,11 @@ impl Game {
         if let Some(pt) = self.w3ca_cda(id) {
             return pt; // `*` (game/w3c_a.rs)
         }
+        if self.w4fe.on {
+            if let Some(pt) = self.w4fe_cda(id) {
+                return pt; // Bell Borca (game/w4c_fromexile.rs)
+            }
+        }
         (1..=o.stage as usize)
             .rev()
             .find_map(|s| d.stages[s - 1].base_pt)
@@ -6645,6 +6660,7 @@ impl Game {
             + self.lpv_power_bonus(id) as i64 // Nighthawk Scavenger (lane V)
             + if self.grpd.on { self.grpd_power_bonus(id) as i64 } else { 0 } // Rising of the Day (game/gr_pd.rs)
             + if self.grpc.on { self.grpc11_power_bonus(id) as i64 } else { 0 } // Rielle
+            + if self.w4fe.on { self.w4fe_power_bonus(id) as i64 } else { 0 } // Drach'Nyen (game/w4c_fromexile.rs)
             + self.obj(id).counters as i64
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
@@ -8451,6 +8467,7 @@ impl Game {
                 }
                 Zone::Exile if o.owner != viewer && foretold(id) => self.lpdk_foretold_slot(),
                 Zone::Exile if self.w3ce.on && self.w3ce_hidden_from(viewer, id) => FaceDownSlot::Any,
+                Zone::Exile if self.w4fe.on && self.w4fe_hidden(id) => FaceDownSlot::Any, // game/w4c_fromexile.rs
                 _ => continue,
             };
             out.push((id, slot));
@@ -9059,6 +9076,9 @@ impl Game {
         let before = self.triggered.len();
         if self.w3cf.on {
             self.w3cf_moved(id, from, to, last_controller); // celebration, revolt (game/w3c_f.rs)
+        }
+        if self.w4fe.on {
+            self.w4fe_moved(id, from, to); // game/w4c_fromexile.rs
         }
         self.zone_triggers_once(id, from, to, last_controller);
         if self.w3cc.watch {
@@ -11102,6 +11122,9 @@ impl Game {
                 !self.w3cp_ability_options(f, controller, id).is_empty()
             }
             Target::Object(id) => {
+                if f.w4c_fromexile == w4c_fromexile::W4cFromexileTargets::FaceUpExiledOfThatPlayer {
+                    return self.w4fe_target_ok(id); // Time Reaper (game/w4c_fromexile.rs)
+                }
                 let o = self.obj(id);
                 if !self.filter_extras_ok(f, controller, id) {
                     return false;
@@ -11416,6 +11439,14 @@ impl Game {
                     .map(|&id| Target::Object(id)),
             )
             .chain(graveyards.map(|&id| Target::Object(id)))
+            .chain(
+                self.exile
+                    .iter()
+                    .filter(|_| {
+                        f.w4c_fromexile == w4c_fromexile::W4cFromexileTargets::FaceUpExiledOfThatPlayer
+                    })
+                    .map(|&id| Target::Object(id)),
+            )
             .chain(self.ability_sources().filter(|_| f.abilities).map(Target::Object))
             .filter(|&t| self.target_ok(f, controller, t))
             .collect()
@@ -11572,6 +11603,9 @@ impl Game {
             }
         }
         let Target::Object(x) = t else { return true };
+        if f.w4c_fromexile != w4c_fromexile::W4cFromexileTargets::Any && !self.w4fe_slot_ok(item, f, x) {
+            return false; // game/w4c_fromexile.rs
+        }
         if f.lp_pd_pair != 0 && !self.lppd_pair_ok(item, f, x) {
             return false; // paired targets (game/lp_pd.rs)
         }
@@ -15683,6 +15717,11 @@ impl Game {
                     v.extend(from.into_iter().map(|c| Action::ActivateWith(id, n, c)));
                     continue;
                 }
+                if a.w4c_fromexile_process {
+                    let from = self.w4fe_process_costs(p); // Void Attendant (game/w4c_fromexile.rs)
+                    v.extend(from.into_iter().map(|c| Action::ActivateWith(id, n, c)));
+                    continue;
+                }
                 if a.lpcl_ninjutsu {
                     // Ninjutsu (game/lp_cl.rs): one way to activate it per unblocked attacker to return.
                     let back = self.lpcl_ninjutsu_returns(p);
@@ -16667,6 +16706,9 @@ impl Game {
         }
         if a.w3c_h != crate::card::W3cHCost::default() {
             self.w3ch_pay(p, id, &a.w3c_h, victim, x); // game/w3c_h.rs
+        }
+        if let (true, Some(v)) = (a.w4c_fromexile_process, victim) {
+            self.w4fe_process(v); // game/w4c_fromexile.rs
         }
         if a.life_x && x > 0 {
             self.pay_life(p, x as i32);
@@ -17775,6 +17817,9 @@ impl Game {
         }
         if self.w3ch.on && self.w3ch_unblockable(blocker, attacker) {
             return false; // Nightkin Ambusher (game/w3c_h.rs)
+        }
+        if self.w4fe.on && self.w4fe_cant_block(blocker, attacker) {
+            return false; // Daxos of Meletis (game/w4c_fromexile.rs)
         }
         if self.def_of(blocker).cost.mana_value().is_multiple_of(2)
             && self.even_locked(self.obj(blocker).controller)
@@ -35656,6 +35701,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cFromexile(e) => self.w4fe_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39594,6 +39640,7 @@ impl Game {
             }
             Some(Condition::W3cHAtLeast(c, n)) => self.w3ch_condition(*c, *n, controller, source),
             Some(Condition::W3cHLessThan(c, n)) => !self.w3ch_condition(*c, *n, controller, source),
+            Some(Condition::W4cFromexile(c)) => self.w4fe_condition(*c, controller, source),
             Some(Condition::LpALandsWithSameNameAtLeast(n)) => {
                 self.lpa_most_lands_with_one_name(controller) >= *n as usize
             }
@@ -40316,6 +40363,9 @@ impl Game {
     fn give_priority(&mut self, p: PlayerId) {
         // A player who left never gets priority: the next one in turn order does (CR 800.4a).
         let p = if self.has_left(p) { self.next_seat(p) } else { p };
+        if self.w4fe.on {
+            self.w4fe_before_priority(); // game/w4c_fromexile.rs
+        }
         // Multiplayer: an opponent choice made while casting (Invigorate) is asked now.
         if !self.choices_due.is_empty() && !self.is_over() {
             let (chooser, k) = self.choices_due.remove(0);
@@ -41886,6 +41936,9 @@ impl Game {
         for (a, amount) in hit_player {
             if self.w3cf.on {
                 self.w3cf_combat_damaged(a, amount); // Security Bypass (game/w3c_f.rs)
+            }
+            if self.w4fe.on {
+                self.w4fe_hit(a, amount); // The Omenkeel (game/w4c_fromexile.rs)
             }
             let before = self.triggered.len();
             self.fire_source(a, When::DealsCombatDamageToPlayer);
