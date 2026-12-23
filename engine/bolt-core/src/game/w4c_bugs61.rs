@@ -31,11 +31,15 @@ fn type_bits(d: &CardDef) -> u16 {
 }
 
 impl Game {
+    /// The cards in `p`'s graveyard: no token that is still there (CR 111.6, 111.7).
+    pub(super) fn w4c_bugs61_cards(&self, p: PlayerId) -> impl Iterator<Item = ObjId> + '_ {
+        let there = self.players[p].graveyard.iter().copied();
+        there.filter(|&c| !self.is_token(c))
+    }
+
     /// The card types among cards in `p`'s graveyard, as bits.
     pub(super) fn w4c_bugs61_graveyard_types(&self, p: PlayerId) -> u16 {
-        let there = self.players[p].graveyard.iter();
-        there
-            .filter(|&&c| !self.is_token(c))
-            .fold(0, |bits, &c| bits | type_bits(self.def_of(c)))
+        self.w4c_bugs61_cards(p)
+            .fold(0, |bits, c| bits | type_bits(self.def_of(c)))
     }
 }

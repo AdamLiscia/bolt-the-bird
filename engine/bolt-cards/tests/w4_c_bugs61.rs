@@ -432,3 +432,51 @@ fn emrakul_counts_kindred_and_no_dead_token() {
         assert!(can(&g, Action::Cast(e)), "13 - 5 = 8");
     }
 }
+
+/// The token `name`, on the battlefield of `p`.
+fn token(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let def = g.defs.iter().position(|d| d.token && d.name == name);
+    let t = g.add_card(p, def.expect("a token"), Zone::Battlefield);
+    g.objects[t.0 as usize].since_turn = 0;
+    t
+}
+
+fn asks(g: &Game, what: &str) -> bool {
+    format!("{:?}", g.decision).contains(what)
+}
+
+/// "At the beginning of your end step, you may sacrifice three other nonland permanents. If you do, return
+/// a creature card from your graveyard to the battlefield with a finality counter on it."
+#[test]
+fn scavengers_talent_does_not_return_a_sacrificed_token() {
+    supported("Scavenger's Talent");
+    for n in [2, 4] {
+        for cards in [0, 1, 2] {
+            let mut g = multi(n);
+            let talent = put(&mut g, 0, "Scavenger's Talent");
+            for level in [0, 1] {
+                act(&mut g, Action::Activate(talent, level));
+                settle(&mut g);
+            }
+            let bears: Vec<ObjId> = (0..cards).map(|_| graveyard(&mut g, 0, "Bear Cub")).collect();
+            let zombie = token(&mut g, 0, "Zombie");
+            let mut given = vec![zombie];
+            given.extend((0..2).map(|_| put(&mut g, 0, "Mind Stone")));
+            until(&mut g, |g| asks(g, "GrowTalentSacrifice"), first);
+            for &x in &given {
+                act(&mut g, Action::Pick(x));
+            }
+            assert_eq!(asks(&g, "GrowTalentReturn"), cards == 2, "{cards} cards");
+            if cards == 2 {
+                assert!(!can(&g, Action::Pick(zombie)), "no card (CR 111.6)");
+                assert!(can(&g, Action::Pick(bears[0])));
+                act(&mut g, Action::Pick(bears[1]));
+            }
+            settle(&mut g);
+            assert!(given.iter().all(|&x| zone(&g, x) != Zone::Battlefield));
+            let back: Vec<ObjId> = named(&g, 0, "Bear Cub");
+            assert_eq!(back, bears.last().copied().into_iter().collect::<Vec<_>>());
+            assert!(back.iter().all(|&x| g.obj(x).finality));
+        }
+    }
+}

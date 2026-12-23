@@ -2808,12 +2808,10 @@ impl Game {
             .collect()
     }
 
-    /// The creature cards in `p`'s graveyard.
+    /// The creature cards in `p`'s graveyard. A creature token just sacrificed isn't one (CR 111.6)
+    /// and couldn't come back (CR 111.8).
     fn grow_talent_creature_cards(&self, p: PlayerId) -> Vec<ObjId> {
-        self.players[p]
-            .graveyard
-            .iter()
-            .copied()
+        self.w4c_bugs61_cards(p)
             .filter(|&c| self.def_of(c).types.creature)
             .collect()
     }
