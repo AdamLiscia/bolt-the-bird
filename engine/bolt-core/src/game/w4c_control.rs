@@ -624,9 +624,10 @@ impl Game {
             .any(|e| e.x == x && e.zcc == zcc && e.ends == ends && e.to == p)
     }
 
-    /// For every game: whether the Aura `a`'s control of `x` for its controller is in the older list
-    /// already. If somebody else has `x` even so, a newer effect gives it to them (CR 613.7).
-    fn w4c_control_aura_listed(&self, a: ObjId, x: ObjId) -> bool {
+    /// Hook of `Game::aura_control`, for every game: whether the Aura `a`'s control of `x` for its
+    /// controller is in the older list already. If somebody else has `x` even so, a newer effect
+    /// gives it to them (CR 613.7).
+    pub(super) fn w4c_control_aura_listed(&self, a: ObjId, x: ObjId) -> bool {
         let entry = (x, self.obj(x).zcc, a, self.obj(a).zcc, self.obj(a).controller);
         self.control_while
             .iter()
@@ -954,7 +955,7 @@ impl Game {
         let mut over: Vec<(u8, usize)> = Vec::new();
         let mut xs: Vec<ObjId> = Vec::new();
         for (i, &(x, zcc, ..)) in self.control_while_shielded.iter().enumerate() {
-            if self.w4c_control_here(x, zcc) && self.obj(x).shield_counters <= 0 {
+            if self.w4c_control_here(x, zcc) && self.obj(x).shield_counters == 0 {
                 over.push((1, i));
                 xs.push(x);
             }

@@ -135,3 +135,10 @@ Sower of Temptation	control: a lasting control effect ends under or over another
 Steal Enchantment	control: a lasting control effect ends under or over another
 Treachery	control: a lasting control effect ends under or over another
 Yuffie, Materia Hunter	control: a lasting control effect ends under or over another
+
+# Two-player games too. First difference: the first state-based check, in any step, after a newer control effect took
+# what one of these Auras is on (CR 613.7): the Aura no longer takes it back at once.
+Control Magic	control: a newer control effect beats the Aura
+Corrupted Conscience	control: a newer control effect beats the Aura
+Steal Enchantment	control: a newer control effect beats the Aura
+Treachery	control: a newer control effect beats the Aura

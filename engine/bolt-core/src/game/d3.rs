@@ -834,6 +834,9 @@ impl Game {
             if self.w4cl.on && self.w4c_control_aura_counted(a, id) {
                 continue; // a newer effect has it (game/w4c_control.rs)
             }
+            if self.w4c_control_aura_listed(a, id) {
+                continue; // a newer effect has it, CR 613.7 (game/w4c_control.rs)
+            }
             let entry = (id, zcc, a, self.obj(a).zcc, p, o.controller);
             self.control_while.push(entry);
             let turn = self.turn;
