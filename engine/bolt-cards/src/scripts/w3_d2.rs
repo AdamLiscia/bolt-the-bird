@@ -79,6 +79,13 @@ pub fn script(name: &str) -> Option<Script> {
             on(d, When::BeginCombatYourTurn, vec![other], vec![Effect::Grant { slot: 0, keywords: Keywords::DOUBLE_STRIKE }]);
         }),
         "Their Name Is Death" => s(&["Destroy all nonartifact creatures."], |d, _| spell(d, vec![], vec![Effect::DestroyAllNonartifactCreatures])),
+        // Madness as Markov Baron's.
+        "Dark Withering" => s(&["Destroy target nonblack creature.", "Madness {B}"], |d, _| {
+            let nonblack = Filter { not_color: Some(Color::Black as u8), ..CREATURE };
+            spell(d, vec![nonblack], vec![Effect::Destroy(0)]);
+            d.mana_ext.madness = Some(ManaCost::parse("{B}").expect("cost"));
+            on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+        }),
         "Obelisk of Jund" => s(&["{T}: Add {B}, {R}, or {G}."], |d, _| {
             d.mana = Some(ManaSource::of(&[Color::Black, Color::Red, Color::Green]));
         }),
@@ -142,6 +149,13 @@ pub fn script(name: &str) -> Option<Script> {
             let n = activated(d, "", false, vec![], effects);
             d.activated[n].sacrifice_subtype = Some("Human");
         }),
+        "Bloodhall Priest" => s(&["Whenever this creature enters or attacks, if you have no cards in hand, this creature deals 2 damage to any target.", "Madness {1}{B}{R}"], |d, _| {
+            for when in [When::Enters, When::Attacks] {
+                conditional(d, when, Condition::HandSizeExactly(0), vec![Filter::ANY], vec![damage(2, Recipient::Target(0))]);
+            }
+            d.mana_ext.madness = Some(ManaCost::parse("{1}{B}{R}").expect("cost"));
+            on(d, When::MadnessExiled, vec![], vec![Effect::MadnessCastWindow]);
+        }),
         "Unshakable Tail" => s(&["When this creature enters and at the beginning of your upkeep, surveil 1.", "Whenever one or more creature cards are put into your graveyard from your library, investigate.", "{2}, Sacrifice a Clue: Return this card from your graveyard to your hand."], |d, t| {
             for when in [When::Enters, When::Upkeep { your_turn_only: true }] {
                 on(d, when, vec![], vec![Effect::Surveil { n: 1 }]);
@@ -180,6 +194,19 @@ pub fn script(name: &str) -> Option<Script> {
             let blood = Effect::CreateToken { who: Who::You, def: t.blood, n: 1 };
             on(d, When::LpQCreatureDealtDamageByThisDies, vec![], vec![blood]);
         }),
+        // Partner with as Timin, Youthful Geist's: the target player searches their own library.
+        "Trynn, Champion of Freedom" => s(
+            &[
+                "Partner with Silvar, Devourer of the Free",
+                "At the beginning of your end step, if you attacked this turn, create a 1/1 white Human Soldier creature token.",
+            ],
+            |d, t| {
+                let find = Effect::SlotPlayerSearches { slot: 0, what: SearchFor::Named(&["Silvar, Devourer of the Free"]), to: SearchTo::Hand };
+                on(d, When::Enters, vec![Filter::PLAYER], vec![find]);
+                let soldier = Effect::CreateToken { who: Who::You, def: t.grown("human_soldier_1_1_white"), n: 1 };
+                conditional(d, When::EndStep { your_turn_only: true }, Condition::Attacked, vec![], vec![soldier]);
+            },
+        ),
         _ => None,
     }
 }
@@ -197,6 +224,7 @@ pub const W3_D2_SCRIPTED: &[&str] = &[
     "Turbulent Moor",
     "Chaos Terminator Lord",
     "Their Name Is Death",
+    "Dark Withering",
     "Obelisk of Jund",
     "White Orchid Phantom",
     "Martha Jones",
@@ -206,8 +234,10 @@ pub const W3_D2_SCRIPTED: &[&str] = &[
     "Lorthos, the Tidemaker",
     "Rocksteady, Mutant Marauder",
     "Silvar, Devourer of the Free",
+    "Bloodhall Priest",
     "Unshakable Tail",
     "Fantastic Elasticity",
     "Salvation Colossus",
     "Markov Enforcer",
+    "Trynn, Champion of Freedom",
 ];
