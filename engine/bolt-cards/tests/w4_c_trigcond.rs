@@ -403,6 +403,9 @@ fn without_these_cards_the_lane_does_nothing() {
 
 // ---- Captain America, Living Legend ----
 
+// "Whenever a creature you control becomes tapped during your turn, if it's the first time that
+// creature has become tapped this turn, untap it."
+
 #[test]
 fn captain_america_untaps_attackers_once_each_turn() {
     let mut g = multi(4);
@@ -430,6 +433,27 @@ fn captain_america_only_the_first_time_each_turn() {
     assert!(g.obj(h).tapped, "the second time");
     assert_eq!(life(&g), vec![40, 38, 40, 40]);
     assert_eq!(waiting(&g, cap), 0);
+}
+
+/// "It" in "if it's the first time" is the tap that triggered this. That's as true on resolution as
+/// it was then (CR 603.4), whatever happens in response; the second tap has no trigger of its own.
+#[test]
+fn captain_america_still_untaps_after_a_second_tap_in_response() {
+    let mut g = multi(4);
+    let cap = put(&mut g, 0, "Captain America, Living Legend");
+    let h = put(&mut g, 0, "Hawkeye, Avenging Archer");
+    declare(&mut g, &[(h, At::P(1))]);
+    assert!(g.obj(h).tapped);
+    assert_eq!(waiting(&g, cap), 1, "the first time");
+    quietly_untap(&mut g, h);
+    priority_to(&mut g, 0);
+    act(&mut g, Action::Activate(h, 0));
+    act(&mut g, Action::Target(Target::Player(3)));
+    assert!(g.obj(h).tapped, "again, as a cost");
+    assert_eq!(waiting(&g, cap), 1, "none for the second time");
+    settle(&mut g);
+    assert_eq!(g.players[3].life, 39);
+    assert!(!g.obj(h).tapped, "the first time's trigger untaps it");
 }
 
 #[test]
@@ -794,6 +818,8 @@ fn lady_loki_counts_the_x_that_was_chosen() {
 
 // ---- Nakia, Wakandan Operative ----
 
+// "Whenever your commander enters, you become the monarch." Not "enters under your control".
+
 #[test]
 fn nakia_makes_her_controller_the_monarch_for_their_own_commander() {
     // (Nakia's owner, her controller, whether seat 0's commander makes them the monarch)
@@ -807,6 +833,18 @@ fn nakia_makes_her_controller_the_monarch_for_their_own_commander() {
         let want = monarch.then_some(controller);
         assert_eq!(g.monarch.map(|m| m.0), want, "{owner} {controller}");
     }
+}
+
+#[test]
+fn nakia_counts_your_commander_entering_under_another_players_control() {
+    let mut g = multi(4);
+    put(&mut g, 1, "Nakia, Wakandan Operative");
+    let c = graveyard(&mut g, 1, "Grizzly Bears");
+    g.commanders[1] = Some(c);
+    let reanimate = hand(&mut g, 0, "Reanimate");
+    cast_with(&mut g, reanimate, pick(vec![obj(c)]));
+    assert_eq!((g.obj(c).zone, g.obj(c).controller), (Zone::Battlefield, 0));
+    assert_eq!(g.monarch.map(|m| m.0), Some(1));
 }
 
 #[test]
@@ -841,6 +879,9 @@ fn nakia_grows_a_vehicle_too() {
 }
 
 // ---- W'Kabi, Shield of the Nation ----
+
+// "Whenever you attack with your commander, if you control an artifact with mana value 4 or greater,
+// create a 4/4 green Rhino creature token with trample." One trigger for each attack.
 
 #[test]
 fn wkabi_needs_your_commander_and_a_big_artifact() {
