@@ -31,6 +31,7 @@ fn basic_landcycling(d: &mut CardDef) {
         vec![search(SearchFor::BasicLand, SearchTo::Hand)],
     );
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 pub fn script(name: &str) -> Option<Script> {

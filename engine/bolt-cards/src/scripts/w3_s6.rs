@@ -24,6 +24,7 @@ fn crew(d: &mut CardDef, n: u8) {
 fn landcycling(d: &mut CardDef, cost: &str, what: SearchFor) {
     let i = activated(d, cost, false, vec![], vec![search(what, SearchTo::Hand)]);
     d.activated[i].from_hand_discard = true;
+    d.activated[i].cycling = true;
 }
 
 /// "Enchant creature".

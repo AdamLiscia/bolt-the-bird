@@ -311,6 +311,9 @@ pub struct Filter {
     /// pool-grow round 4 (Lozhan, Dragons' Legacy): "any target that isn't a commander", in
     /// `Game::slot_ok`.
     pub lppa_not_commander: bool,
+    /// Push 4 core piece "reduce": with `players`, only opponents, while its permanents are anyone's
+    /// ("target permanent or opponent": Mutated Cultist), in `Game::target_ok`.
+    pub w4c_reduce_opponent_player: bool,
     /// Push 3 core, lane E: with `graveyard`, only these cards (game/w3c_e.rs).
     pub w3ce: crate::game::w3c_e::W3cECards,
 }
@@ -498,6 +501,7 @@ impl Filter {
         lppa_not_about: false,
         w3ch_counter: None,
         lppa_not_commander: false,
+        w4c_reduce_opponent_player: false,
         w3ce: crate::game::w3c_e::W3cECards::Any,
     };
 
@@ -4184,6 +4188,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Cards push 4, core lane cmdr2: precon commanders (game/w4c_cmdr2.rs).
     LaneW4cCmdr2(crate::game::w4c_cmdr2::W4cCmdr2Effect),
+    /// Push 4 core piece "reduce": game/w4c_reduce.rs.
+    LaneW4cReduce(crate::game::w4c_reduce::W4cReduceEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -6635,6 +6641,9 @@ pub enum When {
     W3cFYouDiscardOneOrMoreLands,
     /// Core lane H's counter triggers (game/w3c_h.rs).
     W3cH(W3cHWhen),
+    /// "Whenever one or more creatures you control become the target of an activated ability. This
+    /// ability triggers only once each turn." (Professor Hojo; game/w4c_reduce.rs)
+    W4cReduceTargeted,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

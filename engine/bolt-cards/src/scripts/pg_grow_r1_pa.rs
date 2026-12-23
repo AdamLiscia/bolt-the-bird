@@ -20,6 +20,7 @@ fn typecycling(d: &mut CardDef, cost: &str, sub: &'static str) {
         vec![search(SearchFor::Subtype(sub), SearchTo::Hand)],
     );
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 pub fn script(name: &str) -> Option<Script> {

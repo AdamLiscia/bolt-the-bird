@@ -87,6 +87,7 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![], vec![Effect::ExileTopToPlayAll(1)]);
                 let n = activated(d, "{1}{R}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         "Surly Farrier" => s(

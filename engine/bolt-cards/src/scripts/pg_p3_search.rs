@@ -17,6 +17,7 @@ const CREATURE_CARD: SearchFor = SearchFor::CreatureMvAtLeast(0);
 fn cycling(d: &mut CardDef, cost: &str) {
     let n = activated(d, cost, false, vec![], vec![draw(1)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 pub fn script(name: &str) -> Option<Script> {

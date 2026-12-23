@@ -288,6 +288,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let n = activated(d, "{1}{G}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
                 let trample = Effect::KeywordCounter { slot: 0, keywords: Keywords::TRAMPLE };
                 on(d, When::YouCycleThis, vec![YOUR_CREATURE], vec![trample]);
             },

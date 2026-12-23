@@ -144,6 +144,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sorcery = true;
                 let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         "Secure the Wastes" => s(&["Create X 1/1 white Warrior creature tokens."], |d, t| {

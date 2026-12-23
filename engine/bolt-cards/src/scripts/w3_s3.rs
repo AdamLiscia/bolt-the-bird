@@ -29,6 +29,7 @@ fn station(d: &mut CardDef, at: u8) {
 fn landcycling(d: &mut CardDef, what: SearchFor) {
     let n = activated(d, "{2}", false, vec![], vec![search(what, SearchTo::Hand)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 /// Empower Jace `n`, as Fatehold Charm's.

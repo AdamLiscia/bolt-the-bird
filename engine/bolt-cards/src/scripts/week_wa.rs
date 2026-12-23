@@ -555,6 +555,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Street Wraith" => s(&["Cycling\u{2014}Pay 2 life."], |d, _| {
             let n = activated(d, "", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
             d.activated[n].life = 2;
         }),
         // Aftermath as Dusk // Dawn's (blc_b); Fame as Wild Ride.

@@ -965,3 +965,338 @@ fn existing_abilities_are_unchanged_at_the_ability_hooks() {
     }
     same(&a, &b);
 }
+
+// ---- Alternative costs ----
+
+#[test]
+fn an_alternative_cost_only_while_its_condition_holds() {
+    let mut d = defs();
+    d[CARD].alt_cost = Some((bolt_core::ManaCost::parse("{R}").expect("cost"), 0));
+    d[CARD].mana_ext.w3c_d.alt_if = Some(W3cDCond::CreatureWithPower(5));
+    let mut g = game(d, 2, 12);
+    let c = g.add_card(0, CARD, Zone::Hand);
+    let alt = Action::CastAlternative(c);
+    assert!(!g.legal_actions().contains(&alt));
+    assert_eq!(price_at(&g, 0, c, Action::Cast(c), &[]), 8);
+    put(&mut g, 1, OGRE); // not yours
+    assert!(!g.legal_actions().contains(&alt));
+    put(&mut g, 0, OGRE);
+    assert_eq!(price_at(&g, 0, c, alt, &[]), 1);
+    assert_eq!(
+        price_at(&g, 0, c, Action::Cast(c), &[]),
+        8,
+        "the player may still pay the mana cost"
+    );
+    act(&mut g, alt);
+    resolve(&mut g);
+    assert_eq!(
+        (g.players[0].life, g.players[1].life),
+        (40, 40),
+        "no life is paid"
+    );
+}
+
+#[test]
+fn an_alternative_cost_can_be_a_sacrifice() {
+    let mut d = defs();
+    d[OGRE].subtypes = vec!["Guard".into()];
+    d[CARD].alt_cost = Some((bolt_core::ManaCost::default(), 0));
+    d[CARD].mana_ext.w3c_d.alt_sacrifice = Some("Guard");
+    let mut g = game(d, 2, 12);
+    let c = g.add_card(0, CARD, Zone::Hand);
+    let (a, b) = (put(&mut g, 0, OGRE), put(&mut g, 0, OGRE));
+    let theirs = put(&mut g, 1, OGRE);
+    let bear = put(&mut g, 0, BEAR);
+    leave(&mut g, 0, 0);
+    let l = g.legal_actions();
+    assert!(l.contains(&Action::CastWith(c, a)) && l.contains(&Action::CastWith(c, b)));
+    assert!(!l.contains(&Action::CastWith(c, theirs)) && !l.contains(&Action::CastWith(c, bear)));
+    assert!(!l.contains(&Action::CastAlternative(c)) && !l.contains(&Action::Cast(c)));
+    act(&mut g, Action::CastWith(c, b));
+    assert_eq!(
+        (g.obj(a).zone, g.obj(b).zone),
+        (Zone::Battlefield, Zone::Graveyard)
+    );
+    resolve(&mut g);
+    assert_eq!(
+        (g.players[0].life, g.players[1].life),
+        (40, 40),
+        "no life is paid"
+    );
+}
+
+#[test]
+fn existing_alternative_costs_are_unchanged_at_the_hooks() {
+    let build = |lane_d: bool| {
+        let mut d = defs();
+        d[CARD].alt_cost = Some((bolt_core::ManaCost::parse("{R}").expect("cost"), 0));
+        d[PLAIN].extra_cost = Some(bolt_core::ExtraCost::SacrificeCreature);
+        let mut idle = CardDef::spell("Idle", "{2}", false, draw());
+        idle.alt_cost = Some((bolt_core::ManaCost::default(), 0));
+        idle.mana_ext.w3c_d.alt_if = Some(W3cDCond::YourTurn);
+        idle.mana_ext.w3c_d.alt_sacrifice = Some("Guard");
+        d.push(idle);
+        let mut g = game(d, 2, 7);
+        let own = g.add_card(0, CARD, Zone::Hand);
+        let with = g.add_card(0, PLAIN, Zone::Hand);
+        let bear = put(&mut g, 0, BEAR);
+        if lane_d {
+            g.add_card(1, DEFS, Zone::Library); // last, so every other number is the same
+        }
+        assert_eq!(g.w3cd.alts, lane_d, "set by a lane D card's definition only");
+        (g, own, with, bear)
+    };
+    let (a, own, with, bear) = build(false);
+    let (b, ..) = build(true);
+    assert_eq!(a.legal_actions(), b.legal_actions());
+    for (action, paid) in [
+        (Action::CastAlternative(own), 1),
+        (Action::CastWith(with, bear), 5),
+    ] {
+        for g in [&a, &b] {
+            let mut h = g.clone();
+            act(&mut h, action);
+            assert_eq!(7 - untapped(&h, 0), paid);
+            assert_eq!(h.obj(bear).zone == Zone::Graveyard, paid == 5);
+            assert_eq!(h.players[0].life, 40);
+        }
+    }
+}
+
+// ---- Costs that depend on several targets ----
+
+/// What `card` costs player 0 with every combination of targets there is, cheapest first, found by
+/// casting it with all the mana there is.
+fn every_price(g: &Game, card: ObjId) -> Vec<usize> {
+    fn go(h: Game, card: ObjId, lands: usize, out: &mut Vec<usize>) {
+        if h.pending != Pending::ChooseTarget(0) {
+            assert_eq!(h.obj(card).zone, Zone::Stack);
+            out.push(lands - untapped(&h, 0));
+            return;
+        }
+        for a in h.legal_actions() {
+            let mut next = h.clone();
+            act(&mut next, a);
+            go(next, card, lands, out);
+        }
+    }
+    let mut h = g.clone();
+    let lands = h.permanents(0).filter(|&x| h.def_of(x).types.land).count();
+    leave(&mut h, 0, lands);
+    let mut out = Vec::new();
+    if h.legal_actions().contains(&Action::Cast(card)) {
+        act(&mut h, Action::Cast(card));
+        go(h, card, lands, &mut out);
+    }
+    out.sort();
+    out
+}
+
+#[test]
+fn no_payable_combination_of_targets_is_hidden() {
+    use bolt_core::effect::Controller;
+    let of = |controller| Filter {
+        controller,
+        ..Filter::CREATURE
+    };
+    let (any, you, them) = (Filter::CREATURE, of(Controller::You), of(Controller::Opponent));
+    let mut seen = std::collections::BTreeSet::new();
+    for (slots, min) in [
+        (vec![them, you], 0), // the discount only comes with the second, optional target
+        (vec![them, you], 2),
+        (vec![you, them], 1),
+        (vec![any, any, you], 0),
+        (vec![any, any, any], 3),
+        (vec![them, them, any], 1),
+    ] {
+        for (discounts, guards, plain) in [(1, 0, 1), (2, 1, 0), (1, 2, 1), (0, 2, 1), (0, 3, 0)] {
+            let mut d = defs();
+            let effects = (0..slots.len() as u8).map(Effect::Destroy).collect();
+            let mut spell = Ability::new(slots.clone(), effects);
+            spell.min_targets = Some(min);
+            d[CARD] = CardDef::spell("Card", "{6}{R}{R}", true, spell);
+            // Yours: "Spells you cast that target this creature cost {2} less"; theirs: {3} more for a
+            // Guard they control.
+            d[SOURCE].mana_ext.w3c_d.spell_costs = vec![W3cDSpellCost::less(
+                W3cDSpells::TargetsSource,
+                W3cDAmount::Flat(2),
+            )];
+            d[OGRE].subtypes = vec!["Guard".into()];
+            d[BIRD].mana_ext.w3c_d.spell_costs = vec![W3cDSpellCost::opponents_more(
+                W3cDSpells::TargetsYour("Guard"),
+                W3cDAmount::Flat(3),
+            )];
+            let mut g = game(d, 4, 12);
+            for _ in 0..discounts {
+                put(&mut g, 0, SOURCE);
+            }
+            put(&mut g, 2, BIRD);
+            for i in 0..guards {
+                put(&mut g, 2, OGRE);
+                if i > 0 {
+                    put(&mut g, 0, OGRE);
+                }
+            }
+            for _ in 0..plain {
+                put(&mut g, 3, BEAR);
+            }
+            let c = g.add_card(0, CARD, Zone::Hand);
+            let prices = every_price(&g, c);
+            for lands in 0..=12 {
+                let mut h = g.clone();
+                leave(&mut h, 0, lands);
+                let castable = h.legal_actions().contains(&Action::Cast(c));
+                let cheapest = prices.first().is_some_and(|&n| n <= lands);
+                assert_eq!(castable, cheapest, "{lands} lands, {prices:?}, {slots:?}");
+                if castable {
+                    // Every whole combination that can be paid for is still there, and only those.
+                    let mut left = Vec::new();
+                    walk(&h, c, &mut left);
+                    left.sort();
+                    let want: Vec<usize> = prices.iter().copied().filter(|&n| n <= lands).collect();
+                    assert_eq!(left, want, "{lands} lands, {slots:?}");
+                }
+            }
+            seen.extend(prices);
+        }
+    }
+    assert!(seen.len() >= 4, "{seen:?}");
+}
+
+/// Like `every_price`, with only the lands `g` has untapped.
+fn walk(g: &Game, card: ObjId, out: &mut Vec<usize>) {
+    fn go(h: Game, before: usize, out: &mut Vec<usize>) {
+        if h.pending != Pending::ChooseTarget(0) {
+            out.push(before - untapped(&h, 0));
+            return;
+        }
+        let l = h.legal_actions();
+        assert!(!l.is_empty(), "stuck choosing targets");
+        for a in l {
+            let mut next = h.clone();
+            act(&mut next, a);
+            go(next, before, out);
+        }
+    }
+    let mut h = g.clone();
+    let before = untapped(&h, 0);
+    act(&mut h, Action::Cast(card));
+    go(h, before, out);
+}
+
+#[test]
+fn x_counts_the_discount_a_target_gives() {
+    let mut d = defs();
+    d[SOURCE].mana_ext.w3c_d.spell_costs = vec![W3cDSpellCost::less(
+        W3cDSpells::TargetsSource,
+        W3cDAmount::Flat(2),
+    )];
+    d[BLAST].spell = Some(Ability::new(vec![Filter::CREATURE], vec![Effect::Destroy(0)]));
+    let mut g = game(d, 2, 4);
+    let c = g.add_card(0, BLAST, Zone::Hand);
+    let bear = put(&mut g, 1, BEAR);
+    let top = |g: &Game| {
+        g.legal_actions()
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::CastX(x, n) if x == c => Some(n),
+                _ => None,
+            })
+            .max()
+    };
+    assert_eq!(top(&g), Some(3));
+    let s = put(&mut g, 0, SOURCE);
+    assert_eq!(top(&g), Some(5), "{{5}}{{R}} less {{2}}");
+    act(&mut g, Action::CastX(c, 5));
+    assert_eq!(
+        g.legal_actions(),
+        vec![Action::Target(Target::Object(s))],
+        "not {bear:?}"
+    );
+    act(&mut g, Action::Target(Target::Object(s)));
+    assert_eq!(untapped(&g, 0), 0);
+}
+
+// ---- The older reductions and the taxes added last ----
+
+/// Player 0's price for a {1}{R} sorcery, or what `with` makes of it, with four creatures and an
+/// opponent's "Noncreature spells cost {1} more to cast."
+fn taxed(with: impl Fn(&mut Vec<CardDef>), ready: impl Fn(&mut Game, ObjId)) -> usize {
+    let mut d = defs();
+    d[CARD] = CardDef::spell("Card", "{1}{R}", false, draw());
+    d[CARD].colors[3] = true;
+    let mut tax = CardDef::creature("Tax", "{1}{W}", 2, 1, Keywords::FIRST_STRIKE);
+    tax.mana_ext.noncreature_spell_tax = 1;
+    d.push(tax);
+    with(&mut d);
+    let mut g = game(d, 2, 12);
+    put(&mut g, 1, DEFS);
+    for _ in 0..4 {
+        put(&mut g, 0, BEAR);
+    }
+    let c = g.add_card(0, CARD, Zone::Hand);
+    ready(&mut g, c);
+    price_at(&g, 0, c, Action::Cast(c), &[])
+}
+
+#[test]
+fn older_reductions_cover_the_last_increases() {
+    use bolt_core::Reduction;
+    // CR 601.2f: {1}{R}, {1} more, {4} less: {R}, for every kind of older reduction.
+    assert_eq!(taxed(|_| {}, |_, _| {}), 3, "no reduction");
+    let own = |d: &mut Vec<CardDef>| d[CARD].reduction = Some(Reduction::PerCreatureYouControl);
+    assert_eq!(taxed(own, |_, _| {}), 1, "the card's own");
+    assert_eq!(taxed(|d| d[BEAR].spell_discount = 1, |_, _| {}), 1, "permanents'");
+    assert_eq!(
+        taxed(|d| d[BEAR].red_spell_discount = 1, |_, _| {}),
+        1,
+        "by color"
+    );
+    // A colored cost that any mana pays is still not generic mana to take off (CR 118.7a).
+    let any = |g: &mut Game, c: ObjId| g.objects[c.0 as usize].any_color_mana = true;
+    assert_eq!(taxed(own, any), 1, "mana of any color");
+    // Two less than the tax and the generic mana: exactly what's left.
+    let one = |d: &mut Vec<CardDef>| d[CARD].reduction = Some(Reduction::IfYouControl("Guard".into(), 1));
+    let guard = |g: &mut Game, _: ObjId| {
+        put(g, 0, OGRE);
+    };
+    let one_guard = |d: &mut Vec<CardDef>| {
+        one(d);
+        d[OGRE].subtypes = vec!["Guard".into()];
+    };
+    assert_eq!(taxed(one_guard, guard), 2);
+}
+
+#[test]
+fn delve_pays_for_the_last_increases() {
+    // {3}{R} with delve and {1} more: four cards exiled pay all the generic mana.
+    let mut d = defs();
+    d[CARD] = CardDef::spell("Card", "{3}{R}", false, draw());
+    d[CARD].mana_ext.delve = true;
+    let mut tax = CardDef::creature("Tax", "{1}{W}", 2, 1, Keywords::FIRST_STRIKE);
+    tax.mana_ext.noncreature_spell_tax = 1;
+    d.push(tax);
+    let mut g = game(d, 2, 12);
+    put(&mut g, 1, DEFS);
+    for _ in 0..6 {
+        g.add_card(0, BEAR, Zone::Graveyard);
+    }
+    let c = g.add_card(0, CARD, Zone::Hand);
+    act(&mut g, Action::Cast(c));
+    assert!(
+        g.legal_actions().contains(&Action::Amount(4)) && !g.legal_actions().contains(&Action::Amount(5))
+    );
+    act(&mut g, Action::Amount(4));
+    // Which four of the six is the player's choice (game/w3c_p.rs).
+    for left in (3..=6).rev() {
+        let picks: Vec<Action> = g
+            .legal_actions()
+            .into_iter()
+            .filter(|a| matches!(a, Action::Pick(_)))
+            .collect();
+        assert_eq!(picks.len(), left);
+        act(&mut g, picks[0]);
+    }
+    assert_eq!(12 - untapped(&g, 0), 1);
+    assert_eq!(g.players[0].graveyard.len(), 2);
+}

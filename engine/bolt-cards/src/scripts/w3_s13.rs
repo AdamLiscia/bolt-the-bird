@@ -33,6 +33,7 @@ d.mana_ext.convoke = true;
 on(d, When::Enters, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::FLYING }]);
 let n = activated(d, "{1}{U}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
 d.activated[n].from_hand_discard = true;
+d.activated[n].cycling = true;
 }),
         "Dream Seizer" => s(&["When this creature enters, you may blight 1. If you do, each opponent discards a card."], |d, _| {
 on(d, When::Enters, vec![], vec![Effect::MayBlightThen(1), Effect::Discard { who: Who::EachOpponent, n: 1 }]);
@@ -85,6 +86,7 @@ spell(d, vec![YOUR_CREATURE], effects);
 on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.food, n: 1 }]);
 let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::LandTypes { types: land_types(&["Swamp"]), basic: false }, SearchTo::Hand)]);
 d.activated[n].from_hand_discard = true;
+d.activated[n].cycling = true;
 }),
         "Firebending Lesson" => s(&["Kicker {4}", "Firebending Lesson deals 2 damage to target creature. If this spell was kicked, it deals 5 damage to that creature instead."], |d, _| {
 d.kicker = ManaCost::parse("{4}");

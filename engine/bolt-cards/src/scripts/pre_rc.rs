@@ -176,6 +176,7 @@ pub fn script(name: &str) -> Option<Script> {
             activated(d, "{B}", false, vec![], vec![Effect::RegenerateSelf]);
             let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::Subtype("Swamp"), SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Moan of the Unhallowed" => s(&["Create two 2/2 black Zombie creature tokens.", "Flashback {5}{B}{B}"], |d, t| {
             d.flashback = ManaCost::parse("{5}{B}{B}");
@@ -292,6 +293,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Timeless Dragon" => s(&["Plainscycling {2}", "Eternalize {2}{W}{W}"], |d, _| {
             let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::Subtype("Plains"), SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
             renew(d, "{2}{W}{W}", vec![], vec![Effect::EternalizeSelf]);
         }),
         "Lazotep Chancellor" => s(

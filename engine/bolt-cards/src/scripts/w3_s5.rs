@@ -30,6 +30,7 @@ fn basic_landcycling(d: &mut CardDef) {
         vec![search(SearchFor::BasicLand, SearchTo::Hand)],
     );
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 /// "This creature enters prepared." with its sorcery half, as Studious First-Year.
@@ -356,6 +357,7 @@ pub fn script(name: &str) -> Option<Script> {
             let plains = SearchFor::LandTypes { types: land_types(&["Plains"]), basic: false };
             let n = activated(d, "{2}", false, vec![], vec![search(plains, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Pain 101" => s(&["Until end of turn, target creature gains deathtouch and \"When this creature dies, return it to the battlefield tapped under its owner's control.\""], |d, _| {
             // The granted trigger as Malakir Rebirth's.

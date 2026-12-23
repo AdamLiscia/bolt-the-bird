@@ -101,6 +101,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.triggers.push(Trigger { when: When::Never, ability: up_to(targets, effects) }); // trigger 1
                 let n = activated(d, "{3}{R}", false, vec![], vec![draw(1)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
                 on(d, When::YouCycleThis, vec![], vec![Effect::CreateToken { who: Who::You, def: t.treasure, n: 2 }]);
             },
         ),

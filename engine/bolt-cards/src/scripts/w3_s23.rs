@@ -88,6 +88,7 @@ equip(d, "{2}");
 on(d, When::Enters, vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]);
 let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::LandTypes { types: land_types(&["Plains"]), basic: false }, SearchTo::Hand)]);
 d.activated[n].from_hand_discard = true;
+d.activated[n].cycling = true;
 }),
         // A Saga creature, as Summon: Bahamut.
         "Summon: Choco/Mog" => s(&["I, II, III, IV — Stampede! — Other creatures you control get +1/+0 until end of turn."], |d, _| {
@@ -115,6 +116,7 @@ d.spell = Some(a);
 on(d, When::Enters, vec![], vec![Effect::GainLife { who: Who::You, n: 3 }]);
 let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::LandTypes { types: land_types(&["Forest"]), basic: false }, SearchTo::Hand)]);
 d.activated[n].from_hand_discard = true;
+d.activated[n].cycling = true;
 }),
         "Loporrit Scout" => s(&["Whenever another creature you control enters, this creature gets +1/+1 until end of turn."], |d, _| {
 on(d, When::AnotherCreatureYouControlEnters, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
@@ -133,6 +135,7 @@ let n = activated(d, "", false, vec![], vec![Effect::CrewedSelf]);
 d.activated[n].crew = 3;
 let n = activated(d, "{X}{2}{W}", false, vec![], vec![draw(1)]);
 d.activated[n].from_hand_discard = true;
+d.activated[n].cycling = true;
 on(d, When::YouCycleThis, vec![], vec![Effect::CreateTokensX { def: t.pilot }]);
 }),
         "Mindspring Merfolk" => s(&["Exhaust — {X}{U}{U}, {T}: Draw X cards. Put a +1/+1 counter on each Merfolk creature you control."], |d, _| {
@@ -156,6 +159,7 @@ let target = Filter { artifacts: true, grpc_creature_or_vehicle: true, ..CREATUR
 spell(d, vec![target], vec![Effect::TapAndStun(0), Effect::TapAndStun(0), Effect::TapAndStun(0)]);
 let n = activated(d, "{2}", false, vec![], vec![draw(1)]);
 d.activated[n].from_hand_discard = true;
+d.activated[n].cycling = true;
 }),
         "Burner Rocket" => s(&["When this Vehicle enters, target creature you control gets +2/+0 and gains trample until end of turn.", "Crew 1"], |d, _| {
 let effects = vec![

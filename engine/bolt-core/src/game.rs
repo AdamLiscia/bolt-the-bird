@@ -188,6 +188,7 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+pub mod w4c_reduce;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2685,6 +2686,9 @@ pub enum LpPbWhy {
     W3cHPick(w3c_h::W3cHAsk),
     /// Core lane cmdr2 (game/w4c_cmdr2.rs), the question named by `W4cCmdr2Ask`.
     W4cCmdr2(w4c_cmdr2::W4cCmdr2Ask),
+    /// Push 4 core piece "reduce" (game/w4c_reduce.rs): the cards to discard, the question named by
+    /// `W4cReduceAsk`.
+    W4cReducePick(w4c_reduce::W4cReduceAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3648,6 +3652,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core piece "reduce" (game/w4c_reduce.rs).
+    pub w4c_reduce: w4c_reduce::W4cReduceState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4162,6 +4168,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4c_reduce: w4c_reduce::W4cReduceState::default(),
         }
     }
 
@@ -11096,6 +11103,7 @@ impl Game {
             Target::Player(p) => {
                 f.players
                     && Game::controller_ok(f.controller, controller, p)
+                    && !(f.w4c_reduce_opponent_player && p == controller)
                     && (p == controller || !self.player_has_hexproof(p))
                     // The One Ring: protection from everything (CR 702.16b).
                     && self.player_protected_until[p].is_none_or(|until| self.turn >= until)
@@ -13116,6 +13124,7 @@ impl Game {
                         ));
                     }
                 }
+                self.w3cd_alt_modes(p, c, &mut v); // game/w3c_d.rs
                 let buyback = def.buyback_sacrifice.is_some_and(|(sub, n)| {
                     self.permanents(p)
                         .filter(|&x| self.lpg_buyback_victim(x, sub) && !self.cant_be_sacrificed(x))
@@ -13309,6 +13318,7 @@ impl Game {
             cost.generic = cost.generic.saturating_add(self.g5_inquisitor_tax(c));
             // Lightstall Inquisitor
         }
+        let mut late = w3c_d::W3cDLate::start(&mut cost); // CR 601.2f (game/w3c_d.rs)
         if mode.flashback && self.lppd.seen2 & lp_pd::SEEN2_CATALYST != 0 {
             // Catalyst Stone (game/lp_pd.rs): CR 601.2f, increases then reductions.
             let d = self.lppd_flashback_delta(p);
@@ -13622,9 +13632,12 @@ impl Game {
             // Locket of Yesterdays, Semblance Anvil (game/gr_pc7.rs).
             cost.generic = cost.generic.saturating_sub(self.grpc7_discount(p, c));
             cost.generic = cost.generic.saturating_add(self.grpc11_tax(p)); // Defense Grid
+            late.settle(&mut cost);
             cost = self.grpc11_cost(c, mode, cost); // Redirect Lightning
         }
+        late.settle(&mut cost);
         let mut w3cd = self.w3cd_change_cost(p, c, mode, targets, &mut cost); // game/w3c_d.rs
+        w3cd.owe(late, &mut cost);
         if self.obj(c).stash {
             // "Mana of any type can be spent": colored pips become generic.
             cost.generic += cost.colored.iter().sum::<u8>();
@@ -14016,6 +14029,11 @@ impl Game {
             Some(Reduction::MoreIfTargetsSubtype(..))
         );
         let taxed = self.targeted_tax_possible(p);
+        if (taxed && self.w3cd_older_by_target(c))
+            || (self.delve_available(p, c) > 0 && self.w3cd_any_by_target(p, c))
+        {
+            return self.w3cd_affordable_for_targets(p, c, mode, exclude); // game/w3c_d.rs
+        }
         if self.can_pay_for(p, &cost, exclude, pay_for_spell(c, mode.mode)) && !target_priced && !taxed {
             return true;
         }
@@ -16741,12 +16759,14 @@ impl Game {
             self.move_to(id, Zone::Exile); // Elvish Spirit Guide: "Exile this card from your hand"
         }
         if a.from_hand_discard && self.obj(id).zone == Zone::Hand {
-            if self.w3ce.on {
+            if self.w3ce.on && a.cycling {
                 self.w3ce_cycling(id); // Abandoned Sarcophagus (game/w3c_e.rs)
             }
             self.move_to(id, Zone::Graveyard); // cycling: "Discard this card"
             let before = self.triggered.len();
-            self.fire_source(id, When::YouCycleThis);
+            if a.cycling {
+                self.fire_source(id, When::YouCycleThis);
+            }
             if x > 0 {
                 for t in &mut self.triggered[before..] {
                     t.x = x; // Shark Typhoon: "an X/X Shark", the cycling cost's X
@@ -17956,14 +17976,21 @@ impl Game {
 
     /// The most kicks `p` could pay for `c` cast in `mode` (X chosen), up to 30.
     fn max_kicks(&self, p: PlayerId, c: ObjId, mode: CastMode) -> u8 {
-        let Some(k) = self.def_of(c).mana_ext.multikicker else {
+        if self.def_of(c).mana_ext.multikicker.is_none() {
             return 0;
-        };
-        let mut cost = self.spell_cost(p, c, mode, &[]);
+        }
+        // CR 601.2f: the kicks are part of the cost before anything is taken off it, so each count is
+        // priced as it will be cast.
+        let mut h = self.clone();
+        let zcc = h.obj(c).zcc;
         let mut n = 0;
         while n < 30 {
-            cost = add_costs(&cost, &k);
-            if !self.can_pay_for(p, &cost, None, pay_for_spell(c, mode.mode)) {
+            h.kick_counts.retain(|e| e.0 != c);
+            h.kick_counts.push((c, zcc, n + 1));
+            let cost = h.spell_cost(p, c, mode, &[]);
+            if !h.can_pay_for(p, &cost, None, pay_for_spell(c, mode.mode))
+                || !h.w3cd_kick_targets(p, c, mode, n as usize + 2)
+            {
                 break;
             }
             n += 1;
@@ -18877,6 +18904,9 @@ impl Game {
                         need: 2,
                     },
                 );
+            }
+            (Pending::Priority(p), Action::CastWith(c, x)) if self.w3cd_alt_sacrifices(c) => {
+                self.cast(p, c, Game::w3cd_alt_with(x)) // Mine Collapse (game/w3c_d.rs)
             }
             (Pending::Priority(p), Action::CastWith(c, x)) => {
                 // Nissa, Worldsoul Speaker: casting "with" her pays energy instead of mana.
@@ -19903,7 +19933,12 @@ impl Game {
         let avail = self.delve_available(p, card);
         if avail > 0 && self.obj(card).delve == 0 {
             let generic = self.spell_cost(p, card, mode, &[]).generic;
-            let max = avail.min(generic);
+            let max = if self.w3cd_any_by_target(p, card) {
+                let counts = self.w3cd_delve_counts(p, card, mode); // game/w3c_d.rs
+                counts.last().copied().unwrap_or(0)
+            } else {
+                avail.min(generic)
+            };
             if max > 0 {
                 self.ask(p, Decision::ChooseDelve { card, mode, max });
                 return;
@@ -21555,6 +21590,9 @@ impl Game {
     /// CR 702.21a: whenever a permanent with ward becomes the target of a spell or ability an
     /// opponent controls, its ward triggers.
     fn ward_check(&mut self, item: &StackItem) {
+        if self.w4c_reduce.on {
+            self.w4c_reduce_targeted(item); // Professor Hojo (game/w4c_reduce.rs)
+        }
         if self.w3cf.on {
             self.w3cf_targeted(item); // valiant (game/w3c_f.rs)
         }
@@ -23145,6 +23183,10 @@ impl Game {
                     .collect();
                 v.push(Action::No);
                 v
+            }
+            Decision::ChooseDelve { card, mode, .. } if self.w3cd_any_by_target(p, *card) => {
+                let counts = self.w3cd_delve_counts(p, *card, *mode); // game/w3c_d.rs
+                counts.into_iter().map(Action::Amount).collect()
             }
             Decision::ChooseDelve { card, mode, max } => (0..=*max)
                 .filter(|&n| {
@@ -35665,6 +35707,7 @@ impl Game {
             Effect::LaneW3cC(e) => self.w3cc_effect(item, legal, e),
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
+            Effect::LaneW4cReduce(e) => self.w4c_reduce_effect(item, e), // game/w4c_reduce.rs
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cCmdr2(e) => self.w4c_cmdr2_effect(item, legal, e),
             Effect::Cascade => {

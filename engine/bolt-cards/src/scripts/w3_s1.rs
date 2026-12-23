@@ -31,6 +31,7 @@ fn basic_landcycling(d: &mut CardDef, cost: &str) {
         vec![search(SearchFor::BasicLand, SearchTo::Hand)],
     );
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 /// "Exile the top card of your library. Until the end of your next turn, you may play it": your own
@@ -735,6 +736,7 @@ pub fn script(name: &str) -> Option<Script> {
             static_on(d, Scope::OtherYourSubtype("Rhino"), false, Keywords::MENACE);
             let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::Subtype("Swamp"), SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Tunnel Rats" => s(&["{4}{B}: Return this card from your graveyard to the battlefield tapped."], |d, _| {
             let n = activated(d, "{4}{B}", false, vec![], vec![Effect::ReturnSelfTapped]);

@@ -196,6 +196,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let mountain = SearchFor::LandTypes { types: land_types(&["Mountain"]), basic: false };
                 let n = activated(d, "{2}", false, vec![], vec![search(mountain, SearchTo::Hand)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         "Pillar Launch" => s(&["Target creature gets +2/+2 and gains reach until end of turn. Untap it."], |d, _| {

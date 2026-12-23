@@ -238,6 +238,7 @@ pub fn script(name: &str) -> Option<Script> {
             spell(d, vec![], vec![draw(4)]);
             let n = activated(d, "{1}", false, vec![], vec![draw(1)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Desolate Lighthouse" => s(&["{T}: Add {C}.", "{1}{U}{R}, {T}: Draw a card, then discard a card."], |d, _| {
             d.mana = Some(ManaSource { colorless: true, ..ManaSource::default() });
@@ -258,6 +259,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.mana_ext.min_blockers = 3;
                 let n = activated(d, "{1}", false, vec![], vec![search(SearchFor::Subtype("Swamp"), SearchTo::Hand)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         // ---- Fae Dominion (NL 1340) ----

@@ -120,6 +120,7 @@ pub fn script(name: &str) -> Option<Script> {
                 d.not_blocked_by_power_at_most = Some(2);
                 let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::BasicLand, SearchTo::Hand)]);
                 d.activated[n].from_hand_discard = true;
+                d.activated[n].cycling = true;
             },
         ),
         "Data, Exploring Humanity" => s(

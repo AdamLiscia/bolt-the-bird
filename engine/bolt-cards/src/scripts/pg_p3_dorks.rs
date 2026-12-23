@@ -105,6 +105,7 @@ pub fn script(name: &str) -> Option<Script> {
             };
             let n = activated(d, "{2}", false, vec![], vec![search(forest, SearchTo::Hand)]);
             d.activated[n].from_hand_discard = true;
+            d.activated[n].cycling = true;
         }),
         "Llanowar Visionary" => s(
             &["When this creature enters, draw a card.", "{T}: Add {G}."],

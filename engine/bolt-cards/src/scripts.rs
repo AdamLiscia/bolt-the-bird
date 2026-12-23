@@ -5384,6 +5384,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_cmdr2::script(name))
+        .or_else(|| w4_c_reduce::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -5853,6 +5854,8 @@ mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
 mod w4_c_cmdr2;
 pub use w4_c_cmdr2::W4_C_CMDR2_SCRIPTED;
+mod w4_c_reduce;
+pub use w4_c_reduce::W4_C_REDUCE_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -7297,6 +7300,7 @@ fn script_core(name: &str) -> Option<Script> {
                 );
                 ability.min_targets = Some(1);
                 d.triggers.push(Trigger { when: When::Attacks, ability });
+                d.lp_pb.distinct_player_targets = true; // "other targets"
             },
         ),
         "Painful Quandary" => s(
@@ -9745,6 +9749,7 @@ mod one_script_per_card {
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_cmdr2", W4_C_CMDR2_SCRIPTED),
+            ("w4_c_reduce", W4_C_REDUCE_SCRIPTED),
         ]
     }
 

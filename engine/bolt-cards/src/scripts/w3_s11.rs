@@ -301,6 +301,7 @@ d.flashback = ManaCost::parse("{6}{B}");
 "Hill Gigas" => s(&["Mountaincycling {2}"], |d, _| {
 let n = activated(d, "{2}", false, vec![], vec![search(SearchFor::Subtype("Mountain"), SearchTo::Hand)]);
 d.activated[n].from_hand_discard = true;
+d.activated[n].cycling = true;
 }),
 "Gohn, Town of Ruin" => s(&["This land enters tapped.", "{T}: Add {B} or {G}."], |d, _| {
 d.enters_tapped = true;

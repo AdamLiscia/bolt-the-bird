@@ -22,6 +22,7 @@ fn station(d: &mut CardDef, at: u8) {
 fn landcycling(d: &mut CardDef, cost: &str, what: SearchFor) {
     let n = activated(d, cost, false, vec![], vec![search(what, SearchTo::Hand)]);
     d.activated[n].from_hand_discard = true;
+    d.activated[n].cycling = true;
 }
 
 /// Prepare (game/prepare.rs): the spell half, cast as a copy while prepared.
