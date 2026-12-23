@@ -33,6 +33,6 @@ Den of the Bugbear	bugs16b: its attack trigger still makes a Goblin when it has 
 @text	[Ss]earch(es)? [^.]*library[^.]*(onto the battlefield)	bugs16b: a found card that enters tapped (a Triome, or under Blind Obedience) isn't untapped any more
 @text	[Ll]ands? [^.]*enters? tapped\.	bugs16b: enters tapped when a search puts it onto the battlefield
 # "Lands you control enter untapped" also for a land an effect puts onto the battlefield tapped (CR 614.12): only games with one of these
-Horizon Explorer	bugs16b: a land put onto the battlefield tapped by an effect enters untapped
-Spelunking	bugs16b: a land put onto the battlefield tapped by an effect enters untapped
-Gond Gate	bugs16b: a Gate put onto the battlefield tapped by an effect enters untapped
+Horizon Explorer	bugs16b: a land put onto the battlefield tapped by an effect enters untapped; for one that would enter tapped by its own text or another permanent's, its controller is asked (LpPbAsk W4Bugs16EntersUntapped); one that enters together with it still enters tapped
+Spelunking	bugs16b: a land put onto the battlefield tapped by an effect enters untapped; for one that would enter tapped by its own text or another permanent's, its controller is asked (LpPbAsk W4Bugs16EntersUntapped); one that enters together with it still enters tapped
+Gond Gate	bugs16b: a Gate put onto the battlefield tapped by an effect enters untapped; for one that would enter tapped by its own text or another permanent's, its controller is asked (LpPbAsk W4Bugs16EntersUntapped); one that enters together with it still enters tapped

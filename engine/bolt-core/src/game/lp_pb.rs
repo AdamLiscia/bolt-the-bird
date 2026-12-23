@@ -1227,6 +1227,7 @@ impl Game {
                         self.grow_counter_onto(c);
                     }
                 }
+                LpPbWhy::W4Bugs16EntersUntapped => {} // answered in `Game::decide` (w4c_bugs16.rs)
                 LpPbWhy::GrowArtifactOrEnchantment => {
                     let artifact = a == Action::Yes;
                     let doomed: Vec<ObjId> = self
@@ -1359,7 +1360,8 @@ impl Game {
                 | LpPbWhy::SearchLibraryToo
                 | LpPbWhy::VoteRedhornOrMoria
                 | LpPbWhy::LeftOrRight
-                | LpPbWhy::GrowArtifactOrEnchantment => vec![Action::Yes, Action::No],
+                | LpPbWhy::GrowArtifactOrEnchantment
+                | LpPbWhy::W4Bugs16EntersUntapped => vec![Action::Yes, Action::No],
                 LpPbWhy::GrowCounterOnto => self.creatures(*player).map(Action::Pick).collect(),
                 LpPbWhy::G5Pick => self.g5_legal(*player),
                 LpPbWhy::G13Pick => self.g13_legal(),
@@ -1775,9 +1777,11 @@ impl Game {
     pub(super) fn lppb_gates_enter_untapped(&self, id: ObjId, p: PlayerId) -> bool {
         self.lppb.gond_seen
             && self.has_subtype(id, "Gate")
-            && self
-                .permanents(p)
-                .any(|x| self.def_of(x).lp_pb.gates_enter_untapped && !self.lost_abilities(x))
+            && self.permanents(p).any(|x| {
+                self.def_of(x).lp_pb.gates_enter_untapped
+                    && !self.lost_abilities(x)
+                    && !self.w4bugs16.together.contains(&x)
+            })
     }
 
     /// Crawlspace: two creatures are already attacking `q` (the player, not their planeswalkers

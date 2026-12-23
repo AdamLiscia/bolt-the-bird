@@ -2685,6 +2685,9 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// The land `source` would enter tapped, and "lands you control enter untapped" (Spelunking):
+    /// its controller orders the two (CR 616.1): `Yes` it enters untapped, `No` tapped.
+    W4Bugs16EntersUntapped,
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3646,6 +3649,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4, lane bugs16: game/w4c_bugs16.rs.
+    pub(crate) w4bugs16: w4c_bugs16::W4Bugs16State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4159,6 +4164,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4bugs16: w4c_bugs16::W4Bugs16State::default(),
         }
     }
 
@@ -9833,7 +9839,7 @@ impl Game {
             let many_lands = def
                 .enters_tapped_unless_at_most_lands
                 .is_some_and(|n| lands_other.len() > n as usize);
-            if def.enters_tapped
+            let taps = def.enters_tapped
                 || opponent_forces_tapped
                 || (def.enters_tapped_unless.is_some() && !unless_ok)
                 || def.enters_tapped_unless_reveal.is_some_and(|subs| {
@@ -9855,16 +9861,16 @@ impl Game {
                     && self.types_of(id).land
                     && self.lppb.g5.inquisitor.contains(&id))
             // Lightstall Inquisitor: "each land played this way enters tapped" (CR 614.1c)
-                || (!self.grpd.enter_tapped.is_empty() && self.grpd.enter_tapped.contains(&id))
+                || (!self.grpd.enter_tapped.is_empty() && self.grpd.enter_tapped.contains(&id));
             // Gerrard's Hourglass Pendant: "return to the battlefield tapped" (CR 614.1c; game/gr_pd.rs)
             // Starting Town (game/lp_f.rs)
-            {
-                self.obj_mut(id).tapped = true;
+            if def.mana_ext.your_lands_enter_untapped || def.lp_pb.gates_enter_untapped {
+                self.w4bugs16.together.push(id); // Spelunking: not for what enters with it
             }
-            // Horizon Explorer: "Lands you control enter untapped."
-            let untapped = self.w4bugs16_enters_untapped(id); // Gond Gate too
-            if untapped {
-                self.obj_mut(id).tapped = false;
+            // Horizon Explorer: "Lands you control enter untapped." Gond Gate too.
+            let untapped = self.w4bugs16_enters_untapped(id);
+            if taps || (def.shock_land && untapped) {
+                self.w4bugs16_enters_tapped(id, untapped);
             }
             if def.shock_land && !untapped {
                 self.obj_mut(id).shock_pending = true;
@@ -21764,6 +21770,7 @@ impl Game {
 
     /// CR 608.2: check targets, then carry out the effects in order. Pauses on decisions.
     fn resolve(&mut self, item: StackItem) {
+        self.w4bugs16.together.clear();
         self.resolutions_this_turn += 1;
         if self.resolutions_this_turn > RESOLUTIONS_PER_TURN {
             // CR 104.4b: an endless loop of mandatory actions is a draw.
@@ -24695,9 +24702,12 @@ impl Game {
                 let own = self.defs[printed].zones.clone();
                 let changeling = self.defs[printed].copy_adds_changeling; // Omni-Changeling
                 let zcc = self.obj(card).zcc;
+                if own.enters_as_land_copy_tapped {
+                    let untapped = self.w4bugs16_enters_untapped(card);
+                    self.w4bugs16_enters_tapped(card, untapped); // Vesuva enters tapped as the copy
+                }
                 let o = self.obj_mut(card);
                 o.copy_changeling = changeling;
-                o.tapped |= own.enters_as_land_copy_tapped; // Vesuva enters tapped as the copy
                 o.extra_subtypes.extend(own.copy_adds_subtypes.iter().copied());
                 o.granted = o.granted.with(own.copy_adds_keywords);
                 if own.copy_sacrifice_when_targeted {
@@ -25184,6 +25194,14 @@ impl Game {
                 self.give_priority(self.active);
             }
             return;
+        }
+        if let Decision::LpPbAsk {
+            source,
+            why: LpPbWhy::W4Bugs16EntersUntapped,
+            ..
+        } = d
+        {
+            return self.w4bugs16_enters_untapped_answer(source, a);
         }
         if let Decision::ShockLand { card } = d {
             if a == Action::Yes {
@@ -40337,6 +40355,9 @@ impl Game {
         }
         // Shock lands: "As this land enters, you may pay 2 life. If you don't, it enters tapped." The
         // choice is asked before anyone can act again, so nothing can use the land in between.
+        if !self.w4bugs16.asks.is_empty() && !self.is_over() && self.w4bugs16_ask_enters_untapped(p) {
+            return; // a land that would enter tapped under Spelunking (game/w4c_bugs16.rs)
+        }
         if !self.is_over() {
             let shock = self
                 .battlefield
@@ -40412,6 +40433,7 @@ impl Game {
             return;
         }
         self.passes = if self.triggered.is_empty() { self.passes } else { 0 };
+        self.w4bugs16.together.clear();
         self.pending = Pending::Priority(p);
     }
 

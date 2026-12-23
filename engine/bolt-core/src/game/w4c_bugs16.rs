@@ -1,6 +1,19 @@
 //! Push 4, lane bugs16: helpers for rules fixes.
 use super::*;
 
+/// The lane's state: empty except while permanents enter.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct W4Bugs16State {
+    /// The "lands you control enter untapped" permanents that entered since a player last had
+    /// priority or something started to resolve: what enters along with one isn't affected.
+    pub(crate) together: Vec<ObjId>,
+    /// Lands whose controller has yet to say whether they enter tapped, with their zone-change
+    /// counts.
+    pub(crate) asks: Vec<(ObjId, u32)>,
+    /// Who gets priority once that was answered.
+    then: PlayerId,
+}
+
 impl Game {
     /// A filter for something a cost or effect chooses without targeting it: shroud, hexproof and
     /// the like only stop targeting (CR 702.18a, 702.11b).
@@ -75,10 +88,46 @@ impl Game {
     pub(super) fn w4bugs16_enters_untapped(&self, id: ObjId) -> bool {
         let p = self.obj(id).controller;
         self.def_of(id).types.land
-            && self
-                .permanents(p)
-                .any(|x| self.def_of(x).mana_ext.your_lands_enter_untapped && !self.lost_abilities(x))
+            && self.permanents(p).any(|x| {
+                self.def_of(x).mana_ext.your_lands_enter_untapped
+                    && !self.lost_abilities(x)
+                    && !self.w4bugs16.together.contains(&x) // CR 614.12
+            })
             || self.lppb_gates_enter_untapped(id, p) // game/lp_pb.rs
+    }
+
+    /// A replacement effect has `id` enter tapped. With one that has it enter `untapped` too, its
+    /// controller says which comes last (CR 616.1), before anyone can act again; it's untapped
+    /// until then, as a shock land is.
+    pub(super) fn w4bugs16_enters_tapped(&mut self, id: ObjId, untapped: bool) {
+        self.obj_mut(id).tapped = !untapped;
+        if untapped {
+            let zcc = self.obj(id).zcc;
+            self.w4bugs16.asks.push((id, zcc));
+        }
+    }
+
+    /// Asks that for the next land, if any is still there; `p` gets priority afterwards.
+    pub(super) fn w4bugs16_ask_enters_untapped(&mut self, p: PlayerId) -> bool {
+        while !self.w4bugs16.asks.is_empty() {
+            let (source, zcc) = self.w4bugs16.asks.remove(0);
+            let o = self.obj(source);
+            if o.zone == Zone::Battlefield && o.zcc == zcc {
+                let player = o.controller;
+                self.w4bugs16.then = p;
+                let why = LpPbWhy::W4Bugs16EntersUntapped;
+                self.ask(player, Decision::LpPbAsk { source, player, why });
+                return true;
+            }
+        }
+        false
+    }
+
+    /// `Yes`: the land `id` enters untapped, `No`: tapped.
+    pub(super) fn w4bugs16_enters_untapped_answer(&mut self, id: ObjId, a: Action) {
+        self.obj_mut(id).tapped = a == Action::No;
+        let then = self.w4bugs16.then;
+        self.give_priority(then);
     }
 
     /// An effect has just put `id` onto the battlefield "tapped": it's tapped, unless something has
