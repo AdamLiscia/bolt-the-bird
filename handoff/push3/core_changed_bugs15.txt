@@ -11,3 +11,5 @@ Reprieve	bugs15 2: a spell cast with flashback or jump-start is exiled, not retu
 Sink into Stupor // Soporific Springs	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
 Spellscorn Coven // Take It Back	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
 Venser, Shaper Savant	bugs15 2: a spell cast with flashback or jump-start is exiled, not returned to hand
+# 3: a spell cast with flashback or jump-start is exiled, not put into the library, and its owner is not asked (GrowPcEffect::TuckSpell, CR 702.34a)
+Subtlety	bugs15 3: a spell cast with flashback or jump-start is exiled, not put into the library, and its owner is not asked

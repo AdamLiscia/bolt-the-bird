@@ -170,6 +170,10 @@ impl Game {
                 if removed.kind != StackKind::Spell {
                     return; // a copy ceases to exist
                 }
+                if removed.flashback || self.w3ce_exiled_leaving_stack(id) {
+                    self.move_to(id, Zone::Exile); // CR 702.34a, 702.133a: nothing to choose
+                    return;
+                }
                 let owner = self.obj(id).owner;
                 self.ask(owner, Decision::Tuck { card: id });
             }
