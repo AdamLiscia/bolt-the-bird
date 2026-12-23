@@ -1,0 +1,7 @@
+# Push 4 core, lane bugs74 (branch core-w4-bugs74): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
+# With two or more attackers these no longer trigger at all (they used to go on the stack and do nothing).
+Agents of S.H.I.E.L.D.	bugs74: "attacks alone" is settled as attackers are declared, not as the ability resolves (CR 506.5, 702.83b)
+Ignoble Hierarch	bugs74: "attacks alone" is settled as attackers are declared, not as the ability resolves (CR 506.5, 702.83b)
+Noble Hierarch	bugs74: "attacks alone" is settled as attackers are declared, not as the ability resolves (CR 506.5, 702.83b)
+Qasali Pridemage	bugs74: "attacks alone" is settled as attackers are declared, not as the ability resolves (CR 506.5, 702.83b)
+Sovereigns of Lost Alara	bugs74: "attacks alone" is settled as attackers are declared, not as the ability resolves (CR 506.5, 702.83b)

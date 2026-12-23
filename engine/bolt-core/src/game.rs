@@ -24,6 +24,7 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+mod w4c_bugs74;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -2874,6 +2875,9 @@ pub struct Game {
     pub step: Step,
     pub pending: Pending,
     pub combat: Option<Combat>,
+    /// The creature that attacked alone, if one did when attackers were last declared, with its
+    /// zone-change count (CR 506.5; game/w4c_bugs74.rs).
+    pub attacked_alone: Option<(ObjId, u32)>,
     pub result: Option<Outcome>,
     /// Pass priority automatically when passing is the only legal action (on by default). Off is for
     /// tests and step-by-step viewers that want to see every priority stop.
@@ -3848,6 +3852,7 @@ impl Game {
             step: Step::PreGame,
             pending: Pending::Mulligan(first),
             combat: None,
+            attacked_alone: None,
             result: None,
             auto_pass: true,
             smart_pay: false,
@@ -19229,8 +19234,10 @@ impl Game {
             }
             (Pending::DeclareAttackers(_), Action::FinishAttacks) => {
                 let before = self.triggered.len();
+                self.w4cb74_note_alone();
                 if self.combat.as_ref().is_some_and(|c| !c.attackers.is_empty()) {
                     self.fire(self.active, When::YouAttack, None);
+                    self.w4cb74_only_alone(before); // exalted
                     if self.grpc.on {
                         // Ainok Strike Leader (game/gr_pc7.rs).
                         let attackers = self.combat.as_ref().map_or(Vec::new(), |c| c.attackers.clone());
@@ -35889,30 +35896,16 @@ impl Game {
                 }
             }
             Effect::Exalted => {
-                let p = item.controller;
-                let mine: Vec<ObjId> = self
-                    .combat
-                    .as_ref()
-                    .map(|c| {
-                        c.attackers
-                            .iter()
-                            .copied()
-                            .filter(|&a| self.obj(a).controller == p)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                if let [a] = mine[..] {
-                    if self.obj(a).zone == Zone::Battlefield {
-                        let zcc = self.obj(a).zcc;
-                        self.until_eot.push(Modifier {
-                            obj: a,
-                            zcc,
-                            power: 1,
-                            toughness: 1,
-                            keywords: Keywords::NONE,
-                            dies: None,
-                        });
-                    }
+                // Whoever controls it now, attacking or not.
+                if let Some((a, zcc)) = self.w4cb74_attacked_alone() {
+                    self.until_eot.push(Modifier {
+                        obj: a,
+                        zcc,
+                        power: 1,
+                        toughness: 1,
+                        keywords: Keywords::NONE,
+                        dies: None,
+                    });
                 }
             }
             Effect::Undying | Effect::Persist => {

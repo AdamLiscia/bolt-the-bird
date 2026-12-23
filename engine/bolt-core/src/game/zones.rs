@@ -195,25 +195,12 @@ impl Game {
         self.ask_attach_aura(item.controller, item.source, true, mv, true);
     }
 
-    /// Sovereigns of Lost Alara, from a "whenever you attack" trigger (as exalted is): if exactly
-    /// one creature you control is attacking, you may search your library for an Aura card that
-    /// could enchant it, put it onto the battlefield attached to it, then shuffle.
+    /// Sovereigns of Lost Alara, from a "whenever a creature you control attacks alone" trigger: you
+    /// may search your library for an Aura card that could enchant that creature, put it onto the
+    /// battlefield attached to it, then shuffle.
     pub(super) fn search_aura_for_lone_attacker(&mut self, p: PlayerId) {
-        let mine: Vec<ObjId> = self
-            .combat
-            .as_ref()
-            .map(|c| {
-                c.attackers
-                    .iter()
-                    .copied()
-                    .filter(|&a| self.obj(a).controller == p)
-                    .collect()
-            })
-            .unwrap_or_default();
-        if let [a] = mine[..] {
-            if self.obj(a).zone == Zone::Battlefield {
-                self.ask_attach_aura(p, a, true, u32::MAX, false);
-            }
+        if let Some((a, _)) = self.w4cb74_attacked_alone() {
+            self.ask_attach_aura(p, a, true, u32::MAX, false);
         }
     }
 

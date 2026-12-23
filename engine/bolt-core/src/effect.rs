@@ -1843,8 +1843,8 @@ pub enum Effect {
     UnlessOpponentPaysPower,
     /// Destroy all creatures; they can't be regenerated (Damnation, Wrath of God).
     DestroyAllCreaturesNoRegen,
-    /// Exalted (CR 702.83), from a "whenever you attack" trigger: if exactly one creature you
-    /// control is attacking, it gets +1/+1 until end of turn.
+    /// Exalted (CR 702.83), from a "whenever you attack" trigger, which happens only if one creature
+    /// was declared as an attacker: that creature gets +1/+1 until end of turn.
     Exalted,
     /// Undying (CR 702.93), from the source's dies trigger: if it had no +1/+1 counters on it,
     /// return it to the battlefield under its owner's control with a +1/+1 counter on it.
@@ -2738,9 +2738,9 @@ pub enum Effect {
     /// different from each Aura you control, put it onto the battlefield attached to the source,
     /// then shuffle.
     SearchAuraForSourceIfCast(u8),
-    /// Sovereigns of Lost Alara, from a "whenever you attack" trigger: if exactly one creature you
-    /// control is attacking, you may search your library for an Aura card that could enchant it,
-    /// put it onto the battlefield attached to it, then shuffle.
+    /// Sovereigns of Lost Alara, from a "whenever you attack" trigger as exalted's: you may
+    /// search your library for an Aura card that could enchant the creature that attacked alone, put
+    /// it onto the battlefield attached to it, then shuffle.
     SearchAuraForLoneAttacker,
     /// Olivia, Crimson Bride: return the creature card in `slot` from your graveyard to the
     /// battlefield tapped and attacking; it gains "When you don't control a legendary Vampire,
