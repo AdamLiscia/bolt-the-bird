@@ -1,0 +1,14 @@
+# Push 4 core, lane targets2: live behaviour that changes on purpose. Read from the scripts.
+
+# "Milled this turn" is noted on the card and is gone once it moves again (CR 400.7).
+Captain N'ghathrod	targets2: a milled card that moved since isn't one milled this turn
+Colossal Grave-Reaver	targets2: a milled card that moved since isn't one milled this turn
+Hedge Shredder	targets2: a milled card that moved since isn't one milled this turn
+Raul, Trouble Shooter	targets2: a milled card that moved since isn't one milled this turn
+
+# "Do this only once each turn": once done it doesn't trigger again that turn (CR 603.2h). It used to go on the
+# stack and do nothing. Every card with Effect::StopIfDoneThisTurn; each has that sentence for an action you may take.
+Cosmic Crucible	targets2: doesn't trigger again once done this turn
+G'raha Tia, Scion Reborn	targets2: doesn't trigger again once done this turn
+Spider-Verse	targets2: doesn't trigger again once done this turn
+Terrasymbiosis	targets2: doesn't trigger again once done this turn
