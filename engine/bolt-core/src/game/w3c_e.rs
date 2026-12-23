@@ -278,6 +278,16 @@ impl W3cEWay {
         exile_if_leaves: false,
     };
 
+    /// What a card it covers may be cast as (game/w4c_freecast.rs). An alternative cost (flashback,
+    /// escape) is given to "cards"; the other ways let "spells" be cast.
+    fn cast_limit(&self) -> FreeLimit {
+        if self.alternative {
+            FreeLimit::ANY
+        } else {
+            FreeLimit::spells(self.cards)
+        }
+    }
+
     /// Nothing to pay, track or do beyond casting it: offered as the card's ordinary actions.
     fn plain(&self) -> bool {
         *self
@@ -993,12 +1003,17 @@ impl Game {
             (None, W3cEFrom::ExiledWith) => r.src.map_or_else(Vec::new, |s| self.w3ce_exiled_with(s)),
             (None, W3cEFrom::YourGraveyard | W3cEFrom::ThisCard) => self.players[p].graveyard.clone(),
         };
+        // Lier's "instant and sorcery cards" and the like, offered as an action of their own, are cast as
+        // any half or face that fits (game/w4c_freecast.rs). A way with nothing to pay or track adds to the
+        // ordinary actions, which don't know which way allows a card: fronts only.
+        let limit = r.way.cast_limit();
+        let spells = (!r.way.plain() || r.single) && !r.way.alternative && limit.what == r.way.cards;
         cards
             .into_iter()
             .filter(|&c| {
                 let d = self.def_of(c);
-                (r.way.lands || !d.types.land)
-                    && self.w3ce_matches(r.way.cards, c)
+                let card = (r.way.lands || !d.types.land) && self.w3ce_matches(r.way.cards, c);
+                (card || (spells && !d.types.land && self.w4fc_any(c, limit)))
                     && self.w3ce_exile_options(p, c, &r.way).len() >= r.way.exile as usize
                     && self.players[p].hand.len() >= r.way.discard as usize
                     && (!r.way.life_for_mana
@@ -1091,14 +1106,18 @@ impl Game {
                 way: r.way,
                 cards: cards.clone(),
             });
+            if !r.way.life_for_mana {
+                g.w4fc_allow(&cards, r.way.cast_limit());
+            }
             let casts = g.priority_actions(p);
             for &c in &cards {
                 let ok = if self.def_of(c).types.land {
                     sorcery_timing && self.land_play_left(p)
                 } else {
-                    casts
-                        .iter()
-                        .any(|a| cast_card(a) == Some(c) && self.w3ce_way_allows(p, &r.way, &[], &[], a))
+                    casts.contains(&Action::CastOmen(c))
+                        || casts
+                            .iter()
+                            .any(|a| cast_card(a) == Some(c) && self.w3ce_way_allows(p, &r.way, &[], &[], a))
                 };
                 if ok {
                     v.push(Action::CastFromGraveyardAs(c, W3CE_WAY + k as u8));
@@ -1228,6 +1247,10 @@ impl Game {
             } else {
                 u.discard.extend(options);
             }
+        }
+        // Life for its mana value: the front's was looked at (`w3ce_covered`), so only the front.
+        if !u.from.way.life_for_mana {
+            self.w4fc_allow(&[card], u.from.way.cast_limit());
         }
         self.w3ce.using = Some(u);
         self.w3ce.window = Some(Window {
@@ -1922,7 +1945,7 @@ impl Game {
                 let until = std::mem::take(&mut self.w4fc.that_card);
                 let that_card =
                     matches!(pool, W3cEPool::Slot(_)) || (until && matches!(pool, W3cEPool::JustExiled));
-                let spells = free && !that_card;
+                let spells = !that_card;
                 let limit = if spells {
                     FreeLimit::new(self.w3ce_max_mv(item, mv), cards)
                 } else {
@@ -1939,9 +1962,7 @@ impl Game {
                 for &c in &castable {
                     self.obj_mut(c).cast_free = free;
                 }
-                if free {
-                    self.w4fc_allow(&castable, limit);
-                }
+                self.w4fc_allow(&castable, limit);
                 self.free_casts = castable.clone();
                 self.free_caster = p;
                 self.free_casts_one = one;
