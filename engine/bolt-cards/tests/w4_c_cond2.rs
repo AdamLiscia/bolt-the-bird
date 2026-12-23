@@ -1084,6 +1084,28 @@ fn chandras_emblem_burns_each_opponent_in_their_upkeep() {
     }
 }
 
+/// The emblem is the source, colorless and its owner's (CR 113.7, 114.2-114.3), not red Chandra.
+#[test]
+fn chandras_emblem_isnt_a_red_source_of_hers() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let x = put(&mut g, 0, "Chandra, Fire of Kaladesh");
+        for _ in 0..3 {
+            g.objects[x.0 as usize].tapped = false;
+            ping(&mut g, x, 1);
+        }
+        g.objects[x.0 as usize].loyalty = 8;
+        act(&mut g, Action::Loyalty(x, 2));
+        settle(&mut g);
+        assert_eq!((zone(&g, x), life(&g)[1]), (Zone::Battlefield, 31));
+        // "If a red source you control would deal damage to an opponent ..., it deals that much
+        // damage plus 2 instead."
+        put(&mut g, 0, "Torbran, Thane of Red Fell");
+        turn_of(&mut g, 4, 1);
+        assert_eq!(life(&g)[1], 28, "{n} seats");
+    }
+}
+
 // ---- Jace, Vryn's Prodigy ----
 
 /// Jace, flipped with `cards` and three more in seat 0's graveyard.
@@ -1131,6 +1153,22 @@ fn jace_weakens_until_your_next_turn_however_far_it_is() {
         }
         turn_of(&mut g, 3 + n as u32, 0);
         assert_eq!(pt(&g, bears), (2, 2));
+    }
+}
+
+#[test]
+fn jaces_weakness_ends_as_your_extra_turn_begins() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let bears = put(&mut g, n - 1, "Grizzly Bears");
+        let (x, _) = telepath(&mut g, &[]);
+        act(&mut g, Action::Loyalty(x, 0));
+        run(&mut g, want(vec![at_object(bears)]));
+        assert_eq!(pt(&g, bears), (0, 2));
+        let again = hand(&mut g, 0, "Temporal Manipulation");
+        cast_with(&mut g, again, first);
+        turn_of(&mut g, 4, 0);
+        assert_eq!(pt(&g, bears), (2, 2), "{n} seats");
     }
 }
 

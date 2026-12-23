@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs21: "until your next turn", emblems as sources: game/w4c_bugs21.rs.
+mod w4c_bugs21;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -640,7 +642,7 @@ pub struct TypeChange {
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
-const NONCREATURE_SUBTYPES: [&str; 27] = [
+const NONCREATURE_SUBTYPES: [&str; 28] = [
     "Plains",
     "Island",
     "Swamp",
@@ -668,17 +670,18 @@ const NONCREATURE_SUBTYPES: [&str; 27] = [
     "Power-Plant",
     "Tower",
     "Urza's",
+    "Planet",
 ];
 
 /// The nonbasic land types (CR 205.3i), for "this land is every nonbasic land type" (Planar Nexus).
 const NONBASIC_LAND_TYPES: [&str; 12] = [
     "Cave",
-    "Cloud",
     "Desert",
     "Gate",
     "Lair",
     "Locus",
     "Mine",
+    "Planet",
     "Power-Plant",
     "Sphere",
     "Tower",
@@ -3085,9 +3088,9 @@ pub struct Game {
     /// Vow counters (Promise of Loyalty): (creature, its zcc, the player it can't attack, nor
     /// that player's planeswalkers).
     pub vows: Vec<(ObjId, u32, PlayerId)>,
-    /// "+P/+T until your next turn": (creature, its zcc, power, toughness, the turn it ends at: the
-    /// controller's next turn in alternating turns) (Fungi Cavern).
-    pub next_turn_pt: Vec<(ObjId, u32, i32, i32, u32)>,
+    /// "+P/+T until your next turn": (creature, its zcc, power, toughness, "you": it ends as that
+    /// player's next turn begins, game/w4c_bugs21.rs) (Fungi Cavern).
+    pub next_turn_pt: Vec<(ObjId, u32, i32, i32, PlayerId)>,
     /// Spells cast with escape: (card, the zone-change count it will have on the battlefield).
     pub escaped: Vec<(ObjId, u32)>,
     /// Phased-out permanents (out of `battlefield`, still zone Battlefield), each with the player
@@ -3650,6 +3653,9 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Push 4 core lane cond's state: game/w4c_cond.rs.
     pub w4ccond: w4c_cond::W4cCondState,
+    /// Push 4, lane bugs21: the objects that emblems with triggered abilities are, as sources
+    /// (game/w4c_bugs21.rs). Untouched in games without such emblems.
+    pub w4cbugs21: w4c_bugs21::W4cBugs21State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4164,6 +4170,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4cbugs21: w4c_bugs21::W4cBugs21State::default(),
         }
     }
 
@@ -6685,7 +6692,6 @@ impl Game {
             + self.modifiers(id).map(|m| m.power as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.power as i64).sum::<i64>()
             + self.next_turn_pt(id).0 as i64
-            + self.w4c_cond2_until_turn(id).0 as i64 // Jace (game/w4c_cond2.rs)
             + self.g5_strife(id).0 as i64 // Archangel of Strife (game/grow5.rs)
             + if self.lppb.g13.mirror_seen {
                 self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
@@ -6703,7 +6709,7 @@ impl Game {
         let o = self.obj(id);
         self.next_turn_pt
             .iter()
-            .filter(|e| e.0 == id && e.1 == o.zcc && o.zone == Zone::Battlefield && self.turn < e.4)
+            .filter(|e| e.0 == id && e.1 == o.zcc && o.zone == Zone::Battlefield)
             .fold((0, 0), |(p, t), e| (p + e.2, t + e.3))
     }
 
@@ -6717,7 +6723,6 @@ impl Game {
             + self.modifiers(id).map(|m| m.toughness as i64).sum::<i64>()
             + self.statics_on(id).map(|s| s.toughness as i64).sum::<i64>()
             + self.next_turn_pt(id).1 as i64
-            + self.w4c_cond2_until_turn(id).1 as i64 // Jace (game/w4c_cond2.rs)
             + self.g5_strife(id).1 as i64 // Archangel of Strife (game/grow5.rs)
             + if self.lppb.g13.mirror_seen {
                 self.g13_pt_bonus(id) as i64 // Mirror Box (game/grow13.rs)
@@ -20710,9 +20715,10 @@ impl Game {
         }
         for (owner, kind, card) in self.emblems.clone() {
             if let EmblemKind::OnAnySpellCast { trigger } = kind {
+                let emblem = self.w4c_bugs21_emblem(owner, kind, card);
                 self.triggered.push(StackItem {
                     kind: StackKind::Trigger(trigger),
-                    ..Game::casting(card, owner)
+                    ..Game::casting(emblem, owner)
                 });
             }
         }
@@ -34876,7 +34882,7 @@ impl Game {
                     self.create_token(item.controller, def);
                 }
             }
-            Effect::Emblem(kind) => self.emblems.push((item.controller, kind, src)),
+            Effect::Emblem(kind) => self.w4c_bugs21_get_emblem(item.controller, kind, src),
             Effect::KeepOneOfEachType => {
                 let Some(opp) = self.effect_each_opponent(item.controller, e) else {
                     return;
@@ -37644,11 +37650,8 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
                         let zcc = self.obj(id).zcc;
-                        // Your next turn: the next one in alternating turns.
-                        let ends = self.turn + if self.active == item.controller { 2 } else { 1 };
-                        let turn = self.turn;
-                        self.next_turn_pt.retain(|e| turn < e.4);
-                        self.next_turn_pt.push((id, zcc, power, toughness, ends));
+                        self.next_turn_pt
+                            .push((id, zcc, power, toughness, item.controller));
                     }
                 }
             }
@@ -40742,7 +40745,7 @@ impl Game {
         }
         self.s13_turn_began(active);
         self.lpf_turn_began(active); // Starting Town (game/lp_f.rs)
-        self.w4c_cond2_turn_of(active); // Jace (game/w4c_cond2.rs)
+        self.w4c_bugs21_turn_began(active); // "until your next turn" (game/w4c_bugs21.rs)
         self.lpu.turn_began[active] = self.turn; // O-Kagachi (lane U)
         self.events.push(Event::TurnBegan {
             turn: self.turn,

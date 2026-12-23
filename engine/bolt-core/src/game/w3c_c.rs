@@ -210,7 +210,7 @@ impl Game {
     }
 
     /// The number of the form with these values, new if there's none.
-    fn w3cc_intern(&mut self, d: CardDef) -> u32 {
+    pub(super) fn w3cc_intern(&mut self, d: CardDef) -> u32 {
         self.w3cc.on = true;
         let same = |(n, f): (usize, &Arc<CardDef>)| {
             let form = n as u32 + 1;

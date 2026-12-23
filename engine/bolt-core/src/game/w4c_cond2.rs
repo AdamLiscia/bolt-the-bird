@@ -5,8 +5,7 @@
 //!   player a trigger is about.
 //! - Statics with an "as long as" that `Static` can't say: not a creature unless, base power and
 //!   toughness by the number of Auras, can't attack or block unless, damage to the equipped creature.
-//! - Damage a source dealt this turn, and a power change that lasts until its player's next turn begins,
-//!   whichever turn that is.
+//! - Damage a source dealt this turn.
 //! - "Whenever [this] deals combat damage to a player who [...]": the test is made only as the damage
 //!   is dealt, since it isn't an intervening "if" (CR 603.4): `When::W4cCond2HitsPlayerIf`.
 //!
@@ -64,8 +63,6 @@ pub enum W4cCond2Effect {
     /// On an Equipment: "Put a +1/+1 counter on equipped creature if it's [this color]" (WUBRG index).
     /// If the Equipment has left, the creature it last equipped (CR 608.2h).
     CounterOnHostIfColor(u8),
-    /// The target in `slot` gets +power/+toughness until your next turn, whenever that is.
-    PumpUntilYourNextTurn { slot: u8, power: i32, toughness: i32 },
     /// "[This] deals `n` damage to each opponent. Each player dealt damage this way gets an emblem with
     /// 'At the beginning of your upkeep, [the source's trigger number `trigger`].'"
     DamageOpponentsUpkeepEmblem { n: i32, trigger: usize },
@@ -96,8 +93,6 @@ pub struct W4cCond2State {
     dealt: (u32, Vec<(ObjId, u32, Target, i32)>),
     /// Lands that had a nonbasic land type as they last left the battlefield.
     nonbasic_types: Vec<ObjId>,
-    /// "Until your next turn" power and toughness: the creature, its zone-change count, how much, whose.
-    until_turn_of: Vec<(ObjId, u32, (i32, i32), PlayerId)>,
 }
 
 /// The card types (CR 300.1) in `t`, `kindred` aside, as bits.
@@ -252,9 +247,7 @@ impl Game {
     pub(super) fn w4c_cond2_leaving(&mut self, id: ObjId) {
         self.w4ccond.cond2.nonbasic_types.retain(|&x| x != id);
         if self.types_of(id).land {
-            // `NONBASIC_LAND_TYPES` was written before Planet (CR 205.3i).
-            let mut types = NONBASIC_LAND_TYPES.iter().chain(&["Planet"]);
-            if types.any(|t| self.has_subtype(id, t)) {
+            if NONBASIC_LAND_TYPES.iter().any(|t| self.has_subtype(id, t)) {
                 self.w4ccond.cond2.nonbasic_types.push(id);
             }
         }
@@ -312,19 +305,6 @@ impl Game {
         }
     }
 
-    /// The "until your next turn" power and toughness on `id`.
-    pub(super) fn w4c_cond2_until_turn(&self, id: ObjId) -> (i32, i32) {
-        let o = self.obj(id);
-        let all = self.w4ccond.cond2.until_turn_of.iter();
-        all.filter(|e| (e.0, e.1) == (id, o.zcc) && o.zone == Zone::Battlefield)
-            .fold((0, 0), |(p, t), e| (p + e.2 .0, t + e.2 .1))
-    }
-
-    /// `p`'s turn begins, or would have begun if they hadn't left (CR 800.4k).
-    pub(super) fn w4c_cond2_turn_of(&mut self, p: PlayerId) {
-        self.w4ccond.cond2.until_turn_of.retain(|e| e.3 != p);
-    }
-
     /// The end of combat step begins.
     pub(super) fn w4c_cond2_end_of_combat(&mut self) {
         if !self.has_left(self.active) {
@@ -357,16 +337,6 @@ impl Game {
                     r.remaining.clear();
                 }
             }
-            W4cCond2Effect::PumpUntilYourNextTurn {
-                slot,
-                power,
-                toughness,
-            } => {
-                if let Some(x) = Game::slot_object(item, legal, slot) {
-                    let e = (x, self.obj(x).zcc, (power, toughness), item.controller);
-                    self.w4ccond.cond2.until_turn_of.push(e);
-                }
-            }
             W4cCond2Effect::DamageOpponentsUpkeepEmblem { n, trigger } => {
                 let before = self.w4c_cond2_dealt_now().len();
                 for q in self.opponents(item.controller).collect::<Vec<_>>() {
@@ -382,7 +352,9 @@ impl Game {
                 }
                 let when = When::Upkeep { your_turn_only: true };
                 let kind = EmblemKind::Triggered { when, trigger };
-                self.emblems.extend(hit.into_iter().map(|q| (q, kind, src)));
+                for q in hit {
+                    self.w4c_bugs21_get_emblem(q, kind, src); // game/w4c_bugs21.rs
+                }
             }
             W4cCond2Effect::ExileBottomOfOpponents { play } => {
                 let mut cards = Vec::new();

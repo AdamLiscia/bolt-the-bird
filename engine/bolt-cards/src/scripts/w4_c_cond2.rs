@@ -365,7 +365,7 @@ pub fn script(name: &str) -> Option<Script> {
                 let b = d.back.as_mut().expect("Jace, Telepath Unbound");
                 hooks(b);
                 on(b, When::Never, vec![opponent], mill);
-                let weak = op(Op::PumpUntilYourNextTurn { slot: 0, power: -2, toughness: 0 });
+                let weak = Effect::PumpUntilYourNextTurn { slot: 0, power: -2, toughness: 0 };
                 loyalty(b, 1, up_to(vec![CREATURE], vec![weak]));
                 let card = Filter { instant_or_sorcery: true, ..graveyard_cards(false, Controller::You) };
                 let grant = W3cEGrant::Way(W3cEWay { exile_after: true, ..W3cEWay::NONE });
