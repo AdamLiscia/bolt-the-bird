@@ -560,6 +560,8 @@ impl Game {
     pub(super) fn w3cc_spell_cast(&mut self, item: &StackItem) {
         let (card, p) = (item.source, item.controller);
         let d = self.def_of(card);
+        let wide = self.w4c_becomes2_def(card); // Rukarumel (game/w4c_becomes2.rs)
+        let d = wide.as_deref().unwrap_or(d);
         let mut objects = item.targets.iter().map(|t| match t {
             Chosen::Object(x, _) => Some(*x),
             Chosen::Player(_) => None,

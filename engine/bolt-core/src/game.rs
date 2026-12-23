@@ -990,6 +990,8 @@ pub struct Combat {
     pub attacked: Vec<(ObjId, PlayerId)>,
     /// Multiplayer: defending players still to declare blockers, in turn order (CR 509.1).
     pub blockers_left: Vec<PlayerId>,
+    /// Lane becomes2: blockers removed from combat; what they blocked stays blocked (CR 509.1h).
+    pub w4c_becomes2_left: Vec<ObjId>,
 }
 
 impl Combat {
@@ -1001,10 +1003,14 @@ impl Combat {
         self.blocks
             .iter()
             .filter(move |&&(_, a)| a == attacker)
+            .filter(move |&&(b, _)| !self.w4c_becomes2_left.contains(&b)) // game/w4c_becomes2.rs
             .map(|&(b, _)| b)
     }
 
     pub fn is_blocking(&self, blocker: ObjId) -> bool {
+        if self.w4c_becomes2_left.contains(&blocker) {
+            return false; // game/w4c_becomes2.rs
+        }
         self.blocks.iter().any(|&(b, _)| b == blocker)
     }
 }
@@ -11980,6 +11986,8 @@ impl Game {
         // The top card of your library (Glarb, Oracle of Mul Daya, Traveling Chocobo).
         let top = self.players[p].library.last().copied().filter(|&c| {
             let d = self.def_of(c);
+            let wide = self.w4c_becomes2_def(c); // Rukarumel (game/w4c_becomes2.rs)
+            let d = wide.as_deref().unwrap_or(d);
             self.permanents(p).filter(|&x| !self.lost_abilities(x)).any(|x| {
                 let s = self.def_of(x);
                 if s.citadel && (d.types.land || self.players[p].life >= d.cost.mana_value() as i32) {
@@ -12101,6 +12109,8 @@ impl Game {
                 && self
                     .permanents(p)
                     .any(|x| self.def_of(x).mana_ext.colorless_spells_flash && !self.lost_abilities(x));
+            let wide = self.w4c_becomes2_def(c); // Rukarumel (game/w4c_becomes2.rs)
+            let def = wide.as_deref().unwrap_or(def);
             let normal_timing = sorcery_timing
                 || flash_all
                 || colorless_flash
@@ -13188,11 +13198,14 @@ impl Game {
                 .hand
                 .iter()
                 .any(|&x| x != c && self.def_of(x).subtypes.iter().any(|s| s == sub))
+            || self.w4c_becomes2_any(&self.players[p].hand, c, sub) // game/w4c_becomes2.rs
     }
 
     /// The mana a spell costs in `mode` with these targets (CR 601.2f).
     fn spell_cost(&self, p: PlayerId, c: ObjId, mode: CastMode, targets: &[Chosen]) -> ManaCost {
         let def = self.def_of(c);
+        let wide = self.w4c_becomes2_def(c); // Rukarumel (game/w4c_becomes2.rs)
+        let def = wide.as_deref().unwrap_or(def);
         let o = self.obj(c);
         let in_hand = o.zone == Zone::Hand || (o.zone == Zone::Stack && o.from_hand);
         // CR 107.3b, 118.9: cast without paying its mana cost, X is 0. Choosing a bigger X means
@@ -15943,7 +15956,10 @@ impl Game {
                             .iter()
                             .copied()
                             .filter(|&c| {
-                                self.def_of(c).types.land || self.def_of(c).subtypes.iter().any(|s| *s == sub)
+                                self.def_of(c).types.land
+                                    || self.def_of(c).subtypes.iter().any(|s| *s == sub)
+                                    || self.w4c_becomes2_any(&[c], ObjId(u32::MAX), sub)
+                                // game/w4c_becomes2.rs
                             })
                             .map(|c| Action::ActivateWith(id, n, c)),
                     );
@@ -17299,6 +17315,7 @@ impl Game {
                         .graveyard
                         .iter()
                         .any(|&x| self.def_of(x).subtypes.iter().any(|s| s == sub))
+                        && !self.w4c_becomes2_any(&self.players[p].graveyard, ObjId(u32::MAX), sub)
                 }) {
                     return None; // Lys Alana Dignitary: "only if there is an Elf card in your graveyard"
                 }
@@ -18231,6 +18248,12 @@ impl Game {
             .into_iter()
             .flatten()
             .any(|cmdr| self.def_of(cmdr).subtypes.iter().any(|s| self.has_subtype(c, s)));
+        let shares = shares
+            || (self.w4c_becomes2.on // game/w4c_becomes2.rs
+                && [self.commanders[p], self.partners[p]]
+                    .into_iter()
+                    .flatten()
+                    .any(|cmdr| self.w4c_becomes2_share(cmdr, c)));
         if shares {
             self.fire_source(source, When::ManaSpentOnCommanderTypeCreature);
         }
@@ -22438,6 +22461,8 @@ impl Game {
 
     fn picks(&self, c: ObjId, pick: Pick) -> bool {
         let d = self.def_of(c);
+        let wide = self.w4c_becomes2_def(c); // Rukarumel (game/w4c_becomes2.rs)
+        let d = wide.as_deref().unwrap_or(d);
         match pick {
             Pick::Any => true,
             Pick::CreaturePowerAtMost(n) => d.types.creature && d.power <= n,
@@ -22734,6 +22759,8 @@ impl Game {
             .filter(|c| self.lppd.held.is_empty() || !self.lppd.held.contains(c)) // Verdant Mastery
             .filter(|&c| {
                 let d = self.def_of(c);
+                let wide = self.w4c_becomes2_def(c); // Rukarumel (game/w4c_becomes2.rs)
+                let d = wide.as_deref().unwrap_or(d);
                 match what {
                     SearchFor::Any => true,
                     SearchFor::BasicLand => d.types.basic && d.types.land,
@@ -26829,6 +26856,7 @@ impl Game {
                     Action::Pick(c) => {
                         self.move_to(c, Zone::Hand);
                         self.def_of(c).subtypes.iter().any(|s| s == "Squirrel")
+                            || self.w4c_becomes2_any(&[c], ObjId(u32::MAX), "Squirrel")
                     }
                     _ => false,
                 };
@@ -30677,6 +30705,9 @@ impl Game {
                 }
             }
             Effect::CrewedSelf => {
+                if self.w4c_becomes2.on && self.w4c_becomes2_crews(src) {
+                    return; // it keeps its own size (game/w4c_becomes2.rs)
+                }
                 if self.obj(src).zone == Zone::Battlefield {
                     let d = self.def_of(src);
                     let (pw, t) = (d.power, d.toughness);
@@ -41458,6 +41489,9 @@ impl Game {
 
     /// Whether a creature deals damage in this combat damage step (CR 510.4, 702.7b, 702.4b).
     fn deals_damage_now(&self, id: ObjId, first_strike_step: bool) -> bool {
+        if self.w4c_becomes2.on && self.w4c_becomes2_left_combat(id) {
+            return false; // game/w4c_becomes2.rs
+        }
         let k = self.keywords(id);
         let (fs, ds) = (k.has(Keywords::FIRST_STRIKE), k.has(Keywords::DOUBLE_STRIKE));
         if first_strike_step {

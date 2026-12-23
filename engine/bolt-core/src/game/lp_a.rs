@@ -98,6 +98,8 @@ impl Game {
                 while let Some(&c) = self.players[p].library.last() {
                     self.players[p].library.pop();
                     let d = self.def_of(c);
+                    let wide = self.w4c_becomes2_def(c); // Rukarumel (game/w4c_becomes2.rs)
+                    let d = wide.as_deref().unwrap_or(d);
                     let shares = d.types.creature
                         && (changeling && (d.changeling || !d.subtypes.is_empty())
                             || d.changeling && !types.is_empty()

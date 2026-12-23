@@ -351,6 +351,8 @@ impl Game {
         let flash_all = self.flash_all(p);
         for &c in &self.players[p].graveyard {
             let def = self.def_of(c);
+            let wide = self.w4c_becomes2_def(c); // Rukarumel (game/w4c_becomes2.rs)
+            let def = wide.as_deref().unwrap_or(def);
             let timing = sorcery_timing || flash_all || def.keywords.has(Keywords::FLASH);
             if def.types.creature
                 && def.subtypes.iter().any(|s| s == "Dragon")
@@ -1368,6 +1370,11 @@ impl Game {
                     .iter()
                     .filter(|&&c| self.def_of(c).subtypes.iter().any(|s| s == sub))
                     .count();
+                let n = if self.w4c_becomes2.on {
+                    self.library_matches(p, SearchFor::Subtype(sub)).len() // game/w4c_becomes2.rs
+                } else {
+                    n
+                };
                 if let Some(r) = self.resolving.as_mut() {
                     for _ in 0..n {
                         r.remaining.push_front(Effect::Search {
@@ -3748,6 +3755,8 @@ impl Game {
     /// Renari, Merchant of Marvels: `c` is a spell `p` may cast as though it had flash.
     pub(super) fn lppa_flash(&self, p: PlayerId, c: ObjId) -> bool {
         let d = self.def_of(c);
+        let wide = self.w4c_becomes2_def(c); // Rukarumel (game/w4c_becomes2.rs)
+        let d = wide.as_deref().unwrap_or(d);
         self.lppa_watched().into_iter().any(|x| {
             self.obj(x).controller == p
                 && self

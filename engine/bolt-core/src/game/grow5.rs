@@ -154,6 +154,13 @@ impl Game {
                         self.def_of(c).types.creature && self.def_of(c).subtypes.iter().any(|s| s == sub)
                     })
                     .collect();
+                let cards = if self.w4c_becomes2.on {
+                    let all = self.players[p].library.iter().copied();
+                    all.filter(|&c| cards.contains(&c) || self.w4c_becomes2_any(&[c], ObjId(u32::MAX), sub))
+                        .collect() // game/w4c_becomes2.rs
+                } else {
+                    cards
+                };
                 self.g5_begin_pick(src, p, p, G5PickKind::LibraryToBattlefield, cards, u8::MAX, true);
             }
             G5Effect::ReturnLegendaryPermanents => {

@@ -46,6 +46,8 @@ pub struct W4cBecomes2Ext {
     pub static_: Option<W4cBecomes2Static>,
     /// Some effect or trigger of the card is this lane's.
     pub on: bool,
+    /// Its printed power or toughness has a `*`: the card itself defines it, in every zone (CR 208.2a).
+    pub star: bool,
 }
 
 /// Lane becomes2's effects ([`Effect::LaneW4cBecomes2`]).
@@ -217,12 +219,134 @@ impl Game {
             .collect();
         if let Some(c) = self.combat.as_mut() {
             c.attackers.retain(|a| !hosts.contains(a));
-            c.blocks
-                .retain(|b| !hosts.contains(&b.0) && !hosts.contains(&b.1));
+            // A blocker's own block stays noted, so that what it blocked stays blocked (CR 509.1h).
+            let blocking = c.blocks.iter().map(|b| b.0).filter(|b| hosts.contains(b));
+            let left: Vec<ObjId> = blocking.filter(|b| !c.w4c_becomes2_left.contains(b)).collect();
+            c.w4c_becomes2_left.extend(left);
+            c.blocks.retain(|b| !hosts.contains(&b.1));
             c.at_planeswalker.retain(|e| !hosts.contains(&e.0));
             c.attacked.retain(|e| !hosts.contains(&e.0));
             c.unblocked_damage.retain(|a| !hosts.contains(a));
         }
+    }
+
+    /// Whether `id` was removed from combat while it was blocking.
+    pub(super) fn w4c_becomes2_left_combat(&self, id: ObjId) -> bool {
+        let c = self.combat.as_ref();
+        c.is_some_and(|c| c.w4c_becomes2_left.contains(&id))
+    }
+
+    /// `id` is crewed: whether a Vehicle Aura makes it a Vehicle, and so it only becomes a creature.
+    /// Crewing says nothing about its size (CR 702.122a), which may be a count or an exiled card's.
+    pub(super) fn w4c_becomes2_crews(&mut self, id: ObjId) -> bool {
+        if self.obj(id).zone != Zone::Battlefield || self.w4c_becomes2_vehicle_aura(id).is_none() {
+            return false;
+        }
+        let change = TypeChange {
+            turn: self.turn,
+            creature: true,
+            ..TypeChange::default()
+        };
+        self.add_type_change(id, change);
+        true
+    }
+
+    /// The definition of the card or spell `c` with the creature type a Rukarumel gives it; None if
+    /// none does. For what reads a card's printed subtypes.
+    pub(super) fn w4c_becomes2_def(&self, c: ObjId) -> Option<Box<CardDef>> {
+        if !self.w4c_becomes2.on || self.obj(c).zone == Zone::Battlefield {
+            return None;
+        }
+        let mut d: Option<Box<CardDef>> = None;
+        for (_, x, k) in self.w4c_becomes2_sources() {
+            let Some(s) = &self.obj(x).chosen_type else {
+                continue;
+            };
+            if k == W4cBecomes2Static::YoursAreChosenType && self.w4c_becomes2_subtype(c, s) == Some(true) {
+                let wide = d.get_or_insert_with(|| Box::new(self.def_of(c).clone()));
+                if !wide.subtypes.contains(s) {
+                    wide.subtypes.push(s.clone());
+                }
+            }
+        }
+        d
+    }
+
+    /// Whether one of `cards` other than `not` has type `s` from a Rukarumel.
+    pub(super) fn w4c_becomes2_any(&self, cards: &[ObjId], not: ObjId, s: &str) -> bool {
+        self.w4c_becomes2.on
+            && cards
+                .iter()
+                .any(|&x| x != not && self.w4c_becomes2_subtype(x, s) == Some(true))
+    }
+
+    /// The power and toughness of the card `c`, which isn't on the battlefield: what it says itself in
+    /// place of `*` is counted (CR 208.2a, 604.3), what it "gets" isn't. "You" is its owner.
+    fn w4c_becomes2_defined_pt(&self, c: ObjId) -> (i32, i32) {
+        let (mut power, mut toughness) = self.base_pt(c);
+        let d = self.def_of(c);
+        if !d.zones.w4c_becomes2.star {
+            return (power, toughness);
+        }
+        let p = self.obj(c).owner;
+        let mut n = 0; // both
+        if self.grpd.on {
+            n += self.grpd12_pt_bonus(c); // Tarmogoyf
+        }
+        if d.pt_opponents_graveyards {
+            let theirs = self.opponents(p).map(|q| self.players[q].graveyard.len());
+            n += theirs.sum::<usize>() as i32;
+        }
+        if d.pt_lands {
+            n += self.w4c_becomes2_count(p, c, Scale::PerLandYouControl);
+        }
+        if d.pt_hand_size {
+            n += self.players[p].hand.len() as i32;
+        }
+        if d.pt_half_highest_opponent_life {
+            let most = self.opponents(p).map(|q| self.players[q].life).max();
+            n += (most.unwrap_or(0).max(0) + 1) / 2;
+        }
+        if d.lp_q.pt_controller_life {
+            n += self.players[p].life;
+        }
+        power += n + self.lpv_power_bonus(c); // Nighthawk Scavenger
+        toughness += n;
+        for s in &d.statics {
+            if let (Scope::This, None, Some(scale)) = (s.scope, s.condition, s.scale) {
+                let n = self.w4c_becomes2_count(p, c, scale);
+                power += s.power * n;
+                toughness += s.toughness * n;
+            }
+        }
+        (power, toughness)
+    }
+
+    /// The counts the live cards with a `*` use, for `c`, a card of `p`'s.
+    fn w4c_becomes2_count(&self, p: PlayerId, c: ObjId, scale: Scale) -> i32 {
+        let mine = |f: &dyn Fn(ObjId) -> bool| self.permanents(p).filter(|&x| f(x)).count();
+        let n = match scale {
+            Scale::PerLandYouControl => mine(&|x| self.types_of(x).land),
+            Scale::PerCreatureYouControl => mine(&|x| self.types_of(x).creature),
+            Scale::PerArtifactYouControl => mine(&|x| self.types_of(x).artifact),
+            Scale::PerYouControlSubtype(sub) => mine(&|x| self.has_subtype(x, sub)),
+            Scale::PerColorAmongYourPermanents => {
+                let has = |k: &usize| self.permanents(p).any(|x| self.colors_of(x)[*k]);
+                (0..5).filter(has).count()
+            }
+            Scale::PerCardInAllHands => self.players.iter().map(|pl| pl.hand.len()).sum(),
+            Scale::PerCardInAllGraveyards => self.players.iter().map(|pl| pl.graveyard.len()).sum(),
+            Scale::PerCreatureCardInAllGraveyards => self.lpp_creature_cards_in_graveyards(),
+            Scale::LpPaInstantSorceryInYourGraveyard => {
+                let spell = |x: &&ObjId| self.def_of(**x).types.instant || self.def_of(**x).types.sorcery;
+                self.players[p].graveyard.iter().filter(spell).count()
+            }
+            Scale::LpNCreatureCardsInAllGraveyards | Scale::LpNCrabsOozesHorrorsYouControl => {
+                self.lpn_scale(scale, c)
+            }
+            _ => 0, // a number that can't be determined is 0 (CR 208.2a)
+        };
+        n as i32
     }
 
     /// Crewing makes a new creature form, later than every Aura on `id`.
@@ -532,7 +656,7 @@ impl Game {
         let card = self
             .w4c_becomes2_imprinted(id)
             .filter(|_| mine && o.zone == Zone::Battlefield)?;
-        Some((self.power(card), self.toughness(card)))
+        Some(self.w4c_becomes2_defined_pt(card))
     }
 
     /// A creature the controller of `src` controls but doesn't own.

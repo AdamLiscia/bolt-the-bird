@@ -1551,6 +1551,7 @@ impl Game {
                 .hand
                 .iter()
                 .any(|&x| x != id && self.def_of(x).subtypes.iter().any(|s| s == sub));
+            let revealed = revealed || self.w4c_becomes2_any(&self.players[p].hand, id, sub); // game/w4c_becomes2.rs
             let controlled = self.permanents(p).any(|x| x != id && self.has_subtype(x, sub));
             return !(revealed || controlled);
         }

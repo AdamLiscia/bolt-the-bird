@@ -498,6 +498,8 @@ impl Game {
             .copied()
             .filter(|&c| {
                 let d = self.def_of(c);
+                let wide = self.w4c_becomes2_def(c); // Rukarumel (game/w4c_becomes2.rs)
+                let d = wide.as_deref().unwrap_or(d);
                 d.types.creature
                     && (d.changeling || d.subtypes.iter().any(|s| subtypes.contains(&s.as_str())))
             })

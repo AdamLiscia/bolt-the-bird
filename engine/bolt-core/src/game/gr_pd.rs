@@ -218,6 +218,8 @@ impl Game {
     pub(super) fn grpd_discount_from(&self, x: ObjId, c: ObjId) -> usize {
         let e = &self.def_of(x).gr_pd;
         let d = self.def_of(c);
+        let wide = self.w4c_becomes2_def(c); // Rukarumel (game/w4c_becomes2.rs)
+        let d = wide.as_deref().unwrap_or(d);
         let mut n: usize = (0..5)
             .filter(|&i| d.colors[i])
             .map(|i| e.color_discounts[i] as usize)

@@ -974,3 +974,144 @@ fn older_cards_are_the_same_with_the_lane_on() {
     };
     assert_eq!(without(characteristics(&off)), without(characteristics(&on)));
 }
+
+// ----- Swift Reconfiguration in combat and crewed, Duplicant's size, Rukarumel's cards -----
+
+#[test]
+fn swift_reconfiguration_on_a_blocker_keeps_the_attacker_blocked() {
+    let mut g = multi(4);
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let angel = put(&mut g, 2, "Serra Angel");
+    let s = hand(&mut g, 0, "Swift Reconfiguration");
+    to_attackers(&mut g);
+    act(&mut g, Action::AttackPlayer(bears, 2));
+    act(&mut g, Action::FinishAttacks);
+    while !matches!(g.pending, Pending::DeclareBlockers(_)) {
+        act(&mut g, Action::PassPriority);
+    }
+    let block = Action::Block {
+        blocker: angel,
+        attacker: bears,
+    };
+    act(&mut g, block);
+    act(&mut g, Action::FinishBlocks);
+    while g.pending != Pending::Priority(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    let before = life(&g);
+    cast_with(&mut g, s, at(angel));
+    assert!(!g.types_of(angel).creature);
+    let c = g.combat.as_ref().expect("in combat");
+    assert!(c.is_blocked(bears), "CR 509.1h");
+    assert!(
+        !c.is_blocking(angel) && c.blockers_of(bears).next().is_none(),
+        "CR 506.4"
+    );
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g), before, "still blocked");
+    assert_eq!(
+        (obj(&g, bears).zone, obj(&g, bears).damage),
+        (Zone::Battlefield, 0)
+    );
+    assert_eq!(obj(&g, angel).damage, 0);
+}
+
+/// `x` gets Swift Reconfiguration and is crewed by Wurmcoil Engine.
+fn swift_and_crewed(g: &mut Game, x: ObjId) {
+    put(g, 0, "Wurmcoil Engine");
+    let s = hand(g, 0, "Swift Reconfiguration");
+    cast_with(g, s, at(x));
+    assert!(!g.types_of(x).creature);
+    let a = crews(g, x)[0];
+    act(g, a);
+    settle(g);
+    let t = g.types_of(x);
+    assert!(t.creature && t.artifact && g.has_subtype(x, "Vehicle"));
+}
+
+#[test]
+fn a_crewed_star_creature_keeps_counting() {
+    let mut g = game2();
+    for _ in 0..3 {
+        graveyard(&mut g, 0, "Llanowar Elves");
+    }
+    let x = put(&mut g, 0, "Splinterfright");
+    assert_eq!(pt(&g, x), (3, 3));
+    swift_and_crewed(&mut g, x);
+    assert_eq!(pt(&g, x), (3, 3));
+    graveyard(&mut g, 0, "Llanowar Elves");
+    assert_eq!(pt(&g, x), (4, 4));
+    turn_of(&mut g, 4, 1);
+    assert!(!g.types_of(x).creature, "until end of turn");
+}
+
+#[test]
+fn a_crewed_duplicant_keeps_its_size() {
+    let mut g = game2();
+    let (d, _) = duplicant(&mut g, "Wurmcoil Engine");
+    swift_and_crewed(&mut g, d);
+    assert_eq!(pt(&g, d), (6, 6));
+}
+
+#[test]
+fn duplicant_counts_only_what_the_card_itself_defines() {
+    // Jarad and the Wight only get bigger on the battlefield; Molimo's size is its owner's lands.
+    for (name, size) in [
+        ("Jarad, Golgari Lich Lord", Some((2, 2))),
+        ("Wight of the Reliquary", Some((2, 2))),
+        ("Molimo, Maro-Sorcerer", None),
+    ] {
+        let mut g = game2();
+        for _ in 0..4 {
+            graveyard(&mut g, 1, "Llanowar Elves");
+        }
+        let (d, x) = duplicant(&mut g, name);
+        assert_eq!(obj(&g, x).zone, Zone::Exile);
+        let lands = g.permanents(1).filter(|&x| g.types_of(x).land).count() as i32;
+        assert_eq!(pt(&g, d), size.unwrap_or((lands, lands)), "{name}");
+    }
+}
+
+#[test]
+fn rukarumels_type_counts_for_searches_and_costs() {
+    let mut g = game2();
+    let wurm = g.add_card(0, cid("Wurmcoil Engine"), Zone::Library);
+    let bolt = g.add_card(0, cid("Lightning Bolt"), Zone::Library);
+    rukarumel(&mut g, 0, "Goblin");
+    let m = hand(&mut g, 0, "Goblin Matron");
+    let mut seen = Vec::new();
+    cast_with(&mut g, m, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(wurm)) {
+            seen = l;
+            return Action::Pick(wurm);
+        }
+        yes_or_first(g)
+    });
+    assert_eq!(obj(&g, wurm).zone, Zone::Hand, "a Goblin card");
+    assert!(!seen.contains(&Action::Pick(bolt)));
+
+    let paid = |chosen: &str| {
+        let mut g = game2();
+        put(&mut g, 0, "Goblin Warchief");
+        rukarumel(&mut g, 0, chosen);
+        let c = hand(&mut g, 0, "Wurmcoil Engine");
+        act(&mut g, Action::Cast(c));
+        assert_eq!(obj(&g, c).zone, Zone::Stack);
+        g.permanents(0).filter(|&x| obj(&g, x).tapped).count()
+    };
+    assert_eq!((paid("Sphinx"), paid("Goblin")), (6, 5));
+}
+
+#[test]
+fn an_opponents_rukarumel_doesnt_change_your_cards() {
+    let mut g = multi(4);
+    let wurm = g.add_card(0, cid("Wurmcoil Engine"), Zone::Library);
+    rukarumel(&mut g, 2, "Goblin");
+    let m = hand(&mut g, 0, "Goblin Matron");
+    cast_with(&mut g, m, |g| {
+        assert!(!g.legal_actions().contains(&Action::Pick(wurm)));
+        yes_or_first(g)
+    });
+    assert_eq!(obj(&g, wurm).zone, Zone::Library);
+}
