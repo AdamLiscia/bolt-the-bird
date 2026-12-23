@@ -881,3 +881,182 @@ fn the_ozolith_with_doubling_season() {
         assert_eq!((links(&g, to), all(&g, oz)), (4, 0));
     }
 }
+
+// ---- "with a counter on it" ----
+
+/// One counter of each of these kinds: a creature with only that one has a counter on it.
+fn one_of(g: &mut Game, id: ObjId, k: u8) {
+    let o = &mut g.objects[id.0 as usize];
+    match k {
+        0 => o.counters = 1,
+        1 => o.counters = -1,
+        STUN => o.stun = 1,
+        8 => o.quest = 1,
+        OWN => o.kind_counters = 1,
+        10 => o.slime = 1,
+        11 => o.time_counters = 1,
+        12 => o.shield_counters = 1,
+        14 => o.lore = 1,
+        22 => o.corpse_counter = true,
+        _ => panic!("{k}"),
+    }
+}
+
+const ONES: [u8; 10] = [0, 1, STUN, 8, OWN, 10, 11, 12, 14, 22];
+
+#[test]
+fn any_counter_is_a_counter_on_it() {
+    for (n, q) in TABLES {
+        for k in ONES {
+            let mut g = multi(n);
+            let bear = put(&mut g, 0, "Serra Angel");
+            let bare = put(&mut g, q, "Serra Angel");
+            assert!(!g.has_counter(bear));
+            one_of(&mut g, bear, k);
+            assert!(g.has_counter(bear) && !g.has_counter(bare), "kind {k}");
+            cast(&mut g, "Damning Verdict", first);
+            assert_eq!(g.obj(bear).zone, Zone::Battlefield, "kind {k}");
+            assert_eq!(g.obj(bare).zone, Zone::Graveyard);
+        }
+    }
+}
+
+#[test]
+fn a_named_kind_is_a_counter_on_it() {
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        let gwafa = put(&mut g, 0, "Gwafa Hazid, Profiteer");
+        let foe = put(&mut g, q, "Grizzly Bears");
+        act(&mut g, Action::Activate(gwafa, 0));
+        act(&mut g, Action::Target(obj(foe)));
+        settle(&mut g);
+        assert!(g.has_counter(foe), "a bribery counter");
+        assert!(!g.has_counter(gwafa));
+    }
+}
+
+#[test]
+fn venus_sees_a_shield_counter() {
+    for (n, q) in TABLES {
+        for shielded in [false, true] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Venus, Torn Between Worlds");
+            let bear = put(&mut g, 0, "Grizzly Bears");
+            g.objects[bear.0 as usize].shield_counters = u8::from(shielded);
+            combat(&mut g, &[(bear, q)], yes_or_first);
+            assert_eq!(life(&g)[q], 38);
+            assert_eq!(hands(&g)[0], usize::from(shielded));
+        }
+    }
+}
+
+// ---- Host of the Hereafter ----
+
+/// "If it had counters on it, put its counters on" the target: every kind it had.
+#[test]
+fn host_of_the_hereafter_hands_over_every_kind() {
+    for (n, q) in TABLES {
+        for k in ONES {
+            let mut g = multi(n);
+            put(&mut g, 0, "Host of the Hereafter");
+            let dead = put(&mut g, 0, "Serra Angel");
+            let to = put(&mut g, 0, "Serra Angel");
+            let theirs = put(&mut g, q, "Serra Angel");
+            one_of(&mut g, dead, k);
+            g.move_card(dead, Zone::Graveyard);
+            run(&mut g, |g| {
+                assert!(!object_targets(g).contains(&theirs));
+                pick(vec![obj(to)])(g)
+            });
+            assert_eq!(g.w3ch_counters(to), vec![(k, 1)], "kind {k}");
+        }
+    }
+}
+
+#[test]
+fn host_of_the_hereafter_hands_over_several_with_their_names() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, 0, "Host of the Hereafter");
+        let doll = lifelinked(&mut g, 0, 2);
+        let nest = put(&mut g, 0, "Twitching Doll");
+        set_kinds(&mut g, nest, 3);
+        g.objects[nest.0 as usize].quest = 1;
+        let tree = put(&mut g, 0, "Joraga Treespeaker");
+        g.move_card(nest, Zone::Graveyard);
+        run(&mut g, pick(vec![obj(tree)]));
+        assert_eq!(
+            (kinds(&g, tree), all(&g, tree)),
+            (0, 4),
+            "nest counters, not levels"
+        );
+        g.move_card(doll, Zone::Graveyard);
+        run(&mut g, pick(vec![obj(tree)]));
+        assert_eq!((links(&g, tree), all(&g, tree)), (2, 6));
+        // No counters: no trigger.
+        let bare = put(&mut g, 0, "Grizzly Bears");
+        g.move_card(bare, Zone::Graveyard);
+        assert!(g.triggered.is_empty());
+    }
+}
+
+// ---- as it last existed ----
+
+#[test]
+fn savanti_romero_counts_every_kind_it_last_had() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let savanti = put(&mut g, 0, "Savanti Romero, Time's Exile");
+        for k in [0, 8, 11, 12, 14] {
+            one_of(&mut g, savanti, k);
+        }
+        g.objects[savanti.0 as usize].finality = true;
+        link(&mut g, savanti);
+        let mut guard = 0;
+        while g.step != Step::BeginCombat || g.items.is_empty() {
+            guard += 1;
+            assert!(guard < 50, "stuck at {:?} {:?}", g.pending, g.step);
+            act(&mut g, Action::PassPriority);
+        }
+        g.move_card(savanti, Zone::Exile);
+        settle(&mut g);
+        assert_eq!(
+            (hands(&g)[0], life(&g)[0]),
+            (7, 33),
+            "as it last existed (CR 608.2h)"
+        );
+    }
+}
+
+#[test]
+fn a_creature_that_left_with_any_counter_had_one() {
+    for (n, _) in TABLES {
+        for k in ONES {
+            let mut g = multi(n);
+            let talent = put(&mut g, 0, "Leader's Talent");
+            act(&mut g, Action::Activate(talent, 0));
+            settle(&mut g);
+            put(&mut g, 0, "The Swarmlord");
+            let bear = put(&mut g, 0, "Serra Angel");
+            one_of(&mut g, bear, k);
+            g.move_card(bear, Zone::Graveyard);
+            settle(&mut g);
+            assert_eq!((life(&g)[0], hands(&g)[0]), (42, 1), "kind {k}");
+            let bare = put(&mut g, 0, "Serra Angel");
+            g.move_card(bare, Zone::Graveyard);
+            settle(&mut g);
+            assert_eq!((life(&g)[0], hands(&g)[0]), (42, 1));
+            // "If it had no counters on it, return it".
+            for had in [true, false] {
+                let slasher = put(&mut g, 0, "Unstoppable Slasher");
+                if had {
+                    one_of(&mut g, slasher, k);
+                }
+                g.move_card(slasher, Zone::Graveyard);
+                settle(&mut g);
+                let back = g.obj(slasher).zone == Zone::Battlefield;
+                assert_eq!(back, !had, "kind {k}");
+            }
+        }
+    }
+}
