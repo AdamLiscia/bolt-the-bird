@@ -457,3 +457,60 @@ fn obscuring_haze_asks_who_last_controlled_a_dead_creature() {
         }
     }
 }
+
+/// Torbran, Thane of Red Fell: "If a red source you control would deal damage to an opponent or a
+/// permanent an opponent controls, it deals that much damage plus 2 instead."
+#[test]
+fn torbran_asks_who_last_controlled_a_red_source() {
+    for n in [2, 4] {
+        let q = far(n);
+        for (owner, controller) in [(q, 0), (0, q)] {
+            let mut g = multi(n);
+            put(&mut g, 0, "Torbran, Thane of Red Fell");
+            // "{T}: This creature deals 1 damage to each opponent." It dies in response.
+            let crew = stolen(&mut g, owner, controller, "Lobber Crew");
+            let c = change(&mut g, |g| {
+                until_priority(g, controller);
+                act(g, Action::Activate(crew, 0));
+                until_priority(g, 0);
+                cast_at(g, 0, "Murder", &[crew]);
+            });
+            assert_eq!(g.obj(crew).zone, Zone::Graveyard);
+            let hit = if controller == 0 { -3 } else { -1 };
+            let want: Vec<i32> = (0..n).map(|p| if p == controller { 0 } else { hit }).collect();
+            assert_eq!(c, want, "{n} seats: owner {owner}, controller {controller}");
+        }
+    }
+}
+
+/// Energy Field: "Prevent all damage that would be dealt to you by sources you don't control."
+#[test]
+fn energy_field_asks_who_last_controlled_the_source() {
+    for n in [2, 4] {
+        let q = far(n);
+        // Seat q's own source, which seat 0 owns: "it deals 1 damage to each creature and each player".
+        let mut g = multi(n);
+        let field = put(&mut g, q, "Energy Field");
+        let spitter = stolen(&mut g, 0, q, "Plague Spitter");
+        let c = change(&mut g, |g| cast_at(g, 0, "Murder", &[spitter]));
+        assert_eq!(c, vec![-1; n], "{n} seats: a source seat {q} controlled");
+        assert_eq!(g.obj(field).zone, Zone::Battlefield);
+        // Seat 0's source, which seat q owns. Exiled in response, so no card goes to q's graveyard.
+        let mut g = multi(n);
+        let field = put(&mut g, q, "Energy Field");
+        let crew = stolen(&mut g, q, 0, "Lobber Crew");
+        act(&mut g, Action::Activate(crew, 0));
+        let power = g.power(crew);
+        let c = change(&mut g, |g| cast_at(g, 0, "Swords to Plowshares", &[crew]));
+        assert_eq!(g.obj(crew).zone, Zone::Exile);
+        assert_eq!(g.obj(field).zone, Zone::Battlefield);
+        let want: Vec<i32> = (0..n)
+            .map(|p| match p {
+                0 => power,
+                p if p == q => 0,
+                _ => -1,
+            })
+            .collect();
+        assert_eq!(c, want, "{n} seats: a source seat 0 controlled");
+    }
+}

@@ -10,3 +10,5 @@ Solphim, Mayhem Dominus	bugs77: damage by a source that has left is doubled for 
 Obscuring Haze	bugs77: damage by a creature that has left is prevented by who last controlled it (CR 608.2h)
 Gratuitous Violence	bugs77: only for a creature that left and came back while its ability waited: who controlled it before counts (CR 608.2h)
 Neriv, Heart of the Storm	bugs77: only for a creature that left and came back while its ability waited: who controlled it before counts (CR 608.2h)
+Torbran, Thane of Red Fell	bugs77: a red source that has left counts as controlled by who last controlled it, a copied spell by the copy's controller (CR 608.2h)
+Energy Field	bugs77: a source that has left counts as controlled by who last controlled it, a copied spell by the copy's controller (CR 608.2h)
