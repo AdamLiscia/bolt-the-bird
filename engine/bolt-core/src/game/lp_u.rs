@@ -170,8 +170,7 @@ impl Game {
             .iter()
             .copied()
             .filter(|&c| {
-                let d = self.def_of(c);
-                d.types.is_permanent() && (d.subtypes.iter().any(|s| s == "Dragon") || d.changeling)
+                self.def_of(c).types.is_permanent() && self.w4c_bugs9_card(c, "Dragon")
             })
             .collect()
     }

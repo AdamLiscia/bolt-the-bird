@@ -497,9 +497,7 @@ impl Game {
             .iter()
             .copied()
             .filter(|&c| {
-                let d = self.def_of(c);
-                d.types.creature
-                    && (d.changeling || d.subtypes.iter().any(|s| subtypes.contains(&s.as_str())))
+                self.def_of(c).types.creature && subtypes.iter().any(|s| self.w4c_bugs9_card(c, s))
             })
             .collect()
     }

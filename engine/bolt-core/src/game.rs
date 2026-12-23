@@ -13133,7 +13133,7 @@ impl Game {
             || self.players[p]
                 .hand
                 .iter()
-                .any(|&x| x != c && self.def_of(x).subtypes.iter().any(|s| s == sub))
+                .any(|&x| x != c && self.w4c_bugs9_card(x, sub))
     }
 
     /// The mana a spell costs in `mode` with these targets (CR 601.2f).
@@ -17237,7 +17237,7 @@ impl Game {
                     !self.players[p]
                         .graveyard
                         .iter()
-                        .any(|&x| self.def_of(x).subtypes.iter().any(|s| s == sub))
+                        .any(|&x| self.w4c_bugs9_card(x, sub))
                 }) {
                     return None; // Lys Alana Dignitary: "only if there is an Elf card in your graveyard"
                 }

@@ -196,3 +196,16 @@ Kinnan, Bonder Prodigy	bugs9: changeling cards in the library have every creatur
 Invasion of Ikoria // Zilortha, Apex of Ikoria	bugs9: changeling cards in the library have every creature type
 Descendants' Path	bugs9: changeling cards in the library have every creature type
 Heirloom Blade	bugs9: changeling cards in the library have every creature type
+
+# 9E. Beheld, revealed, in hand or in the graveyard
+Temple of the Dragon Queen	bugs9: changeling cards in every zone have every creature type
+Lys Alana Dignitary	bugs9: changeling cards in every zone have every creature type
+Kinsbaile Aspirant	bugs9: changeling cards in every zone have every creature type
+Thunderherd Migration	bugs9: changeling cards in every zone have every creature type
+Caustic Exhale	bugs9: changeling cards in every zone have every creature type
+Dispelling Exhale	bugs9: changeling cards in every zone have every creature type
+Molten Exhale	bugs9: changeling cards in every zone have every creature type
+Osseous Exhale	bugs9: changeling cards in every zone have every creature type
+Piercing Exhale	bugs9: changeling cards in every zone have every creature type
+Kaalia of the Vast	bugs9: changeling cards in every zone have every creature type
+Scion of the Ur-Dragon	bugs9: changeling cards in every zone have every creature type
