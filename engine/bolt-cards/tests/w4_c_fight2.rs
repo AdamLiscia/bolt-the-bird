@@ -1043,6 +1043,48 @@ fn nacatl_war_pride() {
     assert!(l.contains(&block(v[1], v[0])) && !l.contains(&Action::FinishBlocks));
 }
 
+#[test]
+fn teyo_geometric_tactician() {
+    for right in [false, true] {
+        let (mut g, v) = table(4, &[(0, BEAR), (1, BEAR), (2, BEAR), (3, BEAR)]);
+        let walkers: Vec<ObjId> = (1..4).map(|p| walker(&mut g, p)).collect();
+        let teyo = cast_new(&mut g, "Teyo, Geometric Tactician", first);
+        let wall = tokens(&g, 0, "Wall")[0];
+        assert_eq!((g.power(wall), g.toughness(wall)), (0, 4));
+        assert_eq!(g.colors_of(wall), [true, false, false, false, false]);
+        assert!(g.keywords(wall).has(Keywords::DEFENDER) && g.keywords(wall).has(Keywords::FLYING));
+        act(&mut g, Action::Loyalty(teyo, 1));
+        run(&mut g, |_| if right { Action::No } else { Action::Yes });
+        assert_eq!(g.obj(teyo).loyalty, 1);
+        // Left is the next seat in turn order; everyone's attacks, planeswalkers too.
+        for p in 0..4usize {
+            let near = if right { (p + 3) % 4 } else { (p + 1) % 4 };
+            let l = attacks_on(&mut g, 3 + p as u32, p);
+            assert_eq!(whom(&l, v[p]), [near], "seat {p}");
+            for (k, &w) in walkers.iter().enumerate() {
+                let q = k + 1;
+                if q != p {
+                    assert_eq!(l.contains(&Action::AttackPlaneswalker(v[p], w)), q == near);
+                }
+            }
+        }
+        // Until seat 0's next turn.
+        assert_eq!(whom(&attacks_on(&mut g, 7, 0), v[0]).len(), 3);
+    }
+    // Two seats: +1, then -2, which asks nothing.
+    let (mut g, v) = table(2, &[(0, BEAR), (1, BEAR)]);
+    let teyo = cast_new(&mut g, "Teyo, Geometric Tactician", first);
+    let hands = |g: &Game| (g.players[0].hand.len(), g.players[1].hand.len());
+    let before = hands(&g);
+    act(&mut g, Action::Loyalty(teyo, 0));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(hands(&g), (before.0 + 1, before.1 + 1));
+    turn_of(&mut g, 5, 0);
+    act(&mut g, Action::Loyalty(teyo, 1));
+    run(&mut g, |g| panic!("asked {:?}", g.decision));
+    assert!(attacks_on(&mut g, 5, 0).contains(&Action::Attack(v[0])));
+}
+
 /// The same random game twice, with the lane's flag off and on.
 fn same_with_the_flag_on(mut off: Game, seed: u64) -> (usize, usize) {
     let mut on = off.clone();
@@ -1126,8 +1168,6 @@ fn every_lane_w4_c_fight2_card_is_supported() {
         supported(name);
     }
     // Parked:
-    // Teyo, Geometric Tactician: [needs:token=wall_0_4_white_defender_flying] the 0/4 white Wall with defender and
-    // flying; then a turn rule like Pramikon's (lp_pd.rs), with the direction chosen as the ability resolves.
     // The Eternal Wanderer: [needs:token=samurai_2_2_white_double_strike] that token; "return it at the beginning of
     // that player's next end step"; lane p3's "choose a creature for each player"; at most one attacker for it.
     // Master Warcraft: [needs:other] an attack declaration split between two players: its caster chooses which

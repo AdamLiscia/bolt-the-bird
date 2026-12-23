@@ -248,6 +248,20 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Attacks, vec![], vec![copies.effect()]);
             },
         ),
+        "Teyo, Geometric Tactician" => s(
+            &[
+                "When Teyo enters, create a 0/4 white Wall creature token with defender and flying.",
+                "+1: You and target opponent each draw a card.",
+                "\u{2212}2: Choose left or right. Until your next turn, each player may attack only the nearest opponent in the last chosen direction and planeswalkers controlled by that opponent.",
+            ],
+            |d, t| {
+                d.mana_ext.w4c_restrict.effects = true;
+                let wall = t.grown("wall_0_4_white_defender_flying");
+                on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: wall, n: 1 }]);
+                loyalty(d, 1, Ability::new(vec![OPPONENT], vec![draw(1), Effect::Draw { who: Who::TargetPlayer(0), n: 1 }]));
+                loyalty(d, -2, Ability::new(vec![], vec![fight(Fight::ChooseDirection)]));
+            },
+        ),
         _ => None,
     }
 }
@@ -270,4 +284,5 @@ pub const W4_C_FIGHT2_SCRIPTED: &[&str] = &[
     "Goblin Cadets",
     "Berserker's Frenzy",
     "Nacatl War-Pride",
+    "Teyo, Geometric Tactician",
 ];

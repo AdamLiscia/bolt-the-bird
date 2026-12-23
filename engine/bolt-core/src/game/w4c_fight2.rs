@@ -35,6 +35,9 @@ pub enum W4cFight2Effect {
     EnchantedPlayerCreates(&'static [usize]),
     /// "Choose any number of creatures. They block this turn if able." (Berserker's Frenzy)
     ChooseCreaturesToBlock,
+    /// "Choose left or right. Until your next turn, each player may attack only the nearest opponent in
+    /// the last chosen direction and planeswalkers controlled by that opponent." (Teyo)
+    ChooseDirection,
     /// The player in this slot gains control of the source; whatever it blocked stays blocked.
     SlotPlayerGainsSource(u8),
 }
@@ -134,6 +137,24 @@ impl Game {
                 self.w4rs.picking = Some((me, item.source, Vec::new()));
                 self.w4f2_ask_creature();
             }
+            W4cFight2Effect::ChooseDirection => {
+                let source = item.source;
+                let zcc = item.source_zcc.unwrap_or(self.obj(source).zcc);
+                self.w4rs.turning = Some((me, source, zcc));
+                if self.n_players() == 2 || self.has_left(me) {
+                    self.w4f2_turned(false); // both ways are the one opponent
+                    return;
+                }
+                let why = LpPbWhy::W4cRestrictPick(W4cRestrictAsk::LeftOrRight);
+                self.ask(
+                    me,
+                    Decision::LpPbAsk {
+                        source,
+                        player: me,
+                        why,
+                    },
+                );
+            }
             W4cFight2Effect::SlotPlayerGainsSource(slot) => {
                 let q = match item.targets.get(slot as usize) {
                     Some(&Chosen::Player(q)) if legal[slot as usize] => q,
@@ -153,6 +174,34 @@ impl Game {
                 }
             }
         }
+    }
+
+    // ---- left or right ----
+
+    fn w4f2_turned(&mut self, right: bool) {
+        let Some((p, source, zcc)) = self.w4rs.turning.take() else {
+            return;
+        };
+        // "The last chosen direction": this one instead of the same permanent's earlier choice.
+        self.w4rs.turn_rules.retain(|t| {
+            !(t.source == (source, zcc) && matches!(t.rule, W4cRestrictRule::AttackNearestOnly(_)))
+        });
+        self.w4rs.turn_rules.push(W4cRestrictTurnRule {
+            rule: W4cRestrictRule::AttackNearestOnly(right),
+            source: (source, zcc),
+            p,
+            object: None,
+            ends: W4cRestrictEnds::NextTurnOf(p),
+            after_odric: None,
+        });
+    }
+
+    /// The directions players may attack in now, one for each such effect (`true`: right).
+    pub(in crate::game) fn w4f2_directions(&self) -> Vec<bool> {
+        self.w4rs_rules(|r| matches!(r, W4cRestrictRule::AttackNearestOnly(_)))
+            .iter()
+            .map(|r| r.rule == W4cRestrictRule::AttackNearestOnly(true))
+            .collect()
     }
 
     // ---- "choose any number of creatures" ----
@@ -206,8 +255,15 @@ impl Game {
         }
     }
 
-    /// The answer to `W4cRestrictAsk::CreaturesToBlock`, if that was asked.
+    /// The answer to `W4cRestrictAsk::LeftOrRight` or `CreaturesToBlock`, if that was asked.
     pub(in crate::game) fn w4f2_decide(&mut self, a: Action) -> bool {
+        if self.w4rs.turning.is_some() {
+            self.w4f2_turned(a == Action::No); // Teyo
+            if self.decision.is_none() {
+                self.continue_resolving();
+            }
+            return true;
+        }
         let Some((_, _, picked)) = self.w4rs.picking.as_mut() else {
             return false;
         };

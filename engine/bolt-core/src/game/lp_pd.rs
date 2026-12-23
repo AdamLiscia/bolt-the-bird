@@ -1894,6 +1894,16 @@ impl Game {
     /// Whether `p`'s creatures can't attack `q` or `q`'s planeswalkers now (CR 508.1c: a
     /// restriction on attacking). A bit test and an empty-list check when nothing applies.
     pub(super) fn lppd_attack_barred(&self, p: PlayerId, q: PlayerId) -> bool {
+        if self.w4rs.on {
+            // Teyo, Geometric Tactician (game/w4c_fight2.rs)
+            let ways = self.w4f2_directions();
+            if ways
+                .iter()
+                .any(|&right| self.lppd_nearest_opponent(p, right) != Some(q))
+            {
+                return true;
+            }
+        }
         if !self.lppd.cant_attack.is_empty()
             && self
                 .lppd
@@ -1919,6 +1929,9 @@ impl Game {
     /// Whether `p`'s creatures can't attack battle `b`: Pramikon allows only a player and their
     /// planeswalkers; The Second Doctor's "permanents you control" includes a battle.
     pub(super) fn lppd_battle_barred(&self, p: PlayerId, b: ObjId) -> bool {
+        if self.w4rs.on && !self.w4f2_directions().is_empty() {
+            return true; // Teyo: a battle is neither a player nor a planeswalker (game/w4c_fight2.rs)
+        }
         if self.lppd.cant_attack.is_empty() && self.lppd.seen & SEEN_PRAMIKON == 0 {
             return false;
         }
@@ -1951,7 +1964,9 @@ impl Game {
 
     /// Whether any per-player attack restriction can apply (else every check below is free).
     fn lppd_attack_limits_live(&self) -> bool {
-        !self.lppd.cant_attack.is_empty() || self.lppd.seen & SEEN_PRAMIKON != 0
+        !self.lppd.cant_attack.is_empty()
+            || self.lppd.seen & SEEN_PRAMIKON != 0
+            || (self.w4rs.on && !self.w4f2_directions().is_empty()) // Teyo (game/w4c_fight2.rs)
     }
 
     /// Combat-lite (more than two players): the opponent attacked by default, the next one in

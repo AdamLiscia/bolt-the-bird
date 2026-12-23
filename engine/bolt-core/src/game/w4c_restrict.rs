@@ -219,6 +219,9 @@ pub enum W4cRestrictRule {
     /// "Can't attack you or planeswalkers you control unless its controller pays {1} for each counter
     /// on it" (Nils).
     AttackTaxPerCounter(W4cRestrictWho),
+    /// "Each player may attack only the nearest opponent" to the left, or to the right (`true`), "and
+    /// planeswalkers controlled by that opponent."
+    AttackNearestOnly(bool),
     /// "Must be blocked by exactly one creature if able."
     BlockedByExactlyOne(W4cRestrictWho),
     /// "Can't attack unless defending player controls" a permanent with this subtype.
@@ -334,6 +337,8 @@ pub enum W4cRestrictAsk {
     CounterToMove,
     /// "Choose any number of creatures" (Berserker's Frenzy): `Pick` one more, or `No` to stop.
     CreaturesToBlock,
+    /// "Choose left or right" (Teyo): `Yes` is left (the next player in turn order), `No` right.
+    LeftOrRight,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -400,6 +405,8 @@ pub struct W4cRestrictState {
     asked_draw: Option<(PlayerId, u32)>,
     /// Who picks creatures that block if able, for which spell, and those picked (Berserker's Frenzy).
     picking: Option<(PlayerId, ObjId, Vec<ObjId>)>,
+    /// Who chooses left or right, for which source and its zcc.
+    turning: Option<(PlayerId, ObjId, u32)>,
     /// The player each Aura enchanted as it last left the battlefield.
     enchanted: Vec<(ObjId, PlayerId)>,
     /// (creature, its zcc, who can't sacrifice it, on which turn).
@@ -1907,6 +1914,7 @@ impl Game {
                 None => Vec::new(),
             },
             W4cRestrictAsk::CreaturesToBlock => self.w4f2_pickable(),
+            W4cRestrictAsk::LeftOrRight => vec![Action::Yes, Action::No],
         }
     }
 

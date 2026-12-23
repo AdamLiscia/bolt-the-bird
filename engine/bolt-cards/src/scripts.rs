@@ -2020,6 +2020,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
     // Push 4 core, lane restrict2.
     "pirate_1_1_red_cant_block_yours_attack", // Pursued Whale
+    // Push 4 core, lane fight2.
+    "wall_0_4_white_defender_flying", // Teyo, Geometric Tactician
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3153,6 +3155,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             ];
             Some(t)
         }
+        // Teyo, Geometric Tactician: "a 0/4 white Wall creature token with defender and flying".
+        "wall_0_4_white_defender_flying" => Some(token(
+            "Wall",
+            "Wall",
+            0,
+            4,
+            Keywords::DEFENDER.with(Keywords::FLYING),
+            [true, false, false, false, false],
+        )),
         "robot_3_3_artifact" => {
             let mut t = token("Robot", "Robot", 3, 3, Keywords::NONE, [false; 5]);
             t.types.artifact = true;
