@@ -1173,6 +1173,35 @@ fn jailbreak_asks_what_an_aura_enchants() {
 }
 
 #[test]
+fn jailbreak_under_torpor_orb_returns_one_creature_only() {
+    for n in [2, 4] {
+        for (card, orb, asks) in [
+            ("Serra Angel", true, false),
+            ("Serra Angel", false, true),
+            ("Sol Ring", true, true), // not a creature
+        ] {
+            let mut g = multi(n);
+            if orb {
+                put(&mut g, n - 1, "Torpor Orb");
+            }
+            let theirs = graveyard(&mut g, aim(n), card);
+            let mine = graveyard(&mut g, 0, "Memnite");
+            let jail = hand(&mut g, 0, "Jailbreak");
+            act(&mut g, Action::Cast(jail));
+            act(&mut g, Action::Target(obj(theirs)));
+            let mut asked = false;
+            run(&mut g, |g| {
+                asked = true;
+                assert_eq!(object_targets(g), [mine]);
+                Action::Target(obj(mine))
+            });
+            assert!(alive(&g, theirs));
+            assert_eq!((asked, alive(&g, mine)), (asks, asks), "{card}, {n} seats");
+        }
+    }
+}
+
+#[test]
 fn jailbreak_leaves_an_aura_with_nothing_to_enchant() {
     for n in [2, 4] {
         // CR 303.4g: it stays in the graveyard, so nothing entered.

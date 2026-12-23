@@ -250,6 +250,7 @@ impl Game {
                 };
                 if self.obj(c).zone == Zone::Battlefield {
                     let mana_value = self.def_of(c).cost.mana_value().min(u8::MAX as u32) as u8;
+                    let before = self.triggered.len();
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(trigger),
                         extra: Some(c),
@@ -257,6 +258,8 @@ impl Game {
                         source_zcc: item.source_zcc,
                         ..Game::casting(src, p)
                     });
+                    // Torpor Orb: that creature entering triggers nothing.
+                    self.suppress_zone_triggers(before, c, Zone::Graveyard, Zone::Battlefield);
                 }
             }
             W4cL2Effect::DividedDamageThenAsEachDies { trigger } => {
