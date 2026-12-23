@@ -675,6 +675,9 @@ impl Game {
         (o.kicked, o.x) = (kicked, x);
         self.w3cc.on = true;
         self.w3cc.spell_copies.push(id);
+        if self.w4cmdr1.on {
+            self.w4cmdr1_spell_copied(card, id); // blitz (game/w4c_cmdr1.rs)
+        }
         id
     }
 

@@ -115,7 +115,7 @@ pub struct W4cCmdr1State {
     /// Henzie and the number of its `BlitzDies` trigger.
     blitz_cast: Vec<(ObjId, u32, ObjId, usize)>,
     /// The permanents they became, and who cast them.
-    blitzed: Vec<(ObjId, u32, ObjId, usize, PlayerId)>,
+    pub(super) blitzed: Vec<(ObjId, u32, ObjId, usize, PlayerId)>,
     /// On a copy: listing what could be cast without blitz.
     listing: bool,
 }
@@ -541,9 +541,50 @@ impl Game {
         if self.obj(id).zone != Zone::Battlefield || z + 1 != zcc {
             return;
         }
-        self.w4cmdr1.blitzed.push((id, zcc, henzie, n, caster));
-        self.w4cmdr1_blitz_abilities(id, zcc, henzie, n, caster);
+        self.w4cmdr1_blitz(id, henzie, n, caster);
+    }
+
+    /// The permanent `id` has blitz: `n` is the number of the "draw a card" trigger of `from`.
+    fn w4cmdr1_blitz(&mut self, id: ObjId, from: ObjId, n: usize, caster: PlayerId) {
+        let zcc = self.obj(id).zcc;
+        self.w4cmdr1.blitzed.push((id, zcc, from, n, caster));
+        self.w4cmdr1_blitz_abilities(id, zcc, from, n, caster);
         self.obj_mut(id).sacrifice_at_end = true;
+    }
+
+    /// The blitz Henzie gave the spell `card` is or was, if it was cast for it: also as it has just left
+    /// the stack.
+    fn w4cmdr1_given_blitz(&self, card: ObjId) -> Option<(ObjId, usize)> {
+        let zcc = self.obj(card).zcc;
+        let casts = self.w4cmdr1.blitz_cast.iter();
+        casts
+            .rev()
+            .find(|e| e.0 == card && (e.1 == zcc || e.1 + 1 == zcc))
+            .map(|e| (e.2, e.3))
+    }
+
+    /// `copy` is an object on the stack that's a copy of the spell `card` (game/w3c_c.rs). It copies how
+    /// the spell was cast (CR 707.10).
+    pub(super) fn w4cmdr1_spell_copied(&mut self, card: ObjId, copy: ObjId) {
+        if let Some((henzie, n)) = self.w4cmdr1_given_blitz(card) {
+            let zcc = self.obj(copy).zcc;
+            self.w4cmdr1.blitz_cast.push((copy, zcc, henzie, n));
+        }
+    }
+
+    /// A copy of a permanent spell, `item`, has become the token `id` (CR 707.10f): it has blitz if the
+    /// spell was cast for a blitz cost, printed or given.
+    pub(super) fn w4cmdr1_copy_entered(&mut self, item: &StackItem, id: ObjId) {
+        if self.obj(id).zone != Zone::Battlefield {
+            return;
+        }
+        let printed = || {
+            let n = self.def_of(item.source).blitz.filter(|_| item.alt)?;
+            Some((id, n))
+        };
+        if let Some((from, n)) = self.w4cmdr1_given_blitz(item.source).or_else(printed) {
+            self.w4cmdr1_blitz(id, from, n, item.controller);
+        }
     }
 
     fn w4cmdr1_blitz_abilities(&mut self, id: ObjId, zcc: u32, henzie: ObjId, n: usize, caster: PlayerId) {

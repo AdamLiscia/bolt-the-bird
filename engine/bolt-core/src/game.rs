@@ -22032,6 +22032,7 @@ impl Game {
             self.lpjn.not_created = true;
             self.move_to_under(id, r.item.controller);
             self.lpjn.not_created = false;
+            self.w4cmdr1_copy_entered(&r.item, id); // blitz (game/w4c_cmdr1.rs)
             if self.def_of(id).aura {
                 if let Some(&Chosen::Object(t, z)) = r.item.targets.first() {
                     self.obj_mut(id).attached_to = Some((t, z));
@@ -41430,7 +41431,7 @@ impl Game {
     /// CR 514.2: damage wears off. No player gets priority in cleanup (CR 514.3).
     fn finish_cleanup(&mut self) {
         self.until_eot.clear(); // CR 514.2
-        if self.w4cmdr1.on {
+        if !self.w4cmdr1.blitzed.is_empty() {
             self.w4cmdr1_cleanup(); // blitz (game/w4c_cmdr1.rs)
         }
         self.w3cc_cleanup(); // copies until end of turn (game/w3c_c.rs)
