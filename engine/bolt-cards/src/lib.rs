@@ -320,6 +320,19 @@ fn keyword_line(line: &str) -> Option<Keywords> {
     })
 }
 
+/// The subtypes in this part of a type line: one word each, but for the creature type Time Lord (CR
+/// 205.3m).
+fn subtypes_of(line: &str) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for word in line.split_whitespace() {
+        match v.last_mut() {
+            Some(last) if word == "Lord" && *last == "Time" => last.push_str(" Lord"),
+            _ => v.push(word.to_string()),
+        }
+    }
+    v
+}
+
 /// Builds the definition and decides support. A card is supported when its cost parses and every
 /// ability line is either implemented keywords or claimed by its script.
 fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
@@ -328,7 +341,7 @@ fn definition(o: &Oracle, tokens: &scripts::Tokens) -> (CardDef, bool) {
         .type_line
         .split('—')
         .nth(1)
-        .map(|s| s.split_whitespace().map(String::from).collect())
+        .map(subtypes_of)
         .unwrap_or_default();
     // Phyrexian pips ({U/P}) parse as their color; `CardDef::phyrexian` remembers them.
     let mut phyrexian = [0u8; 5];

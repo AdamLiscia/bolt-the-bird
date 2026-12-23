@@ -2,6 +2,8 @@
 # players, 2 included: they also offer the creature types of what opponents show, and above 64 types the most
 # common ones. The player's own permanents offer the types they have now besides the printed ones.
 # A player who sees no type the old list lacked gets exactly the old list. A choice that was skipped because the player had no creature card is now asked too.
+# Only creature types are offered: no more Treasure, Equipment, Shrine, Saga, Spacecraft ... (CR 205.3g to 205.3k), and Time Lord as
+# one type (CR 205.3m). Permanents that ask as they enter (not lands) also offer the types only Kindred cards that aren't creatures have.
 # Not changed: Dawn-Blessed Pennant and Eclipsed Realms (a printed list), Kindred Dominance and Kindred Judgment (their own list).
 Banner of Kinship	seetypes: offers every creature type the player can see
 Bloodline Bidding	seetypes: offers every creature type the player can see
@@ -41,3 +43,9 @@ Three Tree City	seetypes: offers every creature type the player can see
 Unclaimed Territory	seetypes: offers every creature type the player can see
 Urza's Incubator	seetypes: offers every creature type the player can see
 Vanquisher's Banner	seetypes: offers every creature type the player can see
+Susan Foreman	seetypes: its creature type is Time Lord, not Time and Lord
+The Eighth Doctor	seetypes: its creature type is Time Lord, not Time and Lord
+The Fifth Doctor	seetypes: its creature type is Time Lord, not Time and Lord
+The Second Doctor	seetypes: its creature type is Time Lord, not Time and Lord
+The Sixth Doctor	seetypes: its creature type is Time Lord, not Time and Lord
+The Twelfth Doctor	seetypes: its creature type is Time Lord, not Time and Lord

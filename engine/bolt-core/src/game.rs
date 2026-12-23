@@ -666,6 +666,44 @@ const NONCREATURE_SUBTYPES: [&str; 27] = [
     "Urza's",
 ];
 
+/// The other subtypes that aren't creature types (CR 205.3g to 205.3q): never offered as one.
+const MORE_NONCREATURE_SUBTYPES: [&str; 34] = [
+    "Attraction",
+    "Blood",
+    "Bobblehead",
+    "Book",
+    "Communicator",
+    "Contraption",
+    "Fortification",
+    "Gold",
+    "Heartwood",
+    "Incubator",
+    "Infinity",
+    "Junk",
+    "Lander",
+    "Map",
+    "Mutagen",
+    "Powerstone",
+    "Spacecraft",
+    "Stone",
+    "Vibranium",
+    "Background",
+    "Cartouche",
+    "Case",
+    "Plan",
+    "Role",
+    "Room",
+    "Rune",
+    "Shard",
+    "Planet",
+    "Adventure",
+    "Arcane",
+    "Lesson",
+    "Omen",
+    "Trap",
+    "Siege",
+];
+
 /// The nonbasic land types (CR 205.3i), for "this land is every nonbasic land type" (Planar Nexus).
 const NONBASIC_LAND_TYPES: [&str; 12] = [
     "Cave",
@@ -16792,54 +16830,53 @@ impl Game {
         self.nameable_creature_types(p, false)
     }
 
-    /// `creature_types_known_to`; with `any_permanent`, also the creature types of `p`'s permanents
-    /// that aren't creatures (Kindred, for "each permanent you control of that type").
+    /// `creature_types_known_to`; with `kindred`, also the creature types of Kindred cards that aren't
+    /// creatures (CR 205.3m), for "each permanent" or "a spell" of that type.
     ///
     /// When `p` sees more than 64 types, 48 places are for their own, up to 16 for those of
     /// opponents' permanents, and what's left over goes to more of their own, then of opponents'
     /// permanents, then of opponents' other public cards. Each by how many objects have the type,
     /// ties alphabetically.
-    fn nameable_creature_types(&self, p: PlayerId, any_permanent: bool) -> Vec<String> {
+    fn nameable_creature_types(&self, p: PlayerId, kindred: bool) -> Vec<String> {
         const MAX: usize = 64;
         const OWN: usize = 48;
-        let is_creature_type = |t: &String| !NONCREATURE_SUBTYPES.contains(&t.as_str());
+        let is_creature_type = |t: &String| {
+            let t = t.as_str();
+            !NONCREATURE_SUBTYPES.contains(&t) && !MORE_NONCREATURE_SUBTYPES.contains(&t)
+        };
         type Counts = std::collections::BTreeMap<String, usize>;
         let hidden: Vec<ObjId> = self.hidden_face_down(p).into_iter().map(|h| h.0).collect();
         let (mut own, mut field, mut public) = (Counts::new(), Counts::new(), Counts::new());
         for o in self.objects.iter().filter(|o| o.zone != Zone::Gone) {
             let id = o.id;
             let in_play = matches!(o.zone, Zone::Battlefield | Zone::Stack);
-            let creature = self.types_of(id).creature;
+            if !self.types_of(id).creature && !(kindred && self.def_of(id).lp_pa.kindred) {
+                continue;
+            }
             let printed = || self.def_of(id).subtypes.iter().cloned();
             let (counts, types): (&mut Counts, Vec<String>) = if o.owner == p
                 || (in_play && o.controller == p)
             {
-                let kindred = any_permanent && o.zone == Zone::Battlefield && o.controller == p;
-                match (creature, kindred) {
-                    (true, _) if o.zone == Zone::Battlefield => {
-                        let mut types = self.current_creature_types(id);
-                        types.extend(printed());
-                        types.sort_unstable();
-                        types.dedup(); // each object once per type
-                        (&mut own, types)
-                    }
-                    (true, _) => (&mut own, printed().collect()),
-                    (false, true) => (&mut own, printed().filter(is_creature_type).collect()),
-                    (false, false) => continue,
+                let mut types: Vec<String> = printed().collect();
+                if o.zone == Zone::Battlefield {
+                    types.extend(self.current_creature_types(id));
+                    types.sort_unstable();
+                    types.dedup(); // each object once per type
                 }
-            } else if !creature || hidden.contains(&id) {
+                (&mut own, types)
+            } else if hidden.contains(&id) {
                 continue;
             } else {
                 match o.zone {
                     Zone::Battlefield => (&mut field, self.current_creature_types(id)),
                     Zone::Exile if self.exiled_face_down(id) && !self.may_look_in_exile(p, id) => continue,
                     Zone::Graveyard | Zone::Exile | Zone::Stack | Zone::Command => {
-                        (&mut public, printed().filter(is_creature_type).collect())
+                        (&mut public, printed().collect())
                     }
                     _ => continue, // a hand, a library, or a player who left
                 }
             };
-            for t in types {
+            for t in types.into_iter().filter(is_creature_type) {
                 *counts.entry(t).or_default() += 1;
             }
         }
@@ -22286,7 +22323,7 @@ impl Game {
                 // With no creature cards to name, any choice does nothing; skip it.
                 let listed = self.def_of(source).creature_type_choices;
                 let options = if listed.is_empty() {
-                    self.creature_types_known_to(r.item.controller)
+                    self.nameable_creature_types(r.item.controller, true)
                 } else {
                     listed.iter().map(|s| s.to_string()).collect() // Dawn-Blessed Pennant
                 };
