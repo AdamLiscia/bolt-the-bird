@@ -4195,6 +4195,12 @@ pub enum Effect {
     LaneW4cFacedown(crate::game::w4c_facedown::W4cFacedownEffect),
     /// Push 4 core, lane grants3's effects: game/w4c_grants3.rs.
     LaneW4cGrants3(crate::game::w4c_grants3::W4cGrants3Effect),
+    /// Push 4 core, lane p2: giving abilities (game/w4c_p2.rs).
+    LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
+    /// Push 4 core, lane p1 (game/w4c_p1.rs).
+    LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
+    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
+    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).
@@ -4207,12 +4213,6 @@ pub enum W3cKEffect {
     /// "Put a shield counter on target [permanent]" (slot; CR 122.1c), as any other counter put
     /// (Brotherhood Outcast, Protection Magic).
     ShieldCounterOnSlot(u8),
-    /// Push 4 core, lane p2: giving abilities (game/w4c_p2.rs).
-    LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
-    /// Push 4 core, lane p1 (game/w4c_p1.rs).
-    LaneW4cP1(crate::game::w4c_p1::W4cP1Effect),
-    /// Push 4 core lane restrict's effects (rules for a while): game/w4c_restrict.rs.
-    LaneW4cRestrict(crate::game::w4c_restrict::W4cRestrictEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
