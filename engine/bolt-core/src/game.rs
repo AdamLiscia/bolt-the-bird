@@ -21987,6 +21987,7 @@ impl Game {
             return;
         }
         let mut item = item;
+        self.w4b58_resolves(&item); // it has left `items`: game/w4c_bugs58.rs
         let mut legal: Vec<bool> = (0..item.targets.len())
             .map(|i| self.still_legal(&item, i))
             .collect();
@@ -22027,6 +22028,7 @@ impl Game {
             remaining,
             acts: !fizzled_spell,
         });
+        self.w4b48.casting = None;
         if optional {
             self.decision = Some(Decision::May);
             self.pending = Pending::Decide(controller);

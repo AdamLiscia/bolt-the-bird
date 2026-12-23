@@ -1115,8 +1115,7 @@ fn a_prototyped_permanent_has_its_prototypes_mana_value_as_a_target() {
 fn a_prototyped_permanent_has_its_prototypes_mana_value_in_a_count() {
     for n in [2, 4] {
         for (way, drawn) in [(Alternative, 3), (Front, 6)] {
-            let mut g = game_with(n, 4);
-            g.multi_combat = n > 2;
+            let mut g = multi(n);
             put(&mut g, foe(n), "Steel Hellkite"); // not seat 0's
             let c = hand(&mut g, 0, CLEARCUTTER);
             cast_as(&mut g, c, way);

@@ -12,7 +12,8 @@ use super::*;
 #[derive(Clone, Debug, Default)]
 pub struct W4b48State {
     /// The spell whose costs were just paid and how it's cast, until it has its entry in `Game::items`:
-    /// what triggers on its casting reads its colors in between.
+    /// what triggers on its casting reads its colors in between. Also the spell about to resolve, while its
+    /// targets are checked (`Game::w4b58_resolves`).
     pub(super) casting: Option<(ObjId, CastMode)>,
     /// How cards were last cast this turn, where that changes their mana value (game/w4c_bugs58.rs).
     pub(super) last: Vec<(ObjId, CastMode)>,

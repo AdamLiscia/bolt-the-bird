@@ -65,6 +65,14 @@ impl Game {
         }
     }
 
+    /// `item`, just taken off the stack, is about to resolve. If it's a spell, how it was cast is kept in
+    /// `w4b48.casting` until it's in `Game::resolving`: its targets are checked before (CR 608.2b).
+    pub(super) fn w4b58_resolves(&mut self, item: &StackItem) {
+        if matches!(item.kind, StackKind::Spell | StackKind::SpellCopy) {
+            self.w4b48.casting = Some((item.source, w4c_bugs48::w4b48_mode(item)));
+        }
+    }
+
     /// The mana value of the spell `id`, the X chosen for it included (CR 202.3e). A spell that left the
     /// stack this turn has the one it had there (CR 608.2h).
     pub fn w4b58_spell_mv(&self, id: ObjId) -> u32 {
@@ -80,11 +88,14 @@ impl Game {
         cost.mana_value() + u32::from(cost.x) * u32::from(mode.x)
     }
 
-    /// The mana value of the object `id` where it is now: a spell's on the stack, else its card's.
+    /// The mana value of the object `id` where it is now: a spell's on the stack, a prototyped permanent's
+    /// (CR 719.3b), else its card's.
     pub(super) fn w4b58_mv_now(&self, id: ObjId) -> u32 {
-        match self.obj(id).zone {
-            Zone::Stack => self.w4b58_spell_mv(id),
-            _ => self.def_of(id).cost.mana_value(),
+        let (o, d) = (self.obj(id), self.def_of(id));
+        match (o.zone, d.mana_ext.prototype) {
+            (Zone::Stack, _) => self.w4b58_spell_mv(id),
+            (Zone::Battlefield, Some(p)) if o.prototyped => p.0.mana_value(),
+            _ => d.cost.mana_value(),
         }
     }
 }

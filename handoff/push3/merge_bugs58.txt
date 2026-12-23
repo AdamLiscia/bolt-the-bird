@@ -1,0 +1,13 @@
+Merge note, core-w4-bugs58. NOT CHECKED: nothing has been compiled or run by this lane.
+
+1. With core-w4-looks2 (ca91c716): both change `w3ca_mana_value` (game/w3c_a.rs). Keep bugs58's, `self.w4b58_mv_now(id) as i32` behind the
+   `eternalized` check. `w4b58_mv_now` now reads a prototyped permanent's cost itself, so point 1 of merge_looks2.txt is done; replacing its
+   last two arms by `_ => self.w4c_looks2_cost(id).mana_value()` is right too (it also gives an eternalized token 0).
+2. core-w4-bugs69 (740916ca) is built on bugs58 cccd7972 and has to take this version. Its copies with an object of their own are covered:
+   `w4b58_resolves` goes by the entry's source.
+3. `w4b48.casting` is now also set in `Game::resolve`, from the start of the target check until `Game::resolving` is set. Nothing in between may
+   return early.
+
+Seen, not fixed: many other places read `def_of(x).cost.mana_value()` directly (Abrupt Decay's "mana value 3 or less" in `target_ok`
+among them), which is the full card's for a prototyped permanent. `prototyped` is set only after the permanent has entered, so what looks at
+it as it enters sees the full card.
