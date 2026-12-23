@@ -167586,5 +167586,53 @@
  },
  {
   "token": "merfolk_1_1_white_blue"
+ },
+ {
+  "token": "spirit_2_2_red_white"
+ },
+ {
+  "token": "illusion_3_3_artifact"
+ },
+ {
+  "token": "stone_boulder"
+ },
+ {
+  "token": "wall_0_4_defender"
+ },
+ {
+  "token": "moloid"
+ },
+ {
+  "token": "redwing"
+ },
+ {
+  "token": "lotus"
+ },
+ {
+  "token": "zabu"
+ },
+ {
+  "token": "hero_3_2_white_vigilance"
+ },
+ {
+  "token": "romulan_2_2_black"
+ },
+ {
+  "token": "worm_2_2_red_green_cant_block"
+ },
+ {
+  "token": "the_void"
+ },
+ {
+  "token": "inkling_1_1_white_black_flying"
+ },
+ {
+  "token": "elemental_3_3_blue_red_flying"
+ },
+ {
+  "token": "mutavault"
+ },
+ {
+  "token": "goblin_1_1_black_red"
  }
 ]
