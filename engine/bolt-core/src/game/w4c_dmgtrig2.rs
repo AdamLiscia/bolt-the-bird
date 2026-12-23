@@ -129,6 +129,14 @@ pub struct W4cDmgtrig2State {
 /// (1 << 31) + 1 attack2. Several of them count up from theirs.
 const REBUKE_TRIGGER: usize = 1 << 31;
 
+/// Whether trigger `n` is one no definition lists, whose ability is in `Game::trigger_snapshots`: it
+/// stays when a copied, melded or transformed source that leaves is its own card again (`move_to`). Such
+/// a number exists only in games with the piece on. Other places that read `triggers[n]` see only
+/// triggers their own `fire` has just added.
+pub(super) fn unlisted(n: usize) -> bool {
+    n == REBUKE_TRIGGER
+}
+
 fn is_red(m: &ManaSource) -> bool {
     *m == ManaSource::of(&[crate::Color::Red])
 }
