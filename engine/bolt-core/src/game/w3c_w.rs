@@ -136,15 +136,15 @@ impl Game {
             *budget = budget.saturating_sub(1);
             return payable(taps);
         }
-        for i in 0..pool.len() {
+        for (i, e) in pool.iter().enumerate() {
             if *budget == 0 || pool[i..].iter().map(|e| e.1).sum::<i32>() < need {
                 return false;
             }
-            if i > 0 && pool[i].0 == pool[i - 1].0 {
+            if i > 0 && e.0 == pool[i - 1].0 {
                 continue; // the same as the one just tried
             }
-            taps.push(pool[i].2);
-            let found = Game::w3cw_search(&pool[i + 1..], need - pool[i].1, taps, budget, payable);
+            taps.push(e.2);
+            let found = Game::w3cw_search(&pool[i + 1..], need - e.1, taps, budget, payable);
             taps.pop();
             if found {
                 return true;

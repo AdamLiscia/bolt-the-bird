@@ -258,7 +258,7 @@ fn every_w3_c_w_card_is_supported() {
 #[test]
 fn cards_without_teamwork_are_unchanged() {
     let set = set("CMD").unwrap();
-    for d in &set.defs {
+    for d in set.defs.iter() {
         let lane =
             bolt_cards::scripts::W3_C_W_SCRIPTED.contains(&d.name.as_str()) && d.name != "Agent Maria Hill";
         assert_eq!(d.zones.w3c_w_teamwork > 0, lane, "{}", d.name);

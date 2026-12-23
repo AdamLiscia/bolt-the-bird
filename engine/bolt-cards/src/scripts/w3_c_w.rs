@@ -47,7 +47,7 @@ pub fn script(name: &str) -> Option<Script> {
             |d, _| {
                 let one = Effect::LookAtTop {
                     n: 8,
-                    pick: Pick::Creature,
+                    pick: Pick::CreatureManaValueAtMost(u32::MAX), // any creature card
                     chosen_to: LookTo::Battlefield,
                     rest_to: LookRest::Graveyard,
                 };
