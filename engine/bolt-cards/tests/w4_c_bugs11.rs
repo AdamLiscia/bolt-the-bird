@@ -922,3 +922,285 @@ fn displace_returns_each_creature_to_its_owner() {
         assert_eq!(g.obj(bears).controller, 0, "{n} seats");
     }
 }
+
+// ---- Lane bugs11b: a player leaves while players choose in turn ----
+
+/// One player's part of an effect in which players choose in turn.
+fn round_choice(d: &Decision) -> bool {
+    seat_choice(d)
+        || matches!(
+            d,
+            Decision::ExpropriateVote { .. }
+                | Decision::WildOrFreeVote { .. }
+                | Decision::LpOSilenceOrSnitch { .. }
+                | Decision::LpPbAsk { .. }
+                | Decision::LaneW3cG(_)
+                | Decision::ChooseOpponent { .. }
+                | Decision::ChooseNumber { .. }
+                | Decision::MayPayLife { .. }
+                | Decision::MayDrawGainOne { .. }
+                | Decision::BasicsTappedUpTo { .. }
+                | Decision::ExhumePick { .. }
+        )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Leaves {
+    Never,
+    /// While they are being asked.
+    Asked(usize),
+    /// While the player before them is being asked.
+    Before(usize),
+    /// While the player after them is being asked.
+    After(usize),
+}
+
+/// Settles, `leaves` conceding on the way; who was asked for a choice in turn, and hadn't left by
+/// the time they'd have answered. Nobody may be asked again once another player has been.
+fn round(g: &mut Game, leaves: Leaves) -> Vec<usize> {
+    let mut order: Vec<usize> = Vec::new();
+    let mut left = false;
+    let mut guard = 0;
+    while !g.items.is_empty() || !g.triggered.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 400, "stuck at {:?} {:?}", g.pending, g.decision);
+        if let (Pending::Decide(p), Some(d)) = (&g.pending, &g.decision) {
+            let p = *p;
+            assert!(!g.has_left(p), "player {p} has left: {d:?}");
+            if round_choice(d) {
+                let (at, who) = match leaves {
+                    Leaves::Asked(q) => (q, q),
+                    Leaves::Before(q) => (q - 1, q),
+                    Leaves::After(q) => (q + 1, q),
+                    Leaves::Never => (usize::MAX, 0),
+                };
+                if p == at && !left {
+                    left = true;
+                    g.concede(who);
+                    continue;
+                }
+                if order.last() != Some(&p) {
+                    assert!(!order.contains(&p), "player {p} is asked twice: {order:?}");
+                    order.push(p);
+                }
+            }
+        }
+        // Declining is an answer too, and keeps each round short.
+        let a = one_answer(g, &[Action::No, Action::Amount(0)], &mut Vec::new());
+        act(g, a);
+    }
+    assert!(left || leaves == Leaves::Never, "{leaves:?} never happened");
+    order
+}
+
+/// Four seats, each with three Bears, a Command Tower, and creature cards in hand and graveyard.
+fn stocked() -> Game {
+    let mut g = game_n(4);
+    for p in 0..4 {
+        for _ in 0..3 {
+            put(&mut g, p, "Grizzly Bears");
+        }
+        put(&mut g, p, "Command Tower");
+        hand(&mut g, p, "Grizzly Bears");
+        graveyard(&mut g, p, "Grizzly Bears");
+        graveyard(&mut g, p, "Baleful Strix");
+    }
+    g
+}
+
+fn cast_untargeted(g: &mut Game, name: &str) -> ObjId {
+    let c = hand(g, 0, name);
+    act(g, Action::Cast(c));
+    c
+}
+
+/// Four seats: whoever of players 1 to 3 concedes, and whenever, each of the others still makes
+/// their choice, once, in the same order.
+#[test]
+fn the_others_still_choose_when_a_player_leaves_during_the_round() {
+    for card in [
+        "Promise of Loyalty",
+        "Single Combat",
+        "Deadly Brew",
+        "Innocent Blood",
+        "Accursed Marauder",
+        "Demon's Disciple",
+        "Cataclysmic Gearhulk",
+        "Expropriate",
+        "Selvala's Stampede",
+        "Collective Voyage",
+        "Prisoner's Dilemma",
+        "Travel Through Caradhras",
+        "Show and Tell",
+        "Patriarch's Bidding",
+        "Exhume",
+        "Wave of Vitriol",
+        "Temporal Extortion",
+        "Mob Verdict",
+        "Truth or Consequences",
+        "Wheel of Misfortune",
+        "Tivit, Seller of Secrets",
+    ] {
+        let mut g = stocked();
+        cast_untargeted(&mut g, card);
+        let all = round(&mut g, Leaves::Never);
+        assert!(all.len() >= 3 && all.ends_with(&[1, 2, 3]), "{card}: {all:?}");
+        for q in 1..4 {
+            let mut ways = vec![Leaves::Asked(q)];
+            if all.contains(&(q - 1)) {
+                ways.push(Leaves::Before(q));
+            }
+            if q < 3 {
+                ways.push(Leaves::After(q));
+            }
+            for leaves in ways {
+                let mut g = stocked();
+                cast_untargeted(&mut g, card);
+                let order = round(&mut g, leaves);
+                let mut expected = all.clone();
+                if !matches!(leaves, Leaves::After(_)) {
+                    expected.retain(|&x| x != q);
+                }
+                assert_eq!(order, expected, "{card}, {leaves:?}");
+                assert!(!g.is_over(), "{card}, {leaves:?}");
+                assert!(g.resolving.is_none(), "{card}, {leaves:?}");
+                assert_eq!(g.permanents(q).count(), 0, "{card}, {leaves:?}");
+                assert_eq!(g.pending, Pending::Priority(0), "{card}, {leaves:?}");
+            }
+        }
+    }
+}
+
+/// Kwain's activated ability, and Liege of the Hollows' payments, whose total was counted by the
+/// number of players in the game.
+#[test]
+fn the_others_still_answer_kwain_and_liege_of_the_hollows() {
+    for q in 1..4 {
+        for leaves in [Leaves::Asked(q), Leaves::Before(q)] {
+            let mut g = stocked();
+            let kwain = put(&mut g, 0, "Kwain, Itinerant Meddler");
+            act(&mut g, Action::Activate(kwain, 0));
+            let expected: Vec<usize> = (0..4).filter(|&x| x != q).collect();
+            assert_eq!(round(&mut g, leaves), expected, "Kwain, {leaves:?}");
+        }
+    }
+    for (leaves, expected) in [
+        (Leaves::Asked(1), vec![0, 2, 3]),
+        (Leaves::After(1), vec![0, 1, 2, 3]),
+        (Leaves::After(0), vec![0, 1, 2, 3]),
+        (Leaves::Before(3), vec![0, 1, 2]),
+        (Leaves::Asked(3), vec![0, 1, 2]),
+    ] {
+        let mut g = stocked();
+        let liege = put(&mut g, 0, "Liege of the Hollows");
+        let kill = hand(&mut g, 0, "Murder");
+        act(&mut g, Action::Cast(kill));
+        act(&mut g, Action::Target(obj(liege)));
+        assert_eq!(round(&mut g, leaves), expected, "Liege, {leaves:?}");
+    }
+}
+
+/// The result of the round counts the players still in the game: everyone keeps one creature.
+#[test]
+fn the_round_ends_with_its_effect_when_a_chooser_left() {
+    for card in ["Promise of Loyalty", "Single Combat", "Innocent Blood"] {
+        for q in 1..4 {
+            for leaves in [Leaves::Asked(q), Leaves::Before(q)] {
+                let mut g = stocked();
+                cast_untargeted(&mut g, card);
+                round(&mut g, leaves);
+                let kept = if card == "Innocent Blood" { 2 } else { 1 };
+                for p in (0..4).filter(|&p| p != q) {
+                    assert_eq!(g.creatures(p).count(), kept, "{card}, {leaves:?}, player {p}");
+                }
+            }
+        }
+    }
+}
+
+/// A vote not cast isn't a vote: nothing for the player who left.
+#[test]
+fn a_player_who_left_doesnt_vote() {
+    let mut g = stocked();
+    cast_untargeted(&mut g, "Expropriate");
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::ExpropriateVote { voter: 3, .. })) {
+        guard += 1;
+        assert!(guard < 50);
+        let a = one_answer(&g, &[Action::Yes], &mut Vec::new());
+        act(&mut g, a);
+    }
+    g.concede(3);
+    settle(&mut g, &[]);
+    assert_eq!(g.extra_turns, [0, 0, 0], "three votes for time, not four");
+}
+
+/// "May", asked of a player who leaves, isn't done: Desecration Demon goes on to the next opponent.
+#[test]
+fn desecration_demon_asks_the_next_opponent_when_one_leaves() {
+    for q in 1..4 {
+        let mut g = stocked();
+        put(&mut g, 0, "Desecration Demon");
+        let mut asked: Vec<usize> = Vec::new();
+        let mut guard = 0;
+        while g.step != Step::DeclareAttackers && g.step != Step::Main2 {
+            guard += 1;
+            assert!(guard < 200, "{:?}", g.pending);
+            if let (Pending::Decide(p), Some(Decision::May)) = (&g.pending, &g.decision) {
+                let p = *p;
+                asked.push(p);
+                if p == q {
+                    g.concede(q);
+                    continue;
+                }
+            }
+            let a = one_answer(&g, &[Action::No], &mut Vec::new());
+            act(&mut g, a);
+        }
+        assert_eq!(asked, [1, 2, 3], "player {q} left");
+    }
+}
+
+/// Jinnie Fay's controller leaves while being asked about their tokens: the game goes on (it went
+/// round for ever inside one call).
+#[test]
+fn the_game_goes_on_when_jinnie_fays_controller_leaves() {
+    let mut g = stocked();
+    put(&mut g, 0, "Jinnie Fay, Jetmir's Second");
+    cast_untargeted(&mut g, "Big Score");
+    let mut guard = 0;
+    while !matches!(g.decision, Some(Decision::LpJnTokensInstead { .. })) {
+        guard += 1;
+        assert!(guard < 50);
+        let a = one_answer(&g, &[], &mut Vec::new());
+        act(&mut g, a);
+    }
+    g.concede(0);
+    assert!(!g.is_over());
+    assert_eq!(g.pending, Pending::Priority(1));
+}
+
+/// Item 11: The Mind Stone, harnessed, blinks at your end step under its owner's control.
+#[test]
+fn the_mind_stone_returns_a_permanent_to_its_owner() {
+    for (n, owner) in [(2, 1), (4, 2)] {
+        let mut g = game_n(n);
+        let stone = put(&mut g, 0, "The Mind Stone");
+        let strix = borrowed(&mut g, owner);
+        let cards = g.players[owner].hand.len();
+        let harness = *g
+            .legal_actions()
+            .iter()
+            .find(|a| matches!(a, Action::Activate(id, _) if *id == stone))
+            .expect("harness");
+        act(&mut g, harness);
+        settle(&mut g, &[]);
+        advance(&mut g, |g| {
+            g.step == Step::End && matches!(g.pending, Pending::ChooseTarget(0))
+        });
+        settle(&mut g, &[Action::Target(obj(strix))]);
+        assert_eq!(g.obj(strix).zone, Zone::Battlefield, "{n} seats");
+        assert_eq!(g.obj(strix).controller, owner, "{n} seats");
+        assert_eq!(g.players[owner].hand.len(), cards + 1, "{n} seats");
+    }
+}

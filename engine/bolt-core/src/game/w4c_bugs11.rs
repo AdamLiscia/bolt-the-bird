@@ -10,6 +10,9 @@ pub struct W4cBugs11State {
     /// How many seats "each player in turn" chains have gone to since a player was last asked
     /// something or an effect began (`Game::w4c_bugs11_after`).
     steps: Steps,
+    /// Only in this module's own tests: no chain ever ends.
+    #[cfg(test)]
+    endless: bool,
     /// The turn each player's last turn but this one began, 0 if none (echo).
     pub turn_before: Seats<u32>,
     /// More than two players: each hit of an attacker's combat damage on a player this turn: the
@@ -42,6 +45,10 @@ impl Game {
     /// once every player has had their turn. `start` or `q` may have left the game (CR 800.4j).
     pub(super) fn w4c_bugs11_next(&self, start: PlayerId, q: PlayerId) -> Option<PlayerId> {
         let n = self.next_seat(q);
+        #[cfg(test)]
+        if self.w4c_bugs11.endless {
+            return Some(n);
+        }
         (self.turn_dist(start, n) > self.turn_dist(start, q)).then_some(n)
     }
 
@@ -277,5 +284,86 @@ mod tests {
             assert!(steps < 10);
         }
         assert_eq!(steps, 4);
+    }
+
+    /// `game(4)` with "Each player loses 1 life unless they sacrifice an artifact, a creature, or a
+    /// land." just cast by player 1; each player controls `lands` lands.
+    fn toll(lands: usize) -> Game {
+        let mut g = game(4);
+        let mut defs = (*g.defs).clone();
+        let e = Effect::EachPlayerLosesUnless {
+            life: 1,
+            sacrifice: true,
+        };
+        defs.push(CardDef::spell("Toll", "{0}", true, Ability::new(vec![], vec![e])));
+        g.defs = Arc::new(defs);
+        for p in 0..4 {
+            for _ in 0..lands {
+                g.add_card(p, 0, Zone::Battlefield);
+            }
+        }
+        let c = g.add_card(1, 2, Zone::Hand);
+        while !matches!(g.pending, Pending::Priority(1)) {
+            step(&mut g);
+        }
+        g.apply(Action::Cast(c)).unwrap();
+        assert_eq!(g.items.len(), 1);
+        g
+    }
+
+    fn step(g: &mut Game) {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => g.legal_actions()[0],
+        };
+        g.apply(a).unwrap();
+    }
+
+    fn until(g: &mut Game, done: impl Fn(&Game) -> bool) {
+        let mut guard = 0;
+        while !done(g) {
+            guard += 1;
+            assert!(guard < 1000, "stuck at {:?}", g.pending);
+            step(g);
+        }
+    }
+
+    /// The live build has no debug assertions: there the guard has to end the chain, and the game
+    /// goes on. Only this test's `endless` switch makes a chain that never ends. For the release
+    /// profile, from engine/: `cargo test --release -p bolt-core --lib never_ends`.
+    #[test]
+    #[cfg_attr(debug_assertions, should_panic(expected = "for ever"))]
+    fn the_game_goes_on_after_a_chain_that_never_ends() {
+        let mut g = toll(0); // nobody has anything to sacrifice, so nobody is asked
+        g.w4c_bugs11.endless = true;
+        until(&mut g, |g| g.items.is_empty());
+        g.w4c_bugs11.endless = false;
+        assert!(!g.is_over() && g.resolving.is_none() && g.decision.is_none());
+        assert_eq!(g.pending, Pending::Priority(1));
+        let lost: i32 = (0..4).map(|p| 40 - g.players[p].life).sum();
+        assert_eq!(lost, 5, "once round the table and one more");
+        until(&mut g, |g| g.turn == 6);
+        assert!(!g.is_over());
+    }
+
+    /// A player who loses the game to an effect, not by conceding, while another is choosing.
+    #[test]
+    fn the_others_still_choose_when_a_player_loses_during_the_round() {
+        for gone in [2, 3, 0] {
+            let mut g = toll(2);
+            until(&mut g, |g| g.pending == Pending::Decide(1));
+            g.lose_game_now(gone);
+            let mut asked = Vec::new();
+            while let Pending::Decide(p) = g.pending {
+                asked.push(p);
+                step(&mut g);
+                assert!(asked.len() < 9);
+            }
+            let expected: Vec<PlayerId> = [1, 2, 3, 0].into_iter().filter(|&p| p != gone).collect();
+            assert_eq!(asked, expected, "player {gone} lost");
+            assert_eq!(g.pending, Pending::Priority(1));
+        }
     }
 }
