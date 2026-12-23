@@ -477,3 +477,34 @@ fn blasphemous_act_and_vanquish_the_horde_count_every_seats_creatures() {
         }
     }
 }
+
+// ---- "if a player lost 4 or more life this turn" ----
+
+#[test]
+fn yshtola_sees_the_life_any_seat_lost() {
+    supported("Y'shtola, Night's Blessed");
+    for (n, shocks, gone, draws) in [
+        (2, vec![1, 1], None, 1),
+        (2, vec![0, 1], None, 0),
+        (4, vec![2, 2], None, 1),
+        (4, vec![3, 3], None, 1),
+        (4, vec![2, 3], None, 0), // no one player lost 4
+        (4, vec![3, 3], Some(3), 1),
+    ] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Y'shtola, Night's Blessed");
+        for &q in &shocks {
+            shock_from(&mut g, 0, q);
+        }
+        if let Some(q) = gone {
+            g.concede(q);
+        }
+        let library = g.players[0].library.len();
+        turn_of(&mut g, 4, 1);
+        assert_eq!(
+            library - g.players[0].library.len(),
+            draws,
+            "{n} seats, {shocks:?} shocked, {gone:?} left"
+        );
+    }
+}
