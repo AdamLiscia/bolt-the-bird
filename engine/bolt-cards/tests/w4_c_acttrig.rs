@@ -425,7 +425,7 @@ fn mirkos_finality_counter_is_a_counter_you_put_on_the_creature() {
         if let Some(name) = theirs {
             put(&mut g, 1, name);
         }
-        let goblin = graveyard(&mut g, 0, "Goblin Piledriver");
+        let goblin = graveyard(&mut g, 0, "Goblin Wardriver");
         advance(&mut g, |g| g.step == Step::End);
         run(&mut g, yes_and(vec![Target::Object(goblin), Target::Player(2)]));
         assert_eq!(g.obj(goblin).zone, Zone::Battlefield, "{mine:?}, {theirs:?}");
