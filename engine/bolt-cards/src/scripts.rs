@@ -2018,6 +2018,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     // Push 3 retint (core train): the cards whose shared token printed another colour.
     "bird_1_1_blue_flying", // Alrund's Epiphany, Ravenform: "1/1 blue Bird creature token(s) with flying"
     "insect_1_1_black_flying", // Eumidian Hatchery: "1/1 black Insect creature token with flying"
+    // Cards push 4, lane fill8.
+    "angel_warrior_4_4_white_flying_vigilance", // Firja's Retribution
 ];
 
 /// The definition of the grown token `key` (see [`GROWN_TOKENS`]).
@@ -3283,6 +3285,15 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             Keywords::NONE,
             [false, false, false, true, false],
         )),
+        // Firja's Retribution: "a 4/4 white Angel Warrior creature token with flying and vigilance".
+        "angel_warrior_4_4_white_flying_vigilance" => Some(token(
+            "Angel Warrior",
+            "Angel Warrior",
+            4,
+            4,
+            Keywords::FLYING.with(Keywords::VIGILANCE),
+            [true, false, false, false, false],
+        )),
         // Mortarion: "2/2 black Astartes Warrior creature tokens with menace".
         "astartes_warrior_2_2_black_menace" => Some(token(
             "Astartes Warrior",
@@ -4510,6 +4521,7 @@ pub fn script(name: &str) -> Option<Script> {
         .or_else(|| w3_c_g::script(name))
         .or_else(|| w3_c_h::script(name))
         .or_else(|| w4_c_c2::script(name))
+        .or_else(|| w4_c_fill8::script(name))
 }
 
 // Parallel lanes for plain Tarkir cards (no engine-core changes): each owns its module and test file.
@@ -4979,6 +4991,8 @@ mod w3_c_h;
 pub use w3_c_h::W3_C_H_SCRIPTED;
 mod w4_c_c2;
 pub use w4_c_c2::W4_C_C2_SCRIPTED;
+mod w4_c_fill8;
+pub use w4_c_fill8::W4_C_FILL8_SCRIPTED;
 
 fn script_core(name: &str) -> Option<Script> {
     let s = |lines, build| Some(Script { lines, build });
@@ -8871,6 +8885,7 @@ mod one_script_per_card {
             ("w3_c_g", W3_C_G_SCRIPTED),
             ("w3_c_h", W3_C_H_SCRIPTED),
             ("w4_c_c2", W4_C_C2_SCRIPTED),
+            ("w4_c_fill8", W4_C_FILL8_SCRIPTED),
         ]
     }
 

@@ -2045,6 +2045,8 @@ pub struct ManaExt {
     pub w3c_d: crate::game::w3c_d::W3cDExt,
     /// Push 4 core, lane p2: abilities this card gives to others (game/w4c_p2.rs).
     pub w4c_p2: crate::game::w4c_p2::W4cP2Ext,
+    /// Push 4 core, lane fill8 (game/w4c_fill8.rs).
+    pub w4c_fill8: crate::game::w4c_fill8::W4cFill8Ext,
 }
 
 /// "You may pay [mana], [life] and sacrifice or tap [creatures] rather than pay this spell's mana

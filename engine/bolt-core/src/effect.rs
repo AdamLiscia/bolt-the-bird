@@ -4189,6 +4189,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Push 4 core, lane p2: giving abilities (game/w4c_p2.rs).
     LaneW4cP2(crate::game::w4c_p2::W4cP2Effect),
+    /// Push 4 core, lane fill8 (game/w4c_fill8.rs).
+    LaneW4cFill8(crate::game::w4c_fill8::W4cFill8Effect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

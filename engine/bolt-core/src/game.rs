@@ -187,6 +187,7 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+pub mod w4c_fill8;
 pub mod w4c_p2;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -3580,6 +3581,8 @@ pub struct Game {
     pub w3ch: w3c_h::W3cHState,
     /// Push 4 core, lane p2: given abilities (game/w4c_p2.rs).
     pub w4cp2: w4c_p2::W4cP2State,
+    /// Push 4 core, lane fill8 (game/w4c_fill8.rs).
+    pub fill8: w4c_fill8::W4cFill8State,
     /// Restricted mana not yet spent (game/restricted_mana.rs).
     pub rmana: restricted_mana::RestrictedManaState,
     /// Lane U (The Ur-Dragon): the turn each player last began and last attacked the other
@@ -4132,6 +4135,7 @@ impl Game {
             lppb: lp_pb::LpPbState::default(),
             w3ch: w3c_h::W3cHState::default(),
             w4cp2: w4c_p2::W4cP2State::default(),
+            fill8: w4c_fill8::W4cFill8State::default(),
             rmana: restricted_mana::RestrictedManaState::default(),
             lpu: lp_u::LpUState::default(),
             mppd: mp_pd::MpPdState::default(),
@@ -4374,6 +4378,7 @@ impl Game {
         self.w4c2_note_def(def); // game/w4c_c2.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4cp2_note_def(def); // game/w4c_p2.rs
+        self.fill8_note_def(def); // game/w4c_fill8.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8766,6 +8771,9 @@ impl Game {
         }
         if self.w4c2.on && from == Zone::Battlefield {
             self.w4c2_leaving(id); // game/w4c_c2.rs
+        }
+        if self.fill8.on && from == Zone::Battlefield {
+            self.fill8_leaving(id); // game/w4c_fill8.rs
         }
         if from == Zone::Battlefield {
             let p = self.power(id);
@@ -13339,6 +13347,9 @@ impl Game {
                 cost = add_costs(&cost, &k);
             }
         }
+        if self.fill8.on {
+            cost = self.fill8_with_replicate(c, cost); // game/w4c_fill8.rs
+        }
         // Caustic Exhale: "behold a Dragon or pay {1}": not beheld, pay it.
         if let (Behold::OrPay(extra), false) = (def.behold, mode.kicked) {
             cost = add_costs(&cost, &extra);
@@ -17825,6 +17836,9 @@ impl Game {
         if self.w3cf.on && self.w3cf_cant_block(blocker, attacker) {
             return false; // Legion Loyalist, Security Bypass (game/w3c_f.rs)
         }
+        if self.fill8.on && self.fill8_no_blocks() {
+            return false; // Aragorn, King of Gondor (game/w4c_fill8.rs)
+        }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
         }
@@ -19954,6 +19968,9 @@ impl Game {
 
     /// Cast, first asking how many cards to delve when delve could pay part of the cost.
     fn cast(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.fill8.on && self.fill8_asks_replicate(p, card, mode, false) {
+            return; // how often replicate is paid (game/w4c_fill8.rs)
+        }
         if self.grpc.on && self.grpc11_offer(p, card, mode) {
             return; // Commandeer, Firestorm (game/gr_pc11.rs)
         }
@@ -20176,6 +20193,9 @@ impl Game {
     }
 
     fn cast_now(&mut self, p: PlayerId, card: ObjId, mode: CastMode) {
+        if self.fill8.on && self.fill8_asks_replicate(p, card, mode, true) {
+            return; // how often replicate is paid (game/w4c_fill8.rs)
+        }
         if self.grpc.on && self.obj(card).zone == Zone::Exile {
             self.grpc11_played(p, card); // Apple of Eden (game/gr_pc11.rs)
         }
@@ -20958,6 +20978,9 @@ impl Game {
         }
         if self.w3cf.on {
             self.w3cf_cast(&item); // squad, demonstrate (game/w3c_f.rs)
+        }
+        if self.fill8.on {
+            self.fill8_spell_cast(&item); // replicate (game/w4c_fill8.rs)
         }
         self.ward_check(&item);
         self.lpt_heroic(&item); // Hero of Iroas (lane T)
@@ -24890,6 +24913,9 @@ impl Game {
         }
         if let Decision::W3cE { cost: true, .. } = d {
             return self.w3ce_cost_picked(p, a); // game/w3c_e.rs
+        }
+        if self.fill8.on && self.fill8_replicate_answered(p, &d, a) {
+            return; // game/w4c_fill8.rs
         }
         if let (Decision::ChooseKickCount { card, mode, .. }, Action::Amount(k)) = (&d, a) {
             // Comet Storm: kicked `k` times, remembered for this cast of the card.
@@ -35764,6 +35790,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cP2(e) => self.w4cp2_effect(item, legal, e),
+            Effect::LaneW4cFill8(e) => self.fill8_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

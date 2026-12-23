@@ -1277,6 +1277,27 @@ impl Game {
     }
 }
 
+impl Game {
+    /// The spell `card` that `p` is casting has a "when you cast this spell" ability for each of these
+    /// effects (lane fill8's replicate), before `Game::finish_cast` looks for them.
+    pub(super) fn w4cp2_give_spell_cast_triggers(&mut self, p: PlayerId, card: ObjId, effects: Vec<Effect>) {
+        self.w4cp2.clock += 1;
+        for e in effects {
+            self.w4cp2.given.push(Given {
+                id: card,
+                zone: Zone::Stack,
+                zcc: self.obj(card).zcc,
+                gives: W4cP2Gives::trigger(When::CastThisSpell, Vec::new(), vec![e]),
+                until: W4cP2Until::EndOfTurn,
+                by: p,
+                turn: self.turn,
+                time: self.w4cp2.clock,
+            });
+        }
+        self.w4cp2_refresh();
+    }
+}
+
 /// Makes the live slots exactly `want`: an ability it already has keeps its slot, one it had here
 /// before takes it up again (`same_place`), a new one goes at the end. Whether anything changed.
 fn fill(slots: &mut Vec<Slot>, want: Vec<Arc<W4cP2Gives>>, same_place: bool) -> bool {
