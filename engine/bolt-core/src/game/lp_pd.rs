@@ -1301,6 +1301,9 @@ impl Game {
         if self.obj(x).zone != Zone::Battlefield || self.obj(x).controller == q || self.has_left(q) {
             return false;
         }
+        if self.w4cl.on {
+            self.w4c_control_given(x, q); // game/w4c_control.rs
+        }
         // CR 613.7: the newest control effect wins; an older one ending later mustn't undo it.
         self.control_until_eot.retain(|e| e.0 != x);
         self.control_while.retain(|e| e.0 != x);
@@ -1633,6 +1636,7 @@ impl Game {
         let creature_here = !on_stack && ty.creature;
         match f.lp_pd_check {
             C::None | C::OrBattle => true,
+            C::W4cControl(k) => self.w4c_control_target_ok(k, x), // game/w4c_control.rs
             C::NonOutlaw => none_of(&["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"]),
             C::NotAngelDemonDevilDragon => none_of(&["Angel", "Demon", "Devil", "Dragon"]),
             C::NotVampireWerewolfZombie => none_of(&["Vampire", "Werewolf", "Zombie"]),

@@ -830,6 +830,9 @@ impl Game {
             if o.zcc != zcc || o.zone != Zone::Battlefield || o.controller == p {
                 continue;
             }
+            if self.w4cl.on && self.w4c_control_aura_counted(a, id) {
+                continue; // a newer effect has it (game/w4c_control.rs)
+            }
             let entry = (id, zcc, a, self.obj(a).zcc, p, o.controller);
             self.control_while.push(entry);
             let turn = self.turn;

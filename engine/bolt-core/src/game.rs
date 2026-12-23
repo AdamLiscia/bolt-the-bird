@@ -165,6 +165,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane control: changing control, and what a stolen permanent becomes or may not do.
+pub mod w4c_control;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -2605,6 +2607,8 @@ pub enum LpPbWhy {
     /// pool-grow round 13 (game/grow13.rs): `Pick` one of the cards on offer, `No` to stop, or
     /// `Mode(i)` of the options (a creature type, an amount of life); `G13State::pick`.
     G13Pick,
+    /// Push 4 core lane control's questions, one value each (game/w4c_control.rs).
+    W4cControlPick(w4c_control::W4cControlAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3546,6 +3550,8 @@ pub struct Game {
     pub mpmb: mp_mb::MpMbState,
     /// Lane BX: Opposition Agent's control of a search (game/oa.rs).
     pub oa: oa::OaState,
+    /// Push 4 core lane control's effects and state: game/w4c_control.rs.
+    pub w4cl: w4c_control::W4cControlState,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4049,6 +4055,7 @@ impl Game {
             mppc: mp_pc::MpPcState::default(),
             mpmb: mp_mb::MpMbState::default(),
             oa: oa::OaState::default(),
+            w4cl: w4c_control::W4cControlState::default(),
         }
     }
 
@@ -4249,6 +4256,7 @@ impl Game {
         self.grpc_note_def(def); // game/gr_pc.rs
         self.grpd_note_def(def); // game/gr_pd.rs
         self.prepare.on |= self.defs[def].prepare.card; // game/prepare.rs
+        self.w4c_control_note_def(def); // game/w4c_control.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4549,6 +4557,9 @@ impl Game {
         }
         if self.station_is_creature(id) {
             t.creature = true; // Station: an artifact creature at N+ (game/d3.rs)
+        }
+        if self.w4cl.on && self.w4c_control_living_metal(id) {
+            t.creature = true; // living metal (game/w4c_control.rs)
         }
         if !self.lppa.impending.is_empty() && self.lppa_impending_now(id) {
             t.creature = false; // impending (CR 702.176a; game/lp_pa.rs)
@@ -7609,6 +7620,9 @@ impl Game {
     fn unsacrificeable(&self, id: ObjId) -> bool {
         if self.lppd_unsacrificeable(id) {
             return true; // Hithlain Rope (game/lp_pd.rs)
+        }
+        if self.w4cl.on && self.w4c_control_unsacrificeable(id) {
+            return true; // Slicer, Assault Suit (game/w4c_control.rs)
         }
         let p = self.obj(id).controller;
         self.step == Step::End
@@ -11746,6 +11760,9 @@ impl Game {
             if cant_cast {
                 continue; // Voice of Victory
             }
+            if self.w4cl.on && !from_graveyard && self.w4c_control_convert_castable(p, c, sorcery_timing) {
+                v.push(Action::CastModal(c, 1)); // More Than Meets the Eye (game/w4c_control.rs)
+            }
             if !def.types.creature && self.g9_cant_cast_noncreature(p) {
                 continue; // Nikya of the Old Ways (game/grow9.rs)
             }
@@ -12968,6 +12985,8 @@ impl Game {
             f.with_x(mode.x) // foretold: its foretell cost
         } else if let Some(f) = self.lpdk_disturb_cost(c) {
             f.with_x(mode.x) // cast with disturb (CR 702.146a; game/lp_dk.rs)
+        } else if let Some(f) = self.w4c_control_converted_cost(c) {
+            f.with_x(mode.x) // More Than Meets the Eye (CR 702.162a; game/w4c_control.rs)
         } else if let Some(f) = self.lpdk_granted_foretell_cost(c, mode.x) {
             f // foretold with Dream Devourer's granted foretell (game/lp_dk.rs)
         } else {
@@ -14090,6 +14109,9 @@ impl Game {
                 self.fire_source(id, When::TappedForMana);
                 self.fire_opponent_taps_artifact_for_mana(id);
             }
+            if first_unit && self.w4cl.on {
+                self.w4c_control_tapped_for_mana(p, id); // Rainbow Vale (game/w4c_control.rs)
+            }
             if self.def_of(id).mana_taps_creature {
                 if let Some(c) = self.relic_partner(p, exclude) {
                     self.become_tapped(c);
@@ -14374,6 +14396,9 @@ impl Game {
             self.become_tapped(id);
         }
         self.land_tapped_for_mana(p, id);
+        if self.w4cl.on {
+            self.w4c_control_tapped_for_mana(p, id); // Rainbow Vale (game/w4c_control.rs)
+        }
         // Forbidden Orchard: a triggered ability, put on the stack as you keep priority.
         self.fire_source(id, When::TappedForMana);
         self.fire_opponent_taps_artifact_for_mana(id);
@@ -17150,6 +17175,7 @@ impl Game {
                 && self.t8_descend_ok(id) // The Ancient One
                 && self.lppc_fights_ok(id) // Lupine Prototype, Relic Golem (game/lp_pc.rs)
                 && !self.lps_cant_attack_or_block(id) // Heliod's Punishment (game/lp_s.rs)
+                && !(self.w4cl.on && self.w4c_control_cant_fight(id)) // game/w4c_control.rs
                 && !self.lpg_creatures_cant_attack(p) // Glacial Chasm (game/lp_g.rs)
                 && self.lppb.g5.no_attacks_turn != self.turn // Orim's Chant (game/grow5.rs)
                 // Promise of Loyalty: a creature with a vow counter can't attack the player it vowed to.
@@ -17387,6 +17413,9 @@ impl Game {
         }
         if self.lps_cant_attack_or_block(blocker) {
             return false; // Heliod's Punishment (game/lp_s.rs)
+        }
+        if self.w4cl.on && self.w4c_control_cant_fight(blocker) {
+            return false; // Opportunistic Dragon (game/w4c_control.rs)
         }
         if self.held_from_blocking(blocker) {
             return false; // There and Back Again
@@ -18604,6 +18633,9 @@ impl Game {
                         ..CastMode::default()
                     },
                 )
+            }
+            (Pending::Priority(p), Action::CastModal(c, 1)) if self.w4c_control_casts_converted(c) => {
+                self.w4c_control_cast_converted(p, c) // game/w4c_control.rs
             }
             (Pending::Priority(p), Action::CastModal(c, 1)) if self.casts_back_face(c) => {
                 self.obj_mut(c).transformed = true; // cast as its back face (CR 712.11b)
@@ -35090,6 +35122,7 @@ impl Game {
             Effect::MyriadCopies => self.myriad_copies(item),
             Effect::MpPb(e) => self.mppb_effect(item, legal, e),
             Effect::LaneLpPb(e) => self.lppb_effect(item, legal, e),
+            Effect::LaneW4cControl(e) => self.w4c_control_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -38966,6 +38999,7 @@ impl Game {
                 .any(|c| c != source && self.power(c) >= *n),
             Some(Condition::CreatureDiedThisTurn) => self.creature_died_this_turn,
             Some(Condition::Always) => true,
+            Some(Condition::W4cControl(c)) => self.w4c_control_if(*c, controller),
             Some(Condition::OpponentLostLifeThisTurn) => {
                 self.opponents(controller).any(|q| self.life_lost_this_turn[q])
             }
@@ -40104,6 +40138,9 @@ impl Game {
         if !kept.is_empty() && step != Step::Cleanup {
             self.g9_mana_restore(kept); // "until end of turn" ends in the cleanup step (CR 514.2)
         }
+        if self.w4cl.on {
+            self.w4c_control_step(step); // delayed triggers (game/w4c_control.rs)
+        }
         let a = self.active;
         match step {
             Step::PreGame => unreachable!("the game never returns to pre-game"),
@@ -40749,6 +40786,9 @@ impl Game {
                 o.since_turn = turn;
             }
         }
+        if self.w4cl.on {
+            self.w4c_control_turn_ends(); // game/w4c_control.rs
+        }
         self.combat_damage_prevented.clear();
         self.combat_damage_by_prevented.clear();
         for o in &mut self.objects {
@@ -41034,6 +41074,9 @@ impl Game {
         self.lpcl_combat_damage(events_before);
         // Sosuke, Son of Seshiro (game/lp_pb.rs).
         self.lppb_combat_damage(events_before);
+        if self.w4cl.on {
+            self.w4c_control_combat_damage(events_before); // Admiral Beckett Brass (game/w4c_control.rs)
+        }
         if !self.lppa.combat_damage_draws.is_empty() {
             self.lppa_combat_damage_draws(events_before); // Tamiyo, Field Researcher (game/lp_pa.rs)
         }
@@ -42102,6 +42145,9 @@ impl Game {
         }
         loop {
             self.work();
+            if self.w4cl.on {
+                self.w4c_control_watch(); // game/w4c_control.rs
+            }
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
                 self.runaway("board too large: over MAX_PERMANENTS permanents");
@@ -42209,6 +42255,7 @@ impl Game {
                     // creature (CR 301.5c).
                     let fits = match self.def_of(id).spell.as_ref().and_then(|s| s.targets.first()) {
                         _ if self.def_of(id).reanimating_aura => ty.creature,
+                        Some(_) if self.def_of(id).mana_ext.w4c_control.enchants_permanent => true, // Confiscate
                         Some(f) if f.with_another_aura && self.auras_attached_except(t, Some(id)) == 0 => {
                             false
                         }

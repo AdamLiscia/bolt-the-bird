@@ -304,6 +304,9 @@ impl Game {
     fn remove_left_players(&mut self, who: &[PlayerId]) {
         let gone = |q: PlayerId| who.contains(&q);
         let turn = self.turn;
+        if self.w4cl.on {
+            self.w4c_control_players_left(who); // game/w4c_control.rs
+        }
         // Control effects end: others' permanents go back to their owners.
         for x in self.battlefield.clone() {
             let o = self.obj(x);

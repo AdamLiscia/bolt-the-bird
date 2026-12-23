@@ -363,6 +363,8 @@ pub enum LpPdCheck {
     /// "creature that has an activated ability with {T} in its cost" (Magewright's Stone): its
     /// printed activated abilities, mana abilities included.
     HasTapActivatedAbility,
+    /// Push 4 core lane control's (game/w4c_control.rs).
+    W4cControl(crate::game::w4c_control::W4cControlCheck),
 }
 
 impl Filter {
@@ -4142,6 +4144,8 @@ pub enum Effect {
         n: u8,
         use_: RestrictedManaUse,
     },
+    /// Push 4 core lane control's effects (changing control): game/w4c_control.rs.
+    LaneW4cControl(crate::game::w4c_control::W4cControlEffect),
 }
 
 /// What restricted mana may pay for ([`Effect::AddRestrictedMana`], game/restricted_mana.rs).
@@ -5478,6 +5482,8 @@ pub enum Condition {
     /// Pool-grow round 12 (lane PD): you have this many creature cards in your graveyard
     /// (Oversold Cemetery).
     GrPdCreatureCardsInYourGraveyardAtLeast(u8),
+    /// Push 4 core lane control's (game/w4c_control.rs).
+    W4cControl(crate::game::w4c_control::W4cControlIf),
 }
 
 /// A spell's effect or a triggered ability: target slots, then effects in order.
@@ -6496,6 +6502,9 @@ pub enum When {
     /// "Whenever one or more nontoken creatures you control die" (The Skullspore Nexus), batched,
     /// with their total power as `amount`.
     GrPcNontokenCreaturesYouControlDie,
+    /// "Whenever an opponent gains control of a permanent from you" (Zidane, Tantalus Thief), once for
+    /// each (game/w4c_control.rs).
+    W4cControlOpponentGainsFromYou,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.
