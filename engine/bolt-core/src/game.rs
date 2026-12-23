@@ -42395,9 +42395,7 @@ impl Game {
             if dies.is_empty() {
                 return;
             }
-            for id in dies {
-                self.move_to(id, Zone::Graveyard);
-            }
+            self.w4bugs2_die_together(dies);
         }
     }
 

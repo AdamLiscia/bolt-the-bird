@@ -900,31 +900,222 @@ fn a_cloned_mox_diamond_wants_a_land_discarded_too() {
     }
 }
 
+// ---------------------------------------------------------------- 8. dying together
+
+/// Makes every permanent of `all` die at the next check, all at once (state-based actions, CR
+/// 704.3), and resolves the triggers: seat 0's target seat `q`, everyone else's target themselves.
+/// Returns how many triggers with a target each seat put on the stack.
+fn die_together(g: &mut Game, all: &[ObjId], q: usize) -> Vec<usize> {
+    for x in all {
+        g.objects[x.0 as usize].damage = 20;
+    }
+    let c = hand(g, 0, "Opt");
+    act(g, Action::Cast(c));
+    count_targets(g, q)
+}
+
+fn count_targets(g: &mut Game, q: usize) -> Vec<usize> {
+    let mut asked = vec![0; g.n_players()];
+    run(g, |g: &Game| match g.pending {
+        Pending::ChooseTarget(p) => {
+            asked[p] += 1;
+            player(if p == 0 { q } else { p })
+        }
+        _ => first(g),
+    });
+    asked
+}
+
 #[test]
-fn probe_8_blood_artist_sees_everything_that_dies_with_it() {
-    for artist_first in [true, false] {
-        for wrath in [true, false] {
-            let mut g = game2();
+fn a_blood_artist_sees_everything_that_dies_with_it() {
+    supported("Blood Artist");
+    for n in [2, 4] {
+        let q = seat(n);
+        // Where the Artist stands among the three, by age.
+        for at_ in 0..3 {
+            let mut g = multi(n);
             let mut all = Vec::new();
-            if artist_first {
-                all.push(put(&mut g, 0, "Blood Artist"));
+            for (i, p) in [0, q, 0].into_iter().enumerate() {
+                let name = if i == at_ { "Blood Artist" } else { "Grizzly Bears" };
+                let p = if i == at_ { 0 } else { p };
+                all.push(put(&mut g, p, name));
             }
-            all.push(put(&mut g, 0, "Grizzly Bears"));
-            all.push(put(&mut g, 1, "Grizzly Bears"));
-            if !artist_first {
-                all.push(put(&mut g, 0, "Blood Artist"));
+            let asked = die_together(&mut g, &all, q);
+            for &x in &all {
+                assert_eq!(g.obj(x).zone, Zone::Graveyard);
             }
-            if wrath {
-                let w = hand(&mut g, 0, "Wrath of God");
-                cast_with(&mut g, w, want(vec![player(1)]));
-            } else {
-                for x in all {
-                    g.objects[x.0 as usize].damage = 9; // state-based actions, all at once
+            assert_eq!(
+                asked[0], 3,
+                "once for each (CR 603.10a), Artist at {at_}, {n} seats"
+            );
+            assert_eq!((life(&g)[0], life(&g)[q]), (43, 37));
+        }
+    }
+}
+
+#[test]
+fn two_blood_artists_dying_together_see_each_other() {
+    for n in [2, 4] {
+        let q = seat(n);
+        for order in [[0, 1, 2], [2, 0, 1], [1, 2, 0], [0, 2, 1]] {
+            let mut g = multi(n);
+            let mut all = Vec::new();
+            for k in order {
+                all.push(match k {
+                    0 => put(&mut g, 0, "Blood Artist"),
+                    1 => put(&mut g, q, "Blood Artist"),
+                    _ => put(&mut g, q, "Grizzly Bears"),
+                });
+            }
+            let asked = die_together(&mut g, &all, q);
+            assert_eq!((asked[0], asked[q]), (3, 3), "{order:?}, {n} seats");
+            assert_eq!((life(&g)[0], life(&g)[q]), (43, 37));
+        }
+    }
+}
+
+#[test]
+fn a_stolen_blood_artist_works_for_whoever_controlled_it() {
+    for n in [2, 4] {
+        let q = seat(n);
+        for older in [true, false] {
+            let mut g = multi(n);
+            let mut all = Vec::new();
+            if !older {
+                all.push(put(&mut g, q, "Grizzly Bears"));
+            }
+            let artist = put(&mut g, q, "Blood Artist"); // seat q's card
+            g.objects[artist.0 as usize].controller = 0;
+            all.push(artist);
+            if older {
+                all.push(put(&mut g, q, "Grizzly Bears"));
+            }
+            let asked = die_together(&mut g, &all, q);
+            assert_eq!(asked[0], 2, "older {older}: its last controller's (CR 603.3a)");
+            assert_eq!(asked[q], 0);
+            assert_eq!(g.obj(artist).zone, Zone::Graveyard);
+            assert!(g.players[q].graveyard.contains(&artist), "its owner's graveyard");
+        }
+    }
+}
+
+#[test]
+fn tokens_count_and_creatures_that_survive_dont() {
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        let mut all = vec![put(&mut g, 0, "Blood Artist")];
+        for i in 0..4 {
+            all.push(put(&mut g, q, "Grizzly Bears"));
+            let turn = g.turn;
+            let o = &mut g.objects[all[i + 1].0 as usize];
+            match i {
+                0 | 1 => o.copy_token = true,
+                2 => o.granted = Keywords::INDESTRUCTIBLE,
+                _ => o.regen_shields = (turn, 1),
+            }
+        }
+        let asked = die_together(&mut g, &all, q);
+        assert_eq!(asked[0], 3, "itself and two tokens");
+        for i in [3, 4] {
+            assert_eq!(g.obj(all[i]).zone, Zone::Battlefield);
+        }
+        assert_eq!((life(&g)[0], life(&g)[q]), (43, 37));
+    }
+}
+
+#[test]
+fn a_doubler_or_suppressor_dying_too_still_applies() {
+    for n in [2, 4] {
+        let q = seat(n);
+        for (name, times) in [("Teysa Karlov", 6), ("Hushbringer", 0)] {
+            supported(name);
+            for first_in in [true, false] {
+                let mut g = multi(n);
+                let mut all = Vec::new();
+                if first_in {
+                    all.push(put(&mut g, 0, name));
                 }
-                let c = hand(&mut g, 0, "Ornithopter");
-                cast_with(&mut g, c, want(vec![player(1)]));
+                all.push(put(&mut g, 0, "Blood Artist"));
+                all.push(put(&mut g, q, "Grizzly Bears"));
+                if !first_in {
+                    all.push(put(&mut g, 0, name));
+                }
+                let asked = die_together(&mut g, &all, q);
+                assert_eq!(asked[0], times, "{name} first {first_in}, {n} seats");
             }
-            assert_eq!(life(&g), [43, 37], "artist first {artist_first}, wrath {wrath}");
+        }
+    }
+}
+
+#[test]
+fn a_once_each_turn_ability_dying_too_is_doubled_once() {
+    for n in [2, 4] {
+        for doubled in [false, true] {
+            let mut g = multi(n);
+            let all = [
+                put(&mut g, 0, "G'raha Tia"),
+                put(&mut g, 0, "Grizzly Bears"),
+                put(&mut g, 0, "Grizzly Bears"),
+            ];
+            if doubled {
+                put(&mut g, 0, "Teysa Karlov"); // stays
+            }
+            let drawn = g.draws_this_turn[0];
+            die_together(&mut g, &all, seat(n));
+            // One card for Opt, and one for each time G'raha's ability acts.
+            let times = if doubled { 2 } else { 1 };
+            assert_eq!(
+                g.draws_this_turn[0] - drawn,
+                1 + times,
+                "doubled {doubled}, {n} seats"
+            );
+        }
+    }
+}
+
+#[test]
+fn deaths_nothing_dying_looks_at_keep_their_order() {
+    // The Artist stays: its triggers and the graveyard are in the order they always were.
+    for n in [2, 4] {
+        let q = seat(n);
+        let mut g = multi(n);
+        put(&mut g, 0, "Blood Artist");
+        let all: Vec<ObjId> = ["Elvish Visionary", "Grizzly Bears"]
+            .iter()
+            .map(|x| put(&mut g, q, x))
+            .collect();
+        let asked = die_together(&mut g, &all, q);
+        assert_eq!(asked[0], 2);
+        assert_eq!(g.players[q].graveyard, all);
+    }
+}
+
+/// core_changed, where lane mass and this fix meet: "destroy all" goes through
+/// game/w4c_mass.rs, lethal damage and toughness 0 through the state-based actions.
+#[test]
+fn a_mass_destruction_and_state_based_deaths_count_the_same() {
+    supported("Iridian Maelstrom");
+    supported("Eyeblight Massacre");
+    for n in [2, 4] {
+        let q = seat(n);
+        for spell in ["Iridian Maelstrom", "Eyeblight Massacre"] {
+            for artist_first in [true, false] {
+                let mut g = multi(n);
+                if artist_first {
+                    put(&mut g, 0, "Blood Artist");
+                }
+                put(&mut g, 0, "Grizzly Bears");
+                put(&mut g, q, "Grizzly Bears");
+                if !artist_first {
+                    put(&mut g, 0, "Blood Artist");
+                }
+                let c = hand(&mut g, 0, spell);
+                act(&mut g, Action::Cast(c));
+                let asked = count_targets(&mut g, q);
+                assert_eq!(asked[0], 3, "{spell}, artist first {artist_first}, {n} seats");
+                assert_eq!((life(&g)[0], life(&g)[q]), (43, 37));
+            }
         }
     }
 }

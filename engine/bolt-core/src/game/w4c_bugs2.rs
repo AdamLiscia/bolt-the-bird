@@ -389,4 +389,57 @@ impl Game {
             self.w4bugs2_entering_triggers_again(before, id);
         }
     }
+
+    /// State-based actions put `dies` into their graveyards, all at once (CR 704.3). One after
+    /// another, in this order, is the same unless one that goes earlier matters for a later one:
+    /// it would have seen it die (CR 603.10a), or its static ability still applied. Then they
+    /// leave the way a mass effect's permanents do (`w4cmass_leave`, game/w4c_mass.rs).
+    pub(super) fn w4bugs2_die_together(&mut self, dies: Vec<ObjId>) {
+        let earlier = &dies[..dies.len().saturating_sub(1)];
+        let together = earlier.iter().any(|&x| self.w4cmass_leave_rank(x) > 0).then(|| {
+            let mut g = self.clone();
+            g.w4cmass_leave(dies.clone(), Zone::Graveyard);
+            g
+        });
+        for &id in &dies {
+            self.move_to(id, Zone::Graveyard);
+        }
+        // Where both ways give the same, the order stays as it always was.
+        if let Some(g) = together {
+            if !self.w4bugs2_same_deaths(&g, &dies) {
+                *self = g;
+            }
+        }
+    }
+
+    /// Whether `dies` went to the same places here and in `g`, last seen the same, and caused the
+    /// same triggers, in any order.
+    fn w4bugs2_same_deaths(&self, g: &Game, dies: &[ObjId]) -> bool {
+        let same = |x: &ObjId| {
+            let (a, b) = (self.obj(*x), g.obj(*x));
+            (a.zone, a.last_power, a.last_toughness) == (b.zone, b.last_power, b.last_toughness)
+        };
+        let mut left: Vec<&StackItem> = g.triggered.iter().collect();
+        self.triggered.len() == left.len()
+            && dies.iter().all(same)
+            && self.triggered.iter().all(|t| {
+                let i = left.iter().position(|&u| u == t);
+                i.map(|i| left.swap_remove(i)).is_some()
+            })
+    }
+
+    /// `w4cmass_take_triggers` for `w4bugs2_once_again`: the additional times the abilities of
+    /// `from`, already gone here, trigger in `g`.
+    pub(super) fn w4bugs2_take_doubled(&mut self, g: &Game, from: &[ObjId]) {
+        for e in g.w4bugs2_once_again.iter().filter(|e| from.contains(&e.0)) {
+            let count = |v: &[(ObjId, u32, usize, u32)]| {
+                v.iter().filter(|x| (x.0, x.2, x.3) == (e.0, e.2, e.3)).count()
+            };
+            if count(&self.w4bugs2_once_again) < count(&g.w4bugs2_once_again) {
+                // As `first_trigger_this_turn`: by what the source is now, in the graveyard.
+                let zcc = self.obj(e.0).zcc;
+                self.w4bugs2_once_again.push((e.0, zcc, e.2, e.3));
+            }
+        }
+    }
 }

@@ -475,6 +475,7 @@ impl Game {
             if let Some(mut g) = look_back {
                 g.w4cmass_leave_one(x, to);
                 self.w4cmass_take_triggers(&g, &gone, before);
+                self.w4bugs2_take_doubled(&g, &gone); // "only once each turn", doubled
             }
             // A permanent that isn't the same card any more once it left (a copy, a back face) has
             // no such trigger to put on the stack.
@@ -500,7 +501,7 @@ impl Game {
 
     /// The order a mass move uses: permanents with no abilities that look at others first, then
     /// trigger-holders, then statics and trigger doublers, then what replaces where cards go.
-    fn w4cmass_leave_rank(&self, x: ObjId) -> u8 {
+    pub(super) fn w4cmass_leave_rank(&self, x: ObjId) -> u8 {
         let d = self.def_of(x);
         if d.opponents_cards_exiled_with_void
             || d.opponents_creatures_die_exiled
