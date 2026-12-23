@@ -4215,6 +4215,8 @@ pub enum Effect {
     LaneW3cH(W3cHEffect),
     /// Cards push 4, core lane fromexile (game/w4c_fromexile.rs).
     LaneW4cFromexile(crate::game::w4c_fromexile::W4cFromexileEffect),
+    /// Push 4 core, lane SINGLES: pieces one card each needs (game/w4c_singles.rs).
+    LaneW4cSingles(crate::game::w4c_singles::W4cSinglesEffect),
 }
 
 /// Push 3 core, lane K's effects (game/w3c_k.rs).

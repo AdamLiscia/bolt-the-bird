@@ -2840,7 +2840,6 @@ impl Game {
             return;
         }
         self.obj_mut(c).controller = p;
-        self.obj_mut(c).enters_with_finality = true;
         self.move_to(c, Zone::Battlefield);
         if self.obj(c).zone == Zone::Battlefield {
             self.obj_mut(c).finality = true;
