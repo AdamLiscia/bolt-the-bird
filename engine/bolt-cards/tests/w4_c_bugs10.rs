@@ -1251,3 +1251,53 @@ fn lilianas_ultimate_respects_sigarda() {
         e.check(&g, &who);
     }
 }
+
+#[test]
+fn ball_lightning_taken_with_its_trigger_on_the_stack_stays() {
+    for seats in SEATS {
+        for taken in [false, true] {
+            let q = far(seats);
+            let mut g = multi(seats);
+            let e = ears(&mut g, 0);
+            let ball = put(&mut g, 0, "Ball Lightning");
+            let want = e.want(vec![]);
+            until_trigger(&mut g, ball, &want);
+            if taken {
+                take(&mut g, ball, q);
+            }
+            done_now(&mut g, &want);
+            assert_eq!(gone(&g, ball), !taken, "{seats} seats");
+            e.check(&g, &only_seat(seats, 0, i32::from(!taken)));
+            // Its new controller's own trigger, at the next end step.
+            next_turn(&mut g, &want);
+            next_turn(&mut g, &want);
+            assert!(gone(&g, ball));
+            e.check(&g, &only_seat(seats, if taken { q } else { 0 }, 1));
+        }
+    }
+}
+
+#[test]
+fn a_token_taken_with_its_own_sacrifice_trigger_on_the_stack_stays() {
+    for seats in SEATS {
+        let q = far(seats);
+        let mut g = multi(seats);
+        let e = ears(&mut g, 0);
+        let bear = put(&mut g, 0, "Grizzly Bears");
+        cast(&mut g, "Electroduplicate", vec![aim(bear)]);
+        let copy = *tokens(&g, 0, "Grizzly Bears").last().expect("the copy");
+        let want = e.want(vec![]);
+        until_trigger(&mut g, copy, &want);
+        take(&mut g, copy, q);
+        done_now(&mut g, &want);
+        assert!(!gone(&g, copy), "{seats} seats");
+        e.check(&g, &vec![0; seats]);
+        next_turn(&mut g, &want);
+        next_turn(&mut g, &want);
+        assert!(
+            gone(&g, copy),
+            "its new controller's trigger, at the next end step"
+        );
+        e.check(&g, &only_seat(seats, q, 1));
+    }
+}
