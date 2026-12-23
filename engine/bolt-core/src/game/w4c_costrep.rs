@@ -117,6 +117,9 @@ pub enum W4cCostrepAsk {
     ShuffleOrExile,
     /// `Yes`: the land enters tapped and you get two rad counters.
     EnterTappedRad,
+    /// The land enters tapped by its own choice and "lands you control enter untapped" applies too:
+    /// `Yes` applies that one last (it enters untapped), `No` first (tapped) (CR 616.1).
+    EnterOrder,
 }
 
 /// What a replacement effect does to a life gain.
@@ -152,6 +155,9 @@ pub struct W4cCostrepState {
     then: Option<PlayerId>,
     /// Additional combats (turn, place in `Game::extra_combats`) with no untapping as they begin.
     plain_combats: Vec<(u32, usize)>,
+    /// What the delayed triggers of a token's owner would do to it (`DELAYED_*`), with its zcc: noted
+    /// while its owner controls it, so a token taken from them keeps apart whose trigger it is.
+    owners_delayed: Vec<(ObjId, u32, u8)>,
     /// Every creature type of the cards in the game's card list, once a card counts them.
     types: Option<Arc<Vec<String>>>,
 }
@@ -174,6 +180,12 @@ impl W4cCostrepState {
         turn > 0 && self.blink_turn == turn
     }
 }
+
+/// `Object`'s flags for "at end of combat" / "at the next end step", sacrifice or exile it.
+const DELAYED_SAC_COMBAT: u8 = 1;
+const DELAYED_EXILE_COMBAT: u8 = 2;
+const DELAYED_SAC_END: u8 = 4;
+const DELAYED_EXILE_END: u8 = 8;
 
 /// Subtypes creature cards can have that aren't creature types, besides `NONCREATURE_SUBTYPES`. (The
 /// creature type Time Lord is read as two words: only "Lord" counts.)
@@ -551,9 +563,11 @@ impl Game {
     }
 
     /// A triggered ability `id`'s controller controls is resolving, and can't make them sacrifice or
-    /// exile it.
+    /// exile it. Costs aren't stopped: a spell or ability is paid for with nothing resolving (free
+    /// casts from a trigger too), or, cast during a search, with `cast_return` set.
     pub(super) fn w4c_costrep_stays(&self, id: ObjId) -> bool {
         self.w4cr.saw(W4cCostrepFlags::TOKENS_STAY)
+            && self.cast_return.is_none()
             && self.resolving.as_ref().is_some_and(|r| {
                 r.item.controller == self.obj(id).controller
                     && !matches!(
@@ -573,24 +587,66 @@ impl Game {
         matches!(to, Zone::Exile | Zone::Battlefield) && self.w4c_costrep_stays(id)
     }
 
-    /// The end of combat, or the end step, begins: the delayed triggers that would sacrifice or exile
-    /// tokens then ("at end of combat", myriad's among them) do nothing to these, and are used up. The
-    /// player who created a token (its owner) controls its delayed trigger.
+    fn w4c_costrep_delayed(&self, id: ObjId) -> u8 {
+        let o = self.obj(id);
+        let bit = |on: bool, b: u8| if on { b } else { 0 };
+        bit(o.sacrifice_end_combat, DELAYED_SAC_COMBAT)
+            | bit(o.exile_end_combat, DELAYED_EXILE_COMBAT)
+            | bit(o.sacrifice_at_end, DELAYED_SAC_END)
+            | bit(o.exile_at_end, DELAYED_EXILE_END)
+    }
+
+    /// Before state-based actions, so after each thing that resolves: whose delayed triggers tokens
+    /// wait for. One set while the token's owner controls it is the owner's (they created it).
+    pub(super) fn w4c_costrep_note_delayed(&mut self) {
+        let mut v = Vec::new();
+        for &x in &self.battlefield {
+            if !self.is_token(x) {
+                continue;
+            }
+            let o = self.obj(x);
+            let bits = if o.owner == o.controller {
+                self.w4c_costrep_delayed(x)
+            } else {
+                self.w4c_costrep_owners_delayed(x)
+            };
+            if bits != 0 {
+                v.push((x, o.zcc, bits));
+            }
+        }
+        self.w4cr.owners_delayed = v;
+    }
+
+    fn w4c_costrep_owners_delayed(&self, id: ObjId) -> u8 {
+        let zcc = self.obj(id).zcc;
+        let e = self.w4cr.owners_delayed.iter().find(|e| e.0 == id && e.1 == zcc);
+        e.map_or(0, |e| e.2)
+    }
+
+    /// The end of combat, or the end step, begins: your delayed triggers that would sacrifice or exile
+    /// creature tokens you control then (myriad's among them) do nothing to these, whoever owns them,
+    /// and are used up. A token taken from an opponent still answers to that opponent's trigger.
     pub(super) fn w4c_costrep_keep_tokens(&mut self, end_of_combat: bool) {
         if !self.w4cr.saw(W4cCostrepFlags::TOKENS_STAY) {
             return;
         }
         for x in self.battlefield.clone() {
-            if self.obj(x).owner != self.obj(x).controller || !self.w4c_costrep_masters_token(x) {
+            if !self.w4c_costrep_masters_token(x) {
                 continue;
             }
+            let o = self.obj(x);
+            let theirs = if o.owner == o.controller {
+                0
+            } else {
+                self.w4c_costrep_owners_delayed(x)
+            };
             let o = self.obj_mut(x);
             if end_of_combat {
-                o.sacrifice_end_combat = false;
-                o.exile_end_combat = false;
+                o.sacrifice_end_combat &= theirs & DELAYED_SAC_COMBAT != 0;
+                o.exile_end_combat &= theirs & DELAYED_EXILE_COMBAT != 0;
             } else {
-                o.sacrifice_at_end = false;
-                o.exile_at_end = false;
+                o.sacrifice_at_end &= theirs & DELAYED_SAC_END != 0;
+                o.exile_at_end &= theirs & DELAYED_EXILE_END != 0;
             }
         }
     }
@@ -628,6 +684,8 @@ impl Game {
 
     // ---- "You may have this land enter tapped" ----
 
+    /// The question is asked as shock lands' is, but sooner: before the next effect, state-based actions
+    /// and `flush_graveyard_leaves`, which is what sees whether a permanent entered tapped.
     pub(super) fn w4c_costrep_entered(&mut self, id: ObjId) {
         let f = W4cCostrepFlags::MAY_ENTER_TAPPED_RAD;
         if self.def_of(id).lp_pb.w4c_costrep.has(f) {
@@ -732,8 +790,17 @@ impl Game {
                     let r = &mut self.t8.rad[p];
                     r.0 += 2;
                     r.1 = Some((source, 0));
+                    // Horizon Explorer, Spelunking: which of the two applies last is its controller's.
+                    let untaps = self.permanents(p).any(|x| {
+                        self.def_of(x).mana_ext.your_lands_enter_untapped && !self.lost_abilities(x)
+                    });
+                    if untaps {
+                        self.w4c_costrep_put_question(p, source, W4cCostrepAsk::EnterOrder);
+                        return;
+                    }
                 }
             }
+            (W4cCostrepAsk::EnterOrder, Action::Yes) => self.obj_mut(source).tapped = false,
             _ => {}
         }
         if self.resolving.is_some() {

@@ -812,6 +812,77 @@ fn mariposa_military_base_offers_rad_counters_for_entering_tapped() {
     }
 }
 
+/// "As this enters" choices are made before anything sees it enter (CR 614.12): Amulet of Vigor
+/// ("whenever a permanent you control enters tapped, untap it") triggers for a tapped Base only,
+/// played or put onto the battlefield, for seat 2 at four seats too.
+#[test]
+fn mariposa_is_seen_entering_tapped_or_untapped() {
+    for (n, seat, yes, played) in [
+        (2, 0, true, true),
+        (2, 0, false, true),
+        (2, 0, true, false),
+        (2, 0, false, false),
+        (4, 2, true, true),
+        (4, 2, false, true),
+    ] {
+        let mut g = multi(n);
+        if seat != 0 {
+            turn_of(&mut g, seat);
+        }
+        put(&mut g, seat, "Amulet of Vigor");
+        let atlas = put(&mut g, seat, "Walking Atlas"); // {T}: put a land card from your hand
+        let base = hand(&mut g, seat, "Mariposa Military Base");
+        if played {
+            act(&mut g, Action::PlayLand(base));
+        } else {
+            act(&mut g, Action::Activate(atlas, 0));
+            let mut guard = 0;
+            while why(&g).is_none() {
+                guard += 1;
+                assert!(guard < 50, "stuck at {:?} {:?}", g.pending, g.decision);
+                let a = if can(&g, Action::Pick(base)) {
+                    Action::Pick(base)
+                } else if matches!(g.pending, Pending::Priority(_)) {
+                    Action::PassPriority
+                } else {
+                    yes_or_first(&g)
+                };
+                act(&mut g, a);
+            }
+        }
+        assert_eq!(why(&g), Some(W4cCostrepAsk::EnterTappedRad));
+        assert_eq!(g.pending, Pending::Decide(seat));
+        assert!(g.items.is_empty() && g.triggered.is_empty(), "nothing saw it yet");
+        act(&mut g, if yes { Action::Yes } else { Action::No });
+        assert_eq!(g.obj(base).tapped, yes);
+        let saw = !g.items.is_empty() || !g.triggered.is_empty();
+        assert_eq!(saw, yes, "Amulet of Vigor sees it enter tapped");
+        settle(&mut g);
+        assert!(!g.obj(base).tapped);
+        assert_eq!(g.t8.rad[seat].0, if yes { 2 } else { 0 });
+    }
+}
+
+/// "Lands you control enter untapped" (Horizon Explorer) applies to it as well: its controller orders
+/// the two (CR 616.1).
+#[test]
+fn mariposa_and_lands_enter_untapped_ask_the_order() {
+    let mut g = game2();
+    put(&mut g, 0, "Horizon Explorer");
+    let base = hand(&mut g, 0, "Mariposa Military Base");
+    act(&mut g, Action::PlayLand(base));
+    act(&mut g, Action::Yes);
+    assert_eq!(why(&g), Some(W4cCostrepAsk::EnterOrder));
+    assert_eq!(g.pending, Pending::Decide(0));
+    assert_eq!(g.legal_actions(), vec![Action::Yes, Action::No]);
+    for (a, tapped) in [(Action::Yes, false), (Action::No, true)] {
+        let mut h = g.clone();
+        act(&mut h, a);
+        assert_eq!(h.pending, Pending::Priority(0));
+        assert_eq!((h.obj(base).tapped, h.t8.rad[0].0), (tapped, 2));
+    }
+}
+
 /// The two rad counters mill at your next precombat main phase, as any rad counters do.
 #[test]
 fn mariposa_rad_counters_mill() {
@@ -897,6 +968,33 @@ fn new_perspectives_replaces_the_whole_cycling_cost() {
     assert!(!can(&g, Action::Activate(wraith, 0)));
     untap(&mut g, 0);
     assert_eq!(paid(&g, 0, Action::Activate(wraith, 0), &[]), 2);
+}
+
+/// "Certain older cards have variants of cycling, such as basic landcycling or Wizardcycling. New
+/// Perspectives gives these abilities an alternate activation cost as well." (2017-04-18)
+#[test]
+fn new_perspectives_covers_landcycling_and_typecycling() {
+    for (name, cost) in [("Ash Barrens", 1), ("Step Through", 2)] {
+        let mut g = game2();
+        let card = hand(&mut g, 0, name);
+        let n = g
+            .def_of(card)
+            .activated
+            .iter()
+            .position(|a| a.from_hand_discard)
+            .expect("cycling");
+        let a = Action::Activate(card, n);
+        hand_of(&mut g, 0, 7);
+        assert_eq!(paid(&g, 0, a, &[]), cost, "{name}");
+        put(&mut g, 0, "New Perspectives");
+        assert_eq!(paid(&g, 0, a, &[]), 0, "{name}");
+        leave(&mut g, 0, &[]);
+        let mut six = g.clone();
+        hand_of(&mut six, 0, 6);
+        assert!(can(&g, a) && !can(&six, a), "{name}");
+        act(&mut g, a);
+        assert_eq!(zone(&g, card), Zone::Graveyard, "{name} is discarded");
+    }
 }
 
 #[test]
@@ -1112,11 +1210,126 @@ fn the_masters_copies_stay() {
     turn_of(&mut g, 1);
     turn_of(&mut g, 0);
     assert_eq!(named(&g, 0, "The Master, Multiplied").len(), 3);
+    // "If, while you control The Master, Multiplied, you also control a token legendary permanent and
+    // a single nontoken legendary permanent with the same name, the legend rule will not cause you to
+    // put either one into your graveyard." (2024-04-12)
+    assert_eq!(zone(&g, master), Zone::Battlefield);
     // Another card with that name is under the rule with the first (the tokens aren't).
     let other = hand(&mut g, 0, "The Master, Multiplied");
     cast_with(&mut g, other, first);
     assert_eq!(named(&g, 0, "The Master, Multiplied").len(), 3);
     assert_eq!(tokens(&g, 0, "The Master, Multiplied").len(), 2);
+}
+
+/// "Although the tokens enter the battlefield attacking, they were never declared as attackers.
+/// Abilities that trigger whenever a creature attacks won't trigger, including the myriad ability of
+/// the tokens." (2023-10-13) Shared Animosity would make a token that triggered it bigger.
+#[test]
+fn the_masters_copies_arent_declared_as_attackers() {
+    let mut g = multi(4);
+    let master = put(&mut g, 0, "The Master, Multiplied");
+    put(&mut g, 0, "Shared Animosity"); // whenever a creature you control attacks
+    attack(&mut g, &[(master, 1)]);
+    until_yes(&mut g, |g| g.step != Step::DeclareAttackers);
+    let made = tokens(&g, 0, "The Master, Multiplied");
+    assert_eq!(made.len(), 2, "their own myriad didn't trigger");
+    for &t in &made {
+        assert!(g.combat.as_ref().expect("in combat").attackers.contains(&t));
+        assert_eq!(g.power(t), 4, "Shared Animosity didn't trigger for it");
+    }
+}
+
+/// A token you control but don't own (taken from an opponent) is protected from your triggers.
+#[test]
+fn the_master_protects_a_token_you_took() {
+    let mut g = game2();
+    put(&mut g, 0, "The Master, Multiplied");
+    let bears = token(&mut g, 1, "Grizzly Bears");
+    g.objects[bears.0 as usize].controller = 0;
+    assert_eq!((g.obj(bears).owner, g.obj(bears).controller), (1, 0));
+    let fleshbag = hand(&mut g, 0, "Fleshbag Marauder");
+    let mut mine = Vec::new();
+    cast_with(&mut g, fleshbag, |g| {
+        if g.pending == Pending::Decide(0) {
+            mine.extend(g.legal_actions());
+        }
+        first(g)
+    });
+    assert!(!mine.contains(&Action::Pick(bears)), "{mine:?}");
+    assert_eq!(zone(&g, bears), Zone::Battlefield);
+}
+
+/// Delayed triggers on a token you took: yours (made after you took it) does nothing to it and is used
+/// up; its creator's is an opponent's trigger, so it still exiles or sacrifices the token.
+#[test]
+fn the_master_stops_only_your_own_delayed_triggers() {
+    for exile in [true, false] {
+        for theirs in [true, false] {
+            let mut g = game2();
+            put(&mut g, 0, "The Master, Multiplied");
+            let ezz = put(&mut g, 0, "Ezzaroot Channeler");
+            let bears = token(&mut g, 1, "Grizzly Bears");
+            let delay = |g: &mut Game| {
+                let o = &mut g.objects[bears.0 as usize];
+                if exile {
+                    o.exile_at_end = true;
+                } else {
+                    o.sacrifice_at_end = true;
+                }
+            };
+            if theirs {
+                delay(&mut g);
+            }
+            act(&mut g, Action::Activate(ezz, 0)); // something resolves
+            settle(&mut g);
+            g.objects[bears.0 as usize].controller = 0;
+            if !theirs {
+                delay(&mut g);
+            }
+            let turn = g.turn;
+            until(&mut g, |g| g.turn > turn);
+            assert_eq!(
+                zone(&g, bears) == Zone::Battlefield,
+                !theirs,
+                "exile {exile}, theirs {theirs}"
+            );
+            if !theirs {
+                turn_of(&mut g, 0);
+                turn_of(&mut g, 1);
+                assert_eq!(zone(&g, bears), Zone::Battlefield, "used up");
+            }
+        }
+    }
+}
+
+/// Costs aren't stopped: a token can be sacrificed to cast a spell with your own trigger on the stack,
+/// and to cast one your own trigger lets you cast (Oskar).
+#[test]
+fn the_masters_tokens_can_pay_costs() {
+    let mut g = game2();
+    put(&mut g, 0, "The Master, Multiplied");
+    let bears = token(&mut g, 0, "Grizzly Bears");
+    let rites = hand(&mut g, 0, "Village Rites"); // additional cost: sacrifice a creature
+    let mut h = g.clone();
+    let fleshbag = hand(&mut g, 0, "Fleshbag Marauder");
+    let pay = Action::CastWith(rites, bears);
+    act(&mut g, Action::Cast(fleshbag));
+    until(&mut g, |g| {
+        zone(g, fleshbag) == Zone::Battlefield && !g.items.is_empty() && g.pending == Pending::Priority(0)
+    });
+    assert!(can(&g, pay));
+    act(&mut g, pay);
+    assert_ne!(zone(&g, bears), Zone::Battlefield);
+    // Cast in the window Oskar's trigger opens.
+    put(&mut h, 0, "Oskar, Rubbish Reclaimer");
+    let looter = put(&mut h, 0, "Merfolk Looter");
+    act(&mut h, Action::Activate(looter, 0));
+    until(&mut h, |g| can(g, Action::Discard(rites)));
+    act(&mut h, Action::Discard(rites));
+    until(&mut h, |g| matches!(g.pending, Pending::FreeCast(_)));
+    assert!(can(&h, pay), "{:?}", h.legal_actions());
+    act(&mut h, pay);
+    assert_ne!(zone(&h, bears), Zone::Battlefield);
 }
 
 /// `until`, answering yes where that's offered.
@@ -1315,6 +1528,12 @@ fn without_the_lanes_cards_nothing_changes() {
     act(&mut g, Action::Discard(bolt));
     settle(&mut g);
     assert!(!can(&g, Action::Cast(bolt)));
+    put(&mut g, 0, "Captain Kathryn Janeway"); // each creature you control explores as it enters
+    let top = on_top(&mut g, 0, "Serra Angel");
+    let explorer = hand(&mut g, 0, "Grizzly Bears");
+    cast_with(&mut g, explorer, no_or_first);
+    assert_eq!(g.obj(explorer).counters, 1, "it explores once");
+    assert_eq!(g.players[0].library.last(), Some(&top));
     assert_eq!(g.w4cr.seen, bolt_core::W4cCostrepFlags::default());
 }
 

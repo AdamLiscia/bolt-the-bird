@@ -42743,6 +42743,9 @@ impl Game {
 
     /// CR 704: repeat until none apply.
     fn state_based_actions(&mut self) {
+        if self.w4cr.saw(w4c_costrep::W4cCostrepFlags::TOKENS_STAY) {
+            self.w4c_costrep_note_delayed(); // The Master, Multiplied (game/w4c_costrep.rs)
+        }
         if self.w4cr.gain_waiting() {
             return; // lifelink's life comes first, before the next priority (game/w4c_costrep.rs)
         }
