@@ -1001,3 +1001,69 @@ fn squad_commander_needs_the_full_party_twice() {
     settle(&mut g);
     assert_eq!(g.power(squad), 3);
 }
+
+/// Seat 0's Ultron attacks seat 2 with `card` to discard; `pays` for the Robot or not. (Hand sizes,
+/// the Robots made, how often seat 0 was asked to pay.)
+fn ultron_attacks(card: &str, pays: bool) -> (Game, ObjId, usize) {
+    let mut g = multi(4);
+    let ultron = put(&mut g, 0, "Ultron, Unlimited");
+    let junk = hand(&mut g, 0, card);
+    let mut asks = 0;
+    attack(&mut g, &[(ultron, 2)], |g| {
+        let l = g.legal_actions();
+        let yes = if pays { Action::Yes } else { Action::No };
+        if l.contains(&Action::Yes) {
+            asks += 1;
+            assert_eq!(g.pending, Pending::Decide(0), "Ultron's controller");
+            return yes;
+        }
+        *l.iter()
+            .find(|a| **a == Action::Discard(junk) || **a == Action::Pick(junk))
+            .unwrap_or(&l[0])
+    });
+    assert_eq!(zone(&g, junk), Zone::Graveyard);
+    assert_eq!(hands(&g), [1, 0, 0, 0], "one drawn, one discarded");
+    (g, ultron, asks)
+}
+
+/// CR 701.50a: draw a card, then discard a card; a nonland card puts a +1/+1 counter on it. The card
+/// has no rulings.
+#[test]
+fn ultron_connives_as_he_attacks_and_may_build_a_robot() {
+    let (g, ultron, asks) = ultron_attacks("Grizzly Bears", true);
+    assert_eq!(asks, 1);
+    assert_eq!((g.power(ultron), g.toughness(ultron)), (3, 3));
+    let made = tokens(&g, 0, "Robot Villain");
+    assert_eq!(made.len(), 1);
+    assert_eq!((g.power(made[0]), g.toughness(made[0])), (2, 2));
+    assert!(g.types_of(made[0]).artifact && g.types_of(made[0]).creature);
+    assert!(!g.colors_of(made[0]).iter().any(|&c| c));
+    assert_eq!(tapped_lands(&g, 0), 1, "{{1}}");
+    // Declined: a land discarded gives no counter, and nothing is paid or made.
+    let (g, ultron, asks) = ultron_attacks("Island", false);
+    assert_eq!(asks, 1);
+    assert_eq!(g.power(ultron), 2);
+    assert!(tokens(&g, 0, "Robot Villain").is_empty());
+    assert_eq!(tapped_lands(&g, 0), 0);
+}
+
+#[test]
+fn ultron_sees_every_creature_you_control_connive_and_nobody_elses() {
+    supported("A.I.M. Scientists");
+    let mut g = game_n(4);
+    put(&mut g, 0, "Ultron, Unlimited");
+    cast(&mut g, "A.I.M. Scientists", yes_or_first);
+    assert_eq!(
+        tokens(&g, 0, "Robot Villain").len(),
+        1,
+        "another creature of yours"
+    );
+    // Seat 2's own creature connives: seat 0 gets nothing.
+    turn_of(&mut g, 5, 2);
+    let theirs = hand(&mut g, 2, "A.I.M. Scientists");
+    cast_with(&mut g, theirs, yes_or_first);
+    assert_eq!(zone(&g, theirs), Zone::Battlefield);
+    for p in 0..4 {
+        assert_eq!(tokens(&g, p, "Robot Villain").len(), usize::from(p == 0));
+    }
+}

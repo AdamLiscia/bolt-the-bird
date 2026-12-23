@@ -114,6 +114,19 @@ pub fn script(name: &str) -> Option<Script> {
                 conditional(d, When::BeginCombatYourTurn, full, vec![], vec![pump, grant]);
             },
         ),
+        "Ultron, Unlimited" => s(
+            &[
+                "Whenever Ultron attacks, he connives.",
+                "Whenever a creature you control connives, you may pay {1}. If you do, create a 2/2 colorless Robot Villain artifact creature token.",
+            ],
+            |d, t| {
+                on(d, When::Attacks, vec![], vec![Effect::ConniveSelf]);
+                let pay = Effect::MayPay(ManaCost::parse("{1}").expect("cost"));
+                let robot = t.grown("robot_villain_2_2_artifact");
+                let robot = Effect::CreateToken { who: Who::You, def: robot, n: 1 };
+                on(d, When::W3cFYourCreatureConnives, vec![], vec![pay, robot]);
+            },
+        ),
         _ => None,
     }
 }
@@ -125,4 +138,5 @@ pub const W4_C_NFILL1_SCRIPTED: &[&str] = &[
     "The Pandorica",
     "Jason Bright, Glowing Prophet",
     "Squad Commander",
+    "Ultron, Unlimited",
 ];
