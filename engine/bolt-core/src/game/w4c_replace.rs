@@ -359,7 +359,13 @@ impl Game {
                 let both = [self.w4r_archangel(p), self.w4r_throne(p)];
                 both.into_iter().flatten().map(Action::Pick).collect()
             }
-            W4cReplaceAsk::ReturnOrUnlock => self.w4r2_return_or_unlock(p),
+            W4cReplaceAsk::ReturnOrUnlock => {
+                let mut v = self.w4r2_return_or_unlock(p);
+                if v.is_empty() {
+                    v.push(Action::No); // the only Room left with its owner, who conceded (CR 609.3)
+                }
+                v
+            }
             W4cReplaceAsk::WhoseExile => {
                 let Some(r) = self.w4r.riders.first() else {
                     return Vec::new();
