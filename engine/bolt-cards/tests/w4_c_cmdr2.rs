@@ -1384,6 +1384,306 @@ fn yuma_makes_a_plant_for_each_desert_card_put_into_your_graveyard() {
     }
 }
 
+// ---- review of lane cmdr2: players who left, copies, dying together, new objects ----
+
+/// CR 800.4i: what a player who left the game lost this turn still counts for the Dalek. The choice
+/// is only for those still there.
+#[test]
+fn davros_counts_the_life_of_an_opponent_who_left() {
+    for wounded_too in [false, true] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Davros, Dalek Creator");
+        g.players[1].life = 3;
+        burn(&mut g, "Lightning Bolt", 1);
+        assert!(g.players[1].lost, "seat 1 is out");
+        if wounded_too {
+            burn(&mut g, "Lightning Bolt", 3);
+        }
+        let asked = davros_end(&mut g, |_| true);
+        let want = if wounded_too { vec![(3, true)] } else { vec![] };
+        assert_eq!(asked, want);
+        assert_eq!(tokens(&g, 0, "Dalek").len(), 1, "one Dalek");
+        assert_eq!(g.players[0].hand.len(), usize::from(wounded_too));
+    }
+    // Two seats: the game is over when the only opponent is out. Nobody lost life: no Dalek.
+    let mut g = game2();
+    put(&mut g, 0, "Davros, Dalek Creator");
+    assert_eq!(davros_end(&mut g, |_| true), vec![]);
+    assert!(tokens(&g, 0, "Dalek").is_empty());
+}
+
+/// Passes until seat `q` is asked to face the villainous choice.
+fn until_asked(g: &mut Game, q: usize) {
+    let mut guard = 0;
+    while g.pending != Pending::Decide(q) {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.step);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+/// An opponent who concedes while facing the choice doesn't end it for those after them (CR 701.55d).
+#[test]
+fn davros_goes_on_with_the_next_opponent_when_one_concedes() {
+    for gone in [1, 2] {
+        let mut g = multi(4);
+        put(&mut g, 0, "Davros, Dalek Creator");
+        for q in 1..4 {
+            burn(&mut g, "Lightning Bolt", q);
+        }
+        until_asked(&mut g, 1);
+        if gone == 2 {
+            act(&mut g, Action::Yes);
+            assert_eq!(g.pending, Pending::Decide(2));
+        }
+        g.concede(gone);
+        for q in gone + 1..4 {
+            assert_eq!(
+                g.pending,
+                Pending::Decide(q),
+                "seat {gone} conceded: seat {q} next"
+            );
+            act(&mut g, Action::Yes);
+        }
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), 2, "one card for each who chose");
+        assert_eq!(tokens(&g, 0, "Dalek").len(), 1);
+    }
+}
+
+/// The live Sycorax Commander asks in the same way.
+#[test]
+fn sycorax_commander_goes_on_with_the_next_opponent_when_one_concedes() {
+    for gone in [1, 2] {
+        let mut g = multi(4);
+        for q in 1..4 {
+            for _ in 0..3 {
+                hand(&mut g, q, "Plains");
+            }
+        }
+        untap_basics(&mut g);
+        let c = hand(&mut g, 0, "Sycorax Commander");
+        act(&mut g, Action::Cast(c));
+        until_asked(&mut g, 1);
+        if gone == 2 {
+            act(&mut g, Action::Yes);
+            assert_eq!(g.pending, Pending::Decide(2));
+        }
+        g.concede(gone);
+        for q in gone + 1..4 {
+            assert_eq!(
+                g.pending,
+                Pending::Decide(q),
+                "seat {gone} conceded: seat {q} next"
+            );
+            act(&mut g, Action::Yes);
+        }
+        settle(&mut g);
+        for q in gone + 1..4 {
+            assert_eq!(g.players[q].hand.len(), 2, "discarded three, drew two");
+        }
+    }
+    // Two seats: one question, as before.
+    let mut g = game2();
+    hand(&mut g, 1, "Plains");
+    untap_basics(&mut g);
+    let c = hand(&mut g, 0, "Sycorax Commander");
+    act(&mut g, Action::Cast(c));
+    until_asked(&mut g, 1);
+    act(&mut g, Action::No);
+    settle(&mut g);
+    assert_eq!(life(&g), [40, 39]);
+}
+
+fn plants(g: &Game) -> usize {
+    tokens(g, 0, "Plant Warrior").len()
+}
+
+/// A copy of a Desert isn't a Desert card once it's in the graveyard, and a Desert card is one
+/// whatever it was a copy of (CR 707.2, 400.7).
+#[test]
+fn yuma_looks_at_the_card_not_at_what_it_was_a_copy_of() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Yuma, Proud Protector");
+        let desert = put(&mut g, n - 1, "Desert");
+        let stage = put(&mut g, 0, "Thespian's Stage");
+        act(&mut g, Action::Activate(stage, 0));
+        act(&mut g, Action::Target(obj(desert)));
+        settle(&mut g);
+        assert_eq!(g.def_of(stage).name, "Desert");
+        g.move_card(stage, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!(g.def_of(stage).name, "Thespian's Stage");
+        assert_eq!(plants(&g), 0, "{n} seats: no Desert card");
+        // A Desert card that is a copy of a Plains.
+        let desert = put(&mut g, 0, "Desert");
+        let o = &mut g.objects[desert.0 as usize];
+        o.printed_def = Some(o.def);
+        o.def = cid("Plains");
+        g.move_card(desert, Zone::Graveyard);
+        settle(&mut g);
+        assert_eq!(g.def_of(desert).name, "Desert");
+        assert_eq!(plants(&g), 1, "{n} seats: a Desert card");
+    }
+}
+
+/// "This land is every nonbasic land type" works in every zone (CR 604.3), and Desert is one of them
+/// (CR 205.3i).
+#[test]
+fn yuma_sees_planar_nexus_as_a_desert_card() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Yuma, Proud Protector");
+        let nexus = [
+            put(&mut g, 0, "Planar Nexus"),
+            hand(&mut g, 0, "Planar Nexus"),
+            top(&mut g, 0, "Planar Nexus"),
+        ];
+        for (k, c) in nexus.into_iter().enumerate() {
+            g.move_card(c, Zone::Graveyard);
+            settle(&mut g);
+            assert_eq!(plants(&g), k + 1, "{n} seats");
+        }
+    }
+}
+
+/// CR 603.6c: "from anywhere" is never a leaves-the-battlefield ability, so it doesn't look back:
+/// Yuma and a Desert that die together make no token, whichever the engine moves first.
+#[test]
+fn yuma_makes_nothing_of_a_desert_that_dies_with_him() {
+    for n in [2, 4] {
+        for yuma_first in [false, true] {
+            let mut g = multi(n);
+            let early = yuma_first.then(|| put(&mut g, 0, "Yuma, Proud Protector"));
+            let desert = put(&mut g, 0, "Desert");
+            let yuma = early.unwrap_or_else(|| put(&mut g, 0, "Yuma, Proud Protector"));
+            let turn = g.turn;
+            // The Desert is a creature this turn.
+            g.objects[desert.0 as usize].eot_creature = Some((turn, 1, 1, "Elemental", Keywords::NONE));
+            cast(&mut g, "Wrath of God", first);
+            assert_eq!(g.obj(desert).zone, Zone::Graveyard);
+            assert_ne!(g.obj(yuma).zone, Zone::Battlefield);
+            assert_eq!(plants(&g), 0, "{n} seats, Yuma first: {yuma_first}");
+        }
+        // Two Deserts, one before and one after him: nothing either.
+        let mut g = multi(n);
+        let one = put(&mut g, 0, "Desert");
+        put(&mut g, 0, "Yuma, Proud Protector");
+        let two = put(&mut g, 0, "Desert");
+        let turn = g.turn;
+        for d in [one, two] {
+            g.objects[d.0 as usize].eot_creature = Some((turn, 1, 1, "Elemental", Keywords::NONE));
+        }
+        cast(&mut g, "Damnation", first);
+        assert_eq!(plants(&g), 0, "{n} seats");
+        // The Desert dies first, and Yuma only after that: the token is made.
+        let mut g = multi(n);
+        let desert = put(&mut g, 0, "Desert");
+        let yuma = put(&mut g, 0, "Yuma, Proud Protector");
+        g.move_card(desert, Zone::Graveyard);
+        zap(&mut g, "Murder", yuma, first);
+        assert_ne!(g.obj(yuma).zone, Zone::Battlefield);
+        assert_eq!(plants(&g), 1, "{n} seats");
+        // The same Desert creature, and Yuma stays.
+        let mut g = multi(n);
+        let desert = put(&mut g, 0, "Desert");
+        put(&mut g, 0, "Yuma, Proud Protector");
+        let turn = g.turn;
+        g.objects[desert.0 as usize].eot_creature = Some((turn, 1, 1, "Elemental", Keywords::NONE));
+        zap(&mut g, "Murder", desert, first);
+        assert_eq!(plants(&g), 1, "{n} seats");
+    }
+}
+
+/// CR 400.7: a Frodo who left and came back is a new object, not the one the ability is about, even
+/// if he is the one chosen as the Ring-bearer.
+#[test]
+fn frodo_who_came_back_draws_nothing_for_the_old_one() {
+    for n in [2, 4] {
+        for blink in [false, true] {
+            let mut g = multi(n);
+            let frodo = put(&mut g, 0, "Frodo, Adventurous Hobbit");
+            gain(&mut g, "Serra Angel");
+            g.ring_tempts(0);
+            settle(&mut g);
+            to_the_attack(&mut g, frodo, n - 1);
+            assert!(!g.items.is_empty(), "the trigger waits");
+            let mut want = 1;
+            if blink {
+                untap_basics(&mut g);
+                let shift = hand(&mut g, 0, "Cloudshift");
+                act(&mut g, Action::Cast(shift));
+                act(&mut g, Action::Target(obj(frodo)));
+                want = 0;
+            }
+            run(&mut g, first);
+            assert_eq!(g.obj(frodo).zone, Zone::Battlefield);
+            assert!(g.is_ring_bearer(frodo));
+            assert_eq!(g.ring_tempted[0], 2);
+            assert_eq!(g.players[0].hand.len(), want, "{n} seats, blinked: {blink}");
+        }
+    }
+}
+
+/// Declares `c` attacking seat `q` and stops with seat 0's priority.
+fn to_the_attack(g: &mut Game, c: ObjId, q: usize) {
+    let mut guard = 0;
+    while !matches!(g.pending, Pending::DeclareAttackers(_)) {
+        guard += 1;
+        assert!(guard < 200, "stuck at {:?}", g.pending);
+        act(g, Action::PassPriority);
+    }
+    let a = if g.multi_combat {
+        Action::AttackPlayer(c, q)
+    } else {
+        Action::Attack(c)
+    };
+    act(g, a);
+    act(g, Action::FinishAttacks);
+    assert_eq!(g.pending, Pending::Priority(0));
+}
+
+/// "Onto the battlefield with a finality counter on it": it has the counter as it enters, so what
+/// looks for the counter triggers before the creature's own "when this enters" (it's put on the stack
+/// below it, both being the same player's and in the order they happened).
+#[test]
+fn winter_puts_the_card_in_with_its_counter() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        put(&mut g, 0, "Winter, Cynical Opportunist");
+        let watcher = put(&mut g, 0, "Danny Pink");
+        let c = ["Elvish Visionary", "Lightning Bolt", "Sol Ring", "Impact Tremors"]
+            .map(|c| graveyard(&mut g, 0, c));
+        let mut answers = c.iter().map(|&x| Action::Pick(x)).collect::<Vec<_>>();
+        answers.extend([Action::Yes, Action::Pick(c[0])]);
+        let mut answers = answers.into_iter();
+        let mut guard = 0;
+        while !g.items.iter().any(|i| i.source == c[0]) {
+            guard += 1;
+            assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.step);
+            let a = match g.pending {
+                Pending::DeclareAttackers(_) => Action::FinishAttacks,
+                Pending::DeclareBlockers(_) => Action::FinishBlocks,
+                Pending::Priority(_) => Action::PassPriority,
+                _ => answers.next().expect("one more question"),
+            };
+            act(&mut g, a);
+        }
+        assert!(g.obj(c[0]).finality, "{n} seats");
+        let order: Vec<ObjId> = g.items.iter().map(|i| i.source).collect();
+        assert_eq!(order, [watcher, c[0]], "{n} seats");
+        settle(&mut g);
+        assert_eq!(g.players[0].hand.len(), 2, "{n} seats: one card for each");
+        assert!(g.obj(c[0]).finality);
+    }
+}
+
 // ---- from the command zone ----
 
 #[test]
