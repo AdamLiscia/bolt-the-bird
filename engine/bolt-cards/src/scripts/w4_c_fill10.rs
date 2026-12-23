@@ -6,7 +6,7 @@ use super::*;
 /// Script for `name`, or None if it isn't one of this lane's.
 #[rustfmt::skip]
 pub(super) fn script(name: &str) -> Option<Script> {
-    let s = |lines: &'static [&'static str], fill: fn(&mut CardDef, &Tokens)| Some(Script { lines, fill });
+    let s = |lines: &'static [&'static str], fill: fn(&mut CardDef, &Tokens)| Some(Script { lines, build: fill });
     match name {
         "The Girl in the Fireplace" => s(
             &[
