@@ -851,13 +851,21 @@ impl Game {
                 }
             }
             W4cTargetsEffect::ShuffleAwayThenFreeCasts => {
-                let (mut owners, mut had) = (Vec::new(), Vec::new());
+                let (mut owners, mut had, mut tokens) = (Vec::new(), Vec::new(), Vec::new());
                 for slot in 0..item.targets.len() as u8 {
                     if let Some(c) = Game::slot_object(item, legal, slot) {
                         owners.push(self.obj(c).owner);
                         had.push(self.obj(c).controller);
                         self.move_to(c, Zone::Library);
+                        if self.is_token(c) && self.obj(c).zone == Zone::Library {
+                            tokens.push(c);
+                        }
                     }
+                }
+                // A token is no card and can't be exiled from there (CR 111.8): it's gone before anyone
+                // looks for one. Its owner's library is still shuffled.
+                for c in tokens {
+                    self.move_to(c, Zone::Gone);
                 }
                 for q in self.apnap() {
                     if owners.contains(&q) {
