@@ -176,6 +176,8 @@ pub mod w3c_k;
 pub mod w3c_b;
 // Push 3 core, lane P: choices the engine used to make for the player (game/w3c_p.rs).
 pub mod w3c_p;
+// Push 4 core, lane gaps5: a creature card returned as an artifact too (game/w4c_gaps5.rs).
+pub mod w4c_gaps5;
 // Push 3 core, lane A: counts and scales (game/w3c_a.rs).
 pub mod w3c_a;
 // Push 3, core lane C: copy effects (game/w3c_c.rs).
@@ -3604,6 +3606,8 @@ pub struct Game {
     pub lpns: lp_ns::LpNsState,
     /// Push 3 core, lane P: picks for costs and targets in progress: game/w3c_p.rs.
     pub w3cp: w3c_p::W3cPState,
+    /// Push 4 core, lane gaps5 (game/w4c_gaps5.rs).
+    pub w4g5: w4c_gaps5::W4cGaps5State,
     /// Lane GU: which turn each player last cast a nonartifact spell (Ethersworn Canonist):
     /// game/lp_gu.rs.
     pub lpgu: lp_gu::LpGuState,
@@ -4137,6 +4141,7 @@ impl Game {
             lpjn: lp_jn::LpJnState::default(),
             lpns: lp_ns::LpNsState::default(),
             w3cp: w3c_p::W3cPState::default(),
+            w4g5: w4c_gaps5::W4cGaps5State::default(),
             lpgu: lp_gu::LpGuState::default(),
             mppa: mp_pa::MpPaState::default(),
             lppa: lp_pa::LpPaState::default(),
@@ -35656,6 +35661,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cGaps5(e) => self.w4g5_effect(item, legal, e), // game/w4c_gaps5.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
