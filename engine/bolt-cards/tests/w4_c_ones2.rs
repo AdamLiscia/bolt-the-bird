@@ -786,6 +786,36 @@ fn explosion_of_riches() {
 }
 
 #[test]
+fn explosion_of_riches_when_a_player_leaves() {
+    // Seat 1 leaves while asked; or seat 2 does, before being asked. The others are still asked.
+    for (gone, want) in [(1, vec![1, 2, 3]), (2, vec![1, 3])] {
+        let (mut g, _) = table(4, &[]);
+        let cards: Vec<usize> = (0..4).map(|p| g.players[p].hand.len()).collect();
+        let c = hand(&mut g, 0, "Explosion of Riches");
+        act(&mut g, Action::Cast(c));
+        let mut asked = Vec::new();
+        while g.obj(c).zone == Zone::Stack {
+            let Pending::Decide(p) = g.pending else {
+                act(&mut g, Action::PassPriority);
+                continue;
+            };
+            asked.push(p);
+            if p == 1 {
+                g.concede(gone);
+            }
+            if p != gone {
+                act(&mut g, Action::Yes);
+            }
+        }
+        assert_eq!(asked, want);
+        assert_eq!(g.items.len(), 3); // the caster's card and two more
+        for p in (0..4).filter(|&p| p != gone) {
+            assert_eq!(g.players[p].hand.len(), cards[p] + 1);
+        }
+    }
+}
+
+#[test]
 fn archon_of_valors_reach() {
     for n in [2, 4] {
         // (the type chosen, a spell of it, a spell that isn't)

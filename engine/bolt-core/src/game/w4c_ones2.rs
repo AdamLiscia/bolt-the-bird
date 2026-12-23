@@ -75,6 +75,8 @@ pub enum W4cOnes2Effect {
     TradeSecrets(u8),
     /// Explosion of Riches: you draw a card, then each other player in turn order may.
     EachMayDraw,
+    /// The next of those players may draw, if there's one still in the game.
+    NextMayDraw,
     /// After it: trigger 0 of the source triggers once for each card drawn that way.
     TriggerPerCardDrawn,
     /// "Put a land card from their graveyard onto the battlefield tapped under your control. It gains
@@ -922,9 +924,10 @@ impl Game {
             W4cOnes2Effect::EachMayDraw => {
                 self.w4co2.drawn_before = self.draws_this_turn;
                 self.w4co2.may_draw = self.opponents(p).collect();
+                self.w4c_ones2_queue_may_draw();
                 self.draw(p);
-                self.w4c_ones2_next_may_draw(src);
             }
+            W4cOnes2Effect::NextMayDraw => self.w4c_ones2_next_may_draw(src),
             W4cOnes2Effect::TriggerPerCardDrawn => {
                 let before = self.w4co2.drawn_before;
                 let drawn: u32 = (0..self.n_players())
@@ -1097,10 +1100,22 @@ impl Game {
         self.w4c_ones2_ask(p, src, W4cOnes2Ask::DrawUpTo(4, q));
     }
 
+    /// The rest of the round waits in the resolution, not in an answer: a player who leaves while
+    /// asked gives none, and those after them still get their turn.
+    fn w4c_ones2_queue_may_draw(&mut self) {
+        if let Some(r) = self.resolving.as_mut() {
+            r.remaining
+                .push_front(Effect::LaneW4cOnes2(W4cOnes2Effect::NextMayDraw));
+        }
+    }
+
     fn w4c_ones2_next_may_draw(&mut self, src: ObjId) {
-        if !self.w4co2.may_draw.is_empty() {
+        while !self.w4co2.may_draw.is_empty() {
             let q = self.w4co2.may_draw.remove(0);
-            self.w4c_ones2_ask(q, src, W4cOnes2Ask::DrawCard);
+            if !self.has_left(q) {
+                self.w4c_ones2_queue_may_draw();
+                return self.w4c_ones2_ask(q, src, W4cOnes2Ask::DrawCard);
+            }
         }
     }
 
@@ -1167,7 +1182,6 @@ impl Game {
                 if a == Action::Yes {
                     self.draw(player);
                 }
-                self.w4c_ones2_next_may_draw(source);
             }
             (W4cOnes2Ask::LandFromGraveyardOf(_), Action::Pick(c)) => {
                 self.move_to_under(c, player);
