@@ -34,6 +34,10 @@ pub struct W4cOnes2Ext {
     pub enchanted_only_mana_abilities: bool,
     /// "You may reveal the first card you draw each turn as you draw it." (Inquisitor Eisenhorn)
     pub may_reveal_first_draw: bool,
+    /// Daybound (CR 702.145b), on the front face.
+    pub daybound: bool,
+    /// Nightbound (CR 702.145e), on the back face.
+    pub nightbound: bool,
 }
 
 /// This lane's effects ([`Effect::LaneW4cOnes2`]).
@@ -85,6 +89,12 @@ pub enum W4cOnes2Effect {
     ExileDeadCardCreateReturner { def: usize, trigger: usize },
     /// That ability.
     SacrificeReturnerForCard,
+    /// "Until your next turn, you may cast creature spells as though they had flash, and each creature
+    /// you control enters with an additional +1/+1 counter on it." (Arlinn, the Pack's Hope)
+    CreaturesFlashAndEnterBigger,
+    /// "Until end of turn, [the source] becomes a power/toughness [subtype] creature": no other card
+    /// type (CR 205.1a).
+    SourceBecomesCreature(i32, i32, &'static str),
 }
 
 /// This lane's trigger events (`When::W4cOnes2`).
@@ -147,6 +157,8 @@ pub struct W4cOnes2State {
     drew: Vec<(ObjId, ObjId, u32)>,
     /// Timothar's tokens, with the ability each gained.
     returners: Vec<W4cOnes2Returner>,
+    /// `CreaturesFlashAndEnterBigger`: whose, and the turn it ends as.
+    arlinn: Vec<(PlayerId, u32)>,
     /// Who gets priority after a question asked before it (`W4cOnes2Ask::before_priority`).
     then: PlayerId,
     /// Permanents that are exiled if they would leave the battlefield, with their zcc.
@@ -264,6 +276,77 @@ impl Game {
             }
         }
         false
+    }
+
+    // ---- daybound and nightbound (CR 702.145) ----
+
+    /// The double-faced card behind `id`, unless it's face down or a copy with exceptions.
+    fn w4c_ones2_faces(&self, id: ObjId) -> Option<(&CardDef, &CardDef)> {
+        let o = self.obj(id);
+        let front = &self.defs[o.def];
+        let back = front.back.as_deref()?;
+        (!o.face_down && o.w3cc.form == 0).then_some((front, back))
+    }
+
+    /// Hook of `Game::move_to` onto the battlefield: "if it is night and this permanent is represented
+    /// by a double-faced card, it enters transformed".
+    pub(super) fn w4c_ones2_enters_by_night(&mut self, id: ObjId) {
+        let daybound = self
+            .w4c_ones2_faces(id)
+            .is_some_and(|f| f.0.mana_ext.w4c_ones2.daybound);
+        if daybound && self.lppc.night == Some(true) {
+            self.obj_mut(id).transformed = true;
+        }
+    }
+
+    /// Hook of day and night changing and of each check of state-based actions: what daybound and
+    /// nightbound do at once (CR 702.145c, d, f, g).
+    pub(super) fn w4c_ones2_day_and_night(&mut self) {
+        if self.lppc.night.is_none() {
+            let has = |f: fn(&W4cOnes2Ext) -> bool| {
+                self.battlefield
+                    .iter()
+                    .any(|&x| f(&self.def_of(x).mana_ext.w4c_ones2) && !self.lost_abilities(x))
+            };
+            if has(|e| e.daybound) {
+                self.lppc.night = Some(false);
+            } else if has(|e| e.nightbound) {
+                self.lppc.night = Some(true);
+            }
+        }
+        let Some(night) = self.lppc.night else {
+            return;
+        };
+        for x in self.battlefield.clone() {
+            let o = self.obj(x);
+            let ext = &self.def_of(x).mana_ext.w4c_ones2;
+            let turns =
+                (night && !o.transformed && ext.daybound) || (!night && o.transformed && ext.nightbound);
+            if !turns || self.w4c_ones2_faces(x).is_none() || self.lost_abilities(x) {
+                continue;
+            }
+            // As `Effect::TransformSelf`.
+            self.obj_mut(x).transformed = night;
+            self.resync_static_source(x);
+            self.fire_source(x, When::TransformsIntoThisFace);
+            self.lppa_transformed(x);
+        }
+    }
+
+    // ---- Arlinn, the Pack's Hope ----
+
+    /// How many of her +1's effects `p` has now.
+    pub(super) fn w4c_ones2_arlinn(&self, p: PlayerId) -> i32 {
+        let of = |e: &&(PlayerId, u32)| e.0 == p && self.turn < e.1;
+        self.w4co2.arlinn.iter().filter(of).count() as i32
+    }
+
+    /// Hook of the +1/+1 counters `id` enters with.
+    pub(super) fn w4c_ones2_enter_bonus(&self, id: ObjId, controller: PlayerId) -> i32 {
+        if self.w4co2.arlinn.is_empty() || !self.types_of(id).creature {
+            return 0;
+        }
+        self.w4c_ones2_arlinn(controller)
     }
 
     /// Hook of a card drawn: the first of the turn may be revealed. Asked before anyone next gets
@@ -677,6 +760,22 @@ impl Game {
             W4cOnes2Effect::InvestigateAmount(def) => {
                 let n = item.amount.clamp(0, u8::MAX as i32) as u8;
                 self.run_effect(item, legal, Effect::Investigate { def, n });
+            }
+            W4cOnes2Effect::CreaturesFlashAndEnterBigger => {
+                let (turn, until) = (self.turn, self.next_turn_of(p));
+                self.w4co2.arlinn.retain(|e| turn < e.1);
+                self.w4co2.arlinn.push((p, until));
+            }
+            W4cOnes2Effect::SourceBecomesCreature(power, toughness, sub) => {
+                if self.still_same_source(item) && self.obj(src).zone == Zone::Battlefield {
+                    let change = TypeChange {
+                        turn: self.turn,
+                        base_pt: Some((power, toughness)),
+                        creature_form: Some(sub),
+                        ..TypeChange::default()
+                    };
+                    self.add_type_change(src, change);
+                }
             }
             W4cOnes2Effect::OnlyIfDeadCardIsThere => {
                 if self.w4c_ones2_dead_card(item).is_none() {

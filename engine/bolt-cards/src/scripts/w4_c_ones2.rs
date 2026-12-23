@@ -21,6 +21,15 @@ fn lane(e: One) -> Effect {
     Effect::LaneW4cOnes2(e)
 }
 
+/// Daybound in front, nightbound on the back face, which it returns.
+fn daybound(d: &mut CardDef) -> &mut CardDef {
+    uses(d);
+    d.mana_ext.w4c_ones2.daybound = true;
+    let back = d.back.as_mut().expect("a double-faced card");
+    back.mana_ext.w4c_ones2.nightbound = true;
+    back
+}
+
 /// A card with this lane's hooks (it turns them on in a game).
 fn uses(d: &mut CardDef) {
     d.mana_ext.w4c_ones2.uses = true;
@@ -271,6 +280,45 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::DealsCombatDamageToPlayer, vec![], vec![lane(One::InvestigateAmount(t.clue))]);
             },
         ),
+        "Tovolar's Huntmaster" => s(
+            &[
+                "When this creature enters, create two 2/2 green Wolf creature tokens.",
+                "Daybound",
+                "Back: Whenever this creature enters or attacks, create two 2/2 green Wolf creature tokens.",
+                "Back: {2}{G}{G}: Another target Wolf or Werewolf you control fights target creature you don't control.",
+                "Back: Nightbound",
+            ],
+            |d, t| {
+                let wolves = Effect::CreateToken { who: Who::You, def: t.wolf_green, n: 2 };
+                on(d, When::Enters, vec![], vec![wolves]);
+                let b = daybound(d);
+                on(b, When::Enters, vec![], vec![wolves]);
+                on(b, When::Attacks, vec![], vec![wolves]);
+                let one = Filter { other: true, subtypes_any: &["Wolf", "Werewolf"], ..YOUR_CREATURE };
+                activated(b, "{2}{G}{G}", false, vec![one, OPP_CREATURE], vec![Effect::FightBetween { a: 0, b: 1 }]);
+            },
+        ),
+        "Arlinn, the Pack's Hope" => s(
+            &[
+                "Daybound",
+                "+1: Until your next turn, you may cast creature spells as though they had flash, and each creature you control enters with an additional +1/+1 counter on it.",
+                "−3: Create two 2/2 green Wolf creature tokens.",
+                "Back: Nightbound",
+                "Back: +2: Add {R}{G}.",
+                "Back: 0: Until end of turn, Arlinn becomes a 5/5 Werewolf creature with trample, indestructible, and haste.",
+            ],
+            |d, t| {
+                loyalty(d, 1, Ability::new(vec![], vec![lane(One::CreaturesFlashAndEnterBigger)]));
+                let wolves = Effect::CreateToken { who: Who::You, def: t.wolf_green, n: 2 };
+                loyalty(d, -3, Ability::new(vec![], vec![wolves]));
+                let b = daybound(d);
+                let (r, g) = (Effect::AddMana { color: Color::Red, n: 1 }, Effect::AddMana { color: Color::Green, n: 1 });
+                loyalty(b, 2, Ability::new(vec![], vec![r, g]));
+                let keywords = Keywords::TRAMPLE.with(Keywords::INDESTRUCTIBLE).with(Keywords::HASTE);
+                let wolf = vec![lane(One::SourceBecomesCreature(5, 5, "Werewolf")), Effect::GrantSelf { keywords }];
+                loyalty(b, 0, Ability::new(vec![], wolf));
+            },
+        ),
         _ => None,
     }
 }
@@ -295,4 +343,6 @@ pub const W4_C_ONES2_SCRIPTED: &[&str] = &[
     "Immovable Rod",
     "Timothar, Baron of Bats",
     "Inquisitor Eisenhorn",
+    "Tovolar's Huntmaster",
+    "Arlinn, the Pack's Hope",
 ];

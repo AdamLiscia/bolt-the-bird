@@ -1353,3 +1353,145 @@ fn inquisitor_eisenhorn_on_another_players_turn_and_his_clues() {
         assert_eq!(tokens(&g, 0, "Cherubael").len(), 1);
     }
 }
+
+#[test]
+fn tovolars_huntmaster() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        assert_eq!(g.lppc.night, None);
+        let c = cast_new(&mut g, 0, "Tovolar's Huntmaster", first);
+        // Neither day nor night: it becomes day (CR 702.145d).
+        assert_eq!(g.lppc.night, Some(false));
+        assert_eq!(tokens(&g, 0, "Wolf").len(), 2);
+        // Seat 0 cast a spell on turn 3, seat 1 none on turn 4: night on turn 5, and it transforms.
+        turn_of(&mut g, 4, 1);
+        assert_eq!(
+            (g.lppc.night, g.def_of(c).name.as_str()),
+            (Some(false), "Tovolar's Huntmaster")
+        );
+        turn_of(&mut g, 5, if n == 2 { 0 } else { 2 });
+        assert_eq!(
+            (g.lppc.night, g.def_of(c).name.as_str()),
+            (Some(true), "Tovolar's Packleader")
+        );
+        assert_eq!((g.power(c), g.toughness(c)), (7, 7));
+        assert_eq!(tokens(&g, 0, "Wolf").len(), 2, "transforming isn't entering");
+        // It attacks: two more Wolves.
+        let turn = 3 + n as u32;
+        attacks_on(&mut g, turn, 0);
+        fight(&mut g, &[hits(n, c)]);
+        assert_eq!(tokens(&g, 0, "Wolf").len(), 4);
+        // Another Wolf or Werewolf fights a creature you don't control.
+        let (bear, mine) = (put(&mut g, 1, BEAR), put(&mut g, 0, BEAR));
+        let wolf = tokens(&g, 0, "Wolf")[0];
+        act(&mut g, Action::Activate(c, 0));
+        let offered = object_targets(&g);
+        assert!(offered.contains(&wolf) && !offered.contains(&c) && !offered.contains(&mine));
+        act(&mut g, Action::Target(obj(wolf)));
+        assert_eq!(object_targets(&g), [bear]);
+        act(&mut g, Action::Target(obj(bear)));
+        settle(&mut g);
+        assert_eq!(g.obj(bear).zone, Zone::Graveyard);
+        assert_eq!(tokens(&g, 0, "Wolf").len(), 3);
+        // By night it enters transformed, and its back face's ability triggers.
+        let d = cast_new(&mut g, 0, "Tovolar's Huntmaster", first);
+        assert_eq!(g.def_of(d).name, "Tovolar's Packleader");
+        assert_eq!(tokens(&g, 0, "Wolf").len(), 5);
+        // A second spell this turn: day next turn, and both turn back.
+        cast_new(&mut g, 0, "Opt", first);
+        turn_of(&mut g, turn + 1, 1);
+        assert_eq!(g.lppc.night, Some(false));
+        for x in [c, d] {
+            assert_eq!(g.def_of(x).name, "Tovolar's Huntmaster");
+            assert_eq!((g.power(x), g.toughness(x)), (6, 6));
+        }
+        assert_eq!(tokens(&g, 0, "Wolf").len(), 5);
+    }
+}
+
+#[test]
+fn arlinn_the_packs_hope() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let c = cast_new(&mut g, 0, "Arlinn, the Pack's Hope", first);
+        assert_eq!((g.lppc.night, g.obj(c).loyalty), (Some(false), 4));
+        act(&mut g, Action::Loyalty(c, 0));
+        settle(&mut g);
+        assert_eq!(g.obj(c).loyalty, 5);
+        // Her player's creatures enter bigger, nobody else's do; a noncreature permanent doesn't.
+        let bear = cast_new(&mut g, 0, BEAR, first);
+        assert_eq!((g.power(bear), g.toughness(bear)), (3, 3));
+        let ring = cast_new(&mut g, 0, "Sol Ring", first);
+        assert_eq!(g.obj(ring).counters, 0);
+        // On seat 1's turn: a creature card as though it had flash, not a sorcery.
+        turn_of(&mut g, 4, 1);
+        let theirs = cast_new(&mut g, 1, BEAR, first);
+        assert_eq!(g.power(theirs), 2);
+        let (b, s) = (hand(&mut g, 0, BEAR), hand(&mut g, 0, "Divination"));
+        let other = hand(&mut g, 1, BEAR);
+        act(&mut g, Action::PassPriority);
+        while g.pending != Pending::Priority(0) {
+            act(&mut g, Action::PassPriority);
+        }
+        let l = g.legal_actions();
+        assert!(l.contains(&Action::Cast(b)) && !l.contains(&Action::Cast(s)));
+        cast_with(&mut g, b, first);
+        assert_eq!(g.power(b), 3);
+        // "Until your next turn": over on seat 0's turn.
+        let turn = 3 + n as u32;
+        turn_of(&mut g, turn, 0);
+        let late = cast_new(&mut g, 0, BEAR, first);
+        assert_eq!(g.power(late), 2);
+        assert_eq!(g.obj(other).zone, Zone::Hand);
+    }
+}
+
+#[test]
+fn arlinn_the_packs_hopes_wolves() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let c = cast_new(&mut g, 0, "Arlinn, the Pack's Hope", first);
+        act(&mut g, Action::Loyalty(c, 1));
+        settle(&mut g);
+        assert_eq!((g.obj(c).loyalty, tokens(&g, 0, "Wolf").len()), (1, 2));
+    }
+}
+
+#[test]
+fn arlinn_the_moons_fury() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        g.lppc.night = Some(true);
+        let c = cast_new(&mut g, 0, "Arlinn, the Pack's Hope", first);
+        assert_eq!(
+            (g.def_of(c).name.as_str(), g.obj(c).loyalty),
+            ("Arlinn, the Moon's Fury", 4)
+        );
+        // 0: a 5/5 creature that isn't a planeswalker, with haste, until end of turn.
+        act(&mut g, Action::Loyalty(c, 1));
+        settle(&mut g);
+        let t = g.types_of(c);
+        assert!(t.creature && t.legendary && !t.planeswalker);
+        assert_eq!((g.power(c), g.toughness(c)), (5, 5));
+        assert!(g.has_subtype(c, "Werewolf"));
+        for k in [Keywords::TRAMPLE, Keywords::INDESTRUCTIBLE, Keywords::HASTE] {
+            assert!(g.keywords(c).has(k));
+        }
+        let before = life(&g);
+        attacks_on(&mut g, 3, 0);
+        fight(&mut g, &[hits(n, c)]);
+        assert_eq!(life(&g)[1], before[1] - 5);
+        // One spell on turn 3 and none after: it stays night, and she's a planeswalker again.
+        let turn = 3 + n as u32;
+        turn_of(&mut g, turn, 0);
+        let t = g.types_of(c);
+        assert!(t.planeswalker && !t.creature);
+        assert_eq!((g.lppc.night, g.obj(c).loyalty), (Some(true), 4));
+        // +2: {R}{G}.
+        act(&mut g, Action::Loyalty(c, 0));
+        while !g.items.is_empty() {
+            act(&mut g, Action::PassPriority);
+        }
+        assert_eq!((g.obj(c).loyalty, g.players[0].pool.len()), (6, 2));
+    }
+}

@@ -1273,6 +1273,9 @@ impl Game {
                 self.fire(q, When::LpPcDayNightChanges, None);
             }
         }
+        if self.w4co2.on {
+            self.w4c_ones2_day_and_night(); // daybound (game/w4c_ones2.rs)
+        }
     }
 
     /// CR 726.3a, as a turn begins: day becomes night if the previous turn's active player cast no

@@ -8746,6 +8746,9 @@ impl Game {
                 to = Zone::Exile;
             }
         }
+        if self.w4co2.on && to == Zone::Battlefield && from != to {
+            self.w4c_ones2_enters_by_night(id); // daybound (game/w4c_ones2.rs)
+        }
         // Leaving: dropped whatever face it shows now (it may have transformed, turned face up or
         // become a copy since it was listed); entering: listed by the face it enters with.
         if from == Zone::Battlefield {
@@ -10156,6 +10159,7 @@ impl Game {
             let bonus = bonus + flat + non + chauffeur + arwen + lpq + lppa;
             // Counted enters-with counters (game/w3c_a.rs).
             let bonus = bonus + self.w3ca_enter_bonus(id, controller);
+            let bonus = bonus + self.w4c_ones2_enter_bonus(id, controller); // Arlinn (game/w4c_ones2.rs)
             let bonus = if def.lp_pb.w3c_h.on {
                 bonus + self.w3ch_enters(id, from) // game/w3c_h.rs
             } else {
@@ -12126,6 +12130,7 @@ impl Game {
                 || (def.lp_pd.flash_if_graveyard_mana_values > 0
                     && self.lppd_graveyard_mana_values(p) >= def.lp_pd.flash_if_graveyard_mana_values) // Graveyard Shift
                 || (self.lppb.g9.flash_seen && self.g9_flash(p, c)) // Radagast, Yeva (game/grow9.rs)
+                || (def.types.creature && self.w4c_ones2_arlinn(p) > 0) // Arlinn (game/w4c_ones2.rs)
                 || (self.grpd.on && self.grpd12_flash(p, c)); // Bard's Company (game/gr_pd12.rs)
 
             // Molten Exhale: as though it had flash, if a Dragon is beheld (then only that way).
@@ -42905,6 +42910,9 @@ impl Game {
             self.work();
             if self.w4cl.on {
                 self.w4c_control_watch(); // game/w4c_control.rs
+            }
+            if self.w4co2.on {
+                self.w4c_ones2_day_and_night(); // daybound (game/w4c_ones2.rs)
             }
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
