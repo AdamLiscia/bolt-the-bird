@@ -1441,6 +1441,65 @@ fn inquisitor_eisenhorn_on_another_players_turn_and_his_clues() {
     }
 }
 
+/// Seat 0 has priority in seat 1's first main phase, with these on top of its library (the last one on top).
+fn on_seat_ones_turn(g: &mut Game, top: &[&str]) -> Vec<ObjId> {
+    turn_of(g, 4, 1);
+    let cards = top.iter().map(|x| g.add_card(0, cid(x), Zone::Library)).collect();
+    act(g, Action::PassPriority);
+    while g.pending != Pending::Priority(0) {
+        act(g, Action::PassPriority);
+    }
+    cards
+}
+
+#[test]
+fn inquisitor_eisenhorn_reveals_as_he_draws() {
+    // The first card is revealed or not before the others are drawn, and before one is put back or
+    // discarded: Brainstorm asks in the effect that draws, Frantic Search in the next one.
+    for n in [2, 4] {
+        for (spell, drawn) in [("Brainstorm", 3), ("Frantic Search", 2)] {
+            for reveals in [true, false] {
+                let (mut g, _) = table(n, &[(0, "Inquisitor Eisenhorn")]);
+                let top = on_seat_ones_turn(&mut g, &[BEAR, BEAR, "Murder"]);
+                let c = hand(&mut g, 0, spell);
+                let held = g.players[0].hand.len() - 1;
+                let mut asked = Vec::new();
+                cast_with(&mut g, c, |g| {
+                    let l = g.legal_actions();
+                    if g.pending == Pending::Decide(0) && l == [Action::Yes, Action::No] {
+                        asked.push(g.players[0].hand.len() - held);
+                        return if reveals { Action::Yes } else { Action::No };
+                    }
+                    // The card drawn first goes, whatever it was revealed for.
+                    [Action::Pick(top[2]), Action::Discard(top[2])]
+                        .into_iter()
+                        .find(|a| l.contains(a))
+                        .unwrap_or(l[0])
+                });
+                assert_eq!(asked, [1], "{spell}");
+                assert_ne!(g.obj(top[2]).zone, Zone::Hand, "{spell}");
+                assert_eq!(g.players[0].hand.len(), held + drawn - 2, "{spell}");
+                assert_eq!(tokens(&g, 0, "Cherubael").len(), usize::from(reveals), "{spell}");
+            }
+        }
+    }
+}
+
+#[test]
+fn inquisitor_eisenhorns_player_leaves_while_asked() {
+    // The rest of the spell's draws have nobody to draw them, and the game goes on.
+    let (mut g, _) = table(4, &[(0, "Inquisitor Eisenhorn")]);
+    on_seat_ones_turn(&mut g, &["Murder"]);
+    let c = hand(&mut g, 0, "Brainstorm");
+    act(&mut g, Action::Cast(c));
+    while g.pending != Pending::Decide(0) {
+        act(&mut g, Action::PassPriority);
+    }
+    g.concede(0);
+    assert!(!g.is_over() && !g.legal_actions().is_empty());
+    turn_of(&mut g, 5, 2);
+}
+
 #[test]
 fn tovolars_huntmaster() {
     for n in [2, 4] {

@@ -78,6 +78,10 @@ impl Game {
                 Decision::Dredge { .. }
                     | Decision::ReturnCreatureInsteadOfDraw { .. }
                     | Decision::MaNotionThief { .. }
+                    | Decision::LpPbAsk {
+                        why: LpPbWhy::W4cOnes2Pick(w4c_ones2::W4cOnes2Ask::RevealDrawn),
+                        ..
+                    }
             )
         {
             return false;
@@ -98,6 +102,9 @@ impl Game {
             }
             if self.is_over() {
                 return true;
+            }
+            if self.w4co2.on && self.w4c_ones2_asks_reveal() {
+                return true; // Inquisitor Eisenhorn (game/w4c_ones2.rs)
             }
         }
         if let Some((p, d)) = self.t9.stashed.take() {

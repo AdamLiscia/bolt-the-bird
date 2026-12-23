@@ -10769,6 +10769,9 @@ impl Game {
         if self.t9_defers_draw(p) {
             return;
         }
+        if self.w4co2.on && self.w4c_ones2_defers_draw(p) {
+            return; // Inquisitor Eisenhorn: the first card's reveal is chosen before (game/w4c_ones2.rs)
+        }
         self.draw_now(p);
     }
 
@@ -22475,6 +22478,9 @@ impl Game {
             if self.decision.is_some() || self.is_over() {
                 return;
             }
+            if self.w4co2.on && self.w4c_ones2_asks_reveal() {
+                return; // Inquisitor Eisenhorn (game/w4c_ones2.rs)
+            }
             if self.t9_run_deferred() {
                 continue; // a queued draw asked (or the stashed decision is back)
             }
@@ -23210,6 +23216,9 @@ impl Game {
         }
         if self.t9_stashes(p, &d) {
             return; // asked once the queued draws are done (game/t9.rs)
+        }
+        if self.w4co2.on && self.w4c_ones2_stashes(p, &d) {
+            return; // asked once the card drawn is revealed or not (game/w4c_ones2.rs)
         }
         if self.grpc.on {
             self.grpc_search_locked(p, &d); // Stranglehold (game/gr_pc.rs)

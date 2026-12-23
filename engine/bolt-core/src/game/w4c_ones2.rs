@@ -156,7 +156,7 @@ pub enum W4cOnes2Ask {
 }
 
 impl W4cOnes2Ask {
-    /// Asked before a player gets priority, not while something resolves.
+    /// Asked before a player gets priority, or between a draw and what comes after it.
     pub(super) fn before_priority(self) -> bool {
         matches!(self, W4cOnes2Ask::TypeNobodyCasts | W4cOnes2Ask::RevealDrawn)
     }
@@ -173,7 +173,7 @@ pub struct W4cOnes2State {
     assimilated: Vec<(ObjId, u32, ObjId, u32)>,
     /// Permanents that entered since a player last got priority, with their zcc.
     entered: Vec<(ObjId, u32)>,
-    /// First cards of a turn drawn since then: (who may reveal it: the permanent, the card, its zcc).
+    /// First cards of a turn just drawn, not asked about yet: (who may reveal it: the permanent, the card, its zcc).
     drew: Vec<(ObjId, ObjId, u32)>,
     /// The card `W4cOnes2Ask::RevealDrawn` is about.
     revealing: Option<ObjId>,
@@ -188,8 +188,9 @@ pub struct W4cOnes2State {
     auras: Vec<(ObjId, u32)>,
     /// `CreaturesFlashAndEnterBigger`: whose, and the turn it ends as.
     arlinn: Vec<(PlayerId, u32)>,
-    /// Who gets priority after a question asked before it (`W4cOnes2Ask::before_priority`).
-    then: PlayerId,
+    /// Who gets priority after a question asked before it (`W4cOnes2Ask::before_priority`); `None`: it's
+    /// asked while something resolves, which goes on.
+    then: Option<PlayerId>,
     /// Permanents that are exiled if they would leave the battlefield, with their zcc.
     exiled_instead: Vec<(ObjId, u32)>,
     /// Explosion of Riches: the players still to be asked, and everyone's draws this turn before it.
@@ -290,22 +291,63 @@ impl Game {
             let o = self.obj(x);
             let here = o.zone == Zone::Battlefield && o.zcc == zcc;
             if here && self.def_of(x).mana_ext.w4c_ones2.nobody_casts_chosen_type && !self.lost_abilities(x) {
-                self.w4co2.then = then;
+                self.w4co2.then = Some(then);
                 self.w4c_ones2_ask(self.obj(x).controller, x, W4cOnes2Ask::TypeNobodyCasts);
                 return true;
             }
         }
+        let asks = self.w4c_ones2_asks_reveal();
+        if asks {
+            self.w4co2.then = Some(then);
+        }
+        asks
+    }
+
+    // ---- "You may reveal the first card you draw each turn as you draw it" (Inquisitor Eisenhorn) ----
+    //
+    // The player looks at the card and says whether it's revealed (CR 121.9) before anything else happens:
+    // during a resolution the draws after it wait in `T9State::deferred`, a question the effect asks waits
+    // in `T9State::stashed`, and the next effect waits too. Not held up: the second of the two cards of one
+    // doubled draw, and effects that read the drawn cards at once (`T9State::no_defer`).
+
+    /// Asks whether the card just drawn is revealed, if that's still open.
+    pub(super) fn w4c_ones2_asks_reveal(&mut self) -> bool {
         while !self.w4co2.drew.is_empty() {
             let (x, card, zcc) = self.w4co2.drew.remove(0);
             let o = self.obj(card);
-            if o.zone == Zone::Hand && o.zcc == zcc {
-                self.w4co2.then = then;
+            if o.zone == Zone::Hand && o.zcc == zcc && !self.has_left(o.owner) {
+                self.w4co2.then = None;
                 self.w4co2.revealing = Some(card);
                 self.w4c_ones2_ask(self.obj(card).owner, x, W4cOnes2Ask::RevealDrawn);
                 return true;
             }
         }
         false
+    }
+
+    /// Whether something has to wait for that question.
+    fn w4c_ones2_reveal_open(&self) -> bool {
+        self.resolving.is_some() && !self.w4co2.drew.is_empty()
+    }
+
+    /// `Game::draw`'s hook: this draw waits for it (as in game/t9.rs).
+    pub(super) fn w4c_ones2_defers_draw(&mut self, p: PlayerId) -> bool {
+        let waits = self.w4c_ones2_reveal_open() && self.t9.no_defer == 0 && !self.draw_replacing;
+        if waits {
+            self.t9.deferred.push_back(p);
+        }
+        waits
+    }
+
+    /// `Game::ask`'s hook: this question waits for it (as in game/t9.rs).
+    pub(super) fn w4c_ones2_stashes(&mut self, p: PlayerId, d: &Decision) -> bool {
+        let reveal = LpPbWhy::W4cOnes2Pick(W4cOnes2Ask::RevealDrawn);
+        let asks_it = matches!(d, Decision::LpPbAsk { why, .. } if *why == reveal);
+        let waits = self.w4c_ones2_reveal_open() && !asks_it;
+        if waits {
+            self.t9.stashed = Some((p, d.clone()));
+        }
+        waits
     }
 
     // ---- daybound and nightbound (CR 702.145) ----
@@ -542,8 +584,7 @@ impl Game {
         self.w4c_ones2_arlinn(controller)
     }
 
-    /// Hook of a card drawn: the first of the turn may be revealed. Asked before anyone next gets
-    /// priority, as miracle's reveal is (game/lp_ns.rs).
+    /// Hook of a card drawn: the first of the turn may be revealed.
     pub(super) fn w4c_ones2_drew(&mut self, p: PlayerId, card: ObjId) {
         if self.turn == 0 || self.draws_this_turn[p] != 1 {
             return;
@@ -602,7 +643,7 @@ impl Game {
         }
     }
 
-    /// Hook of `Game::decide`: the answer, which isn't part of anything resolving.
+    /// Hook of `Game::decide`: the answer, which isn't part of an effect.
     pub(super) fn w4c_ones2_answered(&mut self, x: ObjId, ask: W4cOnes2Ask, a: Action) {
         match (ask, a) {
             (W4cOnes2Ask::TypeNobodyCasts, Action::Mode(t)) => self.obj_mut(x).chosen_card_type = Some(t),
@@ -614,7 +655,10 @@ impl Game {
             _ => {}
         }
         self.w4co2.revealing = None;
-        self.give_priority(self.w4co2.then);
+        match self.w4co2.then.take() {
+            Some(then) => self.give_priority(then),
+            None => self.continue_resolving(),
+        }
     }
 
     /// Whether nobody can cast `c` in this mode (`CastMode::mode`), by its types as that spell.
