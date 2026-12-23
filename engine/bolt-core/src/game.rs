@@ -40069,10 +40069,9 @@ impl Game {
 
     /// Endure's Spirit (CR 701.63a), and "an X/X white Spirit": an `n`/`n` token, without counters.
     fn endure_token(&mut self, p: PlayerId, n: u8, spirit: usize) {
+        self.w4cl2.token_xx = Some((spirit, (n as i32, n as i32))); // that size as it enters
         self.create_token(p, spirit);
-        for id in self.last_created.clone() {
-            self.obj_mut(id).copy_base_pt = Some((n as i32, n as i32));
-        }
+        self.w4cl2.token_xx = None;
     }
 
     fn create_token(&mut self, p: PlayerId, def: usize) {

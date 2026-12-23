@@ -1,2 +1,16 @@
 # Push 4 core, lane bugs100 (branch core-w4-bugs100): live behaviour that changes on purpose. Formats: core_changed_cards.txt.
 Jinnie Fay, Jetmir's Second	bugs100: more than two players: when a player with her question open or waiting leaves, the game goes on; before, it stopped or never finished the resolution (CR 800.4a)
+# On top of bugs17b (in bugs73): the Spirit is N/N as it enters, not 0/0, so abilities that look at an entering creature's power or toughness
+# (Garruk's Uprising and the like) see its size. Each card that endures:
+Dusyut Earthcarver	bugs100: its Spirit has its size as it enters (CR 701.63a)
+Fortress Kin-Guard	bugs100: its Spirit has its size as it enters (CR 701.63a)
+Kin-Tree Nurturer	bugs100: its Spirit has its size as it enters (CR 701.63a)
+Sandskitter Outrider	bugs100: its Spirit has its size as it enters (CR 701.63a)
+Inspirited Vanguard	bugs100: its Spirit has its size as it enters (CR 701.63a)
+Descendant of Storms	bugs100: its Spirit has its size as it enters (CR 701.63a)
+Abzan Monument	bugs100: its Spirit has its size as it enters (CR 701.63a)
+Severance Priest	bugs100: its Spirit has its size as it enters (CR 701.63a)
+Krumar Initiate	bugs100: its Spirit has its size as it enters (CR 701.63a)
+Sinkhole Surveyor	bugs100: its Spirit has its size as it enters (CR 701.63a)
+Warden of the Grove	bugs100: its Spirit has its size as it enters (CR 701.63a)
+Anafenza, Unyielding Lineage	bugs100: its Spirit has its size as it enters (CR 701.63a)
