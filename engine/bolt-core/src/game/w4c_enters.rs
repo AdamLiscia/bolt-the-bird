@@ -653,3 +653,65 @@ impl Game {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Ability, CardDef, Trigger, When};
+    use std::sync::Arc;
+
+    static FREE: W4cEntersTest = W4cEntersTest {
+        this: W4cEntersSelf::Always,
+        creature: true,
+        nontoken: true,
+        no_mana_spent: true,
+        grouped: true,
+        ..W4cEntersTest::ANOTHER
+    };
+
+    /// How many permanents each trigger of Satoru's kind is about, when three creatures enter as groups
+    /// of `sizes`, each cast (or not) for that much mana. No card makes a cast creature enter together
+    /// with another, so the group is put together here.
+    fn amounts(sizes: &[usize], spent: [Option<u32>; 3]) -> Vec<i32> {
+        let mut source = CardDef::creature("Source", "{1}{R}", 0, 4, Keywords::NONE);
+        source.triggers.push(Trigger {
+            when: When::W4cEnters(&FREE),
+            ability: Ability::new(vec![], vec![]),
+        });
+        let bear = CardDef::creature("Bear", "{1}{R}", 2, 2, Keywords::NONE);
+        let mut g = Game::empty(Arc::new(vec![source, bear]), 1, 0);
+        g.add_card(0, 0, Zone::Battlefield);
+        let bears: Vec<ObjId> = (0..3).map(|_| g.add_card(0, 1, Zone::Graveyard)).collect();
+        let mut at = 0;
+        for &n in sizes {
+            let group = &bears[at..at + n];
+            for (i, &c) in group.iter().enumerate() {
+                g.move_to_under(c, 0);
+                if let Some(mana) = spent[at + i] {
+                    let o = g.obj_mut(c);
+                    o.was_cast = true;
+                    o.mana_spent = mana;
+                }
+            }
+            g.entered_together(group);
+            g.w4e_freeze();
+            at += n;
+        }
+        assert!(g.triggered.is_empty());
+        g.w4e_settle();
+        g.triggered.iter().map(|t| t.amount).collect()
+    }
+
+    #[test]
+    fn one_creature_that_was_paid_for_stops_its_group() {
+        assert_eq!(amounts(&[3], [None; 3]), [3]);
+        assert_eq!(amounts(&[3], [None, Some(0), None]), [3], "cast for no mana");
+        assert_eq!(
+            amounts(&[3], [None, Some(2), None]),
+            [0; 0],
+            "\"if none of them\""
+        );
+        assert_eq!(amounts(&[2, 1], [None, Some(2), None]), [1], "only its own group");
+        assert_eq!(amounts(&[1, 2], [Some(2), None, None]), [2]);
+    }
+}

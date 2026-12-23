@@ -689,6 +689,115 @@ fn pyrogoyf() {
 }
 
 #[test]
+fn pyrogoyf_at_four_seats() {
+    let mut g = multi(4);
+    // One card type in each of three graveyards: "all graveyards".
+    graveyard(&mut g, 1, "Grizzly Bears");
+    graveyard(&mut g, 2, "Plains");
+    graveyard(&mut g, 3, "Shock");
+    let before = life(&g);
+    let c = hand(&mut g, 0, "Pyrogoyf");
+    cast_with(&mut g, c, face(2, None));
+    assert_eq!((g.power(c), g.toughness(c)), (3, 4));
+    assert_eq!(life(&g), [before[0], before[1], before[2] - 3, before[3]]);
+    // Another player's Lhurgoyf, two seats away: nothing.
+    let before = life(&g);
+    cast_on_turn(&mut g, 5, 2, "Lhurgoyf");
+    assert_eq!(life(&g), before);
+}
+
+#[test]
+fn belakor_at_four_seats() {
+    let mut g = multi(4);
+    put(&mut g, 2, "Razorjaw Oni"); // not a Demon you control
+    let before = life(&g);
+    let c = hand(&mut g, 0, "Be'lakor, the Dark Master");
+    let hand_size = cards(&g, 0) - 1;
+    cast_with(&mut g, c, face(2, None));
+    assert_eq!(cards(&g, 0), hand_size + 1, "itself");
+    assert_eq!(life(&g), [before[0] - 1, before[1], before[2], before[3]]);
+    let before = life(&g);
+    let d = graveyard(&mut g, 0, "Iron Giant"); // 6/6 Demon
+    let r = hand(&mut g, 0, "Zombify");
+    cast_with(&mut g, r, face(2, Some(d)));
+    assert_eq!(life(&g), [before[0], before[1], before[2] - 6, before[3]]);
+}
+
+#[test]
+fn mentor_reads_power_after_devour() {
+    // Devour is part of how it enters (CR 702.82a, 614.1c): the 1/1 token enters as a 3/3, or as a 1/1.
+    for (devour, drawn) in [(true, 0), (false, 1)] {
+        let mut g = game2();
+        put(&mut g, 0, "Mentor of the Meek");
+        put(&mut g, 0, "Dragon Broodmother");
+        let food = put(&mut g, 0, "Savannah Lions");
+        let asked = |g: &Game| matches!(g.decision, Some(Decision::Devour { .. }));
+        advance(&mut g, asked); // the next player's upkeep
+        assert_eq!((g.turn, g.step), (4, Step::Upkeep));
+        let before = cards(&g, 0);
+        run(&mut g, |g| {
+            if !asked(g) {
+                yes_or_first(g)
+            } else if devour && g.legal_actions().contains(&Action::Pick(food)) {
+                Action::Pick(food)
+            } else {
+                Action::No
+            }
+        });
+        let dragon = tokens(&g, 0, "Dragon")[0];
+        assert_eq!(g.power(dragon), if devour { 3 } else { 1 });
+        assert_eq!(cards(&g, 0), before + drawn, "devoured: {devour}");
+    }
+}
+
+#[test]
+fn tocasias_welcome_and_panharmonicon() {
+    // The one time it triggers each turn, it triggers twice (CR 603.2d).
+    let mut g = game2();
+    put(&mut g, 0, "Tocasia's Welcome");
+    put(&mut g, 0, "Panharmonicon");
+    for (name, drawn) in [("Krenko's Command", 2), ("Savannah Lions", 0)] {
+        let c = hand(&mut g, 0, name);
+        let before = cards(&g, 0) - 1;
+        cast_with(&mut g, c, first);
+        assert_eq!(cards(&g, 0), before + drawn, "{name}");
+    }
+}
+
+/// Cards drawn for two small creatures one after the other, with `names` on player 0's battlefield.
+fn draws_for_two_small_creatures(names: &[&str]) -> [usize; 2] {
+    let mut g = game2();
+    for name in names {
+        put(&mut g, 0, name);
+    }
+    [0, 1].map(|_| {
+        let c = hand(&mut g, 0, "Savannah Lions");
+        let before = cards(&g, 0) - 1;
+        cast_with(&mut g, c, first);
+        cards(&g, 0) - before
+    })
+}
+
+#[test]
+fn the_live_once_each_turn_cards_do_as_tocasias_welcome() {
+    // Two live cards with their own trigger (game/lp_v.rs) beside this lane's. The one time each
+    // triggers in a turn, it triggers twice under Panharmonicon (CR 603.2d), and never under Torpor Orb.
+    for name in ["Welcoming Vampire", "Enduring Innocence", "Tocasia's Welcome"] {
+        assert_eq!(draws_for_two_small_creatures(&[name]), [1, 0], "{name}");
+        assert_eq!(
+            draws_for_two_small_creatures(&[name, "Panharmonicon"]),
+            [2, 0],
+            "{name}"
+        );
+        assert_eq!(
+            draws_for_two_small_creatures(&[name, "Torpor Orb"]),
+            [0, 0],
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn belakor_the_dark_master() {
     let mut g = game2();
     put(&mut g, 0, "Razorjaw Oni"); // Demon
@@ -769,7 +878,7 @@ fn every_lane_w4_c_enters_card_is_supported() {
     }
     // Held for a merged base (still claimed):
     // Valley Questcaller: [needs:other] its bonus is lane p5's Scope::W4cP5. Its trigger is ready:
-    //   W4cEntersTest { creature: true, subtypes: &["Rabbit", "Bat", "Bird", "Mouse"], grouped: true, ..ANOTHER }.
+    //   W4cEntersTest { subtypes: &["Rabbit", "Bat", "Bird", "Mouse"], grouped: true, ..ANOTHER }.
     // Brainstealer Dragon: [needs:zone-cast] playing each opponent's exiled top card for as long as it
     //   stays exiled is core lane E's. Its trigger is ready: { nonland: true, opponent_owns: true, ..ANOTHER },
     //   with "they" (the owner) losing its mana value still to write.
