@@ -570,7 +570,7 @@ impl Game {
 
     /// The answers to `W4cGaps2Ask::ExiledBy`: those still on the battlefield.
     fn w4cg2_exilers_left(&self) -> Vec<ObjId> {
-        let by = self.w4cg2.asks.first().map_or(&[][..], |e| &e.by);
+        let by = self.w4cg2.asks.first().map_or(&[][..], |e| e.by.as_slice());
         by.iter()
             .filter(|&&(x, z)| self.obj(x).zone == Zone::Battlefield && self.obj(x).zcc == z)
             .map(|e| e.0)
