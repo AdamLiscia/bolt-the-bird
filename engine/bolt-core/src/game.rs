@@ -194,6 +194,8 @@ pub mod w3c_d;
 pub mod w4c_addcost;
 // Cards push 4, core lane castcost: more casting costs, behind the same gate.
 pub mod w4c_castcost;
+// Push 4 core, lane gaps2: pieces of precon cards, behind `W4cGaps2State::on` (game/w4c_gaps2.rs).
+pub mod w4c_gaps2;
 use crate::effect::Dungeon;
 use crate::effect::W4Bugs2AfterDraws;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -2707,6 +2709,8 @@ pub enum LpPbWhy {
     /// Cards push 4, core lane addcost (game/w4c_addcost.rs): part of what a spell being cast
     /// costs, by `W4cAddcostAsk`.
     W4cAddcostPick(w4c_addcost::W4cAddcostAsk),
+    /// Push 4 core, lane gaps2 (game/w4c_gaps2.rs): the question named by `W4cGaps2Ask`.
+    W4cGaps2(w4c_gaps2::W4cGaps2Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3679,6 +3683,8 @@ pub struct Game {
     pub w3cd: w3c_d::W3cDState,
     /// Cards push 4, core lane addcost's state (casting costs): game/w4c_addcost.rs.
     pub w4ac: w4c_addcost::W4cAddcostState,
+    /// Push 4 core, lane gaps2's state (game/w4c_gaps2.rs).
+    pub w4cg2: w4c_gaps2::W4cGaps2State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4196,6 +4202,7 @@ impl Game {
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
             w4ac: w4c_addcost::W4cAddcostState::default(),
+            w4cg2: w4c_gaps2::W4cGaps2State::default(),
         }
     }
 
@@ -4404,6 +4411,7 @@ impl Game {
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
         self.w4ac_note_def(def); // game/w4c_addcost.rs
+        self.w4cg2_note_def(def); // game/w4c_gaps2.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -8710,6 +8718,15 @@ impl Game {
         if gisa.is_some() {
             to = Zone::Exile;
         }
+        // Ravenous Slime: the same, and it grows (game/w4c_gaps2.rs).
+        let slime = if self.w4cg2.on && from_battlefield_creature_dies(self, id, to) {
+            self.w4cg2_exiled_by(id)
+        } else {
+            None
+        };
+        if slime.is_some() {
+            to = Zone::Exile;
+        }
         // Valgavoth: a card its controller didn't control, headed for that player's opponent's
         // graveyard, is exiled instead.
         let valgavoth = if to == Zone::Graveyard && !self.is_token(id) {
@@ -9049,6 +9066,9 @@ impl Game {
             let entry = (g, self.obj(g).zcc, id, self.obj(id).zcc);
             self.exiled_with.push(entry); // "creature cards exiled with Gisa"
         }
+        if let Some(x) = slime {
+            self.w4cg2_exiled(id, x); // game/w4c_gaps2.rs
+        }
         self.zone_triggers(id, from, to, last_controller);
         // Bestow: still an Aura as it resolves onto the battlefield; anywhere else, the card again.
         // Cleared after the zone's triggers, which see it as it last existed (CR 603.10).
@@ -9130,6 +9150,9 @@ impl Game {
         self.zone_triggers_once(id, from, to, last_controller);
         if self.w3cc.watch {
             self.w3cc_zone_triggers(id, from, to, last_controller); // game/w3c_c.rs
+        }
+        if self.w4cg2.on {
+            self.w4cg2_moved(id, from, to, last_controller); // game/w4c_gaps2.rs
         }
         if self.w3cf.on && to == Zone::Battlefield && from != Zone::Battlefield {
             self.w3cf_entered(id); // squad (game/w3c_f.rs)
@@ -35781,6 +35804,7 @@ impl Game {
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
             Effect::LaneW4cAddcost(e) => self.w4ac_effect(item, legal, e),
+            Effect::LaneW4cGaps2(e) => self.w4cg2_effect(item, legal, e), // game/w4c_gaps2.rs
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;

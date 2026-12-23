@@ -537,6 +537,7 @@ impl Game {
             || d.lp_pb.all_graveyard_exiled
             || d.lp_pb.opponents_cards_exiled
             || d.gr_pc.own_graveyard_exiled
+            || d.lp_pb.w4c_gaps2.exiles_dying_for_counters
         {
             3
         } else if !d.statics.is_empty()
