@@ -261,3 +261,20 @@ fn a_noncreature_changeling_is_a_nontoken_cat() {
         assert_eq!(token_count(&g, 0), 1, "{n} seats");
     }
 }
+
+// ---- Fault 3: a permanent that lost its abilities doesn't trigger (CR 113.10, 603.2) ----
+
+#[test]
+fn a_permanent_without_abilities_doesnt_see_what_enters() {
+    for (n, _) in TABLES {
+        let mut g = multi(n);
+        let bare = put(&mut g, 0, "Champion of the Perished");
+        let arahbo = put(&mut g, 0, "Arahbo, the First Fang");
+        let other = put(&mut g, 0, "Champion of the Perished");
+        zap(&mut g, "Reprobation", bare, first);
+        zap(&mut g, "Reprobation", arahbo, first);
+        cast(&mut g, "Universal Automaton", first);
+        assert_eq!((plus(&g, bare), plus(&g, other)), (0, 1), "{n} seats");
+        assert_eq!(token_count(&g, 0), 0, "nor does Arahbo");
+    }
+}
