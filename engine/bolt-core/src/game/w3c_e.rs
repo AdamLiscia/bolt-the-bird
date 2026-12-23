@@ -789,6 +789,11 @@ impl Game {
         lookers.peek().is_some() && lookers.all(|e| e.2 != viewer)
     }
 
+    /// Whether an effect of this lane lets `p` look at `c`, exiled face down.
+    pub(super) fn w3ce_may_look(&self, p: PlayerId, c: ObjId) -> bool {
+        self.w3ce.looks.contains(&(c, self.obj(c).zcc, p))
+    }
+
     /// Sets the exiled card's permission from the newest one that still holds.
     fn w3ce_sync(&mut self, card: ObjId) {
         let zcc = self.obj(card).zcc;

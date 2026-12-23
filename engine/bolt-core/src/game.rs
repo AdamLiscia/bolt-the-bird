@@ -16784,22 +16784,102 @@ impl Game {
         })
     }
 
-    /// Creature types `p` could sensibly name: those of creatures they control and of creature
-    /// cards they own (a player knows their own deck), sorted. Public for tests and agents.
+    /// Creature types `p` could sensibly name (CR 205.3m), sorted: those of creature cards they own (a
+    /// player knows their own deck), of creatures they control and of every other object they can
+    /// see. At most 64: see `nameable_creature_types`. Public for tests and agents.
     pub fn creature_types_known_to(&self, p: PlayerId) -> Vec<String> {
-        let mut v: Vec<String> = self
-            .objects
-            .iter()
-            .enumerate()
-            .filter(|(_, o)| o.owner == p || (o.zone == Zone::Battlefield && o.controller == p))
-            .filter(|(_, o)| o.zone != Zone::Gone)
-            .filter(|(i, _)| self.types_of(ObjId(*i as u32)).creature)
-            .flat_map(|(i, _)| self.def_of(ObjId(i as u32)).subtypes.iter().cloned())
-            .collect();
-        v.sort();
+        self.nameable_creature_types(p, false)
+    }
+
+    /// `creature_types_known_to`; with `any_permanent`, also the creature types of `p`'s permanents
+    /// that aren't creatures (Kindred, for "each permanent you control of that type").
+    ///
+    /// When `p` sees more than 64 types, 48 places are for their own, up to 16 for those of
+    /// opponents' permanents, and what's left over goes to more of their own, then of opponents'
+    /// permanents, then of opponents' other public cards. Each by how many objects have the type,
+    /// ties alphabetically.
+    fn nameable_creature_types(&self, p: PlayerId, any_permanent: bool) -> Vec<String> {
+        const MAX: usize = 64;
+        const OWN: usize = 48;
+        let is_creature_type = |t: &String| !NONCREATURE_SUBTYPES.contains(&t.as_str());
+        type Counts = std::collections::BTreeMap<String, usize>;
+        let hidden: Vec<ObjId> = self.hidden_face_down(p).into_iter().map(|h| h.0).collect();
+        let (mut own, mut field, mut public) = (Counts::new(), Counts::new(), Counts::new());
+        for o in self.objects.iter().filter(|o| o.zone != Zone::Gone) {
+            let id = o.id;
+            let in_play = matches!(o.zone, Zone::Battlefield | Zone::Stack);
+            let creature = self.types_of(id).creature;
+            let printed = || self.def_of(id).subtypes.iter().cloned();
+            let (counts, types): (&mut Counts, Vec<String>) = if o.owner == p
+                || (in_play && o.controller == p)
+            {
+                let kindred = any_permanent && o.zone == Zone::Battlefield && o.controller == p;
+                match (creature, kindred) {
+                    (true, _) => (&mut own, printed().collect()),
+                    (false, true) => (&mut own, printed().filter(is_creature_type).collect()),
+                    (false, false) => continue,
+                }
+            } else if !creature || hidden.contains(&id) {
+                continue;
+            } else {
+                match o.zone {
+                    Zone::Battlefield => (&mut field, self.current_creature_types(id)),
+                    Zone::Exile if self.exiled_face_down(id) && !self.may_look_in_exile(p, id) => continue,
+                    Zone::Graveyard | Zone::Exile | Zone::Stack | Zone::Command => {
+                        (&mut public, printed().filter(is_creature_type).collect())
+                    }
+                    _ => continue, // a hand, a library, or a player who left
+                }
+            };
+            for t in types {
+                *counts.entry(t).or_default() += 1;
+            }
+        }
+        let ranked = |counts: Counts| {
+            let mut v: Vec<(String, usize)> = counts.into_iter().collect();
+            v.sort_by_key(|e| std::cmp::Reverse(e.1)); // stable: ties stay alphabetical
+            v
+        };
+        let (own, field, public) = (ranked(own), ranked(field), ranked(public));
+        let mut chosen: Vec<String> = Vec::new();
+        let mut fill = |from: &[(String, usize)], places: usize| {
+            let end = (chosen.len() + places).min(MAX);
+            for (t, _) in from {
+                if chosen.len() < end && !chosen.contains(t) {
+                    chosen.push(t.clone());
+                }
+            }
+        };
+        fill(&own, OWN);
+        fill(&field, MAX - OWN);
+        for more in [&own, &field, &public] {
+            fill(more, MAX);
+        }
+        chosen.sort();
+        chosen
+    }
+
+    /// The creature types permanent `id` has now, without those it has by being every type
+    /// (changeling, Maskwood Nexus).
+    fn current_creature_types(&self, id: ObjId) -> Vec<String> {
+        let o = self.obj(id);
+        let mut v = self.lpv_creature_types(id);
+        v.extend(o.subtype_override);
+        v.extend(self.type_changes(id).filter_map(|c| c.creature_form));
+        v.extend(self.attached_creature_type(id));
+        if o.stage > 0 {
+            v.extend(self.def_of(id).stages[o.stage as usize - 1].subtypes);
+        }
+        v.sort_unstable();
         v.dedup();
-        v.truncate(64);
-        v
+        v.retain(|t| !NONCREATURE_SUBTYPES.contains(t) && self.has_subtype(id, t));
+        v.into_iter().map(str::to_string).collect()
+    }
+
+    /// Whether `p` may look at the card `c`, face down in exile (CR 406.3): they may play it, or an
+    /// effect lets them look.
+    fn may_look_in_exile(&self, p: PlayerId, c: ObjId) -> bool {
+        self.obj(c).playable.is_some_and(|e| e.0 == p) || self.w3ce_may_look(p, c)
     }
 
     /// The options of a pending creature-type choice.

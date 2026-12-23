@@ -106,16 +106,7 @@ impl Game {
                 else {
                     return;
                 };
-                let mut options = self.creature_types_known_to(p);
-                let theirs: Vec<String> = self
-                    .creatures(q)
-                    .flat_map(|c| self.def_of(c).subtypes.clone())
-                    .filter(|s| !NONCREATURE_SUBTYPES.contains(&s.as_str()))
-                    .collect();
-                options.extend(theirs);
-                options.sort();
-                options.dedup();
-                options.truncate(64);
+                let options = self.creature_types_known_to(p); // the target's creatures among them
                 if !options.is_empty() {
                     self.ask(p, Decision::LpVPactCreatureType { player: q, options });
                 }
@@ -387,7 +378,7 @@ impl Game {
     }
 
     /// `id`'s creature types (printed, gained and from type changes), not counting changeling.
-    fn lpv_creature_types(&self, id: ObjId) -> Vec<&str> {
+    pub(super) fn lpv_creature_types(&self, id: ObjId) -> Vec<&str> {
         let o = self.obj(id);
         let mut v: Vec<&str> = self.def_of(id).subtypes.iter().map(String::as_str).collect();
         v.extend(o.extra_subtypes.iter().copied());

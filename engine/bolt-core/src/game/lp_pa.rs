@@ -550,16 +550,7 @@ impl Game {
                 }
             }
             LpPaEffect::ChooseTypeDrawPerPermanent => {
-                let mut options = self.creature_types_known_to(p);
-                let mine: Vec<String> = self
-                    .permanents(p)
-                    .flat_map(|c| self.def_of(c).subtypes.clone())
-                    .filter(|s| !NONCREATURE_SUBTYPES.contains(&s.as_str()))
-                    .collect();
-                options.extend(mine);
-                options.sort();
-                options.dedup();
-                options.truncate(64);
+                let options = self.nameable_creature_types(p, true); // Kindred permanents too
                 if !options.is_empty() {
                     self.ask(p, Decision::ChooseCreatureType { card: src, options });
                 }
