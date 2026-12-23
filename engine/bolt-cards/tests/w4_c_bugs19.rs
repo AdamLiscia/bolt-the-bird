@@ -11,6 +11,7 @@ mod common;
 
 use bolt_cards::set;
 use bolt_core::game::MAX_SEATS;
+use bolt_core::rng::Rng;
 use bolt_core::{
     Action, CardDef, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone,
 };
@@ -522,6 +523,151 @@ fn primal_surge_puts_them_there_one_after_the_other() {
             let c = change(&mut g, |g| cast(g, "Primal Surge", yes_or_first));
             assert_eq!(named(&g, 0, second).len(), 1);
             assert_eq!(c, only(&g, 0, gained), "{first_card} first, at {n} seats");
+        }
+    }
+}
+
+#[test]
+fn coiling_rebirths_copy_comes_after_the_creature() {
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let warden = graveyard(&mut g, 0, "Soul Warden");
+        let spell = hand(&mut g, 0, "Coiling Rebirth");
+        let c = change(&mut g, |g| {
+            act(g, Action::CastKicked(spell)); // the gift is promised
+            run(g, take(&[warden]));
+        });
+        assert_eq!(tokens(&g, 0, "Soul Warden").len(), 1);
+        // The card sees the copy; the copy wasn't there for the card.
+        assert_eq!(c, only(&g, 0, 1), "{n} seats");
+    }
+}
+
+#[test]
+fn unfinished_businesss_equipment_comes_after_the_creature() {
+    // Hero's Blade: "whenever a legendary creature you control enters".
+    for n in [2, 4] {
+        let mut g = game_n(n);
+        let cards = yard(&mut g, 0, &["Thalia, Guardian of Thraben", "Hero's Blade"]);
+        let spell = hand(&mut g, 0, "Unfinished Business");
+        act(&mut g, Action::Cast(spell));
+        let triggers = run_counting(&mut g, cards[1], take(&cards));
+        all_there(&g, &cards);
+        assert_eq!(triggers, 0, "{n} seats");
+        assert_eq!(g.obj(cards[1]).attached_to, Some((cards[0], g.obj(cards[0]).zcc)));
+    }
+}
+
+#[test]
+fn thieves_auction_puts_each_card_there_after_the_one_before() {
+    for n in [2, 4] {
+        let mut g = game_with(n, 3);
+        // Chosen in this order, seat 0 first; then the lands.
+        let cards = [
+            put(&mut g, 0, "Soul Warden"),
+            put(&mut g, n - 1, "Grizzly Bears"),
+            put(&mut g, 0, "Essence Warden"),
+            put(&mut g, n / 2, "Savannah Lions"),
+        ];
+        let c = change(&mut g, |g| cast(g, "Thieves' Auction", take(&cards)));
+        all_there(&g, &cards);
+        for (i, &x) in cards.iter().enumerate() {
+            assert_eq!(g.obj(x).controller, i % n, "{n} seats");
+        }
+        let mut want = vec![0; n];
+        want[0] += 3; // Soul Warden: the three after it
+        want[2 % n] += 1; // Essence Warden: only the Lions
+        assert_eq!(c, want, "{n} seats");
+    }
+}
+
+#[test]
+fn delinas_copies_come_one_roll_after_the_other() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let warden = put(&mut g, 0, "Soul Warden");
+        let delina = put(&mut g, 0, "Delina, Wild Mage");
+        let c = change(&mut g, |g| {
+            declare(g, n / 2, &[delina]);
+            advance(g, |g| matches!(g.pending, Pending::ChooseTarget(_)));
+            act(g, Action::Target(obj(warden)));
+            // 15: a copy, and she may roll again; 14: another copy.
+            let seed = (0..1_000_000u64)
+                .find(|&s| {
+                    let mut r = Rng::new(s);
+                    r.below(20) == 14 && r.below(20) == 13
+                })
+                .expect("a seed for these rolls");
+            g.w3cg_seed(seed);
+            run(g, yes_or_first);
+        });
+        assert_eq!(tokens(&g, 0, "Soul Warden").len(), 2, "{n} seats");
+        // The card sees both, the first copy the second.
+        assert_eq!(c, only(&g, 0, 2 + 1), "{n} seats");
+    }
+}
+
+/// Every permanent of every player goes into their library, which holds nothing else, and all of
+/// them are revealed.
+#[test]
+fn warp_worlds_creatures_see_each_other_and_its_enchantments_come_after_them() {
+    for n in [2, 4] {
+        for k in 3..7 {
+            let mut g = game_with(n, k); // other shuffles each time
+            let q = n / 2;
+            let mut cards: Vec<ObjId> = (0..n).map(|p| put(&mut g, p, "Soul Warden")).collect();
+            cards.push(put(&mut g, 0, "Grizzly Bears"));
+            cards.push(put(&mut g, q, "Grizzly Bears"));
+            // "Whenever a creature you control enters", for each player with Bears.
+            let tremors = [put(&mut g, 0, "Impact Tremors"), put(&mut g, q, "Impact Tremors")];
+            for p in 0..n {
+                g.players[p].library.clear();
+            }
+            let c = change(&mut g, |g| cast(g, "Warp World", first));
+            all_there(&g, &cards);
+            all_there(&g, &tremors);
+            // Each Warden: the other Wardens and two Bears. No damage: the Tremors came later.
+            assert_eq!(c, vec![n as i32 + 1; n], "{n} seats, {k} of each land");
+        }
+    }
+}
+
+// ---- at another time of the turn ----
+
+#[test]
+fn legions_initiative_returns_them_together_at_combat() {
+    for n in [2, 4] {
+        for order in orders(&["Soul Warden", "Essence Warden", "Grizzly Bears"]) {
+            let mut g = game_n(n);
+            let init = put(&mut g, 0, "Legion's Initiative");
+            let cards: Vec<ObjId> = order.iter().map(|name| put(&mut g, 0, name)).collect();
+            let c = change(&mut g, |g| {
+                act(g, Action::Activate(init, 0));
+                settle(g);
+                assert!(cards.iter().all(|&x| g.obj(x).zone == Zone::Exile));
+                advance(g, |g| g.step == Step::Main2);
+            });
+            all_there(&g, &cards);
+            assert_eq!(c, only(&g, 0, 4), "{order:?} at {n} seats");
+        }
+    }
+}
+
+#[test]
+fn nahiris_resolve_returns_them_together_at_your_next_upkeep() {
+    for n in [2, 4] {
+        for order in orders(&["Soul Warden", "Essence Warden", "Grizzly Bears"]) {
+            let mut g = game_n(n);
+            put(&mut g, 0, "Nahiri's Resolve");
+            let cards: Vec<ObjId> = order.iter().map(|name| put(&mut g, 0, name)).collect();
+            let c = change(&mut g, |g| {
+                advance(g, |g| g.step == Step::End);
+                run(g, take(&cards));
+                assert!(cards.iter().all(|&x| g.obj(x).zone == Zone::Exile));
+                turn_of(g, 3 + n as u32, 0);
+            });
+            all_there(&g, &cards);
+            assert_eq!(c, only(&g, 0, 4), "{order:?} at {n} seats");
         }
     }
 }
