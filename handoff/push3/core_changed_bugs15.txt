@@ -64,3 +64,5 @@ Transpose	bugs15 7: a resolving copy does not rebound and no longer exiles the o
 World at War	bugs15 7: a resolving copy does not rebound and no longer exiles the original, which rebounds as it resolves itself
 # 8: a resolving copy no longer exiles the original spell (G13Effect::PairODice, CR 704.5e)
 Pair o' Dice Lost	bugs15 8: a resolving copy no longer exiles the original spell
+# 9: a copy exiles itself and four cards from the graveyard, not the original, and may do so after the original has left the stack (GrowPcEffect::ExileNamesakesForDragon, the card's ruling of 2021-04-16)
+Dragon's Approach	bugs15 9: a copy exiles itself and four cards from the graveyard, not the original, and may do so after the original has left the stack
