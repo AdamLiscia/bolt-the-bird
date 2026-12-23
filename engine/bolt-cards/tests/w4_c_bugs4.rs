@@ -1,0 +1,739 @@
+//! Push 4 core, lane bugs4: faults in live cards (bolt-core game/w4c_bugs4.rs), at two and four seats.
+//! Helpers copied from tests/w4_c_delay.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::{Action, CommanderOptions, Decision, Game, Keywords, ObjId, Pending, Step, Target, Zone};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(set("CMD").unwrap().defs.clone(), &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+/// Seat 0's next attack: `attackers` at seat `q`, each blocked as in `blocks` (blocker, attacker), then
+/// on to the second main phase. Triggers and decisions are answered with `f`.
+fn fight(
+    g: &mut Game,
+    q: usize,
+    attackers: &[ObjId],
+    blocks: &[(ObjId, ObjId)],
+    mut f: impl FnMut(&Game) -> Action,
+) {
+    declare(g, q, attackers);
+    let mut left = blocks.to_vec();
+    let mut guard = 0;
+    while g.step != Step::Main2 || !g.items.is_empty() {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => match left.pop() {
+                Some((blocker, attacker)) => Action::Block { blocker, attacker },
+                None => Action::FinishBlocks,
+            },
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    assert!(left.is_empty(), "every block was made");
+}
+
+fn declare(g: &mut Game, q: usize, attackers: &[ObjId]) {
+    advance(g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+    for &a in attackers {
+        let at = if g.multi_combat {
+            Action::AttackPlayer(a, q)
+        } else {
+            Action::Attack(a)
+        };
+        act(g, at);
+    }
+    act(g, Action::FinishAttacks);
+}
+
+/// `p` casts Lightning Bolt at `t`: the active player, with an empty stack.
+fn bolt(g: &mut Game, p: usize, t: Target) {
+    let card = hand(g, p, "Lightning Bolt");
+    cast_with(g, card, pick(vec![t]));
+}
+
+/// The life seat `p` loses to `f`.
+fn lost(g: &mut Game, p: usize, f: impl FnOnce(&mut Game)) -> i32 {
+    let before = g.players[p].life;
+    f(g);
+    before - g.players[p].life
+}
+
+fn equip_to(g: &mut Game, gear: ObjId, on: ObjId) {
+    act(g, Action::Activate(gear, 0));
+    run(g, pick(vec![obj(on)]));
+    let zcc = g.obj(on).zcc;
+    assert_eq!(g.obj(gear).attached_to, Some((on, zcc)));
+}
+
+fn alive(g: &Game, id: ObjId) -> bool {
+    g.obj(id).zone == Zone::Battlefield
+}
+
+/// The change of each player's life by `f`.
+fn change(g: &mut Game, f: impl FnOnce(&mut Game)) -> Vec<i32> {
+    let before = life(g);
+    f(g);
+    life(g).iter().zip(before).map(|(a, b)| a - b).collect()
+}
+
+/// Puts the Aura or Equipment `name` of player `p` on `host`.
+fn put_on(g: &mut Game, p: usize, name: &str, host: ObjId) -> ObjId {
+    let x = put(g, p, name);
+    let zcc = g.obj(host).zcc;
+    g.objects[x.0 as usize].attached_to = Some((host, zcc));
+    x
+}
+
+/// Passes until the stack's top entry has resolved, with triggers waiting for a target answered by `f`.
+fn resolve_one(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let top = g.items.last().expect("something to resolve").clone();
+    while g.items.contains(&top) {
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    while !matches!(g.pending, Pending::Priority(_)) {
+        let a = f(g);
+        act(g, a);
+    }
+}
+
+/// Gives player `q` priority now, in the active player's turn.
+fn pass_to(g: &mut Game, q: usize) {
+    advance(g, |g| g.pending == Pending::Priority(q));
+}
+
+/// The Auras and Equipment that give the creature an attack trigger.
+const ATTACK: [&str; 7] = [
+    "Bear Umbra",
+    "Octopus Umbra",
+    "White Mage's Staff",
+    "Sage's Nouliths",
+    "Medic's Kitesail",
+    "Web-Shooters",
+    "Eldrazi Conscription",
+];
+
+/// Who controls the triggers of `gear` on the stack.
+fn controllers(g: &Game, gear: ObjId) -> Vec<usize> {
+    g.items
+        .iter()
+        .filter(|i| i.source == gear)
+        .map(|i| i.controller)
+        .collect()
+}
+
+/// Passes (no attacks or blocks) until something of `gear` is on the stack.
+fn until_triggered(g: &mut Game, gear: ObjId) {
+    advance(g, |g| g.items.iter().any(|i| i.source == gear));
+}
+
+/// Seat 0's Grizzly Bears with seat `q`'s Aura or Equipment `name` on them.
+fn bears_with(g: &mut Game, q: usize, name: &str) -> (ObjId, ObjId) {
+    let bears = put(g, 0, "Grizzly Bears");
+    let gear = put_on(g, q, name, bears);
+    (bears, gear)
+}
+
+fn hand_size(g: &Game, p: usize) -> usize {
+    g.players[p].hand.len()
+}
+
+// ---- 1: a triggered ability the creature has is its controller's (CR 603.3a) ----
+
+#[test]
+fn a_granted_attack_trigger_is_the_creatures_controllers() {
+    for n in [2, 4] {
+        for name in ATTACK {
+            let mut g = multi(n);
+            let q = n / 2;
+            put(&mut g, q, "Grizzly Bears");
+            let (bears, gear) = bears_with(&mut g, q, name);
+            declare(&mut g, q, &[bears]);
+            until_triggered(&mut g, gear);
+            assert_eq!(controllers(&g, gear), [0], "{name} at {n} seats");
+        }
+    }
+}
+
+#[test]
+fn white_mages_staff_and_medics_kitesail_give_the_attacker_life() {
+    for n in [2, 4] {
+        for name in ["White Mage's Staff", "Medic's Kitesail"] {
+            let mut g = multi(n);
+            let q = n / 2;
+            let (bears, _) = bears_with(&mut g, q, name);
+            let c = change(&mut g, |g| {
+                declare(g, q, &[bears]);
+                settle(g);
+            });
+            let mut want = vec![0; n];
+            want[0] = 1;
+            assert_eq!(c, want, "{name}");
+        }
+    }
+}
+
+#[test]
+fn bear_umbra_untaps_the_attackers_lands() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let (bears, _) = bears_with(&mut g, q, "Bear Umbra");
+        let (mine, theirs) = (named(&g, 0, "Forest")[0], named(&g, q, "Forest")[0]);
+        for land in [mine, theirs] {
+            g.objects[land.0 as usize].tapped = true;
+        }
+        declare(&mut g, q, &[bears]);
+        settle(&mut g);
+        assert!(!g.obj(mine).tapped && g.obj(theirs).tapped);
+    }
+}
+
+#[test]
+fn web_shooters_tap_a_creature_the_attackers_opponent_controls() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        let (bears, _) = bears_with(&mut g, q, "Web-Shooters");
+        declare(&mut g, q, &[bears]);
+        assert_eq!(g.pending, Pending::ChooseTarget(0));
+        assert_eq!(object_targets(&g), [theirs]);
+    }
+}
+
+#[test]
+fn eldrazi_conscriptions_annihilator_hits_the_defending_player() {
+    // Attacking the Aura's own controller.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let (bears, _) = bears_with(&mut g, q, "Eldrazi Conscription");
+        let count = |g: &Game| -> Vec<usize> { (0..n).map(|p| g.permanents(p).count()).collect() };
+        let before = count(&g);
+        declare(&mut g, q, &[bears]);
+        settle(&mut g);
+        let lost: Vec<usize> = before.iter().zip(count(&g)).map(|(a, b)| a - b).collect();
+        let mut want = vec![0; n];
+        want[q] = 2;
+        assert_eq!(lost, want);
+    }
+}
+
+#[test]
+fn a_granted_combat_damage_trigger_is_the_creatures_controllers() {
+    for n in [2, 4] {
+        for name in [
+            "The Reaver Cleaver",
+            "Thief's Knife",
+            "Vibranium Strike Gauntlets",
+        ] {
+            let mut g = multi(n);
+            let q = n / 2;
+            let (bears, gear) = bears_with(&mut g, q, name);
+            let (mine, theirs) = (hand_size(&g, 0), hand_size(&g, q));
+            declare(&mut g, q, &[bears]);
+            until_triggered(&mut g, gear);
+            assert_eq!(controllers(&g, gear), [0], "{name} at {n} seats");
+            settle(&mut g);
+            if name == "The Reaver Cleaver" {
+                assert_eq!(tokens(&g, 0, "Treasure").len(), 3);
+                assert!(tokens(&g, q, "Treasure").is_empty());
+            } else {
+                assert_eq!((hand_size(&g, 0), hand_size(&g, q)), (mine + 1, theirs), "{name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn kaldra_compleats_trigger_is_the_creatures_controllers() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let blocker = put(&mut g, q, "Grizzly Bears");
+        let (bears, gear) = bears_with(&mut g, q, "Kaldra Compleat");
+        declare(&mut g, q, &[bears]);
+        advance(&mut g, |g| g.pending == Pending::DeclareBlockers(q));
+        act(
+            &mut g,
+            Action::Block {
+                blocker,
+                attacker: bears,
+            },
+        );
+        until_triggered(&mut g, gear);
+        assert_eq!(controllers(&g, gear), [0]);
+    }
+}
+
+#[test]
+fn well_resteds_trigger_is_the_creatures_controllers() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let (bears, gear) = bears_with(&mut g, q, "Well Rested");
+        g.objects[bears.0 as usize].tapped = true;
+        until_triggered(&mut g, gear);
+        assert_eq!((g.turn, g.active), (3 + n as u32, 0));
+        assert_eq!(controllers(&g, gear), [0]);
+    }
+}
+
+#[test]
+fn a_granted_cast_trigger_is_for_the_creatures_controllers_spells() {
+    for n in [2, 4] {
+        for name in ["Black Mage's Rod", "Red Mage's Rapier", "Wizard's Staff"] {
+            let mut g = multi(n);
+            let q = n / 2;
+            let (_, gear) = bears_with(&mut g, q, name);
+            // The creature's controller casts one.
+            let opt = hand(&mut g, 0, "Opt");
+            act(&mut g, Action::Cast(opt));
+            assert_eq!(controllers(&g, gear), [0], "{name} at {n} seats");
+            let c = change(&mut g, settle);
+            let mut want = vec![0; n];
+            if name == "Black Mage's Rod" {
+                want[1..].fill(-1);
+            }
+            assert_eq!(c, want, "{name}");
+            // The Equipment's controller does: nothing.
+            advance(&mut g, |g| g.pending == Pending::Priority(q));
+            let opt = hand(&mut g, q, "Opt");
+            act(&mut g, Action::Cast(opt));
+            assert!(controllers(&g, gear).is_empty(), "{name}: seat {q} cast it");
+        }
+    }
+}
+
+#[test]
+fn a_granted_trigger_with_one_controller_for_both_is_as_before() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let (bears, kite) = bears_with(&mut g, 0, "Medic's Kitesail");
+        let rod = put_on(&mut g, 0, "Black Mage's Rod", bears);
+        let opt = hand(&mut g, 0, "Opt");
+        act(&mut g, Action::Cast(opt));
+        assert_eq!(controllers(&g, rod), [0]);
+        settle(&mut g);
+        declare(&mut g, q, &[bears]);
+        assert_eq!(controllers(&g, kite), [0]);
+    }
+}
+
+#[test]
+fn whenever_equipped_creature_attacks_stays_the_equipments() {
+    // Moonsilver Spear's own ability, not the creature's.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let (bears, _) = bears_with(&mut g, q, "Moonsilver Spear");
+        declare(&mut g, q, &[bears]);
+        settle(&mut g);
+        assert_eq!(
+            (tokens(&g, 0, "Angel").len(), tokens(&g, q, "Angel").len()),
+            (0, 1)
+        );
+    }
+}
+
+// ---- 2: Captain America's Shield, "target creature defending player controls" ----
+
+#[test]
+fn captain_americas_shield_taps_what_the_defending_player_controls() {
+    // Someone else's creature carries it, and attacks the Shield's controller.
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        put(&mut g, 0, "Grizzly Bears");
+        let (bears, _) = bears_with(&mut g, q, "Captain America's Shield");
+        declare(&mut g, q, &[bears]);
+        assert_eq!(object_targets(&g), [theirs], "{n} seats");
+        run(&mut g, pick(vec![obj(theirs)]));
+        assert!(g.obj(theirs).tapped);
+    }
+}
+
+#[test]
+fn captain_americas_shield_on_your_own_attacker() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let theirs = put(&mut g, q, "Grizzly Bears");
+        if n > 2 {
+            put(&mut g, 1, "Grizzly Bears");
+        }
+        put(&mut g, 0, "Grizzly Bears");
+        let (bears, _) = bears_with(&mut g, 0, "Captain America's Shield");
+        declare(&mut g, q, &[bears]);
+        assert_eq!(object_targets(&g), [theirs], "{n} seats");
+    }
+}
+
+// ---- 3: no fault: Master of Cruelties says "attacks a player and isn't blocked" ----
+
+#[test]
+fn master_of_cruelties_attacking_a_planeswalker_does_nothing_to_the_player() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let master = put(&mut g, 0, "Master of Cruelties");
+        let oko = put(&mut g, q, "Oko, Thief of Crowns");
+        g.objects[oko.0 as usize].loyalty = 4;
+        advance(&mut g, |g| matches!(g.pending, Pending::DeclareAttackers(_)));
+        act(&mut g, Action::AttackPlaneswalker(master, oko));
+        act(&mut g, Action::FinishAttacks);
+        advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+        assert_eq!(life(&g), vec![40; n]);
+    }
+}
+
+/// Kaalia attacks seat `q` and puts Master of Cruelties onto the battlefield attacking.
+fn kaalia_brings_master(g: &mut Game, q: usize) -> ObjId {
+    let kaalia = put(g, 0, "Kaalia of the Vast");
+    let master = hand(g, 0, "Master of Cruelties");
+    declare(g, q, &[kaalia]);
+    run(g, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(master)) {
+            Action::Pick(master)
+        } else {
+            yes_or_first(g)
+        }
+    });
+    let combat = g.combat.as_ref().expect("in combat");
+    assert!(combat.attackers.contains(&master), "it entered attacking");
+    master
+}
+
+#[test]
+fn a_creature_that_entered_attacking_attacks_and_isnt_blocked() {
+    // 3b: it was never declared as an attacker, and still triggers (CR 509.3g).
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let master = kaalia_brings_master(&mut g, q);
+        until_triggered(&mut g, master);
+        assert_eq!(controllers(&g, master), [0]);
+        resolve_one(&mut g, first);
+        let mut want = vec![40; n];
+        want[q] = 1;
+        assert_eq!(life(&g), want, "before combat damage");
+    }
+}
+
+#[test]
+fn a_creature_that_entered_attacking_and_is_blocked_doesnt() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let blocker = put(&mut g, q, "Grizzly Bears");
+        let master = kaalia_brings_master(&mut g, q);
+        advance(&mut g, |g| g.pending == Pending::DeclareBlockers(q));
+        act(
+            &mut g,
+            Action::Block {
+                blocker,
+                attacker: master,
+            },
+        );
+        advance(&mut g, |g| g.step == Step::Main2 && g.items.is_empty());
+        let mut want = vec![40; n];
+        want[q] = 38; // Kaalia's
+        assert_eq!(life(&g), want);
+    }
+}
+
+// ---- 4: a player's hexproof and protection as it resolves (CR 608.2b) ----
+
+/// Seat 0 casts `spell` at `target`; seat `q` has priority with it on the stack.
+fn cast_at(g: &mut Game, spell: &str, target: Target, q: usize) {
+    let card = hand(g, 0, spell);
+    act(g, Action::Cast(card));
+    act(g, Action::Target(target));
+    advance(g, |g| g.pending == Pending::Priority(q));
+    assert!(g.items.iter().any(|i| i.source == card));
+}
+
+#[test]
+fn veil_of_summer_in_response_makes_the_player_illegal() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        cast_at(&mut g, "Sign in Blood", Target::Player(q), q);
+        let veil = hand(&mut g, q, "Veil of Summer");
+        act(&mut g, Action::Cast(veil));
+        resolve_one(&mut g, first);
+        let before = hand_size(&g, q);
+        let c = change(&mut g, settle);
+        assert_eq!(c, vec![0; n], "Sign in Blood doesn't resolve");
+        assert_eq!(hand_size(&g, q), before);
+    }
+}
+
+#[test]
+fn veil_of_summer_leaves_red_spells_and_other_players_alone() {
+    let mut g = multi(4);
+    cast_at(&mut g, "Lightning Bolt", Target::Player(2), 2);
+    let veil = hand(&mut g, 2, "Veil of Summer");
+    act(&mut g, Action::Cast(veil));
+    assert_eq!(change(&mut g, settle), [0, 0, -3, 0]);
+    let mut g = multi(4);
+    cast_at(&mut g, "Sign in Blood", Target::Player(1), 2);
+    let veil = hand(&mut g, 2, "Veil of Summer");
+    act(&mut g, Action::Cast(veil));
+    assert_eq!(change(&mut g, settle), [0, -2, 0, 0]);
+}
+
+#[test]
+fn your_own_veil_of_summer_doesnt_stop_your_spell() {
+    let mut g = game2();
+    cast_at(&mut g, "Sign in Blood", Target::Player(0), 0);
+    let veil = hand(&mut g, 0, "Veil of Summer");
+    act(&mut g, Action::Cast(veil));
+    assert_eq!(change(&mut g, settle), [-2, 0]);
+}
+
+#[test]
+fn serras_emissary_arriving_in_response_makes_the_player_illegal() {
+    for n in [2, 4] {
+        // Card type 3 is instant: Thought Scour ("Target player mills two cards. Draw a card.") is one;
+        // Sign in Blood, a sorcery, isn't.
+        for (spell, milled, life_lost) in [("Thought Scour", 0, 0), ("Sign in Blood", 0, 2)] {
+            let mut g = multi(n);
+            let q = n / 2;
+            cast_at(&mut g, spell, Target::Player(q), q);
+            let emissary = put(&mut g, q, "Serra's Emissary");
+            g.objects[emissary.0 as usize].chosen_card_type = Some(3);
+            let (yard, mine) = (g.players[q].graveyard.len(), hand_size(&g, 0));
+            let mut want = vec![0; n];
+            want[q] = -life_lost;
+            assert_eq!(change(&mut g, settle), want, "{spell} at {n} seats");
+            assert_eq!(g.players[q].graveyard.len() - yard, milled, "{spell}");
+            assert_eq!(
+                hand_size(&g, 0),
+                mine,
+                "{spell} at {n} seats: nothing of it happens"
+            );
+        }
+    }
+}
+
+// ---- 6: Twinflame Tyrant without its abilities ----
+
+#[test]
+fn twinflame_tyrant_that_lost_its_abilities_doubles_nothing() {
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let q = n / 2;
+        let tyrant = put(&mut g, 0, "Twinflame Tyrant");
+        assert_eq!(lost(&mut g, q, |g| bolt(g, 0, Target::Player(q))), 6);
+        put_on(&mut g, q, "Frozen in Ice", tyrant);
+        assert_eq!(lost(&mut g, q, |g| bolt(g, 0, Target::Player(q))), 3);
+        // Another one still has it.
+        put(&mut g, 0, "Twinflame Tyrant");
+        assert_eq!(lost(&mut g, q, |g| bolt(g, 0, Target::Player(q))), 6);
+    }
+}
