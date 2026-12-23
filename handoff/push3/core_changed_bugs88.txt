@@ -1,0 +1,44 @@
+# Push 4 core, lane bugs88 (core-w4-bugs88). Names only.
+# 1. A blinked token doesn't come back (CR 111.8). Only games in which one of these exiles a token.
+Acrobatic Maneuver	bugs88: a token it exiles does not come back
+Airbender Ascension	bugs88: a token it exiles does not come back
+Aminatou, the Fateshifter	bugs88: a token it exiles does not come back
+Blur	bugs88: a token it exiles does not come back
+Cloudshift	bugs88: a token it exiles does not come back
+Conjurer's Closet	bugs88: a token it exiles does not come back
+Daydream	bugs88: a token it exiles does not come back
+Displace	bugs88: a token it exiles does not come back
+Displacer Kitten	bugs88: a token it exiles does not come back
+Emiel the Blessed	bugs88: a token it exiles does not come back
+Ephemerate	bugs88: a token it exiles does not come back
+Essence Flux	bugs88: a token it exiles does not come back
+Far Traveler	bugs88: a token it exiles does not come back
+Flicker of Fate	bugs88: a token it exiles does not come back
+Flickering Hound	bugs88: a token it exiles does not come back
+Ghostly Flicker	bugs88: a token it exiles does not come back
+Momentary Blink	bugs88: a token it exiles does not come back
+Nephalia Smuggler	bugs88: a token it exiles does not come back
+Personify	bugs88: a token it exiles does not come back
+Planar Incision	bugs88: a token it exiles does not come back
+Restoration Angel	bugs88: a token it exiles does not come back
+Scrollshift	bugs88: a token it exiles does not come back
+Skycoach Conductor // All Aboard	bugs88: a token it exiles does not come back
+Sword of Hearth and Home	bugs88: a token it exiles does not come back
+Teleportation Circle	bugs88: a token it exiles does not come back
+Thassa, Deep-Dwelling	bugs88: a token it exiles does not come back
+The Mind Stone	bugs88: a token it exiles does not come back
+Y'shtola Rhul	bugs88: a token it exiles does not come back
+# The same for a token copy of a card that exiles and returns itself.
+Aethergeode Miner	bugs88: a token copy of it that exiles itself does not come back
+Elesh Norn // The Argent Etchings	bugs88: a token copy of it that exiles itself does not come back
+Estrid's Invocation	bugs88: a token copy of it that exiles itself does not come back
+Jecht, Reluctant Guardian // Braska's Final Aeon	bugs88: a token copy of it that exiles itself does not come back
+Jill, Shiva's Dominant // Shiva, Warden of Ice	bugs88: a token copy of it that exiles itself does not come back
+Jin-Gitaxias // The Great Synthesis	bugs88: a token copy of it that exiles itself does not come back
+Kimoyo Beads	bugs88: a token copy of it that exiles itself does not come back
+Liliana, Heretical Healer // Liliana, Defiant Necromancer	bugs88: a token copy of it that exiles itself does not come back
+Nissa, Vastwood Seer // Nissa, Sage Animist	bugs88: a token copy of it that exiles itself does not come back
+Ral, Monsoon Mage // Ral, Leyline Prodigy	bugs88: a token copy of it that exiles itself does not come back
+Sheoldred // The True Scriptures	bugs88: a token copy of it that exiles itself does not come back
+Urabrask // The Great Work	bugs88: a token copy of it that exiles itself does not come back
+Vorinclex // The Grand Evolution	bugs88: a token copy of it that exiles itself does not come back

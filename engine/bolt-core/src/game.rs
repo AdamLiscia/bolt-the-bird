@@ -186,6 +186,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4, lane bugs88: tokens that left, doublers that leave (game/w4c_bugs88.rs).
+mod w4c_bugs88;
 use crate::effect::Dungeon;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
 pub use seats::{AfterChoice, PlayerPurpose, SeatList};
@@ -8551,6 +8553,9 @@ impl Game {
         self.work();
         if (self.oa.exiling.is_some() || !self.oa.found.is_empty()) && self.oa_redirect(id, to) {
             return; // Opposition Agent: a found card is exiled instead (game/oa.rs)
+        }
+        if to == Zone::Battlefield && self.w4b88_token_stays_away(id) {
+            return; // CR 111.8 (game/w4c_bugs88.rs)
         }
         // Containment Priest (lane B): a nontoken creature that would enter without being cast is
         // exiled instead, decided before anything reads where it's headed (one already in exile
