@@ -208,13 +208,13 @@ fn every_lane_w3_s5_card_is_supported() {
     // The Destruction of Praxis: needs strange new worlds — no such mechanic
     // U.S.S. Reliant, From Hell's Heart: needs finality counter — no reanimation with a finality counter
     // Will Riker, First in the Field: needs reveal until lands — no reveal until that many land cards
-    // Holo-Engineer: needs token — a 3/3 colorless Illusion artifact creature
+    // Holo-Engineer: [needs:other] every token you would create is an Illusion instead (only artifact tokens can be replaced; the Illusion token now exists)
     // Engineered Explosives: needs sunburst — no charge counters by colors of mana spent
     // The Measure of a Man: needs linked exile return — the saga's later chapter returns the exiled card
     // Anthropological Mission: needs discard-unless-counters rider — "discard a card unless" the source has three quest counters
     // Hoshi Sato, Exolinguist: needs creature-type count — no count of creature types among your creatures
     // Academy Instructor: needs Officer token scale — nontoken Officers would count too
-    // Adversary by Algorithm: needs token — a 3/3 colorless Illusion artifact creature
+    // Adversary by Algorithm: [needs:zone-cast] beam me up — cast from the graveyard also returning a creature you control to hand (the Illusion token now exists)
     // Kirk, Commanding Officer: needs total power attack condition — "whenever you attack while" your creatures have total power 8
     // Worf, Honor-Bound Warrior: needs total power attack condition — "whenever you attack while" your creatures have total power 8
     // Federation Field Medic: needs permanent-with-counter condition — no check for a permanent with a counter
@@ -238,7 +238,7 @@ fn every_lane_w3_s5_card_is_supported() {
     // Way of the Mind Sculptor: needs loyalty cost trigger — no trigger on a loyalty ability by its cost
     // Proft, Sinister Mastermind: needs threshold cast restriction — no "can't cast unless seven cards in graveyard"
     // Jiang Yanggu, Alone: needs attacks-alone trigger — no such trigger
-    // Kiora of Salt and Sand: needs token — an 8/8 blue Leviathan creature with hexproof
+    // Kiora of Salt and Sand: [needs:branch][needs:token=8/8 U Leviathan with hexproof] "if you've activated a loyalty ability this turn"
     // Infinite Coursework: needs unprepare — no way to make a creature unprepared
     // Solve for Disappointment: needs choose nonland permanent card — no such choice from a revealed hand
     // Budding Insurgent: needs legendary enchantment rider — no such check in the effect
@@ -251,12 +251,11 @@ fn every_lane_w3_s5_card_is_supported() {
     // The Black Arrow: needs destroy-if-Dragon rider — no such check in the effect
     // Óin the Brave: needs storied — no such mechanic
     // Duskwatch Hunter: needs block restriction by tokens — can't be blocked by creature tokens
-    // Namor the Sub-Mariner: needs token — a 1/1 blue Merfolk creature
+    // Namor the Sub-Mariner: [needs:count][needs:token=1/1 U Merfolk] tokens equal to the blue mana symbols in a spell's cost, and power equal to the Merfolk you control
     // Shang-Chi, Master of Kung Fu: needs restricted mana — mana only for creature sources' abilities
-    // The Sentry, Golden Guardian: needs token — The Void, a legendary 5/5 black Horror Villain creature with flying, indestructible and "The Void attacks each combat if able."
     // Baron Helmut Zemo: needs boast copies — no boast copy effect
     // Hawkeye, Master Marksman: needs repeated payment — pay up to three times with a choice each time
-    // Alien Invasion: needs token — a 1/1 red Alien creature with haste and "This token attacks each combat if able."
+    // Alien Invasion: [needs:count][needs:token=1/1 R Alien with haste and "This token attacks each combat if able."] a +1/+1 counter on the token for each invasion counter
     // The Mighty Thor, Jane Foster: needs blink tapped — the exiled card returns tapped
     // Vision Quest: needs X counters on a searched card — X additional +1/+1 counters and haste if X is 4 or greater
     // Castle Doom: [needs:other] mana only for artifact spells (the existing restriction also allows artifact abilities), on one of two mana abilities (the Doombot token now exists)
@@ -275,22 +274,20 @@ fn every_lane_w3_s5_card_is_supported() {
     // Ninja of the Hand: needs power-up — no such mechanic
     // Repulsor Blast: needs teamwork — no such mechanic
     // Mathemagics: needs 2^X draw — no such draw amount
-    // Antiquities on the Loose: needs token — a 2/2 red and white Spirit creature (also a not-cast-from-hand check)
+    // Antiquities on the Loose: [needs:branch] "if this spell was cast from anywhere other than your hand" (the red and white Spirit token now exists)
     // Applied Geometry: needs Fractal copy token — a token copy that is a 0/0 Fractal with counters
     // Zaffai and the Tempests: needs once-per-turn free cast — no such permission from hand each turn
-    // Group Project: needs token — a 2/2 red and white Spirit creature (also a flashback cost of tapping three creatures)
+    // Group Project: [needs:cost] flashback — tap three untapped creatures you control (the red and white Spirit token now exists)
     // Brush Off: needs colored reduction — no reduction of colored mana by target
     // Matterbending Mage: needs X spell trigger — no trigger on casting a spell with X
-    // Eternal Student: needs token — a 1/1 white and black Inkling creature with flying
-    // Artistic Process: needs token — a 3/3 blue and red Elemental creature with flying
     // Lumaret's Favor: needs copy if life gained — an on-cast copy that checks life gained only as it resolves
     // Mind Roots: needs discarded land rider — no effect that reads the discarded card
     // Sanar, Unfinished Genius // Wild Idea: needs prepared half counted as a sorcery — casting Wild Idea isn't counted as an instant or sorcery spell cast this turn
     // Rehearsed Debater: needs repartee — no such trigger
     // Muse's Encouragement: needs surveil order choice
     // Expressive Firedancer: needs opus rider — no "instead" by mana spent
-    // Triceraton Commander: needs token — a 2/2 white Dinosaur Soldier creature
-    // Dark Leo & Shredder: needs token — a 1/1 black Ninja creature
+    // Triceraton Commander: [needs:other][needs:token=2/2 W Dinosaur Soldier] other Dinosaurs you control get +1/+1 and gain flying (the existing pump by creature type includes the source)
+    // Dark Leo & Shredder: [needs:other][needs:token=1/1 B Ninja] sneak on a permanent, which enters tapped and attacking
     // Sally Pride, Lioness Leader: needs per nontoken creature tokens — no such token count
     // Krang, Master Mind: needs other artifacts scale — +1/+0 for each other artifact you control
     // Michelangelo's Technique: needs total mana value look — no choice of cards by total mana value (also sneak)
@@ -298,9 +295,8 @@ fn every_lane_w3_s5_card_is_supported() {
     // Northampton Farm: needs linked exile return — no return of the card it exiled
     // Courier of Comestibles: needs else token — no search with an else branch that makes a token
     // Putrid Pals: needs disappear — no enters-with counters if a permanent left
-    // Oko, Lorwyn Liege // Oko, Shadowmoor Scion: needs token — a 3/3 green Elk creature (also an emblem and all creature types)
+    // Oko, Lorwyn Liege // Oko, Shadowmoor Scion: [needs:other][needs:token=3/3 G Elk] an emblem for a chosen creature type, and gaining all creature types for good
     // Champion of the Weird: needs opponent blight — no blight chosen by an opponent
-    // Mutable Explorer: needs token — Mutavault, a land with "{T}: Add {C}" and "{1}: This token becomes a 2/2 creature with all creature types until end of turn. It's still a land."
     // Figure of Fable: needs protection from each opponent — no such protection
     // Emptiness: [needs:cost] colours-spent choice — castable only from a single-colour pool, so {W}{W}{B}{B} can't be paid to get both effects
     // Pigment Wrangler // Striking Palette: [needs:other] omen/prepared spells counted as instants and sorceries — the copy misses a spell cast from an omen or prepared half
@@ -1883,4 +1879,117 @@ fn mouser_foundry_makes_robots_coming_and_going() {
     run(&mut g, want(vec![at(b)]));
     assert_eq!((zone(&g, c), zone(&g, b)), (Zone::Graveyard, Zone::Graveyard));
     assert_eq!(tokens(&g, 0, "Robot").len(), 2);
+}
+
+// ---- Token lane T4 ----
+
+#[test]
+fn the_sentry_gives_a_chosen_opponent_the_void_of_4() {
+    let mut g = multi(4);
+    let c = hand(&mut g, 0, "The Sentry, Golden Guardian");
+    let mut offered = Vec::new();
+    cast_with(&mut g, c, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            offered = g.legal_actions();
+            return face(2);
+        }
+        first(g)
+    });
+    assert_eq!(offered, vec![face(1), face(2), face(3)]);
+    let v = token_of(&g, 2, "The Void");
+    for p in [0, 1, 3] {
+        assert!(tokens(&g, p, "The Void").is_empty());
+    }
+    assert_eq!(looks(&g, v), (5, 5, [false, false, true, false, false]));
+    let both = Keywords::FLYING.with(Keywords::INDESTRUCTIBLE);
+    assert!(g.types_of(v).legendary && g.keywords(v).has(both));
+    assert!(g.keywords(c).has(both.with(Keywords::VIGILANCE)));
+    play_to(&mut g, 5, 2);
+    while g.pending != Pending::DeclareAttackers(2) {
+        act(&mut g, Action::PassPriority);
+    }
+    assert!(!can(&g, Action::FinishAttacks), "it attacks if able");
+    for q in [0, 1, 3] {
+        assert!(
+            can(&g, Action::AttackPlayer(v, q)),
+            "whoever its controller likes"
+        );
+    }
+    act(&mut g, Action::AttackPlayer(v, 3));
+    act(&mut g, Action::FinishAttacks);
+    advance(&mut g, |g| g.step == Step::Main2);
+    assert_eq!(life(&g), vec![40, 40, 40, 35]);
+}
+
+#[test]
+fn eternal_student_leaves_two_inklings_at_instant_speed() {
+    let mut g = game2();
+    let c = graveyard(&mut g, 0, "Eternal Student");
+    let onboard = put(&mut g, 0, "Eternal Student");
+    assert!(!can(&g, Action::Activate(onboard, 0)), "from the graveyard only");
+    play_to(&mut g, 4, 1);
+    act(&mut g, Action::PassPriority);
+    assert_eq!(g.pending, Pending::Priority(0));
+    act(&mut g, Action::Activate(c, 0));
+    assert_eq!(zone(&g, c), Zone::Exile, "part of the cost");
+    settle(&mut g);
+    let t = tokens(&g, 0, "Inkling");
+    assert_eq!(t.len(), 2);
+    for x in t {
+        assert_eq!(looks(&g, x), (1, 1, [true, false, true, false, false]));
+        assert!(g.keywords(x).has(Keywords::FLYING));
+    }
+}
+
+#[test]
+fn artistic_process_modes_of_4() {
+    let setup = || {
+        let mut g = multi(4);
+        let mine = put(&mut g, 0, "Grizzly Bears");
+        let theirs: Vec<ObjId> = (1..4).map(|p| put(&mut g, p, "Grizzly Bears")).collect();
+        let angel = put(&mut g, 2, "Serra Angel");
+        let c = hand(&mut g, 0, "Artistic Process");
+        (g, mine, theirs, angel, c)
+    };
+    let (mut g, mine, theirs, angel, c) = setup();
+    act(&mut g, Action::CastModal(c, 0));
+    run(&mut g, want(vec![at(angel)]));
+    assert_eq!(zone(&g, angel), Zone::Graveyard);
+    assert!(theirs.iter().all(|&x| zone(&g, x) == Zone::Battlefield));
+
+    let (mut g, _, theirs, angel, c) = setup();
+    act(&mut g, Action::CastModal(c, 1));
+    settle(&mut g);
+    assert_eq!(zone(&g, mine), Zone::Battlefield);
+    assert!(theirs.iter().all(|&x| zone(&g, x) == Zone::Graveyard));
+    assert_eq!((zone(&g, angel), g.obj(angel).damage), (Zone::Battlefield, 2));
+    assert_eq!(life(&g), vec![40; 4]);
+
+    let (mut g, _, theirs, _, c) = setup();
+    act(&mut g, Action::CastModal(c, 2));
+    settle(&mut g);
+    assert!(theirs.iter().all(|&x| zone(&g, x) == Zone::Battlefield));
+    let t = token_of(&g, 0, "Elemental");
+    assert_eq!(looks(&g, t), (3, 3, [false, true, false, true, false]));
+    assert!(g.keywords(t).has(Keywords::FLYING.with(Keywords::HASTE)));
+    play_to(&mut g, 4, 1);
+    assert!(g.keywords(t).has(Keywords::FLYING) && !g.keywords(t).has(Keywords::HASTE));
+}
+
+#[test]
+fn mutable_explorer_finds_a_tapped_mutavault() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Mutable Explorer");
+    cast_with(&mut g, c, first);
+    assert!(g.has_subtype(c, "Goblin") && g.has_subtype(c, "Elf"));
+    let m = token_of(&g, 0, "Mutavault");
+    assert!(g.obj(m).tapped && g.types_of(m).land && !g.types_of(m).creature);
+    act(&mut g, Action::Activate(m, 0));
+    settle(&mut g);
+    assert_eq!(looks(&g, m), (2, 2, [false; 5]));
+    assert!(g.types_of(m).land && g.has_subtype(m, "Goblin"));
+    play_to(&mut g, 4, 1);
+    assert!(!g.types_of(m).creature && g.obj(m).tapped);
+    play_to(&mut g, 5, 0);
+    assert!(!g.obj(m).tapped);
 }

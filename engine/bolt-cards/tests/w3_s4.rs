@@ -202,17 +202,15 @@ fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
 fn every_lane_w3_s4_card_is_supported() {
     // Parked, one line per card:
     // Khan, Vengeful Heart: needs sacrifice-another — MaySacrificeArtifactOrCreature offers the source too; the card says another creature or artifact.
-    // Rok-Tahk, Budding Scientist: needs token — Murf, legendary 0/1 green Ooze Slug creature, indestructible.
+    // Rok-Tahk, Budding Scientist: [needs:other][needs:token=legendary 0/1 G Ooze Slug with indestructible named Murf] creatures you control have "{T}: Add {G}{G}." (only one mana can be granted)
     // Miles O'Brien, Transporter Ops: needs bounce tracking — no condition for a permanent returned to your hand from the battlefield this turn.
-    // Gwyndala, the Progeny: needs token — Neuroflux Heirloom, colorless Equipment artifact, "Equipped creature gets +1/+1", equip {2} (and Equipment tokens becoming copies).
-    // Sela, Tal Shiar Paradox: needs token — Romulan, 2/2 black creature, no abilities (created tapped).
+    // Gwyndala, the Progeny: [needs:copy][needs:other][needs:token=C Equipment artifact named Neuroflux Heirloom, equipped creature gets +1/+1, equip {2}] each Equipment token becomes a copy of target Equipment until end of turn, and attaching the token just created to the source
     // Gowron, Eager for Battle: needs sacrificed-creature check — no "if you sacrificed a Klingon this way".
     // Hologram Janeway: needs total-power attack condition — no "while creatures you control have total power 8 or greater".
     // Zefram Cochrane, Warp Pioneer: needs top-of-library casting — no once-each-turn artifact spell from the top, and no Spacecraft entering with extra charge counters.
     // Vengeance Mission: needs conditional amount — no "loses 2 life instead" by quest counters.
     // La'An Noonien-Singh, Security: needs total-power attack condition — no "while creatures you control have total power 8 or greater".
     // Transporter Malfunction: needs beam me up — graveyard cast that also returns a creature you control.
-    // Cleveland Booker, Empath: needs token — Worm, 2/2 red and green creature, "This token can't block."
     // Guidance Failure: needs cost reduction — no {1} less if it targets an attacking creature.
     // Boarding Action: needs beam me up — graveyard cast that also returns a creature you control.
     // Dathon and Picard at El-Adrel: needs edict filter — no "each opponent sacrifices a nontoken artifact or enchantment of their choice".
@@ -252,13 +250,13 @@ fn every_lane_w3_s4_card_is_supported() {
     // Taskmaster, Mercenary Mimic: needs become-a-copy — until your next turn, with exceptions.
     // Agent Maria Hill: needs teamwork — "becomes tapped to pay a teamwork cost".
     // Iron Lad, Diverging Destiny: needs reveal-top — reveal the top card, draw only if it's an artifact card.
-    // Robot Domination: needs token — Robot Villain, 2/2 colorless artifact creature, no abilities.
+    // Robot Domination: [needs:other][needs:token=2/2 C Robot Villain artifact creature] "whenever one or more creature cards are put into your graveyard from anywhere" every time (the existing trigger is once each turn)
     // Hawkeye, Young Avenger: needs damage bonus — noncombat damage plus this creature's power.
     // Team Tactics: needs teamwork — tapping creatures with total power 1 as an additional cost.
     // Mister Hyde, Monster Within: needs counter-kind choice — remove a counter of your choice from a creature you control on resolution.
-    // White Tiger, Ava Ayala: needs power-up — and the token The Tiger God, legendary 4/4 green Cat God creature, "can't be blocked by more than one creature".
+    // White Tiger, Ava Ayala: [needs:keyword-trigger][needs:token=legendary 4/4 G Cat God named The Tiger God, can't be blocked by more than one creature] power-up
     // Hulk, Gamma Goliath: needs power-up — an activate-once ability cheaper the turn it entered.
-    // U.S.Agent, John Walker: needs token — Sturdy Shield, colorless Equipment artifact, "Equipped creature gets +1/+2", equip {2}.
+    // U.S.Agent, John Walker: [needs:other][needs:token=C Equipment artifact named Sturdy Shield, equipped creature gets +1/+2, equip {2}] attaching the token just created to the source
     // Brave Brawler: needs power-up — an activate-once ability cheaper the turn it entered.
     // S.H.I.E.L.D. Spy Kit: needs attacks-alone trigger — "whenever equipped creature attacks alone".
     // Bold Biochemist: needs power-up — an activate-once ability cheaper the turn it entered.
@@ -1776,4 +1774,78 @@ fn zoo_escapees_leave_a_mutagen_however_they_go() {
         assert_ne!(g.obj(c).zone, Zone::Battlefield);
         token_of(&g, 0, "Mutagen");
     }
+}
+
+// ---- Token lane T4 ----
+
+/// Seat `by` (whose main phase it is) plays Bojuka Bog, exiling seat `whose`'s graveyard at once.
+fn bog(g: &mut Game, by: usize, whose: usize) {
+    let b = hand(g, by, "Bojuka Bog");
+    act(g, Action::PlayLand(b));
+    run(g, pick(vec![Target::Player(whose)]));
+    assert!(g.players[whose].graveyard.is_empty());
+}
+
+#[test]
+fn sela_exiles_and_makes_tapped_romulans() {
+    // Your own card leaves your graveyard; an opponent's doesn't; and the target is optional.
+    for (whose, made) in [(Some(0), 1), (Some(1), 0), (None, 0)] {
+        let mut g = game2();
+        let c = put(&mut g, 0, "Sela, Tal Shiar Paradox");
+        let cards = [
+            graveyard(&mut g, 0, "Grizzly Bears"),
+            graveyard(&mut g, 1, "Murder"),
+        ];
+        attack_with(&mut g, &[c], |g| match whose {
+            Some(p) if can(g, Action::Target(Target::Object(cards[p]))) => {
+                Action::Target(Target::Object(cards[p]))
+            }
+            _ => no_or_first(g),
+        });
+        for p in 0..2 {
+            let gone = whose == Some(p);
+            assert_eq!(
+                g.obj(cards[p]).zone,
+                if gone { Zone::Exile } else { Zone::Graveyard }
+            );
+        }
+        let t = tokens(&g, 0, "Romulan");
+        assert_eq!(t.len(), made);
+        for x in t {
+            assert_eq!(looks(&g, x), (2, 2, [false, false, true, false, false]));
+            assert!(g.obj(x).tapped);
+        }
+    }
+    // Cards leaving together make one.
+    let mut g = game2();
+    put(&mut g, 0, "Sela, Tal Shiar Paradox");
+    for _ in 0..3 {
+        graveyard(&mut g, 0, "Grizzly Bears");
+    }
+    bog(&mut g, 0, 0);
+    assert!(g.obj(token_of(&g, 0, "Romulan")).tapped);
+}
+
+#[test]
+fn cleveland_booker_makes_worms_and_pumps() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Cleveland Booker, Empath");
+    let theirs = put(&mut g, 1, "Grizzly Bears");
+    let l = hand(&mut g, 0, "Forest");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    let w = token_of(&g, 0, "Worm");
+    assert_eq!(looks(&g, w), (2, 2, [false, false, false, true, true]));
+    assert!(g.def_of(w).cant_block);
+    act(&mut g, Action::Activate(c, 0));
+    settle(&mut g);
+    for (x, power) in [(c, 4), (w, 4), (theirs, 2)] {
+        assert_eq!((g.power(x), g.toughness(x)), (power, 2));
+    }
+    play_to(&mut g, 4, 1);
+    assert_eq!((g.power(c), g.power(w)), (2, 2));
+    let l = hand(&mut g, 1, "Forest");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Worm").len(), 1);
 }

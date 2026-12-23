@@ -671,6 +671,23 @@ pub fn script(name: &str) -> Option<Script> {
         "Zoo Escapees" => s(&["When this creature leaves the battlefield, create a Mutagen token."], |d, t| {
             on(d, When::LeavesBattlefield, vec![], vec![token(t.grown("mutagen"), 1)]);
         }),
+        "Sela, Tal Shiar Paradox" => s(
+&["Whenever Sela attacks, exile up to one target card from a graveyard.", "Whenever one or more cards leave your graveyard, create a tapped 2/2 black Romulan creature token."],
+|d, t| {
+let ability = up_to(vec![graveyard_cards(false, Controller::Any)], vec![Effect::Exile(0)]);
+d.triggers.push(Trigger { when: When::Attacks, ability });
+let romulan = Effect::LaneLpPa(LpPaEffect::TokenTapped(t.grown("romulan_2_2_black")));
+on(d, When::CardsLeaveYourGraveyard, vec![], vec![romulan]);
+},
+),
+        "Cleveland Booker, Empath" => s(
+&["Landfall — Whenever a land you control enters, create a 2/2 red and green Worm creature token with \"This token can't block.\"", "{8}: Creatures you control get +2/+0 until end of turn."],
+|d, t| {
+let worm = token(t.grown("worm_2_2_red_green_cant_block"), 1);
+on(d, When::LandYouControlEnters, vec![], vec![worm]);
+activated(d, "{8}", false, vec![], vec![Effect::PumpAll { who: Who::You, power: 2, toughness: 0 }]);
+},
+),
         _ => None,
     }
 }
@@ -744,4 +761,6 @@ pub const W3_S4_SCRIPTED: &[&str] = &[
     "Ray Fillet, Man Ray",
     "Mouser Attack!",
     "Zoo Escapees",
+    "Sela, Tal Shiar Paradox",
+    "Cleveland Booker, Empath",
 ];

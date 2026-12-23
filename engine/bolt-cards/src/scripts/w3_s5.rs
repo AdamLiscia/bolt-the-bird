@@ -441,6 +441,39 @@ pub fn script(name: &str) -> Option<Script> {
                 d.activated[n].sacrifice_self = true;
             },
         ),
+        "The Sentry, Golden Guardian" => s(
+&["When The Sentry enters, target opponent creates The Void, a legendary 5/5 black Horror Villain creature token with flying, indestructible, and \"The Void attacks each combat if able.\""],
+|d, t| {
+let void = Effect::CreateToken { who: Who::TargetPlayer(0), def: t.grown("the_void"), n: 1 };
+on(d, When::Enters, vec![Filter::PLAYER.controlled_by(Controller::Opponent)], vec![void]);
+},
+),
+        "Eternal Student" => s(
+&["{1}{B}, Exile this card from your graveyard: Create two 1/1 white and black Inkling creature tokens with flying."],
+|d, t| {
+let inklings = make_token(t.grown("inkling_1_1_white_black_flying"), 2);
+let n = activated(d, "{1}{B}", false, vec![], vec![inklings]);
+d.activated[n].from_graveyard = true;
+d.activated[n].exile_self = true;
+},
+),
+        "Artistic Process" => s(
+&["Choose one —", "• Artistic Process deals 6 damage to target creature.", "• Artistic Process deals 2 damage to each creature you don't control.", "• Create a 3/3 blue and red Elemental creature token with flying. It gains haste until end of turn."],
+|d, t| {
+let theirs = Effect::DamageEachOpponentAndTheirs { amount: 2, player: false, planeswalkers: false };
+let elemental = make_token(t.grown("elemental_3_3_blue_red_flying"), 1);
+modes(d, vec![
+Ability::new(vec![CREATURE], vec![damage(6, Recipient::Target(0))]),
+Ability::new(vec![], vec![theirs]),
+Ability::new(vec![], vec![elemental, Effect::GrantCreated(Keywords::HASTE)]),
+]);
+},
+),
+        "Mutable Explorer" => s(&["Changeling", "When this creature enters, create a tapped Mutavault token."], |d, t| {
+d.changeling = true;
+let land = Effect::LaneLpPa(LpPaEffect::TokenTapped(t.grown("mutavault")));
+on(d, When::Enters, vec![], vec![land]);
+}),
         _ => None,
     }
 }
@@ -512,4 +545,8 @@ pub const W3_S5_SCRIPTED: &[&str] = &[
     "Genghis Frog",
     "Return to the Sewers",
     "Mouser Foundry",
+    "The Sentry, Golden Guardian",
+    "Eternal Student",
+    "Artistic Process",
+    "Mutable Explorer",
 ];

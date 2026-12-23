@@ -451,6 +451,21 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::Enters, vec![land], vec![Effect::DestroyControllerMayFetchBasicTapped(0)]);
             },
         ),
+"Spider-Girl, Legacy Hero" => s(&["During your turn, Spider-Girl has flying.", "When Spider-Girl leaves the battlefield, create a 1/1 green and white Human Citizen creature token."], |d, t| {
+static_on(d, Scope::This, true, Keywords::FLYING);
+let citizen = Effect::CreateToken { who: Who::You, def: t.grown("human_citizen_1_1_green_white"), n: 1 };
+on(d, When::LeavesBattlefield, vec![], vec![citizen]);
+}),
+"Moogles' Valor" => s(&["For each creature you control, create a 1/2 white Moogle creature token with lifelink. Then creatures you control gain indestructible until end of turn."], |d, t| {
+let moogles = Effect::CreateTokensPerCreatureYouControl { def: t.grown("moogle_1_2_white_lifelink") };
+let guard = Effect::GrantAll { who: Who::You, keywords: Keywords::INDESTRUCTIBLE };
+spell(d, vec![], vec![moogles, guard]);
+}),
+"Biomechan Engineer" => s(&["When this creature enters, create a Lander token.", "{8}: Draw two cards and create a 2/2 colorless Robot artifact creature token."], |d, t| {
+on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.lander, n: 1 }]);
+let robot = Effect::CreateToken { who: Who::You, def: t.grown("robot_2_2_artifact"), n: 1 };
+activated(d, "{8}", false, vec![], vec![draw(2), robot]);
+}),
         _ => None,
     }
 }
@@ -503,4 +518,7 @@ pub const W3_S9_SCRIPTED: &[&str] = &[
     "Overkill",
     "Choco-Comet",
     "Sandworm",
+    "Spider-Girl, Legacy Hero",
+    "Moogles' Valor",
+    "Biomechan Engineer",
 ];

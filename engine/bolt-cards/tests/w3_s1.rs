@@ -205,7 +205,7 @@ fn every_lane_w3_s1_card_is_supported() {
     // Death Is Irrelevant: needs assimilate — a creature card from any graveyard, +1/+1 counter, Borg artifact creature losing its other creature types
     // Captain Benjamin Sisko: needs dilemma — count of dilemmas faced this turn, and free casts capped by the number of Officers you control
     // Kai Winn, Faithless Leader: needs chosen card name — a trigger on opponents casting or activating the chosen name
-    // Captain Jonathan Archer: needs token — Porthos, a legendary 1/1 green Dog creature (named Porthos); also X = creature types among non-Borg creatures you control
+    // Captain Jonathan Archer: [needs:count][needs:token=legendary 1/1 G Dog named Porthos] X = the number of creature types among non-Borg creatures you control
     // All Good Things...: needs linked exile — exile a card from hand with the Saga, then check a shared card type
     // Mirror Universe Intrusion: needs copy token with menace — and one for each creature an opponent controls
     // Conquest Mission: needs condition on resolution — a trigger that makes two tokens instead of one once it has six quest counters
@@ -213,7 +213,6 @@ fn every_lane_w3_s1_card_is_supported() {
     // Those Old Scientists: needs shuffle target cards into owners' libraries — chapter III's up to two target cards in graveyards
     // Exploratory Mission: needs exile until a nonland card playable this turn — then {R}{R} at five quest counters
     // Sarcophagus, Ship of the Dead: needs condition source isn't a creature — for its "whenever a creature dies" charge trigger
-    // Hologram Stalker: needs token — Illusion, colorless, artifact creature, 3/3, no abilities; and a once-each-turn leaves-graveyard trigger on every turn
     // Seven of Nine: needs dilemma — a "whenever you face a dilemma" trigger
     // Sickbay: needs counters equal to life gained this turn — X = one plus the life you gained this turn on a target
     // Pure Energy: needs beam me up — an alternative graveyard cost that returns a creature you control
@@ -225,7 +224,7 @@ fn every_lane_w3_s1_card_is_supported() {
     // Ajani Unrelenting: [needs:other] a "whenever you activate a loyalty ability" trigger (the Cadet token now exists)
     // Cruel Calculations: needs cards milled this turn count — draw X, X the cards target player's library put into their graveyard this turn
     // Master of Barbs: needs batch trigger — "one or more opponents are dealt noncombat damage" (the engine's triggers once per opponent and per damage event)
-    // Verdant Kraken: needs token — Forest Tentacle, green, land creature, 3/3, "{T}: Add {G}." from the Forest type
+    // Verdant Kraken: [needs:multiplayer][needs:token=3/3 G Forest Tentacle land creature with "{T}: Add {G}."] needs 4-player fix — with 3+ players a creature that came in on an opponent's turn can already use {T} on the next opponent's turn (`can_tap` compares turn numbers, not "since your turn began")
     // Jace, Reality Sculptor: needs empower Jace X — X the Islands you control; also exile all but the bottom card and a loyalty total condition
     // Heartwood Crafter // Soul Tether: needs restricted mana — "can't be spent to cast spells from your hand"
     // Hexhaven Dueling Arena: needs prepare a target creature — core prepares only the source
@@ -236,7 +235,6 @@ fn every_lane_w3_s1_card_is_supported() {
     // Gandalf, Goblins' Bane // Flameshape: [needs:zone-cast] play exiled cards while you control a subtype — two face-down exiled cards, playable while you control a Wizard
     // The Lord of the Eagles: [needs:cost] cost reduction by total power of your creatures with flying — no such `Reduction`
     // The Sackville-Bagginses: [needs:choice] may sacrifice another creature or artifact — core's "may sacrifice an artifact or creature" offers the source itself
-    // Stone-Giant of High Pass: [needs:token=3/1 C Stone Boulder Wall artifact creature, defender] token — Stone Boulder (Wall), colorless, artifact creature, 3/1, defender
     // Tom, Bert, and William: [needs:other] return as an artifact — dies trigger that returns it as an artifact and no longer a creature
     // Lake-town Toymaker: [needs:branch] condition you've drawn two or more cards this turn — for its beginning of combat trigger
     // Sound the Trumpets: [needs:branch] recruit if the countered spell's mana value was 2 or less — core has that check only with proliferate
@@ -244,7 +242,6 @@ fn every_lane_w3_s1_card_is_supported() {
     // Eagle's Rescue: [needs:other] return an Aura from graveyard attached to a target — core returns Auras only to the enchanted creature
     // Captain Marvel, Earth's Protector: [needs:keyword-trigger] power-up — once only, cheaper by its mana cost the turn it entered; and an indestructible counter
     // Ms. Marvel, Kamala Khan: [needs:count] trigger on a spell targeting your creature that sets base power to cards in hand
-    // Super-Skrull: [needs:token=0/4 C Wall creature, defender] token — Wall, colorless, creature, 0/4, defender
     // Heroic Feast: [needs:count] up to that many targets — a target count from the life gained
     // The Serpent Society: [needs:cost] ward by getting poison counters — and a "creature with deathtouch dies" trigger
     // Hidden Lair: [needs:branch] mana condition entered this turn or control a basic land — core has only "entered this turn"
@@ -268,7 +265,6 @@ fn every_lane_w3_s1_card_is_supported() {
     // Flow State: [needs:branch] take two instead of one if an instant card and a sorcery card are in your graveyard
     // Arcane Omens: [needs:count] converge — target player discards a card for each color of mana spent
     // Poisoner's Apprentice: [needs:branch] "if you gained life this turn" checked only on resolution — core checks a trigger's condition as it triggers too
-    // Garrison Excavator: [needs:token=2/2 RW Spirit creature] no such token
     // Zimone's Experiment: [needs:other] look at five, reveal up to two creature and/or land cards, lands to the battlefield tapped and creatures to hand
     // Growth Curve: [needs:counters] double only the +1/+1 counters on a target — core's `DoubleCounters` doubles stun counters too
     // Practiced Scrollsmith: [needs:multiplayer] needs 4-player fix — `ExileGraveyardCardPlayableUntilYourNextTurn` ends two turns ahead, before your next turn with 3+ players
@@ -1956,4 +1952,135 @@ fn mechanized_ninja_cavalry_brings_a_robot() {
     let r = token_of(&g, 0, "Robot");
     assert_eq!(looks(&g, r), (1, 1, [false; 5]));
     assert!(g.types_of(r).artifact && g.types_of(r).creature);
+}
+
+// ---- Token lane T4 ----
+
+/// Seat `by` (whose main phase it is) plays Bojuka Bog, exiling seat `whose`'s graveyard at once.
+fn bog(g: &mut Game, by: usize, whose: usize) {
+    let b = hand(g, by, "Bojuka Bog");
+    act(g, Action::PlayLand(b));
+    run(g, pick(vec![Target::Player(whose)]));
+    assert!(g.players[whose].graveyard.is_empty());
+}
+
+#[test]
+fn hologram_stalker_regrows_and_makes_one_illusion_each_turn() {
+    let mut g = game2();
+    let bears = graveyard(&mut g, 0, "Grizzly Bears");
+    let land = graveyard(&mut g, 0, "Forest");
+    let instant = graveyard(&mut g, 0, "Murder");
+    let theirs = graveyard(&mut g, 1, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Hologram Stalker");
+    let mut offers = Vec::new();
+    cast_with(&mut g, c, |g| {
+        if matches!(g.pending, Pending::ChooseTarget(_)) {
+            offers = object_targets(g);
+            return Action::Target(at(land));
+        }
+        first(g)
+    });
+    assert!(offers.contains(&bears) && offers.contains(&land));
+    assert!(!offers.contains(&instant) && !offers.contains(&theirs));
+    assert_eq!((zone(&g, land), zone(&g, bears)), (Zone::Hand, Zone::Graveyard));
+    let t = token_of(&g, 0, "Illusion");
+    assert_eq!(looks(&g, t), (3, 3, [false; 5]));
+    assert!(g.types_of(t).artifact && g.types_of(t).creature);
+    bog(&mut g, 0, 0);
+    assert_eq!(tokens(&g, 0, "Illusion").len(), 1, "once each turn");
+    // On an opponent's turn too, but only for your graveyard.
+    graveyard(&mut g, 0, "Grizzly Bears");
+    graveyard(&mut g, 0, "Forest");
+    play_to(&mut g, 4, 1);
+    bog(&mut g, 1, 0);
+    assert_eq!(tokens(&g, 0, "Illusion").len(), 2);
+    play_to(&mut g, 5, 0);
+    bog(&mut g, 0, 1);
+    assert_eq!(tokens(&g, 0, "Illusion").len(), 2, "not an opponent's graveyard");
+}
+
+#[test]
+fn stone_giant_of_high_pass_throws_its_boulders() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "Stone-Giant of High Pass");
+    cast_with(&mut g, c, first);
+    let b = token_of(&g, 0, "Stone Boulder");
+    assert_eq!(looks(&g, b), (3, 1, [false; 5]));
+    assert!(g.types_of(b).artifact && g.has_subtype(b, "Wall"));
+    assert!(g.keywords(b).has(Keywords::DEFENDER));
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let l = g.legal_actions();
+    assert!(!l.contains(&Action::ActivateWith(c, 0, bears)), "an artifact");
+    act(&mut g, Action::ActivateWith(c, 0, b));
+    run(&mut g, pick(vec![Target::Player(1)]));
+    assert_eq!(life(&g), vec![40, 36]);
+    assert!(tokens(&g, 0, "Stone Boulder").is_empty());
+    let mut g = game2();
+    let c = put(&mut g, 0, "Stone-Giant of High Pass");
+    let angel = put(&mut g, 1, "Serra Angel");
+    let ring = put(&mut g, 0, "Sol Ring");
+    advance(&mut g, |g| g.pending == Pending::DeclareAttackers(0));
+    act(&mut g, Action::Attack(c));
+    act(&mut g, Action::FinishAttacks);
+    settle(&mut g);
+    token_of(&g, 0, "Stone Boulder");
+    act(&mut g, Action::ActivateWith(c, 0, ring));
+    run(&mut g, pick(vec![at(angel)]));
+    assert_eq!(
+        (zone(&g, ring), zone(&g, angel)),
+        (Zone::Graveyard, Zone::Graveyard)
+    );
+    token_of(&g, 0, "Stone Boulder");
+}
+
+#[test]
+fn super_skrull_uses_all_four_powers_of_4() {
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Super-Skrull");
+    assert!(g.keywords(s).has(Keywords::FLYING));
+    act(&mut g, Action::Activate(s, 0));
+    settle(&mut g);
+    let w = token_of(&g, 0, "Wall");
+    assert_eq!(looks(&g, w), (0, 4, [false; 5]));
+    assert!(g.keywords(w).has(Keywords::DEFENDER) && !g.types_of(w).artifact);
+    act(&mut g, Action::Activate(s, 1));
+    settle(&mut g);
+    assert_eq!((g.power(s), g.toughness(s)), (8, 9));
+    play_to(&mut g, 4, 1);
+    assert_eq!((g.power(s), g.toughness(s)), (4, 5));
+
+    let mut g = multi(4);
+    let s = put(&mut g, 0, "Super-Skrull");
+    let angel = put(&mut g, 2, "Serra Angel");
+    act(&mut g, Action::Activate(s, 2));
+    assert!(!g.legal_actions().contains(&Action::Target(Target::Player(2))));
+    run(&mut g, pick(vec![at(angel)]));
+    assert_eq!(zone(&g, angel), Zone::Graveyard);
+    let hands: Vec<usize> = (0..4).map(|p| hand_len(&g, p)).collect();
+    act(&mut g, Action::Activate(s, 3));
+    run(&mut g, pick(vec![Target::Player(2)]));
+    for p in 0..4 {
+        assert_eq!(hand_len(&g, p), hands[p] + if p == 2 { 4 } else { 0 });
+    }
+}
+
+#[test]
+fn garrison_excavator_makes_one_spirit_for_cards_leaving_together() {
+    let mut g = game2();
+    let c = put(&mut g, 0, "Garrison Excavator");
+    assert!(g.keywords(c).has(Keywords::MENACE));
+    for name in ["Grizzly Bears", "Forest", "Murder"] {
+        graveyard(&mut g, 0, name);
+    }
+    graveyard(&mut g, 1, "Forest");
+    bog(&mut g, 0, 0);
+    let t = token_of(&g, 0, "Spirit");
+    assert_eq!(looks(&g, t), (2, 2, [true, false, false, true, false]));
+    play_to(&mut g, 4, 1);
+    bog(&mut g, 1, 1);
+    assert_eq!(tokens(&g, 0, "Spirit").len(), 1, "not theirs");
+    graveyard(&mut g, 0, "Forest");
+    play_to(&mut g, 5, 0);
+    bog(&mut g, 0, 0);
+    assert_eq!(tokens(&g, 0, "Spirit").len(), 2);
 }

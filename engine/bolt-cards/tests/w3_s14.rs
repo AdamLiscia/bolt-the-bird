@@ -257,84 +257,81 @@ fn discard_it(g: &mut Game, card: ObjId) {
 #[test]
 fn every_lane_w3_s14_card_is_supported() {
     // Parked:
-    // Silvergill Mentor: needs token "1/1 white and blue Merfolk" — plus the behold-or-pay-{2} cost
-    // Unbury: needs targets that share a creature type — two graveyard targets checked against each other
-    // Sourbread Auntie: needs token "1/1 black and red Goblin" — only the colorless and the red Goblins exist
-    // Prismabasher: needs pump by colors among your permanents — "up to X" targets and +X/+X on a trigger
-    // Glister Bairn: needs pump by colors among your permanents — +X/+X for one target
-    // The Legend of Yangchen // Avatar Yangchen: needs each-player choice of one of your opponents' permanents — chapter I
-    // The Legend of Roku // Avatar Roku: needs ExileTopToPlayAll fix — "until the end of your next turn" closes too early with 3+ players
-    // Boiling Rock Rioter: needs cards exiled with this creature castable on attack — and a tap-an-Ally graveyard exile link
-    // Ran and Shaw: needs "three or more Dragon and/or Lesson cards in your graveyard" condition — plus a nonlegendary self-copy token
-    // Aang, Swift Savior // Aang and La, Ocean's Fury: needs waterbend activation cost — and airbend on "creature or spell"
-    // Team Avatar: needs attacks-alone trigger with the lone attacker — exalted only gives +1/+1
-    // Invasion Submersible: needs waterbend activation cost — artifacts and creatures tapped to help pay
-    // Teo, Spirited Glider: needs "one or more of your fliers attack" trigger — with a rider on discarding a nonland card
-    // Heartless Act: needs "no counters on it" target filter — and a choice of up to three counters to remove
-    // Wolfbat: needs second-draw trigger from the graveyard — returning with a finality counter
-    // White Lotus Hideout: needs mana restricted to two card types — only one subtype (Lesson or Shrine) can be named
-    // Flexible Waterbender: needs waterbend activation cost — artifacts and creatures tapped to help pay
-    // Swampsnare Trap: needs cost reduction for targeting a creature with flying — no such CostReduction
-    // Eddie Brock // Venom, Lethal Protector: needs sacrifice with X = its mana value — Venom's draw X, then a permanent of mana value X or less
-    // Mister Negative: needs exchange of life totals between players — and "life lost this way"
-    // Morlun, Devourer of Spiders: needs enters-trigger damage equal to the X it was cast with — DamageX reads the trigger's own X, which is 0
-    // Kraven's Last Hunt: needs damage by greatest power among creature cards in your graveyard — chapter I
-    // Carnage, Crimson Chaos: needs lasting granted abilities on the returned creature — must attack, and sacrifice on combat damage
-    // Peter Parker's Camera: needs a target choice among abilities on the stack — the engine takes a source's topmost ability
-    // Spider-UK: needs web-slinging as the card's own cost — only granted to other spells
-    // Spiders-Man, Heroic Horde: needs web-slinging as the card's own cost — and "cast using web-slinging"
-    // News Helicopter: needs token "1/1 green and white Human Citizen" — not in the token list
-    // Moonlit Meditation: needs first-token-creation replacement — tokens that copy the enchanted permanent
-    // Terminal Velocity: needs granted leaves-the-battlefield and end-step triggers — on a permanent put in from hand
-    // Genemorph Imago: needs "if you control six or more lands" checked only on resolution — a trigger's condition would also stop the 3/3
-    // Mechan Assembler: needs token "2/2 colorless Robot artifact" — not in the token list
-    // Vaultguard Trooper: needs "two or more tapped creatures" condition — and discard-hand-then-draw-two
-    // Seedship Impact: needs "if its mana value was 2 or less" check — on the destroyed permanent
-    // Seedship Broodtender: needs "creature or Spacecraft card" graveyard filter — no combined filter
-    // Auxiliary Boosters: needs token "2/2 colorless Robot artifact" — not in the token list
-    // Radiant Strike: needs "artifact or tapped creature" target filter — tapped_only applies to both
-    // Cryoshatter: needs "enchanted creature becomes tapped or is dealt damage" trigger — no such When
-    // Mental Modulation: needs cost reduction during your turn — no such CostReduction
-    // Decode Transmissions: needs void — a nonland permanent left or a spell was warped this turn
-    // Kavaron Skywarden: needs void — a nonland permanent left or a spell was warped this turn
-    // Ancient Adamantoise: needs damage redirection to this creature — and damage that stays through cleanup
-    // From Father to Son: needs "if cast from a graveyard" else-branch on a search — hand or battlefield
-    // Louisoix's Sacrifice: needs a target choice among abilities on the stack — and a sacrifice-or-pay-{2} cost
-    // Summon: Brynhildr: needs play permission tied to lore counters — "any turn you put a lore counter on this Saga"
-    // Joshua, Phoenix's Dominant // Phoenix, Warden of Fire: needs targets with a total mana value cap — chapter III on the back
-    // Ambrosia Whiteheart: needs return-another-permanent choice — the engine's choice also offers Ambrosia
-    // Summon: Shiva: needs draw by opponents' tapped creatures — chapter III
-    // Sidequest: Hunt the Mark // Yiazmat, Ultimate Mark: needs "a creature died under an opponent's control" condition — only yours or anyone's
-    // Unexpected Request: needs optional attach with unattach at the end step — no such effect
-    // Torgal, A Fine Hound: needs counters added to a cast creature as it enters — counted by Dogs and Wolves
-    // Garnet, Princess of Alexandria: needs removing lore counters from chosen Sagas — any number, counted
-    // Rufus Shinra: needs token "Darkstar, legendary 2/2 white and black Dog" — not in the token list
-    // PuPu UFO: needs base power set to a count of Towns — until end of turn
-    // Coeurl: needs "nonenchantment" target filter — no such Filter field
-    // Vayne's Treachery: needs kicker of sacrificing an artifact or creature — only a creature can be sacrificed
-    // Mu Yanling, Wind Rider: needs token "3/2 colorless Vehicle artifact with crew 1" — not in the token list
-    // Ketramose, the New Dawn: needs "seven or more cards in exile" attack and block restriction — and a cards-exiled trigger
-    // Basri, Tomorrow's Champion: needs exert as an activation cost — only exert effects exist
-    // Possession Engine: needs "can't attack or block for as long as you control this" — on the stolen creature
-    // Gonti, Night Minister: needs a look-and-exile chosen by the damaging creature's controller — plus "a spell they don't own" trigger
-    // Afterburner Expert: needs "whenever you activate an exhaust ability" trigger — from the graveyard
-    // Far Fortune, End Boss: needs speed — "Start your engines!" and max speed
-    // Lifecraft Engine: needs Vehicles gaining the chosen creature type — a static over chosen_type
-    // Gloryheath Lynx: needs "attacks while saddled" condition — saddled is only read by The Gitrog's effect
-    // Aether Syphon: needs speed — "Start your engines!" and max speed
-    // Spikeshell Harrier: needs speed — reducing an opponent's speed
-    // Intimidation Tactics: needs "artifact or creature card" hand choice — ChooseExileFromHand offers any nonland card
-    // Dracosaur Auxiliary: needs "attacks while saddled" condition — saddled is only read by The Gitrog's effect
-    // Road Rage: needs damage of 2 plus a count of Mounts and Vehicles — only one subtype can be counted
-    // Embalmed Ascendant: needs speed — "Start your engines!" and max speed
-    // Skyserpent Seeker: needs reveal until two land cards — only until one
-    // Collision Course: needs a count of creatures and/or Vehicles — for the damage
-    // Loxodon Surveyor: needs speed — "Start your engines!" and max speed
-    // Death Baron: needs one static over Skeletons and other Zombies — two statics would pump a creature with both types twice
-    // Mystical Teachings: needs search for an instant card or a card with flash — no such SearchFor
-    // Obliterating Bolt: needs exile-if-it-would-die for planeswalkers — the engine only exiles creatures
-    // Scorching Dragonfire: needs exile-if-it-would-die for planeswalkers — the engine only exiles creatures
-    // Sanguine Indulgence: needs cost reduction for life gained this turn — no such CostReduction
+    // Silvergill Mentor: [needs:choice] behold a Merfolk or pay {2}: the engine never asks which Merfolk is beheld (its token merfolk_1_1_white_blue exists)
+    // Unbury: [needs:other] needs targets that share a creature type — two graveyard targets checked against each other
+    // Prismabasher: [needs:count] needs pump by colors among your permanents — "up to X" targets and +X/+X on a trigger
+    // Glister Bairn: [needs:count] needs pump by colors among your permanents — +X/+X for one target
+    // The Legend of Yangchen // Avatar Yangchen: [needs:choice] needs each-player choice of one of your opponents' permanents — chapter I
+    // The Legend of Roku // Avatar Roku: [needs:multiplayer] needs ExileTopToPlayAll fix — "until the end of your next turn" closes too early with 3+ players
+    // Boiling Rock Rioter: [needs:zone-cast] needs cards exiled with this creature castable on attack — and a tap-an-Ally graveyard exile link
+    // Ran and Shaw: [needs:copy] needs "three or more Dragon and/or Lesson cards in your graveyard" condition — plus a nonlegendary self-copy token
+    // Aang, Swift Savior // Aang and La, Ocean's Fury: [needs:cost] needs waterbend activation cost — and airbend on "creature or spell"
+    // Team Avatar: [needs:keyword-trigger] needs attacks-alone trigger with the lone attacker — exalted only gives +1/+1
+    // Invasion Submersible: [needs:cost] needs waterbend activation cost — artifacts and creatures tapped to help pay
+    // Teo, Spirited Glider: [needs:other] needs "one or more of your fliers attack" trigger — with a rider on discarding a nonland card
+    // Heartless Act: [needs:counters] needs "no counters on it" target filter — and a choice of up to three counters to remove
+    // Wolfbat: [needs:counters] needs second-draw trigger from the graveyard — returning with a finality counter
+    // White Lotus Hideout: [needs:cost] needs mana restricted to two card types — only one subtype (Lesson or Shrine) can be named
+    // Flexible Waterbender: [needs:cost] needs waterbend activation cost — artifacts and creatures tapped to help pay
+    // Swampsnare Trap: [needs:cost] needs cost reduction for targeting a creature with flying — no such CostReduction
+    // Eddie Brock // Venom, Lethal Protector: [needs:count] needs sacrifice with X = its mana value — Venom's draw X, then a permanent of mana value X or less
+    // Mister Negative: [needs:other] needs exchange of life totals between players — and "life lost this way"
+    // Morlun, Devourer of Spiders: [needs:count] needs enters-trigger damage equal to the X it was cast with — DamageX reads the trigger's own X, which is 0
+    // Kraven's Last Hunt: [needs:other] needs damage by greatest power among creature cards in your graveyard — chapter I
+    // Carnage, Crimson Chaos: [needs:other] needs lasting granted abilities on the returned creature — must attack, and sacrifice on combat damage
+    // Peter Parker's Camera: [needs:choice] needs a target choice among abilities on the stack — the engine takes a source's topmost ability
+    // Spider-UK: [needs:cost] needs web-slinging as the card's own cost — only granted to other spells
+    // Spiders-Man, Heroic Horde: [needs:cost] needs web-slinging as the card's own cost — and "cast using web-slinging"
+    // Moonlit Meditation: [needs:copy] needs first-token-creation replacement — tokens that copy the enchanted permanent
+    // Terminal Velocity: [needs:other] needs granted leaves-the-battlefield and end-step triggers — on a permanent put in from hand
+    // Genemorph Imago: [needs:other] needs "if you control six or more lands" checked only on resolution — a trigger's condition would also stop the 3/3
+    // Mechan Assembler: [needs:other] trigger: another artifact you control enters, only once each turn; the engine's artifact trigger also counts the source entering (robot_2_2_artifact exists)
+    // Vaultguard Trooper: [needs:branch] needs "two or more tapped creatures" condition — and discard-hand-then-draw-two
+    // Seedship Impact: [needs:branch] needs "if its mana value was 2 or less" check — on the destroyed permanent
+    // Seedship Broodtender: [needs:other] needs "creature or Spacecraft card" graveyard filter — no combined filter
+    // Radiant Strike: [needs:other] needs "artifact or tapped creature" target filter — tapped_only applies to both
+    // Cryoshatter: [needs:other] needs "enchanted creature becomes tapped or is dealt damage" trigger — no such When
+    // Mental Modulation: [needs:cost] needs cost reduction during your turn — no such CostReduction
+    // Decode Transmissions: [needs:keyword-trigger] needs void — a nonland permanent left or a spell was warped this turn
+    // Kavaron Skywarden: [needs:keyword-trigger] needs void — a nonland permanent left or a spell was warped this turn
+    // Ancient Adamantoise: [needs:other] needs damage redirection to this creature — and damage that stays through cleanup
+    // From Father to Son: [needs:zone-cast] needs "if cast from a graveyard" else-branch on a search — hand or battlefield
+    // Louisoix's Sacrifice: [needs:choice] needs a target choice among abilities on the stack — and a sacrifice-or-pay-{2} cost
+    // Summon: Brynhildr: [needs:zone-cast] needs play permission tied to lore counters — "any turn you put a lore counter on this Saga"
+    // Joshua, Phoenix's Dominant // Phoenix, Warden of Fire: [needs:count] needs targets with a total mana value cap — chapter III on the back
+    // Ambrosia Whiteheart: [needs:choice] needs return-another-permanent choice — the engine's choice also offers Ambrosia
+    // Summon: Shiva: [needs:other] needs draw by opponents' tapped creatures — chapter III
+    // Sidequest: Hunt the Mark // Yiazmat, Ultimate Mark: [needs:branch] needs "a creature died under an opponent's control" condition — only yours or anyone's
+    // Unexpected Request: [needs:other] needs optional attach with unattach at the end step — no such effect
+    // Torgal, A Fine Hound: [needs:counters] needs counters added to a cast creature as it enters — counted by Dogs and Wolves
+    // Garnet, Princess of Alexandria: [needs:counters] needs removing lore counters from chosen Sagas — any number, counted
+    // Rufus Shinra: [needs:token=Darkstar, legendary 2/2 white and black Dog] needs token "Darkstar, legendary 2/2 white and black Dog" — not in the token list
+    // PuPu UFO: [needs:count] needs base power set to a count of Towns — until end of turn
+    // Coeurl: [needs:other] needs "nonenchantment" target filter — no such Filter field
+    // Vayne's Treachery: [needs:cost] needs kicker of sacrificing an artifact or creature — only a creature can be sacrificed
+    // Mu Yanling, Wind Rider: [needs:token=3/2 colorless Vehicle artifact with crew 1] needs token "3/2 colorless Vehicle artifact with crew 1" — not in the token list
+    // Ketramose, the New Dawn: [needs:other] needs "seven or more cards in exile" attack and block restriction — and a cards-exiled trigger
+    // Basri, Tomorrow's Champion: [needs:cost] needs exert as an activation cost — only exert effects exist
+    // Possession Engine: [needs:other] needs "can't attack or block for as long as you control this" — on the stolen creature
+    // Gonti, Night Minister: [needs:choice] needs a look-and-exile chosen by the damaging creature's controller — plus "a spell they don't own" trigger
+    // Afterburner Expert: [needs:other] needs "whenever you activate an exhaust ability" trigger — from the graveyard
+    // Far Fortune, End Boss: [needs:keyword-trigger] needs speed — "Start your engines!" and max speed
+    // Lifecraft Engine: [needs:other] needs Vehicles gaining the chosen creature type — a static over chosen_type
+    // Gloryheath Lynx: [needs:keyword-trigger] needs "attacks while saddled" condition — saddled is only read by The Gitrog's effect
+    // Aether Syphon: [needs:keyword-trigger] needs speed — "Start your engines!" and max speed
+    // Spikeshell Harrier: [needs:keyword-trigger] needs speed — reducing an opponent's speed
+    // Intimidation Tactics: [needs:choice] needs "artifact or creature card" hand choice — ChooseExileFromHand offers any nonland card
+    // Dracosaur Auxiliary: [needs:keyword-trigger] needs "attacks while saddled" condition — saddled is only read by The Gitrog's effect
+    // Road Rage: [needs:count] needs damage of 2 plus a count of Mounts and Vehicles — only one subtype can be counted
+    // Embalmed Ascendant: [needs:keyword-trigger] needs speed — "Start your engines!" and max speed
+    // Skyserpent Seeker: [needs:other] needs reveal until two land cards — only until one
+    // Collision Course: [needs:count] needs a count of creatures and/or Vehicles — for the damage
+    // Loxodon Surveyor: [needs:keyword-trigger] needs speed — "Start your engines!" and max speed
+    // Death Baron: [needs:other] needs one static over Skeletons and other Zombies — two statics would pump a creature with both types twice
+    // Mystical Teachings: [needs:other] needs search for an instant card or a card with flash — no such SearchFor
+    // Obliterating Bolt: [needs:other] needs exile-if-it-would-die for planeswalkers — the engine only exiles creatures
+    // Scorching Dragonfire: [needs:other] needs exile-if-it-would-die for planeswalkers — the engine only exiles creatures
+    // Sanguine Indulgence: [needs:cost] needs cost reduction for life gained this turn — no such CostReduction
     for n in bolt_cards::scripts::W3_S14_SCRIPTED {
         supported(n);
     }
@@ -1957,4 +1954,74 @@ fn honored_knight_captain_brings_a_white_human_soldier_and_fetches_an_equipment(
         [Zone::Battlefield, Zone::Library, Zone::Library]
     );
     assert!(!g.obj(bow).tapped);
+}
+
+#[test]
+fn news_helicopter_brings_a_human_citizen() {
+    let mut g = game2();
+    let c = hand(&mut g, 0, "News Helicopter");
+    cast_with(&mut g, c, first);
+    assert!(g.keywords(c).has(Keywords::FLYING));
+    let t = tokens(&g, 0, "Human Citizen");
+    assert_eq!(t.len(), 1);
+    assert_eq!(pt(&g, t[0]), (1, 1));
+    assert_eq!(g.def_of(t[0]).colors, [true, false, false, false, true]);
+    assert!(g.has_subtype(t[0], "Human") && g.has_subtype(t[0], "Citizen"));
+}
+
+#[test]
+fn auxiliary_boosters_arrive_on_their_robot_and_move_for_three() {
+    let mut g = game2();
+    let bears = put(&mut g, 0, "Grizzly Bears");
+    let c = hand(&mut g, 0, "Auxiliary Boosters");
+    cast_with(&mut g, c, first);
+    let r = tokens(&g, 0, "Robot");
+    assert_eq!(r.len(), 1);
+    let r = r[0];
+    assert_eq!(g.obj(c).attached_to.map(|a| a.0), Some(r));
+    assert_eq!(pt(&g, r), (3, 4), "a 2/2 with +1/+2");
+    assert!(g.keywords(r).has(Keywords::FLYING));
+    assert_eq!(g.def_of(r).colors, [false; 5]);
+    assert!(g.types_of(r).artifact && g.types_of(r).creature);
+    let equip = g
+        .legal_actions()
+        .into_iter()
+        .find(|a| matches!(a, Action::Activate(x, _) if *x == c))
+        .expect("equip");
+    go(&mut g, equip, pick(vec![Target::Object(bears)]));
+    assert_eq!((pt(&g, r), pt(&g, bears)), ((2, 2), (3, 4)));
+    assert!(g.keywords(bears).has(Keywords::FLYING) && !g.keywords(r).has(Keywords::FLYING));
+}
+
+#[test]
+fn sourbread_auntie_blights_two_for_two_goblins_or_not() {
+    for yes in [true, false] {
+        let mut g = game2();
+        let angel = put(&mut g, 0, "Serra Angel");
+        let theirs = put(&mut g, 1, "Serra Angel");
+        let c = hand(&mut g, 0, "Sourbread Auntie");
+        let mut offered = Vec::new();
+        cast_with(&mut g, c, |g| {
+            let l = g.legal_actions();
+            offered.extend(l.iter().copied());
+            if yes && l.contains(&Action::Pick(angel)) {
+                Action::Pick(angel)
+            } else if yes {
+                yes_or_first(g)
+            } else {
+                no_or_first(g)
+            }
+        });
+        assert!(offered.contains(&Action::Pick(angel)) && offered.contains(&Action::Pick(c)));
+        assert!(!offered.contains(&Action::Pick(theirs)));
+        assert_eq!(pt(&g, angel), if yes { (2, 2) } else { (4, 4) });
+        assert_eq!(at(&g, c), Zone::Battlefield);
+        let t = tokens(&g, 0, "Goblin");
+        assert_eq!(t.len(), if yes { 2 } else { 0 });
+        for x in t {
+            assert_eq!(pt(&g, x), (1, 1));
+            assert_eq!(g.def_of(x).colors, [false, false, true, true, false]);
+            assert!(g.has_subtype(x, "Goblin"));
+        }
+    }
 }

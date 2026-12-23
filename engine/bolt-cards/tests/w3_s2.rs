@@ -1515,14 +1515,14 @@ fn every_lane_w3_s2_card_is_supported() {
     // Pompous Battlemage // Improvised Act: [needs:keyword-trigger] needs prepare spell types fix — the copy of the spell half is cast as a creature spell, so prowess misses it
     // Entrust the Spark: [needs:branch] needs may sacrifice a planeswalker — and a planeswalker card search onto the battlefield
     // Vindictive Triumph: [needs:branch] needs exile then conditional return — by mana value, tapped under your control, exiled at the next end step
-    // Lyra, Tolarian Archangel: [needs:token=3/3 U Angel with flying][needs:branch] needs token — Angel, blue, Creature — Angel, 3/3, flying (and a "three or more cards drawn this turn" condition)
+    // Lyra, Tolarian Archangel: [needs:branch][needs:other][needs:token=3/3 U Angel with flying] an end-step trigger only if you drew three or more cards this turn, and "until end of turn, whenever Lyra deals combat damage to a player, draw two cards"
     // Prophesied End: [needs:branch] needs if it wasn't attacking rider — its controller draws a card
     // Rewrite Regrets: [needs:other] needs planeswalker card graveyard filter — "creature or planeswalker card with mana value 6 or less"
     // Danitha, Sword of Hope: [needs:other] needs cast trigger on spells that target your creature — combined with Equipment spells, once each turn
     // Loot, the Anomaly: [needs:other] needs negative power combat damage — assigned as though it were positive
     // Winter, Tormented Loner: [needs:branch] needs may sacrifice a creature or planeswalker including itself — the core effect leaves the source out
     // Tetsuko Umezawa, Pursuer: [needs:other] needs opponent's small creature blocks trigger — power or toughness 1 or less, damage to its controller
-    // Jiang Yanggu, Never Alone: [needs:token=legendary 3/3 G Dog named Mowu] needs token — Mowu, green, Legendary Creature — Dog, 3/3, no abilities (and untap all tokens you control)
+    // Jiang Yanggu, Never Alone: [needs:other][needs:token=legendary 3/3 G Dog named Mowu] untap all tokens you control
     // Fateshaper Aspirant: [needs:other] needs legendary card graveyard filter — "target legendary card from your graveyard"
     // Surveillance Phantasm: [needs:branch] needs scried or surveilled this turn condition — attacking as though it didn't have defender
     // Wrath of the Bloodmane: [needs:cost] needs reduction if you control a legendary creature — {1} less
@@ -1540,11 +1540,9 @@ fn every_lane_w3_s2_card_is_supported() {
     // Captain America, Wings of Freedom: [needs:count] needs pump other subtype by source's toughness — each other Hero +X/+X
     // Secret Invasion: [needs:copy] needs becomes a copy while an Aura remains — of the creature it exiled
     // Thunderbolts Conspiracy: [needs:other] needs return with a finality counter and an added type — a Villain that died comes back as a Hero too
-    // Mole Man, Moloid Master: [needs:token=1/1 G Minion named Moloid with "Whenever this token attacks, you may mill a card."] needs token — Moloid, green, Creature — Minion, 1/1, "Whenever this token attacks, you may mill a card."
     // Cloak and Dagger, Entwined: [needs:choice] needs exile from hand or the chosen creature — one choice across both, until it leaves
     // Storm, Windrider: [needs:other] needs fliers can't attack you or block static — and a trigger on the creatures a spell targets
     // Training Compound: [needs:branch] needs activate only if entered this turn or you control a basic land — on a colored mana ability
-    // Falcon, Winged Wonder: [needs:token=legendary 1/1 U Bird Scout named Redwing with flying and "Whenever Redwing attacks, surveil 1."] needs token — Redwing, blue, Legendary Creature — Bird Scout, 1/1, flying and "Whenever Redwing attacks, surveil 1."
     // Super Intelligence: [needs:other] needs upkeep of enchanted creature's controller trigger — that player draws a card
     // Photon Blast Barrage: [needs:copy] needs copies may choose new targets
     // Bullseye, Death Dealer: [needs:cost] needs sacrifice an artifact or discard a nonland card — as a "you may" and as an activation cost
@@ -1567,7 +1565,6 @@ fn every_lane_w3_s2_card_is_supported() {
     // Spectacular Skywhale: [needs:branch] needs opus — three +1/+1 counters instead if five or more mana was spent
     // Skycoach Waypoint: [needs:other] needs target creature becomes prepared — the core effect prepares the source only
     // Deluge Virtuoso: [needs:branch] needs opus — +2/+2 instead if five or more mana was spent
-    // Strife Scholar // Awaken the Ages: [needs:token=2/2 R/W Spirit] needs token — Spirit, red and white, Creature — Spirit, 2/2, no abilities
     // Elemental Mascot: [needs:branch] needs opus — an extra effect in the same trigger if five or more mana was spent
     // Page, Loose Leaf: [needs:cost] needs grandeur — discard another card with this name as a cost
     // Broadcast Takeover: [needs:other] needs gain control of all opponents' artifacts until end of turn — with untap and haste
@@ -1585,6 +1582,7 @@ fn every_lane_w3_s2_card_is_supported() {
     // Celestial Reunion: [needs:cost] needs behold two creatures of a chosen type — an optional additional cost
     // Champion of the Path: [needs:other] needs entering creature deals damage equal to its power to each opponent
     // Kithkeeper: [needs:count] needs vivid tokens — X tokens for the colors among your permanents
+    // The Ooze: [needs:counters] "a creature you control with a +1/+1 counter on it leaves" — the only such check (`leaves_if_had_counter`) accepts any kind of counter (the Mutagen token exists)
     // Ant-Man's Army: [needs:choice] Food-or-Treasure choice on resolution — the engine makes it when the trigger goes on the stack
     // Hunter's Axe: [needs:choice] keyword choice on resolution — the engine makes it when the trigger goes on the stack
     // Deanna Troi, Psychic Counsel: [needs:counters] other creatures you control enter with an additional +1/+1 counter — only the "non-[subtype]" form exists (other_non_subtype_enters_with_counter)
@@ -1736,29 +1734,89 @@ fn ravenous_robots_build_and_haste_tokens() {
     assert!(!haste(&g, t), "until end of turn");
 }
 
+// ---- Token lane T4 ----
+
 #[test]
-fn the_ooze_turns_counters_and_graveyard_cards_into_mutagens() {
+fn strife_scholar_awakens_two_spirits() {
     let mut g = game2();
-    let ooze = put(&mut g, 0, "The Ooze");
-    let made = |g: &Game| tokens(g, 0, "Mutagen").len();
-    let kill = |g: &mut Game, p: usize, n: i32, with: &str| {
-        let b = put(g, p, "Grizzly Bears");
-        g.objects[b.0 as usize].counters = n;
-        cast(g, with, aim_at(vec![Target::Object(b)]));
-        assert_ne!(g.obj(b).zone, Zone::Battlefield);
-        b
-    };
-    kill(&mut g, 0, 3, "Murder");
-    assert_eq!(made(&g), 3);
-    kill(&mut g, 0, 1, "Unsummon");
-    assert_eq!(made(&g), 4, "it only has to leave");
-    kill(&mut g, 0, 0, "Unsummon");
-    assert_eq!(made(&g), 4, "no counters");
-    kill(&mut g, 1, 2, "Unsummon");
-    assert_eq!(made(&g), 4, "not yours");
-    let card = graveyard(&mut g, 1, "Plains");
-    use_ability(&mut g, ooze, 0, aim_at(vec![Target::Object(card)]));
-    assert_eq!(g.obj(card).zone, Zone::Exile);
-    assert_eq!(made(&g), 5);
-    assert!(g.obj(ooze).tapped);
+    let c = cast(&mut g, "Strife Scholar // Awaken the Ages", first);
+    assert!(g.is_prepared(c));
+    act(&mut g, Action::CastOmen(c));
+    run(&mut g, first);
+    let s = tokens(&g, 0, "Spirit");
+    assert_eq!(s.len(), 2);
+    for x in s {
+        assert_eq!(looks(&g, x), (2, 2, [true, false, false, true, false]));
+    }
+    assert!(!g.is_prepared(c));
+    assert!(!g.legal_actions().contains(&Action::CastOmen(c)));
+}
+
+#[test]
+fn strife_scholar_wards_for_two_life() {
+    for pay in [true, false] {
+        let mut g = game2();
+        let c = put(&mut g, 0, "Strife Scholar // Awaken the Ages");
+        turn_of(&mut g, 4, 1);
+        let m = hand(&mut g, 1, "Murder");
+        let mut asked = 0;
+        cast_with(&mut g, m, |g| {
+            if matches!(g.pending, Pending::ChooseTarget(_)) {
+                return Action::Target(Target::Object(c));
+            }
+            assert_eq!(g.pending, Pending::Decide(1));
+            asked += 1;
+            if pay {
+                Action::Yes
+            } else {
+                Action::No
+            }
+        });
+        assert_eq!(asked, 1);
+        assert_eq!(life(&g), vec![40, if pay { 38 } else { 40 }]);
+        assert_eq!(in_graveyard(&g, c), pay);
+    }
+}
+
+#[test]
+fn mole_man_plays_graveyard_lands_and_makes_moloids() {
+    let mut g = game2();
+    put(&mut g, 0, "Mole Man, Moloid Master");
+    let mine = graveyard(&mut g, 0, "Forest");
+    let theirs = graveyard(&mut g, 1, "Forest");
+    assert!(!g.legal_actions().contains(&Action::PlayLand(theirs)));
+    act(&mut g, Action::PlayLand(mine));
+    settle(&mut g);
+    assert_eq!(g.obj(mine).zone, Zone::Battlefield);
+    let t = token_of(&g, 0, "Moloid");
+    assert_eq!(looks(&g, t), (1, 1, [false, false, false, false, true]));
+    assert!(g.has_subtype(t, "Minion"));
+    let other = hand(&mut g, 0, "Forest");
+    assert!(
+        !g.legal_actions().contains(&Action::PlayLand(other)),
+        "it was the land drop"
+    );
+    play_to(&mut g, 4, 1);
+    let l = hand(&mut g, 1, "Forest");
+    act(&mut g, Action::PlayLand(l));
+    settle(&mut g);
+    assert_eq!(tokens(&g, 0, "Moloid").len(), 1);
+    assert!(tokens(&g, 1, "Moloid").is_empty());
+}
+
+#[test]
+fn falcon_brings_redwing() {
+    let mut g = game2();
+    let c = cast(&mut g, "Falcon, Winged Wonder", first);
+    assert!(g.keywords(c).has(Keywords::FLYING));
+    let t = token_of(&g, 0, "Redwing");
+    assert_eq!(looks(&g, t), (1, 1, [false, true, false, false, false]));
+    assert!(g.types_of(t).legendary && g.keywords(t).has(Keywords::FLYING));
+    let top = top(&mut g, 0, "Grizzly Bears");
+    play_to(&mut g, 4, 1);
+    advance(&mut g, |g| g.turn == 5 && g.step == Step::Main1);
+    assert_ne!(g.obj(top).zone, Zone::Library, "drawn");
+    let next = *g.players[0].library.last().unwrap();
+    attack(&mut g, &[t], first);
+    assert_eq!(g.obj(next).zone, Zone::Graveyard, "surveilled");
 }
