@@ -848,7 +848,7 @@ fn kadena_makes_the_first_face_down_creature_each_turn_cost_three_less() {
             hand(&mut g, 0, "Willbender"),
             hand(&mut g, 0, "Icefeather Aven"),
         ];
-        let mut cast = |g: &mut Game, c: ObjId, cost: usize| {
+        let cast = |g: &mut Game, c: ObjId, cost: usize| {
             let (lands, cards) = (untapped_lands(g, 0), g.players[0].hand.len());
             act(g, Action::CastAlternative(c));
             settle(g);

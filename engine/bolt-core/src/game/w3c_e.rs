@@ -88,6 +88,8 @@ pub enum W3cECards {
     CreatureNotFromBattlefieldThisTurn,
     /// A card milled this turn (put into the graveyard from a library).
     MilledThisTurn,
+    /// Lane cmdr1's (game/w4c_cmdr1.rs).
+    W4cCmdr1(super::w4c_cmdr1::W4cCmdr1Cards),
 }
 
 /// A permission for an exiled card.
@@ -167,6 +169,8 @@ pub enum W3cEFrom {
     ThisCard,
     /// Cards exiled with the permanent the way is printed on (`Game::exiled_with`).
     ExiledWith,
+    /// Lane cmdr1's (game/w4c_cmdr1.rs).
+    W4cCmdr1(super::w4c_cmdr1::W4cCmdr1From),
 }
 
 /// How often a way can be used.
@@ -280,6 +284,9 @@ impl W3cEWay {
 
     /// Nothing to pay, track or do beyond casting it: offered as the card's ordinary actions.
     fn plain(&self) -> bool {
+        if matches!(self.from, W3cEFrom::W4cCmdr1(_)) {
+            return false; // game/w4c_cmdr1.rs
+        }
         *self
             == W3cEWay {
                 from: self.from,
@@ -732,6 +739,7 @@ impl Game {
                 t.creature && o.graveyard_turn == self.turn && !o.graveyard_from_battlefield
             }
             W3cECards::MilledThisTurn => o.milled_turn == self.turn,
+            W3cECards::W4cCmdr1(k) => self.w4cmdr1_matches(k, c), // game/w4c_cmdr1.rs
         }
     }
 
@@ -986,6 +994,7 @@ impl Game {
                 .collect(),
             (None, W3cEFrom::ExiledWith) => r.src.map_or_else(Vec::new, |s| self.w3ce_exiled_with(s)),
             (None, W3cEFrom::YourGraveyard | W3cEFrom::ThisCard) => self.players[p].graveyard.clone(),
+            (None, W3cEFrom::W4cCmdr1(from)) => self.w4cmdr1_from(p, from), // game/w4c_cmdr1.rs
         };
         cards
             .into_iter()
@@ -1111,6 +1120,9 @@ impl Game {
         discard: &[ObjId],
         a: &Action,
     ) -> bool {
+        if !self.w4cmdr1_way_allows(way, a) {
+            return false; // game/w4c_cmdr1.rs
+        }
         match *a {
             Action::CastAlternative(_) => !way.alternative && !way.life_for_mana,
             Action::CastX(_, x) => x == 0 || !way.life_for_mana,
@@ -1386,6 +1398,9 @@ impl Game {
 
     /// A limited way is used up.
     fn w3ce_note_use(&mut self, u: &Use) {
+        if self.w4cmdr1.on {
+            self.w4cmdr1_way_used(&u.from.way, u.from.src, u.card, u.zcc); // game/w4c_cmdr1.rs
+        }
         if u.from.single {
             self.w3ce.turn_ways.retain(|e| e.1 != u.from.n);
         } else if let (Some((x, z)), false) = (u.from.src, u.from.way.once == W3cEOnce::AnyTime) {
@@ -2223,6 +2238,22 @@ impl Game {
             self.w3ce_link(source, card);
             self.w3ce_face_down(p, card);
         }
+    }
+}
+
+/// What game/w4c_cmdr1.rs (push 4, lane cmdr1) needs of this lane's private state.
+impl Game {
+    /// The way `c` is priced with now, if it's one of lane cmdr1's.
+    pub(super) fn w4cmdr1_way(&self, c: ObjId) -> Option<&W3cEWay> {
+        self.w3ce_way_of(c)
+            .filter(|w| matches!(w.from, W3cEFrom::W4cCmdr1(_)))
+    }
+
+    /// Whether the open window casts a card with one of lane cmdr1's ways.
+    pub(super) fn w4cmdr1_way_window(&self) -> bool {
+        let using = self.w3ce.using.as_ref();
+        self.w3ce.window.as_ref().is_some_and(|w| w.way)
+            && using.is_some_and(|u| matches!(u.from.way.from, W3cEFrom::W4cCmdr1(_)))
     }
 }
 

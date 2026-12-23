@@ -9087,6 +9087,9 @@ impl Game {
         if self.w4cfd.on {
             self.w4cfd_zone(id, from, to, last_controller); // game/w4c_facedown.rs
         }
+        if self.w4cmdr1.on {
+            self.w4cmdr1_zone(id, from, to); // Disa, Galea (game/w4c_cmdr1.rs)
+        }
         self.zone_triggers_once(id, from, to, last_controller);
         if self.w3cc.watch {
             self.w3cc_zone_triggers(id, from, to, last_controller); // game/w3c_c.rs
@@ -13194,6 +13197,8 @@ impl Game {
                     .is_some_and(|sub| def.subtypes.iter().any(|s| s == sub))
             });
         let citadel = self.citadel_top(p, c) || (o.zone == Zone::Stack && o.citadel_cast);
+        let way = self.w4cmdr1.on && self.w4cmdr1_way(c).is_some(); // game/w4c_cmdr1.rs
+        let citadel = citadel && !way; // cast with another permission
         let free = (o.cast_free
             || free_subtype
             || citadel
@@ -13205,6 +13210,7 @@ impl Game {
             && !mode.flashback;
         // Squad: x is how often an additional cost is paid, no {X} (game/w3c_f.rs).
         let free = free || (self.w3cf.on && self.w3cf_squad_free(p, c, mode, free_subtype || citadel));
+        let free = free && !(way && self.w4cmdr1_blitzing(c)); // Henzie: for its blitz cost
         let pitched = (def.pitch_not_your_turn.is_some()
             || def.mana_ext.pitch_with_life.is_some()
             || def.gr_pc.pitch_blue > 0
@@ -13288,6 +13294,9 @@ impl Game {
         } else {
             def.cost.with_x(mode.x)
         };
+        if self.w4cmdr1.on {
+            self.w4cmdr1_blitz_less(p, c, mode, &mut cost); // Henzie (game/w4c_cmdr1.rs)
+        }
         // Spree: each chosen + mode's additional cost.
         if let Some(extra) = mode.mode.and_then(|m| def.mode_costs.get(m as usize)) {
             cost = add_costs(&cost, extra);
@@ -15150,8 +15159,9 @@ impl Game {
     /// below zero loyalty (CR 606.3-606.6).
     fn loyalty_actions(&self, p: PlayerId, sorcery_timing: bool) -> Vec<Action> {
         let mut v = Vec::new();
-        let sorcery_timing = sorcery_timing || self.w4cmdr1_loyalty_any_time(p); // Teferi's emblem (game/w4c_cmdr1.rs)
-                                                                                 // Teferi, Master of Time: its loyalty abilities any time you could cast an instant.
+        // Teferi's emblem (game/w4c_cmdr1.rs).
+        let sorcery_timing = sorcery_timing || self.w4cmdr1_loyalty_any_time(p);
+        // Teferi, Master of Time: its loyalty abilities any time you could cast an instant.
         if !sorcery_timing
             && !self
                 .permanents(p)
@@ -19354,6 +19364,9 @@ impl Game {
                     }
                     // The Ur-Dragon (lane U, game/lp_u.rs).
                     self.lpu_attacked();
+                    if self.w4cmdr1.on {
+                        self.w4cmdr1_attackers_declared(); // Firkraag (game/w4c_cmdr1.rs)
+                    }
                     self.lpv_attackers_declared(); // lane V: Shared Animosity
                     if self.grpc.on {
                         self.grpc.attackers_declared_turn = self.turn; // Norwood Priestess (game/gr_pc6.rs)
@@ -20176,6 +20189,7 @@ impl Game {
             self.grpc_cast_from_library(p, card); // Thundermane Dragon (game/gr_pc6.rs)
         }
         let citadel = self.citadel_top(p, card);
+        let citadel = citadel && !(self.w4cmdr1.on && self.w4cmdr1_way(card).is_some()); // game/w4c_cmdr1.rs
         let from_command = self.obj(card).zone == Zone::Command;
         self.obj_mut(card).from_command = from_command;
         if from_command {
@@ -21264,6 +21278,9 @@ impl Game {
                 || (lib && z == Zone::Library)
                 || (hand && z == Zone::Hand)
         };
+        // The top of your library and the command zone, for lane cmdr1's ways (game/w4c_cmdr1.rs).
+        let ours = self.w4cmdr1.on && self.w4cmdr1_way_window();
+        let free_zone = |z: Zone| free_zone(z) || (ours && matches!(z, Zone::Library | Zone::Command));
         if self.free_casts_one && self.free_casts.iter().any(|&c| !free_zone(self.obj(c).zone)) {
             return v; // one spell, already cast (Rishkar's Expertise)
         }
@@ -22123,6 +22140,9 @@ impl Game {
                         });
                         self.obj_mut(source).sacrifice_at_end = true;
                     }
+                }
+                if self.w4cmdr1.on {
+                    self.w4cmdr1_entered(source, r.item.controller); // blitz (game/w4c_cmdr1.rs)
                 }
                 if self.obj(source).card_copy {
                     self.obj_mut(source).copy_token = true; // CR 707.10f: a copy becomes a token
@@ -41410,6 +41430,9 @@ impl Game {
     /// CR 514.2: damage wears off. No player gets priority in cleanup (CR 514.3).
     fn finish_cleanup(&mut self) {
         self.until_eot.clear(); // CR 514.2
+        if self.w4cmdr1.on {
+            self.w4cmdr1_cleanup(); // blitz (game/w4c_cmdr1.rs)
+        }
         self.w3cc_cleanup(); // copies until end of turn (game/w3c_c.rs)
         for (id, zcc, before) in std::mem::take(&mut self.copy_until_eot) {
             if self.obj(id).zcc == zcc && self.obj(id).zone == Zone::Battlefield {
@@ -41958,6 +41981,9 @@ impl Game {
                     t.about = q; // "that player" (Angel of Destiny)
                 }
             }
+        }
+        if self.w4cmdr1.on {
+            self.w4cmdr1_hits(&hit_whom); // Firkraag (game/w4c_cmdr1.rs)
         }
         self.lpu_hit_players(&hit_player); // O-Kagachi (lane U, game/lp_u.rs)
         self.mppd_hit_players(&hit_player); // Hydra Omnivore, more than two players (game/mp_pd.rs)

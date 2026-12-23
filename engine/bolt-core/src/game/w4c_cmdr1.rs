@@ -9,13 +9,21 @@
 //! - **Gimbal, Gremlin Prodigy**: a token with a +1/+1 counter for each differently named artifact token.
 //! - **Arahbo, Roar of the World**: eminence at the beginning of combat ([`W4cCmdr1When`]), and "+X/+X,
 //!   where X is its power" for the attacking Cat.
+//! - **Disa the Restless**: a Lhurgoyf permanent card put into your graveyard, as that object (CR 400.7).
+//! - **The Fourth Doctor, Galea, Kindler of Hope**: ways to cast from the top of the library
+//!   ([`W4cCmdr1From::LibraryTop`]), offered as lane E's are (game/w3c_e.rs).
+//! - **Firkraag, Cunning Instigator**: Dragons attacking an opponent; which attackers had to attack.
+//! - **Henzie "Toolbox" Torre**: blitz is a way too ([`W4cCmdr1From::Blitz`]), so a spell's own alternative
+//!   costs stay on offer beside it. What it does to the creature is `CardDef::blitz`'s.
 //!
 //! The hooks are behind [`W4cCmdr1State::on`], set by a card with one of [`W4cCmdr1When`]'s triggers, or
 //! read state only this lane's effects and emblem set, so any other game runs as before.
 
 use super::w3c_a::{W3cACount, W3cAWhat, W3cAWho};
+use super::w3c_e::{W3cECards, W3cEFrom, W3cEWay};
 use super::*;
-use crate::effect::Who;
+use crate::effect::{Controller, Who};
+use crate::mana::Color;
 
 /// The artifact tokens you control, by name (a token with no name has none to count).
 const ARTIFACT_TOKEN_NAMES: W3cACount = W3cACount::DistinctNames(
@@ -34,6 +42,39 @@ pub enum W4cCmdr1When {
     EminenceBeginCombat,
     /// "Whenever another [subtype] you control attacks"; slot 0 (if `triggering`) is the attacker.
     AnotherSubtypeYouControlAttacks(&'static str),
+    /// "Whenever a [subtype] permanent card is put into your graveyard from anywhere other than the
+    /// battlefield".
+    SubtypeCardToYourGraveyard(&'static str),
+    /// "When you do", of the source's own way to cast or play a card.
+    UsedItsWay,
+    /// "Whenever one or more [subtype]s you control attack an opponent", about that opponent.
+    SubtypeYouControlAttackOpponent(&'static str),
+    /// "Whenever a creature deals combat damage to one of your opponents, if that creature had to attack
+    /// this combat".
+    ForcedAttackerHitsOpponent,
+    /// Never by itself: "When this creature dies, draw a card", of the blitz the source gives.
+    BlitzDies,
+}
+
+/// Where this lane's ways' cards are (`W3cEFrom::W4cCmdr1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCmdr1From {
+    /// The top card of your library.
+    LibraryTop,
+    /// Wherever you may cast the card from.
+    Blitz,
+}
+
+/// Which cards this lane's ways cover (`W3cECards::W4cCmdr1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCmdr1Cards {
+    /// Artifacts, legendaries and Sagas (CR 700.6).
+    Historic,
+    /// Aura and Equipment spells; "it gains 'When this Equipment enters, attach it to target creature you
+    /// control'" for an Equipment.
+    AuraOrEquipment,
+    /// Creature spells with mana value 4 or greater, X counted (CR 202.3e).
+    BigCreature,
 }
 
 /// This lane's effects ([`Effect::LaneW4cCmdr1`]).
@@ -53,6 +94,9 @@ pub enum W4cCmdr1Effect {
     /// "It gains trample and gets +X/+X until end of turn, where X is its power", the creature in this
     /// slot, X taken once as this resolves (CR 608.2h).
     TrampleAndPumpByItsPower(u8),
+    /// "Put it onto the battlefield", the card of `W4cCmdr1When::SubtypeCardToYourGraveyard`, if it's still
+    /// there.
+    TriggeringCardOntoBattlefield,
 }
 
 /// This lane's state on [`Game`].
@@ -63,11 +107,29 @@ pub struct W4cCmdr1State {
     /// Yennett's ability with its free-cast window open: the ability, the card, the card's zone-change
     /// count in the library.
     pub odd_card: Option<(Box<StackItem>, ObjId, u32)>,
+    /// Equipment spells cast with Galea's permission: the card, its zone-change count on the stack.
+    attaching: Vec<(ObjId, u32)>,
+    /// The attackers of this combat that had to attack, with their zone-change counts.
+    had_to_attack: Vec<(ObjId, u32)>,
+    /// Creature spells cast for a blitz cost Henzie gave: the card, its zone-change count on the stack,
+    /// Henzie and the number of its `BlitzDies` trigger.
+    blitz_cast: Vec<(ObjId, u32, ObjId, usize)>,
+    /// The permanents they became, and who cast them.
+    blitzed: Vec<(ObjId, u32, ObjId, usize, PlayerId)>,
+    /// On a copy: listing what could be cast without blitz.
+    listing: bool,
 }
 
 impl Game {
     pub(super) fn w4cmdr1_note_def(&mut self, def: usize) {
-        let has = |d: &CardDef| d.triggers.iter().any(|t| matches!(t.when, When::W4cCmdr1(_)));
+        let has = |d: &CardDef| {
+            d.triggers.iter().any(|t| matches!(t.when, When::W4cCmdr1(_)))
+                || d.zones
+                    .w3c_e
+                    .ways
+                    .iter()
+                    .any(|w| matches!(w.from, W3cEFrom::W4cCmdr1(_)))
+        };
         let d = &self.defs[def];
         self.w4cmdr1.on |= has(d) || d.back.as_deref().is_some_and(has);
     }
@@ -202,6 +264,12 @@ impl Game {
             W4cCmdr1Effect::TrampleAndPumpByItsPower(slot) => {
                 self.w4cmdr1_pump(item, legal, slot, |g, c| g.power(c).max(0), Keywords::TRAMPLE);
             }
+            W4cCmdr1Effect::TriggeringCardOntoBattlefield => {
+                let Some(c) = item.extra else { return };
+                if self.obj(c).zone == Zone::Graveyard && self.obj(c).zcc as i32 == item.amount {
+                    self.move_to_under(c, p);
+                }
+            }
         }
     }
 
@@ -229,5 +297,364 @@ impl Game {
             keywords,
             dies: None,
         });
+    }
+}
+
+/// Disa; what the ways to cast do.
+impl Game {
+    /// The triggers of `p`'s permanents that `fits`: (the permanent, the trigger's number).
+    fn w4cmdr1_triggers(&self, p: PlayerId, fits: impl Fn(W4cCmdr1When) -> bool) -> Vec<(ObjId, usize)> {
+        let mut v = Vec::new();
+        for x in self.permanents(p).filter(|&x| !self.lost_abilities(x)) {
+            for (n, t) in self.def_of(x).triggers.iter().enumerate() {
+                if matches!(t.when, When::W4cCmdr1(w) if fits(w)) {
+                    v.push((x, n));
+                }
+            }
+        }
+        v
+    }
+
+    /// `id` changed zones (`zone_triggers`).
+    pub(super) fn w4cmdr1_zone(&mut self, id: ObjId, from: Zone, to: Zone) {
+        let zcc = self.obj(id).zcc;
+        if to == Zone::Battlefield && from == Zone::Stack && !self.w4cmdr1.attaching.is_empty() {
+            let before = self.w4cmdr1.attaching.len();
+            self.w4cmdr1.attaching.retain(|&(c, z)| (c, z + 1) != (id, zcc));
+            if self.w4cmdr1.attaching.len() < before && !self.lost_abilities(id) {
+                let yours = Filter::CREATURE.controlled_by(Controller::You);
+                let attach = Ability::new(vec![yours], vec![Effect::Attach { slot: 0 }]);
+                self.w4cmdr1_push_trigger(id, self.obj(id).controller, attach);
+            }
+        }
+        if to != Zone::Graveyard || from == Zone::Battlefield || self.is_token(id) {
+            return;
+        }
+        if !self.def_of(id).types.is_permanent() {
+            return;
+        }
+        let owner = self.obj(id).owner;
+        let fits = |w| match w {
+            W4cCmdr1When::SubtypeCardToYourGraveyard(sub) => self.has_base_subtype(id, sub),
+            _ => false,
+        };
+        for (x, n) in self.w4cmdr1_triggers(owner, fits) {
+            self.triggered.push(StackItem {
+                kind: StackKind::Trigger(n),
+                extra: Some(id),
+                amount: zcc as i32,
+                ..Game::casting(x, owner)
+            });
+        }
+    }
+
+    pub(super) fn w4cmdr1_matches(&self, cards: W4cCmdr1Cards, c: ObjId) -> bool {
+        let d = self.def_of(c);
+        let t = d.types;
+        match cards {
+            W4cCmdr1Cards::Historic => t.artifact || t.legendary || self.has_subtype(c, "Saga"),
+            // A card with bestow is an Aura spell when cast that way (CR 702.103b).
+            W4cCmdr1Cards::AuraOrEquipment => {
+                self.has_subtype(c, "Aura") || self.has_subtype(c, "Equipment") || d.mana_ext.bestow
+            }
+            W4cCmdr1Cards::BigCreature => t.creature && (d.cost.x > 0 || d.cost.mana_value() >= 4),
+        }
+    }
+
+    /// The cards one of `p`'s ways could be for now.
+    pub(super) fn w4cmdr1_from(&self, p: PlayerId, from: W4cCmdr1From) -> Vec<ObjId> {
+        match from {
+            W4cCmdr1From::LibraryTop => self.players[p].library.last().copied().into_iter().collect(),
+            W4cCmdr1From::Blitz => self.w4cmdr1_blitz_cards(p),
+        }
+    }
+
+    /// The creature cards `p` could cast from where they are for a blitz cost: those in hand, their
+    /// commanders, and any other card something lets them cast for its mana cost.
+    fn w4cmdr1_blitz_cards(&self, p: PlayerId) -> Vec<ObjId> {
+        if self.w4cmdr1.listing {
+            return Vec::new();
+        }
+        let big = |c: &ObjId| self.w4cmdr1_matches(W4cCmdr1Cards::BigCreature, *c);
+        let command = self.command.iter().filter(|&&c| self.obj(c).owner == p);
+        let mut v: Vec<ObjId> = self.players[p].hand.iter().chain(command).copied().collect();
+        v.retain(big);
+        // Elsewhere: what's offered with mana to spare. Not a card whose permission is itself for another
+        // cost than its mana cost (CR 118.9a).
+        let elsewhere = |&c: &ObjId| {
+            let o = self.obj(c);
+            big(&c)
+                && matches!(o.zone, Zone::Graveyard | Zone::Exile | Zone::Library)
+                && !o.cast_free
+                && o.plotted.is_none()
+                && !self.citadel_top(p, c)
+                && !self.foretold_cast(c)
+                && self.lpdk_disturb_cost(c).is_none()
+                && self.lpdk_granted_foretell_cost(c, 0).is_none()
+        };
+        let graves = self.seats().flat_map(|q| self.players[q].graveyard.iter());
+        let others: Vec<ObjId> = graves
+            .chain(self.players[p].library.last())
+            .chain(self.exile.iter())
+            .copied()
+            .filter(elsewhere)
+            .collect();
+        if others.is_empty() {
+            return v;
+        }
+        let mut g = self.clone();
+        g.w4cmdr1.listing = true;
+        let any = crate::mana::ManaSource {
+            colorless: true,
+            ..crate::mana::ManaSource::of(&[
+                Color::White,
+                Color::Blue,
+                Color::Black,
+                Color::Red,
+                Color::Green,
+            ])
+        };
+        g.players[p].pool = vec![any; 20];
+        let offered: Vec<ObjId> = g
+            .priority_actions(p)
+            .into_iter()
+            .filter_map(|a| match a {
+                Action::Cast(c) | Action::CastX(c, _) | Action::CastKicked(c) => Some(c),
+                _ => None,
+            })
+            .collect();
+        v.extend(others.into_iter().filter(|c| offered.contains(c)));
+        v
+    }
+
+    /// Whether this casting action goes with the way, if it's one of this lane's.
+    pub(super) fn w4cmdr1_way_allows(&self, way: &W3cEWay, a: &Action) -> bool {
+        let W3cECards::W4cCmdr1(cards) = way.cards else {
+            return true;
+        };
+        match (cards, *a) {
+            (W4cCmdr1Cards::Historic, _) => true,
+            (W4cCmdr1Cards::AuraOrEquipment, Action::CastAlternative(_)) => true,
+            (W4cCmdr1Cards::AuraOrEquipment, a) => match a {
+                // A bestow card cast as a creature is no Aura spell.
+                Action::Cast(c) | Action::CastKicked(c) | Action::CastWith(c, _) | Action::CastX(c, _) => {
+                    self.has_subtype(c, "Aura") || self.has_subtype(c, "Equipment")
+                }
+                _ => true,
+            },
+            (W4cCmdr1Cards::BigCreature, a) => {
+                let mv = |c: ObjId, x: u8| {
+                    let cost = &self.def_of(c).cost;
+                    cost.mana_value() + cost.x as u32 * x as u32
+                };
+                match a {
+                    Action::Cast(c) | Action::CastKicked(c) => mv(c, 0) >= 4,
+                    Action::CastX(c, x) => mv(c, x) >= 4,
+                    // Exiling a card, or sacrificing a creature, instead is another alternative cost.
+                    Action::CastWith(c, _) => {
+                        let d = self.def_of(c);
+                        mv(c, 0) >= 4
+                            && d.pitch_not_your_turn.is_none()
+                            && d.mana_ext.pitch_with_life.is_none()
+                            && d.gr_pc.pitch_blue == 0
+                            && d.mana_ext.alt_sacrifice_nontoken_color.is_none()
+                    }
+                    _ => false,
+                }
+            }
+        }
+    }
+
+    /// `card` is being cast or played with a way of the permanent `src`. `zcc`: its zone-change count as a
+    /// spell (for a land, where it's played from).
+    pub(super) fn w4cmdr1_way_used(
+        &mut self,
+        way: &W3cEWay,
+        src: Option<(ObjId, u32)>,
+        card: ObjId,
+        zcc: u32,
+    ) {
+        let (W3cECards::W4cCmdr1(cards), Some((x, xz))) = (way.cards, src) else {
+            return;
+        };
+        let find = |w: W4cCmdr1When| {
+            let triggers = &self.def_of(x).triggers;
+            triggers.iter().position(|t| t.when == When::W4cCmdr1(w))
+        };
+        match cards {
+            W4cCmdr1Cards::Historic => {
+                if let Some(n) = find(W4cCmdr1When::UsedItsWay) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        source_zcc: Some(xz),
+                        ..Game::casting(x, self.obj(x).controller)
+                    });
+                }
+            }
+            W4cCmdr1Cards::AuraOrEquipment => {
+                if self.has_subtype(card, "Equipment") {
+                    self.w4cmdr1.attaching.retain(|e| e.0 != card);
+                    self.w4cmdr1.attaching.push((card, zcc));
+                }
+            }
+            W4cCmdr1Cards::BigCreature => {
+                if let Some(n) = find(W4cCmdr1When::BlitzDies) {
+                    self.w4cmdr1.blitz_cast.retain(|e| e.0 != card);
+                    self.w4cmdr1.blitz_cast.push((card, zcc, x, n));
+                }
+            }
+        }
+    }
+}
+
+/// Henzie's blitz (CR 702.152).
+impl Game {
+    /// Whether `c` is priced now for a blitz cost Henzie gave it.
+    pub(super) fn w4cmdr1_blitzing(&self, c: ObjId) -> bool {
+        self.w4cmdr1_way(c)
+            .is_some_and(|w| w.from == W3cEFrom::W4cCmdr1(W4cCmdr1From::Blitz))
+    }
+
+    /// "Blitz costs you pay cost {1} less for each time you've cast your commander from the command zone
+    /// this game": off the blitz cost, printed or given, before what's added to it (CR 601.2f).
+    pub(super) fn w4cmdr1_blitz_less(&self, p: PlayerId, c: ObjId, mode: CastMode, cost: &mut ManaCost) {
+        let blitz = self.w4cmdr1_blitzing(c) || (mode.alt && self.def_of(c).blitz.is_some());
+        if !blitz {
+            return;
+        }
+        let henzies = self.w4cmdr1_triggers(p, |w| w == W4cCmdr1When::BlitzDies).len();
+        let o = self.obj(c);
+        // A commander being cast from there has been counted, but isn't cast yet as its cost is set.
+        let now = u8::from(o.zone == Zone::Stack && o.from_command);
+        let casts = self.commander_casts[p].saturating_sub(now) as usize;
+        cost.generic = cost.generic.saturating_sub((henzies * casts).min(255) as u8);
+    }
+
+    /// The permanent spell `id` resolved: with blitz, it has haste and "When this creature dies, draw a
+    /// card", and it's sacrificed at the beginning of the next end step.
+    pub(super) fn w4cmdr1_entered(&mut self, id: ObjId, caster: PlayerId) {
+        let zcc = self.obj(id).zcc;
+        let Some(i) = self.w4cmdr1.blitz_cast.iter().position(|e| e.0 == id) else {
+            return;
+        };
+        let (_, z, henzie, n) = self.w4cmdr1.blitz_cast.remove(i);
+        if self.obj(id).zone != Zone::Battlefield || z + 1 != zcc {
+            return;
+        }
+        self.w4cmdr1.blitzed.push((id, zcc, henzie, n, caster));
+        self.w4cmdr1_blitz_abilities(id, zcc, henzie, n, caster);
+        self.obj_mut(id).sacrifice_at_end = true;
+    }
+
+    fn w4cmdr1_blitz_abilities(&mut self, id: ObjId, zcc: u32, henzie: ObjId, n: usize, caster: PlayerId) {
+        self.until_eot.push(Modifier {
+            obj: id,
+            zcc,
+            power: 0,
+            toughness: 0,
+            keywords: Keywords::HASTE,
+            dies: Some((henzie, n, caster)),
+        });
+    }
+
+    /// "Until end of turn" effects just ended: a creature with blitz still there (cast during an end step)
+    /// keeps what blitz gave it.
+    pub(super) fn w4cmdr1_cleanup(&mut self) {
+        for (id, zcc, henzie, n, caster) in std::mem::take(&mut self.w4cmdr1.blitzed) {
+            let o = self.obj(id);
+            if o.zone == Zone::Battlefield && o.zcc == zcc {
+                self.w4cmdr1.blitzed.push((id, zcc, henzie, n, caster));
+                self.w4cmdr1_blitz_abilities(id, zcc, henzie, n, caster);
+            }
+        }
+    }
+}
+
+/// Firkraag.
+impl Game {
+    /// Whether `p` could attack `q`, or something of theirs, for free (CR 508.1d: no player has to pay for
+    /// an attack).
+    fn w4cmdr1_free_attack(&self, p: PlayerId, q: PlayerId) -> bool {
+        self.as_defender(q, |g| {
+            let walkers: Vec<ObjId> = g
+                .permanents(q)
+                .filter(|&w| g.types_of(w).planeswalker && !g.lpcl_cant_be_attacked(w))
+                .collect();
+            let battles: Vec<ObjId> = g
+                .battlefield
+                .iter()
+                .copied()
+                .filter(|&b| g.types_of(b).battle && g.battle_protector(b) == Some(q))
+                .collect();
+            g.lptax_attack_free(p, &walkers, &battles)
+        })
+    }
+
+    /// Attackers were declared: which of them had to attack, then "one or more [subtype]s you control
+    /// attack an opponent", once for each opponent attacked (not a planeswalker or battle).
+    pub(super) fn w4cmdr1_attackers_declared(&mut self) {
+        let p = self.active;
+        let Some(cb) = self.combat.as_ref() else {
+            return;
+        };
+        let attackers = cb.attackers.clone();
+        let players: Vec<ObjId> = attackers
+            .iter()
+            .copied()
+            .filter(|a| !cb.at_planeswalker.iter().any(|e| e.0 == *a))
+            .collect();
+        let forced = self.must_attack_turn[p] == self.turn && self.turn > 0;
+        let free = self.opponents(p).any(|q| self.w4cmdr1_free_attack(p, q));
+        self.w4cmdr1.had_to_attack = attackers
+            .iter()
+            .copied()
+            .filter(|&c| {
+                free && (self.def_of(c).must_attack
+                    || forced
+                    || self.is_goaded(c)
+                    || self.mpmb_must_attack(c))
+            })
+            .map(|c| (c, self.obj(c).zcc))
+            .collect();
+        for q in self.opponents(p) {
+            let at_q: Vec<ObjId> = players
+                .iter()
+                .copied()
+                .filter(|&a| self.defending_player(a) == q)
+                .collect();
+            let fits = |w| match w {
+                W4cCmdr1When::SubtypeYouControlAttackOpponent(sub) => {
+                    at_q.iter().any(|&a| self.has_subtype(a, sub))
+                }
+                _ => false,
+            };
+            for (x, n) in self.w4cmdr1_triggers(p, fits) {
+                self.triggered.push(StackItem {
+                    kind: StackKind::Trigger(n),
+                    about: (self.n_players() > 2).then_some(q),
+                    ..Game::casting(x, p)
+                });
+            }
+        }
+    }
+
+    /// Combat damage was dealt to players: (the creature, how much, the player).
+    pub(super) fn w4cmdr1_hits(&mut self, hits: &[(ObjId, i32, PlayerId)]) {
+        for &(a, amount, q) in hits {
+            if amount <= 0 || !self.w4cmdr1.had_to_attack.contains(&(a, self.obj(a).zcc)) {
+                continue;
+            }
+            for p in self.seats() {
+                if !self.opponents(p).any(|o| o == q) {
+                    continue;
+                }
+                for (x, n) in self.w4cmdr1_triggers(p, |w| w == W4cCmdr1When::ForcedAttackerHitsOpponent) {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        ..Game::casting(x, p)
+                    });
+                }
+            }
+        }
     }
 }

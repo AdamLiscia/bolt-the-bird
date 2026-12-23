@@ -4,7 +4,9 @@
 
 use super::*;
 use bolt_core::game::w3c_a::{W3cACount as N, W3cADo as Do, W3cAEffect, W3cATo, W3cAWhat, W3cAWho};
-use bolt_core::{W4cCmdr1Effect as E, W4cCmdr1When as W};
+use bolt_core::W4cFacedownWhen;
+use bolt_core::{W3cDAmount, W3cDSpellCost, W3cDSpells, W3cECards, W3cEFrom, W3cEOnce, W3cEWay};
+use bolt_core::{W4cCmdr1Cards, W4cCmdr1Effect as E, W4cCmdr1From, W4cCmdr1When as W};
 
 const PERMANENT: Filter = Filter {
     players: false,
@@ -97,6 +99,94 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, attacks, vec![it], vec![pay, e(E::TrampleAndPumpByItsPower(0))]);
             },
         ),
+        "Disa the Restless" => s(
+            &[
+                "Whenever a Lhurgoyf permanent card is put into your graveyard from anywhere other than the battlefield, put it onto the battlefield.",
+                "Whenever one or more creatures you control deal combat damage to a player, create a Tarmogoyf token.",
+            ],
+            |d, t| {
+                let milled = When::W4cCmdr1(W::SubtypeCardToYourGraveyard("Lhurgoyf"));
+                on(d, milled, vec![], vec![e(E::TriggeringCardOntoBattlefield)]);
+                let goyf = Effect::CreateToken { who: Who::You, def: t.grown("tarmogoyf"), n: 1 };
+                on(d, When::YourCreaturesDealCombatDamageToPlayer, vec![], vec![goyf]);
+            },
+        ),
+        "The Fourth Doctor" => s(
+            &[
+                "You may look at the top card of your library any time.",
+                "Would You Like A...? — Once each turn, you may play a historic land or cast a historic spell from the top of your library. When you do, create a Food token.",
+            ],
+            |d, t| {
+                // Looking at the top card is information only.
+                d.zones.w3c_e.ways = vec![W3cEWay {
+                    from: W3cEFrom::W4cCmdr1(W4cCmdr1From::LibraryTop),
+                    cards: W3cECards::W4cCmdr1(W4cCmdr1Cards::Historic),
+                    lands: true,
+                    once: W3cEOnce::EachTurn,
+                    ..W3cEWay::NONE
+                }];
+                let food = Effect::CreateToken { who: Who::You, def: t.food, n: 1 };
+                on(d, When::W4cCmdr1(W::UsedItsWay), vec![], vec![food]);
+            },
+        ),
+        "Galea, Kindler of Hope" => s(
+            &[
+                "You may look at the top card of your library any time.",
+                "You may cast Aura and Equipment spells from the top of your library. When you cast an Equipment spell this way, it gains \"When this Equipment enters, attach it to target creature you control.\"",
+            ],
+            |d, _| {
+                // Looking at the top card is information only.
+                d.zones.w3c_e.ways = vec![W3cEWay {
+                    from: W3cEFrom::W4cCmdr1(W4cCmdr1From::LibraryTop),
+                    cards: W3cECards::W4cCmdr1(W4cCmdr1Cards::AuraOrEquipment),
+                    ..W3cEWay::NONE
+                }];
+            },
+        ),
+        "Kadena, Slinking Sorcerer" => s(
+            &[
+                "The first face-down creature spell you cast each turn costs {3} less to cast.",
+                "Whenever a face-down creature you control enters, draw a card.",
+            ],
+            |d, _| {
+                d.mana_ext.w3c_d.spell_costs.push(W3cDSpellCost {
+                    first_each_turn: true,
+                    ..W3cDSpellCost::less(W3cDSpells::FaceDownCreature, W3cDAmount::Flat(3))
+                });
+                let enters = When::W4cFacedown(W4cFacedownWhen::FaceDownCreatureEnters);
+                on(d, enters, vec![], vec![draw(1)]);
+            },
+        ),
+        "Firkraag, Cunning Instigator" => s(
+            &[
+                "Whenever one or more Dragons you control attack an opponent, goad target creature that player controls.",
+                "Whenever a creature deals combat damage to one of your opponents, if that creature had to attack this combat, you put a +1/+1 counter on Firkraag and you draw a card.",
+            ],
+            |d, _| {
+                let theirs = Filter { lppa_about_controls: true, ..OPP_CREATURE };
+                let attack = When::W4cCmdr1(W::SubtypeYouControlAttackOpponent("Dragon"));
+                on(d, attack, vec![theirs], vec![Effect::Goad(0)]);
+                let hits = When::W4cCmdr1(W::ForcedAttackerHitsOpponent);
+                on(d, hits, vec![], vec![Effect::CountersSelf { n: 1 }, draw(1)]);
+            },
+        ),
+        "Henzie \"Toolbox\" Torre" => s(
+            &[
+                "Each creature spell you cast with mana value 4 or greater has blitz. The blitz cost is equal to its mana cost.",
+                "Blitz costs you pay cost {1} less for each time you've cast your commander from the command zone this game.",
+            ],
+            |d, _| {
+                d.zones.w3c_e.ways = vec![W3cEWay {
+                    from: W3cEFrom::W4cCmdr1(W4cCmdr1From::Blitz),
+                    cards: W3cECards::W4cCmdr1(W4cCmdr1Cards::BigCreature),
+                    alternative: true,
+                    ..W3cEWay::NONE
+                }];
+                // Blitz's "When this creature dies, draw a card", for the creatures; the second line goes
+                // by this trigger too.
+                on(d, When::W4cCmdr1(W::BlitzDies), vec![], vec![draw(1)]);
+            },
+        ),
         _ => None,
     }
 }
@@ -107,4 +197,10 @@ pub const W4_C_CMDR1_SCRIPTED: &[&str] = &[
     "Commodore Guff",
     "Gimbal, Gremlin Prodigy",
     "Arahbo, Roar of the World",
+    "Disa the Restless",
+    "The Fourth Doctor",
+    "Galea, Kindler of Hope",
+    "Kadena, Slinking Sorcerer",
+    "Firkraag, Cunning Instigator",
+    "Henzie \"Toolbox\" Torre",
 ];
