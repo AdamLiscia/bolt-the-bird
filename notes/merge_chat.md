@@ -1,5 +1,5 @@
 # Merge notes for the chat session's lanes
-Updated 2026-12-23, 18:10. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
+Updated 2026-12-23, 18:11. Only notes that still hold. **Most of these come from reading code and from trial merges of two branches; combined results were never compiled unless it says so.** Branch names are without the `core-w4-` prefix. Hashes were read from GitHub at the time above.
 
 ## 1. Wrong results that are easy to miss
 **a) castx, castx2 with bugs3 and bugs16b:** see section 4. Its step 5 shows no conflict in git.
@@ -201,6 +201,7 @@ All points from au) to ba) come from reading a trial merge; that merge is not co
 - **Pool rows** at the end of CMD_oracle_ext.json, and mostly also CMD_card_info_ext.json and CMD_card_images.json: gyback, counters, toplib, attack2, types2, copy5. They conflict with every other lane that appends rows: keep all rows, existing ones first, none twice.
 - **The script-text check list in bolt-cards/src/lib.rs:** check that every lane's `..._SCRIPTED` list is in it. Known to be missing when last looked at: W3_TOK5_SCRIPTED. To be checked: W4_C_DMGMOD_SCRIPTED, W4_C_P5_SCRIPTED, W4_C_C2_SCRIPTED.
 - **Labels for service_view.py** come with each lane's hash: gypick, table, toplib, prevent2, copy4, copy5, names, scope2, counters, sunburst.
+- **copy3 contains bugs21** (34b466e1) from 93e001a5 on, and so do copy4, copy5 and copy6 once their new hashes come. It also changes `w4c_bugs21_get_emblem`. Notes for entercopy and bugs34: `handoff/push4/MERGE_copy3.md` in copy3.
 
 ## 4. castx, castx2, bugs3 and bugs16b
 Read against castx a5e55c21, castx2 576fadfa, bugs3 33bd7a1f, bugs16b 3f9d85a2. By reading and pairwise trial merges; the combined result was never compiled.
@@ -313,7 +314,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | cmdhand | 8b1aba65 | compiles |
 | staysblocked | da0ec7bf | not compiled |
 | rest3 | 8f335608 | HOLD: contains the old dmgmod |
-| skipslots | f3b4ca0a | HOLD: one small review fault is being fixed |
+| skipslots | 129140bb | not compiled |
 | lastcopy | d29586ea | not compiled |
 | landtypes | 64c5be46 | not compiled |
 | umbra | 8b25acce | not compiled; reviewed, one small known limit |
