@@ -1,0 +1,21 @@
+Merge note, core-w4-control
+
+1. With core-w4-bugs-blocked (3f63843d), which goes in first. Git shows no conflict here, and without this
+   line an attacker whose blocker changes control stops being blocked (CR 509.1h: it stays blocked).
+   In engine/bolt-core/src/game/w4c_control.rs, `w4c_control_out_of_combat`, add the line marked +:
+
+         if let Some(c) = self.combat.as_mut() {
+             c.attackers.retain(|&a| a != x);
+   +         c.w4bugs_removed(x);
+             c.blocks.retain(|b| b.0 != x && b.1 != x);
+
+   It has to come before `c.blocks.retain(...)`: it reads the blocks of `x` that line drops. bugs-blocked has
+   the same line at the same place in `lppd_give_control` (lp_pd.rs), the other way control changes.
+
+   The test for it: engine/bolt-cards/tests/w4_c_control.rs, `a_stolen_blocker_is_out_of_combat` (2 and 4
+   seats). Add at the end of its loop, after `assert_eq!(g.obj(v[1]).damage, 0);`:
+
+        assert_eq!(g.players[q].life, 40); // still blocked (CR 509.1h), and no trample
+
+   and take out its first comment, "That the attacker stays blocked (CR 509.1h) is lane bugs' fix."
+   Neither the line nor the assertion has been compiled: they need bugs-blocked.
