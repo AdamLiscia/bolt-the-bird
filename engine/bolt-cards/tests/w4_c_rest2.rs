@@ -465,10 +465,11 @@ fn the_bears_deal_their_own_power_and_the_weak_none() {
 
 // ---------------------------------------------------------------- Dune Chanter
 
-fn any_color(g: &Game, p: usize, x: ObjId) -> bool {
-    g.mana_sources(p)
-        .iter()
-        .any(|(id, m)| *id == x && m.colors == [true; 5])
+/// Whether every untapped land of `p` (all basic) taps for any color.
+fn any_color(g: &Game, p: usize) -> bool {
+    let sources = g.mana_sources(p);
+    assert!(!sources.is_empty());
+    sources.iter().all(|(_, m)| m.colors == [true; 5])
 }
 
 #[test]
@@ -492,13 +493,13 @@ fn dune_chanter() {
         assert!(!g.has_subtype(x, "Desert"));
     }
     turn_of(&mut g, 4, 1);
-    assert!(any_color(&g, 0, last) && !any_color(&g, 1, theirs));
+    assert!(any_color(&g, 0) && !any_color(&g, 1));
     // Gone with it.
     zap(&mut g, 1, "Doom Blade", Target::Object(c));
     for x in [last, elsewhere[1], library] {
         assert!(!g.has_subtype(x, "Desert"));
     }
-    assert!(!any_color(&g, 0, last));
+    assert!(!any_color(&g, 0));
 }
 
 #[test]
