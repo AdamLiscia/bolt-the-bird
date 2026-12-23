@@ -3,9 +3,263 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::{GrowPcEffect, LpOEffect, LpPaEffect, LpPbEffect, LpPcEffect};
 
-pub fn script(_name: &str) -> Option<Script> {
-    None
+fn earth(e: LpPaEffect) -> Effect {
+    Effect::LaneLpPa(e)
 }
 
-pub const W3_S10_SCRIPTED: &[&str] = &[];
+fn token(def: usize) -> Effect {
+    Effect::CreateToken {
+        who: Who::You,
+        def,
+        n: 1,
+    }
+}
+
+const YOUR_LAND: Filter = Filter {
+    players: false,
+    creatures: false,
+    planeswalkers: false,
+    lands: true,
+    controller: Controller::You,
+    ..Filter::ANY
+};
+
+/// Earthbend's "When it dies or is exiled, return it to the battlefield tapped", as Ba Sing Se.
+fn earthbend_return(d: &mut CardDef) {
+    d.lp_pa.earthbend_return_trigger = Some(d.triggers.len());
+    on(d, When::Never, vec![], vec![earth(LpPaEffect::ReturnExtraTapped)]);
+}
+
+pub fn script(name: &str) -> Option<Script> {
+    let s = |lines, build| Some(Script { lines, build });
+    match name {
+        "Nightmare Sower" => s(
+            &["Whenever you cast a spell during an opponent's turn, put a -1/-1 counter on up to one target creature."],
+            |d, _| {
+                let ability = up_to(vec![CREATURE], vec![Effect::MinusCounter(0)]);
+                d.triggers.push(Trigger { when: When::YouCastOnOpponentsTurn, ability });
+            },
+        ),
+        "Impolite Entrance" => s(&["Target creature gains trample and haste until end of turn.", "Draw a card."], |d, _| {
+            let keywords = Keywords::TRAMPLE.with(Keywords::HASTE);
+            spell(d, vec![CREATURE], vec![Effect::Grant { slot: 0, keywords }, draw(1)]);
+        }),
+        "Twinflame Travelers" => s(
+            &["If a triggered ability of another Elemental you control triggers, it triggers an additional time."],
+            |d, _| {
+                d.doubles_triggers_of = Some(bolt_core::TriggerDoubler::LpPbOtherSubtypeWhileAtLeast("Elemental", 1));
+            },
+        ),
+        "Bile-Vial Boggart" => s(&["When this creature dies, put a -1/-1 counter on up to one target creature."], |d, _| {
+            let ability = up_to(vec![CREATURE], vec![Effect::MinusCounter(0)]);
+            d.triggers.push(Trigger { when: When::Dies, ability });
+        }),
+        // As Pyrrhic Strike: naming a creature to blight casts the last mode.
+        "Cinder Strike" => s(
+            &[
+                "As an additional cost to cast this spell, you may blight 1.",
+                "Cinder Strike deals 2 damage to target creature. It deals 4 damage to that creature instead if this spell's additional cost was paid.",
+            ],
+            |d, _| {
+                d.extra_cost = Some(ExtraCost::BlightOrPay(1, ManaCost::default()));
+                d.mana_ext.blight_chooses_last_mode = true;
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![CREATURE], vec![damage(2, Recipient::Target(0))]),
+                        Ability::new(vec![CREATURE], vec![damage(4, Recipient::Target(0))]),
+                    ],
+                );
+            },
+        ),
+        "Reckless Ransacking" => s(
+            &["Target creature gets +3/+2 until end of turn. Create a Treasure token."],
+            |d, t| spell(d, vec![CREATURE], vec![Effect::Pump { slot: 0, power: 3, toughness: 2 }, token(t.treasure)]),
+        ),
+        "Prideful Feastling" => s(&["Changeling"], |d, _| d.changeling = true),
+        "Tiger-Seal" => s(
+            &["At the beginning of your upkeep, tap this creature.", "Whenever you draw your second card each turn, untap this creature."],
+            |d, _| {
+                on(d, When::Upkeep { your_turn_only: true }, vec![], vec![Effect::TapSelf]);
+                on(d, When::YouDrawSecond, vec![], vec![Effect::UntapSelf]);
+            },
+        ),
+        "Earthbender Ascension" => s(
+            &[
+                "When this enchantment enters, earthbend 2. Then search your library for a basic land card, put it onto the battlefield tapped, then shuffle.",
+                "Landfall — Whenever a land you control enters, put a quest counter on this enchantment. When you do, if it has four or more quest counters on it, put a +1/+1 counter on target creature you control. It gains trample until end of turn.",
+            ],
+            |d, _| {
+                let fetch = search(SearchFor::BasicLand, SearchTo::Battlefield { tapped: true });
+                on(d, When::Enters, vec![YOUR_LAND], vec![earth(LpPaEffect::Earthbend { slot: 0, n: 2 }), fetch]);
+                on(d, When::LandYouControlEnters, vec![], vec![Effect::QuestCounterSelf, earth(LpPaEffect::Reflexive(2))]);
+                conditional(
+                    d,
+                    When::Never,
+                    Condition::SourceQuestCountersAtLeast(4),
+                    vec![YOUR_CREATURE],
+                    vec![Effect::Counters { slot: 0, n: 1 }, Effect::Grant { slot: 0, keywords: Keywords::TRAMPLE }],
+                );
+                earthbend_return(d);
+            },
+        ),
+        "Sokka, Bold Boomeranger" => s(
+            &[
+                "When Sokka enters, discard up to two cards, then draw that many cards.",
+                "Whenever you cast an artifact or Lesson spell, put a +1/+1 counter on Sokka.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::DiscardUpToThenDrawThatMany(2)]);
+                // No card is both an artifact and a Lesson, so one spell never triggers both.
+                for when in [When::YouCastArtifact, When::YouCastSubtype("Lesson")] {
+                    on(d, when, vec![], vec![Effect::CountersSelf { n: 1 }]);
+                }
+            },
+        ),
+        "Airbender's Reversal" => s(
+            &["Choose one —", "• Destroy target attacking creature.", "• Airbend target creature you control."],
+            |d, _| {
+                let attacking = Filter { attacking: true, ..CREATURE };
+                let airbend = Effect::LaneLpPc(LpPcEffect::AirbendSlot(0));
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![attacking], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![YOUR_CREATURE], vec![airbend]),
+                    ],
+                );
+            },
+        ),
+        "Invasion Reinforcements" => s(&["When this creature enters, create a 1/1 white Ally creature token."], |d, t| {
+            on(d, When::Enters, vec![], vec![token(t.grown("ally_1_1_white"))]);
+        }),
+        "Cat-Gator" => s(
+            &["When this creature enters, it deals damage equal to the number of Swamps you control to any target."],
+            |d, _| {
+                let hit = Effect::SourceDamagePerSubtypeYouControl { to: 0, sub: "Swamp" };
+                on(d, When::Enters, vec![Filter::ANY], vec![hit]);
+            },
+        ),
+        "Northern Air Temple" => s(
+            &[
+                "When Northern Air Temple enters, each opponent loses X life and you gain X life, where X is the number of Shrines you control.",
+                "Whenever another Shrine you control enters, each opponent loses 1 life and you gain 1 life.",
+            ],
+            |d, _| {
+                // As Sanctum of Stone Fangs.
+                const DRAIN: &Effect = &Effect::LaneLpPb(LpPbEffect::EachOpponentLosesXYouGainX);
+                let shrines = Effect::LaneLpPb(LpPbEffect::PerSubtypeYouControl { sub: "Shrine", mult: 1, e: DRAIN });
+                on(d, When::Enters, vec![], vec![shrines]);
+                let one = vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }, Effect::GainLife { who: Who::You, n: 1 }];
+                on(d, When::AnotherYouControlEntersWithAnySubtype(&["Shrine"]), vec![], one);
+            },
+        ),
+        "Rockalanche" => s(&["Earthbend X, where X is the number of Forests you control.", "Flashback {5}{G}"], |d, _| {
+            const GROW: &Effect = &Effect::Counters { slot: 0, n: 0 };
+            let forests = Effect::LaneLpPb(LpPbEffect::PerSubtypeYouControl { sub: "Forest", mult: 1, e: GROW });
+            spell(d, vec![YOUR_LAND], vec![earth(LpPaEffect::Earthbend { slot: 0, n: 0 }), forests]);
+            d.flashback = ManaCost::parse("{5}{G}");
+            earthbend_return(d);
+        }),
+        "Jet, Freedom Fighter" => s(
+            &[
+                "When Jet enters, he deals damage equal to the number of creatures you control to target creature an opponent controls.",
+                "When Jet dies, put a +1/+1 counter on each of up to two target creatures.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![OPP_CREATURE], vec![Effect::DamageEqualCreaturesYouControl(0)]);
+                let grow = vec![Effect::Counters { slot: 0, n: 1 }, Effect::Counters { slot: 1, n: 1 }];
+                d.triggers.push(Trigger { when: When::Dies, ability: up_to(vec![CREATURE; 2], grow) });
+            },
+        ),
+        "Compassionate Healer" => s(&["Whenever this creature becomes tapped, you gain 1 life and scry 1."], |d, _| {
+            let effects = vec![Effect::GainLife { who: Who::You, n: 1 }, Effect::Scry { n: 1 }];
+            on(d, When::BecomesTapped, vec![], effects);
+        }),
+        "Sandbenders' Storm" => s(
+            &["Choose one —", "• Destroy target creature with power 4 or greater.", "• Earthbend 3."],
+            |d, _| {
+                let big = Filter { creature_min_power: Some(4), ..CREATURE };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![big], vec![Effect::Destroy(0)]),
+                        Ability::new(vec![YOUR_LAND], vec![earth(LpPaEffect::Earthbend { slot: 0, n: 3 })]),
+                    ],
+                );
+                earthbend_return(d);
+            },
+        ),
+        "Iguana Parrot" => s(&["Prowess"], |d, _| {
+            on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpSelf { power: 1, toughness: 1 }]);
+        }),
+        "Azula Always Lies" => s(
+            &[
+                "Choose one or both —",
+                "• Target creature gets -1/-1 until end of turn.",
+                "• Put a +1/+1 counter on target creature.",
+            ],
+            |d, _| {
+                // Two "target creature"s: the second filter differs (any mana value), so one creature
+                // may be both (CR 115.3).
+                let second = Filter { min_mana_value: Some(0), ..CREATURE };
+                let shrink = Effect::Pump { slot: 0, power: -1, toughness: -1 };
+                modes(
+                    d,
+                    vec![
+                        Ability::new(vec![CREATURE], vec![shrink]),
+                        Ability::new(vec![CREATURE], vec![Effect::Counters { slot: 0, n: 1 }]),
+                        Ability::new(vec![CREATURE, second], vec![shrink, Effect::Counters { slot: 1, n: 1 }]),
+                    ],
+                );
+            },
+        ),
+        "Hog-Monkey" => s(
+            &[
+                "At the beginning of combat on your turn, target creature you control with a +1/+1 counter on it gains menace until end of turn.",
+                "Exhaust — {5}: Put two +1/+1 counters on this creature.",
+            ],
+            |d, _| {
+                let grown = Filter { plus_counter: true, ..YOUR_CREATURE };
+                on(d, When::BeginCombatYourTurn, vec![grown], vec![Effect::Grant { slot: 0, keywords: Keywords::MENACE }]);
+                let n = activated(d, "{5}", false, vec![], vec![Effect::CountersSelf { n: 2 }]);
+                d.activated[n].exhaust = true;
+            },
+        ),
+        "Deserter's Disciple" => s(
+            &["{T}: Another target creature you control with power 2 or less can't be blocked this turn."],
+            |d, _| {
+                let small = Filter { other: true, creature_max_power: Some(2), ..YOUR_CREATURE };
+                activated(d, "", true, vec![small], vec![Effect::Grant { slot: 0, keywords: Keywords::UNBLOCKABLE }]);
+            },
+        ),
+        _ => None,
+    }
+}
+
+pub const W3_S10_SCRIPTED: &[&str] = &[
+    "Nightmare Sower",
+    "Impolite Entrance",
+    "Twinflame Travelers",
+    "Bile-Vial Boggart",
+    "Cinder Strike",
+    "Reckless Ransacking",
+    "Prideful Feastling",
+    "Tiger-Seal",
+    "Earthbender Ascension",
+    "Sokka, Bold Boomeranger",
+    "Airbender's Reversal",
+    "Invasion Reinforcements",
+    "Cat-Gator",
+    "Northern Air Temple",
+    "Rockalanche",
+    "Jet, Freedom Fighter",
+    "Compassionate Healer",
+    "Sandbenders' Storm",
+    "Iguana Parrot",
+    "Azula Always Lies",
+    "Hog-Monkey",
+    "Deserter's Disciple",
+];
