@@ -198,6 +198,8 @@ pub mod w3c_e;
 pub mod w3c_f;
 // Push 3 core, lane D: cost reductions and discounts (game/w3c_d.rs).
 pub mod w3c_d;
+// Push 4 core, lane p1: dying and leaving as it last was (game/w4c_p1.rs).
+pub mod w4c_p1;
 use crate::effect::Dungeon;
 use crate::effect::W4Bugs2AfterDraws;
 pub use d4::{rooms, Room, VENTURE_CHOICES};
@@ -656,6 +658,8 @@ pub struct TypeChange {
     /// "Becomes a [color] [subtype] creature" (Oko, Thief of Crowns' +1): it loses all other card
     /// types and creature types (layer 4, CR 205.1b); supertypes and other subtypes stay.
     pub creature_form: Option<&'static str>,
+    /// With `creature_form`: an artifact, and no longer a creature (game/w4c_p1.rs).
+    pub w4cp1_only_artifact: bool,
 }
 
 /// Subtypes that aren't creature types, for "all creature types" (CR 205.3).
@@ -2713,6 +2717,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core, lane p1 (game/w4c_p1.rs): which question is in the `W4cP1Ask`.
+    W4cP1Pick(w4c_p1::W4cP1Ask),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -3688,6 +3694,8 @@ pub struct Game {
     pub w3ce: w3c_e::W3cEState,
     /// Push 3 core lane D's state (cost reductions and discounts): game/w3c_d.rs.
     pub w3cd: w3c_d::W3cDState,
+    /// Push 4 core, lane p1 (game/w4c_p1.rs).
+    pub w4p1: w4c_p1::W4cP1State,
 }
 
 /// `Action::CastFromGraveyardAs`'s second number for Karador, Ghost Chieftain's once-each-turn
@@ -4207,6 +4215,7 @@ impl Game {
             w3cc: w3c_c::W3cCState::default(),
             w3ce: w3c_e::W3cEState::default(),
             w3cd: w3c_d::W3cDState::default(),
+            w4p1: w4c_p1::W4cP1State::default(),
         }
     }
 
@@ -4414,6 +4423,7 @@ impl Game {
         self.w3ca_note_def(def); // game/w3c_a.rs
         self.w3cc_note_def(def); // game/w3c_c.rs
         self.w3cd_note_def(def); // game/w3c_d.rs
+        self.w4cp1_note_def(def); // game/w4c_p1.rs
     }
 
     /// Creates a card owned by `owner` in `zone`. Library cards go on top. Permanents created on the
@@ -4758,6 +4768,14 @@ impl Game {
         }
         if self.treasure_form(id) {
             // Vraska's -2: "loses all other card types" (supertypes stay, CR 205.1b).
+            t = Types {
+                artifact: true,
+                legendary: t.legendary,
+                snow: t.snow,
+                ..Types::default()
+            };
+        }
+        if self.w4p1.on && self.w4cp1_only_artifact(id) {
             t = Types {
                 artifact: true,
                 legendary: t.legendary,
@@ -8225,6 +8243,9 @@ impl Game {
         if self.w3cf.on {
             self.w3cf_sacrificed(id, p); // Jenny Flint (game/w3c_f.rs)
         }
+        if self.w4p1.on {
+            self.w4cp1_sacrificed(id, p); // game/w4c_p1.rs
+        }
         self.fire(p, When::YouSacrifice, None);
         self.fire(p, When::YouSacrificeAnother, None);
         self.w4cb6_fire(id, p, |w, q, own| {
@@ -8838,6 +8859,9 @@ impl Game {
         }
         if from == Zone::Battlefield || to == Zone::Battlefield {
             self.recount_ability_loss();
+        }
+        if self.w4p1.on && from == Zone::Battlefield {
+            self.w4cp1_leaving(id, to, lpx_uncommanded); // game/w4c_p1.rs
         }
         if from == Zone::Battlefield {
             let p = self.power(id);
@@ -9945,6 +9969,9 @@ impl Game {
             if self.grpc.on && self.grpc11_mech(id).is_some() {
                 def.types = self.types_of(id); // Imposter Mech's copy enters as a Vehicle (CR 707.9b)
             }
+            if self.w4p1.on {
+                self.w4cp1_entering(id, &mut def); // game/w4c_p1.rs
+            }
             let controller_now = self.obj(id).controller;
             let opponent_forces_tapped = (def.types.creature
                 && self
@@ -10619,6 +10646,9 @@ impl Game {
                     self.lph_died_transformed(id, last_controller); // Polukranos (game/lp_h.rs)
                 }
             }
+        }
+        if self.w4p1.on && from == Zone::Battlefield {
+            self.w4cp1_left(id); // game/w4c_p1.rs
         }
     }
 
@@ -17727,6 +17757,9 @@ impl Game {
         for x in auras {
             self.fire_source(x, When::EnchantedAttacks);
         }
+        if self.w4p1.on {
+            self.w4cp1_enchanted_attacks(c); // game/w4c_p1.rs
+        }
         self.lpo_attacker_declared(c); // Vengeful Ancestor (game/lp_o.rs)
         self.myriad_triggers(c); // multi_combat only (game/seats.rs)
                                  // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.
@@ -18705,6 +18738,9 @@ impl Game {
             return Err(RulesError::Illegal(action));
         }
         self.work = 0;
+        if self.w4p1.on {
+            self.w4cp1_acts(); // game/w4c_p1.rs
+        }
         // A cast or activation that turns out unpayable rolls back to here (`cast_guard`).
         if self.cast_guard && Game::begins_payment(action) {
             self.cast_snapshot = None;
@@ -22118,6 +22154,9 @@ impl Game {
             let r = self.resolving.as_mut().expect("resolving");
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
+            if self.w4p1.on {
+                self.w4cp1_effect_begins(&item, e); // game/w4c_p1.rs
+            }
             self.w4b17_event(true); // the tokens it creates are created at once (game/w4c_bugs17.rs)
             if self.w4bugs18_one_instruction(&item, &legal, e) {
                 self.w4b17_event(false);
@@ -35802,6 +35841,7 @@ impl Game {
             Effect::LaneW3cF(e) => self.w3cf_effect(item, legal, e),
             Effect::LaneW3cD(e) => self.w3cd_effect(item, e),
             Effect::LaneW3cH(e) => self.w3ch_effect(item, legal, e),
+            Effect::LaneW4cP1(e) => self.w4cp1_effect(item, legal, e),
             Effect::Cascade => {
                 let Some(spell) = item.extra else {
                     return;
@@ -39705,6 +39745,7 @@ impl Game {
             Some(Condition::GrPdAPlayerHandAtMostOne) => {
                 self.seats().any(|q| self.players[q].hand.len() <= 1)
             }
+            Some(Condition::W4cP1CreatureDiedUnderOpponent) => self.w4cp1_died_under_opponent(controller),
             Some(Condition::GrPdCreatureCardsInYourGraveyardAtLeast(n)) => {
                 self.players[controller]
                     .graveyard
@@ -41184,6 +41225,9 @@ impl Game {
                 }
                 if self.w3cf.on {
                     self.w3cf_end_step(); // encore (game/w3c_f.rs)
+                }
+                if self.w4p1.on {
+                    self.w4cp1_end_step(); // game/w4c_p1.rs
                 }
                 // CR 513.1: "at the beginning of the end step" triggers.
                 self.fire(a, When::EndStep { your_turn_only: true }, None);
@@ -42803,6 +42847,9 @@ impl Game {
             self.lppa_control_while(); // Sower of Temptation (game/lp_pa.rs)
         }
         loop {
+            if self.w4p1.on {
+                self.w4cp1_before_sbas(); // game/w4c_p1.rs
+            }
             self.work();
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
@@ -42916,6 +42963,8 @@ impl Game {
                         Some(f) if f.with_another_aura && self.auras_attached_except(t, Some(id)) == 0 => {
                             false
                         }
+                        // "Enchant permanent" (Curator's Ward; game/w4c_p1.rs).
+                        Some(f) if self.w4p1.on && f.any_permanent && self.def_of(id).aura => true,
                         Some(f) if self.def_of(id).aura => {
                             (ty.creature && f.creatures)
                                 || (ty.land && f.lands)

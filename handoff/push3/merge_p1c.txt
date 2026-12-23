@@ -1,0 +1,9 @@
+Merge note, core-w4-p1c (contains core-w4-p1; p1 must not be merged without it)
+
+1. With core-w4-bugs50 (42898d2b; core-w4-fill3 contains it): no line in common. bugs50 changes what calls `Game::sacrificed`
+   in game.rs, p1c only which sacrifices are one event (`w4cp1_same_sacrifice`, game/w4c_p1.rs). Together:
+   - Each new `self.sacrificed(x, p)` also reaches `w4cp1_sacrificed` ("When you sacrifice this Aura", Ordeal of Nylea), as it
+     should. It must come right after that permanent's own `move_to`, and only once for it: twice and Ordeal searches twice.
+   - Where bugs50's loops sacrifice "the rest", all of it is one effect, so one event already. A new effect that is queued
+     again for each player ("each player sacrifices ...") has to be added to `whose_sacrifice` in game/w4c_p1.rs.
+2. lp_b.rs `lpb_contained` and game.rs `zone_triggers_once` (`let mut def`, was `let def`) have a line for Tom, Bert, and William.
