@@ -728,10 +728,14 @@ impl Game {
             }
             W4cTrigcondEffect::CounterOnItPerBlocker => {
                 let Some(c) = it else { return };
-                let still = self.combat.as_ref().map_or(Vec::new(), |k| k.blocks.clone());
+                // Not `blocks`: one turned face up as a noncreature stays there (game/w4c_facedown.rs).
+                let still: Vec<ObjId> = self
+                    .combat
+                    .as_ref()
+                    .map_or(Vec::new(), |k| k.blockers_of(c).collect());
                 let blocking = |e: &&(ObjId, u32, ObjId)| {
                     let o = self.obj(e.0);
-                    e.2 == c && still.contains(&(e.0, c)) && o.zone == Zone::Battlefield && o.zcc == e.1
+                    e.2 == c && still.contains(&e.0) && o.zone == Zone::Battlefield && o.zcc == e.1
                 };
                 let n = self.w4ctc.blocks.iter().filter(blocking).count() as i32;
                 if n > 0 {

@@ -811,3 +811,31 @@ fn printlifter_oozes_token_enters_at_its_full_size() {
         assert_eq!(hand_len(&g, 0) - before, drawn, "{bears}");
     }
 }
+
+// ---- Lanes trigcond and facedown together ----
+
+/// She-Hulk, Wallbreaker: "put a +1/+1 counter on that Hero for each creature blocking it". A blocker
+/// turned face up as something that isn't a creature left combat (CR 506.4).
+#[test]
+fn she_hulk_doesnt_count_a_blocker_turned_up_as_an_enchantment() {
+    for (turned, counters) in [(false, 2), (true, 1)] {
+        let mut g = game_with(4, 8);
+        g.multi_combat = true;
+        turn_of(&mut g, 1);
+        let identity = face_down(&mut g, 1, "True Identity");
+        turn_of(&mut g, 0);
+        let hulk = put(&mut g, 0, "She-Hulk, Wallbreaker");
+        let turtle = put(&mut g, 1, "Aegis Turtle");
+        declare(&mut g, &[(hulk, At::P(1))]);
+        block(&mut g, &[(identity, hulk), (turtle, hulk)]);
+        assert_eq!(waiting(&g, hulk), 1);
+        if turned {
+            priority_to(&mut g, 1);
+            turn_up(&mut g, identity);
+            assert!(!g.types_of(identity).creature);
+            assert_eq!(waiting(&g, hulk), 1, "her trigger still waits");
+        }
+        settle(&mut g);
+        assert_eq!(g.obj(hulk).counters, counters, "{turned}");
+    }
+}
