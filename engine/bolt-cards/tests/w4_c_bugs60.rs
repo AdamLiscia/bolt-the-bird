@@ -1,0 +1,577 @@
+//! Cards push 4, lane bugs60: a permanent that left and came back is a new object (CR 400.7) for "once
+//! each turn", for what it exiled and for the player it chose. Engine: bolt-core
+//! game/w4c_bugs60.rs. Helpers copied from tests/w4_c_bugs28.rs.
+#![allow(
+    dead_code,
+    unused_imports,
+    clippy::needless_range_loop,
+    clippy::nonminimal_bool
+)]
+
+mod common;
+
+use bolt_cards::set;
+use bolt_core::game::MAX_SEATS;
+use bolt_core::{
+    Action, CommanderOptions, Decision, Event, Game, Keywords, ObjId, Pending, PlayerId, SecretChoice, Step,
+    Target, Zone,
+};
+use common::{act, obj, resolve_all};
+
+fn cid(name: &str) -> usize {
+    set("CMD")
+        .unwrap()
+        .index_of(name)
+        .unwrap_or_else(|| panic!("{name} is not in the CMD pool"))
+}
+
+fn supported(name: &str) {
+    assert!(set("CMD").unwrap().supported[cid(name)], "{name}");
+}
+
+/// An `n`-seat Commander game on the CMD pool (99 Plains each), at player 0's first main phase on
+/// turn 3, every player with five of each basic land. Every priority stop is visible.
+fn game_n(n: usize) -> Game {
+    game_with(n, 5)
+}
+
+/// `game_n` with `k` of each basic land per player.
+fn game_with(n: usize, k: usize) -> Game {
+    game_of(set("CMD").unwrap().defs.clone(), n, k)
+}
+
+/// `game_with` on the cards `defs`, the CMD pool's with some changed.
+fn game_of(defs: std::sync::Arc<Vec<bolt_core::card::CardDef>>, n: usize, k: usize) -> Game {
+    let plains = vec![cid("Plains"); 99];
+    let decks: Vec<&[usize]> = (0..n).map(|_| plains.as_slice()).collect();
+    let names = ["Bello, Bard of the Brambles", "Ms. Bumbleflower"];
+    let cmd: Vec<Vec<usize>> = (0..n).map(|p| vec![cid(names[p % 2])]).collect();
+    let cmd: Vec<&[usize]> = cmd.iter().map(|c| c.as_slice()).collect();
+    let options = CommanderOptions {
+        starting_life: 40,
+        auto_command_zone: [false; MAX_SEATS],
+    };
+    let mut g = Game::new_commander_seats(defs, &decks, &cmd, options, 7, 0);
+    g.auto_pass = false;
+    for p in 0..n {
+        for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+            for _ in 0..k {
+                put(&mut g, p, land);
+            }
+        }
+    }
+    g.start_turn(3, 0);
+    while g.step != Step::Main1 {
+        act(&mut g, Action::PassPriority);
+    }
+    g
+}
+
+fn game2() -> Game {
+    game_n(2)
+}
+
+fn multi(n: usize) -> Game {
+    let mut g = game_n(n);
+    if n > 2 {
+        g.multi_combat = true;
+    }
+    g
+}
+
+/// A permanent for `p`, there since before this turn (no summoning sickness).
+fn put(g: &mut Game, p: usize, name: &str) -> ObjId {
+    let id = g.add_card(p, cid(name), Zone::Battlefield);
+    g.objects[id.0 as usize].since_turn = 0;
+    id
+}
+
+fn hand(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Hand)
+}
+
+fn graveyard(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Graveyard)
+}
+
+fn life(g: &Game) -> Vec<i32> {
+    (0..g.n_players()).map(|p| g.players[p].life).collect()
+}
+
+fn tokens(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p)
+        .filter(|&x| g.is_token(x) && g.def_of(x).name == name)
+        .collect()
+}
+
+fn named(g: &Game, p: usize, name: &str) -> Vec<ObjId> {
+    g.permanents(p).filter(|&x| g.def_of(x).name == name).collect()
+}
+
+/// Resolves everything on the stack, answering targets and decisions with `f`.
+fn run(g: &mut Game, mut f: impl FnMut(&Game) -> Action) {
+    let mut guard = 0;
+    while !g.items.is_empty()
+        || !g.triggered.is_empty()
+        || matches!(
+            g.pending,
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_)
+        )
+    {
+        guard += 1;
+        assert!(guard < 500, "stuck at {:?} {:?}", g.pending, g.decision);
+        let a = match g.pending {
+            Pending::ChooseTarget(_) | Pending::Decide(_) | Pending::Divide(_) => f(g),
+            _ => Action::PassPriority,
+        };
+        act(g, a);
+    }
+}
+
+fn first(g: &Game) -> Action {
+    g.legal_actions()[0]
+}
+
+fn yes_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::Yes) {
+        Action::Yes
+    } else {
+        l[0]
+    }
+}
+
+fn no_or_first(g: &Game) -> Action {
+    let l = g.legal_actions();
+    if l.contains(&Action::No) {
+        Action::No
+    } else {
+        l[0]
+    }
+}
+
+fn settle(g: &mut Game) {
+    run(g, first);
+}
+
+/// The objects offered as targets now.
+fn object_targets(g: &Game) -> Vec<ObjId> {
+    g.legal_actions()
+        .into_iter()
+        .filter_map(|a| match a {
+            Action::Target(Target::Object(x)) => Some(x),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Passes until `done` (no attacks or blocks; the first legal answer to anything else).
+fn advance(g: &mut Game, done: impl Fn(&Game) -> bool) {
+    let mut guard = 0;
+    while !done(g) {
+        guard += 1;
+        assert!(guard < 2000, "stuck at {:?}", g.pending);
+        let a = match g.pending {
+            Pending::DeclareAttackers(_) => Action::FinishAttacks,
+            Pending::DeclareBlockers(_) => Action::FinishBlocks,
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Seat `q`'s turn `turn`, at its first main phase with priority.
+fn turn_of(g: &mut Game, turn: u32, q: usize) {
+    // Played through, not `start_turn`, which skips the cleanup step's "until end of turn".
+    advance(g, |g| {
+        assert!(g.turn <= turn, "turn {turn} isn't seat {q}'s");
+        (g.turn, g.active, g.step) == (turn, q, Step::Main1)
+            && g.items.is_empty()
+            && g.pending == Pending::Priority(q)
+    });
+}
+
+/// Casts `card` from hand, answering targets and decisions with `f`, and resolves everything.
+fn cast_with(g: &mut Game, card: ObjId, f: impl FnMut(&Game) -> Action) {
+    act(g, Action::Cast(card));
+    run(g, f);
+}
+
+/// Answers the first target offered of `want` (else the first legal action).
+fn pick(want: Vec<Target>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .map(|&t| Action::Target(t))
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+/// What exiles the permanent and returns it at once.
+#[derive(Clone, Copy, PartialEq)]
+enum Blink {
+    Scrollshift,
+    /// Lands: with a Plains as its other target.
+    GhostlyFlicker,
+    /// Planeswalkers: Displacer Kitten's trigger.
+    Kitten,
+}
+
+/// Activates the ability of `id` that isn't a mana ability.
+fn activate(g: &mut Game, id: ObjId) {
+    let l = g.legal_actions();
+    let a = l
+        .iter()
+        .copied()
+        .find(|a| matches!(*a, Action::Activate(x, _) | Action::ActivateWith(x, ..) if x == id))
+        .unwrap_or_else(|| panic!("{} can't be activated: {l:?}", g.def_of(id).name));
+    act(g, a);
+}
+
+fn play_land(g: &mut Game, name: &str) {
+    let c = hand(g, 0, name);
+    act(g, Action::PlayLand(c));
+}
+
+fn on_stack(g: &Game, id: ObjId) -> usize {
+    g.items.iter().filter(|i| i.source == id).count()
+}
+
+/// Until an ability of `id` is on the stack and seat 0 has priority.
+fn until_there(g: &mut Game, id: ObjId) {
+    let mut guard = 0;
+    while on_stack(g, id) == 0 || g.pending != Pending::Priority(0) {
+        guard += 1;
+        assert!(guard < 100, "{}: {:?}", g.def_of(id).name, g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => first(g),
+        };
+        act(g, a);
+    }
+}
+
+/// Exiles `id` and returns it, with what's on the stack still there. It's tapped or not as before.
+fn blink(g: &mut Game, id: ObjId, how: Blink) {
+    let (zcc, tapped) = (g.obj(id).zcc, g.obj(id).tapped);
+    let below = g.items.len();
+    let mut want = vec![Target::Object(id)];
+    if how == Blink::GhostlyFlicker {
+        want.extend(named(g, 0, "Plains").into_iter().map(Target::Object));
+    }
+    if how == Blink::Kitten {
+        put(g, 0, "Displacer Kitten");
+    }
+    let name = if how == Blink::GhostlyFlicker {
+        "Ghostly Flicker"
+    } else {
+        "Scrollshift"
+    };
+    supported(name);
+    let c = hand(g, 0, name);
+    let mut f = pick(want);
+    act(g, Action::Cast(c));
+    let mut guard = 0;
+    while g.items.len() > below || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 100, "{:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    assert_eq!(g.obj(id).zone, Zone::Battlefield);
+    assert_ne!(g.obj(id).zcc, zcc, "a new object");
+    g.objects[id.0 as usize].tapped = tapped;
+}
+
+/// Seat 0 casts `name` and it resolves, with what was on the stack still there.
+fn respond(g: &mut Game, name: &str, mut f: impl FnMut(&Game) -> Action) {
+    supported(name);
+    let below = g.items.len();
+    let c = hand(g, 0, name);
+    act(g, Action::Cast(c));
+    let mut guard = 0;
+    while g.obj(c).zone != Zone::Graveyard || !matches!(g.pending, Pending::Priority(_)) {
+        guard += 1;
+        assert!(guard < 100, "{:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    assert!(g.items.len() >= below, "what was there is still to resolve");
+}
+
+/// Seat 0 casts the permanent `name` and it resolves; its trigger for entering is on the stack.
+fn enter(g: &mut Game, name: &str, mut f: impl FnMut(&Game) -> Action) -> ObjId {
+    let id = hand(g, 0, name);
+    act(g, Action::Cast(id));
+    let mut guard = 0;
+    while g.obj(id).zone != Zone::Battlefield || on_stack(g, id) == 0 || g.pending != Pending::Priority(0) {
+        guard += 1;
+        assert!(guard < 100, "{name}: {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+    id
+}
+
+/// Answers targets and picks with the first of `want` that's offered, else yes, else as little as
+/// possible.
+fn aim(want: Vec<ObjId>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .flat_map(|&x| [Action::Target(Target::Object(x)), Action::Pick(x)])
+            .chain([Action::Yes, Action::No, Action::PassPriority])
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+/// Resolves everything, with "yes" wherever it's offered: how often that was.
+fn offers(g: &mut Game) -> usize {
+    let mut n = 0;
+    let mut f = aim(vec![]);
+    run(g, |g| {
+        let a = f(g);
+        n += usize::from(a == Action::Yes);
+        a
+    });
+    n
+}
+
+/// Seat 0 casts `name` and what it triggers for `id` is on the stack.
+fn cast_until_there(g: &mut Game, name: &str, id: ObjId, mut f: impl FnMut(&Game) -> Action) {
+    supported(name);
+    let (c, before) = (hand(g, 0, name), on_stack(g, id));
+    act(g, Action::Cast(c));
+    let mut guard = 0;
+    while on_stack(g, id) == before || g.pending != Pending::Priority(0) {
+        guard += 1;
+        assert!(guard < 100, "{name}: {:?}", g.pending);
+        let a = match g.pending {
+            Pending::Priority(_) => Action::PassPriority,
+            _ => f(g),
+        };
+        act(g, a);
+    }
+}
+
+// ---------------------------------------------------------------- 1. once each turn
+
+/// Seat 0 gains 2 life: `Swords to Plowshares` on a Grizzly Bears of its own.
+fn gain_two(g: &mut Game, watcher: ObjId) {
+    let bear = put(g, 0, "Grizzly Bears");
+    cast_until_there(g, "Swords to Plowshares", watcher, aim(vec![bear]));
+}
+
+#[test]
+fn a_blinked_nykthos_paragon_has_its_own_once() {
+    supported("Nykthos Paragon");
+    for n in [2, 4] {
+        // Used, then blinked: the new one can.
+        let mut g = multi(n);
+        let paragon = put(&mut g, 0, "Nykthos Paragon");
+        let elf = put(&mut g, 0, "Llanowar Elves");
+        gain_two(&mut g, paragon);
+        assert_eq!(offers(&mut g), 1, "{n} seats");
+        assert_eq!(g.obj(elf).counters, 2);
+        gain_two(&mut g, paragon);
+        settle_yes(&mut g);
+        assert_eq!(g.obj(elf).counters, 2, "once each turn");
+        blink(&mut g, paragon, Blink::Scrollshift);
+        gain_two(&mut g, paragon);
+        settle_yes(&mut g);
+        assert_eq!(g.obj(elf).counters, 4, "{n} seats: another object, another once");
+
+        // Blinked in response: the old one's trigger isn't the new one's once.
+        let mut g = multi(n);
+        let paragon = put(&mut g, 0, "Nykthos Paragon");
+        let elf = put(&mut g, 0, "Llanowar Elves");
+        gain_two(&mut g, paragon);
+        blink(&mut g, paragon, Blink::Scrollshift);
+        settle_yes(&mut g);
+        assert_eq!(g.obj(elf).counters, 2);
+        gain_two(&mut g, paragon);
+        settle_yes(&mut g);
+        assert_eq!(g.obj(elf).counters, 4, "{n} seats");
+    }
+}
+
+#[test]
+fn a_nykthos_paragon_that_left_has_used_its_once() {
+    for n in [2, 4] {
+        for reply in ["Murder", "Scrollshift"] {
+            let mut g = multi(n);
+            let paragon = put(&mut g, 0, "Nykthos Paragon");
+            let elf = put(&mut g, 0, "Llanowar Elves");
+            gain_two(&mut g, paragon);
+            gain_two(&mut g, paragon);
+            assert_eq!(on_stack(&g, paragon), 2);
+            let mut yes = aim(vec![]);
+            while on_stack(&g, paragon) > 1 || g.pending != Pending::Priority(0) {
+                let a = match g.pending {
+                    Pending::Priority(_) => Action::PassPriority,
+                    _ => yes(&g),
+                };
+                act(&mut g, a);
+            }
+            assert_eq!(g.obj(elf).counters, 2);
+            respond(&mut g, reply, aim(vec![paragon]));
+            settle_yes(&mut g);
+            assert_eq!(g.obj(elf).counters, 2, "{n} seats, {reply}: the old one did it");
+        }
+    }
+}
+
+fn settle_yes(g: &mut Game) {
+    run(g, aim(vec![]));
+}
+
+#[test]
+fn a_blinked_ondu_spiritdancer_copies_again() {
+    supported("Ondu Spiritdancer");
+    for n in [2, 4] {
+        for in_response in [false, true] {
+            let mut g = multi(n);
+            let kor = put(&mut g, 0, "Ondu Spiritdancer");
+            let count = |g: &Game| tokens(g, 0, "Propaganda").len();
+            cast_until_there(&mut g, "Propaganda", kor, aim(vec![]));
+            if in_response {
+                blink(&mut g, kor, Blink::Scrollshift);
+            }
+            settle_yes(&mut g);
+            // The new one also sees the old one's token enter, and copies that: its own once.
+            assert_eq!(count(&g), 1 + usize::from(in_response), "{n} seats");
+            if !in_response {
+                blink(&mut g, kor, Blink::Scrollshift);
+            }
+            cast_until_there(&mut g, "Propaganda", kor, aim(vec![]));
+            settle_yes(&mut g);
+            assert_eq!(count(&g), 2, "{n} seats, in response {in_response}");
+        }
+    }
+}
+
+#[test]
+fn a_blinked_baron_strucker_offers_again() {
+    supported("Baron Strucker, HYDRA Overlord");
+    for n in [2, 4] {
+        for in_response in [false, true] {
+            let mut g = multi(n);
+            let baron = put(&mut g, 0, "Baron Strucker, HYDRA Overlord");
+            cast_until_there(&mut g, "Agents of HYDRA", baron, aim(vec![]));
+            if in_response {
+                blink(&mut g, baron, Blink::Scrollshift);
+            }
+            assert_eq!(offers(&mut g), 1, "{n} seats");
+            if !in_response {
+                blink(&mut g, baron, Blink::Scrollshift);
+            }
+            cast_until_there(&mut g, "Agents of HYDRA", baron, aim(vec![]));
+            assert_eq!(offers(&mut g), 1, "{n} seats, in response {in_response}");
+            cast_until_there(&mut g, "Agents of HYDRA", baron, aim(vec![]));
+            assert_eq!(offers(&mut g), 0, "{n} seats: once each turn");
+        }
+    }
+}
+
+#[test]
+fn a_blinked_deep_gnome_terramancer_searches_again() {
+    // `Effect::OnlyOnceEachTurn` after a "you may" (lane bugs55).
+    supported("Deep Gnome Terramancer");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let gnome = put(&mut g, 0, "Deep Gnome Terramancer");
+        turn_of(&mut g, 4, 1);
+        for blinked in [true, false] {
+            let growth = hand(&mut g, 1, "Rampant Growth");
+            act(&mut g, Action::Cast(growth));
+            until_there(&mut g, gnome);
+            if blinked {
+                blink(&mut g, gnome, Blink::Scrollshift);
+            }
+            assert_eq!(offers(&mut g), 1, "{n} seats, blinked {blinked}");
+        }
+    }
+}
+
+#[test]
+fn a_blinked_morbid_opportunist_triggers_again() {
+    supported("Morbid Opportunist");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let human = put(&mut g, 0, "Morbid Opportunist");
+        let kill = |g: &mut Game| {
+            let bear = put(g, 1, "Grizzly Bears");
+            respond(g, "Lightning Bolt", aim(vec![bear]));
+            let there = on_stack(g, human);
+            settle(g);
+            there
+        };
+        assert_eq!((kill(&mut g), kill(&mut g)), (1, 0), "{n} seats");
+        blink(&mut g, human, Blink::Scrollshift);
+        assert_eq!((kill(&mut g), kill(&mut g)), (1, 0), "{n} seats");
+    }
+}
+
+#[test]
+fn a_blinked_quirion_ranger_can_be_activated_again() {
+    // CR 602.5b: "... the restriction continues to apply to that object even if its controller changes."
+    supported("Quirion Ranger");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let elf = put(&mut g, 0, "Quirion Ranger");
+        let can = |g: &Game| {
+            let l = g.legal_actions();
+            l.iter()
+                .any(|a| matches!(*a, Action::Activate(x, _) | Action::ActivateWith(x, ..) if x == elf))
+        };
+        activate(&mut g, elf);
+        settle(&mut g);
+        assert!(!can(&g), "once each turn");
+        blink(&mut g, elf, Blink::Scrollshift);
+        assert!(can(&g), "{n} seats");
+    }
+}
+
+#[test]
+fn a_blinked_monument_to_endurance_has_all_its_modes() {
+    supported("Monument to Endurance");
+    for n in [2, 4] {
+        let mut g = multi(n);
+        let monument = put(&mut g, 0, "Monument to Endurance");
+        // Discards a card to Thrill of Possibility: how many modes are offered.
+        let modes = |g: &mut Game| {
+            hand(g, 0, "Plains");
+            let thrill = hand(g, 0, "Thrill of Possibility");
+            let l = g.legal_actions();
+            let cast = l
+                .iter()
+                .copied()
+                .find(|a| matches!(*a, Action::Cast(c) | Action::CastWith(c, _) if c == thrill));
+            act(g, cast.expect("castable"));
+            let mut most = 0;
+            run(g, |g| {
+                let l = g.legal_actions();
+                if matches!(l[0], Action::Mode(_)) {
+                    most = most.max(l.len());
+                }
+                l[0]
+            });
+            most
+        };
+        assert_eq!((modes(&mut g), modes(&mut g)), (3, 2), "{n} seats");
+        blink(&mut g, monument, Blink::Scrollshift);
+        assert_eq!(modes(&mut g), 3, "{n} seats");
+    }
+}

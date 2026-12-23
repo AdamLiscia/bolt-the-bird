@@ -52,11 +52,9 @@ impl Game {
                 }
             }
             LpQEffect::CountersAmountEachYoursOnceEachTurn => {
-                let turn = self.turn;
-                if self.obj(src).once_each_turn == turn || item.amount <= 0 {
+                if item.amount <= 0 || !self.w4bugs60_once(item) {
                     return;
                 }
-                self.obj_mut(src).once_each_turn = turn;
                 let creatures: Vec<ObjId> = self.creatures(p).collect();
                 for c in creatures {
                     self.add_counters(c, item.amount);

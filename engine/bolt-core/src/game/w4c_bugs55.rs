@@ -101,14 +101,17 @@ impl Game {
         }
         let (src, turn, optional) = (item.source, self.turn, ability.optional);
         let o = self.obj(src);
-        // One that left the battlefield looks back: it's the object it was there.
-        let (zcc, left) = (o.zcc, o.zone != Zone::Battlefield);
+        // The object it was as it triggered. One that had left the battlefield looks back: it's the
+        // object it was there, also if its card has returned since (lane bugs60).
+        let zcc = item.source_zcc.unwrap_or(o.zcc);
+        let left = zcc != o.zcc || o.zone != Zone::Battlefield;
         let before = self
             .triggered_once_turn
             .iter()
             .any(|&(x, z, k, t)| (x, k, t) == (src, n, turn) && (z == zcc || (left && z + 1 == zcc)));
         if !before && !optional {
-            self.first_trigger_this_turn(src, n);
+            self.triggered_once_turn.retain(|e| e.3 == turn);
+            self.triggered_once_turn.push((src, zcc, n, turn));
         }
         before // for "do this only once", noted as it's done
     }

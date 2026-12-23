@@ -521,7 +521,7 @@ impl Game {
                 }
             }
             W3cFEffect::MayConniveOnceEachTurn { slot } => {
-                let key = (item.source, self.obj(item.source).zcc, self.turn);
+                let key = (item.source, self.w4bugs60_zcc(item), self.turn);
                 self.w3cf.did_once.retain(|e| e.2 == key.2);
                 if let (Some(c), false) = (
                     Game::slot_object(item, legal, slot),
@@ -948,7 +948,7 @@ impl Game {
             },
             W3cFPickKind::ConniveOnce(_) => {
                 if a == Action::Yes {
-                    let key = (k.src, self.obj(k.src).zcc, self.turn);
+                    let key = (k.src, self.w4bugs60_asking_zcc(k.src), self.turn);
                     self.w3cf.did_once.push(key);
                     let c = k.rest[0];
                     self.w3cf_connive(self.obj(c).controller, c, 1);

@@ -1,0 +1,60 @@
+# Push 4 core, lane bugs60 (core-w4-bugs60). Names only.
+Aggressive Mining	bugs60: once it has left and come back, "once each turn" starts again
+Baron Strucker, HYDRA Overlord	bugs60: once it has left and come back, "once each turn" starts again
+Beledros Witherbloom	bugs60: once it has left and come back, "once each turn" starts again
+Bloombrute	bugs60: once it has left and come back, "once each turn" starts again
+Call the Bloodline	bugs60: once it has left and come back, "once each turn" starts again
+Chittering Skitterling	bugs60: once it has left and come back, "once each turn" starts again
+Combat Celebrant	bugs60: once it has left and come back, "once each turn" starts again
+Crossbones, Malicious Mercenary	bugs60: once it has left and come back, "once each turn" starts again
+Cruel Revival	bugs60: once it has left and come back, "once each turn" starts again
+DOT-7 Repair Squad	bugs60: once it has left and come back, "once each turn" starts again
+Dark Knight's Greatsword	bugs60: once it has left and come back, "once each turn" starts again
+Darksteel Monolith	bugs60: once it has left and come back, "once each turn" starts again
+Deep Gnome Terramancer	bugs60: once it has left and come back, "once each turn" starts again
+Desolation Prowler	bugs60: once it has left and come back, "once each turn" starts again
+Donal, Herald of Wings	bugs60: once it has left and come back, "once each turn" starts again
+Elvish Warmaster	bugs60: once it has left and come back, "once each turn" starts again
+Fang, Fearless l'Cie	bugs60: once it has left and come back, "once each turn" starts again
+Flying Octobot	bugs60: once it has left and come back, "once each turn" starts again
+G'raha Tia	bugs60: once it has left and come back, "once each turn" starts again
+Hollowmurk Siege	bugs60: once it has left and come back, "once each turn" starts again
+Hologram Stalker	bugs60: once it has left and come back, "once each turn" starts again
+Ingenious Smith	bugs60: once it has left and come back, "once each turn" starts again
+Instill Energy	bugs60: once it has left and come back, "once each turn" starts again
+Invigorating Hot Spring	bugs60: once it has left and come back, "once each turn" starts again
+Kambal, Profiteering Mayor	bugs60: once it has left and come back, "once each turn" starts again
+Karador, Ghost Chieftain	bugs60: once it has left and come back, "once each turn" starts again
+Kirol, Attentive First-Year	bugs60: once it has left and come back, "once each turn" starts again
+Kishla Skimmer	bugs60: once it has left and come back, "once each turn" starts again
+Kraven's Cats	bugs60: once it has left and come back, "once each turn" starts again
+Kwia Vigorbloom	bugs60: once it has left and come back, "once each turn" starts again
+Lita, Little Orphan Amphibian	bugs60: once it has left and come back, "once each turn" starts again
+Mary Jane Watson	bugs60: once it has left and come back, "once each turn" starts again
+Mikey & Leo, Chaos & Order	bugs60: once it has left and come back, "once each turn" starts again
+Mindful Biomancer	bugs60: once it has left and come back, "once each turn" starts again
+Monument to Endurance	bugs60: once it has left and come back, "once each turn" starts again
+Moon Girl and Devil Dinosaur	bugs60: once it has left and come back, "once each turn" starts again
+Morbid Opportunist	bugs60: once it has left and come back, "once each turn" starts again
+Nykthos Paragon	bugs60: once it has left and come back, "once each turn" starts again
+Ondu Spiritdancer	bugs60: once it has left and come back, "once each turn" starts again
+Pride of the Clouds	bugs60: once it has left and come back, "once each turn" starts again
+Prudent Fateseer // Peer Review	bugs60: once it has left and come back, "once each turn" starts again
+Ramos, Dragon Engine	bugs60: once it has left and come back, "once each turn" starts again
+Saheeli, Consul of Oversight	bugs60: once it has left and come back, "once each turn" starts again
+Sand Scout	bugs60: once it has left and come back, "once each turn" starts again
+Sarah Jane Smith	bugs60: once it has left and come back, "once each turn" starts again
+Scavenger's Talent	bugs60: once it has left and come back, "once each turn" starts again
+Sefris of the Hidden Ways	bugs60: once it has left and come back, "once each turn" starts again
+Skyscribing	bugs60: once it has left and come back, "once each turn" starts again
+Snowslope Hunter	bugs60: once it has left and come back, "once each turn" starts again
+Steel Hellkite	bugs60: once it has left and come back, "once each turn" starts again
+Stromkirk Condemned	bugs60: once it has left and come back, "once each turn" starts again
+The Sixth Doctor	bugs60: once it has left and come back, "once each turn" starts again
+The Vision	bugs60: once it has left and come back, "once each turn" starts again
+Thunderhead Gunner	bugs60: once it has left and come back, "once each turn" starts again
+Tolls of War	bugs60: once it has left and come back, "once each turn" starts again
+Vash, Freelance Archaeologist	bugs60: once it has left and come back, "once each turn" starts again
+Vivi Ornitier	bugs60: once it has left and come back, "once each turn" starts again
+Wall of Roots	bugs60: once it has left and come back, "once each turn" starts again
+Well Rested	bugs60: once it has left and come back, "once each turn" starts again

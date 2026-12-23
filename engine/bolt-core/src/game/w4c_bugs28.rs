@@ -195,6 +195,10 @@ pub struct W4Bugs39Last {
     pub resolved: (u32, u32),
     /// `tapped` as it left the battlefield.
     pub tapped: bool,
+    /// `once_each_turn` until it entered again (lane bugs60).
+    pub once: u32,
+    /// Its zone-change count as it entered: the object it is since (lane bugs60).
+    pub entered: u32,
 }
 
 impl Game {

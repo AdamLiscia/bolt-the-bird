@@ -28,6 +28,8 @@ mod w4c_bugs;
 mod w4c_bugs16;
 // Push 4, lane bugs28: "this creature" after its source left and came back: game/w4c_bugs28.rs.
 mod w4c_bugs28;
+// Lane bugs60: once each turn, exiled cards and chosen players of new objects (game/w4c_bugs60.rs).
+mod w4c_bugs60;
 pub use w4c_bugs28::W4Bugs39Last;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
@@ -9844,7 +9846,8 @@ impl Game {
             let o = self.obj_mut(id);
             o.w4bugs39_last.linked = o.linked_card.take();
             o.w4bugs39_last.resolved = std::mem::take(&mut o.resolved_this_turn);
-            // Replacement effects on entering (CR 614.1c-d).
+            self.w4bugs60_entered(id); // game/w4c_bugs60.rs
+                                       // Replacement effects on entering (CR 614.1c-d).
             let def = self.def_of(id).clone();
             let controller_now = self.obj(id).controller;
             let opponent_forces_tapped = (def.types.creature
@@ -34036,10 +34039,8 @@ impl Game {
                 }
             }
             Effect::TokenCopyOfSlotOnceEachTurn(slot) => {
-                let turn = self.turn;
                 if let Some(c) = Game::slot_object(item, legal, slot) {
-                    if self.obj(src).once_each_turn != turn && self.obj(c).zone == Zone::Battlefield {
-                        self.obj_mut(src).once_each_turn = turn;
+                    if self.obj(c).zone == Zone::Battlefield && self.w4bugs60_once(item) {
                         self.token_copy_of_slot(item.controller, c, None, false);
                     }
                 }
@@ -35387,7 +35388,7 @@ impl Game {
                     StackKind::Trigger(n) => n,
                     _ => usize::MAX,
                 };
-                if !self.first_trigger_this_turn(src, n) {
+                if !self.w4bugs60_first_time(item, n) {
                     if let Some(r) = self.resolving.as_mut() {
                         r.remaining.clear();
                     }
