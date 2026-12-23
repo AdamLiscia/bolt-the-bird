@@ -2,9 +2,7 @@
 //! Card text: assets/CMD_oracle_ext.json. Tests: tests/w4_c_want9.rs.
 
 use super::*;
-use bolt_core::game::w3c_a::{
-    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAStat as Stat, W3cAWhat as What, W3cAWho as W,
-};
+use bolt_core::game::w3c_a::{W3cACount as N, W3cADo as Do, W3cAEffect, W3cAWhat as What, W3cAWho as W};
 use bolt_core::{
     LpPaEffect, W3cEAfter, W3cECards, W3cEEffect, W3cEMv, W3cEPool, W3cEThen, W3cHCount as Count,
     W3cHEffect as Op, W3cHFrom as At, W3cHKinds as Kinds, W4cActcostEffect, W4cActcostPart as Part,
@@ -37,7 +35,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Whenever you gain life, each opponent loses 1 life.",
             ],
             |d, _| {
-                let gain = run(N::Extra(Stat::Toughness), Do::GainLife(W::You));
+                let gain = Effect::GainLifeAmount; // the toughness, stored as it triggered
                 on(d, When::W4cWant9AnotherYourCreatureDies, vec![], vec![gain]);
                 let lose = Effect::LoseLife { who: Who::EachOpponent, n: 1 };
                 on(d, When::YouGainLife, vec![], vec![lose]);

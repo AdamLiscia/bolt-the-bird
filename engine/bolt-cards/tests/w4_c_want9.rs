@@ -1083,3 +1083,30 @@ fn a_top_card_with_another_permission_keeps_its_own_costs() {
         }
     }
 }
+
+#[test]
+fn south_wind_avatar_counts_the_toughness_of_what_died() {
+    for n in SEATS {
+        for last in [false, true] {
+            let mut g = fresh(n, 5);
+            put(&mut g, 0, "South Wind Avatar");
+            let finks = put(&mut g, 0, "Kitchen Finks"); // 3/2, persist: back as a 2/1
+            let kill = hand(&mut g, 0, "Murder");
+            act(&mut g, Action::Cast(kill));
+            // Whichever trigger resolves first.
+            run(&mut g, |g| {
+                let l = g.legal_actions();
+                if l.contains(&obj_target(finks)) {
+                    obj_target(finks)
+                } else if last {
+                    l[l.len() - 1]
+                } else {
+                    l[0]
+                }
+            });
+            assert_eq!((at(&g, finks), pt(&g, finks)), (Zone::Battlefield, (2, 1)));
+            assert_eq!(g.players[0].life, 44, "two for what died, two for its return");
+            assert_eq!(g.players[1].life, 38);
+        }
+    }
+}

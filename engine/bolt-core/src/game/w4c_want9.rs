@@ -528,8 +528,10 @@ impl Game {
     pub(super) fn w4cw9_died(&mut self, p: PlayerId, id: ObjId) {
         let before = self.triggered.len();
         self.fire(p, When::W4cWant9AnotherYourCreatureDies, Some(id));
+        let toughness = self.obj(id).last_toughness; // as it last existed, even if it comes back
         for t in &mut self.triggered[before..] {
-            t.extra = Some(id); // "its toughness", as it last existed
+            t.extra = Some(id);
+            t.amount = toughness;
         }
     }
 
