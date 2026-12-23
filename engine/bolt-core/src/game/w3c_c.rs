@@ -1496,8 +1496,7 @@ impl Game {
                 let o = self.obj_mut(card);
                 o.copy_token |= o.card_copy; // CR 707.10f: a copy becomes a token
                 if std::mem::take(&mut o.enters_with_finality) {
-                    o.finality = true;
-                    self.counter_put_on(card);
+                    self.w4c_counters3_put_marks(p, card, &[w4c_counters3::FINALITY]);
                 }
                 self.resync_static_source(card);
                 if self.types_of(card).creature {

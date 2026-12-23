@@ -358,10 +358,10 @@ impl Game {
             if self.obj(id).zone != Zone::Battlefield {
                 continue;
             }
-            let o = self.obj_mut(id);
-            o.keyword_counters = o.keyword_counters.with(Keywords::DOUBLE_STRIKE);
-            self.counters_placed(p, 1);
-            self.counter_put_on(id);
+            let kinds = w4c_counters3::keyword_kinds(Keywords::DOUBLE_STRIKE);
+            if self.w4c_counters3_put_marks(p, id, &kinds) == 0 {
+                continue; // goads "each creature that had a double strike counter put on it this way"
+            }
             let zcc = self.obj(id).zcc;
             self.goaded.push((id, zcc, until, p));
         }

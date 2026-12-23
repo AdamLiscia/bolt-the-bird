@@ -736,3 +736,249 @@ fn assemble_the_entmoot_makes_treefolk_of_the_life_gained() {
         assert!(!g.keywords(bear).has(Keywords::REACH));
     }
 }
+
+// ---- counters an object only has or hasn't: keyword, finality, decayed (CR 122.1b, 122.1h) ----
+
+const RAIDER: &str = "Vorinclex, Monstrous Raider";
+
+/// Answers the first of `want` that's legal, then seat `q` as a target, then `Yes`, then whatever is
+/// first.
+fn aim(q: usize, want: Vec<Action>) -> impl FnMut(&Game) -> Action {
+    move |g: &Game| {
+        let l = g.legal_actions();
+        want.iter()
+            .copied()
+            .chain([Action::Target(Target::Player(q)), Action::Yes])
+            .find(|a| l.contains(a))
+            .unwrap_or(l[0])
+    }
+}
+
+/// `place` puts one counter on what it returns, by an effect of seat 0's; `has` says whether it's
+/// there. Doubling Season and seat 0's own Vorinclex make it two, an opponent's Vorinclex none ("half
+/// that many, rounded down"). With `report`, All Will Be One deals as much damage as were put.
+///
+/// Known limit, not checked here: an object doesn't hold that it has two of these, so removing one of
+/// them takes the last away (game/w4c_counters3.rs).
+fn check_mark(report: bool, place: fn(&mut Game, usize) -> ObjId, has: fn(&Game, ObjId) -> bool) {
+    let mut wrong = Vec::new();
+    for (n, q) in TABLES {
+        for (whose, card, put_on) in [
+            (0, "Grizzly Bears", 1),
+            (0, "Doubling Season", 2),
+            (0, RAIDER, 2),
+            (q, RAIDER, 0),
+        ] {
+            let mut g = multi(n);
+            put(&mut g, 0, "All Will Be One");
+            put(&mut g, whose, card);
+            let before = life(&g)[q];
+            let x = place(&mut g, q);
+            assert_eq!(
+                g.obj(x).zone,
+                Zone::Battlefield,
+                "{n} seats, {card} of seat {whose}"
+            );
+            let got = (has(&g, x), before - life(&g)[q]);
+            let want = (put_on > 0, put_on);
+            if got.0 != want.0 || (report && got.1 != want.1) {
+                wrong.push(format!(
+                    "{n} seats, {card} of seat {whose}: {got:?}, not {want:?}"
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_keyword_counter_on_a_target_is_doubled_or_halved() {
+    check_mark(
+        true,
+        |g, q| {
+            let bear = put(g, 0, "Grizzly Bears");
+            let monkey = graveyard(g, 0, "Alchemist's Assistant");
+            act(g, Action::Activate(monkey, 0));
+            run(g, aim(q, vec![Action::Target(obj(bear))]));
+            bear
+        },
+        |g, x| g.keywords(x).has(Keywords::LIFELINK),
+    );
+}
+
+#[test]
+fn a_keyword_counter_on_itself_is_doubled_or_halved() {
+    check_mark(
+        true,
+        |g, q| {
+            let mai = put(g, 0, "Mai, Jaded Edge");
+            activate(g, mai, 0, aim(q, vec![]));
+            mai
+        },
+        |g, x| g.keywords(x).has(Keywords::DOUBLE_STRIKE),
+    );
+}
+
+#[test]
+fn a_chosen_keyword_counter_is_doubled_or_halved() {
+    // The loyalty cost puts counters too, so the damage isn't compared.
+    check_mark(
+        false,
+        |g, q| {
+            let vivien = put(g, 0, "Vivien, Monsters' Advocate");
+            g.objects[vivien.0 as usize].loyalty = 4;
+            act(g, Action::Loyalty(vivien, 0));
+            run(g, aim(q, vec![Action::Mode(0)]));
+            tokens(g, 0, "Beast")[0]
+        },
+        |g, x| g.keywords(x).has(Keywords::REACH),
+    );
+}
+
+#[test]
+fn a_decayed_counter_is_doubled_or_halved() {
+    check_mark(
+        true,
+        |g, q| {
+            let bear = put(g, 0, "Grizzly Bears");
+            let demon = graveyard(g, 0, "Rot-Curse Rakshasa");
+            act(
+                g,
+                Action::ActivateX {
+                    id: demon,
+                    n: 0,
+                    victim: None,
+                    x: 1,
+                },
+            );
+            run(g, aim(q, vec![Action::Target(obj(bear))]));
+            bear
+        },
+        |g, x| g.obj(x).decayed,
+    );
+}
+
+#[test]
+fn a_creature_returned_with_a_flying_counter() {
+    check_mark(
+        true,
+        |g, q| {
+            put(g, 0, "Luminous Broodmoth");
+            let bear = put(g, 0, "Grizzly Bears");
+            zap(g, "Murder", bear, aim(q, vec![]));
+            bear
+        },
+        |g, x| g.keywords(x).has(Keywords::FLYING),
+    );
+}
+
+#[test]
+fn a_dead_creatures_keyword_counter_is_put_on_another() {
+    check_mark(
+        true,
+        |g, q| {
+            put(g, 0, "Host of the Hereafter");
+            let elves = put(g, 0, "Llanowar Elves");
+            let bear = put(g, 0, "Grizzly Bears");
+            g.objects[bear.0 as usize].keyword_counters = Keywords::LIFELINK;
+            zap(g, "Murder", bear, aim(q, vec![Action::Target(obj(elves))]));
+            elves
+        },
+        |g, x| g.keywords(x).has(Keywords::LIFELINK),
+    );
+}
+
+#[test]
+fn a_double_strike_counter_goads_only_if_it_was_put() {
+    check_mark(
+        true,
+        |g, q| {
+            let bear = put(g, 0, "Grizzly Bears");
+            zap(g, "Spectacular Showdown", bear, aim(q, vec![]));
+            // "Each creature that had a double strike counter put on it this way."
+            let goaded = g.goaded.iter().any(|e| e.0 == bear);
+            assert_eq!(goaded, g.keywords(bear).has(Keywords::DOUBLE_STRIKE));
+            bear
+        },
+        |g, x| g.keywords(x).has(Keywords::DOUBLE_STRIKE),
+    );
+}
+
+#[test]
+fn a_spell_cast_to_enter_with_a_finality_counter() {
+    check_mark(
+        true,
+        |g, q| {
+            let veteran = graveyard(g, 0, "Hundred-Battle Veteran");
+            act(g, Action::CastFromGraveyard(veteran));
+            run(g, aim(q, vec![]));
+            veteran
+        },
+        |g, x| g.obj(x).finality,
+    );
+}
+
+#[test]
+fn a_card_returned_with_a_finality_counter() {
+    // Meathook Massacre II, and Scavenger's Talent at its third level.
+    check_mark(
+        true,
+        |g, q| {
+            put(g, 0, "Meathook Massacre II");
+            let bear = put(g, 0, "Grizzly Bears");
+            zap(g, "Murder", bear, aim(q, vec![]));
+            bear
+        },
+        |g, x| g.obj(x).finality,
+    );
+    check_mark(
+        true,
+        |g, q| {
+            let talent = put(g, 0, "Scavenger's Talent");
+            use_ability(g, talent, 0, aim(q, vec![]));
+            use_ability(g, talent, 1, aim(q, vec![]));
+            let bear = graveyard(g, 0, "Grizzly Bears");
+            let mut want: Vec<Action> = (0..3).map(|_| Action::Pick(put(g, 0, "Mind Stone"))).collect();
+            want.push(Action::Pick(bear));
+            drive(g, Step::End, aim(q, want));
+            bear
+        },
+        |g, x| g.obj(x).finality,
+    );
+}
+
+#[test]
+fn an_exiled_card_put_onto_the_battlefield_with_a_finality_counter() {
+    // Emperor of Bones puts +1/+1 counters on itself first, so the damage isn't compared.
+    check_mark(
+        false,
+        |g, q| {
+            let emperor = put(g, 0, "Emperor of Bones");
+            let angel = graveyard(g, q, "Serra Angel");
+            drive(g, Step::Main2, aim(q, vec![Action::Target(obj(angel))]));
+            assert_eq!(g.obj(angel).zone, Zone::Exile);
+            use_ability(g, emperor, 0, aim(q, vec![Action::Pick(angel)]));
+            assert!(
+                g.keywords(angel).has(Keywords::HASTE),
+                "whatever becomes of the counter"
+            );
+            angel
+        },
+        |g, x| g.obj(x).finality,
+    );
+}
+
+#[test]
+fn from_the_catacombs_still_exiles_what_would_leave() {
+    // "If that creature would leave the battlefield, exile it instead" holds with or without the
+    // corpse counter, so an opponent's Vorinclex may not end it.
+    for (n, q) in TABLES {
+        let mut g = multi(n);
+        put(&mut g, q, RAIDER);
+        let bear = graveyard(&mut g, 0, "Grizzly Bears");
+        zap(&mut g, "From the Catacombs", bear, first);
+        assert_eq!(g.obj(bear).zone, Zone::Battlefield);
+        zap(&mut g, "Murder", bear, first);
+        assert_eq!(g.obj(bear).zone, Zone::Exile);
+    }
+}

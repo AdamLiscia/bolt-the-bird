@@ -22159,8 +22159,7 @@ impl Game {
                     });
                 }
                 if std::mem::take(&mut self.obj_mut(source).enters_with_finality) {
-                    self.obj_mut(source).finality = true;
-                    self.counter_put_on(source);
+                    self.w4c_counters3_put_marks(r.item.controller, source, &[w4c_counters3::FINALITY]);
                 }
                 if self.def_of(source).revival_on_cast {
                     let n = self.w4c_doublers_effect_puts(r.item.controller, source, 8);
@@ -26625,9 +26624,9 @@ impl Game {
                     let turn = self.turn;
                     let o = self.obj_mut(c);
                     o.since_turn = turn;
-                    o.finality = true;
                     o.sacrifice_at_end = true;
                     let zcc = o.zcc;
+                    self.w4c_counters3_put_marks(p, c, &[w4c_counters3::FINALITY]);
                     self.until_eot.push(Modifier {
                         obj: c,
                         zcc,
@@ -26663,11 +26662,7 @@ impl Game {
             (Decision::KeywordCounterChoice { token }, Action::Mode(m)) => {
                 let k = [Keywords::REACH, Keywords::VIGILANCE, Keywords::TRAMPLE][m.min(2) as usize];
                 if self.obj(token).zone == Zone::Battlefield {
-                    let o = self.obj_mut(token);
-                    o.keyword_counters = o.keyword_counters.with(k);
-                    let controller = self.obj(token).controller;
-                    self.counters_placed(controller, 1);
-                    self.counter_put_on(token);
+                    self.w4c_counters3_put_marks(p, token, &w4c_counters3::keyword_kinds(k));
                 }
             }
             (Decision::HulkSearch { budget }, Action::Pick(c)) => {
@@ -30098,8 +30093,7 @@ impl Game {
             Effect::DecayedCounter(slot) => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
-                        self.obj_mut(id).decayed = true;
-                        self.counter_put_on(id);
+                        self.w4c_counters3_put_marks(item.controller, id, &[w4c_counters3::DECAYED]);
                     }
                 }
             }
@@ -31346,10 +31340,7 @@ impl Game {
             }
             Effect::KeywordCounterSelf(k) => {
                 if self.obj(src).zone == Zone::Battlefield {
-                    let o = self.obj_mut(src);
-                    o.keyword_counters = o.keyword_counters.with(k);
-                    self.counters_placed(item.controller, 1);
-                    self.counter_put_on(src);
+                    self.w4c_counters3_put_marks(item.controller, src, &w4c_counters3::keyword_kinds(k));
                 }
             }
             Effect::PhalanxCopies => {
@@ -33185,10 +33176,12 @@ impl Game {
                     if self.obj(c).zone == Zone::Graveyard {
                         let owner = self.obj(c).owner;
                         self.move_to_under(c, owner);
-                        let o = self.obj_mut(c);
-                        o.keyword_counters = o.keyword_counters.with(Keywords::FLYING);
-                        self.counters_placed(item.controller, 1);
-                        self.counter_put_on(c);
+                        // It enters with it, so its controller puts it (CR 122.6a).
+                        self.w4c_counters3_put_marks(
+                            owner,
+                            c,
+                            &w4c_counters3::keyword_kinds(Keywords::FLYING),
+                        );
                     }
                 }
             }
@@ -33353,18 +33346,20 @@ impl Game {
                 if plus > 0 {
                     self.add_counters(id, plus);
                 }
-                let extra = stun > 0 || kw != Keywords::NONE;
+                let mut extra = false;
                 if stun > 0 {
                     let n = self.w4c_doublers_effect_puts(item.controller, id, stun);
                     self.obj_mut(id).stun += n;
                     let controller = self.obj(id).controller;
                     self.counters_placed(controller, n);
+                    extra |= n > 0;
                 }
                 if kw != Keywords::NONE {
-                    let o = self.obj_mut(id);
-                    o.keyword_counters = o.keyword_counters.with(kw);
+                    let kinds = w4c_counters3::keyword_kinds(kw);
+                    let n = self.w4c_counters3_mark(item.controller, id, &kinds);
                     let controller = self.obj(id).controller;
-                    self.counters_placed(controller, 1);
+                    self.counters_placed(controller, n);
+                    extra |= n > 0;
                 }
                 if extra {
                     self.counter_put_on(id);
@@ -33572,10 +33567,8 @@ impl Game {
             Effect::KeywordCounter { slot, keywords } => {
                 if let Some(id) = Game::slot_object(item, legal, slot) {
                     if self.obj(id).zone == Zone::Battlefield {
-                        let o = self.obj_mut(id);
-                        o.keyword_counters = o.keyword_counters.with(keywords);
-                        self.counters_placed(item.controller, 1);
-                        self.counter_put_on(id);
+                        let kinds = w4c_counters3::keyword_kinds(keywords);
+                        self.w4c_counters3_put_marks(item.controller, id, &kinds);
                     }
                 }
             }

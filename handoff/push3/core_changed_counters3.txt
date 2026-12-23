@@ -1,0 +1,6 @@
+# Push 4 core, lane counters3 (core-w4-counters3): live cards whose behaviour changes on purpose.
+# Keyword, finality and decayed counters (CR 122.1b, 122.1h) an effect puts now ask the doublers how many. An
+# object only stores whether it has one, so without these cards in the game nothing changes.
+Vorinclex, Monstrous Raider	counters3: an opponent's makes one keyword, finality or decayed counter none (Spectacular Showdown then doesn't goad either)
+All Will Be One	counters3: finality and decayed counters are now seen, and keyword counters beside a doubler count as doubled
+# Known limit, yes/no storage after doubling: two flying counters are put and reported, but removing one of them leaves none.

@@ -8,11 +8,27 @@
 //!
 //! Known limit: two differently named own kinds (`Object::kind_counters`) are told apart where they
 //! are, but add up on a permanent that gets both.
+//!
+//! Known limit, yes/no storage after doubling: keyword, finality and decayed counters are counters
+//! (CR 122.1b, 122.1h), so a doubler puts two of them, but an object only holds whether it has one.
+//! How many were put is reported right; removing one of the two then takes the last one away.
 
 use super::*;
 use crate::effect::{T8Effect, W3cHKinds};
 
 const OWN: u8 = 9;
+// Counters an object only has or hasn't, as `Game::w3ch_counters` numbers them.
+pub(super) const FINALITY: u8 = 20;
+pub(super) const DECAYED: u8 = 21;
+const KEYWORD: u8 = 32;
+
+/// The kinds of keyword counter (CR 122.1b) for each of `keywords`.
+pub(super) fn keyword_kinds(keywords: Keywords) -> Vec<u8> {
+    (0..Keywords::ALL.len())
+        .filter(|&i| keywords.has(Keywords::ALL[i].0))
+        .map(|i| KEYWORD + i as u8)
+        .collect()
+}
 
 /// A card's static text in this lane.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -99,6 +115,45 @@ impl Game {
             f.lp_pb.w4c_counters3.on || f.triggers.iter().any(|t| matches!(t.when, When::W4cCounters3(_)))
         });
         self.w4cc3.on |= on;
+    }
+
+    // ---- counters an object only has or hasn't ----
+
+    /// `by` puts a counter of each of `kinds` (finality, decayed, keyword counters) on `id` by an
+    /// effect, all at once: how many that are, after the doublers and halvers. Reports nothing.
+    pub(super) fn w4c_counters3_mark(&mut self, by: PlayerId, id: ObjId, kinds: &[u8]) -> i32 {
+        if self.obj(id).zone != Zone::Battlefield || self.cant_have_counters(id) {
+            return 0;
+        }
+        let n = self.w4c_doublers_effect_puts(by, id, 1);
+        if n <= 0 {
+            return 0; // half of one is none (an opponent's Vorinclex, Monstrous Raider)
+        }
+        for &k in kinds {
+            if self.w4cc2.on {
+                self.w4c_counters2_put_again(by, id, k, n);
+            }
+            let o = self.obj_mut(id);
+            match k {
+                FINALITY => o.finality = true,
+                DECAYED => o.decayed = true,
+                _ => {
+                    let w = Keywords::ALL[(k - KEYWORD) as usize].0;
+                    o.keyword_counters = o.keyword_counters.with(w);
+                }
+            }
+        }
+        n * kinds.len() as i32
+    }
+
+    /// `w4c_counters3_mark`, seen by "whenever you put counters" and "whenever counters are put on".
+    pub(super) fn w4c_counters3_put_marks(&mut self, by: PlayerId, id: ObjId, kinds: &[u8]) -> i32 {
+        let n = self.w4c_counters3_mark(by, id, kinds);
+        if n > 0 {
+            self.counters_placed(by, n);
+            self.counter_put_on(id);
+        }
+        n
     }
 
     // ---- entering ----

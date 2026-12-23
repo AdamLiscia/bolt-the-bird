@@ -2833,7 +2833,7 @@ impl Game {
         self.obj_mut(c).enters_with_finality = true;
         self.move_to(c, Zone::Battlefield);
         if self.obj(c).zone == Zone::Battlefield {
-            self.obj_mut(c).finality = true;
+            self.w4c_counters3_put_marks(p, c, &[w4c_counters3::FINALITY]);
         }
     }
 
