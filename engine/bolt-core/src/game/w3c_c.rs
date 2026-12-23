@@ -209,6 +209,15 @@ impl Game {
         without.map_or(form, |g| g.1)
     }
 
+    /// `id` leaves the battlefield face down: its last copiable values are a face-down creature's (CR
+    /// 708.2), not its card's. For lane cmdr1 (game/w4c_cmdr1.rs).
+    pub(super) fn w4cmdr1_keep_face_down(&mut self, id: ObjId) {
+        let d = self.def_of(id).clone();
+        let form = self.w3cc_intern(d);
+        let o = self.obj_mut(id);
+        o.w3cc.last = Some((o.zcc - 1, o.def, form));
+    }
+
     /// The number of the form with these values, new if there's none.
     fn w3cc_intern(&mut self, d: CardDef) -> u32 {
         self.w3cc.on = true;
@@ -418,6 +427,7 @@ impl Game {
         let o = self.obj(of);
         // CR 707.8a: a token copying a transformed permanent enters with its back face up.
         let back = o.zone == Zone::Battlefield && o.transformed && !self.defs[def].modal_back;
+        let back = back || (lki && self.w4cmdr1_died_transformed(of)); // game/w4c_cmdr1.rs
         let (sacrifice, upkeep) = (
             o.zone == Zone::Battlefield && o.sacrifice_when_targeted == Some(o.zcc),
             o.zone == Zone::Battlefield && o.upkeep_copy_token == Some(o.zcc),
@@ -1198,6 +1208,8 @@ impl Game {
         self.w3cc.layers.retain(|l| l.id != id);
         let o = self.obj_mut(id);
         o.w3cc.last = last;
+        self.w4cmdr1_left_battlefield(id); // Genestealer Patriarch (game/w4c_cmdr1.rs)
+        let o = self.obj_mut(id);
         if printed.is_some() {
             o.w3cc.form = base;
             o.w3cc.mine = false;

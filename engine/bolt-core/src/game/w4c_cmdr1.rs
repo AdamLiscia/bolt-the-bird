@@ -21,8 +21,9 @@
 
 use super::w3c_a::{W3cACount, W3cAWhat, W3cAWho};
 use super::w3c_e::{W3cECards, W3cEFrom, W3cEWay};
+use super::w4c_p1::W4cP1Was;
 use super::*;
-use crate::effect::{Controller, Who};
+use crate::effect::{Controller, W3cHKinds, Who};
 
 /// The artifact tokens you control, by name (a token with no name has none to count).
 const ARTIFACT_TOKEN_NAMES: W3cACount = W3cACount::DistinctNames(
@@ -53,7 +54,12 @@ pub enum W4cCmdr1When {
     ForcedAttackerHitsOpponent,
     /// Never by itself: "When this creature dies, draw a card", of the blitz the source gives.
     BlitzDies,
+    /// "Whenever one or more creature cards leave your graveyard."
+    CreatureCardsLeaveYourGraveyard,
 }
+
+/// Infection counters (Genestealer Patriarch), a kind of `Game::counter_kinds_on`.
+pub const W4CMDR1_INFECTION: u8 = 17;
 
 /// Where this lane's ways' cards are (`W3cEFrom::W4cCmdr1`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,6 +145,11 @@ pub enum W4cCmdr1Effect {
     /// "Put it onto the battlefield", the card of `W4cCmdr1When::SubtypeCardToYourGraveyard`, if it's still
     /// there.
     TriggeringCardOntoBattlefield,
+    /// "Transform [this] at the beginning of the next upkeep", any player's.
+    TransformAtNextUpkeep,
+    /// That delayed trigger's effect: the source transforms unless it has since then (CR 701.27g). The
+    /// amount is how often it had, or -1 if it's gone.
+    TransformUnlessSince,
 }
 
 /// This lane's state on [`Game`].
@@ -159,6 +170,21 @@ pub struct W4cCmdr1State {
     /// The permanents they became, and who cast them.
     pub(super) blitzed: Vec<(ObjId, u32, ObjId, usize, PlayerId)>,
     pub(super) probe: CandidateProbe,
+    /// A card in the game triggers on creature cards leaving a graveyard, asks about infection counters, or
+    /// transforms at the next upkeep.
+    graveyard_watch: bool,
+    infection_watch: bool,
+    upkeep_watch: bool,
+    /// The permanents with the first of these as the event under way began, that it hasn't made trigger: the
+    /// permanent, its controller, the ability.
+    watchers: Vec<(ObjId, PlayerId, Ability)>,
+    /// Permanents that died transformed, with their zone-change counts after.
+    died_transformed: Vec<(ObjId, u32)>,
+    /// How often permanents transformed: the permanent, its zone-change count, the number.
+    transforms: Vec<(ObjId, u32, i32)>,
+    /// Permanents to transform at the next upkeep: with the zone-change count, who controls the delayed
+    /// trigger, and how often it had transformed.
+    at_upkeep: Vec<(ObjId, Option<u32>, PlayerId, i32)>,
 }
 
 impl Game {
@@ -173,6 +199,7 @@ impl Game {
         };
         let d = &self.defs[def];
         self.w4cmdr1.on |= has(d) || d.back.as_deref().is_some_and(has);
+        self.w4cmdr1_note_watchers(def);
     }
 
     /// Teferi's emblem: "You may activate loyalty abilities of planeswalkers you control on any player's
@@ -300,6 +327,18 @@ impl Game {
             W4cCmdr1Effect::EminencePump { slot, n } => {
                 if matches!(self.obj(item.source).zone, Zone::Command | Zone::Battlefield) {
                     self.w4cmdr1_pump(item, legal, slot, |_, _| n, Keywords::NONE);
+                }
+            }
+            W4cCmdr1Effect::TransformAtNextUpkeep => {
+                let (src, same) = (item.source, self.still_same_source(item));
+                let zcc = (same && self.obj(src).zone == Zone::Battlefield).then(|| self.obj(src).zcc);
+                let times = self.w4cmdr1_times_transformed(src);
+                self.w4cmdr1.at_upkeep.push((src, zcc, p, times));
+            }
+            W4cCmdr1Effect::TransformUnlessSince => {
+                if self.still_same_source(item) && item.amount == self.w4cmdr1_times_transformed(item.source)
+                {
+                    self.run_effect(item, legal, Effect::TransformSelf);
                 }
             }
             W4cCmdr1Effect::TrampleAndPumpByItsPower(slot) => {
@@ -779,6 +818,129 @@ impl Game {
                         ..Game::casting(x, p)
                     });
                 }
+            }
+        }
+    }
+}
+
+/// Skeleton Crew, Genestealer Patriarch and Archangel Avacyn.
+impl Game {
+    fn w4cmdr1_note_watchers(&mut self, def: usize) {
+        let d = &self.defs[def];
+        let (mut graveyard, mut infection, mut upkeep) = (false, false, false);
+        for t in std::iter::once(d)
+            .chain(d.back.as_deref())
+            .flat_map(|f| &f.triggers)
+        {
+            graveyard |= t.when == When::W4cCmdr1(W4cCmdr1When::CreatureCardsLeaveYourGraveyard);
+            upkeep |= t
+                .ability
+                .effects
+                .contains(&Effect::LaneW4cCmdr1(W4cCmdr1Effect::TransformAtNextUpkeep));
+            if let When::LaneW4cP1(w) = &t.when {
+                infection |= w
+                    .was
+                    .contains(&W4cP1Was::HadCounters(W3cHKinds::One(W4CMDR1_INFECTION)));
+            }
+        }
+        let s = &mut self.w4cmdr1;
+        s.graveyard_watch |= graveyard;
+        s.infection_watch |= infection;
+        s.upkeep_watch |= upkeep;
+    }
+
+    /// A new event begins (`Game::w4cfd_new_event`): abilities that trigger on a card leaving a graveyard look
+    /// back to the permanents from before it (CR 603.10a), so one that itself left the graveyard in the event
+    /// doesn't trigger.
+    pub(super) fn w4cmdr1_new_event(&mut self) {
+        if !self.w4cmdr1.graveyard_watch {
+            return;
+        }
+        let when = When::W4cCmdr1(W4cCmdr1When::CreatureCardsLeaveYourGraveyard);
+        let mut watchers = Vec::new();
+        for p in self.seats() {
+            for x in self.permanents(p) {
+                let triggers = self.def_of(x).triggers.iter().filter(|t| t.when == when);
+                for t in triggers {
+                    if !self.lost_abilities(x) {
+                        watchers.push((x, p, t.ability.clone()));
+                    }
+                }
+            }
+        }
+        self.w4cmdr1.watchers = watchers;
+    }
+
+    /// The card `id` left `owner`'s graveyard. Its front face there says if it's a creature card.
+    pub(super) fn w4cmdr1_left_graveyard(&mut self, owner: PlayerId, id: ObjId) {
+        if self.w4cmdr1.watchers.is_empty() {
+            return;
+        }
+        let o = self.obj(id);
+        if !self.defs[o.printed_def.unwrap_or(o.def)].types.creature {
+            return;
+        }
+        let (fire, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.w4cmdr1.watchers)
+            .into_iter()
+            .partition(|w| w.1 == owner);
+        self.w4cmdr1.watchers = rest;
+        for (x, p, ability) in fire {
+            self.w4cmdr1_push_trigger(x, p, ability);
+        }
+    }
+
+    /// `id` left the battlefield, and is still marked as it was there. Its counters cease to exist (CR 122.2);
+    /// lane C remembers its copiable values, but for the face that was up.
+    pub(super) fn w4cmdr1_left_battlefield(&mut self, id: ObjId) {
+        if !self.w4cmdr1.infection_watch {
+            return;
+        }
+        self.obj_mut(id).w4cmdr1_infection = 0;
+        self.w4cmdr1.died_transformed.retain(|e| e.0 != id);
+        let o = self.obj(id);
+        if o.face_down {
+            self.w4cmdr1_keep_face_down(id);
+        } else if o.transformed && !self.defs[o.def].modal_back {
+            let zcc = o.zcc;
+            self.w4cmdr1.died_transformed.push((id, zcc));
+        }
+    }
+
+    /// Whether `id`, not on the battlefield, was transformed as it left it.
+    pub(super) fn w4cmdr1_died_transformed(&self, id: ObjId) -> bool {
+        let o = self.obj(id);
+        let left = |e: &(ObjId, u32)| e.0 == id && o.zcc >= e.1 && o.zcc <= e.1 + 1;
+        o.zone != Zone::Battlefield && self.w4cmdr1.died_transformed.iter().any(left)
+    }
+
+    /// `id` transformed.
+    pub(super) fn w4cmdr1_transformed(&mut self, id: ObjId) {
+        if !self.w4cmdr1.upkeep_watch {
+            return;
+        }
+        let zcc = self.obj(id).zcc;
+        self.w4cmdr1.transforms.retain(|e| e.0 != id || e.1 == zcc);
+        match self.w4cmdr1.transforms.iter_mut().find(|e| e.0 == id) {
+            Some(e) => e.2 += 1,
+            None => self.w4cmdr1.transforms.push((id, zcc, 1)),
+        }
+    }
+
+    /// How often `id` has transformed since it entered the battlefield.
+    fn w4cmdr1_times_transformed(&self, id: ObjId) -> i32 {
+        let zcc = self.obj(id).zcc;
+        let known = self.w4cmdr1.transforms.iter().find(|e| e.0 == id && e.1 == zcc);
+        known.map_or(0, |e| e.2)
+    }
+
+    /// An upkeep begins, any player's: the delayed triggers waiting for the next one (CR 603.7b).
+    pub(super) fn w4cmdr1_upkeep(&mut self) {
+        for (x, zcc, p, times) in std::mem::take(&mut self.w4cmdr1.at_upkeep) {
+            let effect = Effect::LaneW4cCmdr1(W4cCmdr1Effect::TransformUnlessSince);
+            self.w4cmdr1_push_trigger(x, p, Ability::new(vec![], vec![effect]));
+            let same = zcc == Some(self.obj(x).zcc);
+            if let Some(t) = self.triggered.last_mut() {
+                t.amount = if same { times } else { -1 };
             }
         }
     }

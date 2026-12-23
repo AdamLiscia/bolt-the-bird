@@ -3,10 +3,14 @@
 //! deckbuilding permission: the engine takes any commander.
 
 use super::*;
-use bolt_core::game::w3c_a::{W3cACount as N, W3cADo as Do, W3cAEffect, W3cATo, W3cAWhat, W3cAWho};
+use bolt_core::effect::{W3cObjs, W3cRider, W3cTokens};
+use bolt_core::game::w3c_a::{W3cACount as N, W3cADo as Do, W3cAEffect, W3cAOn, W3cATo, W3cAWhat, W3cAWho};
+use bolt_core::game::w3c_c::w3c_also;
 use bolt_core::W4cFacedownWhen;
 use bolt_core::{W3cDAmount, W3cDSpellCost, W3cDSpells, W3cECards, W3cEFrom, W3cEOnce, W3cEWay};
+use bolt_core::{W3cHEffect, W3cHFrom, W3cHKinds, W4CMDR1_INFECTION};
 use bolt_core::{W4cCmdr1Cards, W4cCmdr1Effect as E, W4cCmdr1From, W4cCmdr1When as W};
+use bolt_core::{W4cP1Event, W4cP1Was, W4cP1When, W4cP1Who, W4cP1Whose};
 
 const PERMANENT: Filter = Filter {
     players: false,
@@ -187,6 +191,62 @@ pub fn script(name: &str) -> Option<Script> {
                 on(d, When::W4cCmdr1(W::BlitzDies), vec![], vec![draw(1)]);
             },
         ),
+        "Archangel Avacyn" => s(
+            &[
+                "When Archangel Avacyn enters, creatures you control gain indestructible until end of turn.",
+                "When a non-Angel creature you control dies, transform Archangel Avacyn at the beginning of the next upkeep.",
+                "Back: When this creature transforms into Avacyn, the Purifier, it deals 3 damage to each other creature and each opponent.",
+            ],
+            |d, _| {
+                let safe = Effect::GrantAll { who: Who::You, keywords: Keywords::INDESTRUCTIBLE };
+                on(d, When::Enters, vec![], vec![safe]);
+                const NOT_ANGEL: &[W4cP1Was] = &[W4cP1Was::Creature, W4cP1Was::NotSubtype("Angel")];
+                let dies = W4cP1When::new(W4cP1Event::Dies, W4cP1Who::Any, W4cP1Whose::You, NOT_ANGEL);
+                on(d, When::LaneW4cP1(dies), vec![], vec![e(E::TransformAtNextUpkeep)]);
+                let others = W3cAWhat { other: true, ..W3cAWhat::CREATURE };
+                let hit = |to| W3cAEffect::Run(N::Fixed(3), Do::Damage(to)).effect();
+                let creatures = hit(W3cATo::Objects(W3cAOn::Each(W3cAWho::Everyone, others)));
+                let players = hit(W3cATo::Players(W3cAWho::Opponents));
+                let b = d.back.as_mut().expect("Avacyn, the Purifier");
+                on(b, When::TransformsIntoThisFace, vec![], vec![creatures, players]);
+            },
+        ),
+        "Genestealer Patriarch" => s(
+            &[
+                "Genestealer's Kiss — Whenever this creature attacks, put an infection counter on target creature defending player controls.",
+                "Children of the Cult — Whenever a creature with an infection counter on it dies, you create a token that's a copy of that creature, except it's a Tyranid in addition to its other types.",
+            ],
+            |d, _| {
+                const INFECTION: W3cHKinds = W3cHKinds::One(W4CMDR1_INFECTION);
+                let kiss = Effect::LaneW3cH(W3cHEffect::Put { on: W3cHFrom::Slot(0), kind: INFECTION, n: 1 });
+                let theirs = Filter { mp_that_player: true, ..OPP_CREATURE };
+                on(d, When::Attacks, vec![theirs], vec![kiss]);
+                const INFECTED: &[W4cP1Was] = &[W4cP1Was::Creature, W4cP1Was::HadCounters(INFECTION)];
+                let dies = W4cP1When::new(W4cP1Event::Dies, W4cP1Who::Any, W4cP1Whose::Anyone, INFECTED);
+                let child = W3cTokens {
+                    rider: Some(W3cRider(|c| w3c_also(c, &["Tyranid"]))),
+                    ..W3cTokens::of(W3cObjs::Extra)
+                };
+                on(d, When::LaneW4cP1(dies), vec![], vec![child.effect()]);
+            },
+        ),
+        "Skeleton Crew" => s(
+            &[
+                "Each other creature you control that's a Skeleton or Pirate gets +1/+1.",
+                "Whenever one or more creature cards leave your graveyard, create a 2/2 black Skeleton Pirate creature token.",
+                "{5}{B}: Return this card from your graveyard to the battlefield tapped.",
+            ],
+            |d, t| {
+                let crew = Scope::W4cCmdr1OtherYourAnySubtype(&["Skeleton", "Pirate"]);
+                static_on(d, crew, false, Keywords::NONE);
+                let st = d.statics.last_mut().expect("just added");
+                (st.power, st.toughness) = (1, 1);
+                let token = Effect::CreateToken { who: Who::You, def: t.grown("skeleton_pirate_2_2_black"), n: 1 };
+                on(d, When::W4cCmdr1(W::CreatureCardsLeaveYourGraveyard), vec![], vec![token]);
+                let n = activated(d, "{5}{B}", false, vec![], vec![Effect::ReturnSelfTapped]);
+                d.activated[n].from_graveyard = true;
+            },
+        ),
         _ => None,
     }
 }
@@ -203,4 +263,7 @@ pub const W4_C_CMDR1_SCRIPTED: &[&str] = &[
     "Kadena, Slinking Sorcerer",
     "Firkraag, Cunning Instigator",
     "Henzie \"Toolbox\" Torre",
+    "Archangel Avacyn",
+    "Genestealer Patriarch",
+    "Skeleton Crew",
 ];

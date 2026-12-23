@@ -424,6 +424,8 @@ pub struct Object {
     pub last_counters: (i32, i32, Keywords),
     /// Coin and bounty counters on it (game/w4c_dietrig.rs).
     pub w4cdr_counters: [u8; 2],
+    /// Infection counters on it (Genestealer Patriarch; game/w4c_cmdr1.rs).
+    pub w4cmdr1_infection: u8,
     /// The card an ability of this permanent exiled and refers back to (Severance Priest).
     pub linked_card: Option<ObjId>,
     /// A finality counter: if it would die, it's exiled instead.
@@ -4482,6 +4484,7 @@ impl Game {
             counters_put_turn: 0,
             last_counters: (0, 0, Keywords::NONE),
             w4cdr_counters: [0; 2],
+            w4cmdr1_infection: 0,
             linked_card: None,
             finality: false,
             enters_with_finality: false,
@@ -5536,6 +5539,11 @@ impl Game {
                             // Saryth, Inspirit (pool-grow r9)
                             Scope::G9OtherYourUntappedCreatures => mine && creature && src != id && !o.tapped,
                             Scope::G9OtherYourArtifacts => mine && src != id && self.types_of(id).artifact,
+                            Scope::W4cCmdr1OtherYourAnySubtype(subs) => {
+                                mine && creature
+                                    && src != id
+                                    && subs.iter().any(|s| self.w3ck_lord_subtype(id, s))
+                            }
                             Scope::W3cHOtherYourCreaturesWithCounters => {
                                 mine && creature && src != id && !self.w3ch_counters(id).is_empty()
                             }
@@ -7082,6 +7090,9 @@ impl Game {
             // Coin and bounty counters (game/w4c_dietrig.rs).
             v.extend((15..=16).filter(|&k: &u8| o.w4cdr_counters[k as usize - 15] > 0));
         }
+        if o.w4cmdr1_infection > 0 {
+            v.push(17); // game/w4c_cmdr1.rs
+        }
         v
     }
 
@@ -7154,6 +7165,7 @@ impl Game {
             13 if o.loyalty > 0 => o.loyalty -= 1,
             14 if o.lore > 0 => o.lore -= 1,
             15 | 16 if o.w4cdr_counters[k as usize - 15] > 0 => o.w4cdr_counters[k as usize - 15] -= 1,
+            17 if o.w4cmdr1_infection > 0 => o.w4cmdr1_infection -= 1,
             _ => return false,
         }
         true
@@ -7208,6 +7220,7 @@ impl Game {
                 let n = &mut o.w4cdr_counters[k as usize - 15];
                 *n = n.saturating_add(1);
             }
+            17 => o.w4cmdr1_infection = o.w4cmdr1_infection.saturating_add(1),
             _ => return 0,
         }
         1
@@ -7245,6 +7258,7 @@ impl Game {
             || o.finality
             || o.decayed
             || (self.w4dr.on && o.w4cdr_counters != [0; 2]) // game/w4c_dietrig.rs
+            || o.w4cmdr1_infection > 0
     }
 
     /// "Can't be countered": printed, or from an effect as it was cast.
@@ -8922,6 +8936,7 @@ impl Game {
             if self.grpd.on && self.active == owner {
                 self.grpd_left_graveyard(owner, id); // Thran Vigil (game/gr_pd.rs)
             }
+            self.w4cmdr1_left_graveyard(owner, id); // Skeleton Crew (game/w4c_cmdr1.rs)
             self.graveyard_left_this_turn[owner] = true;
             self.graveyard_leave_any_pending[owner] = true;
             if self.active == owner {
@@ -18640,6 +18655,7 @@ impl Game {
         }
         self.work = 0;
         self.w4cfd_new_event();
+        self.w4cmdr1_new_event();
         if self.w4p1.on {
             self.w4cp1_acts(); // game/w4c_p1.rs
         }
@@ -22066,6 +22082,7 @@ impl Game {
             let Some(e) = r.remaining.pop_front() else { break };
             let (item, legal) = (r.item.clone(), r.legal.clone());
             self.w4cfd_new_event(); // game/w4c_facedown.rs
+            self.w4cmdr1_new_event(); // game/w4c_cmdr1.rs
             if self.w4p1.on {
                 self.w4cp1_effect_begins(&item, e); // game/w4c_p1.rs
             }
@@ -30698,6 +30715,7 @@ impl Game {
                     self.resync_static_source(src); // the other face's statics (CR 712.9)
                     self.fire_source(src, When::TransformsIntoThisFace); // Ashling
                     self.lppa_transformed(src); // Norn's Inquisitor (game/lp_pa.rs)
+                    self.w4cmdr1_transformed(src); // Avacyn (game/w4c_cmdr1.rs)
                 }
             }
             Effect::ReturnSelfTappedTransformed => {
@@ -41361,6 +41379,7 @@ impl Game {
                     .into_iter()
                     .partition(|&(_, _, q, t)| q == a && t < turn);
                 self.delayed_next_upkeep = wait;
+                self.w4cmdr1_upkeep(); // Avacyn (game/w4c_cmdr1.rs)
                 for (src, n, q, _) in due {
                     self.triggered.push(StackItem {
                         kind: StackKind::Trigger(n),
@@ -42920,6 +42939,7 @@ impl Game {
             }
             self.work();
             self.w4cfd_new_event();
+            self.w4cmdr1_new_event();
             // Scales with the table (two players: MAX_PERMANENTS), as the turn and move caps do.
             if self.battlefield.len() > MAX_PERMANENTS * self.n_players().max(2) / 2 {
                 self.runaway("board too large: over MAX_PERMANENTS permanents");

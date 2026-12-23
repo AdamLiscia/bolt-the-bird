@@ -1543,7 +1543,7 @@ fn blitz_goes_with_yawgmoths_will_any_number_of_times() {
 
 // ---- Archangel Avacyn ----
 
-const AVACYN: &str = "Archangel Avacyn // Avacyn, the Purifier";
+const AVACYN: &str = "Archangel Avacyn";
 
 /// Casts `spell` from seat 0's hand on `x`.
 fn aim(g: &mut Game, spell: &str, x: ObjId) {
@@ -1620,6 +1620,7 @@ fn avacyn_ignores_angels_other_players_creatures_and_what_was_before_she_left() 
         assert!(!g.obj(avacyn).transformed, "{n} seats");
 
         let bear = put(&mut h, 0, "Grizzly Bears");
+        untap_all(&mut h, 0);
         aim(&mut h, "Murder", bear);
         aim(&mut h, "Cloudshift", avacyn);
         assert_eq!(h.obj(avacyn).zone, Zone::Battlefield);

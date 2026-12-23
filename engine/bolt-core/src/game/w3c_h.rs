@@ -281,6 +281,7 @@ impl Game {
                     12 => i32::from(o.shield_counters),
                     13 => o.loyalty,
                     15 | 16 => i32::from(o.w4cdr_counters[k as usize - 15]),
+                    17 => i32::from(o.w4cmdr1_infection),
                     _ => i32::from(o.lore),
                 };
                 (k, n)
@@ -515,6 +516,7 @@ impl Game {
             13 => o.loyalty -= n,
             14 => o.lore = o.lore.saturating_sub(small(n)),
             15 | 16 => o.w4cdr_counters[k as usize - 15] -= small(n),
+            17 => o.w4cmdr1_infection -= small(n),
             FINALITY => o.finality = false,
             DECAYED => o.decayed = false,
             CORPSE => o.corpse_counter = false,

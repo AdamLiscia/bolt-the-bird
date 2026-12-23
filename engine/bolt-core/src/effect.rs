@@ -4980,6 +4980,8 @@ pub enum Scope {
     W3cHOtherYourCreaturesWithCounters,
     /// Lane facedown: face-down creatures you control (Secret Plans).
     W4cFacedownYours,
+    /// Lane cmdr1: other creatures you control with any of these subtypes, one time each (Skeleton Crew).
+    W4cCmdr1OtherYourAnySubtype(&'static [&'static str]),
 }
 
 /// What a scaled static ability counts.
