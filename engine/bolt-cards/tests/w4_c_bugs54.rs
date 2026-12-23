@@ -736,3 +736,61 @@ fn a_copy_turned_on_a_warded_creature() {
         }
     }
 }
+
+// ---- 2. copies that keep their targets ----
+
+/// Pays or not, in this order. How often it was asked.
+fn pay_in_order(g: &mut Game, pays: &[bool]) -> usize {
+    let mut asked = 0;
+    run(g, |g| {
+        assert_eq!(ward_asked(g), FROGS);
+        asked += 1;
+        if pays[asked - 1] {
+            Action::Yes
+        } else {
+            Action::No
+        }
+    });
+    asked
+}
+
+/// Super Combo's replicated copy has no other targets to choose: it targets the Frogs, too.
+#[test]
+fn a_replicated_copy_with_no_choice_has_ward_to_pay() {
+    for n in [2, 4] {
+        for pays in [[false, false], [true, false], [false, true], [true, true]] {
+            let mut g = multi(n);
+            let q = far(&g);
+            let elves = put(&mut g, 0, "Llanowar Elves");
+            let frogs = put(&mut g, q, FROGS);
+            let combo = hand(&mut g, 0, "Super Combo");
+            announce(
+                &mut g,
+                Action::CastX(combo, 1),
+                prefer(vec![aim(elves), aim(frogs)]),
+            );
+            assert_eq!(pay_in_order(&mut g, &pays), 2, "the spell's, then the copy's");
+            let hits = pays.iter().filter(|&&b| b).count() as i32;
+            assert_eq!(g.obj(frogs).damage, hits, "{n} seats, {pays:?}");
+        }
+    }
+}
+
+/// Taigam, Master Opportunist: "copy it, then exile the spell you cast with four time counters on it."
+#[test]
+fn taigams_copy_has_ward_to_pay() {
+    for n in [2, 4] {
+        for pays in [false, true] {
+            let mut g = multi(n);
+            let q = far(&g);
+            put(&mut g, 0, "Taigam, Master Opportunist");
+            let frogs = put(&mut g, q, FROGS);
+            cast(&mut g, "Lightning Bolt", vec![seat(q)]);
+            let bolt = hand(&mut g, 0, "Lightning Bolt");
+            announce(&mut g, Action::Cast(bolt), prefer(vec![aim(frogs)]));
+            assert_eq!(pay_in_order(&mut g, &[true, pays]), 2, "{n} seats");
+            assert_eq!(g.obj(frogs).damage, if pays { 3 } else { 0 });
+            assert_eq!(zone(&g, bolt), Zone::Exile);
+        }
+    }
+}
