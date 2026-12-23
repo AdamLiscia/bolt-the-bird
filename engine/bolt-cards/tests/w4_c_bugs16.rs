@@ -1038,3 +1038,70 @@ fn a_condition_that_became_false_still_stops_the_ability() {
         }
     }
 }
+
+// ---- Lands put onto the battlefield, tapped or not (CR 614.1c, 614.12) ----
+
+/// Casts `spell`, finding `land` in seat 0's library, and returns whether it entered tapped.
+fn found_land_is_tapped(g: &mut Game, spell: &str, land: ObjId) -> bool {
+    supported(spell);
+    let c = hand(g, 0, spell);
+    cast_with(g, c, |g| {
+        let l = g.legal_actions();
+        if l.contains(&Action::Pick(land)) {
+            Action::Pick(land)
+        } else {
+            l[0]
+        }
+    });
+    assert_eq!(g.obj(land).zone, Zone::Battlefield, "{spell}");
+    g.obj(land).tapped
+}
+
+fn library(g: &mut Game, p: usize, name: &str) -> ObjId {
+    g.add_card(p, cid(name), Zone::Library)
+}
+
+/// "Put that card onto the battlefield" doesn't untap a land with "This land enters tapped".
+#[test]
+fn a_searched_land_that_enters_tapped_enters_tapped() {
+    for n in [2, 4] {
+        for (spell, land, tapped) in [
+            ("Nature's Lore", "Ketria Triome", true),
+            ("Nature's Lore", "Forest", false),
+            ("Farseek", "Ketria Triome", true),
+            ("Farseek", "Island", true),
+        ] {
+            let mut g = multi(n);
+            let c = library(&mut g, 0, land);
+            assert_eq!(
+                found_land_is_tapped(&mut g, spell, c),
+                tapped,
+                "{n} seats: {spell}, {land}"
+            );
+        }
+    }
+}
+
+/// "Lands you control enter untapped" also applies to a land an effect puts onto the battlefield
+/// tapped, but only to its controller's.
+#[test]
+fn spelunking_untaps_a_land_put_onto_the_battlefield_tapped() {
+    for n in [2, 4] {
+        for (whose, tapped) in [(0, false), (n - 1, true)] {
+            for land in ["Ketria Triome", "Island"] {
+                let mut g = multi(n);
+                put(&mut g, whose, "Spelunking");
+                let c = library(&mut g, 0, land);
+                assert_eq!(
+                    found_land_is_tapped(&mut g, "Farseek", c),
+                    tapped,
+                    "{n} seats: {land}"
+                );
+            }
+        }
+        let mut g = multi(n);
+        put(&mut g, 0, "Spelunking");
+        let c = library(&mut g, 0, "Ketria Triome");
+        assert!(!found_land_is_tapped(&mut g, "Nature's Lore", c), "{n} seats");
+    }
+}
