@@ -127,6 +127,8 @@ fn per_set_colours_change_nothing_else() {
     let listed: &[(&str, usize, [bool; 5])] = &[
         ("FDN", 0, BLACK_GREEN), // Insect 1/1 flying
         ("FDN", 22, WHITE),      // Cat 2/2
+        ("CMD", 0, BLACK_GREEN), // Insect 1/1 flying
+        ("CMD", 22, GREEN),      // Cat 2/2
         ("BLC", 22, GREEN),      // Cat 2/2
     ];
     let shared = bolt_cards::scripts::token_defs();

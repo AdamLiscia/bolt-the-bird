@@ -1791,6 +1791,8 @@ impl Tokens {
 pub const SET_RETINT: &[(&str, usize, &str, [bool; 5])] = &[
     ("FDN", 0, "Insect", [false, false, true, false, true]), // Infestation Sage: black and green
     ("FDN", 22, "Cat", [true, false, false, false, false]),  // Ajani, Caller of the Pride: white
+    ("CMD", 0, "Insect", [false, false, true, false, true]), // Infestation Sage: black and green
+    ("CMD", 22, "Cat", [false, false, false, false, true]),  // Jolrael, Esika's Chariot: green
     ("BLC", 22, "Cat", [false, false, false, false, true]),  // Jolrael, Esika's Chariot: green
 ];
 
@@ -2074,6 +2076,8 @@ pub const GROWN_TOKENS: &[&str] = &[
     "soldier_1_1_red_haste",                 // Frontline Heroism
     "rat_1_1_black_deathtouch",              // Hungry Lynx
     "sculpture_per_sculpture",               // Doomed Artisan
+    "thopter_1_1_blue_artifact_flying", // Sharding Sphinx: "a 1/1 blue Thopter artifact creature token with flying"
+    "elf_warrior_1_1_green_white", // Rhys the Redeemed: "a 1/1 green and white Elf Warrior creature token"
 ];
 
 /// Grown tokens with "When this token dies, create N [other grown token]": (token, what it makes, N).
@@ -4371,11 +4375,46 @@ pub fn grown_token_def(key: &str) -> Option<CardDef> {
             st.scale = Some(Scale::PerYouControlSubtype("Sculpture"));
             Some(t)
         }
+        // Sharding Sphinx: "a 1/1 blue Thopter artifact creature token with flying".
+        "thopter_1_1_blue_artifact_flying" => {
+            let mut t = token(
+                "Thopter",
+                "Thopter",
+                1,
+                1,
+                Keywords::FLYING,
+                [false, true, false, false, false],
+            );
+            t.types.artifact = true;
+            Some(t)
+        }
+        // Rhys the Redeemed: "a 1/1 green and white Elf Warrior creature token".
+        "elf_warrior_1_1_green_white" => Some(token(
+            "Elf Warrior",
+            "Elf Warrior",
+            1,
+            1,
+            Keywords::NONE,
+            [true, false, false, false, true],
+        )),
         _ => None,
     }
 }
 
 impl Tokens {
+    /// The grown token `key` where the set lists it, else the shared token `base`. For cards of a base
+    /// oracle, whose set can also load without the extension (`CardSet::load`).
+    pub fn grown_or(&self, key: &str, base: usize) -> usize {
+        let slot = GROWN_TOKENS
+            .iter()
+            .position(|&k| k == key)
+            .unwrap_or_else(|| panic!("{key} is not in GROWN_TOKENS"));
+        match self.grown[slot] {
+            usize::MAX => base,
+            n => n,
+        }
+    }
+
     /// The card number of the grown token `key`; panics if the set doesn't list it (a script using it
     /// needs its `{"token": key}` row first).
     pub fn grown(&self, key: &str) -> usize {
@@ -7698,7 +7737,7 @@ fn script_core(name: &str) -> Option<Script> {
                     -3,
                     Ability::new(vec![CREATURE], vec![Effect::Grant { slot: 0, keywords: Keywords::FLYING.with(Keywords::DOUBLE_STRIKE) }]),
                 );
-                loyalty(d, -8, Ability::new(vec![], vec![Effect::CreateTokensPerLife { def: t.cat_2 }]));
+                loyalty(d, -8, Ability::new(vec![], vec![Effect::CreateTokensPerLife { def: t.grown_or("cat_2_2_white", t.cat_2) }]));
             },
         ),
         "Chandra, Flameshaper" => s(

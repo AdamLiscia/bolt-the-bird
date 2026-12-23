@@ -1069,10 +1069,38 @@ mod tests {
         // tokens, and every base card and token keeps its number and definition.
         let base = CardSet::load("CMD", CMD_ORACLE, "[]");
         let cmd = set("CMD").unwrap();
-        // The live set (with whatever is grown) keeps the base's numbers and definitions.
+        // The live set (with whatever is grown) keeps the base's numbers and definitions. Only the cards
+        // listed here differ, each only in the number of the token it makes: (card, the shared token's
+        // number among `token_defs`, the grown token it makes instead).
+        const GROWN_FOR_BASE: &[(&str, usize, &str)] = &[
+            ("Ajani, Caller of the Pride", 22, "cat_2_2_white"),
+            ("Scouring Swarm", 0, "insect_1_1_black_flying"),
+            ("Sharding Sphinx", 40, "thopter_1_1_blue_artifact_flying"),
+            ("Rhys the Redeemed", 5, "elf_warrior_1_1_green_white"),
+        ];
         assert_eq!(&cmd.supported[..base.base], &base.supported[..]);
+        let ext: Vec<serde_json::Value> = serde_json::from_str(CMD_ORACLE_EXT).unwrap();
         for (i, d) in base.defs.iter().enumerate() {
-            assert_eq!(format!("{:?}", cmd.defs[i]), format!("{d:?}"), "card {i}");
+            let mut want = format!("{d:?}");
+            if let Some(&(_, old, key)) = GROWN_FOR_BASE.iter().find(|x| x.0 == d.name) {
+                let row = ext
+                    .iter()
+                    .position(|r| r["token"] == key)
+                    .expect("its token's row");
+                let number = |field: &str, n: usize| format!("{field}: {n} }}");
+                let (old, new) = (base.base + old, base.defs.len() + row);
+                let fields: Vec<&str> = ["def", "insect"]
+                    .into_iter()
+                    .filter(|f| want.contains(&number(f, old)) || want.contains(&format!("{f}: {old}, ")))
+                    .collect();
+                assert_eq!(fields.len(), 1, "{}: one field names its token", d.name);
+                let f = fields[0];
+                want = want
+                    .replace(&number(f, old), &number(f, new))
+                    .replace(&format!("{f}: {old}, "), &format!("{f}: {new}, "));
+                assert_ne!(want, format!("{d:?}"));
+            }
+            assert_eq!(format!("{:?}", cmd.defs[i]), want, "card {i}");
         }
         // Two copies of pool cards under new names stand in for grown cards.
         let rows: Vec<serde_json::Value> = serde_json::from_str(CMD_ORACLE).unwrap();
