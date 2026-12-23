@@ -1,0 +1,18 @@
+# Push 4 core, lane bugs4 (core-w4-bugs4): live cards whose behaviour changes on purpose.
+# 1: the creature's controller controls a trigger its Aura or Equipment gives it (CR 603.3a). Differs only
+# when that isn't the Aura's or Equipment's controller; for the three with 'whenever you cast', unattached too.
+Bear Umbra	bugs4: a trigger the creature has is its controller's
+Black Mage's Rod	bugs4: a trigger the creature has is its controller's
+Eldrazi Conscription	bugs4: a trigger the creature has is its controller's
+Kaldra Compleat	bugs4: a trigger the creature has is its controller's
+Medic's Kitesail	bugs4: a trigger the creature has is its controller's
+Octopus Umbra	bugs4: a trigger the creature has is its controller's
+Red Mage's Rapier	bugs4: a trigger the creature has is its controller's
+Sage's Nouliths	bugs4: a trigger the creature has is its controller's
+The Reaver Cleaver	bugs4: a trigger the creature has is its controller's
+Thief's Knife	bugs4: a trigger the creature has is its controller's
+Vibranium Strike Gauntlets	bugs4: a trigger the creature has is its controller's
+Web-Shooters	bugs4: a trigger the creature has is its controller's
+Well Rested	bugs4: a trigger the creature has is its controller's
+White Mage's Staff	bugs4: a trigger the creature has is its controller's
+Wizard's Staff	bugs4: a trigger the creature has is its controller's

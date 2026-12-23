@@ -332,6 +332,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Equip {3}",
             ],
             |d, t| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 job_select(d, t, "Cleric");
                 attached(d, false, 1, 1, Keywords::NONE);
                 on(d, When::EquippedAttacks, vec![], vec![gain(1)]);
@@ -368,6 +369,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Equip {3}",
             ],
             |d, t| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 job_select(d, t, "Wizard");
                 on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpAttached { power: 2, toughness: 0 }]);
                 equip(d, "{3}");

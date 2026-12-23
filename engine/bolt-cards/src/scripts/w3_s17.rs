@@ -347,6 +347,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Equip {2}",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 attached(d, false, 1, 1, Keywords::REACH);
                 on(d, When::EquippedAttacks, vec![OPP_CREATURE], vec![Effect::Tap(0)]);
                 equip(d, "{2}");

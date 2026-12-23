@@ -678,6 +678,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Umbra armor",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 d.aura = true;
                 d.spell = Some(Ability::new(vec![CREATURE], vec![]));
                 attached(d, false, 2, 2, Keywords::NONE);
@@ -997,6 +998,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Equip {3}",
             ],
             |d, t| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 attached(d, false, 1, 1, Keywords::TRAMPLE);
                 // Its combat damage to a player (planeswalkers: not tracked as a trigger here).
                 on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![Effect::CreateTokensAmount { def: t.treasure }]);
@@ -2013,6 +2015,7 @@ pub fn script(name: &str) -> Option<Script> {
         "Eldrazi Conscription" => s(
             &["Enchant creature", "Enchanted creature gets +10/+10 and has trample and annihilator 2."],
             |d, _| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 d.aura = true;
                 d.spell = Some(Ability::new(vec![CREATURE], vec![]));
                 attached(d, false, 10, 10, Keywords::TRAMPLE);
@@ -2843,6 +2846,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Equip {7}",
             ],
             |d, t| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 // Living weapon (CR 702.92): a 0/0 black Phyrexian Germ, then attach to it.
                 on(d, When::Enters, vec![], vec![Effect::CreateToken { who: Who::You, def: t.germ, n: 1 }, Effect::AttachToCreated]);
                 let k = Keywords::FIRST_STRIKE.with(Keywords::TRAMPLE).with(Keywords::INDESTRUCTIBLE).with(Keywords::HASTE);

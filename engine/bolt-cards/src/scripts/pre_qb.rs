@@ -192,6 +192,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Hagneia \u{2014} Equip {3}",
             ],
             |d, t| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 on(d, When::Enters, vec![], vec![Effect::LaneLpB(bolt_core::LpBEffect::CreateTokenAttachSource(t.hero))]);
                 attached(d, false, 1, 0, Keywords::NONE);
                 let attacking = Filter { attacking: true, ..CREATURE };

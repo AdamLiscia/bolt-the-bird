@@ -1493,6 +1493,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Enchanted creature has \"Whenever this creature becomes untapped, put two +1/+1 counters on it, then you gain 2 life and draw a card. This ability triggers only once each turn.\"",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 d.aura = true;
                 d.spell = Some(Ability::new(vec![CREATURE], vec![]));
                 let rested = Effect::CountersAttachedGainDraw { counters: 2, life: 2, cards: 1 };

@@ -175,6 +175,7 @@ pub fn script(name: &str) -> Option<Script> {
         }),
         // The granted trigger is kept on the Equipment, as Black Mage's Rod's.
         "Thief's Knife" => s(&["Job select", "Equipped creature gets +1/+1, has \"Whenever this creature deals combat damage to a player, draw a card,\" and is a Rogue in addition to its other types.", "Equip {4}"], |d, t| {
+            d.mana_ext.w4c_bugs4.creature_has_triggers = true;
             job_select(d, t, "Rogue", "{4}");
             attached(d, false, 1, 1, Keywords::NONE);
             on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![draw(1)]);

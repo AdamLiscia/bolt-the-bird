@@ -1,0 +1,70 @@
+//! Push 4 core, lane bugs4: faults in live cards. Tests in bolt-cards/tests/w4_c_bugs4.rs.
+//!
+//! - An Aura or Equipment that says the creature "has" a triggered ability ([`W4cBugs4Ext`]): the
+//!   creature is that ability's source, so its controller controls the trigger (CR 603.3a), and "you"
+//!   in it is that player. The trigger itself stays on the Aura or Equipment in this engine.
+
+use super::*;
+
+/// Lane bugs4's part of a card definition.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct W4cBugs4Ext {
+    /// This Aura's or Equipment's attack, combat damage, untap and "whenever you cast a noncreature
+    /// spell" triggers are abilities the creature it's attached to has.
+    pub creature_has_triggers: bool,
+}
+
+impl Game {
+    /// Who controls the creature `x` is attached to.
+    fn w4b4_host_controller(&self, x: ObjId) -> Option<PlayerId> {
+        let (c, zcc) = self.obj(x).attached_to?;
+        let o = self.obj(c);
+        (o.zone == Zone::Battlefield && o.zcc == zcc).then_some(o.controller)
+    }
+
+    /// Who controls `x`'s trigger for `when`: `own`, `x`'s controller, unless the creature has it.
+    pub(super) fn w4b4_trigger_controller(&self, x: ObjId, when: When, own: PlayerId) -> PlayerId {
+        let granted = self.def_of(x).mana_ext.w4c_bugs4.creature_has_triggers
+            && matches!(
+                when,
+                When::EquippedAttacks
+                    | When::EquippedDealsCombatDamageToPlayer
+                    | When::EquippedDealsCombatDamageToCreature
+                    | When::EnchantedBecomesUntappedOnceEachTurn
+            );
+        if granted {
+            self.w4b4_host_controller(x).unwrap_or(own)
+        } else {
+            own
+        }
+    }
+
+    /// `p` cast a noncreature spell: whether `x`, which `p` controls, gives its "whenever you cast"
+    /// trigger to another player's creature, or to none.
+    pub(super) fn w4b4_not_the_casters(&self, x: ObjId, p: PlayerId) -> bool {
+        self.def_of(x).mana_ext.w4c_bugs4.creature_has_triggers && self.w4b4_host_controller(x) != Some(p)
+    }
+
+    /// `p` cast a noncreature spell: the triggers `p`'s creatures have from other players' Auras and
+    /// Equipment.
+    pub(super) fn w4b4_noncreature_cast(&mut self, p: PlayerId) {
+        let given: Vec<ObjId> = self
+            .battlefield
+            .iter()
+            .copied()
+            .filter(|&x| self.def_of(x).mana_ext.w4c_bugs4.creature_has_triggers)
+            .filter(|&x| self.obj(x).controller != p && self.w4b4_host_controller(x) == Some(p))
+            .filter(|&x| !self.lost_abilities(x))
+            .collect();
+        for x in given {
+            for n in 0..self.def_of(x).triggers.len() {
+                if self.def_of(x).triggers[n].when == When::YouCastNoncreature {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        ..Game::casting(x, p)
+                    });
+                }
+            }
+        }
+    }
+}

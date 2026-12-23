@@ -2758,6 +2758,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Equip {3}",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 // Prowess as the Equipment's trigger on the attached creature (a no-op unattached).
                 on(d, When::YouCastNoncreature, vec![], vec![Effect::PumpAttached { power: 1, toughness: 1 }]);
                 d.doubles_triggers_of = Some(TriggerDoubler::EquippedCreature);

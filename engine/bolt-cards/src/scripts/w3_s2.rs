@@ -444,6 +444,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Equip {2}",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 attached(d, false, 1, 0, Keywords::FLYING);
                 on(d, When::EquippedAttacks, vec![], vec![Effect::GainLife { who: Who::You, n: 1 }]);
                 equip(d, "{2}");

@@ -184,6 +184,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Equip {3}",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 on(d, When::Enters, vec![YOUR_CREATURE], vec![Effect::Attach { slot: 0 }]);
                 attached(d, false, 3, 0, Keywords::TRAMPLE);
                 on(d, When::EquippedDealsCombatDamageToPlayer, vec![], vec![draw(1)]);

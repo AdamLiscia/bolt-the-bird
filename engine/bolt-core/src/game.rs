@@ -170,6 +170,8 @@ pub mod mp_md;
 pub use mp_md::SecretChoice;
 // Lane BX: Opposition Agent controls its controller's opponents' searches (game/oa.rs).
 pub mod oa;
+// Push 4 core, lane bugs4: faults in live cards (game/w4c_bugs4.rs).
+pub mod w4c_bugs4;
 // Push 3 core, lane K: bug fixes (game/w3c_k.rs).
 pub mod w3c_k;
 // Push 3 core lane B: branches on resolution (if/otherwise, unless, "if you do"): game/w3c_b.rs.
@@ -21043,6 +21045,9 @@ impl Game {
             }
             // Prowess and other cast triggers of the caster's permanents.
             for id in self.permanents(p).collect::<Vec<_>>() {
+                if self.w4b4_not_the_casters(id, p) {
+                    continue; // another player's creature has it (game/w4c_bugs4.rs)
+                }
                 let whens: Vec<When> = self.def_of(id).triggers.iter().map(|tr| tr.when).collect();
                 for (n, w) in whens.into_iter().enumerate() {
                     if w == When::YouCastNoncreature {
@@ -21065,6 +21070,7 @@ impl Game {
                     }
                 }
             }
+            self.w4b4_noncreature_cast(p); // game/w4c_bugs4.rs
         }
         if instant_or_sorcery && (!self.lppa.watch.is_empty() || !self.lppa.storm_emblems.is_empty()) {
             self.lppa_instant_sorcery_cast(p, card, veyran_from); // Prismari, Ral, Veyran (game/lp_pa.rs)
@@ -42040,6 +42046,7 @@ impl Game {
             return;
         }
         let controller = self.obj(id).controller;
+        let controller = self.w4b4_trigger_controller(id, when, controller); // game/w4c_bugs4.rs
         let stage = self.obj(id).stage;
         let whens: Vec<(When, Option<Condition>)> = self
             .def_of(id)

@@ -69,6 +69,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Umbra armor",
             ],
             |d, _| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 d.aura = true;
                 d.spell = Some(Ability::new(vec![CREATURE], vec![]));
                 d.statics.push(Static { scope: Scope::Attached, base_pt: Some((8, 8)), ..neutral_static() });

@@ -111,6 +111,7 @@ pub fn script(name: &str) -> Option<Script> {
                 "Equip {3}",
             ],
             |d, t| {
+                d.mana_ext.w4c_bugs4.creature_has_triggers = true;
                 on(d, When::Enters, vec![], vec![lane(LpBEffect::CreateTokenAttachSource(t.hero))]);
                 attached(d, false, 1, 0, Keywords::NONE);
                 // The equipped creature's granted trigger, kept on the Equipment (as The Reaver
