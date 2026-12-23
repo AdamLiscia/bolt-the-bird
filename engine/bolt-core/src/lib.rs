@@ -118,6 +118,10 @@ pub use game::w4c_restrict::{
     W4cRestrictHolds, W4cRestrictOn, W4cRestrictPlayers, W4cRestrictRule, W4cRestrictSpells,
     W4cRestrictUntil, W4cRestrictWhen, W4cRestrictWhich, W4cRestrictWho, W4cRestrictWhom, W4cRestrictWhose,
 };
+pub use game::w4c_actcost::{
+    W4cActcostAsk, W4cActcostCost, W4cActcostEffect, W4cActcostExt, W4cActcostPart, W4cActcostPrice,
+    W4cActcostThen, W4cActcostVerb, W4cActcostWhat,
+};
 pub use game::CommanderOptions;
 pub use game::{rooms, Room, ROOM_UNLOCK, VENTURE_CHOICES};
 pub use game::{
