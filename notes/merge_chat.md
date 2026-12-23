@@ -233,7 +233,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | prevent | dfff4912 | HOLD: contains the old dmgmod |
 | castx | 131f14cb | not compiled |
 | cycle | d7dab864 | compiles |
-| defender | fbfdcac9 | compiles |
+| defender | fbfdcac9 | HOLD: review faults are being fixed |
 | p5 | feb7d7f8 | not compiled; one line on top of b32dfcbf, which passed its full run |
 | p11 | 5fb28350 | see its check message |
 | c2 | 136c78e6 | not compiled |
@@ -244,7 +244,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | p11b | 204f8533 | see its check message |
 | prevent2 | 86a58f03 | HOLD: contains the old dmgmod |
 | castx2 | fd5e18f8 | not compiled |
-| defender2 | 2eb04284 | not compiled |
+| defender2 | 2eb04284 | HOLD: review faults are being fixed |
 | p5b | 49e9cdf5 | not compiled |
 | dmgtrig2 | 6260fe04 | HOLD: contains dmgmod, which gets fixes; own faults fixed |
 | trig3 | 96dedd99 | HOLD: contains dmgmod, which gets fixes; own faults fixed |
@@ -267,7 +267,7 @@ Not compiled means: pushed, waiting for its compile check. The full hash comes w
 | singles | df4e7052 | not compiled |
 | singles2 | 8f969d0b | not compiled |
 | types2 | 164e1384 | not compiled |
-| gypick | 785ad3a9 | not compiled |
+| gypick | 785ad3a9 | HOLD: review faults are being fixed |
 | gyback | 01b73bfc | not compiled |
 | table | 5dbf3553 | HOLD: review faults are being fixed |
 | toplib | c86ede75 | not compiled |
