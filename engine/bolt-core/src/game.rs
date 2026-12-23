@@ -24,6 +24,8 @@ mod source_memo;
 mod subtype_depth;
 // Push 4, lane bugs: helpers for rules fixes: game/w4c_bugs.rs.
 mod w4c_bugs;
+// Push 4, lane bugs7: a choice never shows the order of a library: game/w4c_bugs7.rs.
+mod w4c_bugs7;
 // Mac C's objects-and-zones pieces (Auras put onto the battlefield attached): game/zones.rs.
 mod zones;
 // Lane S, round 13 (Kenrith): creature-ability discounts, Teferi's timing, one-type
@@ -23839,19 +23841,7 @@ impl Game {
                 v.push(Action::No);
                 v
             }
-            Decision::NameCardInLibrary { .. } => {
-                let mut seen: Vec<&str> = Vec::new();
-                let mut v = Vec::new();
-                for &c in &self.players[p].library {
-                    let n = self.def_of(c).name.as_str();
-                    if !seen.contains(&n) {
-                        seen.push(n);
-                        v.push(Action::Pick(c));
-                    }
-                }
-                v.push(Action::No);
-                v
-            }
+            Decision::NameCardInLibrary { .. } => self.w4bugs7_library_names(p),
             Decision::SacrificeOfSubtype { sub, .. } => self
                 .permanents(p)
                 .filter(|&x| self.has_subtype(x, sub) && !self.cant_be_sacrificed(x))
