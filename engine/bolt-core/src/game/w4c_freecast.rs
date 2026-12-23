@@ -76,6 +76,9 @@ pub struct W4fcState {
     /// Cards (with their zone-change count) whose back face is free, though their front isn't: "you may
     /// cast Equipment spells this way without paying" (Nahiri, Forged in Fury).
     free_backs: Vec<(ObjId, u32)>,
+    /// While a card (with its zone-change count) cast with a permission waits for its half or face to be
+    /// chosen (game/w3c_e.rs): whether its front, half and back can be cast now, timing included.
+    faces: Option<(ObjId, u32, [bool; 3])>,
     /// The cards lane E exiled last were exiled until one fit (`W3cEEffect::ExileUntil`): the
     /// "that card" of the cast that follows.
     pub(super) that_card: bool,
@@ -115,9 +118,20 @@ impl Game {
         o.cast_free |= free;
     }
 
+    /// `card`'s cast window offers only these of its front, half and back.
+    pub(super) fn w4fc_only(&mut self, card: ObjId, faces: [bool; 3]) {
+        self.w4fc.faces = Some((card, self.obj(card).zcc, faces));
+    }
+
+    /// Whether `c` has a half or a back face within `limit`.
+    pub(super) fn w4fc_two_ways(&self, c: ObjId, limit: FreeLimit) -> bool {
+        self.w4fc_fits(c, FreeFace::Half, limit) || self.w4fc_fits(c, FreeFace::Back, limit)
+    }
+
     /// The free-cast window over `cards` closed.
     pub(super) fn w4fc_closed(&mut self, cards: &[ObjId]) {
         self.w4fc.limits.retain(|e| !cards.contains(&e.0));
+        self.w4fc.faces = None;
     }
 
     /// Whether some way of casting `c` from where it is fits `limit`.
@@ -151,6 +165,10 @@ impl Game {
     /// Whether `c` may be cast as `face`, by what the effect said. The front of a
     /// card no effect spoke about is always fine.
     pub(super) fn w4fc_ok(&self, c: ObjId, face: FreeFace) -> bool {
+        let only = self.w4fc.faces.filter(|e| e.0 == c && e.1 == self.obj(c).zcc);
+        if only.is_some_and(|(_, _, ok)| !ok[face as usize]) {
+            return false;
+        }
         match self.w4fc_limit(c) {
             Some((_, front)) if face == FreeFace::Front => front,
             Some((limit, _)) => self.w4fc_fits(c, face, limit),
