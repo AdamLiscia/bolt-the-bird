@@ -21762,7 +21762,7 @@ impl Game {
             return; // Spider-Punk (game/gr_pc11.rs)
         }
         if let Some(pos) = self.items.iter().rposition(|i| i.source == source) {
-            if self.items[pos].kind == StackKind::Spell && self.uncounterable(source) {
+            if self.w4cb29_cant_be_countered(&self.items[pos]) {
                 return; // "This spell can't be countered."
             }
             let countered = self.items.remove(pos);
@@ -30684,6 +30684,9 @@ impl Game {
                 if let Some(id) = Game::slot_object(item, legal, n) {
                     if let Some(pos) = self.w4cb26_in_slot(item, n, id) {
                         let it = self.items[pos].clone();
+                        if self.w4cb29_cant_be_countered(&it) {
+                            return; // a copy too (game/w4c_bugs29.rs)
+                        }
                         if it.kind == StackKind::Spell {
                             if !self.uncounterable(id) {
                                 self.items.remove(pos);
@@ -31429,6 +31432,9 @@ impl Game {
                 if let Some(s) = item.extra {
                     if let Some(pos) = self.targeted_item(s) {
                         let it = self.items[pos].clone();
+                        if self.w4cb29_cant_be_countered(&it) {
+                            return; // a copy too (game/w4c_bugs29.rs)
+                        }
                         if it.kind == StackKind::Spell {
                             if !self.uncounterable(s) {
                                 self.items.remove(pos);

@@ -28,3 +28,5 @@ Weaver of Harmony	bugs29: targeting an ability doesn't trigger ward or 'becomes 
 Willbender	bugs29: targeting an ability doesn't trigger ward or 'becomes the target' of its source, isn't taxed for it, and isn't stopped by its protection or shroud
 # Spells and abilities can't be countered
 Spider-Punk	bugs29: abilities can't be countered by Stifle and the like, or by Kira
+# A copy of a spell that can't be countered can't be countered: what the spell says of itself (CR 707.2, 707.10) or what its controller's spells have. Only games with something that copies spells
+@text	([Tt]his spell|[Ss]pells( you control)?|[Tt]hat spell|spell you cast this turn) can't be countered	bugs29: a copy has the spell's own "can't be countered" and its controller's, not what an effect gave the original as it was cast

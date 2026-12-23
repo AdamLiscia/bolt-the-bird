@@ -97,7 +97,7 @@ impl Game {
             .iter()
             .rev()
             .filter(|i| i.controller != me)
-            .map(|i| (i.source, i.controller, i.kind == StackKind::Spell))
+            .map(|i| (i.source, i.controller, self.w4cb29_cant_be_countered(i)))
             .collect();
         let at = if len == 0 {
             0
@@ -106,7 +106,7 @@ impl Game {
         } else {
             at
         };
-        let Some(&(id, payer, spell)) = theirs.get(at as usize) else {
+        let Some(&(id, payer, uncounterable)) = theirs.get(at as usize) else {
             return;
         };
         let next = Effect::CounterOpponentItemsUnlessPay {
@@ -117,7 +117,7 @@ impl Game {
         if let Some(r) = self.resolving.as_mut() {
             r.remaining.push_front(next);
         }
-        if spell && self.uncounterable(id) {
+        if uncounterable {
             return; // it stays; the next call moves on
         }
         let cost = ManaCost {

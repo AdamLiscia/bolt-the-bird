@@ -80,4 +80,22 @@ impl Game {
         };
         (0..item.targets.len()).any(theirs)
     }
+    /// Whether `item` is a spell that can't be countered. A copy has what the spell says of itself (CR
+    /// 707.2, 707.10) and what its own controller's spells have, but not what an effect gave the
+    /// original as it was cast (Cavern of Souls): a copy isn't cast. It shares the original's object
+    /// here, so it's looked at as that object without those.
+    pub(super) fn w4cb29_cant_be_countered(&self, item: &StackItem) -> bool {
+        match item.kind {
+            StackKind::Spell => self.uncounterable(item.source),
+            StackKind::SpellCopy => {
+                let mut g = self.clone();
+                let o = g.obj_mut(item.source);
+                o.zone = Zone::Stack; // also when the original has left it
+                o.controller = item.controller;
+                o.cast_uncounterable = false;
+                g.uncounterable(item.source)
+            }
+            _ => false,
+        }
+    }
 }

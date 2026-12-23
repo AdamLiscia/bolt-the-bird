@@ -131,7 +131,7 @@ impl Game {
                     return;
                 };
                 let Some(i) = self.targeted_item(id) else { return };
-                if self.grpc11_nothing_countered() || self.uncounterable(id) {
+                if self.grpc11_nothing_countered() || self.w4cb29_cant_be_countered(&self.items[i]) {
                     return;
                 }
                 if self.items[i].kind != StackKind::Spell {
