@@ -6643,6 +6643,20 @@ pub enum When {
     /// Push 4 core lane cond: "At the beginning of each end step", while this card is in a graveyard
     /// (Spellpyre Phoenix).
     W4cCondEndStepFromGraveyard,
+    /// Push 4 core lane cond: "Whenever another creature you control with [keyword] enters".
+    W4cCondAnotherCreatureWithKeywordEnters(crate::card::Keywords),
+    /// Push 4 core lane cond: "Whenever one or more land cards are put into your graveyard from
+    /// anywhere for the first time each turn".
+    W4cCondFirstLandCardsToYourGraveyard,
+    /// Push 4 core lane cond: "Whenever one or more creatures you control enter, if one or more of
+    /// them entered from a graveyard or was cast from a graveyard" (the source counts too).
+    W4cCondYourCreaturesEnterFromGraveyard,
+    /// Push 4 core lane cond: "Whenever you cast a spell, if the amount of mana spent to cast it was
+    /// less than its mana value". The amount is the difference.
+    W4cCondYouCastForLess,
+    /// Push 4 core lane cond, on an Aura: "Enchanted creature has 'Whenever this creature attacks'".
+    /// The creature's controller controls the trigger; `extra` is the creature.
+    W4cCondEnchantedCreatureHasAttacks,
 }
 
 /// Lane Q's effects ([`Effect::LaneLpQ`]), resolved in game/lp_q.rs.

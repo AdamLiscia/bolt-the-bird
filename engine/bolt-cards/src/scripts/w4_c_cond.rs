@@ -4,20 +4,23 @@
 #![allow(unused_imports)]
 
 use super::*;
+use bolt_core::effect::{W3cCEffect, W3cCast, W3cKind, W3cSpell, W3cTimes, W3cWhen};
 use bolt_core::game::w3c_a::{
-    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAMana, W3cAStat as Stat, W3cATo as To, W3cAWhat as What,
-    W3cAWho as W,
+    W3cACount as N, W3cADo as Do, W3cAEffect, W3cAMana, W3cAOn as Obj, W3cAStat as Stat, W3cATo as To,
+    W3cAWhat as What, W3cAWho as W,
 };
 use bolt_core::{
     W3cBAct, W3cBCond, W3cBEffect, W3cBWho, W3cEFrom, W3cEWay, W3cEWhile, W3cHCount, W3cHEffect, W3cHFrom,
     W3cHKinds,
 };
+use bolt_core::{W3cDAmount, W3cDCount, W3cDSpellCost, W3cDSpells, W3cECards, W3cEOnce};
 use bolt_core::{
     W4cCond as If, W4cCondCard as Card, W4cCondCount as Count, W4cCondEffect as Op, W4cCondWho as Whose,
 };
 
 const DELIRIUM: If = If::AtLeast(Whose::You, Count::GraveyardCardTypes, 4);
 const COVEN: If = If::AtLeast(Whose::You, Count::DifferentPowers, 3);
+const MY_UPKEEP: When = When::Upkeep { your_turn_only: true };
 const EACH_END: When = When::EndStep {
     your_turn_only: false,
 };
@@ -358,6 +361,258 @@ pub fn script(name: &str) -> Option<Script> {
                 activated(d, "{2}", true, vec![], effects);
             },
         ),
+        // ---- Batch 2 ----
+        "Skyline Despot" => s(
+            &[
+                "When this creature enters, you become the monarch.",
+                "At the beginning of your upkeep, if you're the monarch, create a 5/5 red Dragon creature token with flying.",
+            ],
+            |d, t| {
+                on(d, When::Enters, vec![], vec![Effect::BecomeMonarch]);
+                on_when(d, MY_UPKEEP, If::YouAreMonarch, vec![], vec![token(t.red_dragon_5)]);
+            },
+        ),
+        "Grave Venerations" => s(
+            &[
+                "When this enchantment enters, you become the monarch.",
+                "At the beginning of your end step, if you're the monarch, return up to one target creature card from your graveyard to your hand.",
+                "Whenever a creature you control dies, each opponent loses 1 life and you gain 1 life.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![Effect::BecomeMonarch]);
+                let mut back = up_to(vec![graveyard_cards(true, Controller::You)], vec![Effect::Bounce(0)]);
+                back.condition = when(If::YouAreMonarch);
+                d.triggers.push(Trigger { when: When::EndStep { your_turn_only: true }, ability: back });
+                let drain = vec![Effect::LoseLife { who: Who::EachOpponent, n: 1 }, gain(1)];
+                on(d, When::CreatureYouControlDies, vec![], drain);
+            },
+        ),
+        "Fall from Favor" => s(
+            &[
+                "Enchant creature",
+                "When this Aura enters, tap enchanted creature and you become the monarch.",
+                "Enchanted creature doesn't untap during its controller's untap step unless that player is the monarch.",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                on(d, When::Enters, vec![], vec![Effect::TapAttached, Effect::BecomeMonarch]);
+                d.mana_ext.w4c_cond.card = true;
+                d.mana_ext.w4c_cond.enchanted_doesnt_untap_unless = Some(&If::YouAreMonarch);
+            },
+        ),
+        "Demolisher Spawn" => s(
+            &["Delirium — Whenever this creature attacks, if there are four or more card types among cards in your graveyard, other attacking creatures get +4/+4 until end of turn."],
+            |d, _| {
+                const OTHERS: What = What { attacking: true, ..What::CREATURE }.other();
+                let pump = Do::Pump { on: Obj::Each(W::Everyone, OTHERS), power: 4, toughness: 4 };
+                on_when(d, When::Attacks, DELIRIUM, vec![], vec![run(N::Fixed(1), pump)]);
+            },
+        ),
+        "Ishkanah, Grafwidow" => s(
+            &[
+                "Delirium — When Ishkanah enters, if there are four or more card types among cards in your graveyard, create three 1/2 green Spider creature tokens with reach.",
+                "{6}{B}: Target opponent loses 1 life for each Spider you control.",
+            ],
+            |d, t| {
+                let def = t.grown("spider_1_2_green_reach");
+                let three = Effect::CreateToken { who: Who::You, def, n: 3 };
+                on_when(d, When::Enters, DELIRIUM, vec![], vec![three]);
+                let each = N::Permanents(W::You, What::sub(&["Spider"]));
+                let lose = run(each, Do::LoseLife(W::Slot(0)));
+                activated(d, "{6}{B}", false, vec![Filter::PLAYER.controlled_by(Controller::Opponent)], vec![lose]);
+            },
+        ),
+        "Fear of Burning Alive" => s(
+            &[
+                "When this creature enters, it deals 4 damage to each opponent.",
+                "Delirium — Whenever a source you control deals noncombat damage to an opponent, if there are four or more card types among cards in your graveyard, this creature deals that amount of damage to target creature that player controls.",
+            ],
+            |d, _| {
+                on(d, When::Enters, vec![], vec![run(N::Fixed(4), Do::Damage(To::Players(W::Opponents)))]);
+                // "That player": the damaged opponent, as Chandra's Incinerator's.
+                let theirs = Filter { mp_that_player: true, ..CREATURE }.controlled_by(Controller::Opponent);
+                let hit = vec![Effect::DamageAmountTo(0)];
+                on_when(d, When::YourSourceDealsNoncombatDamageToOpponent, DELIRIUM, vec![theirs], hit);
+            },
+        ),
+        "Surrak, the Hunt Caller" => s(
+            &["Formidable — At the beginning of combat on your turn, if creatures you control have total power 8 or greater, target creature you control gains haste until end of turn."],
+            |d, _| {
+                let formidable = If::AtLeast(Whose::You, Count::TotalPower, 8);
+                let haste = vec![Effect::Grant { slot: 0, keywords: Keywords::HASTE }];
+                let yours = CREATURE.controlled_by(Controller::You);
+                on_when(d, When::BeginCombatYourTurn, formidable, vec![yours], haste);
+            },
+        ),
+        "Wingmantle Chaplain" => s(
+            &[
+                "When this creature enters, create a 1/1 white Bird creature token with flying for each creature with defender you control.",
+                "Whenever another creature you control with defender enters, create a 1/1 white Bird creature token with flying.",
+            ],
+            |d, t| {
+                let bird = t.grown("bird_1_1_white_flying");
+                const WALLS: What = What { keywords: Some(Keywords::DEFENDER), ..What::CREATURE };
+                let flock = run(N::Permanents(W::You, WALLS), Do::Tokens { who: W::You, def: bird });
+                on(d, When::Enters, vec![], vec![flock]);
+                on(d, When::W4cCondAnotherCreatureWithKeywordEnters(Keywords::DEFENDER), vec![], vec![token(bird)]);
+            },
+        ),
+        "Padeem, Consul of Innovation" => s(
+            &[
+                "Artifacts you control have hexproof.",
+                "At the beginning of your upkeep, if you control the artifact with the greatest mana value or tied for the greatest mana value, draw a card.",
+            ],
+            |d, _| {
+                static_on(d, Scope::LpGuYourArtifacts, false, Keywords::HEXPROOF);
+                const GREATEST: &[If] = &[
+                    If::AtLeast(Whose::You, Count::Artifacts, 1),
+                    If::Not(&If::AnOpponentHasMore { count: Count::GreatestArtifactManaValue, by: 1 }),
+                ];
+                on_when(d, MY_UPKEEP, If::All(GREATEST), vec![], vec![draw(1)]);
+            },
+        ),
+        "Crawling Sensation" => s(
+            &[
+                "At the beginning of your upkeep, you may mill two cards.",
+                "Whenever one or more land cards are put into your graveyard from anywhere for the first time each turn, create a 1/1 green Insect creature token.",
+            ],
+            |d, t| {
+                d.mana_ext.w4c_cond.card = true;
+                may(d, MY_UPKEEP, vec![], vec![Effect::Mill { who: Who::You, n: 2 }]);
+                let insect = token(t.grown("insect_1_1_green"));
+                on(d, When::W4cCondFirstLandCardsToYourGraveyard, vec![], vec![insect]);
+            },
+        ),
+        "Kotis, Sibsig Champion" => s(
+            &[
+                "Once during each of your turns, you may cast a creature spell from your graveyard by exiling three other cards from your graveyard in addition to paying its other costs.",
+                "Whenever one or more creatures you control enter, if one or more of them entered from a graveyard or was cast from a graveyard, put two +1/+1 counters on Kotis.",
+            ],
+            |d, _| {
+                d.zones.w3c_e.ways = vec![W3cEWay {
+                    cards: W3cECards::Creature,
+                    once: W3cEOnce::EachYourTurn,
+                    exile: 3,
+                    ..W3cEWay::NONE
+                }];
+                d.mana_ext.w4c_cond.card = true;
+                let grow = run(N::Fixed(2), Do::Counters(Obj::Source));
+                on(d, When::W4cCondYourCreaturesEnterFromGraveyard, vec![], vec![grow]);
+            },
+        ),
+        "Ancient Cellarspawn" => s(
+            &[
+                "Each spell you cast that's a Demon, Horror, or Nightmare costs {1} less to cast.",
+                "Whenever you cast a spell, if the amount of mana spent to cast it was less than its mana value, target opponent loses life equal to the difference.",
+            ],
+            |d, _| {
+                let these = W3cDSpells::W4cCondSubtypes(&["Demon", "Horror", "Nightmare"]);
+                d.mana_ext.w3c_d.spell_costs.push(W3cDSpellCost::less(these, W3cDAmount::Flat(1)));
+                d.mana_ext.w4c_cond.card = true;
+                let lose = run(N::Amount, Do::LoseLife(W::Slot(0)));
+                on(d, When::W4cCondYouCastForLess, vec![Filter::PLAYER.controlled_by(Controller::Opponent)], vec![lose]);
+            },
+        ),
+        "Rakdos, Lord of Riots" => s(
+            &[
+                "You can't cast Rakdos unless an opponent lost life this turn.",
+                "Creature spells you cast cost {1} less to cast for each 1 life your opponents have lost this turn.",
+            ],
+            |d, _| {
+                d.mana_ext.w4c_cond.card = true;
+                d.mana_ext.w4c_cond.cast_only_if = Some(&If::AtLeast(Whose::AnOpponent, Count::LifeLostThisTurn, 1));
+                let per = W3cDAmount::Per(W3cDCount::LifeOpponentsLostThisTurn, 1);
+                d.mana_ext.w3c_d.spell_costs.push(W3cDSpellCost::less(W3cDSpells::Creature, per));
+            },
+        ),
+        "Sulfurous Blast" => s(
+            &["Sulfurous Blast deals 2 damage to each creature and each player. If you cast this spell during your main phase, Sulfurous Blast deals 3 damage to each creature and each player instead."],
+            |d, _| {
+                let blast = |n| vec![run(N::Fixed(n), Do::Damage(To::EachPlayerAndTheir(W::Everyone, What::CREATURE)))];
+                spell(d, vec![], vec![branch(If::CastInYourMainPhase, blast(3), blast(2))]);
+            },
+        ),
+        "Case of the Shifting Visage" => s(
+            &[
+                "At the beginning of your upkeep, surveil 1.",
+                "To solve — There are fifteen or more cards in your graveyard.",
+                "Solved — Whenever you cast a nonlegendary creature spell, copy that spell.",
+            ],
+            |d, _| {
+                on(d, MY_UPKEEP, vec![], vec![Effect::Surveil { n: 1 }]);
+                let unsolved = If::Is(Box::leak(Box::new(Condition::CaseUnsolved)));
+                let solve = If::All(vec![unsolved, If::AtLeast(Whose::You, Count::GraveyardCards, 15)].leak());
+                on_when(d, When::EndStep { your_turn_only: true }, solve, vec![], vec![Effect::SolveCase]);
+                let which = W3cCast { nonlegendary: true, ..W3cCast::of(W3cKind::Creature) };
+                let copy = W3cCEffect::CopySpell { of: W3cSpell::Extra, n: W3cTimes::N(1), rider: None, gains: None };
+                let cast = When::W3cC(W3cWhen::YouCast(which));
+                conditional(d, cast, Condition::CaseSolved, vec![], vec![Effect::LaneW3cC(copy)]);
+            },
+        ),
+        "Enterprising Scallywag" => s(
+            &["At the beginning of your end step, if you descended this turn, create a Treasure token."],
+            |d, t| {
+                d.mana_ext.w4c_cond.card = true;
+                let end = When::EndStep { your_turn_only: true };
+                on_when(d, end, If::YouDescended, vec![], vec![token(t.treasure)]);
+            },
+        ),
+        "Verge Rangers" => s(
+            &[
+                "You may look at the top card of your library any time.",
+                "As long as an opponent controls more lands than you, you may play lands from the top of your library.",
+            ],
+            |d, _| {
+                // Looking at the top card is information only, as Courser of Kruphix's.
+                d.mana_ext.w4c_cond.card = true;
+                d.mana_ext.w4c_cond.lands_from_top_while = Some(&If::AnOpponentHasMore { count: Count::Lands, by: 1 });
+            },
+        ),
+        "Gau, Feral Youth" => s(
+            &[
+                "Rage — Whenever Gau attacks, put a +1/+1 counter on it.",
+                "At the beginning of each end step, if a card left your graveyard this turn, Gau deals damage equal to its power to each opponent.",
+            ],
+            |d, _| {
+                on(d, When::Attacks, vec![], vec![run(N::Fixed(1), Do::Counters(Obj::Source))]);
+                let hit = run(N::Source(Stat::Power), Do::Damage(To::Players(W::Opponents)));
+                on_when(d, EACH_END, If::CardLeftYourGraveyard, vec![], vec![hit]);
+            },
+        ),
+        "SOLDIER Military Program" => s(
+            &[
+                "At the beginning of combat on your turn, choose one. If you control a commander, you may choose both instead.",
+                "• Create a 1/1 white Soldier creature token.",
+                "• Put a +1/+1 counter on each of up to two Soldiers you control.",
+            ],
+            |d, t| {
+                let soldier = token(t.soldier);
+                let grow = op(Op::CounterOnEachOfUpTo { n: 2, subtype: "Soldier" });
+                let mode = |e| Ability::new(vec![], e);
+                let modes = vec![mode(vec![soldier]), mode(vec![grow]), mode(vec![soldier, grow])];
+                on_modal(d, When::BeginCombatYourTurn, None, modes);
+                d.mana_ext.w4c_cond.card = true;
+                d.mana_ext.w4c_cond.mode_only_if = Some((2, &If::YouControlACommander));
+            },
+        ),
+        "Nerd Rage" => s(
+            &[
+                "Enchant creature",
+                "When this Aura enters, draw two cards.",
+                "Enchanted creature has \"You have no maximum hand size\" and \"Whenever this creature attacks, if you have ten or more cards in hand, it gets +10/+10 until end of turn.\"",
+            ],
+            |d, _| {
+                d.aura = true;
+                d.spell = Some(Ability::new(vec![CREATURE], vec![]));
+                on(d, When::Enters, vec![], vec![draw(2)]);
+                d.mana_ext.w4c_cond.card = true;
+                d.mana_ext.w4c_cond.enchanted_no_max_hand = true;
+                let ten = If::AtLeast(Whose::You, Count::HandCards, 10);
+                let pump = run(N::Fixed(10), Do::Pump { on: Obj::Extra, power: 1, toughness: 1 });
+                on_when(d, When::W4cCondEnchantedCreatureHasAttacks, ten, vec![], vec![pump]);
+            },
+        ),
         _ => None,
     }
 }
@@ -386,4 +641,24 @@ pub const W4_C_COND_SCRIPTED: &[&str] = &[
     "Majestic Myriarch",
     "Azor's Gateway",
     "Druidic Satchel",
+    "Skyline Despot",
+    "Grave Venerations",
+    "Fall from Favor",
+    "Demolisher Spawn",
+    "Ishkanah, Grafwidow",
+    "Fear of Burning Alive",
+    "Surrak, the Hunt Caller",
+    "Wingmantle Chaplain",
+    "Padeem, Consul of Innovation",
+    "Crawling Sensation",
+    "Kotis, Sibsig Champion",
+    "Ancient Cellarspawn",
+    "Rakdos, Lord of Riots",
+    "Sulfurous Blast",
+    "Case of the Shifting Visage",
+    "Enterprising Scallywag",
+    "Verge Rangers",
+    "Gau, Feral Youth",
+    "SOLDIER Military Program",
+    "Nerd Rage",
 ];

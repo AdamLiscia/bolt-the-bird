@@ -318,6 +318,51 @@ fn an_opponent_is_one_opponent_four_seats() {
     }
 }
 
+#[test]
+fn the_monarch_can_be_you_or_an_opponent_four_seats() {
+    // Scry, so that it isn't mistaken for the monarch's own draw at the end step.
+    for (cond, monarch) in [(&W4cCond::YouAreMonarch, 0), (&W4cCond::AnOpponentIsMonarch, 2)] {
+        for q in [None, Some(0), Some(2)] {
+            let mut g = game(
+                watcher(Some(Condition::W4cCond(cond)), vec![Effect::Scry { n: 1 }]),
+                4,
+            );
+            let x = put(&mut g, 0, CARD);
+            g.monarch = q.map(|q| (q, x));
+            to_end(&mut g);
+            let mut scried = false;
+            while !g.items.is_empty() || !matches!(g.pending, Pending::Priority(_)) {
+                scried |= matches!(g.decision, Some(Decision::Scry { .. }));
+                let a = match g.pending {
+                    Pending::Priority(_) => Action::PassPriority,
+                    _ => g.legal_actions()[0],
+                };
+                act(&mut g, a);
+            }
+            assert_eq!(scried, q == Some(monarch), "{cond:?}, monarch {q:?}");
+        }
+    }
+}
+
+#[test]
+fn devotion_is_counted_among_your_permanents() {
+    const FOUR: W4cCond = W4cCond::AtLeast(
+        W4cCondWho::You,
+        W4cCondCount::Devotion([true, false, false, true, false]),
+        4,
+    );
+    for (bears, triggers) in [(2, false), (3, true)] {
+        let mut g = game(watcher(Some(Condition::W4cCond(&FOUR)), vec![draw()]), 2);
+        put(&mut g, 0, CARD); // {R}
+        for _ in 0..bears {
+            put(&mut g, 0, BEAR); // {R}
+            put(&mut g, 1, BEAR);
+        }
+        to_end(&mut g);
+        assert_eq!(g.items.len() == 1, triggers);
+    }
+}
+
 /// Logs what's offered, then does `a` and logs what happened.
 fn step(g: &mut Game, log: &mut Vec<String>, a: Action) {
     log.push(format!(
@@ -330,7 +375,7 @@ fn step(g: &mut Game, log: &mut Vec<String>, a: Action) {
     log.push(format!("{a:?} {events:?}"));
 }
 
-/// A turn of older cards with the card `beside` in exile: a creature dies, a card is cycled, an older
+/// A turn of older cards with the card `beside` in exile: a creature is cast, one attacks, one dies, a card is cycled, an older
 /// intervening "if" with its question, and a graveyard target. Everything offered and done.
 fn old_turn(n: usize, beside: usize) -> Vec<String> {
     let mut g = game(CardDef::creature("Unused", "{R}", 1, 1, Keywords::NONE), n);
@@ -341,8 +386,11 @@ fn old_turn(n: usize, beside: usize) -> Vec<String> {
     let cycler = g.add_card(0, CYCLER, Zone::Hand);
     let unearth = g.add_card(0, UNEARTH, Zone::Hand);
     let z = g.add_card(0, ZAP, Zone::Hand);
+    let cub = g.add_card(0, BEAR, Zone::Hand);
+    let attacker = put(&mut g, 0, BEAR);
     let mut log = Vec::new();
     for a in [
+        Action::Cast(cub),
         Action::Activate(cycler, 0),
         Action::Cast(z),
         Action::Target(Target::Object(bear)),
@@ -359,6 +407,9 @@ fn old_turn(n: usize, beside: usize) -> Vec<String> {
     while g.turn == 3 {
         scried |= matches!(g.decision, Some(Decision::Scry { .. }));
         let a = match g.pending {
+            Pending::DeclareAttackers(_) if g.legal_actions().contains(&Action::Attack(attacker)) => {
+                Action::Attack(attacker)
+            }
             Pending::DeclareAttackers(_) => Action::FinishAttacks,
             Pending::DeclareBlockers(_) => Action::FinishBlocks,
             Pending::Priority(_) => Action::PassPriority,

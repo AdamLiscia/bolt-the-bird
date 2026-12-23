@@ -2683,6 +2683,8 @@ pub enum LpPbWhy {
     /// Core lane H (game/w3c_h.rs): counters to remove or move, or energy to pay, the question named
     /// by `W3cHAsk`; `W3cHState::pick`.
     W3cHPick(w3c_h::W3cHAsk),
+    /// Push 4 core lane cond (game/w4c_cond.rs): what is asked is in `W4cCondAsk`.
+    W4cCondPick(w4c_cond::W4cCondAsk),
 }
 
 /// One batch of a "one or more tokens ... enter" trigger (`Game::token_enter_batches`): (source,
@@ -4303,6 +4305,9 @@ impl Game {
     /// Monument to Endurance: whether `source`'s once-each-turn modal trigger has used mode `m`
     /// this turn (always false for other cards).
     fn mode_chosen_this_turn(&self, source: ObjId, m: u8) -> bool {
+        if self.w4ccond.on && self.w4c_cond_mode_barred(source, m) {
+            return true; // SOLDIER Military Program (game/w4c_cond.rs)
+        }
         (self.def_of(source).modes_once_each_turn
             && self
                 .modes_chosen
@@ -6760,6 +6765,9 @@ impl Game {
     /// An Aura on it says "Enchanted creature doesn't untap during its controller's untap step."
     /// (or "can't become untapped", Blossombind).
     fn enchanted_doesnt_untap(&self, id: ObjId) -> bool {
+        if self.w4ccond.on && self.w4c_cond_doesnt_untap(id) {
+            return true; // Fall from Favor (game/w4c_cond.rs)
+        }
         self.attached_aura_has(id, |d| {
             d.enchanted_doesnt_untap || d.enchanted_cant_become_untapped
         }) || self.intruder_alarmed(id)
@@ -6872,6 +6880,9 @@ impl Game {
     /// CR 205.4e: "You may cast a legendary sorcery only if you control a legendary creature or
     /// planeswalker." Whether that stops `p` casting `c`.
     fn legendary_sorcery_blocked(&self, p: PlayerId, c: ObjId) -> bool {
+        if self.w4ccond.on && self.w4c_cond_cant_cast(p, c) {
+            return true; // Rakdos, Lord of Riots (game/w4c_cond.rs)
+        }
         let t = self.def_of(c).types;
         t.legendary
             && t.sorcery
@@ -7340,6 +7351,9 @@ impl Game {
     /// "Whenever one or more cards leave your graveyard during your turn" triggers, once for the cards
     /// that left since triggers were last put on the stack.
     fn flush_graveyard_leaves(&mut self) {
+        if self.w4ccond.on {
+            self.w4c_cond_flush(); // Crawling Sensation (game/w4c_cond.rs)
+        }
         // Lane N: nonland cards / creature cards milled (game/lp_n.rs).
         self.lpn_flush_milled();
         // "Whenever a permanent you control enters tapped" (Amulet of Vigor).
@@ -8843,6 +8857,9 @@ impl Game {
                 self.creature_cards_to_graveyard_pending[owner] = true;
             }
         }
+        if self.w4ccond.on && to == Zone::Graveyard && from != Zone::Graveyard {
+            self.w4c_cond_to_graveyard(id, owner); // descended (game/w4c_cond.rs)
+        }
         if to == Zone::Graveyard && from != Zone::Graveyard && !self.is_token(id) {
             self.fire_source(id, When::PutIntoGraveyardFromAnywhere);
             if !self.lppa.watch.is_empty() {
@@ -9943,6 +9960,9 @@ impl Game {
             if self.w3ce.on {
                 self.w3ce_entered(id, from); // game/w3c_e.rs
             }
+            if self.w4ccond.on {
+                self.w4c_cond_entered(id); // Kotis (game/w4c_cond.rs)
+            }
             if self.prepare.on {
                 self.prepare_entered(id); // "enters prepared" (game/prepare.rs)
             }
@@ -10278,6 +10298,9 @@ impl Game {
                             }
                             When::AnotherCreatureWithFlyingYouControlEnters => {
                                 any != id && self.keywords(id).has(Keywords::FLYING)
+                            }
+                            When::W4cCondAnotherCreatureWithKeywordEnters(k) => {
+                                any != id && self.keywords(id).has(k)
                             }
                             When::SubtypeYouControlEnters(sub) => self.has_subtype(id, sub),
                             _ => false,
@@ -11959,6 +11982,9 @@ impl Game {
                 }
                 if self.top_cards_after_a_spell(p, x) {
                     return true; // Fortune Teller's Talent, level 2: lands and spells
+                }
+                if self.w4ccond.on && d.types.land && self.w4c_cond_lands_from_top(p, x) {
+                    return true; // Verge Rangers (game/w4c_cond.rs)
                 }
                 if d.types.land {
                     s.lands_from_top
@@ -17571,6 +17597,9 @@ impl Game {
         for x in auras {
             self.fire_source(x, When::EnchantedAttacks);
         }
+        if self.w4ccond.on {
+            self.w4c_cond_attacks(c); // Nerd Rage (game/w4c_cond.rs)
+        }
         self.lpo_attacker_declared(c); // Vengeful Ancestor (game/lp_o.rs)
         self.myriad_triggers(c); // multi_combat only (game/seats.rs)
                                  // Najeela: "Whenever a Warrior attacks", whoever controls the watcher.
@@ -20858,6 +20887,9 @@ impl Game {
         }
         for t in &mut self.triggered[before..] {
             t.extra = t.extra.or(Some(card)); // "that spell" (Teval)
+        }
+        if self.w4ccond.on {
+            self.w4c_cond_spell_cast(&item); // Ancient Cellarspawn (game/w4c_cond.rs)
         }
         if self.w3cc.watch {
             self.w3cc_spell_cast(&item); // game/w3c_c.rs
@@ -40956,6 +40988,7 @@ impl Game {
                     && !self.permanents(a).any(|c| self.def_of(c).no_max_hand_size)
                     && !self.lppb_players_no_max_hand_size() // Folio of Fancies (game/lp_pb.rs)
                     && !self.lppd_no_max_hand() // The Second Doctor (game/lp_pd.rs)
+                    && !self.w4c_cond_no_max_hand(a) // Nerd Rage (game/w4c_cond.rs)
                     && !self
                         .emblems
                         .iter()

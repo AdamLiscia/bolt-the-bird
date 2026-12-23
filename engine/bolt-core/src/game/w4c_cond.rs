@@ -28,8 +28,19 @@ use crate::game::w3c_d::W3cDAbilityCost;
 pub struct W4cCondExt {
     /// Turns the lane's hooks on. Set for cards that use [`W4cCond::SourceModified`],
     /// [`W4cCond::SourcePowerAtLeast`], [`W4cCond::ThatLandIs`], [`W4cCond::YouCycledAtLeast`] or
-    /// `When::W4cCondEndStepFromGraveyard`.
+    /// [`W4cCond::YouDescended`], one of the lane's `When`s, or a field below.
     pub card: bool,
+    /// "You can't cast this spell unless [this]."
+    pub cast_only_if: Option<&'static W4cCond>,
+    /// "As long as [this], you may play lands from the top of your library."
+    pub lands_from_top_while: Option<&'static W4cCond>,
+    /// On an Aura: "Enchanted creature doesn't untap during its controller's untap step unless
+    /// [this]", from that player's side.
+    pub enchanted_doesnt_untap_unless: Option<&'static W4cCond>,
+    /// On an Aura: "Enchanted creature has 'You have no maximum hand size.'"
+    pub enchanted_no_max_hand: bool,
+    /// The card's modal trigger offers this mode only if this is so.
+    pub mode_only_if: Option<(u8, &'static W4cCond)>,
 }
 
 /// Whose number a count is.
@@ -60,6 +71,15 @@ pub enum W4cCondCount {
     GraveyardCards,
     /// Card types among cards in their graveyard (delirium).
     GraveyardCardTypes,
+    HandCards,
+    /// The total power of their creatures (formidable).
+    TotalPower,
+    /// Devotion to these colors, WUBRG (CR 700.5).
+    Devotion([bool; 5]),
+    Artifacts,
+    /// The greatest mana value among their artifacts; 0 with none.
+    GreatestArtifactManaValue,
+    LifeLostThisTurn,
 }
 
 /// What a revealed card is.
@@ -98,6 +118,12 @@ pub enum W4cCond {
     CardLeftYourGraveyard,
     YouCycledAtLeast(u32),
     YouGainedLife,
+    /// A permanent card was put into your graveyard from anywhere this turn.
+    YouDescended,
+    YouAreMonarch,
+    AnOpponentIsMonarch,
+    /// Any player's commander.
+    YouControlACommander,
 
     /// The source is still the object it was as this went on the stack (CR 400.7).
     SourceStillHere,
@@ -107,6 +133,9 @@ pub enum W4cCond {
     SourcePowerAtLeast(i32),
     /// This spell was foretold (CR 702.143).
     SpellWasForetold,
+    /// You cast this spell during your main phase: not a copy of it, which was never cast (CR
+    /// 707.10). A spell leaves the stack in the phase it was cast in (CR 500.2).
+    CastInYourMainPhase,
     /// The land this trigger is about has this basic land type, or had as it left.
     ThatLandIs(&'static str),
     /// The creature in target slot `slot` has exactly this power and toughness.
@@ -141,6 +170,16 @@ pub enum W4cCondEffect {
     /// Return the card in `slot` from your graveyard to the battlefield. An Aura's controller chooses
     /// what it enters attached to (CR 303.4f); one that could enchant nothing stays (CR 303.4g).
     ReturnPermanentCard { slot: u8 },
+    /// "Put a +1/+1 counter on each of up to `n` [subtype]s you control": chosen as it resolves, not
+    /// targeted.
+    CounterOnEachOfUpTo { n: u8, subtype: &'static str },
+}
+
+/// What `LpPbWhy::W4cCondPick` asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum W4cCondAsk {
+    /// `Pick` another permanent to put a +1/+1 counter on; `No`: no more.
+    CounterOn,
 }
 
 /// A permanent as it last existed on the battlefield.
@@ -170,6 +209,12 @@ enum Ask {
     },
     /// A card to exile with this source.
     ExileWith { source: ObjId, zcc: u32 },
+    /// Another permanent to put a +1/+1 counter on.
+    CounterOn {
+        subtype: &'static str,
+        left: u8,
+        chosen: Vec<ObjId>,
+    },
     /// The creature card in a graveyard that an Animate Dead enters enchanting.
     GraveyardHost { aura: ObjId },
 }
@@ -201,6 +246,13 @@ pub struct W4cCondState {
     cycled: (u32, Seats<u32>),
     revealed: Option<(ObjId, u32)>,
     exiled_with: Vec<ExiledWith>,
+    /// The last turn a permanent card was put into each player's graveyard.
+    descended: Seats<u32>,
+    /// The last turn land cards being put into each player's graveyard was seen.
+    lands_to_graveyard: Seats<u32>,
+    /// The `W4cCondYourCreaturesEnterFromGraveyard` triggers (source, number) that have this batch of
+    /// creatures: until triggers are next put on the stack.
+    batch: Vec<(ObjId, usize)>,
     asked: Option<Asked>,
     /// The Aura whose enchanted player is being chosen.
     aura_for_player: Option<ObjId>,
@@ -287,6 +339,12 @@ impl Game {
                 n == 0 || (*turn == self.turn && cycled[p] >= n)
             }
             W4cCond::YouGainedLife => self.life_gained_this_turn[p] > 0,
+            W4cCond::YouDescended => self.turn > 0 && self.w4ccond.descended[p] == self.turn,
+            W4cCond::YouAreMonarch => self.monarch.is_some_and(|(q, _)| q == p),
+            W4cCond::AnOpponentIsMonarch => self
+                .monarch
+                .is_some_and(|(q, _)| self.opponents(p).any(|o| o == q)),
+            W4cCond::YouControlACommander => self.permanents(p).any(|x| self.is_commander(x)),
             W4cCond::Revealed(kind) => self.w4c_cond_revealed().is_some_and(|c| {
                 let t = self.def_of(c).types;
                 match kind {
@@ -315,6 +373,11 @@ impl Game {
                 self.foretold
                     .iter()
                     .any(|&(c, z)| c == source && item.source_zcc == Some(z + 1))
+            }
+            W4cCond::CastInYourMainPhase => {
+                item?.kind == StackKind::Spell
+                    && self.active == p
+                    && matches!(self.step, Step::Main1 | Step::Main2)
             }
             W4cCond::ThatLandIs(sub) => {
                 let land = item?.extra;
@@ -421,6 +484,19 @@ impl Game {
                     .any(|&c| self.def_of(c).types.battle);
                 self.graveyard_card_types(q) + usize::from(battle)
             }
+            W4cCondCount::HandCards => self.players[q].hand.len(),
+            W4cCondCount::TotalPower => return self.creatures(q).map(|c| self.power(c)).sum(),
+            W4cCondCount::Devotion(colors) => self.devotion(q, colors) as usize,
+            W4cCondCount::Artifacts => self.permanents(q).filter(|&x| self.types_of(x).artifact).count(),
+            W4cCondCount::GreatestArtifactManaValue => {
+                let value = |x: ObjId| match self.obj(x).eternalized {
+                    true => 0, // no mana cost
+                    false => self.def_of(x).cost.mana_value(),
+                };
+                let artifacts = self.permanents(q).filter(|&x| self.types_of(x).artifact);
+                artifacts.map(value).max().unwrap_or(0) as usize
+            }
+            W4cCondCount::LifeLostThisTurn => return self.life_lost_now(q),
         };
         n as i32
     }
@@ -466,6 +542,136 @@ impl Game {
                 }
             }
         }
+    }
+
+    /// Card `id` was put into `owner`'s graveyard (`Game::move_to`).
+    pub(super) fn w4c_cond_to_graveyard(&mut self, id: ObjId, owner: PlayerId) {
+        // A token isn't a card, nor is a copy of one (CR 111.1, 707.10).
+        if !self.is_token(id) && !self.obj(id).card_copy && self.def_of(id).types.is_permanent() {
+            self.w4ccond.descended[owner] = self.turn;
+        }
+    }
+
+    /// Before triggers are put on the stack (`Game::flush_graveyard_leaves`).
+    pub(super) fn w4c_cond_flush(&mut self) {
+        self.w4ccond.batch.clear();
+        for p in self.seats() {
+            if self.land_to_graveyard_pending[p] && self.w4ccond.lands_to_graveyard[p] != self.turn {
+                self.w4ccond.lands_to_graveyard[p] = self.turn;
+                self.fire(p, When::W4cCondFirstLandCardsToYourGraveyard, None);
+            }
+        }
+    }
+
+    /// `id` entered the battlefield: "one or more" triggers happen once for creatures that enter
+    /// together, with the first of them that came from a graveyard.
+    pub(super) fn w4c_cond_entered(&mut self, id: ObjId) {
+        let o = self.obj(id);
+        let p = o.controller;
+        if !o.graveyard_origin || o.zone != Zone::Battlefield || !self.types_of(id).creature {
+            return;
+        }
+        for x in self.permanents(p).collect::<Vec<_>>() {
+            if self.lost_abilities(x) {
+                continue;
+            }
+            for n in 0..self.def_of(x).triggers.len() {
+                if self.def_of(x).triggers[n].when == When::W4cCondYourCreaturesEnterFromGraveyard
+                    && !self.w4ccond.batch.contains(&(x, n))
+                {
+                    self.w4ccond.batch.push((x, n));
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        ..Game::casting(x, p)
+                    });
+                }
+            }
+        }
+    }
+
+    /// Spell `item` was cast.
+    pub(super) fn w4c_cond_spell_cast(&mut self, item: &StackItem) {
+        let (card, p) = (item.source, item.controller);
+        let cost = self.cast_mana_cost(item);
+        let value = cost.mana_value() + cost.x as u32 * item.x as u32;
+        let spent = self.obj(card).mana_spent;
+        if spent < value {
+            let before = self.triggered.len();
+            self.fire(p, When::W4cCondYouCastForLess, None);
+            for t in &mut self.triggered[before..] {
+                t.amount = (value - spent) as i32;
+                t.extra = Some(card);
+            }
+        }
+    }
+
+    /// Creature `c` was declared as an attacker. An attack trigger an Aura gives it is its own: its
+    /// controller's (CR 113.8), and gone if it has lost its abilities.
+    pub(super) fn w4c_cond_attacks(&mut self, c: ObjId) {
+        if self.lost_abilities(c) {
+            return;
+        }
+        let (zcc, p) = (self.obj(c).zcc, self.obj(c).controller);
+        for x in self.battlefield.clone() {
+            if self.obj(x).attached_to != Some((c, zcc)) || self.lost_abilities(x) {
+                continue;
+            }
+            for n in 0..self.def_of(x).triggers.len() {
+                if self.def_of(x).triggers[n].when == When::W4cCondEnchantedCreatureHasAttacks {
+                    self.triggered.push(StackItem {
+                        kind: StackKind::Trigger(n),
+                        extra: Some(c),
+                        ..Game::casting(x, p)
+                    });
+                }
+            }
+        }
+    }
+
+    /// "You can't cast [this] unless": whether that stops `p` casting `c`.
+    pub(super) fn w4c_cond_cant_cast(&self, p: PlayerId, c: ObjId) -> bool {
+        let only = self.def_of(c).mana_ext.w4c_cond.cast_only_if;
+        only.is_some_and(|w| !self.w4c_cond_holds(w, p, c))
+    }
+
+    /// Whether an Aura keeps `id` tapped in this untap step, its controller's.
+    pub(super) fn w4c_cond_doesnt_untap(&self, id: ObjId) -> bool {
+        let p = self.obj(id).controller;
+        self.active == p
+            && self.w4c_cond_auras(id).any(|a| {
+                let unless = self.def_of(a).mana_ext.w4c_cond.enchanted_doesnt_untap_unless;
+                unless.is_some_and(|w| !self.w4c_cond_holds(w, p, id))
+            })
+    }
+
+    /// Whether a creature `p` controls has "You have no maximum hand size" from an Aura.
+    pub(super) fn w4c_cond_no_max_hand(&self, p: PlayerId) -> bool {
+        self.w4ccond.on
+            && self.creatures(p).any(|c| {
+                !self.lost_abilities(c)
+                    && self
+                        .w4c_cond_auras(c)
+                        .any(|a| self.def_of(a).mana_ext.w4c_cond.enchanted_no_max_hand)
+            })
+    }
+
+    /// What is attached to `id`, with its abilities.
+    fn w4c_cond_auras(&self, id: ObjId) -> impl Iterator<Item = ObjId> + '_ {
+        let host = Some((id, self.obj(id).zcc));
+        let all = self.battlefield.iter().copied();
+        all.filter(move |&a| self.obj(a).attached_to == host && !self.lost_abilities(a))
+    }
+
+    /// Whether mode `m` of `source`'s modal trigger isn't offered now.
+    pub(super) fn w4c_cond_mode_barred(&self, source: ObjId, m: u8) -> bool {
+        let only = self.def_of(source).mana_ext.w4c_cond.mode_only_if;
+        only.is_some_and(|(k, w)| k == m && !self.w4c_cond_holds(w, self.obj(source).controller, source))
+    }
+
+    /// Whether `x`, `p`'s, lets them play lands from the top of their library now.
+    pub(super) fn w4c_cond_lands_from_top(&self, p: PlayerId, x: ObjId) -> bool {
+        let while_ = self.def_of(x).mana_ext.w4c_cond.lands_from_top_while;
+        while_.is_some_and(|w| self.w4c_cond_holds(w, p, x))
     }
 
     /// `Filter::w4c_cond_cycling`: a card with a cycling ability.
@@ -544,6 +750,9 @@ impl Game {
                     dies: None,
                 });
             }
+            W4cCondEffect::CounterOnEachOfUpTo { n, subtype } => {
+                self.w4c_cond_next_counter(p, src, subtype, n, Vec::new());
+            }
             W4cCondEffect::ReturnPermanentCard { slot } => {
                 if let Some(aura) = self.w4ccond.aura_for_player.take() {
                     // Run again with the player this Aura enchants chosen.
@@ -602,6 +811,54 @@ impl Game {
             self.move_to_under(c, p);
         }
         self.entered_together(&chosen); // all at once (CR 603.6a)
+    }
+
+    /// What `p` may still choose for `CounterOnEachOfUpTo`.
+    fn w4c_cond_counter_options(&self, p: PlayerId, subtype: &str, chosen: &[ObjId]) -> Vec<ObjId> {
+        let mine = self.permanents(p);
+        mine.filter(|x| self.has_subtype(*x, subtype) && !chosen.contains(x))
+            .collect()
+    }
+
+    /// Asks for another permanent, or puts a counter on each one chosen.
+    fn w4c_cond_next_counter(
+        &mut self,
+        p: PlayerId,
+        source: ObjId,
+        subtype: &'static str,
+        left: u8,
+        chosen: Vec<ObjId>,
+    ) {
+        if left > 0 && !self.w4c_cond_counter_options(p, subtype, &chosen).is_empty() {
+            let why = LpPbWhy::W4cCondPick(W4cCondAsk::CounterOn);
+            let ask = Decision::LpPbAsk {
+                source,
+                player: p,
+                why,
+            };
+            let to = Ask::CounterOn {
+                subtype,
+                left,
+                chosen,
+            };
+            return self.w4c_cond_ask(p, ask, to);
+        }
+        for x in chosen {
+            self.add_counters(x, 1);
+        }
+    }
+
+    /// The answers to `LpPbWhy::W4cCondPick`.
+    pub(super) fn w4c_cond_legal(&self) -> Vec<Action> {
+        let Some(asked) = &self.w4ccond.asked else {
+            return Vec::new();
+        };
+        let Ask::CounterOn { subtype, chosen, .. } = &asked.ask else {
+            return Vec::new();
+        };
+        let picks = self.w4c_cond_counter_options(asked.player, subtype, chosen);
+        let picks = picks.into_iter().map(Action::Pick);
+        picks.chain(std::iter::once(Action::No)).collect()
     }
 
     /// `ReturnPermanentCard` for card `c`.
@@ -695,6 +952,26 @@ impl Game {
                 self.w4c_cond_next_of_type(p, ty, left - 1, chosen);
             }
             (Ask::Another { ty, chosen, .. }, _) => self.w4c_cond_next_of_type(p, ty, 0, chosen),
+            (
+                Ask::CounterOn {
+                    subtype,
+                    left,
+                    mut chosen,
+                },
+                a,
+            ) => {
+                let Decision::LpPbAsk { source, .. } = *d else {
+                    return true;
+                };
+                let left = match a {
+                    Action::Pick(x) => {
+                        chosen.push(x);
+                        left - 1
+                    }
+                    _ => 0,
+                };
+                self.w4c_cond_next_counter(p, source, subtype, left, chosen);
+            }
             (Ask::ExileWith { source, zcc }, Action::Pick(c)) => {
                 self.move_to(c, Zone::Exile);
                 if self.obj(c).zone == Zone::Exile {
